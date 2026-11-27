@@ -1,4 +1,4 @@
-import { basename, dirname, isAbsolute } from 'node:path';
+import { basename, dirname, isAbsolute, resolve } from 'node:path';
 import {
   createTransformPlugin,
   type PluginContextLike,
@@ -287,6 +287,22 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
       }
 
       result ??= await resolveWranglerConfig(config.root, options.wranglerConfigPath);
+
+      // A native Void app. `void:routing` writes the Worker entry, and Void gives it to
+      // `@cloudflare/vite-plugin` in code, so a config file is optional and its entry is not used.
+      if (config.plugins?.some(plugin => plugin.name === 'void:routing')) {
+        workerConfig = result?.config ?? {
+          durableObjects: [],
+          workflows: [],
+          workerEntrypoints: [],
+          sameWorkerBindings: [],
+        };
+        entryFilePath = normalizePath(resolve(config.root, '.void/entry.ts'));
+        // `.void` is a generated directory that is not in version control.
+        instrumentFilePath = resolveInstrumentFile(config.root);
+        return;
+      }
+
       if (!result) {
         // An explicit path that fails is a misconfiguration worth naming;
         // without one, hint at the option so custom-named configs (e.g. a
