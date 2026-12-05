@@ -1,0 +1,143 @@
+import type { ExportDefaultNode, ExportNamedNode, IdentifierNode, ProgramBody } from './ast';
+import { declaredNames, exportedName, isCallToMethod, isTypeOnlyExport } from './ast';
+import { isCommonJsModule, wrapCommonJsExports } from './commonjs';
+import {
+  collectDeclaringStatements,
+  collectManuallyWrappedLocals,
+  wrapDefaultExport,
+  wrapDefaultReexport,
+  wrapDefaultSpecifier,
+  type WrapExpression,
+  wrapForeignExport,
+  wrapInlineExport,
+  wrapSpecifierExports,
+} from './exports';
+import type { RewriteState } from './rewriter';
+
+const DEFAULT = 'default';
+
+export interface WrapExportsOptions {
+  /**
+   * Names of the wrapper functions. An export that already holds a call to
+   * one of them stays as written.
+   */
+  handWrappers?: readonly string[];
+}
+
+/** Every name an ES module exports with a value, without `export *`. */
+export function collectExportNames(ast: ProgramBody): Set<string> {
+  const names = new Set<string>();
+  for (const node of ast.body) {
+    if (node.type === 'ExportDefaultDeclaration') {
+      names.add(DEFAULT);
+    } else if (node.type === 'ExportNamedDeclaration' && !isTypeOnlyExport(node as ExportNamedNode)) {
+      const { declaration, specifiers } = node as ExportNamedNode;
+      for (const name of (declaration && declaredNames(declaration)) || []) names.add(name);
+      for (const specifier of specifiers ?? []) {
+        const name = isTypeOnlyExport(specifier) ? undefined : exportedName(specifier.exported);
+        if (name) names.add(name);
+      }
+    }
+  }
+  return names;
+}
+
+/**
+ * Wraps exports of a module in place, in every export form of an ES module
+ * and in a CommonJS module. Exports that come through `export *` stay as
+ * written.
+ *
+ * @param wrappers export name → the expression that wraps it. `default` is
+ * the default export.
+ * @returns the names of the exports it wrapped. For a CommonJS module,
+ * these are all names of `wrappers`, as its exports are only known when
+ * it runs.
+ */
+export function wrapExports(
+  { ast, state }: { ast: ProgramBody; state: RewriteState },
+  wrappers: ReadonlyMap<string, WrapExpression>,
+  { handWrappers = [] }: WrapExportsOptions = {},
+): Set<string> {
+  if (wrappers.size === 0) return new Set();
+  if (isCommonJsModule(ast)) {
+    wrapCommonJsExports(state, wrappers);
+    return new Set(wrappers.keys());
+  }
+
+  const wrapped = new Set<string>();
+  const handWrapped = collectManuallyWrappedLocals(ast, handWrappers);
+  const declaringStatements = collectDeclaringStatements(ast);
+
+  // Named exports go first. The default export may be a binding that a
+  // named export already wrapped.
+  for (const node of ast.body) {
+    if (node.type !== 'ExportNamedDeclaration') continue;
+    const exportNode = node as ExportNamedNode;
+
+    if (exportNode.declaration) {
+      for (const name of declaredNames(exportNode.declaration) ?? []) {
+        const wrap = wrappers.get(name);
+        if (!wrap) continue;
+        if (handWrapped.has(name)) {
+          state.report.alreadyWrapped.push(name);
+        } else if (wrapInlineExport(state, exportNode, name, wrap)) {
+          wrapped.add(name);
+        }
+      }
+      continue;
+    }
+
+    wrapSpecifierExports(state, exportNode, (specifier, sourceLiteral, prelude) => {
+      const exported = exportedName(specifier.exported);
+      const local = exportedName(specifier.local);
+      const wrap = exported ? wrappers.get(exported) : undefined;
+      if (!exported || !local || !wrap) return undefined;
+
+      if (sourceLiteral) {
+        wrapped.add(exported);
+        return exported === DEFAULT
+          ? wrapDefaultReexport(state, local, sourceLiteral, prelude, wrap)
+          : wrapForeignExport(state, local, exported, sourceLiteral, prelude, wrap);
+      }
+      if (handWrapped.has(local)) {
+        state.report.alreadyWrapped.push(exported);
+        return undefined;
+      }
+
+      const declaringStatement = declaringStatements.get(local);
+      if (exported === DEFAULT) {
+        wrapped.add(exported);
+        return wrapDefaultSpecifier(state, local, declaringStatement, wrap);
+      }
+      if (!declaringStatement) return undefined;
+
+      // One binding per exported name, as `export { handler as GET, handler
+      // as POST }` gives each name its own wrap expression.
+      const wrappedName = `__SENTRY_WRAPPED_${exported}__`;
+      state.insert(declaringStatement.end, `\nconst ${wrappedName} = ${wrap(local)};\n`);
+      state.needsImport = true;
+      wrapped.add(exported);
+      return `${wrappedName} as ${exported}`;
+    });
+  }
+
+  const wrapDefault = wrappers.get(DEFAULT);
+  for (const node of wrapDefault ? ast.body : []) {
+    if (node.type !== 'ExportDefaultDeclaration') continue;
+    const { declaration } = node as ExportDefaultNode;
+    // `export default interface X {}` and overload signatures have no value.
+    if (/^TS(\w+Declaration|DeclareFunction)$/.test(declaration.type)) continue;
+
+    const isHandWrapped =
+      handWrappers.some(wrapper => isCallToMethod(declaration, wrapper)) ||
+      (declaration.type === 'Identifier' && handWrapped.has((declaration as IdentifierNode).name));
+    if (isHandWrapped) {
+      state.report.alreadyWrapped.push(DEFAULT);
+    } else {
+      wrapDefaultExport(state, node as ExportDefaultNode, wrapDefault as WrapExpression);
+      wrapped.add(DEFAULT);
+    }
+  }
+
+  return wrapped;
+}
