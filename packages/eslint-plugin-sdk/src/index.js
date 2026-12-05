@@ -26,5 +26,6 @@ module.exports = {
     'require-define-integration': require('./rules/require-define-integration'),
     'no-impure-module-scope': require('./rules/no-impure-module-scope'),
     'valid-span-origin': require('./rules/valid-span-origin'),
+    'no-mock-calls-assertions': require('./rules/no-mock-calls-assertions'),
   },
 };
