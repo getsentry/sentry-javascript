@@ -119,6 +119,14 @@ export function wrappingRule(options: WrappingLoaderOptions): RewriteRule {
           );
         }
         wrapped = wrapExports(ctx, plan.wrappers);
+        if (isApiRoute) {
+          // Next.js reads the handler from the `default` property of the
+          // module, also when the module is the handler.
+          state.append(
+            "\nif (typeof module.exports === 'function' && !('default' in module.exports)) " +
+              'try { module.exports.default = module.exports; } catch (e) {}',
+          );
+        }
       } else {
         wrapped = wrapExports(ctx, plan.wrappers, { handWrappers: plan.handWrappers });
         if (isApiRoute) addApiConfig(ctx);
@@ -215,8 +223,8 @@ function apiRoutePlan(route: string, vercelCronsConfig: VercelCronsConfig | unde
 }
 
 /**
- * Exports a `config` from an API route that has none. A `config` that can
- * come through `export *` must stay the one that Next.js reads.
+ * Exports a `config` from an API route that has none. With `export *`,
+ * `wrapExports` already exports one.
  */
 function addApiConfig({ ast, state }: RuleContext): void {
   const mayExportConfig =
