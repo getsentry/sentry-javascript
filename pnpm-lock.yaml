@@ -1642,9 +1642,6 @@ importers:
       '@opentelemetry/api':
         specifier: ^1.9.1
         version: 1.10.0
-      '@rollup/plugin-commonjs':
-        specifier: 28.0.1
-        version: 28.0.1(rollup@4.68.3)
       '@sentry/browser-utils':
         specifier: 11.23.0
         version: link:../browser-utils
@@ -1678,9 +1675,6 @@ importers:
       '@sentry/vercel-edge':
         specifier: 11.23.0
         version: link:../vercel-edge
-      rollup:
-        specifier: ^4.60.3
-        version: 4.68.3
     devDependencies:
       '@sentry-internal/rollup-utils':
         specifier: 11.23.0
@@ -7349,15 +7343,6 @@ packages:
     peerDependenciesMeta:
       '@types/babel__core':
         optional: true
-      rollup:
-        optional: true
-
-  '@rollup/plugin-commonjs@28.0.1':
-    resolution: {integrity: sha512-+tNWdlWKbpB3WgBN7ijjYkq9X5uhjmcvyjEght4NmH5fAU++zfQzAJ6wumLS+dNcvwEZhKx2Z+skY8m7v0wGSA==}
-    engines: {node: '>=16.0.0 || 14 >= 14.17'}
-    peerDependencies:
-      rollup: ^2.68.0||^3.0.0||^4.0.0
-    peerDependenciesMeta:
       rollup:
         optional: true
 
@@ -25051,18 +25036,6 @@ snapshots:
       rollup: 4.68.3
     transitivePeerDependencies:
       - supports-color
-
-  '@rollup/plugin-commonjs@28.0.1(rollup@4.68.3)':
-    dependencies:
-      '@rollup/pluginutils': 5.2.0(rollup@4.68.3)
-      commondir: 1.0.1
-      estree-walker: 2.0.2
-      fdir: 6.5.0(picomatch@4.0.7)
-      is-reference: 1.2.1
-      magic-string: 0.30.21
-      picomatch: 4.0.7
-    optionalDependencies:
-      rollup: 4.68.3
 
   '@rollup/plugin-commonjs@29.0.3(rollup@4.68.3)':
     dependencies:

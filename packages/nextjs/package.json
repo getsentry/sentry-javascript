@@ -91,7 +91,6 @@
   },
   "dependencies": {
     "@opentelemetry/api": "^1.9.1",
-    "@rollup/plugin-commonjs": "28.0.1",
     "@sentry/browser-utils": "11.23.0",
     "@sentry/bundler-plugins": "11.23.0",
     "@sentry/cloudflare": "11.23.0",
@@ -102,8 +101,7 @@
     "@sentry/react": "11.23.0",
     "@sentry/server-runtime-injection": "11.23.0",
     "@sentry/server-utils": "11.23.0",
-    "@sentry/vercel-edge": "11.23.0",
-    "rollup": "^4.60.3"
+    "@sentry/vercel-edge": "11.23.0"
   },
   "devDependencies": {
     "@sentry-internal/rollup-utils": "11.23.0",
