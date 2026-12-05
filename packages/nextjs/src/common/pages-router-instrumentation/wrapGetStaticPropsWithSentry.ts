@@ -21,7 +21,7 @@ export function wrapGetStaticPropsWithSentry(
         return wrappingTarget.apply(thisArg, args);
       }
 
-      const errorWrappedGetStaticProps = withErrorInstrumentation(wrappingTarget);
+      const errorWrappedGetStaticProps = withErrorInstrumentation(wrappingTarget, 'getStaticProps');
       return callDataFetcherTraced(errorWrappedGetStaticProps, args);
     },
   });

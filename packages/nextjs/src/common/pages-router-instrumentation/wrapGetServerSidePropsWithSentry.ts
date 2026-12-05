@@ -23,7 +23,7 @@ export function wrapGetServerSidePropsWithSentry(
       const [context] = args;
       const { req, res } = context;
 
-      const errorWrappedGetServerSideProps = withErrorInstrumentation(wrappingTarget);
+      const errorWrappedGetServerSideProps = withErrorInstrumentation(wrappingTarget, 'getServerSideProps');
       const tracedGetServerSideProps = withTracedServerSideDataFetcher(errorWrappedGetServerSideProps, req, res, {
         dataFetcherRouteName: parameterizedRoute,
         requestedRouteName: parameterizedRoute,
