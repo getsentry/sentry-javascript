@@ -171,14 +171,18 @@ describe('wrappingLoader', () => {
       expect(exports.config).toEqual({ api: { externalResolver: true } });
     });
 
-    it('adds no config when one can come through `export *`', async () => {
-      const { code } = await runLoader(
-        "export * from './shared';\nexport default (req, res) => {};",
+    it('adds `externalResolver` to a config that comes through `export *`', async () => {
+      fs.writeFileSync(
+        path.join(directory, 'shared-config.mjs'),
+        'export const config = { api: { bodyParser: false } };',
+      );
+      const { exports } = await wrap(
+        "export * from './shared-config.mjs';\nexport default (req, res) => {};",
         '/my/pages/api/a.ts',
-        options({ wrappingTargetKind: 'api-route' }),
+        { wrappingTargetKind: 'api-route' },
       );
 
-      expect(code).not.toContain('as config');
+      expect(exports.config).toEqual({ api: { bodyParser: false, externalResolver: true } });
     });
 
     it('wraps the handler for Vercel cron monitors inside the API wrapper', async () => {
@@ -220,11 +224,12 @@ describe('wrappingLoader', () => {
         { wrappingTargetKind: 'api-route' },
       );
 
-      const handler = exports as unknown as Wrapped & { target: { config: unknown } };
+      const handler = exports as unknown as Wrapped & { target: { config: unknown }; default: unknown };
       expect(handler.wrappedBy).toBe('wrapApiHandlerWithSentry');
       expect(handler.wrapperArgs).toEqual(['/api/legacy']);
       expect(handler()).toBe('response');
       expect(handler.target.config).toEqual({ api: { bodyParser: false, externalResolver: true } });
+      expect(handler.default).toBe(handler);
     });
 
     it('wraps the `default` property of a CommonJS module', async () => {
@@ -439,6 +444,45 @@ export const dynamic = 'force-static';`;
       );
       expect(code).toContain('import * as __SENTRY_ASYNC_STORAGE_MODULE__ from');
       expect(Object.keys(exports).sort()).toEqual(['GET', 'POST', 'PUT', 'dynamic']);
+    });
+
+    it('wraps handlers that a destructuring pattern declares', async () => {
+      const { exports } = await wrap(
+        "const handlers = { GET: request => 'get ' + request, POST: request => 'post ' + request };\n" +
+          'export const { GET, POST } = handlers;',
+        '/my/app/api/auth/[...nextauth]/route.ts',
+        routeHandler,
+      );
+
+      expect((exports.GET as Wrapped)('request')).toBe('get request');
+      expect((exports.POST as Wrapped)('request')).toBe('post request');
+      const calls = (await sdkCalls()).filter(call => call.name === 'wrapRouteHandlerWithSentry');
+      expect(calls.slice(-2).map(call => call.args)).toEqual(
+        ['GET', 'POST'].map(method => [
+          { method, parameterizedRoute: '/api/auth/[...nextauth]', headers: expect.any(Headers) },
+        ]),
+      );
+    });
+
+    it('wraps a handler that comes through `export *`', async () => {
+      fs.writeFileSync(
+        path.join(directory, 'shared-handlers.mjs'),
+        "export const POST = request => 'posted ' + request;\nexport const revalidate = 60;",
+      );
+      const { exports } = await wrap(
+        "export * from './shared-handlers.mjs';\nexport const GET = request => 'get ' + request;",
+        '/my/app/api/shared/route.ts',
+        routeHandler,
+      );
+
+      expect((exports.POST as Wrapped)('request')).toBe('posted request');
+      expect((exports.GET as Wrapped)('request')).toBe('get request');
+      const calls = (await sdkCalls()).filter(call => call.name === 'wrapRouteHandlerWithSentry');
+      expect(calls.slice(-2).map(call => call.args)).toEqual(
+        ['POST', 'GET'].map(method => [{ method, parameterizedRoute: '/api/shared', headers: expect.any(Headers) }]),
+      );
+      expect(exports.revalidate).toBe(60);
+      expect(exports.PUT).toBeUndefined();
     });
 
     it('does not wrap a handler while Next.js builds', async () => {
