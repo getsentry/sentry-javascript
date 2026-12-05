@@ -1,4 +1,4 @@
-import type { ExportDefaultNode, ExportNamedNode, IdentifierNode, ProgramBody } from './ast';
+import type { ExportAllNode, ExportDefaultNode, ExportNamedNode, IdentifierNode, ProgramBody } from './ast';
 import { declaredNames, exportedName, isCallToMethod, isTypeOnlyExport } from './ast';
 import { isCommonJsModule, wrapCommonJsExports } from './commonjs';
 import {
@@ -12,6 +12,7 @@ import {
   wrapInlineExport,
   wrapSpecifierExports,
 } from './exports';
+import { addImport } from './imports';
 import type { RewriteState } from './rewriter';
 
 const DEFAULT = 'default';
@@ -44,14 +45,13 @@ export function collectExportNames(ast: ProgramBody): Set<string> {
 
 /**
  * Wraps exports of a module in place, in every export form of an ES module
- * and in a CommonJS module. Exports that come through `export *` stay as
- * written.
+ * and in a CommonJS module.
  *
  * @param wrappers export name → the expression that wraps it. `default` is
  * the default export.
  * @returns the names of the exports it wrapped. For a CommonJS module,
  * these are all names of `wrappers`, as its exports are only known when
- * it runs.
+ * it runs. The same holds for the names that `export *` can give.
  */
 export function wrapExports(
   { ast, state }: { ast: ProgramBody; state: RewriteState },
@@ -139,5 +139,62 @@ export function wrapExports(
     }
   }
 
+  for (const name of wrapStarExports(ast, state, wrappers)) wrapped.add(name);
+
   return wrapped;
+}
+
+/**
+ * Exports the wrapped value of every name that the module can only get
+ * through `export *`. An export of the module itself goes before one of
+ * the same name from `export *`, so each of these names is then exported
+ * with the value `undefined` when no `export *` gives it.
+ */
+function wrapStarExports(
+  ast: ProgramBody,
+  state: RewriteState,
+  wrappers: ReadonlyMap<string, WrapExpression>,
+): string[] {
+  const sources = ast.body
+    .filter(node => node.type === 'ExportAllDeclaration')
+    .map(node => node as ExportAllNode)
+    // `export * as ns from` exports one namespace object.
+    .filter(node => !node.exported && !isTypeOnlyExport(node) && typeof node.source?.value === 'string')
+    .map(node => JSON.stringify(node.source?.value));
+  if (sources.length === 0) return [];
+
+  const ownNames = collectExportNames(ast);
+  // `export *` does not give the default export.
+  const names = [...wrappers.keys()].filter(name => name !== DEFAULT && !ownNames.has(name));
+  if (names.length === 0) return [];
+
+  const namespaces = sources.map((source, index) => {
+    const namespace = `__SENTRY_STAR_${index}__`;
+    addImport(state, ast, `import * as ${namespace} from ${source};`);
+    return namespace;
+  });
+
+  // The namespaces are read by a computed name, as a bundler warns about
+  // a name that it cannot find in the module.
+  state.append(`
+function __SENTRY_STAR_EXPORT__(name) {
+  var namespaces = [${namespaces.join(', ')}];
+  for (var i = 0; i < namespaces.length; i++) {
+    if (name in namespaces[i]) return namespaces[i][name];
+  }
+  return undefined;
+}
+`);
+  for (const name of names) {
+    const wrap = wrappers.get(name) as WrapExpression;
+    const original = `__SENTRY_STAR_${name}__`;
+    const wrappedName = `__SENTRY_WRAPPED_${name}__`;
+    state.append(
+      `const ${original} = __SENTRY_STAR_EXPORT__(${JSON.stringify(name)});\n` +
+        `const ${wrappedName} = ${wrap(original)};\n` +
+        `export { ${wrappedName} as ${name} };\n`,
+    );
+  }
+  state.needsImport = true;
+  return names;
 }

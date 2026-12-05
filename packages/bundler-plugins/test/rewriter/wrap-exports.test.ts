@@ -139,7 +139,8 @@ describe('wrapExports', () => {
     'export default interface Props {}',
     'export type { GET };',
     'export { type GET };',
-    "export * from './handlers';",
+    "export * as GET from './handlers';",
+    "export type * from './handlers';",
     'export const other = 1;',
   ])('leaves `%s`', code => {
     const { output, wrapped, state } = rewrite(code);
@@ -147,6 +148,30 @@ describe('wrapExports', () => {
     expect(output).toBe(code);
     expect(wrapped).toEqual([]);
     expect(state.needsImport).toBe(false);
+  });
+
+  it('wraps the names that only `export *` can give', () => {
+    const { output, wrapped } = rewrite(
+      "export * from './a';\nexport * from './b';\nexport function GET() {}\nexport const other = 1;",
+    );
+
+    expect(output).toContain('import * as __SENTRY_STAR_0__ from "./a";\nimport * as __SENTRY_STAR_1__ from "./b";');
+    expect(output).toContain('var namespaces = [__SENTRY_STAR_0__, __SENTRY_STAR_1__];');
+    expect(output).toContain(
+      'const __SENTRY_STAR_POST__ = __SENTRY_STAR_EXPORT__("POST");\n' +
+        'const __SENTRY_WRAPPED_POST__ = wrapPost(__SENTRY_STAR_POST__);\n' +
+        'export { __SENTRY_WRAPPED_POST__ as POST };',
+    );
+    expect(output).toContain("export * from './a';\nexport * from './b';");
+    expect(output).not.toContain('__SENTRY_STAR_GET__');
+    expect(output).not.toContain('__SENTRY_STAR_default__');
+    expect(wrapped).toEqual(['GET', 'POST']);
+  });
+
+  it('adds nothing for `export *` when the module exports every name itself', () => {
+    const { output } = rewrite("export * from './a';\nexport const GET = handler, POST = handler;");
+
+    expect(output).not.toContain('__SENTRY_STAR_');
   });
 
   it('wraps the exports of a CommonJS module when the module ends', () => {
