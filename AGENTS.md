@@ -74,10 +74,6 @@ Uses **Git Flow** (see `docs/gitflow.md`).
 - `Sentry.init()` follows one rule for repeated calls: the first call wins. See
   `docs/repeated-init.md` before you add or change an `init()`.
 
-- Span origins are `<type>.<category>.<integration_name>.<integration_part>`, and the category
-  is the span op category (`auto.queue.kafkajs.producer`, not `auto.kafkajs.producer`).
-  `sdk/valid-span-origin` checks the rest.
-
 ## Linting & Formatting
 
 Use `pnpm run lint` (Oxlint) and `pnpm run format` (Oxfmt). Never run ESLint or Prettier, and never add their config
