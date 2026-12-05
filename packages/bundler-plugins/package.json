@@ -113,6 +113,7 @@
     }
   },
   "dependencies": {
+    "@jridgewell/sourcemap-codec": "^1.5.5",
     "@sentry/core": "11.23.0",
     "glob": "^14.0.6",
     "magic-string": "~0.30.8 || ^1.0.0",
