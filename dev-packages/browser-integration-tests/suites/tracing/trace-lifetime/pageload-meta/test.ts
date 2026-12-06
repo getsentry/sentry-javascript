@@ -5,7 +5,6 @@ import { sentryTest } from '../../../../utils/fixtures';
 import {
   eventAndTraceHeaderRequestParser,
   getMultipleSentryEnvelopeRequests,
-  shouldSkipFeedbackTest,
   shouldSkipTracingTest,
   waitForErrorRequest,
 } from '../../../../utils/helpers';
@@ -278,10 +277,6 @@ sentryTest(
 );
 
 sentryTest('user feedback event after pageload has pageload traceId in headers', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipFeedbackTest()) {
-    sentryTest.skip();
-  }
-
   const url = await getLocalTestUrl({ testDir: __dirname, handleLazyLoadedFeedback: true });
 
   const [pageloadSpan] = await waitForStreamedSpanAndTraceHeaderOnUrl(page, url);
