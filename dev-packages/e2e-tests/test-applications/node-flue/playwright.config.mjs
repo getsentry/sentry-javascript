@@ -1,3 +1,4 @@
+// Benchmark baseline before separating production and development jobs.
 import { getPlaywrightConfig } from '@sentry-internal/test-utils';
 
 const testEnv = process.env.TEST_ENV;
