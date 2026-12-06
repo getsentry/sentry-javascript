@@ -2,13 +2,11 @@ import { expect } from '@playwright/test';
 import { sentryTest } from '../../../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../../../utils/helpers';
 
+sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+
 sentryTest(
   'should attach `sentry-trace` and `baggage` header to same-origin requests when no tracePropagationTargets are defined',
   async ({ getLocalTestUrl, page }) => {
-    if (shouldSkipTracingTest()) {
-      sentryTest.skip();
-    }
-
     const url = await getLocalTestUrl({ testDir: __dirname });
 
     const requests = (

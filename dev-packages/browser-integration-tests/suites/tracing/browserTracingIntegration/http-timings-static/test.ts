@@ -19,10 +19,12 @@ import { expect } from '@playwright/test';
 import { sentryTest } from '../../../../utils/fixtures';
 import { envelopeRequestParser, shouldSkipTracingTest, waitForTransactionRequest } from '../../../../utils/helpers';
 
+sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+
 sentryTest('creates fetch spans with http timing', async ({ browserName, getLocalTestUrl, page }) => {
   const supportedBrowsers = ['chromium', 'firefox'];
 
-  if (shouldSkipTracingTest() || !supportedBrowsers.includes(browserName)) {
+  if (!supportedBrowsers.includes(browserName)) {
     sentryTest.skip();
   }
   await page.route('http://sentry-test-site.example/*', async route => {

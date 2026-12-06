@@ -7,11 +7,9 @@ import {
   waitForReplayRequest,
 } from '../../../utils/replayHelpers';
 
-sentryTest('should have the correct default privacy settings', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipReplayTest()) {
-    sentryTest.skip();
-  }
+sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
 
+sentryTest('should have the correct default privacy settings', async ({ getLocalTestUrl, page }) => {
   const reqPromise0 = waitForReplayRequest(page, 0);
 
   const url = await getLocalTestUrl({ testDir: __dirname });

@@ -3,11 +3,11 @@ import { sentryTest } from '../../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../../utils/helpers';
 import { collectStreamedSpans, waitForStreamedSpan } from '../../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+
 sentryTest(
   'nested calls to setActiveSpanInBrowser still parent to root span by default',
   async ({ getLocalTestUrl, page }) => {
-    sentryTest.skip(shouldSkipTracingTest());
-
     const checkoutSpans = collectStreamedSpans(page);
     const checkoutPromise = waitForStreamedSpan(page, span => span.name === 'checkout-flow' && span.is_segment);
     const postCheckoutPromise = waitForStreamedSpan(page, span => span.name === 'post-checkout' && span.is_segment);

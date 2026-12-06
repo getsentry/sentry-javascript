@@ -3,13 +3,11 @@ import { extractTraceparentData } from '@sentry/core';
 import { sentryTest } from '../../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../../utils/helpers';
 
+sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+
 sentryTest(
   'attaches traceparent header to tracing without performance (TWP) fetch requests, if `propagateTraceparent` is true',
   async ({ getLocalTestUrl, page }) => {
-    if (shouldSkipTracingTest()) {
-      sentryTest.skip();
-    }
-
     const url = await getLocalTestUrl({ testDir: __dirname });
 
     const [, request0, request1] = await Promise.all([

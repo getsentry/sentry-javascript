@@ -7,11 +7,9 @@ import {
   shouldSkipReplayTest,
 } from '../../../../../utils/replayHelpers';
 
-sentryTest('captures response size from Content-Length header if available', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipReplayTest()) {
-    sentryTest.skip();
-  }
+sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
 
+sentryTest('captures response size from Content-Length header if available', async ({ getLocalTestUrl, page }) => {
   await page.route('http://sentry-test.io/foo', route => {
     return route.fulfill({
       status: 200,
@@ -90,10 +88,6 @@ sentryTest('captures response size from Content-Length header if available', asy
 });
 
 sentryTest('captures response size without Content-Length header', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipReplayTest()) {
-    sentryTest.skip();
-  }
-
   await page.route('http://sentry-test.io/foo', route => {
     return route.fulfill({
       status: 200,
@@ -172,10 +166,6 @@ sentryTest('captures response size without Content-Length header', async ({ getL
 });
 
 sentryTest('captures response size from non-text response body', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipReplayTest()) {
-    sentryTest.skip();
-  }
-
   await page.route('**/foo', async route => {
     return route.fulfill({
       status: 200,

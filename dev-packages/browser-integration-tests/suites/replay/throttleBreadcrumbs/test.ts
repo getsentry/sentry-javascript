@@ -2,12 +2,14 @@ import { expect } from '@playwright/test';
 import { sentryTest } from '../../../utils/fixtures';
 import { getCustomRecordingEvents, shouldSkipReplayTest, waitForReplayRequest } from '../../../utils/replayHelpers';
 
+sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
+
 const THROTTLE_LIMIT = 300;
 
 sentryTest(
   'throttles breadcrumbs when many `console.log` are made at the same time',
   async ({ getLocalTestUrl, page, forceFlushReplay, browserName }) => {
-    if (shouldSkipReplayTest() || browserName !== 'chromium') {
+    if (browserName !== 'chromium') {
       sentryTest.skip();
     }
 

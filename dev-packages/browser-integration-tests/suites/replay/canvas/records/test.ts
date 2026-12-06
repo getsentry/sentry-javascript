@@ -9,12 +9,14 @@ import {
   waitForReplayRequest,
 } from '../../../../utils/replayHelpers';
 
+sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
+
 function isCanvasMutation(snapshot: RecordingSnapshot): boolean {
   return 'source' in snapshot.data && snapshot.data.source === IncrementalSource.CanvasMutation;
 }
 
 sentryTest('can record canvas', async ({ getLocalTestUrl, page, browserName }) => {
-  if (shouldSkipReplayTest() || browserName === 'webkit' || (process.env.PW_BUNDLE || '').startsWith('bundle')) {
+  if (browserName === 'webkit' || (process.env.PW_BUNDLE || '').startsWith('bundle')) {
     sentryTest.skip();
   }
 

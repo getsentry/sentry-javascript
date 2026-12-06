@@ -2,11 +2,9 @@ import { expect } from '@playwright/test';
 import { sentryTest } from '../../../../utils/fixtures';
 import { getCustomRecordingEvents, shouldSkipReplayTest, waitForReplayRequest } from '../../../../utils/replayHelpers';
 
-sentryTest('mutation after threshold results in slow click', async ({ forceFlushReplay, getLocalTestUrl, page }) => {
-  if (shouldSkipReplayTest()) {
-    sentryTest.skip();
-  }
+sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
 
+sentryTest('mutation after threshold results in slow click', async ({ forceFlushReplay, getLocalTestUrl, page }) => {
   const url = await getLocalTestUrl({ testDir: __dirname });
 
   const replayRequestPromise = waitForReplayRequest(page, 0);
@@ -59,10 +57,6 @@ sentryTest('mutation after threshold results in slow click', async ({ forceFlush
 sentryTest(
   'uses updated attributes for click breadcrumbs after mutation',
   async ({ forceFlushReplay, getLocalTestUrl, page }) => {
-    if (shouldSkipReplayTest()) {
-      sentryTest.skip();
-    }
-
     const url = await getLocalTestUrl({ testDir: __dirname });
 
     const replayRequestPromise = waitForReplayRequest(page, 0);
@@ -117,10 +111,6 @@ sentryTest(
 );
 
 sentryTest('multiple clicks are counted', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipReplayTest()) {
-    sentryTest.skip();
-  }
-
   const url = await getLocalTestUrl({ testDir: __dirname });
 
   const replayRequestPromise = waitForReplayRequest(page, 0);
@@ -170,10 +160,6 @@ sentryTest('multiple clicks are counted', async ({ getLocalTestUrl, page }) => {
 });
 
 sentryTest('immediate mutation does not trigger slow click', async ({ forceFlushReplay, getLocalTestUrl, page }) => {
-  if (shouldSkipReplayTest()) {
-    sentryTest.skip();
-  }
-
   const url = await getLocalTestUrl({ testDir: __dirname });
 
   const replayRequestPromise = waitForReplayRequest(page, 0);
@@ -229,10 +215,6 @@ sentryTest('immediate mutation does not trigger slow click', async ({ forceFlush
 });
 
 sentryTest('inline click handler does not trigger slow click', async ({ forceFlushReplay, getLocalTestUrl, page }) => {
-  if (shouldSkipReplayTest()) {
-    sentryTest.skip();
-  }
-
   const url = await getLocalTestUrl({ testDir: __dirname });
 
   const replayRequestPromise = waitForReplayRequest(page, 0);
@@ -273,10 +255,6 @@ sentryTest('inline click handler does not trigger slow click', async ({ forceFlu
 });
 
 sentryTest('mouseDown events are considered', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipReplayTest()) {
-    sentryTest.skip();
-  }
-
   const url = await getLocalTestUrl({ testDir: __dirname });
 
   const replayRequestPromise = waitForReplayRequest(page, 0);

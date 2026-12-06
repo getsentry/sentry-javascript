@@ -4,11 +4,11 @@ import { sentryTest } from '../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../utils/helpers';
 import { getSpanOp, waitForStreamedSpan } from '../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+
 sentryTest(
   'sends http.client span for fetch requests without an active span with default span streaming',
   async ({ getLocalTestUrl, page }) => {
-    sentryTest.skip(shouldSkipTracingTest());
-
     await page.route('http://sentry-test-site.example/api/test', route => {
       route.fulfill({
         status: 200,

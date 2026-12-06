@@ -4,6 +4,8 @@ import type { SerializedMetric } from '@sentry/core';
 import { sentryTest } from '../../../../utils/fixtures';
 import { shouldSkipMetricsTest, shouldSkipTracingTest, waitForMetrics } from '../../../../utils/helpers';
 
+sentryTest.skip(shouldSkipTracingTest() || shouldSkipMetricsTest(), 'Requires tracing and metrics');
+
 function getIdentifier(m: SerializedMetric): unknown {
   return m.attributes?.['ui.element.identifier']?.value;
 }
@@ -15,7 +17,7 @@ function getPaintType(m: SerializedMetric): unknown {
 sentryTest(
   'emits element timing metrics for elements rendered during pageload',
   async ({ getLocalTestUrl, page, browserName }) => {
-    if (shouldSkipTracingTest() || shouldSkipMetricsTest() || browserName === 'webkit') {
+    if (browserName === 'webkit') {
       sentryTest.skip();
     }
 
@@ -75,7 +77,7 @@ sentryTest(
 );
 
 sentryTest('emits element timing metrics after navigation', async ({ getLocalTestUrl, page, browserName }) => {
-  if (shouldSkipTracingTest() || shouldSkipMetricsTest() || browserName === 'webkit') {
+  if (browserName === 'webkit') {
     sentryTest.skip();
   }
 

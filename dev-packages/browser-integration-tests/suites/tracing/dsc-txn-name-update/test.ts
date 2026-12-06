@@ -10,11 +10,9 @@ import {
 } from '../../../utils/helpers';
 import { waitForStreamedSpanAndTraceHeader } from '../../../utils/spanUtils';
 
-sentryTest('updates the DSC when the txn name is updated and high-quality', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipTracingTest()) {
-    sentryTest.skip();
-  }
+sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
 
+sentryTest('updates the DSC when the txn name is updated and high-quality', async ({ getLocalTestUrl, page }) => {
   const url = await getLocalTestUrl({ testDir: __dirname });
 
   await page.route('https://sentry-test-site.example/**/*', route => {

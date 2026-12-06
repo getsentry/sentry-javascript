@@ -3,13 +3,11 @@ import { sentryTest } from '../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../utils/helpers';
 import { waitForStreamedSpanAndTraceHeaderOnUrl } from '../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+
 sentryTest(
   'should send dynamic sampling context data in trace envelope header of a streamed span envelope',
   async ({ getLocalTestUrl, page }) => {
-    if (shouldSkipTracingTest()) {
-      sentryTest.skip();
-    }
-
     const url = await getLocalTestUrl({ testDir: __dirname });
 
     const [, traceHeader] = await waitForStreamedSpanAndTraceHeaderOnUrl(page, url);

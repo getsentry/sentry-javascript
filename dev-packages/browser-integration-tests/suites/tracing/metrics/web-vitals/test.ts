@@ -12,6 +12,8 @@ import { sentryTest } from '../../../../utils/fixtures';
 import { shouldSkipTracingTest, waitForLcpCandidate } from '../../../../utils/helpers';
 import { getSpanOp, waitForStreamedSpan } from '../../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+
 /**
  * Bit of an odd test but we previously ran into cases where we would report TTFB > (LCP, FCP, FP)
  * This should never happen and this test serves as a regression test for that.
@@ -21,7 +23,7 @@ import { getSpanOp, waitForStreamedSpan } from '../../../../utils/spanUtils';
  */
 sentryTest('paint web vitals values are greater than TTFB', async ({ browserName, getLocalTestUrl, page }) => {
   // Only run in chromium to ensure all vitals are present
-  if (shouldSkipTracingTest() || browserName !== 'chromium') {
+  if (browserName !== 'chromium') {
     sentryTest.skip();
   }
 
@@ -69,9 +71,6 @@ sentryTest(
   'captures time origin and navigation activationStart as span attributes',
   async ({ getLocalTestUrl, page }) => {
     // Only run in chromium to ensure all vitals are present
-    if (shouldSkipTracingTest()) {
-      sentryTest.skip();
-    }
 
     const url = await getLocalTestUrl({ testDir: __dirname });
     const [eventData] = await Promise.all([

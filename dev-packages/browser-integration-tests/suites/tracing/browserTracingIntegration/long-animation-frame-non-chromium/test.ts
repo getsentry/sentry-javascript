@@ -4,11 +4,13 @@ import { sentryTest } from '../../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../../utils/helpers';
 import { collectStreamedSpans, getSpanOp, waitForStreamedSpanAndTraceHeaderOnUrl } from '../../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+
 sentryTest(
   'should not capture long animation frame or long task when browser is non-chromium',
   async ({ browserName, getLocalTestUrl, page }) => {
     // Only test non-chromium browsers
-    if (shouldSkipTracingTest() || browserName === 'chromium') {
+    if (browserName === 'chromium') {
       sentryTest.skip();
     }
 

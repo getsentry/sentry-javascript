@@ -5,13 +5,11 @@ import { sentryTest } from '../../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../../utils/helpers';
 import { getSpanOp, waitForStreamedSpan } from '../../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+
 sentryTest(
   'drops the URL fragment of fetch request spans when urlQueryParams is off',
   async ({ getLocalTestUrl, page }) => {
-    if (shouldSkipTracingTest()) {
-      sentryTest.skip();
-    }
-
     await page.route('http://sentry-test-site.example/*', route => route.fulfill({ body: 'ok' }));
 
     const url = await getLocalTestUrl({ testDir: __dirname });

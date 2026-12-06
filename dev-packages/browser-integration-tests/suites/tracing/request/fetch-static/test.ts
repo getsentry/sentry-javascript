@@ -7,11 +7,9 @@ import {
   waitForTransactionRequestOnUrl,
 } from '../../../../utils/helpers';
 
-sentryTest('should create spans for fetch requests', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipTracingTest()) {
-    sentryTest.skip();
-  }
+sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
 
+sentryTest('should create spans for fetch requests', async ({ getLocalTestUrl, page }) => {
   await page.route('http://sentry-test-site.example/*', route => route.fulfill({ body: 'ok' }));
 
   const url = await getLocalTestUrl({ testDir: __dirname });
@@ -42,10 +40,6 @@ sentryTest('should create spans for fetch requests', async ({ getLocalTestUrl, p
 });
 
 sentryTest('attaches `sentry-trace` and `baggage` headers to fetch requests', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipTracingTest()) {
-    sentryTest.skip();
-  }
-
   await page.route('http://sentry-test-site.example/*', route => route.fulfill({ body: 'ok' }));
 
   const url = await getLocalTestUrl({ testDir: __dirname });

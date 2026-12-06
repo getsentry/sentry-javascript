@@ -7,6 +7,8 @@ import {
   waitForReplayRequest,
 } from '../../../../utils/replayHelpers';
 
+sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
+
 // Playwright turns the bfcache off, and chrome-headless-shell does not support it
 sentryTest.use({
   channel: 'chromium',
@@ -14,7 +16,7 @@ sentryTest.use({
 });
 
 // Skip at file level, before the browser starts: other browsers do not accept the `chromium` channel
-sentryTest.skip(({ browserName }) => browserName !== 'chromium' || shouldSkipReplayTest());
+sentryTest.skip(({ browserName }) => browserName !== 'chromium');
 
 sentryTest(
   'link click that leaves the page is not a slow click after a bfcache restore',

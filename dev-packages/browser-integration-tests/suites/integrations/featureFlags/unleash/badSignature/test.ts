@@ -2,10 +2,9 @@ import { expect } from '@playwright/test';
 import { sentryTest } from '../../../../../utils/fixtures';
 import { shouldSkipFeatureFlagsTest } from '../../../../../utils/helpers';
 
+sentryTest.skip(shouldSkipFeatureFlagsTest(), 'Requires feature flag integrations');
+
 sentryTest('Logs and returns if isEnabled does not match expected signature', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipFeatureFlagsTest()) {
-    sentryTest.skip();
-  }
   const bundleKey = process.env.PW_BUNDLE || '';
   const hasDebug = !bundleKey.includes('_min');
 

@@ -2,11 +2,13 @@ import { expect } from '@playwright/test';
 import { sentryTest } from '../../../../utils/fixtures';
 import { getReplaySnapshot, shouldSkipReplayTest, waitForReplayRunning } from '../../../../utils/replayHelpers';
 
+sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
+
 sentryTest(
   '[error-mode] should not flush if error event is ignored in beforeErrorSampling',
   async ({ getLocalTestUrl, page, browserName, forceFlushReplay }) => {
     // Skipping this in webkit because it is flakey there
-    if (shouldSkipReplayTest() || browserName === 'webkit') {
+    if (browserName === 'webkit') {
       sentryTest.skip();
     }
 

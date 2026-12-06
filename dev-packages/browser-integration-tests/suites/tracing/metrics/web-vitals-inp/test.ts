@@ -18,8 +18,10 @@ import { sentryTest } from '../../../../utils/fixtures';
 import { hidePage, shouldSkipTracingTest } from '../../../../utils/helpers';
 import { collectStreamedSpans, getSpanOp, waitForStreamedSpan } from '../../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+
 sentryTest.beforeEach(async ({ browserName }) => {
-  if (shouldSkipTracingTest() || browserName !== 'chromium') {
+  if (browserName !== 'chromium') {
     sentryTest.skip();
   }
 });

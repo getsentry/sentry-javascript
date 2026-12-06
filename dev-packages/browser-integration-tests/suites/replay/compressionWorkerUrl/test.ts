@@ -11,13 +11,11 @@ import {
   waitForReplayRequest,
 } from '../../../utils/replayHelpers';
 
+sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
+
 sentryTest(
   'replay recording should be compressed if using custom workerUrl',
   async ({ getLocalTestUrl, page, forceFlushReplay }) => {
-    if (shouldSkipReplayTest()) {
-      sentryTest.skip();
-    }
-
     const reqPromise0 = waitForReplayRequest(page, 0);
 
     const url = await getLocalTestUrl({ testDir: __dirname });

@@ -11,13 +11,15 @@ import {
   waitForReplayRequest,
 } from '../../../utils/replayHelpers';
 
+sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
+
 // Session should expire after 2s - keep in sync with init.js
 const SESSION_TIMEOUT = 2000;
 
 sentryTest(
   'handles an expired session that re-samples to session',
   async ({ browserName, forceFlushReplay, getLocalTestUrl, page }) => {
-    if (shouldSkipReplayTest() || browserName !== 'chromium') {
+    if (browserName !== 'chromium') {
       sentryTest.skip();
     }
 
@@ -73,7 +75,7 @@ sentryTest(
 sentryTest(
   'handles an expired session that re-samples to buffer',
   async ({ browserName, forceFlushReplay, getLocalTestUrl, page }) => {
-    if (shouldSkipReplayTest() || browserName !== 'chromium') {
+    if (browserName !== 'chromium') {
       sentryTest.skip();
     }
 

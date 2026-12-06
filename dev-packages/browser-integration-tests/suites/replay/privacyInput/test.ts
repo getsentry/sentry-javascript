@@ -10,6 +10,8 @@ import {
   waitForReplayRequest,
 } from '../../../utils/replayHelpers';
 
+sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
+
 function isInputMutation(
   snap: IncrementalRecordingSnapshot,
 ): snap is IncrementalRecordingSnapshot & { data: inputData } {
@@ -20,7 +22,7 @@ sentryTest(
   'should mask input initial value and its changes',
   async ({ browserName, forceFlushReplay, getLocalTestUrl, page }) => {
     // TODO(replay): This is flakey on webkit (~1%) where we do not always get the latest mutation.
-    if (shouldSkipReplayTest() || browserName === 'webkit') {
+    if (browserName === 'webkit') {
       sentryTest.skip();
     }
 
@@ -85,7 +87,7 @@ sentryTest(
   'should mask textarea initial value and its changes',
   async ({ browserName, forceFlushReplay, getLocalTestUrl, page }) => {
     // TODO(replay): This is flakey on webkit (~1%) where we do not always get the latest mutation.
-    if (shouldSkipReplayTest() || browserName === 'webkit') {
+    if (browserName === 'webkit') {
       sentryTest.skip();
     }
 

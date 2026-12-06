@@ -7,11 +7,9 @@ import {
   FLAG_BUFFER_SIZE,
 } from '../../../../../../utils/helpers';
 
-sentryTest('Flag evaluation error hook', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipFeatureFlagsTest()) {
-    sentryTest.skip();
-  }
+sentryTest.skip(shouldSkipFeatureFlagsTest(), 'Requires feature flag integrations');
 
+sentryTest('Flag evaluation error hook', async ({ getLocalTestUrl, page }) => {
   await page.route(/^https:\/\/dsn\.ingest\.sentry\.io\//, route => {
     return route.fulfill({
       status: 200,

@@ -3,10 +3,11 @@ import { sentryTest } from '../../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../../utils/helpers';
 import { getSpanOp, waitForStreamedSpan } from '../../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+
 sentryTest(
   'drops circular object attributes while preserving supported attributes on root and child spans',
   async ({ getLocalTestUrl, page }) => {
-    sentryTest.skip(shouldSkipTracingTest());
     const url = await getLocalTestUrl({ testDir: __dirname });
     const rootPromise = waitForStreamedSpan(page, span => span.name === 'circular_object_test_transaction');
     const childPromise = waitForStreamedSpan(page, span => getSpanOp(span) === 'circular_object_test_span');

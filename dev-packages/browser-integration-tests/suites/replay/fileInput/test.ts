@@ -9,6 +9,8 @@ import {
   waitForReplayRequest,
 } from '../../../utils/replayHelpers';
 
+sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
+
 function isInputMutation(
   snap: IncrementalRecordingSnapshot,
 ): snap is IncrementalRecordingSnapshot & { data: inputData } {
@@ -19,7 +21,7 @@ sentryTest(
   'should not capture file input mutations',
   async ({ forceFlushReplay, getLocalTestUrl, page, browserName }) => {
     // This seems to be flaky on webkit, so skipping there
-    if (shouldSkipReplayTest() || browserName === 'webkit') {
+    if (browserName === 'webkit') {
       sentryTest.skip();
     }
 

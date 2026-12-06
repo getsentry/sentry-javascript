@@ -7,11 +7,9 @@ import {
   waitForErrorRequest,
 } from '../../../../../../utils/helpers';
 
-sentryTest('GrowthBook onError: forked scopes are isolated', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipFeatureFlagsTest()) {
-    sentryTest.skip();
-  }
+sentryTest.skip(shouldSkipFeatureFlagsTest(), 'Requires feature flag integrations');
 
+sentryTest('GrowthBook onError: forked scopes are isolated', async ({ getLocalTestUrl, page }) => {
   await page.route(/^https:\/\/dsn\.ingest\.sentry\.io\//, route => {
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'test-id' }) });
   });

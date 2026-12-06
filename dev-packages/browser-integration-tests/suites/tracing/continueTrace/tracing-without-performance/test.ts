@@ -7,6 +7,8 @@ import {
   waitForErrorRequest,
 } from '../../../../utils/helpers';
 
+sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+
 const SAMPLED_TRACE_ID = '12345678901234567890123456789012';
 const UNSAMPLED_TRACE_ID = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const DEFERRED_TRACE_ID = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
@@ -62,10 +64,6 @@ for (const variant of VARIANTS) {
   sentryTest(
     `continueTrace continues the ${variant.button} incoming trace in TwP mode`,
     async ({ getLocalTestUrl, page }) => {
-      if (shouldSkipTracingTest()) {
-        sentryTest.skip();
-      }
-
       const url = await getLocalTestUrl({ testDir: __dirname });
 
       const outgoingRequestPromise = page.waitForRequest('http://sentry-test-site.example/**');

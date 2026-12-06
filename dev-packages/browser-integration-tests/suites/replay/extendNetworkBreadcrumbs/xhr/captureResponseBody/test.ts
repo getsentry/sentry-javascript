@@ -7,9 +7,11 @@ import {
   shouldSkipReplayTest,
 } from '../../../../../utils/replayHelpers';
 
+sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
+
 sentryTest('captures text response body', async ({ getLocalTestUrl, page, browserName }) => {
   // These are a bit flaky on non-chromium browsers
-  if (shouldSkipReplayTest() || browserName !== 'chromium') {
+  if (browserName !== 'chromium') {
     sentryTest.skip();
   }
 
@@ -85,7 +87,7 @@ sentryTest('captures text response body', async ({ getLocalTestUrl, page, browse
 
 sentryTest('captures JSON response body', async ({ getLocalTestUrl, page, browserName }) => {
   // These are a bit flaky on non-chromium browsers
-  if (shouldSkipReplayTest() || browserName !== 'chromium') {
+  if (browserName !== 'chromium') {
     sentryTest.skip();
   }
 
@@ -161,7 +163,7 @@ sentryTest('captures JSON response body', async ({ getLocalTestUrl, page, browse
 
 sentryTest('captures JSON response body when responseType=json', async ({ getLocalTestUrl, page, browserName }) => {
   // These are a bit flaky on non-chromium browsers
-  if (shouldSkipReplayTest() || browserName !== 'chromium') {
+  if (browserName !== 'chromium') {
     sentryTest.skip();
   }
 
@@ -239,7 +241,7 @@ sentryTest('captures JSON response body when responseType=json', async ({ getLoc
 
 sentryTest('captures non-text response body', async ({ getLocalTestUrl, page, browserName }) => {
   // These are a bit flaky on non-chromium browsers
-  if (shouldSkipReplayTest() || browserName !== 'chromium') {
+  if (browserName !== 'chromium') {
     sentryTest.skip();
   }
 
@@ -315,7 +317,7 @@ sentryTest('captures non-text response body', async ({ getLocalTestUrl, page, br
 
 sentryTest('does not capture response body when URL does not match', async ({ getLocalTestUrl, page, browserName }) => {
   // These are a bit flaky on non-chromium browsers
-  if (shouldSkipReplayTest() || browserName !== 'chromium') {
+  if (browserName !== 'chromium') {
     sentryTest.skip();
   }
 

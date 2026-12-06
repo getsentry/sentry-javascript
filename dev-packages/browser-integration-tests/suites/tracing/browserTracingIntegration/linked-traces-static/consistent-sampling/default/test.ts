@@ -9,12 +9,10 @@ import {
   waitForTransactionRequest,
 } from '../../../../../../utils/helpers';
 
+sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+
 sentryTest.describe('When `consistentTraceSampling` is `true`', () => {
   sentryTest('Continues sampling decision from initial pageload', async ({ getLocalTestUrl, page }) => {
-    if (shouldSkipTracingTest()) {
-      sentryTest.skip();
-    }
-
     const url = await getLocalTestUrl({ testDir: __dirname });
 
     const { pageloadTraceContext, pageloadSampleRand } = await sentryTest.step('Initial pageload', async () => {
@@ -83,10 +81,6 @@ sentryTest.describe('When `consistentTraceSampling` is `true`', () => {
   });
 
   sentryTest('Propagates continued sampling decision to outgoing requests', async ({ page, getLocalTestUrl }) => {
-    if (shouldSkipTracingTest()) {
-      sentryTest.skip();
-    }
-
     const url = await getLocalTestUrl({ testDir: __dirname });
 
     const { pageloadTraceContext, pageloadSampleRand } = await sentryTest.step('Initial pageload', async () => {
