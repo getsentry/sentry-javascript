@@ -3,6 +3,8 @@ import { SENTRY_LINK_TYPE } from '@sentry/conventions/attributes';
 import { sentryTest } from '../../../../../utils/fixtures';
 import { envelopeRequestParser, shouldSkipTracingTest, waitForTransactionRequest } from '../../../../../utils/helpers';
 
+sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+
 /*
   This is quite peculiar behavior but it's a result of the route-based trace lifetime.
   Once we shortened trace lifetime, this whole scenario will change as the interaction
@@ -12,10 +14,6 @@ import { envelopeRequestParser, shouldSkipTracingTest, waitForTransactionRequest
 sentryTest(
   'only the first root spans in the trace link back to the previous trace',
   async ({ getLocalTestUrl, page }) => {
-    if (shouldSkipTracingTest()) {
-      sentryTest.skip();
-    }
-
     const url = await getLocalTestUrl({ testDir: __dirname });
 
     const pageloadTraceContext = await sentryTest.step('Initial pageload', async () => {

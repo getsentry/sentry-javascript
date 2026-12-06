@@ -12,13 +12,14 @@ import {
 } from '../../../../utils/helpers';
 import { getSpanOp, waitForStreamedSpanAndTraceHeader } from '../../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+
 const META_TAG_TRACE_ID = '12345678901234567890123456789012';
 const META_TAG_PARENT_SPAN_ID = '1234567890123456';
 
 for (const lifecycle of ['stream', 'static'] as const) {
   sentryTest.describe(`pageload continued from a <meta> tag sentry-trace without a DSC (${lifecycle})`, () => {
     sentryTest.beforeEach(async ({ page }) => {
-      sentryTest.skip(shouldSkipTracingTest());
       await page.addInitScript(lifecycle => {
         (window as any)._testTraceLifecycle = lifecycle;
       }, lifecycle);

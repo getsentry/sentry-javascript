@@ -10,10 +10,12 @@ import {
   waitForReplayRunning,
 } from '../../../utils/replayHelpers';
 
+sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
+
 sentryTest(
   'buffer mode remains after interrupting error event ingest',
   async ({ getLocalTestUrl, page, browserName }) => {
-    if (shouldSkipReplayTest() || browserName === 'webkit') {
+    if (browserName === 'webkit') {
       sentryTest.skip();
     }
 
@@ -92,7 +94,7 @@ sentryTest(
 );
 
 sentryTest('buffer mode remains after interrupting replay flush', async ({ getLocalTestUrl, page, browserName }) => {
-  if (shouldSkipReplayTest() || browserName === 'webkit') {
+  if (browserName === 'webkit') {
     sentryTest.skip();
   }
 
@@ -178,7 +180,7 @@ sentryTest('buffer mode remains after interrupting replay flush', async ({ getLo
 sentryTest(
   'starts a new session after interrupting replay flush and session "expires"',
   async ({ getLocalTestUrl, page, browserName }) => {
-    if (shouldSkipReplayTest() || browserName === 'webkit') {
+    if (browserName === 'webkit') {
       sentryTest.skip();
     }
 

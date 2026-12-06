@@ -10,9 +10,11 @@ import {
   waitForErrorRequest,
 } from '../../../utils/helpers';
 
+sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+
 sentryTest('makes a call to sentry.io to diagnose SDK connectivity', async ({ getLocalTestUrl, page }) => {
   const bundle = process.env.PW_BUNDLE;
-  if (shouldSkipTracingTest() || !!bundle) {
+  if (!!bundle) {
     // the CDN bundle doesn't export diagnoseSdkConnectivity. So skipping the test for bundles.
     sentryTest.skip();
   }

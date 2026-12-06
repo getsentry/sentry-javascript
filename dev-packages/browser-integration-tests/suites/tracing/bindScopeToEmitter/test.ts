@@ -3,11 +3,10 @@ import { sentryTest } from '../../../utils/fixtures';
 import { shouldSkipCdnBundleTest, shouldSkipTracingTest } from '../../../utils/helpers';
 import { waitForStreamedSpan } from '../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest() || shouldSkipCdnBundleTest(), 'Requires tracing and npm package exports');
+
 sentryTest('bindScopeToEmitter runs listeners with the bound scope active', async ({ getLocalTestUrl, page }) => {
   // `bindScopeToEmitter` is not exported from the CDN bundles, only from npm.
-  if (shouldSkipTracingTest() || shouldSkipCdnBundleTest()) {
-    sentryTest.skip();
-  }
 
   const rootSpanPromise = waitForStreamedSpan(page, span => span.name === 'parent');
   const childSpanPromise = waitForStreamedSpan(page, span => span.name === 'child-bound');

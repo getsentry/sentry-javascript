@@ -9,13 +9,12 @@ import {
   waitForTransactionRequest,
 } from '../../../../utils/helpers';
 
+sentryTest.skip(shouldSkipTracingTest() || shouldSkipCdnBundleTest(), 'Requires tracing and npm package exports');
+
 sentryTest(
   'filters ui.interaction.click spans for spotlight elements via ignoreSpans',
   async ({ getLocalTestUrl, page }) => {
     // spotlightBrowserIntegration is not available in CDN bundles
-    if (shouldSkipTracingTest() || shouldSkipCdnBundleTest()) {
-      sentryTest.skip();
-    }
 
     const url = await getLocalTestUrl({ testDir: __dirname });
     const pageloadPromise = waitForTransactionRequest(page, txn => txn.contexts?.trace?.op === PAGELOAD);

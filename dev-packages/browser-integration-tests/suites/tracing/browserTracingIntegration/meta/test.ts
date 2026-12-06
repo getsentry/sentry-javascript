@@ -4,8 +4,9 @@ import { sentryTest } from '../../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../../utils/helpers';
 import { collectStreamedSpans, getSpanOp, waitForStreamedSpanAndTraceHeaderOnUrl } from '../../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+
 sentryTest('creates a pageload span based on `sentry-trace` <meta>', async ({ getLocalTestUrl, page }) => {
-  sentryTest.skip(shouldSkipTracingTest());
   const url = await getLocalTestUrl({ testDir: __dirname });
   const spans = collectStreamedSpans(page);
   const [pageload] = await waitForStreamedSpanAndTraceHeaderOnUrl(page, url);
@@ -22,7 +23,6 @@ sentryTest('creates a pageload span based on `sentry-trace` <meta>', async ({ ge
 sentryTest(
   'propagates `baggage` <meta> in the span envelope without adding own data',
   async ({ getLocalTestUrl, page }) => {
-    sentryTest.skip(shouldSkipTracingTest());
     const url = await getLocalTestUrl({ testDir: __dirname });
     const [, trace] = await waitForStreamedSpanAndTraceHeaderOnUrl(page, url);
     expect(trace).toEqual({
@@ -36,7 +36,6 @@ sentryTest(
 );
 
 sentryTest("creates a navigation that's not influenced by `sentry-trace` <meta>", async ({ getLocalTestUrl, page }) => {
-  sentryTest.skip(shouldSkipTracingTest());
   const url = await getLocalTestUrl({ testDir: __dirname });
   const spans = collectStreamedSpans(page);
   const [pageload] = await waitForStreamedSpanAndTraceHeaderOnUrl(page, url);

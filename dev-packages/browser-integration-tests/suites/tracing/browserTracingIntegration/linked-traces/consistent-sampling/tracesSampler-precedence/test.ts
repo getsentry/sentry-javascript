@@ -13,6 +13,8 @@ import {
 } from '../../../../../../utils/helpers';
 import { getSpanOp, waitForStreamedSpanEnvelope } from '../../../../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+
 /**
  * This test demonstrates that:
  * - explicit sampling decisions in `tracesSampler` has precedence over consistent sampling
@@ -20,8 +22,6 @@ import { getSpanOp, waitForStreamedSpanEnvelope } from '../../../../../../utils/
  */
 sentryTest.describe('When `consistentTraceSampling` is `true`', () => {
   sentryTest('explicit sampling decisions in `tracesSampler` have precedence', async ({ getLocalTestUrl, page }) => {
-    sentryTest.skip(shouldSkipTracingTest());
-
     const url = await getLocalTestUrl({ testDir: __dirname });
 
     const { pageloadSpan } = await sentryTest.step('Initial pageload', async () => {

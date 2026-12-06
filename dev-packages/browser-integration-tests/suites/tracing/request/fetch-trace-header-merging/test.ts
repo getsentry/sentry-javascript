@@ -3,6 +3,8 @@ import { expect } from '@playwright/test';
 import { sentryTest } from '../../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../../utils/helpers';
 
+sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+
 async function assertRequests({
   page,
   buttonSelector,
@@ -49,10 +51,6 @@ async function assertRequests({
 sentryTest(
   'Ensure the SDK does not infinitely append tracing headers to outgoing requests',
   async ({ getLocalTestUrl, page }) => {
-    if (shouldSkipTracingTest()) {
-      sentryTest.skip();
-    }
-
     const url = await getLocalTestUrl({ testDir: __dirname });
     await page.goto(url);
 

@@ -7,11 +7,9 @@ import {
   waitForReplayRequests,
 } from '../../../../utils/replayHelpers';
 
-sentryTest('captures multi click when not detecting slow click', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipReplayTest()) {
-    sentryTest.skip();
-  }
+sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
 
+sentryTest('captures multi click when not detecting slow click', async ({ getLocalTestUrl, page }) => {
   const url = await getLocalTestUrl({ testDir: __dirname });
 
   await Promise.all([waitForReplayRequest(page, 0), page.goto(url)]);
@@ -92,7 +90,7 @@ sentryTest('captures multi click when not detecting slow click', async ({ getLoc
 });
 
 sentryTest('captures multiple multi clicks', async ({ getLocalTestUrl, page, forceFlushReplay, browserName }) => {
-  if (shouldSkipReplayTest() || browserName === 'webkit') {
+  if (browserName === 'webkit') {
     sentryTest.skip();
   }
 

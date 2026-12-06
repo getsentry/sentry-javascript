@@ -19,12 +19,14 @@ import {
   waitForReplayRequest,
 } from '../../../utils/replayHelpers';
 
+sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
+
 sentryTest(
   'replay recording should contain default performance spans',
   async ({ getLocalTestUrl, page, browserName }) => {
     // We only test this against the NPM package and replay bundles
     // and only on chromium as most performance entries are only available in chromium
-    if (shouldSkipReplayTest() || browserName !== 'chromium') {
+    if (browserName !== 'chromium') {
       sentryTest.skip();
     }
 
@@ -75,7 +77,7 @@ sentryTest(
   'replay recording should contain a click breadcrumb when a button is clicked',
   async ({ forceFlushReplay, getLocalTestUrl, page, browserName }) => {
     // TODO(replay): This is flakey on webkit where clicks are flakey
-    if (shouldSkipReplayTest() || browserName === 'webkit') {
+    if (browserName === 'webkit') {
       sentryTest.skip();
     }
 
@@ -172,7 +174,7 @@ sentryTest(
   'replay recording should contain an "options" breadcrumb for Replay SDK configuration',
   async ({ forceFlushReplay, getLocalTestUrl, page, browserName }) => {
     // TODO(replay): This is flakey on webkit where clicks are flakey
-    if (shouldSkipReplayTest() || browserName === 'webkit') {
+    if (browserName === 'webkit') {
       sentryTest.skip();
     }
 

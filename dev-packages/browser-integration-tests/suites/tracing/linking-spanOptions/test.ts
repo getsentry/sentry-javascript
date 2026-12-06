@@ -4,11 +4,9 @@ import { sentryTest } from '../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../utils/helpers';
 import { collectStreamedSpans, waitForStreamedSpan } from '../../../utils/spanUtils';
 
-sentryTest('should link spans by adding "links" to span options', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipTracingTest()) {
-    sentryTest.skip();
-  }
+sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
 
+sentryTest('should link spans by adding "links" to span options', async ({ getLocalTestUrl, page }) => {
   const rootSpan1Promise = waitForStreamedSpan(page, event => event.name === 'rootSpan1');
   const rootSpan2Promise = waitForStreamedSpan(page, event => event.name === 'rootSpan2');
   const rootSpan3Promise = waitForStreamedSpan(page, event => event.name === 'rootSpan3');

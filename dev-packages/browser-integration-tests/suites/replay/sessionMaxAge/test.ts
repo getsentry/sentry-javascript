@@ -10,6 +10,8 @@ import {
   waitForReplayRequest,
 } from '../../../utils/replayHelpers';
 
+sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
+
 // Session should be max. 4s long
 const MAX_REPLAY_DURATION = 4000;
 
@@ -18,10 +20,6 @@ const MAX_REPLAY_DURATION = 4000;
   in multiple steps (2s, 2s) instead of waiting for the whole time at once (4s).
 */
 sentryTest('handles session that exceeds max age', async ({ forceFlushReplay, getLocalTestUrl, page }) => {
-  if (shouldSkipReplayTest()) {
-    sentryTest.skip();
-  }
-
   const reqPromise0 = waitForReplayRequest(page, 0);
   const reqPromise1 = waitForReplayRequest(page, 1);
 

@@ -5,10 +5,10 @@ import { sentryTest } from '../../../../../../utils/fixtures';
 import { shouldSkipTracingTest, waitForTracingHeadersOnUrl } from '../../../../../../utils/helpers';
 import { getSpanOp, waitForStreamedSpanEnvelope } from '../../../../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+
 sentryTest.describe('When `consistentTraceSampling` is `true`', () => {
   sentryTest('continues sampling decision from initial pageload span', async ({ getLocalTestUrl, page }) => {
-    sentryTest.skip(shouldSkipTracingTest());
-
     const url = await getLocalTestUrl({ testDir: __dirname });
 
     const { pageloadSpan, pageloadSampleRand } = await sentryTest.step('Initial pageload', async () => {
@@ -81,8 +81,6 @@ sentryTest.describe('When `consistentTraceSampling` is `true`', () => {
   });
 
   sentryTest('Propagates continued sampling decision to outgoing requests', async ({ page, getLocalTestUrl }) => {
-    sentryTest.skip(shouldSkipTracingTest());
-
     const url = await getLocalTestUrl({ testDir: __dirname });
 
     const { pageloadSpan, pageloadSampleRand } = await sentryTest.step('Initial pageload', async () => {

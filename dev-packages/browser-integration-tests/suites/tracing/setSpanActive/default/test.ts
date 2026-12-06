@@ -3,9 +3,9 @@ import { sentryTest } from '../../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../../utils/helpers';
 import { collectStreamedSpans, waitForStreamedSpan } from '../../../../utils/spanUtils';
 
-sentryTest('sets an inactive span active and adds child spans to it', async ({ getLocalTestUrl, page }) => {
-  sentryTest.skip(shouldSkipTracingTest());
+sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
 
+sentryTest('sets an inactive span active and adds child spans to it', async ({ getLocalTestUrl, page }) => {
   const spans = collectStreamedSpans(page);
   const rootPromise = waitForStreamedSpan(page, span => span.name === 'checkout-flow' && span.is_segment);
 

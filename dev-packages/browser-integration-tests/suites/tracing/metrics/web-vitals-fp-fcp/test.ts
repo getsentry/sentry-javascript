@@ -5,12 +5,14 @@ import { sentryTest } from '../../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../../utils/helpers';
 import { collectStreamedSpans, getSpanOp, waitForStreamedSpan } from '../../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+
 [
   { vital: 'fp', attribute: BROWSER_WEB_VITAL_FP_VALUE, name: 'first-paint', chromiumOnly: true },
   { vital: 'fcp', attribute: BROWSER_WEB_VITAL_FCP_VALUE, name: 'first-contentful-paint', chromiumOnly: false },
 ].forEach(({ vital, attribute, name, chromiumOnly }) => {
   sentryTest(`captures ${vital.toUpperCase()} and its paint span`, async ({ getLocalTestUrl, page, browserName }) => {
-    sentryTest.skip(shouldSkipTracingTest() || (chromiumOnly && browserName !== 'chromium'));
+    sentryTest.skip(chromiumOnly && browserName !== 'chromium');
     const spans = collectStreamedSpans(page);
     const pageloadPromise = waitForStreamedSpan(page, span => span.is_segment && getSpanOp(span) === PAGELOAD);
     const url = await getLocalTestUrl({ testDir: __dirname });

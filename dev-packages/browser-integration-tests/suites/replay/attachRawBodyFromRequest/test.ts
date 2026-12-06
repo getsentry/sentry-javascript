@@ -5,6 +5,8 @@ import { sentryTest } from '../../../utils/fixtures';
 import { envelopeRequestParser, waitForErrorRequest } from '../../../utils/helpers';
 import { collectReplayRequests, getReplayPerformanceSpans, shouldSkipReplayTest } from '../../../utils/replayHelpers';
 
+sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
+
 /**
  * Shared helper to run the common test flow
  */
@@ -17,10 +19,6 @@ async function runRequestFetchTest(
     expectedExtraReplayData?: any;
   },
 ) {
-  if (shouldSkipReplayTest()) {
-    sentryTest.skip();
-  }
-
   await page.route('http://sentry-test.io/foo', route => route.fulfill({ status: 200 }));
 
   const requestPromise = waitForErrorRequest(page);

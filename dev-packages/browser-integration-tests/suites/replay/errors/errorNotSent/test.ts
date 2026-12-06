@@ -2,13 +2,11 @@ import { expect } from '@playwright/test';
 import { sentryTest } from '../../../../utils/fixtures';
 import { getReplaySnapshot, shouldSkipReplayTest } from '../../../../utils/replayHelpers';
 
+sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
+
 sentryTest(
   '[error-mode] should handle errors that result in API error response',
   async ({ getLocalTestUrl, page, forceFlushReplay }) => {
-    if (shouldSkipReplayTest()) {
-      sentryTest.skip();
-    }
-
     let callsToSentry = 0;
 
     await page.route(/^https:\/\/dsn\.ingest\.sentry\.io\//, route => {

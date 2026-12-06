@@ -8,8 +8,10 @@ import {
   waitForReplayRequest,
 } from '../../../../utils/replayHelpers';
 
+sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
+
 sentryTest('should capture feedback', async ({ forceFlushReplay, getLocalTestUrl, page }) => {
-  if (shouldSkipFeedbackTest() || shouldSkipReplayTest()) {
+  if (shouldSkipFeedbackTest()) {
     sentryTest.skip();
   }
 

@@ -3,9 +3,9 @@ import { sentryTest } from '../../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../../utils/helpers';
 import { waitForStreamedSpanEnvelope } from '../../../../utils/spanUtils';
 
-sentryTest('infers user IP and user agent on streamed spans by default', async ({ getLocalTestUrl, page }) => {
-  sentryTest.skip(shouldSkipTracingTest());
+sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
 
+sentryTest('infers user IP and user agent on streamed spans by default', async ({ getLocalTestUrl, page }) => {
   const url = await getLocalTestUrl({ testDir: __dirname });
   const envelopePromise = waitForStreamedSpanEnvelope(page, envelope =>
     envelope[1][0][1].items.some(span => span.is_segment && span.name === 'woot'),

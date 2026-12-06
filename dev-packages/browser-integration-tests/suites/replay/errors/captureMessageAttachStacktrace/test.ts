@@ -8,13 +8,11 @@ import {
   waitForReplayRunning,
 } from '../../../../utils/replayHelpers';
 
+sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
+
 sentryTest(
   '[error-mode] should flush for captureMessage when attachStacktrace is explicitly enabled',
   async ({ getLocalTestUrl, page }) => {
-    if (shouldSkipReplayTest()) {
-      sentryTest.skip();
-    }
-
     const url = await getLocalTestUrl({ testDir: __dirname });
 
     await page.goto(url);

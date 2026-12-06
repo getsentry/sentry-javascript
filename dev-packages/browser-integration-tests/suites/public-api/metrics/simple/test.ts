@@ -8,12 +8,11 @@ import {
   shouldSkipTracingTest,
 } from '../../../../utils/helpers';
 
+sentryTest.skip(shouldSkipTracingTest() || shouldSkipMetricsTest(), 'Requires tracing and metrics');
+
 sentryTest('should capture all metric types', async ({ getLocalTestUrl, page }) => {
   // Only run this for npm package exports and CDN bundles with metrics and tracing
   // (the test uses Sentry.startSpan which requires tracing)
-  if (shouldSkipMetricsTest() || shouldSkipTracingTest()) {
-    sentryTest.skip();
-  }
 
   const url = await getLocalTestUrl({ testDir: __dirname });
 

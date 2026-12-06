@@ -7,13 +7,11 @@ import {
   waitForStreamedSpanAndTraceHeaderOnUrl,
 } from '../../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+
 sentryTest(
   'every root span created within a single `startNewTrace` callback shares the one new trace',
   async ({ getLocalTestUrl, page }) => {
-    if (shouldSkipTracingTest()) {
-      sentryTest.skip();
-    }
-
     const url = await getLocalTestUrl({ testDir: __dirname });
 
     const [pageloadSpan] = await waitForStreamedSpanAndTraceHeaderOnUrl(page, url);

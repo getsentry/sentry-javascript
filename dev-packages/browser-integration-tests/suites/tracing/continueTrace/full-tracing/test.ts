@@ -15,6 +15,8 @@ import {
   waitForStreamedSpanAndTraceHeaderOnUrl,
 } from '../../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+
 const SAMPLED_TRACE_ID = '12345678901234567890123456789012';
 const SAMPLED_SPAN_ID = '1234567890123456';
 const UNSAMPLED_TRACE_ID = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -23,7 +25,6 @@ const DEFERRED_TRACE_ID = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 for (const lifecycle of ['stream', 'static'] as const) {
   sentryTest.describe(`traceLifecycle: ${lifecycle}`, () => {
     sentryTest.beforeEach(async ({ page }) => {
-      sentryTest.skip(shouldSkipTracingTest());
       await page.addInitScript(lifecycle => {
         (window as any)._testTraceLifecycle = lifecycle;
       }, lifecycle);

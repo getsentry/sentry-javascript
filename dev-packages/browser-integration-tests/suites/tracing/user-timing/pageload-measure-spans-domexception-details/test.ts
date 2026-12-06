@@ -4,10 +4,12 @@ import { sentryTest } from '../../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../../utils/helpers';
 import { collectStreamedSpans, getSpanOp, waitForStreamedSpan } from '../../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+
 sentryTest(
   'captures measure details when another measure denies access',
   async ({ getLocalTestUrl, page, browserName }) => {
-    sentryTest.skip(shouldSkipTracingTest() || browserName === 'webkit');
+    sentryTest.skip(browserName === 'webkit');
     const spans = collectStreamedSpans(page);
     const pageloadPromise = waitForStreamedSpan(page, span => span.is_segment && getSpanOp(span) === 'pageload');
     const url = await getLocalTestUrl({ testDir: __dirname });

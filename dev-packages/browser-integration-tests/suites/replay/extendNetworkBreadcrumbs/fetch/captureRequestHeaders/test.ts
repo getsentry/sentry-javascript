@@ -7,11 +7,9 @@ import {
   shouldSkipReplayTest,
 } from '../../../../../utils/replayHelpers';
 
-sentryTest('handles empty/missing request headers', async ({ getLocalTestUrl, page, browserName }) => {
-  if (shouldSkipReplayTest()) {
-    sentryTest.skip();
-  }
+sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
 
+sentryTest('handles empty/missing request headers', async ({ getLocalTestUrl, page, browserName }) => {
   const additionalHeaders = browserName === 'webkit' ? { 'content-type': 'text/plain' } : undefined;
 
   await page.route('http://sentry-test.io/foo', route => {
@@ -73,10 +71,6 @@ sentryTest('handles empty/missing request headers', async ({ getLocalTestUrl, pa
 });
 
 sentryTest('captures request headers as POJO', async ({ getLocalTestUrl, page, browserName }) => {
-  if (shouldSkipReplayTest()) {
-    sentryTest.skip();
-  }
-
   const additionalHeaders = browserName === 'webkit' ? { 'content-type': 'text/plain' } : undefined;
 
   await page.route('http://sentry-test.io/foo', route => {
@@ -152,10 +146,6 @@ sentryTest('captures request headers as POJO', async ({ getLocalTestUrl, page, b
 });
 
 sentryTest('captures request headers on Request', async ({ getLocalTestUrl, page, browserName }) => {
-  if (shouldSkipReplayTest()) {
-    sentryTest.skip();
-  }
-
   const additionalHeaders = browserName === 'webkit' ? { 'content-type': 'text/plain' } : undefined;
 
   await page.route('http://sentry-test.io/foo', route => {
@@ -231,10 +221,6 @@ sentryTest('captures request headers on Request', async ({ getLocalTestUrl, page
 });
 
 sentryTest('captures request headers as Headers instance', async ({ getLocalTestUrl, page, browserName }) => {
-  if (shouldSkipReplayTest()) {
-    sentryTest.skip();
-  }
-
   const additionalHeaders = browserName === 'webkit' ? { 'content-type': 'text/plain' } : undefined;
 
   await page.route('http://sentry-test.io/foo', route => {
@@ -310,10 +296,6 @@ sentryTest('captures request headers as Headers instance', async ({ getLocalTest
 });
 
 sentryTest('does not captures request headers if URL does not match', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipReplayTest()) {
-    sentryTest.skip();
-  }
-
   await page.route('http://sentry-test.io/bar', route => {
     return route.fulfill({
       status: 200,

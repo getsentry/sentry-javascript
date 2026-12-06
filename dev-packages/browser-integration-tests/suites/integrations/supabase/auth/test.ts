@@ -4,6 +4,8 @@ import { getSpanOp, waitForStreamedSpan } from '../../../../utils/spanUtils';
 import { sentryTest } from '../../../../utils/fixtures';
 import { envelopeRequestParser, waitForErrorRequest, shouldSkipTracingTest } from '../../../../utils/helpers';
 
+sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+
 async function mockSupabaseAuthRoutesSuccess(page: Page) {
   await page.route(/\/auth\/v1\/token\?grant_type=password/, route => {
     return route.fulfill({
@@ -79,10 +81,6 @@ if (bundle.startsWith('bundle')) {
 }
 
 sentryTest('should capture Supabase authentication spans', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipTracingTest()) {
-    sentryTest.skip();
-  }
-
   await mockSupabaseAuthRoutesSuccess(page);
 
   const url = await getLocalTestUrl({ testDir: __dirname });
@@ -132,10 +130,6 @@ sentryTest('should capture Supabase authentication spans', async ({ getLocalTest
 });
 
 sentryTest('should capture Supabase authentication errors', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipTracingTest()) {
-    sentryTest.skip();
-  }
-
   await mockSupabaseAuthRoutesFailure(page);
 
   const url = await getLocalTestUrl({ testDir: __dirname });

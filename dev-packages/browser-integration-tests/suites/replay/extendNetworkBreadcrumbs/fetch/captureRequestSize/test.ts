@@ -7,11 +7,9 @@ import {
   shouldSkipReplayTest,
 } from '../../../../../utils/replayHelpers';
 
-sentryTest('captures request body size when body is sent', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipReplayTest()) {
-    sentryTest.skip();
-  }
+sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
 
+sentryTest('captures request body size when body is sent', async ({ getLocalTestUrl, page }) => {
   await page.route('http://sentry-test.io/foo', route => {
     return route.fulfill({
       status: 200,
@@ -85,10 +83,6 @@ sentryTest('captures request body size when body is sent', async ({ getLocalTest
 });
 
 sentryTest('captures request size from non-text request body', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipReplayTest()) {
-    sentryTest.skip();
-  }
-
   await page.route('**/foo', async route => {
     return route.fulfill({
       status: 200,

@@ -15,13 +15,11 @@ import {
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
 
+sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+
 sentryTest(
   'creates a pageload and navigation root spans each with multiple navigation.redirect childspans',
   async ({ getLocalTestUrl, page }) => {
-    if (shouldSkipTracingTest()) {
-      sentryTest.skip();
-    }
-
     const allSpans = collectStreamedSpans(page);
     const url = await getLocalTestUrl({ testDir: __dirname });
 

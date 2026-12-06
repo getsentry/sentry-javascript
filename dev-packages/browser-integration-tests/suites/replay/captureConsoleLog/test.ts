@@ -2,11 +2,9 @@ import { expect } from '@playwright/test';
 import { sentryTest } from '../../../utils/fixtures';
 import { getCustomRecordingEvents, shouldSkipReplayTest, waitForReplayRequest } from '../../../utils/replayHelpers';
 
-sentryTest('should capture console messages in replay', async ({ getLocalTestUrl, page, forceFlushReplay }) => {
-  if (shouldSkipReplayTest()) {
-    sentryTest.skip();
-  }
+sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
 
+sentryTest('should capture console messages in replay', async ({ getLocalTestUrl, page, forceFlushReplay }) => {
   const reqPromise0 = waitForReplayRequest(page, 0);
 
   const url = await getLocalTestUrl({ testDir: __dirname });
@@ -46,10 +44,6 @@ sentryTest('should capture console messages in replay', async ({ getLocalTestUrl
 });
 
 sentryTest('should capture very large console logs', async ({ getLocalTestUrl, page, forceFlushReplay }) => {
-  if (shouldSkipReplayTest()) {
-    sentryTest.skip();
-  }
-
   const reqPromise0 = waitForReplayRequest(page, 0);
 
   const url = await getLocalTestUrl({ testDir: __dirname });

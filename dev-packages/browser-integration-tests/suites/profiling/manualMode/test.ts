@@ -9,10 +9,12 @@ import {
 } from '../../../utils/helpers';
 import { validateProfile, validateProfilePayloadMetadata } from '../test-utils';
 
+sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+
 sentryTest(
   'does not send profile envelope when document-policy is not set',
   async ({ page, getLocalTestUrl, browserName }) => {
-    if (shouldSkipTracingTest() || browserName !== 'chromium') {
+    if (browserName !== 'chromium') {
       // Profiling only works when tracing is enabled
       sentryTest.skip();
     }
@@ -26,7 +28,7 @@ sentryTest(
 );
 
 sentryTest('sends profile_chunk envelopes in manual mode', async ({ page, getLocalTestUrl, browserName }) => {
-  if (shouldSkipTracingTest() || browserName !== 'chromium') {
+  if (browserName !== 'chromium') {
     // Profiling only works when tracing is enabled
     sentryTest.skip();
   }

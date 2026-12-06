@@ -5,9 +5,9 @@ import { sentryTest } from '../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../utils/helpers';
 import { waitForStreamedSpans } from '../../../utils/spanUtils';
 
-sentryTest('is false when the page is not served from localhost', async ({ getLocalTestUrl, page }) => {
-  sentryTest.skip(shouldSkipTracingTest());
+sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
 
+sentryTest('is false when the page is not served from localhost', async ({ getLocalTestUrl, page }) => {
   const url = await getLocalTestUrl({ testDir: __dirname });
 
   const spansPromise = waitForStreamedSpans(page, spans => spans.some(span => span.name === 'child-span'));
@@ -23,8 +23,6 @@ sentryTest('is false when the page is not served from localhost', async ({ getLo
 });
 
 sentryTest('is true when the page is served from localhost', async ({ getLocalTestUrl, page }) => {
-  sentryTest.skip(shouldSkipTracingTest());
-
   // `getLocalTestUrl` serves from `http://sentry-test.io`, so the routes are wired up by hand here
   // to serve the very same page from `localhost` instead.
   const tmpDir = await getLocalTestUrl({ testDir: __dirname, skipRouteHandler: true });
