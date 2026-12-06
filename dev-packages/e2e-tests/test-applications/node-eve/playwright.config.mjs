@@ -14,7 +14,8 @@ if (useOrchestrion) {
 }
 
 const config = getPlaywrightConfig(
-  { startCommand },
+  // EVE opens its TCP port before its HTTP request handler is ready.
+  { startCommand, url: 'http://localhost:3030/eve/v1/health' },
   // Each test drives a real OpenRouter tool-calling turn (two model calls) and
   // then waits for the streamed spans to flush, which does not fit the default
   // 30s test timeout when the provider is slow.
