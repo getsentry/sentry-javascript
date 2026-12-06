@@ -397,8 +397,6 @@ jobs:
     needs: job_plan_ci
     if: needs.job_plan_ci.outputs.should_run_tests == 'true'
     timeout-minutes: 10
-    env:
-      NX_DEFAULT_OUTPUT_STYLE: static
     runs-on: ubuntu-24.04
     steps:
       - name: Check out base commit (${{ github.event.pull_request.base.sha }})
@@ -420,18 +418,18 @@ jobs:
           UNIT_TEST_ENV: browser
         run: >-
           pnpm exec tsx scripts/ci-unit-tests.ts --build-only ${{ github.event_name == 'pull_request' &&
-          format('--base={0}', github.event.pull_request.base.sha) || '' }}
+          format('--affected --base={0}', github.event.pull_request.base.sha) || '' }}
       - name: Run affected tests
         env:
-          NX_PARALLEL: '4'
-          VITEST_MAX_WORKERS: '1'
-        run: pnpm run test:ci:browser
+          NX_PARALLEL: '2'
+          VITEST_MAX_WORKERS: '2'
+        run: pnpm run test:pr:browser --base=${{ github.event.pull_request.base.sha }}
         if: github.event_name == 'pull_request'
 
       - name: Run all tests
         env:
-          NX_PARALLEL: '4'
-          VITEST_MAX_WORKERS: '1'
+          NX_PARALLEL: '2'
+          VITEST_MAX_WORKERS: '2'
         run: pnpm run test:ci:browser
         if: github.event_name != 'pull_request'
 
