@@ -13,8 +13,7 @@ sentryTest('preserves extra methods on real jQuery jqXHR objects', async ({ getL
 
   await page.goto(url);
 
-  // Wait for jQuery to load
-  await page.waitForTimeout(1000);
+  await page.waitForFunction(() => typeof (window as any).jqXHRMethodsPreserved === 'boolean');
 
   const methodsPreserved = await page.evaluate(() => (window as any).jqXHRMethodsPreserved);
   expect(methodsPreserved).toBe(true);
@@ -41,8 +40,10 @@ sentryTest('aborted request rejects promise correctly', async ({ getLocalTestUrl
   const url = await getLocalTestUrl({ testDir: __dirname });
   await page.goto(url);
 
-  // Wait for jQuery to load
-  await page.waitForTimeout(1000);
+  await page.waitForFunction(
+    () =>
+      typeof (window as any).jqXHRPromiseResolved === 'boolean' || typeof (window as any).jqXHRTestError === 'string',
+  );
 
   const promiseRejected = await page.evaluate(() => (window as any).jqXHRPromiseRejected);
   expect(promiseRejected).toBe(true);

@@ -1,20 +1,10 @@
 import type { Configuration } from 'webpack';
-import path from 'path';
 
 const config = function (userConfig: Record<string, unknown>): Configuration {
   return {
     ...userConfig,
     target: 'web',
     mode: 'none',
-    ...(process.env.PW_BUNDLE === 'esm'
-      ? {
-          cache: {
-            type: 'filesystem' as const,
-            cacheDirectory: path.join(__dirname, 'tmp', 'webpack-cache'),
-            name: `esm-${process.pid}`,
-          },
-        }
-      : {}),
     resolve: {
       conditionNames: ['webpack', 'import', 'require', 'browser', 'default'],
     },
