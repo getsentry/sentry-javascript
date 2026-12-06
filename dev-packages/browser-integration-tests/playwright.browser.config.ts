@@ -6,7 +6,10 @@ const config: PlaywrightTestConfig = {
   workers: process.env.CI ? 6 : undefined,
   testDir: './suites',
   reporter: process.env.CI
-    ? [...(CorePlaywrightConfig.reporter as [string, unknown?][]), ['./utils/benchmarkReporter.ts']]
+    ? [
+        ...(Array.isArray(CorePlaywrightConfig.reporter) ? CorePlaywrightConfig.reporter : []),
+        ['./utils/benchmarkReporter.ts'],
+      ]
     : CorePlaywrightConfig.reporter,
 };
 
