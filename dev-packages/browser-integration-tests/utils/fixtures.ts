@@ -5,8 +5,6 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { generatePage } from './generatePage';
-import { STATIC_DIR } from './staticAssets';
-import { setTimeout } from 'node:timers/promises';
 
 export const TEST_HOST = 'http://sentry-test.io';
 
@@ -71,13 +69,14 @@ const sentryTest = base.extend<TestFixtures>({
       }) => {
         const pagePath = `${TEST_HOST}/index.html`;
 
+        const tmpDir = path.join(testDir, 'dist', crypto.randomUUID());
+
         const buildStarted = performance.now();
-        const { directory: tmpDir, reused } = await getBuiltPage(testDir);
+        await build(testDir, tmpDir);
         testInfo.annotations.push({
           type: 'benchmark-page-build',
           description: JSON.stringify({
             directory: path.relative(process.cwd(), testDir),
-            reused,
             ms: performance.now() - buildStarted,
           }),
         });
@@ -191,48 +190,4 @@ async function build(testDir: string, tmpDir: string): Promise<void> {
     const init = getAsset(testDir, 'init.js');
     await generatePage(init, subject, pageFile, tmpDir, pageFilename);
   }
-}
-
-async function getBuiltPage(testDir: string): Promise<{ directory: string; reused: boolean }> {
-  const key = crypto.createHash('sha256').update(testDir).digest('hex');
-  const directory = path.join(STATIC_DIR, `page-${key}`);
-  const resultPath = path.join(directory, '.build-result.json');
-
-  try {
-    await fs.promises.mkdir(directory);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
-      throw error;
-    }
-
-    // Other workers may be building the same files; publish the result only once every page is ready.
-    for (;;) {
-      let result: string;
-      try {
-        result = await fs.promises.readFile(resultPath, 'utf8');
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-          throw error;
-        }
-        await setTimeout(25);
-        continue;
-      }
-      const { error } = JSON.parse(result) as { error?: string };
-      if (error) {
-        throw new Error(error);
-      }
-      return { directory, reused: true };
-    }
-  }
-
-  try {
-    await build(testDir, directory);
-    await fs.promises.writeFile(`${resultPath}.tmp`, '{}');
-    await fs.promises.rename(`${resultPath}.tmp`, resultPath);
-  } catch (error) {
-    await fs.promises.writeFile(`${resultPath}.tmp`, JSON.stringify({ error: String(error) }));
-    await fs.promises.rename(`${resultPath}.tmp`, resultPath);
-    throw error;
-  }
-  return { directory, reused: false };
 }
