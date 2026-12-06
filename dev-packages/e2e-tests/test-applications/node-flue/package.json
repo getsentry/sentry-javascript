@@ -35,6 +35,17 @@
   },
   "sentryTest": {
     "needsSecrets": true,
+    "baseVariant": {
+      "label": "node-flue (production)",
+      "assert-command": "pnpm test:prod"
+    },
+    "variants": [
+      {
+        "label": "node-flue (development)",
+        "build-command": "pnpm install",
+        "assert-command": "pnpm test:dev"
+      }
+    ],
     "optionalVariants": [
       {
         "build-command": "pnpm test:build-latest",
