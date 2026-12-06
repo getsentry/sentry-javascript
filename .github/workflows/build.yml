@@ -423,15 +423,15 @@ jobs:
           format('--base={0}', github.event.pull_request.base.sha) || '' }}
       - name: Run affected tests
         env:
-          NX_PARALLEL: '2'
-          VITEST_MAX_WORKERS: '2'
+          NX_PARALLEL: '4'
+          VITEST_MAX_WORKERS: '1'
         run: pnpm run test:ci:browser
         if: github.event_name == 'pull_request'
 
       - name: Run all tests
         env:
-          NX_PARALLEL: '2'
-          VITEST_MAX_WORKERS: '2'
+          NX_PARALLEL: '4'
+          VITEST_MAX_WORKERS: '1'
         run: pnpm run test:ci:browser
         if: github.event_name != 'pull_request'
 
