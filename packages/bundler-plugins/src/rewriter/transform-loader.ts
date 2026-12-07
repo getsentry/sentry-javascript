@@ -1,6 +1,8 @@
+import { dirname } from 'node:path';
 import {
   type CallSiteRewriter,
   createCallSiteRewriter,
+  type PluginContextLike,
   type RewriteOutput,
   type RewriterOptions,
   type RewriteRule,
@@ -17,6 +19,8 @@ export interface LoaderContextLike<Options> {
   query?: Options | string;
   async(): LoaderCallback | undefined;
   callback: LoaderCallback;
+  /** Resolves `request` from the directory `context` with the bundler's resolver. */
+  resolve?(context: string, request: string, callback: (error: Error | null, result?: string | false) => void): void;
 }
 
 export type TransformLoader<Options> = (this: LoaderContextLike<Options>, source: string, inputMap?: unknown) => void;
@@ -40,7 +44,7 @@ export function createTransformLoader<Options>(
     let output: ReturnType<CallSiteRewriter['transform']> | undefined;
     try {
       const options = (this.getOptions ? this.getOptions() : this.query) as Options;
-      output = rewriterFor(options)?.transform(source, this.resourcePath);
+      output = rewriterFor(options)?.transform(source, this.resourcePath, pluginContextOf(this));
     } catch {
       return passThrough();
     }
@@ -50,6 +54,17 @@ export function createTransformLoader<Options>(
     } else {
       finish(output);
     }
+  };
+}
+
+/** Gives rules the bundler's resolver, when the loader context has one. */
+function pluginContextOf(loader: LoaderContextLike<unknown>): PluginContextLike | undefined {
+  if (typeof loader.resolve !== 'function') return undefined;
+  return {
+    resolve: (source, importer = loader.resourcePath) =>
+      new Promise(done => {
+        loader.resolve?.(dirname(importer), source, (error, result) => done(!error && result ? { id: result } : null));
+      }),
   };
 }
 

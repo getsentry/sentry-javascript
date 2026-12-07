@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { componentAnnotationRule } from '../../src/core/component-annotation-oxc';
-import type { CallSiteRewriter, RewriteRule } from '../../src/rewriter/rewriter';
+import { type CallSiteRewriter, createCallSiteRewriter, type RewriteRule } from '../../src/rewriter/rewriter';
 import {
   createTransformLoader,
   createTransformLoaderRule,
@@ -37,8 +37,30 @@ describe('createTransformLoader', () => {
     createTransformLoader<TransformLoaderOptions>(options => options.rewriter).call(ctx, 'source', { input: true });
     await ctx.done;
 
-    expect(rewriter.transform).toHaveBeenCalledWith('source', '/src/App.tsx');
+    expect(rewriter.transform).toHaveBeenCalledWith('source', '/src/App.tsx', undefined);
     expect(ctx.callback).toHaveBeenCalledWith(null, 'rewritten', map);
+  });
+
+  it("gives rules the loader's resolver", async () => {
+    const resolved: unknown[] = [];
+    const rule: RewriteRule = {
+      name: 'resolving',
+      include: {},
+      async apply({ plugin }) {
+        resolved.push(await plugin?.resolve?.('found'), await plugin?.resolve?.('missing', '/other/dir/file.ts'));
+      },
+    };
+    const resolve = vi.fn<NonNullable<LoaderContextLike<unknown>['resolve']>>((context, request, callback) =>
+      request === 'found' ? callback(null, `${context}/found.js`) : callback(new Error('not found')),
+    );
+    const ctx = { ...loaderContext({ rewriter: createCallSiteRewriter([rule]) }), resolve };
+
+    createTransformLoader<TransformLoaderOptions>(options => options.rewriter).call(ctx, 'source', undefined);
+    await ctx.done;
+
+    expect(resolve).toHaveBeenCalledWith('/src', 'found', expect.any(Function));
+    expect(resolve).toHaveBeenCalledWith('/other/dir', 'missing', expect.any(Function));
+    expect(resolved).toEqual([{ id: '/src/found.js' }, null]);
   });
 
   it('waits for a rewriter that returns a promise', async () => {
