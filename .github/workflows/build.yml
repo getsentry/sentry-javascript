@@ -693,21 +693,33 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
-      # Load shared action dependencies first to avoid parallel steps racing to write the same files.
       - name: Set up repository-pinned Node.js for building
         uses: ./.github/actions/setup-node
-      - parallel:
-          - name: Build SDK packages locally
-            uses: ./.github/actions/build-local-sdk
-            with:
-              package-path: dev-packages/browser-integration-tests
-              targets: build:transpile build:types build:bundle
+      - name: Restore workspace dependencies
+        uses: ./.github/actions/install-dependencies
+      - name: Select SDK packages
+        id: projects
+        env:
+          INPUT_dev-packages/browser-integration-tests_PATH: dev-packages/browser-integration-tests
+        run: node .github/actions/build-local-sdk/select-projects.mjs >> "$GITHUB_OUTPUT"
 
-          - name: Install Playwright
-            uses: ./.github/actions/install-playwright
-            with:
-              browsers: ${{ matrix.project }}
-              cwd: dev-packages/browser-integration-tests
+      # Only the shell build runs in the background, avoiding concurrent action initialization.
+      - name: Build SDK packages
+        background: true
+        env:
+          BUILD_PROJECTS: ${{ steps.projects.outputs.projects }}
+        run: |
+          node scripts/verify-packages-versions.js
+          pnpm exec nx run-many -t build:transpile build:types build:bundle \
+            --projects="$BUILD_PROJECTS" --parallel=4
+
+      - name: Install Playwright
+        uses: ./.github/actions/install-playwright
+        with:
+          browsers: ${{ matrix.project }}
+          cwd: dev-packages/browser-integration-tests
+
+      - wait-all:
 
       - name: Run Playwright tests
         env:
@@ -753,21 +765,33 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
-      # Load shared action dependencies first to avoid parallel steps racing to write the same files.
       - name: Set up repository-pinned Node.js for building
         uses: ./.github/actions/setup-node
-      - parallel:
-          - name: Build SDK packages locally
-            uses: ./.github/actions/build-local-sdk
-            with:
-              package-path: packages/browser
-              targets: build:transpile build:types build:bundle
+      - name: Restore workspace dependencies
+        uses: ./.github/actions/install-dependencies
+      - name: Select SDK packages
+        id: projects
+        env:
+          INPUT_packages/browser_PATH: packages/browser
+        run: node .github/actions/build-local-sdk/select-projects.mjs >> "$GITHUB_OUTPUT"
 
-          - name: Install Playwright
-            uses: ./.github/actions/install-playwright
-            with:
-              browsers: chromium
-              cwd: dev-packages/browser-integration-tests
+      # Only the shell build runs in the background, avoiding concurrent action initialization.
+      - name: Build SDK packages
+        background: true
+        env:
+          BUILD_PROJECTS: ${{ steps.projects.outputs.projects }}
+        run: |
+          node scripts/verify-packages-versions.js
+          pnpm exec nx run-many -t build:transpile build:types build:bundle \
+            --projects="$BUILD_PROJECTS" --parallel=4
+
+      - name: Install Playwright
+        uses: ./.github/actions/install-playwright
+        with:
+          browsers: chromium
+          cwd: dev-packages/browser-integration-tests
+
+      - wait-all:
 
       - name: Run Playwright Loader tests
         env:
