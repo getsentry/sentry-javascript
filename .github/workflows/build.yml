@@ -700,7 +700,7 @@ jobs:
       - name: Select SDK packages
         id: projects
         env:
-          INPUT_dev-packages/browser-integration-tests_PATH: dev-packages/browser-integration-tests
+          INPUT_PACKAGE_PATH: dev-packages/browser-integration-tests
         run: node .github/actions/build-local-sdk/select-projects.mjs >> "$GITHUB_OUTPUT"
 
       # Only the shell build runs in the background, avoiding concurrent action initialization.
@@ -772,7 +772,7 @@ jobs:
       - name: Select SDK packages
         id: projects
         env:
-          INPUT_packages/browser_PATH: packages/browser
+          INPUT_PACKAGE_PATH: packages/browser
         run: node .github/actions/build-local-sdk/select-projects.mjs >> "$GITHUB_OUTPUT"
 
       # Only the shell build runs in the background, avoiding concurrent action initialization.
