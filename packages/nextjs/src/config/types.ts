@@ -253,7 +253,7 @@ export type SentryBuildOptions = Omit<
   /**
    * Automatic instrumentation of your app code at build time, by target.
    *
-   * These targets apply to webpack builds only. Turbopack builds do not use them.
+   * Turbopack builds do not use these targets yet.
    *
    * - `serverFunctions`: pages, data fetching methods and API routes in the `pages` directory
    * - `middleware`: the middleware
