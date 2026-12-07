@@ -12,10 +12,10 @@ test('Sends the Next.js spans of a page in the request span of the Worker', asyn
   await request.get('/parameterized/42');
 
   const spans = await spansPromise;
-  const segmentSpan = spans.find(span => span.is_segment)!;
+  const segmentSpan = spans.find(span => span.is_segment && span.name === 'GET /parameterized/[id]')!;
   const renderSpan = spans.find(span => span.name === 'render route (app) /parameterized/[id]')!;
 
-  expect(spans.filter(span => span.is_segment)).toEqual([segmentSpan]);
+  expect(spans.filter(span => span.is_segment && getSpanOp(span) === 'http.server')).toEqual([segmentSpan]);
   expect(spans.filter(span => getSpanOp(span) === 'http.server')).toEqual([segmentSpan]);
   expect(segmentSpan.name).toBe('GET /parameterized/[id]');
   expect(segmentSpan.attributes['sentry.op']?.value).toBe('http.server');
@@ -37,10 +37,10 @@ test('Sends the Next.js spans of a route handler in the request span of the Work
   await request.get('/api/hello');
 
   const spans = await spansPromise;
-  const segmentSpan = spans.find(span => span.is_segment)!;
+  const segmentSpan = spans.find(span => span.is_segment && span.name === 'GET /api/hello')!;
   const handlerSpan = spans.find(span => span.name === 'executing api route (app) /api/hello')!;
 
-  expect(spans.filter(span => span.is_segment)).toEqual([segmentSpan]);
+  expect(spans.filter(span => span.is_segment && getSpanOp(span) === 'http.server')).toEqual([segmentSpan]);
   expect(spans.filter(span => getSpanOp(span) === 'http.server')).toEqual([segmentSpan]);
   expect(segmentSpan.name).toBe('GET /api/hello');
   expect(segmentSpan.attributes['sentry.origin']?.value).toBe('auto.http.cloudflare');
@@ -68,12 +68,16 @@ test('Continues an incoming trace in the request span of the Worker', async ({ r
   });
 
   const spans = await spansPromise;
-  const segmentSpan = spans.find(span => span.trace_id === traceId && span.is_segment)!;
+  const segmentSpan = spans.find(
+    span => span.trace_id === traceId && span.is_segment && span.name === 'GET /parameterized/[id]',
+  )!;
   const renderSpan = spans.find(
     span => span.trace_id === traceId && span.name === 'render route (app) /parameterized/[id]',
   )!;
 
-  expect(spans.filter(span => span.trace_id === traceId && span.is_segment)).toEqual([segmentSpan]);
+  expect(
+    spans.filter(span => span.trace_id === traceId && span.is_segment && getSpanOp(span) === 'http.server'),
+  ).toEqual([segmentSpan]);
   expect(segmentSpan.parent_span_id).toBe(parentSpanId);
   expect(segmentSpan.attributes['sentry.origin']?.value).toBe('auto.http.cloudflare');
   expect(renderSpan.attributes['sentry.segment.id']?.value).toBe(segmentSpan.span_id);

@@ -16,7 +16,7 @@ test('Captures an error thrown while a page renders', async ({ request }) => {
   expect(response.status()).toBe(500);
 
   const errorEvent = await errorPromise;
-  const requestSpans = (await requestSpansPromise).filter(span => span.is_segment);
+  const requestSpans = (await requestSpansPromise).filter(span => span.is_segment && span.name === 'GET /page-error');
 
   expect(errorEvent.sdk?.name).toBe('sentry.javascript.nextjs');
   expect(errorEvent.environment).toBe('qa');

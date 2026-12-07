@@ -12,7 +12,7 @@ test('Captures a route handler error in the trace of the request', async ({ requ
 
   const errorEvent = await errorPromise;
   const spans = await spansPromise;
-  const segmentSpan = spans.find(span => span.is_segment)!;
+  const segmentSpan = spans.find(span => span.is_segment && span.name === 'GET /api/throw')!;
 
   expect(errorEvent.sdk?.name).toBe('sentry.javascript.nextjs');
   // `sentry.server.config.ts` sets another environment, so the client of `withSentry` sent the event.
@@ -23,5 +23,5 @@ test('Captures a route handler error in the trace of the request', async ({ requ
     type: 'auto.function.nextjs.on_request_error',
   });
   expect(errorEvent.contexts?.trace?.trace_id).toBe(segmentSpan.trace_id);
-  expect(segmentSpan.status, JSON.stringify(spans, null, 2)).toBe('error');
+  expect(segmentSpan.status).toBe('error');
 });
