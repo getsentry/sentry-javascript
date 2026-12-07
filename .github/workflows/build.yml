@@ -693,7 +693,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
-      # Load shared action dependencies before parallel composite actions can unpack them concurrently.
+      # Load shared action dependencies first to avoid parallel steps racing to write the same files.
       - name: Set up repository-pinned Node.js for building
         uses: ./.github/actions/setup-node
       - parallel:
@@ -753,7 +753,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
-      # Load shared action dependencies before parallel composite actions can unpack them concurrently.
+      # Load shared action dependencies first to avoid parallel steps racing to write the same files.
       - name: Set up repository-pinned Node.js for building
         uses: ./.github/actions/setup-node
       - parallel:
