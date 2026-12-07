@@ -23,5 +23,5 @@ test('Captures a route handler error in the trace of the request', async ({ requ
     type: 'auto.function.nextjs.on_request_error',
   });
   expect(errorEvent.contexts?.trace?.trace_id).toBe(segmentSpan.trace_id);
-  expect(segmentSpan.status).toBe('error');
+  expect(segmentSpan.status, JSON.stringify(spans, null, 2)).toBe('error');
 });
