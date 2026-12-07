@@ -6,14 +6,19 @@ import { setCurrentClient, spanToJSON, startSpan } from '@sentry/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fastifyIntegration } from '../../../src/integrations/fastify';
 import { instrumentFastify } from '../../../src/integrations/fastify/instrumentation';
-import type { FastifyLayerType } from '../../../src/integrations/fastify/types';
+import type { FastifyHookName } from '../../../src/integrations/fastify/types';
 import type { TestClientOptions } from '../../mocks/client';
 import { getDefaultTestClientOptions, TestClient } from '../../mocks/client';
 
 type AnyFn = (...args: any[]) => any;
 
-function createFastifyInstance(): { instance: any; registeredHooks: Record<string, AnyFn[]> } {
+function createFastifyInstance(): {
+  instance: any;
+  registeredHooks: Record<string, AnyFn[]>;
+  setNotFoundHandler: AnyFn;
+} {
   const registeredHooks: Record<string, AnyFn[]> = {};
+  const setNotFoundHandler = vi.fn();
   const instance: any = {
     pluginName: 'fastify',
     decorate(name: string | symbol, value: unknown) {
@@ -24,12 +29,12 @@ function createFastifyInstance(): { instance: any; registeredHooks: Record<strin
       (registeredHooks[name] ??= []).push(hook);
       return instance;
     },
-    setNotFoundHandler() {},
+    setNotFoundHandler,
   };
 
   channel('fastify.initialization').publish({ fastify: instance });
 
-  return { instance, registeredHooks };
+  return { instance, registeredHooks, setNotFoundHandler };
 }
 
 function setUpClient(tracesSampleRate: number, options: Partial<TestClientOptions> = {}): Span[] {
@@ -162,21 +167,22 @@ describe('Fastify instrumentation', () => {
     });
   });
 
-  describe('with `ignoreLayersType`', () => {
-    function setUpClientIgnoring(ignoreLayersType: FastifyLayerType[]): Span[] {
+  describe('with `instrumentHooks`', () => {
+    function setUpClientWith(instrumentHooks: boolean | FastifyHookName[]): Span[] {
       // Without a DSN, the client does not set up its integrations.
       return setUpClient(1, {
         dsn: 'https://public@dsn.ingest.sentry.io/1337',
-        integrations: [fastifyIntegration({ ignoreLayersType })],
+        integrations: [fastifyIntegration({ instrumentHooks })],
       });
     }
 
-    it.each<[FastifyLayerType, string[]]>([
-      ['hook', ['preHandler - routeHook', 'fastify - route-handler']],
-      ['route-hook', ['fastify - preHandler', 'fastify - route-handler', 'fastify - onResponse']],
-      ['request-handler', ['fastify - preHandler', 'preHandler - routeHook', 'fastify - onResponse']],
-    ])('does not start spans of type %s', (layerType, expectedChildSpanNames) => {
-      const startedSpans = setUpClientIgnoring([layerType]);
+    it.each<[boolean | FastifyHookName[], string[]]>([
+      [false, ['fastify - route-handler']],
+      [[], ['fastify - route-handler']],
+      [['preHandler'], ['fastify - preHandler', 'preHandler - routeHook', 'fastify - route-handler']],
+      [['onResponse'], ['fastify - route-handler', 'fastify - onResponse']],
+    ])('starts hook spans only for the hooks in %j', (instrumentHooks, expectedChildSpanNames) => {
+      const startedSpans = setUpClientWith(instrumentHooks);
 
       withServerSpan(handleRequest);
 
@@ -184,8 +190,8 @@ describe('Fastify instrumentation', () => {
       expect(childSpanNames).toEqual(expectedChildSpanNames);
     });
 
-    it('registers instance hooks of an ignored type without a wrapper', () => {
-      setUpClientIgnoring(['hook']);
+    it('registers instance hooks without a wrapper', () => {
+      setUpClientWith(false);
       const { instance, registeredHooks } = createFastifyInstance();
       function authenticate(): void {}
 
@@ -194,8 +200,8 @@ describe('Fastify instrumentation', () => {
       expect(registeredHooks.preHandler).toEqual([authenticate]);
     });
 
-    it('leaves route hooks of an ignored type without a wrapper', () => {
-      setUpClientIgnoring(['route-hook']);
+    it('leaves route hooks without a wrapper', () => {
+      setUpClientWith(false);
       const { instance, registeredHooks } = createFastifyInstance();
       function authenticate(): void {}
       function loadUser(): void {}
@@ -210,6 +216,20 @@ describe('Fastify instrumentation', () => {
 
       expect(routeOptions.preValidation).toBe(authenticate);
       expect(routeOptions.preHandler).toEqual([authenticate, loadUser]);
+    });
+
+    it('leaves the hooks of the not-found handler without a wrapper', () => {
+      setUpClientWith(false);
+      const { instance, setNotFoundHandler } = createFastifyInstance();
+      function checkPath(): void {}
+      function logMiss(): void {}
+
+      instance.setNotFoundHandler({ preValidation: checkPath, preHandler: logMiss }, function notFound() {});
+
+      expect(setNotFoundHandler).toHaveBeenCalledWith(
+        { preValidation: checkPath, preHandler: logMiss },
+        expect.any(Function),
+      );
     });
   });
 

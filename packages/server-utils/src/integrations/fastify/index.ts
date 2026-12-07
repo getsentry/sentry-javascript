@@ -1,6 +1,6 @@
 import type { IntegrationFn } from '@sentry/core';
 import { defineIntegration } from '@sentry/core';
-import type { FastifyIntegration, FastifyLayerType, FastifyReply, FastifyRequest } from './types';
+import type { FastifyHookName, FastifyIntegration, FastifyReply, FastifyRequest } from './types';
 import { instrumentFastify } from './instrumentation';
 import { defaultShouldHandleError, INTEGRATION_NAME } from './utils';
 import { subscribeToFastifyErrorChannel } from './errors';
@@ -10,7 +10,7 @@ import { subscribeToFastifyErrorChannel } from './errors';
  *
  * `shouldHandleError` - Callback method deciding whether error should be captured and sent to Sentry
  *
- * `ignoreLayersType` - Turns off the spans for hooks or route handlers
+ * `instrumentHooks` - Selects the hooks that get a span
  *
  * @example
  *
@@ -37,31 +37,34 @@ interface FastifyIntegrationOptions {
   shouldHandleError: (error: Error, request: FastifyRequest, reply: FastifyReply) => boolean;
 
   /**
-   * Turns off the spans for parts of a request. Use it when the spans for your hooks clutter the trace.
+   * Selects the hooks that get a span. Use it when the spans for your hooks clutter the trace.
    *
-   * - `'hook'`: hooks that you add with `fastify.addHook()`, for example `onRequest` or `preHandler`.
-   *   This also covers the handler that you set with `fastify.setNotFoundHandler()`.
-   * - `'route-hook'`: hooks that you set on a single route.
-   * - `'request-handler'`: the route handler.
+   * - `true`: every hook gets a span.
+   * - `false`: no hook gets a span.
+   * - A list of hook names, for example `['preHandler']`: only these hooks get a span.
    *
-   * Each value is the `fastify.type` attribute of the spans that it turns off. Your hooks and handlers
-   * still run as before. For these spans, prefer this option to `ignoreSpans`, because it adds no
-   * overhead to a request.
+   * This applies to the hooks that you add with `fastify.addHook()` and to the hooks that you set
+   * on a route. The spans for the route handler and the not-found handler stay. Your hooks still
+   * run as before. Prefer this option to `ignoreSpans` for hook spans, because it adds no overhead
+   * to a request.
    *
-   * @default []
+   * @default true
    *
    * @example
    * ```javascript
-   * // No spans for hooks. The span for the route handler stays.
-   * Sentry.fastifyIntegration({ ignoreLayersType: ['hook', 'route-hook'] });
+   * // No spans for hooks.
+   * Sentry.fastifyIntegration({ instrumentHooks: false });
+   *
+   * // Spans only for `preHandler` hooks.
+   * Sentry.fastifyIntegration({ instrumentHooks: ['preHandler'] });
    * ```
    */
-  ignoreLayersType: FastifyLayerType[];
+  instrumentHooks: boolean | FastifyHookName[];
 }
 
 const _fastifyIntegration = (({
   shouldHandleError,
-  ignoreLayersType = [],
+  instrumentHooks = true,
 }: Partial<FastifyIntegrationOptions> = {}) => {
   let _shouldHandleError: (error: Error, request: FastifyRequest, reply: FastifyReply) => boolean;
 
@@ -76,8 +79,8 @@ const _fastifyIntegration = (({
     getShouldHandleError() {
       return _shouldHandleError;
     },
-    getIgnoreLayersType() {
-      return ignoreLayersType;
+    getInstrumentHooks() {
+      return instrumentHooks;
     },
   } satisfies FastifyIntegration;
 }) satisfies IntegrationFn;

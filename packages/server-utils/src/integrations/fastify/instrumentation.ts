@@ -37,7 +37,7 @@ import {
   startSpan,
   startSpanManual,
 } from '@sentry/core';
-import type { FastifyInstance, FastifyLayerType } from './types';
+import type { FastifyInstance } from './types';
 import { setHttpServerSpanRouteAttribute } from '../../utils/setHttpServerSpanRouteAttribute';
 import { handleFastifyError } from './errors';
 import { getFastifyIntegration } from './utils';
@@ -120,6 +120,10 @@ function instrumentFastifyInstance(instance: FastifyInstance): void {
 
 function onRoute(this: any, routeOptions: any): void {
   for (const hook of FASTIFY_HOOKS) {
+    if (!shouldInstrumentHook(hook)) {
+      continue;
+    }
+
     const handlerLike = routeOptions[hook];
 
     if (typeof handlerLike === 'function') {
@@ -262,7 +266,7 @@ function recordErrorInSpanHook(request: any, _reply: any, error: any, hookDone: 
 function addHookPatched(this: any, name: string, hook: AnyFn): FastifyInstance {
   const addHookOriginal = this[kAddHookOriginal];
 
-  if (FASTIFY_HOOKS.includes(name)) {
+  if (FASTIFY_HOOKS.includes(name) && shouldInstrumentHook(name)) {
     return addHookOriginal.call(
       this,
       name,
@@ -292,7 +296,7 @@ function setNotFoundHandlerPatched(this: any, hooks: any, handler?: any): void {
     return;
   }
 
-  if (hooks.preValidation != null) {
+  if (hooks.preValidation != null && shouldInstrumentHook('preValidation')) {
     hooks.preValidation = handlerWrapper(hooks.preValidation, 'notFoundHandler - preValidation', {
       [ATTRIBUTE_HOOK_NAME]: `${this.pluginName} - not-found-handler - preValidation`,
       [ATTRIBUTE_FASTIFY_TYPE]: HOOK_TYPE_INSTANCE,
@@ -301,7 +305,7 @@ function setNotFoundHandlerPatched(this: any, hooks: any, handler?: any): void {
     });
   }
 
-  if (hooks.preHandler != null) {
+  if (hooks.preHandler != null && shouldInstrumentHook('preHandler')) {
     hooks.preHandler = handlerWrapper(hooks.preHandler, 'notFoundHandler - preHandler', {
       [ATTRIBUTE_HOOK_NAME]: `${this.pluginName} - not-found-handler - preHandler`,
       [ATTRIBUTE_FASTIFY_TYPE]: HOOK_TYPE_INSTANCE,
@@ -337,12 +341,13 @@ function getRequestFromArgs(args: any[]): any | null {
   return null;
 }
 
-function handlerWrapper(handler: AnyFn, hookName: string, spanAttributes: Record<string, string> = {}): AnyFn {
-  const layerType = spanAttributes[ATTRIBUTE_FASTIFY_TYPE] as FastifyLayerType;
-  if (getFastifyIntegration()?.getIgnoreLayersType().includes(layerType)) {
-    return handler;
-  }
+// Decided when the hook is registered, so a hook without a span is not wrapped at all.
+function shouldInstrumentHook(hookName: string): boolean {
+  const instrumentHooks: boolean | readonly string[] = getFastifyIntegration()?.getInstrumentHooks() ?? true;
+  return typeof instrumentHooks === 'boolean' ? instrumentHooks : instrumentHooks.includes(hookName);
+}
 
+function handlerWrapper(handler: AnyFn, hookName: string, spanAttributes: Record<string, string> = {}): AnyFn {
   return function handlerWrapped(this: any, ...args: any[]) {
     const request = getRequestFromArgs(args);
 

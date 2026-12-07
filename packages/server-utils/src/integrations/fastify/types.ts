@@ -39,10 +39,18 @@ export interface FastifyRequest {
   routerPath?: string;
 }
 
-/** The value of a Fastify span's `fastify.type` attribute. */
-export type FastifyLayerType = 'hook' | 'route-hook' | 'request-handler';
+/** A Fastify lifecycle hook that the integration can create a span for. */
+export type FastifyHookName =
+  | 'onRequest'
+  | 'preParsing'
+  | 'preValidation'
+  | 'preHandler'
+  | 'preSerialization'
+  | 'onSend'
+  | 'onResponse'
+  | 'onError';
 
 export interface FastifyIntegration extends Integration {
   getShouldHandleError: () => (error: Error, request: FastifyRequest, reply: FastifyReply) => boolean;
-  getIgnoreLayersType: () => FastifyLayerType[];
+  getInstrumentHooks: () => boolean | FastifyHookName[];
 }

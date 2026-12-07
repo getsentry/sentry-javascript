@@ -6,5 +6,5 @@ Sentry.init({
   release: '1.0',
   tracesSampleRate: 1.0,
   transport: loggingTransport,
-  integrations: [Sentry.fastifyIntegration({ ignoreLayersType: ['hook', 'route-hook'] })],
+  integrations: [Sentry.fastifyIntegration({ instrumentHooks: false })],
 });
