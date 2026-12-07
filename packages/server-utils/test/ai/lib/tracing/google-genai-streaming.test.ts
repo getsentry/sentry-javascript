@@ -251,6 +251,7 @@ describe('instrumentStream (google-genai streamed function call arguments)', () 
             name: 'plan',
             partialArgs: [
               { jsonPath: '$.__proto__.polluted', stringValue: 'yes' },
+              { jsonPath: '$.constructor.prototype.polluted', stringValue: 'yes' },
               { jsonPath: '$.stops[0]', stringValue: 'Dam' },
               { jsonPath: '$.stops[1000000]', stringValue: 'far away' },
               { jsonPath: 'stops', stringValue: 'no root' },
@@ -261,7 +262,7 @@ describe('instrumentStream (google-genai streamed function call arguments)', () 
     ]);
 
     expect(JSON.parse(attributes[GEN_AI_RESPONSE_TOOL_CALLS] as string)).toEqual([
-      { name: 'plan', args: { stops: ['Dam'] } },
+      { name: 'plan', args: { constructor: { prototype: { polluted: 'yes' } }, stops: ['Dam'] } },
     ]);
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
   });

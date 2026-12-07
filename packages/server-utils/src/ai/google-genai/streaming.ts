@@ -81,31 +81,22 @@ function handleResponseMetadata(chunk: GoogleGenAIResponse, state: StreamingStat
   }
 }
 
-const JSON_PATH_SEGMENT = /\.([^.[\]]+)|\[(\d+)\]|\['([^']*)'\]|\["([^"]*)"\]/y;
-const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const JSON_PATH_SEGMENT = /\.([^.[\]]+)|\[(\d+)\]|\['([^']*)'\]/y;
 
 function parseJsonPath(jsonPath: string): Array<string | number> | undefined {
-  if (!jsonPath.startsWith('$')) return undefined;
+  if (jsonPath[0] !== '$') return undefined;
 
   const path: Array<string | number> = [];
   JSON_PATH_SEGMENT.lastIndex = 1;
   while (JSON_PATH_SEGMENT.lastIndex < jsonPath.length) {
     const match = JSON_PATH_SEGMENT.exec(jsonPath);
     if (!match) return undefined;
-    const key = match[2] !== undefined ? Number(match[2]) : (match[1] ?? match[3] ?? match[4] ?? '');
-    if (typeof key === 'string' && UNSAFE_KEYS.has(key)) return undefined;
+    const key = match[2] ? Number(match[2]) : (match[1] ?? match[3] ?? '');
+    // `isObjectLike` already rejects functions, so `constructor` cannot reach a prototype either.
+    if (key === '__proto__') return undefined;
     path.push(key);
   }
-  return path.length ? path : undefined;
-}
-
-function partialArgValue(arg: PartialArg): unknown {
-  if (arg.stringValue !== undefined) return arg.stringValue;
-  if (arg.numberValue !== undefined) return arg.numberValue;
-  if (arg.boolValue !== undefined) return arg.boolValue;
-  if (arg.nullValue !== undefined) return null;
-  // A fragment without a value only ends a streamed string.
-  return undefined;
+  return path;
 }
 
 // Only append to arrays, so a bogus index cannot turn into a huge sparse array when serialized.
@@ -117,7 +108,8 @@ function canSet(target: unknown, key: string | number): boolean {
 function applyPartialArg(args: Record<PropertyKey, unknown>, arg: PartialArg): void {
   const path = arg.jsonPath ? parseJsonPath(arg.jsonPath) : undefined;
   const key = path?.pop();
-  const value = partialArgValue(arg);
+  // A fragment without a value only ends a streamed string.
+  const value = arg.nullValue ? null : (arg.stringValue ?? arg.numberValue ?? arg.boolValue);
   if (!path || key === undefined || value === undefined) return;
 
   let target = args;
@@ -151,15 +143,9 @@ function finishPartialFunctionCall(state: StreamingState, recordOutputs: boolean
  * name first, then its arguments as `partialArgs`, with `willContinue` set on every fragment but the last.
  */
 function addFunctionCallFragment(state: StreamingState, fragment: FunctionCall, recordOutputs: boolean): void {
-  if (fragment.name && state.partialFunctionCall?.name) {
-    // The previous call never sent its last fragment.
-    finishPartialFunctionCall(state, recordOutputs);
-  }
-
   const call = (state.partialFunctionCall ??= {});
   if (fragment.id) call.id ??= fragment.id;
   if (fragment.name) call.name ??= fragment.name;
-  if (fragment.args) call.args = { ...call.args, ...fragment.args };
   for (const arg of fragment.partialArgs ?? []) {
     applyPartialArg((call.args ??= {}), arg);
   }
