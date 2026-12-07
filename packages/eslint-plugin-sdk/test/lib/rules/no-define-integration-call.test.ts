@@ -35,7 +35,6 @@ describe('no-define-integration-call', () => {
           code: "export const fooIntegration = core.defineIntegration(() => ({ name: 'Foo', setup() {} }));",
           errors,
         },
-        // Calls inside a factory are reported too, so there is one simple rule.
         {
           code: `
             export function makeFooIntegration(name) {

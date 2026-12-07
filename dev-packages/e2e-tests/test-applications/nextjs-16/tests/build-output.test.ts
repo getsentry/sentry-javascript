@@ -57,8 +57,8 @@ test('does not ship the Pages Router runtime in the App Router client bundle', (
   expect(appClientBundle).not.toContain('beforeHistoryChange');
 });
 
-// `excludeTracing` defines `__SENTRY_TRACING__` as `false`, so the SDK never creates its tracing integrations. The
-// bundler must also drop their code (#27053). The builds with tracing prove that the markers still match that code.
+// With `excludeTracing`, the bundler must drop the tracing integrations (#27053). The other builds prove that the
+// markers still match.
 test('ships the tracing integrations only when tracing is not excluded', () => {
   test.skip(isDevMode, 'Only production builds are tree-shaken');
 
