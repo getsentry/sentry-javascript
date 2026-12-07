@@ -16,6 +16,8 @@ runs:
     # Read from package.json rather than node_modules, so this can run before dependencies are installed.
     - name: Get Playwright version
       id: playwright-version
+      env:
+        PLAYWRIGHT_BROWSERS: ${{ inputs.browsers }}
       run: |
         version=$(node -e "
           const { dependencies, devDependencies } = require('./package.json');
@@ -23,6 +25,9 @@ runs:
           process.stdout.write(range.replace(/^[~^=]/, ''));
         ")
         echo "version=$version" >> "$GITHUB_OUTPUT"
+        read -ra browsers <<< "$PLAYWRIGHT_BROWSERS"
+        browser_key=$(printf '%s\n' "${browsers[@]}" | LC_ALL=C sort -u | paste -sd-)
+        echo "browsers=$browser_key" >> "$GITHUB_OUTPUT"
       shell: bash
       working-directory: ${{ inputs.cwd }}
 
@@ -34,14 +39,18 @@ runs:
         path: |
           ~/.cache/ms-playwright
         # Bump the iteration when bumping runner images to use a new cache
-        key: playwright-${{ runner.os }}-${{ runner.arch }}-iteration-1-${{ steps.playwright-version.outputs.version }}
+        key:
+          playwright-${{ runner.os }}-${{ runner.arch }}-iteration-2-${{ steps.playwright-version.outputs.version }}-${{
+          steps.playwright-version.outputs.browsers }}
 
-    # We always install all browsers, if uncached
     # `npx` runs outside the repo, so it can't pick up a `playwright` that a parallel `pnpm install` is still linking.
     - name: Install Playwright browsers (uncached)
       env:
         PLAYWRIGHT_VERSION: ${{ steps.playwright-version.outputs.version }}
-      run: npx -y "playwright@$PLAYWRIGHT_VERSION" install chromium webkit firefox
+        PLAYWRIGHT_BROWSERS: ${{ inputs.browsers }}
+      run: |
+        read -ra browsers <<< "$PLAYWRIGHT_BROWSERS"
+        npx -y "playwright@$PLAYWRIGHT_VERSION" install "${browsers[@]}"
       if: steps.playwright-version.outputs.version != '' && steps.playwright-cache.outputs.cache-hit != 'true'
       shell: bash
       working-directory: ${{ runner.temp }}
@@ -140,10 +149,13 @@ runs:
     - name: Store cached playwright binaries
       uses: actions/cache/save@v6.1.0
       if:
-        steps.playwright-version.outputs.version != '' && github.event_name == 'push' && github.ref ==
-        'refs/heads/develop'
+        steps.playwright-version.outputs.version != '' && steps.playwright-cache.outputs.cache-hit != 'true' &&
+        ((github.event_name == 'push' && github.ref == 'refs/heads/develop') || github.head_ref ==
+        'feat/playwright-requested-browser-cache' || github.ref == 'refs/heads/feat/playwright-requested-browser-cache')
       with:
         path: |
           ~/.cache/ms-playwright
         # Bump the iteration when bumping runner images to use a new cache
-        key: playwright-${{ runner.os }}-${{ runner.arch }}-iteration-1-${{ steps.playwright-version.outputs.version }}
+        key:
+          playwright-${{ runner.os }}-${{ runner.arch }}-iteration-2-${{ steps.playwright-version.outputs.version }}-${{
+          steps.playwright-version.outputs.browsers }}
