@@ -3,6 +3,8 @@ import type { SerializedSession } from '@sentry/core';
 import { sentryTest } from '../../../utils/fixtures';
 import {
   envelopeRequestParser,
+  envelopeUrlRegex,
+  getEnvelopeType,
   getMultipleSentryEnvelopeRequests,
   waitForErrorRequest,
   waitForSession,
@@ -37,6 +39,16 @@ sentryTest(
   async ({ getLocalTestUrl, page }) => {
     const url = await getLocalTestUrl({ testDir: __dirname });
 
+    const initialSessions: SerializedSession[] = [];
+    page.on('request', request => {
+      if (envelopeUrlRegex.test(request.url()) && request.postData() && getEnvelopeType(request) === 'session') {
+        const session = envelopeRequestParser<SerializedSession>(request);
+        if (session.init) {
+          initialSessions.push(session);
+        }
+      }
+    });
+
     const sessionsPromise = getMultipleSentryEnvelopeRequests<SerializedSession>(page, 10, {
       url,
       envelopeType: 'session',
@@ -56,15 +68,17 @@ sentryTest(
     expect(sessions.length).toBe(1);
     expect(sessions[0].init).toBe(true);
 
-    // teardown and verify if nothing else got sent
+    // Starting a session manually should add exactly one new session.
     const manualSessionPromise = waitForSession(page, session => !!session.init);
     await page.locator('#manual-session').click();
 
-    const manualSession = await manualSessionPromise;
+    await manualSessionPromise;
     const event = envelopeRequestParser(await eventsPromise);
 
-    expect(manualSession.init).toBe(true);
-    expect(manualSession.sid).not.toBe(sessions[0].sid);
+    expect(initialSessions.length).toBe(2);
+    expect(initialSessions[0].init).toBe(true);
+    expect(initialSessions[1].init).toBe(true);
+    expect(initialSessions[1].sid).not.toBe(initialSessions[0].sid);
     expect(event).toEqual(
       expect.objectContaining({
         level: 'error',
