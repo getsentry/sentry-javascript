@@ -37,9 +37,10 @@ import {
   startSpan,
   startSpanManual,
 } from '@sentry/core';
-import type { FastifyInstance } from './types';
+import type { FastifyInstance, FastifyLayerType } from './types';
 import { setHttpServerSpanRouteAttribute } from '../../utils/setHttpServerSpanRouteAttribute';
 import { handleFastifyError } from './errors';
+import { getFastifyIntegration } from './utils';
 
 const ORIGIN = 'auto.http.fastify';
 
@@ -337,6 +338,11 @@ function getRequestFromArgs(args: any[]): any | null {
 }
 
 function handlerWrapper(handler: AnyFn, hookName: string, spanAttributes: Record<string, string> = {}): AnyFn {
+  const layerType = spanAttributes[ATTRIBUTE_FASTIFY_TYPE] as FastifyLayerType;
+  if (getFastifyIntegration()?.getIgnoreLayersType().includes(layerType)) {
+    return handler;
+  }
+
   return function handlerWrapped(this: any, ...args: any[]) {
     const request = getRequestFromArgs(args);
 

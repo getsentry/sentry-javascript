@@ -1,16 +1,11 @@
-import type { FastifyIntegration, FastifyReply, FastifyRequest } from './types';
+import type { FastifyReply, FastifyRequest } from './types';
 import * as diagnosticsChannel from '../../utils/diagnosticsChannel';
-import { addNonEnumerableProperty, captureException, getClient } from '@sentry/core';
-import { defaultShouldHandleError, INTEGRATION_NAME } from './utils';
+import { addNonEnumerableProperty, captureException } from '@sentry/core';
+import { defaultShouldHandleError, getFastifyIntegration } from './utils';
 
 // Marks a request whose error has already been captured, so the two code paths that surface the same
 // error (the diagnostics channel and the `onError` hook on Fastify v5) don't send it twice.
 const kErrorCaptured = Symbol('sentry.fastifyErrorCaptured');
-
-function getFastifyIntegration(): FastifyIntegration | undefined {
-  const client = getClient();
-  return client?.getIntegrationByName(INTEGRATION_NAME);
-}
 
 /**
  * Subscribe to the Fastify v5 error diagnostics channel.

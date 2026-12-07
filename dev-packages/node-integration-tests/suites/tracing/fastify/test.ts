@@ -177,6 +177,24 @@ describe('fastify v5 auto-instrumentation', () => {
     },
   );
 
+  createEsmAndCjsTests(__dirname, 'scenario.mjs', 'instrument-ignore-hooks.mjs', (createRunner, test) => {
+    test('does not create spans for ignored layer types', async () => {
+      const runner = createRunner();
+      const spans = runner.collectStreamedSpansUntilSegment(
+        span => span.attributes['url.path']?.value === '/test-transaction',
+      );
+      const started = runner.start();
+      await started.makeRequest('get', '/test-transaction');
+      await started.completed();
+      const items = await spans;
+
+      const fastifyTypes = items.map(item => item.attributes['fastify.type']?.value).filter(Boolean);
+      expect(fastifyTypes).not.toContain('hook');
+      expect(fastifyTypes).toContain('route-hook');
+      expect(items).toContainEqual(expect.objectContaining({ name: 'test-span' }));
+    });
+  });
+
   createEsmAndCjsTests(__dirname, 'scenario.mjs', 'instrument-no-tracing.mjs', (createRunner, test) => {
     test('captures errors thrown in route handlers without tracing', async () => {
       const runner = createRunner()

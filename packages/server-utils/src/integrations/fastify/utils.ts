@@ -1,7 +1,12 @@
-import { isObjectLike } from '@sentry/core';
-import type { FastifyReply, FastifyRequest } from './types';
+import { getClient, isObjectLike } from '@sentry/core';
+import type { FastifyIntegration, FastifyReply, FastifyRequest } from './types';
 
 export const INTEGRATION_NAME = 'Fastify' as const;
+
+/** The Fastify integration of the current client, if it is installed. */
+export function getFastifyIntegration(): FastifyIntegration | undefined {
+  return getClient()?.getIntegrationByName(INTEGRATION_NAME);
+}
 
 /**
  * Default function to determine if an error should be sent to Sentry

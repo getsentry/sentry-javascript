@@ -1,6 +1,6 @@
 import type { IntegrationFn } from '@sentry/core';
 import { defineIntegration } from '@sentry/core';
-import type { FastifyIntegration, FastifyReply, FastifyRequest } from './types';
+import type { FastifyIntegration, FastifyLayerType, FastifyReply, FastifyRequest } from './types';
 import { instrumentFastify } from './instrumentation';
 import { defaultShouldHandleError, INTEGRATION_NAME } from './utils';
 import { subscribeToFastifyErrorChannel } from './errors';
@@ -9,6 +9,8 @@ import { subscribeToFastifyErrorChannel } from './errors';
  * Options for the Fastify integration.
  *
  * `shouldHandleError` - Callback method deciding whether error should be captured and sent to Sentry
+ *
+ * `ignoreLayersType` - Fastify span types that are not created at all
  *
  * @example
  *
@@ -33,9 +35,21 @@ interface FastifyIntegrationOptions {
    * @param reply Fastify reply (or any object containing at least statusCode)
    */
   shouldHandleError: (error: Error, request: FastifyRequest, reply: FastifyReply) => boolean;
+
+  /**
+   * Fastify span types that are not created at all, matched against the span's `fastify.type`
+   * attribute: `'hook'`, `'route-hook'` or `'request-handler'`.
+   *
+   * This is cheaper than `ignoreSpans`, because the integration does not wrap these hooks and
+   * handlers, so there is no work for them on each request.
+   */
+  ignoreLayersType: FastifyLayerType[];
 }
 
-const _fastifyIntegration = (({ shouldHandleError }: Partial<FastifyIntegrationOptions> = {}) => {
+const _fastifyIntegration = (({
+  shouldHandleError,
+  ignoreLayersType = [],
+}: Partial<FastifyIntegrationOptions> = {}) => {
   let _shouldHandleError: (error: Error, request: FastifyRequest, reply: FastifyReply) => boolean;
 
   return {
@@ -48,6 +62,9 @@ const _fastifyIntegration = (({ shouldHandleError }: Partial<FastifyIntegrationO
     },
     getShouldHandleError() {
       return _shouldHandleError;
+    },
+    getIgnoreLayersType() {
+      return ignoreLayersType;
     },
   } satisfies FastifyIntegration;
 }) satisfies IntegrationFn;

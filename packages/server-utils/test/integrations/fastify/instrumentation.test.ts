@@ -4,7 +4,9 @@ import { HANDLER, MIDDLEWARE } from '@sentry/conventions/op';
 import type { Span } from '@sentry/core';
 import { setCurrentClient, spanToJSON, startSpan } from '@sentry/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fastifyIntegration } from '../../../src/integrations/fastify';
 import { instrumentFastify } from '../../../src/integrations/fastify/instrumentation';
+import type { TestClientOptions } from '../../mocks/client';
 import { getDefaultTestClientOptions, TestClient } from '../../mocks/client';
 
 type AnyFn = (...args: any[]) => any;
@@ -29,8 +31,8 @@ function createFastifyInstance(): { instance: any; registeredHooks: Record<strin
   return { instance, registeredHooks };
 }
 
-function setUpClient(tracesSampleRate: number): Span[] {
-  const client = new TestClient(getDefaultTestClientOptions({ tracesSampleRate }));
+function setUpClient(tracesSampleRate: number, options: Partial<TestClientOptions> = {}): Span[] {
+  const client = new TestClient(getDefaultTestClientOptions({ tracesSampleRate, ...options }));
   setCurrentClient(client);
   client.init();
 
@@ -155,6 +157,23 @@ describe('Fastify instrumentation', () => {
           parent_span_id: requestSpan!.span_id,
           attributes: expect.objectContaining({ [SENTRY_OP]: MIDDLEWARE }),
         }),
+      ]);
+    });
+  });
+
+  describe('with `ignoreLayersType`', () => {
+    it('does not start spans for hooks and handlers of an ignored type', () => {
+      const startedSpans = setUpClient(1, {
+        dsn: 'https://public@dsn.ingest.sentry.io/1337',
+        integrations: [fastifyIntegration({ ignoreLayersType: ['hook'] })],
+      });
+
+      withServerSpan(handleRequest);
+
+      const [, , ...childSpans] = startedSpans.map(span => spanToJSON(span));
+      expect(childSpans).toEqual([
+        expect.objectContaining({ name: 'preHandler - routeHook' }),
+        expect.objectContaining({ name: 'fastify - route-handler' }),
       ]);
     });
   });
