@@ -23,6 +23,7 @@ import {
   getServerModulesDefinition,
 } from '../core/index';
 import { componentAnnotationRule } from '../core/component-annotation-oxc';
+import { reactRouterInstrumentationRule } from '../core/react-router-instrumentation';
 import { createTransformLoaderRule } from '../rewriter';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -390,14 +391,17 @@ function createSentryWebpackPlugin(userOptions: SentryWebpackPluginInternalOptio
   const annotation = options.reactComponentAnnotation;
   const transformLoaderRule = createTransformLoaderRule(
     TRANSFORM_LOADER,
-    annotation?.enabled
-      ? [
-          componentAnnotationRule({
-            ignoredComponents: annotation.ignoredComponents,
-            injectIntoHtml: annotation._experimentalInjectIntoHtml,
-          }),
-        ]
-      : [],
+    [
+      ...(annotation?.enabled
+        ? [
+            componentAnnotationRule({
+              ignoredComponents: annotation.ignoredComponents,
+              injectIntoHtml: annotation._experimentalInjectIntoHtml,
+            }),
+          ]
+        : []),
+      ...(options.reactRouterInstrumentation?.enabled ? [reactRouterInstrumentationRule()] : []),
+    ],
     { logger },
   );
 

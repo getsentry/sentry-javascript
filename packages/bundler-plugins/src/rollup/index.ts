@@ -18,6 +18,7 @@ import {
   getSourceMapFeatures,
 } from '../core';
 import { componentAnnotationRule } from '../core/component-annotation-oxc';
+import { reactRouterInstrumentationRule } from '../core/react-router-instrumentation';
 import { createTransformPlugin } from '../rewriter';
 import type { SourceMap } from 'magic-string';
 import MagicString from 'magic-string';
@@ -155,6 +156,7 @@ export function _createRollupPluginInternals(
             }),
           ]
         : []),
+      ...(options.reactRouterInstrumentation?.enabled ? [reactRouterInstrumentationRule()] : []),
       ...flagReplacement.rules,
     ],
     { logger, mapNames: !!annotation?.enabled },

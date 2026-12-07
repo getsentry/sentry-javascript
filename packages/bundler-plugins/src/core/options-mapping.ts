@@ -82,6 +82,7 @@ export type NormalizedOptions = {
         _experimentalInjectIntoHtml?: boolean;
       }
     | undefined;
+  reactRouterInstrumentation: { enabled?: boolean } | undefined;
   _metaOptions: {
     telemetry: {
       metaFramework: string | undefined;
@@ -130,6 +131,7 @@ export function normalizeUserOptions(userOptions: UserOptions): NormalizedOption
     },
     bundleSizeOptimizations: userOptions.bundleSizeOptimizations,
     reactComponentAnnotation: userOptions.reactComponentAnnotation,
+    reactRouterInstrumentation: userOptions.reactRouterInstrumentation,
     _metaOptions: {
       telemetry: {
         metaFramework: userOptions._metaOptions?.telemetry?.metaFramework,
