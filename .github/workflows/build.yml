@@ -1098,6 +1098,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.job_plan_ci.outputs.e2e-matrix-1) }}
+    # Full-CI benchmark baseline for E2E preparation.
     steps: &e2e-steps
       - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
