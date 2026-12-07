@@ -43,6 +43,17 @@
   },
   "sentryTest": {
     "needsSecrets": true,
+    "baseVariant": {
+      "label": "node-eve (production)",
+      "assert-command": "pnpm test:prod"
+    },
+    "variants": [
+      {
+        "label": "node-eve (development)",
+        "build-command": "pnpm install",
+        "assert-command": "pnpm test:dev"
+      }
+    ],
     "optionalVariants": [
       {
         "build-command": "pnpm test:build-0.x",
