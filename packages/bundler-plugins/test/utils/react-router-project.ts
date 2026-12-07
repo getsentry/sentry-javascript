@@ -43,8 +43,8 @@ export function createReactRouterProject({ withSentryReact = true } = {}): strin
         '    return function () { var router = create.apply(this, arguments); router.wrappedBy = name; return router; };',
         '  };',
         '}',
-        'exports.wrapCreateBrowserRouter = wrap("wrapCreateBrowserRouter");',
-        'exports.wrapCreateMemoryRouter = wrap("wrapCreateMemoryRouter");',
+        'exports._INTERNAL_wrapCreateBrowserRouter = wrap("_INTERNAL_wrapCreateBrowserRouter");',
+        'exports._INTERNAL_wrapCreateMemoryRouter = wrap("_INTERNAL_wrapCreateMemoryRouter");',
         '',
       ].join('\n'),
     );

@@ -5,14 +5,19 @@ const SENTRY_REACT = '@sentry/react';
 const ROUTER_MODULES = new Set(['react-router', 'react-router-dom']);
 const SENTRY_MODULES = new Set([SENTRY_REACT, `${SENTRY_REACT}/react-router`]);
 
-/** React Router function → the `@sentry/react` wrapper for it. */
+/**
+ * React Router function → the `@sentry/react` wrapper for it. The wrapper
+ * takes the React Router version from the integration in `Sentry.init`.
+ */
 const ROUTER_WRAPPERS = new Map([
-  ['createBrowserRouter', 'wrapCreateBrowserRouter'],
-  ['createHashRouter', 'wrapCreateBrowserRouter'],
-  ['createMemoryRouter', 'wrapCreateMemoryRouter'],
+  ['createBrowserRouter', '_INTERNAL_wrapCreateBrowserRouter'],
+  ['createHashRouter', '_INTERNAL_wrapCreateBrowserRouter'],
+  ['createMemoryRouter', '_INTERNAL_wrapCreateMemoryRouter'],
 ]);
 
-const HAND_WRAPPERS = new Set([
+/** A module that imports one of these was wrapped by hand or by this rule. */
+const SENTRY_WRAPPERS = new Set([
+  ...ROUTER_WRAPPERS.values(),
   'wrapCreateBrowserRouter',
   'wrapCreateBrowserRouterV6',
   'wrapCreateBrowserRouterV7',
@@ -38,7 +43,7 @@ export function reactRouterInstrumentationRule(): RewriteRule {
     apply({ ast, id, plugin, state }) {
       const references = findImportedReferences(
         ast,
-        (module, name) => ROUTER_WRAPPERS.has(name) || (SENTRY_MODULES.has(module) && HAND_WRAPPERS.has(name)),
+        (module, name) => ROUTER_WRAPPERS.has(name) || (SENTRY_MODULES.has(module) && SENTRY_WRAPPERS.has(name)),
       );
 
       const routerReferences: ImportedReference[] = [];
@@ -46,7 +51,7 @@ export function reactRouterInstrumentationRule(): RewriteRule {
       let handWrapped = false;
       for (const reference of references) {
         if (SENTRY_MODULES.has(reference.module)) {
-          handWrapped ||= HAND_WRAPPERS.has(reference.name);
+          handWrapped ||= SENTRY_WRAPPERS.has(reference.name);
         } else if (ROUTER_MODULES.has(reference.module)) {
           routerReferences.push(reference);
         } else {
@@ -96,7 +101,7 @@ function wrapCalls(state: RewriteState, ast: ProgramBody, references: ImportedRe
       continue;
     }
     const wrapper = ROUTER_WRAPPERS.get(reference.name) as string;
-    const local = `__sentry_${wrapper}`;
+    const local = `__sentry${wrapper}`;
     state.insert(reference.node.start, `${local}(`);
     state.insert(reference.node.end, ')');
     addImport(state, ast, `import { ${wrapper} as ${local} } from '${SENTRY_REACT}';`);

@@ -480,8 +480,8 @@ export interface Options {
   /**
    * Options for wrapping React Router routers at build time. Disabled by default.
    * When enabled, each call of `createBrowserRouter`, `createHashRouter` or `createMemoryRouter` imported from
-   * `react-router` or `react-router-dom` is wrapped with `wrapCreateBrowserRouter` or `wrapCreateMemoryRouter` from
-   * `@sentry/react`, so the router does not need to be wrapped by hand.
+   * `react-router` or `react-router-dom` is wrapped with the router wrapper of `@sentry/react`, so the router does
+   * not need to be wrapped by hand.
    * The React Router browser tracing integration must still be added to `Sentry.init`, which must run before the
    * router is created. Files that already use a Sentry router wrapper are left unchanged.
    * Not supported by the esbuild plugin.

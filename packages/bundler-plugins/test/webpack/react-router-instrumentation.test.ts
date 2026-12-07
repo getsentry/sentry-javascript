@@ -44,11 +44,15 @@ describe('React Router instrumentation (webpack)', () => {
 
     const routers = runAndReadRouters(await buildApp({ reactRouterInstrumentation: { enabled: true } }));
 
-    expect(routers.browser).toEqual({ kind: 'browser', routes: [{ path: '/' }], wrappedBy: 'wrapCreateBrowserRouter' });
+    expect(routers.browser).toEqual({
+      kind: 'browser',
+      routes: [{ path: '/' }],
+      wrappedBy: '_INTERNAL_wrapCreateBrowserRouter',
+    });
     expect(routers.memory).toEqual({
       kind: 'memory',
       routes: [{ path: '/memory' }],
-      wrappedBy: 'wrapCreateMemoryRouter',
+      wrappedBy: '_INTERNAL_wrapCreateMemoryRouter',
     });
   });
 
