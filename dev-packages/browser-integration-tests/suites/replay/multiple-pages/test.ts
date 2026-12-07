@@ -14,6 +14,7 @@ import {
   getExpectedReplayEvent,
 } from '../../../utils/replayEventTemplates';
 import {
+  getIncrementalRecordingSnapshots,
   getReplayEvent,
   getReplayRecordingContent,
   normalize,
@@ -227,17 +228,24 @@ sentryTest(
     expect(recording6.fullSnapshots.length).toEqual(0);
     expect(normalize(recording6.incrementalSnapshots)).toMatchSnapshot('seg-6-snap-incremental');
 
+    // rrweb throttles mouse moves, so the move to the SPA button can be emitted after segment 6 was sent.
+    // That move then flushes in a segment of its own, so we wait for the segment that holds the click.
     const [req7] = await Promise.all([
-      waitForReplayRequest(page, page0SegmentId + 3),
+      waitForReplayRequest(
+        page,
+        (event, res) => event.segment_id > page0SegmentId + 2 && getIncrementalRecordingSnapshots(res).length > 0,
+      ),
       page.locator('#go-background').click(),
     ]);
 
     const replayEvent7 = getReplayEvent(req7);
     const recording7 = getReplayRecordingContent(req7);
+    const backgroundSegmentId = replayEvent7.segment_id;
 
+    expect([page0SegmentId + 3, page0SegmentId + 4]).toContain(backgroundSegmentId);
     expect(replayEvent7).toEqual(
       getExpectedReplayEvent({
-        segment_id: page0SegmentId + 3,
+        segment_id: backgroundSegmentId,
         urls: [],
 
         request: {
@@ -286,7 +294,7 @@ sentryTest(
     const recording8 = getReplayRecordingContent(req8);
     const indexPageSegmentId = replayEvent8.segment_id;
 
-    expect([page0SegmentId + 4, page0SegmentId + 5]).toContain(indexPageSegmentId);
+    expect([backgroundSegmentId + 1, backgroundSegmentId + 2]).toContain(indexPageSegmentId);
     expect(replayEvent8).toEqual(
       getExpectedReplayEvent({
         segment_id: indexPageSegmentId,
