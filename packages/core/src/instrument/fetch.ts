@@ -3,8 +3,9 @@ import { getClient } from '../currentScopes';
 import type { HandlerDataFetch } from '../types/instrument';
 import type { WebFetchHeaders } from '../types/webfetchapi';
 import { isError, isObjectLike, isRequest } from '../utils/is';
+import { isBrowser } from '../utils/isBrowser';
 import { addNonEnumerableProperty, fill } from '../utils/object';
-import { supportsNativeFetch } from '../utils/supports';
+import { isNativeFunction, supportsNativeFetch } from '../utils/supports';
 import { timestampInSeconds } from '../utils/time';
 import { GLOBAL_OBJ } from '../utils/worldwide';
 import { addHandler, maybeInstrument, triggerHandlers } from './handlers';
@@ -111,6 +112,10 @@ function instrumentFetch(onFetchResolved?: (response: Response) => void, skipNat
             //       you can see which fetch call failed.
             error.stack = virtualError.stack;
             addNonEnumerableProperty(error, 'framesToPop', 1);
+          } else if (isBrowser() && isNativeFunction(originalFetch) && isError(error) && error.name === 'TypeError') {
+            // Browsers record the stack of a native fetch error at the call site,
+            // so the innermost frame of this error is this fetch wrapper.
+            addNonEnumerableProperty(error, '__sentry_fetch_frame__', true);
           }
 
           // We enhance fetch error messages with hostname information based on the configuration.
