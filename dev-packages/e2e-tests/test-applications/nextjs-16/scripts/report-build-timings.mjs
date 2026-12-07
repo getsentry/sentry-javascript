@@ -35,3 +35,14 @@ console.log('Different names can overlap or nest: these rows must not be added t
 for (const phase of phases.sort((a, b) => b.seconds - a.seconds).slice(0, 40)) {
   console.log(`NEXT_BUILD_PROFILE ${JSON.stringify(phase)}`);
 }
+
+const detailedPhases = new Set(['webpack-compilation', 'webpack-close', 'make', 'seal', 'node-file-trace-build']);
+for (const event of events.filter(event => detailedPhases.has(event.name))) {
+  console.log(`NEXT_BUILD_DETAIL ${JSON.stringify(event)}`);
+}
+for (const event of events
+  .filter(event => event.name.startsWith('build-module'))
+  .sort((a, b) => b.duration - a.duration)
+  .slice(0, 15)) {
+  console.log(`NEXT_BUILD_SLOW_MODULE ${JSON.stringify(event)}`);
+}
