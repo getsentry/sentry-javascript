@@ -2,7 +2,7 @@ import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 import { consoleSandbox, isBrowser } from '@sentry/core';
 import { FAKE_FUNCTION } from './common';
 
-const _launchDarklyIntegrationShim = ((_options?: unknown) => {
+const _launchDarklyIntegrationShim = ((options?: unknown) => {
   if (!isBrowser()) {
     consoleSandbox(() => {
       console.warn('The launchDarklyIntegration() can only be used in the browser.');
@@ -11,6 +11,7 @@ const _launchDarklyIntegrationShim = ((_options?: unknown) => {
 
   return {
     name: 'LaunchDarkly',
+    _options: options,
   };
 }) satisfies IntegrationFn;
 

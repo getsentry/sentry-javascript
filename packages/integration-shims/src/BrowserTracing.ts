@@ -1,13 +1,14 @@
 import { consoleSandbox } from '@sentry/core';
 import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
-const _browserTracingIntegrationShim = ((_options?: unknown) => {
+const _browserTracingIntegrationShim = ((options?: unknown) => {
   consoleSandbox(() => {
     console.warn('You are using browserTracingIntegration() even though this bundle does not include tracing.');
   });
 
   return {
     name: 'BrowserTracing',
+    _options: options,
   };
 }) satisfies IntegrationFn;
 

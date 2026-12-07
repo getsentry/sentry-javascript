@@ -16,10 +16,13 @@ interface RewriteFramesOptions {
 }
 
 export const customRewriteFramesIntegration = ((options?: RewriteFramesOptions) => {
-  return originalRewriteFramesIntegration({
+  const integration = originalRewriteFramesIntegration({
     iteratee: rewriteFramesIteratee,
     ...options,
   });
+  integration._options = options;
+
+  return integration;
 }) satisfies IntegrationFn;
 
 export const rewriteFramesIntegration: DefinedIntegration<typeof customRewriteFramesIntegration> =

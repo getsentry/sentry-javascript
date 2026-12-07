@@ -31,10 +31,6 @@ describe('require-integration-options', () => {
         {
           code: "const _fooIntegration = () => ({ name: 'Foo', setupOnce() {} });",
         },
-        // The parameter is unused.
-        {
-          code: "const _fooIntegrationShim = _options => ({ name: 'Foo', setupOnce() {} });",
-        },
         // A `{ name }` object without integration hooks is no integration.
         {
           code: "const toSpan = options => ({ name: options.name, op: 'http' });",
@@ -62,6 +58,11 @@ describe('require-integration-options', () => {
         },
         {
           code: "const _fooIntegration = ({ client }) => ({ name: 'Foo', setupOnce() {} });",
+          errors,
+        },
+        // A shim ignores its options, but the report still shows what the user passed.
+        {
+          code: "const _fooIntegrationShim = _options => ({ name: 'Foo', setupOnce() {} });",
           errors,
         },
       ],

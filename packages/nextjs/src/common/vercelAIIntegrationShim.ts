@@ -1,8 +1,9 @@
 import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
-const _vercelAIIntegration = (() => {
+const _vercelAIIntegration = ((options?: unknown) => {
   return {
     name: 'VercelAI',
+    _options: options,
   };
 }) satisfies IntegrationFn;
 

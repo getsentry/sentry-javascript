@@ -13,9 +13,10 @@ export { sentryGlobalRequestMiddleware, sentryGlobalFunctionMiddleware } from '.
 export { addReleaseMetaTag as _INTERNAL_addReleaseMetaTag } from './releaseMetaTag';
 export { createSentryTunnelRoute, registerSentryServerTunnelRoute, setTunnelRoute } from './tunnelRoute';
 
-const _replayIntegration = ((_options?: Record<string, unknown>) => {
+const _replayIntegration = ((options?: Record<string, unknown>) => {
   return {
     name: 'Replay',
+    _options: options,
     setup() {},
   };
 }) satisfies IntegrationFn;
@@ -26,9 +27,10 @@ const _replayIntegration = ((_options?: Record<string, unknown>) => {
  */
 export const replayIntegration: DefinedIntegration<typeof _replayIntegration> = _replayIntegration;
 
-const _browserTracingIntegration = ((_options?: Record<string, unknown>) => {
+const _browserTracingIntegration = ((options?: Record<string, unknown>) => {
   return {
     name: 'BrowserTracing',
+    _options: options,
     setup() {},
   };
 }) satisfies IntegrationFn;

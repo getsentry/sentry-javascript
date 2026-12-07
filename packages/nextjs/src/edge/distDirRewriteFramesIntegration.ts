@@ -1,7 +1,8 @@
 import { escapeStringForRegex, rewriteFramesIntegration } from '@sentry/core';
 import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
-const _distDirRewriteFramesIntegration = (({ distDirName }: { distDirName: string }) => {
+const _distDirRewriteFramesIntegration = ((options: { distDirName: string }) => {
+  const { distDirName } = options;
   const distDirAbsPath = distDirName.replace(/(\/|\\)$/, ''); // We strip trailing slashes because "app:///_next" also doesn't have one
 
   // Normally we would use `path.resolve` to obtain the absolute path we will strip from the stack frame to align with
@@ -19,6 +20,7 @@ const _distDirRewriteFramesIntegration = (({ distDirName }: { distDirName: strin
   return {
     ...rewriteFramesIntegrationInstance,
     name: 'DistDirRewriteFrames',
+    _options: options,
   };
 }) satisfies IntegrationFn;
 

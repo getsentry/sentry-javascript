@@ -22,4 +22,10 @@ describe('serveTunnelIntegration', () => {
 
     expect(nodeServeTunnelIntegration).toHaveBeenCalledWith({ intercept });
   });
+
+  it('records the options the user passed, not the interception it decides', () => {
+    const integration = serveTunnelIntegration({ allowedDsns: ['https://public@o1.ingest.sentry.io/1'] });
+
+    expect(integration._options).toEqual({ allowedDsns: ['https://public@o1.ingest.sentry.io/1'] });
+  });
 });

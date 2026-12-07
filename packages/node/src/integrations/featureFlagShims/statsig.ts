@@ -1,7 +1,7 @@
 import { consoleSandbox, isBrowser } from '@sentry/core';
 import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
-const _statsigIntegrationShim = ((_options?: unknown) => {
+const _statsigIntegrationShim = ((options?: unknown) => {
   if (!isBrowser()) {
     consoleSandbox(() => {
       console.warn('The statsigIntegration() can only be used in the browser.');
@@ -10,6 +10,7 @@ const _statsigIntegrationShim = ((_options?: unknown) => {
 
   return {
     name: 'Statsig' as const,
+    _options: options,
   };
 }) satisfies IntegrationFn;
 

@@ -8,8 +8,13 @@
  *
  * Oxlint offers no type information to JS plugins, so the rule looks for the shape of an integration instead: an object
  * literal with at least one integration hook and a `name` or a spread of another integration. When the function that
- * returns it takes a parameter, the object must have an `_options` property. A parameter whose name starts with `_` is
- * unused, so it needs none.
+ * returns it takes a parameter, the object must have an `_options` property.
+ *
+ * The rule cannot see an integration that has another shape, so these need a test instead:
+ * - a wrapper that returns another integration's instance: set `integration._options = options` before the return,
+ *   or the report shows the options that the wrapper passed on, not the ones the user passed
+ * - an object without hooks, such as a shim
+ * - a class instance
  */
 
 const { splitPackagePath } = require('../utils/browser-facing');
@@ -57,13 +62,6 @@ function getPropertyName(property) {
   return property.key.type === 'Identifier' ? property.key.name : property.key.value;
 }
 
-function takesOptions(fn) {
-  const [param] = fn.params;
-  const name = param?.type === 'AssignmentPattern' ? param.left : param;
-
-  return !!name && !(name.type === 'Identifier' && name.name.startsWith('_'));
-}
-
 module.exports = {
   meta: {
     type: 'problem',
@@ -99,7 +97,7 @@ module.exports = {
           fn = fn.parent;
         }
 
-        if (fn && takesOptions(fn)) {
+        if (fn?.params.length) {
           context.report({ node, messageId: 'requireIntegrationOptions' });
         }
       },

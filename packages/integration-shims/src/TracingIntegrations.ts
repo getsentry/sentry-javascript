@@ -7,13 +7,14 @@ import { consoleSandbox } from '@sentry/core';
  * from it, without changing their config. This is necessary for the loader mechanism.
  */
 function makeTracingIntegrationShim(name: string, functionName: string): DefinedIntegration<IntegrationFn> {
-  return (_options?: unknown) => {
+  return (options?: unknown) => {
     consoleSandbox(() => {
       console.warn(`You are using ${functionName}() even though this bundle does not include tracing.`);
     });
 
     return {
       name,
+      _options: options,
     };
   };
 }

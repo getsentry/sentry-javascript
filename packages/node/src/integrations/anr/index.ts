@@ -80,7 +80,8 @@ const _anrIntegration = ((options: Partial<AnrIntegrationOptions> = {}) => {
 
   return {
     name: INTEGRATION_NAME,
-    _options: options,
+    // Copied, since `setup` writes into `options`.
+    _options: { ...options },
     startWorker: () => {
       if (worker) {
         return;

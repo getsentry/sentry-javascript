@@ -1,8 +1,9 @@
 import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
-const _pinoIntegrationFn = (() => {
+const _pinoIntegrationFn = ((options?: unknown) => {
   return {
     name: 'Pino',
+    _options: options,
   };
 }) satisfies IntegrationFn;
 

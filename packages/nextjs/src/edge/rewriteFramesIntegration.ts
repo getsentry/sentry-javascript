@@ -28,18 +28,22 @@ export const customRewriteFramesIntegration = ((options?: RewriteFramesOptions) 
     // oxlint-disable-next-line sdk/no-regexp-constructor -- user input is escaped
     const SOURCEMAP_FILENAME_REGEX = new RegExp(`.*${escapeStringForRegex(distDirAbsPath)}`);
 
-    return originalRewriteFramesIntegration({
+    const integration = originalRewriteFramesIntegration({
       iteratee: frame => {
         frame.filename = frame.filename?.replace(SOURCEMAP_FILENAME_REGEX, 'app:///_next');
         return frame;
       },
       ...options,
     });
+    integration._options = options;
+
+    return integration;
   }
 
   // Do nothing if we can't find a distDirName
   return {
     name: 'RewriteFrames',
+    _options: options,
   };
 }) satisfies IntegrationFn;
 

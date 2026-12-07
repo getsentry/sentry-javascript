@@ -1,7 +1,7 @@
 import { consoleSandbox, isBrowser } from '@sentry/core';
 import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
-const _openFeatureIntegrationShim = ((_options?: unknown) => {
+const _openFeatureIntegrationShim = ((options?: unknown) => {
   if (!isBrowser()) {
     consoleSandbox(() => {
       console.warn('The openFeatureIntegration() can only be used in the browser.');
@@ -10,6 +10,7 @@ const _openFeatureIntegrationShim = ((_options?: unknown) => {
 
   return {
     name: 'OpenFeature' as const,
+    _options: options,
   };
 }) satisfies IntegrationFn;
 

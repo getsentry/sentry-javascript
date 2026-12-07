@@ -63,10 +63,13 @@ function _browserTracingIntegration(
     instrumentationInitialized = true;
   }
 
-  return originalBrowserTracingIntegration({
+  const integration = originalBrowserTracingIntegration({
     ...options,
     instrumentNavigation: false,
   });
+  integration._options = options;
+
+  return integration;
 }
 
 /**

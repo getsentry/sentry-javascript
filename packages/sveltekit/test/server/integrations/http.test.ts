@@ -18,6 +18,12 @@ describe('httpIntegration', () => {
     });
   });
 
+  it('records the options the user passed, not the span recording it turns off', () => {
+    const integration = svelteKitHttpIntegration({ breadcrumbs: false });
+
+    expect(integration._options).toEqual({ breadcrumbs: false });
+  });
+
   it('allows users to override incoming request span recording', () => {
     const sentryNodeHttpIntegration = vi.spyOn(SentryNode, 'httpIntegration');
     svelteKitHttpIntegration({ breadcrumbs: false, disableIncomingRequestSpans: false });

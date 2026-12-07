@@ -4,9 +4,12 @@ import { serveTunnelIntegration as nodeServeTunnelIntegration } from '@sentry/no
 export function serveTunnelIntegration(options: ServerTunnelOptions = {}) {
   const isVercelDeployment = !!process.env.VERCEL && process.env.VERCEL_ENV !== 'development';
 
-  return nodeServeTunnelIntegration({
+  const integration = nodeServeTunnelIntegration({
     ...options,
     // Let the generated Next.js route complete Vercel's invocation lifecycle.
     intercept: options.intercept ?? !isVercelDeployment,
   });
+  integration._options = options;
+
+  return integration;
 }

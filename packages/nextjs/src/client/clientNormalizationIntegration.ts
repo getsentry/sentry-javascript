@@ -6,17 +6,14 @@ import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 const NEXTJS_INTERNAL_CHUNK_REGEX =
   /\/_next\/static\/chunks\/(?:(?:main-|main-app-|polyfills-|webpack-|framework-|framework\.)[0-9a-f]+|[0-9a-f]{8}[-.][0-9a-f]+)\.js(:\d+)*$/;
 
-const _nextjsClientStackFrameNormalizationIntegration = (({
-  assetPrefix,
-  basePath,
-  rewriteFramesAssetPrefixPath,
-  experimentalThirdPartyOriginStackFrames,
-}: {
+const _nextjsClientStackFrameNormalizationIntegration = ((options: {
   assetPrefix?: string;
   basePath?: string;
   rewriteFramesAssetPrefixPath: string;
   experimentalThirdPartyOriginStackFrames: boolean;
 }) => {
+  const { assetPrefix, basePath, rewriteFramesAssetPrefixPath, experimentalThirdPartyOriginStackFrames } = options;
+
   const rewriteFramesInstance = rewriteFramesIntegration({
     // Turn `<origin>/<path>/_next/static/...` into `app:///_next/static/...`
     iteratee: frame => {
@@ -78,6 +75,7 @@ const _nextjsClientStackFrameNormalizationIntegration = (({
   return {
     ...rewriteFramesInstance,
     name: 'NextjsClientStackFrameNormalization',
+    _options: options,
   };
 }) satisfies IntegrationFn;
 

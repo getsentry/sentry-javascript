@@ -1,7 +1,7 @@
 import { consoleSandbox, isBrowser } from '@sentry/core';
 import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
-const _unleashIntegrationShim = ((_options?: unknown) => {
+const _unleashIntegrationShim = ((options?: unknown) => {
   if (!isBrowser()) {
     consoleSandbox(() => {
       console.warn('The unleashIntegration() can only be used in the browser.');
@@ -10,6 +10,7 @@ const _unleashIntegrationShim = ((_options?: unknown) => {
 
   return {
     name: 'Unleash' as const,
+    _options: options,
   };
 }) satisfies IntegrationFn;
 

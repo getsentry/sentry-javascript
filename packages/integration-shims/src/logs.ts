@@ -38,7 +38,7 @@ export const loggerShim = {
   fmt: fmtShim,
 };
 
-const _consoleLoggingIntegrationShim = ((_options?: unknown) => {
+const _consoleLoggingIntegrationShim = ((options?: unknown) => {
   DEBUG_BUILD &&
     consoleSandbox(() => {
       console.warn('You are using consoleLoggingIntegration() even though this bundle does not include logs.');
@@ -46,6 +46,7 @@ const _consoleLoggingIntegrationShim = ((_options?: unknown) => {
 
   return {
     name: 'ConsoleLogs',
+    _options: options,
     setup: FAKE_FUNCTION,
   };
 }) satisfies IntegrationFn;

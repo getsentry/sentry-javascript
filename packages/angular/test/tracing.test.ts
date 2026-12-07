@@ -18,6 +18,12 @@ describe('browserTracingIntegration', () => {
     const integration = browserTracingIntegration();
     expect(integration.name).toEqual('BrowserTracing');
   });
+
+  it('records the options the user passed, not the navigation instrumentation it turns off', () => {
+    const integration = browserTracingIntegration({ idleTimeout: 2000 });
+
+    expect(integration._options).toEqual({ idleTimeout: 2000 });
+  });
 });
 
 describe('Angular Tracing', () => {
