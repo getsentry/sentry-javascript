@@ -18,8 +18,6 @@ runs:
       id: cache
       if: steps.pnpm.outputs.installed != 'true'
       uses: actions/cache/restore@v6.1.0
-      env:
-        NODE_OPTIONS: --require ${{ github.workspace }}/scripts/disable-cache-debug.cjs
       with:
         path: ${{ runner.temp }}/setup-pnpm
         key: pnpm-install-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.pnpm.outputs.version }}
@@ -50,8 +48,6 @@ runs:
         steps.pnpm.outputs.installed != 'true' && steps.cache.outputs.cache-hit != 'true' && github.ref ==
         'refs/heads/develop'
       uses: actions/cache/save@v6.1.0
-      env:
-        NODE_OPTIONS: --require ${{ github.workspace }}/scripts/disable-cache-debug.cjs
       with:
         path: ${{ runner.temp }}/setup-pnpm
         key: pnpm-install-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.pnpm.outputs.version }}

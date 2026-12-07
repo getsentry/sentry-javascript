@@ -94,8 +94,6 @@ runs:
       id: webkit-apt-cache
       if: steps.webkit-dependencies.outputs.key != ''
       uses: actions/cache/restore@v6.1.0
-      env:
-        NODE_OPTIONS: --require ${{ github.workspace }}/scripts/disable-cache-debug.cjs
       with:
         path: /var/tmp/webkit-apt-cache/*.deb
         key: ${{ steps.webkit-dependencies.outputs.key }}
@@ -136,8 +134,6 @@ runs:
         steps.webkit-dependencies.outputs.key != '' && steps.webkit-apt-cache.outputs.cache-hit != 'true' &&
         github.event_name == 'push' && github.ref == 'refs/heads/develop'
       uses: actions/cache/save@v6.1.0
-      env:
-        NODE_OPTIONS: --require ${{ github.workspace }}/scripts/disable-cache-debug.cjs
       with:
         path: /var/tmp/webkit-apt-cache/*.deb
         key: ${{ steps.webkit-dependencies.outputs.key }}

@@ -15,8 +15,6 @@ runs:
     - name: Check dependency cache
       id: dep-cache
       uses: actions/cache/restore@v6.1.0
-      env:
-        NODE_OPTIONS: --require ${{ github.workspace }}/scripts/disable-cache-debug.cjs
       with:
         path: ${{ env.CACHED_DEPENDENCY_PATHS }}
         key: ${{ inputs.dependency_cache_key }}-${{ runner.arch }}
