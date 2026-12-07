@@ -693,17 +693,21 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
-      - name: Build SDK packages locally
-        uses: ./.github/actions/build-local-sdk
-        with:
-          package-path: dev-packages/browser-integration-tests
-          targets: build:transpile build:types build:bundle
+      # Load shared action dependencies first to avoid parallel steps racing to write the same files.
+      - name: Set up repository-pinned Node.js for building
+        uses: ./.github/actions/setup-node
+      - parallel:
+          - name: Build SDK packages locally
+            uses: ./.github/actions/build-local-sdk
+            with:
+              package-path: dev-packages/browser-integration-tests
+              targets: build:transpile build:types build:bundle
 
-      - name: Install Playwright
-        uses: ./.github/actions/install-playwright
-        with:
-          browsers: ${{ matrix.project }}
-          cwd: dev-packages/browser-integration-tests
+          - name: Install Playwright
+            uses: ./.github/actions/install-playwright
+            with:
+              browsers: ${{ matrix.project }}
+              cwd: dev-packages/browser-integration-tests
 
       - name: Run Playwright tests
         env:
@@ -749,17 +753,21 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
-      - name: Build SDK packages locally
-        uses: ./.github/actions/build-local-sdk
-        with:
-          package-path: packages/browser
-          targets: build:transpile build:types build:bundle
+      # Load shared action dependencies first to avoid parallel steps racing to write the same files.
+      - name: Set up repository-pinned Node.js for building
+        uses: ./.github/actions/setup-node
+      - parallel:
+          - name: Build SDK packages locally
+            uses: ./.github/actions/build-local-sdk
+            with:
+              package-path: packages/browser
+              targets: build:transpile build:types build:bundle
 
-      - name: Install Playwright
-        uses: ./.github/actions/install-playwright
-        with:
-          browsers: chromium
-          cwd: dev-packages/browser-integration-tests
+          - name: Install Playwright
+            uses: ./.github/actions/install-playwright
+            with:
+              browsers: chromium
+              cwd: dev-packages/browser-integration-tests
 
       - name: Run Playwright Loader tests
         env:
