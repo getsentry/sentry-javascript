@@ -448,12 +448,6 @@ jobs:
         uses: ./.github/actions/setup-node
       - name: Restore workspace dependencies
         uses: ./.github/actions/install-dependencies
-      - name: Build selected unit-test dependencies
-        env:
-          UNIT_TEST_ENV: bundler
-        run: >-
-          pnpm exec tsx scripts/ci-unit-tests.ts --build-only ${{ github.event_name == 'pull_request' &&
-          format('--affected --base={0}', github.event.pull_request.base.sha) || '' }}
       - name: Run affected tests
         run:
           UNIT_TEST_ENV=bundler pnpm exec tsx scripts/ci-unit-tests.ts --affected --base=${{
