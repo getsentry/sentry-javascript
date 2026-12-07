@@ -8,7 +8,7 @@ const config = function (userConfig: Record<string, unknown>): Configuration {
     mode: 'none',
     ...(process.env.PW_BUNDLE === 'esm'
       ? {
-          // Reuse compiled SDK modules across test pages without sharing their outputs.
+          // Reuse compiled SDK modules across test pages; each test still builds into its own directory.
           // Each worker has its own cache to avoid concurrent writes.
           cache: {
             type: 'filesystem' as const,

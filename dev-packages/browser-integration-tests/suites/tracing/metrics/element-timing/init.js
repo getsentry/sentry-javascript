@@ -4,7 +4,7 @@ window.Sentry = Sentry;
 
 Sentry.init({
   debug: true,
-  // These tests check metric contents, not flush timing, so flush sooner to assert on the telemetry faster.
+  // We assert on metric contents, not when they are sent, so a shorter flush interval avoids unnecessary waiting.
   _flushInterval: 100,
   dsn: 'https://public@dsn.ingest.sentry.io/1337',
   integrations: [Sentry.browserTracingIntegration(), Sentry.elementTimingIntegration()],
