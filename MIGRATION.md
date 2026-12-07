@@ -2434,6 +2434,8 @@ These options still work, log a warning at build time, and will be removed in v1
 
 `autoInstrument: false` turns off every target. If you set both, `autoInstrument` wins over the deprecated option.
 
+In `@sentry/nextjs`, `webpack.autoInstrumentServerFunctions: false` also turns off the middleware wrapping. `autoInstrument: { serverFunctions: false }` does not. To keep the middleware unwrapped, set `autoInstrument: { serverFunctions: false, middleware: false }`.
+
 ## No Version Support Timeline
 
 Version support timelines are stressful for everybody using the SDK, so we won't be defining one.
