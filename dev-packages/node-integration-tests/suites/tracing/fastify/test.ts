@@ -189,9 +189,7 @@ describe('fastify v5 auto-instrumentation', () => {
       const items = await spans;
 
       const fastifyTypes = items.map(item => item.attributes['fastify.type']?.value).filter(Boolean);
-      expect(fastifyTypes).not.toContain('hook');
-      expect(fastifyTypes).toContain('route-hook');
-      expect(items).toContainEqual(expect.objectContaining({ name: 'test-span' }));
+      expect(fastifyTypes.sort()).toEqual(['request-handler', 'route-hook']);
     });
   });
 

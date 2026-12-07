@@ -6,6 +6,7 @@ import { setCurrentClient, spanToJSON, startSpan } from '@sentry/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fastifyIntegration } from '../../../src/integrations/fastify';
 import { instrumentFastify } from '../../../src/integrations/fastify/instrumentation';
+import type { FastifyLayerType } from '../../../src/integrations/fastify/types';
 import type { TestClientOptions } from '../../mocks/client';
 import { getDefaultTestClientOptions, TestClient } from '../../mocks/client';
 
@@ -162,19 +163,35 @@ describe('Fastify instrumentation', () => {
   });
 
   describe('with `ignoreLayersType`', () => {
-    it('does not start spans for hooks and handlers of an ignored type', () => {
-      const startedSpans = setUpClient(1, {
+    function setUpClientIgnoring(ignoreLayersType: FastifyLayerType[]): Span[] {
+      // Without a DSN, the client does not set up its integrations.
+      return setUpClient(1, {
         dsn: 'https://public@dsn.ingest.sentry.io/1337',
-        integrations: [fastifyIntegration({ ignoreLayersType: ['hook'] })],
+        integrations: [fastifyIntegration({ ignoreLayersType })],
       });
+    }
+
+    it.each<[FastifyLayerType, string[]]>([
+      ['hook', ['preHandler - routeHook', 'fastify - route-handler']],
+      ['route-hook', ['fastify - preHandler', 'fastify - route-handler', 'fastify - onResponse']],
+      ['request-handler', ['fastify - preHandler', 'preHandler - routeHook', 'fastify - onResponse']],
+    ])('does not start spans of type %s', (layerType, expectedChildSpanNames) => {
+      const startedSpans = setUpClientIgnoring([layerType]);
 
       withServerSpan(handleRequest);
 
-      const [, , ...childSpans] = startedSpans.map(span => spanToJSON(span));
-      expect(childSpans).toEqual([
-        expect.objectContaining({ name: 'preHandler - routeHook' }),
-        expect.objectContaining({ name: 'fastify - route-handler' }),
-      ]);
+      const [, , ...childSpanNames] = startedSpans.map(span => spanToJSON(span).name);
+      expect(childSpanNames).toEqual(expectedChildSpanNames);
+    });
+
+    it('registers hooks of an ignored type without a wrapper', () => {
+      setUpClientIgnoring(['hook']);
+      const { instance, registeredHooks } = createFastifyInstance();
+      function authenticate(): void {}
+
+      instance.addHook('preHandler', authenticate);
+
+      expect(registeredHooks.preHandler).toEqual([authenticate]);
     });
   });
 
