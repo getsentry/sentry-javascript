@@ -1,4 +1,3 @@
-import { warnOnDeprecatedAutoInstrumentOption } from '@sentry/bundler-plugins/core';
 import type { Plugin } from 'vite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeTransformPlugin } from '../../src/vite/autoInstrumentMiddleware';
@@ -91,11 +90,6 @@ vi.mock('../../src/vite/nitroSourceMaps', () => ({
 
 vi.mock('../../src/vite/serverInstrumentation', () => ({
   makeServerInstrumentationPlugin: vi.fn(() => mockServerInstrumentationPlugin),
-}));
-
-vi.mock('@sentry/bundler-plugins/core', async importOriginal => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  warnOnDeprecatedAutoInstrumentOption: vi.fn(),
 }));
 
 vi.mock('../../src/vite/autoInstrumentMiddleware', () => ({
@@ -305,21 +299,6 @@ describe('sentryTanstackStart()', () => {
 
     it('turns off the middleware plugin with `autoInstrument: false`', () => {
       expect(sentryTanstackStart({ autoInstrument: false })).not.toContain(mockMiddlewarePlugin);
-    });
-
-    it('warns that `autoInstrumentMiddleware` is deprecated', () => {
-      sentryTanstackStart({ autoInstrumentMiddleware: true });
-
-      expect(warnOnDeprecatedAutoInstrumentOption).toHaveBeenCalledWith(
-        'autoInstrumentMiddleware',
-        'autoInstrument.middleware',
-      );
-    });
-
-    it('does not warn without `autoInstrumentMiddleware`', () => {
-      sentryTanstackStart({ autoInstrument: { middleware: false } });
-
-      expect(warnOnDeprecatedAutoInstrumentOption).not.toHaveBeenCalled();
     });
 
     it('passes the options to makeTransformPlugin', () => {

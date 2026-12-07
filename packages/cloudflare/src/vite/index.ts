@@ -3,11 +3,7 @@
 // CJS entry here would fail at resolution time (ERR_PACKAGE_PATH_NOT_EXPORTED).
 // The CJS rollup variant still emits this file, but `package.json` doesn't
 // expose it — same setup as `@sentry/server-utils/orchestrion/vite` itself.
-import {
-  type AutoInstrumentOption,
-  resolveAutoInstrument,
-  warnOnDeprecatedAutoInstrumentOption,
-} from '@sentry/bundler-plugins/core';
+import { type AutoInstrumentOption, resolveAutoInstrument } from '@sentry/bundler-plugins/core';
 import { sentryOrchestrionPlugin } from '@sentry/server-utils/orchestrion/vite';
 import { sentryCloudflareAutoInstrumentPlugin } from './autoInstrument';
 import { sentryMastraObservabilityProviderPlugin } from './mastraObservability';
@@ -107,11 +103,7 @@ export interface SentryCloudflareVitePluginOptions {
 export function sentryCloudflareVitePlugin(options: SentryCloudflareVitePluginOptions = {}): Array<{ name: string }> {
   // TODO(v12): remove this option
   // oxlint-disable-next-line typescript/no-deprecated
-  const { autoInstrumentation } = options;
-  if (autoInstrumentation !== undefined) {
-    warnOnDeprecatedAutoInstrumentOption('autoInstrumentation', 'autoInstrument.worker');
-  }
-  const autoInstrument = resolveAutoInstrument(options.autoInstrument, { worker: autoInstrumentation ?? true });
+  const autoInstrument = resolveAutoInstrument(options.autoInstrument, { worker: options.autoInstrumentation ?? true });
 
   return [
     sentryOrchestrionPlugin({

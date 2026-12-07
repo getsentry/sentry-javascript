@@ -1,5 +1,4 @@
 import type { AutoInstrumentOption } from '@sentry/bundler-plugins/core';
-import { warnOnDeprecatedAutoInstrumentOption } from '@sentry/bundler-plugins/core';
 import type { BuildTimeOptionsBase, ReactComponentAnnotationOptions } from '@sentry/core';
 import { resolveSourceMapsFeatures, warnOnConflictingSourceMapOptions } from '@sentry/core';
 import { sentryOrchestrionPlugin } from '@sentry/server-utils/orchestrion/vite';
@@ -109,11 +108,6 @@ export function sentryTanstackStart(options: SentryTanstackStartOptions = {}): P
     console.warn(
       '[@sentry/tanstackstart-react] The `tunnelRoute` option is deprecated. Set `tunnel: true` in the browser `Sentry.init` and add `serveTunnelIntegration()` to the server `Sentry.init` instead.',
     );
-  }
-
-  // oxlint-disable-next-line typescript/no-deprecated
-  if (options.autoInstrumentMiddleware !== undefined) {
-    warnOnDeprecatedAutoInstrumentOption('autoInstrumentMiddleware', 'autoInstrument.middleware');
   }
 
   const isDevelopment = process.env.NODE_ENV === 'development';

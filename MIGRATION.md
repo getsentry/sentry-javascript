@@ -2421,7 +2421,7 @@ release: { inject: false, create: false, finalize: false, setCommits: false, dep
 
 Affected SDKs: `@sentry/nextjs`, `@sentry/tanstackstart-react`, `@sentry/cloudflare` and `@sentry/astro`.
 
-These options still work, log a warning at build time, and will be removed in v12:
+These options still work and will be removed in v12:
 
 | Deprecated option                                 | Replacement                                  |
 | ------------------------------------------------- | -------------------------------------------- |

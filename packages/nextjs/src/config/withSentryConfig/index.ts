@@ -1,4 +1,3 @@
-import { warnOnDeprecatedAutoInstrumentOption } from '@sentry/bundler-plugins/core';
 import { isThenable, warnOnConflictingSourceMapOptions, warnOnRemovedBuildOptions } from '@sentry/core';
 import { getBuildLogger } from '../buildLogger';
 import type { ExportedNextConfig as NextConfig, NextConfigFunction, SentryBuildOptions } from '../types';
@@ -6,12 +5,6 @@ import { DEFAULT_SERVER_EXTERNAL_PACKAGES } from './constants';
 import { getFinalConfigObject } from './getFinalConfigObject';
 
 export { DEFAULT_SERVER_EXTERNAL_PACKAGES };
-
-const DEPRECATED_AUTO_INSTRUMENT_OPTIONS = [
-  ['autoInstrumentServerFunctions', 'serverFunctions'],
-  ['autoInstrumentMiddleware', 'middleware'],
-  ['autoInstrumentAppDirectory', 'appDirectory'],
-] as const;
 
 /**
  * Wraps a user's Next.js config and applies Sentry build-time behavior (instrumentation + sourcemap upload).
@@ -28,12 +21,6 @@ export function withSentryConfig<C>(nextConfig?: C, sentryBuildOptions: SentryBu
   warnOnRemovedBuildOptions(sentryBuildOptions.webpack, ['unstable_sentryWebpackPluginOptions'], logWarning);
   // The bundler plugin does not get `sourcemaps.delete` or the user's `deleteSourcemapsAfterUpload`.
   warnOnConflictingSourceMapOptions(sentryBuildOptions.sourcemaps, logWarning);
-  // TODO(v12): remove along with the deprecated options
-  for (const [deprecatedOption, target] of DEPRECATED_AUTO_INSTRUMENT_OPTIONS) {
-    if (sentryBuildOptions.webpack?.[deprecatedOption] !== undefined) {
-      warnOnDeprecatedAutoInstrumentOption(`webpack.${deprecatedOption}`, `autoInstrument.${target}`, logWarning);
-    }
-  }
 
   const castNextConfig = (nextConfig as NextConfig) || {};
   if (typeof castNextConfig === 'function') {

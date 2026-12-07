@@ -56,34 +56,6 @@ describe('withSentryConfig', () => {
     });
   });
 
-  describe('deprecated `webpack.autoInstrument*` options', () => {
-    it('does not warn when only `autoInstrument` is set', () => {
-      const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-
-      materializeFinalNextConfig(exportedNextConfig, undefined, { autoInstrument: false });
-
-      expect(consoleWarnSpy).not.toHaveBeenCalledWith(expect.stringContaining('is deprecated'));
-
-      consoleWarnSpy.mockRestore();
-    });
-
-    it.each([
-      ['autoInstrumentServerFunctions', 'serverFunctions'],
-      ['autoInstrumentMiddleware', 'middleware'],
-      ['autoInstrumentAppDirectory', 'appDirectory'],
-    ])('warns when `webpack.%s` is set', (deprecatedOption, target) => {
-      const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-
-      materializeFinalNextConfig(exportedNextConfig, undefined, { webpack: { [deprecatedOption]: false } });
-
-      expect(consoleWarnSpy).toHaveBeenCalledWith(
-        `\`webpack.${deprecatedOption}\` is deprecated and will be removed in the next major version. Use \`autoInstrument.${target}\` instead.`,
-      );
-
-      consoleWarnSpy.mockRestore();
-    });
-  });
-
   // The bundler plugin does not get `sourcemaps.delete` or the user's `deleteSourcemapsAfterUpload`.
   it.each([
     [{ delete: true, deleteSourcemapsAfterUpload: false }, '`sourcemaps.deleteSourcemapsAfterUpload` is ignored'],
