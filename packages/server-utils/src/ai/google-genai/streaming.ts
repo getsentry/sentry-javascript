@@ -1,11 +1,13 @@
-import { captureException, SPAN_STATUS_ERROR } from '@sentry/core';
+import { captureException, isObjectLike, SPAN_STATUS_ERROR } from '@sentry/core';
 import type { Span } from '@sentry/core';
 import type { GenAiSpanResult } from '../core/span-hooks';
 import { endStreamSpan, getErrorStatus } from '../core/utils';
 import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
-import type { GoogleGenAIResponse } from './types';
+import type { ContentPart, GoogleGenAIResponse, PartialArg } from './types';
 import type { MessagePart } from './utils';
-import { candidatesToMessageParts, setOutputMessagesAttribute } from './utils';
+import { partToMessagePart, setOutputMessagesAttribute } from './utils';
+
+type FunctionCall = NonNullable<ContentPart['functionCall']>;
 
 /**
  * State object used to accumulate information from a stream of Google GenAI events.
@@ -33,6 +35,8 @@ interface StreamingState {
   toolCalls: Array<Record<string, unknown>>;
   /** Accumulated output message parts (for output recording). */
   outputParts: MessagePart[];
+  /** A function call whose fragments are still arriving (`streamFunctionCallArguments`). */
+  partialFunctionCall?: FunctionCall;
 }
 
 /**
@@ -77,6 +81,94 @@ function handleResponseMetadata(chunk: GoogleGenAIResponse, state: StreamingStat
   }
 }
 
+const JSON_PATH_SEGMENT = /\.([^.[\]]+)|\[(\d+)\]|\['([^']*)'\]|\["([^"]*)"\]/y;
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function parseJsonPath(jsonPath: string): Array<string | number> | undefined {
+  if (!jsonPath.startsWith('$')) return undefined;
+
+  const path: Array<string | number> = [];
+  JSON_PATH_SEGMENT.lastIndex = 1;
+  while (JSON_PATH_SEGMENT.lastIndex < jsonPath.length) {
+    const match = JSON_PATH_SEGMENT.exec(jsonPath);
+    if (!match) return undefined;
+    const key = match[2] !== undefined ? Number(match[2]) : (match[1] ?? match[3] ?? match[4] ?? '');
+    if (typeof key === 'string' && UNSAFE_KEYS.has(key)) return undefined;
+    path.push(key);
+  }
+  return path.length ? path : undefined;
+}
+
+function partialArgValue(arg: PartialArg): unknown {
+  if (arg.stringValue !== undefined) return arg.stringValue;
+  if (arg.numberValue !== undefined) return arg.numberValue;
+  if (arg.boolValue !== undefined) return arg.boolValue;
+  if (arg.nullValue !== undefined) return null;
+  // A fragment without a value only ends a streamed string.
+  return undefined;
+}
+
+// Only append to arrays, so a bogus index cannot turn into a huge sparse array when serialized.
+function canSet(target: unknown, key: string | number): boolean {
+  return !Array.isArray(target) || (typeof key === 'number' && key <= target.length);
+}
+
+/** Writes a streamed argument fragment into `args`. A string streamed in several fragments is concatenated. */
+function applyPartialArg(args: Record<PropertyKey, unknown>, arg: PartialArg): void {
+  const path = arg.jsonPath ? parseJsonPath(arg.jsonPath) : undefined;
+  const key = path?.pop();
+  const value = partialArgValue(arg);
+  if (!path || key === undefined || value === undefined) return;
+
+  let target = args;
+  for (const [i, segment] of path.entries()) {
+    if (!canSet(target, segment)) return;
+    if (!isObjectLike(target[segment])) {
+      target[segment] = typeof (path[i + 1] ?? key) === 'number' ? [] : {};
+    }
+    target = target[segment] as Record<PropertyKey, unknown>;
+  }
+
+  if (!canSet(target, key)) return;
+  const previous = target[key];
+  target[key] = typeof value === 'string' && typeof previous === 'string' ? previous + value : value;
+}
+
+function finishPartialFunctionCall(state: StreamingState, recordOutputs: boolean): void {
+  const call = state.partialFunctionCall;
+  if (!call) return;
+
+  state.partialFunctionCall = undefined;
+  state.toolCalls.push(call);
+  if (recordOutputs) {
+    const part = partToMessagePart({ functionCall: call });
+    if (part) state.outputParts.push(part);
+  }
+}
+
+/**
+ * With `streamFunctionCallArguments` (Vertex only), a single function call arrives over several chunks: the
+ * name first, then its arguments as `partialArgs`, with `willContinue` set on every fragment but the last.
+ */
+function addFunctionCallFragment(state: StreamingState, fragment: FunctionCall, recordOutputs: boolean): void {
+  if (fragment.name && state.partialFunctionCall?.name) {
+    // The previous call never sent its last fragment.
+    finishPartialFunctionCall(state, recordOutputs);
+  }
+
+  const call = (state.partialFunctionCall ??= {});
+  if (fragment.id) call.id ??= fragment.id;
+  if (fragment.name) call.name ??= fragment.name;
+  if (fragment.args) call.args = { ...call.args, ...fragment.args };
+  for (const arg of fragment.partialArgs ?? []) {
+    applyPartialArg((call.args ??= {}), arg);
+  }
+
+  if (!fragment.willContinue) {
+    finishPartialFunctionCall(state, recordOutputs);
+  }
+}
+
 /**
  * Processes candidate content from a response chunk
  * @param chunk - The response chunk to process
@@ -84,13 +176,18 @@ function handleResponseMetadata(chunk: GoogleGenAIResponse, state: StreamingStat
  * @param recordOutputs - Whether to record outputs
  */
 function handleCandidateContent(chunk: GoogleGenAIResponse, state: StreamingState, recordOutputs: boolean): void {
+  const fragments = new Set<FunctionCall>();
+
   // The SDK getter already extracts function calls from candidate parts.
   if (Array.isArray(chunk.functionCalls)) {
-    state.toolCalls.push(...chunk.functionCalls);
-  }
-
-  if (recordOutputs) {
-    state.outputParts.push(...candidatesToMessageParts(chunk.candidates));
+    for (const call of chunk.functionCalls as FunctionCall[]) {
+      if (state.partialFunctionCall || call.willContinue || call.partialArgs) {
+        fragments.add(call);
+        addFunctionCallFragment(state, call, recordOutputs);
+      } else {
+        state.toolCalls.push(call);
+      }
+    }
   }
 
   for (const candidate of chunk.candidates ?? []) {
@@ -98,8 +195,14 @@ function handleCandidateContent(chunk: GoogleGenAIResponse, state: StreamingStat
       state.finishReasons.push(candidate.finishReason);
     }
 
+    if (!recordOutputs) continue;
+
     for (const part of candidate?.content?.parts ?? []) {
-      if (recordOutputs && part.text) state.responseTexts.push(part.text);
+      if (part.text) state.responseTexts.push(part.text);
+      // Streamed fragments were recorded above, as the call they assemble into.
+      if (part.functionCall && fragments.has(part.functionCall)) continue;
+      const messagePart = partToMessagePart(part);
+      if (messagePart) state.outputParts.push(messagePart);
     }
   }
 }
@@ -160,6 +263,7 @@ export async function* instrumentStream(
     result.error = error;
     throw error;
   } finally {
+    finishPartialFunctionCall(state, recordOutputs);
     if (recordOutputs) {
       setOutputMessagesAttribute(span, state.outputParts);
     }

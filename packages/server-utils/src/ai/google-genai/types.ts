@@ -19,6 +19,21 @@ export interface GoogleGenAICallInfo {
 export type GoogleGenAIOptions = GenAiCallOptions<GoogleGenAICallInfo> & GenAiSpanHooks<GoogleGenAICallInfo>;
 
 /**
+ * A fragment of a streamed function call argument.
+ * @see https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/tools/function-calling
+ */
+export type PartialArg = {
+  /** A JSON Path (RFC 9535) to the argument being streamed, such as `$.foo.bar[0].data`. */
+  jsonPath?: string;
+  stringValue?: string;
+  numberValue?: number;
+  boolValue?: boolean;
+  nullValue?: 'NULL_VALUE';
+  /** Whether more `stringValue` fragments for the same `jsonPath` follow. */
+  willContinue?: boolean;
+};
+
+/**
  * Google GenAI Content Part
  * @see https://ai.google.dev/api/rest/v1/Content#Part
  * @see https://github.com/googleapis/js-genai/blob/v1.19.0/src/types.ts#L1061
@@ -47,6 +62,10 @@ export type ContentPart = {
     args?: Record<string, unknown>;
     /** Required. The name of the function to call. Matches [FunctionDeclaration.name]. */
     name?: string;
+    /** Optional. Argument fragments, sent instead of `args` when `streamFunctionCallArguments` is set (Vertex only). */
+    partialArgs?: PartialArg[];
+    /** Optional. Whether more fragments of the same function call follow in later stream chunks. */
+    willContinue?: boolean;
   };
   /** Optional. Result of executing the [ExecutableCode]. */
   codeExecutionResult?: unknown;

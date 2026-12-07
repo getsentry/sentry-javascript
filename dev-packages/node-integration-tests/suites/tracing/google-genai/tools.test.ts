@@ -127,4 +127,42 @@ describe('Google GenAI integration', () => {
         .completed();
     });
   });
+
+  createEsmAndCjsTests(
+    __dirname,
+    'scenario-tools-streamed-arguments.mjs',
+    'instrument-with-options.mjs',
+    (createRunner, test) => {
+      test('records a function call streamed in fragments as one tool call', async () => {
+        await createRunner()
+          .expect({
+            span: container => {
+              const span = container.items.find(
+                item => item.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.google_genai',
+              );
+              expect(span!.attributes[GEN_AI_RESPONSE_STREAMING]?.value).toBe(true);
+              expect(JSON.parse(span!.attributes[GEN_AI_RESPONSE_TOOL_CALLS].value as string)).toEqual([
+                { name: 'controlLight', args: { brightness: 50, colorTemperature: 'warm' } },
+              ]);
+              expect(span!.attributes[GEN_AI_OUTPUT_MESSAGES].value).toBe(
+                JSON.stringify([
+                  {
+                    role: 'assistant',
+                    parts: [
+                      {
+                        type: 'tool_call',
+                        name: 'controlLight',
+                        arguments: '{"brightness":50,"colorTemperature":"warm"}',
+                      },
+                    ],
+                  },
+                ]),
+              );
+            },
+          })
+          .start()
+          .completed();
+      });
+    },
+  );
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Span } from '@sentry/core';
 import {
+  GEN_AI_OUTPUT_MESSAGES,
   GEN_AI_RESPONSE_TOOL_CALLS,
   GEN_AI_USAGE_INPUT_TOKENS,
   GEN_AI_USAGE_OUTPUT_TOKENS,
@@ -130,6 +131,167 @@ describe('instrumentStream (google-genai tool calls)', () => {
 
     const toolCalls = JSON.parse(attributes[GEN_AI_RESPONSE_TOOL_CALLS] as string) as Array<Record<string, unknown>>;
     expect(toolCalls).toEqual([functionCall]);
+  });
+});
+
+describe('instrumentStream (google-genai streamed function call arguments)', () => {
+  async function recordedToolCalls(chunks: GoogleGenAIResponse[]): Promise<Record<string, unknown>> {
+    const { span, attributes } = createMockSpan();
+    await drain(instrumentStream(streamOf(chunks), span, true));
+    return attributes;
+  }
+
+  it('assembles the fragments of one call into a single tool call', async () => {
+    const attributes = await recordedToolCalls([
+      chunkWithParts([
+        {
+          functionCall: {
+            name: 'controlLight',
+            partialArgs: [{ jsonPath: '$.brightness', numberValue: 50 }],
+            willContinue: true,
+          },
+        },
+      ]),
+      chunkWithParts([
+        {
+          functionCall: {
+            partialArgs: [{ jsonPath: '$.colorTemperature', stringValue: 'wa', willContinue: true }],
+            willContinue: true,
+          },
+        },
+      ]),
+      chunkWithParts([
+        {
+          functionCall: {
+            partialArgs: [{ jsonPath: '$.colorTemperature', stringValue: 'rm', willContinue: true }],
+            willContinue: true,
+          },
+        },
+      ]),
+      chunkWithParts([{ functionCall: { partialArgs: [{ jsonPath: '$.colorTemperature' }], willContinue: true } }]),
+      chunkWithParts([{ functionCall: {} }]),
+    ]);
+
+    expect(JSON.parse(attributes[GEN_AI_RESPONSE_TOOL_CALLS] as string)).toEqual([
+      { name: 'controlLight', args: { brightness: 50, colorTemperature: 'warm' } },
+    ]);
+    expect(JSON.parse(attributes[GEN_AI_OUTPUT_MESSAGES] as string)).toEqual([
+      {
+        role: 'assistant',
+        parts: [{ type: 'tool_call', name: 'controlLight', arguments: '{"brightness":50,"colorTemperature":"warm"}' }],
+      },
+    ]);
+  });
+
+  it('assembles consecutive streamed calls separately', async () => {
+    const streamedCall = (location: string): GoogleGenAIResponse[] => [
+      chunkWithParts([{ functionCall: { name: 'get_current_weather', willContinue: true } }]),
+      chunkWithParts([
+        {
+          functionCall: {
+            partialArgs: [{ jsonPath: '$.location', stringValue: location, willContinue: true }],
+            willContinue: true,
+          },
+        },
+      ]),
+      chunkWithParts([
+        { functionCall: { partialArgs: [{ jsonPath: '$.location', stringValue: '' }], willContinue: true } },
+      ]),
+      chunkWithParts([{ functionCall: {} }]),
+    ];
+
+    const attributes = await recordedToolCalls([...streamedCall('New Delhi'), ...streamedCall('San Francisco')]);
+
+    expect(JSON.parse(attributes[GEN_AI_RESPONSE_TOOL_CALLS] as string)).toEqual([
+      { name: 'get_current_weather', args: { location: 'New Delhi' } },
+      { name: 'get_current_weather', args: { location: 'San Francisco' } },
+    ]);
+  });
+
+  it('builds nested objects and arrays from JSON paths', async () => {
+    const attributes = await recordedToolCalls([
+      chunkWithParts([
+        {
+          functionCall: {
+            id: 'call_1',
+            name: 'plan',
+            partialArgs: [
+              { jsonPath: '$.location.latitude', numberValue: 52.37 },
+              { jsonPath: "$['stops'][0].name", stringValue: 'Dam' },
+              { jsonPath: '$.stops[1].name', stringValue: 'Vondelpark' },
+              { jsonPath: '$.indoor', boolValue: false },
+              { jsonPath: '$.notes', nullValue: 'NULL_VALUE' },
+            ],
+            willContinue: true,
+          },
+        },
+      ]),
+      chunkWithParts([{ functionCall: {} }]),
+    ]);
+
+    expect(JSON.parse(attributes[GEN_AI_RESPONSE_TOOL_CALLS] as string)).toEqual([
+      {
+        id: 'call_1',
+        name: 'plan',
+        args: {
+          location: { latitude: 52.37 },
+          stops: [{ name: 'Dam' }, { name: 'Vondelpark' }],
+          indoor: false,
+          notes: null,
+        },
+      },
+    ]);
+  });
+
+  it('ignores fragments with unsafe or out-of-range JSON paths', async () => {
+    const attributes = await recordedToolCalls([
+      chunkWithParts([
+        {
+          functionCall: {
+            name: 'plan',
+            partialArgs: [
+              { jsonPath: '$.__proto__.polluted', stringValue: 'yes' },
+              { jsonPath: '$.stops[0]', stringValue: 'Dam' },
+              { jsonPath: '$.stops[1000000]', stringValue: 'far away' },
+              { jsonPath: 'stops', stringValue: 'no root' },
+            ],
+          },
+        },
+      ]),
+    ]);
+
+    expect(JSON.parse(attributes[GEN_AI_RESPONSE_TOOL_CALLS] as string)).toEqual([
+      { name: 'plan', args: { stops: ['Dam'] } },
+    ]);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
+
+  it('records a call whose last fragment never arrived when the stream ends', async () => {
+    const attributes = await recordedToolCalls([
+      chunkWithParts([{ text: 'Checking.' }]),
+      chunkWithParts([
+        {
+          functionCall: {
+            name: 'controlLight',
+            partialArgs: [{ jsonPath: '$.brightness', numberValue: 20 }],
+            willContinue: true,
+          },
+        },
+      ]),
+    ]);
+
+    expect(JSON.parse(attributes[GEN_AI_RESPONSE_TOOL_CALLS] as string)).toEqual([
+      { name: 'controlLight', args: { brightness: 20 } },
+    ]);
+    expect(JSON.parse(attributes[GEN_AI_OUTPUT_MESSAGES] as string)).toEqual([
+      {
+        role: 'assistant',
+        parts: [
+          { type: 'text', content: 'Checking.' },
+          { type: 'tool_call', name: 'controlLight', arguments: '{"brightness":20}' },
+        ],
+      },
+    ]);
   });
 });
 
