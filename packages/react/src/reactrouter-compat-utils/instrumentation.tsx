@@ -227,6 +227,8 @@ export interface ReactRouterOptions {
 }
 
 type V6CompatibleVersion = '6' | '7' | '';
+/** `integration` takes the version of the integration that `Sentry.init` set up. */
+type RouterWrapperVersion = V6CompatibleVersion | 'integration';
 
 export function addResolvedRoutesToParent(resolvedRoutes: RouteObject[], parentRoute: RouteObject): void {
   const existingChildren = parentRoute.children || [];
@@ -511,6 +513,10 @@ function markWrappedCreateRouter<T extends object>(wrapped: T): T {
   return wrapped;
 }
 
+function routerVersion(version: RouterWrapperVersion, config: ReactRouterConfig): V6CompatibleVersion {
+  return version === 'integration' ? (config.version ?? '') : version;
+}
+
 /**
  * Creates a wrapCreateBrowserRouter function that can be used with all React Router v6 compatible versions.
  */
@@ -519,7 +525,7 @@ export function createV6CompatibleWrapCreateBrowserRouter<
   TRouter extends Router<TState> = Router<TState>,
 >(
   createRouterFunction: CreateRouterFunction<TState, TRouter>,
-  version: V6CompatibleVersion,
+  version: RouterWrapperVersion,
 ): CreateRouterFunction<TState, TRouter> {
   if (isWrappedCreateRouter(createRouterFunction)) {
     return createRouterFunction;
@@ -533,7 +539,7 @@ export function createV6CompatibleWrapCreateBrowserRouter<
     if (!base) {
       DEBUG_BUILD &&
         debug.warn(
-          `reactRouter${version ? `V${version}` : ''}Instrumentation was unable to wrap the \`createRouter\` function because the React Router browser tracing integration was not set up. Make sure \`Sentry.init()\` runs before the router is created.`,
+          `reactRouter${version && version !== 'integration' ? `V${version}` : ''}Instrumentation was unable to wrap the \`createRouter\` function because the React Router browser tracing integration was not set up. Make sure \`Sentry.init()\` runs before the router is created.`,
         );
 
       return createRouterFunction(routes, opts);
@@ -580,7 +586,7 @@ export function createV6CompatibleWrapCreateBrowserRouter<
       });
     }
 
-    setupRouterSubscription(router, routes, version, activeRootSpan, config);
+    setupRouterSubscription(router, routes, routerVersion(version, config), activeRootSpan, config);
 
     return router;
   });
@@ -594,7 +600,7 @@ export function createV6CompatibleWrapCreateMemoryRouter<
   TRouter extends Router<TState> = Router<TState>,
 >(
   createRouterFunction: CreateRouterFunction<TState, TRouter>,
-  version: V6CompatibleVersion,
+  version: RouterWrapperVersion,
 ): CreateRouterFunction<TState, TRouter> {
   if (isWrappedCreateRouter(createRouterFunction)) {
     return createRouterFunction;
@@ -612,7 +618,7 @@ export function createV6CompatibleWrapCreateMemoryRouter<
     if (!base) {
       DEBUG_BUILD &&
         debug.warn(
-          `reactRouter${version ? `V${version}` : ''}Instrumentation was unable to wrap the \`createMemoryRouter\` function because the React Router browser tracing integration was not set up. Make sure \`Sentry.init()\` runs before the router is created.`,
+          `reactRouter${version && version !== 'integration' ? `V${version}` : ''}Instrumentation was unable to wrap the \`createMemoryRouter\` function because the React Router browser tracing integration was not set up. Make sure \`Sentry.init()\` runs before the router is created.`,
         );
 
       return createRouterFunction(routes, opts);
@@ -677,7 +683,7 @@ export function createV6CompatibleWrapCreateMemoryRouter<
       });
     }
 
-    setupRouterSubscription(router, routes, version, memoryActiveRootSpan, config);
+    setupRouterSubscription(router, routes, routerVersion(version, config), memoryActiveRootSpan, config);
 
     return router;
   });
@@ -770,6 +776,7 @@ export function createReactRouterV6CompatibleTracingIntegration(
           lazyRouteTimeout: resolvedLazyRouteTimeout,
           lazyRouteManifest,
           basename: '',
+          version,
         });
       } else {
         DEBUG_BUILD &&

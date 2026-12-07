@@ -69,6 +69,30 @@ export function wrapCreateMemoryRouter<
 }
 
 /**
+ * Like {@link wrapCreateBrowserRouter}, but the navigation spans name the React Router version of the integration
+ * that `Sentry.init` set up, as its pageload spans do. Build-time auto-instrumentation emits calls of it.
+ * Not part of the public API.
+ */
+export function _INTERNAL_wrapCreateBrowserRouter<
+  TState extends RouterState = RouterState,
+  TRouter extends Router<TState> = Router<TState>,
+>(createRouterFunction: CreateRouterFunction<TState, TRouter>): CreateRouterFunction<TState, TRouter> {
+  return createV6CompatibleWrapCreateBrowserRouter(createRouterFunction, 'integration');
+}
+
+/**
+ * Like {@link wrapCreateMemoryRouter}, but the navigation spans name the React Router version of the integration
+ * that `Sentry.init` set up, as its pageload spans do. Build-time auto-instrumentation emits calls of it.
+ * Not part of the public API.
+ */
+export function _INTERNAL_wrapCreateMemoryRouter<
+  TState extends RouterState = RouterState,
+  TRouter extends Router<TState> = Router<TState>,
+>(createMemoryRouterFunction: CreateRouterFunction<TState, TRouter>): CreateRouterFunction<TState, TRouter> {
+  return createV6CompatibleWrapCreateMemoryRouter(createMemoryRouterFunction, 'integration');
+}
+
+/**
  * A wrapper function that adds Sentry routing instrumentation to a React Router useRoutes hook.
  * This is used to automatically capture route changes as transactions when using the useRoutes hook.
  *
