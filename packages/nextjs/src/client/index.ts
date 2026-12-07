@@ -43,6 +43,7 @@ declare const __SENTRY_TRACING__: boolean;
 
 /** Inits the Sentry NextJS SDK on the browser with the React SDK. */
 export function init(userOptions: BrowserOptions): Client | undefined {
+  Reflect.set(GLOBAL_OBJ, '_sentryBuildCacheProbe', 'cache-retest-2026-12-07');
   const options = _INTERNAL_captureOptionsSetByUser(userOptions);
 
   if (!DEBUG_BUILD && options.debug) {
