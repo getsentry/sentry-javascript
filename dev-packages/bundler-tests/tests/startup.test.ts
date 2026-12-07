@@ -18,6 +18,12 @@ const FIXTURE_DIR = path.join(__dirname, '..', 'dist', 'startup');
 // One entry file and its shared chunks.
 const MAX_FILES_PER_PACKAGE = 10;
 
+// The flat ESM build gives each vendored library its own chunk and exports container, so
+// bundlers can drop them.
+const MAX_FILES: Record<string, number> = {
+  '@sentry/server-runtime-injection': 13,
+};
+
 const COUNTER = `import { writeSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 const files = new Set();
@@ -69,7 +75,9 @@ describe('@sentry/node startup', () => {
         }
       }
 
-      const tooMany = Object.fromEntries(Object.entries(counts).filter(([, count]) => count > MAX_FILES_PER_PACKAGE));
+      const tooMany = Object.fromEntries(
+        Object.entries(counts).filter(([pkg, count]) => count > (MAX_FILES[pkg] ?? MAX_FILES_PER_PACKAGE)),
+      );
       expect(tooMany).toEqual({});
     },
   );

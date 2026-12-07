@@ -98,6 +98,35 @@ const thirdPartyLicensePlugin = license({
 // the "bundled into your application" warning in `register.ts` instead of a crash.
 const SPLITTABLE_VENDORED = /vendored\/(meriyah|astring|source-map|esquery)\//;
 
+// The flat ESM build would merge these libraries into one chunk, which no bundler can split. Give
+// each library its own chunk, named to match `SPLITTABLE_VENDORED` so the split above applies, and
+// the runtime helpers they share another one.
+const SPLITTABLE_MODULE = /node_modules[\\/](meriyah|astring|source-map|esquery)[\\/]/;
+const VENDORED_CHUNKS = {
+  groups: [
+    { test: /@oxc-project\+runtime/, name: 'helpers' },
+    {
+      test: SPLITTABLE_MODULE,
+      name: id => {
+        const lib = SPLITTABLE_MODULE.exec(id)[1];
+        return `vendored/${lib}/${lib}`;
+      },
+    },
+  ],
+};
+
+function withVendoredChunks(configs) {
+  return configs.map(config =>
+    config.output.format === 'esm' && config.output.dir.includes('esm-flat')
+      ? {
+          ...config,
+          // The split matches chunks by the names of the CJS initializers they export.
+          output: { ...config.output, codeSplitting: VENDORED_CHUNKS, minifyInternalExports: false },
+        }
+      : config,
+  );
+}
+
 const orchestrionRuntimeHooks = [
   // The side-effecting `--import` entry SDKs reference via a `--import` flag. We pass it through
   // rolldown only to copy it to `build/import-hook.mjs` at the path the package.json `exports` map
@@ -112,34 +141,36 @@ const orchestrionRuntimeHooks = [
 
 export default [
   ...orchestrionRuntimeHooks,
-  ...makeEsmVariantsFlat(
-    makeCjsVariantsFlat(
-      makeNPMConfigVariants(
-        makeBaseNPMConfig({
-          // `register.ts` backs `./register` (the Node SDK `require`s it synchronously from
-          // `Sentry.init()`); `hook.mjs` is the async `Module.register()` target, loaded on Node's
-          // loader thread. Each build registers its own copy, which shares that build's vendored chunks.
-          // `bun.ts` backs `./bun`, which only `@sentry/bun` loads, so Node bundles leave the Bun hook out.
-          entrypoints: ['src/register.ts', 'src/hook.mjs', 'src/bun.ts'],
-          packageSpecificConfig: {
-            plugins: [
-              debugShim,
-              guardTracingDump,
-              plugins.makeEsqueryCjsAliasPlugin(),
-              thirdPartyLicensePlugin,
-              plugins.makeBuiltinRequireShimPlugin(),
-              plugins.makeCjsExportsSplitPlugin(SPLITTABLE_VENDORED),
-            ],
-            output: {
-              exports: 'named',
-              preserveModules: true,
-              entryFileNames: sanitizedFileNames,
-              // The vendored dependencies import builtins unprefixed (`import … from 'tty'`), which Deno
-              // rejects and vite-node (Node 26) misresolves as a relative path. Emit them `node:`-prefixed.
-              paths: Object.fromEntries(builtinModules.map(m => [m, `node:${m}`])),
+  ...withVendoredChunks(
+    makeEsmVariantsFlat(
+      makeCjsVariantsFlat(
+        makeNPMConfigVariants(
+          makeBaseNPMConfig({
+            // `register.ts` backs `./register` (the Node SDK `require`s it synchronously from
+            // `Sentry.init()`); `hook.mjs` is the async `Module.register()` target, loaded on Node's
+            // loader thread. Each build registers its own copy, which shares that build's vendored chunks.
+            // `bun.ts` backs `./bun`, which only `@sentry/bun` loads, so Node bundles leave the Bun hook out.
+            entrypoints: ['src/register.ts', 'src/hook.mjs', 'src/bun.ts'],
+            packageSpecificConfig: {
+              plugins: [
+                debugShim,
+                guardTracingDump,
+                plugins.makeEsqueryCjsAliasPlugin(),
+                thirdPartyLicensePlugin,
+                plugins.makeBuiltinRequireShimPlugin(),
+                plugins.makeCjsExportsSplitPlugin(SPLITTABLE_VENDORED),
+              ],
+              output: {
+                exports: 'named',
+                preserveModules: true,
+                entryFileNames: sanitizedFileNames,
+                // The vendored dependencies import builtins unprefixed (`import … from 'tty'`), which Deno
+                // rejects and vite-node (Node 26) misresolves as a relative path. Emit them `node:`-prefixed.
+                paths: Object.fromEntries(builtinModules.map(m => [m, `node:${m}`])),
+              },
             },
-          },
-        }),
+          }),
+        ),
       ),
     ),
   ),

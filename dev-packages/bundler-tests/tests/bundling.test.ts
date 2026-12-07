@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import * as fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+import * as esbuild from 'esbuild';
 import webpack from 'webpack';
 import { rollup } from 'rollup';
 import { build as viteBuild } from 'vite';
@@ -217,5 +218,42 @@ describe('esm tree-shaking', () => {
     expect(code).not.toContain('Anthropic_AI');
     expect(code).not.toContain('Registered diagnostics-channel injection');
     expect(code).not.toContain('TRACING_DUMP');
+  });
+});
+
+// esbuild drops unused code from one file only when each module-scope statement is free of side
+// effects, or annotated as such. It does not look into the functions that are called.
+async function bundleWithEsbuild(entrySource: string): Promise<string> {
+  const result = await esbuild.build({
+    stdin: { contents: entrySource, resolveDir: path.join(__dirname, '..'), loader: 'js' },
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'node',
+    minify: true,
+    logLevel: 'silent',
+  });
+  return result.outputFiles[0]!.text;
+}
+
+describe('flat esm tree-shaking', () => {
+  test('esbuild drops unused integrations and runtime injection from @sentry/node/flat', async () => {
+    const code = await bundleWithEsbuild(
+      `import { captureException } from '@sentry/node/flat';\ncaptureException(new Error('node'));\n`,
+    );
+
+    expect(code).not.toContain('AnthropicAI');
+    expect(code).not.toContain('Registered diagnostics-channel injection');
+    expect(code).not.toContain('PRISMA');
+  });
+
+  test('esbuild bundles init() from @sentry/node/flat about as small as from @sentry/node', async () => {
+    const bundleInit = (specifier: string): Promise<string> =>
+      bundleWithEsbuild(
+        `import { init } from '${specifier}';\ninit({ dsn: 'https://public@dsn.ingest.sentry.io/1' });\n`,
+      );
+    const [flat, modular] = await Promise.all([bundleInit('@sentry/node/flat'), bundleInit('@sentry/node')]);
+
+    expect(flat.length).toBeLessThan(modular.length * 1.05);
   });
 });
