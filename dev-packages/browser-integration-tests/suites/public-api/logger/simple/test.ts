@@ -7,11 +7,10 @@ import {
   shouldSkipLogsTest,
 } from '../../../../utils/helpers';
 
+// Only run this for npm package exports and CDN bundles with logs
 sentryTest.skip(shouldSkipLogsTest());
 
 sentryTest('should capture all logging methods', async ({ getLocalTestUrl, page }) => {
-  // Only run this for npm package exports and CDN bundles with logs
-
   const url = await getLocalTestUrl({ testDir: __dirname });
 
   const event = await getFirstSentryEnvelopeRequest<LogEnvelope>(page, url, properFullEnvelopeRequestParser);

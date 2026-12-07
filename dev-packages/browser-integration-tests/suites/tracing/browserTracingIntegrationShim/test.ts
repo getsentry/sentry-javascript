@@ -2,13 +2,12 @@ import { expect } from '@playwright/test';
 import { sentryTest } from '../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../utils/helpers';
 
+// Skip in tracing tests
 sentryTest.skip(!shouldSkipTracingTest());
 
 sentryTest(
   'exports a shim browserTracingIntegration() integration for non-tracing bundles',
   async ({ getLocalTestUrl, page }) => {
-    // Skip in tracing tests
-
     const consoleMessages: string[] = [];
     page.on('console', msg => consoleMessages.push(msg.text()));
 

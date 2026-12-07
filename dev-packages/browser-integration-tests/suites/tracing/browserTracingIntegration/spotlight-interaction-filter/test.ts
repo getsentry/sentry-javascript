@@ -4,6 +4,7 @@ import { sentryTest } from '../../../../utils/fixtures';
 import { shouldSkipCdnBundleTest, shouldSkipTracingTest } from '../../../../utils/helpers';
 import { collectStreamedSpans, getSpanOp, waitForStreamedSpan } from '../../../../utils/spanUtils';
 
+// spotlightBrowserIntegration is not available in CDN bundles.
 sentryTest.skip(shouldSkipTracingTest() || shouldSkipCdnBundleTest());
 
 // The click handler adds the class before the event timing entry records the target.
@@ -11,7 +12,6 @@ const SPOTLIGHT_BUTTON = 'body > div#sentry-spotlight > button.clicked';
 const REGULAR_BUTTON = 'body > button.clicked';
 
 sentryTest('filters spotlight interaction spans via ignoreSpans', async ({ getLocalTestUrl, page }) => {
-  // spotlightBrowserIntegration is not available in CDN bundles.
   const url = await getLocalTestUrl({ testDir: __dirname });
   const spans = collectStreamedSpans(page);
   const pageloadPromise = waitForStreamedSpan(page, span => getSpanOp(span) === 'pageload');
