@@ -1146,10 +1146,6 @@ jobs:
           fi
       - name: Set up build tools
         uses: ./.github/actions/setup-build-tools
-        with:
-          # Benchmark only: one job seeds the cache for the warm rerun.
-          save-cache:
-            ${{ github.head_ref == 'feat/combined-node-pnpm-cache' && matrix.test-application == 'nextjs-15-basepath' }}
       - name: Restore workspace dependencies
         uses: ./.github/actions/install-dependencies
       - name: Build SDK packages locally
