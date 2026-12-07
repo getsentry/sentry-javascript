@@ -189,7 +189,8 @@ export function declaredNames(declaration: BaseNode): string[] | undefined {
   }
 }
 
-function collectPatternNames(pattern: BaseNode | null | undefined, names: string[]): void {
+/** Adds the binding names of a pattern (`{ a, b: [c] }`) to `names`. */
+export function collectPatternNames(pattern: BaseNode | null | undefined, names: string[]): void {
   if (!pattern) return;
   const node = pattern as BaseNode & {
     name?: string;
@@ -197,6 +198,7 @@ function collectPatternNames(pattern: BaseNode | null | undefined, names: string
     elements?: Array<BaseNode | null>;
     left?: BaseNode;
     argument?: BaseNode;
+    parameter?: BaseNode;
   };
   switch (node.type) {
     case 'Identifier':
@@ -215,6 +217,9 @@ function collectPatternNames(pattern: BaseNode | null | undefined, names: string
       break;
     case 'RestElement':
       collectPatternNames(node.argument, names);
+      break;
+    case 'TSParameterProperty':
+      collectPatternNames(node.parameter, names);
       break;
   }
 }

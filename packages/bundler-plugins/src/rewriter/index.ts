@@ -6,6 +6,7 @@ export * from './arrays';
 export * from './class-extends';
 export * from './edits';
 export * from './exports';
+export * from './imported-references';
 export * from './imports';
 export * from './module-shape';
 export * from './parse';
