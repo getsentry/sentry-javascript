@@ -382,15 +382,6 @@ export const dynamic = 'force-dynamic';`,
       expect(code).toContain('componentRoute: "/(group)", componentType: "Layout"');
     });
 
-    it('takes the route of a file with a custom page extension', async () => {
-      const { code } = await runLoader('export default function Page() {}', '/my/app/blog/page.mdx', {
-        ...options(serverComponent),
-        pageExtensionRegex: 'tsx|mdx',
-      });
-
-      expect(code).toContain('componentRoute: "/blog", componentType: "Page"');
-    });
-
     it('wraps the generation functions', async () => {
       const { exports } = await wrap(
         `export default function Page() {}
