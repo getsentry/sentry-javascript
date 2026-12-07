@@ -8,10 +8,12 @@ import {
   shouldSkipTracingTest,
 } from '../../../utils/helpers';
 
+sentryTest.skip(shouldSkipTracingTest());
+
 sentryTest(
   'feedback should have trace_id when profiling is enabled and idle span has ended',
   async ({ getLocalTestUrl, page, browserName }) => {
-    if (shouldSkipFeedbackTest() || shouldSkipTracingTest() || browserName !== 'chromium') {
+    if (shouldSkipFeedbackTest() || browserName !== 'chromium') {
       sentryTest.skip();
     }
 

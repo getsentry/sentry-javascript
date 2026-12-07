@@ -3,11 +3,11 @@ import { sentryTest } from '../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../utils/helpers';
 import { collectStreamedSpans, getSpanOp, waitForStreamedSpan } from '../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest());
+
 sentryTest(
   'composes browserTracingCoreIntegration() with only the standalone integrations passed to it',
   async ({ getLocalTestUrl, page }) => {
-    sentryTest.skip(shouldSkipTracingTest());
-
     await page.route('http://sentry-test-site.example/*', route => route.fulfill({ body: 'ok' }));
 
     const url = await getLocalTestUrl({ testDir: __dirname });

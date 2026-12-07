@@ -4,11 +4,9 @@ import type { SpanJSON, TransactionEvent } from '@sentry/core';
 import { sentryTest } from '../../../utils/fixtures';
 import { envelopeRequestParser, shouldSkipTracingTest, waitForTransactionRequest } from '../../../utils/helpers';
 
-sentryTest('should link spans with addLink() in trace context', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipTracingTest()) {
-    sentryTest.skip();
-  }
+sentryTest.skip(shouldSkipTracingTest());
 
+sentryTest('should link spans with addLink() in trace context', async ({ getLocalTestUrl, page }) => {
   const rootSpan1Promise = waitForTransactionRequest(page, event => event.transaction === 'rootSpan1');
   const rootSpan2Promise = waitForTransactionRequest(page, event => event.transaction === 'rootSpan2');
 
@@ -37,10 +35,6 @@ sentryTest('should link spans with addLink() in trace context', async ({ getLoca
 });
 
 sentryTest('should link spans with addLink() in nested startSpan() calls', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipTracingTest()) {
-    sentryTest.skip();
-  }
-
   const rootSpan1Promise = waitForTransactionRequest(page, event => event.transaction === 'rootSpan1');
   const rootSpan3Promise = waitForTransactionRequest(page, event => event.transaction === 'rootSpan3');
 

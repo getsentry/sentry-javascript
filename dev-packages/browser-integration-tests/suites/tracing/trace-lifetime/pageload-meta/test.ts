@@ -15,6 +15,8 @@ import {
   waitForStreamedSpanAndTraceHeaderOnUrl,
 } from '../../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest());
+
 const META_TAG_TRACE_ID = '12345678901234567890123456789012';
 const META_TAG_PARENT_SPAN_ID = '1234567890123456';
 const META_TAG_BAGGAGE =
@@ -23,10 +25,6 @@ const META_TAG_BAGGAGE =
 sentryTest(
   'create a new trace for a navigation after the <meta> tag pageload trace',
   async ({ getLocalTestUrl, page }) => {
-    if (shouldSkipTracingTest()) {
-      sentryTest.skip();
-    }
-
     const url = await getLocalTestUrl({ testDir: __dirname });
 
     const [pageloadSpan, pageloadTraceHeader] = await waitForStreamedSpanAndTraceHeaderOnUrl(page, url);
@@ -77,10 +75,6 @@ sentryTest(
 );
 
 sentryTest('error after <meta> tag pageload has pageload traceId', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipTracingTest()) {
-    sentryTest.skip();
-  }
-
   const url = await getLocalTestUrl({ testDir: __dirname });
 
   const [pageloadSpan, pageloadTraceHeader] = await waitForStreamedSpanAndTraceHeaderOnUrl(page, url);
@@ -128,10 +122,6 @@ sentryTest('error after <meta> tag pageload has pageload traceId', async ({ getL
 });
 
 sentryTest('error during <meta> tag pageload has pageload traceId', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipTracingTest()) {
-    sentryTest.skip();
-  }
-
   const url = await getLocalTestUrl({ testDir: __dirname });
 
   const pageloadPromise = waitForStreamedSpanAndTraceHeader(
@@ -188,10 +178,6 @@ sentryTest('error during <meta> tag pageload has pageload traceId', async ({ get
 sentryTest(
   'outgoing fetch request during <meta> tag pageload has pageload traceId in headers',
   async ({ getLocalTestUrl, page }) => {
-    if (shouldSkipTracingTest()) {
-      sentryTest.skip();
-    }
-
     const url = await getLocalTestUrl({ testDir: __dirname });
 
     await page.route('http://sentry-test-site.example/**', route => {
@@ -243,10 +229,6 @@ sentryTest(
 sentryTest(
   'outgoing XHR request during <meta> tag pageload has pageload traceId in headers',
   async ({ getLocalTestUrl, page }) => {
-    if (shouldSkipTracingTest()) {
-      sentryTest.skip();
-    }
-
     await page.route('http://sentry-test-site.example/**', route => {
       return route.fulfill({
         status: 200,
@@ -296,7 +278,7 @@ sentryTest(
 );
 
 sentryTest('user feedback event after pageload has pageload traceId in headers', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipTracingTest() || shouldSkipFeedbackTest()) {
+  if (shouldSkipFeedbackTest()) {
     sentryTest.skip();
   }
 

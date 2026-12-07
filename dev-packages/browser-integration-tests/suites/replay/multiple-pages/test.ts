@@ -21,6 +21,8 @@ import {
   waitForReplayRequest,
 } from '../../../utils/replayHelpers';
 
+sentryTest.skip(shouldSkipReplayTest());
+
 /*
 This is a quite complex test with the goal to ensure correct recording across multiple pages,
 navigations and page reloads. In particular, we want to check that all breadcrumbs, spans as
@@ -31,7 +33,7 @@ sentryTest(
   async ({ getLocalTestUrl, page, browserName }) => {
     // We only test this against the NPM package and replay bundles
     // and only on chromium as most performance entries are only available in chromium
-    if (shouldSkipReplayTest() || browserName !== 'chromium') {
+    if (browserName !== 'chromium') {
       sentryTest.skip();
     }
 
