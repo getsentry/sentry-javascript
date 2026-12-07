@@ -85,6 +85,7 @@ const SERVER_ROUTE_FILE = /(?:^|[\\/])\+server\.(js|ts|mjs|mts)$/;
 
 const SDK = '__SENTRY_SVELTEKIT__';
 const SDK_IMPORT = `import * as ${SDK} from '@sentry/sveltekit';`;
+const AUTO_HANDLE = `${SDK}._INTERNAL_autoSentryHandle()`;
 const SEQUENCE = '__SENTRY_SEQUENCE__';
 const SEQUENCE_IMPORT = `import { sequence as ${SEQUENCE} } from '@sveltejs/kit/hooks';`;
 
@@ -108,8 +109,8 @@ interface HookWrapper {
 const HOOK_WRAPPERS: Record<Hook, HookWrapper> = {
   handle: {
     // Kit calls a missing `handle` as if it only resolves the request.
-    wrap: target => `${target} == null ? ${SDK}.sentryHandle() : ${SEQUENCE}(${SDK}.sentryHandle(), ${target})`,
-    standalone: `${SDK}.sentryHandle()`,
+    wrap: target => `${target} == null ? ${AUTO_HANDLE} : ${SEQUENCE}(${AUTO_HANDLE}, ${target})`,
+    standalone: AUTO_HANDLE,
     handWrappers: ['sentryHandle'],
   },
   handleError: {
@@ -122,7 +123,6 @@ const HOOK_WRAPPERS: Record<Hook, HookWrapper> = {
 
 // `sentryHandle` must run after this handle, which starts the SDK.
 const CLOUDFLARE_INIT_HANDLE = 'initCloudflareSentryHandle';
-const CLOUDFLARE_HANDLE_HINT = 'Add `sentryHandle()` to `handle`, after `initCloudflareSentryHandle()`.';
 
 const isNotClientEnvironment = (name: string | undefined): boolean => name !== 'client';
 
@@ -184,43 +184,32 @@ export function makeAutoInstrumentationPlugin(options: AutoInstrumentPluginOptio
     apply: ctx => {
       const apply = (matchers: HooksFileMatchers): void => {
         if (!matchers[kind](ctx.id)) return;
-        const wrapped = wrapHooks(ctx, hooks);
+        const wrapped = wrapHooks(ctx, hooks, debug);
         debug && wrapped.length && console.log(`Wrapping ${wrapped.join(' and ')} in ${ctx.id} with Sentry`);
       };
       return hooksFiles ? apply(hooksFiles) : getHooksFiles().then(apply);
     },
   });
 
-  const plugin = createTransformPlugin(
-    'vite',
-    [
-      ...(wrapLoadEnabled
-        ? [
-            loadRule(UNIVERSAL_LOAD_FILE, 'wrapLoadWithSentry', debug, async environment => {
-              return !isServerEnvironment(environment) || !(await shouldOnlyInstrumentClient());
-            }),
-          ]
-        : []),
-      ...(wrapServerLoadEnabled
-        ? [
-            loadRule(SERVER_LOAD_FILE, 'wrapServerLoadWithSentry', debug, async () => {
-              return !(await shouldOnlyInstrumentClient());
-            }),
-          ]
-        : []),
-      ...(wrapServerRouteEnabled ? [serverRouteRule(debug)] : []),
-      ...(wrapServerHooksEnabled ? [hooksRule('server', ['handle', 'handleError'])] : []),
-      ...(wrapClientHooksEnabled ? [hooksRule('client', ['handleError'])] : []),
-    ],
-    {
-      logger: {
-        warn: message =>
-          console.warn(
-            message.includes('Could not auto-instrument') ? `${message} ${CLOUDFLARE_HANDLE_HINT}` : message,
-          ),
-      },
-    },
-  );
+  const plugin = createTransformPlugin('vite', [
+    ...(wrapLoadEnabled
+      ? [
+          loadRule(UNIVERSAL_LOAD_FILE, 'wrapLoadWithSentry', debug, async environment => {
+            return !isServerEnvironment(environment) || !(await shouldOnlyInstrumentClient());
+          }),
+        ]
+      : []),
+    ...(wrapServerLoadEnabled
+      ? [
+          loadRule(SERVER_LOAD_FILE, 'wrapServerLoadWithSentry', debug, async () => {
+            return !(await shouldOnlyInstrumentClient());
+          }),
+        ]
+      : []),
+    ...(wrapServerRouteEnabled ? [serverRouteRule(debug)] : []),
+    ...(wrapServerHooksEnabled ? [hooksRule('server', ['handle', 'handleError'])] : []),
+    ...(wrapClientHooksEnabled ? [hooksRule('client', ['handleError'])] : []),
+  ]);
 
   return (
     plugin && {
@@ -278,7 +267,7 @@ function serverRouteRule(debug: boolean): RewriteRule {
  *
  * @returns the names of the hooks it wrapped or added
  */
-function wrapHooks(ctx: RuleContext, hooks: readonly Hook[]): string[] {
+function wrapHooks(ctx: RuleContext, hooks: readonly Hook[], debug: boolean): string[] {
   const { ast, state } = ctx;
   if (isCommonJsModule(ast)) return [];
 
@@ -293,7 +282,7 @@ function wrapHooks(ctx: RuleContext, hooks: readonly Hook[]): string[] {
     } else if (hook === 'handle' && called.has(CLOUDFLARE_INIT_HANDLE)) {
       // `sentryHandle` cannot go first here, and the rule does not
       // reorder the handles of the user.
-      state.report.skipped.push(hook);
+      debug && console.log(`Not adding sentryHandle() to ${ctx.id}: add it after initCloudflareSentryHandle()`);
     } else {
       wrappers.set(hook, HOOK_WRAPPERS[hook].wrap);
     }

@@ -243,10 +243,10 @@ function expectWrappedHandle(result: TransformResult, id: string): string {
 
   expect(init?.type).toBe('ConditionalExpression');
   const target = init!.test.left.name;
-  expect(isSdkCall(init!.consequent, 'sentryHandle')).toBe(true);
+  expect(isSdkCall(init!.consequent, '_INTERNAL_autoSentryHandle')).toBe(true);
   expect(init!.alternate.callee.name).toBe('__SENTRY_SEQUENCE__');
   expect(init!.alternate.arguments).toHaveLength(2);
-  expect(isSdkCall(init!.alternate.arguments[0], 'sentryHandle')).toBe(true);
+  expect(isSdkCall(init!.alternate.arguments[0], '_INTERNAL_autoSentryHandle')).toBe(true);
   expect(init!.alternate.arguments[1].name).toBe(target);
   return target;
 }
@@ -295,14 +295,14 @@ describe('server hooks rule', () => {
 
   it('adds `handle` when the module exports none', async () => {
     const result = await transform(makePlugin({ serverHooks: true }), PATH, HANDLE_ERROR);
-    expectAddedHook(result, PATH, 'handle', 'sentryHandle');
+    expectAddedHook(result, PATH, 'handle', '_INTERNAL_autoSentryHandle');
     expect(result!.code).not.toContain(SEQUENCE_IMPORT);
   });
 
   it('adds `handle` under a private name when the module has a local `handle`', async () => {
     const code = `const handle = 1;\nexport { handle as other };\n${HANDLE_ERROR}`;
     const result = await transform(makePlugin({ serverHooks: true }), PATH, code);
-    expectAddedHook(result, PATH, 'handle', 'sentryHandle');
+    expectAddedHook(result, PATH, 'handle', '_INTERNAL_autoSentryHandle');
     expect(result!.code).toContain('const handle = 1;');
   });
 
@@ -324,7 +324,7 @@ describe('server hooks rule', () => {
 
   it('adds both hooks to a module that exports neither', async () => {
     const result = await transform(makePlugin({ serverHooks: true }), PATH, "import './instrument';");
-    expectAddedHook(result, PATH, 'handle', 'sentryHandle');
+    expectAddedHook(result, PATH, 'handle', '_INTERNAL_autoSentryHandle');
     expectAddedHook(result, PATH, 'handleError', 'handleErrorWithSentry');
   });
 
@@ -340,7 +340,7 @@ describe('server hooks rule', () => {
     expectWrappedHandleError(result, PATH);
     expect(result!.code).toContain(code);
     expect(result!.code).not.toContain(SEQUENCE_IMPORT);
-    expect(result!.code).not.toContain('sentryHandle()\n');
+    expect(result!.code).not.toContain('_INTERNAL_autoSentryHandle');
   });
 
   it.each([
@@ -365,17 +365,13 @@ describe('server hooks rule', () => {
     expect(await transform(makePlugin({ serverHooks: true }), PATH, code)).toBeNull();
   });
 
-  it('leaves `handle` alone and warns when only the Cloudflare handle is there', async () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  it('leaves `handle` alone when only the Cloudflare handle is there', async () => {
     const code = `export const handle = sequence(initCloudflareSentryHandle({}), myHandle);\n${HANDLE_ERROR}`;
     const result = await transform(makePlugin({ serverHooks: true }), PATH, code);
 
     expectWrappedHandleError(result, PATH);
     expect(result!.code).toContain('export const handle = sequence(initCloudflareSentryHandle({}), myHandle);');
-    expect(warnSpy).toHaveBeenCalledWith(
-      `[Sentry] Could not auto-instrument handle in ${PATH}. Add \`sentryHandle()\` to \`handle\`, after \`initCloudflareSentryHandle()\`.`,
-    );
-    warnSpy.mockRestore();
+    expect(result!.code).not.toContain('_INTERNAL_autoSentryHandle');
   });
 
   it.each([
