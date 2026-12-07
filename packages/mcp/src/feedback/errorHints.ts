@@ -1,6 +1,7 @@
-import { fill, isError, isObjectLike } from '@sentry/core';
+import { debug, fill, isError, isObjectLike } from '@sentry/core';
+import { DEBUG_BUILD } from '../debug-build';
 import type { RegisteredFeedbackTool } from './captureFeedback';
-import { formatFeedbackHint, isFeedbackAvailable, isFeedbackToolVisible } from './captureFeedback';
+import { formatFeedbackHint, getMcpRequest, isFeedbackAvailable, isFeedbackToolVisible } from './captureFeedback';
 
 /**
  * A tool result with `isError: true`.
@@ -22,11 +23,7 @@ type ToolCallback = (...args: unknown[]) => unknown;
 // Client errors per the MCP conventions; mirrors `isJsonRpcServerError` in `@sentry/core`'s MCP integration.
 const JSON_RPC_CLIENT_ERROR_CODES = new Set([-32700, -32600, -32601, -32602, -32002]);
 
-const wrappedTools = new WeakSet<object>();
-const hintCallbacks = new WeakSet<ToolCallback>();
 const hintRequestHandlers = new WeakSet<ToolCallback>();
-// Keyed by the request's abort signal: v2 copies the request context for multi-round calls, the signal survives.
-const callOutcomes = new WeakMap<object, { name: string } & ({ thrown: unknown } | { returned: unknown })>();
 
 /**
  * The default `errorHints` filter. Skips upstream HTTP 4xx and JSON-RPC client errors, which are not the server's to fix.
@@ -58,7 +55,8 @@ export function shouldHintFeedback(failure: unknown): boolean {
 /**
  * Adds the feedback hint to the errors of every other tool on the server, registered before or after.
  * The hint goes into the error result the client gets; thrown errors are not modified.
- * Does nothing without a server, or when `errorHints` is `false`.
+ * Does nothing without a server, or when `errorHints` is `false`. Needs the server to be wrapped with
+ * `wrapMcpServerWithSentry`, which records each tool call on its request.
  */
 export function addErrorHints(
   feedbackTool: RegisteredFeedbackTool,
@@ -77,24 +75,12 @@ export function addErrorHints(
   // Checked per failure, since on Cloudflare the client only exists inside a request, and the feedback tool can be
   // registered or disabled after this runs.
   const shouldHint: ErrorHintFilter = (toolName, failure) =>
+    toolName !== feedbackToolName &&
     isFeedbackAvailable() &&
     isFeedbackToolVisible(server, feedbackToolName) &&
     !mentions(failure, hintMarker) &&
     filterFailure(toolName, failure);
   const hint = formatFeedbackHint(feedbackToolName, feedbackTool.recipient);
-  const wrap = (name: unknown, tool: unknown): void => {
-    if (typeof name === 'string' && name !== feedbackToolName) {
-      wrapRegisteredTool(name, tool);
-    }
-  };
-
-  // Private in both MCP SDKs. `wrapMcpServerWithSentry` relies on the same map.
-  const registeredTools = server['_registeredTools'];
-  if (isObjectLike(registeredTools)) {
-    for (const [name, tool] of Object.entries(registeredTools)) {
-      wrap(name, tool);
-    }
-  }
   wrapToolCallHandler(server, hint, shouldHint);
 
   for (const method of ['registerTool', 'tool']) {
@@ -103,85 +89,14 @@ export function addErrorHints(
     }
 
     fill(server, method, (original: ToolCallback) => {
-      return function (this: unknown, name: unknown, ...rest: unknown[]): unknown {
-        const registered = original.call(this, name, ...rest);
-        const tools = server['_registeredTools'];
-        wrap(name, registered ?? (isObjectLike(tools) && typeof name === 'string' ? tools[name] : undefined));
+      return function (this: unknown, ...args: unknown[]): unknown {
+        const registered = original.apply(this, args);
         // The SDK sets its `tools/call` handler when the first tool is registered.
         wrapToolCallHandler(server, hint, shouldHint);
 
         return registered;
       };
     });
-  }
-}
-
-// MCP SDK v2 calls a registered tool's `executor`, v1 calls its `handler` (`callback` before 1.24.0).
-const TOOL_CALLBACK_KEYS = ['executor', 'handler', 'callback'] as const;
-
-function wrapRegisteredTool(name: string, tool: unknown): void {
-  if (!isObjectLike(tool) || wrappedTools.has(tool)) {
-    return;
-  }
-
-  if (!TOOL_CALLBACK_KEYS.some(candidate => typeof tool[candidate] === 'function')) {
-    return;
-  }
-
-  wrappedTools.add(tool);
-  let toolName = name;
-  const wrapCallback = (): void => {
-    const key = TOOL_CALLBACK_KEYS.find(candidate => typeof tool[candidate] === 'function');
-    const original = key ? (tool[key] as ToolCallback) : undefined;
-    if (!key || !original || hintCallbacks.has(original)) {
-      return;
-    }
-
-    const wrapped = function (this: unknown, ...args: unknown[]): Promise<unknown> {
-      // The SDK passes the request context last, after the arguments when the tool has an input schema.
-      const signal = getRequestSignal(args[args.length - 1]);
-
-      return callAndRecord(() => original.apply(this, args), toolName, signal);
-    };
-    hintCallbacks.add(wrapped);
-    tool[key] = wrapped;
-  };
-
-  wrapCallback();
-
-  // `update({ callback })` replaces the function we wrapped (v2 rebuilds `executor`), so wrap the new one.
-  if (typeof tool['update'] === 'function') {
-    fill(tool, 'update', (originalUpdate: ToolCallback) => {
-      return function (this: unknown, updates: unknown, ...rest: unknown[]): unknown {
-        const result = originalUpdate.call(this, updates, ...rest);
-        if (isObjectLike(updates) && typeof updates['name'] === 'string') {
-          toolName = updates['name'];
-        }
-        wrapCallback();
-
-        return result;
-      };
-    });
-  }
-}
-
-/**
- * Runs a tool callback and records what it did, for the `tools/call` wrapper that adds the hint.
- */
-async function callAndRecord(call: () => unknown, name: string, signal: object | undefined): Promise<unknown> {
-  try {
-    const result = await call();
-    if (signal) {
-      callOutcomes.set(signal, { name, returned: result });
-    }
-
-    return result;
-  } catch (error) {
-    if (signal) {
-      callOutcomes.set(signal, { name, thrown: error });
-    }
-
-    throw error;
   }
 }
 
@@ -196,19 +111,24 @@ function wrapToolCallHandler(server: Record<string, unknown>, hint: string, shou
     return;
   }
 
+  let warned = false;
   const wrapped = async function (this: unknown, request: unknown, context: unknown): Promise<unknown> {
     const result = await (handler as ToolCallback).call(this, request, context);
-    const signal = getRequestSignal(context);
-    // Only calls whose callback ran: input validation and unknown tools are the client's to fix.
-    const outcome = signal ? callOutcomes.get(signal) : undefined;
-    if (!outcome || !isErrorResult(result)) {
+    const mcpRequest = getMcpRequest();
+    if (!mcpRequest && !warned) {
+      warned = true;
+      DEBUG_BUILD && debug.warn('[MCP] Feedback hints need the server to be wrapped with `wrapMcpServerWithSentry`.');
+    }
+    // Set by `wrapMcpServerWithSentry` once the tool's callback runs: unknown or disabled tools and invalid arguments are
+    // the client's to fix.
+    const toolCall = mcpRequest?.['toolCall'];
+    if (!isObjectLike(toolCall) || !isErrorResult(result)) {
       return result;
     }
 
     try {
-      const failure =
-        'thrown' in outcome ? toError(outcome.thrown) : isErrorResult(outcome.returned) ? outcome.returned : result;
-      if (!shouldHint(outcome.name, failure)) {
+      const failure = 'thrown' in toolCall ? toError(toolCall['thrown']) : result;
+      if (!shouldHint(getToolName(request), failure)) {
         return result;
       }
     } catch {
@@ -234,18 +154,11 @@ function withHint(result: ToolErrorResult, hint: string): ToolErrorResult {
   return { ...result, content: [...result.content, { type: 'text', text: hint }] };
 }
 
-/**
- * Returns the abort signal of the request a tool call belongs to: `extra.signal` in MCP SDK v1, `ctx.mcpReq.signal` in v2.
- */
-function getRequestSignal(context: unknown): object | undefined {
-  if (!isObjectLike(context)) {
-    return undefined;
-  }
+function getToolName(request: unknown): string {
+  const params = isObjectLike(request) ? request['params'] : undefined;
+  const name = isObjectLike(params) ? params['name'] : undefined;
 
-  const mcpReq = context['mcpReq'];
-  const signal = isObjectLike(mcpReq) ? mcpReq['signal'] : context['signal'];
-
-  return isObjectLike(signal) ? signal : undefined;
+  return typeof name === 'string' ? name : '';
 }
 
 /**
