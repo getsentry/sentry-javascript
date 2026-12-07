@@ -1,6 +1,6 @@
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 import { GLOBAL_OBJ } from '@sentry/core';
 import type { VueIntegrationOptions } from '@sentry/vue';
-import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
 type Options = Omit<VueIntegrationOptions, 'app' | 'Vue'>;
 

@@ -1,8 +1,8 @@
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 import { SDK_VERSION } from '@sentry/core';
 import type { NestCronMonitoringOptions } from './cron-monitoring';
 import { setCronMonitoringOptions } from './cron-monitoring';
 import { subscribeToNestChannels } from './orchestrion-subscriber';
-import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
 const INTEGRATION_NAME = 'Nest' as const;
 const SDK_NAME = 'sentry.javascript.nestjs';

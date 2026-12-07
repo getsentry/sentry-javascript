@@ -1,5 +1,5 @@
-import type { Client, Event, IntegrationFn, Primitive, StackParser, DefinedIntegration } from '@sentry/core';
 import type { ServerRuntimeClient } from '@sentry/core/server';
+import type { Client, Event, IntegrationFn, Primitive, StackParser, DefinedIntegration } from '@sentry/core';
 import { captureEvent, eventFromUnknownInput, flush, getClient, isPrimitive } from '@sentry/core';
 
 type GlobalHandlersIntegrationsOptionKeys = 'error' | 'unhandledrejection';

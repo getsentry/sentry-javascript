@@ -1,8 +1,8 @@
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 import { captureSession, debug, getIsolationScope, startSession } from '@sentry/core';
 import { addHistoryInstrumentationHandler, whenIdleOrHidden } from '@sentry/browser-utils';
 import { DEBUG_BUILD } from '../debug-build';
 import { WINDOW } from '../helpers';
-import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
 interface BrowserSessionOptions {
   /**

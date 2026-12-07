@@ -1,6 +1,6 @@
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 import { captureException } from '@sentry/core';
 import { configureClientErrors } from 'solid-js';
-import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
 const INTEGRATION_NAME = 'SolidErrors';
 

@@ -1,6 +1,6 @@
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 import { consoleSandbox, isBrowser } from '@sentry/core';
 import { FAKE_FUNCTION } from './common';
-import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
 const _launchDarklyIntegrationShim = ((_options?: unknown) => {
   if (!isBrowser()) {

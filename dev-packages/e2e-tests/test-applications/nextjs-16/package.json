@@ -91,7 +91,7 @@
       {
         "build-command": "E2E_EXCLUDE_TRACING=1 pnpm test:build",
         "label": "nextjs-16 (turbopack, exclude tracing, production)",
-        "assert-command": "E2E_EXCLUDE_TRACING=1 pnpm test:prod tests/build-output.test.ts --grep \"tracing is excluded\""
+        "assert-command": "E2E_EXCLUDE_TRACING=1 pnpm test:prod tests/build-output.test.ts --grep \"tracing is not excluded\""
       },
       {
         "build-command": "pnpm test:build-webpack",

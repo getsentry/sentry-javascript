@@ -166,9 +166,6 @@ export function addIntegration(integration: Integration): void {
 /**
  * Define an integration function that can be used to create an integration instance.
  * Note that this by design hides the implementation details of the integration, as they are considered internal.
- *
- * SDK code must not call this at module level: a bundler that cannot see that the call returns `fn` keeps the
- * integration, even when it is unused (#27053). Annotate the integration with `DefinedIntegration` instead.
  */
 /*#__NO_SIDE_EFFECTS__*/
 export function defineIntegration<Fn extends IntegrationFn>(

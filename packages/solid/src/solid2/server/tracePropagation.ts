@@ -1,7 +1,7 @@
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 import { getActiveSpan, getTraceData, spanIsSampled } from '@sentry/core';
 import type { TraceContext } from '@solidjs/web';
 import { OBSERVE } from 'solid-js';
-import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
 const INTEGRATION_NAME = 'SolidServerTracePropagation';
 

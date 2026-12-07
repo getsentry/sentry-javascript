@@ -41,7 +41,13 @@ test('emits no absolute-path imports into the server output', () => {
 test('does not ship the Pages Router runtime in the App Router client bundle', () => {
   test.skip(isDevMode, 'Only production builds are tree-shaken');
 
-  const appClientBundle = readBuildFiles(readManifest('build-manifest.json').rootMainFiles);
+  const buildManifest = JSON.parse(fs.readFileSync(path.join(process.cwd(), '.next', 'build-manifest.json'), 'utf8'));
+  const rootMainFiles: string[] = buildManifest.rootMainFiles;
+  expect(rootMainFiles.length).toBeGreaterThan(0);
+
+  const appClientBundle = rootMainFiles
+    .map(file => fs.readFileSync(path.join(process.cwd(), '.next', file), 'utf8'))
+    .join('\n');
 
   // Control: the Sentry client is in these files.
   expect(appClientBundle).toContain('auto.pageload.nextjs.pages_router_instrumentation');
@@ -52,31 +58,33 @@ test('does not ship the Pages Router runtime in the App Router client bundle', (
 });
 
 // `excludeTracing` defines `__SENTRY_TRACING__` as `false`, so the SDK never creates its tracing integrations. The
-// bundler must also be able to drop their code (#27053).
-test('does not ship the tracing integrations when tracing is excluded', () => {
-  test.skip(process.env.E2E_EXCLUDE_TRACING !== '1', 'Only the exclude tracing variant builds without tracing');
+// bundler must also drop their code (#27053). The builds with tracing prove that the markers still match that code.
+test('ships the tracing integrations only when tracing is not excluded', () => {
+  test.skip(isDevMode, 'Only production builds are tree-shaken');
 
-  const appClientBundle = readBuildFiles(readManifest('build-manifest.json').rootMainFiles);
-  const { functions } = readManifest('server/middleware-manifest.json');
-  const edgeBundle = readBuildFiles(
-    Object.values<{ files: string[] }>(functions).flatMap(edgeFunction => edgeFunction.files),
-  );
+  const tracingIncluded = process.env.E2E_EXCLUDE_TRACING !== '1';
+  const clientBundle = readJsFiles(path.join(process.cwd(), '.next', 'static'));
+  const edgeFunctions: Record<string, { files: string[] }> = JSON.parse(
+    fs.readFileSync(path.join(process.cwd(), '.next', 'server', 'middleware-manifest.json'), 'utf8'),
+  ).functions;
+  const edgeBundle = Object.values(edgeFunctions)
+    .flatMap(edgeFunction => edgeFunction.files)
+    .map(file => fs.readFileSync(path.join(process.cwd(), '.next', file), 'utf8'))
+    .join('\n');
 
   // Control: the Sentry SDK is in these files.
-  expect(appClientBundle).toContain('sentry.javascript.');
+  expect(clientBundle).toContain('sentry.javascript.');
   expect(edgeBundle).toContain('sentry.javascript.');
 
   // The name of `browserTracingIntegration` and an option that only `spanStreamingIntegration` reads.
-  expect(appClientBundle).not.toContain('BrowserTracing');
-  expect(edgeBundle).not.toContain('flushOnSegmentEnd');
+  expect(clientBundle.includes('BrowserTracing')).toBe(tracingIncluded);
+  expect(edgeBundle.includes('flushOnSegmentEnd')).toBe(tracingIncluded);
 });
 
-function readManifest(file: string) {
-  return JSON.parse(fs.readFileSync(path.join(process.cwd(), '.next', file), 'utf8'));
-}
-
-function readBuildFiles(files: string[]): string {
-  expect(files.length).toBeGreaterThan(0);
-
-  return files.map(file => fs.readFileSync(path.join(process.cwd(), '.next', file), 'utf8')).join('\n');
+function readJsFiles(dir: string): string {
+  return fs
+    .readdirSync(dir, { recursive: true })
+    .filter(file => String(file).endsWith('.js'))
+    .map(file => fs.readFileSync(path.join(dir, String(file)), 'utf8'))
+    .join('\n');
 }

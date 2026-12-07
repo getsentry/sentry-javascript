@@ -1,6 +1,6 @@
 import type { ClientRequest, RequestOptions } from 'node:http';
-import type { Span, DefinedIntegration, IntegrationFn } from '@sentry/core';
 import { URL_FULL } from '@sentry/conventions/attributes';
+import type { Span, DefinedIntegration, IntegrationFn } from '@sentry/core';
 import { getClient, hasSpansEnabled, hasSpanStreamingEnabled, stripDataUrlContent } from '@sentry/core';
 import type {
   AssertTrue,

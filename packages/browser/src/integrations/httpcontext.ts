@@ -1,3 +1,4 @@
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 import { _INTERNAL_filterKeyValueData, safeSetSpanJSONAttributes } from '@sentry/core';
 import { getHttpRequestData, WINDOW } from '../helpers';
 import { filterCollectedUrl } from '@sentry/core';
@@ -8,7 +9,6 @@ import {
   URL_FULL,
   USER_AGENT_ORIGINAL,
 } from '@sentry/conventions/attributes';
-import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
 const _httpContextIntegration = (() => {
   return {

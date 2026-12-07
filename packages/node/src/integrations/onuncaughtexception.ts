@@ -1,9 +1,9 @@
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 import { captureException, debug, getClient } from '@sentry/core';
 import { isMainThread } from 'worker_threads';
 import { DEBUG_BUILD } from '../debug-build';
 import type { NodeClient } from '../sdk/client';
 import { logAndExitProcess } from '../utils/errorhandling';
-import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
 type OnFatalErrorHandler = (firstError: Error, secondError?: Error) => void;
 
