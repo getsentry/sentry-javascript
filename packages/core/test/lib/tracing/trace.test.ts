@@ -3119,4 +3119,41 @@ describe('ignoreSpans (core path, streaming)', () => {
       expect(childSpan).toBeInstanceOf(SentryNonRecordingSpan);
     });
   });
+
+  describe('ignored span with a parentSpan', () => {
+    beforeEach(() => {
+      client = new TestClient(
+        getDefaultTestClientOptions({ tracesSampleRate: 1, traceLifecycle: 'stream', ignoreSpans: ['ignored'] }),
+      );
+      setCurrentClient(client);
+      client.init();
+    });
+
+    it.each([
+      ['startSpan', startSpan],
+      ['startSpanManual', startSpanManual],
+    ])('%s parents spans started in the callback to the parentSpan', (_, start) => {
+      const parentSpan = startInactiveSpan({ name: 'queue.process' });
+
+      startSpan({ name: 'GET /users/:id' }, () => {
+        const childSpan = start({ name: 'ignored', parentSpan }, () => startInactiveSpan({ name: 'db.query' }));
+
+        expect(spanToJSON(childSpan).parent_span_id).toBe(parentSpan.spanContext().spanId);
+      });
+    });
+
+    it.each([
+      ['startSpan', startSpan],
+      ['startSpanManual', startSpanManual],
+    ])('%s keeps scope changes in the callback away from the caller', (_, start) => {
+      const parentSpan = startInactiveSpan({ name: 'queue.process' });
+      const callerScope = getCurrentScope();
+
+      start({ name: 'ignored', parentSpan }, () => {
+        getCurrentScope().setTag('order.id', 'ord_8f3a2c');
+      });
+
+      expect(callerScope.getScopeData().tags).toEqual({});
+    });
+  });
 });
