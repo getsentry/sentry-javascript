@@ -82,9 +82,21 @@ sentryTest(
     }
 
     const reqPromise0 = waitForReplayRequest(page, 0);
-    const reqPromise1 = waitForReplayRequest(page, 1);
-    const reqPromise2 = waitForReplayRequest(page, 2);
-    const reqPromise3 = waitForReplayRequest(page, 3);
+    const reqPromise1 = waitForReplayRequest(page, (_event, response) =>
+      getCustomRecordingEvents(response).breadcrumbs.some(
+        breadcrumb => breadcrumb.category === 'ui.click' && breadcrumb.message?.includes('div#error'),
+      ),
+    );
+    const reqPromise2 = waitForReplayRequest(page, (_event, response) =>
+      getCustomRecordingEvents(response).breadcrumbs.some(
+        breadcrumb => breadcrumb.category === 'ui.click' && breadcrumb.message?.includes('button#img-button'),
+      ),
+    );
+    const reqPromise3 = waitForReplayRequest(page, (_event, response) =>
+      getCustomRecordingEvents(response).breadcrumbs.some(
+        breadcrumb => breadcrumb.category === 'ui.click' && breadcrumb.message?.includes('button.sentry-unmask'),
+      ),
+    );
 
     const url = await getLocalTestUrl({ testDir: __dirname });
 
