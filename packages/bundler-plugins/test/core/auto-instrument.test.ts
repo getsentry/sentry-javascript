@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { resolveAutoInstrument } from '../../src/core/auto-instrument';
+import { describe, expect, it, vi } from 'vitest';
+import { resolveAutoInstrument, warnOnDeprecatedAutoInstrumentOption } from '../../src/core/auto-instrument';
 
 const DEFAULTS = { load: true, serverRoute: false };
 
@@ -44,5 +44,34 @@ describe('resolveAutoInstrument', () => {
     const defaults = { load: true };
     resolveAutoInstrument(false, defaults);
     expect(defaults).toEqual({ load: true });
+  });
+});
+
+describe('warnOnDeprecatedAutoInstrumentOption', () => {
+  it('logs the warning once per option', () => {
+    const logWarning = vi.fn();
+    warnOnDeprecatedAutoInstrumentOption('autoInstrumentLoad', 'autoInstrument.load', logWarning);
+    warnOnDeprecatedAutoInstrumentOption('autoInstrumentLoad', 'autoInstrument.load', logWarning);
+    warnOnDeprecatedAutoInstrumentOption('autoInstrumentRoutes', 'autoInstrument.routes', logWarning);
+
+    expect(logWarning).toHaveBeenCalledTimes(2);
+    expect(logWarning).toHaveBeenNthCalledWith(
+      1,
+      '`autoInstrumentLoad` is deprecated and will be removed in the next major version. Use `autoInstrument.load` instead.',
+    );
+    expect(logWarning).toHaveBeenNthCalledWith(
+      2,
+      '`autoInstrumentRoutes` is deprecated and will be removed in the next major version. Use `autoInstrument.routes` instead.',
+    );
+  });
+
+  it('logs to `console.warn` with a prefix by default', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    warnOnDeprecatedAutoInstrumentOption('autoInstrumentHandler', 'autoInstrument.handler');
+
+    expect(warnSpy).toHaveBeenCalledWith(
+      '[Sentry] `autoInstrumentHandler` is deprecated and will be removed in the next major version. Use `autoInstrument.handler` instead.',
+    );
+    warnSpy.mockRestore();
   });
 });
