@@ -7,7 +7,7 @@
     "start": "node src/start.mjs",
     "clean": "npx rimraf node_modules .data pnpm-lock.yaml",
     "test:build": "pnpm install",
-    "test:build-latest": "pnpm install && pnpm add @earendil-works/pi-durable@latest @earendil-works/pi-ai@latest @earendil-works/chord@latest",
+    "test:build-latest": "pnpm add @earendil-works/pi-durable@latest @earendil-works/pi-ai@latest @earendil-works/chord@latest",
     "test:assert": "OPENROUTER_API_KEY=$E2E_OPENROUTER_API_KEY playwright test"
   },
   "dependencies": {

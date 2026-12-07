@@ -13,8 +13,8 @@
     "test:prod": "TEST_ENV=production playwright test",
     "test:build": "pnpm install && pnpm build && pnpm copy-standalone-assets",
     "test:build-webpack": "pnpm install && pnpm build-webpack && pnpm copy-standalone-assets",
-    "test:build-canary": "pnpm install && pnpm add next@canary && pnpm build && pnpm copy-standalone-assets",
-    "test:build-latest": "pnpm install && pnpm add next@latest && pnpm build && pnpm copy-standalone-assets",
+    "test:build-canary": "pnpm add next@canary && pnpm build && pnpm copy-standalone-assets",
+    "test:build-latest": "pnpm add next@latest && pnpm build && pnpm copy-standalone-assets",
     "test:assert": "pnpm test:prod"
   },
   "dependencies": {
