@@ -500,6 +500,17 @@ function setupRouterSubscription(
   });
 }
 
+// Build-time auto-instrumentation may wrap a function that the app
+// already wrapped by hand, for example through a bundler alias.
+function isWrappedCreateRouter(createRouterFunction: unknown): boolean {
+  return !!(createRouterFunction as { __sentry_wrapped__?: boolean } | undefined)?.__sentry_wrapped__;
+}
+
+function markWrappedCreateRouter<T extends object>(wrapped: T): T {
+  addNonEnumerableProperty(wrapped, '__sentry_wrapped__', true);
+  return wrapped;
+}
+
 /**
  * Creates a wrapCreateBrowserRouter function that can be used with all React Router v6 compatible versions.
  */
@@ -510,7 +521,14 @@ export function createV6CompatibleWrapCreateBrowserRouter<
   createRouterFunction: CreateRouterFunction<TState, TRouter>,
   version: V6CompatibleVersion,
 ): CreateRouterFunction<TState, TRouter> {
-  return function (routes: RouteObject[], opts?: Record<string, unknown> & { basename?: string }): TRouter {
+  if (isWrappedCreateRouter(createRouterFunction)) {
+    return createRouterFunction;
+  }
+
+  return markWrappedCreateRouter(function (
+    routes: RouteObject[],
+    opts?: Record<string, unknown> & { basename?: string },
+  ): TRouter {
     const base = getRouterConfig(getClient());
     if (!base) {
       DEBUG_BUILD &&
@@ -565,7 +583,7 @@ export function createV6CompatibleWrapCreateBrowserRouter<
     setupRouterSubscription(router, routes, version, activeRootSpan, config);
 
     return router;
-  };
+  });
 }
 
 /**
@@ -578,7 +596,11 @@ export function createV6CompatibleWrapCreateMemoryRouter<
   createRouterFunction: CreateRouterFunction<TState, TRouter>,
   version: V6CompatibleVersion,
 ): CreateRouterFunction<TState, TRouter> {
-  return function (
+  if (isWrappedCreateRouter(createRouterFunction)) {
+    return createRouterFunction;
+  }
+
+  return markWrappedCreateRouter(function (
     routes: RouteObject[],
     opts?: Record<string, unknown> & {
       basename?: string;
@@ -658,7 +680,7 @@ export function createV6CompatibleWrapCreateMemoryRouter<
     setupRouterSubscription(router, routes, version, memoryActiveRootSpan, config);
 
     return router;
-  };
+  });
 }
 
 /**
