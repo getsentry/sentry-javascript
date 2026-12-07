@@ -49,7 +49,11 @@ Follow these steps in order before writing any test code.
    - `packages/core/test/testutils.ts` — `clearGlobalScope()`, version gating
    - `dev-packages/test-utils/` — `waitForTransaction`, `waitForError`, `waitForSession`,
      `getPlaywrightConfig`, mock Sentry server, event proxy
-   - `dev-packages/node-integration-tests/utils/` — `createEsmAndCjsTests`, assertion helpers
+   - `dev-packages/node-integration-tests/utils/` — `createEsmAndCjsTests`, assertion helpers,
+     `streamedAttribute`
+   - Streamed spans: `waitForStreamedSpan`, `waitForStreamedSpans`,
+     `collectStreamedSpansUntilSegment` and `getSpanOp` from `@sentry-internal/test-utils` (E2E);
+     the same names in `dev-packages/browser-integration-tests/utils/spanUtils.ts`
 
 4. **Identify the behaviors that matter most** — edge cases, error paths, boundary conditions.
    Don't aim for quantity; aim for the tests that would catch real regressions.
@@ -406,6 +410,35 @@ createEsmAndCjsTests(__dirname, 'scenario.mjs', 'instrument.mjs', (createRunner,
 If a subset of cases has meaningfully different expectations (e.g., error vs. success), split
 into two tests — not thirty.
 
+### Assert streamed spans
+
+Do not set `traceLifecycle` in a new test. The default is span streaming, so there is no
+`transaction` event with nested `spans`. Assert the span container instead, and find the root span
+with `is_segment`. Add `.unordered()` so the span container and error events can arrive in any
+order. Errors still come as separate `event` envelopes.
+
+```typescript
+await createRunner()
+  .unordered()
+  .expect({
+    span: container => {
+      const root = container.items.find(span => span.is_segment);
+      expect(root?.name).toBe('GET /users/:id');
+
+      const dbSpans = container.items.filter(span => span.attributes[SENTRY_OP]?.value === 'db');
+      expect(dbSpans).toHaveLength(2);
+      expect(dbSpans[0]?.status).toBe('ok');
+    },
+  })
+  .expect({ event: { exception: { values: [{ value: 'boom' }] } } })
+  .start()
+  .completed();
+```
+
+A streamed span's attributes are `{ type, value }` objects. Use `streamedAttribute(value)` for
+them in strict `toEqual` checks. A failed streamed span has status `'error'`, not the
+`'internal_error'` of a classic transaction.
+
 ---
 
 ## Writing Playwright E2E tests
@@ -428,17 +461,16 @@ Also use the `/e2e` skill for running E2E tests.
 Set up a promise for the expected Sentry event, trigger the action, then await and assert.
 
 ```typescript
-test('captures transaction for GET /users/:id', async ({ baseURL }) => {
-  const transactionPromise = waitForTransaction(APP_NAME, event => {
-    return event.contexts?.trace?.op === 'http.server' && event.transaction === 'GET /users/:id';
+test('captures a server span for GET /users/:id', async ({ baseURL }) => {
+  const spanPromise = waitForStreamedSpan(APP_NAME, span => {
+    return span.is_segment && getSpanOp(span) === 'http.server' && span.name === 'GET /users/:id';
   });
 
   const response = await fetch(`${baseURL}/users/42`);
   expect(response.status).toBe(200);
 
-  const transaction = await transactionPromise;
-  expect(transaction.contexts?.trace?.op).toBe('http.server');
-  expect(transaction.transaction).toBe('GET /users/:id');
+  const span = await spanPromise;
+  expect(span.status).toBe('ok');
 });
 ```
 
@@ -447,17 +479,23 @@ unrelated event from a parallel test, causing flaky passes or hangs.
 
 ### Asserting on spans
 
-Prefer asserting on the exact span count alongside individual field checks:
+With span streaming (the default), wait for the segment span and assert on the spans of its
+trace. The segment span ends last, so `collectStreamedSpansUntilSegment` has the whole trace when
+it resolves. Prefer asserting on the exact span count alongside individual field checks:
 
 ```typescript
-const spans = transaction.spans || [];
-expect(spans).toHaveLength(2);
+const spansPromise = collectStreamedSpansUntilSegment(APP_NAME, 'GET /users/:id');
+await fetch(`${baseURL}/users/42`);
+const spans = await spansPromise;
 
-const middlewareSpan = spans.find(s => s.description === 'middlewareA');
-expect(middlewareSpan?.op).toBe('middleware.hono');
-expect(middlewareSpan?.origin).toBe('auto.middleware.hono');
-expect(middlewareSpan?.status).toBe('ok');
+const middlewareSpans = spans.filter(span => getSpanOp(span) === 'middleware.hono');
+expect(middlewareSpans).toHaveLength(2);
+expect(middlewareSpans[0]?.attributes['sentry.origin']?.value).toBe('auto.middleware.hono');
+expect(middlewareSpans[0]?.status).toBe('ok');
 ```
+
+Use `waitForStreamedSpan` with `span.is_segment` for a single root span, such as a pageload.
+Use `waitForTransaction` and `transaction.spans` only in apps that set `traceLifecycle: 'static'`.
 
 ### Error event assertions
 
