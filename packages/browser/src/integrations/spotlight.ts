@@ -26,6 +26,7 @@ const _spotlightIntegration = ((options: Partial<SpotlightConnectionOptions> = {
 
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup: () => {
       DEBUG_BUILD && debug.log('Using Sidecar URL', sidecarUrl);
     },

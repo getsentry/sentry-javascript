@@ -21,6 +21,7 @@ export interface NodeScheduleIntegrationOptions {
 const _nodeScheduleIntegration = ((options: NodeScheduleIntegrationOptions = {}) => {
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       invokeOrchestrionInstrumentation(client, nodeScheduleModuleNames, subscribe, [options], {
         requiresTracingChannelBinding: false,

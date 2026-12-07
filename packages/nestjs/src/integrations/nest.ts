@@ -12,6 +12,7 @@ export type NestIntegrationOptions = NestCronMonitoringOptions;
 const _nestIntegration = ((options: NestIntegrationOptions = {}) => {
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setupOnce() {
       subscribeToNestChannels();
     },

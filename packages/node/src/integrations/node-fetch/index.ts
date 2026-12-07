@@ -7,6 +7,7 @@ import { instrumentUndici } from './undici-instrumentation';
 const _nativeNodeFetchIntegration = ((options: NodeFetchOptions = {}) => {
   return {
     name: 'NodeFetch' as const,
+    _options: options,
     setupOnce() {
       const clientOptions = getClient()?.getOptions();
       instrumentUndici({

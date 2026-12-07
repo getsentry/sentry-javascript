@@ -59,6 +59,8 @@ function _reactRouterV4BrowserTracingIntegration(
 
   return {
     ...integration,
+    _options: options,
+    _libraryOptions: ['matchPath'],
     afterAllSetup(client) {
       integration.afterAllSetup(client);
 
@@ -95,6 +97,8 @@ function _reactRouterV5BrowserTracingIntegration(
 
   return {
     ...integration,
+    _options: options,
+    _libraryOptions: ['matchPath'],
     afterAllSetup(client) {
       integration.afterAllSetup(client);
 

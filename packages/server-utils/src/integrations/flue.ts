@@ -28,6 +28,7 @@ let registeredBinding: FlueInstrumentFn | undefined;
 const _flueIntegration = ((options: FlueOptions = {}) => {
   return {
     name: FLUE_INTEGRATION_NAME,
+    _options: options,
     setup() {
       const provided = GLOBAL_OBJ.__SENTRY_ORCHESTRION__?.providedModules?.[FLUE_MODULE_NAME];
       const instrument = provided?.instrument as FlueInstrumentFn | undefined;

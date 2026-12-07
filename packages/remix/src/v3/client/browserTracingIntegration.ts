@@ -32,6 +32,7 @@ function _browserTracingIntegration(options: Options = {}): Integration {
 
   return {
     ...integration,
+    _options: options,
     afterAllSetup(client) {
       integration.afterAllSetup(client);
 

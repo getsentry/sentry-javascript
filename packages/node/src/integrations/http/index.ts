@@ -121,6 +121,7 @@ const _httpIntegration = ((options: HttpOptions = {}) => {
 
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     serverRequestOptions,
     setup(client: NodeClient) {
       const clientOptions = client.getOptions();

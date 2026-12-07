@@ -84,6 +84,7 @@ interface RouteInfo {
 const _interactionsIntegration = ((options: InteractionsOptions = {}) => {
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       if (isBotUserAgent()) {
         return;

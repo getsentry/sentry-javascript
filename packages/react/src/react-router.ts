@@ -19,13 +19,17 @@ type BrowserTracingOptions = Parameters<typeof browserTracingIntegration>[0];
 function _reactRouterBrowserTracingIntegration(
   options: BrowserTracingOptions & Partial<ReactRouterOptions> = {},
 ): Integration {
-  return reactRouterBrowserTracingIntegrationBase({
-    useLocation,
-    useNavigationType,
-    createRoutesFromChildren,
-    matchRoutes,
-    ...options,
-  });
+  return {
+    ...reactRouterBrowserTracingIntegrationBase({
+      useLocation,
+      useNavigationType,
+      createRoutesFromChildren,
+      matchRoutes,
+      ...options,
+    }),
+    // The hooks above come from the SDK, not from the user.
+    _options: options,
+  };
 }
 
 /**

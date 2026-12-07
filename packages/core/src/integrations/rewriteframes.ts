@@ -87,6 +87,7 @@ const _rewriteFramesIntegration = ((options: RewriteFramesOptions = {}) => {
 
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     processEvent(originalEvent) {
       let processedEvent = originalEvent;
 

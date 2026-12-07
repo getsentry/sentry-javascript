@@ -26,6 +26,7 @@ function _browserTracingIntegration(
 
   return {
     ...browserTracingIntegrationInstance,
+    _options: options,
     afterAllSetup(client) {
       if (isBotUserAgent()) {
         return;

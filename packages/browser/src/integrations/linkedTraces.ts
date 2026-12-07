@@ -24,6 +24,7 @@ const _linkedTracesIntegration = ((options: LinkedTracesOptions = {}) => {
 
   return {
     name: 'LinkedTraces',
+    _options: options,
     setup(client) {
       if (isBotUserAgent()) {
         return;

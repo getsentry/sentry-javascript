@@ -157,6 +157,7 @@ function instrumentHono(options: HonoIntegrationOptions): void {
 const _honoIntegration = ((options: HonoIntegrationOptions = {}) => {
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       invokeOrchestrionInstrumentation(client, honoModuleNames, instrumentHono, [options]);
     },

@@ -178,6 +178,7 @@ const _eventLoopBlockIntegration = ((options: Partial<ThreadBlockedIntegrationOp
 
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     async afterAllSetup(client: NodeClient): Promise<void> {
       const dsn = client.getDsn();
 

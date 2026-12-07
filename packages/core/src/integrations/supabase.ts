@@ -631,17 +631,14 @@ interface SupabaseIntegrationOptions {
 
 const INTEGRATION_NAME = 'Supabase' as const;
 
-const _supabaseIntegration = ((supabaseClient: unknown, options: { sendOperationData?: boolean }) => {
+const _supabaseIntegration = ((options: SupabaseIntegrationOptions) => {
   return {
-    setupOnce() {
-      instrumentSupabaseClient(supabaseClient, options);
-    },
     name: INTEGRATION_NAME,
+    _options: options,
+    setupOnce() {
+      instrumentSupabaseClient(options.supabaseClient, { sendOperationData: options.sendOperationData });
+    },
   };
 }) satisfies IntegrationFn;
 
-const supabaseIntegrationFn = ((options: SupabaseIntegrationOptions) => {
-  return _supabaseIntegration(options.supabaseClient, { sendOperationData: options.sendOperationData });
-}) satisfies IntegrationFn;
-
-export const supabaseIntegration: DefinedIntegration<typeof supabaseIntegrationFn> = supabaseIntegrationFn;
+export const supabaseIntegration: DefinedIntegration<typeof _supabaseIntegration> = _supabaseIntegration;

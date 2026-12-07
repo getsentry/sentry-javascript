@@ -49,6 +49,7 @@ const _httpClientIntegration = ((options: Partial<HttpClientOptions> = {}) => {
 
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client): void {
       _wrapFetch(client, _options);
       _wrapXHR(client, _options);

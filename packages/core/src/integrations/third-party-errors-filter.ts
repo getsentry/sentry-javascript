@@ -51,6 +51,7 @@ const _thirdPartyErrorFilterIntegration = ((options: Options) => {
 
   return {
     name: 'ThirdPartyErrorsFilter' as const,
+    _options: options,
     setup(client) {
       // We need to strip metadata from stack frames before sending them to Sentry since these are client side only.
       client.on('beforeEnvelope', envelope => {

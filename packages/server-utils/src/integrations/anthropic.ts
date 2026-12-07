@@ -43,6 +43,7 @@ type StreamMode = (typeof INSTRUMENTED_CHANNELS)[number]['stream'];
 const _anthropicAIIntegration = ((options: AnthropicAiOptions = {}) => {
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       invokeOrchestrionInstrumentation(client, anthropicAiModuleNames, instrumentAnthropic, [options]);
     },

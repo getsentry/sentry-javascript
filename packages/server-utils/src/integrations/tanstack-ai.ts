@@ -13,6 +13,7 @@ import { safeChannelCallback } from '../tracing-channel';
 const _tanstackAIIntegration = ((options: TanstackAIOptions = {}) => {
   return {
     name: TANSTACK_AI_INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       // Adding the middleware starts no span, so the subscription does not need the binding.
       invokeOrchestrionInstrumentation(client, tanstackAiModuleNames, instrumentTanstackAI, [options], {

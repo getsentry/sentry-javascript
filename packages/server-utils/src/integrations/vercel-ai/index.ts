@@ -13,6 +13,7 @@ export type VercelAiOptions = VercelAiChannelOptions;
 const _vercelAIIntegration = ((options: VercelAiOptions = {}) => {
   return {
     name: 'VercelAI' as const,
+    _options: options,
     setupOnce() {
       // Bail if this is not available
       if (!dc.tracingChannel) {

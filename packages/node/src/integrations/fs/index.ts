@@ -7,6 +7,7 @@ const INTEGRATION_NAME = 'FileSystem' as const;
 const _fsIntegration = ((options: FsInstrumentationConfig = {}) => {
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setupOnce() {
       // We only run this in the next tick to avoid instrumenting the `fs` module while the SDK is initializating
       // especially, at the point when this runs the Async Context Manager may not be set up yet,

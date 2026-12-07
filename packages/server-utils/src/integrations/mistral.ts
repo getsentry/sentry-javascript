@@ -37,6 +37,7 @@ const INSTRUMENTED_CHANNELS = [
 const _mistralAIIntegration = ((options: MistralOptions = {}) => {
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       invokeOrchestrionInstrumentation(client, mistralModuleNames, instrumentMistral, [options]);
     },

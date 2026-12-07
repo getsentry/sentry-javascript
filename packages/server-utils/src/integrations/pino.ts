@@ -123,6 +123,7 @@ const _pinoIntegrationFn = ((userOptions: DeepPartial<PinoOptions> = {}) => {
 
   return {
     name: 'Pino',
+    _options: userOptions,
     setup: () => {
       const integratedChannel = tracingChannel('pino_asJson');
 

@@ -21,6 +21,7 @@ export interface McpFeedbackIntegrationOptions extends FeedbackToolOptions {
 const _mcpFeedbackIntegration = ((options: McpFeedbackIntegrationOptions = {}) => {
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       // A second copy of `@sentry/core` keeps its scopes apart, so it would see no client and every report would fail.
       if (getClient() !== client) {

@@ -15,6 +15,7 @@ type FetchTracingOptions = Partial<
 const _fetchTracingIntegration = ((options: FetchTracingOptions = {}) => {
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       if (isBotUserAgent()) {
         return;

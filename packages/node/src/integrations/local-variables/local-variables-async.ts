@@ -109,6 +109,7 @@ const _localVariablesAsyncIntegration = ((integrationOptions: LocalVariablesInte
 
   return {
     name: 'LocalVariablesAsync' as const,
+    _options: integrationOptions,
     async setup(client: NodeClient) {
       const clientOptions = client.getOptions();
 

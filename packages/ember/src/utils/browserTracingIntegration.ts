@@ -51,6 +51,7 @@ function _browserTracingIntegration(options: EmberBrowserTracingIntegrationOptio
 
   return {
     ...integration,
+    _options: options,
     afterAllSetup(client) {
       integration.afterAllSetup(client);
 

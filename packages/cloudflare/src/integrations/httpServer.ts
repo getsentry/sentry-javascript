@@ -121,6 +121,7 @@ export function getHttpServerRequestOptions(client: Client): ServerRequestOption
 const _httpServerIntegration = ((options: HttpServerIntegrationOptions = {}): HttpServerIntegration => {
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     requestOptions: {
       maxRequestBodySize: options.maxRequestBodySize,
       ignoreRequestBody: options.ignoreRequestBody,

@@ -17,6 +17,7 @@ const INTEGRATION_NAME = 'ChildProcess' as const;
 const _childProcessIntegration = ((options: Options = {}) => {
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup() {
       subscribeDiagnosticsChannel('child_process', (event: unknown) => {
         if (isObjectLike(event) && 'process' in event) {

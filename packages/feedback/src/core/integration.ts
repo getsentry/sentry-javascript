@@ -84,62 +84,63 @@ export const buildFeedbackIntegration = ({
     remove(): void;
   }
 > => {
-  const feedbackIntegration = (({
-    // FeedbackGeneralConfiguration
-    id = 'sentry-feedback',
-    autoInject = true,
-    showBranding = true,
-    isEmailRequired = false,
-    isNameRequired = false,
-    showEmail = true,
-    showName = true,
-    enableScreenshot = true,
-    useSentryUser = {
-      email: 'email',
-      name: 'username',
-    },
-    tags,
-    styleNonce,
-    scriptNonce,
+  const feedbackIntegration = ((options: OptionalFeedbackConfiguration = {}) => {
+    const {
+      // FeedbackGeneralConfiguration
+      id = 'sentry-feedback',
+      autoInject = true,
+      showBranding = true,
+      isEmailRequired = false,
+      isNameRequired = false,
+      showEmail = true,
+      showName = true,
+      enableScreenshot = true,
+      useSentryUser = {
+        email: 'email',
+        name: 'username',
+      },
+      tags,
+      styleNonce,
+      scriptNonce,
 
-    // FeedbackThemeConfiguration
-    colorScheme = 'system',
-    themeLight = {},
-    themeDark = {},
+      // FeedbackThemeConfiguration
+      colorScheme = 'system',
+      themeLight = {},
+      themeDark = {},
 
-    // FeedbackTextConfiguration
-    addScreenshotButtonLabel = ADD_SCREENSHOT_LABEL,
-    cancelButtonLabel = CANCEL_BUTTON_LABEL,
-    confirmButtonLabel = CONFIRM_BUTTON_LABEL,
-    emailLabel = EMAIL_LABEL,
-    emailPlaceholder = EMAIL_PLACEHOLDER,
-    formTitle = FORM_TITLE,
-    isRequiredLabel = IS_REQUIRED_LABEL,
-    messageLabel = MESSAGE_LABEL,
-    messagePlaceholder = MESSAGE_PLACEHOLDER,
-    nameLabel = NAME_LABEL,
-    namePlaceholder = NAME_PLACEHOLDER,
-    removeScreenshotButtonLabel = REMOVE_SCREENSHOT_LABEL,
-    submitButtonLabel = SUBMIT_BUTTON_LABEL,
-    successMessageText = SUCCESS_MESSAGE_TEXT,
-    triggerLabel = TRIGGER_LABEL,
-    triggerAriaLabel = '',
-    highlightToolText = HIGHLIGHT_TOOL_TEXT,
-    hideToolText = HIDE_TOOL_TEXT,
-    removeHighlightText = REMOVE_HIGHLIGHT_TEXT,
-    errorEmptyMessageText = ERROR_EMPTY_MESSAGE_TEXT,
-    errorNoClientText = ERROR_NO_CLIENT_TEXT,
-    errorTimeoutText = ERROR_TIMEOUT_TEXT,
-    errorForbiddenText = ERROR_FORBIDDEN_TEXT,
-    errorGenericText = ERROR_GENERIC_TEXT,
+      // FeedbackTextConfiguration
+      addScreenshotButtonLabel = ADD_SCREENSHOT_LABEL,
+      cancelButtonLabel = CANCEL_BUTTON_LABEL,
+      confirmButtonLabel = CONFIRM_BUTTON_LABEL,
+      emailLabel = EMAIL_LABEL,
+      emailPlaceholder = EMAIL_PLACEHOLDER,
+      formTitle = FORM_TITLE,
+      isRequiredLabel = IS_REQUIRED_LABEL,
+      messageLabel = MESSAGE_LABEL,
+      messagePlaceholder = MESSAGE_PLACEHOLDER,
+      nameLabel = NAME_LABEL,
+      namePlaceholder = NAME_PLACEHOLDER,
+      removeScreenshotButtonLabel = REMOVE_SCREENSHOT_LABEL,
+      submitButtonLabel = SUBMIT_BUTTON_LABEL,
+      successMessageText = SUCCESS_MESSAGE_TEXT,
+      triggerLabel = TRIGGER_LABEL,
+      triggerAriaLabel = '',
+      highlightToolText = HIGHLIGHT_TOOL_TEXT,
+      hideToolText = HIDE_TOOL_TEXT,
+      removeHighlightText = REMOVE_HIGHLIGHT_TEXT,
+      errorEmptyMessageText = ERROR_EMPTY_MESSAGE_TEXT,
+      errorNoClientText = ERROR_NO_CLIENT_TEXT,
+      errorTimeoutText = ERROR_TIMEOUT_TEXT,
+      errorForbiddenText = ERROR_FORBIDDEN_TEXT,
+      errorGenericText = ERROR_GENERIC_TEXT,
 
-    // FeedbackCallbacks
-    onFormOpen,
-    onFormClose,
-    onSubmitSuccess,
-    onSubmitError,
-    onFormSubmitted,
-  }: OptionalFeedbackConfiguration = {}) => {
+      // FeedbackCallbacks
+      onFormOpen,
+      onFormClose,
+      onSubmitSuccess,
+      onSubmitError,
+      onFormSubmitted,
+    } = options;
     const _options = {
       id,
       autoInject,
@@ -340,6 +341,7 @@ export const buildFeedbackIntegration = ({
 
     return {
       name: 'Feedback' as const,
+      _options: options,
       setupOnce() {
         if (!isBrowser() || !_options.autoInject) {
           return;

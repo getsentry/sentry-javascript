@@ -37,6 +37,7 @@ const _googleCloudGrpcIntegration = ((options: { optional?: boolean } = {}) => {
   const optional = options.optional || false;
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setupOnce() {
       try {
         // eslint-disable-next-line @typescript-eslint/no-var-requires

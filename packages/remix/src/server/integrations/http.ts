@@ -4,11 +4,14 @@ import { httpIntegration as originalHttpIntegration } from '@sentry/node';
 type HttpOptions = Parameters<typeof originalHttpIntegration>[0];
 
 const _httpIntegration = ((options: HttpOptions = {}) => {
-  return originalHttpIntegration({
+  const integration = originalHttpIntegration({
     ...options,
     // We disable incoming request spans here, because otherwise we'd end up with duplicate spans.
     disableIncomingRequestSpans: true,
   });
+  integration._options = options;
+
+  return integration;
 }) satisfies IntegrationFn;
 
 /**

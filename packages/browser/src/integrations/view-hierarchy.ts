@@ -120,6 +120,7 @@ const _viewHierarchyIntegration = ((options: Options = {}) => {
 
   return {
     name: 'ViewHierarchy' as const,
+    _options: options,
     processEvent: (event, hint) => {
       // only capture for error events
       if (event.type !== undefined || options.shouldAttach?.(event, hint) === false) {

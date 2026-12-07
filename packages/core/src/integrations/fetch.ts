@@ -83,6 +83,7 @@ export function createFetchIntegration({
   const integration = ((options: FetchIntegrationOptions = {}) => {
     return {
       name,
+      _options: options,
       setupOnce() {
         addFetchInstrumentationHandler(handlerData => {
           const client = getClient();

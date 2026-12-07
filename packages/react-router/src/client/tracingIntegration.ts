@@ -48,6 +48,7 @@ function _reactRouterTracingIntegration(
 
   return {
     ...browserTracingIntegrationInstance,
+    _options: options,
     name: 'ReactRouterTracingIntegration',
     afterAllSetup(client) {
       browserTracingIntegrationInstance.afterAllSetup(client);

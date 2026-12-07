@@ -26,6 +26,7 @@ const _spanStreamingIntegration = ((options: SpanStreamingOptions = {}) => {
   return {
     name: INTEGRATION_NAME,
 
+    _options: options,
     setup(client) {
       if (!hasSpanStreamingEnabled(client)) {
         DEBUG_BUILD && debug.log(`[${INTEGRATION_NAME}] \`traceLifecycle\` is "static", skipping setup.`);

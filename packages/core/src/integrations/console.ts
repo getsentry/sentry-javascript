@@ -30,6 +30,7 @@ const _consoleIntegration = ((options: Partial<ConsoleIntegrationOptions> = {}) 
 
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       const unsubscribe = addConsoleInstrumentationHandler(({ args, level }) => {
         if (getClient() !== client || !levels.has(level)) {

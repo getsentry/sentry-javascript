@@ -20,6 +20,7 @@ export interface NodeCronIntegrationOptions {
 const _nodeCronIntegration = ((options: NodeCronIntegrationOptions = {}) => {
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       invokeOrchestrionInstrumentation(client, nodeCronModuleNames, subscribe, [options], {
         // The binding only parents spans, and this integration creates none.

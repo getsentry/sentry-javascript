@@ -134,6 +134,7 @@ function attachConnectionAttributesFromChannel(message: PostgresJsQueryContext):
 const _postgresJsIntegration = ((options: PostgresJsIntegrationOptions = {}) => {
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setupOnce() {
       // postgres >= 4 publishes its own `postgres:query` tracing channel, with no orchestrion event to
       // signal that it was loaded, so subscribe eagerly.

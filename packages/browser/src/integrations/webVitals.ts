@@ -67,6 +67,7 @@ const _webVitalsIntegration = ((options: WebVitalsOptions = {}) => {
 
   return {
     name: WEB_VITALS_INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       const spanStreamingEnabled = hasSpanStreamingEnabled(client);
 

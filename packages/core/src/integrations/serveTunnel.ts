@@ -6,6 +6,7 @@ import { forwardTunnelRequest } from '../utils/tunnelForward';
 const _serveTunnelIntegration = ((options: ServerTunnelOptions = {}) => {
   return {
     name: 'ServeTunnel',
+    _options: options,
     setup(client) {
       enableManagedTunnel(client, options, forwardTunnelRequest);
     },

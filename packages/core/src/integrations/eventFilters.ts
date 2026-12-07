@@ -40,6 +40,7 @@ const _eventFiltersIntegration = ((options: Partial<EventFiltersOptions> = {}) =
   let mergedOptions: Partial<EventFiltersOptions> | undefined;
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       const clientOptions = client.getOptions();
       mergedOptions = _mergeOptions(options, clientOptions);

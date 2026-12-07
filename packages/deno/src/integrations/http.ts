@@ -171,6 +171,7 @@ const _denoHttpIntegration = ((options: DenoHttpIntegrationOptions = {}) => {
 
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     processEvent(event: Event): Event | null {
       // Gated on this integration's own span origin so it does not filter `Deno.serve`
       // transactions, which `denoServeIntegration` owns via its own `ignoreStatusCodes`.

@@ -66,7 +66,7 @@ export function _INTERNAL_instrumentRequestInterface(): void {
 }
 
 const _replayIntegration = ((options?: ReplayConfiguration) => {
-  return new Replay(options);
+  return Object.assign(new Replay(options), { _options: options });
 }) satisfies IntegrationFn;
 
 /**

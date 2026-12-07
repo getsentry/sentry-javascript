@@ -39,6 +39,7 @@ const WINDOW = GLOBAL_OBJ as typeof GLOBAL_OBJ & {
 const _wasmIntegration = ((options: WasmIntegrationOptions = {}) => {
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setupOnce() {
       patchWebAssembly(registerModule);
     },

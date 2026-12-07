@@ -13,6 +13,7 @@ const _vueIntegration = ((options: Options = {}) => {
   return {
     // NOTE: This name is different from the original vueIntegration's name.
     name: 'NuxtVueIntegration',
+    _options: options,
     setup() {
       (GLOBAL_OBJ as GlobalObjWithIntegrationOptions)._sentryNuxtVueIntegrationOptions = options;
     },

@@ -162,6 +162,7 @@ function _solidRouterBrowserTracingIntegration(
 
   return {
     ...integration,
+    _options: options,
     afterAllSetup(client) {
       integration.afterAllSetup(client);
 

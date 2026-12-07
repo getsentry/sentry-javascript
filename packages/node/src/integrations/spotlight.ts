@@ -19,6 +19,7 @@ const _spotlightIntegration = ((options: Partial<SpotlightConnectionOptions> = {
 
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       try {
         if (process.env.NODE_ENV && process.env.NODE_ENV !== 'development') {

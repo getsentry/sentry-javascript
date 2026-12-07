@@ -18,6 +18,7 @@ const INTEGRATION_NAME = 'UserTiming';
 const _userTimingIntegration = ((options: UserTimingOptions = {}) => {
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       const performance = getBrowserPerformanceAPI();
       if (!performance?.getEntries) {

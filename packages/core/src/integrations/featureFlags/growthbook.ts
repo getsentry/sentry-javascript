@@ -35,9 +35,12 @@ export type GrowthBookClassLike = new (...args: any[]) => GrowthBookLike;
  * });
  * ```
  */
-export const growthbookIntegration: IntegrationFn = ({ growthbookClass }: { growthbookClass: GrowthBookClassLike }) => {
+export const growthbookIntegration: IntegrationFn = (options: { growthbookClass: GrowthBookClassLike }) => {
+  const { growthbookClass } = options;
+
   return {
     name: 'GrowthBook' as const,
+    _options: options,
 
     setupOnce() {
       const proto = growthbookClass.prototype as GrowthBookLike;

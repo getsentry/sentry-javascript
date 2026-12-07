@@ -20,6 +20,8 @@ function _browserTracingIntegration(options: RemixBrowserTracingIntegrationOptio
 
   return {
     ...browserTracingIntegrationInstance,
+    _options: options,
+    _libraryOptions: ['useEffect', 'useLocation', 'useMatches'],
     afterAllSetup(client) {
       browserTracingIntegrationInstance.afterAllSetup(client);
 

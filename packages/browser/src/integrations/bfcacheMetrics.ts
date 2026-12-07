@@ -57,6 +57,7 @@ const _bfcacheMetricsIntegration = ((options: Partial<BFCacheMetricsIntegrationO
   return {
     name: INTEGRATION_NAME,
 
+    _options: options,
     setupOnce() {
       if (!WINDOW.addEventListener || !WINDOW.performance?.getEntriesByType) {
         DEBUG_BUILD && debug.log(`[${INTEGRATION_NAME}] Browser APIs unavailable, skipping instrumentation.`);

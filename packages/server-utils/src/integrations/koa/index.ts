@@ -81,6 +81,7 @@ const _koaIntegration = ((options: KoaIntegrationOptions = {}) => {
 
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       invokeOrchestrionInstrumentation(client, koaModuleNames, instrumentKoa, [ignoreLayersType], {
         requiresTracingChannelBinding: false,

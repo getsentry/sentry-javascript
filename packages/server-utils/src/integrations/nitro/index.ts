@@ -34,6 +34,7 @@ const _nitroIntegration = ((options: NitroIntegrationOptions = {}) => {
 
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setupOnce() {
       captureTracingEvents({ middleware });
 

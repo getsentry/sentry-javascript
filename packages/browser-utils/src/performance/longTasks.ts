@@ -26,6 +26,7 @@ const _longTasksIntegration = ((options: LongTasksOptions = {}) => {
 
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup() {
       if (isBotUserAgent()) {
         return;

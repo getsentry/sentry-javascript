@@ -20,6 +20,7 @@ type TypeSafeChannelContext = OrchestrionChannelContext & {
 const _typesafeIntegration = ((options: TypeSafeOptions = {}) => {
   return {
     name: TYPESAFE_INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       invokeOrchestrionInstrumentation(client, typesafeModuleNames, instrumentTypeSafe, [options]);
     },

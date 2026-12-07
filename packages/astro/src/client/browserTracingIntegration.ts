@@ -25,6 +25,7 @@ function _browserTracingIntegration(
 
   return {
     ...integration,
+    _options: options,
     afterAllSetup(client) {
       // Original integration afterAllSetup call
       integration.afterAllSetup?.(client);

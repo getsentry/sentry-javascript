@@ -42,6 +42,7 @@ export function instrumentPrisma(options?: PrismaOptions): void {
 const _prismaIntegration = ((options?: PrismaOptions) => {
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setupOnce() {
       instrumentPrisma(options);
     },

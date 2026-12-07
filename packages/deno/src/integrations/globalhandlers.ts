@@ -18,6 +18,7 @@ const _globalHandlersIntegration = ((options?: GlobalHandlersIntegrations) => {
 
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       if (_options.error) {
         installGlobalErrorHandler(client);

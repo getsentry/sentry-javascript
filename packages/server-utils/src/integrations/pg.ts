@@ -74,6 +74,7 @@ interface PgPoolOptions extends PgConnectionParams {
 const _postgresIntegration = ((options: { ignoreConnectSpans?: boolean } = {}) => {
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       invokeOrchestrionInstrumentation(client, pgModuleNames, instrumentPostgres, [options]);
     },

@@ -38,6 +38,7 @@ const _onUncaughtExceptionIntegration = ((options: Partial<OnUncaughtExceptionOp
 
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client: NodeClient) {
       // errors in worker threads are already handled by the childProcessIntegration
       // also we don't want to exit the Node process on worker thread errors

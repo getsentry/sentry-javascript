@@ -41,6 +41,7 @@ type Options = {
 const _systemErrorIntegration = ((options: Options = {}) => {
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     processEvent: (event, hint, client) => {
       if (!isSystemError(hint.originalException)) {
         return event;

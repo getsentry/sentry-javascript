@@ -72,6 +72,7 @@ const _awsIntegration = ((options?: AwsIntegrationOptions) => {
 
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       invokeOrchestrionInstrumentation(client, awsSdkModuleNames, instrumentAwsSdk, [servicesExtensions]);
     },

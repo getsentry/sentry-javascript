@@ -57,9 +57,11 @@ interface WebWorkerIntegration extends Integration {
   addWorker: (worker: Worker) => void;
 }
 
-const _webWorkerIntegration = (({ worker }: WebWorkerIntegrationOptions) => ({
+const _webWorkerIntegration = ((options: WebWorkerIntegrationOptions) => ({
   name: INTEGRATION_NAME,
+  _options: options,
   setupOnce: () => {
+    const { worker } = options;
     (Array.isArray(worker) ? worker : [worker]).forEach(w => listenForSentryMessages(w));
   },
   addWorker: (worker: Worker) => listenForSentryMessages(worker),

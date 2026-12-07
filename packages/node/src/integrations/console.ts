@@ -23,6 +23,7 @@ interface ConsoleIntegrationOptions {
 const _consoleIntegration = ((options: Partial<ConsoleIntegrationOptions> = {}) => {
   return {
     name: 'Console' as const,
+    _options: options,
     setup(client) {
       if (process.env.LAMBDA_TASK_ROOT) {
         maybeInstrument('console', instrumentConsoleLambda);

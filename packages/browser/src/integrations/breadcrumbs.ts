@@ -63,6 +63,7 @@ const _breadcrumbsIntegration = ((options: Partial<BreadcrumbsOptions> = {}) => 
 
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       if (_options.dom) {
         addClickKeypressInstrumentationHandler(_getDomBreadcrumbHandler(client, _options.dom));

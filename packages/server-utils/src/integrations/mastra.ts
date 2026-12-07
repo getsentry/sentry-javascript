@@ -58,6 +58,7 @@ let warnedAboutMissingObservability = false;
 const _mastraIntegration = ((options: MastraOptions = {}) => {
   return {
     name: MASTRA_INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       // Attaching the exporter and capturing errors open no spans, so a missing async-context binding
       // must not defer them.

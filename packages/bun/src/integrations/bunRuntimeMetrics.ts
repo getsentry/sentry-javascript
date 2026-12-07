@@ -138,6 +138,7 @@ const _bunRuntimeMetricsIntegration = ((options: BunRuntimeMetricsOptions = {}) 
   return {
     name: INTEGRATION_NAME,
 
+    _options: options,
     setup(): void {
       // Prime baselines before the first collection interval.
       if (needsCpu) {

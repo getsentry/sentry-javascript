@@ -31,6 +31,7 @@ const _globalHandlersIntegration = ((options: Partial<GlobalHandlersIntegrations
 
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setupOnce() {
       Error.stackTraceLimit = 50;
     },

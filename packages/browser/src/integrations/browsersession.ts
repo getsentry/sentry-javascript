@@ -22,6 +22,7 @@ const _browserSessionIntegration = ((options: BrowserSessionOptions = {}) => {
 
   return {
     name: 'BrowserSession' as const,
+    _options: options,
     setupOnce() {
       if (typeof WINDOW.document === 'undefined') {
         DEBUG_BUILD &&

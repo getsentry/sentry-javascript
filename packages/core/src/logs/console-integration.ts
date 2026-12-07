@@ -24,6 +24,7 @@ const _consoleLoggingIntegration = ((options: Partial<CaptureConsoleOptions> = {
 
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       const { normalizeDepth = 3, normalizeMaxBreadth = 1_000 } = client.getOptions();
 

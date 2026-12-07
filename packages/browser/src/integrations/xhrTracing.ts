@@ -15,6 +15,7 @@ type XhrTracingOptions = Partial<
 const _xhrTracingIntegration = ((options: XhrTracingOptions = {}) => {
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       if (isBotUserAgent()) {
         return;

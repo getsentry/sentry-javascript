@@ -88,6 +88,7 @@ export function createOpenAiCompatibleIntegration<T extends OpenAiCompatibleProv
   return ((options: OpenAiOptions = {}) => {
     return {
       name: provider.integrationName,
+      _options: options,
       setup(client) {
         invokeOrchestrionInstrumentation(client, provider.moduleNames, instrument, [options]);
       },

@@ -12,6 +12,7 @@ const INTEGRATION_NAME = 'Express' as const;
 const _expressIntegration = ((options: ExpressIntegrationOptions = {}) => {
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       invokeOrchestrionInstrumentation(client, expressModuleNames, instrumentExpress, [
         options,

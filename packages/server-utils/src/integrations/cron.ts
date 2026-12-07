@@ -22,6 +22,7 @@ export interface CronJobIntegrationOptions {
 const _cronJobIntegration = ((options: CronJobIntegrationOptions = {}) => {
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       invokeOrchestrionInstrumentation(client, cronModuleNames, subscribe, [options], {
         requiresTracingChannelBinding: false,

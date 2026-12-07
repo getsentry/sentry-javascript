@@ -29,6 +29,7 @@ const _captureConsoleIntegration = ((options: CaptureConsoleOptions = {}) => {
 
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       if (!('console' in GLOBAL_OBJ)) {
         return;

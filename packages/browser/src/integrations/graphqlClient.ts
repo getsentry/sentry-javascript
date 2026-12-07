@@ -48,6 +48,7 @@ const INTEGRATION_NAME = 'GraphQLClient' as const;
 const _graphqlClientIntegration = ((options: GraphQLClientOptions) => {
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client: Client) {
       _updateSpanWithGraphQLData(client, options);
       _updateBreadcrumbWithGraphQLData(client, options);

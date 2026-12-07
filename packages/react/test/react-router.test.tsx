@@ -12,7 +12,7 @@ import * as React from 'react';
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrowserClient } from '../src';
-import { allRoutes } from '../src/reactrouter-compat-utils/instrumentation';
+import { allRoutes, REACT_ROUTER_LIBRARY_OPTIONS } from '../src/reactrouter-compat-utils/instrumentation';
 import { reactRouterBrowserTracingIntegration, wrapReactRouterRouting } from '../src/react-router';
 
 const mockStartBrowserTracingPageLoadSpan = vi.fn();
@@ -47,6 +47,13 @@ describe('@sentry/react/react-router', () => {
     vi.clearAllMocks();
     getCurrentScope().setClient(undefined);
     allRoutes.clear();
+  });
+
+  it('records the options the user passed, not the router hooks it adds', () => {
+    const integration = reactRouterBrowserTracingIntegration({ instrumentNavigation: false });
+
+    expect(integration._options).toEqual({ instrumentNavigation: false });
+    expect(integration._libraryOptions).toEqual(REACT_ROUTER_LIBRARY_OPTIONS);
   });
 
   it('reactRouterBrowserTracingIntegration() instruments a pageload without passing router hooks', () => {

@@ -56,6 +56,7 @@ function markProvidersSkipped(): void {
 const _langChainIntegration = ((options: LangChainOptions = {}) => {
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       // Chat models only mutate the call args, so they subscribe without the
       // async-context binding. Kept separate so a missing binding never defers

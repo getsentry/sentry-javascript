@@ -31,6 +31,7 @@ describe('reactRouterTracingIntegration', () => {
       setup: vi.fn(),
       afterAllSetup: vi.fn(),
       name: 'BrowserTracing',
+      _options: {},
     }));
     const instrumentSpy = vi.spyOn(hydratedRouterModule, 'instrumentHydratedRouter').mockImplementation(() => null);
     const integration = reactRouterTracingIntegration();

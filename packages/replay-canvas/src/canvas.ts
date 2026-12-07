@@ -83,6 +83,7 @@ export const _replayCanvasIntegration = ((options: Partial<ReplayCanvasOptions> 
 
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     getOptions(): ReplayCanvasIntegrationOptions {
       const { quality, enableManualSnapshot, maxCanvasSize } = _canvasOptions;
 

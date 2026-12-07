@@ -38,6 +38,7 @@ const INSTRUMENTED_CHANNELS = [
 const _openAIIntegration = ((options: OpenAiOptions = {}) => {
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       invokeOrchestrionInstrumentation(client, openaiModuleNames, instrumentOpenai, [options]);
     },

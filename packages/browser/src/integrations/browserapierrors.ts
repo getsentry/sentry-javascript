@@ -44,6 +44,7 @@ const _browserApiErrorsIntegration = ((options: Partial<BrowserApiErrorsOptions>
     name: INTEGRATION_NAME,
     // TODO: This currently only works for the first client this is setup
     // We may want to adjust this to check for client etc.
+    _options: options,
     setupOnce() {
       if (_options.setTimeout) {
         fill(WINDOW, 'setTimeout', _wrapTimeFunction);

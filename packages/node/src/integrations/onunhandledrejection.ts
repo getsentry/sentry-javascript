@@ -42,6 +42,7 @@ const _onUnhandledRejectionIntegration = ((options: Partial<OnUnhandledRejection
 
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       global.process.on('unhandledRejection', makeUnhandledPromiseHandler(client, opts));
     },

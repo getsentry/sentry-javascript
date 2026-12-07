@@ -142,6 +142,7 @@ const _httpServerIntegration = ((options: HttpServerIntegrationOptions = {}) => 
 
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setupOnce() {
       const { [HTTP_ON_SERVER_REQUEST]: onHttpServerRequestStart, [HTTP2_ON_SERVER_STREAM]: onHttp2ServerStreamStart } =
         getHttpServerSubscriptions(_options);

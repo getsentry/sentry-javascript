@@ -17,6 +17,7 @@ function _browserTracingIntegration(
 
   return {
     ...integration,
+    _options: options,
     afterAllSetup: client => {
       integration.afterAllSetup(client);
       instrumentSvelteKitTracing(client, options);

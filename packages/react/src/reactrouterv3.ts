@@ -47,6 +47,8 @@ function _reactRouterV3BrowserTracingIntegration(
 
   return {
     ...integration,
+    _options: options,
+    _libraryOptions: ['match'],
     afterAllSetup(client) {
       integration.afterAllSetup(client);
 

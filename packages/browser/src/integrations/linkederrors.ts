@@ -18,6 +18,7 @@ const _linkedErrorsIntegration = ((options: LinkedErrorsOptions = {}) => {
 
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     preprocessEvent(event, hint, client) {
       const options = client.getOptions();
 

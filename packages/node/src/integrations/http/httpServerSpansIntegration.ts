@@ -126,6 +126,7 @@ const _httpServerSpansIntegration = ((options: HttpServerSpansIntegrationOptions
 
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client: NodeClient) {
       // If no tracing, we can just skip everything here
       if (typeof __SENTRY_TRACING__ !== 'undefined' && !__SENTRY_TRACING__) {

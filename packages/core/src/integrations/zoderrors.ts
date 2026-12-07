@@ -212,6 +212,7 @@ const _zodErrorsIntegration = ((options: ZodErrorsOptions = {}) => {
 
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     processEvent(originalEvent, hint): Event {
       const processedEvent = applyZodErrorsToEvent(limit, options.saveZodIssuesAsAttachment, originalEvent, hint);
       return processedEvent;

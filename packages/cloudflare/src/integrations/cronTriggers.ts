@@ -1,4 +1,4 @@
-import type { IntegrationFn, MonitorConfig, DefinedIntegration } from '@sentry/core';
+import type { DefinedIntegration, Integration, IntegrationFn, MonitorConfig } from '@sentry/core';
 import { captureCheckIn, debug, timestampInSeconds } from '@sentry/core';
 import { DEBUG_BUILD } from '../debug-build';
 
@@ -19,8 +19,7 @@ export interface CronTriggersOptions {
 }
 
 /** @internal Used by the scheduled handler instrumentation. */
-export interface CronTriggersIntegration {
-  name: string;
+export interface CronTriggersIntegration extends Pick<Integration, 'name' | '_options'> {
   startCheckIn(cron: string): ((status: 'ok' | 'error') => void) | undefined;
 }
 
@@ -108,6 +107,7 @@ function cloudflareCronToCrontab(cron: string): string | undefined {
 const _cronTriggersIntegration = ((options: CronTriggersOptions = {}): CronTriggersIntegration => {
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     startCheckIn(cron) {
       // Manual runs, e.g. through `wrangler dev --test-scheduled`, can have no cron expression.
       if (!cron) {

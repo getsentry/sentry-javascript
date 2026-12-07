@@ -189,6 +189,7 @@ const _denoServeIntegration = ((options: DenoServeIntegrationOptions = {}): Deno
 
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     requestOptions: {
       maxRequestBodySize: options.maxRequestBodySize,
       ignoreRequestBody: options.ignoreRequestBody,

@@ -29,6 +29,7 @@ export type VueIntegrationOptions = Partial<VueOptions>;
 const _vueIntegration = ((integrationOptions: Partial<VueOptions> = {}) => {
   return {
     name: INTEGRATION_NAME,
+    _options: integrationOptions,
     setup(client) {
       const options: Options = { ...DEFAULT_CONFIG, ...client.getOptions(), ...integrationOptions };
       if (!options.Vue && !options.app) {

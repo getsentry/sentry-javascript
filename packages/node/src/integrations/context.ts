@@ -134,6 +134,7 @@ const _nodeContextIntegration = ((options: ContextOptions = {}) => {
 
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     processEvent(event) {
       return addContext(event);
     },

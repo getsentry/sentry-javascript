@@ -17,6 +17,7 @@ interface RemixV3IntegrationOptions {
 const _remixV3Integration = ((options: RemixV3IntegrationOptions = {}) => {
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setupOnce() {
       setShouldHandleError(options.shouldHandleError);
 

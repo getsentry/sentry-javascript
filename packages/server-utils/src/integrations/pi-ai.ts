@@ -29,6 +29,7 @@ type PiAiChannelContext = OrchestrionChannelContext & {
 const _piAiIntegration = ((options: PiAiOptions = {}) => {
   return {
     name: PI_AI_INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       invokeOrchestrionInstrumentation(client, piAiModuleNames, instrumentPiAi, [options]);
     },

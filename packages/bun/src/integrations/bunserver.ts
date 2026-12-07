@@ -111,6 +111,7 @@ function getBunServerRequestOptions(client: Client): ServerRequestOptions<Reques
 const _bunServerIntegration = ((options: BunServerIntegrationOptions = {}): BunServerIntegration => {
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     requestOptions: {
       maxRequestBodySize: options.maxRequestBodySize,
       ignoreRequestBody: options.ignoreRequestBody,

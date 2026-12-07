@@ -34,6 +34,7 @@ export function makeServeTunnelIntegration(instrumentRuntimeServers?: () => void
   return (options: ServerTunnelOptions = {}) => {
     return {
       ...coreServeTunnelIntegration(options),
+      _options: options,
       setupOnce() {
         if (options.intercept !== false) {
           instrumentTunnelServers();

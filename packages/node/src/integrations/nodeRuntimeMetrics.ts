@@ -237,6 +237,7 @@ const _nodeRuntimeMetricsIntegration = ((options: NodeRuntimeMetricsOptions = {}
   return {
     name: INTEGRATION_NAME,
 
+    _options: options,
     setup(): void {
       if (needsEventLoopDelay) {
         // Disable any previous histogram before overwriting (prevents native resource leak on re-init).

@@ -113,6 +113,7 @@ const _reportingObserverIntegration = ((options: ReportingObserverOptions = {}) 
 
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setupOnce() {
       if (!supportsReportingObserver()) {
         return;

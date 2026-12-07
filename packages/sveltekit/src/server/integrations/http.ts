@@ -22,11 +22,14 @@ const _httpIntegration = ((options: HttpOptions = {}) => {
    *     register `httpIntegration` and explicitly enable incoming request spans.
    */
 
-  return originalHttpIntegration({
+  const integration = originalHttpIntegration({
     // We disable incoming request spans here, because otherwise we'd end up with duplicate spans.
     disableIncomingRequestSpans: true,
     ...options,
   });
+  integration._options = options;
+
+  return integration;
 }) satisfies IntegrationFn;
 
 /**

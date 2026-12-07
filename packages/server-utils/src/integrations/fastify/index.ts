@@ -34,11 +34,13 @@ interface FastifyIntegrationOptions {
   shouldHandleError: (error: Error, request: FastifyRequest, reply: FastifyReply) => boolean;
 }
 
-const _fastifyIntegration = (({ shouldHandleError }: Partial<FastifyIntegrationOptions> = {}) => {
+const _fastifyIntegration = ((options: Partial<FastifyIntegrationOptions> = {}) => {
+  const { shouldHandleError } = options;
   let _shouldHandleError: (error: Error, request: FastifyRequest, reply: FastifyReply) => boolean;
 
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setupOnce() {
       _shouldHandleError = shouldHandleError || defaultShouldHandleError;
 

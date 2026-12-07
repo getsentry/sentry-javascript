@@ -80,6 +80,7 @@ const _anrIntegration = ((options: Partial<AnrIntegrationOptions> = {}) => {
 
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     startWorker: () => {
       if (worker) {
         return;

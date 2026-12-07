@@ -695,6 +695,8 @@ export function createReactRouterV6CompatibleTracingIntegration(
   } = options;
 
   return extendIntegration(integration, {
+    _options: options,
+    _libraryOptions: REACT_ROUTER_LIBRARY_OPTIONS,
     setup(client) {
       const finalTimeout = options.finalTimeout ?? 30000;
       const defaultMaxWait = (options.idleTimeout ?? 1000) * 3;

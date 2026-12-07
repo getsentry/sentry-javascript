@@ -6,9 +6,12 @@ import {
 } from '@sentry/core';
 import type { FeatureGate, StatsigClient } from './types';
 
-const _statsigIntegration = (({ featureFlagClient: statsigClient }: { featureFlagClient: StatsigClient }) => {
+const _statsigIntegration = ((options: { featureFlagClient: StatsigClient }) => {
+  const { featureFlagClient: statsigClient } = options;
+
   return {
     name: 'Statsig' as const,
+    _options: options,
 
     setup(_client: Client) {
       statsigClient.on('gate_evaluation', (event: { gate: FeatureGate }) => {

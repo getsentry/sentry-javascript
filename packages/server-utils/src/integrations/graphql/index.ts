@@ -35,6 +35,7 @@ const _graphqlIntegration = ((options: GraphQLOptions = {}) => {
 
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       invokeOrchestrionInstrumentation(client, graphqlModuleNames, instrumentGraphql, [config, getConfig]);
     },

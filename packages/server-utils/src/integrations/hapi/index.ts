@@ -58,9 +58,12 @@ interface HapiServerContext extends OrchestrionChannelContext {
   self?: HapiServer;
 }
 
-const _hapiIntegration = (({ shouldHandleError }: Partial<HapiIntegrationOptions> = {}) => {
+const _hapiIntegration = ((options: Partial<HapiIntegrationOptions> = {}) => {
+  const { shouldHandleError } = options;
+
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       invokeOrchestrionInstrumentation(client, hapiModuleNames, instrumentHapi, [shouldHandleError], {
         requiresTracingChannelBinding: false,

@@ -34,6 +34,7 @@ const _breadcrumbsIntegration = ((options: Partial<BreadcrumbsOptions> = {}) => 
 
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       if (_options.sentry) {
         client.on('beforeSendEvent', _getSentryBreadcrumbHandler(client));

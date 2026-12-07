@@ -407,6 +407,7 @@ function makeContextRange(line: number, linecontext: number): [start: number, en
 export const _contextLinesIntegration = ((options: ContextLinesOptions = {}) => {
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     processEvent(event, _hint, client) {
       const contextLines =
         options.frameContextLines ?? client?.getDataCollectionOptions().frameContextLines ?? DEFAULT_LINES_OF_CONTEXT;

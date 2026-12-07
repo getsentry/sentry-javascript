@@ -15,6 +15,7 @@ import { invokeOrchestrionInstrumentation } from '../orchestrion/instrumentation
 const _piDurableIntegration = ((options: PiDurableOptions = {}) => {
   return {
     name: PI_DURABLE_INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       // Subscribing opens no span; spans open later, inside task phases.
       invokeOrchestrionInstrumentation(client, piDurableModuleNames, instrumentPiDurable, [options], {

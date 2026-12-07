@@ -58,6 +58,7 @@ function _browserTracingIntegration(options: VueBrowserTracingIntegrationOptions
 
   return {
     ...integration,
+    _options: options,
     afterAllSetup(client) {
       integration.afterAllSetup(client);
 

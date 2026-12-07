@@ -13,9 +13,12 @@ type UnleashIntegrationOptions = {
   featureFlagClientClass: UnleashClientClass;
 };
 
-const _unleashIntegration = (({ featureFlagClientClass: unleashClientClass }: UnleashIntegrationOptions) => {
+const _unleashIntegration = ((options: UnleashIntegrationOptions) => {
+  const { featureFlagClientClass: unleashClientClass } = options;
+
   return {
     name: 'Unleash' as const,
+    _options: options,
 
     setupOnce() {
       const unleashClientPrototype = unleashClientClass.prototype as UnleashClient;

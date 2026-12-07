@@ -126,6 +126,7 @@ function resolveOptions(options: BunHttpServerOptions, client: Client): BunHttpS
 const _bunHttpServerIntegration = ((options: BunHttpServerOptions = {}) => {
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     afterAllSetup(client) {
       instrumentBunHttpServer(resolveOptions(options, client));
     },

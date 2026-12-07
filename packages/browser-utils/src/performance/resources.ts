@@ -19,6 +19,7 @@ const INTEGRATION_NAME = 'Resources';
 const _resourcesIntegration = ((options: ResourcesOptions = {}) => {
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       if (isBotUserAgent()) {
         return;

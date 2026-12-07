@@ -102,6 +102,7 @@ const _denoRuntimeMetricsIntegration = ((options: DenoRuntimeMetricsOptions = {}
   return {
     name: INTEGRATION_NAME,
 
+    _options: options,
     setup(): void {
       prevFlushTime = _INTERNAL_safeDateNow();
 

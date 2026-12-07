@@ -282,6 +282,7 @@ function bindNodeRedisBatchChannel(
 const _redisIntegration = ((options: RedisIntegrationOptions = {}) => {
   return {
     name: INTEGRATION_NAME,
+    _options: options,
     setup(client) {
       // redis v2-v3 uses a nested callback, not `bindStore`, so it subscribes
       // without the async-context binding. Kept separate so a missing binding
