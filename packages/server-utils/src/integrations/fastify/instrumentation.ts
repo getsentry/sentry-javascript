@@ -37,7 +37,7 @@ import {
   startSpan,
   startSpanManual,
 } from '@sentry/core';
-import type { FastifyInstance } from './types';
+import type { FastifyInstance, FastifyLayerType } from './types';
 import { setHttpServerSpanRouteAttribute } from '../../utils/setHttpServerSpanRouteAttribute';
 import { handleFastifyError } from './errors';
 import { getFastifyIntegration } from './utils';
@@ -118,7 +118,7 @@ function instrumentFastifyInstance(instance: FastifyInstance): void {
   instance.setNotFoundHandler = setNotFoundHandlerPatched;
 }
 
-function wrapRouteHooks(pluginName: string, routeOptions: any): void {
+function onRoute(this: any, routeOptions: any): void {
   for (const hook of FASTIFY_HOOKS) {
     const handlerLike = routeOptions[hook];
 
@@ -126,19 +126,13 @@ function wrapRouteHooks(pluginName: string, routeOptions: any): void {
       routeOptions[hook] = handlerWrapper(
         handlerLike,
         hook,
-        routeHookAttributes(pluginName, hook, handlerLike, routeOptions.url),
+        routeHookAttributes(this.pluginName, hook, handlerLike, routeOptions.url),
       );
     } else if (Array.isArray(handlerLike)) {
       routeOptions[hook] = handlerLike.map((handler: AnyFn) =>
-        handlerWrapper(handler, hook, routeHookAttributes(pluginName, hook, handler, routeOptions.url)),
+        handlerWrapper(handler, hook, routeHookAttributes(this.pluginName, hook, handler, routeOptions.url)),
       );
     }
-  }
-}
-
-function onRoute(this: any, routeOptions: any): void {
-  if (!ignoresHookSpans()) {
-    wrapRouteHooks(this.pluginName, routeOptions);
   }
 
   routeOptions.onSend = appendRouteHook(routeOptions.onSend, finalizeResponseSpanHook);
@@ -151,11 +145,6 @@ function onRoute(this: any, routeOptions: any): void {
     [ATTRIBUTE_HOOK_CALLBACK_NAME]:
       routeOptions.handler.name.length > 0 ? routeOptions.handler.name : ANONYMOUS_FUNCTION_NAME,
   });
-}
-
-// Read when a hook is registered, so that an ignored hook is not wrapped and costs nothing on a request.
-function ignoresHookSpans(): boolean {
-  return !!getFastifyIntegration()?.getIgnoreHookSpans();
 }
 
 function routeHookAttributes(pluginName: string, hook: string, handler: AnyFn, url: string): Record<string, string> {
@@ -273,7 +262,7 @@ function recordErrorInSpanHook(request: any, _reply: any, error: any, hookDone: 
 function addHookPatched(this: any, name: string, hook: AnyFn): FastifyInstance {
   const addHookOriginal = this[kAddHookOriginal];
 
-  if (FASTIFY_HOOKS.includes(name) && !ignoresHookSpans()) {
+  if (FASTIFY_HOOKS.includes(name)) {
     return addHookOriginal.call(
       this,
       name,
@@ -303,7 +292,7 @@ function setNotFoundHandlerPatched(this: any, hooks: any, handler?: any): void {
     return;
   }
 
-  if (hooks.preValidation != null && !ignoresHookSpans()) {
+  if (hooks.preValidation != null) {
     hooks.preValidation = handlerWrapper(hooks.preValidation, 'notFoundHandler - preValidation', {
       [ATTRIBUTE_HOOK_NAME]: `${this.pluginName} - not-found-handler - preValidation`,
       [ATTRIBUTE_FASTIFY_TYPE]: HOOK_TYPE_INSTANCE,
@@ -312,7 +301,7 @@ function setNotFoundHandlerPatched(this: any, hooks: any, handler?: any): void {
     });
   }
 
-  if (hooks.preHandler != null && !ignoresHookSpans()) {
+  if (hooks.preHandler != null) {
     hooks.preHandler = handlerWrapper(hooks.preHandler, 'notFoundHandler - preHandler', {
       [ATTRIBUTE_HOOK_NAME]: `${this.pluginName} - not-found-handler - preHandler`,
       [ATTRIBUTE_FASTIFY_TYPE]: HOOK_TYPE_INSTANCE,
@@ -349,6 +338,11 @@ function getRequestFromArgs(args: any[]): any | null {
 }
 
 function handlerWrapper(handler: AnyFn, hookName: string, spanAttributes: Record<string, string> = {}): AnyFn {
+  const layerType = spanAttributes[ATTRIBUTE_FASTIFY_TYPE] as FastifyLayerType;
+  if (getFastifyIntegration()?.getIgnoreLayersType().includes(layerType)) {
+    return handler;
+  }
+
   return function handlerWrapped(this: any, ...args: any[]) {
     const request = getRequestFromArgs(args);
 

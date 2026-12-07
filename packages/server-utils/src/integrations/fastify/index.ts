@@ -1,6 +1,6 @@
 import type { IntegrationFn } from '@sentry/core';
 import { defineIntegration } from '@sentry/core';
-import type { FastifyIntegration, FastifyReply, FastifyRequest } from './types';
+import type { FastifyIntegration, FastifyLayerType, FastifyReply, FastifyRequest } from './types';
 import { instrumentFastify } from './instrumentation';
 import { defaultShouldHandleError, INTEGRATION_NAME } from './utils';
 import { subscribeToFastifyErrorChannel } from './errors';
@@ -10,7 +10,7 @@ import { subscribeToFastifyErrorChannel } from './errors';
  *
  * `shouldHandleError` - Callback method deciding whether error should be captured and sent to Sentry
  *
- * `ignoreHookSpans` - Do not create spans for Fastify hooks
+ * `ignoreLayersType` - Types of Fastify hooks and handlers that get no span
  *
  * @example
  *
@@ -37,19 +37,27 @@ interface FastifyIntegrationOptions {
   shouldHandleError: (error: Error, request: FastifyRequest, reply: FastifyReply) => boolean;
 
   /**
-   * Do not create spans for Fastify hooks, both the ones added with `addHook` and the ones set on a route.
+   * Do not create spans for hooks and handlers of the given types. This is the same option as in
+   * the Express and Koa integrations. A type is the value of the `fastify.type` attribute on the span:
    *
-   * This is cheaper than `ignoreSpans`, because the integration does not wrap the hooks, so there
-   * is no work for them on each request.
+   * - `'hook'`: hooks added with `addHook`, and the not-found handler with its hooks
+   * - `'route-hook'`: hooks set on a route
+   * - `'request-handler'`: route handlers
    *
-   * @default false
+   * The integration does not wrap ignored hooks and handlers, so they cause no work on a request.
+   * That makes this option cheaper than `ignoreSpans`.
+   *
+   * @example
+   * ```javascript
+   * Sentry.fastifyIntegration({ ignoreLayersType: ['hook', 'route-hook'] });
+   * ```
    */
-  ignoreHookSpans: boolean;
+  ignoreLayersType: FastifyLayerType[];
 }
 
 const _fastifyIntegration = (({
   shouldHandleError,
-  ignoreHookSpans = false,
+  ignoreLayersType = [],
 }: Partial<FastifyIntegrationOptions> = {}) => {
   let _shouldHandleError: (error: Error, request: FastifyRequest, reply: FastifyReply) => boolean;
 
@@ -64,8 +72,8 @@ const _fastifyIntegration = (({
     getShouldHandleError() {
       return _shouldHandleError;
     },
-    getIgnoreHookSpans() {
-      return ignoreHookSpans;
+    getIgnoreLayersType() {
+      return ignoreLayersType;
     },
   } satisfies FastifyIntegration;
 }) satisfies IntegrationFn;

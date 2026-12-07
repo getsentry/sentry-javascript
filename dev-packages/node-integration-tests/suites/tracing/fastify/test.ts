@@ -193,7 +193,7 @@ describe('fastify v5 auto-instrumentation', () => {
   );
 
   createEsmAndCjsTests(__dirname, 'scenario-ignore-hooks.mjs', 'instrument-ignore-hooks.mjs', (createRunner, test) => {
-    test('creates no spans for hooks with `ignoreHookSpans`', async () => {
+    test('creates no spans for the types in `ignoreLayersType`', async () => {
       const paths = ['/orders', '/health', '/missing'];
       const runner = createRunner();
       const collectors = paths.map(path =>
@@ -219,11 +219,10 @@ describe('fastify v5 auto-instrumentation', () => {
         'sign-response < /health (request-handler)',
         'verify-session < /health',
       ]);
-      // The not-found handler is not a hook, so it keeps its span.
+      // The not-found handler has `fastify.type: hook` as well, so it gets no span either.
       expect(spanTree(missing!)).toEqual([
         'Request handler < GET',
-        'fastify - not-found-handler (hook) < Request handler',
-        'sign-response < fastify - not-found-handler (hook)',
+        'sign-response < Request handler',
         'verify-session < Request handler',
       ]);
     });
