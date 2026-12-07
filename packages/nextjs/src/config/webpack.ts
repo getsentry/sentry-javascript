@@ -244,14 +244,15 @@ export function constructWebpackConfigFunction({
     };
 
     // TODO(v12): remove the deprecated `webpack.autoInstrument*` options
+    /* oxlint-disable typescript/no-deprecated */
+    const deprecatedServerFunctions = userSentryOptions.webpack?.autoInstrumentServerFunctions ?? true;
     const autoInstrument = resolveAutoInstrument(userSentryOptions.autoInstrument, {
-      // oxlint-disable-next-line typescript/no-deprecated
-      serverFunctions: userSentryOptions.webpack?.autoInstrumentServerFunctions ?? true,
-      // oxlint-disable-next-line typescript/no-deprecated
-      middleware: userSentryOptions.webpack?.autoInstrumentMiddleware ?? true,
-      // oxlint-disable-next-line typescript/no-deprecated
+      serverFunctions: deprecatedServerFunctions,
+      // `webpack.autoInstrumentServerFunctions: false` also turns off the middleware.
+      middleware: deprecatedServerFunctions && (userSentryOptions.webpack?.autoInstrumentMiddleware ?? true),
       appDirectory: userSentryOptions.webpack?.autoInstrumentAppDirectory ?? true,
     });
+    /* oxlint-enable typescript/no-deprecated */
 
     if (isServer && autoInstrument.serverFunctions) {
       // It is very important that we insert our loaders at the beginning of the array because we expect any sort of transformations/transpilations (e.g. TS -> JS) to already have happened.
@@ -284,23 +285,22 @@ export function constructWebpackConfigFunction({
           },
         ],
       });
+    }
 
-      // Wrap middleware
-      const canWrapStandaloneMiddleware = userNextConfig.output !== 'standalone' || !major || major < 16;
-      if (autoInstrument.middleware && canWrapStandaloneMiddleware) {
-        newConfig.module.rules.unshift({
-          test: isMiddlewareResource,
-          use: [
-            {
-              loader: path.resolve(__dirname, 'loaders', 'wrappingLoader.js'),
-              options: {
-                ...staticWrappingLoaderOptions,
-                wrappingTargetKind: 'middleware',
-              },
+    const canWrapStandaloneMiddleware = userNextConfig.output !== 'standalone' || !major || major < 16;
+    if (isServer && autoInstrument.middleware && canWrapStandaloneMiddleware) {
+      newConfig.module.rules.unshift({
+        test: isMiddlewareResource,
+        use: [
+          {
+            loader: path.resolve(__dirname, 'loaders', 'wrappingLoader.js'),
+            options: {
+              ...staticWrappingLoaderOptions,
+              wrappingTargetKind: 'middleware',
             },
-          ],
-        });
-      }
+          },
+        ],
+      });
     }
 
     if (isServer && autoInstrument.appDirectory) {

@@ -66,21 +66,7 @@ export interface SentryCloudflareVitePluginOptions {
    */
   autoInstrument?: AutoInstrumentOption<{ worker: boolean }>;
   /**
-   * Automatically wraps your Worker at build time so you don't have to edit
-   * your entry: the plugin reads your wrangler config, wraps the default
-   * export with `Sentry.withSentry()` (sourcing options from a co-located
-   * `instrument.*` file, falling back to env), and wraps any configured
-   * Durable Object class with `instrumentDurableObjectWithSentry`. Both
-   * `vite build` and `vite dev` are instrumented. Already-wrapped entries are
-   * left alone, so this is safe alongside manual instrumentation. Set to
-   * `false` to opt out.
-   *
-   * The plugin also adds the bindings that resolve to the wrapped classes (this worker's own
-   * Durable Objects and self service bindings) to `rpcTracePropagationBindings`. Bindings to
-   * other workers stay opt-in, their receivers may not run Sentry.
-   *
-   * The plugin also sets the `name` of your wrangler config as the default `serverName` and the
-   * `compatibility_date` as the runtime version, also for handlers you wrap yourself.
+   * Wraps your Worker at build time. Set to `false` to opt out.
    *
    * @default true
    *

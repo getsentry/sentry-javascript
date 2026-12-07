@@ -1094,7 +1094,7 @@ describe('auto-instrumentation targets', () => {
     [
       '`autoInstrument: { serverFunctions: false }`',
       { autoInstrument: { serverFunctions: false } },
-      ['route-handler', 'server-component'],
+      ['middleware', 'route-handler', 'server-component'],
     ],
     [
       '`autoInstrument: { middleware: false }`',
@@ -1110,6 +1110,11 @@ describe('auto-instrumentation targets', () => {
       'a deprecated option',
       { webpack: { autoInstrumentMiddleware: false } },
       ['api-route', 'page', 'route-handler', 'server-component'],
+    ],
+    [
+      'the deprecated `webpack.autoInstrumentServerFunctions: false`, which also turns off the middleware',
+      { webpack: { autoInstrumentServerFunctions: false } },
+      ['route-handler', 'server-component'],
     ],
     [
       '`autoInstrument` over a deprecated option',

@@ -57,7 +57,6 @@ describe('withSentryConfig', () => {
   });
 
   describe('deprecated `webpack.autoInstrument*` options', () => {
-    // Before the tests that warn, because each warning is only logged once per process.
     it('does not warn when only `autoInstrument` is set', () => {
       const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 

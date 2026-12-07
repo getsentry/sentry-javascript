@@ -43,7 +43,8 @@ export function resolveAutoInstrument<Targets extends AutoInstrumentTargets>(
   return targets as Targets;
 }
 
-// An SDK can call this for each of its builds in one process.
+// TODO(v12): remove `warnOnDeprecatedAutoInstrumentOption`
+// An SDK can call it for each of its builds in one process.
 const loggedDeprecations = new Set<string>();
 
 /**
@@ -55,7 +56,6 @@ const loggedDeprecations = new Set<string>();
  * @param logWarning Called with the warning message. Defaults to `console.warn` with a `[Sentry]`
  * prefix. Pass a logger that adds its own prefix to route the warning through it.
  */
-// TODO(v12): Remove along with the deprecated options.
 export function warnOnDeprecatedAutoInstrumentOption(
   deprecatedOption: string,
   replacement: string,
