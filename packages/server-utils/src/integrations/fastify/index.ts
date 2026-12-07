@@ -1,6 +1,6 @@
 import type { IntegrationFn } from '@sentry/core';
 import { defineIntegration } from '@sentry/core';
-import type { FastifyIntegration, FastifyLayerType, FastifyReply, FastifyRequest } from './types';
+import type { FastifyIntegration, FastifyReply, FastifyRequest } from './types';
 import { instrumentFastify } from './instrumentation';
 import { defaultShouldHandleError, INTEGRATION_NAME } from './utils';
 import { subscribeToFastifyErrorChannel } from './errors';
@@ -10,7 +10,7 @@ import { subscribeToFastifyErrorChannel } from './errors';
  *
  * `shouldHandleError` - Callback method deciding whether error should be captured and sent to Sentry
  *
- * `ignoreLayersType` - Fastify span types that are not created at all
+ * `ignoreHookSpans` - Do not create spans for Fastify hooks
  *
  * @example
  *
@@ -37,18 +37,19 @@ interface FastifyIntegrationOptions {
   shouldHandleError: (error: Error, request: FastifyRequest, reply: FastifyReply) => boolean;
 
   /**
-   * Fastify span types that are not created at all, matched against the span's `fastify.type`
-   * attribute: `'hook'`, `'route-hook'` or `'request-handler'`.
+   * Do not create spans for Fastify hooks, both the ones added with `addHook` and the ones set on a route.
    *
-   * This is cheaper than `ignoreSpans`, because the integration does not wrap these hooks and
-   * handlers, so there is no work for them on each request.
+   * This is cheaper than `ignoreSpans`, because the integration does not wrap the hooks, so there
+   * is no work for them on each request.
+   *
+   * @default false
    */
-  ignoreLayersType: FastifyLayerType[];
+  ignoreHookSpans: boolean;
 }
 
 const _fastifyIntegration = (({
   shouldHandleError,
-  ignoreLayersType = [],
+  ignoreHookSpans = false,
 }: Partial<FastifyIntegrationOptions> = {}) => {
   let _shouldHandleError: (error: Error, request: FastifyRequest, reply: FastifyReply) => boolean;
 
@@ -63,8 +64,8 @@ const _fastifyIntegration = (({
     getShouldHandleError() {
       return _shouldHandleError;
     },
-    getIgnoreLayersType() {
-      return ignoreLayersType;
+    getIgnoreHookSpans() {
+      return ignoreHookSpans;
     },
   } satisfies FastifyIntegration;
 }) satisfies IntegrationFn;
