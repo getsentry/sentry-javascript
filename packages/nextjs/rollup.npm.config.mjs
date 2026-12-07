@@ -47,10 +47,7 @@ export default [
   ),
   ...makeNPMConfigVariants(
     makeBaseNPMConfig({
-      entrypoints: [
-        'src/config/templates/requestAsyncStorageShim.ts',
-        'src/config/templates/sentryInitWrapperTemplate.ts',
-      ],
+      entrypoints: ['src/config/templates/requestAsyncStorageShim.ts'],
 
       packageSpecificConfig: {
         output: {
