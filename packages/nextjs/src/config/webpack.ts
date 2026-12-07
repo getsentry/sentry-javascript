@@ -1,6 +1,7 @@
 /* eslint-disable complexity */
 /* eslint-disable max-lines */
 
+import { resolveAutoInstrument } from '@sentry/bundler-plugins/core';
 import { debug, escapeStringForRegex, parseSemver } from '@sentry/core';
 import { loadModule } from '@sentry/core/server';
 import * as fs from 'fs';
@@ -242,7 +243,17 @@ export function constructWebpackConfigFunction({
       );
     };
 
-    if (isServer && userSentryOptions.webpack?.autoInstrumentServerFunctions !== false) {
+    // TODO(v12): remove the deprecated `webpack.autoInstrument*` options
+    const autoInstrument = resolveAutoInstrument(userSentryOptions.autoInstrument, {
+      // oxlint-disable-next-line typescript/no-deprecated
+      serverFunctions: userSentryOptions.webpack?.autoInstrumentServerFunctions ?? true,
+      // oxlint-disable-next-line typescript/no-deprecated
+      middleware: userSentryOptions.webpack?.autoInstrumentMiddleware ?? true,
+      // oxlint-disable-next-line typescript/no-deprecated
+      appDirectory: userSentryOptions.webpack?.autoInstrumentAppDirectory ?? true,
+    });
+
+    if (isServer && autoInstrument.serverFunctions) {
       // It is very important that we insert our loaders at the beginning of the array because we expect any sort of transformations/transpilations (e.g. TS -> JS) to already have happened.
 
       // Wrap pages
@@ -276,7 +287,7 @@ export function constructWebpackConfigFunction({
 
       // Wrap middleware
       const canWrapStandaloneMiddleware = userNextConfig.output !== 'standalone' || !major || major < 16;
-      if ((userSentryOptions.webpack?.autoInstrumentMiddleware ?? true) && canWrapStandaloneMiddleware) {
+      if (autoInstrument.middleware && canWrapStandaloneMiddleware) {
         newConfig.module.rules.unshift({
           test: isMiddlewareResource,
           use: [
@@ -292,7 +303,7 @@ export function constructWebpackConfigFunction({
       }
     }
 
-    if (isServer && userSentryOptions.webpack?.autoInstrumentAppDirectory !== false) {
+    if (isServer && autoInstrument.appDirectory) {
       // Wrap server components
       newConfig.module.rules.unshift({
         test: isServerComponentResource,
