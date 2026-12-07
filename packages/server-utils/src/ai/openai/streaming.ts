@@ -172,7 +172,11 @@ function processResponsesApiEvent(
   // Handle output text delta
   if (recordOutputs) {
     // Handle tool call events for Responses API
-    if (event.type === 'response.output_item.done' && 'item' in event) {
+    if (
+      event.type === 'response.output_item.done' &&
+      'item' in event &&
+      (event.item as { type?: unknown } | null)?.type === 'function_call'
+    ) {
       state.responsesApiToolCalls.push(event.item);
     }
 

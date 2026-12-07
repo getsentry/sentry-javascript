@@ -33,9 +33,9 @@ function chunkWith(toolCalls: Array<Partial<ChatCompletionToolCall>>): ChatCompl
   } as unknown as ChatCompletionChunk;
 }
 
-async function recordedToolCalls(chunks: ChatCompletionChunk[]): Promise<Array<Record<string, unknown>>> {
+async function recordedToolCalls(chunks: unknown[]): Promise<Array<Record<string, unknown>>> {
   const { span, attributes } = createMockSpan();
-  async function* stream(): AsyncGenerator<ChatCompletionChunk> {
+  async function* stream(): AsyncGenerator<unknown> {
     yield* chunks;
   }
   for await (const _ of instrumentStream(stream(), span, true)) {
@@ -168,5 +168,34 @@ describe('instrumentStream (openai chat completion tool calls)', () => {
     ]);
 
     expect(toolCalls.map(call => call.id)).toEqual(['call_a', 'call_b', 'call_c']);
+  });
+});
+
+describe('instrumentStream (openai responses api tool calls)', () => {
+  function outputItemDone(item: Record<string, unknown>, outputIndex: number): Record<string, unknown> {
+    return { type: 'response.output_item.done', response_id: 'resp_1', output_index: outputIndex, item };
+  }
+
+  it('records only function_call output items', async () => {
+    const functionCall = {
+      type: 'function_call',
+      id: 'fc_1',
+      call_id: 'call_1',
+      name: 'get_weather',
+      arguments: '{"city":"Paris"}',
+    };
+
+    const toolCalls = await recordedToolCalls([
+      outputItemDone({ type: 'reasoning', id: 'rs_1', summary: [], encrypted_content: 'gAAAAA' }, 0),
+      outputItemDone({ type: 'web_search_call', id: 'ws_1', status: 'completed' }, 1),
+      outputItemDone({ type: 'compaction', id: 'cmp_1', encrypted_content: 'gAAAAA' }, 2),
+      outputItemDone(functionCall, 3),
+      outputItemDone(
+        { type: 'message', id: 'msg_1', role: 'assistant', content: [{ type: 'output_text', text: 'Sunny' }] },
+        4,
+      ),
+    ]);
+
+    expect(toolCalls).toEqual([functionCall]);
   });
 });
