@@ -167,11 +167,15 @@ export function addIntegration(integration: Integration): void {
  * Define an integration function that can be used to create an integration instance.
  * Note that this by design hides the implementation details of the integration, as they are considered internal.
  */
+/*#__NO_SIDE_EFFECTS__*/
 export function defineIntegration<Fn extends IntegrationFn>(
   fn: Fn,
+  /** @deprecated Has no effect. */
+  _config?: { libraryOptions?: ReadonlyArray<keyof NonNullable<Parameters<Fn>[0]> & string> },
 ): (...args: Parameters<Fn>) => Integration & { name: ReturnType<Fn>['name'] } {
   // Must return `fn` itself, so minifiers can inline the call and drop unused integrations. A wrapper costs one minifier
-  // pass per nested `defineIntegration` call, and Turbopack runs only two (#27053).
+  // pass per nested `defineIntegration` call, and Turbopack runs only two (#27053). Rolldown does not inline the call,
+  // so it needs the annotation above.
   return fn;
 }
 

@@ -37,7 +37,6 @@ const definedPiniaIntegration = defineIntegration(_piniaIntegration);
  */
 export const piniaIntegration: typeof definedPiniaIntegration = (pinia, options = {}) => {
   const integration = definedPiniaIntegration(pinia, options);
-  // The first argument is the Pinia instance, so `defineIntegration` records that instead of the options.
   integration._options = options;
 
   return integration;
