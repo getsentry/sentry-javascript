@@ -3,6 +3,11 @@
 // CJS entry here would fail at resolution time (ERR_PACKAGE_PATH_NOT_EXPORTED).
 // The CJS rollup variant still emits this file, but `package.json` doesn't
 // expose it — same setup as `@sentry/server-utils/orchestrion/vite` itself.
+import {
+  type AutoInstrumentOption,
+  resolveAutoInstrument,
+  warnOnDeprecatedAutoInstrumentOption,
+} from '@sentry/bundler-plugins/core';
 import { sentryOrchestrionPlugin } from '@sentry/server-utils/orchestrion/vite';
 import { sentryCloudflareAutoInstrumentPlugin } from './autoInstrument';
 import { sentryMastraObservabilityProviderPlugin } from './mastraObservability';
@@ -37,6 +42,30 @@ export interface SentryCloudflareVitePluginOptions {
    */
   buildTimeInstrumentation?: boolean;
   /**
+   * Automatic instrumentation of your Worker code at build time, by target.
+   *
+   * - `worker`: wraps your Worker at build time so you don't have to edit
+   *   your entry: the plugin reads your wrangler config, wraps the default
+   *   export with `Sentry.withSentry()` (sourcing options from a co-located
+   *   `instrument.*` file, falling back to env), and wraps any configured
+   *   Durable Object class with `instrumentDurableObjectWithSentry`. Both
+   *   `vite build` and `vite dev` are instrumented. Already-wrapped entries
+   *   are left alone, so this is safe alongside manual instrumentation.
+   *
+   * Set to `false` to turn off all targets, or pass an object to turn single
+   * targets on or off. The targets that the object does not name stay on.
+   *
+   * The `worker` target also adds the bindings that resolve to the wrapped classes (this worker's
+   * own Durable Objects and self service bindings) to `rpcTracePropagationBindings`. Bindings to
+   * other workers stay opt-in, their receivers may not run Sentry.
+   *
+   * The `worker` target also sets the `name` of your wrangler config as the default `serverName`
+   * and the `compatibility_date` as the runtime version, also for handlers you wrap yourself.
+   *
+   * @default true
+   */
+  autoInstrument?: AutoInstrumentOption<{ worker: boolean }>;
+  /**
    * Automatically wraps your Worker at build time so you don't have to edit
    * your entry: the plugin reads your wrangler config, wraps the default
    * export with `Sentry.withSentry()` (sourcing options from a co-located
@@ -54,6 +83,8 @@ export interface SentryCloudflareVitePluginOptions {
    * `compatibility_date` as the runtime version, also for handlers you wrap yourself.
    *
    * @default true
+   *
+   * @deprecated Use `autoInstrument` instead, e.g. `autoInstrument: { worker: false }`.
    */
   autoInstrumentation?: boolean;
 }
@@ -70,7 +101,7 @@ export interface SentryCloudflareVitePluginOptions {
  *   `buildTimeInstrumentation: false`, and
  * - wraps your Worker entry (and any Durable Object, Workflow or
  *   WorkerEntrypoint class in your wrangler config) with the matching Sentry
- *   helper — opt out with `autoInstrumentation: false` and call
+ *   helper — opt out with `autoInstrument: false` and call
  *   `Sentry.withSentry()` yourself. WorkerEntrypoint classes that another Vite
  *   plugin adds to the Worker's exports, such as the Workers Cache entrypoints
  *   of vinext, are wrapped as well.
@@ -88,6 +119,14 @@ export interface SentryCloudflareVitePluginOptions {
  * ```
  */
 export function sentryCloudflareVitePlugin(options: SentryCloudflareVitePluginOptions = {}): Array<{ name: string }> {
+  // TODO(v12): remove this option
+  // oxlint-disable-next-line typescript/no-deprecated
+  const { autoInstrumentation } = options;
+  if (autoInstrumentation !== undefined) {
+    warnOnDeprecatedAutoInstrumentOption('autoInstrumentation', 'autoInstrument.worker');
+  }
+  const autoInstrument = resolveAutoInstrument(options.autoInstrument, { worker: autoInstrumentation ?? true });
+
   return [
     sentryOrchestrionPlugin({
       buildTimeInstrumentation: options.buildTimeInstrumentation,
@@ -99,7 +138,7 @@ export function sentryCloudflareVitePlugin(options: SentryCloudflareVitePluginOp
       selfProvidedModules: ['@flue/runtime'],
     }),
     sentryMastraObservabilityProviderPlugin(),
-    ...(options.autoInstrumentation !== false
+    ...(autoInstrument.worker
       ? [sentryCloudflareAutoInstrumentPlugin({ wranglerConfigPath: options.wranglerConfigPath })]
       : []),
   ];
