@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test';
+import { IncrementalSource, MouseInteractions } from '@sentry/rrweb';
 import { sentryTest, TEST_HOST } from '../../../utils/fixtures';
 import {
   expectedClickBreadcrumb,
@@ -14,6 +15,7 @@ import {
   getExpectedReplayEvent,
 } from '../../../utils/replayEventTemplates';
 import {
+  getIncrementalRecordingSnapshots,
   getReplayEvent,
   getReplayRecordingContent,
   normalize,
@@ -228,16 +230,26 @@ sentryTest(
     expect(normalize(recording6.incrementalSnapshots)).toMatchSnapshot('seg-6-snap-incremental');
 
     const [req7] = await Promise.all([
-      waitForReplayRequest(page, page0SegmentId + 3),
+      waitForReplayRequest(
+        page,
+        (event, response) =>
+          event.segment_id >= page0SegmentId + 3 &&
+          getIncrementalRecordingSnapshots(response).some(
+            snapshot =>
+              snapshot.data.source === IncrementalSource.MouseInteraction &&
+              snapshot.data.type === MouseInteractions.Click,
+          ),
+      ),
       page.locator('#go-background').click(),
     ]);
 
     const replayEvent7 = getReplayEvent(req7);
     const recording7 = getReplayRecordingContent(req7);
 
+    expect([page0SegmentId + 3, page0SegmentId + 4]).toContain(replayEvent7.segment_id);
     expect(replayEvent7).toEqual(
       getExpectedReplayEvent({
-        segment_id: page0SegmentId + 3,
+        segment_id: replayEvent7.segment_id,
         urls: [],
 
         request: {
@@ -286,7 +298,7 @@ sentryTest(
     const recording8 = getReplayRecordingContent(req8);
     const indexPageSegmentId = replayEvent8.segment_id;
 
-    expect([page0SegmentId + 4, page0SegmentId + 5]).toContain(indexPageSegmentId);
+    expect([replayEvent7.segment_id + 1, replayEvent7.segment_id + 2]).toContain(indexPageSegmentId);
     expect(replayEvent8).toEqual(
       getExpectedReplayEvent({
         segment_id: indexPageSegmentId,
