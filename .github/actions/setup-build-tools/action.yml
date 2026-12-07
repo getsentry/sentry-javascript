@@ -32,7 +32,7 @@ runs:
           echo "SENTRY_CI_PNPM_VERSION=$PNPM_VERSION" >> "$GITHUB_ENV"
         fi
 
-    # A cold combined cache reuses the existing caches rather than downloading tools in every job.
+    # On a combined-cache miss, fall back to the existing individual Node and pnpm caches.
     - name: Set up Node
       uses: ./.github/actions/setup-node
     - name: Install pnpm
