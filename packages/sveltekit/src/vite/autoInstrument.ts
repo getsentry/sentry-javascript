@@ -2,10 +2,7 @@ import {
   addImport,
   collectDeclaringStatements,
   collectExportNames,
-  collectManuallyWrappedLocals,
   createTransformPlugin,
-  exportedName,
-  findNamedExports,
   isCallToMethod,
   isCommonJsModule,
   type ProgramBody,
@@ -14,10 +11,6 @@ import {
   walk,
   type WrapExpression,
   wrapExports,
-  wrapForeignExport,
-  wrapInlineExport,
-  wrapLocalBinding,
-  wrapSpecifierExports,
 } from '@sentry/bundler-plugins/rewriter';
 import type { Plugin } from 'vite';
 import type { ResolvedKitConfig } from './kitConfig';
@@ -361,50 +354,20 @@ function loadRule(
  *
  * @returns whether the export was wrapped
  */
-function wrapLoadExport({ ast, state }: RuleContext, wrapper: LoadWrapper): boolean {
-  const handWrapped = collectManuallyWrappedLocals(ast, LOAD_WRAPPERS);
-  const declaringStatements = collectDeclaringStatements(ast);
+function wrapLoadExport(ctx: RuleContext, wrapper: LoadWrapper): boolean {
+  const { ast, state } = ctx;
+  // A `load` that only `export *` gives stays as it is.
+  if (isCommonJsModule(ast) || !collectExportNames(ast).has('load')) return false;
+
   // The wrapper runs while the module loads, so `load` may still be unset.
-  const wrap = (target: string): string => `typeof ${target} === 'function' ? ${wrapper}(${target}) : ${target}`;
-  let wrapped = false;
+  const wrap: WrapExpression = target => `typeof ${target} === 'function' ? ${wrapper}(${target}) : ${target}`;
+  const wrapped = wrapExports(ctx, new Map([['load', wrap]]), { handWrappers: LOAD_WRAPPERS });
+  if (wrapped.size === 0) return false;
 
-  for (const node of findNamedExports(ast, 'load')) {
-    if (node.declaration) {
-      if (handWrapped.has('load')) {
-        state.report.alreadyWrapped.push('load');
-      } else if (wrapInlineExport(state, node, 'load', wrap)) {
-        wrapped = true;
-      }
-      continue;
-    }
-
-    wrapSpecifierExports(state, node, (specifier, sourceLiteral, prelude) => {
-      const local = specifier.local?.type === 'Identifier' ? specifier.local.name : undefined;
-      if (exportedName(specifier.exported) !== 'load' || !local) return undefined;
-
-      if (sourceLiteral) {
-        wrapped = true;
-        return wrapForeignExport(state, local, 'load', sourceLiteral, prelude, wrap);
-      }
-
-      const declaringStatement = declaringStatements.get(local);
-      if (handWrapped.has(local)) {
-        state.report.alreadyWrapped.push('load');
-        return undefined;
-      }
-      if (!declaringStatement) return undefined;
-
-      wrapped = true;
-      return `${wrapLocalBinding(state, local, declaringStatement, wrap)} as load`;
-    });
+  state.report.wrapped.push('load');
+  // The module may already bind the wrapper, e.g. through a re-export.
+  if (!collectDeclaringStatements(ast).has(wrapper)) {
+    addImport(state, ast, `import { ${wrapper} } from '@sentry/sveltekit';`);
   }
-
-  if (wrapped) {
-    state.report.wrapped.push('load');
-    // The module may already bind the wrapper, e.g. through a re-export.
-    if (!declaringStatements.has(wrapper)) {
-      addImport(state, ast, `import { ${wrapper} } from '@sentry/sveltekit';`);
-    }
-  }
-  return wrapped;
+  return true;
 }
