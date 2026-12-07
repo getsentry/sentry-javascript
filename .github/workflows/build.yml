@@ -1103,6 +1103,11 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
+      - name: Build SDK packages locally
+        uses: ./.github/actions/build-local-sdk
+        with:
+          package-path: dev-packages/e2e-tests/test-applications/${{ matrix.test-application }}
+          targets: build:tarball
       - name: Start E2E databases
         background: true
         env:
@@ -1116,11 +1121,6 @@ jobs:
             cd "$RUNNER_TEMP/test-application"
             docker compose up -d --wait
           fi
-      - name: Build SDK packages locally
-        uses: ./.github/actions/build-local-sdk
-        with:
-          package-path: dev-packages/e2e-tests/test-applications/${{ matrix.test-application }}
-          targets: build:tarball
       - name: Prepare E2E test application
         uses: ./.github/actions/prepare-e2e-test
         with:
