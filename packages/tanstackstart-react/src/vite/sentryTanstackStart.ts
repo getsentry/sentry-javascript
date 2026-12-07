@@ -1,3 +1,5 @@
+import type { AutoInstrumentOption } from '@sentry/bundler-plugins/core';
+import { warnOnDeprecatedAutoInstrumentOption } from '@sentry/bundler-plugins/core';
 import type { BuildTimeOptionsBase, ReactComponentAnnotationOptions } from '@sentry/core';
 import { resolveSourceMapsFeatures, warnOnConflictingSourceMapOptions } from '@sentry/core';
 import { sentryOrchestrionPlugin } from '@sentry/server-utils/orchestrion/vite';
@@ -27,8 +29,24 @@ export interface SentryTanstackStartOptions extends BuildTimeOptionsBase {
    * using `wrapMiddlewaresWithSentry`.
    *
    * @default true
+   *
+   * @deprecated Use `autoInstrument` instead, e.g. `autoInstrument: { middleware: false }`.
    */
   autoInstrumentMiddleware?: boolean;
+
+  /**
+   * Automatic instrumentation of your app code at build time, by target.
+   *
+   * - `middleware`: wraps global middlewares (`requestMiddleware` and `functionMiddleware`) in `createStart()`, and the
+   *   middlewares of routes and server functions, with Sentry instrumentation to capture performance data.
+   *
+   * Set to `false` to turn off all targets, or pass an object to turn single targets on or off. The targets that the
+   * object does not name stay on. Turn off `middleware` if you prefer to wrap middlewares manually using
+   * `wrapMiddlewaresWithSentry`.
+   *
+   * @default true
+   */
+  autoInstrument?: AutoInstrumentOption<{ middleware: boolean }>;
 
   /**
    * Options related to react component name annotations.
@@ -91,6 +109,11 @@ export function sentryTanstackStart(options: SentryTanstackStartOptions = {}): P
     console.warn(
       '[@sentry/tanstackstart-react] The `tunnelRoute` option is deprecated. Set `tunnel: true` in the browser `Sentry.init` and add `serveTunnelIntegration()` to the server `Sentry.init` instead.',
     );
+  }
+
+  // oxlint-disable-next-line typescript/no-deprecated
+  if (options.autoInstrumentMiddleware !== undefined) {
+    warnOnDeprecatedAutoInstrumentOption('autoInstrumentMiddleware', 'autoInstrument.middleware');
   }
 
   const isDevelopment = process.env.NODE_ENV === 'development';

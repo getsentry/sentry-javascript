@@ -59,6 +59,28 @@ function Skipped() {
     expect(makeTransformPlugin({ autoInstrumentMiddleware: false })).toBeUndefined();
   });
 
+  it.each([
+    ['`autoInstrument: false`', { autoInstrument: false }],
+    ['`autoInstrument: { middleware: false }`', { autoInstrument: { middleware: false } }],
+    ['`autoInstrument: false` over the deprecated option', { autoInstrument: false, autoInstrumentMiddleware: true }],
+  ] as const)('makes no plugin with %s', (_name, options) => {
+    expect(makeTransformPlugin(options)).toBeUndefined();
+  });
+
+  it.each([
+    ['`autoInstrument: true`', { autoInstrument: true }],
+    ['`autoInstrument: { middleware: true }`', { autoInstrument: { middleware: true } }],
+    [
+      '`autoInstrument` over the deprecated option',
+      { autoInstrument: { middleware: true }, autoInstrumentMiddleware: false },
+    ],
+  ] as const)('wraps middleware with %s', (_name, options) => {
+    const plugin = makeTransformPlugin(options) as PluginWithTransform;
+    const result = plugin.transform.handler(createStartFile, '/app/start.ts');
+
+    expect(result!.code).toContain('wrapMiddlewaresWithSentry');
+  });
+
   it('only annotates components when the middleware rules are off', () => {
     const plugin = makeTransformPlugin({
       autoInstrumentMiddleware: false,
