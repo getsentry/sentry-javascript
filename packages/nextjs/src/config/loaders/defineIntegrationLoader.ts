@@ -1,4 +1,3 @@
-import { stringifyForCodeInjection } from '@sentry/core';
 import { parseAst } from 'rollup/parseAst';
 
 type AstNode = {
@@ -8,11 +7,9 @@ type AstNode = {
   [key: string]: unknown;
 };
 
-const HELPER = '_INTERNAL_createIntegration';
-
 /**
- * Rewrites the `defineIntegration(fn, config)` calls in the SDK's build output into
- * `(...args) => _INTERNAL_createIntegration(fn, args, config)`, which records the options the same way.
+ * Moves the `defineIntegration(fn)` calls in the SDK's build output into an arrow,
+ * `(...args) => defineIntegration(fn)(...args)`, which records the options the same way.
  *
  * Turbopack's minifier cannot drop an unused `defineIntegration(fn)` call, so with `excludeTracing` it kept
  * `browserTracingIntegration` and all the code it uses. It does drop an unused arrow.
@@ -29,8 +26,8 @@ export default function defineIntegrationLoader(source: string): string {
     return source;
   }
 
-  // Local name of the imported `defineIntegration` -> the module it was imported from.
-  const importSources = new Map<string, string>();
+  // The bundled SDK can import `defineIntegration` under another name, such as `defineIntegration$1`.
+  const localNames = new Set<string>();
   for (const node of ast.body as AstNode[]) {
     if (node.type !== 'ImportDeclaration') {
       continue;
@@ -38,39 +35,26 @@ export default function defineIntegrationLoader(source: string): string {
     for (const specifier of node.specifiers as AstNode[]) {
       const imported = specifier.imported as AstNode | undefined;
       if (specifier.type === 'ImportSpecifier' && imported?.name === 'defineIntegration') {
-        importSources.set((specifier.local as AstNode).name as string, (node.source as AstNode).value as string);
+        localNames.add((specifier.local as AstNode).name as string);
       }
     }
   }
 
-  if (importSources.size === 0) {
+  if (localNames.size === 0) {
     return source;
   }
 
-  const helperAliases = new Map<string, string>();
-  const edits: Array<{ start: number; end: number; text: string }> = [];
-
+  const calls: AstNode[] = [];
   const visit = (node: unknown): void => {
     if (!isNode(node)) {
       return;
     }
 
     const callee = node.callee as AstNode | undefined;
-    const importSource = callee?.type === 'Identifier' ? importSources.get(callee.name as string) : undefined;
-    if (node.type === 'CallExpression' && importSource) {
-      const [fn, config] = node.arguments as AstNode[];
-      if (fn) {
-        const alias = helperAliases.get(importSource) ?? `__sentryCreateIntegration${helperAliases.size}`;
-        helperAliases.set(importSource, alias);
-        const configArg = config ? `, ${source.slice(config.start, config.end)}` : '';
-        edits.push({
-          start: node.start,
-          end: node.end,
-          text: `((...__sentryArgs) => ${alias}(${source.slice(fn.start, fn.end)}, __sentryArgs${configArg}))`,
-        });
+    if (node.type === 'CallExpression' && callee?.type === 'Identifier' && localNames.has(callee.name as string)) {
+      calls.push(node);
 
-        return;
-      }
+      return;
     }
 
     for (const value of Object.values(node)) {
@@ -84,13 +68,8 @@ export default function defineIntegrationLoader(source: string): string {
   visit(ast);
 
   let result = source;
-  for (const { start, end, text } of edits.sort((a, b) => b.start - a.start)) {
-    result = `${result.slice(0, start)}${text}${result.slice(end)}`;
-  }
-
-  // Appended, since imports are hoisted anyway and the lines above keep their numbers.
-  for (const [importSource, alias] of helperAliases) {
-    result += `\nimport { ${HELPER} as ${alias} } from ${stringifyForCodeInjection(importSource)};`;
+  for (const { start, end } of calls.sort((a, b) => b.start - a.start)) {
+    result = `${result.slice(0, start)}((...__sentryArgs) => ${source.slice(start, end)}(...__sentryArgs))${result.slice(end)}`;
   }
 
   return result;

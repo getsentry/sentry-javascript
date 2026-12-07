@@ -176,28 +176,16 @@ export function defineIntegration<Fn extends IntegrationFn>(
   fn: Fn,
   config?: { libraryOptions?: ReadonlyArray<keyof NonNullable<Parameters<Fn>[0]> & string> },
 ): (...args: Parameters<Fn>) => Integration & { name: ReturnType<Fn>['name'] } {
-  return (...args: Parameters<Fn>) => _INTERNAL_createIntegration(fn, args, config);
-}
+  return (...args: Parameters<Fn>) => {
+    // Copied before the integration runs, so its writes into the object it was given aren't reported as the user's.
+    const options: unknown = isPlainObject(args[0]) ? { ...args[0] } : args[0];
+    const integration = fn(...args) as ReturnType<Fn>;
+    // Always set, since a wrapper can return an inner integration that holds the options the wrapper forced.
+    integration._options = options;
+    integration._libraryOptions = config?.libraryOptions;
 
-/**
- * Creates an integration instance and records the options it was created with, as `defineIntegration` does.
- *
- * For Turbopack builds with tracing excluded, `@sentry/nextjs` rewrites `defineIntegration(fn)` into an arrow that
- * calls this, since Turbopack's minifier cannot drop an unused `defineIntegration(fn)` call.
- */
-export function _INTERNAL_createIntegration<Fn extends IntegrationFn>(
-  fn: Fn,
-  args: Parameters<Fn>,
-  config?: { libraryOptions?: ReadonlyArray<string> },
-): ReturnType<Fn> {
-  // Copied before the integration runs, so its writes into the object it was given aren't reported as the user's.
-  const options: unknown = isPlainObject(args[0]) ? { ...args[0] } : args[0];
-  const integration = fn(...args) as ReturnType<Fn>;
-  // Always set, since a wrapper can return an inner integration that holds the options the wrapper forced.
-  integration._options = options;
-  integration._libraryOptions = config?.libraryOptions;
-
-  return integration;
+    return integration;
+  };
 }
 
 // When  extending an integration, we allow other properties to be passed-through
