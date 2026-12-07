@@ -7,6 +7,8 @@ type AstNode = {
   [key: string]: unknown;
 };
 
+const REWRITABLE_ARGUMENTS = new Set(['Identifier', 'ArrowFunctionExpression', 'FunctionExpression']);
+
 /**
  * Moves the `defineIntegration(fn)` calls in the SDK's build output into an arrow,
  * `(...args) => defineIntegration(fn)(...args)`, which records the options the same way.
@@ -52,7 +54,11 @@ export default function defineIntegrationLoader(source: string): string {
 
     const callee = node.callee as AstNode | undefined;
     if (node.type === 'CallExpression' && callee?.type === 'Identifier' && localNames.has(callee.name as string)) {
-      calls.push(node);
+      // Moving the call into the arrow evaluates its argument on every call instead of once, which only stays the same
+      // for a plain reference or an inline function.
+      if (REWRITABLE_ARGUMENTS.has((node.arguments as AstNode[])[0]?.type ?? '')) {
+        calls.push(node);
+      }
 
       return;
     }

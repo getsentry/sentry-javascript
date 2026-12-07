@@ -52,6 +52,15 @@ describe('defineIntegrationLoader', () => {
     expect(dedupeIntegration()).toEqual({ name: 'Dedupe', _options: undefined, _libraryOptions: undefined });
   });
 
+  it('leaves calls with a computed integration function unchanged, so it is still computed once', () => {
+    const source = [
+      'import { defineIntegration } from "@sentry/core";',
+      'export const groqIntegration = defineIntegration(createOpenAiCompatibleIntegration({ name: "Groq" }));',
+    ].join('\n');
+
+    expect(defineIntegrationLoader(source)).toBe(source);
+  });
+
   it('keeps the lines of the original code in place', () => {
     const source = [
       'import { defineIntegration } from "@sentry/core";',
