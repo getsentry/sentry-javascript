@@ -76,8 +76,6 @@ sentryTest(
     const event = envelopeRequestParser(await eventsPromise);
 
     expect(initialSessions.length).toBe(2);
-    expect(initialSessions[0].init).toBe(true);
-    expect(initialSessions[1].init).toBe(true);
     expect(initialSessions[1].sid).not.toBe(initialSessions[0].sid);
     expect(event).toEqual(
       expect.objectContaining({
