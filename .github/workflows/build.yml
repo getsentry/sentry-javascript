@@ -427,6 +427,37 @@ jobs:
         run: pnpm run test:ci:browser
         if: github.event_name != 'pull_request'
 
+  job_bundler_tests:
+    name: Bundler Compatibility Tests
+    needs: job_plan_ci
+    if: needs.job_plan_ci.outputs.should_run_tests == 'true'
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out base commit (${{ github.event.pull_request.base.sha }})
+        uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+
+      - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.HEAD_COMMIT }}
+      - name: Set up repository-pinned Node.js for building
+        uses: ./.github/actions/setup-node
+      - name: Restore workspace dependencies
+        uses: ./.github/actions/install-dependencies
+      - name: Run affected tests
+        run:
+          UNIT_TEST_ENV=bundler pnpm exec tsx scripts/ci-unit-tests.ts --affected --base=${{
+          github.event.pull_request.base.sha }}
+        if: github.event_name == 'pull_request'
+
+      - name: Run all tests
+        run: UNIT_TEST_ENV=bundler pnpm exec tsx scripts/ci-unit-tests.ts
+        if: github.event_name != 'pull_request'
+
   job_bun_unit_tests:
     name: Bun (${{ matrix.bun }}) Unit Tests
     needs: job_plan_ci
@@ -1337,6 +1368,7 @@ jobs:
         job_plan_ci,
         job_build_layer,
         job_browser_unit_tests,
+        job_bundler_tests,
         job_bun_unit_tests,
         job_deno_unit_tests,
         job_node_unit_tests,
