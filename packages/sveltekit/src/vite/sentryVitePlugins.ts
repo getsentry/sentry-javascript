@@ -323,8 +323,6 @@ export function generateVitePluginOptions(
     const {
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       autoUploadSourceMaps: _filtered1,
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      autoInstrument: _filtered2,
       // Consumed by `sentrySvelteKit()` for adapter detection, not by the Vite plugin
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       adapter: _filtered3,

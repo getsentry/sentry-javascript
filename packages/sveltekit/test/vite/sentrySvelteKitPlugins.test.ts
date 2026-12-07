@@ -203,6 +203,7 @@ describe('sentrySvelteKit()', () => {
 
     expect(makePluginSpy).toHaveBeenCalledWith(
       {
+        autoInstrument: false,
         debug: true,
         sourcemaps: {
           assets: ['foo/*.js'],
@@ -239,6 +240,7 @@ describe('sentrySvelteKit()', () => {
 
     expect(makePluginSpy).toHaveBeenCalledWith(
       {
+        autoInstrument: false,
         debug: true,
         org: 'my-org',
         sourcemaps: {
@@ -490,6 +492,7 @@ describe('generateVitePluginOptions', () => {
 
     const options: SentrySvelteKitPluginOptions = { autoUploadSourceMaps: true, autoInstrument: true, debug: false };
     const expected: CustomSentryVitePluginOptions = {
+      autoInstrument: true,
       debug: false,
     };
     const result = generateVitePluginOptions(options);

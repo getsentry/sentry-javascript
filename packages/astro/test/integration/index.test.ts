@@ -150,6 +150,14 @@ describe('sentryAstro integration', () => {
     );
   });
 
+  it('passes the raw `autoInstrument` option to the Sentry Vite plugin', async () => {
+    const integration = sentryAstro({ autoInstrument: false });
+    // @ts-expect-error - the hook exists and we only need to pass what we actually use
+    await integration.hooks['astro:config:setup']({ ...baseConfigHookObject, updateConfig, injectScript, config: {} });
+
+    expect(sentryVitePluginSpy).toHaveBeenCalledWith(expect.objectContaining({ autoInstrument: false }));
+  });
+
   it('falls back to default output dir, if out and root dir are not available', async () => {
     const integration = sentryAstro({
       org: 'my-org',

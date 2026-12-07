@@ -112,6 +112,7 @@ export const sentryAstro = (options: SentryOptions = {}): AstroIntegration => {
             org: org ?? env.SENTRY_ORG,
             project: project ?? env.SENTRY_PROJECT,
             authToken: authToken ?? env.SENTRY_AUTH_TOKEN,
+            autoInstrument,
             url: sentryUrl ?? env.SENTRY_URL,
             headers,
             telemetry: telemetry ?? true,
