@@ -150,8 +150,7 @@ runs:
       uses: actions/cache/save@v6.1.0
       if:
         steps.playwright-version.outputs.version != '' && steps.playwright-cache.outputs.cache-hit != 'true' &&
-        ((github.event_name == 'push' && github.ref == 'refs/heads/develop') || github.head_ref ==
-        'feat/playwright-requested-browser-cache' || github.ref == 'refs/heads/feat/playwright-requested-browser-cache')
+        github.event_name == 'push' && github.ref == 'refs/heads/develop'
       with:
         path: |
           ~/.cache/ms-playwright
