@@ -11,13 +11,11 @@ import {
   waitForReplayRequest,
 } from '../../../utils/replayHelpers';
 
+sentryTest.skip(shouldSkipReplayTest());
+
 sentryTest(
   'should stop recording when running into eventBuffer error',
   async ({ getLocalTestUrl, page, forceFlushReplay }) => {
-    if (shouldSkipReplayTest()) {
-      sentryTest.skip();
-    }
-
     const url = await getLocalTestUrl({ testDir: __dirname });
     await page.goto(url);
 

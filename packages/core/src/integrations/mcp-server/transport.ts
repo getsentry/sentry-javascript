@@ -8,8 +8,7 @@
 import { MCP_AUTH_CLIENT_NAME, MCP_METHOD_NAME, MCP_PROTOCOL_VERSION } from '@sentry/conventions/attributes';
 import { getClient, getIsolationScope, withIsolationScope } from '../../currentScopes';
 import { DEBUG_BUILD } from '../../debug-build';
-import { withActiveSpan } from '../../tracing';
-import { startInactiveSpan } from '../../tracing/trace';
+import { startInactiveSpan, startSpanManual } from '../../tracing/trace';
 import type { Span } from '../../types/span';
 import { getActiveSpan, spanToJSON } from '../../utils/spanUtils';
 import { fill } from '../../utils/object';
@@ -81,11 +80,13 @@ function resolveOAuthClientName(options: McpServerWrapperOptions, extra?: ExtraH
  * @param transport - MCP transport instance to wrap
  * @param options - MCP instrumentation options
  * @param hasUpstreamInstrumentation - Whether the MCP SDK may start its own span (see `upstreamInstrumentation.ts`)
+ * @param server - The MCP server the transport is connected to, kept on each request's isolation scope
  */
 export function wrapTransportOnMessage(
   transport: MCPTransport,
   options: McpServerWrapperOptions,
   hasUpstreamInstrumentation = false,
+  server?: object,
 ): void {
   if (transport.onmessage) {
     fill(transport, 'onmessage', originalOnMessage => {
@@ -108,6 +109,10 @@ export function wrapTransportOnMessage(
         if (request) {
           const resolvedOptions = resolveMcpOptions(options);
           const isolationScope = getIsolationScope().clone();
+          if (server) {
+            // Nested, because `setSDKProcessingMetadata` copies top-level objects and the server must stay the same object.
+            isolationScope.setSDKProcessingMetadata({ mcpRequest: { server } });
+          }
 
           return withIsolationScope(isolationScope, () =>
             continueMcpTrace(request.params, links => {
@@ -150,7 +155,10 @@ export function wrapTransportOnMessage(
                 );
               }
 
-              return withActiveSpan(startRequestSpan(), callOriginal);
+              return startSpanManual(spanConfig, span => {
+                storeSpanForRequest(transport, request.id, span, request.method, resolvedOptions);
+                return callOriginal();
+              });
             }),
           );
         }

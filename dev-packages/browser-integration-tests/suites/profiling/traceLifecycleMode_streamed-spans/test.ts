@@ -3,10 +3,12 @@ import { sentryTest } from '../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../utils/helpers';
 import { waitForStreamedSpans } from '../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest());
+
 sentryTest(
   'attaches thread.id and thread.name to streamed spans (trace mode)',
   async ({ page, getLocalTestUrl, browserName }) => {
-    if (shouldSkipTracingTest() || browserName !== 'chromium') {
+    if (browserName !== 'chromium') {
       sentryTest.skip();
     }
 

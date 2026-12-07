@@ -25,6 +25,11 @@
     "./package.json": "./package.json",
     ".": {
       "types": "./build/types/index.types.d.ts",
+      "workerd": {
+        "import": "./build/esm/cloudflare/index.js",
+        "require": "./build/cjs/cloudflare/index.js",
+        "default": "./build/esm/cloudflare/index.js"
+      },
       "browser": {
         "import": "./build/esm/index.client.js",
         "require": "./build/cjs/index.client.js",
@@ -84,8 +89,7 @@
     "@sentry/react": "11.23.0",
     "@sentry/server-runtime-injection": "11.23.0",
     "@sentry/server-utils": "11.23.0",
-    "sentry": "^0.50.0",
-    "yargs": "^18.2.0"
+    "sentry": "^0.50.0"
   },
   "devDependencies": {
     "@remix-run/node": "^2.17.5",
@@ -98,7 +102,7 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "semver": "^7.8.5",
-    "vite": "^8.3.6"
+    "vite": "^8.4.1"
   },
   "peerDependencies": {
     "@remix-run/node": "2.x",

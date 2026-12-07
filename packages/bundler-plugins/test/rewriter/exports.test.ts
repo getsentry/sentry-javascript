@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { ExportDefaultNode, ExportNamedNode, ProgramBody } from '../../src/rewriter/ast';
 import { exportedName } from '../../src/rewriter/ast';
+import { applyEdits } from '../../src/rewriter/edits';
 import {
   collectDeclaringStatements,
   collectManuallyWrappedLocals,
@@ -28,7 +29,7 @@ function rewrite(code: string, edit: (state: RewriteState, ast: ProgramBody) => 
   const ast = parseModule(code, id);
   const state = createRewriteState(code);
   edit(state, ast);
-  const output = state.ms.toString();
+  const output = applyEdits(code, state.edits).toString();
   expect(() => parseModule(output, id)).not.toThrow();
   return output;
 }
@@ -42,17 +43,21 @@ function namedExportsOf(ast: ProgramBody): ExportNamedNode[] {
 }
 
 describe('collectors', () => {
-  const ast = parseModule(
-    [
-      "import { imported } from './a';",
-      'class Local {}',
-      'export class Exported {}',
-      'const handWrapped = wrap(Local);',
-      'export const alsoHandWrapped = ns.wrap(Local), plain = 1;',
-      'function fn() {}',
-    ].join('\n'),
-    'module.js',
-  );
+  let ast: ProgramBody;
+
+  beforeAll(() => {
+    ast = parseModule(
+      [
+        "import { imported } from './a';",
+        'class Local {}',
+        'export class Exported {}',
+        'const handWrapped = wrap(Local);',
+        'export const alsoHandWrapped = ns.wrap(Local), plain = 1;',
+        'function fn() {}',
+      ].join('\n'),
+      'module.js',
+    );
+  });
 
   it('collects top-level classes, exported or not', () => {
     expect([...collectTopLevelClasses(ast).keys()]).toEqual(['Local', 'Exported']);

@@ -15,6 +15,4 @@ sentryTest('sends event to an IPv6 DSN', async ({ getLocalTestUrl, page }) => {
   const errorRequest = envelopeRequestParser(await requestPromise);
 
   expect(errorRequest.exception?.values?.[0]?.value).toBe('Test error');
-
-  await page.waitForTimeout(1000);
 });
