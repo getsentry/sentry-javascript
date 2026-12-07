@@ -341,6 +341,9 @@ of a test application.
 set its `assert-command` to run production tests and add a development variant to run both environments in parallel.
 The local `test:assert` script can still run both; select the base variant locally with `--variant <label>`.
 
+In the main CI workflow, set `"start-databases-early": true` on a variant or `baseVariant` to start its databases during SDK preparation.
+Use this when measurements show database startup otherwise delays the tests.
+
 Set `"test-shards": 2` on a variant or `baseVariant` to split its Playwright test files across two CI jobs.
 The shared Playwright config reads `SENTRY_E2E_TEST_SHARD`, so each invocation in a combined production/development script
 runs its part of the suite without changing the number of workers.
