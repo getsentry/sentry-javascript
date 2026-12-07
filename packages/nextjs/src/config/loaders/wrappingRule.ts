@@ -161,7 +161,7 @@ function planFor(options: WrappingLoaderOptions, ctx: RuleContext): WrapPlan | u
   }
 
   if (appDir === undefined) return undefined;
-  const route = appRoute(appDir, id);
+  const route = appRoute(appDir, id, options.pageExtensionRegex);
   if (stringMatchesSomePattern(route, excludeServerRoutes, true)) return undefined;
   if (code.includes(CLIENT_COMPONENT_MARKER)) return undefined;
 
@@ -185,13 +185,16 @@ function pagesRoute(pagesDir: string, resourcePath: string, pageExtensionRegex: 
 }
 
 /** `/users/[id]` for `app/users/[id]/page.tsx`. */
-function appRoute(appDir: string, resourcePath: string): string {
-  return path
-    .relative(appDir, resourcePath)
-    .replace(/\\/g, '/')
-    .replace(/(.*)/, '/$1')
-    .replace(/\/[^/]+\.(js|ts|jsx|tsx)$/, '')
-    .replace(/^$/, '/');
+function appRoute(appDir: string, resourcePath: string, pageExtensionRegex: string): string {
+  return (
+    path
+      .relative(appDir, resourcePath)
+      .replace(/\\/g, '/')
+      .replace(/(.*)/, '/$1')
+      // oxlint-disable-next-line sdk/no-regexp-constructor -- not end user input
+      .replace(new RegExp(`/[^/]+\\.(?:${pageExtensionRegex})$`), '')
+      .replace(/^$/, '/')
+  );
 }
 
 function componentType(appDir: string, resourcePath: string, pageExtensionRegex: string): string {
