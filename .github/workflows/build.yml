@@ -1144,8 +1144,10 @@ jobs:
           if [ -f "$compose" ]; then
             docker compose -f "$compose" pull
           fi
-      - name: Prepare SDK build environment
-        uses: ./.github/actions/prepare-build-environment
+      - name: Set up build tools
+        uses: ./.github/actions/setup-build-tools
+      - name: Restore workspace dependencies
+        uses: ./.github/actions/install-dependencies
       - name: Build SDK packages locally
         uses: ./.github/actions/build-local-sdk
         with:

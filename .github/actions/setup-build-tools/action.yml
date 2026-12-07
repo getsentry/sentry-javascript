@@ -1,30 +1,26 @@
-name: 'Prepare SDK build environment'
-description: 'Restore the repository-pinned tools and workspace dependencies together.'
+name: 'Set up build tools'
+description: 'Restore the repository-pinned Node.js and pnpm installations together.'
 runs:
   using: 'composite'
   steps:
-    - name: Resolve build environment cache key
+    - name: Resolve build tool versions
       id: tools
       shell: bash
       run: |
         sh .github/actions/setup-node/resolve-node.sh
         version=$(jq -er '.packageManager | sub("^pnpm@"; "") | split("+")[0]' package.json)
         echo "pnpm-version=$version" >> "$GITHUB_OUTPUT"
-        node scripts/dependency-hash-key.js >> "$GITHUB_OUTPUT"
 
-    - name: Restore SDK build environment
+    - name: Restore Node.js and pnpm
       id: cache
       uses: actions/cache/restore@v6.1.0
-      env:
-        NODE_OPTIONS: --require ${{ github.workspace }}/scripts/disable-cache-debug.cjs
       with:
         path: |
           ${{ steps.tools.outputs.cache-path }}
           ${{ runner.temp }}/setup-pnpm
-          ${{ env.CACHED_DEPENDENCY_PATHS }}
         key:
-          build-environment-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.tools.outputs.version }}-${{
-          steps.tools.outputs.pnpm-version }}-${{ steps.tools.outputs.hash }}
+          node-pnpm-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.tools.outputs.version }}-${{
+          steps.tools.outputs.pnpm-version }}
 
     - name: Recognize restored pnpm
       if: steps.cache.outputs.cache-hit == 'true'
@@ -42,18 +38,11 @@ runs:
     - name: Install pnpm
       uses: ./.github/actions/install-pnpm
 
-    - name: Restore workspace dependencies on cache miss
-      if: steps.cache.outputs.cache-hit != 'true'
-      uses: ./.github/actions/install-dependencies
-
-    - name: Save SDK build environment
+    - name: Save Node.js and pnpm
       if: steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/develop'
       uses: actions/cache/save@v6.1.0
-      env:
-        NODE_OPTIONS: --require ${{ github.workspace }}/scripts/disable-cache-debug.cjs
       with:
         path: |
           ${{ steps.tools.outputs.cache-path }}
           ${{ runner.temp }}/setup-pnpm
-          ${{ env.CACHED_DEPENDENCY_PATHS }}
         key: ${{ steps.cache.outputs.cache-primary-key }}
