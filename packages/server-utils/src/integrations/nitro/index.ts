@@ -32,6 +32,7 @@ export interface NitroIntegrationOptions {
   /**
    * Callback deciding whether an error that reaches Nitro's `error` hook should be captured and sent to Sentry.
    * The second argument is Nitro's error context, with the request `event` when the error came from a request.
+   * An error thrown in a route arrives wrapped in h3's `HTTPError`, with the thrown error in `cause`.
    *
    * By default, all errors are sent except h3 `HTTPError`s with a 3xx or 4xx status.
    * Errors thrown by Nitro tasks are not passed to it.
@@ -89,6 +90,7 @@ const _nitroIntegration = ((options: NitroIntegrationOptions = {}) => {
  * Registered regardless of whether tracing is enabled, because trace propagation must work in
  * tracing-without-performance mode too; without tracing, the spans it starts are non-recording.
  * Errors are captured by the Nitro `error` hook of the `sentryNitro()` module or the `@sentry/nitro` runtime plugin,
- * which read `shouldHandleError` from this integration.
+ * which read `shouldHandleError` from this integration. `@sentry/nuxt` has its own Nitro `error` hook and does not read
+ * `shouldHandleError` yet.
  */
 export const nitroIntegration = defineIntegration(_nitroIntegration);
