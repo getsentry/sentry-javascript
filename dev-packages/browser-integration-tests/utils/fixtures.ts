@@ -58,7 +58,7 @@ const sentryTest = base.extend<TestFixtures>({
     { auto: true },
   ],
 
-  getLocalTestUrl: ({ page }, use, testInfo) => {
+  getLocalTestUrl: ({ page }, use) => {
     return use(
       async ({
         testDir,
@@ -71,15 +71,7 @@ const sentryTest = base.extend<TestFixtures>({
 
         const tmpDir = path.join(testDir, 'dist', crypto.randomUUID());
 
-        const buildStarted = performance.now();
         await build(testDir, tmpDir);
-        testInfo.annotations.push({
-          type: 'benchmark-page-build',
-          description: JSON.stringify({
-            directory: path.relative(process.cwd(), testDir),
-            ms: performance.now() - buildStarted,
-          }),
-        });
 
         // If skipping route handlers we return the tmp dir instead of adding the handler
         // This way, this can be handled by the caller manually
