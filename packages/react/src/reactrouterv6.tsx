@@ -8,7 +8,6 @@ import {
   createV6CompatibleWrapCreateBrowserRouter,
   createV6CompatibleWrapCreateMemoryRouter,
   createV6CompatibleWrapUseRoutes,
-  REACT_ROUTER_LIBRARY_OPTIONS,
 } from './reactrouter-compat-utils';
 import type { CreateRouterFunction, Router, RouterState, UseRoutes } from './types';
 
@@ -26,7 +25,6 @@ function _reactRouterV6BrowserTracingIntegration(
  */
 export const reactRouterV6BrowserTracingIntegration: typeof _reactRouterV6BrowserTracingIntegration = defineIntegration(
   _reactRouterV6BrowserTracingIntegration,
-  { libraryOptions: REACT_ROUTER_LIBRARY_OPTIONS },
 );
 
 /**

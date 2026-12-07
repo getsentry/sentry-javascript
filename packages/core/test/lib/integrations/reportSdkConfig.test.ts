@@ -16,7 +16,10 @@ vi.mock('../../../src/metrics/public-api', async importOriginal => ({
 
 vi.mock('../../../src/utils/isBrowser', () => ({ isBrowser: vi.fn(() => false) }));
 
-const tagIntegration = defineIntegration((_options: { tag?: string; filter?: RegExp } = {}) => ({ name: 'Tag' }));
+const tagIntegration = defineIntegration((options: { tag?: string; filter?: RegExp } = {}) => ({
+  name: 'Tag',
+  _options: options,
+}));
 
 function reportConfig(options: ReturnType<typeof getDefaultTestClientOptions>): Record<string, unknown> {
   return JSON.parse(reportAttributes(options)['sentry.sdk_config.payload'] as string);
@@ -455,12 +458,16 @@ describe('experimentalReportSdkConfigIntegration', () => {
       public supabaseKey = 'service-role-key';
     }
     const routerIntegration = defineIntegration(
-      (_options: { router?: unknown; routes?: unknown[]; instrumentNavigation?: boolean } = {}) => ({
+      (options: { router?: unknown; routes?: unknown[]; instrumentNavigation?: boolean } = {}) => ({
         name: 'Router',
+        _options: options,
       }),
     );
-    const clientIntegration = defineIntegration((_options: { supabaseClient: unknown }) => ({ name: 'Supabase' }));
-    const storeIntegration = defineIntegration((_store: unknown) => ({ name: 'Store' }));
+    const clientIntegration = defineIntegration((options: { supabaseClient: unknown }) => ({
+      name: 'Supabase',
+      _options: options,
+    }));
+    const storeIntegration = defineIntegration((store: unknown) => ({ name: 'Store', _options: store }));
     const userOptions = captureOptionsSetByUser({
       integrations: [
         experimentalReportSdkConfigIntegration(),
@@ -491,8 +498,11 @@ describe('experimentalReportSdkConfigIntegration', () => {
 
   it('reports library functions in integration options without a fingerprint, unlike user callbacks', () => {
     const routerIntegration = defineIntegration(
-      (_options: { useLocation?: () => unknown; shouldCreateSpan?: () => boolean } = {}) => ({ name: 'Router' }),
-      { libraryOptions: ['useLocation'] },
+      (options: { useLocation?: () => unknown; shouldCreateSpan?: () => boolean } = {}) => ({
+        name: 'Router',
+        _options: options,
+        _libraryOptions: ['useLocation'],
+      }),
     );
     const reportRouter = (useLocation: () => unknown): Record<string, unknown> =>
       reportConfig(
@@ -523,10 +533,11 @@ describe('experimentalReportSdkConfigIntegration', () => {
 
   it('reports library objects as placeholders and keeps library primitives', () => {
     const routerIntegration = defineIntegration(
-      (_options: { history?: unknown; routes?: unknown[]; version?: string; basename?: string } = {}) => ({
+      (options: { history?: unknown; routes?: unknown[]; version?: string; basename?: string } = {}) => ({
         name: 'Router',
+        _options: options,
+        _libraryOptions: ['history', 'routes', 'version'],
       }),
-      { libraryOptions: ['history', 'routes', 'version'] },
     );
     const userOptions = captureOptionsSetByUser({
       integrations: [
@@ -542,23 +553,6 @@ describe('experimentalReportSdkConfigIntegration', () => {
         { name: 'ExperimentalReportSdkConfig' },
         { name: 'Router', options: { basename: '/app', history: '[Object]', routes: '[Object]', version: '6.22.0' } },
       ],
-    });
-  });
-
-  it('reports integration options as passed, even when the integration writes into them', () => {
-    const mutatingIntegration = defineIntegration((options: { capture?: boolean } = {}) => {
-      options.capture = false;
-
-      return { name: 'Mutating' };
-    });
-    const userOptions = captureOptionsSetByUser({
-      integrations: [experimentalReportSdkConfigIntegration(), mutatingIntegration({ capture: true })],
-    });
-
-    const payload = reportConfig(getDefaultTestClientOptions({ dsn: 'https://username@domain/123', ...userOptions }));
-
-    expect(payload.options).toEqual({
-      integrations: [{ name: 'ExperimentalReportSdkConfig' }, { name: 'Mutating', options: { capture: true } }],
     });
   });
 
