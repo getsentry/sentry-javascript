@@ -189,4 +189,31 @@ describe('wrapServerRouteWithSentry', () => {
       expect(captureExceptionSpy).not.toHaveBeenCalled();
     });
   });
+
+  describe('when the handler is wrapped twice', () => {
+    const startSpanSpy = vi.spyOn(SentryCore, 'startSpan');
+    const captureExceptionSpy = vi.spyOn(SentryCore, 'captureException');
+
+    it('starts one span', async () => {
+      const wrappedRouteHandler = wrapServerRouteWithSentry(wrapServerRouteWithSentry(originalRouteHandler));
+
+      await wrappedRouteHandler(getRequestEventMock());
+
+      expect(startSpanSpy).toHaveBeenCalledTimes(1);
+      expect(originalRouteHandler).toHaveBeenCalledTimes(1);
+    });
+
+    it('captures an error once', async () => {
+      const error = new Error('Route error');
+      const wrappedRouteHandler = wrapServerRouteWithSentry(
+        wrapServerRouteWithSentry(() => {
+          throw error;
+        }),
+      );
+
+      await expect(wrappedRouteHandler(getRequestEventMock())).rejects.toBe(error);
+
+      expect(captureExceptionSpy).toHaveBeenCalledTimes(1);
+    });
+  });
 });

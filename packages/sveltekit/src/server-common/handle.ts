@@ -72,6 +72,9 @@ export type SentryHandleOptions = {
   injectFetchProxyScript?: boolean;
 };
 
+// Kit copies the event for each handle of `sequence`, but keeps its request.
+const handledRequests = new WeakSet<Request>();
+
 export const FETCH_PROXY_SCRIPT = `
     const f = window.fetch;
     if(f){
@@ -351,6 +354,12 @@ export function sentryHandle(handlerOptions?: SentryHandleOptions): Handle {
   };
 
   const sentryRequestHandler: Handle = input => {
+    // A second `sentryHandle` in the chain of one request does nothing.
+    if (handledRequests.has(input.event.request)) {
+      return input.resolve(input.event);
+    }
+    handledRequests.add(input.event.request);
+
     const tunnelResponse = handleServedTunnelRequest(input.event.request);
     if (tunnelResponse) {
       return tunnelResponse;
