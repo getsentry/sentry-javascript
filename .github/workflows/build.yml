@@ -181,6 +181,8 @@ jobs:
         uses: ./.github/actions/setup-node
       - name: Restore NX cache
         uses: actions/cache/restore@v6.1.0
+        env:
+          NODE_OPTIONS: --require ${{ github.workspace }}/scripts/disable-cache-debug.cjs
         with:
           path: |
             .nx/cache

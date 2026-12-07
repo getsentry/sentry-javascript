@@ -14,6 +14,8 @@ runs:
     - name: Restore Nx runtime
       id: cache
       uses: actions/cache@v6.1.0
+      env:
+        NODE_OPTIONS: --require ${{ github.workspace }}/scripts/disable-cache-debug.cjs
       with:
         path: ${{ runner.temp }}/nx-planner
         key: nx-planner-v1-${{ steps.dependencies.outputs.hash }}-${{ runner.os }}-${{ runner.arch }}

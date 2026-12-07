@@ -15,6 +15,8 @@ runs:
       id: node-cache
       if: steps.node.outputs.installed != 'true'
       uses: actions/cache/restore@v6.1.0
+      env:
+        NODE_OPTIONS: --require ${{ github.workspace }}/scripts/disable-cache-debug.cjs
       with:
         path: ${{ steps.node.outputs.cache-path }}
         key: ${{ steps.node.outputs.cache-key }}
@@ -30,6 +32,8 @@ runs:
         steps.node.outputs.installed != 'true' && steps.node-cache.outputs.cache-hit != 'true' && github.ref ==
         'refs/heads/develop'
       uses: actions/cache/save@v6.1.0
+      env:
+        NODE_OPTIONS: --require ${{ github.workspace }}/scripts/disable-cache-debug.cjs
       with:
         path: ${{ steps.node.outputs.cache-path }}
         key: ${{ steps.node.outputs.cache-key }}
