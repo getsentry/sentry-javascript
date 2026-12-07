@@ -27,7 +27,6 @@ describe('require-integration-options', () => {
             };
           `,
         },
-        // Takes no options.
         {
           code: "const _fooIntegration = () => ({ name: 'Foo', setupOnce() {} });",
         },
@@ -46,7 +45,7 @@ describe('require-integration-options', () => {
           code: "const _fooIntegration = (options = {}) => ({ name: 'Foo', setup() {} });",
           errors,
         },
-        // A wrapper must record the user's options, not the ones it passes to the integration it wraps.
+        // A wrapper must record the user's options.
         {
           code: `
             const _fooIntegration = options => {
@@ -60,7 +59,7 @@ describe('require-integration-options', () => {
           code: "const _fooIntegration = ({ client }) => ({ name: 'Foo', setupOnce() {} });",
           errors,
         },
-        // A shim ignores its options, but the report still shows what the user passed.
+        // A shim must record them too.
         {
           code: "const _fooIntegrationShim = _options => ({ name: 'Foo', setupOnce() {} });",
           errors,

@@ -3,18 +3,10 @@
 /**
  * @fileoverview Rule to require that integrations record the options they were created with.
  *
- * SDK configuration reporting reads the options from `_options` on the integration instance. An integration that takes
- * options must set it on the object it returns, or the report only shows its name.
+ * SDK configuration reporting reads the options from `_options` on the integration instance.
  *
- * Oxlint offers no type information to JS plugins, so the rule looks for the shape of an integration instead: an object
- * literal with at least one integration hook and a `name` or a spread of another integration. When the function that
- * returns it takes a parameter, the object must have an `_options` property.
- *
- * The rule cannot see an integration that has another shape, so these need a test instead:
- * - a wrapper that returns another integration's instance: set `integration._options = options` before the return,
- *   or the report shows the options that the wrapper passed on, not the ones the user passed
- * - an object without hooks, such as a shim
- * - a class instance
+ * The rule only sees an object literal that has an integration hook. A wrapper that returns the instance of another
+ * integration, a shim without hooks, and a class instance need a test instead.
  */
 
 const { splitPackagePath } = require('../utils/browser-facing');
@@ -74,7 +66,7 @@ module.exports = {
     schema: [],
     messages: {
       requireIntegrationOptions:
-        'Integrations that take options must record them on `_options`, so SDK configuration reporting can read them.',
+        'This integration takes options but does not record them. Add `_options: options` to the object, so the SDK config report shows what the user passed.',
     },
   },
   create(context) {
