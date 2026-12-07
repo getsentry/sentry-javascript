@@ -121,4 +121,4 @@ function instrumentPiAi(options: PiAiOptions): void {
  * });
  * ```
  */
-export const piAiIntegration = defineIntegration(_piAiIntegration);
+export const piAiIntegration = /* @__PURE__ */ defineIntegration(_piAiIntegration);

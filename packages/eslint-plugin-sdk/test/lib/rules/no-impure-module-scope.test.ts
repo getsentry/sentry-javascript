@@ -1,0 +1,71 @@
+import { RuleTester } from 'eslint';
+import { describe, test } from 'vitest';
+// @ts-expect-error untyped module
+import rule from '../../../src/rules/no-impure-module-scope';
+
+const FILE = '/repo/packages/server-utils/src/integrations/foo.ts';
+
+describe('no-impure-module-scope', () => {
+  test('ruleTester', () => {
+    const ruleTester = new RuleTester({
+      parserOptions: {
+        ecmaVersion: 2022,
+        sourceType: 'module',
+      },
+    });
+
+    ruleTester.run('no-impure-module-scope', rule, {
+      valid: [
+        // Literals, functions and annotated calls.
+        { filename: FILE, code: "const A = 'a'; const B = [1, { b: true }]; const C = /x/g;" },
+        { filename: FILE, code: 'const f = () => 1; function g() { return h(); } class K extends Base {}' },
+        { filename: FILE, code: 'export const fooIntegration = /* @__PURE__ */ defineIntegration(_foo);' },
+        { filename: FILE, code: 'const TABLE = /* @__PURE__ */ (() => [...A, ...B.map(x => x)])();' },
+        // Built-ins that esbuild knows are free of side effects.
+        {
+          filename: FILE,
+          code: "const S = Symbol('s'); const T = Symbol.for('t'); const M = new Map(); const W = new WeakSet([]);",
+        },
+        // Code inside functions runs only when it is called.
+        { filename: FILE, code: 'export function setup() { register(); return { ...OPTIONS }; }' },
+        // Out of scope: other packages, tests, and scripts that are meant to run on load.
+        { filename: '/repo/packages/core/src/integration.ts', code: 'export const x = defineIntegration(_x);' },
+        { filename: '/repo/packages/browser/src/sdk.ts', code: 'register();' },
+        { filename: '/repo/packages/server-utils/test/foo.test.ts', code: 'register();' },
+        { filename: '/repo/packages/node/src/integrations/anr/worker.ts', code: 'start();' },
+      ],
+      invalid: [
+        {
+          filename: FILE,
+          code: 'export const fooIntegration = defineIntegration(_foo);',
+          output: 'export const fooIntegration = /* @__PURE__ */ defineIntegration(_foo);',
+          errors: [{ messageId: 'annotate' }],
+        },
+        {
+          filename: FILE,
+          code: 'const cache = new LRUMap(100);',
+          output: 'const cache = /* @__PURE__ */ new LRUMap(100);',
+          errors: [{ messageId: 'annotate' }],
+        },
+        // The arguments of an annotated call still run.
+        {
+          filename: FILE,
+          code: 'const x = /* @__PURE__ */ create(make());',
+          output: 'const x = /* @__PURE__ */ create(/* @__PURE__ */ make());',
+          errors: [{ messageId: 'annotate' }],
+        },
+        { filename: FILE, code: 'const ALL = [...A, ...B];', errors: [{ messageId: 'impure' }] },
+        { filename: FILE, code: 'const X = { ...BASE, b: 1 };', errors: [{ messageId: 'impure' }] },
+        { filename: FILE, code: 'const MAJOR = VERSION.major;', errors: [{ messageId: 'impure' }] },
+        { filename: FILE, code: 'const NAME = `${PREFIX}_name`;', errors: [{ messageId: 'impure' }] },
+        { filename: FILE, code: 'const OPS = { [TYPES.A]: 1 };', errors: [{ messageId: 'impure' }] },
+        { filename: FILE, code: 'const { a } = obj;', errors: [{ messageId: 'impure' }] },
+        { filename: FILE, code: 'class A extends http.Agent {}', errors: [{ messageId: 'impure' }] },
+        { filename: FILE, code: "class A { static protocols = ['http']; }", errors: [{ messageId: 'staticField' }] },
+        { filename: FILE, code: 'class A { static { init(); } }', errors: [{ messageId: 'statement' }] },
+        { filename: FILE, code: 'register();', errors: [{ messageId: 'statement' }] },
+        { filename: FILE, code: 'Foo.protocols = [];', errors: [{ messageId: 'statement' }] },
+      ],
+    });
+  });
+});

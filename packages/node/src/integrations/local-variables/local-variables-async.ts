@@ -16,7 +16,7 @@ function log(...args: unknown[]): void {
 /**
  * Adds local variables to exception frames
  */
-export const localVariablesAsyncIntegration = defineIntegration(((
+export const localVariablesAsyncIntegration = /* @__PURE__ */ defineIntegration(((
   integrationOptions: LocalVariablesIntegrationOptions = {},
 ) => {
   function addLocalVariablesToException(

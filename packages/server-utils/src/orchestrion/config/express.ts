@@ -61,7 +61,7 @@ export const expressConfig = [
   },
 ] satisfies InstrumentationConfig[];
 
-export const expressModuleNames = getModuleNames(expressConfig);
+export const expressModuleNames = /* @__PURE__ */ getModuleNames(expressConfig);
 
 export const expressChannels = {
   // Express v4 runs each layer's handler through `Layer.prototype.handle_request`

@@ -11,8 +11,8 @@ import { getModuleNames } from './module-names';
 // backs `.stream()`. The vendored OTel instrumentation instead patched each provider package to
 // dodge `@langchain/core` being bundled, but orchestrion transforms its source directly regardless
 // of bundling.
-const chatModelConfig = ['dist/language_models/chat_models.cjs', 'dist/language_models/chat_models.js'].flatMap(
-  filePath => {
+const chatModelConfig = /* @__PURE__ */ (() =>
+  ['dist/language_models/chat_models.cjs', 'dist/language_models/chat_models.js'].flatMap(filePath => {
     const module = { name: '@langchain/core', versionRange: '>=0.1.0 <2.0.0', filePath };
 
     return [
@@ -27,8 +27,7 @@ const chatModelConfig = ['dist/language_models/chat_models.cjs', 'dist/language_
         functionQuery: { className: 'BaseChatModel', methodName: '_streamIterator', kind: 'Async' as const },
       },
     ];
-  },
-);
+  }))();
 
 // Embeddings have no shared concrete method on the base class (each provider implements
 // `embedQuery`/`embedDocuments`), so they're hooked per package. These are the provider packages the
@@ -51,37 +50,35 @@ const EMBEDDINGS_PROVIDERS = [
   { name: '@langchain/google-common', versionRange: '>=0.1.0 <3.0.0', methods: [EMBED_DOCUMENTS] },
 ];
 
-const embeddingsConfig = EMBEDDINGS_PROVIDERS.flatMap(({ name, versionRange, methods }) =>
-  ['dist/embeddings.cjs', 'dist/embeddings.js'].flatMap(filePath =>
-    methods.map(method => ({
-      channelName: method,
-      module: { name, versionRange, filePath },
-      functionQuery: { methodName: method, kind: 'Async' as const },
-    })),
-  ),
-);
+const embeddingsConfig = /* @__PURE__ */ (() =>
+  EMBEDDINGS_PROVIDERS.flatMap(({ name, versionRange, methods }) =>
+    ['dist/embeddings.cjs', 'dist/embeddings.js'].flatMap(filePath =>
+      methods.map(method => ({
+        channelName: method,
+        module: { name, versionRange, filePath },
+        functionQuery: { methodName: method, kind: 'Async' as const },
+      })),
+    ),
+  ))();
 
 // `TypeSafeClassifier` (`@langchain/typesafe`) is a plain `Runnable`, not a chat model, so the chat-model
 // hooks never add the Sentry callback handler to its runs.
-const typesafeClassifierConfig = ['dist/classifier.cjs', 'dist/classifier.js'].map(filePath => ({
-  channelName: 'typesafeClassifierInvoke',
-  module: { name: '@langchain/typesafe', versionRange: '>=0.0.1 <1.0.0', filePath },
-  functionQuery: { className: 'TypeSafeClassifier', methodName: 'invoke', kind: 'Async' as const },
-}));
+const typesafeClassifierConfig = /* @__PURE__ */ (() =>
+  ['dist/classifier.cjs', 'dist/classifier.js'].map(filePath => ({
+    channelName: 'typesafeClassifierInvoke',
+    module: { name: '@langchain/typesafe', versionRange: '>=0.0.1 <1.0.0', filePath },
+    functionQuery: { className: 'TypeSafeClassifier', methodName: 'invoke', kind: 'Async' as const },
+  })))();
 
-export const langchainConfig = [
-  ...chatModelConfig,
-  ...embeddingsConfig,
-  ...typesafeClassifierConfig,
-] satisfies InstrumentationConfig[];
+export const langchainConfig = /* @__PURE__ */ (() =>
+  [...chatModelConfig, ...embeddingsConfig, ...typesafeClassifierConfig] satisfies InstrumentationConfig[])();
 
 // The embeddings channel strings the subscriber binds to, derived from the provider list above so that
 // adding a provider is a single edit that both instruments it and subscribes the listener to it.
-export const langchainEmbeddingsChannels = EMBEDDINGS_PROVIDERS.flatMap(({ name, methods }) =>
-  methods.map(method => `orchestrion:${name}:${method}`),
-);
+export const langchainEmbeddingsChannels = /* @__PURE__ */ (() =>
+  EMBEDDINGS_PROVIDERS.flatMap(({ name, methods }) => methods.map(method => `orchestrion:${name}:${method}`)))();
 
-export const langchainModuleNames = getModuleNames(langchainConfig);
+export const langchainModuleNames = /* @__PURE__ */ getModuleNames(langchainConfig);
 
 export const langchainChannels = {
   LANGCHAIN_CHAT_MODEL_INVOKE: 'orchestrion:@langchain/core:chatModelInvoke',

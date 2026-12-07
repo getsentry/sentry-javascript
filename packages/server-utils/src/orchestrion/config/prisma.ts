@@ -38,12 +38,12 @@ function terminalConfig(methodName: PrismaTerminal, kind: 'Async' | 'Sync'): Ins
   };
 }
 
-export const prismaConfig: InstrumentationConfig[] = [
+export const prismaConfig = /* @__PURE__ */ ((): InstrumentationConfig[] => [
   ...PRISMA_ASYNC_TERMINALS.map(methodName => terminalConfig(methodName, 'Async')),
   ...PRISMA_LAZY_TERMINALS.map(methodName => terminalConfig(methodName, 'Sync')),
-];
+])();
 
-export const prismaModuleNames = getModuleNames(prismaConfig);
+export const prismaModuleNames = /* @__PURE__ */ getModuleNames(prismaConfig);
 
 export const prismaChannels = {
   PRISMA_AGGREGATE: 'orchestrion:@prisma/orm-family-sql:aggregate',
