@@ -6,17 +6,13 @@ const config = function (userConfig: Record<string, unknown>): Configuration {
     ...userConfig,
     target: 'web',
     mode: 'none',
-    ...(process.env.PW_BUNDLE === 'esm'
-      ? {
-          // Reuse compiled SDK modules across test pages; each test still builds into its own directory.
-          // Each worker has its own cache to avoid concurrent writes.
-          cache: {
-            type: 'filesystem' as const,
-            cacheDirectory: path.join(__dirname, 'tmp', 'webpack-cache'),
-            name: `esm-${process.pid}`,
-          },
-        }
-      : {}),
+    // Reuse compiled modules across test pages; each test still builds into its own directory.
+    // Each worker has its own cache to avoid concurrent writes.
+    cache: {
+      type: 'filesystem',
+      cacheDirectory: path.join(__dirname, 'tmp', 'webpack-cache'),
+      name: `worker-${process.pid}`,
+    },
     resolve: {
       conditionNames: ['webpack', 'import', 'require', 'browser', 'default'],
     },
