@@ -36,9 +36,10 @@ runs:
           dependencies-e2e-v1-${{ steps.compute_lockfile_hash.outputs.hash }}-${{ runner.os }}-${{ runner.arch }}-${{
           steps.compute_lockfile_hash.outputs.toolchain }}-${{
           hashFiles('.github/actions/install-dependencies/install-e2e-dependencies.mjs') }}
+        restore-keys: ${{ steps.compute_lockfile_hash.outputs.hash }}-${{ runner.arch }}
 
     - name: Check dependency cache
-      if: steps.e2e_dependencies.outputs.cache-hit != 'true'
+      if: steps.e2e_dependencies.outputs.cache-matched-key == ''
       uses: actions/cache@v6.1.0
       id: cache_dependencies
       env:
@@ -48,6 +49,6 @@ runs:
         key: ${{ steps.compute_lockfile_hash.outputs.hash }}-${{ runner.arch }}
 
     - name: Install dependencies
-      if: steps.e2e_dependencies.outputs.cache-hit != 'true' && steps.cache_dependencies.outputs.cache-hit != 'true'
+      if: steps.e2e_dependencies.outputs.cache-matched-key == '' && steps.cache_dependencies.outputs.cache-hit != 'true'
       run: pnpm install --frozen-lockfile
       shell: bash
