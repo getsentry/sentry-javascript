@@ -4,7 +4,6 @@ import { sentryTest } from '../../../../utils/fixtures';
 import {
   eventAndTraceHeaderRequestParser,
   getMultipleSentryEnvelopeRequests,
-  shouldSkipFeedbackTest,
   shouldSkipTracingTest,
   waitForErrorRequest,
 } from '../../../../utils/helpers';
@@ -259,8 +258,6 @@ sentryTest(
 sentryTest(
   'user feedback event after navigation has navigation traceId in headers',
   async ({ getLocalTestUrl, page }) => {
-    sentryTest.skip(shouldSkipFeedbackTest());
-
     const url = await getLocalTestUrl({ testDir: __dirname, handleLazyLoadedFeedback: true });
 
     // ensure pageload span is finished
