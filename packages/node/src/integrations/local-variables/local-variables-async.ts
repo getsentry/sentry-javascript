@@ -1,6 +1,6 @@
 import { Worker } from 'node:worker_threads';
-import type { CollectBehavior, Event, EventHint, Exception, IntegrationFn } from '@sentry/core';
-import { debug, defineIntegration, getClient } from '@sentry/core';
+import type { CollectBehavior, Event, EventHint, Exception, IntegrationFn, DefinedIntegration } from '@sentry/core';
+import { debug, getClient } from '@sentry/core';
 import type { NodeClient } from '../../sdk/client';
 import { isDebuggerEnabled } from '../../utils/debug';
 import type { FrameVariables, LocalVariablesIntegrationOptions, LocalVariablesWorkerArgs } from './common';
@@ -13,12 +13,7 @@ function log(...args: unknown[]): void {
   debug.log('[LocalVariables]', ...args);
 }
 
-/**
- * Adds local variables to exception frames
- */
-export const localVariablesAsyncIntegration = defineIntegration(((
-  integrationOptions: LocalVariablesIntegrationOptions = {},
-) => {
+const _localVariablesAsyncIntegration = ((integrationOptions: LocalVariablesIntegrationOptions = {}) => {
   function addLocalVariablesToException(
     exception: Exception,
     localVariables: FrameVariables[],
@@ -148,4 +143,10 @@ export const localVariablesAsyncIntegration = defineIntegration(((
       return addLocalVariablesToEvent(event, hint);
     },
   };
-}) satisfies IntegrationFn);
+}) satisfies IntegrationFn;
+
+/**
+ * Adds local variables to exception frames
+ */
+export const localVariablesAsyncIntegration: DefinedIntegration<typeof _localVariablesAsyncIntegration> =
+  _localVariablesAsyncIntegration;

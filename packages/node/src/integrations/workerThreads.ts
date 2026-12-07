@@ -1,14 +1,11 @@
 import type { Worker } from 'node:worker_threads';
-import { captureException, defineIntegration, isObjectLike } from '@sentry/core';
+import { captureException, isObjectLike } from '@sentry/core';
 import { subscribeDiagnosticsChannel } from '@sentry/server-utils';
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
 const INTEGRATION_NAME = 'WorkerThreads' as const;
 
-/**
- * Capture events and errors of worker threads.
- * For child process events, use `childProcessIntegration()` instead.
- */
-export const workerThreadsIntegration = defineIntegration(() => {
+const _workerThreadsIntegration = (() => {
   return {
     name: INTEGRATION_NAME,
     setup() {
@@ -19,7 +16,13 @@ export const workerThreadsIntegration = defineIntegration(() => {
       });
     },
   };
-});
+}) satisfies IntegrationFn;
+
+/**
+ * Capture events and errors of worker threads.
+ * For child process events, use `childProcessIntegration()` instead.
+ */
+export const workerThreadsIntegration: DefinedIntegration<typeof _workerThreadsIntegration> = _workerThreadsIntegration;
 
 function captureWorkerThreadEvents(worker: Worker): void {
   let threadId: number | undefined;

@@ -1,6 +1,5 @@
 import { URL_PATH } from '@sentry/conventions/attributes';
-import type { IntegrationFn } from '@sentry/core';
-import { defineIntegration } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
 
 const LOW_QUALITY_TRANSACTIONS_FILTERS = [
   /GET \/node_modules\//,
@@ -23,4 +22,6 @@ const _lowQualityTransactionsFilterIntegration = (() => ({
  * Integration that filters out noisy http transactions such as requests to node_modules, favicon.ico, @id/, __manifest.
  * Adds entries to `ignoreSpans` so the filter applies in both static and streaming trace lifecycles.
  */
-export const lowQualityTransactionsFilterIntegration = defineIntegration(_lowQualityTransactionsFilterIntegration);
+export const lowQualityTransactionsFilterIntegration: DefinedIntegration<
+  typeof _lowQualityTransactionsFilterIntegration
+> = _lowQualityTransactionsFilterIntegration;

@@ -1,6 +1,5 @@
-import type { IntegrationFn } from '../types/integration';
+import type { IntegrationFn, DefinedIntegration } from '../types/integration';
 import { DEBUG_BUILD } from '../debug-build';
-import { defineIntegration } from '../integration';
 import { captureSpan } from '../tracing/spans/captureSpan';
 import { hasSpanStreamingEnabled } from '../tracing/spans/hasSpanStreamingEnabled';
 import { SpanBuffer } from '../tracing/spans/spanBuffer';
@@ -21,7 +20,7 @@ interface SpanStreamingOptions {
   flushOnSegmentEnd?: boolean;
 }
 
-export const spanStreamingIntegration = defineIntegration((options: SpanStreamingOptions = {}) => {
+const _spanStreamingIntegration = ((options: SpanStreamingOptions = {}) => {
   const flushOnSegmentEnd = options.flushOnSegmentEnd ?? true;
 
   return {
@@ -64,3 +63,5 @@ export const spanStreamingIntegration = defineIntegration((options: SpanStreamin
     },
   };
 }) satisfies IntegrationFn;
+
+export const spanStreamingIntegration: DefinedIntegration<typeof _spanStreamingIntegration> = _spanStreamingIntegration;

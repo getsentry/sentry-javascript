@@ -8,8 +8,8 @@ import {
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
 import { DB } from '@sentry/conventions/op';
-import type { IntegrationFn, Span, SpanAttributes } from '@sentry/core';
-import { debug, defineIntegration, startInactiveSpan, waitForTracingChannelBinding } from '@sentry/core';
+import type { IntegrationFn, Span, SpanAttributes, DefinedIntegration } from '@sentry/core';
+import { debug, startInactiveSpan, waitForTracingChannelBinding } from '@sentry/core';
 import { DEBUG_BUILD } from '../../debug-build';
 import { getSqlQueryAttributes, getSqlSpanName } from '../../utils/sql';
 import {
@@ -270,4 +270,4 @@ function instrumentPostgresJs(options: PostgresJsIntegrationOptions): void {
  *
  * Both paths create the same db spans.
  */
-export const postgresJsIntegration = defineIntegration(_postgresJsIntegration);
+export const postgresJsIntegration: DefinedIntegration<typeof _postgresJsIntegration> = _postgresJsIntegration;

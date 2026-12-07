@@ -1,5 +1,4 @@
-import type { IntegrationFn } from '@sentry/core';
-import { defineIntegration } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
 import { prismaModuleNames } from '../../orchestrion/config/prisma';
 import { invokeOrchestrionInstrumentation } from '../../orchestrion/instrumentation';
 import { setGlobalTracingHelper } from './global';
@@ -71,4 +70,4 @@ const _prismaIntegration = ((options?: PrismaOptions) => {
  *    }
  *    ```
  */
-export const prismaIntegration = defineIntegration(_prismaIntegration);
+export const prismaIntegration: DefinedIntegration<typeof _prismaIntegration> = _prismaIntegration;

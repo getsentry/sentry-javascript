@@ -1,7 +1,6 @@
 import * as diagnosticsChannel from '../../utils/diagnosticsChannel';
 import type { TracingChannelSubscribers } from 'node:diagnostics_channel';
-import type { IntegrationFn, Span } from '@sentry/core';
-import { defineIntegration } from '@sentry/core';
+import type { IntegrationFn, Span, DefinedIntegration } from '@sentry/core';
 import type { OrchestrionChannelContext } from '../../orchestrion/types';
 import { CHANNELS } from '../../orchestrion/channels';
 import { kafkajsModuleNames } from '../../orchestrion/config/kafkajs';
@@ -107,4 +106,4 @@ function instrumentKafkajs(): void {
  * Transactional `send`/`sendBatch` calls still produce producer spans, since they route through the
  * same instrumented `sendBatch`.
  */
-export const kafkaIntegration = defineIntegration(_kafkaIntegration);
+export const kafkaIntegration: DefinedIntegration<typeof _kafkaIntegration> = _kafkaIntegration;

@@ -9,11 +9,10 @@ import { addBreadcrumb } from '../breadcrumbs';
 import { getClient } from '../currentScopes';
 import { DEBUG_BUILD } from '../debug-build';
 import { captureException } from '../exports';
-import { defineIntegration } from '../integration';
 import { setHttpStatus, SPAN_STATUS_ERROR, SPAN_STATUS_OK } from '../tracing';
 import { hasSpanStreamingEnabled } from '../tracing/spans/hasSpanStreamingEnabled';
 import { startSpanManual } from '../tracing/trace';
-import type { IntegrationFn } from '../types/integration';
+import type { DefinedIntegration, IntegrationFn } from '../types/integration';
 import type { WebFetchHeaders } from '../types/webfetchapi';
 import { debug } from '../utils/debug-logger';
 import { isObjectLike, isPlainObject } from '../utils/is';
@@ -641,6 +640,8 @@ const _supabaseIntegration = ((supabaseClient: unknown, options: { sendOperation
   };
 }) satisfies IntegrationFn;
 
-export const supabaseIntegration = defineIntegration((options: SupabaseIntegrationOptions) => {
+const supabaseIntegrationFn = ((options: SupabaseIntegrationOptions) => {
   return _supabaseIntegration(options.supabaseClient, { sendOperationData: options.sendOperationData });
 }) satisfies IntegrationFn;
+
+export const supabaseIntegration: DefinedIntegration<typeof supabaseIntegrationFn> = supabaseIntegrationFn;

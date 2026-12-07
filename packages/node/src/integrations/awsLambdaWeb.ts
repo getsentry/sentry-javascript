@@ -5,8 +5,8 @@ import {
   FAAS_INVOCATION_ID,
   FAAS_MAX_MEMORY,
 } from '@sentry/conventions/attributes';
-import type { IntegrationFn, SpanAttributes } from '@sentry/core';
-import { defineIntegration, getIsolationScope, safeSetSpanJSONAttributes } from '@sentry/core';
+import type { IntegrationFn, SpanAttributes, DefinedIntegration } from '@sentry/core';
+import { getIsolationScope, safeSetSpanJSONAttributes } from '@sentry/core';
 
 const INTEGRATION_NAME = 'AwsLambdaWeb';
 
@@ -73,4 +73,4 @@ const _awsLambdaWebIntegration = (() => {
 }) satisfies IntegrationFn;
 
 /** Enrich AWS Lambda Web Function spans and error contexts with platform metadata. */
-export const awsLambdaWebIntegration = defineIntegration(_awsLambdaWebIntegration);
+export const awsLambdaWebIntegration: DefinedIntegration<typeof _awsLambdaWebIntegration> = _awsLambdaWebIntegration;

@@ -1,5 +1,4 @@
 import type { Client } from '../../client';
-import { defineIntegration } from '../../integration';
 import type { Event, EventHint } from '../../types/event';
 import type { IntegrationFn } from '../../types/integration';
 import {
@@ -36,31 +35,29 @@ export type GrowthBookClassLike = new (...args: any[]) => GrowthBookLike;
  * });
  * ```
  */
-export const growthbookIntegration: IntegrationFn = defineIntegration(
-  ({ growthbookClass }: { growthbookClass: GrowthBookClassLike }) => {
-    return {
-      name: 'GrowthBook' as const,
+export const growthbookIntegration: IntegrationFn = ({ growthbookClass }: { growthbookClass: GrowthBookClassLike }) => {
+  return {
+    name: 'GrowthBook' as const,
 
-      setupOnce() {
-        const proto = growthbookClass.prototype as GrowthBookLike;
+    setupOnce() {
+      const proto = growthbookClass.prototype as GrowthBookLike;
 
-        // Type guard and wrap isOn
-        if (typeof proto.isOn === 'function') {
-          fill(proto, 'isOn', _wrapAndCaptureBooleanResult);
-        }
+      // Type guard and wrap isOn
+      if (typeof proto.isOn === 'function') {
+        fill(proto, 'isOn', _wrapAndCaptureBooleanResult);
+      }
 
-        // Type guard and wrap getFeatureValue
-        if (typeof proto.getFeatureValue === 'function') {
-          fill(proto, 'getFeatureValue', _wrapAndCaptureBooleanResult);
-        }
-      },
+      // Type guard and wrap getFeatureValue
+      if (typeof proto.getFeatureValue === 'function') {
+        fill(proto, 'getFeatureValue', _wrapAndCaptureBooleanResult);
+      }
+    },
 
-      processEvent(event: Event, _hint: EventHint, _client: Client): Event {
-        return _INTERNAL_copyFlagsFromScopeToEvent(event);
-      },
-    };
-  },
-);
+    processEvent(event: Event, _hint: EventHint, _client: Client): Event {
+      return _INTERNAL_copyFlagsFromScopeToEvent(event);
+    },
+  };
+};
 
 function _wrapAndCaptureBooleanResult(
   original: (this: GrowthBookLike, ...args: unknown[]) => unknown,

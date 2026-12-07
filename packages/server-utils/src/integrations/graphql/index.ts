@@ -1,6 +1,6 @@
 import * as diagnosticsChannel from '../../utils/diagnosticsChannel';
-import type { IntegrationFn } from '@sentry/core';
-import { defineIntegration, waitForTracingChannelBinding } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
+import { waitForTracingChannelBinding } from '@sentry/core';
 import { subscribeGraphqlDiagnosticChannels, type GraphQLOptions } from './graphql-dc-subscriber';
 import type { OrchestrionChannelContext } from '../../orchestrion/types';
 import { CHANNELS } from '../../orchestrion/channels';
@@ -78,4 +78,4 @@ function setupNativeGraphQLInstrumentation(options: GraphQLOptions) {
  * Instrument the graphql library.
  * This works for graphql v14-v17.
  */
-export const graphqlIntegration = defineIntegration(_graphqlIntegration);
+export const graphqlIntegration: DefinedIntegration<typeof _graphqlIntegration> = _graphqlIntegration;

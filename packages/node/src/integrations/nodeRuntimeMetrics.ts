@@ -1,7 +1,8 @@
 import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { monitorEventLoopDelay, performance } from 'perf_hooks';
-import { _INTERNAL_safeDateNow, defineIntegration, metrics } from '@sentry/core';
+import { _INTERNAL_safeDateNow, metrics } from '@sentry/core';
 import { _INTERNAL_safeUnref } from '@sentry/core/server';
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
 const INTEGRATION_NAME = 'NodeRuntimeMetrics' as const;
 const DEFAULT_INTERVAL_MS = 30_000;
@@ -82,19 +83,7 @@ export interface NodeRuntimeMetricsOptions {
   collectionIntervalMs?: number;
 }
 
-/**
- * Automatically collects Node.js runtime metrics and emits them to Sentry.
- *
- * @example
- * ```ts
- * Sentry.init({
- *   integrations: [
- *     Sentry.nodeRuntimeMetricsIntegration(),
- *   ],
- * });
- * ```
- */
-export const nodeRuntimeMetricsIntegration = defineIntegration((options: NodeRuntimeMetricsOptions = {}) => {
+const _nodeRuntimeMetricsIntegration = ((options: NodeRuntimeMetricsOptions = {}) => {
   const collectionIntervalMs = _INTERNAL_normalizeCollectionInterval(
     options.collectionIntervalMs ?? DEFAULT_INTERVAL_MS,
     INTEGRATION_NAME,
@@ -277,4 +266,19 @@ export const nodeRuntimeMetricsIntegration = defineIntegration((options: NodeRun
       intervalId = _INTERNAL_safeUnref(setInterval(collectMetrics, collectionIntervalMs));
     },
   };
-});
+}) satisfies IntegrationFn;
+
+/**
+ * Automatically collects Node.js runtime metrics and emits them to Sentry.
+ *
+ * @example
+ * ```ts
+ * Sentry.init({
+ *   integrations: [
+ *     Sentry.nodeRuntimeMetricsIntegration(),
+ *   ],
+ * });
+ * ```
+ */
+export const nodeRuntimeMetricsIntegration: DefinedIntegration<typeof _nodeRuntimeMetricsIntegration> =
+  _nodeRuntimeMetricsIntegration;

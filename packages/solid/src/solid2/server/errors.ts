@@ -1,13 +1,10 @@
-import { captureException, defineIntegration } from '@sentry/core';
+import { captureException } from '@sentry/core';
 import { configureServerErrors } from '@solidjs/web';
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
 const INTEGRATION_NAME = 'SolidServerErrors';
 
-/**
- * Captures errors that Solid's server runtime handles or fails on: a rendered `<Errored>` fallback,
- * a failed server function and a failed request.
- */
-export const solidServerErrorsIntegration = defineIntegration(() => {
+const _solidServerErrorsIntegration = (() => {
   return {
     name: INTEGRATION_NAME,
     setup() {
@@ -37,4 +34,11 @@ export const solidServerErrorsIntegration = defineIntegration(() => {
       });
     },
   };
-});
+}) satisfies IntegrationFn;
+
+/**
+ * Captures errors that Solid's server runtime handles or fails on: a rendered `<Errored>` fallback,
+ * a failed server function and a failed request.
+ */
+export const solidServerErrorsIntegration: DefinedIntegration<typeof _solidServerErrorsIntegration> =
+  _solidServerErrorsIntegration;

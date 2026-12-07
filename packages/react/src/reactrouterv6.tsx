@@ -1,6 +1,5 @@
 import type { browserTracingIntegration } from '@sentry/browser';
 import type { Integration } from '@sentry/core';
-import { defineIntegration } from '@sentry/core';
 import type { ReactRouterOptions } from './reactrouter-compat-utils';
 import {
   createReactRouterV6CompatibleTracingIntegration,
@@ -23,9 +22,8 @@ function _reactRouterV6BrowserTracingIntegration(
  *
  * @deprecated Use `reactRouterBrowserTracingIntegration` instead.
  */
-export const reactRouterV6BrowserTracingIntegration: typeof _reactRouterV6BrowserTracingIntegration = defineIntegration(
-  _reactRouterV6BrowserTracingIntegration,
-);
+export const reactRouterV6BrowserTracingIntegration: typeof _reactRouterV6BrowserTracingIntegration =
+  _reactRouterV6BrowserTracingIntegration;
 
 /**
  * A wrapper function that adds Sentry routing instrumentation to a React Router v6 useRoutes hook.

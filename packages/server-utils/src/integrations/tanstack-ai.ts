@@ -1,6 +1,6 @@
 import * as diagnosticsChannel from '../utils/diagnosticsChannel';
-import type { IntegrationFn } from '@sentry/core';
-import { consoleSandbox, defineIntegration, isObjectLike } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
+import { consoleSandbox, isObjectLike } from '@sentry/core';
 import type { TanstackAIOptions } from '../ai/tanstack-ai';
 import { createTanstackAIMiddleware } from '../ai/tanstack-ai';
 import { TANSTACK_AI_INTEGRATION_NAME, TANSTACK_AI_MIDDLEWARE_BRAND } from '../ai/tanstack-ai/constants';
@@ -79,4 +79,4 @@ function warnOtelMiddleware(): void {
  * });
  * ```
  */
-export const tanstackAIIntegration = defineIntegration(_tanstackAIIntegration);
+export const tanstackAIIntegration: DefinedIntegration<typeof _tanstackAIIntegration> = _tanstackAIIntegration;

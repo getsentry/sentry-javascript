@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
-import type { IntegrationFn } from '@sentry/core';
-import { defineIntegration, dirname, join } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
+import { dirname, join } from '@sentry/core';
 import { collectInstalledModules } from '@sentry/core/server';
 
 /** Reads only with granted permission, so it never prompts. */
@@ -64,4 +64,4 @@ const _modulesIntegration = (() => {
 /**
  * Adds the app's packages and versions to events, from `deno.lock` and from `package.json` and `node_modules`.
  */
-export const modulesIntegration = defineIntegration(_modulesIntegration);
+export const modulesIntegration: DefinedIntegration<typeof _modulesIntegration> = _modulesIntegration;

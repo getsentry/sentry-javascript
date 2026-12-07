@@ -1,6 +1,5 @@
 import * as diagnosticsChannel from '../../utils/diagnosticsChannel';
-import type { IntegrationFn } from '@sentry/core';
-import { defineIntegration } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
 import { expressModuleNames } from '../../orchestrion/config/express';
 import { invokeOrchestrionInstrumentation } from '../../orchestrion/instrumentation';
 import type { ExpressIntegrationOptions } from './types';
@@ -34,4 +33,4 @@ const _expressIntegration = ((options: ExpressIntegrationOptions = {}) => {
  *
  * Requires the Sentry runtime hook or bundler plugin to be active.
  */
-export const expressIntegration = defineIntegration(_expressIntegration);
+export const expressIntegration: DefinedIntegration<typeof _expressIntegration> = _expressIntegration;

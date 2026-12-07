@@ -1,6 +1,6 @@
 import * as diagnosticsChannel from '../utils/diagnosticsChannel';
-import type { IntegrationFn, Span } from '@sentry/core';
-import { defineIntegration, isThenable, startInactiveSpan } from '@sentry/core';
+import type { IntegrationFn, Span, DefinedIntegration } from '@sentry/core';
+import { isThenable, startInactiveSpan } from '@sentry/core';
 import type { GenAiSpanHooks, GenAiSpanResult } from '../ai/core/span-hooks';
 import { runGenAiSpanEnd, runGenAiSpanStart } from '../ai/core/span-hooks';
 import type { GenAiCallOptions } from '../ai/core/utils';
@@ -121,4 +121,4 @@ function instrumentPiAi(options: PiAiOptions): void {
  * });
  * ```
  */
-export const piAiIntegration = defineIntegration(_piAiIntegration);
+export const piAiIntegration: DefinedIntegration<typeof _piAiIntegration> = _piAiIntegration;

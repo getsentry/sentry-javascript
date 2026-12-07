@@ -11,8 +11,8 @@ import {
   BROWSER_BFCACHE_NOT_RESTORED,
   BROWSER_BFCACHE_RELOAD_DURATION,
 } from '@sentry/conventions/metrics';
-import type { IntegrationFn, SpanAttributes } from '@sentry/core';
-import { debug, defineIntegration, getCurrentScope, metrics } from '@sentry/core';
+import type { IntegrationFn, SpanAttributes, DefinedIntegration } from '@sentry/core';
+import { debug, getCurrentScope, metrics } from '@sentry/core';
 import { resolveCurrentRoute } from '@sentry/browser-utils';
 import { DEBUG_BUILD } from '../debug-build';
 import { WINDOW } from '../helpers';
@@ -51,61 +51,62 @@ interface CollectedReason {
   frame: BFCacheFrame;
 }
 
-/**
- * Captures bfcache hit/miss counters and Chromium notRestoredReasons when available.
- */
-export const bfcacheMetricsIntegration = defineIntegration(
-  (options: Partial<BFCacheMetricsIntegrationOptions> = {}) => {
-    const maxReasons = _resolveMaxReasons(options.maxReasons);
+const _bfcacheMetricsIntegration = ((options: Partial<BFCacheMetricsIntegrationOptions> = {}) => {
+  const maxReasons = _resolveMaxReasons(options.maxReasons);
 
-    return {
-      name: INTEGRATION_NAME,
+  return {
+    name: INTEGRATION_NAME,
 
-      setupOnce() {
-        if (!WINDOW.addEventListener || !WINDOW.performance?.getEntriesByType) {
-          DEBUG_BUILD && debug.log(`[${INTEGRATION_NAME}] Browser APIs unavailable, skipping instrumentation.`);
+    setupOnce() {
+      if (!WINDOW.addEventListener || !WINDOW.performance?.getEntriesByType) {
+        DEBUG_BUILD && debug.log(`[${INTEGRATION_NAME}] Browser APIs unavailable, skipping instrumentation.`);
+        return;
+      }
+
+      function onPageShow(event: PageTransitionEvent) {
+        const routeName = _getSegmentName();
+        if (event.persisted) {
+          _captureBFCacheNavigation('hit', 0, routeName);
           return;
         }
 
-        function onPageShow(event: PageTransitionEvent) {
-          const routeName = _getSegmentName();
-          if (event.persisted) {
-            _captureBFCacheNavigation('hit', 0, routeName);
-            return;
-          }
+        const navigationEntry = WINDOW.performance.getEntriesByType('navigation')[0] as
+          | NavigationTimingWithNotRestoredReasons
+          | undefined;
 
-          const navigationEntry = WINDOW.performance.getEntriesByType('navigation')[0] as
-            | NavigationTimingWithNotRestoredReasons
-            | undefined;
-
-          if (navigationEntry?.type !== 'back_forward') {
-            return;
-          }
-
-          const reasons = _collectNotRestoredReasons(navigationEntry.notRestoredReasons, maxReasons);
-          _captureBFCacheNavigation('miss', reasons.length, routeName);
-
-          // Measures how expensive the fallback reload was when a back/forward navigation missed bfcache.
-          if (typeof navigationEntry.duration === 'number' && navigationEntry.duration > 0) {
-            metrics.distribution(BROWSER_BFCACHE_RELOAD_DURATION, navigationEntry.duration, {
-              unit: 'millisecond',
-              attributes: _withOriginAttr({
-                [SENTRY_SEGMENT_NAME]: routeName,
-              }),
-            });
-          }
-
-          reasons.forEach(r => _captureBFCacheReason(r, routeName));
+        if (navigationEntry?.type !== 'back_forward') {
+          return;
         }
 
-        // Listener should stay active because the event can trigger for an initial show before the bfcache entry coming into the second one.
-        // This can be platform-dependent so we need to skip as many events till we get to the one containing the entry.
-        // So we can't have { once } or a cleanup logic here, which is fine because `setupOnce` registers it a single time regardless of how many clients are created.
-        WINDOW.addEventListener('pageshow', onPageShow, true);
-      },
-    };
-  },
-) satisfies IntegrationFn;
+        const reasons = _collectNotRestoredReasons(navigationEntry.notRestoredReasons, maxReasons);
+        _captureBFCacheNavigation('miss', reasons.length, routeName);
+
+        // Measures how expensive the fallback reload was when a back/forward navigation missed bfcache.
+        if (typeof navigationEntry.duration === 'number' && navigationEntry.duration > 0) {
+          metrics.distribution(BROWSER_BFCACHE_RELOAD_DURATION, navigationEntry.duration, {
+            unit: 'millisecond',
+            attributes: _withOriginAttr({
+              [SENTRY_SEGMENT_NAME]: routeName,
+            }),
+          });
+        }
+
+        reasons.forEach(r => _captureBFCacheReason(r, routeName));
+      }
+
+      // Listener should stay active because the event can trigger for an initial show before the bfcache entry coming into the second one.
+      // This can be platform-dependent so we need to skip as many events till we get to the one containing the entry.
+      // So we can't have { once } or a cleanup logic here, which is fine because `setupOnce` registers it a single time regardless of how many clients are created.
+      WINDOW.addEventListener('pageshow', onPageShow, true);
+    },
+  };
+}) satisfies IntegrationFn;
+
+/**
+ * Captures bfcache hit/miss counters and Chromium notRestoredReasons when available.
+ */
+export const bfcacheMetricsIntegration: DefinedIntegration<typeof _bfcacheMetricsIntegration> =
+  _bfcacheMetricsIntegration;
 
 /**
  * Captures a bf navigation as a metric and records the outcome and reason count.

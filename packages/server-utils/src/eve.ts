@@ -1,5 +1,6 @@
-import { defineIntegration, setConversationId } from '@sentry/core';
+import { setConversationId } from '@sentry/core';
 import { markEveGenAiRecordingDefault } from './integrations/vercel-ai/gen-ai-recording-mode';
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
 /**
  * The subset of eve's hook context (`HookContext` from `eve/hooks`) this helper reads. Typed
@@ -62,17 +63,19 @@ export function eveConversationHook(options: EveConversationHookOptions = {}): {
   };
 }
 
-/**
- * Integration that handles tracing instrumentation of [eve](https://eve.dev) apps.
- */
-export const eveIntegration = defineIntegration(() => {
+const _eveIntegration = (() => {
   return {
     name: 'Eve' as const,
     setup(client) {
       markEveGenAiRecordingDefault(client);
     },
   };
-});
+}) satisfies IntegrationFn;
+
+/**
+ * Integration that handles tracing instrumentation of [eve](https://eve.dev) apps.
+ */
+export const eveIntegration: DefinedIntegration<typeof _eveIntegration> = _eveIntegration;
 
 /**
  * The eve `tracePolicy` for Sentry's instrumentation file. It always asks for full results, and Sentry filters content

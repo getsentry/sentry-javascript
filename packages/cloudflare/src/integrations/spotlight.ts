@@ -1,5 +1,5 @@
-import type { Client, Envelope, IntegrationFn } from '@sentry/core';
-import { debug, defineIntegration, serializeEnvelope, suppressTracing } from '@sentry/core';
+import type { Client, Envelope, IntegrationFn, DefinedIntegration } from '@sentry/core';
+import { debug, serializeEnvelope, suppressTracing } from '@sentry/core';
 import { DEBUG_BUILD } from '../debug-build';
 
 type SpotlightConnectionOptions = {
@@ -33,7 +33,7 @@ const _spotlightIntegration = ((options: Partial<SpotlightConnectionOptions> = {
  * Each forwarded envelope counts as a Worker subrequest (50 free / 1000 paid
  * per invocation), so it should not be enabled in production.
  */
-export const spotlightIntegration = defineIntegration(_spotlightIntegration);
+export const spotlightIntegration: DefinedIntegration<typeof _spotlightIntegration> = _spotlightIntegration;
 
 function setupSidecarForwarding(client: Client, sidecarUrl: string): void {
   const parsedUrl = parseSidecarUrl(sidecarUrl);

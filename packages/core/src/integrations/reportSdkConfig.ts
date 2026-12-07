@@ -1,10 +1,9 @@
 import type { Client } from '../client';
 import { DEBUG_BUILD } from '../debug-build';
-import { defineIntegration } from '../integration';
 import { flushMetricsBuffer } from '../metrics/internal';
 import { count } from '../metrics/public-api';
 import { Scope } from '../scope';
-import type { Integration, IntegrationFn } from '../types/integration';
+import type { Integration, IntegrationFn, DefinedIntegration } from '../types/integration';
 import { debug } from '../utils/debug-logger';
 import { fingerprintFunction } from '../utils/fingerprintFunction';
 import { fnv1a32 } from '../utils/hash';
@@ -50,7 +49,9 @@ const _experimentalReportSdkConfigIntegration = (() => ({
  *
  * @experimental This integration may change or be removed without notice.
  */
-export const experimentalReportSdkConfigIntegration = defineIntegration(_experimentalReportSdkConfigIntegration);
+export const experimentalReportSdkConfigIntegration: DefinedIntegration<
+  typeof _experimentalReportSdkConfigIntegration
+> = _experimentalReportSdkConfigIntegration;
 
 // Sort object keys recursively, preserving array order. Replace functions
 // and unsupported values with fingerprints before hashing the config.

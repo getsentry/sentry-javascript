@@ -1,5 +1,5 @@
-import type { IntegrationFn } from '@sentry/core';
-import { consoleSandbox, defineIntegration, getClient } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
+import { consoleSandbox, getClient } from '@sentry/core';
 import { addFeedbackTool } from './addFeedbackTool';
 import type { FeedbackToolOptions } from './createFeedbackTool';
 import type { ErrorHintFilter } from './errorHints';
@@ -60,4 +60,4 @@ const _mcpFeedbackIntegration = ((options: McpFeedbackIntegrationOptions = {}) =
  * const server = new McpServer({ name: 'acme', version: '1.0.0' });
  * ```
  */
-export const mcpFeedbackIntegration = defineIntegration(_mcpFeedbackIntegration);
+export const mcpFeedbackIntegration: DefinedIntegration<typeof _mcpFeedbackIntegration> = _mcpFeedbackIntegration;

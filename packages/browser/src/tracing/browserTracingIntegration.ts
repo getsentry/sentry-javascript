@@ -9,7 +9,6 @@ import type {
   StartSpanOptions,
 } from '@sentry/core';
 import {
-  defineIntegration,
   addNonEnumerableProperty,
   consoleSandbox,
   dateTimestampInSeconds,
@@ -400,9 +399,7 @@ const browserTracingIntegrationFn = ((options: Partial<BrowserTracingOptions> = 
  *
  * We explicitly export the proper type here, as this has to be extended in some cases.
  */
-export const browserTracingIntegration = defineIntegration(
-  browserTracingIntegrationFn,
-) as typeof browserTracingIntegrationFn;
+export const browserTracingIntegration = browserTracingIntegrationFn;
 
 const browserTracingCoreIntegrationFn = ((options: Partial<BrowserTracingCoreOptions> = {}) =>
   _browserTracingIntegration(options)) satisfies IntegrationFn;
@@ -413,9 +410,7 @@ const browserTracingCoreIntegrationFn = ((options: Partial<BrowserTracingCoreOpt
  *
  * Use it instead of `browserTracingIntegration` to only bundle the integrations you add yourself.
  */
-export const browserTracingCoreIntegration = defineIntegration(
-  browserTracingCoreIntegrationFn,
-) as typeof browserTracingCoreIntegrationFn;
+export const browserTracingCoreIntegration = browserTracingCoreIntegrationFn;
 
 function _browserTracingIntegration(
   options: Partial<BrowserTracingCoreOptions>,

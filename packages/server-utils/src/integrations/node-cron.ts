@@ -1,5 +1,4 @@
-import type { IntegrationFn, MonitorConfig } from '@sentry/core';
-import { defineIntegration } from '@sentry/core';
+import type { IntegrationFn, MonitorConfig, DefinedIntegration } from '@sentry/core';
 import { CHANNELS } from '../orchestrion/channels';
 import { nodeCronModuleNames } from '../orchestrion/config/node-cron';
 import { invokeOrchestrionInstrumentation } from '../orchestrion/instrumentation';
@@ -35,7 +34,7 @@ const _nodeCronIntegration = ((options: NodeCronIntegrationOptions = {}) => {
  * The monitor slug is the task's `name` option. Tasks without a name, or with a schedule Sentry can't express, are not
  * monitored.
  */
-export const nodeCronIntegration = defineIntegration(_nodeCronIntegration);
+export const nodeCronIntegration: DefinedIntegration<typeof _nodeCronIntegration> = _nodeCronIntegration;
 
 function subscribe(options: NodeCronIntegrationOptions): void {
   subscribeToJobCreation(CHANNELS.NODE_CRON_CREATE_TASK, INTEGRATION_NAME, args => wrapTask(args, options));

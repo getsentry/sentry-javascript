@@ -1,10 +1,9 @@
 import type { Client } from '../client';
 import { getIsolationScope } from '../currentScopes';
-import { defineIntegration } from '../integration';
 import type { SdkProcessingMetadata } from '../scope';
 import type { CollectBehavior, ResolvedDataCollection } from '../types/datacollection';
 import type { Event } from '../types/event';
-import type { IntegrationFn } from '../types/integration';
+import type { IntegrationFn, DefinedIntegration } from '../types/integration';
 import type { QueryParams, RequestEventData } from '../types/request';
 import type { StreamedSpanJSON } from '../types/span';
 import { cookiePairsToRecord, parseCookieHeader } from '../utils/cookie';
@@ -163,7 +162,7 @@ function isLocalhostSpan(sdkProcessingMetadata: SdkProcessingMetadata, scopeUser
  * Add data about a request to an event. Primarily for use in Node-based SDKs, but included in `@sentry/core`
  * so it can be used in cross-platform SDKs like `@sentry/nextjs`.
  */
-export const requestDataIntegration = defineIntegration(_requestDataIntegration);
+export const requestDataIntegration: DefinedIntegration<typeof _requestDataIntegration> = _requestDataIntegration;
 
 /**
  * Add already normalized request data to an event.

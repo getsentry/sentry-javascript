@@ -1,6 +1,5 @@
 import type { browserTracingIntegration } from '@sentry/browser';
 import type { Integration } from '@sentry/core';
-import { defineIntegration } from '@sentry/core';
 import { createRoutesFromChildren, matchRoutes, useLocation, useNavigationType } from 'react-router';
 import type { ReactRouterOptions } from './reactrouter-compat-utils';
 import { reactRouterBrowserTracingIntegration as reactRouterBrowserTracingIntegrationBase } from './reactrouter.compat';
@@ -48,6 +47,5 @@ function _reactRouterBrowserTracingIntegration(
  * React Router v6 with only `react-router-dom` installed, either add `react-router` as a dependency or import
  * `reactRouterBrowserTracingIntegration` from `@sentry/react` and pass the hooks explicitly.
  */
-export const reactRouterBrowserTracingIntegration: typeof _reactRouterBrowserTracingIntegration = defineIntegration(
-  _reactRouterBrowserTracingIntegration,
-);
+export const reactRouterBrowserTracingIntegration: typeof _reactRouterBrowserTracingIntegration =
+  _reactRouterBrowserTracingIntegration;

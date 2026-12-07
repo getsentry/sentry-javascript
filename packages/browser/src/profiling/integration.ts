@@ -1,5 +1,5 @@
-import type { IntegrationFn } from '@sentry/core';
-import { debug, defineIntegration, getActiveSpan, getRootSpan, hasSpansEnabled } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
+import { debug, getActiveSpan, getRootSpan, hasSpansEnabled } from '@sentry/core';
 import type { BrowserOptions } from '../client';
 import { DEBUG_BUILD } from '../debug-build';
 import { WINDOW } from '../helpers';
@@ -58,4 +58,5 @@ const _browserProfilingIntegration = (() => {
   };
 }) satisfies IntegrationFn;
 
-export const browserProfilingIntegration = defineIntegration(_browserProfilingIntegration);
+export const browserProfilingIntegration: DefinedIntegration<typeof _browserProfilingIntegration> =
+  _browserProfilingIntegration;

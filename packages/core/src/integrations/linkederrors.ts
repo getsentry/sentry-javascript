@@ -1,5 +1,4 @@
-import { defineIntegration } from '../integration';
-import type { IntegrationFn } from '../types/integration';
+import type { IntegrationFn, DefinedIntegration } from '../types/integration';
 import { applyAggregateErrorsToEvent } from '../utils/aggregate-errors';
 import { exceptionFromError } from '../utils/eventbuilder';
 
@@ -27,4 +26,4 @@ const _linkedErrorsIntegration = ((options: LinkedErrorsOptions = {}) => {
   };
 }) satisfies IntegrationFn;
 
-export const linkedErrorsIntegration = defineIntegration(_linkedErrorsIntegration);
+export const linkedErrorsIntegration: DefinedIntegration<typeof _linkedErrorsIntegration> = _linkedErrorsIntegration;

@@ -1,11 +1,27 @@
-import type { Client, Event, EventHint, IntegrationFn } from '@sentry/core';
+import type { Client, Event, EventHint, IntegrationFn, DefinedIntegration } from '@sentry/core';
 import {
   _INTERNAL_addFeatureFlagToActiveSpan,
   _INTERNAL_copyFlagsFromScopeToEvent,
   _INTERNAL_insertFlagToScope,
-  defineIntegration,
 } from '@sentry/core';
 import type { FeatureGate, StatsigClient } from './types';
+
+const _statsigIntegration = (({ featureFlagClient: statsigClient }: { featureFlagClient: StatsigClient }) => {
+  return {
+    name: 'Statsig' as const,
+
+    setup(_client: Client) {
+      statsigClient.on('gate_evaluation', (event: { gate: FeatureGate }) => {
+        _INTERNAL_insertFlagToScope(event.gate.name, event.gate.value);
+        _INTERNAL_addFeatureFlagToActiveSpan(event.gate.name, event.gate.value);
+      });
+    },
+
+    processEvent(event: Event, _hint: EventHint, _client: Client): Event {
+      return _INTERNAL_copyFlagsFromScopeToEvent(event);
+    },
+  };
+}) satisfies IntegrationFn;
 
 /**
  * Sentry integration for capturing feature flag evaluations from the Statsig js-client SDK.
@@ -30,21 +46,4 @@ import type { FeatureGate, StatsigClient } from './types';
  * Sentry.captureException(new Error('something went wrong'));
  * ```
  */
-export const statsigIntegration = defineIntegration(
-  ({ featureFlagClient: statsigClient }: { featureFlagClient: StatsigClient }) => {
-    return {
-      name: 'Statsig' as const,
-
-      setup(_client: Client) {
-        statsigClient.on('gate_evaluation', (event: { gate: FeatureGate }) => {
-          _INTERNAL_insertFlagToScope(event.gate.name, event.gate.value);
-          _INTERNAL_addFeatureFlagToActiveSpan(event.gate.name, event.gate.value);
-        });
-      },
-
-      processEvent(event: Event, _hint: EventHint, _client: Client): Event {
-        return _INTERNAL_copyFlagsFromScopeToEvent(event);
-      },
-    };
-  },
-) satisfies IntegrationFn;
+export const statsigIntegration: DefinedIntegration<typeof _statsigIntegration> = _statsigIntegration;

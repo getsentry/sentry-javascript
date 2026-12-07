@@ -7,9 +7,8 @@ import {
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
 import { FUNCTION } from '@sentry/conventions/op';
-import type { Integration, Options, Span } from '@sentry/core';
+import type { Integration, Options, Span, DefinedIntegration, IntegrationFn } from '@sentry/core';
 import {
-  defineIntegration,
   getActiveSpan,
   getClient,
   getSpanStatusFromHttpCode,
@@ -167,8 +166,7 @@ function setDataResult(span: Span, data: TracingChannelPayloadWithSpan<NuxtDataP
   span.setStatus(getSpanStatusFromHttpCode(Number(error.status ?? error.statusCode)));
 }
 
-/** Makes spans from the `nuxt.*` tracing channels. Nuxt publishes nothing when the `nuxt` channel group is off. */
-export const nuxtTracingChannelIntegration = defineIntegration(() => ({
+const _nuxtTracingChannelIntegration = (() => ({
   name: INTEGRATION_NAME,
   setupOnce() {
     if (!diagnosticsTracingChannel) {
@@ -185,7 +183,11 @@ export const nuxtTracingChannelIntegration = defineIntegration(() => ({
       beforeSpanEnd: setDataResult,
     });
   },
-}));
+})) satisfies IntegrationFn;
+
+/** Makes spans from the `nuxt.*` tracing channels. Nuxt publishes nothing when the `nuxt` channel group is off. */
+export const nuxtTracingChannelIntegration: DefinedIntegration<typeof _nuxtTracingChannelIntegration> =
+  _nuxtTracingChannelIntegration;
 
 /** Adds the integration next to the defaults, so that an `integrations` function of the user can remove it. */
 export function withNuxtTracingChannelIntegration(

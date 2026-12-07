@@ -38,7 +38,6 @@ import {
 } from '@sentry/core/server';
 import {
   debug,
-  defineIntegration,
   safeCallback,
   getSpanStatusFromHttpCode,
   httpHeadersToSpanAttributes,
@@ -280,13 +279,11 @@ const _httpServerSpansIntegration = ((options: HttpServerSpansIntegrationOptions
  * This integration emits spans for incoming requests handled via the node `http` module.
  * It requires the `httpServerIntegration` to be present.
  */
-export const httpServerSpansIntegration = defineIntegration(_httpServerSpansIntegration) as (
-  options?: HttpServerSpansIntegrationOptions,
-) => Integration & {
+export const httpServerSpansIntegration: (options?: HttpServerSpansIntegrationOptions) => Integration & {
   name: 'Http.ServerSpans';
   setup: (client: NodeClient) => void;
   processEvent: (event: Event) => Event | null;
-};
+} = _httpServerSpansIntegration;
 
 function isKnownPrefetchRequest(req: HttpIncomingMessage): boolean {
   // Currently only handles Next.js prefetch requests but may check other frameworks in the future.

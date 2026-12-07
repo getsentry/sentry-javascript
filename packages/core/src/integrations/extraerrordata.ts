@@ -1,9 +1,8 @@
 import { DEBUG_BUILD } from '../debug-build';
-import { defineIntegration } from '../integration';
 import type { Contexts } from '../types/context';
 import type { ExtendedError } from '../types/error';
 import type { Event, EventHint } from '../types/event';
-import type { IntegrationFn } from '../types/integration';
+import type { IntegrationFn, DefinedIntegration } from '../types/integration';
 import { debug } from '../utils/debug-logger';
 import { isError, isPlainObject } from '../utils/is';
 import { normalize } from '../utils/normalize';
@@ -40,7 +39,8 @@ const _extraErrorDataIntegration = ((options: Partial<ExtraErrorDataOptions> = {
   };
 }) satisfies IntegrationFn;
 
-export const extraErrorDataIntegration = defineIntegration(_extraErrorDataIntegration);
+export const extraErrorDataIntegration: DefinedIntegration<typeof _extraErrorDataIntegration> =
+  _extraErrorDataIntegration;
 
 function _enhanceEventWithErrorData(
   event: Event,

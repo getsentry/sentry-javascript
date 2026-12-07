@@ -13,16 +13,15 @@
  * OpenFeature.addHooks(new Sentry.OpenFeatureIntegrationHook());
  * ```
  */
-import type { Client, Event, EventHint, IntegrationFn } from '@sentry/core';
+import type { Client, Event, EventHint, IntegrationFn, DefinedIntegration } from '@sentry/core';
 import {
   _INTERNAL_addFeatureFlagToActiveSpan,
   _INTERNAL_copyFlagsFromScopeToEvent,
   _INTERNAL_insertFlagToScope,
-  defineIntegration,
 } from '@sentry/core';
 import type { EvaluationDetails, HookContext, HookHints, JsonValue, OpenFeatureHook } from './types';
 
-export const openFeatureIntegration = defineIntegration(() => {
+const _openFeatureIntegration = (() => {
   return {
     name: 'OpenFeature' as const,
 
@@ -31,6 +30,8 @@ export const openFeatureIntegration = defineIntegration(() => {
     },
   };
 }) satisfies IntegrationFn;
+
+export const openFeatureIntegration: DefinedIntegration<typeof _openFeatureIntegration> = _openFeatureIntegration;
 
 /**
  * OpenFeature Hook class implementation.

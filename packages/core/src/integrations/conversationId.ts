@@ -1,8 +1,7 @@
 import { GEN_AI_CONVERSATION_ID } from '@sentry/conventions/attributes';
 import type { Client } from '../client';
 import { getCurrentScope, getIsolationScope } from '../currentScopes';
-import { defineIntegration } from '../integration';
-import type { IntegrationFn } from '../types/integration';
+import type { IntegrationFn, DefinedIntegration } from '../types/integration';
 import type { Span } from '../types/span';
 import { spanToStaticSpanJSON } from '../utils/spanUtils';
 
@@ -43,4 +42,5 @@ const _conversationIdIntegration = (() => {
  * and applies it to spans when they start. This ensures the conversation ID is
  * available for all AI-related operations.
  */
-export const conversationIdIntegration = defineIntegration(_conversationIdIntegration);
+export const conversationIdIntegration: DefinedIntegration<typeof _conversationIdIntegration> =
+  _conversationIdIntegration;

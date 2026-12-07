@@ -10,7 +10,6 @@ import {
 import { FUNCTION, HTTP_SERVER } from '@sentry/conventions/op';
 import {
   _INTERNAL_performanceTimeToSeconds as performanceTimeToSeconds,
-  defineIntegration,
   getActiveSpan,
   getDefaultIsolationScope,
   getIsolationScope,
@@ -24,6 +23,7 @@ import {
 } from '@sentry/core';
 import type { InvocationEvent, RenderEvent } from '@solidjs/web';
 import { OBSERVE } from 'solid-js';
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
 const INTEGRATION_NAME = 'SolidServerObserve';
 
@@ -93,12 +93,7 @@ function nameRequestAfterRenderRoute({ route }: RenderEvent): void {
   }
 }
 
-/**
- * Turns the records of Solid's observe and dev builds into Sentry data: a span for every server function execution,
- * and the route of a render as the name of its request span, with any router. Production builds have no records, so
- * this does nothing there.
- */
-export const solidServerObserveIntegration = defineIntegration(() => {
+const _solidServerObserveIntegration = (() => {
   return {
     name: INTEGRATION_NAME,
     setup() {
@@ -107,4 +102,12 @@ export const solidServerObserveIntegration = defineIntegration(() => {
       OBSERVE?.records.subscribe('render', nameRequestAfterRenderRoute);
     },
   };
-});
+}) satisfies IntegrationFn;
+
+/**
+ * Turns the records of Solid's observe and dev builds into Sentry data: a span for every server function execution,
+ * and the route of a render as the name of its request span, with any router. Production builds have no records, so
+ * this does nothing there.
+ */
+export const solidServerObserveIntegration: DefinedIntegration<typeof _solidServerObserveIntegration> =
+  _solidServerObserveIntegration;

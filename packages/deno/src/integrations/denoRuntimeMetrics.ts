@@ -1,5 +1,6 @@
 import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
-import { _INTERNAL_safeDateNow, defineIntegration, metrics } from '@sentry/core';
+import { _INTERNAL_safeDateNow, metrics } from '@sentry/core';
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
 const INTEGRATION_NAME = 'DenoRuntimeMetrics' as const;
 const DEFAULT_INTERVAL_MS = 30_000;
@@ -36,19 +37,7 @@ export interface DenoRuntimeMetricsOptions {
   collectionIntervalMs?: number;
 }
 
-/**
- * Automatically collects Deno runtime metrics and emits them to Sentry.
- *
- * @example
- * ```ts
- * Sentry.init({
- *   integrations: [
- *     Sentry.denoRuntimeMetricsIntegration(),
- *   ],
- * });
- * ```
- */
-export const denoRuntimeMetricsIntegration = defineIntegration((options: DenoRuntimeMetricsOptions = {}) => {
+const _denoRuntimeMetricsIntegration = ((options: DenoRuntimeMetricsOptions = {}) => {
   const rawInterval = options.collectionIntervalMs ?? DEFAULT_INTERVAL_MS;
   let collectionIntervalMs: number;
   if (!Number.isFinite(rawInterval)) {
@@ -133,4 +122,19 @@ export const denoRuntimeMetricsIntegration = defineIntegration((options: DenoRun
       }
     },
   };
-});
+}) satisfies IntegrationFn;
+
+/**
+ * Automatically collects Deno runtime metrics and emits them to Sentry.
+ *
+ * @example
+ * ```ts
+ * Sentry.init({
+ *   integrations: [
+ *     Sentry.denoRuntimeMetricsIntegration(),
+ *   ],
+ * });
+ * ```
+ */
+export const denoRuntimeMetricsIntegration: DefinedIntegration<typeof _denoRuntimeMetricsIntegration> =
+  _denoRuntimeMetricsIntegration;

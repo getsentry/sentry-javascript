@@ -8,12 +8,12 @@ import type {
   FetchBreadcrumbHint,
   HandlerDataFetch,
   IntegrationFn,
+  DefinedIntegration,
 } from '@sentry/core';
 import {
   addBreadcrumb,
   addFetchInstrumentationHandler,
   debug,
-  defineIntegration,
   filterCollectedUrl,
   getBreadcrumbLogLevelFromHttpStatusCode,
   getClient,
@@ -83,7 +83,7 @@ const _breadcrumbsIntegration = ((options: Partial<BreadcrumbsOptions> = {}) => 
   };
 }) satisfies IntegrationFn;
 
-export const breadcrumbsIntegration = defineIntegration(_breadcrumbsIntegration);
+export const breadcrumbsIntegration: DefinedIntegration<typeof _breadcrumbsIntegration> = _breadcrumbsIntegration;
 
 /**
  * Adds a breadcrumb for Sentry events or transactions if this option is enabled.

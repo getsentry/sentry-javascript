@@ -1,7 +1,8 @@
-import { captureSession, debug, defineIntegration, getIsolationScope, startSession } from '@sentry/core';
+import { captureSession, debug, getIsolationScope, startSession } from '@sentry/core';
 import { addHistoryInstrumentationHandler, whenIdleOrHidden } from '@sentry/browser-utils';
 import { DEBUG_BUILD } from '../debug-build';
 import { WINDOW } from '../helpers';
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
 interface BrowserSessionOptions {
   /**
@@ -16,13 +17,7 @@ interface BrowserSessionOptions {
   lifecycle?: 'route' | 'page';
 }
 
-/**
- * When added, automatically creates sessions which allow you to track adoption and crashes (crash free rate) in your Releases in Sentry.
- * More information: https://docs.sentry.io/product/releases/health/
- *
- * Note: In order for session tracking to work, you need to set up Releases: https://docs.sentry.io/product/releases/
- */
-export const browserSessionIntegration = defineIntegration((options: BrowserSessionOptions = {}) => {
+const _browserSessionIntegration = ((options: BrowserSessionOptions = {}) => {
   const lifecycle = options.lifecycle ?? 'page';
 
   return {
@@ -98,4 +93,13 @@ export const browserSessionIntegration = defineIntegration((options: BrowserSess
       }
     },
   };
-});
+}) satisfies IntegrationFn;
+
+/**
+ * When added, automatically creates sessions which allow you to track adoption and crashes (crash free rate) in your Releases in Sentry.
+ * More information: https://docs.sentry.io/product/releases/health/
+ *
+ * Note: In order for session tracking to work, you need to set up Releases: https://docs.sentry.io/product/releases/
+ */
+export const browserSessionIntegration: DefinedIntegration<typeof _browserSessionIntegration> =
+  _browserSessionIntegration;

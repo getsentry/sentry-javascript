@@ -1,5 +1,5 @@
-import type { IntegrationFn } from '@sentry/core';
-import { createStackParser, defineIntegration, dirname } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
+import { createStackParser, dirname } from '@sentry/core';
 import { nodeStackLineParser } from '@sentry/core/server';
 
 const INTEGRATION_NAME = 'NormalizePaths' as const;
@@ -116,4 +116,5 @@ const _normalizePathsIntegration = (() => {
  * })
  * ```
  */
-export const normalizePathsIntegration = defineIntegration(_normalizePathsIntegration);
+export const normalizePathsIntegration: DefinedIntegration<typeof _normalizePathsIntegration> =
+  _normalizePathsIntegration;

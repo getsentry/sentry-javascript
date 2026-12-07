@@ -1,10 +1,9 @@
-import type { Client, Event, EventHint, IntegrationFn } from '@sentry/core';
+import type { Client, Event, EventHint, IntegrationFn, DefinedIntegration } from '@sentry/core';
 import {
   _INTERNAL_addFeatureFlagToActiveSpan,
   _INTERNAL_copyFlagsFromScopeToEvent,
   _INTERNAL_insertFlagToScope,
   debug,
-  defineIntegration,
   fill,
 } from '@sentry/core';
 import { DEBUG_BUILD } from '../../../debug-build';
@@ -13,6 +12,21 @@ import type { UnleashClient, UnleashClientClass } from './types';
 type UnleashIntegrationOptions = {
   featureFlagClientClass: UnleashClientClass;
 };
+
+const _unleashIntegration = (({ featureFlagClientClass: unleashClientClass }: UnleashIntegrationOptions) => {
+  return {
+    name: 'Unleash' as const,
+
+    setupOnce() {
+      const unleashClientPrototype = unleashClientClass.prototype as UnleashClient;
+      fill(unleashClientPrototype, 'isEnabled', _wrappedIsEnabled);
+    },
+
+    processEvent(event: Event, _hint: EventHint, _client: Client): Event {
+      return _INTERNAL_copyFlagsFromScopeToEvent(event);
+    },
+  };
+}) satisfies IntegrationFn;
 
 /**
  * Sentry integration for capturing feature flag evaluations from the Unleash SDK.
@@ -36,22 +50,7 @@ type UnleashIntegrationOptions = {
  * Sentry.captureException(new Error('something went wrong'));
  * ```
  */
-export const unleashIntegration = defineIntegration(
-  ({ featureFlagClientClass: unleashClientClass }: UnleashIntegrationOptions) => {
-    return {
-      name: 'Unleash' as const,
-
-      setupOnce() {
-        const unleashClientPrototype = unleashClientClass.prototype as UnleashClient;
-        fill(unleashClientPrototype, 'isEnabled', _wrappedIsEnabled);
-      },
-
-      processEvent(event: Event, _hint: EventHint, _client: Client): Event {
-        return _INTERNAL_copyFlagsFromScopeToEvent(event);
-      },
-    };
-  },
-) satisfies IntegrationFn;
+export const unleashIntegration: DefinedIntegration<typeof _unleashIntegration> = _unleashIntegration;
 
 /**
  * Wraps the UnleashClient.isEnabled method to capture feature flag evaluations. Its only side effect is writing to Sentry scope.

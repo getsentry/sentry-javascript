@@ -1,13 +1,7 @@
 import type { ClientRequest, RequestOptions } from 'node:http';
-import type { Span } from '@sentry/core';
+import type { Span, DefinedIntegration, IntegrationFn } from '@sentry/core';
 import { URL_FULL } from '@sentry/conventions/attributes';
-import {
-  defineIntegration,
-  getClient,
-  hasSpansEnabled,
-  hasSpanStreamingEnabled,
-  stripDataUrlContent,
-} from '@sentry/core';
+import { getClient, hasSpansEnabled, hasSpanStreamingEnabled, stripDataUrlContent } from '@sentry/core';
 import type {
   AssertTrue,
   CheckServerRequestOptions,
@@ -103,11 +97,7 @@ type HttpServerRequestOptions = {
   [K in keyof Required<ServerRequestOptions<HttpIncomingMessage, HttpServerResponse>>]: HttpOptions[K];
 };
 
-/**
- * The http integration instruments Node's internal http and https modules.
- * It creates breadcrumbs and spans for outgoing HTTP requests which will be attached to the currently active span.
- */
-export const httpIntegration = defineIntegration((options: HttpOptions = {}) => {
+const _httpIntegration = ((options: HttpOptions = {}) => {
   const spans = options.spans ?? true;
   const enableServerSpans = spans && !options.disableIncomingRequestSpans;
 
@@ -181,4 +171,10 @@ export const httpIntegration = defineIntegration((options: HttpOptions = {}) => 
       return serverSpans.processEvent(event);
     },
   };
-});
+}) satisfies IntegrationFn;
+
+/**
+ * The http integration instruments Node's internal http and https modules.
+ * It creates breadcrumbs and spans for outgoing HTTP requests which will be attached to the currently active span.
+ */
+export const httpIntegration: DefinedIntegration<typeof _httpIntegration> = _httpIntegration;

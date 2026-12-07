@@ -1,6 +1,5 @@
 import { isBotUserAgent } from '@sentry/browser-utils';
-import type { IntegrationFn } from '@sentry/core';
-import { defineIntegration } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
 import { linkTraces } from '../tracing/linkedTraces';
 
 interface LinkedTracesOptions {
@@ -38,4 +37,4 @@ const _linkedTracesIntegration = ((options: LinkedTracesOptions = {}) => {
 /**
  * Links each new trace to the previous one, so you can navigate between traces in Sentry.
  */
-export const linkedTracesIntegration = defineIntegration(_linkedTracesIntegration);
+export const linkedTracesIntegration: DefinedIntegration<typeof _linkedTracesIntegration> = _linkedTracesIntegration;

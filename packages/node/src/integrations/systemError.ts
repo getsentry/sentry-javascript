@@ -1,5 +1,5 @@
 import * as util from 'node:util';
-import { defineIntegration } from '@sentry/core';
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
 const INTEGRATION_NAME = 'NodeSystemError' as const;
 
@@ -38,10 +38,7 @@ type Options = {
   includePaths?: boolean;
 };
 
-/**
- * Captures context for Node.js SystemError errors.
- */
-export const systemErrorIntegration = defineIntegration((options: Options = {}) => {
+const _systemErrorIntegration = ((options: Options = {}) => {
   return {
     name: INTEGRATION_NAME,
     processEvent: (event, hint, client) => {
@@ -79,4 +76,9 @@ export const systemErrorIntegration = defineIntegration((options: Options = {}) 
       return event;
     },
   };
-});
+}) satisfies IntegrationFn;
+
+/**
+ * Captures context for Node.js SystemError errors.
+ */
+export const systemErrorIntegration: DefinedIntegration<typeof _systemErrorIntegration> = _systemErrorIntegration;

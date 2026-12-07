@@ -1,5 +1,4 @@
-import type { IntegrationFn } from '@sentry/core';
-import { defineIntegration } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
 import { captureStorageEvents } from './captureStorageEvents';
 import { captureTracingEvents } from './captureTracingEvents';
 import { captureServerTimingHeaders } from './setServerTimingHeaders';
@@ -59,4 +58,4 @@ const _nitroIntegration = ((options: NitroIntegrationOptions = {}) => {
  * tracing-without-performance mode too; without tracing, the spans it starts are non-recording.
  * Error capture is handled by the `@sentry/nitro` runtime plugin's Nitro `error` hook.
  */
-export const nitroIntegration = defineIntegration(_nitroIntegration);
+export const nitroIntegration: DefinedIntegration<typeof _nitroIntegration> = _nitroIntegration;

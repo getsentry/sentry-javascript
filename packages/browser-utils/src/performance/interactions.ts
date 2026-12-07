@@ -14,10 +14,16 @@ import {
   URL_TEMPLATE,
 } from '@sentry/conventions/attributes';
 import { UI_ACTION_CLICK, UI_INTERACTION_CLICK } from '@sentry/conventions/op';
-import type { Client, IntegrationFn, Span, StartSpanOptions, TransactionSource } from '@sentry/core';
+import type {
+  Client,
+  IntegrationFn,
+  Span,
+  StartSpanOptions,
+  TransactionSource,
+  DefinedIntegration,
+} from '@sentry/core';
 import {
   debug,
-  defineIntegration,
   filterCollectedUrl,
   getActiveSpan,
   getRootSpan,
@@ -154,7 +160,7 @@ const _interactionsIntegration = ((options: InteractionsOptions = {}) => {
  * });
  * ```
  */
-export const interactionsIntegration = defineIntegration(_interactionsIntegration);
+export const interactionsIntegration: DefinedIntegration<typeof _interactionsIntegration> = _interactionsIntegration;
 
 function isRouteSpan(span: Span): boolean {
   if (getRootSpan(span) !== span) {

@@ -1,7 +1,6 @@
 import type { Client } from '../client';
 import { getClient } from '../currentScopes';
-import { defineIntegration } from '../integration';
-import type { IntegrationFn } from '../types/integration';
+import type { IntegrationFn, DefinedIntegration } from '../types/integration';
 import type { WrappedFunction } from '../types/wrappedfunction';
 import { getOriginalFunction } from '../utils/object';
 
@@ -67,4 +66,5 @@ const _functionToStringIntegration = (() => {
  * });
  * ```
  */
-export const functionToStringIntegration = defineIntegration(_functionToStringIntegration);
+export const functionToStringIntegration: DefinedIntegration<typeof _functionToStringIntegration> =
+  _functionToStringIntegration;

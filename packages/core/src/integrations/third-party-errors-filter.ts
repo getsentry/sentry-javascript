@@ -1,4 +1,3 @@
-import { defineIntegration } from '../integration';
 import { addMetadataToStackFrames, stripMetadataFromStackFrames } from '../metadata';
 import type { EventItem } from '../types/envelope';
 import type { Event } from '../types/event';
@@ -6,6 +5,7 @@ import type { StackFrame } from '../types/stackframe';
 import { forEachEnvelopeItem } from '../utils/envelope';
 import { getFramesFromEvent } from '../utils/stacktrace';
 import { GLOBAL_OBJ } from '../utils/worldwide';
+import type { DefinedIntegration, IntegrationFn } from '../types/integration';
 
 interface Options {
   /**
@@ -46,10 +46,7 @@ interface Options {
   ignoreSentryInternalFrames?: boolean;
 }
 
-/**
- * This integration allows you to filter out, or tag error events that do not come from user code marked with a bundle key via the Sentry bundler plugins.
- */
-export const thirdPartyErrorFilterIntegration = defineIntegration((options: Options) => {
+const _thirdPartyErrorFilterIntegration = ((options: Options) => {
   const ignoreSentryInternalFrames = options.ignoreSentryInternalFrames ?? false;
 
   return {
@@ -125,7 +122,13 @@ export const thirdPartyErrorFilterIntegration = defineIntegration((options: Opti
       return event;
     },
   };
-});
+}) satisfies IntegrationFn;
+
+/**
+ * This integration allows you to filter out, or tag error events that do not come from user code marked with a bundle key via the Sentry bundler plugins.
+ */
+export const thirdPartyErrorFilterIntegration: DefinedIntegration<typeof _thirdPartyErrorFilterIntegration> =
+  _thirdPartyErrorFilterIntegration;
 
 /** Checks if a frame is Sentry-internal via runtime depth, function name, or source patterns. */
 function isSentryInternalFrame(frame: StackFrame, frameIndex: number, insideSentryWrapped: boolean): boolean {

@@ -1,8 +1,8 @@
 import * as diagnosticsChannel from '../../utils/diagnosticsChannel';
 import { SENTRY_OP, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { HTTP_SERVER } from '@sentry/conventions/op';
-import type { IntegrationFn } from '@sentry/core';
-import { defineIntegration, startInactiveSpan } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
+import { startInactiveSpan } from '@sentry/core';
 import type { HonoRuntime } from './connInfo';
 import type { Env, Hono, MatchedHandler, MiddlewareHandler } from './honoTypes';
 import type { OrchestrionChannelContext } from '../../orchestrion/types';
@@ -174,4 +174,4 @@ const _honoIntegration = ((options: HonoIntegrationOptions = {}) => {
  * Registering `@sentry/hono`'s `sentry()` middleware manually alongside it is safe — request handling
  * is deduplicated per request.
  */
-export const honoIntegration = defineIntegration(_honoIntegration);
+export const honoIntegration: DefinedIntegration<typeof _honoIntegration> = _honoIntegration;

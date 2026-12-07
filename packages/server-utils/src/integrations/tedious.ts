@@ -4,14 +4,8 @@
 
 import { EventEmitter } from 'node:events';
 import * as diagnosticsChannel from '../utils/diagnosticsChannel';
-import type { IntegrationFn, SpanAttributes } from '@sentry/core';
-import {
-  defineIntegration,
-  getClient,
-  hasSpanStreamingEnabled,
-  SPAN_STATUS_ERROR,
-  startInactiveSpan,
-} from '@sentry/core';
+import type { IntegrationFn, SpanAttributes, DefinedIntegration } from '@sentry/core';
+import { getClient, hasSpanStreamingEnabled, SPAN_STATUS_ERROR, startInactiveSpan } from '@sentry/core';
 import {
   DB_NAMESPACE,
   DB_OPERATION_NAME,
@@ -282,4 +276,4 @@ function instrumentTedious(): void {
  * injects into tedious's `Connection` request methods (each traced as one db span) and `Connection.connect`
  * (active-database bookkeeping). Requires the Sentry runtime hook or bundler plugin to be active.
  */
-export const tediousIntegration = defineIntegration(_tediousIntegration);
+export const tediousIntegration: DefinedIntegration<typeof _tediousIntegration> = _tediousIntegration;

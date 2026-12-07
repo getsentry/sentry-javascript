@@ -1,10 +1,9 @@
-import type { Client, Event, IntegrationFn, Primitive, StackParser } from '@sentry/core';
+import type { Client, Event, IntegrationFn, Primitive, StackParser, DefinedIntegration } from '@sentry/core';
 import {
   addGlobalErrorInstrumentationHandler,
   addGlobalUnhandledRejectionInstrumentationHandler,
   captureEvent,
   debug,
-  defineIntegration,
   getClient,
   isPrimitive,
   isString,
@@ -48,7 +47,8 @@ const _globalHandlersIntegration = ((options: Partial<GlobalHandlersIntegrations
   };
 }) satisfies IntegrationFn;
 
-export const globalHandlersIntegration = defineIntegration(_globalHandlersIntegration);
+export const globalHandlersIntegration: DefinedIntegration<typeof _globalHandlersIntegration> =
+  _globalHandlersIntegration;
 
 function _installGlobalOnErrorHandler(client: Client): void {
   addGlobalErrorInstrumentationHandler(data => {

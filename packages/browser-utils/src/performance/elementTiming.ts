@@ -9,8 +9,8 @@ import {
   UI_ELEMENT_WIDTH,
 } from '@sentry/conventions/attributes';
 import { UI_ELEMENT_LOAD_TIME, UI_ELEMENT_RENDER_TIME } from '@sentry/conventions/metrics';
-import type { IntegrationFn } from '@sentry/core';
-import { browserPerformanceTimeOrigin, defineIntegration, filterCollectedUrl, metrics } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
+import { browserPerformanceTimeOrigin, filterCollectedUrl, metrics } from '@sentry/core';
 import { addPerformanceInstrumentationHandler } from '../instrumentation/performanceObserver';
 import { getBrowserPerformanceAPI } from './utils';
 
@@ -112,7 +112,7 @@ const _elementTimingIntegration = (() => {
  * This emits `ui.element.render_time` and `ui.element.load_time` (for images)
  * as distribution metrics, tagged with the element's identifier and paint type.
  */
-export const elementTimingIntegration = defineIntegration(_elementTimingIntegration);
+export const elementTimingIntegration: DefinedIntegration<typeof _elementTimingIntegration> = _elementTimingIntegration;
 
 /**
  * @deprecated Use `elementTimingIntegration` instead. This function is a no-op and will be removed in a future version.

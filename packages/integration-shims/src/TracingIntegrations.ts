@@ -1,12 +1,13 @@
-import { consoleSandbox, defineIntegration } from '@sentry/core';
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
+import { consoleSandbox } from '@sentry/core';
 
 /**
  * Creates a shim for one of the integrations that make up `browserTracingIntegration`.
  * It is needed in order for the CDN bundles to continue working when users add/remove tracing
  * from it, without changing their config. This is necessary for the loader mechanism.
  */
-function makeTracingIntegrationShim(name: string, functionName: string): ReturnType<typeof defineIntegration> {
-  return defineIntegration((_options?: unknown) => {
+function makeTracingIntegrationShim(name: string, functionName: string): DefinedIntegration<IntegrationFn> {
+  return (_options?: unknown) => {
     consoleSandbox(() => {
       console.warn(`You are using ${functionName}() even though this bundle does not include tracing.`);
     });
@@ -14,7 +15,7 @@ function makeTracingIntegrationShim(name: string, functionName: string): ReturnT
     return {
       name,
     };
-  });
+  };
 }
 
 /**

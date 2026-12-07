@@ -1,6 +1,5 @@
 import * as diagnosticsChannel from '../utils/diagnosticsChannel';
-import type { IntegrationFn } from '@sentry/core';
-import { defineIntegration } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
 import { wrapMcpServerWithSentry } from '@sentry/core/server';
 import type { OrchestrionChannelContext } from '../orchestrion/types';
 import { CHANNELS } from '../orchestrion/channels';
@@ -47,4 +46,4 @@ function subscribe(): void {
  * by hand. Enabled by default. Requires the runtime hook or a bundler plugin (orchestrion) to
  * inject the constructor channel.
  */
-export const mcpServerIntegration = defineIntegration(_mcpServerIntegration);
+export const mcpServerIntegration: DefinedIntegration<typeof _mcpServerIntegration> = _mcpServerIntegration;

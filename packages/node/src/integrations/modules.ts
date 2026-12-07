@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { Module } from 'node:module';
-import { defineIntegration, type IntegrationFn } from '@sentry/core';
+import { type IntegrationFn } from '@sentry/core';
 import { collectInstalledModules } from '@sentry/core/server';
+import type { DefinedIntegration } from '@sentry/core';
 
 type ModuleInfo = Record<string, string>;
 
@@ -51,7 +52,7 @@ const _modulesIntegration = (() => {
  * Adds the app's packages to the event. Versions injected at build time (e.g. by the Next.js SDK) are used as is.
  * Otherwise, it uses exact installed versions where they resolve from the entry file, and declared ranges for the rest.
  */
-export const modulesIntegration = defineIntegration(_modulesIntegration);
+export const modulesIntegration: DefinedIntegration<typeof _modulesIntegration> = _modulesIntegration;
 
 function readFile(path: string): string | undefined {
   try {

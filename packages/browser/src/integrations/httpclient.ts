@@ -1,4 +1,4 @@
-import type { Client, Event as SentryEvent, IntegrationFn } from '@sentry/core';
+import type { Client, Event as SentryEvent, IntegrationFn, DefinedIntegration } from '@sentry/core';
 import {
   _INTERNAL_filterCookies,
   _INTERNAL_filterKeyValueData,
@@ -6,7 +6,6 @@ import {
   addFetchInstrumentationHandler,
   captureEvent,
   debug,
-  defineIntegration,
   getClient,
   GLOBAL_OBJ,
   isSentryRequestUrl,
@@ -60,7 +59,7 @@ const _httpClientIntegration = ((options: Partial<HttpClientOptions> = {}) => {
 /**
  * Create events for failed client side HTTP requests.
  */
-export const httpClientIntegration = defineIntegration(_httpClientIntegration);
+export const httpClientIntegration: DefinedIntegration<typeof _httpClientIntegration> = _httpClientIntegration;
 
 /**
  * Interceptor function for fetch requests

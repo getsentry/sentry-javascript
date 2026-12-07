@@ -1,11 +1,20 @@
-import type { Client, Event, EventHint, IntegrationFn } from '@sentry/core';
+import type { Client, Event, EventHint, IntegrationFn, DefinedIntegration } from '@sentry/core';
 import {
   _INTERNAL_addFeatureFlagToActiveSpan,
   _INTERNAL_copyFlagsFromScopeToEvent,
   _INTERNAL_insertFlagToScope,
-  defineIntegration,
 } from '@sentry/core';
 import type { LDContext, LDEvaluationDetail, LDInspectionFlagUsedHandler } from './types';
+
+const _launchDarklyIntegration = (() => {
+  return {
+    name: 'LaunchDarkly' as const,
+
+    processEvent(event: Event, _hint: EventHint, _client: Client): Event {
+      return _INTERNAL_copyFlagsFromScopeToEvent(event);
+    },
+  };
+}) satisfies IntegrationFn;
 
 /**
  * Sentry integration for capturing feature flag evaluations from LaunchDarkly.
@@ -22,15 +31,7 @@ import type { LDContext, LDEvaluationDetail, LDInspectionFlagUsedHandler } from 
  * const ldClient = LaunchDarkly.initialize(..., {inspectors: [buildLaunchDarklyFlagUsedHandler()]});
  * ```
  */
-export const launchDarklyIntegration = defineIntegration(() => {
-  return {
-    name: 'LaunchDarkly' as const,
-
-    processEvent(event: Event, _hint: EventHint, _client: Client): Event {
-      return _INTERNAL_copyFlagsFromScopeToEvent(event);
-    },
-  };
-}) satisfies IntegrationFn;
+export const launchDarklyIntegration: DefinedIntegration<typeof _launchDarklyIntegration> = _launchDarklyIntegration;
 
 /**
  * LaunchDarkly hook to listen for and buffer flag evaluations. This needs to

@@ -1,7 +1,7 @@
 import { RPC_METHOD, RPC_SERVICE, RPC_SYSTEM_NAME, SENTRY_OP, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { GRPC } from '@sentry/conventions/op';
-import type { Client, IntegrationFn } from '@sentry/core';
-import { defineIntegration, fill, getClient } from '@sentry/core';
+import type { Client, IntegrationFn, DefinedIntegration } from '@sentry/core';
+import { fill, getClient } from '@sentry/core';
 import { startInactiveSpan } from '@sentry/node';
 import type { EventEmitter } from 'events';
 
@@ -61,7 +61,8 @@ const _googleCloudGrpcIntegration = ((options: { optional?: boolean } = {}) => {
 /**
  * Google Cloud Platform service requests tracking for GRPC APIs.
  */
-export const googleCloudGrpcIntegration = defineIntegration(_googleCloudGrpcIntegration);
+export const googleCloudGrpcIntegration: DefinedIntegration<typeof _googleCloudGrpcIntegration> =
+  _googleCloudGrpcIntegration;
 
 /** Returns a wrapped function that returns a stub with tracing enabled */
 function wrapCreateStub(origCreate: CreateStubFunc): CreateStubFunc {

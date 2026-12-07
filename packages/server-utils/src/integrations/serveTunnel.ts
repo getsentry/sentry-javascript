@@ -1,5 +1,4 @@
 import type { ServerTunnelOptions } from '@sentry/core';
-import { defineIntegration } from '@sentry/core';
 import {
   handleServedNodeTunnelRequest,
   setNodeTunnelHandler,
@@ -31,8 +30,8 @@ export function instrumentTunnelServers(): void {
  * Makes a `serveTunnelIntegration` that, unless `intercept` is off, also runs `instrumentRuntimeServers` to answer
  * tunnel requests on the runtime's own servers, like `Bun.serve` or `Deno.serve`.
  */
-export function makeServeTunnelIntegration(instrumentRuntimeServers?: () => void) {
-  return defineIntegration((options: ServerTunnelOptions = {}) => {
+export function makeServeTunnelIntegration(instrumentRuntimeServers?: () => void): typeof coreServeTunnelIntegration {
+  return (options: ServerTunnelOptions = {}) => {
     return {
       ...coreServeTunnelIntegration(options),
       setupOnce() {
@@ -42,5 +41,5 @@ export function makeServeTunnelIntegration(instrumentRuntimeServers?: () => void
         }
       },
     };
-  });
+  };
 }

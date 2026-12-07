@@ -1,9 +1,9 @@
-import { defineIntegration } from '../integration';
 import type { Event } from '../types/event';
 import type { StackFrame } from '../types/stackframe';
 import type { Stacktrace } from '../types/stacktrace';
 import { basename, relative } from '../utils/path';
 import { GLOBAL_OBJ } from '../utils/worldwide';
+import type { DefinedIntegration, IntegrationFn } from '../types/integration';
 
 type StackFrameIteratee = (frame: StackFrame) => StackFrame;
 
@@ -49,10 +49,7 @@ interface RewriteFramesOptions {
   iteratee?: StackFrameIteratee;
 }
 
-/**
- * Rewrite event frames paths.
- */
-export const rewriteFramesIntegration = defineIntegration((options: RewriteFramesOptions = {}) => {
+const _rewriteFramesIntegration = ((options: RewriteFramesOptions = {}) => {
   const root = options.root;
   const prefix = options.prefix || 'app:///';
 
@@ -100,7 +97,12 @@ export const rewriteFramesIntegration = defineIntegration((options: RewriteFrame
       return processedEvent;
     },
   };
-});
+}) satisfies IntegrationFn;
+
+/**
+ * Rewrite event frames paths.
+ */
+export const rewriteFramesIntegration: DefinedIntegration<typeof _rewriteFramesIntegration> = _rewriteFramesIntegration;
 
 /**
  * Exported only for tests.

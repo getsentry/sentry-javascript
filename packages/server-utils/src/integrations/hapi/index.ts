@@ -1,6 +1,5 @@
 import * as diagnosticsChannel from '../../utils/diagnosticsChannel';
-import type { IntegrationFn } from '@sentry/core';
-import { defineIntegration } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
 import type { OrchestrionChannelContext } from '../../orchestrion/types';
 import { CHANNELS } from '../../orchestrion/channels';
 import { hapiModuleNames } from '../../orchestrion/config/hapi';
@@ -120,7 +119,7 @@ function instrumentHapi(shouldHandleError?: HapiShouldHandleError): void {
  * `orchestrion:@hapi/hapi:route` / `:ext` channels injected into `@hapi/hapi`'s
  * `lib/server.js`. Requires the Sentry runtime hook or bundler plugin.
  */
-export const hapiIntegration = defineIntegration(_hapiIntegration);
+export const hapiIntegration: DefinedIntegration<typeof _hapiIntegration> = _hapiIntegration;
 
 /**
  * Add a Hapi plugin to capture errors to Sentry.

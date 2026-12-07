@@ -1,6 +1,5 @@
 import * as diagnosticsChannel from '../utils/diagnosticsChannel';
-import type { IntegrationFn } from '@sentry/core';
-import { defineIntegration } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
 import { type GenAiSpanResult, runGenAiSpanEnd, runGenAiSpanStart } from '../ai/core/span-hooks';
 import { resolveGenAiCallRecording } from '../ai/core/utils';
 import type { TypeSafeCallInfo, TypeSafeOptions } from '../ai/typesafe';
@@ -67,4 +66,4 @@ function instrumentTypeSafe(options: TypeSafeOptions): void {
  * Subscribes to the `orchestrion:@typesafe-ai/sdk:system-one` channel injected into
  * `TypeSafeClient.systemOne`, so it requires the Sentry runtime hook or bundler plugin.
  */
-export const typesafeIntegration = defineIntegration(_typesafeIntegration);
+export const typesafeIntegration: DefinedIntegration<typeof _typesafeIntegration> = _typesafeIntegration;

@@ -1,15 +1,9 @@
-import { closeSession, defineIntegration, endSession, getIsolationScope, startSession } from '@sentry/core';
+import { closeSession, endSession, getIsolationScope, startSession } from '@sentry/core';
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
 const INTEGRATION_NAME = 'ProcessSession' as const;
 
-/**
- * Records a Session for the current process to track release health.
- *
- * Once the process starts serving requests that are tracked as request sessions, release health is
- * reported through session aggregates instead, and the process session is discarded.
- * This integration exists so that we capture some form of session health data even when the process is not serving requests.
- */
-export const processSessionIntegration = defineIntegration(() => {
+const _processSessionIntegration = (() => {
   return {
     name: INTEGRATION_NAME,
     setup(client) {
@@ -49,4 +43,14 @@ export const processSessionIntegration = defineIntegration(() => {
       });
     },
   };
-});
+}) satisfies IntegrationFn;
+
+/**
+ * Records a Session for the current process to track release health.
+ *
+ * Once the process starts serving requests that are tracked as request sessions, release health is
+ * reported through session aggregates instead, and the process session is discarded.
+ * This integration exists so that we capture some form of session health data even when the process is not serving requests.
+ */
+export const processSessionIntegration: DefinedIntegration<typeof _processSessionIntegration> =
+  _processSessionIntegration;

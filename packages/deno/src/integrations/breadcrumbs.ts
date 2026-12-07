@@ -1,5 +1,5 @@
-import type { Client, Event as SentryEvent, IntegrationFn } from '@sentry/core';
-import { addBreadcrumb, consoleSandbox, defineIntegration, getClient, getEventDescription } from '@sentry/core';
+import type { Client, Event as SentryEvent, IntegrationFn, DefinedIntegration } from '@sentry/core';
+import { addBreadcrumb, consoleSandbox, getClient, getEventDescription } from '@sentry/core';
 
 interface BreadcrumbsOptions {
   sentry: boolean;
@@ -57,7 +57,7 @@ const _breadcrumbsIntegration = ((options: Partial<BreadcrumbsOptions> = {}) => 
  * })
  * ```
  */
-export const breadcrumbsIntegration = defineIntegration(_breadcrumbsIntegration);
+export const breadcrumbsIntegration: DefinedIntegration<typeof _breadcrumbsIntegration> = _breadcrumbsIntegration;
 
 /**
  * Adds a breadcrumb for Sentry events or transactions if this option is enabled.

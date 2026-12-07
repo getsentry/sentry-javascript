@@ -3,7 +3,6 @@ import { addBreadcrumb } from '../breadcrumbs';
 import type { Client } from '../client';
 import { getClient } from '../currentScopes';
 import { instrumentFetchRequest } from '../fetch';
-import { defineIntegration } from '../integration';
 import { addFetchInstrumentationHandler } from '../instrument/fetch';
 import { isTracingSuppressed } from '../tracing/trace';
 import type { FetchBreadcrumbData, FetchBreadcrumbHint } from '../types/breadcrumb';
@@ -115,7 +114,7 @@ export function createFetchIntegration({
     };
   }) satisfies IntegrationFn;
 
-  return defineIntegration(integration);
+  return integration;
 }
 
 function resolveConfig(client: Client, options: FetchIntegrationOptions): ClientConfig {

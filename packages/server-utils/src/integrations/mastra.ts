@@ -2,16 +2,8 @@ import * as diagnosticsChannel from '../utils/diagnosticsChannel';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { IntegrationFn } from '@sentry/core';
-import {
-  captureException,
-  consoleSandbox,
-  debug,
-  defineIntegration,
-  GLOBAL_OBJ,
-  isObjectLike,
-  withActiveSpan,
-} from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
+import { captureException, consoleSandbox, debug, GLOBAL_OBJ, isObjectLike, withActiveSpan } from '@sentry/core';
 import {
   COMMUNITY_MASTRA_SENTRY_EXPORTER_NAME,
   MASTRA_EXPORTER_BRAND,
@@ -396,4 +388,4 @@ function createObservabilityBootstrap(
  * `defaultIntegrations: integrations => integrations.filter(i => i.name !== 'Mastra')`.
  * Requires the runtime hook or bundler plugin, and `@mastra/core >= 1.63.2`.
  */
-export const mastraIntegration = defineIntegration(_mastraIntegration);
+export const mastraIntegration: DefinedIntegration<typeof _mastraIntegration> = _mastraIntegration;

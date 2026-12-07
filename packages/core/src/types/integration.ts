@@ -82,3 +82,11 @@ export interface Integration {
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type IntegrationFn<IntegrationType = Integration> = (...rest: any[]) => IntegrationType;
+
+/**
+ * The public type of an integration function. It hides the implementation details of the integration, as they are
+ * considered internal.
+ */
+export type DefinedIntegration<Fn extends IntegrationFn> = (
+  ...args: Parameters<Fn>
+) => Integration & { name: ReturnType<Fn>['name'] };

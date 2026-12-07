@@ -1,5 +1,13 @@
-import type { Client, Integration, IntegrationFn, MaxRequestBodySize, Span, SpanAttributes } from '@sentry/core';
-import { debug, defineIntegration, getClient, withIsolationScope } from '@sentry/core';
+import type {
+  Client,
+  Integration,
+  IntegrationFn,
+  MaxRequestBodySize,
+  Span,
+  SpanAttributes,
+  DefinedIntegration,
+} from '@sentry/core';
+import { debug, getClient, withIsolationScope } from '@sentry/core';
 import type { AssertTrue, CheckServerRequestOptions, ServerRequestOptions } from '@sentry/core/server';
 import { URL_PATH_PARAMETER_KEY_BASE } from '@sentry/conventions/attributes';
 import { wrapServerRequestHandler } from '@sentry/server-utils/request-handler';
@@ -135,7 +143,7 @@ const _bunServerIntegration = ((options: BunServerIntegrationOptions = {}): BunS
  * })
  * ```
  */
-export const bunServerIntegration = defineIntegration(_bunServerIntegration);
+export const bunServerIntegration: DefinedIntegration<typeof _bunServerIntegration> = _bunServerIntegration;
 
 let hasPatchedBunServe = false;
 

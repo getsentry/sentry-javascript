@@ -1,11 +1,7 @@
-import { consoleSandbox, defineIntegration } from '@sentry/core';
+import { consoleSandbox } from '@sentry/core';
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
-/**
- * This is a shim for the FetchStreamPerformance integration.
- * It is needed in order for the CDN bundles to continue working when users add/remove this integration
- * from it, without changing their config. This is necessary for the loader mechanism.
- */
-export const fetchStreamPerformanceIntegrationShim = defineIntegration(() => {
+const _fetchStreamPerformanceIntegrationShim = (() => {
   consoleSandbox(() => {
     console.warn('You are using fetchStreamPerformanceIntegration() even though this bundle does not include tracing.');
   });
@@ -13,4 +9,12 @@ export const fetchStreamPerformanceIntegrationShim = defineIntegration(() => {
   return {
     name: 'FetchStreamPerformance',
   };
-});
+}) satisfies IntegrationFn;
+
+/**
+ * This is a shim for the FetchStreamPerformance integration.
+ * It is needed in order for the CDN bundles to continue working when users add/remove this integration
+ * from it, without changing their config. This is necessary for the loader mechanism.
+ */
+export const fetchStreamPerformanceIntegrationShim: DefinedIntegration<typeof _fetchStreamPerformanceIntegrationShim> =
+  _fetchStreamPerformanceIntegrationShim;

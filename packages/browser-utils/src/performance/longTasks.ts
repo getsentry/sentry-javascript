@@ -1,5 +1,5 @@
-import type { IntegrationFn } from '@sentry/core';
-import { defineIntegration, GLOBAL_OBJ } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
+import { GLOBAL_OBJ } from '@sentry/core';
 import { isBotUserAgent } from '../isBotUserAgent';
 import { startTrackingLongAnimationFrames, startTrackingLongTasks } from './entries';
 
@@ -47,4 +47,4 @@ const _longTasksIntegration = ((options: LongTasksOptions = {}) => {
 /**
  * Captures long animation frames, or long tasks where those are not supported, as spans on the active span.
  */
-export const longTasksIntegration = defineIntegration(_longTasksIntegration);
+export const longTasksIntegration: DefinedIntegration<typeof _longTasksIntegration> = _longTasksIntegration;

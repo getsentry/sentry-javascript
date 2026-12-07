@@ -34,7 +34,6 @@ import {
 import { FUNCTION, ROUTER } from '@sentry/conventions/op';
 import type { Integration, Span } from '@sentry/core';
 import {
-  defineIntegration,
   debug,
   hasSpanStreamingEnabled,
   NAVIGATION_SPAN_NAME_FALLBACK,
@@ -75,8 +74,7 @@ function _browserTracingIntegration(
  *
  * Use this integration in combination with `TraceService`
  */
-export const browserTracingIntegration: typeof _browserTracingIntegration =
-  defineIntegration(_browserTracingIntegration);
+export const browserTracingIntegration: typeof _browserTracingIntegration = _browserTracingIntegration;
 
 /**
  * This function is extracted to make unit testing easier.

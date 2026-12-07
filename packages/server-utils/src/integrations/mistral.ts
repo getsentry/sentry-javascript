@@ -1,7 +1,7 @@
 import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import * as diagnosticsChannel from '../utils/diagnosticsChannel';
-import type { IntegrationFn, Span, SpanAttributeValue } from '@sentry/core';
-import { defineIntegration, startInactiveSpan } from '@sentry/core';
+import type { IntegrationFn, Span, SpanAttributeValue, DefinedIntegration } from '@sentry/core';
+import { startInactiveSpan } from '@sentry/core';
 import { getGenAiSpanOp, markCancelledIfAborted, resolveGenAiCallRecording } from '../ai/core/utils';
 import { type GenAiSpanResult, runGenAiSpanEnd, runGenAiSpanStart } from '../ai/core/span-hooks';
 import { addRequestAttributes, extractRequestAttributes } from '../ai/mistral';
@@ -114,4 +114,4 @@ function createGenAiSpan(
 /**
  * An integration to instrument @mistralai/mistrailai.
  */
-export const mistralAIIntegration = defineIntegration(_mistralAIIntegration);
+export const mistralAIIntegration: DefinedIntegration<typeof _mistralAIIntegration> = _mistralAIIntegration;

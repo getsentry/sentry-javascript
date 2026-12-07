@@ -1,7 +1,7 @@
 import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import * as diagnosticsChannel from '../utils/diagnosticsChannel';
-import type { IntegrationFn, Span, SpanAttributeValue } from '@sentry/core';
-import { defineIntegration, getClient, hasSpanStreamingEnabled, startInactiveSpan } from '@sentry/core';
+import type { IntegrationFn, Span, SpanAttributeValue, DefinedIntegration } from '@sentry/core';
+import { getClient, hasSpanStreamingEnabled, startInactiveSpan } from '@sentry/core';
 import { getGenAiSpanOp, getRequestSignal, markCancelledIfAborted, resolveGenAiCallRecording } from '../ai/core/utils';
 import { addRequestAttributes, extractRequestAttributes } from '../ai/openai';
 import { wrapApiPromiseResponse } from '../ai/core/apiPromise';
@@ -150,4 +150,4 @@ function wrapStreamResult(span: Span, data: OpenAiChannelContext): boolean {
  * diagnostics_channels injected into `openai`'s `create` methods (chat completions, responses, embeddings,
  * conversations, decisions), so it requires the Sentry runtime hook or bundler plugin.
  */
-export const openAIIntegration = defineIntegration(_openAIIntegration);
+export const openAIIntegration: DefinedIntegration<typeof _openAIIntegration> = _openAIIntegration;

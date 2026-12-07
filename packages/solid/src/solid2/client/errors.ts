@@ -1,13 +1,10 @@
-import { captureException, defineIntegration } from '@sentry/core';
+import { captureException } from '@sentry/core';
 import { configureClientErrors } from 'solid-js';
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
 const INTEGRATION_NAME = 'SolidErrors';
 
-/**
- * Captures errors that a Solid `<Errored>` boundary catches and renders a fallback for.
- * Errors no boundary catches are already captured by the browser SDK's global handlers.
- */
-export const solidErrorsIntegration = defineIntegration(() => {
+const _solidErrorsIntegration = (() => {
   return {
     name: INTEGRATION_NAME,
     setup() {
@@ -22,4 +19,10 @@ export const solidErrorsIntegration = defineIntegration(() => {
       });
     },
   };
-});
+}) satisfies IntegrationFn;
+
+/**
+ * Captures errors that a Solid `<Errored>` boundary catches and renders a fallback for.
+ * Errors no boundary catches are already captured by the browser SDK's global handlers.
+ */
+export const solidErrorsIntegration: DefinedIntegration<typeof _solidErrorsIntegration> = _solidErrorsIntegration;

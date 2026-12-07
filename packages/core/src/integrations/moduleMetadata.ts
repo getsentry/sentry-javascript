@@ -1,18 +1,9 @@
-import { defineIntegration } from '../integration';
 import { addMetadataToStackFrames, stripMetadataFromStackFrames } from '../metadata';
 import type { EventItem } from '../types/envelope';
 import { forEachEnvelopeItem } from '../utils/envelope';
+import type { DefinedIntegration, IntegrationFn } from '../types/integration';
 
-/**
- * Adds module metadata to stack frames.
- *
- * Metadata can be injected by the Sentry bundler plugins using the `moduleMetadata` config option.
- *
- * When this integration is added, the metadata passed to the bundler plugin is added to the stack frames of all events
- * under the `module_metadata` property. This can be used to help in tagging or routing of events from different teams
- * our sources
- */
-export const moduleMetadataIntegration = defineIntegration(() => {
+const _moduleMetadataIntegration = (() => {
   return {
     name: 'ModuleMetadata' as const,
     setup(client) {
@@ -41,4 +32,16 @@ export const moduleMetadataIntegration = defineIntegration(() => {
       });
     },
   };
-});
+}) satisfies IntegrationFn;
+
+/**
+ * Adds module metadata to stack frames.
+ *
+ * Metadata can be injected by the Sentry bundler plugins using the `moduleMetadata` config option.
+ *
+ * When this integration is added, the metadata passed to the bundler plugin is added to the stack frames of all events
+ * under the `module_metadata` property. This can be used to help in tagging or routing of events from different teams
+ * our sources
+ */
+export const moduleMetadataIntegration: DefinedIntegration<typeof _moduleMetadataIntegration> =
+  _moduleMetadataIntegration;

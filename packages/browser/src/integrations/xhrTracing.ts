@@ -1,6 +1,5 @@
 import { isBotUserAgent } from '@sentry/browser-utils';
-import type { IntegrationFn } from '@sentry/core';
-import { defineIntegration } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
 import type { RequestInstrumentationOptions } from '../tracing/request';
 import { instrumentXhrRequests } from '../tracing/request';
 
@@ -32,4 +31,4 @@ const _xhrTracingIntegration = ((options: XhrTracingOptions = {}) => {
 /**
  * Creates spans for outgoing XHR requests and attaches trace propagation headers to them.
  */
-export const xhrTracingIntegration = defineIntegration(_xhrTracingIntegration);
+export const xhrTracingIntegration: DefinedIntegration<typeof _xhrTracingIntegration> = _xhrTracingIntegration;

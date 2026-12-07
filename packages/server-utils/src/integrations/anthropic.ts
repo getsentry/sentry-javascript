@@ -1,7 +1,7 @@
 import { GEN_AI_REQUEST_MODEL, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import * as diagnosticsChannel from '../utils/diagnosticsChannel';
-import type { IntegrationFn, Span, SpanAttributeValue } from '@sentry/core';
-import { defineIntegration, getActiveSpan, getClient, hasSpanStreamingEnabled, startInactiveSpan } from '@sentry/core';
+import type { IntegrationFn, Span, SpanAttributeValue, DefinedIntegration } from '@sentry/core';
+import { getActiveSpan, getClient, hasSpanStreamingEnabled, startInactiveSpan } from '@sentry/core';
 import { getGenAiSpanOp, getRequestSignal, markCancelledIfAborted, resolveGenAiCallRecording } from '../ai/core/utils';
 import { wrapApiPromiseResponse } from '../ai/core/apiPromise';
 import { type GenAiSpanResult, runGenAiSpanEnd, runGenAiSpanStart } from '../ai/core/span-hooks';
@@ -300,4 +300,4 @@ function wrapStreamResult(span: Span, data: AnthropicChannelContext, stream: Str
  * diagnostics_channels injected into the SDK's chat (`messages`/`completions`/beta `messages`) and
  * `messages.stream()` methods, so it requires the Sentry runtime hook or bundler plugin.
  */
-export const anthropicAIIntegration = defineIntegration(_anthropicAIIntegration);
+export const anthropicAIIntegration: DefinedIntegration<typeof _anthropicAIIntegration> = _anthropicAIIntegration;

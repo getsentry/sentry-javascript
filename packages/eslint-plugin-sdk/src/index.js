@@ -23,6 +23,6 @@ module.exports = {
     'no-unguarded-span-apis': require('./rules/no-unguarded-span-apis'),
     'require-timer-unref': require('./rules/require-timer-unref'),
     'no-unsafe-html-writes': require('./rules/no-unsafe-html-writes'),
-    'require-define-integration': require('./rules/require-define-integration'),
+    'no-define-integration-call': require('./rules/no-define-integration-call'),
   },
 };

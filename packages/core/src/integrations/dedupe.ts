@@ -1,8 +1,7 @@
 import { DEBUG_BUILD } from '../debug-build';
-import { defineIntegration } from '../integration';
 import type { Event } from '../types/event';
 import type { Exception } from '../types/exception';
-import type { IntegrationFn } from '../types/integration';
+import type { IntegrationFn, DefinedIntegration } from '../types/integration';
 import { debug } from '../utils/debug-logger';
 import { getFramesFromEvent } from '../utils/stacktrace';
 
@@ -41,7 +40,7 @@ const _dedupeIntegration = (() => {
  * A repeated `captureException` of the same error object is dropped by the client, also without
  * this integration (see `checkOrSetAlreadyCaught`).
  */
-export const dedupeIntegration = defineIntegration(_dedupeIntegration);
+export const dedupeIntegration: DefinedIntegration<typeof _dedupeIntegration> = _dedupeIntegration;
 
 /** only exported for tests. */
 export function _shouldDropEvent(currentEvent: Event, previousEvent?: Event): boolean {

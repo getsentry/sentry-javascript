@@ -1,5 +1,5 @@
-import type { Client, Envelope, IntegrationFn } from '@sentry/core';
-import { debug, defineIntegration, serializeEnvelope } from '@sentry/core';
+import type { Client, Envelope, IntegrationFn, DefinedIntegration } from '@sentry/core';
+import { debug, serializeEnvelope } from '@sentry/core';
 import { getNativeImplementation } from '@sentry/browser-utils';
 import { BROWSER_WEB_VITAL_INP_TARGET } from '@sentry/conventions/attributes';
 import { UI_INTERACTION_CLICK } from '@sentry/conventions/op';
@@ -81,4 +81,4 @@ function setupSidecarForwarding(client: Client, sidecarUrl: string): void {
  *
  * Learn more about spotlight at https://spotlightjs.com
  */
-export const spotlightBrowserIntegration = defineIntegration(_spotlightIntegration);
+export const spotlightBrowserIntegration: DefinedIntegration<typeof _spotlightIntegration> = _spotlightIntegration;

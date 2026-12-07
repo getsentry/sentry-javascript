@@ -1,8 +1,7 @@
-import type { Client, IntegrationFn, SeverityLevel, Span } from '@sentry/core';
+import type { Client, IntegrationFn, SeverityLevel, Span, DefinedIntegration } from '@sentry/core';
 import {
   captureException,
   consoleSandbox,
-  defineIntegration,
   getClient,
   isMatchingPattern,
   isObjectLike,
@@ -49,7 +48,8 @@ const _onUnhandledRejectionIntegration = ((options: Partial<OnUnhandledRejection
   };
 }) satisfies IntegrationFn;
 
-export const onUnhandledRejectionIntegration = defineIntegration(_onUnhandledRejectionIntegration);
+export const onUnhandledRejectionIntegration: DefinedIntegration<typeof _onUnhandledRejectionIntegration> =
+  _onUnhandledRejectionIntegration;
 
 /** Extract error info safely */
 function extractErrorInfo(reason: unknown): { name: string; message: string } {

@@ -1,5 +1,5 @@
-import type { ParameterizedString } from '@sentry/core';
-import { consoleSandbox, defineIntegration } from '@sentry/core';
+import type { ParameterizedString, DefinedIntegration, IntegrationFn } from '@sentry/core';
+import { consoleSandbox } from '@sentry/core';
 import { FAKE_FUNCTION } from './common';
 import { DEBUG_BUILD } from './debug-build';
 
@@ -38,12 +38,7 @@ export const loggerShim = {
   fmt: fmtShim,
 };
 
-/**
- * This is a shim for the consoleLoggingIntegration.
- * It is needed in order for the CDN bundles to continue working when users add/remove logs
- * from it, without changing their config. This is necessary for the loader mechanism.
- */
-export const consoleLoggingIntegrationShim = defineIntegration((_options?: unknown) => {
+const _consoleLoggingIntegrationShim = ((_options?: unknown) => {
   DEBUG_BUILD &&
     consoleSandbox(() => {
       console.warn('You are using consoleLoggingIntegration() even though this bundle does not include logs.');
@@ -53,4 +48,12 @@ export const consoleLoggingIntegrationShim = defineIntegration((_options?: unkno
     name: 'ConsoleLogs',
     setup: FAKE_FUNCTION,
   };
-});
+}) satisfies IntegrationFn;
+
+/**
+ * This is a shim for the consoleLoggingIntegration.
+ * It is needed in order for the CDN bundles to continue working when users add/remove logs
+ * from it, without changing their config. This is necessary for the loader mechanism.
+ */
+export const consoleLoggingIntegrationShim: DefinedIntegration<typeof _consoleLoggingIntegrationShim> =
+  _consoleLoggingIntegrationShim;

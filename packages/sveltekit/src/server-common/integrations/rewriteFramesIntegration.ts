@@ -1,7 +1,6 @@
-import type { IntegrationFn, StackFrame } from '@sentry/core';
+import type { IntegrationFn, StackFrame, DefinedIntegration } from '@sentry/core';
 import {
   basename,
-  defineIntegration,
   escapeStringForRegex,
   GLOBAL_OBJ,
   join,
@@ -23,7 +22,8 @@ export const customRewriteFramesIntegration = ((options?: RewriteFramesOptions) 
   });
 }) satisfies IntegrationFn;
 
-export const rewriteFramesIntegration = defineIntegration(customRewriteFramesIntegration);
+export const rewriteFramesIntegration: DefinedIntegration<typeof customRewriteFramesIntegration> =
+  customRewriteFramesIntegration;
 
 /**
  * A custom iteratee function for the `RewriteFrames` integration.

@@ -1,5 +1,5 @@
-import type { IntegrationFn } from '@sentry/core';
-import { debug, defineIntegration, GLOBAL_OBJ } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
+import { debug, GLOBAL_OBJ } from '@sentry/core';
 import type { FlueOptions } from '../ai/flue';
 import { createFlueInstrumentation } from '../ai/flue';
 import { FLUE_INTEGRATION_NAME, FLUE_MODULE_NAME } from '../ai/flue/constants';
@@ -61,4 +61,4 @@ const _flueIntegration = ((options: FlueOptions = {}) => {
   };
 }) satisfies IntegrationFn;
 
-export const flueIntegration = defineIntegration(_flueIntegration);
+export const flueIntegration: DefinedIntegration<typeof _flueIntegration> = _flueIntegration;

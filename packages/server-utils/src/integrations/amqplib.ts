@@ -1,9 +1,8 @@
 /* eslint-disable max-lines */
 import * as diagnosticsChannel from '../utils/diagnosticsChannel';
-import type { IntegrationFn, Span, SpanAttributes } from '@sentry/core';
+import type { IntegrationFn, Span, SpanAttributes, DefinedIntegration } from '@sentry/core';
 import {
   continueTrace,
-  defineIntegration,
   getClient,
   getTraceData,
   hasSpanStreamingEnabled,
@@ -674,4 +673,4 @@ function getHeaderAsString(headers: Record<string, unknown> | undefined, key: st
  * injects into `amqplib`'s channel/connection methods. Requires the Sentry runtime hook or
  * bundler plugin to be active.
  */
-export const amqplibIntegration = defineIntegration(_amqplibIntegration);
+export const amqplibIntegration: DefinedIntegration<typeof _amqplibIntegration> = _amqplibIntegration;

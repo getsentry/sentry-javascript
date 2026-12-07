@@ -11,10 +11,9 @@ import {
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
 import { DB_QUERY, DB } from '@sentry/conventions/op';
-import type { IntegrationFn, Span, SpanAttributes } from '@sentry/core';
+import type { IntegrationFn, Span, SpanAttributes, DefinedIntegration } from '@sentry/core';
 import {
   isObjectLike,
-  defineIntegration,
   getActiveSpan,
   SPAN_STATUS_ERROR,
   startInactiveSpan,
@@ -341,4 +340,4 @@ function instrumentNodeRedis(options: RedisIntegrationOptions): void {
  * });
  * ```
  */
-export const redisIntegration = defineIntegration(_redisIntegration);
+export const redisIntegration: DefinedIntegration<typeof _redisIntegration> = _redisIntegration;

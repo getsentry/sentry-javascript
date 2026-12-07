@@ -1,6 +1,6 @@
 import { isSpanContextValid, trace } from '@opentelemetry/api';
-import type { IntegrationFn } from '@sentry/core';
-import { defineIntegration, dsnFromString, SENTRY_API_VERSION, registerExternalPropagationContext } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
+import { dsnFromString, SENTRY_API_VERSION, registerExternalPropagationContext } from '@sentry/core';
 
 const INTEGRATION_NAME = 'OpenTelemetry' as const;
 
@@ -44,7 +44,7 @@ const _openTelemetryIntegration = (() => {
  * This does not export any spans. Configure your own span exporter and point it at Sentry using
  * {@link getOtlpTracesEndpoint}.
  */
-export const openTelemetryIntegration = defineIntegration(_openTelemetryIntegration);
+export const openTelemetryIntegration: DefinedIntegration<typeof _openTelemetryIntegration> = _openTelemetryIntegration;
 
 /**
  * Builds the URL and auth headers for Sentry's OTLP traces endpoint, to configure an

@@ -1,5 +1,5 @@
-import type { IntegrationFn } from '@sentry/core';
-import { defineIntegration, getClient, hasSpansEnabled } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
+import { getClient, hasSpansEnabled } from '@sentry/core';
 import type { NodeClientOptions } from '../../types';
 import type { NodeFetchOptions } from './types';
 import { instrumentUndici } from './undici-instrumentation';
@@ -21,7 +21,8 @@ const _nativeNodeFetchIntegration = ((options: NodeFetchOptions = {}) => {
  * Instrument outgoing fetch requests made through the native node `fetch` API.
  * This emits (depending on the integration options) spans and breadcrumbs, as well as injecting trace propagation headers into the request.
  */
-export const nativeNodeFetchIntegration = defineIntegration(_nativeNodeFetchIntegration);
+export const nativeNodeFetchIntegration: DefinedIntegration<typeof _nativeNodeFetchIntegration> =
+  _nativeNodeFetchIntegration;
 
 function _shouldInstrumentSpans(options: NodeFetchOptions, clientOptions: Partial<NodeClientOptions> = {}): boolean {
   // If `spans` is passed in, it takes precedence. Otherwise emit spans whenever tracing is enabled;

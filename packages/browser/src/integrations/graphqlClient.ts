@@ -1,12 +1,5 @@
-import type { Client, IntegrationFn } from '@sentry/core';
-import {
-  defineIntegration,
-  hasSpanStreamingEnabled,
-  isObjectLike,
-  isString,
-  spanToJSON,
-  stringMatchesSomePattern,
-} from '@sentry/core';
+import type { Client, IntegrationFn, DefinedIntegration } from '@sentry/core';
+import { hasSpanStreamingEnabled, isObjectLike, isString, spanToJSON, stringMatchesSomePattern } from '@sentry/core';
 import type { FetchHint, XhrHint } from '@sentry/browser-utils';
 import { getBodyString, getFetchRequestArgBody, SENTRY_XHR_DATA_KEY } from '@sentry/browser-utils';
 import {
@@ -294,4 +287,4 @@ export function getGraphQLRequestPayload(payload: string): GraphQLRequestPayload
  * This integration ensures that GraphQL requests made in the browser
  * have their GraphQL-specific data captured and attached to spans and breadcrumbs.
  */
-export const graphqlClientIntegration = defineIntegration(_graphqlClientIntegration);
+export const graphqlClientIntegration: DefinedIntegration<typeof _graphqlClientIntegration> = _graphqlClientIntegration;

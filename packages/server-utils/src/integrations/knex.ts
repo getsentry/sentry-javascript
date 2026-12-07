@@ -3,10 +3,9 @@
 /* oxlint-disable typescript/no-deprecated */
 
 import * as diagnosticsChannel from '../utils/diagnosticsChannel';
-import type { IntegrationFn, Span, SpanAttributes } from '@sentry/core';
+import type { IntegrationFn, Span, SpanAttributes, DefinedIntegration } from '@sentry/core';
 import {
   debug,
-  defineIntegration,
   getActiveSpan,
   SPAN_STATUS_ERROR,
   startInactiveSpan,
@@ -297,4 +296,4 @@ function extractPortFromConnectionString(connectionString: string | undefined): 
  * injects into knex's `Runner.query` (span) and `Client.queryBuilder`/`schemaBuilder`/`raw` (parent-span
  * bookkeeping). Requires the Sentry runtime hook or bundler plugin to be active.
  */
-export const knexIntegration = defineIntegration(_knexIntegration);
+export const knexIntegration: DefinedIntegration<typeof _knexIntegration> = _knexIntegration;

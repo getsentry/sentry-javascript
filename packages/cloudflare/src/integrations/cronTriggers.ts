@@ -1,5 +1,5 @@
-import type { IntegrationFn, MonitorConfig } from '@sentry/core';
-import { captureCheckIn, debug, defineIntegration, timestampInSeconds } from '@sentry/core';
+import type { IntegrationFn, MonitorConfig, DefinedIntegration } from '@sentry/core';
+import { captureCheckIn, debug, timestampInSeconds } from '@sentry/core';
 import { DEBUG_BUILD } from '../debug-build';
 
 const INTEGRATION_NAME = 'CronTriggers' as const;
@@ -190,4 +190,4 @@ const _cronTriggersIntegration = ((options: CronTriggersOptions = {}): CronTrigg
  * };
  * ```
  */
-export const cronTriggersIntegration = defineIntegration(_cronTriggersIntegration);
+export const cronTriggersIntegration: DefinedIntegration<typeof _cronTriggersIntegration> = _cronTriggersIntegration;

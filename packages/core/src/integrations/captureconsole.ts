@@ -1,9 +1,8 @@
 import { getClient, withScope } from '../currentScopes';
 import { captureException } from '../exports';
 import { addConsoleInstrumentationHandler } from '../instrument/console';
-import { defineIntegration } from '../integration';
 import type { CaptureContext } from '../scope';
-import type { IntegrationFn } from '../types/integration';
+import type { IntegrationFn, DefinedIntegration } from '../types/integration';
 import { CONSOLE_LEVELS } from '../utils/debug-logger';
 import { addExceptionMechanism } from '../utils/misc';
 import { severityLevelFromString } from '../utils/severity';
@@ -49,7 +48,8 @@ const _captureConsoleIntegration = ((options: CaptureConsoleOptions = {}) => {
 /**
  * Send Console API calls as Sentry Events.
  */
-export const captureConsoleIntegration = defineIntegration(_captureConsoleIntegration);
+export const captureConsoleIntegration: DefinedIntegration<typeof _captureConsoleIntegration> =
+  _captureConsoleIntegration;
 
 function consoleHandler(args: unknown[], level: string, handled: boolean): void {
   const severityLevel = severityLevelFromString(level);

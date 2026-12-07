@@ -1,7 +1,8 @@
-import { defineIntegration, escapeStringForRegex, rewriteFramesIntegration } from '@sentry/core';
+import { escapeStringForRegex, rewriteFramesIntegration } from '@sentry/core';
 import * as path from 'path';
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
-export const distDirRewriteFramesIntegration = defineIntegration(({ distDirName }: { distDirName: string }) => {
+const _distDirRewriteFramesIntegration = (({ distDirName }: { distDirName: string }) => {
   // nextjs always puts the build directory at the project root level, which is also where you run `next start` from, so
   // we can read in the project directory from the currently running process
   const distDirAbsPath = path.resolve(distDirName).replace(/(\/|\\)$/, ''); // We strip trailing slashes because "app:///_next" also doesn't have one
@@ -20,4 +21,7 @@ export const distDirRewriteFramesIntegration = defineIntegration(({ distDirName 
     ...rewriteFramesInstance,
     name: 'DistDirRewriteFrames',
   };
-});
+}) satisfies IntegrationFn;
+
+export const distDirRewriteFramesIntegration: DefinedIntegration<typeof _distDirRewriteFramesIntegration> =
+  _distDirRewriteFramesIntegration;

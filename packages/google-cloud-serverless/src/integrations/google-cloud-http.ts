@@ -8,9 +8,8 @@ import {
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
 import { HTTP_CLIENT } from '@sentry/conventions/op';
-import type { Client, IntegrationFn } from '@sentry/core';
+import type { Client, IntegrationFn, DefinedIntegration } from '@sentry/core';
 import {
-  defineIntegration,
   fill,
   getClient,
   hasSpanStreamingEnabled,
@@ -57,7 +56,8 @@ const _googleCloudHttpIntegration = ((options: { optional?: boolean } = {}) => {
 /**
  * Google Cloud Platform service requests tracking for RESTful APIs.
  */
-export const googleCloudHttpIntegration = defineIntegration(_googleCloudHttpIntegration);
+export const googleCloudHttpIntegration: DefinedIntegration<typeof _googleCloudHttpIntegration> =
+  _googleCloudHttpIntegration;
 
 /** Returns a wrapped function that makes a request with tracing enabled */
 function wrapRequestFunction(orig: RequestFunction): RequestFunction {

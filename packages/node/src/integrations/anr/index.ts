@@ -3,7 +3,6 @@ import { Worker } from 'node:worker_threads';
 import type { Contexts, Event, EventHint, Integration, IntegrationFn, ScopeData } from '@sentry/core';
 import {
   debug,
-  defineIntegration,
   getClient,
   getCombinedScopeData,
   getCurrentScope,
@@ -158,7 +157,7 @@ type AnrReturn = (options?: Partial<AnrIntegrationOptions>) => Integration & Anr
  * });
  * ```
  */
-export const anrIntegration = defineIntegration(_anrIntegration) as AnrReturn;
+export const anrIntegration: AnrReturn = _anrIntegration;
 
 /**
  * Starts the ANR worker thread

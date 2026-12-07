@@ -9,10 +9,10 @@ import type {
   Integration,
   IntegrationFn,
   ScopeData,
+  DefinedIntegration,
 } from '@sentry/core';
 import {
   debug,
-  defineIntegration,
   getClient,
   getCurrentScope,
   getFilenameToDebugIdMap,
@@ -238,7 +238,8 @@ const _eventLoopBlockIntegration = ((options: Partial<ThreadBlockedIntegrationOp
  * node --import instrument.mjs app.mjs
  * ```
  */
-export const eventLoopBlockIntegration = defineIntegration(_eventLoopBlockIntegration);
+export const eventLoopBlockIntegration: DefinedIntegration<typeof _eventLoopBlockIntegration> =
+  _eventLoopBlockIntegration;
 
 export function disableBlockDetectionForCallback<T>(callback: () => T): T;
 export function disableBlockDetectionForCallback<T>(callback: () => Promise<T>): Promise<T>;

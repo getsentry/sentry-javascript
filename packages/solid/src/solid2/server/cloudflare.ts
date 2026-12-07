@@ -1,16 +1,19 @@
 import type { CloudflareOptions } from '@sentry/cloudflare';
 import { addServerTimingTraceHeader, defineCloudflareOptions as defineCloudflareOptionsBase } from '@sentry/cloudflare';
-import type { Integration } from '@sentry/core';
-import { _INTERNAL_captureOptionsSetByUser, applySdkMetadata, defineIntegration } from '@sentry/core';
+import type { Integration, DefinedIntegration, IntegrationFn } from '@sentry/core';
+import { _INTERNAL_captureOptionsSetByUser, applySdkMetadata } from '@sentry/core';
 import { solidServerErrorsIntegration } from './errors';
 import { solidServerObserveIntegration } from './observe';
 import { solidServerTracePropagationIntegration } from './tracePropagation';
 
-// Sends the trace to the browser on every document response, so the pageload continues it, as `init` does on Node.
-const serverTimingTraceHeaderIntegration = defineIntegration((): Integration => ({
+const _serverTimingTraceHeaderIntegration = ((): Integration => ({
   name: 'SolidServerTimingTraceHeader' as const,
   setup: addServerTimingTraceHeader,
-}));
+})) satisfies IntegrationFn;
+
+// Sends the trace to the browser on every document response, so the pageload continues it, as `init` does on Node.
+const serverTimingTraceHeaderIntegration: DefinedIntegration<typeof _serverTimingTraceHeaderIntegration> =
+  _serverTimingTraceHeaderIntegration;
 
 /**
  * Defines the Sentry options for a Solid 2 app on Cloudflare Workers, like `defineCloudflareOptions` of

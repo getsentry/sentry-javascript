@@ -1,10 +1,9 @@
 /* eslint-disable max-lines */
 import { THREAD_ID, THREAD_NAME } from '@sentry/conventions/attributes';
-import type { Event, IntegrationFn, ProfileChunk, ProfilingIntegration } from '@sentry/core';
+import type { Event, IntegrationFn, ProfileChunk, ProfilingIntegration, DefinedIntegration } from '@sentry/core';
 import {
   consoleSandbox,
   debug,
-  defineIntegration,
   getCurrentScope,
   getGlobalScope,
   getRootSpan,
@@ -463,4 +462,4 @@ export const _nodeProfilingIntegration = ((): ProfilingIntegration<NodeClient> =
   };
 }) satisfies IntegrationFn;
 
-export const nodeProfilingIntegration = defineIntegration(_nodeProfilingIntegration);
+export const nodeProfilingIntegration: DefinedIntegration<typeof _nodeProfilingIntegration> = _nodeProfilingIntegration;

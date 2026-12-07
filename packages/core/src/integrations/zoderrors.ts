@@ -1,6 +1,5 @@
-import { defineIntegration } from '../integration';
 import type { Event, EventHint } from '../types/event';
-import type { IntegrationFn } from '../types/integration';
+import type { IntegrationFn, DefinedIntegration } from '../types/integration';
 import { isError } from '../utils/is';
 import { truncate } from '../utils/string';
 
@@ -223,4 +222,4 @@ const _zodErrorsIntegration = ((options: ZodErrorsOptions = {}) => {
 /**
  * Sentry integration to process Zod errors, making them easier to work with in Sentry.
  */
-export const zodErrorsIntegration = defineIntegration(_zodErrorsIntegration);
+export const zodErrorsIntegration: DefinedIntegration<typeof _zodErrorsIntegration> = _zodErrorsIntegration;

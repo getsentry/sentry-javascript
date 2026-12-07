@@ -41,13 +41,7 @@ test('emits no absolute-path imports into the server output', () => {
 test('does not ship the Pages Router runtime in the App Router client bundle', () => {
   test.skip(isDevMode, 'Only production builds are tree-shaken');
 
-  const buildManifest = JSON.parse(fs.readFileSync(path.join(process.cwd(), '.next', 'build-manifest.json'), 'utf8'));
-  const rootMainFiles: string[] = buildManifest.rootMainFiles;
-  expect(rootMainFiles.length).toBeGreaterThan(0);
-
-  const appClientBundle = rootMainFiles
-    .map(file => fs.readFileSync(path.join(process.cwd(), '.next', file), 'utf8'))
-    .join('\n');
+  const appClientBundle = readBuildFiles(readManifest('build-manifest.json').rootMainFiles);
 
   // Control: the Sentry client is in these files.
   expect(appClientBundle).toContain('auto.pageload.nextjs.pages_router_instrumentation');
@@ -56,3 +50,33 @@ test('does not ship the Pages Router runtime in the App Router client bundle', (
   // Only Next.js' Pages Router runtime contains this event name.
   expect(appClientBundle).not.toContain('beforeHistoryChange');
 });
+
+// `excludeTracing` defines `__SENTRY_TRACING__` as `false`, so the SDK never creates its tracing integrations. The
+// bundler must also be able to drop their code (#27053).
+test('does not ship the tracing integrations when tracing is excluded', () => {
+  test.skip(process.env.E2E_EXCLUDE_TRACING !== '1', 'Only the exclude tracing variant builds without tracing');
+
+  const appClientBundle = readBuildFiles(readManifest('build-manifest.json').rootMainFiles);
+  const { functions } = readManifest('server/middleware-manifest.json');
+  const edgeBundle = readBuildFiles(
+    Object.values<{ files: string[] }>(functions).flatMap(edgeFunction => edgeFunction.files),
+  );
+
+  // Control: the Sentry SDK is in these files.
+  expect(appClientBundle).toContain('sentry.javascript.');
+  expect(edgeBundle).toContain('sentry.javascript.');
+
+  // The name of `browserTracingIntegration` and an option that only `spanStreamingIntegration` reads.
+  expect(appClientBundle).not.toContain('BrowserTracing');
+  expect(edgeBundle).not.toContain('flushOnSegmentEnd');
+});
+
+function readManifest(file: string) {
+  return JSON.parse(fs.readFileSync(path.join(process.cwd(), '.next', file), 'utf8'));
+}
+
+function readBuildFiles(files: string[]): string {
+  expect(files.length).toBeGreaterThan(0);
+
+  return files.map(file => fs.readFileSync(path.join(process.cwd(), '.next', file), 'utf8')).join('\n');
+}

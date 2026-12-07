@@ -1,5 +1,5 @@
-import type { Client, IntegrationFn } from '@sentry/core';
-import { captureMessage, defineIntegration, getClient, GLOBAL_OBJ, withScope } from '@sentry/core';
+import type { Client, IntegrationFn, DefinedIntegration } from '@sentry/core';
+import { captureMessage, getClient, GLOBAL_OBJ, withScope } from '@sentry/core';
 
 const WINDOW = GLOBAL_OBJ as typeof GLOBAL_OBJ & Window;
 
@@ -138,4 +138,5 @@ const _reportingObserverIntegration = ((options: ReportingObserverOptions = {}) 
 /**
  * Reporting API integration - https://w3c.github.io/reporting/
  */
-export const reportingObserverIntegration = defineIntegration(_reportingObserverIntegration);
+export const reportingObserverIntegration: DefinedIntegration<typeof _reportingObserverIntegration> =
+  _reportingObserverIntegration;

@@ -1,5 +1,4 @@
-import type { IntegrationFn, MonitorConfig } from '@sentry/core';
-import { defineIntegration } from '@sentry/core';
+import type { IntegrationFn, MonitorConfig, DefinedIntegration } from '@sentry/core';
 import { CHANNELS } from '../orchestrion/channels';
 import { cronModuleNames } from '../orchestrion/config/cron';
 import { invokeOrchestrionInstrumentation } from '../orchestrion/instrumentation';
@@ -36,7 +35,7 @@ const _cronJobIntegration = ((options: CronJobIntegrationOptions = {}) => {
  * The monitor slug is the job name. Jobs without a name, one-off jobs, and jobs with a schedule Crons can't express
  * are not monitored.
  */
-export const cronJobIntegration = defineIntegration(_cronJobIntegration);
+export const cronJobIntegration: DefinedIntegration<typeof _cronJobIntegration> = _cronJobIntegration;
 
 function subscribe(options: CronJobIntegrationOptions): void {
   subscribeToJobCreation(CHANNELS.CRON_JOB_CONSTRUCTOR, INTEGRATION_NAME, args => wrapJob(args, options));

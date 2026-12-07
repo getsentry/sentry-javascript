@@ -1,10 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { ConsoleLevel, WrappedFunction } from '@sentry/core';
+import type { ConsoleLevel, WrappedFunction, DefinedIntegration, IntegrationFn } from '@sentry/core';
 import {
   CONSOLE_LEVELS,
   GLOBAL_OBJ,
   consoleIntegration as coreConsoleIntegration,
-  defineIntegration,
   fill,
   markFunctionWrapped,
   maybeInstrument,
@@ -21,16 +20,7 @@ interface ConsoleIntegrationOptions {
   filter?: (string | RegExp)[];
 }
 
-/**
- * Node-specific console integration that captures breadcrumbs and handles
- * the AWS Lambda runtime replacing console methods after our patch.
- *
- * In Lambda, console methods are patched via `Object.defineProperty` so that
- * external replacements (by the Lambda runtime) are absorbed as the delegate
- * while our wrapper stays in place. Outside Lambda, this delegates entirely
- * to the core `consoleIntegration` which uses the simpler `fill`-based patch.
- */
-export const consoleIntegration = defineIntegration((options: Partial<ConsoleIntegrationOptions> = {}) => {
+const _consoleIntegration = ((options: Partial<ConsoleIntegrationOptions> = {}) => {
   return {
     name: 'Console' as const,
     setup(client) {
@@ -50,7 +40,18 @@ export const consoleIntegration = defineIntegration((options: Partial<ConsoleInt
       core.setup?.(client);
     },
   };
-});
+}) satisfies IntegrationFn;
+
+/**
+ * Node-specific console integration that captures breadcrumbs and handles
+ * the AWS Lambda runtime replacing console methods after our patch.
+ *
+ * In Lambda, console methods are patched via `Object.defineProperty` so that
+ * external replacements (by the Lambda runtime) are absorbed as the delegate
+ * while our wrapper stays in place. Outside Lambda, this delegates entirely
+ * to the core `consoleIntegration` which uses the simpler `fill`-based patch.
+ */
+export const consoleIntegration: DefinedIntegration<typeof _consoleIntegration> = _consoleIntegration;
 
 /**
  * NOTE: This currently ignores the filter option.

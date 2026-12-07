@@ -2,7 +2,7 @@ import type { Client } from './client';
 import { getClient } from './currentScopes';
 import { DEBUG_BUILD } from './debug-build';
 import type { Event, EventHint } from './types/event';
-import type { Integration, IntegrationFn } from './types/integration';
+import type { DefinedIntegration, Integration, IntegrationFn } from './types/integration';
 import type { CoreOptions } from './types/options';
 import type { StreamedSpanJSON } from './types/span';
 import { debug } from './utils/debug-logger';
@@ -166,10 +166,11 @@ export function addIntegration(integration: Integration): void {
 /**
  * Define an integration function that can be used to create an integration instance.
  * Note that this by design hides the implementation details of the integration, as they are considered internal.
+ *
+ * SDK code must not call this at module level: a bundler that cannot see that the call returns `fn` keeps the
+ * integration, even when it is unused (#27053). Annotate the integration with `DefinedIntegration` instead.
  */
-export function defineIntegration<Fn extends IntegrationFn>(
-  fn: Fn,
-): (...args: Parameters<Fn>) => Integration & { name: ReturnType<Fn>['name'] } {
+export function defineIntegration<Fn extends IntegrationFn>(fn: Fn): DefinedIntegration<Fn> {
   // Must return `fn` itself, so minifiers can inline the call and drop unused integrations. A wrapper costs one minifier
   // pass per nested `defineIntegration` call, and Turbopack runs only two (#27053).
   return fn;

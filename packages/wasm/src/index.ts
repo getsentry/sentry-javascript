@@ -1,5 +1,5 @@
-import type { Event, IntegrationFn, StackFrame } from '@sentry/core';
-import { defineIntegration, GLOBAL_OBJ } from '@sentry/core';
+import type { Event, IntegrationFn, StackFrame, DefinedIntegration } from '@sentry/core';
+import { GLOBAL_OBJ } from '@sentry/core';
 import { uniqueImageForSyntheticFilename } from './matchSyntheticWasmFilename';
 import { patchWebAssembly } from './patchWebAssembly';
 import { getImage, getImages, registerModule, toProtocolDebugImage, type RegisteredWasmImage } from './registry';
@@ -69,7 +69,7 @@ const _wasmIntegration = ((options: WasmIntegrationOptions = {}) => {
   };
 }) satisfies IntegrationFn;
 
-export const wasmIntegration = defineIntegration(_wasmIntegration);
+export const wasmIntegration: DefinedIntegration<typeof _wasmIntegration> = _wasmIntegration;
 
 const PARSER_REGEX = /^(.*?):wasm-function\[\d+\]:(0x[a-fA-F0-9]+)$/;
 

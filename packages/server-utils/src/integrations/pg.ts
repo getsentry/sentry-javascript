@@ -12,8 +12,8 @@ import {
   DB_CONNECTION_STRING,
 } from '@sentry/conventions/attributes';
 import { DB } from '@sentry/conventions/op';
-import type { IntegrationFn, Scope, Span, SpanAttributes } from '@sentry/core';
-import { isObjectLike, bindScopeToEmitter, defineIntegration, getCurrentScope, startInactiveSpan } from '@sentry/core';
+import type { IntegrationFn, Scope, Span, SpanAttributes, DefinedIntegration } from '@sentry/core';
+import { isObjectLike, bindScopeToEmitter, getCurrentScope, startInactiveSpan } from '@sentry/core';
 import { getSqlQueryAttributes, getSqlSpanName } from '../utils/sql';
 import type { OrchestrionChannelContext } from '../orchestrion/types';
 import { CHANNELS } from '../orchestrion/channels';
@@ -338,4 +338,4 @@ function getConnectionString(params: PgConnectionParams): string {
  * and `pg-pool`'s `Pool.prototype.connect`. Requires the Sentry runtime
  * hook or bundler plugin to be active.
  */
-export const postgresIntegration = defineIntegration(_postgresIntegration);
+export const postgresIntegration: DefinedIntegration<typeof _postgresIntegration> = _postgresIntegration;

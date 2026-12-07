@@ -18,13 +18,7 @@ import {
 } from '@sentry/conventions/attributes';
 import { NAVIGATION } from '@sentry/conventions/op';
 import type { Integration } from '@sentry/core';
-import {
-  defineIntegration,
-  filterCollectedUrl,
-  getClient,
-  hasSpanStreamingEnabled,
-  NAVIGATION_SPAN_NAME_FALLBACK,
-} from '@sentry/core';
+import { filterCollectedUrl, getClient, hasSpanStreamingEnabled, NAVIGATION_SPAN_NAME_FALLBACK } from '@sentry/core';
 import type { Client } from '@sentry/core';
 
 /** The parts of a Solid Router location the span updates read. Shared by Solid Router 1 and 2. */
@@ -181,6 +175,5 @@ function _solidRouterBrowserTracingIntegration(
 /**
  * A browser tracing integration that uses Solid Router to instrument navigations.
  */
-export const solidRouterBrowserTracingIntegration: typeof _solidRouterBrowserTracingIntegration = defineIntegration(
-  _solidRouterBrowserTracingIntegration,
-);
+export const solidRouterBrowserTracingIntegration: typeof _solidRouterBrowserTracingIntegration =
+  _solidRouterBrowserTracingIntegration;

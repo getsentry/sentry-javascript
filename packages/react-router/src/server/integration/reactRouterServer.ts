@@ -1,12 +1,9 @@
-import { defineIntegration } from '@sentry/core';
 import { registerServerBuildGlobal } from '../serverBuild';
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
 const INTEGRATION_NAME = 'ReactRouterServer' as const;
 
-/**
- * Integration capturing tracing data for React Router server functions.
- */
-export const reactRouterServerIntegration = defineIntegration(() => {
+const _reactRouterServerIntegration = (() => {
   return {
     name: INTEGRATION_NAME,
     setupOnce() {
@@ -14,4 +11,10 @@ export const reactRouterServerIntegration = defineIntegration(() => {
       registerServerBuildGlobal();
     },
   };
-});
+}) satisfies IntegrationFn;
+
+/**
+ * Integration capturing tracing data for React Router server functions.
+ */
+export const reactRouterServerIntegration: DefinedIntegration<typeof _reactRouterServerIntegration> =
+  _reactRouterServerIntegration;

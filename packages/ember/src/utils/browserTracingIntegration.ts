@@ -5,7 +5,6 @@ import {
   startBrowserTracingPageLoadSpan,
 } from '@sentry/browser';
 import type { Integration } from '@sentry/core';
-import { defineIntegration } from '@sentry/core';
 import type ApplicationInstance from '@ember/application/instance';
 import { instrumentEmberAppInstanceForPerformance } from './instrumentEmberAppInstanceForPerformance.ts';
 import { instrumentGlobalsForPerformance } from './instrumentEmberGlobals.ts';
@@ -76,8 +75,7 @@ function _browserTracingIntegration(options: EmberBrowserTracingIntegrationOptio
   };
 }
 
-export const browserTracingIntegration: typeof _browserTracingIntegration =
-  defineIntegration(_browserTracingIntegration);
+export const browserTracingIntegration: typeof _browserTracingIntegration = _browserTracingIntegration;
 
 /**
  * Utility to simplify adding the browser tracing integration to an app instance.

@@ -1,10 +1,9 @@
 import { HTTP_REQUEST_METHOD, SENTRY_OP, URL_DOMAIN, URL_FULL, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { HTTP_CLIENT_STREAM } from '@sentry/conventions/op';
-import type { IntegrationFn, Span } from '@sentry/core';
+import type { IntegrationFn, Span, DefinedIntegration } from '@sentry/core';
 import {
   addFetchEndInstrumentationHandler,
   addFetchInstrumentationHandler,
-  defineIntegration,
   getSanitizedUrlStringFromUrlObject,
   getUrlDomain,
   hasSpanStreamingEnabled,
@@ -23,19 +22,7 @@ const STREAM_RESOLVE_FALLBACK_MS = 90_000;
 
 const STREAMING_CONTENT_TYPES = ['text/event-stream', 'application/x-ndjson', 'application/stream+json'];
 
-/**
- * Tracks streamed fetch response bodies by creating an `http.client.stream` sibling span.
- *
- * The regular `http.client` span ends when response headers arrive. This integration adds
- * a span that starts at header arrival and ends when the body fully resolves:
- *
- * ```
- * --------- pageload --------------------------------
- *     -- http.client --
- *                       -- http.client.stream -------
- * ```
- */
-export const fetchStreamPerformanceIntegration = defineIntegration(() => {
+const _fetchStreamPerformanceIntegration = (() => {
   return {
     name: 'FetchStreamPerformance' as const,
 
@@ -111,3 +98,18 @@ export const fetchStreamPerformanceIntegration = defineIntegration(() => {
     },
   };
 }) satisfies IntegrationFn;
+
+/**
+ * Tracks streamed fetch response bodies by creating an `http.client.stream` sibling span.
+ *
+ * The regular `http.client` span ends when response headers arrive. This integration adds
+ * a span that starts at header arrival and ends when the body fully resolves:
+ *
+ * ```
+ * --------- pageload --------------------------------
+ *     -- http.client --
+ *                       -- http.client.stream -------
+ * ```
+ */
+export const fetchStreamPerformanceIntegration: DefinedIntegration<typeof _fetchStreamPerformanceIntegration> =
+  _fetchStreamPerformanceIntegration;

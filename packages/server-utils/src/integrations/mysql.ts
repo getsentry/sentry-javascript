@@ -11,8 +11,8 @@ import {
   DB_CONNECTION_STRING,
 } from '@sentry/conventions/attributes';
 import { DB } from '@sentry/conventions/op';
-import type { IntegrationFn, Scope, SpanAttributes } from '@sentry/core';
-import { isObjectLike, bindScopeToEmitter, defineIntegration, getCurrentScope, startInactiveSpan } from '@sentry/core';
+import type { IntegrationFn, Scope, SpanAttributes, DefinedIntegration } from '@sentry/core';
+import { isObjectLike, bindScopeToEmitter, getCurrentScope, startInactiveSpan } from '@sentry/core';
 import { getSqlQueryAttributes, getSqlSpanName } from '../utils/sql';
 import type { OrchestrionChannelContext } from '../orchestrion/types';
 import { CHANNELS } from '../orchestrion/channels';
@@ -162,4 +162,4 @@ function getJDBCString(host: string | undefined, port: number | undefined, datab
  * `Connection.prototype.query`. Requires the Sentry runtime hook or
  * bundler plugin to be active.
  */
-export const mysqlIntegration = defineIntegration(_mysqlIntegration);
+export const mysqlIntegration: DefinedIntegration<typeof _mysqlIntegration> = _mysqlIntegration;

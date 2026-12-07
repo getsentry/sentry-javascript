@@ -1,8 +1,8 @@
 import * as diagnosticsChannel from '../utils/diagnosticsChannel';
 import { SENTRY_OP, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { DB } from '@sentry/conventions/op';
-import type { IntegrationFn } from '@sentry/core';
-import { defineIntegration, startInactiveSpan } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
+import { startInactiveSpan } from '@sentry/core';
 import type { OrchestrionChannelContext } from '../orchestrion/types';
 import { CHANNELS } from '../orchestrion/channels';
 import { genericPoolModuleNames } from '../orchestrion/config/generic-pool';
@@ -28,7 +28,7 @@ const _genericPoolIntegration = (() => {
  * `Pool.prototype.acquire`). Creates a `generic-pool.acquire` span for each
  * acquisition. Requires the Sentry runtime hook or bundler plugin.
  */
-export const genericPoolIntegration = defineIntegration(_genericPoolIntegration);
+export const genericPoolIntegration: DefinedIntegration<typeof _genericPoolIntegration> = _genericPoolIntegration;
 
 function instrumentGenericPool(): void {
   bindTracingChannelToSpan(

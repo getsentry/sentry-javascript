@@ -1,10 +1,9 @@
 import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
-import type { IntegrationFn, LogSeverityLevel } from '@sentry/core';
+import type { IntegrationFn, LogSeverityLevel, DefinedIntegration } from '@sentry/core';
 import {
   captureLogEvent,
   addExceptionMechanism,
   captureException,
-  defineIntegration,
   isObjectLike,
   severityLevelFromString,
   withScope,
@@ -110,7 +109,7 @@ function stripIgnoredFields(result: PinoResult): PinoResult {
   return rest;
 }
 
-const _pinoIntegration = defineIntegration((userOptions: DeepPartial<PinoOptions> = {}) => {
+const _pinoIntegrationFn = ((userOptions: DeepPartial<PinoOptions> = {}) => {
   const options: PinoOptions = {
     autoInstrument: userOptions.autoInstrument !== false,
     error: { ...DEFAULT_OPTIONS.error, ...userOptions.error },
@@ -210,6 +209,8 @@ const _pinoIntegration = defineIntegration((userOptions: DeepPartial<PinoOptions
     },
   };
 }) satisfies IntegrationFn;
+
+const _pinoIntegration: DefinedIntegration<typeof _pinoIntegrationFn> = _pinoIntegrationFn;
 
 /**
  * Integration for Pino logging library.

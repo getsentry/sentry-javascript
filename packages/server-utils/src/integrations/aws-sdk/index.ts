@@ -1,6 +1,6 @@
 import * as diagnosticsChannel from '../../utils/diagnosticsChannel';
-import type { IntegrationFn, Span } from '@sentry/core';
-import { defineIntegration, startInactiveSpan } from '@sentry/core';
+import type { IntegrationFn, Span, DefinedIntegration } from '@sentry/core';
+import { startInactiveSpan } from '@sentry/core';
 import {
   _AWS_REQUEST_ID as AWS_REQUEST_ID,
   AWS_REQUEST_EXTENDED_ID,
@@ -255,4 +255,4 @@ function instrumentAwsSdk(servicesExtensions: ServicesExtensions): void {
  * spans identical to the OTel `@opentelemetry/instrumentation-aws-sdk` integration. Requires the
  * Sentry runtime hook or bundler plugin.
  */
-export const awsIntegration = defineIntegration(_awsIntegration);
+export const awsIntegration: DefinedIntegration<typeof _awsIntegration> = _awsIntegration;

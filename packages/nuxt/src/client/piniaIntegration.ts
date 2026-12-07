@@ -1,5 +1,5 @@
-import type { IntegrationFn } from '@sentry/core';
-import { consoleSandbox, defineIntegration } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
+import { consoleSandbox } from '@sentry/core';
 import { createSentryPiniaPlugin } from '@sentry/vue';
 
 const INTEGRATION_NAME = 'Pinia';
@@ -28,7 +28,7 @@ const _piniaIntegration = ((
   };
 }) satisfies IntegrationFn;
 
-const definedPiniaIntegration = defineIntegration(_piniaIntegration);
+const definedPiniaIntegration: DefinedIntegration<typeof _piniaIntegration> = _piniaIntegration;
 
 /**
  * Monitor an existing Pinia store.

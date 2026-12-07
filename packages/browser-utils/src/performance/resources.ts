@@ -1,5 +1,5 @@
-import type { IntegrationFn } from '@sentry/core';
-import { defineIntegration, hasSpanStreamingEnabled, spanToJSON } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
+import { hasSpanStreamingEnabled, spanToJSON } from '@sentry/core';
 import { SENTRY_OP } from '@sentry/conventions/attributes';
 import { NAVIGATION, PAGELOAD } from '@sentry/conventions/op';
 import { isBotUserAgent } from '../isBotUserAgent';
@@ -45,4 +45,4 @@ const _resourcesIntegration = ((options: ResourcesOptions = {}) => {
  * Adds `resource.*` spans for the scripts, stylesheets, images and other resources loaded during a
  * pageload or navigation.
  */
-export const resourcesIntegration = defineIntegration(_resourcesIntegration);
+export const resourcesIntegration: DefinedIntegration<typeof _resourcesIntegration> = _resourcesIntegration;

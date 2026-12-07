@@ -1,7 +1,7 @@
 import { createReadStream } from 'node:fs';
 import { createInterface } from 'node:readline';
-import type { Event, IntegrationFn, StackFrame } from '@sentry/core';
-import { debug, defineIntegration, LRUMap, snipLine, stripUrlQueryAndFragment } from '@sentry/core';
+import type { Event, IntegrationFn, StackFrame, DefinedIntegration } from '@sentry/core';
+import { debug, LRUMap, snipLine, stripUrlQueryAndFragment } from '@sentry/core';
 import { DEBUG_BUILD } from '../debug-build';
 
 const SOURCE_FILE_EXTENSION = /\.(?:[cm]?[jt]sx?|vue|svelte|astro|mdx)$/;
@@ -418,4 +418,4 @@ export const _contextLinesIntegration = ((options: ContextLinesOptions = {}) => 
 /**
  * Capture the lines before and after the frame's context.
  */
-export const contextLinesIntegration = defineIntegration(_contextLinesIntegration);
+export const contextLinesIntegration: DefinedIntegration<typeof _contextLinesIntegration> = _contextLinesIntegration;

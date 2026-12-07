@@ -1,4 +1,10 @@
-import { defineIntegration } from '@sentry/core';
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
+
+const _pinoIntegrationFn = (() => {
+  return {
+    name: 'Pino',
+  };
+}) satisfies IntegrationFn;
 
 /**
  * Shim for the edge build so named imports from `@sentry/nextjs` stay resolvable in
@@ -6,11 +12,7 @@ import { defineIntegration } from '@sentry/core';
  *
  * See: https://github.com/getsentry/sentry-javascript/issues/21317
  */
-const _pinoIntegration = defineIntegration(() => {
-  return {
-    name: 'Pino',
-  };
-});
+const _pinoIntegration: DefinedIntegration<typeof _pinoIntegrationFn> = _pinoIntegrationFn;
 
 export const pinoIntegration = Object.assign(_pinoIntegration, {
   trackLogger(_logger: unknown): void {

@@ -1,6 +1,5 @@
 import { getTrustedScriptURL } from '@sentry/browser-utils';
 import type { Integration, IntegrationFn } from '@sentry/core';
-import { defineIntegration } from '@sentry/core';
 import type { CanvasManagerInterface, CanvasManagerOptions } from '@sentry/replay';
 import { CanvasManager } from '@sentry/rrweb/canvas-manager';
 
@@ -129,6 +128,4 @@ export const _replayCanvasIntegration = ((options: Partial<ReplayCanvasOptions> 
 /**
  * Add this in addition to `replayIntegration()` to enable canvas recording.
  */
-export const replayCanvasIntegration = defineIntegration(
-  _replayCanvasIntegration,
-) as IntegrationFn<ReplayCanvasIntegration>;
+export const replayCanvasIntegration: IntegrationFn<ReplayCanvasIntegration> = _replayCanvasIntegration;

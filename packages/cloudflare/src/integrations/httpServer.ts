@@ -1,5 +1,4 @@
-import type { Client, Integration, IntegrationFn, MaxRequestBodySize, Span } from '@sentry/core';
-import { defineIntegration } from '@sentry/core';
+import type { Client, Integration, IntegrationFn, MaxRequestBodySize, Span, DefinedIntegration } from '@sentry/core';
 import type { AssertTrue, CheckServerRequestOptions, ServerRequestOptions } from '@sentry/core/server';
 
 const INTEGRATION_NAME = 'HttpServer' as const;
@@ -152,4 +151,4 @@ const _httpServerIntegration = ((options: HttpServerIntegrationOptions = {}): Ht
  * });
  * ```
  */
-export const httpServerIntegration = defineIntegration(_httpServerIntegration);
+export const httpServerIntegration: DefinedIntegration<typeof _httpServerIntegration> = _httpServerIntegration;

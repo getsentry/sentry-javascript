@@ -1,9 +1,8 @@
 import * as diagnosticsChannel from '../../utils/diagnosticsChannel';
-import type { IntegrationFn } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
 import {
   addNonEnumerableProperty,
   debug,
-  defineIntegration,
   getActiveSpan,
   getClient,
   getDefaultIsolationScope,
@@ -266,4 +265,4 @@ function getMiddlewareMetadata(
  * wraps each registered middleware/router layer in a span-creating proxy.
  * Requires the Sentry runtime hook or bundler plugin.
  */
-export const koaIntegration = defineIntegration(_koaIntegration);
+export const koaIntegration: DefinedIntegration<typeof _koaIntegration> = _koaIntegration;

@@ -1,6 +1,5 @@
 import { isBotUserAgent } from '@sentry/browser-utils';
-import type { IntegrationFn } from '@sentry/core';
-import { defineIntegration } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
 import type { RequestInstrumentationOptions } from '../tracing/request';
 import { instrumentFetchRequests } from '../tracing/request';
 
@@ -32,4 +31,4 @@ const _fetchTracingIntegration = ((options: FetchTracingOptions = {}) => {
 /**
  * Creates spans for outgoing fetch requests and attaches trace propagation headers to them.
  */
-export const fetchTracingIntegration = defineIntegration(_fetchTracingIntegration);
+export const fetchTracingIntegration: DefinedIntegration<typeof _fetchTracingIntegration> = _fetchTracingIntegration;

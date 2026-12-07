@@ -1,5 +1,4 @@
-import type { IntegrationFn } from '@sentry/core';
-import { defineIntegration } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
 import { firebaseModuleNames } from '../../orchestrion/config/firebase';
 import { invokeOrchestrionInstrumentation } from '../../orchestrion/instrumentation';
 import { instrumentFirebase } from './instrumentation';
@@ -23,4 +22,4 @@ const _firebaseIntegration = (() => {
  * `setDoc`/`deleteDoc` and firebase-functions' `onX` registration functions, emitting spans identical
  * to the OTel integration. Requires the Sentry runtime hook or bundler plugin.
  */
-export const firebaseIntegration = defineIntegration(_firebaseIntegration);
+export const firebaseIntegration: DefinedIntegration<typeof _firebaseIntegration> = _firebaseIntegration;

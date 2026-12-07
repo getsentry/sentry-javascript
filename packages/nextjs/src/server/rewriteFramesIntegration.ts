@@ -1,9 +1,5 @@
-import type { IntegrationFn, StackFrame } from '@sentry/core';
-import {
-  defineIntegration,
-  escapeStringForRegex,
-  rewriteFramesIntegration as originalRewriteFramesIntegration,
-} from '@sentry/core';
+import type { IntegrationFn, StackFrame, DefinedIntegration } from '@sentry/core';
+import { escapeStringForRegex, rewriteFramesIntegration as originalRewriteFramesIntegration } from '@sentry/core';
 import * as path from 'path';
 
 const globalWithInjectedValues = global as typeof global & {
@@ -44,4 +40,5 @@ export const customRewriteFramesIntegration = ((options?: RewriteFramesOptions) 
   };
 }) satisfies IntegrationFn;
 
-export const rewriteFramesIntegration = defineIntegration(customRewriteFramesIntegration);
+export const rewriteFramesIntegration: DefinedIntegration<typeof customRewriteFramesIntegration> =
+  customRewriteFramesIntegration;

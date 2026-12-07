@@ -1,5 +1,5 @@
-import type { IntegrationFn } from '@sentry/core';
-import { applyAggregateErrorsToEvent, defineIntegration } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
+import { applyAggregateErrorsToEvent } from '@sentry/core';
 import { exceptionFromError } from '../eventbuilder';
 
 interface LinkedErrorsOptions {
@@ -37,4 +37,4 @@ const _linkedErrorsIntegration = ((options: LinkedErrorsOptions = {}) => {
 /**
  * Aggregrate linked errors in an event.
  */
-export const linkedErrorsIntegration = defineIntegration(_linkedErrorsIntegration);
+export const linkedErrorsIntegration: DefinedIntegration<typeof _linkedErrorsIntegration> = _linkedErrorsIntegration;

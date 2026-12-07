@@ -1,12 +1,6 @@
 import { SENTRY_OP, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
-import type { IntegrationFn, Span, SpanAttributes, SpanAttributeValue } from '@sentry/core';
-import {
-  defineIntegration,
-  isPrimitive,
-  _INTERNAL_performanceTimeToSeconds,
-  spanToJSON,
-  stringMatchesSomePattern,
-} from '@sentry/core';
+import type { IntegrationFn, Span, SpanAttributes, SpanAttributeValue, DefinedIntegration } from '@sentry/core';
+import { isPrimitive, _INTERNAL_performanceTimeToSeconds, spanToJSON, stringMatchesSomePattern } from '@sentry/core';
 import { getBrowserPerformanceAPI, startAndEndSpan } from './utils';
 import { getNavigationEntry } from '../web-vitals/utils';
 
@@ -92,7 +86,7 @@ const _userTimingIntegration = ((options: UserTimingOptions = {}) => {
  * });
  * ```
  */
-export const userTimingIntegration = defineIntegration(_userTimingIntegration);
+export const userTimingIntegration: DefinedIntegration<typeof _userTimingIntegration> = _userTimingIntegration;
 
 /**
  * Creates a span for a browser User Timing entry.

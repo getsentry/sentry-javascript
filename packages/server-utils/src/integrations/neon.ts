@@ -10,8 +10,8 @@ import {
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
 import { DB } from '@sentry/conventions/op';
-import type { IntegrationFn, Span, SpanAttributes } from '@sentry/core';
-import { defineIntegration, getActiveSpan, startInactiveSpan } from '@sentry/core';
+import type { IntegrationFn, Span, SpanAttributes, DefinedIntegration } from '@sentry/core';
+import { getActiveSpan, startInactiveSpan } from '@sentry/core';
 import { getLowCardinalitySqlSpanName, getSqlQueryAttributes } from '../utils/sql';
 import { CHANNELS } from '../orchestrion/channels';
 import { neonModuleNames } from '../orchestrion/config/neon';
@@ -178,4 +178,4 @@ function getQueryText(data: NeonQueryData | undefined): string | undefined {
  * drivers emit `db` spans with the same shape as the `pg` integration. Requires the Sentry runtime
  * hook or bundler plugin to be active.
  */
-export const neonIntegration = defineIntegration(_neonIntegration);
+export const neonIntegration: DefinedIntegration<typeof _neonIntegration> = _neonIntegration;

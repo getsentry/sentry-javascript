@@ -11,7 +11,6 @@ import {
 } from '@sentry/browser';
 import { SENTRY_OP, SENTRY_ORIGIN, SENTRY_SEGMENT_NAME_SOURCE, URL_TEMPLATE } from '@sentry/conventions/attributes';
 import {
-  defineIntegration,
   addFetchInstrumentationHandler,
   type Client,
   hasSpanStreamingEnabled,
@@ -57,8 +56,7 @@ function _browserTracingIntegration(options: Options = {}): Integration {
  * response, so a span starts under a low cardinality name when its route is not known yet and is
  * renamed once the response arrives.
  */
-export const browserTracingIntegration: typeof _browserTracingIntegration =
-  defineIntegration(_browserTracingIntegration);
+export const browserTracingIntegration: typeof _browserTracingIntegration = _browserTracingIntegration;
 
 /** The page load span the upstream integration just started, named after the route that served the document. */
 function nameActivePageLoadSpan(client: Client): void {

@@ -6,7 +6,6 @@ import { withSentry as withSentryCloudflare } from '@sentry/cloudflare';
 import {
   _INTERNAL_captureOptionsSetByUser,
   applySdkMetadata,
-  defineIntegration,
   extractTraceparentData,
   getRootSpan,
   GLOBAL_OBJ,
@@ -25,6 +24,7 @@ import { prepareSafeIdGeneratorContext } from '../server/prepareSafeIdGeneratorC
 import { getGlobalTracerProvider, markPrerendersOnTracerProvider } from '../server/prerenderContext';
 import { addNextjsServerSpanHooks, NEXTJS_SERVER_IGNORE_SPANS } from '../server/serverSpanHooks';
 import { nextjsUseCacheIntegration } from '../server/useCacheInstrumentation';
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
 export * from '@sentry/cloudflare';
 
@@ -52,7 +52,7 @@ class NextjsCloudflarePropagator extends NextSentryPropagator {
   }
 }
 
-const nextjsIntegration = defineIntegration(() => ({
+const _nextjsIntegration = (() => ({
   name: 'Nextjs',
   setup: client => {
     if ((client.getOptions() as CloudflareOptions).enableOpenTelemetrySetup) {
@@ -72,7 +72,9 @@ const nextjsIntegration = defineIntegration(() => ({
       }
     });
   },
-}));
+})) satisfies IntegrationFn;
+
+const nextjsIntegration: DefinedIntegration<typeof _nextjsIntegration> = _nextjsIntegration;
 
 /**
  * `withSentry` of `@sentry/cloudflare` for the Worker entry of a Next.js app, e.g. `.open-next/worker.js`. It adds the

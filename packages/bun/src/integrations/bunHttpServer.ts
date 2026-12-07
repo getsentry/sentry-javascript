@@ -1,8 +1,7 @@
 import { errorMonitor } from 'node:events';
 import * as http from 'node:http';
 import * as https from 'node:https';
-import type { Client, Integration, IntegrationFn, Span } from '@sentry/core';
-import { defineIntegration } from '@sentry/core';
+import type { Client, Integration, IntegrationFn, Span, DefinedIntegration } from '@sentry/core';
 import type {
   AssertTrue,
   CheckServerRequestOptions,
@@ -158,7 +157,7 @@ const _bunHttpServerIntegration = ((options: BunHttpServerOptions = {}) => {
  * })
  * ```
  */
-export const bunHttpServerIntegration = defineIntegration(_bunHttpServerIntegration);
+export const bunHttpServerIntegration: DefinedIntegration<typeof _bunHttpServerIntegration> = _bunHttpServerIntegration;
 
 /**
  * Patches `http.Server.prototype.emit` so each server's incoming requests are isolated using the

@@ -1,14 +1,9 @@
-import type { SpanJSON, SpanOrigin, StreamedSpanJSON } from '@sentry/core';
-import { defineIntegration, safeSetSpanJSONAttributes } from '@sentry/core';
+import type { SpanJSON, SpanOrigin, StreamedSpanJSON, DefinedIntegration, IntegrationFn } from '@sentry/core';
+import { safeSetSpanJSONAttributes } from '@sentry/core';
 import { SENTRY_DESCRIPTION, SENTRY_OP, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { FUNCTION } from '@sentry/conventions/op';
 
-/**
- * A small integration that preprocesses spans so that SvelteKit-generated spans
- * (via Kit's tracing feature since 2.31.0) get the correct Sentry attributes
- * and data.
- */
-export const svelteKitSpansIntegration = defineIntegration(() => {
+const _svelteKitSpansIntegration = (() => {
   return {
     name: 'SvelteKitSpansEnhancement' as const,
     // Using preprocessEvent to ensure the processing happens before user-configured
@@ -26,7 +21,15 @@ export const svelteKitSpansIntegration = defineIntegration(() => {
       _enhanceKitSpanStreamed(span);
     },
   };
-});
+}) satisfies IntegrationFn;
+
+/**
+ * A small integration that preprocesses spans so that SvelteKit-generated spans
+ * (via Kit's tracing feature since 2.31.0) get the correct Sentry attributes
+ * and data.
+ */
+export const svelteKitSpansIntegration: DefinedIntegration<typeof _svelteKitSpansIntegration> =
+  _svelteKitSpansIntegration;
 
 /**
  * Adds sentry-specific attributes and data to a span emitted by SvelteKit's native tracing (since 2.31.0)

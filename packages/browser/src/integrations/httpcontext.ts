@@ -1,4 +1,4 @@
-import { _INTERNAL_filterKeyValueData, defineIntegration, safeSetSpanJSONAttributes } from '@sentry/core';
+import { _INTERNAL_filterKeyValueData, safeSetSpanJSONAttributes } from '@sentry/core';
 import { getHttpRequestData, WINDOW } from '../helpers';
 import { filterCollectedUrl } from '@sentry/core';
 import {
@@ -8,12 +8,9 @@ import {
   URL_FULL,
   USER_AGENT_ORIGINAL,
 } from '@sentry/conventions/attributes';
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
-/**
- * Collects information about HTTP request headers and
- * attaches them to the event.
- */
-export const httpContextIntegration = defineIntegration(() => {
+const _httpContextIntegration = (() => {
   return {
     name: 'HttpContext' as const,
     preprocessEvent(event, _hint, client) {
@@ -84,4 +81,10 @@ export const httpContextIntegration = defineIntegration(() => {
       });
     },
   };
-});
+}) satisfies IntegrationFn;
+
+/**
+ * Collects information about HTTP request headers and
+ * attaches them to the event.
+ */
+export const httpContextIntegration: DefinedIntegration<typeof _httpContextIntegration> = _httpContextIntegration;

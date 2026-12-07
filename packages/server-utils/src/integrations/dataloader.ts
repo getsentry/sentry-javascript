@@ -9,11 +9,10 @@ import {
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
 import { CACHE_GET, CACHE_PUT, CACHE_REMOVE } from '@sentry/conventions/op';
-import type { IntegrationFn, Span, StartSpanOptions } from '@sentry/core';
+import type { IntegrationFn, Span, StartSpanOptions, DefinedIntegration } from '@sentry/core';
 import {
   CACHE_OPERATION_NAMES,
   debug,
-  defineIntegration,
   getClient,
   hasSpanStreamingEnabled,
   startInactiveSpan,
@@ -208,4 +207,4 @@ function startInactiveSpanFor(loader: DataLoaderInstance | undefined, operation:
  * transform injects into `dataloader`'s constructor and prototype methods. Requires the Sentry
  * runtime hook or bundler plugin to be active.
  */
-export const dataloaderIntegration = defineIntegration(_dataloaderIntegration);
+export const dataloaderIntegration: DefinedIntegration<typeof _dataloaderIntegration> = _dataloaderIntegration;

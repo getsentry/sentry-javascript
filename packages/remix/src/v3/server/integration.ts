@@ -1,7 +1,8 @@
-import { defineIntegration, type IntegrationFn } from '@sentry/core';
+import { type IntegrationFn } from '@sentry/core';
 
 import { setShouldHandleError, type ShouldHandleError } from './errorFilter';
 import { instrumentRemixV3 } from './instrument';
+import type { DefinedIntegration } from '@sentry/core';
 
 const INTEGRATION_NAME = 'RemixV3' as const;
 
@@ -31,4 +32,4 @@ const _remixV3Integration = ((options: RemixV3IntegrationOptions = {}) => {
  * Names the `http.server` spans `@sentry/node` opens after the matched Remix 3 route, and reports the
  * errors the spans alone would not show.
  */
-export const remixV3Integration = defineIntegration(_remixV3Integration);
+export const remixV3Integration: DefinedIntegration<typeof _remixV3Integration> = _remixV3Integration;

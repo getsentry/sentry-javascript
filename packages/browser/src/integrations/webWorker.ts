@@ -3,7 +3,6 @@ import {
   addNonEnumerableProperty,
   captureEvent,
   debug,
-  defineIntegration,
   getClient,
   isError,
   isPlainObject,
@@ -57,6 +56,14 @@ interface WebWorkerIntegrationOptions {
 interface WebWorkerIntegration extends Integration {
   addWorker: (worker: Worker) => void;
 }
+
+const _webWorkerIntegration = (({ worker }: WebWorkerIntegrationOptions) => ({
+  name: INTEGRATION_NAME,
+  setupOnce: () => {
+    (Array.isArray(worker) ? worker : [worker]).forEach(w => listenForSentryMessages(w));
+  },
+  addWorker: (worker: Worker) => listenForSentryMessages(worker),
+})) satisfies IntegrationFn;
 
 /**
  * Use this integration to set up Sentry with web workers.
@@ -131,13 +138,7 @@ interface WebWorkerIntegration extends Integration {
  * @param options {WebWorkerIntegrationOptions} Integration options:
  *   - `worker`: The worker instance.
  */
-export const webWorkerIntegration = defineIntegration(({ worker }: WebWorkerIntegrationOptions) => ({
-  name: INTEGRATION_NAME,
-  setupOnce: () => {
-    (Array.isArray(worker) ? worker : [worker]).forEach(w => listenForSentryMessages(w));
-  },
-  addWorker: (worker: Worker) => listenForSentryMessages(worker),
-})) as IntegrationFn<WebWorkerIntegration>;
+export const webWorkerIntegration: IntegrationFn<WebWorkerIntegration> = _webWorkerIntegration;
 
 function listenForSentryMessages(worker: Worker): void {
   // Forwarded errors whose message-only copy has yet to bubble to the page.

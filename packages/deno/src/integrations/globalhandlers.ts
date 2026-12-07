@@ -1,6 +1,6 @@
-import type { Client, Event, IntegrationFn, Primitive, StackParser } from '@sentry/core';
+import type { Client, Event, IntegrationFn, Primitive, StackParser, DefinedIntegration } from '@sentry/core';
 import type { ServerRuntimeClient } from '@sentry/core/server';
-import { captureEvent, defineIntegration, eventFromUnknownInput, flush, getClient, isPrimitive } from '@sentry/core';
+import { captureEvent, eventFromUnknownInput, flush, getClient, isPrimitive } from '@sentry/core';
 
 type GlobalHandlersIntegrationsOptionKeys = 'error' | 'unhandledrejection';
 
@@ -42,7 +42,8 @@ const _globalHandlersIntegration = ((options?: GlobalHandlersIntegrations) => {
  * })
  * ```
  */
-export const globalHandlersIntegration = defineIntegration(_globalHandlersIntegration);
+export const globalHandlersIntegration: DefinedIntegration<typeof _globalHandlersIntegration> =
+  _globalHandlersIntegration;
 
 function installGlobalErrorHandler(client: Client): void {
   globalThis.addEventListener('error', data => {

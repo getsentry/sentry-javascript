@@ -1,6 +1,6 @@
 import * as diagnosticsChannel from '../../utils/diagnosticsChannel';
-import type { IntegrationFn, Span } from '@sentry/core';
-import { defineIntegration, getActiveSpan, waitForTracingChannelBinding } from '@sentry/core';
+import type { IntegrationFn, Span, DefinedIntegration } from '@sentry/core';
+import { getActiveSpan, waitForTracingChannelBinding } from '@sentry/core';
 import { subscribeMongooseDiagnosticChannels } from './mongoose-dc-subscriber';
 import type { MongooseLegacyCollection } from './mongoose-legacy-span';
 import { startMongooseLegacySpan } from './mongoose-legacy-span';
@@ -188,4 +188,4 @@ function stashParentSpan(self: object | undefined): void {
  * diagnostics_channel subscription, so this single integration covers every
  * supported version once it replaces the OTel one.
  */
-export const mongooseIntegration = defineIntegration(_mongooseIntegration);
+export const mongooseIntegration: DefinedIntegration<typeof _mongooseIntegration> = _mongooseIntegration;

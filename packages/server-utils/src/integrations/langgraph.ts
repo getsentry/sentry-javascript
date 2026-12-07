@@ -1,6 +1,6 @@
 import * as diagnosticsChannel from '../utils/diagnosticsChannel';
-import type { IntegrationFn } from '@sentry/core';
-import { debug, defineIntegration, isObjectLike } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
+import { debug, isObjectLike } from '@sentry/core';
 import { createLangChainCallbackHandler } from '../ai/langchain';
 import { instrumentCompiledGraph, isInsideManualLangGraphInstrumentation } from '../ai/langgraph';
 import { LANGGRAPH_INTEGRATION_NAME } from '../ai/langgraph/constants';
@@ -100,4 +100,4 @@ function getFirstArgObject(args: unknown[] | undefined): Record<string, unknown>
  * injected into `@langchain/langgraph`'s `StateGraph.compile` and `createReactAgent`, so it requires
  * the Sentry runtime hook or bundler plugin.
  */
-export const langGraphIntegration = defineIntegration(_langGraphIntegration);
+export const langGraphIntegration: DefinedIntegration<typeof _langGraphIntegration> = _langGraphIntegration;

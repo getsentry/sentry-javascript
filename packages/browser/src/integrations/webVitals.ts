@@ -1,5 +1,5 @@
-import type { IntegrationFn, Span } from '@sentry/core';
-import { defineIntegration, hasSpanStreamingEnabled } from '@sentry/core';
+import type { IntegrationFn, Span, DefinedIntegration } from '@sentry/core';
+import { hasSpanStreamingEnabled } from '@sentry/core';
 import {
   addWebVitalsToSpan,
   enableBfcacheReporting,
@@ -61,14 +61,7 @@ export interface WebVitalsOptions {
   bfcacheNavigations?: boolean;
 }
 
-/**
- * Captures Core Web Vitals (LCP, CLS, INP) and related pageload vitals.
- *
- * `browserTracingIntegration` auto-registers this integration if no
- * `webVitalsIntegration` is already present, so explicit registration is only
- * needed to customize options or to use it without `browserTracingIntegration`.
- */
-export const webVitalsIntegration = defineIntegration((options: WebVitalsOptions = {}) => {
+const _webVitalsIntegration = ((options: WebVitalsOptions = {}) => {
   const { ignore = [], softNavigations = true, bfcacheNavigations = true } = options;
   const ignored = new Set(ignore);
 
@@ -149,3 +142,12 @@ export const webVitalsIntegration = defineIntegration((options: WebVitalsOptions
     },
   };
 }) satisfies IntegrationFn;
+
+/**
+ * Captures Core Web Vitals (LCP, CLS, INP) and related pageload vitals.
+ *
+ * `browserTracingIntegration` auto-registers this integration if no
+ * `webVitalsIntegration` is already present, so explicit registration is only
+ * needed to customize options or to use it without `browserTracingIntegration`.
+ */
+export const webVitalsIntegration: DefinedIntegration<typeof _webVitalsIntegration> = _webVitalsIntegration;

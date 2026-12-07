@@ -1,6 +1,7 @@
 import type { ChildProcess } from 'node:child_process';
-import { addBreadcrumb, defineIntegration, isObjectLike } from '@sentry/core';
+import { addBreadcrumb, isObjectLike } from '@sentry/core';
 import { subscribeDiagnosticsChannel } from '@sentry/server-utils';
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
 interface Options {
   /**
@@ -13,11 +14,7 @@ interface Options {
 
 const INTEGRATION_NAME = 'ChildProcess' as const;
 
-/**
- * Capture breadcrumbs and events for child processes.
- * For worker thread events, use `workerThreadsIntegration()` instead.
- */
-export const childProcessIntegration = defineIntegration((options: Options = {}) => {
+const _childProcessIntegration = ((options: Options = {}) => {
   return {
     name: INTEGRATION_NAME,
     setup() {
@@ -28,7 +25,13 @@ export const childProcessIntegration = defineIntegration((options: Options = {})
       });
     },
   };
-});
+}) satisfies IntegrationFn;
+
+/**
+ * Capture breadcrumbs and events for child processes.
+ * For worker thread events, use `workerThreadsIntegration()` instead.
+ */
+export const childProcessIntegration: DefinedIntegration<typeof _childProcessIntegration> = _childProcessIntegration;
 
 function captureChildProcessEvents(child: ChildProcess, options: Options): void {
   let hasExited = false;

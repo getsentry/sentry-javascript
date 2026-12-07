@@ -1,5 +1,4 @@
 import type { Attachment, FeedbackScreenshotIntegration, IntegrationFn } from '@sentry/core';
-import { defineIntegration } from '@sentry/core';
 import type { h as hType } from 'preact';
 import type * as Hooks from 'preact/hooks';
 import { DOCUMENT } from '../constants';
@@ -42,6 +41,4 @@ const _feedbackScreenshotIntegration = ((): FeedbackScreenshotIntegration => {
   };
 }) satisfies IntegrationFn;
 
-export const feedbackScreenshotIntegration = defineIntegration(
-  _feedbackScreenshotIntegration,
-) as typeof _feedbackScreenshotIntegration;
+export const feedbackScreenshotIntegration = _feedbackScreenshotIntegration;

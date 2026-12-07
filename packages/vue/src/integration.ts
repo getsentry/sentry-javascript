@@ -1,5 +1,5 @@
 import { getRouteProvider, setRouteProvider } from '@sentry/browser';
-import { consoleSandbox, defineIntegration, GLOBAL_OBJ, hasSpansEnabled } from '@sentry/core';
+import { consoleSandbox, GLOBAL_OBJ, hasSpansEnabled } from '@sentry/core';
 import { DEFAULT_HOOKS, DEFAULT_ROOT_SPAN_TIMEOUT } from './constants';
 import { DEBUG_BUILD } from './debug-build';
 import { attachErrorHandler } from './errorhandler';
@@ -7,6 +7,7 @@ import { instrumentAppMountWithoutMixin } from './rootInstrumentation';
 import { captureRouterFromVue, createVueRouteProvider, getRouterFromApp } from './routeProvider';
 import { createTracingMixins } from './tracing';
 import type { Options, TracingOptions, Vue, VueOptions } from './types';
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
 const globalWithVue = GLOBAL_OBJ as typeof GLOBAL_OBJ & { Vue: Vue };
 
@@ -25,7 +26,7 @@ const INTEGRATION_NAME = 'Vue' as const;
 
 export type VueIntegrationOptions = Partial<VueOptions>;
 
-export const vueIntegration = defineIntegration((integrationOptions: Partial<VueOptions> = {}) => {
+const _vueIntegration = ((integrationOptions: Partial<VueOptions> = {}) => {
   return {
     name: INTEGRATION_NAME,
     setup(client) {
@@ -55,7 +56,9 @@ export const vueIntegration = defineIntegration((integrationOptions: Partial<Vue
       }
     },
   };
-});
+}) satisfies IntegrationFn;
+
+export const vueIntegration: DefinedIntegration<typeof _vueIntegration> = _vueIntegration;
 
 const vueInit = (app: Vue, options: Options): void => {
   if (DEBUG_BUILD) {

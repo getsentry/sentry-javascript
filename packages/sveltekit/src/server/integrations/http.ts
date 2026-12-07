@@ -1,5 +1,4 @@
 import type { IntegrationFn } from '@sentry/core';
-import { defineIntegration } from '@sentry/core';
 import { httpIntegration as originalHttpIntegration } from '@sentry/node';
 
 type HttpOptions = Parameters<typeof originalHttpIntegration>[0];
@@ -39,4 +38,4 @@ const _httpIntegration = ((options: HttpOptions = {}) => {
  * (You likely don't need this!)
  *
  */
-export const httpIntegration: typeof _httpIntegration = defineIntegration(_httpIntegration);
+export const httpIntegration: typeof _httpIntegration = _httpIntegration;

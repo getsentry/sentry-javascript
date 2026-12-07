@@ -1,6 +1,5 @@
 import * as diagnosticsChannel from '../../utils/diagnosticsChannel';
-import type { IntegrationFn } from '@sentry/core';
-import { defineIntegration } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
 import type { MongodbNamespace, MongoV3Topology } from './mongodb-span';
 import { getV3CommandOperation, getV3SpanAttributes, getV4SpanAttributes, startMongoSpan } from './mongodb-span';
 import type { OrchestrionChannelContext } from '../../orchestrion/types';
@@ -165,4 +164,4 @@ function bindV3(channelName: string, extract: (args: unknown[]) => V3CallInfo | 
  * `db.statement`) via the `orchestrion:mongodb:*` diagnostics_channels
  * injected by Sentry's code transform.
  */
-export const mongoIntegration = defineIntegration(_mongoIntegration);
+export const mongoIntegration: DefinedIntegration<typeof _mongoIntegration> = _mongoIntegration;

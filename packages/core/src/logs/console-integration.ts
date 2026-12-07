@@ -1,9 +1,8 @@
 import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { getClient } from '../currentScopes';
 import { addConsoleInstrumentationHandler } from '../instrument/console';
-import { defineIntegration } from '../integration';
 import type { ConsoleLevel } from '../types/instrument';
-import type { IntegrationFn } from '../types/integration';
+import type { IntegrationFn, DefinedIntegration } from '../types/integration';
 import { CONSOLE_LEVELS } from '../utils/debug-logger';
 import { isPlainObject } from '../utils/is';
 import { normalize } from '../utils/normalize';
@@ -108,4 +107,5 @@ const _consoleLoggingIntegration = ((options: Partial<CaptureConsoleOptions> = {
  * });
  * ```
  */
-export const consoleLoggingIntegration = defineIntegration(_consoleLoggingIntegration);
+export const consoleLoggingIntegration: DefinedIntegration<typeof _consoleLoggingIntegration> =
+  _consoleLoggingIntegration;

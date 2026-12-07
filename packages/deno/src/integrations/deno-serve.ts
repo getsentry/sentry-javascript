@@ -1,5 +1,13 @@
-import type { Client, Event, Integration, IntegrationFn, MaxRequestBodySize, Span } from '@sentry/core';
-import { debug, defineIntegration } from '@sentry/core';
+import type {
+  Client,
+  Event,
+  Integration,
+  IntegrationFn,
+  MaxRequestBodySize,
+  Span,
+  DefinedIntegration,
+} from '@sentry/core';
+import { debug } from '@sentry/core';
 import type { AssertTrue, CheckServerRequestOptions, ServerRequestOptions } from '@sentry/core/server';
 import { DEFAULT_IGNORE_STATUS_CODES, processHttpServerTransactionEvent } from '@sentry/core/server';
 import type { RequestHandlerWrapperOptions } from '../wrap-deno-request-handler';
@@ -219,4 +227,4 @@ const _denoServeIntegration = ((options: DenoServeIntegrationOptions = {}): Deno
   };
 }) satisfies IntegrationFn;
 
-export const denoServeIntegration = defineIntegration(_denoServeIntegration);
+export const denoServeIntegration: DefinedIntegration<typeof _denoServeIntegration> = _denoServeIntegration;

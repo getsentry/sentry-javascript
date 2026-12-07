@@ -1,6 +1,6 @@
 import * as diagnosticsChannel from '../utils/diagnosticsChannel';
-import type { IntegrationFn, Span } from '@sentry/core';
-import { _INTERNAL_skipAiProviderWrapping, defineIntegration, startInactiveSpan } from '@sentry/core';
+import type { IntegrationFn, Span, DefinedIntegration } from '@sentry/core';
+import { _INTERNAL_skipAiProviderWrapping, startInactiveSpan } from '@sentry/core';
 import { ANTHROPIC_AI_INTEGRATION_NAME } from '../ai/anthropic-ai/constants';
 import { GOOGLE_GENAI_INTEGRATION_NAME } from '../ai/google-genai/constants';
 import { createLangChainCallbackHandler } from '../ai/langchain';
@@ -153,4 +153,4 @@ function createEmbeddingsSpan(data: EmbeddingsChannelContext, options: LangChain
  * injected into `@langchain/core`'s `BaseChatModel` (to inject the Sentry callback handler) and into
  * `@langchain/openai`'s embedding methods, so it requires the Sentry runtime hook or bundler plugin.
  */
-export const langChainIntegration = defineIntegration(_langChainIntegration);
+export const langChainIntegration: DefinedIntegration<typeof _langChainIntegration> = _langChainIntegration;

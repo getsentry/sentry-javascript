@@ -12,11 +12,10 @@ import {
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
 import { CACHE_GET, CACHE_PUT } from '@sentry/conventions/op';
-import type { Span, SpanContextData } from '@sentry/core';
+import type { Span, SpanContextData, DefinedIntegration, IntegrationFn } from '@sentry/core';
 import {
   CACHE_OPERATION_NAMES,
   debug,
-  defineIntegration,
   extractTraceparentData,
   fill,
   getActiveSpan,
@@ -424,19 +423,20 @@ export function _instrumentUseCacheHandlers(): void {
   }
 }
 
+const _nextjsUseCacheIntegration = (() => ({
+  name: INTEGRATION_NAME,
+  setup(client) {
+    // The resolved client options also cover tracing enabled via `SENTRY_TRACES_SAMPLE_RATE`.
+    if (hasSpansEnabled(client.getOptions())) {
+      _instrumentUseCacheHandlers();
+    }
+  },
+})) satisfies IntegrationFn;
+
 /**
  * Wraps Next.js' `use cache` handlers with `cache.get`/`cache.put` spans, so cached function
  * reads and fills show up in traces with hit/miss information.
  * A hit also adds a `cache_origin` span link to the `cache.put` span of the trace that filled the entry.
  */
-export const nextjsUseCacheIntegration = defineIntegration(() => {
-  return {
-    name: INTEGRATION_NAME,
-    setup(client) {
-      // The resolved client options also cover tracing enabled via `SENTRY_TRACES_SAMPLE_RATE`.
-      if (hasSpansEnabled(client.getOptions())) {
-        _instrumentUseCacheHandlers();
-      }
-    },
-  };
-});
+export const nextjsUseCacheIntegration: DefinedIntegration<typeof _nextjsUseCacheIntegration> =
+  _nextjsUseCacheIntegration;

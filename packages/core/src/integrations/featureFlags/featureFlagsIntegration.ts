@@ -1,5 +1,4 @@
 import { type Client } from '../../client';
-import { defineIntegration } from '../../integration';
 import { type Event, type EventHint } from '../../types/event';
 import { type Integration, type IntegrationFn } from '../../types/integration';
 import {
@@ -11,6 +10,21 @@ import {
 export interface FeatureFlagsIntegration extends Integration {
   addFeatureFlag: (name: string, value: unknown) => void;
 }
+
+const _featureFlagsIntegration = (() => {
+  return {
+    name: 'FeatureFlags',
+
+    processEvent(event: Event, _hint: EventHint, _client: Client): Event {
+      return _INTERNAL_copyFlagsFromScopeToEvent(event);
+    },
+
+    addFeatureFlag(name: string, value: unknown): void {
+      _INTERNAL_insertFlagToScope(name, value);
+      _INTERNAL_addFeatureFlagToActiveSpan(name, value);
+    },
+  };
+}) satisfies IntegrationFn;
 
 /**
  * Sentry integration for buffering feature flag evaluations manually with an API, and
@@ -36,17 +50,4 @@ export interface FeatureFlagsIntegration extends Integration {
  * Sentry.captureException(Exception('broke')); // 'my-flag' should be captured to this Sentry event.
  * ```
  */
-export const featureFlagsIntegration = defineIntegration(() => {
-  return {
-    name: 'FeatureFlags',
-
-    processEvent(event: Event, _hint: EventHint, _client: Client): Event {
-      return _INTERNAL_copyFlagsFromScopeToEvent(event);
-    },
-
-    addFeatureFlag(name: string, value: unknown): void {
-      _INTERNAL_insertFlagToScope(name, value);
-      _INTERNAL_addFeatureFlagToActiveSpan(name, value);
-    },
-  };
-}) as IntegrationFn<FeatureFlagsIntegration>;
+export const featureFlagsIntegration: IntegrationFn<FeatureFlagsIntegration> = _featureFlagsIntegration;

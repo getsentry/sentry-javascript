@@ -1,6 +1,5 @@
 import * as diagnosticsChannel from '../utils/diagnosticsChannel';
-import type { IntegrationFn } from '@sentry/core';
-import { defineIntegration } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
 import type { OrchestrionChannelContext } from '../orchestrion/types';
 import { CHANNELS } from '../orchestrion/channels';
 import { bindTracingChannelToSpan } from '../tracing-channel';
@@ -34,4 +33,4 @@ function instrumentLruMemoizer(): void {
  * `memoizedFunction`). Creates no spans; only re-runs the memoized callback with the
  * caller's scope. Requires the Sentry runtime hook or bundler plugin.
  */
-export const lruMemoizerIntegration = defineIntegration(_lruMemoizerIntegration);
+export const lruMemoizerIntegration: DefinedIntegration<typeof _lruMemoizerIntegration> = _lruMemoizerIntegration;

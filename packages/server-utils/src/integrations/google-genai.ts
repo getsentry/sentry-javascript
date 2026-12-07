@@ -1,14 +1,7 @@
 import { GEN_AI_REQUEST_MODEL, SENTRY_OP, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import * as diagnosticsChannel from '../utils/diagnosticsChannel';
-import type { IntegrationFn, Span } from '@sentry/core';
-import {
-  defineIntegration,
-  getActiveSpan,
-  getClient,
-  hasSpanStreamingEnabled,
-  spanToJSON,
-  startInactiveSpan,
-} from '@sentry/core';
+import type { IntegrationFn, Span, DefinedIntegration } from '@sentry/core';
+import { getActiveSpan, getClient, hasSpanStreamingEnabled, spanToJSON, startInactiveSpan } from '@sentry/core';
 import { getGenAiSpanOp, markCancelledIfAborted, resolveGenAiCallRecording } from '../ai/core/utils';
 import { type GenAiSpanResult, runGenAiSpanEnd, runGenAiSpanStart } from '../ai/core/span-hooks';
 import {
@@ -182,4 +175,4 @@ function wrapStreamResult(span: Span, data: GoogleGenAIChannelContext, operation
  * (`sendMessage`/`sendMessageStream`) and decisions (`create`) methods, so it requires the Sentry
  * runtime hook or bundler plugin.
  */
-export const googleGenAIIntegration = defineIntegration(_googleGenAIIntegration);
+export const googleGenAIIntegration: DefinedIntegration<typeof _googleGenAIIntegration> = _googleGenAIIntegration;

@@ -1,5 +1,5 @@
-import type { IntegrationFn } from '@sentry/core';
-import { debug, defineIntegration, getCurrentScope, safeSetSpanJSONAttributes } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
+import { debug, getCurrentScope, safeSetSpanJSONAttributes } from '@sentry/core';
 import { createRequire } from 'node:module';
 import { DEBUG_BUILD } from '../debug-build';
 import { parseHandlerString, resolveHandlerFile } from '../handlerResolution';
@@ -131,4 +131,4 @@ const _awsLambdaIntegration = (() => {
 /**
  * Instrumentation for the AWS Lambda handler.
  */
-export const awsLambdaIntegration = defineIntegration(_awsLambdaIntegration);
+export const awsLambdaIntegration: DefinedIntegration<typeof _awsLambdaIntegration> = _awsLambdaIntegration;

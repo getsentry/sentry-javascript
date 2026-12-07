@@ -1,6 +1,6 @@
 import { CULTURE_CALENDAR, CULTURE_LOCALE, CULTURE_TIMEZONE } from '@sentry/conventions/attributes';
-import type { CultureContext, IntegrationFn } from '@sentry/core';
-import { defineIntegration, safeSetSpanJSONAttributes } from '@sentry/core';
+import type { CultureContext, IntegrationFn, DefinedIntegration } from '@sentry/core';
+import { safeSetSpanJSONAttributes } from '@sentry/core';
 import { WINDOW } from '../helpers';
 
 const INTEGRATION_NAME = 'CultureContext' as const;
@@ -46,7 +46,8 @@ const _cultureContextIntegration = (() => {
  * });
  * ```
  */
-export const cultureContextIntegration = defineIntegration(_cultureContextIntegration);
+export const cultureContextIntegration: DefinedIntegration<typeof _cultureContextIntegration> =
+  _cultureContextIntegration;
 
 /**
  * Returns the culture context from the browser's Intl API.

@@ -1,5 +1,5 @@
-import type { IntegrationFn, WrappedFunction } from '@sentry/core';
-import { defineIntegration, fill, getFunctionName, getOriginalFunction } from '@sentry/core';
+import type { IntegrationFn, WrappedFunction, DefinedIntegration } from '@sentry/core';
+import { fill, getFunctionName, getOriginalFunction } from '@sentry/core';
 import { WINDOW, wrap } from '../helpers';
 
 // Using a comma-separated string and split for smaller bundle size vs an array literal
@@ -73,7 +73,8 @@ const _browserApiErrorsIntegration = ((options: Partial<BrowserApiErrorsOptions>
 /**
  * Wrap timer functions and event targets to catch errors and provide better meta data.
  */
-export const browserApiErrorsIntegration = defineIntegration(_browserApiErrorsIntegration);
+export const browserApiErrorsIntegration: DefinedIntegration<typeof _browserApiErrorsIntegration> =
+  _browserApiErrorsIntegration;
 
 function _wrapTimeFunction(original: () => void): () => number {
   return function (this: unknown, ...args: unknown[]): number {

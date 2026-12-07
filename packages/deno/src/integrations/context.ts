@@ -7,8 +7,8 @@ import {
   PROCESS_RUNTIME_ENGINE_NAME,
   PROCESS_RUNTIME_ENGINE_VERSION,
 } from '@sentry/conventions/attributes';
-import type { IntegrationFn } from '@sentry/core';
-import { defineIntegration, safeSetSpanJSONAttributes } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
+import { safeSetSpanJSONAttributes } from '@sentry/core';
 
 const INTEGRATION_NAME = 'DenoContext' as const;
 
@@ -96,4 +96,4 @@ const _denoContextIntegration = (() => {
  * })
  * ```
  */
-export const denoContextIntegration = defineIntegration(_denoContextIntegration);
+export const denoContextIntegration: DefinedIntegration<typeof _denoContextIntegration> = _denoContextIntegration;

@@ -1,6 +1,6 @@
 import * as diagnosticsChannel from '../../utils/diagnosticsChannel';
-import type { IntegrationFn, SpanAttributes } from '@sentry/core';
-import { defineIntegration, isObjectLike, startInactiveSpan, waitForTracingChannelBinding } from '@sentry/core';
+import type { IntegrationFn, SpanAttributes, DefinedIntegration } from '@sentry/core';
+import { isObjectLike, startInactiveSpan, waitForTracingChannelBinding } from '@sentry/core';
 import { getSqlQueryAttributes, getSqlSpanName } from '../../utils/sql';
 import { subscribeMysql2DiagnosticChannels } from './mysql2-dc-subscriber';
 import type { OrchestrionChannelContext } from '../../orchestrion/types';
@@ -148,4 +148,4 @@ const _mysql2Integration = (() => {
  * See the `mysql2` transform config for why. The callback and promise forms
  * (the common case) are fully instrumented.
  */
-export const mysql2Integration = defineIntegration(_mysql2Integration);
+export const mysql2Integration: DefinedIntegration<typeof _mysql2Integration> = _mysql2Integration;

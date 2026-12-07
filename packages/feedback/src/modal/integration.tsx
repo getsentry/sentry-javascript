@@ -1,5 +1,5 @@
 import type { FeedbackFormData, FeedbackModalIntegration, IntegrationFn, User } from '@sentry/core';
-import { defineIntegration, getClient, getCurrentScope, getGlobalScope, getIsolationScope } from '@sentry/core';
+import { getClient, getCurrentScope, getGlobalScope, getIsolationScope } from '@sentry/core';
 import { h, render } from 'preact';
 import * as hooks from 'preact/hooks';
 import { DOCUMENT } from '../constants';
@@ -132,6 +132,4 @@ const _feedbackModalIntegration = ((): FeedbackModalIntegration => {
   };
 }) satisfies IntegrationFn;
 
-export const feedbackModalIntegration = defineIntegration(
-  _feedbackModalIntegration,
-) as typeof _feedbackModalIntegration;
+export const feedbackModalIntegration = _feedbackModalIntegration;

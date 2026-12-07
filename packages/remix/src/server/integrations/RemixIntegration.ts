@@ -1,5 +1,5 @@
-import type { IntegrationFn } from '@sentry/core';
-import { defineIntegration, getClient } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
+import { getClient } from '@sentry/core';
 import { instrumentRemix } from './tracing-channel';
 import { resolveFormDataCapture } from '../../utils/formData';
 
@@ -17,4 +17,4 @@ const _remixIntegration = (() => {
 /**
  * Instrument server-side Remix requests to emit spans.
  */
-export const remixIntegration = defineIntegration(_remixIntegration);
+export const remixIntegration: DefinedIntegration<typeof _remixIntegration> = _remixIntegration;

@@ -1,5 +1,5 @@
-import type { Client, IntegrationFn } from '@sentry/core';
-import { defineIntegration, getClient, withMonitor } from '@sentry/core';
+import type { Client, IntegrationFn, DefinedIntegration } from '@sentry/core';
+import { getClient, withMonitor } from '@sentry/core';
 import { parseScheduleToString } from './deno-cron-format';
 
 type CronOptions = { backoffSchedule?: number[]; signal?: AbortSignal };
@@ -71,4 +71,4 @@ const _denoCronIntegration = (() => {
  * })
  * ```
  */
-export const denoCronIntegration = defineIntegration(_denoCronIntegration);
+export const denoCronIntegration: DefinedIntegration<typeof _denoCronIntegration> = _denoCronIntegration;

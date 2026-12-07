@@ -1,6 +1,6 @@
 import * as diagnosticsChannel from '../utils/diagnosticsChannel';
-import type { IntegrationFn } from '@sentry/core';
-import { debug, defineIntegration, isObjectLike } from '@sentry/core';
+import type { IntegrationFn, DefinedIntegration } from '@sentry/core';
+import { debug, isObjectLike } from '@sentry/core';
 import type { PiDurableOptions } from '../ai/pi-durable';
 import { endRunsOnClose, instrumentPiDurableHarnessOptions } from '../ai/pi-durable';
 import { PI_DURABLE_INTEGRATION_NAME } from '../ai/pi-durable/constants';
@@ -64,4 +64,4 @@ function instrumentPiDurable(options: PiDurableOptions): void {
  * children. Its model requests become `gen_ai.chat` children through `piAiIntegration`, since
  * pi-durable sends them through pi-ai.
  */
-export const piDurableIntegration = defineIntegration(_piDurableIntegration);
+export const piDurableIntegration: DefinedIntegration<typeof _piDurableIntegration> = _piDurableIntegration;

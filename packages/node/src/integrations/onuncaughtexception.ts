@@ -1,8 +1,9 @@
-import { captureException, debug, defineIntegration, getClient } from '@sentry/core';
+import { captureException, debug, getClient } from '@sentry/core';
 import { isMainThread } from 'worker_threads';
 import { DEBUG_BUILD } from '../debug-build';
 import type { NodeClient } from '../sdk/client';
 import { logAndExitProcess } from '../utils/errorhandling';
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
 type OnFatalErrorHandler = (firstError: Error, secondError?: Error) => void;
 
@@ -29,10 +30,7 @@ interface OnUncaughtExceptionOptions {
 
 const INTEGRATION_NAME = 'OnUncaughtException' as const;
 
-/**
- * Add a global exception handler.
- */
-export const onUncaughtExceptionIntegration = defineIntegration((options: Partial<OnUncaughtExceptionOptions> = {}) => {
+const _onUncaughtExceptionIntegration = ((options: Partial<OnUncaughtExceptionOptions> = {}) => {
   const optionsWithDefaults = {
     exitEvenIfOtherHandlersAreRegistered: false,
     ...options,
@@ -50,7 +48,13 @@ export const onUncaughtExceptionIntegration = defineIntegration((options: Partia
       global.process.on('uncaughtException', makeErrorHandler(client, optionsWithDefaults));
     },
   };
-});
+}) satisfies IntegrationFn;
+
+/**
+ * Add a global exception handler.
+ */
+export const onUncaughtExceptionIntegration: DefinedIntegration<typeof _onUncaughtExceptionIntegration> =
+  _onUncaughtExceptionIntegration;
 
 type ErrorHandler = { _errorHandler: boolean } & ((error: Error) => void);
 

@@ -424,7 +424,7 @@ export type { Event, EventHint, EventType, ErrorEvent, TransactionEvent } from '
 export type { EventProcessor } from './types/eventprocessor';
 export type { Exception } from './types/exception';
 export type { Extra, Extras } from './types/extra';
-export type { Integration, IntegrationFn } from './types/integration';
+export type { DefinedIntegration, Integration, IntegrationFn } from './types/integration';
 export type { Mechanism } from './types/mechanism';
 export type { ExtractedNodeRequestData, HttpHeaderValue, Primitive, WorkerLocation } from './types/misc';
 export type {

@@ -1,5 +1,12 @@
-import type { Attachment, Event, EventHint, ViewHierarchyData, ViewHierarchyWindow } from '@sentry/core';
-import { defineIntegration } from '@sentry/core';
+import type {
+  Attachment,
+  Event,
+  EventHint,
+  ViewHierarchyData,
+  ViewHierarchyWindow,
+  DefinedIntegration,
+  IntegrationFn,
+} from '@sentry/core';
 import { getComponentName } from '@sentry/browser-utils';
 import { WINDOW } from '../helpers';
 
@@ -50,10 +57,7 @@ interface Options {
   onElement?: (prop: OnElementArgs) => Record<string, string | number | boolean> | 'skip' | 'children';
 }
 
-/**
- * An integration to include a view hierarchy attachment which contains the DOM.
- */
-export const viewHierarchyIntegration = defineIntegration((options: Options = {}) => {
+const _viewHierarchyIntegration = ((options: Options = {}) => {
   const skipHtmlTags = ['script'];
 
   /** Walk an element */
@@ -143,4 +147,9 @@ export const viewHierarchyIntegration = defineIntegration((options: Options = {}
       return event;
     },
   };
-});
+}) satisfies IntegrationFn;
+
+/**
+ * An integration to include a view hierarchy attachment which contains the DOM.
+ */
+export const viewHierarchyIntegration: DefinedIntegration<typeof _viewHierarchyIntegration> = _viewHierarchyIntegration;

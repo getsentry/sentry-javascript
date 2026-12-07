@@ -1,8 +1,9 @@
 import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { performance } from 'perf_hooks';
-import { _INTERNAL_safeDateNow, defineIntegration, metrics } from '@sentry/core';
+import { _INTERNAL_safeDateNow, metrics } from '@sentry/core';
 import { _INTERNAL_safeUnref } from '@sentry/core/server';
 import { _INTERNAL_normalizeCollectionInterval, type NodeRuntimeMetricsOptions } from '@sentry/node';
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
 const INTEGRATION_NAME = 'BunRuntimeMetrics' as const;
 const DEFAULT_INTERVAL_MS = 30_000;
@@ -53,19 +54,7 @@ export interface BunRuntimeMetricsOptions {
   collectionIntervalMs?: number;
 }
 
-/**
- * Automatically collects Bun runtime metrics and emits them to Sentry.
- *
- * @example
- * ```ts
- * Sentry.init({
- *   integrations: [
- *     Sentry.bunRuntimeMetricsIntegration(),
- *   ],
- * });
- * ```
- */
-export const bunRuntimeMetricsIntegration = defineIntegration((options: BunRuntimeMetricsOptions = {}) => {
+const _bunRuntimeMetricsIntegration = ((options: BunRuntimeMetricsOptions = {}) => {
   const collectionIntervalMs = _INTERNAL_normalizeCollectionInterval(
     options.collectionIntervalMs ?? DEFAULT_INTERVAL_MS,
     INTEGRATION_NAME,
@@ -171,4 +160,19 @@ export const bunRuntimeMetricsIntegration = defineIntegration((options: BunRunti
       intervalId = _INTERNAL_safeUnref(setInterval(collectMetrics, collectionIntervalMs));
     },
   };
-});
+}) satisfies IntegrationFn;
+
+/**
+ * Automatically collects Bun runtime metrics and emits them to Sentry.
+ *
+ * @example
+ * ```ts
+ * Sentry.init({
+ *   integrations: [
+ *     Sentry.bunRuntimeMetricsIntegration(),
+ *   ],
+ * });
+ * ```
+ */
+export const bunRuntimeMetricsIntegration: DefinedIntegration<typeof _bunRuntimeMetricsIntegration> =
+  _bunRuntimeMetricsIntegration;

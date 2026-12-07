@@ -2,7 +2,6 @@ import { subscribe } from 'node:diagnostics_channel';
 import { errorMonitor } from 'node:events';
 import type { RequestOptions } from 'node:http';
 import type { Event, Integration, IntegrationFn, Span } from '@sentry/core';
-import { defineIntegration } from '@sentry/core';
 import type {
   AssertTrue,
   CheckServerRequestOptions,
@@ -213,10 +212,8 @@ const _denoHttpIntegration = ((options: DenoHttpIntegrationOptions = {}) => {
  *
  * For Deno-native `Deno.serve(...)` instrumentation, see {@link denoServeIntegration}.
  */
-export const denoHttpIntegration = defineIntegration(_denoHttpIntegration) as (
-  options?: DenoHttpIntegrationOptions,
-) => Integration & {
+export const denoHttpIntegration: (options?: DenoHttpIntegrationOptions) => Integration & {
   name: 'DenoHttp';
   setupOnce: () => void;
   processEvent: (event: Event) => Event | null;
-};
+} = _denoHttpIntegration;

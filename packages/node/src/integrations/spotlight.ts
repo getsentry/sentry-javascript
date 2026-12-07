@@ -1,6 +1,6 @@
 import * as http from 'node:http';
-import type { Client, Envelope, IntegrationFn } from '@sentry/core';
-import { debug, defineIntegration, serializeEnvelope, suppressTracing } from '@sentry/core';
+import type { Client, Envelope, IntegrationFn, DefinedIntegration } from '@sentry/core';
+import { debug, serializeEnvelope, suppressTracing } from '@sentry/core';
 
 type SpotlightConnectionOptions = {
   /**
@@ -37,7 +37,7 @@ const _spotlightIntegration = ((options: Partial<SpotlightConnectionOptions> = {
  *
  * Learn more about spotlight at https://spotlightjs.com
  */
-export const spotlightIntegration = defineIntegration(_spotlightIntegration);
+export const spotlightIntegration: DefinedIntegration<typeof _spotlightIntegration> = _spotlightIntegration;
 
 function connectToSpotlight(client: Client, options: Required<SpotlightConnectionOptions>): void {
   const spotlightUrl = parseSidecarUrl(options.sidecarUrl);
