@@ -1,12 +1,19 @@
 import {
   addImport,
   collectDeclaringStatements,
+  collectExportNames,
   collectManuallyWrappedLocals,
   createTransformPlugin,
   exportedName,
   findNamedExports,
+  isCallToMethod,
+  isCommonJsModule,
+  type ProgramBody,
   type RewriteRule,
   type RuleContext,
+  walk,
+  type WrapExpression,
+  wrapExports,
   wrapForeignExport,
   wrapInlineExport,
   wrapLocalBinding,
@@ -15,6 +22,7 @@ import {
 import type { Plugin } from 'vite';
 import type { ResolvedKitConfig } from './kitConfig';
 import { isNativeServerTracingEnabled } from './kitConfig';
+import { getHooksFileName, makeEntryFileMatcher } from './svelteConfig';
 
 export type AutoInstrumentSelection = {
   /**
@@ -33,6 +41,40 @@ export type AutoInstrumentSelection = {
    * @default true
    */
   serverLoad?: boolean;
+
+  /**
+   * If this flag is `true`, the Sentry plugins will automatically instrument the request handlers
+   * (`GET`, `POST`, `fallback`, ...) exported from your `+server.(js|ts)` files.
+   *
+   * @default true
+   */
+  serverRoute?: boolean;
+
+  /**
+   * If this flag is `true`, the Sentry plugins will automatically add `sentryHandle()` as the first
+   * handler of `handle`, and wrap `handleError` with `handleErrorWithSentry`, in your server hooks
+   * file. A hook that is missing is added.
+   *
+   * @default true
+   */
+  serverHooks?: boolean;
+
+  /**
+   * If this flag is `true`, the Sentry plugins will automatically wrap `handleError` with
+   * `handleErrorWithSentry` in your client hooks file. A hook that is missing is added.
+   *
+   * @default true
+   */
+  clientHooks?: boolean;
+};
+
+/** The value of each `autoInstrument` key that the user does not set. */
+export const AUTO_INSTRUMENT_DEFAULTS: Required<AutoInstrumentSelection> = {
+  load: true,
+  serverLoad: true,
+  serverRoute: true,
+  serverHooks: true,
+  clientHooks: true,
 };
 
 type AutoInstrumentPluginOptions = AutoInstrumentSelection & {
@@ -46,6 +88,52 @@ const LOAD_WRAPPERS: readonly LoadWrapper[] = ['wrapLoadWithSentry', 'wrapServer
 
 const UNIVERSAL_LOAD_FILE = /(?:^|[\\/])\+(page|layout)\.(js|ts|mjs|mts)$/;
 const SERVER_LOAD_FILE = /(?:^|[\\/])\+(page|layout)\.server\.(js|ts|mjs|mts)$/;
+const SERVER_ROUTE_FILE = /(?:^|[\\/])\+server\.(js|ts|mjs|mts)$/;
+
+const SDK = '__SENTRY_SVELTEKIT__';
+const SDK_IMPORT = `import * as ${SDK} from '@sentry/sveltekit';`;
+const SEQUENCE = '__SENTRY_SEQUENCE__';
+const SEQUENCE_IMPORT = `import { sequence as ${SEQUENCE} } from '@sveltejs/kit/hooks';`;
+
+const SERVER_ROUTE_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD', 'fallback'];
+
+// The wrapper runs while the module loads, so a handler may still be unset.
+const wrapServerRoute: WrapExpression = target =>
+  `typeof ${target} === 'function' ? ${SDK}.wrapServerRouteWithSentry(${target}) : ${target}`;
+
+type Hook = 'handle' | 'handleError';
+
+interface HookWrapper {
+  /** Wraps the hook the module exports. */
+  wrap: WrapExpression;
+  /** The hook to export when the module exports none. */
+  standalone: string;
+  /** The SDK calls that show the user set up the hook by hand. */
+  handWrappers: readonly string[];
+}
+
+const HOOK_WRAPPERS: Record<Hook, HookWrapper> = {
+  handle: {
+    // Kit calls a missing `handle` as if it only resolves the request.
+    wrap: target => `${target} == null ? ${SDK}.sentryHandle() : ${SEQUENCE}(${SDK}.sentryHandle(), ${target})`,
+    standalone: `${SDK}.sentryHandle()`,
+    handWrappers: ['sentryHandle'],
+  },
+  handleError: {
+    // `handleErrorWithSentry` falls back to Kit's default handler.
+    wrap: target => `${SDK}.handleErrorWithSentry(${target})`,
+    standalone: `${SDK}.handleErrorWithSentry()`,
+    handWrappers: ['handleErrorWithSentry'],
+  },
+};
+
+// `sentryHandle` must run after this handle, which starts the SDK.
+const CLOUDFLARE_INIT_HANDLE = 'initCloudflareSentryHandle';
+const CLOUDFLARE_HANDLE_HINT = 'Add `sentryHandle()` to `handle`, after `initCloudflareSentryHandle()`.';
+
+const isNotClientEnvironment = (name: string | undefined): boolean => name !== 'client';
+
+type HooksFileMatchers = Record<'server' | 'client', (id: string) => boolean>;
 
 /**
  * Creates a Vite plugin that automatically instruments the parts of the app
@@ -53,11 +141,22 @@ const SERVER_LOAD_FILE = /(?:^|[\\/])\+(page|layout)\.server\.(js|ts|mjs|mts)$/;
  *
  * - universal `load` functions from `+page.(js|ts)` and `+layout.(js|ts)` files
  * - server-only `load` functions from `+page.server.(js|ts)` and `+layout.server.(js|ts)` files
+ * - request handlers from `+server.(js|ts)` files
+ * - `handle` and `handleError` in the server hooks file
+ * - `handleError` in the client hooks file
  *
  * @returns the plugin, or `undefined` when nothing is to be instrumented
  */
 export function makeAutoInstrumentationPlugin(options: AutoInstrumentPluginOptions): Plugin | undefined {
-  const { load: wrapLoadEnabled, serverLoad: wrapServerLoadEnabled, debug, getKitConfig } = options;
+  const {
+    load: wrapLoadEnabled,
+    serverLoad: wrapServerLoadEnabled,
+    serverRoute: wrapServerRouteEnabled,
+    serverHooks: wrapServerHooksEnabled,
+    clientHooks: wrapClientHooksEnabled,
+    debug,
+    getKitConfig,
+  } = options;
 
   let isServerBuild: boolean | undefined = undefined;
 
@@ -72,22 +171,63 @@ export function makeAutoInstrumentationPlugin(options: AutoInstrumentPluginOptio
   const shouldOnlyInstrumentClient = (): Promise<boolean> =>
     (onlyInstrumentClientPromise ??= getKitConfig().then(isNativeServerTracingEnabled));
 
-  const plugin = createTransformPlugin('vite', [
-    ...(wrapLoadEnabled
-      ? [
-          loadRule(UNIVERSAL_LOAD_FILE, 'wrapLoadWithSentry', debug, async environment => {
-            return !isServerEnvironment(environment) || !(await shouldOnlyInstrumentClient());
-          }),
-        ]
-      : []),
-    ...(wrapServerLoadEnabled
-      ? [
-          loadRule(SERVER_LOAD_FILE, 'wrapServerLoadWithSentry', debug, async () => {
-            return !(await shouldOnlyInstrumentClient());
-          }),
-        ]
-      : []),
-  ]);
+  // Set once the Kit config is read, so that the hooks rules check other
+  // modules without waiting.
+  let hooksFiles: HooksFileMatchers | undefined;
+  let hooksFilesPromise: Promise<HooksFileMatchers> | undefined;
+  const getHooksFiles = (): Promise<HooksFileMatchers> =>
+    (hooksFilesPromise ??= getKitConfig().then(kitConfig => {
+      hooksFiles = {
+        server: makeEntryFileMatcher(kitConfig, [getHooksFileName(kitConfig, 'server')]),
+        client: makeEntryFileMatcher(kitConfig, [getHooksFileName(kitConfig, 'client')]),
+      };
+      return hooksFiles;
+    }));
+
+  const hooksRule = (kind: 'server' | 'client', hooks: readonly Hook[]): RewriteRule => ({
+    name: `sentry-sveltekit-${kind}-hooks`,
+    // Kit can take the hooks file from any path, so Vite gets no id filter.
+    include: kind === 'server' ? { environment: isNotClientEnvironment } : {},
+    apply: ctx => {
+      const apply = (matchers: HooksFileMatchers): void => {
+        if (!matchers[kind](ctx.id)) return;
+        const wrapped = wrapHooks(ctx, hooks);
+        debug && wrapped.length && console.log(`Wrapping ${wrapped.join(' and ')} in ${ctx.id} with Sentry`);
+      };
+      return hooksFiles ? apply(hooksFiles) : getHooksFiles().then(apply);
+    },
+  });
+
+  const plugin = createTransformPlugin(
+    'vite',
+    [
+      ...(wrapLoadEnabled
+        ? [
+            loadRule(UNIVERSAL_LOAD_FILE, 'wrapLoadWithSentry', debug, async environment => {
+              return !isServerEnvironment(environment) || !(await shouldOnlyInstrumentClient());
+            }),
+          ]
+        : []),
+      ...(wrapServerLoadEnabled
+        ? [
+            loadRule(SERVER_LOAD_FILE, 'wrapServerLoadWithSentry', debug, async () => {
+              return !(await shouldOnlyInstrumentClient());
+            }),
+          ]
+        : []),
+      ...(wrapServerRouteEnabled ? [serverRouteRule(debug)] : []),
+      ...(wrapServerHooksEnabled ? [hooksRule('server', ['handle', 'handleError'])] : []),
+      ...(wrapClientHooksEnabled ? [hooksRule('client', ['handleError'])] : []),
+    ],
+    {
+      logger: {
+        warn: message =>
+          console.warn(
+            message.includes('Could not auto-instrument') ? `${message} ${CLOUDFLARE_HANDLE_HINT}` : message,
+          ),
+      },
+    },
+  );
 
   return (
     plugin && {
@@ -95,15 +235,104 @@ export function makeAutoInstrumentationPlugin(options: AutoInstrumentPluginOptio
       ...(plugin as Plugin),
       name: 'sentry-auto-instrumentation',
 
-      configResolved: config => {
+      configResolved: async config => {
         // The SvelteKit plugins trigger additional builds within the main (SSR) build.
         // We just need a mechanism to upload source maps only once.
         // `config.build.ssr` is `true` for that first build and `false` in the other ones.
         // Hence we can use it as a switch to upload source maps only once in main build.
         isServerBuild = !!config.build.ssr;
+
+        if (wrapServerHooksEnabled || wrapClientHooksEnabled) {
+          await getHooksFiles();
+        }
       },
     }
   );
+}
+
+function serverRouteRule(debug: boolean): RewriteRule {
+  return {
+    name: 'wrapServerRouteWithSentry',
+    include: {
+      id: SERVER_ROUTE_FILE,
+      environment: isNotClientEnvironment,
+      code: /\b(?:GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD|fallback)\b/,
+    },
+    apply: ctx => {
+      const { ast, state } = ctx;
+      if (isCommonJsModule(ast)) return;
+
+      // A name that only `export *` gives stays as it is. Kit lists every
+      // exported method in the `Allow` header, so the module must not
+      // export a method it does not have.
+      const exportNames = collectExportNames(ast);
+      const wrappers = new Map(
+        SERVER_ROUTE_METHODS.filter(method => exportNames.has(method)).map(method => [method, wrapServerRoute]),
+      );
+      const wrapped = wrapExports(ctx, wrappers, { handWrappers: ['wrapServerRouteWithSentry'] });
+      if (wrapped.size === 0) return;
+
+      addImport(state, ast, SDK_IMPORT);
+      state.report.wrapped.push(...wrapped);
+      debug && console.log(`Wrapping ${[...wrapped].join(', ')} in ${ctx.id} with Sentry`);
+    },
+  };
+}
+
+/**
+ * Wraps the hooks of a hooks file, and adds those it does not export. A
+ * hook stays as it is when the module calls one of its SDK functions.
+ *
+ * @returns the names of the hooks it wrapped or added
+ */
+function wrapHooks(ctx: RuleContext, hooks: readonly Hook[]): string[] {
+  const { ast, state } = ctx;
+  if (isCommonJsModule(ast)) return [];
+
+  const called = collectCalledNames(ast, [
+    ...hooks.flatMap(hook => HOOK_WRAPPERS[hook].handWrappers),
+    CLOUDFLARE_INIT_HANDLE,
+  ]);
+  const wrappers = new Map<Hook, WrapExpression>();
+  for (const hook of hooks) {
+    if (HOOK_WRAPPERS[hook].handWrappers.some(name => called.has(name))) {
+      state.report.alreadyWrapped.push(hook);
+    } else if (hook === 'handle' && called.has(CLOUDFLARE_INIT_HANDLE)) {
+      // `sentryHandle` cannot go first here, and the rule does not
+      // reorder the handles of the user.
+      state.report.skipped.push(hook);
+    } else {
+      wrappers.set(hook, HOOK_WRAPPERS[hook].wrap);
+    }
+  }
+  if (wrappers.size === 0) return [];
+
+  const exportNames = collectExportNames(ast);
+  const wrapped = wrapExports(ctx, wrappers);
+  const usesSequence = wrapped.has('handle');
+  for (const hook of wrappers.keys()) {
+    if (wrapped.has(hook) || exportNames.has(hook)) continue;
+    // A private name, as the module may have a binding named like the hook.
+    const local = `__SENTRY_${hook}__`;
+    state.append(`\nconst ${local} = ${HOOK_WRAPPERS[hook].standalone};\nexport { ${local} as ${hook} };\n`);
+    wrapped.add(hook);
+  }
+
+  addImport(state, ast, SDK_IMPORT);
+  if (usesSequence) addImport(state, ast, SEQUENCE_IMPORT);
+  state.report.wrapped.push(...wrapped);
+  return [...wrapped];
+}
+
+/** The names among `names` that the module calls, bare or as a member, anywhere. */
+function collectCalledNames(ast: ProgramBody, names: readonly string[]): Set<string> {
+  const called = new Set<string>();
+  walk(ast.body, node => {
+    for (const name of names) {
+      if (isCallToMethod(node, name)) called.add(name);
+    }
+  });
+  return called;
 }
 
 function loadRule(

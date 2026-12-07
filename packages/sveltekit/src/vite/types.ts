@@ -15,6 +15,9 @@ export type SentrySvelteKitPluginOptions = BuildTimeOptionsBase & {
    * Auto instrumentation includes:
    * - Universal `load` functions in `+page.(js|ts)` files
    * - Server-only `load` functions in `+page.server.(js|ts)` files
+   * - Request handlers in `+server.(js|ts)` files
+   * - `handle` and `handleError` in the server hooks file
+   * - `handleError` in the client hooks file
    *
    * @default true (meaning, the plugin will instrument all of the above)
    */

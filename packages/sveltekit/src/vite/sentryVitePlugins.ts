@@ -6,7 +6,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { Plugin } from 'vite';
 import type { AutoInstrumentSelection } from './autoInstrument';
-import { makeAutoInstrumentationPlugin } from './autoInstrument';
+import { AUTO_INSTRUMENT_DEFAULTS, makeAutoInstrumentationPlugin } from './autoInstrument';
 import type { SupportedSvelteKitAdapters } from './detectAdapter';
 import { detectAdapter } from './detectAdapter';
 import { makeGlobalValuesInjectionPlugin } from './injectGlobalValues';
@@ -64,8 +64,7 @@ export async function sentrySvelteKit(options: SentrySvelteKitPluginOptions = {}
 
   if (mergedOptions.autoInstrument) {
     const pluginOptions: AutoInstrumentSelection = {
-      load: true,
-      serverLoad: true,
+      ...AUTO_INSTRUMENT_DEFAULTS,
       ...(typeof mergedOptions.autoInstrument === 'object' ? mergedOptions.autoInstrument : {}),
     };
 
