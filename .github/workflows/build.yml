@@ -1098,12 +1098,24 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.job_plan_ci.outputs.e2e-matrix-1) }}
-    # Full-CI benchmark baseline for E2E preparation.
     steps: &e2e-steps
       - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
+      - name: Start E2E databases
+        background: true
+        env:
+          TEST_APPLICATION: ${{ matrix.test-application }}
+        run: |
+          compose="$GITHUB_WORKSPACE/dev-packages/e2e-tests/test-applications/$TEST_APPLICATION/docker-compose.yml"
+          if [ -f "$compose" ]; then
+            # Reuse the same Compose project when the app is copied here for testing.
+            mkdir -p "$RUNNER_TEMP/test-application"
+            cp "$compose" "$RUNNER_TEMP/test-application/docker-compose.yml"
+            cd "$RUNNER_TEMP/test-application"
+            docker compose up -d --wait
+          fi
       - name: Build SDK packages locally
         uses: ./.github/actions/build-local-sdk
         with:
@@ -1118,14 +1130,6 @@ jobs:
           bun-version: ${{ matrix.bun-version }}
           deno-version: ${{ matrix.deno-version }}
           download-artifacts: 'false'
-
-      - name: Start E2E databases
-        background: true
-        working-directory: ${{ runner.temp }}/test-application
-        run: |
-          if [ -f docker-compose.yml ]; then
-            docker compose up -d --wait
-          fi
 
       # Installs Playwright while the app builds. Keep it right before the build: the runner sets up a background
       # composite action's steps from the job's shared `github` context, which fails with "Collection was modified" if
