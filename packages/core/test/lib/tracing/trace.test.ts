@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
   getCapturedScopesOnSpan,
   getCurrentScope,
@@ -466,6 +466,17 @@ describe('startSpan', () => {
         expect(spanToJSON(span).parent_span_id).toBe(undefined);
       });
     });
+  });
+
+  it('does not fork the scope an extra time for a parentSpan', () => {
+    const parentSpan = new SentrySpan({ sampled: true, name: 'parent-span' });
+    const clone = vi.spyOn(Scope.prototype, 'clone');
+    onTestFinished(() => clone.mockRestore());
+
+    startSpan({ name: 'GET users/[id]', parentSpan }, () => {});
+
+    // One fork to make the parent span active, one to make the new span active.
+    expect(clone).toHaveBeenCalledTimes(2);
   });
 
   it('allows to add span links', () => {
@@ -1057,6 +1068,17 @@ describe('startSpanManual', () => {
         span.end();
       });
     });
+  });
+
+  it('does not fork the scope an extra time for a parentSpan', () => {
+    const parentSpan = new SentrySpan({ sampled: true, name: 'parent-span' });
+    const clone = vi.spyOn(Scope.prototype, 'clone');
+    onTestFinished(() => clone.mockRestore());
+
+    startSpanManual({ name: 'GET users/[id]', parentSpan }, span => span.end());
+
+    // One fork to make the parent span active, one to make the new span active.
+    expect(clone).toHaveBeenCalledTimes(2);
   });
 
   it('allows to add span links', () => {
