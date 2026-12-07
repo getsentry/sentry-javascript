@@ -1135,6 +1135,15 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
+      - name: Pull E2E database images
+        background: true
+        env:
+          TEST_APPLICATION: ${{ matrix.test-application }}
+        run: |
+          compose="$GITHUB_WORKSPACE/dev-packages/e2e-tests/test-applications/$TEST_APPLICATION/docker-compose.yml"
+          if [ -f "$compose" ]; then
+            docker compose -f "$compose" pull
+          fi
       - name: Build SDK packages locally
         uses: ./.github/actions/build-local-sdk
         with:
@@ -1149,6 +1158,8 @@ jobs:
           bun-version: ${{ matrix.bun-version }}
           deno-version: ${{ matrix.deno-version }}
           download-artifacts: 'false'
+
+      - wait-all:
 
       - name: Start E2E databases
         background: true
