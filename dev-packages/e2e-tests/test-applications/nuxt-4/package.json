@@ -45,14 +45,12 @@
       {
         "build-command": "pnpm install",
         "assert-command": "pnpm test:dev",
-        "label": "nuxt-4 (development)",
-        "start-databases-early": true
+        "label": "nuxt-4 (development)"
       },
       {
         "build-command": "E2E_TEST_VITE_SERVER=true pnpm test:build",
         "assert-command": "E2E_TEST_VITE_SERVER=true pnpm test:prod",
-        "label": "nuxt-4 (Vite server)",
-        "start-databases-early": true
+        "label": "nuxt-4 (Vite server)"
       },
       {
         "runtime": "bun",

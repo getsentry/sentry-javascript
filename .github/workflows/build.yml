@@ -1103,8 +1103,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
-      - name: Start E2E databases early
-        if: matrix.start-databases-early
+      - name: Start E2E databases
         background: true
         env:
           TEST_APPLICATION: ${{ matrix.test-application }}
@@ -1131,15 +1130,6 @@ jobs:
           bun-version: ${{ matrix.bun-version }}
           deno-version: ${{ matrix.deno-version }}
           download-artifacts: 'false'
-
-      - name: Start E2E databases
-        if: ${{ !matrix.start-databases-early }}
-        background: true
-        working-directory: ${{ runner.temp }}/test-application
-        run: |
-          if [ -f docker-compose.yml ]; then
-            docker compose up -d --wait
-          fi
 
       # Installs Playwright while the app builds. Keep it right before the build: the runner sets up a background
       # composite action's steps from the job's shared `github` context, which fails with "Collection was modified" if
