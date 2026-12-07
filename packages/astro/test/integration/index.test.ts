@@ -1,5 +1,6 @@
 import type * as FsModule from 'fs';
 import type { AstroConfig, AstroIntegrationLogger } from 'astro';
+import { warnOnDeprecatedAutoInstrumentOption } from '@sentry/bundler-plugins/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { _getUpdatedSourceMapSettings, sentryAstro } from '../../src/integration';
 import type { SentryOptions } from '../../src/integration/types';
@@ -25,6 +26,7 @@ const resolveReleaseName = vi.fn((name?: string) => name);
 vi.mock('@sentry/bundler-plugins/core', async importOriginal => ({
   ...(await importOriginal<Record<string, unknown>>()),
   resolveReleaseName: (name?: string) => resolveReleaseName(name),
+  warnOnDeprecatedAutoInstrumentOption: vi.fn(),
 }));
 
 // Stub the orchestrion plugin so these stay pure wiring tests (no apm code transformer pulled in).
@@ -688,7 +690,7 @@ describe('sentryAstro integration', () => {
       ],
     },
     {
-      setup: 'sentryCloudflareVitePlugin({ autoInstrumentation: false })',
+      setup: 'sentryCloudflareVitePlugin({ autoInstrument: false })',
       plugins: [
         { name: 'code-transformer' },
         { name: 'sentry-cloudflare-mastra-observability-provider' },
@@ -1036,23 +1038,57 @@ describe('sentryAstro integration', () => {
     },
   );
 
-  it("doesn't add middleware if disabled by users", async () => {
-    const integration = sentryAstro({ autoInstrumentation: { requestHandler: false } });
-    const addMiddleware = vi.fn();
-    const updateConfig = vi.fn();
-    const injectScript = vi.fn();
+  describe('auto-instrumentation of the request handler', () => {
+    async function runSetup(options: SentryOptions): Promise<ReturnType<typeof vi.fn>> {
+      const addMiddleware = vi.fn();
+      const setup = sentryAstro(options).hooks['astro:config:setup'] as (params: unknown) => Promise<void>;
+      await setup({
+        ...baseConfigHookObject,
+        config: { output: 'server' },
+        addMiddleware,
+        updateConfig: vi.fn(),
+        injectScript: vi.fn(),
+      });
+      return addMiddleware;
+    }
 
-    expect(integration.hooks['astro:config:setup']).toBeDefined();
-    // @ts-expect-error - the hook exists and we only need to pass what we actually use
-    await integration.hooks['astro:config:setup']({
-      // @ts-expect-error - we only need to pass what we actually use
-      config: { output: 'server' },
-      addMiddleware,
-      updateConfig,
-      injectScript,
+    it.each<[string, SentryOptions, boolean]>([
+      ['`autoInstrument: true`', { autoInstrument: true }, true],
+      ['`autoInstrument: { requestHandler: true }`', { autoInstrument: { requestHandler: true } }, true],
+      ['`autoInstrument: false`', { autoInstrument: false }, false],
+      ['`autoInstrument: { requestHandler: false }`', { autoInstrument: { requestHandler: false } }, false],
+      ['the deprecated option', { autoInstrumentation: { requestHandler: false } }, false],
+      [
+        '`autoInstrument` over the deprecated option',
+        { autoInstrument: { requestHandler: true }, autoInstrumentation: { requestHandler: false } },
+        true,
+      ],
+      [
+        '`autoInstrument: false` over the deprecated option',
+        { autoInstrument: false, autoInstrumentation: { requestHandler: true } },
+        false,
+      ],
+    ])('adds the middleware or not with %s', async (_name, options, addsMiddleware) => {
+      const addMiddleware = await runSetup(options);
+
+      expect(addMiddleware).toHaveBeenCalledTimes(addsMiddleware ? 1 : 0);
     });
 
-    expect(addMiddleware).toHaveBeenCalledTimes(0);
+    it('warns that `autoInstrumentation.requestHandler` is deprecated', async () => {
+      await runSetup({ autoInstrumentation: { requestHandler: false } });
+
+      expect(warnOnDeprecatedAutoInstrumentOption).toHaveBeenCalledWith(
+        'autoInstrumentation.requestHandler',
+        'autoInstrument.requestHandler',
+        expect.any(Function),
+      );
+    });
+
+    it('does not warn without the deprecated option', async () => {
+      await runSetup({ autoInstrument: false });
+
+      expect(warnOnDeprecatedAutoInstrumentOption).not.toHaveBeenCalled();
+    });
   });
 
   it("doesn't add middleware if the SDK is disabled", () => {
