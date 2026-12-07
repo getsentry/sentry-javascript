@@ -173,9 +173,7 @@ export function defineIntegration<Fn extends IntegrationFn>(
   /** @deprecated Has no effect. */
   _config?: { libraryOptions?: ReadonlyArray<keyof NonNullable<Parameters<Fn>[0]> & string> },
 ): DefinedIntegration<Fn> {
-  // Must return `fn` itself, so minifiers can inline the call and drop unused integrations. A wrapper costs one minifier
-  // pass per nested `defineIntegration` call, and Turbopack runs only two (#27053). Rolldown does not inline the call,
-  // so it needs the annotation above.
+  // Must return `fn` itself, or Turbopack keeps unused integrations (#27053). Rolldown needs the annotation above.
   return fn;
 }
 
