@@ -14,4 +14,5 @@ const myErrorHandler = ({ error, event }: any) => {
   console.error('An error occurred on the client side:', error, event);
 };
 
-export const handleError = Sentry.handleErrorWithSentry(myErrorHandler);
+// The Sentry Vite plugin wraps `handleError`.
+export const handleError = myErrorHandler;
