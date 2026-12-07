@@ -254,17 +254,18 @@ export abstract class Client<O extends ClientOptions = ClientOptions> {
    */
   public captureException(exception: unknown, hint?: EventHint, scope?: Scope): string {
     const eventId = uuid4();
+    const hintWithEventId = {
+      event_id: eventId,
+      ...hint,
+    };
+
+    this.emit('beforeCaptureException', exception, hintWithEventId);
 
     // ensure we haven't captured this very object before
     if (checkOrSetAlreadyCaught(exception)) {
       DEBUG_BUILD && debug.log(ALREADY_SEEN_ERROR);
       return eventId;
     }
-
-    const hintWithEventId = {
-      event_id: eventId,
-      ...hint,
-    };
 
     this._process(
       () =>
@@ -719,6 +720,15 @@ export abstract class Client<O extends ClientOptions = ClientOptions> {
   public on(hook: 'beforeSendSession', callback: (session: Session | SessionAggregates) => void): () => void;
 
   /**
+   * A hook that is called when an exception is captured, before its event is built.
+   * Runs synchronously inside `captureException`, in the scope of the caller. Receives the exception as it was passed.
+   * Also called for an exception that was captured before, which is then not sent again.
+   *
+   * @returns {() => void} A function that, when executed, removes the registered callback.
+   */
+  public on(hook: 'beforeCaptureException', callback: (exception: unknown, hint: EventHint) => void): () => void;
+
+  /**
    * Register a callback for preprocessing an event,
    * before it is passed to (global) event processors.
    * Receives an Event & EventHint as arguments.
@@ -1067,6 +1077,11 @@ export abstract class Client<O extends ClientOptions = ClientOptions> {
    * Expects to be given the prepared session/aggregates as second argument.
    */
   public emit(hook: 'beforeSendSession', session: Session | SessionAggregates): void;
+
+  /**
+   * Fire a hook when an exception is captured, before its event is built.
+   */
+  public emit(hook: 'beforeCaptureException', exception: unknown, hint: EventHint): void;
 
   /**
    * Fire a hook event to process events before they are passed to (global) event processors.
