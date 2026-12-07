@@ -3,10 +3,7 @@ import { waitForStreamedSpan } from '../../../../../utils/spanUtils';
 import { sentryTest } from '../../../../../utils/fixtures';
 import { shouldSkipFeatureFlagsTest, shouldSkipTracingTest, MAX_FLAGS_PER_SPAN } from '../../../../../utils/helpers';
 
-sentryTest.skip(
-  shouldSkipTracingTest() || shouldSkipFeatureFlagsTest(),
-  'Requires tracing and feature flag integrations',
-);
+sentryTest.skip(shouldSkipTracingTest() || shouldSkipFeatureFlagsTest());
 
 sentryTest(
   "GrowthBook onSpan: flags are added to active span's attributes on span end",

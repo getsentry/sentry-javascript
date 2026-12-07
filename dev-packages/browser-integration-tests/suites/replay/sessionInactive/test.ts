@@ -10,7 +10,7 @@ import {
   waitForReplayRequest,
 } from '../../../utils/replayHelpers';
 
-sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
+sentryTest.skip(shouldSkipReplayTest());
 
 // Session should be paused after 2s - keep in sync with init.js
 const SESSION_PAUSED = 2000;

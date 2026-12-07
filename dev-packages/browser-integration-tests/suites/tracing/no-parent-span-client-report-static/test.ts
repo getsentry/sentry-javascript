@@ -9,7 +9,7 @@ import {
   waitForClientReportRequest,
 } from '../../../utils/helpers';
 
-sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+sentryTest.skip(shouldSkipTracingTest());
 
 sentryTest(
   'records no_parent_span client report for fetch requests without an active span',

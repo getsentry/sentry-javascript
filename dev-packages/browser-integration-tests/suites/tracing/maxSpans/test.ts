@@ -3,7 +3,7 @@ import { sentryTest } from '../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../utils/helpers';
 import { collectStreamedSpans, waitForStreamedSpan } from '../../../utils/spanUtils';
 
-sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+sentryTest.skip(shouldSkipTracingTest());
 
 sentryTest('streams all children without the static 1000-span limit', async ({ getLocalTestUrl, page }) => {
   const spans = collectStreamedSpans(page);

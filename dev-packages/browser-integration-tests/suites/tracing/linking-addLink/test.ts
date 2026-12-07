@@ -26,7 +26,7 @@ import { sentryTest } from '../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../utils/helpers';
 import { waitForStreamedSpan } from '../../../utils/spanUtils';
 
-sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+sentryTest.skip(shouldSkipTracingTest());
 
 sentryTest('links spans with addLink() in nested startSpan() calls', async ({ getLocalTestUrl, page }) => {
   const rootSpan1Promise = waitForStreamedSpan(page, s => s.name === 'rootSpan1' && !!s.is_segment);

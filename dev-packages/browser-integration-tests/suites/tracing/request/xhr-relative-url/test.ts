@@ -4,7 +4,7 @@ import { sentryTest, TEST_HOST } from '../../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../../utils/helpers';
 import { collectStreamedSpans, getSpanOp, waitForStreamedSpan } from '../../../../utils/spanUtils';
 
-sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+sentryTest.skip(shouldSkipTracingTest());
 
 sentryTest('names spans for relative XHR requests after the page domain', async ({ getLocalTestUrl, page }) => {
   const url = await getLocalTestUrl({ testDir: __dirname });

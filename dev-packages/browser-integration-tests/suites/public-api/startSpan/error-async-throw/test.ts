@@ -3,7 +3,7 @@ import { sentryTest } from '../../../../utils/fixtures';
 import { envelopeRequestParser, waitForErrorRequest, shouldSkipTracingTest } from '../../../../utils/helpers';
 import { waitForStreamedSpan } from '../../../../utils/spanUtils';
 
-sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+sentryTest.skip(shouldSkipTracingTest());
 
 sentryTest('should capture a thrown error within an async startSpan callback', async ({ getLocalTestUrl, page }) => {
   const spanPromise = waitForStreamedSpan(page, span => span.name === 'parent_span');

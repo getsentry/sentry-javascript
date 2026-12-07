@@ -9,7 +9,7 @@ import { sentryTest } from '../../../../../../utils/fixtures';
 import { shouldSkipTracingTest, waitForTracingHeadersOnUrl } from '../../../../../../utils/helpers';
 import { getSpanOp, waitForStreamedSpanEnvelope } from '../../../../../../utils/spanUtils';
 
-sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+sentryTest.skip(shouldSkipTracingTest());
 
 const metaTagSampleRand = 0.051121;
 const metaTagSampleRate = 0.2;

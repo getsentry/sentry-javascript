@@ -11,7 +11,7 @@ import {
   waitForReplayRequest,
 } from '../../../utils/replayHelpers';
 
-sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
+sentryTest.skip(shouldSkipReplayTest());
 
 sentryTest(
   'should stop recording when running into eventBuffer error',

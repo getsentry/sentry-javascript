@@ -7,7 +7,7 @@ import {
   shouldSkipReplayTest,
 } from '../../../../../utils/replayHelpers';
 
-sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
+sentryTest.skip(shouldSkipReplayTest());
 
 sentryTest('captures text response body', async ({ getLocalTestUrl, page, browserName }) => {
   const additionalHeaders = browserName === 'webkit' ? { 'content-type': 'text/plain' } : undefined;

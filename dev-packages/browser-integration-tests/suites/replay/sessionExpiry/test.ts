@@ -11,7 +11,7 @@ import {
   waitForReplayRequest,
 } from '../../../utils/replayHelpers';
 
-sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
+sentryTest.skip(shouldSkipReplayTest());
 
 // Session should expire after 2s - keep in sync with init.js
 const SESSION_TIMEOUT = 2000;

@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 import { sentryTest } from '../../../utils/fixtures';
 import { getCustomRecordingEvents, shouldSkipReplayTest, waitForReplayRequest } from '../../../utils/replayHelpers';
 
-sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
+sentryTest.skip(shouldSkipReplayTest());
 
 sentryTest('captures keyboard events', async ({ forceFlushReplay, getLocalTestUrl, page }) => {
   const reqPromise0 = waitForReplayRequest(page, 0);

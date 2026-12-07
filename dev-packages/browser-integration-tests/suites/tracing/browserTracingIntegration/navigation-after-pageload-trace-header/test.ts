@@ -5,7 +5,7 @@ import { sentryTest } from '../../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../../utils/helpers';
 import { getSpanOp, waitForStreamedSpanAndTraceHeader } from '../../../../utils/spanUtils';
 
-sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+sentryTest.skip(shouldSkipTracingTest());
 
 sentryTest(
   "keeps the pageload's trace values in its trace envelope header when a new navigation trace starts before the pageload spans are flushed",

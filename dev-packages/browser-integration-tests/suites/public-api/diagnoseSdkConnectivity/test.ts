@@ -10,7 +10,7 @@ import {
   waitForErrorRequest,
 } from '../../../utils/helpers';
 
-sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+sentryTest.skip(shouldSkipTracingTest());
 
 sentryTest('makes a call to sentry.io to diagnose SDK connectivity', async ({ getLocalTestUrl, page }) => {
   const bundle = process.env.PW_BUNDLE;

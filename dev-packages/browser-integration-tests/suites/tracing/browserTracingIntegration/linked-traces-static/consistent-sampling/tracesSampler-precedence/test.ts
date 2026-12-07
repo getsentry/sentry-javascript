@@ -13,7 +13,7 @@ import {
   waitForTransactionRequest,
 } from '../../../../../../utils/helpers';
 
-sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+sentryTest.skip(shouldSkipTracingTest());
 
 /**
  * This test demonstrates that:

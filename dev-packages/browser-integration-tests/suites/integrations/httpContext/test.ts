@@ -53,7 +53,7 @@ sentryTest(
 );
 
 sentryTest.describe('tracing', () => {
-  sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+  sentryTest.skip(shouldSkipTracingTest());
 
   sentryTest(
     'httpContextIntegration filters sensitive query params in the referer span attribute',

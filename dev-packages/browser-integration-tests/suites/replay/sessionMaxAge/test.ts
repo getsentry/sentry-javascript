@@ -10,7 +10,7 @@ import {
   waitForReplayRequest,
 } from '../../../utils/replayHelpers';
 
-sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
+sentryTest.skip(shouldSkipReplayTest());
 
 // Session should be max. 4s long
 const MAX_REPLAY_DURATION = 4000;

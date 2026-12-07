@@ -7,7 +7,7 @@ import {
   waitForReplayRequest,
 } from '../../../utils/replayHelpers';
 
-sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
+sentryTest.skip(shouldSkipReplayTest());
 
 sentryTest('should allow to manually block elements', async ({ getLocalTestUrl, page }) => {
   const reqPromise0 = waitForReplayRequest(page, 0);

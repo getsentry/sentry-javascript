@@ -7,7 +7,7 @@ import {
   waitForTransactionRequestOnUrl,
 } from '../../../../utils/helpers';
 
-sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+sentryTest.skip(shouldSkipTracingTest());
 
 sentryTest('should create spans for fetch requests', async ({ getLocalTestUrl, page }) => {
   await page.route('http://sentry-test-site.example/*', route => route.fulfill({ body: 'ok' }));

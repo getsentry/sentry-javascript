@@ -6,7 +6,7 @@ import { envelopeRequestParser, shouldSkipTracingTest, waitForErrorRequest } fro
 import { getSpanOp, waitForStreamedSpanEnvelope } from '../../../utils/spanUtils';
 import { getReplaySnapshot, shouldSkipReplayTest, waitForReplayRunning } from '../../../utils/replayHelpers';
 
-sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
+sentryTest.skip(shouldSkipReplayTest());
 
 type TestWindow = Window & {
   Sentry: typeof Sentry;

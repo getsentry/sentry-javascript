@@ -17,7 +17,7 @@ import {
   waitForTransactionRequest,
 } from '../../../../utils/helpers';
 
-sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+sentryTest.skip(shouldSkipTracingTest());
 
 sentryTest(
   'should capture long animation frame for top-level script.',

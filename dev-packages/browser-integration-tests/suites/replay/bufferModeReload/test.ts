@@ -7,7 +7,7 @@ import {
   waitForReplayRunning,
 } from '../../../utils/replayHelpers';
 
-sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
+sentryTest.skip(shouldSkipReplayTest());
 
 sentryTest('continues buffer session in session mode after error & reload', async ({ getLocalTestUrl, page }) => {
   const reqPromise1 = waitForReplayRequest(page, 0);

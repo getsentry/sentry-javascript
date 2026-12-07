@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 import { sentryTest } from '../../../../utils/fixtures';
 import { shouldSkipTracingTest, waitForTracingHeadersOnUrl } from '../../../../utils/helpers';
 
-sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+sentryTest.skip(shouldSkipTracingTest());
 
 sentryTest(
   'ignoring a trace-continued, positively sampled segment span propagates a negative sampling decision when propagating it',

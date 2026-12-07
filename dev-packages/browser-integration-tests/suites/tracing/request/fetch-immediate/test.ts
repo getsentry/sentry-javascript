@@ -4,7 +4,7 @@ import { expect } from '@playwright/test';
 import { sentryTest } from '../../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../../utils/helpers';
 
-sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+sentryTest.skip(shouldSkipTracingTest());
 
 sentryTest('should create spans for fetch requests called directly after init', async ({ getLocalTestUrl, page }) => {
   await page.route('http://sentry-test-site.example/*', route => route.fulfill({ body: 'ok' }));

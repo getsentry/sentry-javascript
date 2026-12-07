@@ -15,7 +15,7 @@ import {
   waitForStreamedSpanAndTraceHeaderOnUrl,
 } from '../../../../utils/spanUtils';
 
-sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+sentryTest.skip(shouldSkipTracingTest());
 
 const SAMPLED_TRACE_ID = '12345678901234567890123456789012';
 const SAMPLED_SPAN_ID = '1234567890123456';

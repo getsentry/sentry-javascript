@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 import { sentryTest } from '../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../utils/helpers';
 
-sentryTest.skip(!shouldSkipTracingTest(), 'Requires a non-tracing bundle');
+sentryTest.skip(!shouldSkipTracingTest());
 
 sentryTest(
   'exports a shim browserTracingIntegration() integration for non-tracing bundles',

@@ -9,7 +9,7 @@ import {
 } from '../../../../utils/helpers';
 import { waitForStreamedSpan } from '../../../../utils/spanUtils';
 
-sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+sentryTest.skip(shouldSkipTracingTest());
 
 sentryTest(
   'should capture an error within a sync startSpan callback',

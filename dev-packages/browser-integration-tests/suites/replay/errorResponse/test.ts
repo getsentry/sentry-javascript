@@ -7,7 +7,7 @@ import {
   waitForReplayRequest,
 } from '../../../utils/replayHelpers';
 
-sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
+sentryTest.skip(shouldSkipReplayTest());
 
 sentryTest('should stop recording after receiving an error response', async ({ getLocalTestUrl, page }) => {
   let called = 0;

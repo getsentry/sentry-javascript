@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 import { sentryTest } from '../../../../utils/fixtures';
 import { shouldSkipMetricsTest } from '../../../../utils/helpers';
 
-sentryTest.skip(shouldSkipMetricsTest(), 'Requires metrics');
+sentryTest.skip(shouldSkipMetricsTest());
 
 sentryTest(
   'should emit afterCaptureMetric event with processed metric from beforeSendMetric',

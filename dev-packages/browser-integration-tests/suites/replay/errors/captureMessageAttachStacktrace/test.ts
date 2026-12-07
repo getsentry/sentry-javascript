@@ -8,7 +8,7 @@ import {
   waitForReplayRunning,
 } from '../../../../utils/replayHelpers';
 
-sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
+sentryTest.skip(shouldSkipReplayTest());
 
 sentryTest(
   '[error-mode] should flush for captureMessage when attachStacktrace is explicitly enabled',

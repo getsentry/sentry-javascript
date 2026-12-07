@@ -7,7 +7,7 @@ import {
   FLAG_BUFFER_SIZE,
 } from '../../../../../../utils/helpers';
 
-sentryTest.skip(shouldSkipFeatureFlagsTest(), 'Requires feature flag integrations');
+sentryTest.skip(shouldSkipFeatureFlagsTest());
 
 sentryTest('Basic test with eviction, update, and no async tasks', async ({ getLocalTestUrl, page }) => {
   await page.route(/^https:\/\/dsn\.ingest\.sentry\.io\//, route => {

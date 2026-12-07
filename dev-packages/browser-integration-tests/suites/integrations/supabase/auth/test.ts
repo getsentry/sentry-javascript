@@ -4,7 +4,7 @@ import { getSpanOp, waitForStreamedSpan } from '../../../../utils/spanUtils';
 import { sentryTest } from '../../../../utils/fixtures';
 import { envelopeRequestParser, waitForErrorRequest, shouldSkipTracingTest } from '../../../../utils/helpers';
 
-sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+sentryTest.skip(shouldSkipTracingTest());
 
 async function mockSupabaseAuthRoutesSuccess(page: Page) {
   await page.route(/\/auth\/v1\/token\?grant_type=password/, route => {

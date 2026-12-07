@@ -11,7 +11,7 @@ import {
 } from '../../../../../../utils/helpers';
 import { getSpanOp, waitForStreamedSpanEnvelope } from '../../../../../../utils/spanUtils';
 
-sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+sentryTest.skip(shouldSkipTracingTest());
 
 const metaTagSampleRand = 0.9;
 const metaTagSampleRate = 0.2;

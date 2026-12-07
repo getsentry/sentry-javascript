@@ -9,7 +9,7 @@ import { sentryTest } from '../../../../utils/fixtures';
 import { shouldSkipTracingTest, waitForLcpCandidate } from '../../../../utils/helpers';
 import { getSpanOp, waitForStreamedSpan } from '../../../../utils/spanUtils';
 
-sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+sentryTest.skip(shouldSkipTracingTest());
 
 const bundle = process.env.PW_BUNDLE || '';
 

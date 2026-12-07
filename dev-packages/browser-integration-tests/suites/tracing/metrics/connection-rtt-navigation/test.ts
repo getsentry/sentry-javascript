@@ -8,7 +8,7 @@ import {
   NETWORK_CONNECTION_RTT,
 } from '@sentry/conventions/attributes';
 
-sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+sentryTest.skip(shouldSkipTracingTest());
 
 sentryTest(
   'records connection RTT on pageload and navigation spans',

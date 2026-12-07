@@ -7,7 +7,7 @@ import {
   waitForStreamedSpanAndTraceHeaderOnUrl,
 } from '../../../../utils/spanUtils';
 
-sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+sentryTest.skip(shouldSkipTracingTest());
 
 sentryTest(
   'every root span created within a single `startNewTrace` callback shares the one new trace',

@@ -4,7 +4,7 @@ import { sentryTest } from '../../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../../utils/helpers';
 import { collectStreamedSpans, getSpanOp, waitForStreamedSpan } from '../../../../utils/spanUtils';
 
-sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+sentryTest.skip(shouldSkipTracingTest());
 
 sentryTest('creates spans for fetch requests', async ({ getLocalTestUrl, page }) => {
   await page.route('http://sentry-test-site.example/*', route => route.fulfill({ body: 'ok' }));

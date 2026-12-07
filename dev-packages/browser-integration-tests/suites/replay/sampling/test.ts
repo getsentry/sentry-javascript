@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 import { sentryTest } from '../../../utils/fixtures';
 import { getReplaySnapshot, shouldSkipReplayTest } from '../../../utils/replayHelpers';
 
-sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
+sentryTest.skip(shouldSkipReplayTest());
 
 sentryTest('should not send replays if both sample rates are 0', async ({ getLocalTestUrl, page }) => {
   await page.route(/^https:\/\/dsn\.ingest\.sentry\.io\//, route => {

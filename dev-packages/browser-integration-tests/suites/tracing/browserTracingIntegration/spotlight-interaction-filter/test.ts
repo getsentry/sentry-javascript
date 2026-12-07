@@ -4,7 +4,7 @@ import { sentryTest } from '../../../../utils/fixtures';
 import { shouldSkipCdnBundleTest, shouldSkipTracingTest } from '../../../../utils/helpers';
 import { collectStreamedSpans, getSpanOp, waitForStreamedSpan } from '../../../../utils/spanUtils';
 
-sentryTest.skip(shouldSkipTracingTest() || shouldSkipCdnBundleTest(), 'Requires tracing and npm package exports');
+sentryTest.skip(shouldSkipTracingTest() || shouldSkipCdnBundleTest());
 
 // The click handler adds the class before the event timing entry records the target.
 const SPOTLIGHT_BUTTON = 'body > div#sentry-spotlight > button.clicked';

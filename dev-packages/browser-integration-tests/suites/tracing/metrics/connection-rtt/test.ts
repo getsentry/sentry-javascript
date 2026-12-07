@@ -5,7 +5,7 @@ import { shouldSkipTracingTest } from '../../../../utils/helpers';
 import { waitForStreamedSpanAndTraceHeaderOnUrl } from '../../../../utils/spanUtils';
 import { NETWORK_CONNECTION_RTT } from '@sentry/conventions/attributes';
 
-sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+sentryTest.skip(shouldSkipTracingTest());
 
 sentryTest.beforeEach(({ browserName }) => {
   if (browserName !== 'chromium') {

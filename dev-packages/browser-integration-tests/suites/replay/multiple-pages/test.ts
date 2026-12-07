@@ -21,7 +21,7 @@ import {
   waitForReplayRequest,
 } from '../../../utils/replayHelpers';
 
-sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
+sentryTest.skip(shouldSkipReplayTest());
 
 /*
 This is a quite complex test with the goal to ensure correct recording across multiple pages,

@@ -4,7 +4,7 @@ import type { SerializedMetric } from '@sentry/core';
 import { sentryTest } from '../../../../utils/fixtures';
 import { shouldSkipMetricsTest, shouldSkipTracingTest, waitForMetrics } from '../../../../utils/helpers';
 
-sentryTest.skip(shouldSkipTracingTest() || shouldSkipMetricsTest(), 'Requires tracing and metrics');
+sentryTest.skip(shouldSkipTracingTest() || shouldSkipMetricsTest());
 
 function getIdentifier(m: SerializedMetric): unknown {
   return m.attributes?.['ui.element.identifier']?.value;

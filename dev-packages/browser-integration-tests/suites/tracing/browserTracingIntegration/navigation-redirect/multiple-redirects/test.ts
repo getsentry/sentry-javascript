@@ -15,7 +15,7 @@ import {
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
 
-sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+sentryTest.skip(shouldSkipTracingTest());
 
 sentryTest(
   'creates a pageload and navigation root spans each with multiple navigation.redirect childspans',

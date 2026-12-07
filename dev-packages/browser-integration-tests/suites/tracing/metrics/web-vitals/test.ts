@@ -12,7 +12,7 @@ import { sentryTest } from '../../../../utils/fixtures';
 import { shouldSkipTracingTest, waitForLcpCandidate } from '../../../../utils/helpers';
 import { getSpanOp, waitForStreamedSpan } from '../../../../utils/spanUtils';
 
-sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+sentryTest.skip(shouldSkipTracingTest());
 
 /**
  * Bit of an odd test but we previously ran into cases where we would report TTFB > (LCP, FCP, FP)

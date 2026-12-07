@@ -8,7 +8,7 @@ import {
   shouldSkipTracingTest,
 } from '../../../utils/helpers';
 
-sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+sentryTest.skip(shouldSkipTracingTest());
 
 sentryTest(
   'feedback should have trace_id when profiling is enabled and idle span has ended',

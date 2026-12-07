@@ -20,7 +20,7 @@ sentryTest('cultureContextIntegration captures locale, timezone, and calendar', 
 });
 
 sentryTest.describe('tracing', () => {
-  sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+  sentryTest.skip(shouldSkipTracingTest());
 
   sentryTest(
     'cultureContextIntegration adds locale, timezone, and calendar to spans',

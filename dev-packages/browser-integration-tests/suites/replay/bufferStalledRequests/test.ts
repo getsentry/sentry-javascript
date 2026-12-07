@@ -10,7 +10,7 @@ import {
   waitForReplayRunning,
 } from '../../../utils/replayHelpers';
 
-sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
+sentryTest.skip(shouldSkipReplayTest());
 
 sentryTest(
   'buffer mode remains after interrupting error event ingest',

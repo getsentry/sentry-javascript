@@ -9,7 +9,7 @@ import {
   waitForTransactionRequest,
 } from '../../../../../../utils/helpers';
 
-sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+sentryTest.skip(shouldSkipTracingTest());
 
 sentryTest.describe('When `consistentTraceSampling` is `true`', () => {
   sentryTest('Continues sampling decision from initial pageload', async ({ getLocalTestUrl, page }) => {

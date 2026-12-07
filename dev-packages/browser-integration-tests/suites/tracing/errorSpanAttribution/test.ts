@@ -10,7 +10,7 @@ import {
   waitForTransactionRequest,
 } from '../../../utils/helpers';
 
-sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+sentryTest.skip(shouldSkipTracingTest());
 
 // The browser SDK parents every span to the root span, so `outer` and `inner` are siblings under the
 // pageload span rather than a chain. Attribution still has to pick the span the error escaped.

@@ -9,7 +9,7 @@ import {
   waitForReplayRequest,
 } from '../../../../utils/replayHelpers';
 
-sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
+sentryTest.skip(shouldSkipReplayTest());
 
 function isCanvasMutation(snapshot: RecordingSnapshot): boolean {
   return 'source' in snapshot.data && snapshot.data.source === IncrementalSource.CanvasMutation;

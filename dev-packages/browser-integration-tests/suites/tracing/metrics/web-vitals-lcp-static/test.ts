@@ -10,7 +10,7 @@ import {
   waitForTransactionRequest,
 } from '../../../../utils/helpers';
 
-sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+sentryTest.skip(shouldSkipTracingTest());
 
 sentryTest('captures LCP vitals with element details', async ({ browserName, getLocalTestUrl, page }) => {
   if (browserName !== 'chromium') {

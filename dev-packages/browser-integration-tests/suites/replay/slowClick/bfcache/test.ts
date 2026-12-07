@@ -7,7 +7,7 @@ import {
   waitForReplayRequest,
 } from '../../../../utils/replayHelpers';
 
-sentryTest.skip(shouldSkipReplayTest(), 'Requires Replay');
+sentryTest.skip(shouldSkipReplayTest());
 
 // Playwright turns the bfcache off, and chrome-headless-shell does not support it
 sentryTest.use({

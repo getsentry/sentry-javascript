@@ -10,7 +10,7 @@ import {
 } from '../../../../utils/helpers';
 import { getSpanOp, waitForStreamedSpan } from '../../../../utils/spanUtils';
 
-sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+sentryTest.skip(shouldSkipTracingTest());
 
 sentryTest(
   'ignoring an outgoing HTTP span preserves the positive sampling decision of a continued trace',

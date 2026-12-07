@@ -9,7 +9,7 @@ import {
   waitForTransactionRequest,
 } from '../../../../utils/helpers';
 
-sentryTest.skip(shouldSkipTracingTest() || shouldSkipCdnBundleTest(), 'Requires tracing and npm package exports');
+sentryTest.skip(shouldSkipTracingTest() || shouldSkipCdnBundleTest());
 
 sentryTest(
   'filters ui.interaction.click spans for spotlight elements via ignoreSpans',

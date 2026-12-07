@@ -4,7 +4,7 @@ import type { SpanJSON, TransactionEvent } from '@sentry/core';
 import { sentryTest } from '../../../utils/fixtures';
 import { envelopeRequestParser, shouldSkipTracingTest, waitForTransactionRequest } from '../../../utils/helpers';
 
-sentryTest.skip(shouldSkipTracingTest(), 'Requires tracing');
+sentryTest.skip(shouldSkipTracingTest());
 
 sentryTest('should link spans with addLink() in trace context', async ({ getLocalTestUrl, page }) => {
   const rootSpan1Promise = waitForTransactionRequest(page, event => event.transaction === 'rootSpan1');
