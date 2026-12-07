@@ -1,10 +1,5 @@
 name: 'Prepare SDK build environment'
 description: 'Restore the repository-pinned tools and workspace dependencies together.'
-inputs:
-  save-cache:
-    description: 'Allow one benchmark job to seed the cache outside develop.'
-    default: 'false'
-
 runs:
   using: 'composite'
   steps:
@@ -50,7 +45,7 @@ runs:
       uses: ./.github/actions/install-dependencies
 
     - name: Save SDK build environment
-      if: steps.cache.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/develop' || inputs.save-cache == 'true')
+      if: steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/develop'
       uses: actions/cache/save@v6.1.0
       with:
         path: |

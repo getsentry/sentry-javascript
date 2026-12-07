@@ -1146,10 +1146,6 @@ jobs:
           fi
       - name: Prepare SDK build environment
         uses: ./.github/actions/prepare-build-environment
-        with:
-          # Benchmark only: one job seeds the cache for the warm rerun.
-          save-cache:
-            ${{ github.head_ref == 'feat/combined-node-pnpm-cache' && matrix.test-application == 'nextjs-15-basepath' }}
       - name: Build SDK packages locally
         uses: ./.github/actions/build-local-sdk
         with:
