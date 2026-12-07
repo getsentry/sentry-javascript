@@ -1,3 +1,4 @@
+import { URL_PATH } from '@sentry/conventions/attributes';
 import type { SerializedStreamedSpan } from '@sentry/core';
 import { afterAll, describe, expect } from 'vitest';
 import { cleanupChildProcesses, createEsmAndCjsTests } from '../../../utils/runner';
@@ -33,7 +34,7 @@ describe('fastify v5 auto-instrumentation', () => {
         const key = path;
         return [
           key,
-          runner.collectStreamedSpansUntilSegment(span => span.attributes['url.path']?.value === key),
+          runner.collectStreamedSpansUntilSegment(span => span.attributes[URL_PATH]?.value === key),
         ] as const;
       });
       const responses = new Map<string, { headers: Record<string, string> } | undefined>();
@@ -197,7 +198,7 @@ describe('fastify v5 auto-instrumentation', () => {
       const paths = ['/orders', '/health', '/missing'];
       const runner = createRunner();
       const collectors = paths.map(path =>
-        runner.collectStreamedSpansUntilSegment(span => span.attributes['url.path']?.value === path),
+        runner.collectStreamedSpansUntilSegment(span => span.attributes[URL_PATH]?.value === path),
       );
       const started = runner.start();
       for (const path of paths) {
