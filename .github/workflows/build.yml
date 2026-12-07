@@ -67,6 +67,58 @@ jobs:
     permissions:
       pull-requests: read
 
+  job_seed_e2e_dependencies:
+    name: Seed E2E SDK dependency cache
+    needs: job_plan_ci
+    if: >-
+      needs.job_plan_ci.outputs.should_run_tests == 'true' && (github.ref == 'refs/heads/develop' || github.head_ref ==
+      'feat/e2e-sdk-dependency-cache')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      pnpm_config_verify_deps_before_run: 'false'
+    steps:
+      - name: Check out current commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.HEAD_COMMIT }}
+      - name: Set up Node
+        uses: ./.github/actions/setup-node
+      - name: Install pnpm
+        uses: ./.github/actions/install-pnpm
+      - name: Compute dependency cache key
+        id: dependencies
+        run: |
+          node scripts/dependency-hash-key.js >> "$GITHUB_OUTPUT"
+          node -p "'toolchain=' + process.versions.node + '-' + require('./package.json').packageManager" >> "$GITHUB_OUTPUT"
+      - name: Check E2E SDK dependency cache
+        id: cache
+        uses: actions/cache/restore@v6.1.0
+        with:
+          lookup-only: true
+          path: ${{ env.CACHED_DEPENDENCY_PATHS }}
+          key:
+            dependencies-e2e-v1-${{ steps.dependencies.outputs.hash }}-${{ runner.os }}-${{ runner.arch }}-${{
+            steps.dependencies.outputs.toolchain }}-${{
+            hashFiles('.github/actions/install-dependencies/install-e2e-dependencies.mjs') }}
+      - name: Install E2E SDK dependencies
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          node .github/actions/install-dependencies/install-e2e-dependencies.mjs
+          git diff --exit-code -- package.json pnpm-lock.yaml pnpm-workspace.yaml
+      - name: Measure E2E SDK dependencies
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: du -sh node_modules
+      - name: Save E2E SDK dependencies
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6.1.0
+        env:
+          NODE_OPTIONS: --require ${{ github.workspace }}/scripts/disable-cache-debug.cjs
+        with:
+          path: ${{ env.CACHED_DEPENDENCY_PATHS }}
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
   job_build:
     name: Build
     needs: job_plan_ci

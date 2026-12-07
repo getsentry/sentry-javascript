@@ -19,6 +19,8 @@ runs:
     - name: Restore workspace dependencies
       if: inputs.setup == 'true'
       uses: ./.github/actions/install-dependencies
+      with:
+        e2e: ${{ inputs.package-path == 'dev-packages/e2e-tests/test-applications/nextjs-15-basepath' }}
     - name: Select SDK packages
       id: projects
       env:
