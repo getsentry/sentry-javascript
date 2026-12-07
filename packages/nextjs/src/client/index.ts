@@ -116,8 +116,9 @@ export function init(userOptions: BrowserOptions): Client | undefined {
 function getDefaultIntegrations(options: BrowserOptions): Integration[] {
   const customDefaultIntegrations = getReactDefaultIntegrations(options);
   // This evaluates to true unless __SENTRY_TRACING__ is text-replaced with "false",
-  // in which case everything inside will get tree-shaken away
-  if (typeof __SENTRY_TRACING__ === 'undefined' || __SENTRY_TRACING__) {
+  // in which case everything inside will get tree-shaken away.
+  // Turbopack cannot fold the `typeof` check, so `withSentryConfig` also inlines `_sentryTracing`, which it can.
+  if (process.env._sentryTracing !== 'false' && (typeof __SENTRY_TRACING__ === 'undefined' || __SENTRY_TRACING__)) {
     customDefaultIntegrations.push(browserTracingIntegration());
   }
 

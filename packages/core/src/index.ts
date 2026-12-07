@@ -67,6 +67,7 @@ export {
   getIntegrationsToSetup,
   addIntegration,
   defineIntegration,
+  _INTERNAL_createIntegration,
   extendIntegration,
   installedIntegrations,
 } from './integration';
