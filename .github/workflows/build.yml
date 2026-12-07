@@ -1111,6 +1111,20 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
+      # Install-only variants have no application build to hide database startup.
+      - name: Start E2E databases for install-only variants
+        if: matrix.build-command == 'pnpm install'
+        background: true
+        env:
+          TEST_APPLICATION: ${{ matrix.test-application }}
+        run: |
+          compose="$GITHUB_WORKSPACE/dev-packages/e2e-tests/test-applications/$TEST_APPLICATION/docker-compose.yml"
+          if [ -f "$compose" ]; then
+            mkdir -p "$RUNNER_TEMP/test-application"
+            cp "$compose" "$RUNNER_TEMP/test-application/docker-compose.yml"
+            cd "$RUNNER_TEMP/test-application"
+            docker compose up -d --wait
+          fi
       - name: Build SDK packages locally
         uses: ./.github/actions/build-local-sdk
         with:
@@ -1127,6 +1141,7 @@ jobs:
           download-artifacts: 'false'
 
       - name: Start E2E databases
+        if: matrix.build-command != 'pnpm install'
         background: true
         working-directory: ${{ runner.temp }}/test-application
         run: |
