@@ -1,11 +1,24 @@
 'use strict';
 
 /**
- * @fileoverview Rule to forbid `defineIntegration(...)` calls in SDK source.
+ * @fileoverview Rule to forbid `defineIntegration(...)` calls in SDK code.
  *
- * A bundler keeps a module-level call when it cannot see what the call returns, for example when the callee is in
- * another module. Turbopack then kept every integration defined with `defineIntegration`, and all the code it uses, in
- * bundles that never use the integration (#27053). Annotate the integration with the `DefinedIntegration` type instead.
+ * `defineIntegration` only returns the function it gets. But a bundler must prove that before it can remove an unused
+ * `export const fooIntegration = defineIntegration(...)`. Turbopack cannot do that when `@sentry/core` is in another
+ * module. It then keeps the integration and all the code the integration uses in the bundle of each app that reaches
+ * the file, even when the app never uses the integration. That put the tracing code into apps that exclude tracing
+ * (#27053).
+ *
+ * A plain function needs no proof, so every bundler can remove it. The `DefinedIntegration` type gives it the same
+ * public type that `defineIntegration` returns:
+ *
+ *   // Wrong
+ *   export const fooIntegration = defineIntegration(_fooIntegration);
+ *
+ *   // Right
+ *   export const fooIntegration: DefinedIntegration<typeof _fooIntegration> = _fooIntegration;
+ *
+ * `defineIntegration` stays in the public API for users.
  */
 
 module.exports = {
@@ -20,7 +33,7 @@ module.exports = {
     schema: [],
     messages: {
       noDefineIntegrationCall:
-        'Do not call `defineIntegration` in SDK source: bundlers can keep the integration even when it is unused. Write `export const fooIntegration: DefinedIntegration<typeof _fooIntegration> = _fooIntegration;` instead.',
+        'Do not call `defineIntegration()` in SDK code. Some bundlers, such as Turbopack, cannot remove this call, so the integration and all the code it uses stay in the bundle of apps that never use it. Use a plain function with the `DefinedIntegration` type instead: `export const fooIntegration: DefinedIntegration<typeof _fooIntegration> = _fooIntegration;`. Details: packages/eslint-plugin-sdk/src/rules/no-define-integration-call.js',
     },
   },
   create(context) {

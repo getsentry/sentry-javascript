@@ -166,13 +166,16 @@ export function addIntegration(integration: Integration): void {
 /**
  * Define an integration function that can be used to create an integration instance.
  * Note that this by design hides the implementation details of the integration, as they are considered internal.
- *
- * SDK code must not call this at module level: a bundler that cannot see that the call returns `fn` keeps the
- * integration, even when it is unused (#27053). Annotate the integration with `DefinedIntegration` instead.
  */
-export function defineIntegration<Fn extends IntegrationFn>(fn: Fn): DefinedIntegration<Fn> {
+/*#__NO_SIDE_EFFECTS__*/
+export function defineIntegration<Fn extends IntegrationFn>(
+  fn: Fn,
+  /** @deprecated Has no effect. */
+  _config?: { libraryOptions?: ReadonlyArray<keyof NonNullable<Parameters<Fn>[0]> & string> },
+): DefinedIntegration<Fn> {
   // Must return `fn` itself, so minifiers can inline the call and drop unused integrations. A wrapper costs one minifier
-  // pass per nested `defineIntegration` call, and Turbopack runs only two (#27053).
+  // pass per nested `defineIntegration` call, and Turbopack runs only two (#27053). Rolldown does not inline the call,
+  // so it needs the annotation above.
   return fn;
 }
 

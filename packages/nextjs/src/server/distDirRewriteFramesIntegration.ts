@@ -1,6 +1,6 @@
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 import { escapeStringForRegex, rewriteFramesIntegration } from '@sentry/core';
 import * as path from 'path';
-import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
 const _distDirRewriteFramesIntegration = (({ distDirName }: { distDirName: string }) => {
   // nextjs always puts the build directory at the project root level, which is also where you run `next start` from, so

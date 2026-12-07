@@ -8,6 +8,7 @@ import {
   URL_PATH_PARAMETER_KEY_BASE,
 } from '@sentry/conventions/attributes';
 import { FUNCTION, HTTP_SERVER } from '@sentry/conventions/op';
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 import {
   _INTERNAL_performanceTimeToSeconds as performanceTimeToSeconds,
   getActiveSpan,
@@ -23,7 +24,6 @@ import {
 } from '@sentry/core';
 import type { InvocationEvent, RenderEvent } from '@solidjs/web';
 import { OBSERVE } from 'solid-js';
-import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
 const INTEGRATION_NAME = 'SolidServerObserve';
 

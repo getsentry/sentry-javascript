@@ -1,7 +1,7 @@
 import type { Worker } from 'node:worker_threads';
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 import { captureException, isObjectLike } from '@sentry/core';
 import { subscribeDiagnosticsChannel } from '@sentry/server-utils';
-import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
 const INTEGRATION_NAME = 'WorkerThreads' as const;
 

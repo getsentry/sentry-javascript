@@ -86,6 +86,18 @@ export type IntegrationFn<IntegrationType = Integration> = (...rest: any[]) => I
 /**
  * The public type of an integration function. It hides the implementation details of the integration, as they are
  * considered internal.
+ *
+ * It lets you define an integration as a plain function, which a bundler can always remove when it is unused:
+ *
+ * @example
+ * ```typescript
+ * const _fooIntegration = ((options: FooOptions = {}) => ({
+ *   name: 'Foo',
+ *   setup(client) {},
+ * })) satisfies IntegrationFn;
+ *
+ * export const fooIntegration: DefinedIntegration<typeof _fooIntegration> = _fooIntegration;
+ * ```
  */
 export type DefinedIntegration<Fn extends IntegrationFn> = (
   ...args: Parameters<Fn>

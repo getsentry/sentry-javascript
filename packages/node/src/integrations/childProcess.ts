@@ -1,7 +1,7 @@
 import type { ChildProcess } from 'node:child_process';
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 import { addBreadcrumb, isObjectLike } from '@sentry/core';
 import { subscribeDiagnosticsChannel } from '@sentry/server-utils';
-import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
 interface Options {
   /**

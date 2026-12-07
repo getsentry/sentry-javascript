@@ -1,8 +1,8 @@
+import type { DefinedIntegration } from '@sentry/core';
 import { type IntegrationFn } from '@sentry/core';
 
 import { setShouldHandleError, type ShouldHandleError } from './errorFilter';
 import { instrumentRemixV3 } from './instrument';
-import type { DefinedIntegration } from '@sentry/core';
 
 const INTEGRATION_NAME = 'RemixV3' as const;
 

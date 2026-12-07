@@ -859,7 +859,7 @@ describe('extendIntegration', () => {
 });
 
 describe('defineIntegration', () => {
-  // Bundlers drop an unused `defineIntegration(fn)` only when it is `fn` itself (#27053).
+  // Turbopack only drops an unused `defineIntegration(fn)` when the minifier can inline it to `fn` (#27053).
   it('returns the integration function itself', () => {
     const integrationFn = (): Integration => ({ name: 'Checkout' });
 

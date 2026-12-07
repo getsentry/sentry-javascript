@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { Module } from 'node:module';
+import type { DefinedIntegration } from '@sentry/core';
 import { type IntegrationFn } from '@sentry/core';
 import { collectInstalledModules } from '@sentry/core/server';
-import type { DefinedIntegration } from '@sentry/core';
 
 type ModuleInfo = Record<string, string>;
 

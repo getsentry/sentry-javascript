@@ -26,15 +26,12 @@ const _replayIntegration = ((_options?: Record<string, unknown>) => {
  */
 export const replayIntegration: DefinedIntegration<typeof _replayIntegration> = _replayIntegration;
 
-const _browserTracingIntegrationFn = ((_options?: Record<string, unknown>) => {
+const _browserTracingIntegration = ((_options?: Record<string, unknown>) => {
   return {
     name: 'BrowserTracing',
     setup() {},
   };
 }) satisfies IntegrationFn;
-
-const _browserTracingIntegration: DefinedIntegration<typeof _browserTracingIntegrationFn> =
-  _browserTracingIntegrationFn;
 
 /**
  * A no-op stub of the browser tracing integration for the server. Router setup code is shared between client and server,

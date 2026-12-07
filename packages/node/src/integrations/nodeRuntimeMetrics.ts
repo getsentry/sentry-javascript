@@ -1,8 +1,8 @@
 import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { monitorEventLoopDelay, performance } from 'perf_hooks';
+import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 import { _INTERNAL_safeDateNow, metrics } from '@sentry/core';
 import { _INTERNAL_safeUnref } from '@sentry/core/server';
-import type { DefinedIntegration, IntegrationFn } from '@sentry/core';
 
 const INTEGRATION_NAME = 'NodeRuntimeMetrics' as const;
 const DEFAULT_INTERVAL_MS = 30_000;
