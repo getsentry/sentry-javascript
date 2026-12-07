@@ -21,11 +21,4 @@ const config = getPlaywrightConfig(
   { timeout: 90_000 },
 );
 
-if (testEnv === 'development') {
-  const server = config.webServer.find(server => server.command === startCommand);
-  // EVE opens its port before attaching its HTTP handler, so even an HTTP readiness probe can hang.
-  delete server.port;
-  server.wait = { stdout: /\[DEV\] ready at/, stderr: /\[DEV\] ready at/ };
-}
-
 export default config;
