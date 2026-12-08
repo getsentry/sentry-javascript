@@ -12,7 +12,8 @@ import {
   hasSpanStreamingEnabled,
   instrumentFetchRequest,
   matchesTracePropagationTargets,
-  parseUrl,
+  isURLObjectRelative,
+  parseStringToURLObject,
   SentryNonRecordingSpan,
   setHttpStatus,
   spanIsIgnored,
@@ -167,8 +168,7 @@ export function instrumentFetchRequests(client: Client, options: Partial<Request
     // so we extend this in here
     if (createdSpan) {
       const fullUrl = getFullURL(handlerData.fetchData.url);
-      // `parseUrl` returns the raw authority — userinfo credentials must never reach an attribute.
-      const host = fullUrl ? parseUrl(fullUrl).host?.replace(/^.*@/, '') : undefined;
+      const host = getAbsoluteUrlObject(fullUrl)?.host || undefined;
       const sanitizedFullUrl = fullUrl ? stripDataUrlContent(fullUrl) : undefined;
       createdSpan.setAttributes({
         [URL_FULL]: filterCollectedUrl(sanitizedFullUrl),
@@ -393,7 +393,8 @@ function xhrCallback(
   }
 
   const fullUrl = getFullURL(url);
-  const parsedUrl = fullUrl ? parseUrl(fullUrl) : parseUrl(url);
+  const parsedUrl = parseStringToURLObject(fullUrl || url);
+  const absoluteUrl = parsedUrl && !isURLObjectRelative(parsedUrl) ? parsedUrl : undefined;
   const sanitizedFullUrl = fullUrl ? stripDataUrlContent(fullUrl) : undefined;
 
   const urlForSpanName = stripDataUrlContent(stripUrlQueryAndFragment(url));
@@ -403,8 +404,7 @@ function xhrCallback(
   // With span streaming, we always emit http.client spans, even without a parent span
   const shouldEmitSpan = hasParent || (!!client && hasSpanStreamingEnabled(client));
 
-  // `parseUrl` returns the raw authority — userinfo credentials must never reach an attribute.
-  const host = parsedUrl?.host?.replace(/^.*@/, '');
+  const host = absoluteUrl?.host || undefined;
   // `getFullURL` already resolved relative URLs against the page URL; only data URLs have no domain.
   const domain = getUrlDomain(fullUrl || url);
 
@@ -425,8 +425,8 @@ function xhrCallback(
             [SENTRY_ORIGIN]: 'auto.http.browser',
             [SENTRY_OP]: HTTP_CLIENT,
             [SENTRY_KIND]: 'client',
-            [URL_PATH]: host ? parsedUrl?.path || '/' : undefined,
-            [URL_SCHEME]: host ? parsedUrl?.protocol : undefined,
+            [URL_PATH]: host ? absoluteUrl?.pathname : undefined,
+            [URL_SCHEME]: host ? absoluteUrl?.protocol.replace(/:$/, '') : undefined,
             [URL_QUERY]: filterCollectedUrlQuery(getUrlQuery(parsedUrl?.search)),
             [URL_FRAGMENT]: filterCollectedUrlFragment(getUrlFragment(parsedUrl?.hash)),
           },
@@ -509,4 +509,9 @@ function setHeaderOnXhr(
   } catch {
     // Error: InvalidStateError: Failed to execute 'setRequestHeader' on 'XMLHttpRequest': The object's state must be OPENED.
   }
+}
+
+function getAbsoluteUrlObject(url: string | undefined): URL | undefined {
+  const urlObject = url ? parseStringToURLObject(url) : undefined;
+  return urlObject && !isURLObjectRelative(urlObject) ? urlObject : undefined;
 }
