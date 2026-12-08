@@ -248,20 +248,12 @@ export function makeCjsVariantsFlat(configs) {
   );
 }
 
-const FLAT_ESM_PATHS = {
-  '@sentry/core': '@sentry/core/flat',
-  '@sentry/core/server': '@sentry/core/server/flat',
-  '@sentry/opentelemetry': '@sentry/opentelemetry/flat',
-  '@sentry/server-utils': '@sentry/server-utils/flat',
-  '@sentry/server-utils/orchestrion/config': '@sentry/server-utils/orchestrion/config/flat',
-  '@sentry/server-runtime-injection/register': '@sentry/server-runtime-injection/register/flat',
-};
-
 /**
- * Append a flat ESM variant (`esm-flat/`) alongside each existing per-module ESM variant.
- * Unbundled Node ESM apps load the flat entry without changing what bundlers resolve from `esm/`,
- * and internal `@sentry/*` imports are rewritten to their flat subpaths so no per-module tree is
- * pulled in transitively.
+ * Append a flat ESM variant (`esm-flat/`) alongside each existing per-module ESM variant. The
+ * `exports` map sends Node, Deno, Bun and every tool that resolves for Node (the `node` condition)
+ * to the flat build. Browser bundlers and edge runtimes get the per-module one, through the
+ * `workerd`, `worker`, `edge-light`, `browser` and `module` conditions. Internal `@sentry/*`
+ * imports stay bare, so each one resolves to the same build as its importer.
  */
 export function makeEsmVariantsFlat(configs) {
   const flatConfigs = [];
@@ -271,16 +263,12 @@ export function makeEsmVariantsFlat(configs) {
       continue;
     }
 
-    const prevPaths = config.output.paths;
-    const flatPaths = id => FLAT_ESM_PATHS[id] ?? (typeof prevPaths === 'function' ? prevPaths(id) : prevPaths?.[id]);
-
     flatConfigs.push({
       ...config,
       output: {
         ...config.output,
         ...FLAT_OUTPUT_OPTIONS,
         dir: config.output.dir.replace(/([\\/])esm([\\/]|$)/, '$1esm-flat$2'),
-        paths: flatPaths,
       },
     });
   }

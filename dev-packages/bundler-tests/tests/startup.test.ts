@@ -7,9 +7,9 @@ import { fileURLToPath } from 'node:url';
 /**
  * Node resolves, reads and evaluates each published file on its own, so
  * the number of files that `@sentry/node` loads sets most of its startup
- * cost. Our CJS builds publish flat entry files with a few shared chunks.
- * The ESM builds keep one file per module, because bundlers use them and
- * drop unused files. A count is stable in CI, where a timing is not.
+ * cost. Node loads flat builds: one file per entry, with a few shared
+ * chunks. Browser bundlers resolve the per-module ESM build through the
+ * `module` condition. A count is stable in CI, where a timing is not.
  */
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -64,7 +64,7 @@ function packageOf(file: string): string {
 describe('@sentry/node startup', () => {
   test.each([
     { specifier: '@sentry/node', format: 'cjs' },
-    { specifier: '@sentry/node/flat', format: 'esm' },
+    { specifier: '@sentry/node', format: 'esm' },
   ] as const)(
     `$specifier ($format) loads at most ${MAX_FILES_PER_PACKAGE} files per Sentry package`,
     ({ specifier, format }) => {
@@ -83,8 +83,22 @@ describe('@sentry/node startup', () => {
     },
   );
 
-  test('@sentry/node/flat exposes the same exports as @sentry/node', async () => {
-    const [esm, flat] = await Promise.all([import('@sentry/node'), import('@sentry/node/flat')]);
-    expect(Object.keys(flat).sort()).toEqual(Object.keys(esm).sort());
+  // A package that loads both builds runs its module-scope code twice, with separate state.
+  test("importing @sentry/node loads only the flat builds of the SDK's packages", () => {
+    const builds = new Set<string>();
+    for (const file of loadedFiles('@sentry/node', 'esm')) {
+      const build = file.match(/\/packages\/[^/]+\/build\/([^/]+)\//)?.[1];
+      if (build) {
+        builds.add(build);
+      }
+    }
+    expect([...builds]).toEqual(['esm-flat']);
+  });
+
+  test('the flat ESM build exposes the same exports as the per-module one', async () => {
+    const flatUrl = import.meta.resolve('@sentry/node');
+    expect(flatUrl).toContain('/build/esm-flat/');
+    const [flat, perModule] = await Promise.all([import(flatUrl), import(flatUrl.replace('/esm-flat/', '/esm/'))]);
+    expect(Object.keys(flat).sort()).toEqual(Object.keys(perModule).sort());
   });
 });
