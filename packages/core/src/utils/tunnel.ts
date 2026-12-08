@@ -9,7 +9,9 @@ import { debug } from './debug-logger';
 import { dsnToString, makeDsn } from './dsn';
 import { fnv1a32 } from './hash';
 import { getClientTunnel, setClientTunnel } from './tunnelStore';
-import { parseStringToURLObject } from './url';
+import { stripUrlQueryAndFragment } from './url';
+
+const ORIGIN_REGEX = /^(?:[^:/?#]+:)?\/\/[^/?#]*/;
 
 /**
  * Forwards a tunnel request to Sentry. Only `serveTunnelIntegration` brings it in, so apps without a tunnel don't bundle it.
@@ -181,7 +183,7 @@ export function matchesTunnel(request: TunnelRequestLike, tunnel: Omit<TunnelMat
     return false;
   }
 
-  const path = stripBasePath(parseStringToURLObject(request.url)?.pathname || '/', tunnel.basePath);
+  const path = stripBasePath(stripUrlQueryAndFragment(request.url.replace(ORIGIN_REGEX, '')) || '/', tunnel.basePath);
 
   return path !== undefined && tunnel.paths.includes(path.replace(/\/$/, ''));
 }
