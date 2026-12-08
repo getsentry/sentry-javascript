@@ -7,11 +7,11 @@ import {
   getActiveSpan,
   getBreadcrumbLogLevelFromHttpStatusCode,
   getClient,
-  getSanitizedUrlString,
+  getSanitizedUrlStringFromUrlObject,
   getTraceData,
   getUrlFragment,
   getUrlQuery,
-  parseUrl,
+  parseStringToURLObject,
   shouldPropagateTraceForUrl,
   mergeBaggageHeaders,
   spanIsIgnored,
@@ -254,11 +254,13 @@ export function addFetchRequestBreadcrumb(request: UndiciRequest, response: Undi
 
 function getBreadcrumbData(request: UndiciRequest): Partial<SanitizedRequestData> {
   try {
-    const url = getAbsoluteUrl(request.origin, request.path);
-    const parsedUrl = parseUrl(url);
+    const parsedUrl = parseStringToURLObject(getAbsoluteUrl(request.origin, request.path));
+    if (!parsedUrl) {
+      return {};
+    }
 
     return {
-      url: getSanitizedUrlString(parsedUrl),
+      url: getSanitizedUrlStringFromUrlObject(parsedUrl),
       // eslint-disable-next-line typescript/no-deprecated
       [HTTP_REQUEST_METHOD]: request.method || 'GET',
       [URL_QUERY]: filterCollectedUrlQuery(getUrlQuery(parsedUrl.search)),
