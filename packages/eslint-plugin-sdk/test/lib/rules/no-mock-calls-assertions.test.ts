@@ -18,6 +18,7 @@ describe('no-mock-calls-assertions', () => {
         { code: 'expect(new Set(spy.mock.calls.flat()).size).toBe(1);' },
         { code: "expect(spy.mock.calls.filter(([hook]) => hook === 'flush')).toHaveLength(1);" },
         { code: 'expect(spy.mock.calls).toEqual([]);' },
+        { code: 'expect(spy.mock.calls.length).toBe(1);' },
         { code: 'expect(calls[0]).toBe(1);' },
         { code: 'const [arg] = spy.mock.calls[0]; foo(arg);' },
       ],
@@ -41,10 +42,6 @@ describe('no-mock-calls-assertions', () => {
         {
           code: 'expect(spy.mock.lastCall?.[0]).not.toHaveProperty("release");',
           errors: [{ messageId: 'callArgs', data: { read: 'lastCall' } }],
-        },
-        {
-          code: 'expect(spy.mock.calls.length).toBe(1);',
-          errors: [{ messageId: 'callCount' }],
         },
       ],
     });

@@ -96,7 +96,7 @@ describe('route hook non-invasive patching', () => {
 
     const patched = honoBaseProto.route as (...args: unknown[]) => unknown;
     expect(patched.name).toBe(originalRoute.name);
-    expect(patched.length).toBe(originalRoute.length);
+    expect(patched).toHaveLength(originalRoute.length);
   });
 
   it('preserves symbol- and string-keyed properties on the route method', () => {
