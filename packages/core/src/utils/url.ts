@@ -273,6 +273,8 @@ export function getHttpSpanDetailsFromUrlObject(
  * // intentionally using regex and not <a/> href parsing trick because React Native and other
  * // environments where DOM might not be available
  * @returns parsed URL object
+ *
+ * @deprecated Use `parseStringToURLObject` instead. This will be removed in a future major version.
  */
 export function parseUrl(url: string): PartialURL {
   if (!url) {
@@ -311,6 +313,9 @@ export function stripUrlQueryAndFragment(urlPath: string): string {
 /**
  * Takes a URL object and returns a sanitized string which is safe to use as span name
  * see: https://develop.sentry.dev/sdk/data-handling/#structuring-data
+ *
+ * @deprecated Use `getSanitizedUrlStringFromUrlObject` with `parseStringToURLObject` instead. This will be removed in a
+ * future major version.
  */
 export function getSanitizedUrlString(url: PartialURL): string {
   const { protocol, host, path } = url;
