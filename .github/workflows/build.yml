@@ -1175,9 +1175,14 @@ jobs:
           if [ -f "$compose" ]; then
             docker compose -f "$compose" pull
           fi
+      - name: Set up build tools
+        uses: ./.github/actions/setup-build-tools
+      - name: Restore workspace dependencies
+        uses: ./.github/actions/install-dependencies
       - name: Build SDK packages locally
         uses: ./.github/actions/build-local-sdk
         with:
+          setup: 'false'
           package-path: dev-packages/e2e-tests/test-applications/${{ matrix.test-application }}
           targets: build:tarball
       - name: Prepare E2E test application
