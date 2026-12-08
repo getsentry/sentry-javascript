@@ -1,0 +1,51 @@
+'use strict';
+
+/**
+ * Globals that esbuild knows it can read without side effects. It keeps a read of any other global,
+ * such as `process` or `Buffer`, because the read could throw.
+ */
+const KNOWN_GLOBALS = new Set([
+  'undefined',
+  'NaN',
+  'Infinity',
+  'globalThis',
+  'Object',
+  'Array',
+  'Function',
+  'Boolean',
+  'Number',
+  'String',
+  'Symbol',
+  'BigInt',
+  'Math',
+  'JSON',
+  'Reflect',
+  'Promise',
+  'Map',
+  'Set',
+  'WeakMap',
+  'WeakSet',
+  'WeakRef',
+  'Date',
+  'RegExp',
+  'Error',
+  'TypeError',
+  'RangeError',
+  'SyntaxError',
+  'Proxy',
+  'Atomics',
+  'Intl',
+  'ArrayBuffer',
+  'DataView',
+  'Uint8Array',
+  'Int32Array',
+  'TextEncoder',
+  'TextDecoder',
+  'URL',
+  'console',
+  'setTimeout',
+  'queueMicrotask',
+  'performance',
+]);
+
+module.exports = { KNOWN_GLOBALS };

@@ -41,7 +41,7 @@ type Options = {
 /**
  * Captures context for Node.js SystemError errors.
  */
-export const systemErrorIntegration = defineIntegration((options: Options = {}) => {
+export const systemErrorIntegration = /* @__PURE__ */ defineIntegration((options: Options = {}) => {
   return {
     name: INTEGRATION_NAME,
     processEvent: (event, hint, client) => {

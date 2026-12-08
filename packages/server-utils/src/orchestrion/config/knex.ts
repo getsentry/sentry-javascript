@@ -38,12 +38,12 @@ function clientMethod(methodName: string, filePath: string, versionRange: string
   };
 }
 
-export const knexConfig: InstrumentationConfig[] = [
+export const knexConfig = /* @__PURE__ */ ((): InstrumentationConfig[] => [
   ...RUNNER_FILES.map(({ filePath, versionRange }) => runnerQuery(filePath, versionRange)),
   ...CLIENT_FILES.flatMap(({ filePath, versionRange }) =>
     CLIENT_METHODS.map(methodName => clientMethod(methodName, filePath, versionRange)),
   ),
-];
+])();
 
 export const knexChannels = {
   KNEX_QUERY: 'orchestrion:knex:query',

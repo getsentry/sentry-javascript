@@ -59,4 +59,4 @@ const _nitroIntegration = ((options: NitroIntegrationOptions = {}) => {
  * tracing-without-performance mode too; without tracing, the spans it starts are non-recording.
  * Error capture is handled by the `@sentry/nitro` runtime plugin's Nitro `error` hook.
  */
-export const nitroIntegration = defineIntegration(_nitroIntegration);
+export const nitroIntegration = /* @__PURE__ */ defineIntegration(_nitroIntegration);
