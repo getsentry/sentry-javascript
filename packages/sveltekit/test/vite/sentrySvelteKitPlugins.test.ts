@@ -203,6 +203,7 @@ describe('sentrySvelteKit()', () => {
 
     expect(makePluginSpy).toHaveBeenCalledWith(
       {
+        autoInstrument: false,
         debug: true,
         sourcemaps: {
           assets: ['foo/*.js'],
@@ -239,6 +240,7 @@ describe('sentrySvelteKit()', () => {
 
     expect(makePluginSpy).toHaveBeenCalledWith(
       {
+        autoInstrument: false,
         debug: true,
         org: 'my-org',
         sourcemaps: {
@@ -282,6 +284,18 @@ describe('sentrySvelteKit()', () => {
       serverRoute: true,
       serverHooks: false,
       clientHooks: true,
+      getKitConfig: expect.any(Function),
+    });
+  });
+
+  it('keeps the default of the auto instrument targets that the option does not name', async () => {
+    const makePluginSpy = vi.spyOn(autoInstrument, 'makeAutoInstrumentationPlugin');
+    await getSentrySvelteKitPlugins({ autoInstrument: { serverLoad: false }, autoUploadSourceMaps: false });
+
+    expect(makePluginSpy).toHaveBeenCalledWith({
+      debug: false,
+      load: true,
+      serverLoad: false,
       getKitConfig: expect.any(Function),
     });
   });
@@ -482,6 +496,7 @@ describe('generateVitePluginOptions', () => {
 
     const options: SentrySvelteKitPluginOptions = { autoUploadSourceMaps: true, autoInstrument: true, debug: false };
     const expected: CustomSentryVitePluginOptions = {
+      autoInstrument: true,
       debug: false,
     };
     const result = generateVitePluginOptions(options);

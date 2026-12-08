@@ -12,8 +12,23 @@ describe('sentryCloudflareVitePlugin', () => {
     expect(pluginNames()).toContain(AUTO_INSTRUMENT_PLUGIN);
   });
 
-  it('omits the auto-instrument plugin when opted out', () => {
+  it.each([[true], [{ worker: true }], [{}]])('adds the auto-instrument plugin for `autoInstrument: %j`', option => {
+    expect(pluginNames({ autoInstrument: option })).toContain(AUTO_INSTRUMENT_PLUGIN);
+  });
+
+  it.each([[false], [{ worker: false }]])('omits the auto-instrument plugin for `autoInstrument: %j`', option => {
+    expect(pluginNames({ autoInstrument: option })).not.toContain(AUTO_INSTRUMENT_PLUGIN);
+  });
+
+  it('omits the auto-instrument plugin with the deprecated `autoInstrumentation: false`', () => {
     expect(pluginNames({ autoInstrumentation: false })).not.toContain(AUTO_INSTRUMENT_PLUGIN);
+  });
+
+  it('lets `autoInstrument` win over the deprecated option', () => {
+    expect(pluginNames({ autoInstrument: { worker: true }, autoInstrumentation: false })).toContain(
+      AUTO_INSTRUMENT_PLUGIN,
+    );
+    expect(pluginNames({ autoInstrument: false, autoInstrumentation: true })).not.toContain(AUTO_INSTRUMENT_PLUGIN);
   });
 
   it('returns an inert orchestrion plugin when build-time instrumentation is disabled', () => {

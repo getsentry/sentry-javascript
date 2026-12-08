@@ -3,6 +3,8 @@ import { extractTraceparentData } from '@sentry/core';
 import { sentryTest } from '../../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../../utils/helpers';
 
+sentryTest.skip(shouldSkipTracingTest());
+
 const META_TAG_TRACE_ID = '12345678901234567890123456789012';
 const META_TAG_PARENT_SPAN_ID = '1234567890123456';
 const META_TAG_BAGGAGE =
@@ -11,10 +13,6 @@ const META_TAG_BAGGAGE =
 sentryTest(
   'outgoing fetch requests have new traceId after navigation (with propagateTraceparent)',
   async ({ getLocalTestUrl, page }) => {
-    if (shouldSkipTracingTest()) {
-      sentryTest.skip();
-    }
-
     const url = await getLocalTestUrl({ testDir: __dirname });
 
     await page.route('http://sentry-test-site.example/**', route => {
@@ -88,10 +86,6 @@ sentryTest(
 );
 
 sentryTest('outgoing XHR requests have new traceId after navigation', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipTracingTest()) {
-    sentryTest.skip();
-  }
-
   const url = await getLocalTestUrl({ testDir: __dirname });
 
   await page.route('http://sentry-test-site.example/**', route => {

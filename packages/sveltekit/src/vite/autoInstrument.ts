@@ -24,7 +24,7 @@ export type AutoInstrumentSelection = {
    *
    * @default true
    */
-  load?: boolean;
+  load: boolean;
 
   /**
    * If this flag is `true`, the Sentry plugins will automatically instrument the `load` function of
@@ -33,7 +33,7 @@ export type AutoInstrumentSelection = {
    *
    * @default true
    */
-  serverLoad?: boolean;
+  serverLoad: boolean;
 
   /**
    * If this flag is `true`, the Sentry plugins will automatically instrument the request handlers
@@ -41,7 +41,7 @@ export type AutoInstrumentSelection = {
    *
    * @default true
    */
-  serverRoute?: boolean;
+  serverRoute: boolean;
 
   /**
    * If this flag is `true`, the Sentry plugins will automatically add `sentryHandle()` as the first
@@ -50,7 +50,7 @@ export type AutoInstrumentSelection = {
    *
    * @default true
    */
-  serverHooks?: boolean;
+  serverHooks: boolean;
 
   /**
    * If this flag is `true`, the Sentry plugins will automatically wrap `handleError` with
@@ -58,11 +58,11 @@ export type AutoInstrumentSelection = {
    *
    * @default true
    */
-  clientHooks?: boolean;
+  clientHooks: boolean;
 };
 
-/** The value of each `autoInstrument` key that the user does not set. */
-export const AUTO_INSTRUMENT_DEFAULTS: Required<AutoInstrumentSelection> = {
+/** The default of each `autoInstrument` target. */
+export const AUTO_INSTRUMENT_DEFAULTS: AutoInstrumentSelection = {
   load: true,
   serverLoad: true,
   serverRoute: true,
@@ -70,7 +70,7 @@ export const AUTO_INSTRUMENT_DEFAULTS: Required<AutoInstrumentSelection> = {
   clientHooks: true,
 };
 
-type AutoInstrumentPluginOptions = AutoInstrumentSelection & {
+type AutoInstrumentPluginOptions = Partial<AutoInstrumentSelection> & {
   debug: boolean;
   getKitConfig: () => Promise<ResolvedKitConfig>;
 };

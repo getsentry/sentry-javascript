@@ -17,10 +17,12 @@ import {
   walk,
   wrapArrayLiteral,
 } from '@sentry/bundler-plugins/rewriter';
+import { type AutoInstrumentOption, resolveAutoInstrument } from '@sentry/bundler-plugins/core';
 import type { ReactComponentAnnotationOptions } from '@sentry/core';
 import type { Plugin } from 'vite';
 
 type TransformPluginOptions = {
+  autoInstrument?: AutoInstrumentOption<{ middleware: boolean }>;
   autoInstrumentMiddleware?: boolean;
   debug?: boolean;
   reactComponentAnnotation?: ReactComponentAnnotationOptions;
@@ -170,7 +172,11 @@ const MANUAL_HINT = 'To instrument these middlewares, use wrapMiddlewaresWithSen
  * Returns `undefined` when no option turns a rule on.
  */
 export function makeTransformPlugin(options: TransformPluginOptions = {}): Plugin | undefined {
-  const { autoInstrumentMiddleware = true, debug = false, reactComponentAnnotation: annotation } = options;
+  const { debug = false, reactComponentAnnotation: annotation } = options;
+  // TODO(v12): remove this option
+  const autoInstrument = resolveAutoInstrument(options.autoInstrument, {
+    middleware: options.autoInstrumentMiddleware ?? true,
+  });
 
   const rule = (name: string, contains: string[], findSites: SiteFinder): RewriteRule => ({
     name,
@@ -185,7 +191,7 @@ export function makeTransformPlugin(options: TransformPluginOptions = {}): Plugi
   });
 
   const rules = [
-    ...(autoInstrumentMiddleware
+    ...(autoInstrument.middleware
       ? [
           rule('global-middleware', ['createStart('], findGlobalSites),
           rule('route-middleware', ['createFileRoute(', 'middleware'], findRouteSites),

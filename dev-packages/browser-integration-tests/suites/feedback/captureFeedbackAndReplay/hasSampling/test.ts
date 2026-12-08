@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { sentryTest, TEST_HOST } from '../../../../utils/fixtures';
-import { envelopeRequestParser, getEnvelopeType, shouldSkipFeedbackTest } from '../../../../utils/helpers';
+import { envelopeRequestParser, getEnvelopeType } from '../../../../utils/helpers';
 import {
   collectReplayRequests,
   getReplayBreadcrumbs,
@@ -8,11 +8,9 @@ import {
   waitForReplayRequest,
 } from '../../../../utils/replayHelpers';
 
-sentryTest('should capture feedback', async ({ forceFlushReplay, getLocalTestUrl, page }) => {
-  if (shouldSkipFeedbackTest() || shouldSkipReplayTest()) {
-    sentryTest.skip();
-  }
+sentryTest.skip(shouldSkipReplayTest());
 
+sentryTest('should capture feedback', async ({ forceFlushReplay, getLocalTestUrl, page }) => {
   const reqPromise0 = waitForReplayRequest(page, 0);
 
   const feedbackRequestPromise = page.waitForResponse(res => {

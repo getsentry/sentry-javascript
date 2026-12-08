@@ -1,5 +1,5 @@
 /* oxlint-disable max-lines */
-import { getDisabledSourcemapsOptions } from '@sentry/bundler-plugins/core';
+import { getDisabledSourcemapsOptions, resolveAutoInstrument } from '@sentry/bundler-plugins/core';
 import { sentryVitePlugin } from '@sentry/bundler-plugins/vite';
 import { resolveSourceMapsFeatures, warnOnConflictingSourceMapOptions, warnOnRemovedBuildOptions } from '@sentry/core';
 import { sentryOrchestrionPlugin } from '@sentry/server-utils/orchestrion/vite';
@@ -40,6 +40,9 @@ export const sentryAstro = (options: SentryOptions = {}): AstroIntegration => {
           enabled,
           clientInitPath,
           serverInitPath,
+          autoInstrument,
+          // TODO(v12): remove this option
+          // oxlint-disable-next-line typescript/no-deprecated
           autoInstrumentation,
           sourcemaps,
           release,
@@ -98,6 +101,7 @@ export const sentryAstro = (options: SentryOptions = {}): AstroIntegration => {
             org: org ?? env.SENTRY_ORG,
             project: project ?? env.SENTRY_PROJECT,
             authToken: authToken ?? env.SENTRY_AUTH_TOKEN,
+            autoInstrument,
             url: sentryUrl ?? env.SENTRY_URL,
             headers,
             telemetry: telemetry ?? true,
@@ -166,7 +170,7 @@ export const sentryAstro = (options: SentryOptions = {}): AstroIntegration => {
         const isCloudflare = config?.adapter?.name?.startsWith('@astrojs/cloudflare');
         const isCloudflareWorkers = isCloudflare && !isCloudflarePages();
         // That plugin adds its own orchestrion transform and wraps the Worker entry, which inits the
-        // SDK from `instrument.server.*` or `env`. With its `autoInstrumentation: false`, the user's
+        // SDK from `instrument.server.*` or `env`. With its `autoInstrument: false`, the user's
         // own `withSentry` does the init. Either way, none of ours are needed.
         const usesCloudflareVitePlugin = isCloudflareWorkers && hasCloudflareVitePlugin(config);
 
@@ -275,7 +279,10 @@ export const sentryAstro = (options: SentryOptions = {}): AstroIntegration => {
         // In Astro 5+, `config.output` is no longer explicitly set — having an adapter
         // implies SSR capability. We check for the adapter to handle this correctly.
         const isSSR = config && (config.output === 'server' || config.output === 'hybrid' || !!config.adapter);
-        const shouldAddMiddleware = sdkEnabled.server && autoInstrumentation?.requestHandler !== false;
+        const { requestHandler } = resolveAutoInstrument(autoInstrument, {
+          requestHandler: autoInstrumentation?.requestHandler ?? true,
+        });
+        const shouldAddMiddleware = sdkEnabled.server && requestHandler;
 
         if (isSSR && shouldAddMiddleware) {
           addMiddleware({

@@ -42,7 +42,8 @@
     "variants": [
       {
         "label": "tanstackstart-react (hoisted)",
-        "build-command": "pnpm test:build:hoisted"
+        "build-command": "pnpm test:build:hoisted",
+        "assert-command": "pnpm playwright test tests/server-build.test.ts tests/db-drivers.test.ts"
       }
     ],
     "optionalVariants": [

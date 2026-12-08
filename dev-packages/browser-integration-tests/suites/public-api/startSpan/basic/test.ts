@@ -23,9 +23,9 @@ import { sentryTest } from '../../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../../utils/helpers';
 import { waitForStreamedSpanEnvelope } from '../../../../utils/spanUtils';
 
-sentryTest('sends a streamed span envelope by default', async ({ getLocalTestUrl, page }) => {
-  sentryTest.skip(shouldSkipTracingTest());
+sentryTest.skip(shouldSkipTracingTest());
 
+sentryTest('sends a streamed span envelope by default', async ({ getLocalTestUrl, page }) => {
   const spanEnvelopePromise = waitForStreamedSpanEnvelope(page);
 
   const url = await getLocalTestUrl({ testDir: __dirname });

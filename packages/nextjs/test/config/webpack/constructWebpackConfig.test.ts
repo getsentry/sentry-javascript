@@ -1069,3 +1069,64 @@ describe('release value injection', () => {
     },
   );
 });
+
+describe('auto-instrumentation targets', () => {
+  async function getWrappingTargetKinds(sentryBuildTimeOptions: SentryBuildOptions): Promise<unknown[]> {
+    const finalWebpackConfig = await materializeFinalWebpackConfig({
+      exportedNextConfig: userNextConfig,
+      incomingWebpackConfig: serverWebpackConfig,
+      incomingWebpackBuildContext: serverBuildContext,
+      sentryBuildTimeOptions,
+    });
+    return finalWebpackConfig.module.rules
+      .flatMap(rule => rule.use ?? [])
+      .filter(loader => String(loader.loader).endsWith('wrappingLoader.js'))
+      .map(loader => loader.options?.wrappingTargetKind)
+      .sort();
+  }
+
+  const ALL_KINDS = ['api-route', 'middleware', 'page', 'route-handler', 'server-component'];
+
+  it.each<[string, SentryBuildOptions, string[]]>([
+    ['nothing set', {}, ALL_KINDS],
+    ['`autoInstrument: true`', { autoInstrument: true }, ALL_KINDS],
+    ['`autoInstrument: false`', { autoInstrument: false }, []],
+    [
+      '`autoInstrument: { serverFunctions: false }`',
+      { autoInstrument: { serverFunctions: false } },
+      ['middleware', 'route-handler', 'server-component'],
+    ],
+    [
+      '`autoInstrument: { middleware: false }`',
+      { autoInstrument: { middleware: false } },
+      ['api-route', 'page', 'route-handler', 'server-component'],
+    ],
+    [
+      '`autoInstrument: { appDirectory: false }`',
+      { autoInstrument: { appDirectory: false } },
+      ['api-route', 'middleware', 'page'],
+    ],
+    [
+      'a deprecated option',
+      { webpack: { autoInstrumentMiddleware: false } },
+      ['api-route', 'page', 'route-handler', 'server-component'],
+    ],
+    [
+      'the deprecated `webpack.autoInstrumentServerFunctions: false`, which also turns off the middleware',
+      { webpack: { autoInstrumentServerFunctions: false } },
+      ['route-handler', 'server-component'],
+    ],
+    [
+      '`autoInstrument` over a deprecated option',
+      { autoInstrument: { middleware: true }, webpack: { autoInstrumentMiddleware: false } },
+      ALL_KINDS,
+    ],
+    [
+      '`autoInstrument: false` over a deprecated option',
+      { autoInstrument: false, webpack: { autoInstrumentServerFunctions: true, autoInstrumentAppDirectory: true } },
+      [],
+    ],
+  ])('wraps the right targets with %s', async (_name, sentryBuildTimeOptions, expectedKinds) => {
+    expect(await getWrappingTargetKinds(sentryBuildTimeOptions)).toEqual(expectedKinds);
+  });
+});

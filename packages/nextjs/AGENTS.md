@@ -26,7 +26,7 @@ What the rule wraps per kind of file:
 - App Router server components — the default export, `generateMetadata`, `generateImageMetadata`, `generateViewport`
 - Middleware — `middleware`, `proxy` or the default export
 
-Config options that control wrapping: `autoInstrumentServerFunctions`, `autoInstrumentMiddleware`, `autoInstrumentAppDirectory`, `excludeServerRoutes`.
+Config options that control wrapping: `autoInstrument` (targets `serverFunctions`, `middleware`, `appDirectory`) and `excludeServerRoutes`. The `webpack.autoInstrument*` options are deprecated.
 
 ### Turbopack Path (No Build-Time Wrapping)
 
@@ -42,7 +42,7 @@ What turbopack **does** support:
 What turbopack does **NOT** support:
 
 - Build-time wrapping of route handlers, API routes, pages, server components, or middleware
-- `autoInstrumentServerFunctions`, `autoInstrumentMiddleware`, `autoInstrumentAppDirectory` — these are no-ops
+- `autoInstrument` and the deprecated `webpack.autoInstrument*` options — these are no-ops
 - `excludeServerRoutes` — no-op since routes aren't wrapped
 - React component name annotations
 - SentryWebpackPlugin (no webpack = no webpack plugin)

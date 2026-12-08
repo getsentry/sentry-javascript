@@ -2417,6 +2417,25 @@ sourcemaps: { injectDebugIds: false },
 release: { inject: false, create: false, finalize: false, setCommits: false, deploy: false },
 ```
 
+### Build-time auto-instrumentation options are replaced by `autoInstrument`
+
+Affected SDKs: `@sentry/nextjs`, `@sentry/tanstackstart-react`, `@sentry/cloudflare` and `@sentry/astro`.
+
+These options still work and will be removed in v12:
+
+| Deprecated option                                 | Replacement                                  |
+| ------------------------------------------------- | -------------------------------------------- |
+| `webpack.autoInstrumentServerFunctions` (Next.js) | `autoInstrument: { serverFunctions: false }` |
+| `webpack.autoInstrumentMiddleware` (Next.js)      | `autoInstrument: { middleware: false }`      |
+| `webpack.autoInstrumentAppDirectory` (Next.js)    | `autoInstrument: { appDirectory: false }`    |
+| `autoInstrumentMiddleware` (TanStack Start)       | `autoInstrument: { middleware: false }`      |
+| `autoInstrumentation` (Cloudflare Vite plugin)    | `autoInstrument: { worker: false }`          |
+| `autoInstrumentation.requestHandler` (Astro)      | `autoInstrument: { requestHandler: false }`  |
+
+`autoInstrument: false` turns off every target. If you set both, `autoInstrument` wins over the deprecated option.
+
+In `@sentry/nextjs`, `webpack.autoInstrumentServerFunctions: false` also turns off the middleware wrapping. `autoInstrument: { serverFunctions: false }` does not. To keep the middleware unwrapped, set `autoInstrument: { serverFunctions: false, middleware: false }`.
+
 ## No Version Support Timeline
 
 Version support timelines are stressful for everybody using the SDK, so we won't be defining one.
