@@ -108,6 +108,13 @@ describe('Anthropic integration (1.x)', () => {
               const lookups = spans.filter(span => span.name === 'weather lookup');
               expect(lookups).toHaveLength(1);
               expect(lookups[0]!.parent_span_id).toBe(weather.span_id);
+
+              // The runner's requests are made deep inside the SDK, but still point at the app.
+              const chatSpans = spans.filter(span => span.attributes[SENTRY_OP]?.value === 'gen_ai.chat');
+              expect(chatSpans.length).toBeGreaterThan(0);
+              for (const chatSpan of chatSpans) {
+                expect(chatSpan.attributes['code.file.path']?.value).toMatch(/scenario-tool-runner\.[cm]js$/);
+              }
             },
           })
           .expect({

@@ -34,6 +34,39 @@ describe('Anthropic integration', () => {
     message: 'stream event from user-added event listener captured',
   };
 
+  createEsmAndCjsTests(__dirname, 'scenario-call-site.mjs', 'instrument.mjs', (createRunner, test) => {
+    test('records where in the app each request was made', async () => {
+      await createRunner()
+        .expect({
+          span: container => {
+            const callSites = container.items
+              .filter(span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.anthropic')
+              .map(span => ({
+                function: span.attributes['code.function.name']?.value,
+                file: span.attributes['code.file.path']?.value,
+                line: span.attributes['code.line.number']?.value,
+              }))
+              .sort((a, b) => String(a.function).localeCompare(String(b.function)));
+            // The stream is consumed in `consumeStream`, but the request was made in `startClaudeStream`.
+            expect(callSites).toEqual([
+              {
+                function: 'askClaude',
+                file: expect.stringMatching(/scenario-call-site\.[cm]js$/),
+                line: expect.any(Number),
+              },
+              {
+                function: 'startClaudeStream',
+                file: expect.stringMatching(/scenario-call-site\.[cm]js$/),
+                line: expect.any(Number),
+              },
+            ]);
+          },
+        })
+        .start()
+        .completed();
+    });
+  });
+
   createEsmAndCjsTests(__dirname, 'scenario-with-response.mjs', 'instrument.mjs', (createRunner, test) => {
     test('preserves .withResponse() and .asResponse() for non-streaming and streaming', async () => {
       await createRunner()

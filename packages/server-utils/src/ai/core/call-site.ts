@@ -1,12 +1,11 @@
 import { debug, getClient, UNKNOWN_FUNCTION } from '@sentry/core';
 import type { Span, StackFrame } from '@sentry/core';
-import { filenameIsInApp, normalizeStackTracePath } from '@sentry/core/server';
 import { CODE_FILE_PATH, CODE_FUNCTION_NAME, CODE_LINE_NUMBER } from '@sentry/conventions/attributes';
 import { DEBUG_BUILD } from '../../debug-build';
 
-// Enough to get past the SDK, Node and library frames that sit between a tracing channel subscriber and the
-// user's call. With a boundary, the first collected frame is usually the call site itself.
-const CALL_SITE_FRAME_LIMIT = 20;
+// A direct call to a provider client is 7 frames deep from a tracing channel subscriber. Anthropic's tool runners
+// and message threads are up to 26 deep. With a boundary, the first collected frame is usually the call site.
+const CALL_SITE_FRAME_LIMIT = 30;
 
 /** The SDK function that user or library code called. Frames from it inward are not the call site. */
 export type GenAiCallSiteBoundary = (...args: never[]) => unknown;
@@ -14,8 +13,8 @@ export type GenAiCallSiteBoundary = (...args: never[]) => unknown;
 type StackHolder = { stack?: unknown };
 type PendingCallSite = { holder: StackHolder; calledFromLibrary: boolean };
 
-// `Error.captureStackTrace` only collects the frames. V8 builds `stack` on first access, so reading the frames
-// happens once the span ends, not while the request starts.
+// `Error.captureStackTrace` only collects the frames. V8 formats `stack` on first access, so that happens once
+// the span ends, not while the request starts. Bun formats it right away.
 const pendingCallSites = new WeakMap<Span, PendingCallSite>();
 
 /**
@@ -58,7 +57,8 @@ export function setGenAiCallSiteAttributes(span: Span): void {
     if (callSite) {
       span.setAttributes({
         [CODE_FILE_PATH]: callSite.filename,
-        [CODE_FUNCTION_NAME]: callSite.function === UNKNOWN_FUNCTION ? undefined : callSite.function,
+        // Top-level code in CommonJS files is `Object.?`.
+        [CODE_FUNCTION_NAME]: callSite.function?.endsWith(UNKNOWN_FUNCTION) ? undefined : callSite.function,
         [CODE_LINE_NUMBER]: callSite.lineno,
       });
     }
@@ -67,40 +67,19 @@ export function setGenAiCallSiteAttributes(span: Span): void {
   }
 }
 
-// Formatting the frames into a string and parsing it back costs more than the rest of the span, so read V8's
-// structured call sites instead. Bun formats the stack when it's captured, so there it is parsed lazily.
+// Read the formatted stack, like error events do, so that `Error.prepareStackTrace` hooks and Node's
+// `--enable-source-maps` apply to it.
 function* readFrames(holder: StackHolder): Generator<StackFrame> {
-  // oxlint-disable-next-line typescript/unbound-method -- it's put back on `Error` unchanged
-  const prepareStackTrace = Error.prepareStackTrace;
-  Error.prepareStackTrace = (_error, callSites) => callSites;
-  let stack: unknown;
-  try {
-    stack = holder.stack;
-  } finally {
-    Error.prepareStackTrace = prepareStackTrace;
+  const stack = holder.stack;
+  const stackParser = getClient()?.getOptions().stackParser;
+  if (typeof stack !== 'string' || !stackParser) {
+    return;
   }
 
-  if (Array.isArray(stack)) {
-    for (const callSite of stack as NodeJS.CallSite[]) {
-      const fileName = callSite.getFileName() ?? undefined;
-      const filename = normalizeStackTracePath(fileName?.startsWith('file://') ? decodeURI(fileName) : fileName);
-      yield {
-        filename,
-        function: callSite.getFunctionName() || undefined,
-        lineno: callSite.getLineNumber() ?? undefined,
-        in_app: !!filename && filenameIsInApp(filename, callSite.isNative()),
-      };
-    }
-  } else if (typeof stack === 'string') {
-    const stackParser = getClient()?.getOptions().stackParser;
-    if (!stackParser) {
-      return;
-    }
-    for (const line of stack.split('\n')) {
-      const frame = stackParser(line)[0];
-      if (frame) {
-        yield frame;
-      }
+  for (const line of stack.split('\n')) {
+    const frame = stackParser(line)[0];
+    if (frame) {
+      yield frame;
     }
   }
 }
