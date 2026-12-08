@@ -146,9 +146,9 @@ module.exports = {
         return true;
       }
 
-      const fail = kind => {
+      const fail = (kind, target = node) => {
         if (shouldReport) {
-          report(node, kind);
+          report(target, kind);
         }
         return false;
       };
@@ -205,7 +205,8 @@ module.exports = {
         case 'NewExpression':
           if (hasPureComment(node) || isPureCollection(node) || isPureSymbol(node)) {
             return node.arguments.every(arg =>
-              arg.type === 'SpreadElement' ? fail('spread') : checkExpression(arg, shouldReport),
+              // Report the spread, not the call: the call already has its annotation.
+              arg.type === 'SpreadElement' ? fail('spread', arg) : checkExpression(arg, shouldReport),
             );
           }
           return fail(node.type === 'CallExpression' ? 'call' : '`new` expression');

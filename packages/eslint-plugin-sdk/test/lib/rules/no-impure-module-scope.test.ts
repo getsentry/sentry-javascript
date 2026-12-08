@@ -55,6 +55,12 @@ describe('no-impure-module-scope', () => {
           errors: [{ messageId: 'annotate' }],
         },
         { filename: FILE, code: 'const ALL = [...A, ...B];', errors: [{ messageId: 'impure' }] },
+        // The spread still runs, and a second annotation would not help.
+        {
+          filename: FILE,
+          code: 'const x = /* @__PURE__ */ foo(...a);',
+          errors: [{ messageId: 'impure', type: 'SpreadElement' }],
+        },
         { filename: FILE, code: 'const X = { ...BASE, b: 1 };', errors: [{ messageId: 'impure' }] },
         { filename: FILE, code: 'const MAJOR = VERSION.major;', errors: [{ messageId: 'impure' }] },
         { filename: FILE, code: 'const NAME = `${PREFIX}_name`;', errors: [{ messageId: 'impure' }] },
