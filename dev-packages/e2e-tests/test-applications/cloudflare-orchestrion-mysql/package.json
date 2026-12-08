@@ -23,7 +23,7 @@
     "@sentry-internal/test-utils": "file:../../packed/sentry-internal-test-utils-packed.tgz",
     "@types/node": "^24.12.4",
     "typescript": "^5.5.2",
-    "vite": "7.3.2",
+    "vite": "7.3.8",
     "wrangler": "^4.61.0"
   }
 }

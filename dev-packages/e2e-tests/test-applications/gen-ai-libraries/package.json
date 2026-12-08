@@ -38,7 +38,7 @@
     "@types/node": "^18.19.1",
     "tsx": "4.23.15",
     "typescript": "^5.5.2",
-    "vite": "8.3.0",
+    "vite": "8.4.1",
     "wrangler": "^4.86.0"
   },
   "sentryTest": {
