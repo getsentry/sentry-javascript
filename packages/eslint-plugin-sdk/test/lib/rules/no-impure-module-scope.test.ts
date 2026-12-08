@@ -1,5 +1,10 @@
 import { RuleTester } from 'eslint';
-import { describe, test } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import * as fs from 'node:fs';
+import { createRequire } from 'node:module';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { describe, expect, test } from 'vitest';
 // @ts-expect-error untyped module
 import rule from '../../../src/rules/no-impure-module-scope';
 
@@ -45,25 +50,48 @@ describe('no-impure-module-scope', () => {
         { filename: '/repo/packages/node/src/integrations/anr/worker.ts', code: 'start();' },
       ],
       invalid: [
+        // A wrong annotation lets bundlers drop a call that must run, so the rule only suggests it.
         {
           filename: FILE,
           code: "import { defineIntegration } from '@sentry/core'; import { _foo } from './foo'; export const fooIntegration = defineIntegration(_foo);",
-          output:
-            "import { defineIntegration } from '@sentry/core'; import { _foo } from './foo'; export const fooIntegration = /* @__PURE__ */ defineIntegration(_foo);",
-          errors: [{ messageId: 'annotate' }],
+          output: null,
+          errors: [
+            {
+              messageId: 'annotate',
+              suggestions: [
+                {
+                  messageId: 'addPure',
+                  output:
+                    "import { defineIntegration } from '@sentry/core'; import { _foo } from './foo'; export const fooIntegration = /* @__PURE__ */ defineIntegration(_foo);",
+                },
+              ],
+            },
+          ],
         },
         {
           filename: FILE,
           code: 'const cache = new LRUMap(100);',
-          output: 'const cache = /* @__PURE__ */ new LRUMap(100);',
-          errors: [{ messageId: 'annotate' }],
+          output: null,
+          errors: [
+            {
+              messageId: 'annotate',
+              suggestions: [{ messageId: 'addPure', output: 'const cache = /* @__PURE__ */ new LRUMap(100);' }],
+            },
+          ],
         },
         // The arguments of an annotated call still run.
         {
           filename: FILE,
           code: 'const x = /* @__PURE__ */ create(make());',
-          output: 'const x = /* @__PURE__ */ create(/* @__PURE__ */ make());',
-          errors: [{ messageId: 'annotate' }],
+          output: null,
+          errors: [
+            {
+              messageId: 'annotate',
+              suggestions: [
+                { messageId: 'addPure', output: 'const x = /* @__PURE__ */ create(/* @__PURE__ */ make());' },
+              ],
+            },
+          ],
         },
         { filename: FILE, code: 'const ALL = [...A, ...B];', errors: [{ messageId: 'impure' }] },
         { filename: FILE, code: "import { A } from './a'; const x = delete A.b;", errors: [{ messageId: 'impure' }] },
@@ -93,5 +121,37 @@ describe('no-impure-module-scope', () => {
         { filename: FILE, code: 'Foo.protocols = [];', errors: [{ messageId: 'statement' }] },
       ],
     });
+  });
+
+  // The repository lints with oxlint, which applies suggestions only with `--fix-suggestions`.
+  test('oxlint adds the annotation with --fix-suggestions, not with --fix', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'no-impure-module-scope-'));
+    const file = path.join(dir, 'packages/server-utils/src/x.ts');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, "import { make } from './m';\nexport const x = make();\n");
+    fs.writeFileSync(
+      path.join(dir, '.oxlintrc.json'),
+      JSON.stringify({
+        jsPlugins: [{ name: 'sdk', specifier: path.join(__dirname, '../../../src/index.js') }],
+        categories: { correctness: 'off' },
+        rules: { 'sdk/no-impure-module-scope': 'error' },
+      }),
+    );
+    const oxlint = path.join(path.dirname(createRequire(__filename).resolve('oxlint/package.json')), 'bin/oxlint');
+    const run = (flag: string): string => {
+      try {
+        execFileSync(process.execPath, [oxlint, flag, 'packages'], { cwd: dir, stdio: 'ignore' });
+      } catch {
+        // oxlint exits non-zero while the rule still reports.
+      }
+      return fs.readFileSync(file, 'utf8');
+    };
+
+    try {
+      expect(run('--fix')).toContain('export const x = make();');
+      expect(run('--fix-suggestions')).toContain('export const x = /* @__PURE__ */ make();');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

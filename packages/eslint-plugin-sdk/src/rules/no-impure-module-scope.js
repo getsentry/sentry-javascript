@@ -10,7 +10,9 @@
  * the integration, and everything it reaches, in every bundle.
  *
  * The rule reports module-scope expressions that esbuild keeps. A call or `new` that is free of side
- * effects needs a `/* @__PURE__ *\/` annotation, which the fixer adds. Other expressions (spreads,
+ * effects needs a `/* @__PURE__ *\/` annotation. The rule offers it as a suggestion, not a fix: a
+ * wrong annotation lets bundlers drop a call that must run, so a person has to decide. Apply it in
+ * an editor, or with `oxlint --fix-suggestions`. Other expressions (spreads,
  * property reads, template literals with values) need to be written as literals, or wrapped in an
  * annotated function call.
  */
@@ -72,7 +74,8 @@ module.exports = {
     },
     messages: {
       annotate:
-        'Bundlers cannot drop this module-scope {{kind}} when it is unused. Add `/* @__PURE__ */` if it has no side effects.',
+        'Bundlers cannot drop this module-scope {{kind}} when it is unused. Add `/* @__PURE__ */` if it has no side effects (`oxlint --fix-suggestions` adds it).',
+      addPure: 'Add `/* @__PURE__ */`. Only do this if the {{kind}} has no side effects.',
       impure:
         'Bundlers cannot drop this module-scope {{kind}} when it is unused. Write it as a literal, or move it into an annotated function call.',
       statement:
@@ -80,7 +83,7 @@ module.exports = {
       staticField:
         'The build turns a static class field into an assignment after the class, which bundlers always keep. Set it in a function, or make it a static getter.',
     },
-    fixable: 'code',
+    hasSuggestions: true,
     schema: [],
   },
 
@@ -101,7 +104,13 @@ module.exports = {
           node,
           messageId: 'annotate',
           data: { kind },
-          fix: fixer => fixer.insertTextBefore(node, '/* @__PURE__ */ '),
+          suggest: [
+            {
+              messageId: 'addPure',
+              data: { kind },
+              fix: fixer => fixer.insertTextBefore(node, '/* @__PURE__ */ '),
+            },
+          ],
         });
       } else {
         context.report({ node, messageId: 'impure', data: { kind } });
