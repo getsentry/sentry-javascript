@@ -87,6 +87,30 @@ describe('wrapExports', () => {
     expect(wrapped).toEqual(['GET', 'POST']);
   });
 
+  it.each([
+    ['export let GET;\nGET = handler;', 'GET'],
+    ['export var GET;\nif (condition) GET = a;\nelse GET = b;', 'GET'],
+    ['let handler;\nhandler = fn;\nexport { handler as GET };', 'handler'],
+    ['let handler;\n({ handler } = handlers);\nexport { handler as GET };', 'handler'],
+  ])('wraps the last value of `%s`, which is assigned after its declaration', (code, local) => {
+    const { output, wrapped } = rewrite(code);
+
+    expect(output).toContain(`let __SENTRY_WRAPPED_GET__ = wrapGet(${local});`);
+    expect(output.endsWith(`\n__SENTRY_WRAPPED_GET__ = wrapGet(${local});`)).toBe(true);
+    expect(output).toContain('export { __SENTRY_WRAPPED_GET__ as GET };');
+    expect(wrapped).toEqual(['GET']);
+  });
+
+  it.each(['export let GET = handler;', 'let handler = fn;\nother = 1;\nexport { handler as GET };'])(
+    'binds the wrapper of `%s` once, as nothing assigns the binding later',
+    code => {
+      const { output } = rewrite(code);
+
+      expect(output).toContain('const __SENTRY_WRAPPED_GET__ = wrapGet(');
+      expect(output.match(/__SENTRY_WRAPPED_GET__ = /g)).toHaveLength(1);
+    },
+  );
+
   it('wraps a binding that the module imports', () => {
     const { output } = rewrite("import { GET } from './handlers';\nexport { GET };");
 
@@ -155,17 +179,26 @@ describe('wrapExports', () => {
       "export * from './a';\nexport * from './b';\nexport function GET() {}\nexport const other = 1;",
     );
 
-    expect(output).toContain('import * as __SENTRY_STAR_0__ from "./a";\nimport * as __SENTRY_STAR_1__ from "./b";');
+    expect(output).toContain(
+      'export * from \'./a\';\nimport * as __SENTRY_STAR_0__ from "./a";\n' +
+        'export * from \'./b\';\nimport * as __SENTRY_STAR_1__ from "./b";',
+    );
     expect(output).toContain('var namespaces = [__SENTRY_STAR_0__, __SENTRY_STAR_1__];');
     expect(output).toContain(
       'const __SENTRY_STAR_POST__ = __SENTRY_STAR_EXPORT__("POST");\n' +
         'const __SENTRY_WRAPPED_POST__ = wrapPost(__SENTRY_STAR_POST__);\n' +
         'export { __SENTRY_WRAPPED_POST__ as POST };',
     );
-    expect(output).toContain("export * from './a';\nexport * from './b';");
     expect(output).not.toContain('__SENTRY_STAR_GET__');
     expect(output).not.toContain('__SENTRY_STAR_default__');
     expect(wrapped).toEqual(['GET', 'POST']);
+  });
+
+  it('keeps the source of `export *` after the imports that come before it', () => {
+    const { output } = rewrite("import './setup';\nexport * from './handlers';");
+
+    expect(output.indexOf("import './setup';")).toBeLessThan(output.indexOf('from "./handlers";'));
+    expect(output.indexOf("import './setup';")).toBeLessThan(output.indexOf("from './handlers';"));
   });
 
   it('adds nothing for `export *` when the module exports every name itself', () => {

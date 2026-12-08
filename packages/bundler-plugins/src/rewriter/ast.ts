@@ -68,6 +68,7 @@ export interface VariableDeclaratorNode {
 }
 
 export interface VariableDeclarationNode extends BaseNode {
+  kind?: string;
   declarations?: VariableDeclaratorNode[];
 }
 
@@ -217,6 +218,17 @@ function collectPatternNames(pattern: BaseNode | null | undefined, names: string
       collectPatternNames(node.argument, names);
       break;
   }
+}
+
+/** The names that an assignment in `node` or below it sets, also through a destructuring pattern. */
+export function collectAssignedNames(node: unknown): Set<string> {
+  const names: string[] = [];
+  walk(node, child => {
+    if (child.type === 'AssignmentExpression') {
+      collectPatternNames((child as BaseNode & { left?: BaseNode }).left, names);
+    }
+  });
+  return new Set(names);
 }
 
 /** Visit `node` and every node below it, parents first. */

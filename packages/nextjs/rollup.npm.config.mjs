@@ -52,16 +52,10 @@ export default [
       packageSpecificConfig: {
         output: {
           virtualDirname: '_virtual/templates',
-
-          // this is going to be add-on code, so it doesn't need the trappings of a full module (and in fact actively
-          // shouldn't have them, lest they muck with the module to which we're adding it)
           sourcemap: false,
           esModule: false,
-
-          // make it so Rollup calms down about the fact that we're combining default and named exports
           exports: 'named',
         },
-        external: ['@sentry/nextjs', '__SENTRY_CONFIG_IMPORT_PATH__', '__SENTRY_WRAPPING_TARGET_FILE__'],
       },
     }),
   ),

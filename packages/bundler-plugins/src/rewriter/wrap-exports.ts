@@ -1,7 +1,23 @@
-import type { ExportAllNode, ExportDefaultNode, ExportNamedNode, IdentifierNode, ProgramBody } from './ast';
-import { declaredNames, exportedName, isCallToMethod, isTypeOnlyExport } from './ast';
+import type {
+  BaseNode,
+  ExportAllNode,
+  ExportDefaultNode,
+  ExportNamedNode,
+  IdentifierNode,
+  ProgramBody,
+  VariableDeclarationNode,
+} from './ast';
+import {
+  collectAssignedNames,
+  declarationOf,
+  declaredNames,
+  exportedName,
+  isCallToMethod,
+  isTypeOnlyExport,
+} from './ast';
 import { isCommonJsModule, wrapCommonJsExports } from './commonjs';
 import {
+  bindWrapper,
   collectDeclaringStatements,
   collectManuallyWrappedLocals,
   wrapDefaultExport,
@@ -12,15 +28,15 @@ import {
   wrapInlineExport,
   wrapSpecifierExports,
 } from './exports';
-import { addImport } from './imports';
 import type { RewriteState } from './rewriter';
 
 const DEFAULT = 'default';
 
 export interface WrapExportsOptions {
   /**
-   * Names of the wrapper functions. An export that already holds a call to
-   * one of them stays as written.
+   * Names of the wrapper functions. An export of an ES module that already
+   * holds a call to one of them stays as written. A CommonJS module has no
+   * such check, as its exports are only known when it runs.
    */
   handWrappers?: readonly string[];
 }
@@ -68,6 +84,16 @@ export function wrapExports(
   const handWrapped = collectManuallyWrappedLocals(ast, handWrappers);
   const declaringStatements = collectDeclaringStatements(ast);
 
+  // Only a `let` or `var` binding is checked, so most modules are not walked.
+  let assignedNames: Set<string> | undefined;
+  const isAssignedLater = (name: string, declaringStatement: BaseNode): boolean => {
+    const declaration = declarationOf(declaringStatement);
+    if (declaration?.type !== 'VariableDeclaration' || (declaration as VariableDeclarationNode).kind === 'const') {
+      return false;
+    }
+    return (assignedNames ??= collectAssignedNames(ast.body)).has(name);
+  };
+
   // Named exports go first. The default export may be a binding that a
   // named export already wrapped.
   for (const node of ast.body) {
@@ -80,7 +106,7 @@ export function wrapExports(
         if (!wrap) continue;
         if (handWrapped.has(name)) {
           state.report.alreadyWrapped.push(name);
-        } else if (wrapInlineExport(state, exportNode, name, wrap)) {
+        } else if (wrapInlineExport(state, exportNode, name, wrap, isAssignedLater(name, exportNode))) {
           wrapped.add(name);
         }
       }
@@ -114,8 +140,7 @@ export function wrapExports(
       // One binding per exported name, as `export { handler as GET, handler
       // as POST }` gives each name its own wrap expression.
       const wrappedName = `__SENTRY_WRAPPED_${exported}__`;
-      state.insert(declaringStatement.end, `\nconst ${wrappedName} = ${wrap(local)};\n`);
-      state.needsImport = true;
+      bindWrapper(state, wrappedName, local, declaringStatement, wrap, isAssignedLater(local, declaringStatement));
       wrapped.add(exported);
       return `${wrappedName} as ${exported}`;
     });
@@ -155,22 +180,23 @@ function wrapStarExports(
   state: RewriteState,
   wrappers: ReadonlyMap<string, WrapExpression>,
 ): string[] {
-  const sources = ast.body
+  const starExports = ast.body
     .filter(node => node.type === 'ExportAllDeclaration')
     .map(node => node as ExportAllNode)
     // `export * as ns from` exports one namespace object.
-    .filter(node => !node.exported && !isTypeOnlyExport(node) && typeof node.source?.value === 'string')
-    .map(node => JSON.stringify(node.source?.value));
-  if (sources.length === 0) return [];
+    .filter(node => !node.exported && !isTypeOnlyExport(node) && typeof node.source?.value === 'string');
+  if (starExports.length === 0) return [];
 
   const ownNames = collectExportNames(ast);
   // `export *` does not give the default export.
   const names = [...wrappers.keys()].filter(name => name !== DEFAULT && !ownNames.has(name));
   if (names.length === 0) return [];
 
-  const namespaces = sources.map((source, index) => {
+  // Each import goes next to its `export *`. Modules run in the order of
+  // the statements that load them, so the source still runs in its turn.
+  const namespaces = starExports.map((node, index) => {
     const namespace = `__SENTRY_STAR_${index}__`;
-    addImport(state, ast, `import * as ${namespace} from ${source};`);
+    state.insert(node.end, `\nimport * as ${namespace} from ${JSON.stringify(node.source?.value)};`);
     return namespace;
   });
 

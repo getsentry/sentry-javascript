@@ -27,8 +27,11 @@ export type WrappingLoaderOptions = {
 /** The exports to wrap in one module, and the code that the wrap expressions need. */
 interface WrapPlan {
   wrappers: Map<string, WrapExpression>;
-  /** Names of the SDK functions that the wrap expressions call. */
-  handWrappers: string[];
+  /**
+   * SDK functions that do all that the wrap expressions do. An export of
+   * an ES module that already calls one of them stays as written.
+   */
+  handWrappers?: string[];
   /** Function declarations that the wrap expressions call. */
   helpers?: string;
   usesAsyncStorage?: boolean;
@@ -218,7 +221,7 @@ function apiRoutePlan(route: string, vercelCronsConfig: VercelCronsConfig | unde
       ['default', ifFunction(target => `${SDK}.wrapApiHandlerWithSentry(${withCrons(target)}, ${routeLiteral})`)],
       ['config', target => `({ ...${target}, api: { ...(${target} && ${target}.api), externalResolver: true } })`],
     ]),
-    handWrappers: ['wrapApiHandlerWithSentry'],
+    handWrappers: vercelCronsConfig ? [] : ['wrapApiHandlerWithSentry'],
   };
 }
 
@@ -249,7 +252,7 @@ function pagePlan(route: string): WrapPlan {
         ifFunction(target => `${SDK}.wrapGetServerSidePropsWithSentry(${target}, ${routeLiteral})`),
       ],
     ]),
-    handWrappers: ['wrapPageComponentWithSentry', 'wrapGetStaticPropsWithSentry', 'wrapGetServerSidePropsWithSentry'],
+    handWrappers: ['wrapGetStaticPropsWithSentry', 'wrapGetServerSidePropsWithSentry'],
     helpers: `
 function __SENTRY_WRAP_PAGE__(component) {
   if (!component) return component;
@@ -289,7 +292,6 @@ function serverComponentPlan(route: string, type: string): WrapPlan {
         target => `__SENTRY_WRAP_GENERATION_FUNCTION__(${target}, ${stringifyForCodeInjection(name)})`,
       ]),
     ]),
-    handWrappers: ['wrapServerComponentWithSentry', 'wrapGenerationFunctionWithSentry'],
     usesAsyncStorage: true,
     // The headers are read here and not in the SDK, because `headers()` of
     // Next.js does not work inside `wrapServerComponentWithSentry`.
@@ -301,8 +303,6 @@ function __SENTRY_WRAP_SERVER_COMPONENT__(component) {
       var headers = __SENTRY_REQUEST_HEADERS__();
       return ${SDK}.wrapServerComponentWithSentry(originalFunction, {
         ${context},
-        sentryTraceHeader: (headers && headers.get('sentry-trace')) || undefined,
-        baggageHeader: (headers && headers.get('baggage')) || undefined,
         headers: headers,
       }).apply(thisArg, args);
     },
@@ -327,7 +327,6 @@ function routeHandlerPlan(route: string): WrapPlan {
         target => `__SENTRY_WRAP_ROUTE_HANDLER__(${target}, ${stringifyForCodeInjection(method)})`,
       ]),
     ),
-    handWrappers: ['wrapRouteHandlerWithSentry'],
     usesAsyncStorage: true,
     // The SDK wrapper reads the request, which makes a handler dynamic. A
     // handler must not become dynamic because of the SDK, so it is not
