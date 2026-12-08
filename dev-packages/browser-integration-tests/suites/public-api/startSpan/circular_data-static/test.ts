@@ -6,10 +6,11 @@ import {
   waitForTransactionRequestOnUrl,
 } from '../../../../utils/helpers';
 
+sentryTest.skip(shouldSkipTracingTest());
+
 sentryTest(
   'normalizes circular attributes on root and child spans with static tracing',
   async ({ getLocalTestUrl, page }) => {
-    sentryTest.skip(shouldSkipTracingTest());
     const url = await getLocalTestUrl({ testDir: __dirname });
     const event = envelopeRequestParser(await waitForTransactionRequestOnUrl(page, url));
 

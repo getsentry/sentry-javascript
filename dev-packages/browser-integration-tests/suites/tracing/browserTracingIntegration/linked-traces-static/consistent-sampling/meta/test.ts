@@ -13,15 +13,13 @@ import {
   waitForTransactionRequest,
 } from '../../../../../../utils/helpers';
 
+sentryTest.skip(shouldSkipTracingTest());
+
 const metaTagSampleRand = 0.051121;
 const metaTagSampleRate = 0.2;
 
 sentryTest.describe('When `consistentTraceSampling` is `true` and page contains <meta> tags', () => {
   sentryTest('Continues sampling decision across all traces from meta tag', async ({ getLocalTestUrl, page }) => {
-    if (shouldSkipTracingTest()) {
-      sentryTest.skip();
-    }
-
     const url = await getLocalTestUrl({ testDir: __dirname });
 
     const pageloadTraceContext = await sentryTest.step('Initial pageload', async () => {
@@ -105,10 +103,6 @@ sentryTest.describe('When `consistentTraceSampling` is `true` and page contains 
   sentryTest(
     'Propagates continued <meta> tag sampling decision to outgoing requests',
     async ({ page, getLocalTestUrl }) => {
-      if (shouldSkipTracingTest()) {
-        sentryTest.skip();
-      }
-
       const url = await getLocalTestUrl({ testDir: __dirname });
 
       const pageloadTraceContext = await sentryTest.step('Initial pageload', async () => {
