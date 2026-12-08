@@ -59,6 +59,11 @@ class ContinuousProfiler {
     this._sampled = this._sessionSamplingRate < (options.profileSessionSampleRate ?? 0);
     this._profileLifecycle = options.profileLifecycle ?? 'manual';
 
+    // Creating the native profiler walks all compiled code, so only instances that can profile pay for it.
+    if (this._sampled) {
+      CpuProfilerBindings.prepare();
+    }
+
     this._setupSpanChunkInstrumentation();
 
     DEBUG_BUILD && debug.log(`[Profiling] Profiling mode is ${this._profileLifecycle}.`);
