@@ -114,7 +114,7 @@ describe('CloudflareClient', () => {
 
       // All hooks should be cleared (set to undefined)
       const hooksWithSetsAfter = Object.values(privateClient._hooks).filter(v => v instanceof Set);
-      expect(hooksWithSetsAfter.length).toBe(0);
+      expect(hooksWithSetsAfter).toHaveLength(0);
     });
 
     it('clears event processors', () => {
@@ -133,7 +133,7 @@ describe('CloudflareClient', () => {
 
       client.dispose();
 
-      expect(privateClient._eventProcessors.length).toBe(0);
+      expect(privateClient._eventProcessors).toHaveLength(0);
     });
 
     it('clears integrations', () => {
@@ -191,13 +191,13 @@ describe('CloudflareClient', () => {
 
       // Verify we have actual values
       const validOutcomes = Object.values(privateClient._outcomes).filter(v => v !== undefined);
-      expect(validOutcomes.length).toBe(2);
+      expect(validOutcomes).toHaveLength(2);
 
       client.dispose();
 
       // All outcomes should be set to undefined
       const validOutcomesAfter = Object.values(privateClient._outcomes).filter(v => v !== undefined);
-      expect(validOutcomesAfter.length).toBe(0);
+      expect(validOutcomesAfter).toHaveLength(0);
     });
 
     it('can be called multiple times safely', () => {

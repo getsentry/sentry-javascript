@@ -313,7 +313,7 @@ describe('autoInjectSentryLabel', () => {
       const match = result?.code?.match(/"sentry-label": "([^"]+)"/);
       expect(match).toBeTruthy();
       const label = match?.[1] ?? '';
-      expect(label.length).toBe(64);
+      expect(label).toHaveLength(64);
       expect(label.endsWith('...')).toBe(true);
       expect(label).toBe('This is an extremely long text that definitely exceeds the si...');
     });

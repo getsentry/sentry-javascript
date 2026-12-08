@@ -1,11 +1,13 @@
 'use strict';
 
 /**
- * Flags `expect(spy.mock.calls[0]?.[0])`, `expect(spy.mock.lastCall)` and
- * `expect(spy.mock.calls.length)`. The spy matchers
- * (`toHaveBeenCalledWith`, `toHaveBeenNthCalledWith`,
- * `toHaveBeenLastCalledWith`, `toHaveBeenCalledTimes`) check the same thing
- * and print every call when they fail.
+ * Flags `expect(spy.mock.calls[0]?.[0])` and `expect(spy.mock.lastCall)`.
+ * The spy matchers (`toHaveBeenCalledWith`, `toHaveBeenNthCalledWith`,
+ * `toHaveBeenLastCalledWith`) check the same thing and print every call
+ * when they fail.
+ *
+ * Call counts are left to `vitest/prefer-to-have-length` and
+ * `vitest/prefer-to-have-been-called-times`.
  *
  * Aggregates such as `spy.mock.calls.flat()` or `.filter(...)` have no
  * matcher, so they are allowed.
@@ -55,13 +57,7 @@ function findMockRead(arg) {
       return 'lastCall';
     }
     if (isMockProperty(node, ['calls']) && parent) {
-      if (parent.computed) {
-        return 'calls[n]';
-      }
-      if (propertyName(parent) === 'length') {
-        return 'calls.length';
-      }
-      return undefined;
+      return parent.computed ? 'calls[n]' : undefined;
     }
     parent = node;
     node = unwrap(node.object);
@@ -79,7 +75,6 @@ module.exports = {
     messages: {
       callArgs:
         'Do not assert on `spy.mock.{{read}}`. Use `toHaveBeenCalledWith`, `toHaveBeenNthCalledWith` or `toHaveBeenLastCalledWith`, with asymmetric matchers such as `expect.objectContaining` for parts of an argument.',
-      callCount: 'Do not assert on `spy.mock.calls.length`. Use `toHaveBeenCalledTimes`.',
     },
   },
   create(context) {
@@ -89,9 +84,7 @@ module.exports = {
           return;
         }
         const read = findMockRead(node.arguments[0]);
-        if (read === 'calls.length') {
-          context.report({ node: node.arguments[0], messageId: 'callCount' });
-        } else if (read) {
+        if (read) {
           context.report({ node: node.arguments[0], messageId: 'callArgs', data: { read } });
         }
       },

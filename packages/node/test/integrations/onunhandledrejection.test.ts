@@ -24,7 +24,7 @@ describe('unhandled promises', () => {
     const integration = onUnhandledRejectionIntegration();
     integration.setup!(client);
 
-    expect(process.listeners('unhandledRejection').length).toBe(beforeListeners + 1);
+    expect(process.listeners('unhandledRejection')).toHaveLength(beforeListeners + 1);
   });
 
   it('passes the rejection reason (not the promise) as originalException', () => {

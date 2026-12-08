@@ -169,6 +169,8 @@
         "unicorn/no-single-promise-in-promise-methods": "off",
         "unicorn/no-invalid-fetch-options": "off",
         "unicorn/no-await-in-promise-methods": "off",
+        "vitest/prefer-to-have-length": "error",
+        "vitest/prefer-to-have-been-called-times": "error",
         "sdk/no-mock-calls-assertions": "error"
       }
     },

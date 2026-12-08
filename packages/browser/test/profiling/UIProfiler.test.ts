@@ -440,7 +440,7 @@ describe('Browser Profiling v2 trace lifecycle', () => {
         .filter(call => call?.[0]?.[1]?.[0]?.[0]?.type === 'transaction')
         .map(call => call?.[0]?.[1]?.[0]?.[1]);
 
-      expect(transactionEvents.length).toEqual(2);
+      expect(transactionEvents).toHaveLength(2);
 
       const firstProfilerId = transactionEvents[0]?.contexts?.profile?.profiler_id;
       const secondProfilerId = transactionEvents[1]?.contexts?.profile?.profiler_id;
@@ -497,7 +497,7 @@ describe('Browser Profiling v2 trace lifecycle', () => {
         .filter(call => call?.[0]?.[1]?.[0]?.[0]?.type === 'transaction')
         .map(call => call?.[0]?.[1]?.[0]?.[1]);
 
-      expect(transactionEvents.length).toBe(2);
+      expect(transactionEvents).toHaveLength(2);
       const expectedProfilerId = transactionEvents[0]?.contexts?.profile?.profiler_id;
       expect(typeof expectedProfilerId).toBe('string');
 
@@ -505,7 +505,7 @@ describe('Browser Profiling v2 trace lifecycle', () => {
         .filter(call => call?.[0]?.[1]?.[0]?.[0]?.type === 'profile_chunk')
         .map(call => call?.[0]?.[1]?.[0]?.[1]);
 
-      expect(profileChunks.length).toBe(2);
+      expect(profileChunks).toHaveLength(2);
 
       for (const chunk of profileChunks) {
         expect(chunk?.profiler_id).toBe(expectedProfilerId);
@@ -561,7 +561,7 @@ describe('Browser Profiling v2 trace lifecycle', () => {
 
       const profilerId1 = txnEvt1?.contexts?.profile?.profiler_id as string | undefined;
       expect(typeof profilerId1).toBe('string');
-      expect(chunks1.length).toBe(1);
+      expect(chunks1).toHaveLength(1);
       for (const chunk of chunks1) {
         expect(chunk?.profiler_id).toBe(profilerId1);
       }
@@ -591,7 +591,7 @@ describe('Browser Profiling v2 trace lifecycle', () => {
       const profilerId2 = txnEvt2?.contexts?.profile?.profiler_id as string | undefined;
       expect(typeof profilerId2).toBe('string');
       expect(profilerId2).not.toBe(profilerId1);
-      expect(chunks2.length).toBe(1);
+      expect(chunks2).toHaveLength(1);
       for (const chunk of chunks2) {
         expect(chunk?.profiler_id).toBe(profilerId2);
       }
@@ -954,7 +954,7 @@ describe('Browser Profiling v2 manual lifecycle', () => {
         .filter(call => call?.[0]?.[1]?.[0]?.[0]?.type === 'transaction')
         .map(call => call?.[0]?.[1]?.[0]?.[1]);
 
-      expect(transactionEvents.length).toBe(3);
+      expect(transactionEvents).toHaveLength(3);
 
       const firstProfilerId = transactionEvents[0]?.contexts?.profile?.profiler_id;
       expect(typeof firstProfilerId).toBe('string');

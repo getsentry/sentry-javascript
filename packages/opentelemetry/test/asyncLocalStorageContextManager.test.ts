@@ -33,7 +33,7 @@ describe('SentryAsyncLocalStorageContextManager', () => {
       const bound = contextManager.bind(context, fn);
 
       expect(bound).not.toBe(fn);
-      expect(bound.length).toBe(2);
+      expect(bound).toHaveLength(2);
       expect(bound(1, 2)).toBe(3);
     });
 

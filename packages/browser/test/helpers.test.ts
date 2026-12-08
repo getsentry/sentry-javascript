@@ -22,7 +22,7 @@ describe('internal wrap()', () => {
     expect(a > 40).toBe(true);
 
     const b = wrap('42');
-    expect(b.length).toBe(2);
+    expect(b).toHaveLength(2);
 
     const c = wrap(() => 42);
     expect(c()).toBe(42);

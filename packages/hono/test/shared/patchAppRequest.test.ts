@@ -191,7 +191,7 @@ describe('patchAppRequest', () => {
       const originalLength = app.request.length;
       applyHonoPatches(app);
 
-      expect(app.request.length).toBe(originalLength);
+      expect(app.request).toHaveLength(originalLength);
     });
 
     it('does not interfere with instanceof or typeof checks', () => {

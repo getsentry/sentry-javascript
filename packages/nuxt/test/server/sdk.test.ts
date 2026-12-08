@@ -486,7 +486,7 @@ describe('Nuxt Server SDK', () => {
       await SentryNode.close();
       init({ dsn: 'https://public@dsn.ingest.sentry.io/1337' });
 
-      expect(getGlobalScope().getScopeData().eventProcessors.length).toBe(globalProcessorCount);
+      expect(getGlobalScope().getScopeData().eventProcessors).toHaveLength(globalProcessorCount);
     });
   });
 

@@ -358,7 +358,7 @@ describe('Client init()', () => {
     await close();
     init({});
 
-    expect(getIsolationScope().getScopeData().eventProcessors.length).toBe(isolationProcessorCount);
+    expect(getIsolationScope().getScopeData().eventProcessors).toHaveLength(isolationProcessorCount);
   });
 
   describe('environment option', () => {
