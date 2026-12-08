@@ -243,7 +243,7 @@ describe('createFetchIntegration', () => {
     expect(addBreadcrumbSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          url: 'http://[filtered]:[filtered]@my-website.com/path',
+          url: 'http://%filtered%:%filtered%@my-website.com/path',
           'url.query': 'q=hello&token=[Filtered]',
           'url.fragment': 'frag',
         }),
@@ -271,6 +271,25 @@ describe('createFetchIntegration', () => {
       expect.anything(),
     );
     expect(addBreadcrumbSpy.mock.lastCall?.[0].data?.['url.query']).toBeUndefined();
+  });
+
+  it('strips the content of a data URL in the breadcrumb', () => {
+    const handler = setupIntegration(fetchIntegration(), client);
+
+    handler({
+      fetchData: { url: 'data:text/plain;base64,SGVsbG8gV29ybGQhIQ==', method: 'GET' },
+      args: ['data:text/plain;base64,SGVsbG8gV29ybGQhIQ=='],
+      startTimestamp: Date.now(),
+      endTimestamp: Date.now() + 100,
+      response: { status: 200 } as Response,
+    });
+
+    expect(addBreadcrumbSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ url: 'data:text/plain,base64,SGVsbG8gV2... [truncated]' }),
+      }),
+      expect.anything(),
+    );
   });
 
   it('records an empty breadcrumb URL rather than the string "undefined"', () => {

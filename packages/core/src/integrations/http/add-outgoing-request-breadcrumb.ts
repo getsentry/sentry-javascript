@@ -2,8 +2,8 @@ import { HTTP_REQUEST_METHOD, URL_FRAGMENT, URL_QUERY } from '@sentry/convention
 import { addBreadcrumb } from '../../breadcrumbs';
 import { getBreadcrumbLogLevelFromHttpStatusCode } from '../../utils/breadcrumb-log-level';
 import { filterCollectedUrlFragment, filterCollectedUrlQuery } from '../../utils/data-collection/filterCollectedUrl';
-import { getSanitizedUrlString, getUrlFragment, getUrlQuery, parseUrl } from '../../utils/url';
-import { getRequestUrlFromClientRequest } from './get-request-url';
+import { getSanitizedUrlStringFromUrlObject, getUrlFragment, getUrlQuery } from '../../utils/url';
+import { getRequestOptions, getRequestUrlObject } from './get-request-url';
 import type { HttpClientRequest, HttpIncomingMessage } from './types';
 
 /**
@@ -13,8 +13,7 @@ export function addOutgoingRequestBreadcrumb(
   request: HttpClientRequest,
   response: HttpIncomingMessage | undefined,
 ): void {
-  const url = getRequestUrlFromClientRequest(request);
-  const parsedUrl = parseUrl(url);
+  const urlObject = getUrlObjectFromClientRequest(request);
 
   const statusCode = response?.statusCode;
   const level = getBreadcrumbLogLevelFromHttpStatusCode(statusCode);
@@ -24,11 +23,11 @@ export function addOutgoingRequestBreadcrumb(
       category: 'http',
       data: {
         status_code: statusCode,
-        url: getSanitizedUrlString(parsedUrl),
+        url: urlObject ? getSanitizedUrlStringFromUrlObject(urlObject) : '',
         // eslint-disable-next-line typescript/no-deprecated
         [HTTP_REQUEST_METHOD]: request.method || 'GET',
-        [URL_QUERY]: filterCollectedUrlQuery(getUrlQuery(parsedUrl.search)),
-        [URL_FRAGMENT]: filterCollectedUrlFragment(getUrlFragment(parsedUrl.hash)),
+        [URL_QUERY]: filterCollectedUrlQuery(getUrlQuery(urlObject?.search)),
+        [URL_FRAGMENT]: filterCollectedUrlFragment(getUrlFragment(urlObject?.hash)),
       },
       type: 'http',
       level,
@@ -39,4 +38,12 @@ export function addOutgoingRequestBreadcrumb(
       response,
     },
   );
+}
+
+function getUrlObjectFromClientRequest(request: HttpClientRequest): URL | undefined {
+  try {
+    return getRequestUrlObject(getRequestOptions(request));
+  } catch {
+    return undefined;
+  }
 }

@@ -48,6 +48,15 @@ describe('pagesRouterRequestToRequestData', () => {
     });
   });
 
+  it('keeps path, query and fragment of an absolute `initURL`', () => {
+    expect(
+      pagesRouterRequestToRequestData(createRequest('/foo/bar', 'http://localhost:3000/base/foo/bar?q=1#section')),
+    ).toMatchObject({
+      url: 'http://example.com/base/foo/bar?q=1#section',
+      query_string: 'q=1',
+    });
+  });
+
   it('ignores a non-string `initURL`', () => {
     expect(pagesRouterRequestToRequestData(createRequest('/foo/bar', 123))).toMatchObject({
       url: 'http://example.com/foo/bar',
