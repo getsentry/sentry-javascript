@@ -20,7 +20,7 @@ runs:
       if: inputs.setup == 'true'
       uses: ./.github/actions/install-dependencies
       with:
-        e2e: ${{ inputs.package-path == 'dev-packages/e2e-tests/test-applications/nextjs-15-basepath' }}
+        e2e: ${{ startsWith(inputs.package-path, 'dev-packages/e2e-tests/test-applications/') }}
     - name: Select SDK packages
       id: projects
       env:

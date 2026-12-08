@@ -1231,6 +1231,8 @@ jobs:
         uses: ./.github/actions/setup-build-tools
       - name: Restore workspace dependencies
         uses: ./.github/actions/install-dependencies
+        with:
+          e2e: 'true'
       - name: Build SDK packages locally
         uses: ./.github/actions/build-local-sdk
         with:
