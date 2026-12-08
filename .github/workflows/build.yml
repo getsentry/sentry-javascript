@@ -70,9 +70,7 @@ jobs:
   job_seed_e2e_dependencies:
     name: Seed E2E SDK dependency cache
     needs: job_plan_ci
-    if: >-
-      needs.job_plan_ci.outputs.should_run_tests == 'true' && (github.ref == 'refs/heads/develop' || github.head_ref ==
-      'feat/e2e-sdk-dependency-cache' || github.ref == 'refs/heads/feat/e2e-sdk-dependency-cache')
+    if: needs.job_plan_ci.outputs.should_run_tests == 'true' && github.ref == 'refs/heads/develop'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:

@@ -39,7 +39,8 @@ runs:
         restore-keys: ${{ steps.compute_lockfile_hash.outputs.hash }}-${{ runner.arch }}
 
     - name: Check dependency cache
-      if: steps.e2e_dependencies.outputs.cache-matched-key == ''
+      # E2E restoration already tries the full key in the same lookup.
+      if: inputs.e2e != 'true'
       uses: actions/cache@v6.1.0
       id: cache_dependencies
       env:
