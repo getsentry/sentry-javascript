@@ -22,6 +22,7 @@ export default defineConfig({
       org: 'test-org',
       project: 'test-project',
       release: { name: 'test-release' },
+      reactComponentAnnotation: { enabled: true },
       debug: true,
       tunnelRoute: '/monitoring',
       // Both Sentry plugins inject the orchestrion snippet, and injecting it twice fails the build.
