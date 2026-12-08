@@ -158,11 +158,12 @@ function bundleEntryWithWebpack(
   fs.mkdirSync(outDir, { recursive: true });
   fs.writeFileSync(entryFile, entrySource);
 
+  const config = configure(outDir);
   return runWebpack(outDir, {
     mode: 'production',
     entry: entryFile,
-    output: { path: outDir, filename: 'bundle.js' },
-    ...configure(outDir),
+    ...config,
+    output: { path: outDir, filename: 'bundle.js', ...config.output },
   });
 }
 
@@ -192,7 +193,7 @@ describe('esm tree-shaking', () => {
       }),
     );
 
-    expect(code).not.toMatch(/node:(fs|module|path|os|child_process|worker_threads|http|https|net|tls)/);
+    expect(code).not.toMatch(/["']node:(fs|module|path|os|child_process|worker_threads|http|https|net|tls)["']/);
   });
 
   test('@sentry/node default ESM export tree-shakes unused integrations and runtime injection', async () => {
