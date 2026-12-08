@@ -279,9 +279,10 @@ export const sentryAstro = (options: SentryOptions = {}): AstroIntegration => {
         // In Astro 5+, `config.output` is no longer explicitly set — having an adapter
         // implies SSR capability. We check for the adapter to handle this correctly.
         const isSSR = config && (config.output === 'server' || config.output === 'hybrid' || !!config.adapter);
-        const { requestHandler } = resolveAutoInstrument(autoInstrument, {
-          requestHandler: autoInstrumentation?.requestHandler ?? true,
-        });
+        const { requestHandler } =
+          autoInstrument === undefined
+            ? { requestHandler: autoInstrumentation?.requestHandler ?? true }
+            : resolveAutoInstrument(autoInstrument, { requestHandler: true });
         const shouldAddMiddleware = sdkEnabled.server && requestHandler;
 
         if (isSSR && shouldAddMiddleware) {

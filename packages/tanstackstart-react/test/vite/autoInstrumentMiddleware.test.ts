@@ -74,6 +74,8 @@ function Skipped() {
       '`autoInstrument` over the deprecated option',
       { autoInstrument: { middleware: true }, autoInstrumentMiddleware: false },
     ],
+    ['`autoInstrument: true` over the deprecated option', { autoInstrument: true, autoInstrumentMiddleware: false }],
+    ['`autoInstrument: {}` over the deprecated option', { autoInstrument: {}, autoInstrumentMiddleware: false }],
   ] as const)('wraps middleware with %s', (_name, options) => {
     const plugin = makeTransformPlugin(options) as PluginWithTransform;
     const result = plugin.transform.handler(createStartFile, '/app/start.ts');

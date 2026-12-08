@@ -1070,6 +1070,16 @@ describe('sentryAstro integration', () => {
         true,
       ],
       [
+        '`autoInstrument: true` over the deprecated option',
+        { autoInstrument: true, autoInstrumentation: { requestHandler: false } },
+        true,
+      ],
+      [
+        '`autoInstrument: {}` over the deprecated option',
+        { autoInstrument: {}, autoInstrumentation: { requestHandler: false } },
+        true,
+      ],
+      [
         '`autoInstrument: false` over the deprecated option',
         { autoInstrument: false, autoInstrumentation: { requestHandler: true } },
         false,

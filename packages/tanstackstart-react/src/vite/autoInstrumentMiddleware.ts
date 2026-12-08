@@ -173,10 +173,11 @@ const MANUAL_HINT = 'To instrument these middlewares, use wrapMiddlewaresWithSen
  */
 export function makeTransformPlugin(options: TransformPluginOptions = {}): Plugin | undefined {
   const { debug = false, reactComponentAnnotation: annotation } = options;
-  // TODO(v12): remove this option
-  const autoInstrument = resolveAutoInstrument(options.autoInstrument, {
-    middleware: options.autoInstrumentMiddleware ?? true,
-  });
+  // TODO(v12): remove the deprecated option
+  const autoInstrument =
+    options.autoInstrument === undefined
+      ? { middleware: options.autoInstrumentMiddleware ?? true }
+      : resolveAutoInstrument(options.autoInstrument, { middleware: true });
 
   const rule = (name: string, contains: string[], findSites: SiteFinder): RewriteRule => ({
     name,

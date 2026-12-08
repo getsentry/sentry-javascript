@@ -101,9 +101,12 @@ export interface SentryCloudflareVitePluginOptions {
  * ```
  */
 export function sentryCloudflareVitePlugin(options: SentryCloudflareVitePluginOptions = {}): Array<{ name: string }> {
-  // TODO(v12): remove this option
-  // oxlint-disable-next-line typescript/no-deprecated
-  const autoInstrument = resolveAutoInstrument(options.autoInstrument, { worker: options.autoInstrumentation ?? true });
+  // TODO(v12): remove the deprecated option
+  const autoInstrument =
+    options.autoInstrument === undefined
+      ? // oxlint-disable-next-line typescript/no-deprecated
+        { worker: options.autoInstrumentation ?? true }
+      : resolveAutoInstrument(options.autoInstrument, { worker: true });
 
   return [
     sentryOrchestrionPlugin({

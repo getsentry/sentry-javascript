@@ -24,10 +24,14 @@ describe('sentryCloudflareVitePlugin', () => {
     expect(pluginNames({ autoInstrumentation: false })).not.toContain(AUTO_INSTRUMENT_PLUGIN);
   });
 
-  it('lets `autoInstrument` win over the deprecated option', () => {
-    expect(pluginNames({ autoInstrument: { worker: true }, autoInstrumentation: false })).toContain(
-      AUTO_INSTRUMENT_PLUGIN,
-    );
+  it.each([[true], [{ worker: true }], [{}]])(
+    'ignores the deprecated `autoInstrumentation: false` with `autoInstrument: %j`',
+    option => {
+      expect(pluginNames({ autoInstrument: option, autoInstrumentation: false })).toContain(AUTO_INSTRUMENT_PLUGIN);
+    },
+  );
+
+  it('ignores the deprecated `autoInstrumentation: true` with `autoInstrument: false`', () => {
     expect(pluginNames({ autoInstrument: false, autoInstrumentation: true })).not.toContain(AUTO_INSTRUMENT_PLUGIN);
   });
 
