@@ -153,6 +153,16 @@ describe('wrappingLoader', () => {
       expect(code).toContain('"/api"');
     });
 
+    it('removes the full extension when a shorter one comes first in `pageExtensions`', async () => {
+      const { code } = await runLoader(
+        'export default function handler(req, res) {}',
+        '/my/pages/api/users.tsx',
+        options({ wrappingTargetKind: 'api-route', pageExtensionRegex: 'js|ts|jsx|tsx' }),
+      );
+
+      expect(code).toContain('"/api/users"');
+    });
+
     it('adds `externalResolver` to the config and keeps the rest', async () => {
       const { exports } = await wrap(
         'export const config = { api: { bodyParser: false }, maxDuration: 5 };\nexport default (req, res) => {};',
