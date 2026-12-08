@@ -39,7 +39,7 @@
   },
   "dependencies": {
     "@sentry/browser-utils": "11.24.0",
-    "@sentry/conventions": "^0.37.0",
+    "@sentry/conventions": "^0.38.0",
     "@sentry/feedback": "11.24.0",
     "@sentry/replay": "11.24.0",
     "@sentry/replay-canvas": "11.24.0",

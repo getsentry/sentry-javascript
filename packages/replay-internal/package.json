@@ -68,7 +68,7 @@
   "devDependencies": {
     "@sentry-internal/replay-worker": "11.24.0",
     "@sentry-internal/rollup-utils": "11.24.0",
-    "@sentry/conventions": "^0.37.0",
+    "@sentry/conventions": "^0.38.0",
     "@sentry/rrweb": "2.48.2",
     "@sentry/rrweb-snapshot": "2.48.2",
     "fflate": "0.8.3",

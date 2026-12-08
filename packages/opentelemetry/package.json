@@ -35,7 +35,7 @@
     "access": "public"
   },
   "dependencies": {
-    "@sentry/conventions": "^0.37.0",
+    "@sentry/conventions": "^0.38.0",
     "@sentry/core": "11.24.0"
   },
   "peerDependencies": {

@@ -48,7 +48,7 @@
     "test:watch": "vitest --watch"
   },
   "dependencies": {
-    "@sentry/conventions": "^0.37.0",
+    "@sentry/conventions": "^0.38.0",
     "@sentry/node-cpu-profiler": "^2.4.6",
     "@sentry/core": "11.24.0",
     "@sentry/node": "11.24.0"
