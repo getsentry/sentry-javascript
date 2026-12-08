@@ -19,9 +19,10 @@ const FIXTURE_DIR = path.join(__dirname, '..', 'dist', 'startup');
 const MAX_FILES_PER_PACKAGE = 10;
 
 // The flat ESM build gives each vendored library its own chunk and exports container, so
-// bundlers can drop them.
+// bundlers can drop them: the entry, the hook chunk, the runtime, the helpers, and two files for
+// each of the four libraries.
 const MAX_FILES: Record<string, number> = {
-  '@sentry/server-runtime-injection': 13,
+  '@sentry/server-runtime-injection': 12,
 };
 
 const COUNTER = `import { writeSync } from 'node:fs';

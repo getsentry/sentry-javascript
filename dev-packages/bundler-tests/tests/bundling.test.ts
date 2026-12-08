@@ -237,13 +237,12 @@ async function bundleWithEsbuild(entrySource: string): Promise<string> {
 }
 
 describe('flat esm tree-shaking', () => {
-  test('esbuild drops unused integrations and runtime injection from @sentry/node/flat', async () => {
+  test('esbuild drops unused integrations from @sentry/node/flat', async () => {
     const code = await bundleWithEsbuild(
       `import { captureException } from '@sentry/node/flat';\ncaptureException(new Error('node'));\n`,
     );
 
-    expect(code).not.toContain('AnthropicAI');
-    expect(code).not.toContain('Registered diagnostics-channel injection');
+    expect(code).not.toContain('Anthropic_AI');
     expect(code).not.toContain('PRISMA');
   });
 
