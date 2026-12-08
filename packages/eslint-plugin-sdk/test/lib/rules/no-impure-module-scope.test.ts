@@ -19,7 +19,17 @@ describe('no-impure-module-scope', () => {
         // Literals, functions and annotated calls.
         { filename: FILE, code: "const A = 'a'; const B = [1, { b: true }]; const C = /x/g;" },
         { filename: FILE, code: 'const f = () => 1; function g() { return h(); } class K extends Base {}' },
-        { filename: FILE, code: 'export const fooIntegration = /* @__PURE__ */ defineIntegration(_foo);' },
+        {
+          filename: FILE,
+          code: "import { defineIntegration } from '@sentry/core'; const _foo = () => ({ name: 'Foo' }); export const fooIntegration = /* @__PURE__ */ defineIntegration(_foo);",
+        },
+        // Reads of imports, module-scope names and known globals, and operators that do not convert.
+        {
+          filename: FILE,
+          code: "import { A } from './a'; const B = A; const C = Object; const D = !A; const E = typeof process; const F = void 0; const G = -1;",
+        },
+        // The build moves instance fields into the constructor, so their keys are not evaluated with the class.
+        { filename: FILE, code: "import { K } from './k'; class C { [K] = true; }" },
         { filename: FILE, code: 'const TABLE = /* @__PURE__ */ (() => [...A, ...B.map(x => x)])();' },
         // Built-ins that esbuild knows are free of side effects.
         {
@@ -37,8 +47,9 @@ describe('no-impure-module-scope', () => {
       invalid: [
         {
           filename: FILE,
-          code: 'export const fooIntegration = defineIntegration(_foo);',
-          output: 'export const fooIntegration = /* @__PURE__ */ defineIntegration(_foo);',
+          code: "import { defineIntegration } from '@sentry/core'; import { _foo } from './foo'; export const fooIntegration = defineIntegration(_foo);",
+          output:
+            "import { defineIntegration } from '@sentry/core'; import { _foo } from './foo'; export const fooIntegration = /* @__PURE__ */ defineIntegration(_foo);",
           errors: [{ messageId: 'annotate' }],
         },
         {
@@ -55,6 +66,15 @@ describe('no-impure-module-scope', () => {
           errors: [{ messageId: 'annotate' }],
         },
         { filename: FILE, code: 'const ALL = [...A, ...B];', errors: [{ messageId: 'impure' }] },
+        { filename: FILE, code: "import { A } from './a'; const x = delete A.b;", errors: [{ messageId: 'impure' }] },
+        { filename: FILE, code: "import { A } from './a'; const x = -A;", errors: [{ messageId: 'impure' }] },
+        // esbuild keeps reads of globals it does not know, because they could throw.
+        { filename: FILE, code: 'const p = process;', errors: [{ messageId: 'impure' }] },
+        {
+          filename: FILE,
+          code: "import { K } from './k'; class C { [K]() {} }",
+          errors: [{ messageId: 'impure', type: 'Identifier' }],
+        },
         // The spread still runs, and a second annotation would not help.
         {
           filename: FILE,

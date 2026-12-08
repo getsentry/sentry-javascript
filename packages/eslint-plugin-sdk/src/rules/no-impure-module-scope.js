@@ -16,6 +16,7 @@
  */
 
 const { splitPackagePath } = require('../utils/browser-facing');
+const { KNOWN_GLOBALS } = require('../utils/known-globals');
 
 /**
  * Packages that publish a flat ESM build and call pure helpers of other packages. `core` is left out:
@@ -154,8 +155,10 @@ module.exports = {
       };
 
       switch (node.type) {
-        case 'Literal':
         case 'Identifier':
+          return moduleNames.has(node.name) || KNOWN_GLOBALS.has(node.name) || fail('global read');
+
+        case 'Literal':
         case 'ThisExpression':
         case 'ArrowFunctionExpression':
         case 'FunctionExpression':
@@ -165,7 +168,7 @@ module.exports = {
           return node.expressions.length === 0 || fail('template literal');
 
         case 'UnaryExpression':
-          return node.operator !== 'delete' && checkExpression(node.argument, shouldReport);
+          return checkUnary(node, fail, shouldReport);
 
         case 'LogicalExpression':
         case 'ConditionalExpression':
@@ -220,6 +223,21 @@ module.exports = {
       }
     }
 
+    function checkUnary(node, fail, shouldReport) {
+      const argument = unwrap(node.argument);
+      if (node.operator === 'delete') {
+        return fail('`delete`');
+      }
+      if (node.operator === 'typeof' && argument.type === 'Identifier') {
+        return true;
+      }
+      // `-`, `+` and `~` convert their operand, which can call its `valueOf()`.
+      if (['-', '+', '~'].includes(node.operator) && argument.type !== 'Literal') {
+        return fail('operation');
+      }
+      return checkExpression(node.argument, shouldReport);
+    }
+
     function checkKey(key) {
       const value = unwrap(key);
       return value.type === 'Literal' || (value.type === 'TemplateLiteral' && value.expressions.length === 0);
@@ -246,8 +264,15 @@ module.exports = {
           }
           pure = false;
         }
-        if (member.computed && !checkKey(member.key)) {
-          pure = checkExpression(member.key, shouldReport) && pure;
+        // The build moves instance fields into the constructor, so only the keys of methods, accessors
+        // and static members are evaluated with the class.
+        const isInstanceField =
+          !member.static && (member.type === 'PropertyDefinition' || member.type === 'ClassProperty');
+        if (member.computed && !isInstanceField && !checkKey(member.key)) {
+          if (shouldReport) {
+            context.report({ node: member.key, messageId: 'impure', data: { kind: 'computed key' } });
+          }
+          pure = false;
         }
       }
       return pure;
@@ -306,8 +331,26 @@ module.exports = {
       }
     }
 
+    /** Names that the module imports or declares at module scope. */
+    const moduleNames = new Set();
+
+    function collectNames(statement) {
+      const declaration = statement.type.startsWith('Export') ? statement.declaration : statement;
+      if (!declaration) {
+        return;
+      }
+      if (declaration.type === 'ImportDeclaration') {
+        declaration.specifiers.forEach(specifier => moduleNames.add(specifier.local.name));
+      } else if (declaration.type === 'VariableDeclaration') {
+        declaration.declarations.forEach(d => d.id.type === 'Identifier' && moduleNames.add(d.id.name));
+      } else if (declaration.id && declaration.id.type === 'Identifier') {
+        moduleNames.add(declaration.id.name);
+      }
+    }
+
     return {
       Program(program) {
+        program.body.forEach(collectNames);
         program.body.forEach(checkStatement);
       },
     };
