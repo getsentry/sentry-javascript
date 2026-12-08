@@ -296,6 +296,9 @@ describe('sentrySvelteKit()', () => {
       debug: false,
       load: true,
       serverLoad: false,
+      serverRoute: true,
+      serverHooks: true,
+      clientHooks: true,
       getKitConfig: expect.any(Function),
     });
   });
