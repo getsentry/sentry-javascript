@@ -214,7 +214,7 @@ describe('esm tree-shaking', () => {
       }),
     );
 
-    expect(code).not.toContain('AnthropicAI');
+    expect(code).not.toContain('Anthropic_AI');
     expect(code).not.toContain('Registered diagnostics-channel injection');
     expect(code).not.toContain('TRACING_DUMP');
   });
