@@ -1,6 +1,7 @@
 import { describe, expect, beforeAll, test } from 'vitest';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
+import { builtinModules } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 import * as esbuild from 'esbuild';
@@ -223,36 +224,169 @@ describe('esm tree-shaking', () => {
 
 // esbuild drops unused code from one file only when each module-scope statement is free of side
 // effects, or annotated as such. It does not look into the functions that are called.
-async function bundleWithEsbuild(entrySource: string): Promise<string> {
+//
+// For Node, esbuild sets the `node` condition, so it resolves the flat ESM build like Node does. A
+// neutral build with only `module` resolves the per-module build, as a browser bundler does.
+async function bundleWithEsbuild(entrySource: string, build: 'flat' | 'per-module'): Promise<string> {
+  const target: esbuild.BuildOptions =
+    build === 'flat'
+      ? { platform: 'node' }
+      : {
+          platform: 'neutral',
+          conditions: ['module'],
+          mainFields: ['module', 'main'],
+          external: [...builtinModules, ...builtinModules.map(m => `node:${m}`)],
+        };
   const result = await esbuild.build({
     stdin: { contents: entrySource, resolveDir: path.join(__dirname, '..'), loader: 'js' },
     bundle: true,
     write: false,
     format: 'esm',
-    platform: 'node',
     minify: true,
     logLevel: 'silent',
+    ...target,
   });
   return result.outputFiles[0]!.text;
 }
 
 describe('flat esm tree-shaking', () => {
-  test('esbuild drops unused integrations from @sentry/node/flat', async () => {
+  test('esbuild drops unused integrations from the flat build', async () => {
     const code = await bundleWithEsbuild(
-      `import { captureException } from '@sentry/node/flat';\ncaptureException(new Error('node'));\n`,
+      `import { captureException } from '@sentry/node';\ncaptureException(new Error('node'));\n`,
+      'flat',
     );
 
     expect(code).not.toContain('Anthropic_AI');
     expect(code).not.toContain('PRISMA');
   });
 
-  test('esbuild bundles init() from @sentry/node/flat about as small as from @sentry/node', async () => {
-    const bundleInit = (specifier: string): Promise<string> =>
+  test('esbuild bundles init() from the flat build about as small as from the per-module build', async () => {
+    const bundleInit = (build: 'flat' | 'per-module'): Promise<string> =>
       bundleWithEsbuild(
-        `import { init } from '${specifier}';\ninit({ dsn: 'https://public@dsn.ingest.sentry.io/1' });\n`,
+        `import { init } from '@sentry/node';\ninit({ dsn: 'https://public@dsn.ingest.sentry.io/1' });\n`,
+        build,
       );
-    const [flat, modular] = await Promise.all([bundleInit('@sentry/node/flat'), bundleInit('@sentry/node')]);
+    const [flat, modular] = await Promise.all([bundleInit('flat'), bundleInit('per-module')]);
 
     expect(flat.length).toBeLessThan(modular.length * 1.05);
+  });
+});
+
+/** The SDK build folders (`esm`, `esm-flat`, `cjs`) that a bundle's modules come from. */
+function sdkBuilds(files: string[]): string[] {
+  const builds = new Set<string>();
+  for (const file of files) {
+    const build = file.replace(/\\/g, '/').match(/\/packages\/[^/]+\/build\/([^/]+)\//)?.[1];
+    if (build) {
+      builds.add(build);
+    }
+  }
+  return [...builds].sort();
+}
+
+const NODE_ENTRY = `import { init } from '@sentry/node';\ninit({ dsn: 'https://public@dsn.ingest.sentry.io/1' });\n`;
+
+async function esbuildInputs(contents: string, options: esbuild.BuildOptions): Promise<string[]> {
+  const result = await esbuild.build({
+    stdin: { contents, resolveDir: path.join(__dirname, '..'), loader: 'js' },
+    bundle: true,
+    write: false,
+    format: 'esm',
+    metafile: true,
+    logLevel: 'silent',
+    ...options,
+  });
+  return Object.keys(result.metafile!.inputs);
+}
+
+async function rollupFiles(name: string, exportConditions?: string[]): Promise<string[]> {
+  const entry = path.join(distDir(name), 'entry.mjs');
+  fs.writeFileSync(entry, NODE_ENTRY);
+  const bundle = await rollup({
+    input: entry,
+    external: id => id.startsWith('node:'),
+    plugins: [nodeResolve({ preferBuiltins: true, exportConditions })],
+    onwarn: () => {},
+  });
+  const files = bundle.cache!.modules.map(module => module.id);
+  await bundle.close();
+  return files;
+}
+
+// The `exports` maps send Node, and every tool that resolves for Node, to the flat ESM build.
+// Browser bundlers and edge runtimes get the per-module build, which they tree-shake best. Each
+// graph must use one build only: a package that appears in both runs its module-scope code twice,
+// with separate state. A tool that resolves for Node must also agree with Node, because it may
+// leave an import for Node to resolve at runtime and copy only the files it resolved.
+describe('build resolution', () => {
+  test('esbuild for Node resolves the flat build', async () => {
+    expect(sdkBuilds(await esbuildInputs(NODE_ENTRY, { platform: 'node' }))).toEqual(['esm-flat']);
+  });
+
+  // Nitro 2 resolves with rollup and `node`, then lets Node resolve the bare import at runtime.
+  test('rollup with the `node` condition resolves the flat build', async () => {
+    expect(sdkBuilds(await rollupFiles('rollup-resolution-node', ['node']))).toEqual(['esm-flat']);
+  });
+
+  test('webpack for Node resolves the flat build', async () => {
+    const outDir = distDir('webpack-resolution');
+    const entry = path.join(outDir, 'entry.mjs');
+    fs.writeFileSync(entry, NODE_ENTRY);
+    const stats = await new Promise<webpack.Stats>((resolve, reject) => {
+      webpack(
+        { mode: 'none', entry, target: 'node', externalsPresets: { node: true }, output: { path: outDir } },
+        (err, result) => (err || !result ? reject(err) : resolve(result)),
+      );
+    });
+    const files = (stats.toJson({ modules: true }).modules ?? []).map(module => module.nameForCondition ?? '');
+    expect(sdkBuilds(files)).toEqual(['esm-flat']);
+  });
+
+  test('vite resolves the flat build for an SSR bundle', async () => {
+    const outDir = distDir('vite-resolution');
+    const entry = path.join(outDir, 'entry.mjs');
+    fs.writeFileSync(entry, NODE_ENTRY);
+    const result = await viteBuild({
+      configFile: false,
+      logLevel: 'silent',
+      root: outDir,
+      build: { ssr: entry, write: false },
+      ssr: { noExternal: true },
+    });
+    const output = (Array.isArray(result) ? result[0] : result) as { output: { modules?: Record<string, unknown> }[] };
+    expect(sdkBuilds(Object.keys(output.output[0]!.modules ?? {}))).toEqual(['esm-flat']);
+  });
+
+  test('rollup without the `node` condition resolves the per-module build', async () => {
+    expect(sdkBuilds(await rollupFiles('rollup-resolution'))).toEqual(['esm']);
+  });
+
+  test('esbuild for the browser resolves the per-module build of @sentry/core', async () => {
+    const entry = `import { init } from '@sentry/browser';\ninit({});\n`;
+    const inputs = (await esbuildInputs(entry, { platform: 'browser' })).filter(file =>
+      file.includes('/packages/core/'),
+    );
+    expect(inputs.length).toBeGreaterThan(0);
+    expect(sdkBuilds(inputs)).toEqual(['esm']);
+  });
+
+  test('esbuild with wrangler conditions resolves the per-module build for @sentry/cloudflare', async () => {
+    const entry = `import { withSentry } from '@sentry/cloudflare';\nexport default withSentry(() => ({}), { fetch: () => new Response('') });\n`;
+    const inputs = await esbuildInputs(entry, {
+      platform: 'browser',
+      conditions: ['workerd', 'worker', 'browser'],
+      external: ['node:*'],
+    });
+    expect(sdkBuilds(inputs)).toEqual(['esm']);
+  });
+
+  test('esbuild with edge-light conditions resolves the per-module build for @sentry/vercel-edge', async () => {
+    const entry = `import { init } from '@sentry/vercel-edge';\ninit();\n`;
+    const inputs = await esbuildInputs(entry, {
+      platform: 'browser',
+      conditions: ['edge-light', 'worker'],
+      external: ['node:*'],
+    });
+    expect(sdkBuilds(inputs)).toEqual(['esm']);
   });
 });

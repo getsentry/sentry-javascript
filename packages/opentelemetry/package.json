@@ -19,14 +19,16 @@
     "./package.json": "./package.json",
     ".": {
       "types": "./build/types/index.d.ts",
-      "import": "./build/esm/index.js",
-      "require": "./build/cjs/index.js"
-    },
-    "./flat": {
       "import": {
-        "types": "./build/types/index.d.ts",
+        "workerd": "./build/esm/index.js",
+        "worker": "./build/esm/index.js",
+        "edge-light": "./build/esm/index.js",
+        "node": "./build/esm-flat/index.js",
+        "browser": "./build/esm/index.js",
+        "module": "./build/esm/index.js",
         "default": "./build/esm-flat/index.js"
-      }
+      },
+      "require": "./build/cjs/index.js"
     }
   },
   "publishConfig": {
