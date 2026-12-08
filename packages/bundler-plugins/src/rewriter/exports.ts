@@ -115,21 +115,44 @@ export function findNamedExports(ast: ProgramBody, name: string): ExportNamedNod
  * The declaration is left exactly as written, so a class or function keeps its
  * `Function.prototype.name`. Only the *export* has to become the wrapper, so the wrapper gets its
  * own binding and the export is aliased to it.
+ *
+ * @param isAssignedLater see {@link bindWrapper}
  */
 export function wrapLocalBinding(
   state: RewriteState,
   localName: string,
   declaringNode: BaseNode,
   wrap: WrapExpression,
+  isAssignedLater = false,
 ): string {
   const existing = state.wrappedLocals.get(localName);
   if (existing) return existing;
 
   const wrappedName = `__SENTRY_WRAPPED_${localName}__`;
   state.wrappedLocals.set(localName, wrappedName);
-  state.insert(declaringNode.end, `\nconst ${wrappedName} = ${wrap(localName)};\n`);
-  state.needsImport = true;
+  bindWrapper(state, wrappedName, localName, declaringNode, wrap, isAssignedLater);
   return wrappedName;
+}
+
+/**
+ * Binds `wrappedName` to the wrapper of `localName`, right after the
+ * statement that declares `localName`.
+ *
+ * @param isAssignedLater whether the module assigns `localName` after its
+ * declaration. The wrapper is then bound a second time at the end of the
+ * module, so that the export has the wrapper of the last value.
+ */
+export function bindWrapper(
+  state: RewriteState,
+  wrappedName: string,
+  localName: string,
+  declaringNode: BaseNode,
+  wrap: WrapExpression,
+  isAssignedLater: boolean,
+): void {
+  state.insert(declaringNode.end, `\n${isAssignedLater ? 'let' : 'const'} ${wrappedName} = ${wrap(localName)};\n`);
+  if (isAssignedLater) state.append(`\n${wrappedName} = ${wrap(localName)};`);
+  state.needsImport = true;
 }
 
 /**
@@ -139,6 +162,7 @@ export function wrapLocalBinding(
  * names the same declaration exports are exported again, through their
  * wrapper when a later call wraps them too.
  *
+ * @param isAssignedLater see {@link bindWrapper}
  * @returns whether the declaration exports `localName`
  */
 export function wrapInlineExport(
@@ -146,12 +170,13 @@ export function wrapInlineExport(
   exportNode: ExportNamedNode,
   localName: string,
   wrap: WrapExpression,
+  isAssignedLater = false,
 ): boolean {
   const declaration = exportNode.declaration;
   const names = declaration ? declaredNames(declaration) : undefined;
   if (!declaration || !names?.includes(localName)) return false;
 
-  wrapLocalBinding(state, localName, declaration, wrap);
+  wrapLocalBinding(state, localName, declaration, wrap, isAssignedLater);
   const specifiers = names.map(name => {
     const wrappedName = state.wrappedLocals.get(name);
     return wrappedName ? `${wrappedName} as ${name}` : name;

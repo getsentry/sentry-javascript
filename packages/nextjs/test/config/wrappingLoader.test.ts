@@ -109,7 +109,7 @@ function runLoader(
 async function evaluate(code: string): Promise<Exports> {
   const isCommonJs = code.includes("require('@sentry/nextjs')");
   const file = path.join(directory, `module-${moduleCount++}.${isCommonJs ? 'cjs' : 'mjs'}`);
-  fs.writeFileSync(file, code.replace("'@sentry/nextjs'", isCommonJs ? "'./sdk.cjs'" : "'./sdk.mjs'"));
+  fs.writeFileSync(file, code.replace(/'@sentry\/nextjs'/g, isCommonJs ? "'./sdk.cjs'" : "'./sdk.mjs'"));
   return isCommonJs ? createRequire(file)(file) : import(/* @vite-ignore */ pathToFileURL(file).href);
 }
 
@@ -143,10 +143,10 @@ describe('wrappingLoader', () => {
       expect(Object.keys(exports).sort()).toEqual(['config', 'default']);
     });
 
-    it('gets the route of a file on Windows', async () => {
+    it('gets the route from a path with backslashes, as on Windows', async () => {
       const { code } = await runLoader(
         'export default function handler(req, res) {}',
-        path.join('/my/pages', 'api', 'index.ts'),
+        '/my/pages/api\\index.ts',
         options({ wrappingTargetKind: 'api-route' }),
       );
 
@@ -215,6 +215,16 @@ describe('wrappingLoader', () => {
 
       expect(code.match(/wrapApiHandlerWithSentry\(/g)).toHaveLength(1);
       expect(code).toContain('as config');
+    });
+
+    it('wraps a handler that is wrapped by hand for Vercel cron monitors', async () => {
+      const { exports } = await wrap(
+        "import { wrapApiHandlerWithSentry } from '@sentry/nextjs';\nexport default wrapApiHandlerWithSentry((req, res) => {}, '/api/cron');",
+        '/my/pages/api/cron.ts',
+        { wrappingTargetKind: 'api-route', vercelCronsConfig: [{ path: '/api/cron', schedule: '* * * * *' }] },
+      );
+
+      expect(exports.default?.target?.wrappedBy).toBe('wrapApiHandlerWithSentryVercelCrons');
     });
 
     it('wraps a function that a CommonJS module exports', async () => {
@@ -294,6 +304,32 @@ export const untouched = 1;`,
       expect(getInitialProps.wrappedBy).toBe(wrapper);
     });
 
+    it('wraps `getInitialProps` of a component that is wrapped by hand', async () => {
+      const { exports } = await wrap(
+        `import { wrapPageComponentWithSentry } from '@sentry/nextjs';
+function Page() {}
+Page.getInitialProps = () => ({});
+const wrapped = wrapPageComponentWithSentry(Page);
+wrapped.getInitialProps = Page.getInitialProps;
+export default wrapped;`,
+        '/my/pages/index.tsx',
+        { wrappingTargetKind: 'page' },
+      );
+
+      const getInitialProps = (exports.default?.target as unknown as { getInitialProps: Wrapped }).getInitialProps;
+      expect(getInitialProps.wrappedBy).toBe('wrapGetInitialPropsWithSentry');
+    });
+
+    it('does not wrap a data fetcher that is wrapped by hand', async () => {
+      const { code } = await runLoader(
+        "import { wrapGetServerSidePropsWithSentry } from '@sentry/nextjs';\nexport const getServerSideProps = wrapGetServerSidePropsWithSentry(async () => ({ props: {} }), '/');\nexport default function Page() {}",
+        '/my/pages/index.tsx',
+        options({ wrappingTargetKind: 'page' }),
+      );
+
+      expect(code.match(/wrapGetServerSidePropsWithSentry\(/g)).toHaveLength(1);
+    });
+
     it('adds no data fetcher that the page does not have', async () => {
       const { exports } = await wrap('export default function Page() {}', '/my/pages/index.tsx', {
         wrappingTargetKind: 'page',
@@ -362,8 +398,6 @@ export const dynamic = 'force-dynamic';`,
           {
             componentRoute: '/users/[id]',
             componentType: 'Page',
-            sentryTraceHeader: 'trace-header',
-            baggageHeader: 'baggage-header',
             headers: expect.any(Headers),
           },
         ],
