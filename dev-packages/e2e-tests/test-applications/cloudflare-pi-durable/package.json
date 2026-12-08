@@ -26,7 +26,7 @@
     "@sentry-internal/test-utils": "file:../../packed/sentry-internal-test-utils-packed.tgz",
     "@sentry/conventions": "0.37.0",
     "typescript": "^5.5.2",
-    "vite": "7.3.5",
+    "vite": "7.3.8",
     "wrangler": "^4.136.2"
   },
   "sentryTest": {
