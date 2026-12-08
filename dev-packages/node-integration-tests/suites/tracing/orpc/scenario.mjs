@@ -7,12 +7,23 @@ import { sendPortToRunner } from '@sentry-internal/node-integration-tests';
 
 const find = os.handler(({ input }) => ({ name: input.name }));
 
-const serverClient = createRouterClient({ planet: { find } });
+const flaky = os.handler(() => {
+  throw new Error('Sentry Handled Error');
+});
+
+const serverClient = createRouterClient({ planet: { find, flaky } });
 
 const router = {
   planet: {
     find,
     nested: os.handler(() => serverClient.planet.find({ name: 'Mars' })),
+    fallback: os.handler(async () => {
+      try {
+        return await serverClient.planet.flaky();
+      } catch {
+        return { name: 'fallback' };
+      }
+    }),
     crash: os.handler(() => {
       throw new Error('Sentry Test Error');
     }),
@@ -31,6 +42,15 @@ const handler = new RPCHandler(router);
 let client;
 
 const server = createServer(async (req, res) => {
+  if (req.url === '/server-call') {
+    try {
+      await serverClient.planet.flaky();
+    } catch {
+      res.end('handled');
+    }
+    return;
+  }
+
   if (req.url === '/client-call') {
     const planet = await client.planet.find({ name: 'Earth' });
     res.end(JSON.stringify(planet));

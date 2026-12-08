@@ -20,7 +20,7 @@ it('records one span for a procedure call and names the transaction after the pr
   await runner.makeRequest('post', '/rpc/planet/find', JSON_REQUEST);
 
   const spans = await spansPromise;
-  expect(spans.find(span => span.is_segment)?.name).toBe('planet/find');
+  expect(spans.find(span => span.is_segment)?.name).toBe('POST planet/find');
   expect(spans.filter(span => span.attributes?.[SENTRY_ORIGIN]?.value === ORIGIN.value)).toEqual([
     expect.objectContaining({
       name: 'planet/find',
@@ -43,7 +43,7 @@ it('captures errors thrown by procedures, but not 4xx ORPCErrors', async ({ sign
         exception?: { values?: Array<{ value?: string; mechanism?: unknown }> };
         contexts?: Record<string, unknown>;
       };
-      expect(event.transaction).toBe('planet/crash');
+      expect(event.transaction).toBe('POST planet/crash');
       expect(event.exception?.values?.[0]).toMatchObject({
         type: 'Error',
         value: 'Sentry Test Error',

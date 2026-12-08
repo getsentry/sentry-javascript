@@ -22,7 +22,7 @@ describe('oRPC integration', () => {
       const runner = createRunner()
         .expect({
           span: container => {
-            expect(container.items.find(item => item.is_segment)?.name).toBe('planet/find');
+            expect(container.items.find(item => item.is_segment)?.name).toBe('POST planet/find');
 
             const orpcSpans = container.items.filter(item => item.attributes?.[SENTRY_ORIGIN]?.value === ORIGIN.value);
             expect(orpcSpans).toEqual([
@@ -49,7 +49,7 @@ describe('oRPC integration', () => {
       const runner = createRunner()
         .expect({
           span: container => {
-            expect(container.items.find(item => item.is_segment)?.name).toBe('planet/nested');
+            expect(container.items.find(item => item.is_segment)?.name).toBe('POST planet/nested');
             expect(
               container.items
                 .filter(item => item.attributes?.[SENTRY_ORIGIN]?.value === ORIGIN.value)
@@ -69,7 +69,7 @@ describe('oRPC integration', () => {
         .ignore('span')
         .expect({
           event: {
-            transaction: 'planet/crash',
+            transaction: 'POST planet/crash',
             exception: {
               values: [
                 {
@@ -92,6 +92,24 @@ describe('oRPC integration', () => {
 
       // Sent first, so an event for it would fail the ordered expectation above.
       await runner.makeRequest('post', '/rpc/planet/missing', { ...JSON_REQUEST, expectError: true });
+      await runner.makeRequest('post', '/rpc/planet/crash', { ...JSON_REQUEST, expectError: true });
+      await runner.completed();
+    });
+
+    test('does not capture errors that the caller of a server-side client handles', async () => {
+      const runner = createRunner()
+        .ignore('span')
+        .expect({
+          event: {
+            transaction: 'POST planet/crash',
+            exception: { values: [{ type: 'Error', value: 'Sentry Test Error' }] },
+          },
+        })
+        .start();
+
+      // Sent first, so an event for either would fail the ordered expectation above.
+      await runner.makeRequest('post', '/rpc/planet/fallback', JSON_REQUEST);
+      await runner.makeRequest('get', '/server-call');
       await runner.makeRequest('post', '/rpc/planet/crash', { ...JSON_REQUEST, expectError: true });
       await runner.completed();
     });
@@ -128,7 +146,7 @@ describe('oRPC integration', () => {
         const spansPromise = runner.collectStreamedSpans(
           spans =>
             spans.some(span => span.is_segment && span.name === 'GET') &&
-            spans.some(span => span.is_segment && span.name === 'planet/find'),
+            spans.some(span => span.is_segment && span.name === 'POST planet/find'),
         );
 
         const started = runner.start();
@@ -136,7 +154,7 @@ describe('oRPC integration', () => {
         const spans = await spansPromise;
 
         const httpClientSpan = spans.find(span => span.attributes?.[SENTRY_OP]?.value === HTTP_CLIENT);
-        const serverSegment = spans.find(span => span.is_segment && span.name === 'planet/find');
+        const serverSegment = spans.find(span => span.is_segment && span.name === 'POST planet/find');
         expect(httpClientSpan).toBeDefined();
         expect(serverSegment?.parent_span_id).toBe(httpClientSpan?.span_id);
       },
