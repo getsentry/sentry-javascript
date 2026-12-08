@@ -64,8 +64,10 @@ import {
 } from '../../ai/core/span-hooks';
 import { isEveGenAiRecordingDefault } from './gen-ai-recording-mode';
 import {
+  BLOB_SUBSTITUTE,
   type GenAiCallOptions,
   type GenAiOptions,
+  getEvaluationInputMessages,
   getEvaluationOutputMessages,
   resolveRecordingOption,
 } from '../../ai/core/utils';
@@ -595,9 +597,10 @@ function startSpanFromEvent(
         ...baseAttributes,
         ...(recordInputs && !(isStrippedInput(event.state) && isStrippedInput(event.questions))
           ? {
-              [GEN_AI_INPUT_MESSAGES]: stringify([
-                { type: 'evaluation', state: event.state, questions: event.questions },
-              ]),
+              [GEN_AI_INPUT_MESSAGES]: getEvaluationInputMessages({
+                state: toDecideState(event.state),
+                questions: event.questions,
+              }),
             }
           : {}),
       });
@@ -831,6 +834,28 @@ function getOutputMessages(
       ? partsFromContent(result.content)
       : partsFromTextAndToolCalls(result.text, result.toolCalls);
   return buildOutputMessages(parts, finishReason);
+}
+
+/** `state` can hold file parts, which keep their place without their bytes. */
+function toDecideState(state: unknown): unknown {
+  return Array.isArray(state)
+    ? state.map(part =>
+        isObjectLike(part) && part.type === 'file' && isInlineFileData(part.data)
+          ? { ...part, data: BLOB_SUBSTITUTE }
+          : part,
+      )
+    : state;
+}
+
+/**
+ * Bytes or base64, as opposed to a URL, a provider reference or inline text. Like the AI SDK, an `http(s)`
+ * string counts as a URL.
+ */
+function isInlineFileData(data: unknown): boolean {
+  if (typeof data === 'string') {
+    return !/^https?:\/\//i.test(data);
+  }
+  return data instanceof Uint8Array || data instanceof ArrayBuffer || (isObjectLike(data) && data.type === 'data');
 }
 
 /**

@@ -2,6 +2,7 @@
 
 import type { ExtractAnswer, ExtractRequest, ExtractSpan } from '@sentry/conventions/attributes';
 import { isObjectLike, stringify } from '@sentry/core';
+import { BLOB_SUBSTITUTE } from '../../ai/core/utils';
 import { asNumber, mapObjectValues } from './util';
 
 /**
@@ -10,7 +11,6 @@ import { asNumber, mapObjectValues } from './util';
  * easier to read: the answer spans stay correct with any separator, because we add each part's offset.
  */
 const EXTRACT_STATE_SEPARATOR = '\n\n';
-const BLOB_SUBSTITUTE = '[Blob substitute]';
 
 interface ExtractState {
   request: Pick<ExtractRequest, 'state' | 'images' | 'documents'>;
