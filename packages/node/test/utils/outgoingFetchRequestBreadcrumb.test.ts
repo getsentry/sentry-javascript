@@ -72,6 +72,28 @@ describe('addFetchRequestBreadcrumb', () => {
     );
   });
 
+  it('filters credentials and strips the query and fragment from the URL', () => {
+    const request = {
+      method: 'GET',
+      origin: 'https://user:secret@example.com',
+      path: '/api?page=1#top',
+      headers: {},
+    } as unknown as UndiciRequest;
+
+    addFetchRequestBreadcrumb(request, RESPONSE);
+
+    expect(addBreadcrumb).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          url: 'https://%filtered%:%filtered%@example.com/api',
+          'url.query': 'page=1',
+          'url.fragment': 'top',
+        }),
+      }),
+      expect.anything(),
+    );
+  });
+
   it('filters sensitive params and preserves encoding by default', () => {
     expect(breadcrumbQuery('/api?token=abc123&q=a%20b%26c&page=5')).toBe('token=[Filtered]&q=a%20b%26c&page=5');
   });

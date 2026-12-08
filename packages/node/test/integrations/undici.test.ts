@@ -97,6 +97,21 @@ describe('instrumentUndici', () => {
     expect(startInactiveSpan).toHaveBeenCalledWith(expect.objectContaining({ name: 'HTTP' }));
   });
 
+  it('filters credentials out of the span name', () => {
+    const request = {
+      method: 'GET',
+      origin: 'https://user:secret@api.example.com',
+      path: '/resources?limit=10',
+      headers: [],
+    } as unknown as UndiciRequest;
+
+    channel('undici:request:create').publish({ request });
+
+    expect(startInactiveSpan).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'GET https://%filtered%:%filtered%@api.example.com/resources' }),
+    );
+  });
+
   it('drops the URL path but keeps the domain with span streaming enabled', () => {
     getClient.mockReturnValue({ getOptions: () => ({ traceLifecycle: 'stream' }), getDsn: () => undefined });
 

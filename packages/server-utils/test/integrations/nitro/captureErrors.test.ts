@@ -43,6 +43,17 @@ describe('nitro error capture', () => {
       });
     });
 
+    it('captures the path of a relative request URL', async () => {
+      const error = new Error('Database unavailable');
+
+      await captureNitroRequestError(error, { event: { req: { method: 'GET', url: '/users/42?include=profile' } } });
+
+      expect(captureExceptionSpy).toHaveBeenCalledWith(error, {
+        captureContext: { contexts: { nitro: { method: 'GET', path: '/users/42' } } },
+        mechanism: REQUEST_MECHANISM,
+      });
+    });
+
     it('captures the error with an empty nitro context when no context is passed', async () => {
       const error = new Error('Database unavailable');
 
