@@ -1210,7 +1210,7 @@ importers:
   packages/bundler-plugins:
     dependencies:
       '@jridgewell/sourcemap-codec':
-        specifier: ^1.5.5
+        specifier: ^1.4.15
         version: 1.6.0
       '@sentry/core':
         specifier: 11.29.0
