@@ -2432,7 +2432,7 @@ These options still work and will be removed in v12:
 | `autoInstrumentation` (Cloudflare Vite plugin)    | `autoInstrument: { worker: false }`          |
 | `autoInstrumentation.requestHandler` (Astro)      | `autoInstrument: { requestHandler: false }`  |
 
-`autoInstrument: false` turns off every target. If you set both, `autoInstrument` wins over the deprecated option.
+`autoInstrument: false` turns off every target. When you set `autoInstrument`, the SDK ignores the deprecated options.
 
 In `@sentry/nextjs`, `webpack.autoInstrumentServerFunctions: false` also turns off the middleware wrapping. `autoInstrument: { serverFunctions: false }` does not. To keep the middleware unwrapped, set `autoInstrument: { serverFunctions: false, middleware: false }`.
 

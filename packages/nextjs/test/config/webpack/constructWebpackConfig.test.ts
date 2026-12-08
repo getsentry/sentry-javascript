@@ -1122,6 +1122,16 @@ describe('auto-instrumentation targets', () => {
       ALL_KINDS,
     ],
     [
+      '`autoInstrument: true` over a deprecated option',
+      { autoInstrument: true, webpack: { autoInstrumentServerFunctions: false, autoInstrumentAppDirectory: false } },
+      ALL_KINDS,
+    ],
+    [
+      '`autoInstrument` over a deprecated option of a target that it does not name',
+      { autoInstrument: { appDirectory: true }, webpack: { autoInstrumentServerFunctions: false } },
+      ALL_KINDS,
+    ],
+    [
       '`autoInstrument: false` over a deprecated option',
       { autoInstrument: false, webpack: { autoInstrumentServerFunctions: true, autoInstrumentAppDirectory: true } },
       [],
