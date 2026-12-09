@@ -1,14 +1,19 @@
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
+import { createServer } from 'node:net';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { setImmediate as realSetImmediate } from 'node:timers';
+import type { Client } from '@sentry/core';
 import type * as WorkerThreads from 'node:worker_threads';
+import type * as SentryNode from '@sentry/node';
 import type * as CommonAgentHintModule from '../src/common/agentHint';
 import type * as AgentBuildHintModule from '../src/config/agentBuildHint';
+import type * as AgentHintModule from '../src/server/agentHint';
 import type { MockInstance } from 'vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ isMainThread: true }));
+const mocks = vi.hoisted(() => ({ frames: undefined as string[] | undefined, isMainThread: true }));
 
 vi.mock('node:fs', async importOriginal => ({
   ...(await importOriginal<typeof fs>()),
@@ -21,6 +26,18 @@ vi.mock('node:worker_threads', async importOriginal => ({
     return mocks.isMainThread;
   },
 }));
+
+// The files of the stack, oldest call first, for the tests that need a caller other than this file.
+vi.mock('@sentry/node', async importOriginal => {
+  const original = await importOriginal<typeof SentryNode>();
+  return {
+    ...original,
+    defaultStackParser: (stack: string) =>
+      mocks.frames ? mocks.frames.map(filename => ({ filename })) : original.defaultStackParser(stack),
+  };
+});
+
+const HINT_MODULE = path.resolve(__dirname, '../src/server/agentHint.ts');
 
 const AGENT_ENV_VARS = [
   'CI',
@@ -42,7 +59,7 @@ const hasGit = ((): boolean => {
   }
 })();
 
-type AgentHint = typeof CommonAgentHintModule & typeof AgentBuildHintModule;
+type AgentHint = typeof CommonAgentHintModule & typeof AgentHintModule & typeof AgentBuildHintModule;
 
 const ONLY_LOGS_OFF = 'Sentry will get errors from this app but none of its logs.';
 const TRACING_AND_LOGS_OFF = 'but not the request trace around them, and none of its logs.';
@@ -113,6 +130,7 @@ describe('coding agent hint', () => {
     }
     vi.stubEnv('AI_AGENT', 'claude-code');
     vi.stubEnv('SENTRY_AGENT_HINT_SHOWN', '');
+    mocks.frames = undefined;
     mocks.isMainThread = true;
     // Keeps the hint's exit listeners off the test process.
     once = vi.spyOn(process, 'once').mockImplementation(() => process);
@@ -122,6 +140,7 @@ describe('coding agent hint', () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('linux');
     agentHint = {
       ...(await import('../src/common/agentHint')),
+      ...(await import('../src/server/agentHint')),
       ...(await import('../src/config/agentBuildHint')),
     };
   });
@@ -130,6 +149,7 @@ describe('coding agent hint', () => {
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
     vi.mocked(fs.writeSync).mockClear();
+    vi.useRealTimers();
     fs.rmSync(app, { recursive: true, force: true });
   });
 
@@ -217,86 +237,355 @@ describe('coding agent hint', () => {
       expect(agentHint.codingAgentHint(build, false, false)).toBeDefined();
     });
 
-    describe('only while Sentry is being set up', () => {
-      const hint = (): string | undefined => agentHint.codingAgentHint(app, false, false);
+    it('gives the same line without a blocking git call', async () => {
+      expect(await agentHint.codingAgentHintAsync(app, false, false)).toBe(
+        agentHint.codingAgentHint(app, false, false),
+      );
+      expect(await agentHint.codingAgentHintAsync(app, true, true)).toBeUndefined();
+    });
 
-      it('is silent in an app without a Sentry package', () => {
+    describe.each([
+      ['a blocking git call', (): unknown => agentHint.codingAgentHint(app, false, false)],
+      ['an async git call', (): unknown => agentHint.codingAgentHintAsync(app, false, false)],
+    ])('only while Sentry is being set up, with %s', (_, hint) => {
+      it('is silent in an app without a Sentry package', async () => {
         writePackageJson({ express: '^5.0.0' });
 
-        expect(hint()).toBeUndefined();
+        expect(await hint()).toBeUndefined();
       });
 
-      it('is silent without git when package.json changed 20 minutes ago', () => {
+      it('is silent without git when package.json changed 20 minutes ago', async () => {
         changedMinutesAgo(20);
 
-        expect(hint()).toBeUndefined();
+        expect(await hint()).toBeUndefined();
       });
 
-      it.runIf(hasGit)('shows for an uncommitted Sentry package, also 20 minutes later', () => {
+      it.runIf(hasGit)('shows for an uncommitted Sentry package, also 20 minutes later', async () => {
         writePackageJson({ express: '^5.0.0' });
         commit(undefined, '2020-01-01T00:00:00');
         writePackageJson({ express: '^5.0.0', '@sentry/nextjs': '^11.0.0' });
         changedMinutesAgo(20);
 
-        expect(hint()).toBeDefined();
+        expect(await hint()).toBeDefined();
       });
 
-      it.runIf(hasGit)('is silent two hours after the change', () => {
+      it.runIf(hasGit)('is silent two hours after the change', async () => {
         writePackageJson({ express: '^5.0.0' });
         commit(undefined, '2020-01-01T00:00:00');
         writePackageJson({ express: '^5.0.0', '@sentry/nextjs': '^11.0.0' });
         changedMinutesAgo(120);
 
-        expect(hint()).toBeUndefined();
+        expect(await hint()).toBeUndefined();
       });
 
-      it.runIf(hasGit)('is silent when the uncommitted change adds another package', () => {
+      it.runIf(hasGit)('is silent when the uncommitted change adds another package', async () => {
         commit(undefined, '2020-01-01T00:00:00');
         writePackageJson({ '@sentry/nextjs': '^11.0.0', express: '^5.0.0' });
 
-        expect(hint()).toBeUndefined();
+        expect(await hint()).toBeUndefined();
       });
 
-      it.runIf(hasGit)('is silent when the uncommitted change adds another Sentry package', () => {
+      it.runIf(hasGit)('is silent when the uncommitted change adds another Sentry package', async () => {
         commit(undefined, '2020-01-01T00:00:00');
         writePackageJson({ '@sentry/nextjs': '^11.0.0', '@sentry/cli': '^3.0.0' });
 
-        expect(hint()).toBeUndefined();
+        expect(await hint()).toBeUndefined();
       });
 
-      it.runIf(hasGit)('is silent when this user just committed the removal of another Sentry package', () => {
+      it.runIf(hasGit)('is silent when this user just committed the removal of another Sentry package', async () => {
         writePackageJson({ '@sentry/nextjs': '^11.0.0', '@sentry/profiling-node': '^11.0.0' });
         commit(undefined, '2020-01-01T00:00:00');
         writePackageJson({ '@sentry/nextjs': '^11.0.0' });
         git(['commit', '-q', '-am', 'Remove profiling']);
 
-        expect(hint()).toBeUndefined();
+        expect(await hint()).toBeUndefined();
       });
 
-      it.runIf(hasGit)('shows for a Sentry package this user committed a moment ago', () => {
+      it.runIf(hasGit)('shows for a Sentry package this user committed a moment ago', async () => {
         commit();
 
-        expect(hint()).toBeDefined();
+        expect(await hint()).toBeDefined();
       });
 
-      it.runIf(hasGit)('shows when another package follows a Sentry package this user just committed', () => {
+      it.runIf(hasGit)('shows when another package follows a Sentry package this user just committed', async () => {
         commit();
         writePackageJson({ '@sentry/nextjs': '^11.0.0', express: '^5.0.0' });
 
-        expect(hint()).toBeDefined();
+        expect(await hint()).toBeDefined();
       });
 
-      it.runIf(hasGit)("is silent for a teammate's new commit", () => {
+      it.runIf(hasGit)("is silent for a teammate's new commit", async () => {
         commit('teammate@example.com');
 
-        expect(hint()).toBeUndefined();
+        expect(await hint()).toBeUndefined();
       });
 
-      it.runIf(hasGit)('is silent for a fresh checkout of an old commit', () => {
+      it.runIf(hasGit)('is silent for a fresh checkout of an old commit', async () => {
         commit(undefined, '2020-01-01T00:00:00');
 
-        expect(hint()).toBeUndefined();
+        expect(await hint()).toBeUndefined();
       });
+    });
+  });
+
+  it('gets the name the server check looks for from this Node version', async () => {
+    const server = createServer();
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+
+    try {
+      expect(process.getActiveResourcesInfo()).toContain('TCPServerWrap');
+    } finally {
+      await new Promise(resolve => server.close(resolve));
+    }
+  });
+
+  describe('showCodingAgentHint()', () => {
+    function client({
+      options = {},
+      dsn = 'https://public@o1.ingest.sentry.io/1' as string | null,
+      integrations = [] as string[],
+    } = {}): Client {
+      return {
+        getOptions: () => ({ dsn, integrations: integrations.map(name => ({ name })), ...options }),
+        on: vi.fn(),
+      } as unknown as Client;
+    }
+
+    beforeEach(() => {
+      // An instrument file in the app calls init().
+      mocks.frames = [
+        path.join(app, 'instrument.js'),
+        path.join(app, 'node_modules', '@sentry', 'nextjs', 'index.js'),
+        HINT_MODULE,
+      ];
+      vi.useFakeTimers();
+      vi.spyOn(process, 'getActiveResourcesInfo').mockReturnValue(['TCPServerWrap']);
+    });
+
+    /** A server gets the line after git calls that don't block, so the line comes a little later. */
+    async function serverLine(ms = 2000): Promise<void> {
+      await vi.advanceTimersByTimeAsync(ms);
+      await vi.waitFor(() => expect(fs.writeSync).toHaveBeenCalled());
+    }
+
+    it('says that no DSN is set', async () => {
+      agentHint.showCodingAgentHint(client({ dsn: null }), undefined);
+      await serverLine();
+
+      expectLine('[sentry] No DSN is set, so this run sends nothing to Sentry. When one is set: Sentry will');
+    });
+
+    it('prints once a server is up', async () => {
+      agentHint.showCodingAgentHint(client(), undefined);
+      expect(fs.writeSync).not.toHaveBeenCalled();
+
+      await serverLine();
+
+      expectLine(/^\[sentry\] Sentry will get errors from this app but not the request trace .*\n$/);
+    });
+
+    it('prints once a server that starts late is up', async () => {
+      const resources = vi.spyOn(process, 'getActiveResourcesInfo').mockReturnValue(['Timeout']);
+      agentHint.showCodingAgentHint(client(), undefined);
+      vi.advanceTimersByTime(2000);
+      expect(fs.writeSync).not.toHaveBeenCalled();
+
+      resources.mockReturnValue(['Timeout', 'TCPServerWrap']);
+      await serverLine(4000);
+
+      expect(fs.writeSync).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves a script that runs for a while to its exit', () => {
+      vi.spyOn(process, 'getActiveResourcesInfo').mockReturnValue(['Timeout']);
+      agentHint.showCodingAgentHint(client(), undefined);
+
+      vi.advanceTimersByTime(60_000);
+      expect(fs.writeSync).not.toHaveBeenCalled();
+
+      exitProcess();
+      expect(fs.writeSync).toHaveBeenCalledTimes(1);
+    });
+
+    it('takes a DSN that Sentry cannot read as a DSN', async () => {
+      agentHint.showCodingAgentHint(client({ dsn: 'not a dsn' }), undefined);
+      await serverLine();
+
+      expectLine(/^\[sentry\] Sentry will get errors/);
+    });
+
+    it('prints nothing on Windows', () => {
+      vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
+
+      agentHint.showCodingAgentHint(client(), undefined);
+      vi.advanceTimersByTime(2000);
+
+      expect(fs.writeSync).not.toHaveBeenCalled();
+    });
+
+    it('prints at the exit of a short script, and only once', async () => {
+      agentHint.showCodingAgentHint(client(), undefined);
+
+      exitProcess();
+      exitProcess();
+      await vi.advanceTimersByTimeAsync(20000);
+
+      expect(fs.writeSync).toHaveBeenCalledTimes(1);
+    });
+
+    it('prints nothing at the exit of a script that failed', () => {
+      agentHint.showCodingAgentHint(client(), undefined);
+
+      exitProcess(1);
+
+      expect(fs.writeSync).not.toHaveBeenCalled();
+    });
+
+    it('prints at the exit of a server that a signal stopped before it was checked', () => {
+      agentHint.showCodingAgentHint(client(), undefined);
+
+      exitProcess(143);
+
+      expect(fs.writeSync).toHaveBeenCalledTimes(1);
+    });
+
+    it('prints once for a server that exits later', async () => {
+      agentHint.showCodingAgentHint(client(), undefined);
+
+      await serverLine();
+      exitProcess();
+
+      expect(fs.writeSync).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not let a closed stderr reach the app', async () => {
+      const rejected = vi.fn();
+      process.on('unhandledRejection', rejected);
+      vi.mocked(fs.writeSync).mockImplementation(() => {
+        throw new Error('EPIPE');
+      });
+      agentHint.showCodingAgentHint(client(), undefined);
+
+      await serverLine();
+      await new Promise(resolve => realSetImmediate(resolve));
+      process.off('unhandledRejection', rejected);
+
+      expect(rejected).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['a sample rate above 0', { tracesSampleRate: 0.1 }],
+      ['a sampler', { tracesSampler: () => 1 }],
+    ])('takes %s as tracing', async (_, options) => {
+      agentHint.showCodingAgentHint(client({ options }), undefined);
+      await serverLine();
+
+      expectLine(ONLY_LOGS_OFF);
+    });
+
+    it('takes a sample rate of 0 as no tracing', async () => {
+      agentHint.showCodingAgentHint(client({ options: { tracesSampleRate: 0 } }), undefined);
+      await serverLine();
+
+      expectLine(TRACING_AND_LOGS_OFF);
+    });
+
+    it('takes a log integration as logs', () => {
+      agentHint.showCodingAgentHint(
+        client({ options: { tracesSampleRate: 1 }, integrations: ['ConsoleLogs'] }),
+        undefined,
+      );
+      exitProcess();
+
+      expect(fs.writeSync).not.toHaveBeenCalled();
+    });
+
+    it('takes a log integration as logs when no DSN is set', () => {
+      agentHint.showCodingAgentHint(
+        client({ dsn: null, options: { tracesSampleRate: 1 }, integrations: ['ConsoleLogs'] }),
+        undefined,
+      );
+      exitProcess();
+
+      expect(fs.writeSync).not.toHaveBeenCalled();
+    });
+
+    it('takes a log the app sent as logs', () => {
+      const sentryClient = client({ options: { tracesSampleRate: 1 } });
+      agentHint.showCodingAgentHint(sentryClient, undefined);
+      vi.mocked(sentryClient.on).mock.calls.forEach(([hook, callback]) => {
+        if ((hook as string) === 'afterCaptureLog') {
+          (callback as () => void)();
+        }
+      });
+      exitProcess();
+
+      expect(fs.writeSync).not.toHaveBeenCalled();
+    });
+
+    it('does nothing with agentSetupComplete', () => {
+      agentHint.showCodingAgentHint(client(), true);
+
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('does nothing in a child of a process that shows the hint, and marks its own children', () => {
+      agentHint.showCodingAgentHint(client(), undefined);
+      expect(process.env.SENTRY_AGENT_HINT_SHOWN).toBe('1');
+
+      vi.resetModules();
+      vi.mocked(fs.writeSync).mockClear();
+      once.mockClear();
+
+      return import('../src/server/agentHint').then(child => {
+        child.showCodingAgentHint(client(), undefined);
+        expect(once).not.toHaveBeenCalled();
+      });
+    });
+
+    it("prints when a bundler put the SDK in the app's build output", async () => {
+      const chunks = path.join(app, '.next', 'server', 'chunks');
+      mocks.frames = [path.join(chunks, 'instrumentation.js'), path.join(chunks, 'sentry.js')];
+
+      agentHint.showCodingAgentHint(client(), undefined);
+      await serverLine();
+
+      expectLine(checklist);
+    });
+
+    it('prints when the SDK and the code that calls init() are in one build output file', async () => {
+      const chunk = path.join(app, '.next', 'server', 'chunks', 'root.js');
+      mocks.frames = [path.join(app, 'node_modules', 'next', 'dist', 'server.js'), chunk, chunk];
+
+      agentHint.showCodingAgentHint(client(), undefined);
+      await serverLine();
+
+      expectLine(checklist);
+    });
+
+    it('does nothing when the SDK is turned off', () => {
+      agentHint.showCodingAgentHint(client({ options: { enabled: false } }), undefined);
+
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('does nothing for a tool in node_modules that uses Sentry itself', () => {
+      mocks.frames = [
+        path.join(app, 'node_modules', 'sometool', 'cli.js'),
+        path.join(app, 'node_modules', '@sentry', 'nextjs', 'index.js'),
+        HINT_MODULE,
+      ];
+
+      agentHint.showCodingAgentHint(client(), undefined);
+
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('only hooks in once', () => {
+      agentHint.showCodingAgentHint(client(), undefined);
+      agentHint.showCodingAgentHint(client(), undefined);
+
+      expect(vi.getTimerCount()).toBe(3);
     });
   });
 
@@ -380,7 +669,7 @@ describe('coding agent hint', () => {
       expect(fs.writeSync).not.toHaveBeenCalled();
     });
 
-    it('prints nothing for a dev server', async () => {
+    it('leaves a dev server to the hint of the running app', async () => {
       vi.spyOn(process, 'argv', 'get').mockReturnValue(['node', 'next', 'dev']);
 
       await build('Sentry.init({ dsn });');
@@ -426,6 +715,12 @@ describe('coding agent hint', () => {
       );
 
       expectLine(ONLY_LOGS_OFF);
+    });
+
+    it('says nothing about a DSN that is not set', async () => {
+      await build('Sentry.init({ dsn: process.env.SENTRY_DSN, tracesSampleRate: 0 });');
+
+      expectLine(/^\[sentry\] Sentry will get errors/);
     });
 
     it('reads the app in the folder the build command names', async () => {

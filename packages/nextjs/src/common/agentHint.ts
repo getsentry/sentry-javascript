@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync, writeSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { isMainThread } from 'node:worker_threads';
@@ -20,6 +20,8 @@ const GIT_TIMEOUT_MS = 2000;
 // Set for the child processes of a process that shows the hint, so they don't print it too.
 const HINT_OWNED_ENV_VAR = 'SENTRY_AGENT_HINT_SHOWN';
 
+const NO_DSN_NOTE = 'No DSN is set, so this run sends nothing to Sentry. When one is set:';
+
 // Only tested on macOS and Linux.
 const SUPPORTED_PLATFORMS = ['darwin', 'linux'];
 
@@ -37,7 +39,7 @@ function runningUnderCodingAgent(): boolean {
 }
 
 /** The first answer that `find` has for a folder, from `from` up. */
-function findUp<T>(from: string, find: (dir: string) => T | undefined): T | undefined {
+export function findUp<T>(from: string, find: (dir: string) => T | undefined): T | undefined {
   let dir = from;
   for (let i = 0; i < 25; i++) {
     const found = find(dir);
@@ -91,17 +93,34 @@ function git(cwd: string, args: string[]): GitAnswer {
   }
 }
 
-/** Whether this user added the SDK to the app's package.json a short time ago. */
-function setupInProgress(packageJson: string): boolean {
+/** The same as `git()`, for a server, which a blocking call would hold up. */
+function gitAsync(cwd: string, args: string[]): Promise<GitAnswer> {
+  return new Promise(resolve => {
+    const options = {
+      cwd,
+      encoding: 'utf8' as const,
+      timeout: Math.max(1, gitDeadline - _INTERNAL_safeDateNow()),
+      windowsHide: true,
+    };
+    execFile('git', [...GIT_READ_ONLY, ...args], options, (error, stdout) => {
+      resolve(error ? (error.killed ? null : undefined) : stdout.trim());
+    }).stdin?.end();
+  });
+}
+
+/**
+ * Whether this user added the SDK to the app's package.json a short time ago. Yields each git
+ * command it needs and takes the output back, so the blocking and the async caller share the steps.
+ */
+function* setupInProgress(packageJson: string): Generator<string[], boolean, GitAnswer> {
   const now = _INTERNAL_safeDateNow();
   gitDeadline = now + GIT_TIMEOUT_MS;
-  const cwd = dirname(packageJson);
   const changed = statSync(packageJson).mtimeMs;
   if (changed < now - SETUP_IN_PROGRESS_MS) {
     return false;
   }
 
-  const status = git(cwd, ['status', '--porcelain', '--', 'package.json']);
+  const status = yield ['status', '--porcelain', '--', 'package.json'];
   if (status === null) {
     return false;
   }
@@ -112,7 +131,7 @@ function setupInProgress(packageJson: string): boolean {
     return true;
   }
   if (status) {
-    const committed = git(cwd, ['show', 'HEAD:./package.json']);
+    const committed = yield ['show', 'HEAD:./package.json'];
     if (committed === null) {
       return false;
     }
@@ -124,8 +143,8 @@ function setupInProgress(packageJson: string): boolean {
   // A checkout also gives a clean file a new mtime, so only count a commit that was made here.
   const since = `--since=${Math.floor((now - SETUP_IN_PROGRESS_MS) / 1000)}`;
   // The file lists the SDK, so a commit that changed how often its name is there added it.
-  const committer = git(cwd, ['log', '-1', since, `-S"${SDK}"`, '--format=%ce', '--', 'package.json']);
-  return !!committer && committer === git(cwd, ['config', 'user.email']);
+  const committer = yield ['log', '-1', since, `-S"${SDK}"`, '--format=%ce', '--', 'package.json'];
+  return !!committer && committer === (yield ['config', 'user.email']);
 }
 
 function hintText(tracingOn: boolean, logsOn: boolean, checklist: string): string | undefined {
@@ -159,20 +178,63 @@ function findChecklist(packageJson: string): string | undefined {
   });
 }
 
-/**
- * The line for a coding agent that is setting up Sentry in the app in `appDir`, if there is one to show.
- */
-export function codingAgentHint(appDir: string, tracingOn: boolean, logsOn: boolean): string | undefined {
+/** The line and the package.json to check, before the check that the setup is in progress. */
+function hintBeforeSetupCheck(
+  appDir: string,
+  tracingOn: boolean,
+  logsOn: boolean,
+  hasDsn: boolean,
+): { line: string; packageJson: string } | undefined {
   if (!runningUnderCodingAgent()) {
     return undefined;
   }
   const packageJson = appPackageJson(appDir);
   const checklist = packageJson && findChecklist(packageJson);
   const hint = checklist && hintText(tracingOn, logsOn, checklist);
-  // The git calls come last, so a complete setup never pays for them.
-  return hint && packageJson && setupInProgress(packageJson)
-    ? `[sentry] ${hint} (hide with SENTRY_AGENT_HINTS=0)`
+  return hint && packageJson
+    ? { line: `[sentry] ${hasDsn ? '' : `${NO_DSN_NOTE} `}${hint} (hide with SENTRY_AGENT_HINTS=0)`, packageJson }
     : undefined;
+}
+
+/**
+ * The line for a coding agent that is setting up Sentry in the app in `appDir`, if there is one to show.
+ */
+export function codingAgentHint(
+  appDir: string,
+  tracingOn: boolean,
+  logsOn: boolean,
+  hasDsn: boolean = true,
+): string | undefined {
+  // The git calls come last, so a complete setup never pays for them.
+  const hint = hintBeforeSetupCheck(appDir, tracingOn, logsOn, hasDsn);
+  if (!hint) {
+    return undefined;
+  }
+  const steps = setupInProgress(hint.packageJson);
+  let step = steps.next();
+  while (!step.done) {
+    step = steps.next(git(dirname(hint.packageJson), step.value));
+  }
+  return step.value ? hint.line : undefined;
+}
+
+/** The same as `codingAgentHint()`, without a blocking git call. */
+export async function codingAgentHintAsync(
+  appDir: string,
+  tracingOn: boolean,
+  logsOn: boolean,
+  hasDsn: boolean = true,
+): Promise<string | undefined> {
+  const hint = hintBeforeSetupCheck(appDir, tracingOn, logsOn, hasDsn);
+  if (!hint) {
+    return undefined;
+  }
+  const steps = setupInProgress(hint.packageJson);
+  let step = steps.next();
+  while (!step.done) {
+    step = steps.next(await gitAsync(dirname(hint.packageJson), step.value));
+  }
+  return step.value ? hint.line : undefined;
 }
 
 /** Print the hint, if there is one. */

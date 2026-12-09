@@ -127,7 +127,7 @@ function instrumentationIn(folder: string): boolean {
  */
 export async function showCodingAgentBuildHint(cwd: string): Promise<void> {
   try {
-    // A dev server loads this config too, and gets no hint from here.
+    // A dev server runs the app, so the client's own hint covers it.
     const build = process.argv.indexOf('build');
     if (build < 0 || !mayShowHint()) {
       return;
