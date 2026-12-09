@@ -4,6 +4,8 @@ import {
   captureException,
   getCurrentScope,
   getDefaultIsolationScope,
+  isError,
+  isObjectLike,
   SPAN_STATUS_ERROR,
   startNewTrace,
   withActiveSpan,
@@ -76,9 +78,11 @@ export function instrumentPiDurableHarnessOptions<T extends PiHarnessOptions>(
     ...(harnessOptions.registry ? { registry: own(instrumentRegistry(harnessOptions.registry, options, runs)) } : {}),
     // pi-durable passes failures of extension code here, such as a throwing hook, and keeps going.
     // Only an app that passed its own `onReport` gets a chance to handle them.
-    onReport: own((error: unknown) => {
+    // pi-durable 1.5.0 and later pass a report object that holds the error, earlier versions the error.
+    onReport: own((report: unknown, ...rest: unknown[]) => {
+      const error = isObjectLike(report) && isError(report.error) ? report.error : report;
       captureException(error, { mechanism: { handled: !!harnessOptions.onReport, type: PI_DURABLE_ORIGIN } });
-      harnessOptions.onReport?.(error);
+      harnessOptions.onReport?.(report, ...rest);
     }),
   });
   addNonEnumerableProperty(instrumented, INSTRUMENTED, true);
