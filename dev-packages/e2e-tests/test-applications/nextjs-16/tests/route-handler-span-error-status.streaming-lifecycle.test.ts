@@ -25,8 +25,13 @@ test.describe('Root span status of a route handler with an unhandled rejection',
       'With `experimental.sri`, the Next.js Turbopack dev server fails to run edge routes: it cannot find `subresource-integrity-manifest.js`',
     );
 
+    // Turbopack builds don't wrap edge route handlers, so the handler runs in the root span Next.js starts for it
     const spanPromise = waitForStreamedSpan('nextjs-16', span => {
-      return span.name === 'GET /route-handler/edge-unhandled-rejection' && span.is_segment;
+      return (
+        span.is_segment &&
+        (span.name === 'GET /route-handler/edge-unhandled-rejection' ||
+          span.name === 'executing api route (app) /route-handler/edge-unhandled-rejection')
+      );
     });
 
     const response = await request.get('/route-handler/edge-unhandled-rejection');
