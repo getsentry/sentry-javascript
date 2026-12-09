@@ -195,7 +195,7 @@ describe('fastify v5 auto-instrumentation', () => {
 
   createEsmAndCjsTests(__dirname, 'scenario-hooks.mjs', 'instrument-no-hook-spans.mjs', (createRunner, test) => {
     test('creates no hook spans with `instrumentHooks: false`', async () => {
-      const paths = ['/orders', '/health', '/missing'];
+      const paths = ['/orders', '/health', '/invoices', '/missing'];
       const runner = createRunner();
       const collectors = paths.map(path =>
         runner.collectStreamedSpansUntilSegment(span => span.attributes[URL_PATH]?.value === path),
@@ -205,7 +205,7 @@ describe('fastify v5 auto-instrumentation', () => {
         await started.makeRequest('get', path, { expectError: path === '/missing' });
       }
       await started.completed();
-      const [orders, health, missing] = await Promise.all(collectors);
+      const [orders, health, invoices, missing] = await Promise.all(collectors);
 
       expect(spanTree(orders!)).toEqual([
         '/orders (request-handler) < /orders',
@@ -219,6 +219,12 @@ describe('fastify v5 auto-instrumentation', () => {
         '/health < GET /health',
         'sign-response < /health (request-handler)',
         'verify-session < /health',
+      ]);
+      expect(spanTree(invoices!)).toEqual([
+        '/invoices (request-handler) < /invoices',
+        '/invoices < GET /invoices',
+        'sign-response < /invoices',
+        'verify-session < /invoices',
       ]);
       // The not-found handler keeps its span. Its `preHandler` hook gets none.
       expect(spanTree(missing!)).toEqual([

@@ -21,6 +21,14 @@ app.get('/health', function health(_request, reply) {
   reply.send({ ok: true });
 });
 
+// A plugin has its own Fastify instance, which must take over the option.
+app.register(async function invoices(plugin) {
+  plugin.addHook('preHandler', async function loadInvoices() {});
+  plugin.get('/invoices', async () => {
+    return { invoices: [] };
+  });
+});
+
 app.setNotFoundHandler({ preHandler: async function logMiss() {} }, function notFound(_request, reply) {
   reply.code(404).send({ error: 'Not Found' });
 });

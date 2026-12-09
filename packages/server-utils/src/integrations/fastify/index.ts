@@ -74,13 +74,10 @@ const _fastifyIntegration = (({
       _shouldHandleError = shouldHandleError || defaultShouldHandleError;
 
       subscribeToFastifyErrorChannel();
-      instrumentFastify();
+      instrumentFastify({ instrumentHooks });
     },
     getShouldHandleError() {
       return _shouldHandleError;
-    },
-    getInstrumentHooks() {
-      return instrumentHooks;
     },
   } satisfies FastifyIntegration;
 }) satisfies IntegrationFn;

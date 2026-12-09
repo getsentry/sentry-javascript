@@ -4,15 +4,14 @@ import { HANDLER, MIDDLEWARE } from '@sentry/conventions/op';
 import type { Span } from '@sentry/core';
 import { setCurrentClient, spanToJSON, startSpan } from '@sentry/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fastifyIntegration } from '../../../src/integrations/fastify';
-import { instrumentFastify } from '../../../src/integrations/fastify/instrumentation';
-import type { FastifyHookName } from '../../../src/integrations/fastify/types';
-import type { TestClientOptions } from '../../mocks/client';
+import { instrumentFastify, instrumentFastifyInstance } from '../../../src/integrations/fastify/instrumentation';
+import type { FastifyInstrumentationOptions } from '../../../src/integrations/fastify/types';
 import { getDefaultTestClientOptions, TestClient } from '../../mocks/client';
 
 type AnyFn = (...args: any[]) => any;
 
-function createFastifyInstance(): {
+// With `options`, the instance is instrumented directly. `instrumentFastify()` takes its options only once.
+function createFastifyInstance(options?: FastifyInstrumentationOptions): {
   instance: any;
   registeredHooks: Record<string, AnyFn[]>;
   setNotFoundHandler: AnyFn;
@@ -32,13 +31,17 @@ function createFastifyInstance(): {
     setNotFoundHandler,
   };
 
-  channel('fastify.initialization').publish({ fastify: instance });
+  if (options) {
+    instrumentFastifyInstance(instance, options);
+  } else {
+    channel('fastify.initialization').publish({ fastify: instance });
+  }
 
   return { instance, registeredHooks, setNotFoundHandler };
 }
 
-function setUpClient(tracesSampleRate: number, options: Partial<TestClientOptions> = {}): Span[] {
-  const client = new TestClient(getDefaultTestClientOptions({ tracesSampleRate, ...options }));
+function setUpClient(tracesSampleRate: number): Span[] {
+  const client = new TestClient(getDefaultTestClientOptions({ tracesSampleRate }));
   setCurrentClient(client);
   client.init();
 
@@ -60,8 +63,8 @@ function withServerSpan<T>(callback: () => T): T {
 
 // Runs the request lifecycle the way Fastify does: every later hook runs within the `onRequest`
 // callback, and the instrumentation's own `onResponse` hook ends the request span before user ones.
-function handleRequest(): void {
-  const { instance, registeredHooks } = createFastifyInstance();
+function handleRequest(options?: FastifyInstrumentationOptions): void {
+  const { instance, registeredHooks } = createFastifyInstance(options);
   instance.addHook('preHandler', function instanceHook() {});
   instance.addHook('onResponse', function responseHook() {});
   const routeOptions: any = { url: '/users/:id', preHandler: function routeHook() {}, handler: function getUser() {} };
@@ -168,31 +171,22 @@ describe('Fastify instrumentation', () => {
   });
 
   describe('with `instrumentHooks`', () => {
-    function setUpClientWith(instrumentHooks: boolean | FastifyHookName[]): Span[] {
-      // Without a DSN, the client does not set up its integrations.
-      return setUpClient(1, {
-        dsn: 'https://public@dsn.ingest.sentry.io/1337',
-        integrations: [fastifyIntegration({ instrumentHooks })],
-      });
-    }
-
-    it.each<[boolean | FastifyHookName[], string[]]>([
+    it.each<[FastifyInstrumentationOptions['instrumentHooks'], string[]]>([
       [false, ['fastify - route-handler']],
       [[], ['fastify - route-handler']],
       [['preHandler'], ['fastify - preHandler', 'preHandler - routeHook', 'fastify - route-handler']],
       [['onResponse'], ['fastify - route-handler', 'fastify - onResponse']],
     ])('starts hook spans only for the hooks in %j', (instrumentHooks, expectedChildSpanNames) => {
-      const startedSpans = setUpClientWith(instrumentHooks);
+      const startedSpans = setUpClient(1);
 
-      withServerSpan(handleRequest);
+      withServerSpan(() => handleRequest({ instrumentHooks }));
 
       const [, , ...childSpanNames] = startedSpans.map(span => spanToJSON(span).name);
       expect(childSpanNames).toEqual(expectedChildSpanNames);
     });
 
     it('registers instance hooks without a wrapper', () => {
-      setUpClientWith(false);
-      const { instance, registeredHooks } = createFastifyInstance();
+      const { instance, registeredHooks } = createFastifyInstance({ instrumentHooks: false });
       function authenticate(): void {}
 
       instance.addHook('preHandler', authenticate);
@@ -201,8 +195,7 @@ describe('Fastify instrumentation', () => {
     });
 
     it('leaves route hooks without a wrapper', () => {
-      setUpClientWith(false);
-      const { instance, registeredHooks } = createFastifyInstance();
+      const { instance, registeredHooks } = createFastifyInstance({ instrumentHooks: false });
       function authenticate(): void {}
       function loadUser(): void {}
       const routeOptions = {
@@ -219,8 +212,7 @@ describe('Fastify instrumentation', () => {
     });
 
     it('leaves the hooks of the not-found handler without a wrapper', () => {
-      setUpClientWith(false);
-      const { instance, setNotFoundHandler } = createFastifyInstance();
+      const { instance, setNotFoundHandler } = createFastifyInstance({ instrumentHooks: false });
       function checkPath(): void {}
       function logMiss(): void {}
 
