@@ -178,4 +178,4 @@ function getQueryText(data: NeonQueryData | undefined): string | undefined {
  * drivers emit `db` spans with the same shape as the `pg` integration. Requires the Sentry runtime
  * hook or bundler plugin to be active.
  */
-export const neonIntegration = defineIntegration(_neonIntegration);
+export const neonIntegration = /* @__PURE__ */ defineIntegration(_neonIntegration);

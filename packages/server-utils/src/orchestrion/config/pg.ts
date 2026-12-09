@@ -43,7 +43,7 @@ export const pgConfig = [
   },
 ] satisfies InstrumentationConfig[];
 
-export const pgModuleNames = getModuleNames(pgConfig);
+export const pgModuleNames = /* @__PURE__ */ getModuleNames(pgConfig);
 
 export const pgChannels = {
   PG_QUERY: 'orchestrion:pg:query',

@@ -23,6 +23,7 @@ const ALLOWED_DEPENDENCIES = {
     'webpack',
   ],
   '@sentry/cloudflare': [
+    '@cloudflare/config',
     '@cloudflare/workers-types',
     '@opentelemetry/api',
     '@sentry/conventions',
