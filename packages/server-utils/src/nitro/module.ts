@@ -80,8 +80,8 @@ interface CreateSentryNitroModuleOptions {
    */
   installedBy?: 'module' | 'vite';
   /**
-   * `createSentryBuildPluginManager` from `@sentry/bundler-plugins/core`. Without it, the module leaves source maps
-   * alone.
+   * `createSentryBuildPluginManager` from `@sentry/bundler-plugins/core`, which the module uploads source maps with.
+   * Without it, the module leaves source maps alone, as `sentryVitePlugin` needs, because it uploads them itself.
    */
   createBuildPluginManager?: CreateNitroBuildPluginManager;
 }
@@ -127,7 +127,7 @@ export function createSentryNitroModule(
         addOrchestrionTransform(nitro);
       }
 
-      if (installedBy === 'module' && createBuildPluginManager) {
+      if (createBuildPluginManager) {
         setupNitroSourceMaps(nitro, options, createBuildPluginManager);
       }
     },

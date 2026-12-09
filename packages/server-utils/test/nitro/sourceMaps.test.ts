@@ -70,14 +70,9 @@ function createManager(decision: Decision = ENABLE_HIDDEN, { uploaded = true, up
   };
 }
 
-function setup(
-  nitro: NitroLike,
-  manager: ReturnType<typeof createManager>,
-  options: SentryNitroOptions = {},
-  installedBy?: 'module' | 'vite',
-) {
+function setup(nitro: NitroLike, manager: ReturnType<typeof createManager>, options: SentryNitroOptions = {}) {
   const createBuildPluginManager = vi.fn(() => manager);
-  createSentryNitroModule(options, { installedBy, createBuildPluginManager }).setup(nitro);
+  createSentryNitroModule(options, { createBuildPluginManager }).setup(nitro);
   return createBuildPluginManager;
 }
 
@@ -308,13 +303,13 @@ describe('Nitro module source maps', () => {
     expect(nitro.options.sourcemap).toBe(false);
   });
 
-  it('does nothing when a Vite plugin installed the module', () => {
+  it('does nothing without `createBuildPluginManager`, as when a Vite plugin installed the module', () => {
     const { nitro, compiledHooks } = createNitro();
 
-    const createBuildPluginManager = setup(nitro, createManager(), {}, 'vite');
+    createSentryNitroModule({}, { installedBy: 'vite' }).setup(nitro);
 
-    expect(createBuildPluginManager).not.toHaveBeenCalled();
     expect(compiledHooks).toHaveLength(0);
     expect(nitro.options.sourcemap).toBe(false);
+    expect(nitro.options.experimental).toEqual({});
   });
 });
