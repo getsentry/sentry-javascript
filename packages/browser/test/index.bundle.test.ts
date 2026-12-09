@@ -13,9 +13,9 @@ import {
   spanStreamingIntegrationShim,
   xhrTracingIntegrationShim,
 } from '@sentry-internal/integration-shims';
-import { triggerGlobalErrorHandlers, triggerGlobalUnhandledRejectionHandlers } from '@sentry/core';
 import { describe, expect, it } from 'vitest';
 import * as Bundle from '../src/index.bundle';
+import { triggerGlobalErrorHandlers, triggerGlobalUnhandledRejectionHandlers } from '../src/instrument/globalHandlers';
 
 describe('index.bundle', () => {
   it('has correct exports', () => {

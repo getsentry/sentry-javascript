@@ -225,11 +225,10 @@ export { GLOBAL_OBJ } from './utils/worldwide';
 export type { InternalGlobal } from './utils/worldwide';
 export { addConsoleInstrumentationHandler, addConsoleInstrumentationFilter } from './instrument/console';
 export { addFetchEndInstrumentationHandler, addFetchInstrumentationHandler } from './instrument/fetch';
-export { addGlobalErrorInstrumentationHandler, triggerGlobalErrorHandlers } from './instrument/globalError';
-export {
-  addGlobalUnhandledRejectionInstrumentationHandler,
-  triggerGlobalUnhandledRejectionHandlers,
-} from './instrument/globalUnhandledRejection';
+// oxlint-disable-next-line typescript/no-deprecated
+export { addGlobalErrorInstrumentationHandler } from './instrument/globalError';
+// oxlint-disable-next-line typescript/no-deprecated
+export { addGlobalUnhandledRejectionInstrumentationHandler } from './instrument/globalUnhandledRejection';
 export { addHandler, maybeInstrument, resetInstrumentationHandlers, triggerHandlers } from './instrument/handlers';
 export {
   isDOMError,

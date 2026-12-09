@@ -23,7 +23,6 @@ export type InternalGlobal = {
   console: Console;
   PerformanceObserver?: any;
   Sentry?: any;
-  addEventListener?: (type: string, listener: (event: unknown) => void) => void;
   onerror?: {
     (event: object | string, source?: string, lineno?: number, colno?: number, error?: Error): any;
     __SENTRY_INSTRUMENTED__?: true;
