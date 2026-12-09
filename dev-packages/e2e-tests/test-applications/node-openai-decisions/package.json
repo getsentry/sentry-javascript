@@ -10,7 +10,7 @@
     "test": "playwright test",
     "clean": "npx rimraf node_modules dist pnpm-lock.yaml",
     "test:build": "pnpm install && pnpm build",
-    "test:build-latest": "pnpm install && pnpm add openai@latest ai@latest @ai-sdk/openai@latest && pnpm build",
+    "test:build-latest": "pnpm add openai@latest ai@latest @ai-sdk/openai@latest && pnpm build",
     "test:assert": "pnpm test"
   },
   "dependencies": {
