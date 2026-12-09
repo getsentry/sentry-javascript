@@ -1,4 +1,5 @@
 import { isThenable, warnOnConflictingSourceMapOptions, warnOnRemovedBuildOptions } from '@sentry/core';
+import { showCodingAgentBuildHint } from '../agentBuildHint';
 import { getBuildLogger } from '../buildLogger';
 import type { ExportedNextConfig as NextConfig, NextConfigFunction, SentryBuildOptions } from '../types';
 import { DEFAULT_SERVER_EXTERNAL_PACKAGES } from './constants';
@@ -16,6 +17,8 @@ export { DEFAULT_SERVER_EXTERNAL_PACKAGES };
  * @returns The wrapped Next.js config (same shape as the input)
  */
 export function withSentryConfig<C>(nextConfig?: C, sentryBuildOptions: SentryBuildOptions = {}): C {
+  void showCodingAgentBuildHint(process.cwd());
+
   const logWarning = (message: string): void => getBuildLogger(sentryBuildOptions.silent).warn(message);
   warnOnRemovedBuildOptions(sentryBuildOptions, ['unstable_sentryWebpackPluginOptions'], logWarning);
   warnOnRemovedBuildOptions(sentryBuildOptions.webpack, ['unstable_sentryWebpackPluginOptions'], logWarning);
