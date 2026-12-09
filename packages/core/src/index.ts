@@ -225,8 +225,11 @@ export { GLOBAL_OBJ } from './utils/worldwide';
 export type { InternalGlobal } from './utils/worldwide';
 export { addConsoleInstrumentationHandler, addConsoleInstrumentationFilter } from './instrument/console';
 export { addFetchEndInstrumentationHandler, addFetchInstrumentationHandler } from './instrument/fetch';
-export { addGlobalErrorInstrumentationHandler } from './instrument/globalError';
-export { addGlobalUnhandledRejectionInstrumentationHandler } from './instrument/globalUnhandledRejection';
+export { addGlobalErrorInstrumentationHandler, triggerGlobalErrorHandlers } from './instrument/globalError';
+export {
+  addGlobalUnhandledRejectionInstrumentationHandler,
+  triggerGlobalUnhandledRejectionHandlers,
+} from './instrument/globalUnhandledRejection';
 export { addHandler, maybeInstrument, resetInstrumentationHandlers, triggerHandlers } from './instrument/handlers';
 export {
   isDOMError,

@@ -13,6 +13,7 @@ import {
   spanStreamingIntegrationShim,
   xhrTracingIntegrationShim,
 } from '@sentry-internal/integration-shims';
+import { triggerGlobalErrorHandlers, triggerGlobalUnhandledRejectionHandlers } from '@sentry/core';
 import { describe, expect, it } from 'vitest';
 import * as Bundle from '../src/index.bundle';
 
@@ -34,5 +35,8 @@ describe('index.bundle', () => {
     expect(Bundle.logger).toBe(loggerShim);
     expect(Bundle.consoleLoggingIntegration).toBe(consoleLoggingIntegrationShim);
     expect(Bundle.metrics).toBe(metricsShim);
+
+    expect(Bundle.triggerGlobalErrorHandlers).toBe(triggerGlobalErrorHandlers);
+    expect(Bundle.triggerGlobalUnhandledRejectionHandlers).toBe(triggerGlobalUnhandledRejectionHandlers);
   });
 });
