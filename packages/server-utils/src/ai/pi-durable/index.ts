@@ -68,16 +68,19 @@ const RUNS = Symbol.for('sentry.pi-durable.runs');
  * inherits.
  *
  * An app that passes its own `telemetry` keeps it, and its runs start new traces.
+ * pi-durable has no agent name. `agentName` is the name a framework on top of it, such as Flue,
+ * gives the agent of the conversations that no tool call created.
  */
 export function instrumentPiDurableHarnessOptions<T extends PiHarnessOptions>(
   harnessOptions: T,
   options: PiDurableOptions = {},
+  agentName?: string,
 ): T {
   if (!harnessOptions || (harnessOptions as Record<symbol, unknown>)[INSTRUMENTED]) {
     return harnessOptions;
   }
 
-  const runs = createRuns();
+  const runs = createRuns(agentName);
   const own = (value: unknown): PropertyDescriptor => ({ value, enumerable: true, configurable: true, writable: true });
   const instrumented: T = Object.create(harnessOptions, {
     ...(harnessOptions.registry ? { registry: own(instrumentRegistry(harnessOptions.registry, options, runs)) } : {}),
