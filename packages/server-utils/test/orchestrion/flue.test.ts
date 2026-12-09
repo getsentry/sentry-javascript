@@ -20,11 +20,15 @@ describe('Flue 3 orchestrion config', () => {
   let root: string;
 
   // The code transformer reads the version from the `package.json` on disk.
-  const transformFlue = (version: string): ReturnType<typeof transformer.transform> => {
+  const transformFlue = (
+    version: string,
+    code = INSTANCE_CODE,
+    file = 'dist/instance-CdcSjz8V.mjs',
+  ): ReturnType<typeof transformer.transform> => {
     const dir = join(root, version, 'node_modules', '@flue', 'runtime');
     mkdirSync(join(dir, 'dist'), { recursive: true });
     writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: '@flue/runtime', version, type: 'module' }));
-    return transformer.transform(INSTANCE_CODE, join(dir, 'dist/instance-CdcSjz8V.mjs'));
+    return transformer.transform(code, join(dir, file));
   };
 
   beforeAll(() => {
@@ -41,4 +45,9 @@ describe('Flue 3 orchestrion config', () => {
       expect(transformFlue(version)?.code).toContain(flueChannels.FLUE_HARNESS_OPTIONS);
     },
   );
+
+  // The transformer throws when a matched file has no `FlueInstance.harnessOptions()`, and the bundler logs it.
+  it('leaves the other `instance-*` chunks of @flue/runtime alone', () => {
+    expect(transformFlue('3.0.0-beta.2', 'export const x = 1;\n', 'dist/instance-http-CXWyLBWM.mjs')).toBeNull();
+  });
 });
