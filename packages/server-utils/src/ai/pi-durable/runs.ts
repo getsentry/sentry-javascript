@@ -10,7 +10,12 @@ import {
   startNewTrace,
   uuid4,
 } from '@sentry/core';
-import { GEN_AI_CONVERSATION_ID, GEN_AI_OPERATION_NAME, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
+import {
+  GEN_AI_AGENT_NAME,
+  GEN_AI_CONVERSATION_ID,
+  GEN_AI_OPERATION_NAME,
+  SENTRY_ORIGIN,
+} from '@sentry/conventions/attributes';
 import { GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
 import { DEBUG_BUILD } from '../../debug-build';
 import { MAX_TRACKED_PI_RUNS, PI_DURABLE_ORIGIN, PI_LIVE_DOC_KIND, PI_PROVIDER_DOC_KIND } from './constants';
@@ -63,6 +68,8 @@ export interface PiRuns {
    * would merge the root conversations of every Harness into one Sentry conversation.
    */
   harnessId: string;
+  /** The name of the agent that the conversations no tool call created run, when a framework gave one. */
+  agentName?: string;
   active: Map<unknown, PiRun>;
   /**
    * Tool calls that created a conversation they own, keyed by that conversation. The child's first
@@ -106,9 +113,10 @@ export interface PiToolCall {
   returned?: PiToolResultMessage;
 }
 
-export function createRuns(): PiRuns {
+export function createRuns(agentName?: string): PiRuns {
   return {
     harnessId: uuid4(),
+    agentName,
     active: new Map(),
     owners: new Map(),
     toolCalls: new Map(),
@@ -155,14 +163,16 @@ export function startRun(conversationId: unknown, runs: PiRuns): PiRun {
   const parentSpan = ownerSpan && getRootSpan(ownerSpan).isRecording() ? ownerSpan : undefined;
 
   const isolationScope = getDefaultIsolationScope().clone();
+  const agentName = owner ? undefined : runs.agentName;
   const startRunSpan = (): Span =>
     startInactiveSpan({
-      name: 'invoke_agent',
+      name: agentName ? `invoke_agent ${agentName}` : 'invoke_agent',
       op: GEN_AI_INVOKE_AGENT,
       ...(parentSpan ? { parentSpan } : {}),
       attributes: {
         [SENTRY_ORIGIN]: PI_DURABLE_ORIGIN,
         [GEN_AI_OPERATION_NAME]: 'invoke_agent',
+        ...(agentName ? { [GEN_AI_AGENT_NAME]: agentName } : {}),
         [GEN_AI_CONVERSATION_ID]: toSentryConversationId(runs, conversationId),
       },
     });

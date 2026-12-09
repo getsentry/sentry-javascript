@@ -63,16 +63,20 @@ const RUNS = Symbol.for('sentry.pi-durable.runs');
  * The scheduler starts task phases from whichever async context last woke it, often an unrelated
  * request. Every phase therefore runs in its run's own scopes and trace, never in the ones it
  * inherits.
+ *
+ * pi-durable has no agent name. `agentName` is the name a framework on top of it, such as Flue,
+ * gives the agent of the conversations that no tool call created.
  */
 export function instrumentPiDurableHarnessOptions<T extends PiHarnessOptions>(
   harnessOptions: T,
   options: PiDurableOptions = {},
+  agentName?: string,
 ): T {
   if (!harnessOptions || (harnessOptions as Record<symbol, unknown>)[INSTRUMENTED]) {
     return harnessOptions;
   }
 
-  const runs = createRuns();
+  const runs = createRuns(agentName);
   const own = (value: unknown): PropertyDescriptor => ({ value, enumerable: true, configurable: true, writable: true });
   const instrumented: T = Object.create(harnessOptions, {
     ...(harnessOptions.registry ? { registry: own(instrumentRegistry(harnessOptions.registry, options, runs)) } : {}),
