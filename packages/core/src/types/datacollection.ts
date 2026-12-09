@@ -149,3 +149,28 @@ export type ResolvedDataCollection = Required<Omit<DataCollection, 'httpHeaders'
   genAI: Required<NonNullable<DataCollection['genAI']>>;
   mcp: Required<NonNullable<DataCollection['mcp']>>;
 };
+
+// Functions extend `object`. Without the first branch, a callback type would map to `{}` and accept any value.
+export type DeepRequired<T> = T extends (...args: never) => unknown
+  ? T
+  : T extends object
+    ? { [K in keyof T]-?: DeepRequired<T[K]> }
+    : T;
+
+/**
+ * `DataCollection` with every key required, including nested keys.
+ *
+ * Use it with `satisfies` to make your build fail when an SDK update adds a new key, so you decide on each new
+ * category before it is collected.
+ *
+ * @example
+ * ```ts
+ * Sentry.init({
+ *   dataCollection: {
+ *     userInfo: false,
+ *     // ...all other keys
+ *   } satisfies ExhaustiveDataCollection,
+ * });
+ * ```
+ */
+export type ExhaustiveDataCollection = DeepRequired<DataCollection>;
