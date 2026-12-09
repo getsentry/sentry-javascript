@@ -6,6 +6,13 @@ import { REQUEST_ROOT_SPAN_TYPES } from '../common/utils/forkIsolationScopeForRo
 
 const REQUEST_ISOLATED_CONTEXT_KEY = createContextKey('sentry.nextjs.request_isolated');
 
+/**
+ * Whether the tracer wrapper already forked the isolation scope for the request the active context belongs to.
+ */
+export function isRequestIsolated(): boolean {
+  return context.active().getValue(REQUEST_ISOLATED_CONTEXT_KEY) === true;
+}
+
 function isRequestRootSpanStart(options: SpanOptions | undefined): boolean {
   const spanType = options?.attributes?.[ATTR_NEXT_SPAN_TYPE];
   return typeof spanType === 'string' && REQUEST_ROOT_SPAN_TYPES.has(spanType);
@@ -19,7 +26,7 @@ function wrapTracer(tracer: Tracer): Tracer {
     startActiveSpan: (name: string, ...args: unknown[]) => {
       const options = typeof args[0] === 'function' ? undefined : (args[0] as SpanOptions | undefined);
 
-      if (!isRequestRootSpanStart(options) || context.active().getValue(REQUEST_ISOLATED_CONTEXT_KEY)) {
+      if (!isRequestRootSpanStart(options) || isRequestIsolated()) {
         return startActiveSpan(name, ...args);
       }
 

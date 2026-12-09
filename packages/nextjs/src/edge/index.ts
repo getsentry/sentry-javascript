@@ -44,7 +44,7 @@ import { setUrlProcessingMetadata } from '../common/utils/setUrlProcessingMetada
 import { distDirRewriteFramesIntegration } from './distDirRewriteFramesIntegration';
 import { enhanceMiddlewareRootSpan } from '../common/enhanceMiddlewareRootSpan';
 import { enhanceRunHandlerRootSpan } from './enhanceRunHandlerRootSpan';
-import { isolateRequestsOnTracerProvider } from './isolateRequestsOnTracerProvider';
+import { isolateRequestsOnTracerProvider, isRequestIsolated } from './isolateRequestsOnTracerProvider';
 import {
   HTTP_METHOD,
   HTTP_REQUEST_METHOD,
@@ -230,8 +230,10 @@ export function init(options: VercelEdgeOptions = {}): void {
       span.setAttribute(SENTRY_OP, HTTP_SERVER);
     }
 
-    // We want to fork the isolation scope for incoming requests
-    maybeForkIsolationScopeForRootSpan(span, spanAttributes);
+    // We want to fork the isolation scope for incoming requests, unless the tracer wrapper already did.
+    if (!isRequestIsolated()) {
+      maybeForkIsolationScopeForRootSpan(span, spanAttributes);
+    }
 
     if (isRootSpan) {
       // todo: check if we can set request headers for edge on sdkProcessingMetadata

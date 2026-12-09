@@ -1,6 +1,7 @@
 import type { Tracer } from '@opentelemetry/api';
 import { trace } from '@opentelemetry/api';
-import { getIsolationScope } from '@sentry/core';
+import type { Scope } from '@sentry/core';
+import { getClient, getIsolationScope } from '@sentry/core';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ATTR_NEXT_SPAN_TYPE } from '../../src/common/nextSpanAttributes';
 import { init } from '../../src/edge';
@@ -39,5 +40,17 @@ describe('isolateRequestsOnTracerProvider with tracing enabled', () => {
     });
 
     expect(isolationScopeInsideSpan).not.toBe(isolationScope);
+  });
+
+  it('forks the isolation scope of a recorded request span only once', () => {
+    let isolationScopeBeforeSpanStart: Scope | undefined;
+    const unsubscribe = getClient()?.on('beforeSampling', () => {
+      isolationScopeBeforeSpanStart = getIsolationScope();
+    });
+
+    const isolationScopeInsideSpan = tracer.startActiveSpan('request', requestSpanOptions, () => getIsolationScope());
+    unsubscribe?.();
+
+    expect(isolationScopeInsideSpan).toBe(isolationScopeBeforeSpanStart);
   });
 });
