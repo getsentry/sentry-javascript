@@ -2,7 +2,7 @@ import type { InstrumentationConfig } from '../apmTypes';
 import { getModuleNames } from './module-names';
 
 // Prisma 8 has no tracing surface, so its ORM terminals are wrapped directly. Apps install
-// `@prisma/orm-postgres`, but `CollectionBase` lives in the transitive `@prisma/orm-family-sql`.
+// `@prisma/orm-postgres`, but `CollectionBase` lives in its peer `@prisma/orm-family-sql`.
 const MODULE_NAME = '@prisma/orm-family-sql';
 const ORM_CLIENT_FILE = 'dist/orm-client.mjs';
 
