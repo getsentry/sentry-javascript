@@ -1,4 +1,4 @@
-import { registerSpanErrorInstrumentation } from '@sentry/core';
+import { registerSpanErrorInstrumentation } from './tracing/spanErrorInstrumentation';
 import {
   consoleLoggingIntegrationShim,
   elementTimingIntegrationShim,

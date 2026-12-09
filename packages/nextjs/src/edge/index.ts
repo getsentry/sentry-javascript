@@ -11,7 +11,6 @@ import {
   GLOBAL_OBJ,
   hasSpanStreamingEnabled,
   HTTP_SPAN_NAME_FALLBACK,
-  registerSpanErrorInstrumentation,
   spanToJSON,
 } from '@sentry/core';
 import type { VercelEdgeClient, VercelEdgeOptions } from '@sentry/vercel-edge';
@@ -75,8 +74,6 @@ const globalWithInjectedValues = GLOBAL_OBJ as typeof GLOBAL_OBJ & {
 
 /** Inits the Sentry NextJS SDK on the Edge Runtime. */
 export function init(options: VercelEdgeOptions = {}): void {
-  registerSpanErrorInstrumentation();
-
   if (isBuild()) {
     return;
   }
