@@ -57,6 +57,8 @@ export interface NitroLike {
     sourcemap?: unknown;
     experimental?: { sourcemapMinify?: false };
     output: { serverDir: string };
+    // The result of c12's `loadConfig`, which Nitro loads its config with: one layer per config source, such as the
+    // overrides passed to `createNitro`, `nitro.config.ts` and presets, before Nitro merges in its defaults.
     _c12?: { layers?: Array<{ config?: { sourcemap?: unknown; _meta?: unknown } | null }> };
   };
   meta?: { version?: string };
