@@ -23,6 +23,8 @@ export default defineConfig({
   test: {
     coverage: {
       reportsDirectory: './coverage',
+      // Without `include`, V8 reports only files that a test imported.
+      include: ['src/**'],
       exclude: [
         '**/node_modules/**',
         '**/test/**',
