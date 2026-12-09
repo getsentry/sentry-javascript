@@ -3,11 +3,9 @@ import { sentryTest } from '../../../../../utils/fixtures';
 import { envelopeRequestParser, shouldSkipTracingTest, waitForErrorRequest } from '../../../../../utils/helpers';
 import { waitForStreamedSpan } from '../../../../../utils/spanUtils';
 
-sentryTest('should handle aborted fetch calls', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipTracingTest()) {
-    sentryTest.skip();
-  }
+sentryTest.skip(shouldSkipTracingTest());
 
+sentryTest('should handle aborted fetch calls', async ({ getLocalTestUrl, page }) => {
   const url = await getLocalTestUrl({ testDir: __dirname });
 
   await page.route('**/foo', async () => {

@@ -52,62 +52,63 @@ sentryTest(
   },
 );
 
-sentryTest(
-  'httpContextIntegration filters sensitive query params in the referer span attribute',
-  async ({ getLocalTestUrl, page }) => {
-    sentryTest.skip(shouldSkipTracingTest());
+sentryTest.describe('tracing', () => {
+  sentryTest.skip(shouldSkipTracingTest());
+
+  sentryTest(
+    'httpContextIntegration filters sensitive query params in the referer span attribute',
+    async ({ getLocalTestUrl, page }) => {
+      const url = await getLocalTestUrl({ testDir: __dirname });
+
+      const spanPromise = waitForStreamedSpan(page, span => span.is_segment && getSpanOp(span) === 'pageload');
+
+      await page.goto(url, { referer: `${url}?jwt=sensitive-jwt-value&page=1` });
+
+      const pageloadSpan = await spanPromise;
+
+      expect(pageloadSpan.attributes['http.request.header.referer']).toEqual({
+        type: 'array',
+        value: [`${url}?jwt=[Filtered]&page=1`],
+      });
+    },
+  );
+
+  sentryTest('httpContextIntegration captures url, user-agent, and referer', async ({ getLocalTestUrl, page }) => {
     const url = await getLocalTestUrl({ testDir: __dirname });
 
     const spanPromise = waitForStreamedSpan(page, span => span.is_segment && getSpanOp(span) === 'pageload');
 
-    await page.goto(url, { referer: `${url}?jwt=sensitive-jwt-value&page=1` });
+    await page.goto(url, { referer: 'https://sentry.io/' });
 
     const pageloadSpan = await spanPromise;
 
+    expect(pageloadSpan.attributes[URL_FULL]).toEqual({ type: 'string', value: expect.any(String) });
+    expect(pageloadSpan.attributes[USER_AGENT_ORIGINAL]).toEqual({
+      type: 'string',
+      value: expect.any(String),
+    });
     expect(pageloadSpan.attributes['http.request.header.referer']).toEqual({
       type: 'array',
-      value: [`${url}?jwt=[Filtered]&page=1`],
+      value: ['https://sentry.io/'],
     });
-  },
-);
-
-sentryTest('httpContextIntegration captures url, user-agent, and referer', async ({ getLocalTestUrl, page }) => {
-  sentryTest.skip(shouldSkipTracingTest());
-  const url = await getLocalTestUrl({ testDir: __dirname });
-
-  const spanPromise = waitForStreamedSpan(page, span => span.is_segment && getSpanOp(span) === 'pageload');
-
-  await page.goto(url, { referer: 'https://sentry.io/' });
-
-  const pageloadSpan = await spanPromise;
-
-  expect(pageloadSpan.attributes[URL_FULL]).toEqual({ type: 'string', value: expect.any(String) });
-  expect(pageloadSpan.attributes[USER_AGENT_ORIGINAL]).toEqual({
-    type: 'string',
-    value: expect.any(String),
   });
-  expect(pageloadSpan.attributes['http.request.header.referer']).toEqual({
-    type: 'array',
-    value: ['https://sentry.io/'],
-  });
+
+  sentryTest(
+    'httpContextIntegration only attaches the user agent to non-segment spans',
+    async ({ getLocalTestUrl, page }) => {
+      const url = await getLocalTestUrl({ testDir: __dirname });
+
+      const spanPromise = waitForStreamedSpan(page, span => span.name === 'child-span');
+
+      await page.goto(url, { referer: 'https://sentry.io/' });
+
+      const childSpan = await spanPromise;
+
+      expect(childSpan.is_segment).toBe(false);
+      expect(childSpan.attributes[USER_AGENT_ORIGINAL]).toEqual({ type: 'string', value: expect.any(String) });
+      // The document URL and referer only belong on the segment span.
+      expect(childSpan.attributes[URL_FULL]).toBeUndefined();
+      expect(childSpan.attributes['http.request.header.referer']).toBeUndefined();
+    },
+  );
 });
-
-sentryTest(
-  'httpContextIntegration only attaches the user agent to non-segment spans',
-  async ({ getLocalTestUrl, page }) => {
-    sentryTest.skip(shouldSkipTracingTest());
-    const url = await getLocalTestUrl({ testDir: __dirname });
-
-    const spanPromise = waitForStreamedSpan(page, span => span.name === 'child-span');
-
-    await page.goto(url, { referer: 'https://sentry.io/' });
-
-    const childSpan = await spanPromise;
-
-    expect(childSpan.is_segment).toBe(false);
-    expect(childSpan.attributes[USER_AGENT_ORIGINAL]).toEqual({ type: 'string', value: expect.any(String) });
-    // The document URL and referer only belong on the segment span.
-    expect(childSpan.attributes[URL_FULL]).toBeUndefined();
-    expect(childSpan.attributes['http.request.header.referer']).toBeUndefined();
-  },
-);

@@ -12,7 +12,7 @@ import type {
   ResponseFunctionCall,
   ResponseStreamingEvent,
 } from './types';
-import { isChatCompletionChunk, isResponsesApiStreamEvent } from './utils';
+import { isChatCompletionChunk, isResponseFunctionCall, isResponsesApiStreamEvent } from './utils';
 
 /**
  * State object used to accumulate information from a stream of OpenAI events/chunks.
@@ -49,7 +49,7 @@ interface StreamingState {
    * Accumulated function calls from Responses API streaming.
    * @see https://platform.openai.com/docs/guides/function-calling?api-mode=responses#streaming
    */
-  responsesApiToolCalls: Array<ResponseFunctionCall | unknown>;
+  responsesApiToolCalls: ResponseFunctionCall[];
 }
 
 /**
@@ -172,7 +172,7 @@ function processResponsesApiEvent(
   // Handle output text delta
   if (recordOutputs) {
     // Handle tool call events for Responses API
-    if (event.type === 'response.output_item.done' && 'item' in event) {
+    if (event.type === 'response.output_item.done' && 'item' in event && isResponseFunctionCall(event.item)) {
       state.responsesApiToolCalls.push(event.item);
     }
 
@@ -227,9 +227,7 @@ function hasOutput(event: unknown): boolean {
       return !!(event as { delta?: unknown }).delta;
     }
     // A function call's name arrives on the event that opens its output item.
-    return (
-      type === 'response.output_item.added' && (event as { item?: { type?: unknown } }).item?.type === 'function_call'
-    );
+    return type === 'response.output_item.added' && isResponseFunctionCall((event as { item?: unknown }).item);
   }
   return false;
 }

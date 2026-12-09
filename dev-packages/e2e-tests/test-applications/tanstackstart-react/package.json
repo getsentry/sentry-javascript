@@ -27,7 +27,7 @@
     "mysql": "^2.18.1"
   },
   "devDependencies": {
-    "@sentry/conventions": "0.37.0",
+    "@sentry/conventions": "0.38.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@types/node": "^24.10.0",
@@ -42,7 +42,8 @@
     "variants": [
       {
         "label": "tanstackstart-react (hoisted)",
-        "build-command": "pnpm test:build:hoisted"
+        "build-command": "pnpm test:build:hoisted",
+        "assert-command": "pnpm playwright test tests/server-build.test.ts tests/db-drivers.test.ts"
       }
     ],
     "optionalVariants": [

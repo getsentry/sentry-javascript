@@ -2,6 +2,8 @@ import { expect } from '@playwright/test';
 import { sentryTest } from '../../../../utils/fixtures';
 import { getCustomRecordingEvents, shouldSkipReplayTest, waitForReplayRequest } from '../../../../utils/replayHelpers';
 
+sentryTest.skip(shouldSkipReplayTest());
+
 [
   {
     id: 'link',
@@ -30,10 +32,6 @@ import { getCustomRecordingEvents, shouldSkipReplayTest, waitForReplayRequest } 
 ].forEach(({ id, slowClick }) => {
   if (slowClick) {
     sentryTest(`slow click is captured for ${id}`, async ({ getLocalTestUrl, page }) => {
-      if (shouldSkipReplayTest()) {
-        sentryTest.skip();
-      }
-
       const url = await getLocalTestUrl({ testDir: __dirname });
 
       await Promise.all([waitForReplayRequest(page, 0), page.goto(url)]);
@@ -78,10 +76,6 @@ import { getCustomRecordingEvents, shouldSkipReplayTest, waitForReplayRequest } 
     });
   } else {
     sentryTest(`slow click is not captured for ${id}`, async ({ getLocalTestUrl, page }) => {
-      if (shouldSkipReplayTest()) {
-        sentryTest.skip();
-      }
-
       const url = await getLocalTestUrl({ testDir: __dirname });
 
       await Promise.all([waitForReplayRequest(page, 0), page.goto(url)]);

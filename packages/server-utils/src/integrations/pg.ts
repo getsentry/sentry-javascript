@@ -338,4 +338,4 @@ function getConnectionString(params: PgConnectionParams): string {
  * and `pg-pool`'s `Pool.prototype.connect`. Requires the Sentry runtime
  * hook or bundler plugin to be active.
  */
-export const postgresIntegration = defineIntegration(_postgresIntegration);
+export const postgresIntegration = /* @__PURE__ */ defineIntegration(_postgresIntegration);

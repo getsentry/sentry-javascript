@@ -34,4 +34,4 @@ const _expressIntegration = ((options: ExpressIntegrationOptions = {}) => {
  *
  * Requires the Sentry runtime hook or bundler plugin to be active.
  */
-export const expressIntegration = defineIntegration(_expressIntegration);
+export const expressIntegration = /* @__PURE__ */ defineIntegration(_expressIntegration);

@@ -71,4 +71,4 @@ const _prismaIntegration = ((options?: PrismaOptions) => {
  *    }
  *    ```
  */
-export const prismaIntegration = defineIntegration(_prismaIntegration);
+export const prismaIntegration = /* @__PURE__ */ defineIntegration(_prismaIntegration);
