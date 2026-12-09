@@ -4,7 +4,7 @@
   "//": "Sentry is initialized from server/plugins/sentry.ts, a Nitro plugin. Build-time instrumentation means there is no `--import` preload and nothing to copy into .output.",
   "scripts": {
     "clean": "pnpx rimraf node_modules pnpm-lock.yaml .nitro .output",
-    "build": "with-mock-sentry-server vite build",
+    "build": "with-mock-sentry-sourcemaps-server vite build",
     "preview": "HOST=localhost PORT=3030 vite preview",
     "start": "HOST=localhost PORT=3030 node .output/server/index.mjs",
     "test:prod": "TEST_ENV=production playwright test",

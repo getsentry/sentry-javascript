@@ -4,7 +4,7 @@
   "version": "0.0.1",
   "type": "module",
   "scripts": {
-    "build": "with-mock-sentry-server vite build",
+    "build": "with-mock-sentry-sourcemaps-server vite build",
     "dev": "vite dev",
     "start": "node .output/server/index.mjs",
     "test": "playwright test",

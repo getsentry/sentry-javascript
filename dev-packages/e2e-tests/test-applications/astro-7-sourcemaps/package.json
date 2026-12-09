@@ -5,7 +5,7 @@
   "version": "0.0.1",
   "private": true,
   "scripts": {
-    "build": "with-mock-sentry-server astro build",
+    "build": "with-mock-sentry-sourcemaps-server astro build",
     "test:build": "pnpm install && pnpm build",
     "test:assert": "node assert-build.ts",
     "test:build:static": "E2E_ASTRO_OUTPUT=static pnpm test:build",

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "with-mock-sentry-server nuxt ${NUXT_COMMAND:-build}",
+    "build": "with-mock-sentry-sourcemaps-server nuxt ${NUXT_COMMAND:-build}",
     "clean": "npx nuxi cleanup",
     "test:build": "pnpm install && pnpm build",
     "test:assert": "pnpm ts-node --script-mode assert-build.ts",

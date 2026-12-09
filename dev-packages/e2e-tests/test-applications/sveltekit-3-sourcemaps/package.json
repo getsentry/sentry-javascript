@@ -5,7 +5,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "with-mock-sentry-server vite build",
+    "build": "with-mock-sentry-sourcemaps-server vite build",
     "clean": "npx rimraf node_modules pnpm-lock.yaml",
     "test:build": "pnpm install && pnpm build",
     "test:assert": "node assert-build.ts",

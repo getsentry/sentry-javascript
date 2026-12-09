@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "build": "with-mock-sentry-server next build ${E2E_NEXT_WEBPACK:+--webpack}",
+    "build": "with-mock-sentry-sourcemaps-server next build ${E2E_NEXT_WEBPACK:+--webpack}",
     "clean": "npx rimraf node_modules pnpm-lock.yaml",
     "test:build": "pnpm install && pnpm build",
     "test:assert": "pnpm ts-node --script-mode assert-build.ts",

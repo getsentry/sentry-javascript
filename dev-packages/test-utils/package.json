@@ -8,7 +8,7 @@
   "module": "build/esm/index.js",
   "types": "build/types/index.d.ts",
   "bin": {
-    "with-mock-sentry-server": "build/cjs/with-mock-sentry-server.js"
+    "with-mock-sentry-sourcemaps-server": "build/cjs/with-mock-sentry-sourcemaps-server.js"
   },
   "files": [
     "/build"

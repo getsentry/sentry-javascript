@@ -3,7 +3,7 @@
   "sideEffects": false,
   "type": "module",
   "scripts": {
-    "build": "with-mock-sentry-server remix vite:build",
+    "build": "with-mock-sentry-sourcemaps-server remix vite:build",
     "clean": "npx rimraf node_modules pnpm-lock.yaml",
     "test:build": "pnpm install && pnpm build",
     "test:build:no-upload": "pnpm install && E2E_NO_UPLOAD=1 pnpm build",

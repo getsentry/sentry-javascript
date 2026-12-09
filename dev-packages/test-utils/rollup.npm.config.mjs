@@ -7,7 +7,7 @@ export default makeNPMConfigVariants(
       'src/cli.ts',
       'src/cloudflare.ts',
       'src/tunnel-suite.ts',
-      'src/with-mock-sentry-server.ts',
+      'src/with-mock-sentry-sourcemaps-server.ts',
     ],
     packageSpecificConfig: {
       output: {
