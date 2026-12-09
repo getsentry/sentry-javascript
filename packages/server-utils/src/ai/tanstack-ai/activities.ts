@@ -1,4 +1,4 @@
-import type { Span, SpanAttributes } from '@sentry/core';
+import type { Span } from '@sentry/core';
 import { isObjectLike, startInactiveSpan, stringify } from '@sentry/core';
 import {
   GEN_AI_EMBEDDINGS_INPUT,
@@ -11,6 +11,7 @@ import {
   GEN_AI_RESPONSE_MODEL,
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
+import type { GenAiSpanResult } from '../core/span-hooks';
 import { runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
 import {
   getEvaluationInputMessages,
@@ -22,104 +23,66 @@ import {
 import { TANSTACK_AI_ORIGIN } from './constants';
 import type { TanstackAIOptions } from './index';
 import type { TanstackAICallInfo } from './types';
-import { getRequestAttributes, getUsageAttributes } from './utils';
+import { getRequestAttributes, getUsageAttributes, toGenAiPart } from './utils';
 
 /** The activities that we trace, by the gen_ai operation of their span. */
 export type TanstackAIActivityOperation = 'embeddings' | 'decide';
 
-/** What the span needs when the activity ends. */
-export interface TanstackAIActivitySpan {
-  span: Span;
-  end(result: { response?: unknown; error?: unknown }): void;
-}
-
 /**
  * Starts the span of an `embed()` or `decide()` call. `call` is the options object of the call. The
  * span covers the whole call, and the channel makes it active, so the provider integrations skip the
- * request that the adapter sends.
+ * request that the adapter sends. Returns the span and the function that ends it.
  */
 export function startTanstackAIActivitySpan(
   options: TanstackAIOptions,
   operation: TanstackAIActivityOperation,
   call: TanstackAICallInfo,
-): TanstackAIActivitySpan {
+): [Span, (result: GenAiSpanResult<unknown>) => void] {
   const { recordInputs, recordOutputs } = resolveGenAiCallRecording(options, call);
   const adapter = isObjectLike(call.adapter) ? call.adapter : {};
-  const model = typeof adapter.model === 'string' ? adapter.model : undefined;
 
   const span = startInactiveSpan({
-    name: model ? `${operation} ${model}` : operation,
+    name: `${operation} ${adapter.model}`,
     op: getGenAiSpanOp(operation),
     attributes: {
       [SENTRY_ORIGIN]: TANSTACK_AI_ORIGIN,
       [GEN_AI_OPERATION_NAME]: operation,
-      [GEN_AI_PROVIDER_NAME]: typeof adapter.name === 'string' ? adapter.name : undefined,
-      [GEN_AI_REQUEST_MODEL]: model,
+      [GEN_AI_PROVIDER_NAME]: adapter.name as string,
+      [GEN_AI_REQUEST_MODEL]: adapter.model as string,
       ...getRequestAttributes(call.modelOptions as Record<string, unknown> | undefined),
-      ...(recordInputs ? getInputAttributes(operation, call) : {}),
+      ...(recordInputs &&
+        (operation === 'decide'
+          ? { [GEN_AI_INPUT_MESSAGES]: getEvaluationInputMessages({ state: call.state, questions: call.questions }) }
+          : { [GEN_AI_EMBEDDINGS_INPUT]: stringify([call.input].flat().map(toEmbeddingInput)) })),
     },
   });
   runGenAiSpanStart(options, span, call);
 
-  return {
+  return [
     span,
-    end({ response, error }) {
-      if (error !== undefined) {
+    result => {
+      const { response } = result;
+      if ('error' in result) {
         markCancelledIfAborted(span, call.abortSignal as AbortSignal | undefined);
-        runGenAiSpanEnd(options, span, call, { error });
-        return;
+      } else if (isObjectLike(response)) {
+        // `decide()` returns the answers by question key, with its metadata under the reserved `meta` key.
+        const { meta, ...answers } = response;
+        const info = isObjectLike(meta) ? meta : response;
+        span.setAttributes({
+          [GEN_AI_RESPONSE_MODEL]: info.model as string,
+          [GEN_AI_RESPONSE_ID]: info.id as string,
+          ...(isObjectLike(info.usage) && getUsageAttributes(info.usage)),
+          // The embedding vectors are not recorded, like in the provider integrations.
+          ...(operation === 'decide' &&
+            recordOutputs && { [GEN_AI_OUTPUT_MESSAGES]: getEvaluationOutputMessages(answers) }),
+        });
       }
-      if (isObjectLike(response)) {
-        span.setAttributes(getResponseAttributes(operation, response, recordOutputs));
-      }
-      runGenAiSpanEnd(options, span, call, { response });
+      runGenAiSpanEnd(options, span, call, result);
     },
-  };
+  ];
 }
 
-function getInputAttributes(operation: TanstackAIActivityOperation, call: TanstackAICallInfo): SpanAttributes {
-  if (operation === 'decide') {
-    return { [GEN_AI_INPUT_MESSAGES]: getEvaluationInputMessages({ state: call.state, questions: call.questions }) };
-  }
-  const input = Array.isArray(call.input) ? call.input : [call.input];
-  return { [GEN_AI_EMBEDDINGS_INPUT]: stringify(input.map(toEmbeddingInput)) };
-}
-
-/**
- * A text part becomes its text, so a text-only input looks like the input of the provider SDKs. An
- * image keeps only its URL, because inline images are base64 data.
- */
+// An item is a string, a part, or an array of parts.
 function toEmbeddingInput(item: unknown): unknown {
-  if (Array.isArray(item)) {
-    return item.map(toEmbeddingInput);
-  }
-  if (!isObjectLike(item)) {
-    return item;
-  }
-  if (item.type === 'text') {
-    return item.content;
-  }
-  const source = isObjectLike(item.source) ? item.source : {};
-  return source.type === 'url'
-    ? { type: 'uri', modality: item.type, uri: source.value }
-    : { type: 'blob', modality: item.type };
-}
-
-function getResponseAttributes(
-  operation: TanstackAIActivityOperation,
-  response: Record<string, unknown>,
-  recordOutputs: boolean,
-): SpanAttributes {
-  // `decide()` returns the answers by question key, with its metadata under the reserved `meta` key.
-  const { meta, ...answers } = response;
-  const info = operation === 'decide' && isObjectLike(meta) ? meta : response;
-  return {
-    [GEN_AI_RESPONSE_MODEL]: typeof info.model === 'string' ? info.model : undefined,
-    [GEN_AI_RESPONSE_ID]: typeof info.id === 'string' ? info.id : undefined,
-    ...(isObjectLike(info.usage) ? getUsageAttributes(info.usage) : {}),
-    // The embedding vectors are not recorded, like in the provider integrations.
-    ...(operation === 'decide' && recordOutputs
-      ? { [GEN_AI_OUTPUT_MESSAGES]: getEvaluationOutputMessages(answers) }
-      : {}),
-  };
+  return Array.isArray(item) ? item.map(toEmbeddingInput) : isObjectLike(item) ? toGenAiPart(item) : item;
 }

@@ -252,7 +252,7 @@ describe('TanStack AI integration', () => {
             // The inline image is not recorded.
             expect(JSON.parse(String(attr(embedding, GEN_AI_EMBEDDINGS_INPUT)))).toEqual([
               'a red guitar',
-              { type: 'blob', modality: 'image' },
+              { type: 'image' },
             ]);
             expect(failed!.name).toBe('embeddings broken-model');
             expect(failed!.status).toBe('error');

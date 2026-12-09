@@ -3,7 +3,7 @@ import type { IntegrationFn } from '@sentry/core';
 import { consoleSandbox, defineIntegration, isObjectLike } from '@sentry/core';
 import type { TanstackAIOptions } from '../ai/tanstack-ai';
 import { instrumentTanstackAIChatCall } from '../ai/tanstack-ai';
-import type { TanstackAIActivityOperation, TanstackAIActivitySpan } from '../ai/tanstack-ai/activities';
+import type { TanstackAIActivityOperation } from '../ai/tanstack-ai/activities';
 import { startTanstackAIActivitySpan } from '../ai/tanstack-ai/activities';
 import { TANSTACK_AI_INTEGRATION_NAME, TANSTACK_AI_MIDDLEWARE_BRAND } from '../ai/tanstack-ai/constants';
 import { CHANNELS } from '../orchestrion/channels';
@@ -12,7 +12,9 @@ import { invokeOrchestrionInstrumentation } from '../orchestrion/instrumentation
 import type { OrchestrionChannelContext } from '../orchestrion/types';
 import { bindTracingChannelToSpan, safeChannelCallback } from '../tracing-channel';
 
-type ActivityChannelContext = OrchestrionChannelContext & { _sentryActivitySpan?: TanstackAIActivitySpan };
+type ActivityChannelContext = OrchestrionChannelContext & {
+  _sentryEndSpan?: ReturnType<typeof startTanstackAIActivitySpan>[1];
+};
 
 const ACTIVITY_CHANNELS = /* @__PURE__ */ (() =>
   [
@@ -69,12 +71,13 @@ function instrumentTanstackAIActivities(options: TanstackAIOptions): void {
         if (!isObjectLike(call)) {
           return undefined;
         }
-        data._sentryActivitySpan = startTanstackAIActivitySpan(options, operation, call);
-        return data._sentryActivitySpan.span;
+        const [span, endSpan] = startTanstackAIActivitySpan(options, operation, call);
+        data._sentryEndSpan = endSpan;
+        return span;
       },
       {
         beforeSpanEnd: (_span, data) => {
-          data._sentryActivitySpan?.end('error' in data ? { error: data.error } : { response: data.result });
+          data._sentryEndSpan?.('error' in data ? { error: data.error } : { response: data.result });
         },
       },
     );
