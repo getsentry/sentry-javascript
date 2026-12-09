@@ -53,15 +53,16 @@ function createNitro(options: Partial<NitroLike['options']> = {}) {
   };
 }
 
-function createManager(decision: Decision = ENABLE_HIDDEN) {
+function createManager(decision: Decision = ENABLE_HIDDEN, { uploaded = true, uploadPossible = true } = {}) {
   return {
-    logger: { debug: vi.fn() },
+    logger: { debug: vi.fn(), error: vi.fn() },
     telemetry: { emitBundlerPluginExecutionSignal: vi.fn(async () => undefined) },
     createRelease: vi.fn(async () => undefined),
     injectDebugIds: vi.fn(async () => undefined),
-    uploadSourcemaps: vi.fn(async () => ({ uploaded: true })),
+    uploadSourcemaps: vi.fn(async () => ({ uploaded })),
     deleteArtifacts: vi.fn(async () => undefined),
     sourceMaps: {
+      uploadPossible,
       decide: vi.fn(() => decision),
       logDecision: vi.fn(),
       deleteFromOutput: vi.fn(async () => undefined),
@@ -178,6 +179,45 @@ describe('Nitro module source maps', () => {
     expect(manager.uploadSourcemaps).toHaveBeenCalledWith([serverDir], { prepareArtifacts: false });
     expect(manager.sourceMaps.deleteFromOutput).toHaveBeenCalledWith([sourceMap]);
     expect(manager.deleteArtifacts).toHaveBeenCalled();
+  });
+
+  it('keeps the maps it turned on when the upload fails', async () => {
+    const { nitro, callCompiled } = createNitro();
+    const manager = createManager(ENABLE_HIDDEN, { uploaded: false });
+    writeOutputFile('index.mjs.map');
+
+    setup(nitro, manager);
+    await callCompiled();
+
+    expect(manager.sourceMaps.deleteFromOutput).not.toHaveBeenCalled();
+    expect(manager.logger.error).toHaveBeenCalledWith(
+      'The source maps were not uploaded, so they stay in the build output.',
+    );
+  });
+
+  it('removes the maps after a failed upload with `sourcemaps.delete: true`', async () => {
+    const { nitro, callCompiled } = createNitro();
+    const manager = createManager(ENABLE_HIDDEN, { uploaded: false });
+    const sourceMap = writeOutputFile('index.mjs.map');
+
+    setup(nitro, manager, { sourcemaps: { delete: true } });
+    await callCompiled();
+
+    expect(manager.sourceMaps.deleteFromOutput).toHaveBeenCalledWith([sourceMap]);
+  });
+
+  it('removes the maps when no upload can run and the decision says so', async () => {
+    const { nitro, callCompiled } = createNitro({ sourcemap: true, ...userLayer(true) });
+    const manager = createManager(
+      { enableHidden: true, deleteAfterUpload: true },
+      { uploaded: false, uploadPossible: false },
+    );
+    const sourceMap = writeOutputFile('index.mjs.map');
+
+    setup(nitro, manager);
+    await callCompiled();
+
+    expect(manager.sourceMaps.deleteFromOutput).toHaveBeenCalledWith([sourceMap]);
   });
 
   it('does not count a `sourcemap` set by a preset as set by the user', () => {

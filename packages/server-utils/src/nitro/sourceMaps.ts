@@ -31,13 +31,14 @@ type NitroBuildPluginOptions = Pick<
 
 /** The parts of `@sentry/bundler-plugins/core`'s `SentryBuildPluginManager` that the Nitro module uses. */
 interface NitroBuildPluginManager {
-  logger: { debug(message: string): void };
+  logger: { debug(message: string): void; error(message: string): void };
   telemetry: { emitBundlerPluginExecutionSignal(): Promise<void> };
   createRelease(): Promise<void>;
   injectDebugIds(buildArtifactPaths: string[]): Promise<void>;
-  uploadSourcemaps(buildArtifactPaths: string[], opts?: { prepareArtifacts?: boolean }): Promise<unknown>;
+  uploadSourcemaps(buildArtifactPaths: string[], opts?: { prepareArtifacts?: boolean }): Promise<{ uploaded: boolean }>;
   deleteArtifacts(): Promise<void>;
   sourceMaps: {
+    uploadPossible: boolean;
     decide(kind: SourceMapKind, options?: { log?: boolean }): SourceMapDecision;
     logDecision(decision: SourceMapDecision): void;
     deleteFromOutput(sourceMapPaths: string[]): Promise<void>;
@@ -113,13 +114,19 @@ export function setupNitroSourceMaps(
     }
 
     await manager.injectDebugIds([serverDir]);
-    if (upload) {
-      // The debug IDs are in the output already, so the upload needs no prepared copies.
-      await manager.uploadSourcemaps([serverDir], { prepareArtifacts: false });
-    }
+    // The debug IDs are in the output already, so the upload needs no prepared copies.
+    const { uploaded } = upload
+      ? await manager.uploadSourcemaps([serverDir], { prepareArtifacts: false })
+      : { uploaded: false };
 
     if (decision.deleteAfterUpload) {
-      await manager.sourceMaps.deleteFromOutput(findSourceMapFiles(serverDir));
+      // When an upload could run, the maps stay unless it worked, so a failed upload can be retried by hand.
+      // `sourcemaps.delete: true` removes them either way.
+      if (!manager.sourceMaps.uploadPossible || uploaded || options.sourcemaps?.delete === true) {
+        await manager.sourceMaps.deleteFromOutput(findSourceMapFiles(serverDir));
+      } else {
+        manager.logger.error('The source maps were not uploaded, so they stay in the build output.');
+      }
     }
     // TODO(v12): Remove along with `sourcemaps.filesToDeleteAfterUpload`, whose files this deletes.
     if (upload || options.sourcemaps?.delete === true) {
