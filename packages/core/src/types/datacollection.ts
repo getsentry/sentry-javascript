@@ -163,6 +163,8 @@ export type DeepRequired<T> = T extends (...args: never) => unknown
  * Use it with `satisfies` to make your build fail when an SDK update adds a new key, so you decide on each new
  * category before it is collected.
  *
+ * Note: An SDK update can break your build with this type, also a minor update. This is intended.
+ *
  * @example
  * ```ts
  * Sentry.init({
