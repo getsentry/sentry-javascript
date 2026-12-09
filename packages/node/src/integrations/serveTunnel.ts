@@ -26,4 +26,4 @@ import { makeServeTunnelIntegration } from '@sentry/server-utils';
  * });
  * ```
  */
-export const serveTunnelIntegration = makeServeTunnelIntegration();
+export const serveTunnelIntegration = /* @__PURE__ */ makeServeTunnelIntegration();

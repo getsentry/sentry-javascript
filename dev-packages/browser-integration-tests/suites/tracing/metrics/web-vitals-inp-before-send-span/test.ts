@@ -10,10 +10,12 @@ import {
   waitForStreamedSpanEnvelope,
 } from '../../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest());
+
 sentryTest('runs `beforeSendSpan` for the streamed INP span', async ({ browserName, getLocalTestUrl, page }) => {
   const supportedBrowsers = ['chromium'];
 
-  if (shouldSkipTracingTest() || !supportedBrowsers.includes(browserName)) {
+  if (!supportedBrowsers.includes(browserName)) {
     sentryTest.skip();
   }
 

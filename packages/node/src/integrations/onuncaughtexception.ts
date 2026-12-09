@@ -32,25 +32,27 @@ const INTEGRATION_NAME = 'OnUncaughtException' as const;
 /**
  * Add a global exception handler.
  */
-export const onUncaughtExceptionIntegration = defineIntegration((options: Partial<OnUncaughtExceptionOptions> = {}) => {
-  const optionsWithDefaults = {
-    exitEvenIfOtherHandlersAreRegistered: false,
-    ...options,
-  };
+export const onUncaughtExceptionIntegration = /* @__PURE__ */ defineIntegration(
+  (options: Partial<OnUncaughtExceptionOptions> = {}) => {
+    const optionsWithDefaults = {
+      exitEvenIfOtherHandlersAreRegistered: false,
+      ...options,
+    };
 
-  return {
-    name: INTEGRATION_NAME,
-    setup(client: NodeClient) {
-      // errors in worker threads are already handled by the childProcessIntegration
-      // also we don't want to exit the Node process on worker thread errors
-      if (!isMainThread) {
-        return;
-      }
+    return {
+      name: INTEGRATION_NAME,
+      setup(client: NodeClient) {
+        // errors in worker threads are already handled by the childProcessIntegration
+        // also we don't want to exit the Node process on worker thread errors
+        if (!isMainThread) {
+          return;
+        }
 
-      global.process.on('uncaughtException', makeErrorHandler(client, optionsWithDefaults));
-    },
-  };
-});
+        global.process.on('uncaughtException', makeErrorHandler(client, optionsWithDefaults));
+      },
+    };
+  },
+);
 
 type ErrorHandler = { _errorHandler: boolean } & ((error: Error) => void);
 

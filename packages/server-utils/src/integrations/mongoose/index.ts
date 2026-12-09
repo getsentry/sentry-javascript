@@ -188,4 +188,4 @@ function stashParentSpan(self: object | undefined): void {
  * diagnostics_channel subscription, so this single integration covers every
  * supported version once it replaces the OTel one.
  */
-export const mongooseIntegration = defineIntegration(_mongooseIntegration);
+export const mongooseIntegration = /* @__PURE__ */ defineIntegration(_mongooseIntegration);

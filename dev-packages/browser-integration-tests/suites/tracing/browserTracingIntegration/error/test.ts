@@ -11,11 +11,13 @@ import {
 } from '../../../../utils/helpers';
 import { collectStreamedSpans, getSpanOp, waitForStreamedSpan } from '../../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest());
+
 sentryTest(
   'puts the page path onto an error caught during pageload',
   async ({ getLocalTestUrl, page, browserName }) => {
     // WebKit treats errors from runScriptInSandbox as Script Errors, which Sentry skips.
-    sentryTest.skip(shouldSkipTracingTest() || browserName === 'webkit');
+    sentryTest.skip(browserName === 'webkit');
     const url = await getLocalTestUrl({ testDir: __dirname });
     const spans = collectStreamedSpans(page);
     const pageloadPromise = waitForStreamedSpan(page, span => getSpanOp(span) === PAGELOAD);

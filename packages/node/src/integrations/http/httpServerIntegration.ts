@@ -16,7 +16,7 @@ import { DEBUG_BUILD } from '../../debug-build';
 // Re-export so existing test imports continue to work; the implementation now lives in core.
 export { recordRequestSession };
 
-const HTTP_SERVER_INSTRUMENTED_KEY = createContextKey('sentry_http_server_instrumented');
+const HTTP_SERVER_INSTRUMENTED_KEY = /* @__PURE__ */ createContextKey('sentry_http_server_instrumented');
 const INTEGRATION_NAME = 'Http.Server' as const;
 
 // Inlining this type to not depend on newer TS types
@@ -166,7 +166,7 @@ const _httpServerIntegration = ((options: HttpServerIntegrationOptions = {}) => 
  *
  * @see {@link ../../light/integrations/httpServerIntegration.ts} for the lightweight version without OpenTelemetry
  */
-export const httpServerIntegration = defineIntegration(_httpServerIntegration) as (
+export const httpServerIntegration = /* @__PURE__ */ defineIntegration(_httpServerIntegration) as (
   options?: HttpServerIntegrationOptions,
 ) => Integration & {
   name: 'Http.Server';

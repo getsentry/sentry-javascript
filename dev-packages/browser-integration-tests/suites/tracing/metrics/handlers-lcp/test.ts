@@ -9,13 +9,15 @@ import { sentryTest } from '../../../../utils/fixtures';
 import { shouldSkipTracingTest, waitForLcpCandidate } from '../../../../utils/helpers';
 import { getSpanOp, waitForStreamedSpan } from '../../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest());
+
 const bundle = process.env.PW_BUNDLE || '';
 
 sentryTest(
   'should capture metrics for LCP instrumentation handlers',
   async ({ browserName, getLocalTestUrl, page }) => {
     // This uses a utility that is not exported in CDN bundles
-    if (shouldSkipTracingTest() || browserName !== 'chromium' || bundle.startsWith('bundle')) {
+    if (browserName !== 'chromium' || bundle.startsWith('bundle')) {
       sentryTest.skip();
     }
 

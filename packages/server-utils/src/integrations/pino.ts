@@ -110,7 +110,7 @@ function stripIgnoredFields(result: PinoResult): PinoResult {
   return rest;
 }
 
-const _pinoIntegration = defineIntegration((userOptions: DeepPartial<PinoOptions> = {}) => {
+const _pinoIntegration = /* @__PURE__ */ defineIntegration((userOptions: DeepPartial<PinoOptions> = {}) => {
   const options: PinoOptions = {
     autoInstrument: userOptions.autoInstrument !== false,
     error: { ...DEFAULT_OPTIONS.error, ...userOptions.error },
@@ -221,7 +221,7 @@ const _pinoIntegration = defineIntegration((userOptions: DeepPartial<PinoOptions
  *
  * Requires Pino >=v8.0.0
  */
-export const pinoIntegration = Object.assign(_pinoIntegration, {
+export const pinoIntegration = /* @__PURE__ */ Object.assign(_pinoIntegration, {
   trackLogger(logger: unknown): void {
     if (isObjectLike(logger) && 'levels' in logger) {
       (logger as Pino)[SENTRY_TRACK_SYMBOL] = 'track';

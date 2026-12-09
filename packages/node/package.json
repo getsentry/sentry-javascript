@@ -1,6 +1,6 @@
 {
   "name": "@sentry/node",
-  "version": "11.23.0",
+  "version": "11.25.0",
   "description": "Sentry Node SDK using OpenTelemetry for performance instrumentation",
   "repository": "git://github.com/getsentry/sentry-javascript.git",
   "homepage": "https://github.com/getsentry/sentry-javascript/tree/master/packages/node",
@@ -20,7 +20,13 @@
     ".": {
       "import": {
         "types": "./build/types/index.d.ts",
-        "default": "./build/esm/index.js"
+        "workerd": "./build/esm/index.js",
+        "worker": "./build/esm/index.js",
+        "edge-light": "./build/esm/index.js",
+        "node": "./build/esm-flat/index.js",
+        "browser": "./build/esm/index.js",
+        "module": "./build/esm/index.js",
+        "default": "./build/esm-flat/index.js"
       },
       "require": {
         "types": "./build/types/index.d.ts",
@@ -35,7 +41,13 @@
     "./vite": {
       "import": {
         "types": "./build/types/bundler-plugin/vite.d.ts",
-        "default": "./build/esm/bundler-plugin/vite.js"
+        "workerd": "./build/esm/bundler-plugin/vite.js",
+        "worker": "./build/esm/bundler-plugin/vite.js",
+        "edge-light": "./build/esm/bundler-plugin/vite.js",
+        "node": "./build/esm-flat/bundler-plugin/vite.js",
+        "browser": "./build/esm/bundler-plugin/vite.js",
+        "module": "./build/esm/bundler-plugin/vite.js",
+        "default": "./build/esm-flat/bundler-plugin/vite.js"
       },
       "require": {
         "types": "./build/types/bundler-plugin/vite.d.ts",
@@ -45,7 +57,13 @@
     "./rollup": {
       "import": {
         "types": "./build/types/bundler-plugin/rollup.d.ts",
-        "default": "./build/esm/bundler-plugin/rollup.js"
+        "workerd": "./build/esm/bundler-plugin/rollup.js",
+        "worker": "./build/esm/bundler-plugin/rollup.js",
+        "edge-light": "./build/esm/bundler-plugin/rollup.js",
+        "node": "./build/esm-flat/bundler-plugin/rollup.js",
+        "browser": "./build/esm/bundler-plugin/rollup.js",
+        "module": "./build/esm/bundler-plugin/rollup.js",
+        "default": "./build/esm-flat/bundler-plugin/rollup.js"
       },
       "require": {
         "types": "./build/types/bundler-plugin/rollup.d.ts",
@@ -55,7 +73,13 @@
     "./webpack": {
       "import": {
         "types": "./build/types/bundler-plugin/webpack.d.ts",
-        "default": "./build/esm/bundler-plugin/webpack.js"
+        "workerd": "./build/esm/bundler-plugin/webpack.js",
+        "worker": "./build/esm/bundler-plugin/webpack.js",
+        "edge-light": "./build/esm/bundler-plugin/webpack.js",
+        "node": "./build/esm-flat/bundler-plugin/webpack.js",
+        "browser": "./build/esm/bundler-plugin/webpack.js",
+        "module": "./build/esm/bundler-plugin/webpack.js",
+        "default": "./build/esm-flat/bundler-plugin/webpack.js"
       },
       "require": {
         "types": "./build/types/bundler-plugin/webpack.d.ts",
@@ -65,7 +89,13 @@
     "./esbuild": {
       "import": {
         "types": "./build/types/bundler-plugin/esbuild.d.ts",
-        "default": "./build/esm/bundler-plugin/esbuild.js"
+        "workerd": "./build/esm/bundler-plugin/esbuild.js",
+        "worker": "./build/esm/bundler-plugin/esbuild.js",
+        "edge-light": "./build/esm/bundler-plugin/esbuild.js",
+        "node": "./build/esm-flat/bundler-plugin/esbuild.js",
+        "browser": "./build/esm/bundler-plugin/esbuild.js",
+        "module": "./build/esm/bundler-plugin/esbuild.js",
+        "default": "./build/esm-flat/bundler-plugin/esbuild.js"
       },
       "require": {
         "types": "./build/types/bundler-plugin/esbuild.d.ts",
@@ -75,7 +105,13 @@
     "./nitro": {
       "import": {
         "types": "./build/types/nitro.d.ts",
-        "default": "./build/esm/nitro.js"
+        "workerd": "./build/esm/nitro.js",
+        "worker": "./build/esm/nitro.js",
+        "edge-light": "./build/esm/nitro.js",
+        "node": "./build/esm-flat/nitro.js",
+        "browser": "./build/esm/nitro.js",
+        "module": "./build/esm/nitro.js",
+        "default": "./build/esm-flat/nitro.js"
       }
     }
   },
@@ -84,15 +120,15 @@
   },
   "dependencies": {
     "@opentelemetry/api": "^1.9.1",
-    "@sentry/conventions": "^0.37.0",
-    "@sentry/core": "11.23.0",
-    "@sentry/opentelemetry": "11.23.0",
-    "@sentry/server-runtime-injection": "11.23.0",
-    "@sentry/server-utils": "11.23.0",
-    "@sentry/bundler-plugins": "11.23.0"
+    "@sentry/conventions": "^0.38.0",
+    "@sentry/core": "11.25.0",
+    "@sentry/opentelemetry": "11.25.0",
+    "@sentry/server-runtime-injection": "11.25.0",
+    "@sentry/server-utils": "11.25.0",
+    "@sentry/bundler-plugins": "11.25.0"
   },
   "devDependencies": {
-    "@sentry-internal/rollup-utils": "11.23.0",
+    "@sentry-internal/rollup-utils": "11.25.0",
     "@types/node": "^20.19.0"
   },
   "scripts": {
@@ -117,6 +153,7 @@
       "build:transpile": {
         "outputs": [
           "{projectRoot}/build/esm",
+          "{projectRoot}/build/esm-flat",
           "{projectRoot}/build/cjs",
           "{projectRoot}/build/npm/esm",
           "{projectRoot}/build/npm/cjs",

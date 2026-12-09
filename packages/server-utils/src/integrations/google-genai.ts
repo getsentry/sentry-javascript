@@ -42,14 +42,15 @@ type GoogleGenAIChannelContext = OrchestrionChannelContext & {
 };
 
 // Each instrumented method maps to the gen_ai operation its span reports.
-const INSTRUMENTED_CHANNELS = [
-  { channel: CHANNELS.GOOGLE_GENAI_GENERATE_CONTENT, operation: 'generate_content' },
-  { channel: CHANNELS.GOOGLE_GENAI_EMBED_CONTENT, operation: 'embeddings' },
-  { channel: CHANNELS.GOOGLE_GENAI_CHAT, operation: 'chat' },
-  { channel: CHANNELS.GOOGLE_GENAI_DECIDE, operation: 'decide' },
-  // Resolved per call to `chat` or `invoke_agent`.
-  { channel: CHANNELS.GOOGLE_GENAI_INTERACTIONS, operation: 'interactions' },
-] as const;
+const INSTRUMENTED_CHANNELS = /* @__PURE__ */ (() =>
+  [
+    { channel: CHANNELS.GOOGLE_GENAI_GENERATE_CONTENT, operation: 'generate_content' },
+    { channel: CHANNELS.GOOGLE_GENAI_EMBED_CONTENT, operation: 'embeddings' },
+    { channel: CHANNELS.GOOGLE_GENAI_CHAT, operation: 'chat' },
+    { channel: CHANNELS.GOOGLE_GENAI_DECIDE, operation: 'decide' },
+    // Resolved per call to `chat` or `invoke_agent`.
+    { channel: CHANNELS.GOOGLE_GENAI_INTERACTIONS, operation: 'interactions' },
+  ] as const)();
 
 const _googleGenAIIntegration = ((options: GoogleGenAIOptions = {}) => {
   return {
@@ -209,4 +210,4 @@ function wrapStreamResult(span: Span, data: GoogleGenAIChannelContext, operation
  * (`sendMessage`/`sendMessageStream`), decisions (`create`) and interactions (`create`) methods, so it requires the Sentry
  * runtime hook or bundler plugin.
  */
-export const googleGenAIIntegration = defineIntegration(_googleGenAIIntegration);
+export const googleGenAIIntegration = /* @__PURE__ */ defineIntegration(_googleGenAIIntegration);

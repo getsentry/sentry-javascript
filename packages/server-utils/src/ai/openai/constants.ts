@@ -21,13 +21,14 @@ export const RESPONSES_TOOL_CALL_EVENT_TYPES = [
   'response.function_call_arguments.done',
   'response.output_item.done',
 ] as const;
-export const RESPONSE_EVENT_TYPES = [
-  'response.created',
-  'response.in_progress',
-  'response.failed',
-  'response.completed',
-  'response.incomplete',
-  'response.queued',
-  'response.output_text.delta',
-  ...RESPONSES_TOOL_CALL_EVENT_TYPES,
-] as const;
+export const RESPONSE_EVENT_TYPES = /* @__PURE__ */ (() =>
+  [
+    'response.created',
+    'response.in_progress',
+    'response.failed',
+    'response.completed',
+    'response.incomplete',
+    'response.queued',
+    'response.output_text.delta',
+    ...RESPONSES_TOOL_CALL_EVENT_TYPES,
+  ] as const)();

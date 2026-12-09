@@ -4,13 +4,20 @@ import { HANDLER, MIDDLEWARE } from '@sentry/conventions/op';
 import type { Span } from '@sentry/core';
 import { setCurrentClient, spanToJSON, startSpan } from '@sentry/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { instrumentFastify } from '../../../src/integrations/fastify/instrumentation';
+import { instrumentFastify, instrumentFastifyInstance } from '../../../src/integrations/fastify/instrumentation';
+import type { FastifyInstrumentationOptions } from '../../../src/integrations/fastify/types';
 import { getDefaultTestClientOptions, TestClient } from '../../mocks/client';
 
 type AnyFn = (...args: any[]) => any;
 
-function createFastifyInstance(): { instance: any; registeredHooks: Record<string, AnyFn[]> } {
+// With `options`, the instance is instrumented directly. `instrumentFastify()` takes its options only once.
+function createFastifyInstance(options?: FastifyInstrumentationOptions): {
+  instance: any;
+  registeredHooks: Record<string, AnyFn[]>;
+  setNotFoundHandler: AnyFn;
+} {
   const registeredHooks: Record<string, AnyFn[]> = {};
+  const setNotFoundHandler = vi.fn();
   const instance: any = {
     pluginName: 'fastify',
     decorate(name: string | symbol, value: unknown) {
@@ -21,12 +28,16 @@ function createFastifyInstance(): { instance: any; registeredHooks: Record<strin
       (registeredHooks[name] ??= []).push(hook);
       return instance;
     },
-    setNotFoundHandler() {},
+    setNotFoundHandler,
   };
 
-  channel('fastify.initialization').publish({ fastify: instance });
+  if (options) {
+    instrumentFastifyInstance(instance, options);
+  } else {
+    channel('fastify.initialization').publish({ fastify: instance });
+  }
 
-  return { instance, registeredHooks };
+  return { instance, registeredHooks, setNotFoundHandler };
 }
 
 function setUpClient(tracesSampleRate: number): Span[] {
@@ -52,8 +63,8 @@ function withServerSpan<T>(callback: () => T): T {
 
 // Runs the request lifecycle the way Fastify does: every later hook runs within the `onRequest`
 // callback, and the instrumentation's own `onResponse` hook ends the request span before user ones.
-function handleRequest(): void {
-  const { instance, registeredHooks } = createFastifyInstance();
+function handleRequest(options?: FastifyInstrumentationOptions): void {
+  const { instance, registeredHooks } = createFastifyInstance(options);
   instance.addHook('preHandler', function instanceHook() {});
   instance.addHook('onResponse', function responseHook() {});
   const routeOptions: any = { url: '/users/:id', preHandler: function routeHook() {}, handler: function getUser() {} };
@@ -156,6 +167,61 @@ describe('Fastify instrumentation', () => {
           attributes: expect.objectContaining({ [SENTRY_OP]: MIDDLEWARE }),
         }),
       ]);
+    });
+  });
+
+  describe('with `instrumentHooks`', () => {
+    it.each<[FastifyInstrumentationOptions['instrumentHooks'], string[]]>([
+      [false, ['fastify - route-handler']],
+      [[], ['fastify - route-handler']],
+      [['preHandler'], ['fastify - preHandler', 'preHandler - routeHook', 'fastify - route-handler']],
+      [['onResponse'], ['fastify - route-handler', 'fastify - onResponse']],
+    ])('starts hook spans only for the hooks in %j', (instrumentHooks, expectedChildSpanNames) => {
+      const startedSpans = setUpClient(1);
+
+      withServerSpan(() => handleRequest({ instrumentHooks }));
+
+      const [, , ...childSpanNames] = startedSpans.map(span => spanToJSON(span).name);
+      expect(childSpanNames).toEqual(expectedChildSpanNames);
+    });
+
+    it('registers instance hooks without a wrapper', () => {
+      const { instance, registeredHooks } = createFastifyInstance({ instrumentHooks: false });
+      function authenticate(): void {}
+
+      instance.addHook('preHandler', authenticate);
+
+      expect(registeredHooks.preHandler).toEqual([authenticate]);
+    });
+
+    it('leaves route hooks without a wrapper', () => {
+      const { instance, registeredHooks } = createFastifyInstance({ instrumentHooks: false });
+      function authenticate(): void {}
+      function loadUser(): void {}
+      const routeOptions = {
+        url: '/users/:id',
+        preValidation: authenticate,
+        preHandler: [authenticate, loadUser],
+        handler: function getUser() {},
+      };
+
+      registeredHooks.onRoute![0]!.call(instance, routeOptions);
+
+      expect(routeOptions.preValidation).toBe(authenticate);
+      expect(routeOptions.preHandler).toEqual([authenticate, loadUser]);
+    });
+
+    it('leaves the hooks of the not-found handler without a wrapper', () => {
+      const { instance, setNotFoundHandler } = createFastifyInstance({ instrumentHooks: false });
+      function checkPath(): void {}
+      function logMiss(): void {}
+
+      instance.setNotFoundHandler({ preValidation: checkPath, preHandler: logMiss }, function notFound() {});
+
+      expect(setNotFoundHandler).toHaveBeenCalledWith(
+        { preValidation: checkPath, preHandler: logMiss },
+        expect.any(Function),
+      );
     });
   });
 
