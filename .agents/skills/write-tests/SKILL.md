@@ -154,6 +154,8 @@ argument rather than wrapping in `objectContaining`. This is the single most com
 loose assertions creep in:
 
 ```typescript
+import { SENTRY_OP, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
+
 // Bad: silently ignores any missing or extra properties in the call
 expect(startSpan).toHaveBeenCalledWith(expect.objectContaining({ name: 'middleware', op: 'middleware.hono' }));
 
@@ -163,7 +165,7 @@ expect(startSpan).toHaveBeenCalledWith({
   op: 'middleware.hono',
   onlyIfParent: true,
   parentSpan: fakeRootSpan,
-  attributes: { 'sentry.op': 'middleware.hono', 'sentry.origin': 'auto.middleware.hono' },
+  attributes: { [SENTRY_OP]: 'middleware.hono', [SENTRY_ORIGIN]: 'auto.middleware.hono' },
 });
 ```
 
@@ -484,13 +486,15 @@ trace. The segment span ends last, so `collectStreamedSpansUntilSegment` has the
 it resolves. Prefer asserting on the exact span count alongside individual field checks:
 
 ```typescript
+import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
+
 const spansPromise = collectStreamedSpansUntilSegment(APP_NAME, 'GET /users/:id');
 await fetch(`${baseURL}/users/42`);
 const spans = await spansPromise;
 
 const middlewareSpans = spans.filter(span => getSpanOp(span) === 'middleware.hono');
 expect(middlewareSpans).toHaveLength(2);
-expect(middlewareSpans[0]?.attributes['sentry.origin']?.value).toBe('auto.middleware.hono');
+expect(middlewareSpans[0]?.attributes[SENTRY_ORIGIN]?.value).toBe('auto.middleware.hono');
 expect(middlewareSpans[0]?.status).toBe('ok');
 ```
 
