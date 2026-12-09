@@ -7,6 +7,8 @@ export const NO_PROCESS = 'Cloudflare: the Worker is no process the tests can st
 // Without Sentry too, the Cloudflare preset of Nitro cannot bundle the `mongodb` driver for Workers.
 export const MONGOOSE_UNSUPPORTED = 'Cloudflare: Nitro cannot bundle the `mongodb` driver for Workers';
 
+export const MYSQL_UNSUPPORTED = 'Cloudflare: the `mysql` driver needs `readable-stream`, which the Worker cannot load';
+
 // Nitro 3 serves with `Bun.serve` on Bun and with `node:http` on Node and Deno.
 const SERVER_ORIGINS = {
   node: 'auto.http.http_server',

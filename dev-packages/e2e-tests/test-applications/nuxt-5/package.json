@@ -38,6 +38,7 @@
     "@sentry/nuxt": "file:../../packed/sentry-nuxt-packed.tgz",
     "db0": "^0.4.2",
     "mongoose": "^9.10.2",
+    "mysql": "^2.18.1",
     "ofetch": "^2.0.0-alpha.3",
     "nuxt": "npm:nuxt-nightly@5x",
     "vue": "^3.5.41",
