@@ -10,7 +10,8 @@ import { createIdResolver, type ResolvedConfig } from 'vite';
 import { collectAgentCandidates, detectAgentClasses } from './agentClass';
 import { buildOptionsImport, ENV_FALLBACK_OPTIONS_FN, resolveInstrumentFile } from './instrumentFile';
 import { applyAutoInstrumentTransforms, type BaseNode, type ClassWrapperKind, type ProgramBody } from './transform';
-import { resolveWranglerConfig, type WranglerConfig } from './wranglerConfig';
+import { resolveCloudflareConfig } from './cloudflareConfig';
+import { type ResolvedWorkerConfig, resolveWranglerConfig, type WorkerConfig } from './wranglerConfig';
 
 // Vite normalizes module IDs to posix separators even on Windows, while
 // `path.resolve` yields backslashes there — normalize before comparing.
@@ -87,11 +88,11 @@ type PluginContext = PluginContextLike & {
 };
 
 export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPath?: string } = {}) {
-  let wranglerConfig: WranglerConfig | undefined;
+  let workerConfig: WorkerConfig | undefined;
   let entryFilePath: string | undefined;
   // A `main` that is not a file path (a package export or virtual module).
   let entrySpecifier: string | undefined;
-  let wranglerConfigPath: string | undefined;
+  let configPath: string | undefined;
   let resolveId: ReturnType<typeof createIdResolver> | undefined;
   // Each environment resolves with its own conditions, so the entry may differ between them.
   const resolvedEntries = new Map<string, Promise<string | undefined>>();
@@ -107,9 +108,9 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
 
     let entry = resolvedEntries.get(environment.name);
     if (!entry) {
-      // Resolved from the wrangler config, as wrangler does. Without an importer, Vite's resolver
+      // Resolved from the config file, as wrangler does. Without an importer, Vite's resolver
       // tries the specifier as a path below the root first.
-      entry = resolveId(environment, specifier, wranglerConfigPath)
+      entry = resolveId(environment, specifier, configPath)
         .catch(() => undefined)
         .then(id => (id ? normalizePath(id.replace(/[?#].*$/, '')) : undefined));
       resolvedEntries.set(environment.name, entry);
@@ -122,7 +123,7 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
     if (names.length === 0) return;
 
     // A virtual module has no directory. Resolve options and `@sentry/nextjs/cloudflare` from a real file.
-    const importer = entryFilePath ?? wranglerConfigPath;
+    const importer = entryFilePath ?? configPath;
     if (!importer) return;
 
     const sentryModule =
@@ -143,7 +144,7 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
     );
   }
 
-  async function instrumentEntry(ctx: RuleContext, config: WranglerConfig): Promise<void> {
+  async function instrumentEntry(ctx: RuleContext, config: WorkerConfig): Promise<void> {
     const { code, id, state } = ctx;
     const plugin = ctx.plugin as PluginContext | undefined;
 
@@ -246,11 +247,11 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
       environment: name => name !== 'client',
     },
     apply: async ctx => {
-      if (!wranglerConfig || (!entryFilePath && !entrySpecifier)) return;
+      if (!workerConfig || (!entryFilePath && !entrySpecifier)) return;
 
       // Named entrypoints appended to this facade are invoked through `ctx.exports` and never run
       // the wrapped default export, so `Sentry.init` does not run in that invocation.
-      return isCloudflareWorkerEntry(ctx.id) ? instrumentFacadeEntrypoints(ctx) : instrumentEntry(ctx, wranglerConfig);
+      return isCloudflareWorkerEntry(ctx.id) ? instrumentFacadeEntrypoints(ctx) : instrumentEntry(ctx, workerConfig);
     },
   };
 
@@ -263,14 +264,29 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
     // Without it, `vite dev` calls `buildStart` only for the client environment, which this plugin skips.
     perEnvironmentStartEndDuringDev: true,
 
-    configResolved(config: {
+    async configResolved(config: {
       root: string;
+      mode?: string;
       plugins?: readonly { name?: string }[];
       logger?: { warn(msg: string): void };
-    }): void {
+    }): Promise<void> {
       isVinext = config.plugins?.some(plugin => plugin.name?.startsWith('vinext:')) ?? false;
 
-      const result = resolveWranglerConfig(config.root, options.wranglerConfigPath);
+      let result: ResolvedWorkerConfig | undefined;
+      // `@cloudflare/vite-plugin` v2 reads only `cloudflare.config.ts`. An explicit wrangler config path wins.
+      if (!options.wranglerConfigPath) {
+        try {
+          result = await resolveCloudflareConfig(config.root, config.mode);
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : String(error);
+          config.logger?.warn(
+            `[sentry] Could not load \`cloudflare.config.ts\`, auto-instrumentation disabled: ${reason}`,
+          );
+          return;
+        }
+      }
+
+      result ??= await resolveWranglerConfig(config.root, options.wranglerConfigPath);
       if (!result) {
         // An explicit path that fails is a misconfiguration worth naming;
         // without one, hint at the option so custom-named configs (e.g. a
@@ -279,21 +295,21 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
           options.wranglerConfigPath
             ? `[sentry] Could not find or parse the wrangler config "${basename(options.wranglerConfigPath)}" ` +
                 '(resolved against the Vite root) — auto-instrumentation disabled.'
-            : '[sentry] No parseable wrangler config found — auto-instrumentation disabled. ' +
-                'Set `wranglerConfigPath` if your config uses a custom name.',
+            : '[sentry] Found no `cloudflare.config.ts` and no parseable wrangler config, auto-instrumentation ' +
+                'disabled. Set `wranglerConfigPath` if your wrangler config uses a custom name.',
         );
         return;
       }
 
-      wranglerConfig = result.config;
-      const main = wranglerConfig.main;
+      workerConfig = result.config;
+      const main = workerConfig.main;
       if (main && isAbsolute(main)) {
         // Normalize separators so the entry-module comparison holds on Windows.
         entryFilePath = normalizePath(main);
         instrumentFilePath = resolveInstrumentFile(dirname(main));
       } else if (main) {
         entrySpecifier = main;
-        wranglerConfigPath = result.configPath;
+        configPath = result.configPath;
         // Not `this.resolve()`: Rollup's commonjs resolver loads the module it resolves, so a
         // resolve of the entry from the entry's own `transform` never finishes.
         resolveId = createIdResolver(config as ResolvedConfig);
@@ -311,15 +327,13 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
       // Vite's own resolver does not see virtual modules other plugins serve, such as Solid's
       // `virtual:solid-ssr-handler`. The plugin pipeline does, and here, unlike in `transform`, it can't wait
       // on the entry's own transform.
-      const resolved = await this.resolve?.(entrySpecifier, wranglerConfigPath ?? '').catch(() => undefined);
+      const resolved = await this.resolve?.(entrySpecifier, configPath ?? '').catch(() => undefined);
       if (resolved) {
         virtualEntries.set(environment.name, normalizePath(resolved.id.replace(/[?#].*$/, '')));
         return;
       }
 
-      this.warn?.(
-        `[sentry] Could not resolve the wrangler \`main\` "${entrySpecifier}". Auto-instrumentation disabled.`,
-      );
+      this.warn?.(`[sentry] Could not resolve the Worker entry "${entrySpecifier}". Auto-instrumentation disabled.`);
     },
   };
 }

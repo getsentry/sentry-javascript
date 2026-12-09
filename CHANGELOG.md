@@ -4,6 +4,8 @@
 
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 
+Work in this release was contributed by @JonasBa. Thank you for your contribution!
+
 ## 11.24.0
 
 ### Important Changes
