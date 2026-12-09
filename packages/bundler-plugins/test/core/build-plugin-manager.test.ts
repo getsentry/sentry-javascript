@@ -487,6 +487,7 @@ describe('createSentryBuildPluginManager', () => {
         ignoreFile: undefined,
         urlPrefix: undefined,
         allowEmpty: true,
+        noWait: true,
       });
     });
 
