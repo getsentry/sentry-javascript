@@ -8,6 +8,9 @@ import { sentryCloudflareAutoInstrumentPlugin } from '../../src/vite/autoInstrum
 const { idResolver } = vi.hoisted(() => ({ idResolver: vi.fn() }));
 vi.mock('vite', () => ({ createIdResolver: () => idResolver }));
 
+const { loadAndParseConfig } = vi.hoisted(() => ({ loadAndParseConfig: vi.fn() }));
+vi.mock('@cloudflare/config', () => ({ loadAndParseConfig }));
+
 function parseJS(code: string) {
   return parseModule(code, 'module.js') as unknown as { body: any[] };
 }
@@ -48,10 +51,10 @@ function writeTempDir(files: Record<string, string>): string {
 // ---------------------------------------------------------------------------
 
 describe('sentryCloudflareAutoInstrumentPlugin', () => {
-  function createPlugin(wranglerToml: string) {
+  async function createPlugin(wranglerToml: string) {
     const dir = writeTempDir({ 'wrangler.toml': wranglerToml });
     const plugin = sentryCloudflareAutoInstrumentPlugin();
-    plugin.configResolved({ root: dir });
+    await plugin.configResolved({ root: dir });
 
     const mainMatch = wranglerToml.match(/main\s*=\s*"([^"]+)"/);
     const entryPath = join(dir, mainMatch?.[1] ?? 'src/index.ts');
@@ -72,7 +75,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
   });
 
   it('only parses the entry', async () => {
-    const { plugin, entryPath } = createPlugin('main = "src/index.ts"');
+    const { plugin, entryPath } = await createPlugin('main = "src/index.ts"');
     const parse = vi.fn((code: string) => parseJS(code));
     const context = { meta: { rolldownVersion: '1.0.0' }, parse };
     const code = 'export default { fetch() { return new Response("ok"); } };';
@@ -85,7 +88,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
   });
 
   it('transforms the entry file', async () => {
-    const { transform: tx, entryPath } = createPlugin('main = "src/index.ts"');
+    const { transform: tx, entryPath } = await createPlugin('main = "src/index.ts"');
 
     const code = 'export default { fetch() { return new Response("ok"); } };';
     const result = await tx(code, entryPath);
@@ -96,7 +99,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
   it('wraps the entry with `@sentry/nextjs/cloudflare` in a vinext build', async () => {
     const dir = writeTempDir({ 'wrangler.toml': 'main = "src/index.ts"' });
     const plugin = sentryCloudflareAutoInstrumentPlugin();
-    plugin.configResolved({ root: dir, plugins: [{ name: 'vinext:config' }] });
+    await plugin.configResolved({ root: dir, plugins: [{ name: 'vinext:config' }] });
     const resolve = vi
       .fn()
       .mockResolvedValue({ id: join(dir, 'node_modules/@sentry/nextjs/build/esm/cloudflare/index.js') });
@@ -121,7 +124,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
   it('wraps the entry with `@sentry/cloudflare` when `@sentry/nextjs/cloudflare` resolves outside a vinext build', async () => {
     const dir = writeTempDir({ 'wrangler.toml': 'main = "src/index.ts"' });
     const plugin = sentryCloudflareAutoInstrumentPlugin();
-    plugin.configResolved({ root: dir, plugins: [{ name: 'vite:react' }] });
+    await plugin.configResolved({ root: dir, plugins: [{ name: 'vite:react' }] });
     const resolve = vi
       .fn()
       .mockResolvedValue({ id: join(dir, 'node_modules/@sentry/nextjs/build/esm/cloudflare/index.js') });
@@ -145,7 +148,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
   it('wraps the entry with `@sentry/cloudflare` in a vinext build without `@sentry/nextjs`', async () => {
     const dir = writeTempDir({ 'wrangler.toml': 'main = "src/index.ts"' });
     const plugin = sentryCloudflareAutoInstrumentPlugin();
-    plugin.configResolved({ root: dir, plugins: [{ name: 'vinext:config' }] });
+    await plugin.configResolved({ root: dir, plugins: [{ name: 'vinext:config' }] });
     const resolve = vi.fn().mockResolvedValue(null);
 
     const code = 'export default { fetch() { return new Response("ok"); } };';
@@ -167,7 +170,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
   it('wraps the entry with `@sentry/cloudflare` in a vinext build with an `@sentry/nextjs` without the `./cloudflare` entry', async () => {
     const dir = writeTempDir({ 'wrangler.toml': 'main = "src/index.ts"' });
     const plugin = sentryCloudflareAutoInstrumentPlugin();
-    plugin.configResolved({ root: dir, plugins: [{ name: 'vinext:config' }] });
+    await plugin.configResolved({ root: dir, plugins: [{ name: 'vinext:config' }] });
     const resolve = vi
       .fn()
       .mockRejectedValue(
@@ -191,7 +194,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
   });
 
   it('leaves an already-manually-wrapped entry untouched', async () => {
-    const { transform: tx, entryPath } = createPlugin('main = "src/index.ts"');
+    const { transform: tx, entryPath } = await createPlugin('main = "src/index.ts"');
 
     const code = [
       "import { withSentry } from '@sentry/cloudflare';",
@@ -202,14 +205,14 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
   });
 
   it('skips non-entry files', async () => {
-    const { transform: tx } = createPlugin('main = "src/index.ts"');
+    const { transform: tx } = await createPlugin('main = "src/index.ts"');
 
     const code = 'export default { fetch() { return new Response("ok"); } };';
     expect(await tx(code, '/some/other/file.ts')).toBeNull();
   });
 
   it('tolerates query params in module IDs', async () => {
-    const { transform: tx, entryPath } = createPlugin('main = "src/index.ts"');
+    const { transform: tx, entryPath } = await createPlugin('main = "src/index.ts"');
 
     const code = 'export default { fetch() { return new Response("ok"); } };';
     const result = tx(code, `${entryPath}?worker_file`);
@@ -217,7 +220,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
   });
 
   it('tolerates JS-flavored extension mismatches', async () => {
-    const { transform: tx, entryPath } = createPlugin('main = "src/index.ts"');
+    const { transform: tx, entryPath } = await createPlugin('main = "src/index.ts"');
     const jsPath = entryPath.replace(/\.ts$/, '.js');
 
     const code = 'export default { fetch() { return new Response("ok"); } };';
@@ -226,7 +229,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
   });
 
   it('does not match a non-JS sibling sharing the entry basename', async () => {
-    const { transform: tx, entryPath } = createPlugin('main = "src/index.ts"');
+    const { transform: tx, entryPath } = await createPlugin('main = "src/index.ts"');
     const cssPath = entryPath.replace(/\.ts$/, '.css');
 
     const code = 'export default { fetch() { return new Response("ok"); } };';
@@ -234,7 +237,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
   });
 
   it('matches Windows-style module IDs against the entry path', async () => {
-    const { transform: tx, entryPath } = createPlugin('main = "src/index.ts"');
+    const { transform: tx, entryPath } = await createPlugin('main = "src/index.ts"');
     const windowsId = entryPath.replace(/\//g, '\\');
 
     const code = 'export default { fetch() { return new Response("ok"); } };';
@@ -242,7 +245,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
   });
 
   it('skips modules served to the client environment', async () => {
-    const { entryPath, plugin } = createPlugin('main = "src/index.ts"');
+    const { entryPath, plugin } = await createPlugin('main = "src/index.ts"');
 
     const code = 'export default { fetch() { return new Response("ok"); } };';
     const result = await callTransform(
@@ -266,7 +269,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
       ].join('\n'),
     });
     const plugin = sentryCloudflareAutoInstrumentPlugin();
-    plugin.configResolved({ root: dir });
+    await plugin.configResolved({ root: dir });
 
     const code = ['class WorkflowEntrypoint {}', 'export class MyWorkflow extends WorkflowEntrypoint {}'].join('\n');
     const result = await callTransform(plugin, { parse: (c: string) => parseJS(c) }, code, join(dir, 'index.ts'));
@@ -276,7 +279,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
   });
 
   it('wraps a directly-exported WorkerEntrypoint class (structural, no config)', async () => {
-    const { transform: tx, entryPath } = createPlugin('main = "index.ts"');
+    const { transform: tx, entryPath } = await createPlugin('main = "index.ts"');
 
     const code = [
       "import { WorkerEntrypoint } from 'cloudflare:workers';",
@@ -310,7 +313,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
       }),
     });
     const plugin = sentryCloudflareAutoInstrumentPlugin();
-    plugin.configResolved({ root: dir });
+    await plugin.configResolved({ root: dir });
 
     // Base class is imported, so structural detection can't see it — the config
     // self-binding supplies the name instead.
@@ -336,7 +339,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
       ].join('\n'),
     });
     const plugin = sentryCloudflareAutoInstrumentPlugin();
-    plugin.configResolved({ root: dir });
+    await plugin.configResolved({ root: dir });
 
     // Base class imported from another module, so only the config self-binding
     // identifies `BindingEntrypoint` as an entrypoint to wrap.
@@ -359,7 +362,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
       }),
     });
     const plugin = sentryCloudflareAutoInstrumentPlugin();
-    plugin.configResolved({ root: dir });
+    await plugin.configResolved({ root: dir });
 
     // Base class imported (structural blind), and the only service binding is
     // outward (names `worker-x`'s export), so there is nothing to wrap here.
@@ -374,7 +377,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
       'wrangler.json': JSON.stringify({ name: 'my-worker', main: 'index.ts', compatibility_date: '2025-06-17' }),
     });
     const plugin = sentryCloudflareAutoInstrumentPlugin();
-    plugin.configResolved({ root: dir });
+    await plugin.configResolved({ root: dir });
 
     const code = 'export default { fetch() { return new Response("ok"); } };';
     const result = await callTransform(plugin, { parse: (c: string) => parseJS(c) }, code, join(dir, 'index.ts'));
@@ -390,7 +393,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
       'wrangler.json': JSON.stringify({ name: 'my-worker', main: 'index.ts', compatibility_date: '2025-06-17' }),
     });
     const plugin = sentryCloudflareAutoInstrumentPlugin();
-    plugin.configResolved({ root: dir });
+    await plugin.configResolved({ root: dir });
 
     const code = [
       "import * as Sentry from '@sentry/cloudflare';",
@@ -419,10 +422,10 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
      * how detection reads them — the plugin context intentionally exposes no `load`, since awaiting
      * it inside a transform hook deadlocks the build.
      */
-    function createAgentPlugin(files: Record<string, string>, wrangler = AGENT_WRANGLER) {
+    async function createAgentPlugin(files: Record<string, string>, wrangler = AGENT_WRANGLER) {
       const dir = writeTempDir({ 'wrangler.toml': wrangler, ...files });
       const plugin = sentryCloudflareAutoInstrumentPlugin();
-      plugin.configResolved({ root: dir });
+      await plugin.configResolved({ root: dir });
 
       const ctx = {
         parse: (c: string) => parseJS(c),
@@ -433,7 +436,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
     }
 
     it('wraps an Agent declared in the entry with instrumentAgentWithSentry', async () => {
-      const tx = createAgentPlugin({});
+      const tx = await createAgentPlugin({});
       const code = ["import { Agent } from 'agents';", 'export class MyAgent extends Agent {}'].join('\n');
 
       const result = await tx(code);
@@ -442,7 +445,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
     });
 
     it('wraps an AIChatAgent subclass with instrumentAgentWithSentry', async () => {
-      const tx = createAgentPlugin({});
+      const tx = await createAgentPlugin({});
       const code = [
         "import { AIChatAgent } from '@cloudflare/ai-chat';",
         'export class MyAgent extends AIChatAgent {}',
@@ -453,7 +456,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
     });
 
     it('wraps an Agent whose base class lives in another module', async () => {
-      const tx = createAgentPlugin({
+      const tx = await createAgentPlugin({
         'base.ts': ["import { Agent } from 'agents';", 'export class MyBase extends Agent {}'].join('\n'),
       });
       const code = ["import { MyBase } from './base';", 'export class MyAgent extends MyBase {}'].join('\n');
@@ -463,7 +466,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
     });
 
     it('keeps the Durable Object helper for a DO whose base class lives in another module', async () => {
-      const tx = createAgentPlugin({
+      const tx = await createAgentPlugin({
         'base.ts': [
           "import { DurableObject } from 'cloudflare:workers';",
           'export class MyBase extends DurableObject {}',
@@ -477,7 +480,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
     });
 
     it('wraps an Agent imported from another module and exported by specifier', async () => {
-      const tx = createAgentPlugin({
+      const tx = await createAgentPlugin({
         'agent.ts': ["import { Agent } from 'agents';", 'export class MyAgent extends Agent {}'].join('\n'),
       });
       const code = ["import { MyAgent } from './agent';", 'export { MyAgent };'].join('\n');
@@ -495,7 +498,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
     });
 
     it('wraps an Agent re-exported straight from another module', async () => {
-      const tx = createAgentPlugin({
+      const tx = await createAgentPlugin({
         'agent.ts': ["import { Agent } from 'agents';", 'export class MyAgent extends Agent {}'].join('\n'),
       });
       const code = "export { MyAgent } from './agent';";
@@ -513,7 +516,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
     });
 
     it('keeps the Durable Object helper for a re-exported plain Durable Object', async () => {
-      const tx = createAgentPlugin({
+      const tx = await createAgentPlugin({
         'do.ts': [
           "import { DurableObject } from 'cloudflare:workers';",
           'export class MyAgent extends DurableObject {}',
@@ -536,7 +539,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
     it('does not warn about an Agent that was wrapped manually', async () => {
       const dir = writeTempDir({ 'wrangler.toml': AGENT_WRANGLER });
       const plugin = sentryCloudflareAutoInstrumentPlugin();
-      plugin.configResolved({ root: dir });
+      await plugin.configResolved({ root: dir });
 
       const warnings: string[] = [];
       const code = [
@@ -568,7 +571,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
       ].join('\n'),
     });
     const plugin = sentryCloudflareAutoInstrumentPlugin();
-    plugin.configResolved({ root: dir });
+    await plugin.configResolved({ root: dir });
 
     const warnings: string[] = [];
     // A star re-export names nothing, so there is no specifier to re-point at a wrapper.
@@ -590,7 +593,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
       'instrument.server.ts': 'export default () => ({ dsn: "x" });',
     });
     const plugin = sentryCloudflareAutoInstrumentPlugin();
-    plugin.configResolved({ root: dir, plugins: [{ name: 'vinext:config' }] });
+    await plugin.configResolved({ root: dir, plugins: [{ name: 'vinext:config' }] });
     const resolve = vi.fn().mockResolvedValue({ id: join(dir, 'node_modules/@sentry/nextjs/cloudflare.js') });
 
     // The statement `workersCacheCdnAdapter()` of `@vinext/cloudflare` appends.
@@ -630,7 +633,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
   it('leaves the Cloudflare worker-entry facade alone when no named entrypoint was appended', async () => {
     const dir = writeTempDir({ 'wrangler.toml': 'main = "index.ts"' });
     const plugin = sentryCloudflareAutoInstrumentPlugin();
-    plugin.configResolved({ root: dir });
+    await plugin.configResolved({ root: dir });
 
     const code = [
       'import * as mod from "virtual:cloudflare/user-entry";',
@@ -658,7 +661,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
       ].join('\n'),
     });
     const plugin = sentryCloudflareAutoInstrumentPlugin();
-    plugin.configResolved({ root: dir });
+    await plugin.configResolved({ root: dir });
 
     const entry = join(dir, 'index.ts').replace(/\\/g, '/');
     const original = JSON.stringify(`${entry}?sentry-tunnel-original`);
@@ -686,7 +689,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
   it('wraps the default export only once when the shim wraps the default export of the entry', async () => {
     const dir = writeTempDir({ 'wrangler.toml': 'main = "index.ts"' });
     const plugin = sentryCloudflareAutoInstrumentPlugin();
-    plugin.configResolved({ root: dir });
+    await plugin.configResolved({ root: dir });
 
     const entry = join(dir, 'index.ts').replace(/\\/g, '/');
     const original = JSON.stringify(`${entry}?sentry-tunnel-original`);
@@ -719,7 +722,7 @@ describe('wranglerConfigPath option', () => {
   it('reads a custom-named wrangler config (e.g. wrangler.agent.jsonc)', async () => {
     const dir = writeTempDir({ 'wrangler.agent.jsonc': '{ "main": "src/agent.ts" }' });
     const plugin = sentryCloudflareAutoInstrumentPlugin({ wranglerConfigPath: './wrangler.agent.jsonc' });
-    plugin.configResolved({ root: dir });
+    await plugin.configResolved({ root: dir });
 
     const code = 'export default { fetch() { return new Response("ok"); } };';
     const result = await callTransform(plugin, { parse: (c: string) => parseJS(c) }, code, join(dir, 'src/agent.ts'));
@@ -741,7 +744,7 @@ describe('wranglerConfigPath option', () => {
       'wrangler.agent.jsonc': '{ "main": "src/agent.ts" }',
     });
     const plugin = sentryCloudflareAutoInstrumentPlugin({ wranglerConfigPath: 'wrangler.agent.jsonc' });
-    plugin.configResolved({ root: dir });
+    await plugin.configResolved({ root: dir });
 
     const code = 'export default { fetch() { return new Response("ok"); } };';
     const tx = (id: string) => callTransform(plugin, { parse: (c: string) => parseJS(c) }, code, id);
@@ -752,11 +755,11 @@ describe('wranglerConfigPath option', () => {
     expect(await tx(join(dir, 'src/agent.ts'))).toBeDefined();
   });
 
-  it('warns with only the basename when the explicit path cannot be read', () => {
+  it('warns with only the basename when the explicit path cannot be read', async () => {
     const dir = writeTempDir({});
     const warnings: string[] = [];
     const plugin = sentryCloudflareAutoInstrumentPlugin({ wranglerConfigPath: 'nested/dir/wrangler.agent.jsonc' });
-    plugin.configResolved({ root: dir, logger: { warn: msg => warnings.push(msg) } });
+    await plugin.configResolved({ root: dir, logger: { warn: msg => warnings.push(msg) } });
 
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain('wrangler.agent.jsonc');
@@ -764,14 +767,97 @@ describe('wranglerConfigPath option', () => {
     expect(warnings[0]).not.toContain('nested/dir');
   });
 
-  it('hints at the option when no default-named config is found', () => {
+  it('hints at the option when no default-named config is found', async () => {
     const dir = writeTempDir({});
     const warnings: string[] = [];
     const plugin = sentryCloudflareAutoInstrumentPlugin();
-    plugin.configResolved({ root: dir, logger: { warn: msg => warnings.push(msg) } });
+    await plugin.configResolved({ root: dir, logger: { warn: msg => warnings.push(msg) } });
 
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain('`wranglerConfigPath`');
+  });
+});
+
+describe('cloudflare.config.ts', () => {
+  const code = 'export class Counter {}\nexport default { fetch() { return new Response("ok"); } };';
+
+  beforeEach(() => {
+    loadAndParseConfig.mockReset();
+  });
+
+  it('wraps the entrypoint and the exports of a cloudflare.config.ts', async () => {
+    const dir = writeTempDir({ 'cloudflare.config.ts': '' });
+    loadAndParseConfig.mockResolvedValue({
+      config: {
+        worker: {
+          name: 'my-worker',
+          compatibilityDate: '2026-11-01',
+          entrypoint: join(dir, 'src/index.ts'),
+          exports: { Counter: { type: 'durable-object', storage: 'sqlite' } },
+        },
+      },
+    });
+    const plugin = sentryCloudflareAutoInstrumentPlugin();
+    await plugin.configResolved({ root: dir, mode: 'production' });
+
+    const result = await callTransform(plugin, { parse: (c: string) => parseJS(c) }, code, join(dir, 'src/index.ts'));
+
+    expect(loadAndParseConfig).toHaveBeenCalledWith(join(dir, 'cloudflare.config.ts'), {
+      mode: 'production',
+      isPreview: false,
+    });
+    expect(result.code).toBe(
+      [
+        'globalThis.__SENTRY_CLOUDFLARE_WORKER__ = {"name":"my-worker","compatibilityDate":"2026-11-01"};',
+        "import * as __SENTRY__ from '@sentry/cloudflare';",
+        'export { __SENTRY_WRAPPED_Counter__ as Counter };',
+        'class Counter {}',
+        'const __SENTRY_WRAPPED_Counter__ = __SENTRY__.instrumentDurableObjectWithSentry(() => undefined, Counter);',
+        '',
+        'var __SENTRY_DEFAULT_EXPORT__ = { fetch() { return new Response("ok"); } };',
+        'export { __SENTRY_DEFAULT_EXPORT__ as default };',
+        '__SENTRY_DEFAULT_EXPORT__ = __SENTRY__.withSentry(() => undefined, __SENTRY_DEFAULT_EXPORT__);',
+      ].join('\n'),
+    );
+  });
+
+  it('prefers cloudflare.config.ts over a wrangler config', async () => {
+    const dir = writeTempDir({ 'cloudflare.config.ts': '', 'wrangler.toml': 'main = "src/wrangler.ts"' });
+    loadAndParseConfig.mockResolvedValue({ config: { worker: { entrypoint: join(dir, 'src/index.ts') } } });
+    const plugin = sentryCloudflareAutoInstrumentPlugin();
+    await plugin.configResolved({ root: dir });
+
+    const tx = (id: string) => callTransform(plugin, { parse: (c: string) => parseJS(c) }, code, id);
+
+    expect(await tx(join(dir, 'src/wrangler.ts'))).toBeNull();
+    expect((await tx(join(dir, 'src/index.ts'))).code).toContain('__SENTRY__.withSentry(');
+  });
+
+  it('reads the wrangler config of `wranglerConfigPath` instead of cloudflare.config.ts', async () => {
+    const dir = writeTempDir({ 'cloudflare.config.ts': '', 'wrangler.agent.jsonc': '{ "main": "src/agent.ts" }' });
+    const plugin = sentryCloudflareAutoInstrumentPlugin({ wranglerConfigPath: 'wrangler.agent.jsonc' });
+    await plugin.configResolved({ root: dir });
+
+    const result = await callTransform(plugin, { parse: (c: string) => parseJS(c) }, code, join(dir, 'src/agent.ts'));
+
+    expect(loadAndParseConfig).not.toHaveBeenCalled();
+    expect(result.code).toContain('__SENTRY__.withSentry(');
+  });
+
+  it('warns and leaves the entry unchanged when cloudflare.config.ts does not load', async () => {
+    const dir = writeTempDir({ 'cloudflare.config.ts': '', 'wrangler.toml': 'main = "src/index.ts"' });
+    loadAndParseConfig.mockRejectedValue(new Error("Cannot find package '@cloudflare/config'"));
+    const warnings: string[] = [];
+    const plugin = sentryCloudflareAutoInstrumentPlugin();
+    await plugin.configResolved({ root: dir, logger: { warn: msg => warnings.push(msg) } });
+
+    expect(warnings).toEqual([
+      '[sentry] Could not load `cloudflare.config.ts`, auto-instrumentation disabled: ' +
+        "Cannot find package '@cloudflare/config'",
+    ]);
+    await expect(
+      callTransform(plugin, { parse: (c: string) => parseJS(c) }, code, join(dir, 'src/index.ts')),
+    ).resolves.toBeNull();
   });
 });
 
@@ -784,10 +870,10 @@ describe('package specifier as wrangler `main`', () => {
     idResolver.mockReset();
   });
 
-  function createPlugin(files: Record<string, string> = {}) {
+  async function createPlugin(files: Record<string, string> = {}) {
     const dir = writeTempDir({ 'wrangler.jsonc': JSON.stringify({ main: MAIN }), ...files });
     const plugin = sentryCloudflareAutoInstrumentPlugin();
-    plugin.configResolved({ root: dir });
+    await plugin.configResolved({ root: dir });
 
     const entryPath = join(dir, 'node_modules/vinext/dist/server/fetch-handler.js');
     idResolver.mockImplementation(async (_env: unknown, id: string) => (id === MAIN ? entryPath : undefined));
@@ -801,7 +887,7 @@ describe('package specifier as wrangler `main`', () => {
   }
 
   it('wraps the module the specifier resolves to', async () => {
-    const { tx, entryPath, dir } = createPlugin();
+    const { tx, entryPath, dir } = await createPlugin();
 
     const result = await tx(entryPath);
     expect(idResolver).toHaveBeenCalledWith(ssr, MAIN, join(dir, 'wrangler.jsonc'));
@@ -816,7 +902,7 @@ describe('package specifier as wrangler `main`', () => {
   });
 
   it('resolves the specifier once per environment', async () => {
-    const { tx, dir } = createPlugin();
+    const { tx, dir } = await createPlugin();
 
     await tx(join(dir, 'a.js'));
     await tx(join(dir, 'b.js'));
@@ -826,14 +912,14 @@ describe('package specifier as wrangler `main`', () => {
   });
 
   it('does not treat the specifier as a path relative to the config', async () => {
-    const { tx, dir } = createPlugin();
+    const { tx, dir } = await createPlugin();
 
     expect(await tx(join(dir, MAIN))).toBeNull();
     expect(await tx(join(dir, `${MAIN}.js`))).toBeNull();
   });
 
   it('imports instrument.server.* from beside the wrangler config', async () => {
-    const { tx, entryPath } = createPlugin({
+    const { tx, entryPath } = await createPlugin({
       'instrument.server.ts': 'export default (env) => ({ dsn: env.SENTRY_DSN });',
     });
 
@@ -843,7 +929,7 @@ describe('package specifier as wrangler `main`', () => {
   });
 
   it('warns at build start when the specifier does not resolve', async () => {
-    const { tx, dir, warn, buildStart } = createPlugin();
+    const { tx, dir, warn, buildStart } = await createPlugin();
     idResolver.mockResolvedValue(undefined);
 
     await buildStart();
@@ -851,7 +937,7 @@ describe('package specifier as wrangler `main`', () => {
     expect(await tx(join(dir, 'b.js'))).toBeNull();
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(
-      '[sentry] Could not resolve the wrangler `main` "vinext/server/fetch-handler". Auto-instrumentation disabled.',
+      '[sentry] Could not resolve the Worker entry "vinext/server/fetch-handler". Auto-instrumentation disabled.',
     );
   });
 });
@@ -868,10 +954,10 @@ describe('virtual module as wrangler `main`', () => {
     idResolver.mockResolvedValue(undefined);
   });
 
-  function createPlugin(files: Record<string, string> = {}) {
+  async function createPlugin(files: Record<string, string> = {}) {
     const dir = writeTempDir({ 'wrangler.jsonc': JSON.stringify({ main: MAIN }), ...files });
     const plugin = sentryCloudflareAutoInstrumentPlugin();
-    plugin.configResolved({ root: dir });
+    await plugin.configResolved({ root: dir });
 
     const warn = vi.fn();
     // The plugin pipeline, where the plugin that serves the virtual module resolves it.
@@ -884,7 +970,7 @@ describe('virtual module as wrangler `main`', () => {
   }
 
   it('wraps the module the plugin pipeline resolves `main` to', async () => {
-    const { tx, buildStart, resolve, dir, warn } = createPlugin();
+    const { tx, buildStart, resolve, dir, warn } = await createPlugin();
 
     await buildStart();
     const result = await tx(RESOLVED_ID);
@@ -894,7 +980,7 @@ describe('virtual module as wrangler `main`', () => {
   });
 
   it('does not wrap other modules', async () => {
-    const { tx, buildStart, dir } = createPlugin();
+    const { tx, buildStart, dir } = await createPlugin();
 
     await buildStart();
     expect(await tx(join(dir, 'src/app.js'))).toBeNull();
@@ -902,7 +988,7 @@ describe('virtual module as wrangler `main`', () => {
   });
 
   it('imports instrument.server.* by its absolute path', async () => {
-    const { tx, buildStart, dir } = createPlugin({
+    const { tx, buildStart, dir } = await createPlugin({
       'instrument.server.ts': 'export default (env) => ({ dsn: env.SENTRY_DSN });',
     });
 
@@ -914,17 +1000,17 @@ describe('virtual module as wrangler `main`', () => {
   });
 
   it('warns at build start when no plugin resolves `main`', async () => {
-    const { buildStart, resolve, warn } = createPlugin();
+    const { buildStart, resolve, warn } = await createPlugin();
     resolve.mockResolvedValue(null);
 
     await buildStart();
     expect(warn).toHaveBeenCalledWith(
-      '[sentry] Could not resolve the wrangler `main` "virtual:solid-ssr-handler". Auto-instrumentation disabled.',
+      '[sentry] Could not resolve the Worker entry "virtual:solid-ssr-handler". Auto-instrumentation disabled.',
     );
   });
 
   it('does not resolve `main` in the client environment', async () => {
-    const { plugin, resolve, warn } = createPlugin();
+    const { plugin, resolve, warn } = await createPlugin();
 
     await plugin.buildStart.call({ warn, environment: { name: 'client' }, resolve });
     expect(resolve).not.toHaveBeenCalled();
@@ -937,10 +1023,10 @@ describe('virtual module as wrangler `main`', () => {
 // ---------------------------------------------------------------------------
 
 describe('instrument file auto-detection', () => {
-  function createPluginWithDir(files: Record<string, string>) {
+  async function createPluginWithDir(files: Record<string, string>) {
     const dir = writeTempDir(files);
     const plugin = sentryCloudflareAutoInstrumentPlugin();
-    plugin.configResolved({ root: dir });
+    await plugin.configResolved({ root: dir });
 
     const mainMatch = files['wrangler.toml']?.match(/main\s*=\s*"([^"]+)"/);
     const entryPath = join(dir, mainMatch?.[1] ?? 'index.ts');
@@ -952,7 +1038,7 @@ describe('instrument file auto-detection', () => {
   }
 
   it('imports the callback from an instrument.server file next to the entry', async () => {
-    const { transform: tx, entryPath } = createPluginWithDir({
+    const { transform: tx, entryPath } = await createPluginWithDir({
       'wrangler.toml': 'main = "index.ts"',
       'instrument.server.ts': 'export default (env) => ({ dsn: env.SENTRY_DSN });',
     });
@@ -965,7 +1051,7 @@ describe('instrument file auto-detection', () => {
   });
 
   it('detects alternative extensions (e.g. .mjs)', async () => {
-    const { transform: tx, entryPath } = createPluginWithDir({
+    const { transform: tx, entryPath } = await createPluginWithDir({
       'wrangler.toml': 'main = "index.ts"',
       'instrument.server.mjs': 'export default () => ({ dsn: "x" });',
     });
@@ -976,7 +1062,7 @@ describe('instrument file auto-detection', () => {
   });
 
   it('emits a resolvable import for .cjs instrument files', async () => {
-    const { transform: tx, entryPath } = createPluginWithDir({
+    const { transform: tx, entryPath } = await createPluginWithDir({
       'wrangler.toml': 'main = "index.ts"',
       'instrument.server.cjs': 'module.exports = () => ({ dsn: "x" });',
     });
@@ -987,7 +1073,7 @@ describe('instrument file auto-detection', () => {
   });
 
   it('falls back to an env-based callback when no instrument file exists', async () => {
-    const { transform: tx, entryPath } = createPluginWithDir({ 'wrangler.toml': 'main = "index.ts"' });
+    const { transform: tx, entryPath } = await createPluginWithDir({ 'wrangler.toml': 'main = "index.ts"' });
 
     const code = 'export default { fetch() { return new Response("ok"); } };';
     const result = await tx(code, entryPath)!;
@@ -996,7 +1082,7 @@ describe('instrument file auto-detection', () => {
   });
 
   it('applies the detected callback to Durable Object classes too', async () => {
-    const { transform: tx, entryPath } = createPluginWithDir({
+    const { transform: tx, entryPath } = await createPluginWithDir({
       'wrangler.toml': [
         'main = "index.ts"',
         '',
