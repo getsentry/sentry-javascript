@@ -27,7 +27,7 @@ function createMockNuxt(options: { _prepare?: boolean; dev?: boolean } = {}) {
 describe('setupOrchestrion', () => {
   beforeAll(async () => {
     vi.doMock('@sentry/server-utils/orchestrion/config', () => ({
-      INSTRUMENTED_MODULE_NAMES: ['mysql', 'ioredis'],
+      INSTRUMENTED_MODULE_NAMES: ['mysql', 'ioredis', '@scope/driver'],
     }));
     vi.doMock('@sentry/server-utils/orchestrion/rollup', () => ({
       sentryOrchestrionPlugin: mockSentryOrchestrionPlugin,
@@ -67,7 +67,13 @@ describe('setupOrchestrion', () => {
       { name: 'sentry-orchestrion-plugin' },
       { name: 'sentry-commonjs-interop' },
     ]);
-    expect(nitroConfig.externals.inline).toEqual(['ioredis', 'custom-dependency', 'mysql', 'standard-as-callback']);
+    expect(nitroConfig.externals.inline).toEqual([
+      'ioredis',
+      'custom-dependency',
+      'mysql',
+      '@scope/driver',
+      'standard-as-callback',
+    ]);
   });
 
   it('adds the plugin with the workerd channel facade on a Cloudflare preset even without a server config file', async () => {
@@ -116,7 +122,7 @@ describe('setupOrchestrion', () => {
 
     expect(nitroConfig).toEqual({
       rollupConfig: { plugins: [{ name: 'sentry-orchestrion-plugin' }, { name: 'sentry-commonjs-interop' }] },
-      externals: { inline: ['mysql', 'ioredis', 'standard-as-callback'] },
+      externals: { inline: ['mysql', 'ioredis', '@scope/driver', 'standard-as-callback'] },
       commonJS: mockCommonJSInteropOptions,
     });
   });
@@ -171,5 +177,93 @@ describe('setupOrchestrion', () => {
 
     expect(mockSentryOrchestrionPlugin).not.toHaveBeenCalled();
     expect(nitroConfig).toEqual({ rollupConfig: { plugins: [] } });
+  });
+
+  describe('on Nitro v3', () => {
+    async function runOnNitroV3(nitroConfig: Record<string, unknown>): Promise<void> {
+      const { setupOrchestrion } = await import('../../src/vite/orchestrion');
+      const mockNuxt = createMockNuxt();
+      setupOrchestrion(mockNuxt as unknown as Nuxt, true, undefined, 'nitro3');
+      await mockNuxt.triggerHook('nitro:config', nitroConfig);
+    }
+
+    function bundledBy(noExternals: unknown, id: string): boolean {
+      return (noExternals as Array<string | RegExp>).some(entry =>
+        typeof entry === 'string' ? id.includes(entry) : entry.test(id),
+      );
+    }
+
+    it('bundles the instrumented modules through `noExternals` instead of `externals`', async () => {
+      const nitroConfig: Record<string, unknown> = {};
+
+      await runOnNitroV3(nitroConfig);
+
+      expect(mockSentryOrchestrionPlugin).toHaveBeenCalledOnce();
+      expect(nitroConfig.externals).toBeUndefined();
+      expect(nitroConfig.noExternals).toHaveLength(4);
+      expect(nitroConfig.commonJS).toEqual(mockCommonJSInteropOptions);
+    });
+
+    it.each([
+      'mysql',
+      'mysql/lib/Connection.js',
+      '/app/node_modules/mysql/index.js',
+      '/app/node_modules/.pnpm/mysql@2.18.1/node_modules/mysql/index.js',
+      'C:\\app\\node_modules\\mysql\\index.js',
+      'standard-as-callback',
+      '@scope/driver',
+      '/app/node_modules/@scope/driver/index.js',
+      'C:\\app\\node_modules\\@scope\\driver\\index.js',
+    ])('bundles %s', async id => {
+      const nitroConfig: Record<string, unknown> = {};
+
+      await runOnNitroV3(nitroConfig);
+
+      expect(bundledBy(nitroConfig.noExternals, id)).toBe(true);
+    });
+
+    it.each([
+      'mysql2',
+      '/app/node_modules/mysql2/index.js',
+      '/app/node_modules/mysql-native/index.js',
+      '/home/mysql/app/node_modules/other/index.js',
+      '/app/node_modules/other/node_modules/@scope/driver-native/index.js',
+      '@scope/driverx',
+    ])('does not bundle %s', async id => {
+      const nitroConfig: Record<string, unknown> = {};
+
+      await runOnNitroV3(nitroConfig);
+
+      expect(bundledBy(nitroConfig.noExternals, id)).toBe(false);
+    });
+
+    it('keeps existing `noExternals` entries', async () => {
+      const userPattern = /my-lib/;
+      const nitroConfig: Record<string, unknown> = { noExternals: ['custom-dependency', userPattern] };
+
+      await runOnNitroV3(nitroConfig);
+
+      expect(nitroConfig.noExternals).toEqual(['custom-dependency', userPattern, ...Array(4).fill(expect.any(RegExp))]);
+    });
+
+    it('keeps `noExternals: true`', async () => {
+      const nitroConfig: Record<string, unknown> = { noExternals: true };
+
+      await runOnNitroV3(nitroConfig);
+
+      expect(nitroConfig.noExternals).toBe(true);
+      expect(nitroConfig.externals).toBeUndefined();
+    });
+
+    it('does not bundle the modules that the user keeps external with `traceDeps`', async () => {
+      const nitroConfig: Record<string, unknown> = { traceDeps: ['mysql*', /^@scope\//, '!ioredis'] };
+
+      await runOnNitroV3(nitroConfig);
+
+      expect(bundledBy(nitroConfig.noExternals, '/app/node_modules/mysql/index.js')).toBe(false);
+      expect(bundledBy(nitroConfig.noExternals, '/app/node_modules/@scope/driver/index.js')).toBe(false);
+      expect(bundledBy(nitroConfig.noExternals, '/app/node_modules/ioredis/index.js')).toBe(true);
+      expect(nitroConfig.traceDeps).toEqual(['mysql*', /^@scope\//, '!ioredis']);
+    });
   });
 });
