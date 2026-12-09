@@ -19,7 +19,15 @@
     "./package.json": "./package.json",
     ".": {
       "types": "./build/types/index.d.ts",
-      "import": "./build/esm/index.js",
+      "import": {
+        "workerd": "./build/esm/index.js",
+        "worker": "./build/esm/index.js",
+        "edge-light": "./build/esm/index.js",
+        "node": "./build/esm-flat/index.js",
+        "browser": "./build/esm/index.js",
+        "module": "./build/esm/index.js",
+        "default": "./build/esm-flat/index.js"
+      },
       "require": "./build/cjs/index.js"
     }
   },
@@ -27,7 +35,7 @@
     "access": "public"
   },
   "dependencies": {
-    "@sentry/conventions": "^0.37.0",
+    "@sentry/conventions": "^0.38.0",
     "@sentry/core": "11.24.0"
   },
   "peerDependencies": {

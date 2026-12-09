@@ -105,7 +105,7 @@
     "@sentry-internal/rollup-utils": "11.24.0",
     "@sentry/bun": "11.24.0",
     "@sentry/cloudflare": "11.24.0",
-    "@sentry/conventions": "^0.37.0",
+    "@sentry/conventions": "^0.38.0",
     "@sentry/deno": "11.24.0",
     "@sentry/node": "11.24.0",
     "@types/node": "^20.19.0",

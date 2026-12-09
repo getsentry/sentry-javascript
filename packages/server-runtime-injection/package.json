@@ -19,21 +19,53 @@
     "./package.json": "./package.json",
     ".": {
       "types": "./build/types/register.d.ts",
-      "import": "./build/esm/register.js",
+      "import": {
+        "workerd": "./build/esm/register.js",
+        "worker": "./build/esm/register.js",
+        "edge-light": "./build/esm/register.js",
+        "node": "./build/esm-flat/register.js",
+        "browser": "./build/esm/register.js",
+        "module": "./build/esm/register.js",
+        "default": "./build/esm-flat/register.js"
+      },
       "require": "./build/cjs/register.js"
     },
     "./register": {
       "types": "./build/types/register.d.ts",
-      "import": "./build/esm/register.js",
+      "import": {
+        "workerd": "./build/esm/register.js",
+        "worker": "./build/esm/register.js",
+        "edge-light": "./build/esm/register.js",
+        "node": "./build/esm-flat/register.js",
+        "browser": "./build/esm/register.js",
+        "module": "./build/esm/register.js",
+        "default": "./build/esm-flat/register.js"
+      },
       "require": "./build/cjs/register.js"
     },
     "./bun": {
       "types": "./build/types/bun.d.ts",
-      "import": "./build/esm/bun.js",
+      "import": {
+        "workerd": "./build/esm/bun.js",
+        "worker": "./build/esm/bun.js",
+        "edge-light": "./build/esm/bun.js",
+        "node": "./build/esm-flat/bun.js",
+        "browser": "./build/esm/bun.js",
+        "module": "./build/esm/bun.js",
+        "default": "./build/esm-flat/bun.js"
+      },
       "require": "./build/cjs/bun.js"
     },
     "./hook": {
-      "import": "./build/esm/hook.js"
+      "import": {
+        "workerd": "./build/esm/hook.js",
+        "worker": "./build/esm/hook.js",
+        "edge-light": "./build/esm/hook.js",
+        "node": "./build/esm-flat/hook.js",
+        "browser": "./build/esm/hook.js",
+        "module": "./build/esm/hook.js",
+        "default": "./build/esm-flat/hook.js"
+      }
     },
     "./import-hook": {
       "import": "./build/import-hook.mjs"
@@ -89,6 +121,7 @@
       "build:transpile": {
         "outputs": [
           "{projectRoot}/build/esm",
+          "{projectRoot}/build/esm-flat",
           "{projectRoot}/build/cjs",
           "{projectRoot}/build/import-hook.mjs",
           "{projectRoot}/build/THIRD-PARTY-LICENSES.txt"

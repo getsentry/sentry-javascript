@@ -28,7 +28,7 @@ const _genericPoolIntegration = (() => {
  * `Pool.prototype.acquire`). Creates a `generic-pool.acquire` span for each
  * acquisition. Requires the Sentry runtime hook or bundler plugin.
  */
-export const genericPoolIntegration = defineIntegration(_genericPoolIntegration);
+export const genericPoolIntegration = /* @__PURE__ */ defineIntegration(_genericPoolIntegration);
 
 function instrumentGenericPool(): void {
   bindTracingChannelToSpan(

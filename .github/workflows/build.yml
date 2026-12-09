@@ -987,13 +987,15 @@ jobs:
         with:
           package-path: dev-packages/cloudflare-integration-tests
 
-      # The Vite plugin depends on wrangler and writes config for it, so both move together. In the hoisted layout,
-      # pnpm keeps the nested `node_modules` folders of the old versions (for example an old workerd under
-      # `node_modules/wrangler`), so the install starts from empty `node_modules` folders.
+      # `@cloudflare/vite-plugin` v1 depends on wrangler and writes config for it, so both move together. The plugin
+      # stays on v1, because v2 does not read the wrangler configs of the suites. `pnpm add` would keep the locked
+      # plugin version, as it is in the range. In the hoisted layout, pnpm keeps the nested `node_modules` folders of
+      # the old versions (for example an old workerd under `node_modules/wrangler`), so the install starts from empty
+      # `node_modules` folders.
       - name: Install the latest wrangler
         if: matrix.wrangler == 'latest'
         run: |
-          pnpm --filter @sentry-internal/cloudflare-integration-tests add --save-dev --lockfile-only wrangler@latest @cloudflare/vite-plugin@latest
+          pnpm --filter @sentry-internal/cloudflare-integration-tests update --lockfile-only wrangler@latest @cloudflare/vite-plugin@1
           find -H node_modules packages/*/node_modules dev-packages/*/node_modules -mindepth 1 -maxdepth 1 -exec rm -rf {} +
           pnpm install --frozen-lockfile --filter @sentry-internal/cloudflare-integration-tests...
 
@@ -1175,9 +1177,14 @@ jobs:
           if [ -f "$compose" ]; then
             docker compose -f "$compose" pull
           fi
+      - name: Set up build tools
+        uses: ./.github/actions/setup-build-tools
+      - name: Restore workspace dependencies
+        uses: ./.github/actions/install-dependencies
       - name: Build SDK packages locally
         uses: ./.github/actions/build-local-sdk
         with:
+          setup: 'false'
           package-path: dev-packages/e2e-tests/test-applications/${{ matrix.test-application }}
           targets: build:tarball
       - name: Prepare E2E test application

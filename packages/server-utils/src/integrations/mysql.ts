@@ -162,4 +162,4 @@ function getJDBCString(host: string | undefined, port: number | undefined, datab
  * `Connection.prototype.query`. Requires the Sentry runtime hook or
  * bundler plugin to be active.
  */
-export const mysqlIntegration = defineIntegration(_mysqlIntegration);
+export const mysqlIntegration = /* @__PURE__ */ defineIntegration(_mysqlIntegration);

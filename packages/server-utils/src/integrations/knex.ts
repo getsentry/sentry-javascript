@@ -297,4 +297,4 @@ function extractPortFromConnectionString(connectionString: string | undefined): 
  * injects into knex's `Runner.query` (span) and `Client.queryBuilder`/`schemaBuilder`/`raw` (parent-span
  * bookkeeping). Requires the Sentry runtime hook or bundler plugin to be active.
  */
-export const knexIntegration = defineIntegration(_knexIntegration);
+export const knexIntegration = /* @__PURE__ */ defineIntegration(_knexIntegration);

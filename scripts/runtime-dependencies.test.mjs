@@ -15,6 +15,7 @@ const ALLOWED_DEPENDENCIES = {
   '@sentry/bun': ['@sentry/conventions'],
   '@sentry/bundler-plugins': ['glob', 'magic-string', 'oxc-parser', 'rollup', 'sentry', 'webpack'],
   '@sentry/cloudflare': [
+    '@cloudflare/config',
     '@cloudflare/workers-types',
     '@opentelemetry/api',
     '@sentry/conventions',
