@@ -28,9 +28,9 @@ test('captures the invoke_agent / chat / execute_tool hierarchy of a Flue 3 run'
   const chat = spans.find(span => getSpanOp(span) === 'gen_ai.chat');
   const executeTool = spans.find(span => getSpanOp(span) === 'gen_ai.execute_tool');
 
-  // Flue 3 runs on pi-durable, whose integration creates the spans.
+  // Flue 3 runs on pi-durable, whose integration creates the spans with the Flue origin.
   expect(invokeAgent?.name).toBe('invoke_agent Hello');
-  expect(invokeAgent?.attributes?.['sentry.origin']?.value).toBe('auto.ai.pi_durable');
+  expect(invokeAgent?.attributes?.['sentry.origin']?.value).toBe('auto.ai.flue');
   expect(invokeAgent?.attributes?.['gen_ai.agent.name']?.value).toBe('Hello');
   const conversationId = invokeAgent?.attributes?.['gen_ai.conversation.id']?.value;
   expect(conversationId).toMatch(UUID);
@@ -42,6 +42,7 @@ test('captures the invoke_agent / chat / execute_tool hierarchy of a Flue 3 run'
   expect(chat?.parent_span_id).toBe(invokeAgent?.span_id);
 
   expect(executeTool?.attributes?.['gen_ai.tool.name']?.value).toBe('get_weather');
+  expect(executeTool?.attributes?.['sentry.origin']?.value).toBe('auto.ai.flue');
   expect(executeTool?.parent_span_id).toBe(invokeAgent?.span_id);
 });
 
@@ -73,6 +74,6 @@ test('captures a background failure that Flue reports', async ({ baseURL }) => {
   const reported = error.exception?.values?.at(-1);
   expect(reported?.value).toContain('useResponseFinish');
   // Flue always passes an `onReport` handler to pi-durable.
-  expect(reported?.mechanism).toMatchObject({ type: 'auto.ai.pi_durable', handled: true });
+  expect(reported?.mechanism).toMatchObject({ type: 'auto.ai.flue', handled: true });
   expect(reported?.stacktrace?.frames?.length).toBeGreaterThan(0);
 });
