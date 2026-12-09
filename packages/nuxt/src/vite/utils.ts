@@ -10,7 +10,6 @@ import { NUXT_DEV_MODE_FLAG, NUXT_PRERENDER_FLAG } from '../common/devMode';
 import { NUXT_BASE_PATH_GLOBAL } from '../common/tunnel';
 import { NUXT_NITRO_PRESET_FLAG } from '../runtime/utils/pageMetaTags';
 import type { Nitro } from 'nitropack';
-import type { NitroLike } from '@sentry/server-utils/nitro';
 import { onNitroBundlerConfig } from '@sentry/server-utils/nitro';
 import type { InputPluginOption } from 'rollup';
 
@@ -292,8 +291,7 @@ export function addRuntimeFlagsTemplate(getPublicFilePaths: () => string[] = () 
  * Adds a Rollup plugin to the Nitro server build, through the hook that the Nitro version supports.
  */
 export function addNitroBuildPlugin(nitro: Nitro, createPlugin: () => InputPluginOption): void {
-  // Nuxt types Nitro against Nitro v2, which has no `build:config` hook.
-  onNitroBundlerConfig(nitro as unknown as NitroLike, bundlerConfig => {
+  onNitroBundlerConfig(nitro, bundlerConfig => {
     if (!Array.isArray(bundlerConfig.plugins)) {
       bundlerConfig.plugins = bundlerConfig.plugins ? [bundlerConfig.plugins] : [];
     }
