@@ -62,7 +62,7 @@
     "@sentry/react": "11.24.0",
     "@sentry/server-utils": "11.24.0",
     "@sentry/bundler-plugins": "11.24.0",
-    "sentry": "^0.50.0"
+    "sentry": "^4.7.0"
   },
   "devDependencies": {
     "@react-router/dev": "^7.18.7",

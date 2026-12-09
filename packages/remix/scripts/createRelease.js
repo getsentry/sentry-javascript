@@ -8,6 +8,8 @@ async function createRelease(argv, URL_PREFIX, BUILD_PATH) {
     url: argv.url,
     org: argv.org,
     project: argv.project,
+    // The CLI otherwise refuses the org-level artifact bundle assemble request of the upload.
+    limitToTarget: false,
   });
 
   let release;
@@ -40,6 +42,7 @@ async function createRelease(argv, URL_PREFIX, BUILD_PATH) {
       release,
       urlPrefix: URL_PREFIX,
       noRewrite: argv.disableDebugIds,
+      noWait: true,
     });
   } catch {
     console.warn('[sentry] Failed to upload sourcemaps.');
