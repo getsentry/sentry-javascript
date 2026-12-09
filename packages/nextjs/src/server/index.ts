@@ -29,6 +29,7 @@ import {
   isCloudflareWaitUntilAvailable,
   setCloudflareWorkerRelease,
 } from '../common/utils/responseEnd';
+import { showCodingAgentHint } from './agentHint';
 import { distDirRewriteFramesIntegration } from './distDirRewriteFramesIntegration';
 import { registerNextSentryPropagator } from './nextSentryPropagator';
 import { addNextjsServerSpanHooks, NEXTJS_SERVER_IGNORE_SPANS } from './serverSpanHooks';
@@ -200,6 +201,7 @@ export function init(userOptions: NodeOptions): NodeClient | undefined {
   const client = isOwnedByCloudflare ? undefined : nodeInit(opts);
 
   if (client) {
+    showCodingAgentHint(client, opts._experiments?.agentSetupComplete);
     addNextjsServerSpanHooks(client);
     addServerTimingTraceHeader(client);
     const clientOptions = client.getOptions();
