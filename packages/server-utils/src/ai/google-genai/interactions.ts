@@ -17,7 +17,7 @@ import {
   GEN_AI_USAGE_REASONING_OUTPUT_TOKENS,
 } from '@sentry/conventions/attributes';
 import type { Span, SpanAttributeValue } from '@sentry/core';
-import { isObjectLike, stringify } from '@sentry/core';
+import { isObjectLike, SPAN_STATUS_ERROR, stringify } from '@sentry/core';
 import type { GenAiSpanResult } from '../core/span-hooks';
 import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
 import type { StreamResponseState } from '../core/utils';
@@ -247,6 +247,9 @@ export async function* instrumentInteractionStream(
           isObjectLike(event.interaction)
         ) {
           addInteractionResponseAttributes(span, event.interaction, false);
+        } else if (event.event_type === 'error') {
+          // The SDK yields this event instead of throwing, and the caller sees it in the stream, so we do not capture it.
+          span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
         }
       }
       yield event;

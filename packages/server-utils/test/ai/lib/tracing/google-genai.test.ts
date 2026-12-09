@@ -539,4 +539,24 @@ describe('instrumentGoogleGenAIClient interactions.create', () => {
       ]),
     );
   });
+
+  it('marks a streamed call as an internal error when the stream yields an error event', async () => {
+    const endedSpans = setupClient('stream');
+    async function* events(): AsyncGenerator<unknown> {
+      yield { event_type: 'interaction.created', interaction: { id: 'interaction-3' } };
+      yield { event_type: 'error', error: { code: 'resource_exhausted', message: 'Quota exceeded' } };
+    }
+    const instrumented = instrumentGoogleGenAIClient({ interactions: { create: vi.fn().mockResolvedValue(events()) } });
+
+    const stream = (await instrumented.interactions.create({
+      model: 'gemini-2.5-flash',
+      input: 'Hello',
+      stream: true,
+    })) as AsyncIterable<unknown>;
+    for await (const _ of stream) {
+      // consume
+    }
+
+    expect(spanToStaticSpanJSON(endedSpans[0]!).status).toBe('internal_error');
+  });
 });
