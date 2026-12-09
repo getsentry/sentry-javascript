@@ -1,12 +1,15 @@
 import type { SerializedStreamedSpan } from '@sentry/core';
 import {
   GEN_AI_CONVERSATION_ID,
+  GEN_AI_EMBEDDINGS_INPUT,
   GEN_AI_INPUT_MESSAGES,
   GEN_AI_OUTPUT_MESSAGES,
   GEN_AI_PROVIDER_NAME,
   GEN_AI_REQUEST_MODEL,
   GEN_AI_REQUEST_TEMPERATURE,
   GEN_AI_RESPONSE_FINISH_REASONS,
+  GEN_AI_RESPONSE_ID,
+  GEN_AI_RESPONSE_MODEL,
   GEN_AI_RESPONSE_STREAMING,
   GEN_AI_RESPONSE_TIME_TO_FIRST_CHUNK,
   GEN_AI_SYSTEM_INSTRUCTIONS,
@@ -15,10 +18,17 @@ import {
   GEN_AI_TOOL_DEFINITIONS,
   GEN_AI_USAGE_INPUT_TOKENS,
   GEN_AI_USAGE_OUTPUT_TOKENS,
+  GEN_AI_USAGE_TOTAL_TOKENS,
   SENTRY_OP,
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
-import { GEN_AI_CHAT, GEN_AI_EXECUTE_TOOL, GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
+import {
+  GEN_AI_CHAT,
+  GEN_AI_DECIDE,
+  GEN_AI_EMBEDDINGS,
+  GEN_AI_EXECUTE_TOOL,
+  GEN_AI_INVOKE_AGENT,
+} from '@sentry/conventions/op';
 import { afterAll, describe, expect } from 'vitest';
 import { cleanupChildProcesses, createEsmTests } from '../../../utils/runner';
 
@@ -213,6 +223,57 @@ describe('TanStack AI integration', () => {
             const lookup = spans.find(span => span.name === 'weather-lookup')!;
             expect(lookup.parent_span_id).toBe(run.tools[0]!.span_id);
             expect(openAISpans[0]!.parent_span_id).toBe(lookup.span_id);
+          },
+        })
+        .start()
+        .completed();
+    });
+  });
+  createEsmTests(__dirname, 'scenario-activities.mjs', 'instrument-default.mjs', (createRunner, test) => {
+    test('records embed() and decide() calls and skips the provider spans of their requests', async () => {
+      await createRunner()
+        .unordered()
+        .expect({
+          span: container => {
+            const spans = container.items;
+            const main = spans.find(span => span.name === 'main')!;
+            const tanstack = spans.filter(span => attr(span, SENTRY_ORIGIN) === 'auto.ai.tanstack_ai');
+            for (const span of tanstack) {
+              expect(span.parent_span_id).toBe(main.span_id);
+            }
+
+            const [embedding, failed] = tanstack.filter(span => attr(span, SENTRY_OP) === GEN_AI_EMBEDDINGS);
+            expect(embedding!.name).toBe('embeddings text-embedding-3-small');
+            expect(embedding!.status).toBe('ok');
+            expect(attr(embedding, GEN_AI_PROVIDER_NAME)).toBe('openai');
+            expect(attr(embedding, GEN_AI_RESPONSE_MODEL)).toBe('text-embedding-3-small');
+            expect(attr(embedding, GEN_AI_USAGE_INPUT_TOKENS)).toBe(8);
+            expect(attr(embedding, GEN_AI_USAGE_TOTAL_TOKENS)).toBe(8);
+            // The inline image is not recorded.
+            expect(JSON.parse(String(attr(embedding, GEN_AI_EMBEDDINGS_INPUT)))).toEqual([
+              'a red guitar',
+              { type: 'blob', modality: 'image' },
+            ]);
+            expect(failed!.name).toBe('embeddings broken-model');
+            expect(failed!.status).toBe('error');
+
+            const decision = tanstack.find(span => attr(span, SENTRY_OP) === GEN_AI_DECIDE)!;
+            expect(decision.name).toBe('decide jev-latest');
+            expect(attr(decision, GEN_AI_RESPONSE_MODEL)).toBe('jev-1');
+            expect(attr(decision, GEN_AI_RESPONSE_ID)).toBe('decision-1');
+            expect(attr(decision, GEN_AI_USAGE_OUTPUT_TOKENS)).toBe(3);
+            expect(JSON.parse(String(attr(decision, GEN_AI_INPUT_MESSAGES)))).toEqual([
+              {
+                type: 'evaluation',
+                state: { ticket: 'I want my money back.' },
+                questions: { refund: { type: 'noul', instructions: 'Is the customer asking for a refund?' } },
+              },
+            ]);
+            expect(JSON.parse(String(attr(decision, GEN_AI_OUTPUT_MESSAGES)))).toEqual([
+              { type: 'evaluation', answers: { refund: { type: 'boolean', value: true, probability: 0.9 } } },
+            ]);
+
+            expect(spans.filter(span => attr(span, SENTRY_ORIGIN) === 'auto.ai.openai')).toEqual([]);
           },
         })
         .start()
