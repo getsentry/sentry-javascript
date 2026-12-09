@@ -26,7 +26,7 @@ import { runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
 import type { GenAiCallOptions } from '../core/utils';
 import { resolveGenAiCallRecording } from '../core/utils';
 import { piAiContentToString } from '../pi-ai/messages';
-import { MAX_TRACKED_PI_RUNS, PI_DURABLE_ORIGIN, PI_TOOL_RESULT_ENTRY_KIND } from './constants';
+import { MAX_TRACKED_PI_RUNS, PI_TOOL_RESULT_ENTRY_KIND } from './constants';
 import type { PiRuns, PiToolCall } from './runs';
 import { toSentryConversationId } from './runs';
 import type {
@@ -135,7 +135,7 @@ export function instrumentTool(
         name: `execute_tool ${tool.name}`,
         op: GEN_AI_EXECUTE_TOOL,
         attributes: {
-          [SENTRY_ORIGIN]: PI_DURABLE_ORIGIN,
+          [SENTRY_ORIGIN]: runs.origin,
           [GEN_AI_OPERATION_NAME]: 'execute_tool',
           [GEN_AI_TOOL_NAME]: tool.name,
           [GEN_AI_TOOL_DESCRIPTION]: tool.description,
@@ -171,7 +171,7 @@ export function instrumentTool(
           } else {
             span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
             if (!BUILT_IN_TOOLS.has(tool)) {
-              captureException(error, { mechanism: { handled: false, type: PI_DURABLE_ORIGIN } });
+              captureException(error, { mechanism: { handled: false, type: runs.origin } });
             }
           }
           if (!calls) {

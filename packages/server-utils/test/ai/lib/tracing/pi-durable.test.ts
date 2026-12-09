@@ -456,6 +456,29 @@ describe('instrumentPiDurableHarnessOptions', () => {
       expect(delegate.attributes[GEN_AI_AGENT_NAME]).toBeUndefined();
     });
 
+    it('uses the origin of the framework that opened the Harness for its spans and captured errors', async () => {
+      const instrumented = instrumentPiDurableHarnessOptions({}, {}, 'Support', 'auto.ai.flue');
+      instrumented.onReport!({ kind: 'extension_error', error: new Error('hook failed') });
+
+      const runs = createRuns('Support', 'auto.ai.flue');
+      const run = spanToJSON(startRun(1, runs).span);
+      const throwing: PiTool = {
+        name: 'throwing',
+        execute: async () => {
+          throw new Error('tool failed');
+        },
+      };
+      await expect(instrumentTool(throwing, runs, {}).execute({}, {}, undefined)).rejects.toThrow('tool failed');
+      await client.flush();
+
+      expect(run.attributes[SENTRY_ORIGIN]).toBe('auto.ai.flue');
+      expect(spanToJSON(endedSpans[0]!).attributes[SENTRY_ORIGIN]).toBe('auto.ai.flue');
+      expect(events.map(event => event.exception?.values?.[0]?.mechanism)).toEqual([
+        { type: 'auto.ai.flue', handled: false },
+        { type: 'auto.ai.flue', handled: false },
+      ]);
+    });
+
     it('marks an aborted call as cancelled and captures nothing', async () => {
       const controller = new AbortController();
       const tool: PiTool = {
