@@ -65,7 +65,7 @@ export function eveConversationHook(options: EveConversationHookOptions = {}): {
 /**
  * Integration that handles tracing instrumentation of [eve](https://eve.dev) apps.
  */
-export const eveIntegration = defineIntegration(() => {
+export const eveIntegration = /* @__PURE__ */ defineIntegration(() => {
   return {
     name: 'Eve' as const,
     setup(client) {

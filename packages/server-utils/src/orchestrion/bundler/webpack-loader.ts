@@ -41,8 +41,8 @@ type LoaderFn = (this: LoaderContext, code: string, inputSourceMap?: unknown) =>
 // synchronously within a single loader invocation.
 let currentImportSpecifier: string | undefined;
 
-const factoryLoader = createLoader({
-  customTransforms: moduleInjectedTransforms(() => currentImportSpecifier),
+const factoryLoader = /* @__PURE__ */ createLoader({
+  customTransforms: /* @__PURE__ */ moduleInjectedTransforms(() => currentImportSpecifier),
 }) as LoaderFn;
 
 function relativeImportSpecifier(fromFile: string, toFile: string): string {

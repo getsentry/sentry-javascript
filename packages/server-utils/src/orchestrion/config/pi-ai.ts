@@ -23,20 +23,21 @@ const compatFunction = (functionName: string, channelName: string, kind: Kind): 
 // stream of their `stream` counterpart, and the integration leaves out that nested call, so the
 // span of a request still tells whether its caller streamed it. `streamDeferred` and `fetchDeferred`
 // fetch the answer of a request the provider parked.
-export const piAiConfig = [
-  modelsMethod('stream', 'stream', 'Sync'),
-  modelsMethod('streamSimple', 'stream', 'Sync'),
-  compatFunction('stream', 'stream', 'Sync'),
-  compatFunction('streamSimple', 'stream', 'Sync'),
-  modelsMethod('complete', 'complete', 'Async'),
-  modelsMethod('completeSimple', 'complete', 'Async'),
-  compatFunction('complete', 'complete', 'Async'),
-  compatFunction('completeSimple', 'complete', 'Async'),
-  modelsMethod('streamDeferred', 'stream', 'Sync'),
-  modelsMethod('fetchDeferred', 'complete', 'Async'),
-] satisfies InstrumentationConfig[];
+export const piAiConfig = /* @__PURE__ */ (() =>
+  [
+    modelsMethod('stream', 'stream', 'Sync'),
+    modelsMethod('streamSimple', 'stream', 'Sync'),
+    compatFunction('stream', 'stream', 'Sync'),
+    compatFunction('streamSimple', 'stream', 'Sync'),
+    modelsMethod('complete', 'complete', 'Async'),
+    modelsMethod('completeSimple', 'complete', 'Async'),
+    compatFunction('complete', 'complete', 'Async'),
+    compatFunction('completeSimple', 'complete', 'Async'),
+    modelsMethod('streamDeferred', 'stream', 'Sync'),
+    modelsMethod('fetchDeferred', 'complete', 'Async'),
+  ] satisfies InstrumentationConfig[])();
 
-export const piAiModuleNames = getModuleNames(piAiConfig);
+export const piAiModuleNames = /* @__PURE__ */ getModuleNames(piAiConfig);
 
 export const piAiChannels = {
   PI_AI_STREAM: 'orchestrion:@earendil-works/pi-ai:stream',

@@ -7,9 +7,9 @@ import { fileURLToPath } from 'node:url';
 /**
  * Node resolves, reads and evaluates each published file on its own, so
  * the number of files that `@sentry/node` loads sets most of its startup
- * cost. Our CJS builds publish flat entry files with a few shared chunks.
- * The ESM builds keep one file per module, because bundlers use them and
- * drop unused files. A count is stable in CI, where a timing is not.
+ * cost. Node loads flat builds: one file per entry, with a few shared
+ * chunks. Browser bundlers resolve the per-module ESM build through the
+ * `module` condition. A count is stable in CI, where a timing is not.
  */
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -17,6 +17,13 @@ const FIXTURE_DIR = path.join(__dirname, '..', 'dist', 'startup');
 
 // One entry file and its shared chunks.
 const MAX_FILES_PER_PACKAGE = 10;
+
+// The flat ESM build gives each vendored library its own chunk and exports container, so
+// bundlers can drop them: the entry, the hook chunk, the runtime, the helpers, and two files for
+// each of the four libraries.
+const MAX_FILES: Record<string, number> = {
+  '@sentry/server-runtime-injection': 12,
+};
 
 const COUNTER = `import { writeSync } from 'node:fs';
 import { registerHooks } from 'node:module';
@@ -31,12 +38,13 @@ registerHooks({
 process.on('exit', () => writeSync(1, JSON.stringify([...files])));
 `;
 
-function loadedFiles(specifier: string): string[] {
+function loadedFiles(specifier: string, format: 'cjs' | 'esm'): string[] {
   fs.mkdirSync(FIXTURE_DIR, { recursive: true });
   const counter = path.join(FIXTURE_DIR, 'counter.mjs');
   fs.writeFileSync(counter, COUNTER);
-  const fixture = path.join(FIXTURE_DIR, `${specifier.replace(/[@/]/g, '_')}.cjs`);
-  fs.writeFileSync(fixture, `require('${specifier}');\n`);
+  const ext = format === 'esm' ? 'mjs' : 'cjs';
+  const fixture = path.join(FIXTURE_DIR, `${specifier.replace(/[@/]/g, '_')}.${ext}`);
+  fs.writeFileSync(fixture, format === 'esm' ? `import '${specifier}';\n` : `require('${specifier}');\n`);
 
   const output = execFileSync(process.execPath, ['--import', counter, fixture], { encoding: 'utf8' });
   return (JSON.parse(output) as string[]).map(url => fileURLToPath(url)).filter(file => file !== fixture);
@@ -54,16 +62,43 @@ function packageOf(file: string): string {
 }
 
 describe('@sentry/node startup', () => {
-  test(`each Sentry package loads at most ${MAX_FILES_PER_PACKAGE} files`, () => {
-    const counts: Record<string, number> = {};
-    for (const file of loadedFiles('@sentry/node')) {
-      const pkg = packageOf(file);
-      if (pkg.startsWith('@sentry/')) {
-        counts[pkg] = (counts[pkg] ?? 0) + 1;
+  test.each([
+    { specifier: '@sentry/node', format: 'cjs' },
+    { specifier: '@sentry/node', format: 'esm' },
+  ] as const)(
+    `$specifier ($format) loads at most ${MAX_FILES_PER_PACKAGE} files per Sentry package`,
+    ({ specifier, format }) => {
+      const counts: Record<string, number> = {};
+      for (const file of loadedFiles(specifier, format)) {
+        const pkg = packageOf(file);
+        if (pkg.startsWith('@sentry/')) {
+          counts[pkg] = (counts[pkg] ?? 0) + 1;
+        }
+      }
+
+      const tooMany = Object.fromEntries(
+        Object.entries(counts).filter(([pkg, count]) => count > (MAX_FILES[pkg] ?? MAX_FILES_PER_PACKAGE)),
+      );
+      expect(tooMany).toEqual({});
+    },
+  );
+
+  // A package that loads both builds runs its module-scope code twice, with separate state.
+  test("importing @sentry/node loads only the flat builds of the SDK's packages", () => {
+    const builds = new Set<string>();
+    for (const file of loadedFiles('@sentry/node', 'esm')) {
+      const build = file.match(/\/packages\/[^/]+\/build\/([^/]+)\//)?.[1];
+      if (build) {
+        builds.add(build);
       }
     }
+    expect([...builds]).toEqual(['esm-flat']);
+  });
 
-    const tooMany = Object.fromEntries(Object.entries(counts).filter(([, count]) => count > MAX_FILES_PER_PACKAGE));
-    expect(tooMany).toEqual({});
+  test('the flat ESM build exposes the same exports as the per-module one', async () => {
+    const flatUrl = import.meta.resolve('@sentry/node');
+    expect(flatUrl).toContain('/build/esm-flat/');
+    const [flat, perModule] = await Promise.all([import(flatUrl), import(flatUrl.replace('/esm-flat/', '/esm/'))]);
+    expect(Object.keys(flat).sort()).toEqual(Object.keys(perModule).sort());
   });
 });
