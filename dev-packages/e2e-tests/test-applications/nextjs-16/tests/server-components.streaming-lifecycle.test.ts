@@ -103,7 +103,12 @@ test('Sends the request span of the Worker for a request to app router with URL'
 test('Will create spans for every server component and metadata generation functions when visiting a page', async ({
   page,
 }) => {
-  const spansPromise = collectStreamedSpansUntilSegment('nextjs-16', 'GET /nested-layout');
+  // Cloudflare can deliver the request segment before the render span and its children.
+  const spansPromise = collectStreamedSpansUntilSegment(
+    'nextjs-16',
+    'GET /nested-layout',
+    span => span.name === 'render route (app) /nested-layout',
+  );
 
   await page.goto('/nested-layout');
 
