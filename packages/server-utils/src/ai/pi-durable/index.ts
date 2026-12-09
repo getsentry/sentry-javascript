@@ -79,7 +79,7 @@ const RUNS = Symbol.for('sentry.pi-durable.runs');
  * conversation id of the app.
  *
  * pi-durable has no agent name. `agentName` is the name a framework on top of it, such as `PiHarness`
- * of Cloudflare's Agents SDK, gives the agent of the conversations that no tool call created.
+ * of Cloudflare's Agents SDK or Flue, gives the agent of the conversations that no tool call created.
  */
 export function instrumentPiDurableHarnessOptions<T extends PiHarnessOptions>(
   harnessOptions: T,

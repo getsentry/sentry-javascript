@@ -52,11 +52,24 @@ function instrumentPiDurable(options: PiDurableOptions): void {
       }
     });
 
+  // Flue 3 runs each agent instance on a Harness. `FlueInstance.harnessOptions(setup)` returns the
+  // options it then opens that Harness with, and `setup` holds the name of the instance's agent.
+  const flueAgentNames = new WeakMap<object, string>();
+  diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.FLUE_HARNESS_OPTIONS).end.subscribe(message => {
+    const { arguments: args, result } = message as OrchestrionChannelContext;
+    const setup = args?.[0];
+    const agentName = isObjectLike(setup) && isObjectLike(setup.options) ? setup.options.agentName : undefined;
+    if (typeof agentName === 'string' && isObjectLike(result)) {
+      flueAgentNames.set(result, agentName);
+    }
+  });
+
   harnessOpen.start.subscribe(message => {
     const args = (message as OrchestrionChannelContext).arguments;
     try {
       if (args && isObjectLike(args[1])) {
-        const agentName = isObjectLike(args[0]) ? cloudflareAgentNames.get(args[0]) : undefined;
+        const agentName =
+          flueAgentNames.get(args[1]) ?? (isObjectLike(args[0]) ? cloudflareAgentNames.get(args[0]) : undefined);
         args[1] = instrumentPiDurableHarnessOptions(args[1] as PiHarnessOptions, options, agentName);
       }
     } catch (error) {
