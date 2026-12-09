@@ -8,6 +8,8 @@ const orchestrionVite = vi.fn(() => ({ name: 'sentry-orchestrion-vite' }));
 const orchestrionRollup = vi.fn(() => ({ name: 'sentry-orchestrion-rollup' }));
 const orchestrionEsbuildSetup = vi.fn();
 const orchestrionWebpackApply = vi.fn();
+const sentryNitroModule = { name: 'sentry', setup: vi.fn() };
+const createSentryNitroModule = vi.fn((_options: unknown, _createOptions: unknown) => sentryNitroModule);
 
 vi.mock('@sentry/bundler-plugins/vite', () => ({ sentryVitePlugin: () => [{ name: 'sentry-vite' }] }));
 vi.mock('@sentry/bundler-plugins/rollup', () => ({ sentryRollupPlugin: () => [{ name: 'sentry-rollup' }] }));
@@ -17,6 +19,10 @@ vi.mock('@sentry/bundler-plugins/esbuild', () => ({
 vi.mock('@sentry/bundler-plugins/webpack', () => ({ sentryWebpackPlugin: () => ({ apply: vi.fn() }) }));
 
 vi.mock('@sentry/server-utils/orchestrion/vite', () => ({ sentryOrchestrionPlugin: () => orchestrionVite() }));
+vi.mock('@sentry/server-utils/nitro', () => ({
+  createSentryNitroModule: (options: unknown, createOptions: unknown) =>
+    createSentryNitroModule(options, createOptions),
+}));
 vi.mock('@sentry/server-utils/orchestrion/rollup', () => ({ sentryOrchestrionPlugin: () => orchestrionRollup() }));
 vi.mock('@sentry/server-utils/orchestrion/esbuild', () => ({
   sentryOrchestrionPlugin: () => ({ name: 'sentry-orchestrion-esbuild', setup: orchestrionEsbuildSetup }),
@@ -36,6 +42,44 @@ describe('@sentry/node bundler plugins', () => {
   it('vite includes the orchestrion plugin', () => {
     const plugins = sentryVitePlugin();
     expect(plugins.map(p => p.name)).toContain('sentry-orchestrion-vite');
+  });
+
+  it('vite installs the Sentry Nitro module through its `nitro` property', () => {
+    const nitroPlugin = sentryVitePlugin({ serverConfigFile: 'server/sentry.ts' }).find(p => p.name === 'sentry-nitro');
+
+    expect(createSentryNitroModule).toHaveBeenCalledWith(
+      { serverConfigFile: 'server/sentry.ts' },
+      { installedBy: 'vite' },
+    );
+    expect(nitroPlugin).toHaveProperty('nitro', sentryNitroModule);
+  });
+
+  describe('vite Nitro source maps', () => {
+    function setupNitroSourceMaps(layers: { config?: Record<string, unknown> | null }[] | undefined): unknown {
+      const plugin = sentryVitePlugin().find(p => p.name === 'sentry-nitro-source-maps') as unknown as {
+        nitro: { setup: (nitro: unknown) => void };
+      };
+      const nitro = { options: { sourcemap: false, _c12: layers && { layers } } };
+      plugin.nitro.setup(nitro);
+      return nitro.options.sourcemap;
+    }
+
+    it("unsets Nitro's `sourcemap` so that the Vite config controls it", () => {
+      expect(setupNitroSourceMaps([{ config: { preset: 'node-server' } }, { config: null }])).toBeUndefined();
+    });
+
+    it.each([
+      { sourcemap: false },
+      { sourcemap: true },
+      { rollupConfig: { output: { sourcemap: 'hidden' } } },
+      { rolldownConfig: { output: { sourcemap: false } } },
+    ])("keeps Nitro's `sourcemap` when a Nitro config source sets %o", config => {
+      expect(setupNitroSourceMaps([{ config: {} }, { config }])).toBe(false);
+    });
+
+    it("keeps Nitro's `sourcemap` without the Nitro config sources", () => {
+      expect(setupNitroSourceMaps(undefined)).toBe(false);
+    });
   });
 
   it('rollup includes the orchestrion plugin', () => {

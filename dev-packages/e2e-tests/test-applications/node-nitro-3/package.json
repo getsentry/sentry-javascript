@@ -4,12 +4,18 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "nitro build",
+    "build": "NITRO_BUILDER=rolldown nitro build",
+    "build:vite": "E2E_SENTRY_SETUP=vite vite build",
+    "build:vite-both": "E2E_SENTRY_SETUP=both vite build > .tmp_build_stdout 2>&1; BUILD_EXIT=$?; cat .tmp_build_stdout; exit $BUILD_EXIT",
     "start": "PORT=3030 node .output/server/index.mjs",
     "clean": "npx rimraf node_modules pnpm-lock.yaml .output .nitro",
     "test:prod": "TEST_ENV=production playwright test",
+    "test:prod:vite-both": "E2E_SENTRY_SETUP=both TEST_ENV=production playwright test",
     "test:dev": "TEST_ENV=development playwright test",
+    "test:vite-dev": "TEST_ENV=vite-development playwright test",
     "test:build": "pnpm install && pnpm build",
+    "test:build:vite": "pnpm install && pnpm build:vite",
+    "test:build:vite-both": "pnpm install && pnpm build:vite-both",
     "test:assert": "pnpm test:prod"
   },
   "dependencies": {
@@ -24,19 +30,35 @@
     "@sentry-internal/test-utils": "file:../../packed/sentry-internal-test-utils-packed.tgz",
     "@sentry/conventions": "0.38.0",
     "@types/node": "^20",
-    "rolldown": "^1.3.3"
+    "rolldown": "^1.3.3",
+    "vite": "^8.4.2"
   },
   "sentryTest": {
     "baseVariant": {
       "build-command": "pnpm test:build",
       "assert-command": "pnpm test:prod",
-      "label": "node-nitro-3 (production)"
+      "label": "node-nitro-3 (nitro, production)"
     },
     "variants": [
       {
         "build-command": "pnpm install",
         "assert-command": "pnpm test:dev",
-        "label": "node-nitro-3 (development)"
+        "label": "node-nitro-3 (nitro, development)"
+      },
+      {
+        "build-command": "pnpm test:build:vite",
+        "assert-command": "pnpm test:prod",
+        "label": "node-nitro-3 (vite, production)"
+      },
+      {
+        "build-command": "pnpm install",
+        "assert-command": "pnpm test:vite-dev",
+        "label": "node-nitro-3 (vite, development)"
+      },
+      {
+        "build-command": "pnpm test:build:vite-both",
+        "assert-command": "pnpm test:prod:vite-both",
+        "label": "node-nitro-3 (vite, production, sentryNitro and sentryVitePlugin)"
       }
     ]
   }
