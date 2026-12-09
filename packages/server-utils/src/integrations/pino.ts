@@ -4,7 +4,6 @@ import {
   captureLogEvent,
   addExceptionMechanism,
   captureException,
-  captureMessage,
   defineIntegration,
   isObjectLike,
   severityLevelFromString,
@@ -111,7 +110,7 @@ function stripIgnoredFields(result: PinoResult): PinoResult {
   return rest;
 }
 
-const _pinoIntegration = defineIntegration((userOptions: DeepPartial<PinoOptions> = {}) => {
+const _pinoIntegration = /* @__PURE__ */ defineIntegration((userOptions: DeepPartial<PinoOptions> = {}) => {
   const options: PinoOptions = {
     autoInstrument: userOptions.autoInstrument !== false,
     error: { ...DEFAULT_OPTIONS.error, ...userOptions.error },
@@ -171,6 +170,9 @@ const _pinoIntegration = defineIntegration((userOptions: DeepPartial<PinoOptions
             contexts: { pino: pinoContext },
           };
 
+          const error = captureObj[errorKey];
+          const syntheticException = error ? undefined : new Error(logMessage);
+
           withScope(scope => {
             scope.addEventProcessor(event => {
               event.logger = 'pino';
@@ -183,14 +185,16 @@ const _pinoIntegration = defineIntegration((userOptions: DeepPartial<PinoOptions
               return event;
             });
 
-            const error = captureObj[errorKey];
             if (error) {
               // oxlint-disable-next-line sdk/require-exception-mechanism -- mechanism is set by the event processor above
               captureException(error, captureContext);
               return;
             }
 
-            captureMessage(logMessage, captureContext);
+            scope.captureMessage(logMessage, captureContext.level, {
+              captureContext,
+              syntheticException,
+            });
           });
         }
       }
@@ -217,7 +221,7 @@ const _pinoIntegration = defineIntegration((userOptions: DeepPartial<PinoOptions
  *
  * Requires Pino >=v8.0.0
  */
-export const pinoIntegration = Object.assign(_pinoIntegration, {
+export const pinoIntegration = /* @__PURE__ */ Object.assign(_pinoIntegration, {
   trackLogger(logger: unknown): void {
     if (isObjectLike(logger) && 'levels' in logger) {
       (logger as Pino)[SENTRY_TRACK_SYMBOL] = 'track';

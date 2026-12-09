@@ -57,6 +57,8 @@ export {
 export { honoIntegration, honoMiddleware } from './integrations/hono';
 export type { HonoIntegrationOptions } from './integrations/hono';
 export { koaIntegration } from './integrations/koa';
+export { orpcIntegration } from './integrations/orpc';
+export type { ORPCIntegrationOptions } from './integrations/orpc';
 export { redisIntegration } from './integrations/redis';
 export { kafkaIntegration } from './integrations/kafkajs';
 export { knexIntegration } from './integrations/knex';
@@ -101,5 +103,7 @@ export { expressErrorHandler, setupExpressErrorHandler } from './integrations/ex
 export { firebaseIntegration } from './integrations/firebase';
 export { nitroIntegration } from './integrations/nitro';
 export type { NitroIntegrationOptions } from './integrations/nitro';
+export { captureNitroRequestError } from './integrations/nitro/captureErrors';
+export { instrumentNitroTasks } from './integrations/nitro/instrumentTasks';
 
 export { getTracingIntegrations, getErrorIntegrations } from './integrations';

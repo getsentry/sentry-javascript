@@ -1,6 +1,6 @@
 {
   "name": "@sentry/core",
-  "version": "11.21.0",
+  "version": "11.24.0",
   "description": "Base implementation for all Sentry JavaScript SDKs",
   "repository": "git://github.com/getsentry/sentry-javascript.git",
   "homepage": "https://github.com/getsentry/sentry-javascript/tree/master/packages/core",
@@ -28,7 +28,13 @@
       },
       "import": {
         "types": "./build/types/server.d.ts",
-        "default": "./build/esm/server.js"
+        "workerd": "./build/esm/server.js",
+        "worker": "./build/esm/server.js",
+        "edge-light": "./build/esm/server.js",
+        "node": "./build/esm-flat/server.js",
+        "browser": "./build/esm/server.js",
+        "module": "./build/esm/server.js",
+        "default": "./build/esm-flat/server.js"
       },
       "require": {
         "types": "./build/types/server.d.ts",
@@ -42,7 +48,13 @@
       },
       "import": {
         "types": "./build/types/browser.d.ts",
-        "default": "./build/esm/browser.js"
+        "workerd": "./build/esm/browser.js",
+        "worker": "./build/esm/browser.js",
+        "edge-light": "./build/esm/browser.js",
+        "node": "./build/esm-flat/browser.js",
+        "browser": "./build/esm/browser.js",
+        "module": "./build/esm/browser.js",
+        "default": "./build/esm-flat/browser.js"
       },
       "require": {
         "types": "./build/types/browser.d.ts",
@@ -56,7 +68,13 @@
       },
       "import": {
         "types": "./build/types/index.d.ts",
-        "default": "./build/esm/index.js"
+        "workerd": "./build/esm/index.js",
+        "worker": "./build/esm/index.js",
+        "edge-light": "./build/esm/index.js",
+        "node": "./build/esm-flat/index.js",
+        "browser": "./build/esm/index.js",
+        "module": "./build/esm/index.js",
+        "default": "./build/esm-flat/index.js"
       },
       "require": {
         "types": "./build/types/index.d.ts",
@@ -84,10 +102,10 @@
   },
   "sideEffects": false,
   "devDependencies": {
-    "@sentry-internal/rollup-utils": "11.21.0",
+    "@sentry-internal/rollup-utils": "11.24.0",
     "zod": "^4.6.7"
   },
   "dependencies": {
-    "@sentry/conventions": "^0.37.0"
+    "@sentry/conventions": "^0.38.0"
   }
 }

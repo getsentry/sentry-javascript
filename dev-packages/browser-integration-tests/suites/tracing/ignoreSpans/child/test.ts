@@ -9,9 +9,9 @@ import {
 import { waitForStreamedSpans } from '../../../../utils/spanUtils';
 import type { ClientReport } from '@sentry/core';
 
-sentryTest('ignored child spans are dropped and their children are reparented', async ({ getLocalTestUrl, page }) => {
-  sentryTest.skip(shouldSkipTracingTest());
+sentryTest.skip(shouldSkipTracingTest());
 
+sentryTest('ignored child spans are dropped and their children are reparented', async ({ getLocalTestUrl, page }) => {
   const spansPromise = waitForStreamedSpans(page, spans => !!spans?.find(s => s.name === 'parent-span'));
 
   const clientReportPromise = waitForClientReportRequest(page);

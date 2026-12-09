@@ -3,6 +3,8 @@ import { sentryTest } from '../../../utils/fixtures';
 import { getExpectedReplayEvent } from '../../../utils/replayEventTemplates';
 import { getReplayEvent, shouldSkipReplayTest, waitForReplayRequest } from '../../../utils/replayHelpers';
 
+sentryTest.skip(shouldSkipReplayTest());
+
 /*
  * In this test we're explicitly not forcing a flush by triggering a visibility change.
  * Instead, we want to verify that the `flushMaxDelay` works in the sense that eventually
@@ -12,10 +14,6 @@ import { getReplayEvent, shouldSkipReplayTest, waitForReplayRequest } from '../.
  * sent (i.e. flushed).
  */
 sentryTest('replay events are flushed after max flush delay was reached', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipReplayTest()) {
-    sentryTest.skip();
-  }
-
   const reqPromise0 = waitForReplayRequest(page, 0);
   const reqPromise1 = waitForReplayRequest(page, 1);
   const reqPromise2 = waitForReplayRequest(page, 2);

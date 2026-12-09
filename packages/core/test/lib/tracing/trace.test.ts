@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
   getCapturedScopesOnSpan,
   getCurrentScope,
@@ -466,6 +466,17 @@ describe('startSpan', () => {
         expect(spanToJSON(span).parent_span_id).toBe(undefined);
       });
     });
+  });
+
+  it('does not fork the scope an extra time for a parentSpan', () => {
+    const parentSpan = new SentrySpan({ sampled: true, name: 'parent-span' });
+    const clone = vi.spyOn(Scope.prototype, 'clone');
+    onTestFinished(() => clone.mockRestore());
+
+    startSpan({ name: 'GET users/[id]', parentSpan }, () => {});
+
+    // One fork to make the parent span active, one to make the new span active.
+    expect(clone).toHaveBeenCalledTimes(2);
   });
 
   it('allows to add span links', () => {
@@ -1057,6 +1068,17 @@ describe('startSpanManual', () => {
         span.end();
       });
     });
+  });
+
+  it('does not fork the scope an extra time for a parentSpan', () => {
+    const parentSpan = new SentrySpan({ sampled: true, name: 'parent-span' });
+    const clone = vi.spyOn(Scope.prototype, 'clone');
+    onTestFinished(() => clone.mockRestore());
+
+    startSpanManual({ name: 'GET users/[id]', parentSpan }, span => span.end());
+
+    // One fork to make the parent span active, one to make the new span active.
+    expect(clone).toHaveBeenCalledTimes(2);
   });
 
   it('allows to add span links', () => {
@@ -3012,5 +3034,126 @@ describe('ignoreSpans (core path, streaming)', () => {
 
     expect(getCapturedScopesOnSpan(span).scope).toBe(getCurrentScope());
     expect(getCapturedScopesOnSpan(span).isolationScope).toBe(getIsolationScope());
+  });
+
+  describe('withActiveSpan', () => {
+    beforeEach(() => {
+      client = new TestClient(
+        getDefaultTestClientOptions({ tracesSampleRate: 1, traceLifecycle: 'stream', ignoreSpans: ['ignored'] }),
+      );
+      setCurrentClient(client);
+      client.init();
+    });
+
+    it('activates the parent of an ignored child span', () => {
+      startSpan({ name: 'GET /users/:id' }, rootSpan => {
+        const ignoredSpan = startInactiveSpan({ name: 'ignored' });
+
+        withActiveSpan(ignoredSpan, () => {
+          expect(getActiveSpan()).toBe(rootSpan);
+        });
+      });
+    });
+
+    it('keeps spans started under an ignored child span and parents them to its parent', () => {
+      startSpan({ name: 'GET /users/:id' }, rootSpan => {
+        const ignoredSpan = startInactiveSpan({ name: 'ignored' });
+
+        const childSpan = withActiveSpan(ignoredSpan, () => startInactiveSpan({ name: 'db.query' }));
+
+        expect(childSpan).toBeInstanceOf(SentrySpan);
+        expect(spanToJSON(childSpan).parent_span_id).toBe(rootSpan.spanContext().spanId);
+      });
+    });
+
+    it("parents to the ignored span's own parent when another span is active at call time", () => {
+      const [ignoredSpan, ignoredSpanParent] = startSpan({ name: 'queue.submit' }, parent => [
+        startInactiveSpan({ name: 'ignored' }),
+        parent,
+      ]);
+
+      startSpan({ name: 'GET /unrelated' }, () => {
+        const childSpan = withActiveSpan(ignoredSpan, () => startInactiveSpan({ name: 'db.query' }));
+
+        expect(spanToJSON(childSpan).parent_span_id).toBe(ignoredSpanParent.spanContext().spanId);
+        expect(childSpan.spanContext().traceId).toBe(ignoredSpanParent.spanContext().traceId);
+      });
+    });
+
+    it('activates the parent when an ignored child is passed as parentSpan', () => {
+      startSpan({ name: 'GET /users/:id' }, rootSpan => {
+        const ignoredSpan = startInactiveSpan({ name: 'ignored' });
+
+        const childSpan = startInactiveSpan({ name: 'db.query', parentSpan: ignoredSpan });
+
+        expect(childSpan).toBeInstanceOf(SentrySpan);
+        expect(spanToJSON(childSpan).parent_span_id).toBe(rootSpan.spanContext().spanId);
+      });
+    });
+
+    it('parents startSpan and its callback spans to the parent when an ignored child is passed as parentSpan', () => {
+      const [ignoredSpan, ignoredSpanParent] = startSpan({ name: 'queue.submit' }, parent => [
+        startInactiveSpan({ name: 'ignored' }),
+        parent,
+      ]);
+
+      startSpan({ name: 'GET /unrelated' }, () => {
+        const [span, childSpan] = startSpan({ name: 'db.query', parentSpan: ignoredSpan }, span => [
+          span,
+          startInactiveSpan({ name: 'db.fetch' }),
+        ]);
+
+        expect(spanToJSON(span).parent_span_id).toBe(ignoredSpanParent.spanContext().spanId);
+        expect(spanToJSON(childSpan).parent_span_id).toBe(span.spanContext().spanId);
+      });
+    });
+
+    it('still activates an ignored root span so its subtree is dropped', () => {
+      const ignoredRootSpan = startInactiveSpan({ name: 'ignored' });
+
+      const childSpan = withActiveSpan(ignoredRootSpan, () => {
+        expect(getActiveSpan()).toBe(ignoredRootSpan);
+        return startInactiveSpan({ name: 'db.query' });
+      });
+
+      expect(childSpan).toBeInstanceOf(SentryNonRecordingSpan);
+    });
+  });
+
+  describe('ignored span with a parentSpan', () => {
+    beforeEach(() => {
+      client = new TestClient(
+        getDefaultTestClientOptions({ tracesSampleRate: 1, traceLifecycle: 'stream', ignoreSpans: ['ignored'] }),
+      );
+      setCurrentClient(client);
+      client.init();
+    });
+
+    it.each([
+      ['startSpan', startSpan],
+      ['startSpanManual', startSpanManual],
+    ])('%s parents spans started in the callback to the parentSpan', (_, start) => {
+      const parentSpan = startInactiveSpan({ name: 'queue.process' });
+
+      startSpan({ name: 'GET /users/:id' }, () => {
+        const childSpan = start({ name: 'ignored', parentSpan }, () => startInactiveSpan({ name: 'db.query' }));
+
+        expect(spanToJSON(childSpan).parent_span_id).toBe(parentSpan.spanContext().spanId);
+      });
+    });
+
+    it.each([
+      ['startSpan', startSpan],
+      ['startSpanManual', startSpanManual],
+    ])('%s keeps scope changes in the callback away from the caller', (_, start) => {
+      const parentSpan = startInactiveSpan({ name: 'queue.process' });
+      const callerScope = getCurrentScope();
+
+      start({ name: 'ignored', parentSpan }, () => {
+        getCurrentScope().setTag('order.id', 'ord_8f3a2c');
+      });
+
+      expect(callerScope.getScopeData().tags).toEqual({});
+    });
   });
 });

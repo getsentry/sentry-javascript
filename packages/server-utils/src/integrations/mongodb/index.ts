@@ -165,4 +165,4 @@ function bindV3(channelName: string, extract: (args: unknown[]) => V3CallInfo | 
  * `db.statement`) via the `orchestrion:mongodb:*` diagnostics_channels
  * injected by Sentry's code transform.
  */
-export const mongoIntegration = defineIntegration(_mongoIntegration);
+export const mongoIntegration = /* @__PURE__ */ defineIntegration(_mongoIntegration);

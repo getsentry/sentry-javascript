@@ -208,4 +208,4 @@ function startInactiveSpanFor(loader: DataLoaderInstance | undefined, operation:
  * transform injects into `dataloader`'s constructor and prototype methods. Requires the Sentry
  * runtime hook or bundler plugin to be active.
  */
-export const dataloaderIntegration = defineIntegration(_dataloaderIntegration);
+export const dataloaderIntegration = /* @__PURE__ */ defineIntegration(_dataloaderIntegration);

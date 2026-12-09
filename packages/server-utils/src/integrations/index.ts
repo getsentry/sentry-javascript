@@ -38,6 +38,7 @@ import { nitroIntegration } from './nitro';
 import { hapiIntegration } from './hapi';
 import { honoIntegration } from './hono';
 import { koaIntegration } from './koa';
+import { orpcIntegration } from './orpc';
 import type { Integration } from '@sentry/core';
 import { awsIntegration } from './aws-sdk';
 
@@ -80,7 +81,6 @@ export function getTracingIntegrations(): Integration[] {
     neonIntegration(),
     clickhouseIntegration(),
     firebaseIntegration(),
-    mcpServerIntegration(),
   ];
 }
 
@@ -97,5 +97,7 @@ export function getErrorIntegrations(): Integration[] {
     honoIntegration(),
     koaIntegration(),
     nitroIntegration(),
+    mcpServerIntegration(),
+    orpcIntegration(),
   ];
 }

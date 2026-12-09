@@ -12,7 +12,7 @@ import type {
   ResponseFunctionCall,
   ResponseStreamingEvent,
 } from './types';
-import { isChatCompletionChunk, isResponsesApiStreamEvent } from './utils';
+import { isChatCompletionChunk, isResponseFunctionCall, isResponsesApiStreamEvent } from './utils';
 
 /**
  * State object used to accumulate information from a stream of OpenAI events/chunks.
@@ -49,7 +49,7 @@ interface StreamingState {
    * Accumulated function calls from Responses API streaming.
    * @see https://platform.openai.com/docs/guides/function-calling?api-mode=responses#streaming
    */
-  responsesApiToolCalls: Array<ResponseFunctionCall | unknown>;
+  responsesApiToolCalls: ResponseFunctionCall[];
 }
 
 /**
@@ -172,7 +172,7 @@ function processResponsesApiEvent(
   // Handle output text delta
   if (recordOutputs) {
     // Handle tool call events for Responses API
-    if (event.type === 'response.output_item.done' && 'item' in event) {
+    if (event.type === 'response.output_item.done' && 'item' in event && isResponseFunctionCall(event.item)) {
       state.responsesApiToolCalls.push(event.item);
     }
 
@@ -212,6 +212,27 @@ function processResponsesApiEvent(
 }
 
 /**
+ * Whether an event carries new model output, which is what `gen_ai.response.time_to_first_chunk` measures.
+ * Role-only, usage-only, finish and lifecycle (`response.created`, ...) events do not.
+ */
+function hasOutput(event: unknown): boolean {
+  if (isChatCompletionChunk(event)) {
+    return (event.choices ?? []).some(
+      ({ delta }) => !!(delta?.content || delta?.refusal || delta?.tool_calls?.length || delta?.function_call),
+    );
+  }
+  if (isResponsesApiStreamEvent(event)) {
+    const { type } = event as { type: string };
+    if (type.endsWith('.delta')) {
+      return !!(event as { delta?: unknown }).delta;
+    }
+    // A function call's name arrives on the event that opens its output item.
+    return type === 'response.output_item.added' && isResponseFunctionCall((event as { item?: unknown }).item);
+  }
+  return false;
+}
+
+/**
  * Instruments a stream of OpenAI events, updating the provided span with relevant attributes and
  * optionally recording output text. This function yields each event from the input stream as it is processed.
  *
@@ -247,7 +268,9 @@ export async function* instrumentStream<T>(
 
   try {
     for await (const event of stream) {
-      recordTimeToFirstChunk(span);
+      if (hasOutput(event)) {
+        recordTimeToFirstChunk(span);
+      }
       if (isChatCompletionChunk(event)) {
         processChatCompletionChunk(event, state, recordOutputs);
       } else if (isResponsesApiStreamEvent(event)) {

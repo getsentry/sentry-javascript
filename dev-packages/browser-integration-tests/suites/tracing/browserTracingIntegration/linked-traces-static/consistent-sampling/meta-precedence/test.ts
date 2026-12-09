@@ -12,6 +12,8 @@ import {
   waitForTransactionRequest,
 } from '../../../../../../utils/helpers';
 
+sentryTest.skip(shouldSkipTracingTest());
+
 const metaTagSampleRand = 0.9;
 const metaTagSampleRate = 0.2;
 const metaTagTraceIdIndex = '12345678901234567890123456789012';
@@ -21,10 +23,6 @@ sentryTest.describe('When `consistentTraceSampling` is `true` and page contains 
   sentryTest(
     'meta tag decision has precedence over sampling decision from previous trace in session storage',
     async ({ getLocalTestUrl, page }) => {
-      if (shouldSkipTracingTest()) {
-        sentryTest.skip();
-      }
-
       const url = await getLocalTestUrl({ testDir: __dirname });
 
       const clientReportPromise = waitForClientReportRequest(page);

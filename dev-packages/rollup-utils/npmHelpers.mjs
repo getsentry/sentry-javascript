@@ -199,6 +199,12 @@ export function makeBaseNPMConfig(options = {}) {
           return false;
         }
 
+        // Let bundled dependencies use their own `sideEffects` field. Otherwise code they mark as
+        // side-effect free (e.g. postcss in rrweb, which only the replayer uses) stays in our build.
+        if (!external && /[\\/]node_modules[\\/]/.test(id)) {
+          return undefined;
+        }
+
         return true;
       },
     },
@@ -223,6 +229,12 @@ export function makeBaseNPMConfig(options = {}) {
   });
 }
 
+const FLAT_OUTPUT_OPTIONS = {
+  preserveModules: false,
+  entryFileNames: '[name].js',
+  chunkFileNames: 'chunks/[name].js',
+};
+
 /**
  * Make the CJS variants flat: one file per entry, plus chunks for the code that entries share.
  * Node resolves, reads and evaluates each file on its own, so `require()` starts much faster than
@@ -232,18 +244,36 @@ export function makeBaseNPMConfig(options = {}) {
  */
 export function makeCjsVariantsFlat(configs) {
   return configs.map(config =>
-    config.output.format === 'cjs'
-      ? {
-          ...config,
-          output: {
-            ...config.output,
-            preserveModules: false,
-            entryFileNames: '[name].js',
-            chunkFileNames: 'chunks/[name].js',
-          },
-        }
-      : config,
+    config.output.format === 'cjs' ? { ...config, output: { ...config.output, ...FLAT_OUTPUT_OPTIONS } } : config,
   );
+}
+
+/**
+ * Append a flat ESM variant (`esm-flat/`) alongside each existing per-module ESM variant. The
+ * `exports` map sends Node, Deno, Bun and every tool that resolves for Node (the `node` condition)
+ * to the flat build. Browser bundlers and edge runtimes get the per-module one, through the
+ * `workerd`, `worker`, `edge-light`, `browser` and `module` conditions. Internal `@sentry/*`
+ * imports stay bare, so each one resolves to the same build as its importer.
+ */
+export function makeEsmVariantsFlat(configs) {
+  const flatConfigs = [];
+
+  for (const config of configs) {
+    if (config.output.format !== 'esm') {
+      continue;
+    }
+
+    flatConfigs.push({
+      ...config,
+      output: {
+        ...config.output,
+        ...FLAT_OUTPUT_OPTIONS,
+        dir: config.output.dir.replace(/([\\/])esm([\\/]|$)/, '$1esm-flat$2'),
+      },
+    });
+  }
+
+  return [...configs, ...flatConfigs];
 }
 
 export function makeNPMConfigVariants(baseConfig, options = {}) {

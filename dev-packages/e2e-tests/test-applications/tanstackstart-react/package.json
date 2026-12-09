@@ -11,8 +11,8 @@
     "clean": "npx rimraf node_modules pnpm-lock.yaml",
     "test:build": "pnpm install && pnpm build",
     "test:build:hoisted": "pnpm install --config.node-linker=hoisted && pnpm build",
-    "test:build-latest": "pnpm add @tanstack/react-start@latest @tanstack/react-router@latest nitro@latest vite@latest @vitejs/plugin-react-swc@latest vite-tsconfig-paths@latest && pnpm install && pnpm build",
-    "test:assert:proxy": "pnpm test && TEST_ENV=development pnpm playwright test db-drivers",
+    "test:build-latest": "pnpm add @tanstack/react-start@latest @tanstack/react-router@latest nitro@latest vite@latest @vitejs/plugin-react-swc@latest vite-tsconfig-paths@latest && pnpm build",
+    "test:assert:proxy": "pnpm test && TEST_ENV=development pnpm playwright test db-drivers middleware component-annotation",
     "test:assert": "node assert-build.ts && pnpm test:assert:proxy"
   },
   "//": "Need to use ioredis 5.10.1 because that's the last version before they support tracing channels",
@@ -27,7 +27,7 @@
     "mysql": "^2.18.1"
   },
   "devDependencies": {
-    "@sentry/conventions": "0.37.0",
+    "@sentry/conventions": "0.38.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@types/node": "^24.10.0",
@@ -42,7 +42,8 @@
     "variants": [
       {
         "label": "tanstackstart-react (hoisted)",
-        "build-command": "pnpm test:build:hoisted"
+        "build-command": "pnpm test:build:hoisted",
+        "assert-command": "pnpm playwright test tests/server-build.test.ts tests/db-drivers.test.ts"
       }
     ],
     "optionalVariants": [

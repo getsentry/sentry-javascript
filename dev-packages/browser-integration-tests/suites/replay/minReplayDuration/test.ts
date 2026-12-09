@@ -3,13 +3,11 @@ import { sentryTest } from '../../../utils/fixtures';
 import { getExpectedReplayEvent } from '../../../utils/replayEventTemplates';
 import { getReplayEvent, shouldSkipReplayTest, waitForReplayRequest } from '../../../utils/replayHelpers';
 
+sentryTest.skip(shouldSkipReplayTest());
+
 const MIN_DURATION = 2000;
 
 sentryTest('doest not send replay before min. duration', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipReplayTest()) {
-    sentryTest.skip();
-  }
-
   let counter = 0;
   const reqPromise0 = waitForReplayRequest(page, () => {
     counter++;

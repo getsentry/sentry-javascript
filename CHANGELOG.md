@@ -4,6 +4,250 @@
 
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 
+Work in this release was contributed by @JonasBa. Thank you for your contribution!
+
+## 11.24.0
+
+### Important Changes
+
+- **feat(browser): Support Trusted Types when loading scripts and workers ([#26764](https://github.com/getsentry/sentry-javascript/pull/26764), [#26893](https://github.com/getsentry/sentry-javascript/pull/26893))**
+
+`showReportDialog`, `lazyLoadIntegration`, the Replay compression worker and the Canvas Replay worker now work on pages that enforce Trusted Types. Allow the SDK's policy in your Content Security Policy:
+
+```
+Content-Security-Policy: require-trusted-types-for 'script'; trusted-types sentry-sdk
+```
+
+Pages without Trusted Types are not affected.
+
+- **feat(mcp): Add `mcpFeedbackIntegration` ([#27145](https://github.com/getsentry/sentry-javascript/pull/27145))**
+
+`mcpFeedbackIntegration` adds the feedback tool to every MCP server the SDK wraps, so you no longer need to call `addFeedbackTool` on each server.
+
+```ts
+import * as Sentry from '@sentry/node';
+import { mcpFeedbackIntegration } from '@sentry/mcp';
+
+Sentry.init({
+  dsn: '__DSN__',
+  integrations: [mcpFeedbackIntegration({ serverName: 'Acme' })],
+});
+```
+
+- **feat(node): Add a Nitro module as `@sentry/node/nitro` ([#26868](https://github.com/getsentry/sentry-javascript/pull/26868))**
+
+Nitro apps running on Node can now set up Sentry with a Nitro module and a `sentry.server.config.ts` that calls `Sentry.init()`. The module captures request and task errors and instruments the app without a Sentry bundler plugin.
+
+```ts
+// nitro.config.ts
+import { sentryNitro } from '@sentry/node/nitro';
+
+export default defineNitroConfig({ modules: [sentryNitro()] });
+```
+
+- **Deprecations in the bundler plugins ([#26907](https://github.com/getsentry/sentry-javascript/pull/26907), [#26908](https://github.com/getsentry/sentry-javascript/pull/26908))**
+
+`sourcemaps.disable`, `sourcemaps.deleteSourcemapsAfterUpload`, `sourcemaps.filesToDeleteAfterUpload` and `release.uploadLegacySourcemaps` are deprecated and will be removed in v12. They keep working and now log a warning at build time. Use `sourcemaps.upload`, `sourcemaps.injectDebugIds` and `sourcemaps.delete` instead. See the [migration guide](https://github.com/getsentry/sentry-javascript/blob/develop/MIGRATION.md#7-deprecations-in-11x) for the replacement of each option.
+
+### Other Changes
+
+- feat(bun): Support `sourcemaps.delete` in the Bun plugin ([#26786](https://github.com/getsentry/sentry-javascript/pull/26786))
+- feat(bundler-plugins): Inject installed module versions into server bundles ([#26645](https://github.com/getsentry/sentry-javascript/pull/26645))
+- feat(core): Report React and Next.js versions in SDK config experiment ([#27085](https://github.com/getsentry/sentry-javascript/pull/27085))
+- feat(nextjs): Keep requests through the proxy in one trace ([#27086](https://github.com/getsentry/sentry-javascript/pull/27086))
+- feat(nextjs): Use the SDK's stack parser for dev error symbolication ([#27158](https://github.com/getsentry/sentry-javascript/pull/27158))
+- feat(nuxt): Add spans for useFetch and useAsyncData ([#26952](https://github.com/getsentry/sentry-javascript/pull/26952))
+- feat(replay): Add a breadcrumb when the feedback widget opens ([#27185](https://github.com/getsentry/sentry-javascript/pull/27185))
+- feat(tanstackstart-react): Run middleware rules and component annotation in one transform plugin ([#27078](https://github.com/getsentry/sentry-javascript/pull/27078))
+- fix(cloudflare): Return the real Durable Object stub when RPC propagation is off ([#27098](https://github.com/getsentry/sentry-javascript/pull/27098))
+- fix(cloudflare): Return the real stub from called `ctx.exports` entrypoints ([#27092](https://github.com/getsentry/sentry-javascript/pull/27092))
+- fix(core): Ignore the fetch instrumentation frame in `thirdPartyErrorFilterIntegration` ([#27177](https://github.com/getsentry/sentry-javascript/pull/27177))
+- fix(mcp): Accept `undefined` in optional fields of exported types ([#27038](https://github.com/getsentry/sentry-javascript/pull/27038))
+- fix(mcp): Add the feedback hint to the error result instead of the thrown error ([#27132](https://github.com/getsentry/sentry-javascript/pull/27132))
+- fix(mcp): Default `addFeedbackTool`'s `serverName` to the server's title or name ([#27183](https://github.com/getsentry/sentry-javascript/pull/27183))
+- fix(mcp): Name the calling server's feedback tool in `feedbackHint` for `createFeedbackTool` ([#27180](https://github.com/getsentry/sentry-javascript/pull/27180))
+- fix(mcp): Only add error hints when the feedback tool is visible on the server ([#27040](https://github.com/getsentry/sentry-javascript/pull/27040))
+- fix(mcp): Only register the feedback tool on an MCP SDK McpServer ([#27137](https://github.com/getsentry/sentry-javascript/pull/27137))
+- fix(mcp): Use `serverName` consistently in the feedback tool description and hints ([#27039](https://github.com/getsentry/sentry-javascript/pull/27039))
+- fix(mcp): Use the calling server's feedback tool in `feedbackHint` ([#27041](https://github.com/getsentry/sentry-javascript/pull/27041))
+- fix(nextjs): Fork the isolation scope for edge route handler root spans ([#27144](https://github.com/getsentry/sentry-javascript/pull/27144))
+- fix(nextjs): Read the source file of `use cache` keys on Next.js 16.5 ([#27102](https://github.com/getsentry/sentry-javascript/pull/27102))
+- fix(react-router): Inject debug IDs before SRI hashes are calculated ([#26998](https://github.com/getsentry/sentry-javascript/pull/26998))
+- fix(remix): Resolve the Cloudflare entry in Workers ([#27198](https://github.com/getsentry/sentry-javascript/pull/27198))
+- fix(server-utils): Capture MCP server errors without tracing ([#27150](https://github.com/getsentry/sentry-javascript/pull/27150))
+- fix(server-utils): Preserve Pino message call site stacks ([#27110](https://github.com/getsentry/sentry-javascript/pull/27110))
+- fix(server-utils): Record only function calls as tool calls on streamed OpenAI Responses ([#27215](https://github.com/getsentry/sentry-javascript/pull/27215))
+- fix(server-utils): Stop Vercel AI v2 models overflowing the stack on ai 6 ([#26941](https://github.com/getsentry/sentry-javascript/pull/26941))
+- fix(vue): Remove pinia from peer dependencies ([#27118](https://github.com/getsentry/sentry-javascript/pull/27118))
+- perf(bundler-plugins): Replace bundle size flags through Vite's define ([#27061](https://github.com/getsentry/sentry-javascript/pull/27061))
+
+<details>
+  <summary><strong>Internal Changes</strong></summary>
+
+- chore(bundler-plugins): Replace `dotenv` with `util.parseEnv` ([#27156](https://github.com/getsentry/sentry-javascript/pull/27156))
+- chore(ci): Allowlist runtime dependencies of all SDK packages ([#26891](https://github.com/getsentry/sentry-javascript/pull/26891))
+- chore(ci): Measure size-limit bundles with rolldown ([#26369](https://github.com/getsentry/sentry-javascript/pull/26369))
+- chore(deps): Bump vite to 8.4.1 and @vitest/coverage-v8 to 4.1.12 ([#27153](https://github.com/getsentry/sentry-javascript/pull/27153))
+- chore(deps): Remove unused dependencies from several packages ([#26892](https://github.com/getsentry/sentry-javascript/pull/26892))
+- chore(ember): Remove unused `decorator-transforms` dependency ([#27155](https://github.com/getsentry/sentry-javascript/pull/27155))
+- chore(lint): Allow console calls in SDK source only inside consoleSandbox ([#26860](https://github.com/getsentry/sentry-javascript/pull/26860))
+- chore(remix): Replace `yargs` with `util.parseArgs` in the upload script ([#27157](https://github.com/getsentry/sentry-javascript/pull/27157))
+- chore(skills): Add sdk-pr-review skill and REVIEW-RULES.md for AI PR reviews ([#27028](https://github.com/getsentry/sentry-javascript/pull/27028))
+- chore(skills): Check cited sources in sdk-pr-review ([#27130](https://github.com/getsentry/sentry-javascript/pull/27130))
+- chore(solidstart): Remove unused `h3` dependency ([#27154](https://github.com/getsentry/sentry-javascript/pull/27154))
+- chore: Leave review requests on Junior PRs to the review automation ([#27133](https://github.com/getsentry/sentry-javascript/pull/27133))
+- fix(ci): Preserve weekly test reports when API requests fail ([#27109](https://github.com/getsentry/sentry-javascript/pull/27109))
+- fix(ci): paginate base size-check jobs in smaller batches ([#27131](https://github.com/getsentry/sentry-javascript/pull/27131))
+- perf(ci): avoid concurrent action initialization during browser preparation ([#27218](https://github.com/getsentry/sentry-javascript/pull/27218))
+- perf(ci): cache the pnpm installation ([#27124](https://github.com/getsentry/sentry-javascript/pull/27124))
+- perf(ci): declare browser feature skips before sharding ([#27204](https://github.com/getsentry/sentry-javascript/pull/27204))
+- perf(ci): move browser integration tests to standard ARM runners ([#27021](https://github.com/getsentry/sentry-javascript/pull/27021))
+- perf(ci): overlap SDK and browser test preparation ([#27202](https://github.com/getsentry/sentry-javascript/pull/27202))
+- perf(ci): pull E2E database images during SDK preparation ([#27208](https://github.com/getsentry/sentry-javascript/pull/27208))
+- perf(ci): reuse ESM browser test compilation and reduce waits ([#27201](https://github.com/getsentry/sentry-javascript/pull/27201))
+- perf(ci): reuse Node and pnpm installations within jobs ([#27127](https://github.com/getsentry/sentry-javascript/pull/27127))
+- perf(ci): run Flue and EVE production and development tests in parallel ([#27203](https://github.com/getsentry/sentry-javascript/pull/27203))
+- perf(ci): run bundler tests separately from browser unit tests ([#27206](https://github.com/getsentry/sentry-javascript/pull/27206))
+- perf(ci): skip debug archive listings for large caches ([#27229](https://github.com/getsentry/sentry-javascript/pull/27229))
+- perf(ci): stop Node alpha tests blocking required checks ([#27122](https://github.com/getsentry/sentry-javascript/pull/27122))
+- perf(ci): target TanStack hoisted install regression tests ([#27235](https://github.com/getsentry/sentry-javascript/pull/27235))
+- ref(bundler-plugins): Pass the SDK's own deletion globs through an internal option ([#26906](https://github.com/getsentry/sentry-javascript/pull/26906))
+- ref(bundler-plugins): Record rewriter edits in a list and isolate rules ([#27063](https://github.com/getsentry/sentry-javascript/pull/27063))
+- ref(bundler-plugins): Run component annotation as a rewriter rule ([#27077](https://github.com/getsentry/sentry-javascript/pull/27077))
+- ref(bundler-plugins): Run the rewriter in one webpack and Turbopack loader ([#27106](https://github.com/getsentry/sentry-javascript/pull/27106))
+- ref(bundler-plugins): Run the transform hook in its own plugin ([#27075](https://github.com/getsentry/sentry-javascript/pull/27075))
+- ref(cloudflare): Build the entry instrumentation on the shared transform plugin ([#27080](https://github.com/getsentry/sentry-javascript/pull/27080))
+- ref(core): Split event processing into pipeline steps ([#26818](https://github.com/getsentry/sentry-javascript/pull/26818))
+- ref(sveltekit): Build the load instrumentation on the shared transform plugin ([#27079](https://github.com/getsentry/sentry-javascript/pull/27079))
+- ref: Replace `startInactiveSpan` + `withActiveSpan` with `startSpan`/`startSpanManual`/`parentSpan` ([#26808](https://github.com/getsentry/sentry-javascript/pull/26808))
+- test(browser): Remove CDN dependency from lazy-load unit test ([#27113](https://github.com/getsentry/sentry-javascript/pull/27113))
+- test(browser): Wait for Chromium to shut down before removing its profile ([#27161](https://github.com/getsentry/sentry-javascript/pull/27161))
+- test(browser): fix session lifecycle collection race ([#27217](https://github.com/getsentry/sentry-javascript/pull/27217))
+- test(browser): remove redundant feedback skip checks ([#27205](https://github.com/getsentry/sentry-javascript/pull/27205))
+- test(bundler-plugins): Parse the collectors fixture after the parser loads ([#27081](https://github.com/getsentry/sentry-javascript/pull/27081))
+- test(cloudflare): Add e2e test for a Durable Object stub passed over RPC ([#27099](https://github.com/getsentry/sentry-javascript/pull/27099))
+- test(cloudflare): Add e2e test for a `ctx.exports` stub passed over RPC ([#27094](https://github.com/getsentry/sentry-javascript/pull/27094))
+- test(cloudflare): Bump compatibility date of the MCP agent E2E app ([#27219](https://github.com/getsentry/sentry-javascript/pull/27219))
+- test(cloudflare): Cover MCP auto-instrumentation with the vite plugin ([#27148](https://github.com/getsentry/sentry-javascript/pull/27148))
+- test(e2e): Pin Next.js 16.4 in the nextjs-16 cloudflare latest variant ([#27103](https://github.com/getsentry/sentry-javascript/pull/27103))
+- test(e2e): Unpin Next.js in the nextjs-16 cloudflare latest variant ([#27104](https://github.com/getsentry/sentry-javascript/pull/27104))
+- test(eve): wait for development readiness before starting tests ([#27200](https://github.com/getsentry/sentry-javascript/pull/27200))
+- test(mcp): Add Canary E2E tests to catch API drifts ([#27135](https://github.com/getsentry/sentry-javascript/pull/27135))
+- test(nextjs): Cover the trace hand-off of a proxy that runs on its own ([#27087](https://github.com/getsentry/sentry-javascript/pull/27087))
+- test(nextjs): Fix vinext route handler error test with vinext 1.4.8 ([#27237](https://github.com/getsentry/sentry-javascript/pull/27237))
+- test(node): Collect Knex spans across streamed envelopes ([#27114](https://github.com/getsentry/sentry-javascript/pull/27114))
+- test(node): Stop the Mistral abort test from hanging ([#27193](https://github.com/getsentry/sentry-javascript/pull/27193))
+- test(node): Wait for TypeSafe subscription in recording scenarios ([#27112](https://github.com/getsentry/sentry-javascript/pull/27112))
+- test(node): Wait for the LocalVariables debugger instead of a fixed 1s delay ([#27159](https://github.com/getsentry/sentry-javascript/pull/27159))
+- test(nuxt): Isolate database fixture tables in Nuxt 3, 4, and 5 ([#27111](https://github.com/getsentry/sentry-javascript/pull/27111))
+- test(nuxt): Wait directly for requested route spans ([#27116](https://github.com/getsentry/sentry-javascript/pull/27116))
+- test(nuxt): Wait for Redis query spans after the root ([#27115](https://github.com/getsentry/sentry-javascript/pull/27115))
+- test(nuxt): Wait for both streamed MySQL query spans ([#27117](https://github.com/getsentry/sentry-javascript/pull/27117))
+- test(nuxt): Wait for hydration in environment error tests ([#27108](https://github.com/getsentry/sentry-javascript/pull/27108))
+- test(nuxt): match the headers test request precisely ([#27123](https://github.com/getsentry/sentry-javascript/pull/27123))
+- test(nuxt): wait for middleware spans before comparing counts ([#27125](https://github.com/getsentry/sentry-javascript/pull/27125))
+- test(react-router): wait for hydration before triggering client errors ([#27210](https://github.com/getsentry/sentry-javascript/pull/27210))
+- test(remix): Test the remix-v3 E2E app on the newest Remix 3 with serve() ([#27162](https://github.com/getsentry/sentry-javascript/pull/27162))
+- test(replay): wait for recorded clicks instead of fixed segments ([#27211](https://github.com/getsentry/sentry-javascript/pull/27211))
+- test: enforce fixture dependency installation timeout ([#27126](https://github.com/getsentry/sentry-javascript/pull/27126))
+
+</details>
+
+## 11.23.0
+
+- feat(server-utils): Support @mistralai/mistralai v4 ([#27020](https://github.com/getsentry/sentry-javascript/pull/27020))
+- fix(cloudflare): Keep Durable Object instance as `this` on non-RPC stubs ([#27057](https://github.com/getsentry/sentry-javascript/pull/27057))
+- fix(core): Reparent spans started under an ignored child span ([#26801](https://github.com/getsentry/sentry-javascript/pull/26801))
+- fix(deps): Bump `@sentry/node-cpu-profiler` to 2.4.6 ([#27051](https://github.com/getsentry/sentry-javascript/pull/27051))
+- fix(server-utils): Record time to first chunk on the first output chunk ([#27052](https://github.com/getsentry/sentry-javascript/pull/27052))
+- fix(sveltekit): Bundle OpenTelemetry API re-export when SSR allows no externals ([#27054](https://github.com/getsentry/sentry-javascript/pull/27054))
+
+<details>
+  <summary><strong>Internal Changes</strong></summary>
+
+- chore(deps): Bump rrweb to 2.48.2 ([#27062](https://github.com/getsentry/sentry-javascript/pull/27062))
+- fix(deps): Bump rolldown to 1.3.4 ([#26988](https://github.com/getsentry/sentry-javascript/pull/26988))
+- fix(deps): Bump tar to 7.5.24 ([#27060](https://github.com/getsentry/sentry-javascript/pull/27060))
+- test(cloudflare): Add Bun E2E test for Durable Object private fields behind withSentry ([#27058](https://github.com/getsentry/sentry-javascript/pull/27058))
+- test(nuxt): Follow the 4x nightly tag in Nuxt 4 canaries ([#27049](https://github.com/getsentry/sentry-javascript/pull/27049))
+- test(nuxt): Follow the 5x nightly tag in the Nuxt 5 canary script ([#27050](https://github.com/getsentry/sentry-javascript/pull/27050))
+- test(sveltekit): Run Cloudflare Workers e2e app on adapter-cloudflare 9 ([#27055](https://github.com/getsentry/sentry-javascript/pull/27055))
+
+</details>
+
+## 11.22.0
+
+### Important Changes
+
+- **feat(mcp): Add a feedback tool for MCP servers ([#26995](https://github.com/getsentry/sentry-javascript/pull/26995), [#26996](https://github.com/getsentry/sentry-javascript/pull/26996))**
+
+This release ships the new `@sentry/mcp` package. It is in beta, so it may receive breaking changes in minor releases until it is stable. Its `addFeedbackTool` adds a tool to your MCP server that agents can use to report when they get stuck on your tools, and `createFeedbackTool` creates the same tool for servers that register tools through their own catalog.
+
+```ts
+import * as Sentry from '@sentry/node';
+import { McpServer } from '@modelcontextprotocol/server';
+import { addFeedbackTool } from '@sentry/mcp';
+
+const server = Sentry.wrapMcpServerWithSentry(new McpServer({ name: 'orders', version: '1.0.0' }));
+
+addFeedbackTool(server, { serverName: 'Orders' });
+```
+
+- **feat(nextjs): Add `deterministicPrerenders` build option ([#27010](https://github.com/getsentry/sentry-javascript/pull/27010))**
+
+With `deterministicPrerenders: true` in `withSentryConfig`, no prerender writes its trace or start time into the HTML, so an ISR regeneration keeps the same output when the content did not change. This drops the `cache_origin` link and `page.server_rendering.age` on pageloads of prerendered pages, so it is off by default.
+
+- **feat(nuxt): Add render spans from Nuxt tracing channels ([#26940](https://github.com/getsentry/sentry-javascript/pull/26940), [#26942](https://github.com/getsentry/sentry-javascript/pull/26942))**
+
+On Nuxt >= 4.7, the module turns on the `nuxt` group of Nuxt's `tracingChannel` option, and each page render on the server gets a `renderPage` or `renderErrorPage` span. A `tracingChannel` value in your Nuxt config still wins. If you set a partial object such as `tracingChannel: { nuxt: true }` on Nitro v3, the Nitro groups are now off unless the object turns them on.
+
+### Other Changes
+
+- feat(deno): Add modulesIntegration ([#26689](https://github.com/getsentry/sentry-javascript/pull/26689))
+- feat(server-utils): Instrument Prisma 8 firstOrThrow ([#26992](https://github.com/getsentry/sentry-javascript/pull/26992))
+- feat(server-utils): Record returned rows on pg and Neon query spans ([#26666](https://github.com/getsentry/sentry-javascript/pull/26666))
+- fix: Unref fetch and react-router timeout timers, require unref'd server timers ([#26881](https://github.com/getsentry/sentry-javascript/pull/26881))
+- fix(aws-serverless): Forward gzipped envelopes through the Lambda extension ([#26978](https://github.com/getsentry/sentry-javascript/pull/26978))
+- fix(core): Do not throw from `init()` when the transport creation throws ([#26987](https://github.com/getsentry/sentry-javascript/pull/26987))
+- fix(core): Flush client reports after event processing settles ([#26619](https://github.com/getsentry/sentry-javascript/pull/26619))
+- fix(core): Keep unsampled renders free of per-render cache origin meta tags ([#27017](https://github.com/getsentry/sentry-javascript/pull/27017))
+- fix(nextjs): Disable managed tunnel interception on Vercel ([#27019](https://github.com/getsentry/sentry-javascript/pull/27019))
+- fix(nextjs): Inject debug IDs during the webpack compile with the after-compile hook ([#27000](https://github.com/getsentry/sentry-javascript/pull/27000))
+- fix(nextjs): Keep unsampled prerenders free of per-render meta tags ([#27009](https://github.com/getsentry/sentry-javascript/pull/27009))
+- fix(nuxt): Prevent a stack overflow when a Cloudflare handler gets the `cloudflare:workers` env ([#27016](https://github.com/getsentry/sentry-javascript/pull/27016))
+- fix(server-utils): Do not record Workers AI extract document data ([#26986](https://github.com/getsentry/sentry-javascript/pull/26986))
+- fix(server-utils): Skip Fastify spans for ignored incoming requests ([#27013](https://github.com/getsentry/sentry-javascript/pull/27013))
+
+<details>
+  <summary><strong>Internal Changes</strong></summary>
+
+- chore(deps): Bump `@sentry/conventions` to 0.37.0 ([#26963](https://github.com/getsentry/sentry-javascript/pull/26963))
+- chore(e2e): Bump non-critical e2e test app dependencies ([#27004](https://github.com/getsentry/sentry-javascript/pull/27004))
+- chore(lint): Require a mechanism on captureException calls in SDK code ([#26880](https://github.com/getsentry/sentry-javascript/pull/26880))
+- chore: Add external contributor to CHANGELOG.md ([#26984](https://github.com/getsentry/sentry-javascript/pull/26984))
+- ci(deps): bump anthropics/claude-code-action from 1.0.276 to 1.0.290 ([#27027](https://github.com/getsentry/sentry-javascript/pull/27027))
+- ci(deps): bump getsentry/craft from 3.12.0 to 3.14.1 ([#27026](https://github.com/getsentry/sentry-javascript/pull/27026))
+- ci(size-limit): Compare stacked PRs against their base PR ([#26758](https://github.com/getsentry/sentry-javascript/pull/26758))
+- feat(deps): bump cross-spawn from 7.0.6 to 7.1.2 ([#27006](https://github.com/getsentry/sentry-javascript/pull/27006))
+- feat(deps): bump glob from 14.0.3 to 14.0.6 ([#27001](https://github.com/getsentry/sentry-javascript/pull/27001))
+- feat(deps): bump http-proxy-middleware from 2.0.10 to 2.0.12 ([#27031](https://github.com/getsentry/sentry-javascript/pull/27031))
+- feat(deps): bump node-forge from 1.4.3 to 1.4.4 ([#27032](https://github.com/getsentry/sentry-javascript/pull/27032))
+- feat(deps): bump ws from 8.22.2 to 8.23.0 ([#27030](https://github.com/getsentry/sentry-javascript/pull/27030))
+- fix(deps): Bump @vercel/nft to 1.11.16 ([#27007](https://github.com/getsentry/sentry-javascript/pull/27007))
+- fix(deps): Bump react-router to 7.18.5 in hydrogen-react-router-7 e2e app ([#27005](https://github.com/getsentry/sentry-javascript/pull/27005))
+- fix(deps): Bump react-router to 7.18.7 ([#27008](https://github.com/getsentry/sentry-javascript/pull/27008))
+- perf(ci): use eight shards for Node and Bun integration tests ([#26970](https://github.com/getsentry/sentry-javascript/pull/26970))
+- perf(ci): use three shards for heavy browser bundles ([#26969](https://github.com/getsentry/sentry-javascript/pull/26969))
+- ref(cloudflare): Build the Vite auto-instrument on the rewriter core ([#26102](https://github.com/getsentry/sentry-javascript/pull/26102))
+- ref(server-utils): Use the conventions types for Vercel AI extract spans ([#27011](https://github.com/getsentry/sentry-javascript/pull/27011))
+- ref(sveltekit): Wrap load functions in place with the rewriter core ([#26103](https://github.com/getsentry/sentry-javascript/pull/26103))
+- ref(tanstackstart-react): Wrap middleware arrays with the rewriter core ([#26104](https://github.com/getsentry/sentry-javascript/pull/26104))
+- test: Add Subresource Integrity (SRI) tests for bundler plugins and SDKs ([#26965](https://github.com/getsentry/sentry-javascript/pull/26965))
+- test(astro): Add rolldown size-limit check for the client without tracing ([#26977](https://github.com/getsentry/sentry-javascript/pull/26977))
+- test(ember): Run the ember-strict-resolver e2e app on Ember 7 ([#27018](https://github.com/getsentry/sentry-javascript/pull/27018))
+
+</details>
+
 ## 11.21.0
 
 ### Important Changes

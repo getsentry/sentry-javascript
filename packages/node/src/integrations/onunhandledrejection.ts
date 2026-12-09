@@ -49,7 +49,7 @@ const _onUnhandledRejectionIntegration = ((options: Partial<OnUnhandledRejection
   };
 }) satisfies IntegrationFn;
 
-export const onUnhandledRejectionIntegration = defineIntegration(_onUnhandledRejectionIntegration);
+export const onUnhandledRejectionIntegration = /* @__PURE__ */ defineIntegration(_onUnhandledRejectionIntegration);
 
 /** Extract error info safely */
 function extractErrorInfo(reason: unknown): { name: string; message: string } {
@@ -138,7 +138,6 @@ function handleRejection(reason: unknown, mode: UnhandledRejectionMode): void {
     'or by rejecting a promise which was not handled with .catch().' +
     ' The promise rejected with the reason:';
 
-  /* eslint-disable no-console */
   if (mode === 'warn') {
     consoleSandbox(() => {
       console.warn(rejectionWarning);
@@ -152,5 +151,4 @@ function handleRejection(reason: unknown, mode: UnhandledRejectionMode): void {
     }
     logAndExitProcess(reason);
   }
-  /* eslint-enable no-console */
 }
