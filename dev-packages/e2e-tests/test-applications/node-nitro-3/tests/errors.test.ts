@@ -62,7 +62,7 @@ test('does not capture an error that `shouldHandleError` rejects', async ({ requ
   expect(errors).toHaveLength(0);
 });
 
-test('does not capture a task error that `shouldHandleError` rejects', async ({ request }) => {
+test('does not capture a task error that `shouldHandleTaskError` rejects', async ({ request }) => {
   const errors = collectErrors(event => !!event.exception?.values?.some(v => v.value === 'Ignored task error'));
 
   const response = await request.get('/api/test-task-error-ignored');

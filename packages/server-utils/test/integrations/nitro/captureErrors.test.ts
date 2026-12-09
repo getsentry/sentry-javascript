@@ -174,11 +174,12 @@ describe('nitro error capture', () => {
 
   describe('captureNitroTaskError', () => {
     const TASK_MECHANISM = { handled: false, type: 'auto.function.nitro.task' };
+    const task = { name: 'db:cleanup', payload: { scheduledTime: 1 }, context: {} };
 
     it('captures the error with the task name and flushes', async () => {
       const error = new Error('Task failed');
 
-      await captureNitroTaskError(error, 'db:cleanup');
+      await captureNitroTaskError(error, task);
 
       expect(captureExceptionSpy).toHaveBeenCalledWith(error, {
         captureContext: { contexts: { nitro: { task: 'db:cleanup' } } },
@@ -187,28 +188,41 @@ describe('nitro error capture', () => {
       expect(flushSpy).toHaveBeenCalledTimes(1);
     });
 
-    it('does not capture an HTTPError with a 4xx status', async () => {
-      await captureNitroTaskError(makeHTTPError(404), 'db:cleanup');
+    it('captures an HTTPError with a 4xx status', async () => {
+      await captureNitroTaskError(makeHTTPError(404), task);
 
-      expect(captureExceptionSpy).not.toHaveBeenCalled();
+      expect(captureExceptionSpy).toHaveBeenCalledTimes(1);
     });
 
-    describe('with `shouldHandleError` set on `nitroIntegration`', () => {
-      function mockShouldHandleError(shouldHandleError: ((error: unknown) => boolean) | false): void {
+    it('does not pass the error to `shouldHandleError`', async () => {
+      const shouldHandleError = vi.fn(() => false);
+      vi.spyOn(SentryCore, 'getClient').mockReturnValue({
+        getIntegrationByName: (name: string) =>
+          name === 'Nitro' ? { name, getShouldHandleError: () => shouldHandleError } : undefined,
+      } as unknown as SentryCore.Client);
+
+      await captureNitroTaskError(new Error('Task failed'), task);
+
+      expect(shouldHandleError).not.toHaveBeenCalled();
+      expect(captureExceptionSpy).toHaveBeenCalledTimes(1);
+    });
+
+    describe('with `shouldHandleTaskError` set on `nitroIntegration`', () => {
+      function mockShouldHandleTaskError(shouldHandleTaskError: ((error: unknown) => boolean) | false): void {
         vi.spyOn(SentryCore, 'getClient').mockReturnValue({
           getIntegrationByName: (name: string) =>
-            name === 'Nitro' ? { name, getShouldHandleError: () => shouldHandleError } : undefined,
+            name === 'Nitro' ? { name, getShouldHandleTaskError: () => shouldHandleTaskError } : undefined,
         } as unknown as SentryCore.Client);
       }
 
-      it('passes the error with a `task` tag', async () => {
-        const shouldHandleError = vi.fn(() => true);
-        mockShouldHandleError(shouldHandleError);
+      it('passes the error and the task event', async () => {
+        const shouldHandleTaskError = vi.fn(() => true);
+        mockShouldHandleTaskError(shouldHandleTaskError);
         const error = new Error('Task failed');
 
-        await captureNitroTaskError(error, 'db:cleanup');
+        await captureNitroTaskError(error, task);
 
-        expect(shouldHandleError).toHaveBeenCalledWith(error, { tags: ['task'] });
+        expect(shouldHandleTaskError).toHaveBeenCalledWith(error, task);
         expect(captureExceptionSpy).toHaveBeenCalledWith(error, {
           captureContext: { contexts: { nitro: { task: 'db:cleanup' } } },
           mechanism: TASK_MECHANISM,
@@ -216,18 +230,18 @@ describe('nitro error capture', () => {
       });
 
       it('does not capture an error the callback rejects', async () => {
-        mockShouldHandleError(() => false);
+        mockShouldHandleTaskError(() => false);
 
-        await captureNitroTaskError(new Error('Task failed'), 'db:cleanup');
+        await captureNitroTaskError(new Error('Task failed'), task);
 
         expect(captureExceptionSpy).not.toHaveBeenCalled();
         expect(flushSpy).not.toHaveBeenCalled();
       });
 
-      it('does not capture any error when it is `false`', async () => {
-        mockShouldHandleError(false);
+      it('does not capture any task error when it is `false`', async () => {
+        mockShouldHandleTaskError(false);
 
-        await captureNitroTaskError(new Error('Task failed'), 'db:cleanup');
+        await captureNitroTaskError(new Error('Task failed'), task);
 
         expect(captureExceptionSpy).not.toHaveBeenCalled();
         expect(flushSpy).not.toHaveBeenCalled();

@@ -9,9 +9,9 @@ Sentry.init({
   integrations: [
     Sentry.nitroIntegration({
       // Also keeps the default of skipping `HTTPError`s with a 4xx status.
-      shouldHandleError: (error, context) =>
-        !(HTTPError.isError(error) && (error.status < 500 || error.message === 'Ignored test error')) &&
-        !(context.tags?.includes('task') && error instanceof Error && error.message === 'Ignored task error'),
+      shouldHandleError: error =>
+        !(HTTPError.isError(error) && (error.status < 500 || error.message === 'Ignored test error')),
+      shouldHandleTaskError: (_error, task) => task.name !== 'test-error-ignored',
     }),
   ],
 });
