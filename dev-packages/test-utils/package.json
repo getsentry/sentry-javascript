@@ -7,6 +7,9 @@
   "main": "build/cjs/index.js",
   "module": "build/esm/index.js",
   "types": "build/types/index.d.ts",
+  "bin": {
+    "with-mock-sentry-server": "build/cjs/with-mock-sentry-server.js"
+  },
   "files": [
     "/build"
   ],

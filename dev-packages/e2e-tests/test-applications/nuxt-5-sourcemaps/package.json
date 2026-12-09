@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node start-mock-sentry-server.mjs & nuxt ${NUXT_COMMAND:-build} > .tmp_build_stdout 2> .tmp_build_stderr; BUILD_EXIT=$?; kill %1 2>/dev/null; if [ $BUILD_EXIT -ne 0 ]; then cat .tmp_build_stdout; cat .tmp_build_stderr >&2; fi; exit $BUILD_EXIT",
+    "build": "with-mock-sentry-server nuxt ${NUXT_COMMAND:-build}",
     "clean": "npx nuxi cleanup",
     "test:build": "pnpm install && pnpm build",
     "test:assert": "pnpm ts-node --script-mode assert-build.ts",
