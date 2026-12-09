@@ -2,9 +2,6 @@ import type { HandlerDataError, HandlerDataUnhandledRejection } from '@sentry/co
 import { addHandler, isErrorEvent, maybeInstrument, triggerHandlers } from '@sentry/core';
 import { WINDOW } from '../helpers';
 
-// `@sentry/browser` also runs where the global object is no `EventTarget`, such as test environments in Node.js
-const globalObject = WINDOW as Partial<Pick<Window, 'addEventListener'>>;
-
 /**
  * Add a handler for errors that reach the global `error` event.
  *
@@ -12,7 +9,8 @@ const globalObject = WINDOW as Partial<Pick<Window, 'addEventListener'>>;
  */
 export function addGlobalErrorHandler(handler: (data: HandlerDataError) => void): void {
   addHandler('error', handler);
-  maybeInstrument('error', () => globalObject.addEventListener?.('error', triggerGlobalErrorHandlers));
+  // `@sentry/browser` also runs where the global object is no `EventTarget`, such as test environments in Node.js
+  maybeInstrument('error', () => (WINDOW as Partial<Window>).addEventListener?.('error', triggerGlobalErrorHandlers));
 }
 
 /**
@@ -23,7 +21,7 @@ export function addGlobalErrorHandler(handler: (data: HandlerDataError) => void)
 export function addGlobalUnhandledRejectionHandler(handler: (data: HandlerDataUnhandledRejection) => void): void {
   addHandler('unhandledrejection', handler);
   maybeInstrument('unhandledrejection', () =>
-    globalObject.addEventListener?.('unhandledrejection', triggerGlobalUnhandledRejectionHandlers),
+    (WINDOW as Partial<Window>).addEventListener?.('unhandledrejection', triggerGlobalUnhandledRejectionHandlers),
   );
 }
 
