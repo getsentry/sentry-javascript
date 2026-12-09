@@ -1,7 +1,4 @@
-import { registerSpanErrorInstrumentation } from './tracing/spanErrorInstrumentation';
 import { feedbackAsyncIntegration } from './feedbackAsync';
-
-registerSpanErrorInstrumentation();
 
 export * from './index.bundle.base';
 
