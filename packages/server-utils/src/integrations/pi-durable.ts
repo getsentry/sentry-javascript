@@ -27,11 +27,23 @@ const _piDurableIntegration = ((options: PiDurableOptions = {}) => {
 function instrumentPiDurable(options: PiDurableOptions): void {
   const harnessOpen = diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.PI_DURABLE_HARNESS_OPEN);
 
+  // Flue 3 runs each agent instance on a Harness. `FlueInstance.harnessOptions(setup)` returns the
+  // options it then opens that Harness with, and `setup` holds the name of the instance's agent.
+  const flueAgentNames = new WeakMap<object, string>();
+  diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.FLUE_HARNESS_OPTIONS).end.subscribe(message => {
+    const { arguments: args, result } = message as OrchestrionChannelContext;
+    const setup = args?.[0];
+    const agentName = isObjectLike(setup) && isObjectLike(setup.options) ? setup.options.agentName : undefined;
+    if (typeof agentName === 'string' && isObjectLike(result)) {
+      flueAgentNames.set(result, agentName);
+    }
+  });
+
   harnessOpen.start.subscribe(message => {
     const args = (message as OrchestrionChannelContext).arguments;
     try {
       if (args && isObjectLike(args[1])) {
-        args[1] = instrumentPiDurableHarnessOptions(args[1] as PiHarnessOptions, options);
+        args[1] = instrumentPiDurableHarnessOptions(args[1] as PiHarnessOptions, options, flueAgentNames.get(args[1]));
       }
     } catch (error) {
       DEBUG_BUILD && debug.error('[instrumentation:pi-durable] failed to instrument Harness options', error);
