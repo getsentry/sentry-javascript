@@ -471,8 +471,19 @@ function instrumentInteractionsCreate(
             addInteractionInputAttributes(span, params);
           }
           runGenAiSpanStart(options, span, call);
+          const fail = (error: unknown): never => {
+            span.setStatus(getErrorStatus(abortSignal));
+            runGenAiSpanEnd(options, span, call, { error });
+            span.end();
+            throw error;
+          };
           // Called synchronously so that the `APIPromise` of `@google/genai` < 2.9 keeps its methods.
-          originalResult = target.apply(context, args) as Promise<unknown>;
+          // In 1.x it throws synchronously for invalid params (for example `model` with `agent_config`).
+          try {
+            originalResult = target.apply(context, args) as Promise<unknown>;
+          } catch (error) {
+            fail(error);
+          }
 
           return (async () => {
             try {
@@ -491,10 +502,7 @@ function instrumentInteractionsCreate(
               span.end();
               return result;
             } catch (error) {
-              span.setStatus(getErrorStatus(abortSignal));
-              runGenAiSpanEnd(options, span, call, { error });
-              span.end();
-              throw error;
+              return fail(error);
             }
           })();
         },

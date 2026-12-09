@@ -559,4 +559,19 @@ describe('instrumentGoogleGenAIClient interactions.create', () => {
 
     expect(spanToStaticSpanJSON(endedSpans[0]!).status).toBe('internal_error');
   });
+
+  it('ends the span when create throws synchronously', () => {
+    const endedSpans = setupClient('stream');
+    const create = (): never => {
+      throw new Error('Invalid request');
+    };
+    const instrumented = instrumentGoogleGenAIClient({ interactions: { create } });
+
+    expect(() => instrumented.interactions.create({ model: 'gemini-2.5-flash', input: 'Hello' })).toThrow(
+      'Invalid request',
+    );
+
+    expect(endedSpans).toHaveLength(1);
+    expect(spanToStaticSpanJSON(endedSpans[0]!).status).toBe('internal_error');
+  });
 });
