@@ -117,7 +117,7 @@
     "glob": "^14.0.6",
     "magic-string": "~0.30.8 || ^1.0.0",
     "oxc-parser": "^0.152.0",
-    "sentry": "^0.50.0"
+    "sentry": "^4.7.0"
   },
   "peerDependencies": {
     "rollup": ">=3.2.0",

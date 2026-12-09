@@ -62,6 +62,7 @@ describe('createRelease', () => {
       release: '0.1.2.3',
       urlPrefix: '~/build/',
       noRewrite: undefined,
+      noWait: true,
     });
     expect(finalizeMock).toHaveBeenCalledWith({ orgVersion: '0.1.2.3' });
   });
@@ -76,6 +77,7 @@ describe('createRelease', () => {
       release: '0.1.2.3.4',
       urlPrefix: '~/build/',
       noRewrite: undefined,
+      noWait: true,
     });
     expect(finalizeMock).toHaveBeenCalledWith({ orgVersion: '0.1.2.3.4' });
   });
@@ -98,6 +100,7 @@ describe('createRelease', () => {
       release: '0.1.2.3.4',
       urlPrefix: '~/build/',
       noRewrite: undefined,
+      noWait: true,
     });
     expect(finalizeMock).toHaveBeenCalledWith({ orgVersion: '0.1.2.3.4' });
   });
@@ -112,6 +115,7 @@ describe('createRelease', () => {
       release: '0.1.2.3.4',
       urlPrefix: '~/build/',
       noRewrite: undefined,
+      noWait: true,
     });
 
     expect(consoleWarnSpy).toHaveBeenCalledWith('[sentry] Failed to upload sourcemaps.');

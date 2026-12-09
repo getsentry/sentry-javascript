@@ -68,7 +68,7 @@ try {
     console.log('[sentry] --dry-run, skipping upload');
   } else {
     const { createSentrySDK } = await import('sentry');
-    const sentry = createSentrySDK({ url: values.url, org, project });
+    const sentry = createSentrySDK({ url: values.url, org, project, limitToTarget: false });
     const release = values.release ?? (await sentry.release['propose-version']()).version;
     try {
       // The project has to be named here; the SDK default does not reach release creation.
@@ -76,7 +76,7 @@ try {
       // Modules keep their served names (`.ts`, `.tsx`), which the upload skips by default. Only module
       // extensions go here: the upload pairs each module with the `.map` sibling `emitAssets` wrote.
       const ext = [...new Set(emitted.map(asset => path.extname(asset.file)))].join(',');
-      await sentry.sourcemap.upload({ directory: outDir, release, ext });
+      await sentry.sourcemap.upload({ directory: outDir, release, ext, noWait: true });
       await sentry.release.finalize({ orgVersion: release });
     } catch (error) {
       fail(error?.message ?? String(error));
