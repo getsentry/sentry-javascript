@@ -22,12 +22,9 @@ export type SentryVitePluginOptions = SentryVitePluginOptionsBase & {
   buildTimeInstrumentation?: boolean;
 
   /**
-   * In a Nitro app (`nitro/vite`), the file that calls `Sentry.init()` on the server, relative to Nitro's root
-   * directory. Set to `false` to import nothing, for example when `Sentry.init()` runs elsewhere.
-   *
-   * @default `sentry.server.config.{ts,js,mjs,cjs,mts,cts}` in Nitro's root directory, when it exists
+   * Options for a Nitro app (`nitro/vite`). Other apps ignore them.
    */
-  serverConfigFile?: SentryNitroOptions['serverConfigFile'];
+  nitro?: Pick<SentryNitroOptions, 'serverConfigFile'>;
 };
 
 /**
@@ -67,7 +64,7 @@ export function sentryVitePlugin(options?: SentryVitePluginOptions): VitePlugin[
 function sentryNitroVitePlugin(options: SentryVitePluginOptions = {}): VitePlugin & { nitro: SentryNitroModule } {
   return {
     name: 'sentry-nitro',
-    nitro: createSentryNitroModule({ serverConfigFile: options.serverConfigFile }, { installedBy: 'vite' }),
+    nitro: createSentryNitroModule({ serverConfigFile: options.nitro?.serverConfigFile }, { installedBy: 'vite' }),
   };
 }
 

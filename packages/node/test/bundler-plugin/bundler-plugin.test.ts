@@ -45,7 +45,9 @@ describe('@sentry/node bundler plugins', () => {
   });
 
   it('vite installs the Sentry Nitro module through its `nitro` property', () => {
-    const nitroPlugin = sentryVitePlugin({ serverConfigFile: 'server/sentry.ts' }).find(p => p.name === 'sentry-nitro');
+    const nitroPlugin = sentryVitePlugin({ nitro: { serverConfigFile: 'server/sentry.ts' } }).find(
+      p => p.name === 'sentry-nitro',
+    );
 
     expect(createSentryNitroModule).toHaveBeenCalledWith(
       { serverConfigFile: 'server/sentry.ts' },
