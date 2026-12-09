@@ -73,13 +73,13 @@ describe('Vercel AI integration experimental_decide', () => {
                     { type: 'file', mediaType: 'image/png', data: '[Blob substitute]' },
                   ],
                   questions: {
-                    authIssue: { type: 'boolean', instructions: 'Is there a login problem?' },
+                    authIssue: { type: 'noul', instructions: 'Is there a login problem?' },
                     department: {
                       type: 'choice',
                       instructions: 'Which team should handle this?',
                       criteria: { billing: 'Charges and refunds', technical: 'Bugs and outages' },
                     },
-                    wantsRefund: { type: 'boolean', instructions: 'Is a refund requested?' },
+                    wantsRefund: { type: 'noul', instructions: 'Is a refund requested?' },
                     urgency: {
                       type: 'score',
                       instructions: 'How urgent is this ticket?',
@@ -92,14 +92,14 @@ describe('Vercel AI integration experimental_decide', () => {
                 {
                   type: 'evaluation',
                   answers: {
-                    authIssue: { type: 'boolean', probability: 0.97 },
+                    authIssue: { type: 'noul', noul: 0.97 },
                     department: {
                       type: 'choice',
                       choice: 'billing',
                       probabilities: { billing: 0.64, technical: 0.36 },
                       confidence: 0.28,
                     },
-                    wantsRefund: { type: 'boolean', probability: 0.99 },
+                    wantsRefund: { type: 'noul', noul: 0.99 },
                     urgency: { type: 'score', score: 1.8, probabilities: { 0: 0, 1: 0.2, 2: 0.8 } },
                   },
                 },
