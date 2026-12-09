@@ -90,15 +90,15 @@ function instrumentMysql(): void {
     },
     {
       beforeSpanEnd(span, data) {
-        // A `Query` emitter's rows are read when it emits `'end'` (see `deferSpanEnd`).
-        if ('error' in data || (isObjectLike(data.result) && hasOnMethod(data.result))) {
+        if ('error' in data) {
           return;
         }
-        setMysqlReturnedRows(span, data.result);
+        const result = data.result;
+        setMysqlReturnedRows(span, isObjectLike(result) && hasOnMethod(result) ? getCollectedResults(result) : result);
       },
       // No-callback `query(sql)` returns a streamable `Query` emitter as `result`; it settles on the
       // emitter's `'end'`/`'error'`, not the channel, so defer ending to those.
-      deferSpanEnd({ span, data, end }) {
+      deferSpanEnd({ data, end }) {
         const result = data.result;
         if (!result || typeof result !== 'object' || !hasOnMethod(result)) {
           return false;
@@ -110,17 +110,8 @@ function instrumentMysql(): void {
           bindScopeToEmitter(result, callerScope);
         }
 
-        let failed = false;
-        result.on('error', err => {
-          failed = true;
-          end(err);
-        });
-        result.on('end', () => {
-          if (!failed) {
-            setMysqlReturnedRows(span, getCollectedResults(result));
-          }
-          end();
-        });
+        result.on('error', err => end(err));
+        result.on('end', () => end());
 
         return true;
       },
