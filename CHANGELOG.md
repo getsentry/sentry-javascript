@@ -4,6 +4,45 @@
 
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 
+## 11.25.0
+
+### Important Changes
+
+- **feat(node): Load a flat ESM build by default on Node ([#27255](https://github.com/getsentry/sentry-javascript/pull/27255), [#27253](https://github.com/getsentry/sentry-javascript/pull/27253), [#27254](https://github.com/getsentry/sentry-javascript/pull/27254))**
+
+Unbundled Node ESM apps now load a flat build of `@sentry/node` and its `@sentry/*` dependencies. `import('@sentry/node')` loads about 100 files instead of about 700, which cuts startup time. Node, Deno, Bun and bundlers that target Node pick the flat build through the `node` export condition. Browser and edge runtimes (`workerd`, `worker`, `edge-light`) keep the per-module build, and `require()` still loads the CommonJS build.
+
+- **feat(node): Add oRPC v2 integration ([#26588](https://github.com/getsentry/sentry-javascript/pull/26588))**
+
+`orpcIntegration()` creates a span for each oRPC v2 procedure call and captures errors that `RPCHandler` turns into an error response. It is on by default in the server SDKs, and is also exported from `@sentry/cloudflare` and `@sentry/deno`. Errors from `ORPCError`s that map to a 4xx status are skipped by default, which `shouldHandleError` can change.
+
+- **feat(cloudflare): Support `@cloudflare/vite-plugin` v2 in the Vite plugin ([#27272](https://github.com/getsentry/sentry-javascript/pull/27272))**
+
+`sentryCloudflareVitePlugin()` now works with `@cloudflare/vite-plugin` v2. It reads `cloudflare.config.ts` at the Vite root and wraps the entrypoint, Durable Objects, Workflows and named entrypoints declared there. Projects without that file keep using their wrangler config.
+
+### Other Changes
+
+- feat(server-utils): Add `instrumentHooks` option to `fastifyIntegration` ([#27225](https://github.com/getsentry/sentry-javascript/pull/27225))
+- feat(server-utils): Add `shouldHandleError` to `nitroIntegration` ([#27119](https://github.com/getsentry/sentry-javascript/pull/27119))
+- fix(deno): Report top-level CommonJS throws as uncaught exceptions ([#26644](https://github.com/getsentry/sentry-javascript/pull/26644))
+- perf(core): Fork the scope only once in startSpan with a parentSpan ([#27224](https://github.com/getsentry/sentry-javascript/pull/27224))
+
+<details>
+  <summary><strong>Internal Changes</strong></summary>
+
+- chore(deps): Bump `@sentry/conventions` to 0.38.0 ([#27257](https://github.com/getsentry/sentry-javascript/pull/27257))
+- chore(deps): Bump Prisma 8 integration tests to 8.0.0-rc.28 ([#27276](https://github.com/getsentry/sentry-javascript/pull/27276))
+- chore(e2e): Bump non-critical e2e test app dependencies ([#27258](https://github.com/getsentry/sentry-javascript/pull/27258))
+- fix(deps): Bump @apm-js-collab/code-transformer-bundler-plugins to 0.7.7 ([#27269](https://github.com/getsentry/sentry-javascript/pull/27269))
+- fix(deps): Bump minimatch to 11.0.10 ([#27187](https://github.com/getsentry/sentry-javascript/pull/27187))
+- perf(ci): avoid redundant E2E dependency installs ([#27241](https://github.com/getsentry/sentry-javascript/pull/27241))
+- perf(ci): combine Node.js and pnpm caches for E2E tests ([#27232](https://github.com/getsentry/sentry-javascript/pull/27232))
+- perf(ci): skip redundant Playwright cache saves ([#27286](https://github.com/getsentry/sentry-javascript/pull/27286))
+- perf(ci): update pinned Next.js 16 E2E apps ([#27243](https://github.com/getsentry/sentry-javascript/pull/27243))
+- test(nextjs): wait for render spans on Cloudflare ([#27285](https://github.com/getsentry/sentry-javascript/pull/27285))
+
+</details>
+
 Work in this release was contributed by @JonasBa. Thank you for your contribution!
 
 ## 11.24.0
