@@ -14,14 +14,15 @@ const name = '@flue/runtime';
  * `piDurableIntegration` traces, but pi-durable does not know the name of the Flue agent.
  * `FlueInstance.harnessOptions(setup)` builds the options of that Harness from the instance, on Node
  * and on Cloudflare. The class lives only in a content-hashed chunk (`dist/instance-CdcSjz8V.mjs` in
- * 3.0.0-beta.2).
+ * 3.0.0-beta.2). The hash has a fixed length, which keeps other chunks such as
+ * `dist/instance-http-CXWyLBWM.mjs` out.
  */
 export const flueConfig = /* @__PURE__ */ (() =>
   [
     registrationOnly({ name, versionRange: '>=2.0.0 <3.0.0', filePath: 'dist/index.mjs' }),
     {
       channelName: 'harnessOptions',
-      module: { name, versionRange: '>=3.0.0-0 <4.0.0', filePath: /^dist\/instance-[\w-]+\.mjs$/ },
+      module: { name, versionRange: '>=3.0.0-0 <4.0.0', filePath: /^dist\/instance-[\w-]{8}\.mjs$/ },
       functionQuery: { className: 'FlueInstance', methodName: 'harnessOptions', kind: 'Sync' as const },
     },
   ] satisfies InstrumentationConfig[])();
