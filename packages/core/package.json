@@ -106,6 +106,6 @@
     "zod": "^4.6.7"
   },
   "dependencies": {
-    "@sentry/conventions": "^0.37.0"
+    "@sentry/conventions": "^0.38.0"
   }
 }
