@@ -9,6 +9,8 @@ import { NUXT_BUILD_ASSETS_DIR_GLOBAL, NUXT_PUBLIC_FILES_GLOBAL } from '../commo
 import { NUXT_DEV_MODE_FLAG, NUXT_PRERENDER_FLAG } from '../common/devMode';
 import { NUXT_BASE_PATH_GLOBAL } from '../common/tunnel';
 import { NUXT_NITRO_PRESET_FLAG } from '../runtime/utils/pageMetaTags';
+import type { Nitro } from 'nitropack';
+import type { InputPluginOption } from 'rollup';
 
 const SERVER_API_VARIANTS = { nitro2: 'nitro2', nitro3: 'nitro3', nuxt: 'nuxt' } as const;
 
@@ -282,4 +284,43 @@ export function addRuntimeFlagsTemplate(getPublicFilePaths: () => string[] = () 
         '',
       ].join('\n'),
   });
+}
+
+// Nitro passes Rollup or Rolldown config, whose plugin types differ.
+type BundlerConfig = { plugins?: unknown };
+
+// Nuxt types Nitro against Nitro v2, which has no `build:config` hook.
+type NitroV3Hooks = {
+  hook(
+    name: 'build:config',
+    callback: (nitro: unknown, config: { rollup?: BundlerConfig; rolldown?: BundlerConfig }) => void,
+  ): unknown;
+};
+
+/**
+ * Adds a Rollup plugin to the Nitro server build.
+ *
+ * Nitro 3 release candidates deprecate `rollup:before` and warn on every build that uses it. Nitro 2 and the Nitro 3
+ * betas have no `build:config` hook, so they still get `rollup:before`.
+ */
+export function addNitroBuildPlugin(nitro: Nitro, createPlugin: () => InputPluginOption): void {
+  const version = (nitro as { meta?: { version?: string } }).meta?.version ?? '';
+  if (!version.startsWith('3.') || /-(alpha|beta)\b/.test(version)) {
+    nitro.hooks.hook('rollup:before', (_nitro, rollupConfig) => pushPlugin(rollupConfig, createPlugin()));
+    return;
+  }
+
+  (nitro.hooks as unknown as NitroV3Hooks).hook('build:config', (_nitro, buildConfig) => {
+    const bundlerConfig = buildConfig.rolldown ?? buildConfig.rollup;
+    if (bundlerConfig) {
+      pushPlugin(bundlerConfig, createPlugin());
+    }
+  });
+}
+
+function pushPlugin(config: BundlerConfig, plugin: InputPluginOption): void {
+  if (!Array.isArray(config.plugins)) {
+    config.plugins = config.plugins ? [config.plugins] : [];
+  }
+  (config.plugins as unknown[]).push(plugin);
 }
