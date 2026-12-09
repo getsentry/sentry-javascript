@@ -18,6 +18,7 @@ import { langGraphIntegration } from './langgraph';
 import { piAiIntegration } from './pi-ai';
 import { piDurableIntegration } from './pi-durable';
 import { mastraIntegration } from './mastra';
+import { tanstackAIIntegration } from './tanstack-ai';
 import { mcpServerIntegration } from './mcp-server';
 import { vercelAIIntegration } from './vercel-ai';
 import { openAIIntegration } from './openai';
@@ -37,6 +38,7 @@ import { nitroIntegration } from './nitro';
 import { hapiIntegration } from './hapi';
 import { honoIntegration } from './hono';
 import { koaIntegration } from './koa';
+import { orpcIntegration } from './orpc';
 import type { Integration } from '@sentry/core';
 import { awsIntegration } from './aws-sdk';
 
@@ -66,6 +68,7 @@ export function getTracingIntegrations(): Integration[] {
     mastraIntegration(),
     piAiIntegration(),
     piDurableIntegration(),
+    tanstackAIIntegration(),
     vercelAIIntegration(),
     openAIIntegration(),
     anthropicAIIntegration(),
@@ -95,5 +98,6 @@ export function getErrorIntegrations(): Integration[] {
     koaIntegration(),
     nitroIntegration(),
     mcpServerIntegration(),
+    orpcIntegration(),
   ];
 }

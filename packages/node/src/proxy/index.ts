@@ -72,8 +72,6 @@ export type HttpsProxyAgentOptions<T> = ConnectOpts<T> &
  * the connection to the proxy server has been established.
  */
 export class HttpsProxyAgent<Uri extends string> extends Agent {
-  static protocols = ['http', 'https'] as const;
-
   readonly proxy: URL;
   proxyHeaders: OutgoingHttpHeaders | (() => OutgoingHttpHeaders);
   connectOpts: net.TcpNetConnectOpts & tls.ConnectionOptions;

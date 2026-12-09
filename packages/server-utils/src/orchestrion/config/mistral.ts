@@ -7,50 +7,51 @@ import { getModuleNames } from './module-names';
 // resolves to `wrapPromise`; the `.stream` methods resolve to an async-iterable `EventStream`.
 const MODULE = { name: '@mistralai/mistralai', versionRange: '>=2.0.0 <5' } as const;
 
-const CHAT_FILE = { ...MODULE, filePath: 'esm/sdk/chat.js' } as const;
-const AGENTS_FILE = { ...MODULE, filePath: 'esm/sdk/agents.js' } as const;
+const CHAT_FILE = /* @__PURE__ */ (() => ({ ...MODULE, filePath: 'esm/sdk/chat.js' }) as const)();
+const AGENTS_FILE = /* @__PURE__ */ (() => ({ ...MODULE, filePath: 'esm/sdk/agents.js' }) as const)();
 
 // Streaming methods get their own channel so both the span attributes and the stream handling can be
 // driven by the method that fired, instead of duck-typing the resolved value.
-export const mistralConfig = [
-  {
-    channelName: 'chat',
-    module: CHAT_FILE,
-    functionQuery: { className: 'Chat', methodName: 'complete', kind: 'Auto' as const },
-  },
-  {
-    channelName: 'chat',
-    module: CHAT_FILE,
-    functionQuery: { className: 'Chat', methodName: 'parse', kind: 'Auto' as const },
-  },
-  {
-    channelName: 'chat-stream',
-    module: CHAT_FILE,
-    functionQuery: { className: 'Chat', methodName: 'stream', kind: 'Auto' as const },
-  },
-  {
-    channelName: 'chat-stream',
-    module: CHAT_FILE,
-    functionQuery: { className: 'Chat', methodName: 'parseStream', kind: 'Auto' as const },
-  },
-  {
-    channelName: 'embeddings',
-    module: { ...MODULE, filePath: 'esm/sdk/embeddings.js' },
-    functionQuery: { className: 'Embeddings', methodName: 'create', kind: 'Auto' as const },
-  },
-  {
-    channelName: 'agents',
-    module: AGENTS_FILE,
-    functionQuery: { className: 'Agents', methodName: 'complete', kind: 'Auto' as const },
-  },
-  {
-    channelName: 'agents-stream',
-    module: AGENTS_FILE,
-    functionQuery: { className: 'Agents', methodName: 'stream', kind: 'Auto' as const },
-  },
-] satisfies InstrumentationConfig[];
+export const mistralConfig = /* @__PURE__ */ (() =>
+  [
+    {
+      channelName: 'chat',
+      module: CHAT_FILE,
+      functionQuery: { className: 'Chat', methodName: 'complete', kind: 'Auto' as const },
+    },
+    {
+      channelName: 'chat',
+      module: CHAT_FILE,
+      functionQuery: { className: 'Chat', methodName: 'parse', kind: 'Auto' as const },
+    },
+    {
+      channelName: 'chat-stream',
+      module: CHAT_FILE,
+      functionQuery: { className: 'Chat', methodName: 'stream', kind: 'Auto' as const },
+    },
+    {
+      channelName: 'chat-stream',
+      module: CHAT_FILE,
+      functionQuery: { className: 'Chat', methodName: 'parseStream', kind: 'Auto' as const },
+    },
+    {
+      channelName: 'embeddings',
+      module: { ...MODULE, filePath: 'esm/sdk/embeddings.js' },
+      functionQuery: { className: 'Embeddings', methodName: 'create', kind: 'Auto' as const },
+    },
+    {
+      channelName: 'agents',
+      module: AGENTS_FILE,
+      functionQuery: { className: 'Agents', methodName: 'complete', kind: 'Auto' as const },
+    },
+    {
+      channelName: 'agents-stream',
+      module: AGENTS_FILE,
+      functionQuery: { className: 'Agents', methodName: 'stream', kind: 'Auto' as const },
+    },
+  ] satisfies InstrumentationConfig[])();
 
-export const mistralModuleNames = getModuleNames(mistralConfig);
+export const mistralModuleNames = /* @__PURE__ */ getModuleNames(mistralConfig);
 
 export const mistralChannels = {
   MISTRAL_CHAT: 'orchestrion:@mistralai/mistralai:chat',

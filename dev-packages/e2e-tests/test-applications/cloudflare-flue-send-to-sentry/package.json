@@ -29,7 +29,7 @@
     "@types/node": "^24.0.0",
     "sentry": "~0.44.1",
     "typescript": "^5.5.2",
-    "vite": "7.3.5",
+    "vite": "7.3.8",
     "wrangler": "^4.114.0"
   },
   "sentryTest": {

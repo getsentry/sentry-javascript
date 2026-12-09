@@ -396,4 +396,4 @@ function createObservabilityBootstrap(
  * `defaultIntegrations: integrations => integrations.filter(i => i.name !== 'Mastra')`.
  * Requires the runtime hook or bundler plugin, and `@mastra/core >= 1.63.2`.
  */
-export const mastraIntegration = defineIntegration(_mastraIntegration);
+export const mastraIntegration = /* @__PURE__ */ defineIntegration(_mastraIntegration);

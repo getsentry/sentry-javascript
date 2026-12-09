@@ -3,33 +3,34 @@ import type { InstrumentationConfig } from '../apmTypes';
 import { getModuleNames } from './module-names';
 import { registrationOnly } from './registration-only';
 
-export const vercelAiConfig = [
-  ...['dist/index.js', 'dist/index.mjs'].map(filePath =>
-    registrationOnly({ name: 'ai', versionRange: '>=7.0.0', filePath }),
-  ),
-  // Vercel AI v6: mirror the v7 native `ai:telemetry` channel by injecting
-  // channels into the top-level entry points. `resolveLanguageModel` is wrapped
-  // not to span it, but so the subscriber can return a wrapper whose `doGenerate`/
-  // `doStream` span the model call (the only way to span the model call,
-  // which is an inline call with no injectable definition in `ai`).
-  // `streamText` and `streamObject` return their result synchronously (streaming
-  // is lazy), so they're `Sync`; the subscriber binds the span via
-  // `bindTracingChannelToSpan`, which ends it when the (synchronous) call returns.
+export const vercelAiConfig = /* @__PURE__ */ (() =>
+  [
+    ...['dist/index.js', 'dist/index.mjs'].map(filePath =>
+      registrationOnly({ name: 'ai', versionRange: '>=7.0.0', filePath }),
+    ),
+    // Vercel AI v6: mirror the v7 native `ai:telemetry` channel by injecting
+    // channels into the top-level entry points. `resolveLanguageModel` is wrapped
+    // not to span it, but so the subscriber can return a wrapper whose `doGenerate`/
+    // `doStream` span the model call (the only way to span the model call,
+    // which is an inline call with no injectable definition in `ai`).
+    // `streamText` and `streamObject` return their result synchronously (streaming
+    // is lazy), so they're `Sync`; the subscriber binds the span via
+    // `bindTracingChannelToSpan`, which ends it when the (synchronous) call returns.
 
-  // The majority of entrypoints are present in all versions we support
-  ...vercelAiEntries('>=4.0.0 <7.0.0', 'generateText', 'generateText', 'Async'),
-  ...vercelAiEntries('>=4.0.0 <7.0.0', 'streamText', 'streamText', 'Sync'),
-  ...vercelAiEntries('>=4.0.0 <7.0.0', 'streamObject', 'streamObject', 'Sync'),
-  ...vercelAiEntries('>=4.0.0 <7.0.0', 'generateObject', 'generateObject', 'Async'),
-  ...vercelAiEntries('>=4.0.0 <7.0.0', 'embed', 'embed', 'Async'),
-  ...vercelAiEntries('>=4.0.0 <7.0.0', 'embedMany', 'embedMany', 'Async'),
+    // The majority of entrypoints are present in all versions we support
+    ...vercelAiEntries('>=4.0.0 <7.0.0', 'generateText', 'generateText', 'Async'),
+    ...vercelAiEntries('>=4.0.0 <7.0.0', 'streamText', 'streamText', 'Sync'),
+    ...vercelAiEntries('>=4.0.0 <7.0.0', 'streamObject', 'streamObject', 'Sync'),
+    ...vercelAiEntries('>=4.0.0 <7.0.0', 'generateObject', 'generateObject', 'Async'),
+    ...vercelAiEntries('>=4.0.0 <7.0.0', 'embed', 'embed', 'Async'),
+    ...vercelAiEntries('>=4.0.0 <7.0.0', 'embedMany', 'embedMany', 'Async'),
 
-  // The following entry is only present in v5 and later
-  ...vercelAiEntries('>=5.0.0 <7.0.0', 'resolveLanguageModel', 'resolveLanguageModel', 'Sync'),
+    // The following entry is only present in v5 and later
+    ...vercelAiEntries('>=5.0.0 <7.0.0', 'resolveLanguageModel', 'resolveLanguageModel', 'Sync'),
 
-  // The following entry is only present in v6 and later
-  ...vercelAiEntries('>=6.0.0 <7.0.0', 'executeToolCall', 'executeToolCall', 'Async'),
-] satisfies InstrumentationConfig[];
+    // The following entry is only present in v6 and later
+    ...vercelAiEntries('>=6.0.0 <7.0.0', 'executeToolCall', 'executeToolCall', 'Async'),
+  ] satisfies InstrumentationConfig[])();
 
 export const vercelAiChannels = {
   // Vercel AI (`ai`): orchestrion injects these so the same channel-based
@@ -77,4 +78,4 @@ function vercelAiEntries(
   }));
 }
 
-export const vercelAiModuleNames = getModuleNames(vercelAiConfig);
+export const vercelAiModuleNames = /* @__PURE__ */ getModuleNames(vercelAiConfig);

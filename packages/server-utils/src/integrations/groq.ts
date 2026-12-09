@@ -12,12 +12,13 @@ export const GROQ_INTEGRATION_NAME = 'Groq' as const;
  * so this reuses the openai span/streaming logic; see `createOpenAiCompatibleIntegration`. Requires the
  * Sentry runtime hook or bundler plugin so the diagnostics channels get injected into `groq-sdk`.
  */
-export const groqIntegration = defineIntegration(
-  createOpenAiCompatibleIntegration({
-    integrationName: GROQ_INTEGRATION_NAME,
-    providerName: 'groq',
-    origin: 'auto.ai.groq',
-    moduleNames: groqModuleNames,
-    channels: { chat: CHANNELS.GROQ_CHAT, embeddings: CHANNELS.GROQ_EMBEDDINGS },
-  }),
-);
+export const groqIntegration = /* @__PURE__ */ (() =>
+  defineIntegration(
+    /* @__PURE__ */ createOpenAiCompatibleIntegration({
+      integrationName: GROQ_INTEGRATION_NAME,
+      providerName: 'groq',
+      origin: 'auto.ai.groq',
+      moduleNames: groqModuleNames,
+      channels: { chat: CHANNELS.GROQ_CHAT, embeddings: CHANNELS.GROQ_EMBEDDINGS },
+    }),
+  ))();

@@ -34,4 +34,4 @@ function instrumentLruMemoizer(): void {
  * `memoizedFunction`). Creates no spans; only re-runs the memoized callback with the
  * caller's scope. Requires the Sentry runtime hook or bundler plugin.
  */
-export const lruMemoizerIntegration = defineIntegration(_lruMemoizerIntegration);
+export const lruMemoizerIntegration = /* @__PURE__ */ defineIntegration(_lruMemoizerIntegration);

@@ -64,4 +64,4 @@ function instrumentPiDurable(options: PiDurableOptions): void {
  * children. Its model requests become `gen_ai.chat` children through `piAiIntegration`, since
  * pi-durable sends them through pi-ai.
  */
-export const piDurableIntegration = defineIntegration(_piDurableIntegration);
+export const piDurableIntegration = /* @__PURE__ */ defineIntegration(_piDurableIntegration);

@@ -20,7 +20,8 @@ export interface SentryCloudflareVitePluginOptions {
    * (no default-name probing), and a warning is emitted if it is missing or
    * unparseable.
    *
-   * @default undefined (probes `wrangler.json`, `wrangler.jsonc`, `wrangler.toml` at the Vite root)
+   * @default undefined (reads `cloudflare.config.ts` at the Vite root, otherwise probes `wrangler.json`,
+   * `wrangler.jsonc`, `wrangler.toml` there)
    */
   wranglerConfigPath?: string;
   /**
@@ -41,12 +42,13 @@ export interface SentryCloudflareVitePluginOptions {
    * Automatic instrumentation of your Worker code at build time, by target.
    *
    * - `worker`: wraps your Worker at build time so you don't have to edit
-   *   your entry: the plugin reads your wrangler config, wraps the default
-   *   export with `Sentry.withSentry()` (sourcing options from a co-located
-   *   `instrument.*` file, falling back to env), and wraps any configured
-   *   Durable Object class with `instrumentDurableObjectWithSentry`. Both
-   *   `vite build` and `vite dev` are instrumented. Already-wrapped entries
-   *   are left alone, so this is safe alongside manual instrumentation.
+   *   your entry: the plugin reads your `cloudflare.config.ts` or wrangler
+   *   config, wraps the default export with `Sentry.withSentry()` (sourcing
+   *   options from a co-located `instrument.*` file, falling back to env),
+   *   and wraps any configured Durable Object class with
+   *   `instrumentDurableObjectWithSentry`. Both `vite build` and `vite dev`
+   *   are instrumented. Already-wrapped entries are left alone, so this is
+   *   safe alongside manual instrumentation.
    *
    * Set to `false` to turn off all targets, or pass an object to turn single
    * targets on or off. The targets that the object does not name stay on.
@@ -55,8 +57,8 @@ export interface SentryCloudflareVitePluginOptions {
    * own Durable Objects and self service bindings) to `rpcTracePropagationBindings`. Bindings to
    * other workers stay opt-in, their receivers may not run Sentry.
    *
-   * The `worker` target also sets the `name` of your wrangler config as the default `serverName`
-   * and the `compatibility_date` as the runtime version, also for handlers you wrap yourself.
+   * The `worker` target also sets the `name` of your config as the default `serverName` and the
+   * compatibility date as the runtime version, also for handlers you wrap yourself.
    *
    * @default true
    */
@@ -82,7 +84,7 @@ export interface SentryCloudflareVitePluginOptions {
  *   they are traced without changing your application code — opt out with
  *   `buildTimeInstrumentation: false`, and
  * - wraps your Worker entry (and any Durable Object, Workflow or
- *   WorkerEntrypoint class in your wrangler config) with the matching Sentry
+ *   WorkerEntrypoint class in your `cloudflare.config.ts` or wrangler config) with the matching Sentry
  *   helper — opt out with `autoInstrument: false` and call
  *   `Sentry.withSentry()` yourself. WorkerEntrypoint classes that another Vite
  *   plugin adds to the Worker's exports, such as the Workers Cache entrypoints
