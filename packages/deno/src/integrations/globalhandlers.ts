@@ -19,8 +19,9 @@ const INTEGRATION_NAME = 'GlobalHandlers' as const;
 let isExiting = false;
 
 // Deno turns a throw at the top level of the CommonJS entry module into a rejection of the module
-// evaluation, so it reaches the `unhandledrejection` listener. It first passes the error to the
-// `uncaughtExceptionMonitor` listeners as an uncaught exception.
+// evaluation, so it reaches the `unhandledrejection` listener. Since Deno 2.8.0, it first passes the
+// error to the `uncaughtExceptionMonitor` listeners as an uncaught exception. Older Deno versions
+// still report it as a rejection.
 const uncaughtExceptions = new WeakSet<object>();
 
 const _globalHandlersIntegration = ((options?: GlobalHandlersIntegrations) => {

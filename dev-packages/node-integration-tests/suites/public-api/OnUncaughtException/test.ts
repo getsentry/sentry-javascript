@@ -2,7 +2,7 @@ import * as childProcess from 'child_process';
 import * as path from 'path';
 import { describe, expect, test } from 'vitest';
 import { createRunner } from '../../../utils/runner';
-import { EXPECTED_UNCAUGHT_EXCEPTION_MECHANISM, supports } from '../../../utils';
+import { supports } from '../../../utils';
 
 describe('OnUncaughtException integration', () => {
   test('should close process on uncaught error with no additional listeners registered', () =>
@@ -108,7 +108,9 @@ describe('OnUncaughtException integration', () => {
                 type: 'Error',
                 value: 'foo',
                 mechanism: {
-                  type: EXPECTED_UNCAUGHT_EXCEPTION_MECHANISM,
+                  type: supports({ runtimes: ['deno'] })
+                    ? 'auto.deno.global_handlers.error'
+                    : 'auto.node.onuncaughtexception',
                   handled: false,
                 },
                 stacktrace: {
