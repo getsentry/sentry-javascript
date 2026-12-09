@@ -32,7 +32,6 @@ import { getTunnelRouteServerOptions } from '../common/utils/tunnelPathnameMatch
 import { maybeForkIsolationScopeForRootSpan } from '../common/utils/forkIsolationScopeForRootSpan';
 import { getNormalizedRequestFromAttributes } from '../common/utils/getNormalizedRequestFromAttributes';
 import { isBuild } from '../common/utils/isBuild';
-import { registerEdgeSpanErrorInstrumentation } from './spanErrorInstrumentation';
 import {
   flushSafelyWithTimeout,
   isAsyncContextOwnedByCloudflare,
@@ -74,8 +73,6 @@ const globalWithInjectedValues = GLOBAL_OBJ as typeof GLOBAL_OBJ & {
 
 /** Inits the Sentry NextJS SDK on the Edge Runtime. */
 export function init(options: VercelEdgeOptions = {}): void {
-  registerEdgeSpanErrorInstrumentation();
-
   if (isBuild()) {
     return;
   }

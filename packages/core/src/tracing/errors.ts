@@ -15,8 +15,7 @@ export function _resetErrorsInstrumented(): void {
 /**
  * Ensure that global errors automatically set the active span status.
  *
- * @deprecated SDKs register this themselves for their runtime. In browsers, use `registerSpanErrorInstrumentation`
- * from `@sentry/browser` instead.
+ * @deprecated Use `registerSpanErrorInstrumentation` from `@sentry/browser` instead.
  */
 export function registerSpanErrorInstrumentation(): void {
   if (errorsInstrumented) {
