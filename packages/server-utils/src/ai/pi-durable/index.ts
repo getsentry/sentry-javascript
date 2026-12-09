@@ -65,18 +65,20 @@ const RUNS = Symbol.for('sentry.pi-durable.runs');
  * inherits.
  *
  * pi-durable has no agent name. `agentName` is the name a framework on top of it, such as Flue,
- * gives the agent of the conversations that no tool call created.
+ * gives the agent of the conversations that no tool call created. `origin` is the origin of that
+ * framework, for the run and tool spans and for the errors captured in the Harness.
  */
 export function instrumentPiDurableHarnessOptions<T extends PiHarnessOptions>(
   harnessOptions: T,
   options: PiDurableOptions = {},
   agentName?: string,
+  origin: string = PI_DURABLE_ORIGIN,
 ): T {
   if (!harnessOptions || (harnessOptions as Record<symbol, unknown>)[INSTRUMENTED]) {
     return harnessOptions;
   }
 
-  const runs = createRuns(agentName);
+  const runs = createRuns(agentName, origin);
   const own = (value: unknown): PropertyDescriptor => ({ value, enumerable: true, configurable: true, writable: true });
   const instrumented: T = Object.create(harnessOptions, {
     ...(harnessOptions.registry ? { registry: own(instrumentRegistry(harnessOptions.registry, options, runs)) } : {}),
@@ -85,7 +87,7 @@ export function instrumentPiDurableHarnessOptions<T extends PiHarnessOptions>(
     // pi-durable 1.5.0 and later pass a report object that holds the error, earlier versions the error.
     onReport: own((report: unknown, ...rest: unknown[]) => {
       const error = isObjectLike(report) && isError(report.error) ? report.error : report;
-      captureException(error, { mechanism: { handled: !!harnessOptions.onReport, type: PI_DURABLE_ORIGIN } });
+      captureException(error, { mechanism: { handled: !!harnessOptions.onReport, type: origin } });
       harnessOptions.onReport?.(report, ...rest);
     }),
   });
@@ -264,7 +266,7 @@ function runPhase(
       // The scheduler faults a task whose phase throws, and a faulted generation ends its run. A
       // throw after an abort mark, or once the Harness closes, is not a fault.
       if (!runtime.signal?.aborted) {
-        captureException(error, { mechanism: { handled: false, type: PI_DURABLE_ORIGIN } });
+        captureException(error, { mechanism: { handled: false, type: runs.origin } });
         if (run && kind === PI_TASK.GENERATION) {
           endRun(run, runs, { code: SPAN_STATUS_ERROR, message: 'internal_error' });
         }
