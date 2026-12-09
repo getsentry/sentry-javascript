@@ -9,11 +9,9 @@ import {
   waitForReplayRequest,
 } from '../../../utils/replayHelpers';
 
-sentryTest('replay recording should be compressed by default', async ({ getLocalTestUrl, page, forceFlushReplay }) => {
-  if (shouldSkipReplayTest()) {
-    sentryTest.skip();
-  }
+sentryTest.skip(shouldSkipReplayTest());
 
+sentryTest('replay recording should be compressed by default', async ({ getLocalTestUrl, page, forceFlushReplay }) => {
   const reqPromise0 = waitForReplayRequest(page, 0);
 
   const url = await getLocalTestUrl({ testDir: __dirname });

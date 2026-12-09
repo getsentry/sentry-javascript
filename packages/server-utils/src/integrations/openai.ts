@@ -29,11 +29,12 @@ const INTEGRATION_NAME = 'OpenAI' as const;
 const ORIGIN = 'auto.ai.openai';
 
 // Each instrumented `create` method maps to the gen_ai operation its span reports.
-const INSTRUMENTED_CHANNELS = [
-  { channel: CHANNELS.OPENAI_CHAT, operation: 'chat' },
-  { channel: CHANNELS.OPENAI_EMBEDDINGS, operation: 'embeddings' },
-  { channel: CHANNELS.OPENAI_DECIDE, operation: 'decide' },
-] as const;
+const INSTRUMENTED_CHANNELS = /* @__PURE__ */ (() =>
+  [
+    { channel: CHANNELS.OPENAI_CHAT, operation: 'chat' },
+    { channel: CHANNELS.OPENAI_EMBEDDINGS, operation: 'embeddings' },
+    { channel: CHANNELS.OPENAI_DECIDE, operation: 'decide' },
+  ] as const)();
 
 const _openAIIntegration = ((options: OpenAiOptions = {}) => {
   return {
@@ -150,4 +151,4 @@ function wrapStreamResult(span: Span, data: OpenAiChannelContext): boolean {
  * diagnostics_channels injected into `openai`'s `create` methods (chat completions, responses, embeddings,
  * conversations, decisions), so it requires the Sentry runtime hook or bundler plugin.
  */
-export const openAIIntegration = defineIntegration(_openAIIntegration);
+export const openAIIntegration = /* @__PURE__ */ defineIntegration(_openAIIntegration);

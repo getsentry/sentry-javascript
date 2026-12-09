@@ -11,6 +11,8 @@ import {
 } from '../../../../../../utils/helpers';
 import { observeStreamedSpan } from '../../../../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest());
+
 const metaTagSampleRand = 0.9;
 const metaTagSampleRate = 0.2;
 const metaTagTraceId = '12345678901234567890123456789012';
@@ -19,8 +21,6 @@ sentryTest.describe('When `consistentTraceSampling` is `true` and page contains 
   sentryTest(
     'Continues negative sampling decision from meta tag across all traces and downstream propagations',
     async ({ getLocalTestUrl, page }) => {
-      sentryTest.skip(shouldSkipTracingTest());
-
       const url = await getLocalTestUrl({ testDir: __dirname });
 
       const spansReceived: SerializedStreamedSpan[] = [];

@@ -47,4 +47,4 @@ function subscribe(): void {
  * by hand. Enabled by default. Requires the runtime hook or a bundler plugin (orchestrion) to
  * inject the constructor channel.
  */
-export const mcpServerIntegration = defineIntegration(_mcpServerIntegration);
+export const mcpServerIntegration = /* @__PURE__ */ defineIntegration(_mcpServerIntegration);

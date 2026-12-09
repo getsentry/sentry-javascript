@@ -148,4 +148,4 @@ const _mysql2Integration = (() => {
  * See the `mysql2` transform config for why. The callback and promise forms
  * (the common case) are fully instrumented.
  */
-export const mysql2Integration = defineIntegration(_mysql2Integration);
+export const mysql2Integration = /* @__PURE__ */ defineIntegration(_mysql2Integration);

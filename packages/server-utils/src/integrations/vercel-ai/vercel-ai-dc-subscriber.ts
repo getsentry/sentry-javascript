@@ -914,7 +914,7 @@ const TOKEN_ATTRIBUTES: Record<keyof TokenUsage, string> = {
   reasoning: GEN_AI_USAGE_REASONING_OUTPUT_TOKENS,
 };
 
-const TOKEN_KEYS = Object.keys(TOKEN_ATTRIBUTES) as Array<keyof TokenUsage>;
+const TOKEN_KEYS = /* @__PURE__ */ Object.keys(TOKEN_ATTRIBUTES) as Array<keyof TokenUsage>;
 
 /**
  * One model call's final token counts: its usage (flat or `{ total }`, v4 `promptTokens`/`completionTokens`)

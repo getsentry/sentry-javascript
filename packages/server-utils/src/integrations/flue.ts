@@ -61,4 +61,4 @@ const _flueIntegration = ((options: FlueOptions = {}) => {
   };
 }) satisfies IntegrationFn;
 
-export const flueIntegration = defineIntegration(_flueIntegration);
+export const flueIntegration = /* @__PURE__ */ defineIntegration(_flueIntegration);

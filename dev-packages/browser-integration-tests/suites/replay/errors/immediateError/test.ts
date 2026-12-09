@@ -3,13 +3,11 @@ import { sentryTest } from '../../../../utils/fixtures';
 import { envelopeRequestParser, waitForErrorRequestOnUrl } from '../../../../utils/helpers';
 import { getReplayEvent, shouldSkipReplayTest, waitForReplayRequest } from '../../../../utils/replayHelpers';
 
+sentryTest.skip(shouldSkipReplayTest());
+
 sentryTest(
   '[error-mode] should capture error that happens immediately after init',
   async ({ getLocalTestUrl, page }) => {
-    if (shouldSkipReplayTest()) {
-      sentryTest.skip();
-    }
-
     const req = waitForReplayRequest(page);
 
     const url = await getLocalTestUrl({ testDir: __dirname });

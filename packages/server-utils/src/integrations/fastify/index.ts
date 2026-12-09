@@ -97,7 +97,7 @@ const _fastifyIntegration = (({
  * })
  * ```
  */
-export const fastifyIntegration = defineIntegration(_fastifyIntegration);
+export const fastifyIntegration = /* @__PURE__ */ defineIntegration(_fastifyIntegration);
 
 /**
  * No-op kept so existing `setupFastifyErrorHandler(app)` calls keep working.

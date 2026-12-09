@@ -79,4 +79,4 @@ function warnOtelMiddleware(): void {
  * });
  * ```
  */
-export const tanstackAIIntegration = defineIntegration(_tanstackAIIntegration);
+export const tanstackAIIntegration = /* @__PURE__ */ defineIntegration(_tanstackAIIntegration);

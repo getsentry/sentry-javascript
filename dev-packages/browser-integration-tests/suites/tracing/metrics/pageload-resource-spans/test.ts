@@ -34,13 +34,13 @@ import { sentryTest } from '../../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../../utils/helpers';
 import { collectStreamedSpans, getSpanOp, waitForStreamedSpan } from '../../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest());
+
 const assetsDir = `${__dirname}/assets`;
 
 sentryTest(
   'names streamed resource spans after the resource domain',
   async ({ getLocalTestUrl, page, browserName }) => {
-    sentryTest.skip(shouldSkipTracingTest());
-
     // Intercepting asset requests to avoid network-related flakiness and random retries (on Firefox).
     await page.route('https://sentry-test-site.example/path/to/image.svg', (route: Route) =>
       route.fulfill({
