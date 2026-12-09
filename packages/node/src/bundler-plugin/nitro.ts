@@ -33,6 +33,7 @@ type NitroSourceMapConfig = {
 type NitroWithSourceMapOptions = {
   options: {
     sourcemap?: unknown;
+    experimental: { sourcemapMinify?: false };
     // c12 keeps each config source that Nitro merged: the `nitro()` options, `nitro.config.ts`, presets and more.
     // It is internal until Nitro exposes the layers: https://github.com/nitrojs/nitro/issues/4771
     _c12?: { layers?: { config?: NitroSourceMapConfig | null }[] };
@@ -46,6 +47,9 @@ type NitroWithSourceMapOptions = {
  * `nitro/vite` sets the `build.sourcemap` of its environments to Nitro's `sourcemap` option, `false` by default,
  * which overrides Vite's `build.sourcemap`. Unless a Nitro config source sets it, the option is unset, so the
  * environments inherit Vite's setting.
+ *
+ * When a Nitro config source does set it, Nitro removes `sourcesContent` from the source maps, and `mappings` from
+ * maps with only `node_modules` sources, unless `experimental.sourcemapMinify` is `false`.
  */
 function sentryNitroSourceMapsVitePlugin(): VitePlugin & {
   nitro: { name: string; setup: (nitro: NitroWithSourceMapOptions) => void };
@@ -56,6 +60,8 @@ function sentryNitroSourceMapsVitePlugin(): VitePlugin & {
     nitro: {
       name: 'sentry-source-maps',
       setup(nitro) {
+        nitro.options.experimental.sourcemapMinify = false;
+
         const layers = nitro.options._c12?.layers;
         // Without the config sources, Sentry cannot tell whether the user set Nitro's `sourcemap`.
         if (layers && !layers.some(layer => hasNitroSourceMapSetting(layer.config))) {

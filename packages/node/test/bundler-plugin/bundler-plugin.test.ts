@@ -57,17 +57,17 @@ describe('@sentry/node bundler plugins', () => {
   });
 
   describe('vite Nitro source maps', () => {
-    function setupNitroSourceMaps(layers: { config?: Record<string, unknown> | null }[] | undefined): unknown {
+    function setupNitroSourceMaps(layers: { config?: Record<string, unknown> | null }[] | undefined) {
       const plugin = sentryVitePlugin().find(p => p.name === 'sentry-nitro-source-maps') as unknown as {
         nitro: { setup: (nitro: unknown) => void };
       };
-      const nitro = { options: { sourcemap: false, _c12: layers && { layers } } };
-      plugin.nitro.setup(nitro);
-      return nitro.options.sourcemap;
+      const options = { sourcemap: false as boolean | undefined, experimental: {}, _c12: layers && { layers } };
+      plugin.nitro.setup({ options });
+      return options;
     }
 
     it("unsets Nitro's `sourcemap` so that the Vite config controls it", () => {
-      expect(setupNitroSourceMaps([{ config: { preset: 'node-server' } }, { config: null }])).toBeUndefined();
+      expect(setupNitroSourceMaps([{ config: { preset: 'node-server' } }, { config: null }]).sourcemap).toBeUndefined();
     });
 
     it.each([
@@ -76,12 +76,19 @@ describe('@sentry/node bundler plugins', () => {
       { rollupConfig: { output: { sourcemap: 'hidden' } } },
       { rolldownConfig: { output: { sourcemap: false } } },
     ])("keeps Nitro's `sourcemap` when a Nitro config source sets %o", config => {
-      expect(setupNitroSourceMaps([{ config: {} }, { config }])).toBe(false);
+      expect(setupNitroSourceMaps([{ config: {} }, { config }]).sourcemap).toBe(false);
     });
 
     it("keeps Nitro's `sourcemap` without the Nitro config sources", () => {
-      expect(setupNitroSourceMaps(undefined)).toBe(false);
+      expect(setupNitroSourceMaps(undefined).sourcemap).toBe(false);
     });
+
+    it.each([[[{ config: {} }]], [[{ config: { sourcemap: true } }]], [undefined]])(
+      'keeps `sourcesContent` in the source maps of Nitro (layers: %o)',
+      layers => {
+        expect(setupNitroSourceMaps(layers).experimental).toEqual({ sourcemapMinify: false });
+      },
+    );
   });
 
   it('rollup includes the orchestrion plugin', () => {
