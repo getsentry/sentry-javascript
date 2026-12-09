@@ -3,7 +3,7 @@ import type * as SentryCore from '@sentry/core';
 import { setCurrentClient, spanToJSON, startInactiveSpan, startSpan } from '@sentry/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrowserClient } from '../../src/client';
-import { _resetErrorsInstrumented, registerSpanErrorInstrumentation } from '../../src/tracing/spanErrorInstrumentation';
+import { registerSpanErrorInstrumentation } from '../../src/tracing/spanErrorInstrumentation';
 import { getDefaultBrowserClientOptions } from '../helper/browser-client-options';
 
 const { addGlobalErrorInstrumentationHandler, addGlobalUnhandledRejectionInstrumentationHandler } = vi.hoisted(() => ({
@@ -29,19 +29,10 @@ describe('registerSpanErrorInstrumentation', () => {
   beforeEach(() => {
     addGlobalErrorInstrumentationHandler.mockClear();
     addGlobalUnhandledRejectionInstrumentationHandler.mockClear();
-    _resetErrorsInstrumented();
 
     const client = new BrowserClient(getDefaultBrowserClientOptions({ tracesSampleRate: 1 }));
     setCurrentClient(client);
     client.init();
-  });
-
-  it('registers the global error and unhandled rejection handlers once', () => {
-    registerSpanErrorInstrumentation();
-    registerSpanErrorInstrumentation();
-
-    expect(addGlobalErrorInstrumentationHandler).toHaveBeenCalledTimes(1);
-    expect(addGlobalUnhandledRejectionInstrumentationHandler).toHaveBeenCalledTimes(1);
   });
 
   it('does not set a status on spans that are not active', () => {

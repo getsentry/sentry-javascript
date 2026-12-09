@@ -8,22 +8,10 @@ import {
 } from '@sentry/core';
 import { DEBUG_BUILD } from '../debug-build';
 
-let errorsInstrumented = false;
-
-/** Only exposed for testing */
-export function _resetErrorsInstrumented(): void {
-  errorsInstrumented = false;
-}
-
 /**
  * Ensure that global errors automatically set the active span status.
  */
 export function registerSpanErrorInstrumentation(): void {
-  if (errorsInstrumented) {
-    return;
-  }
-
-  errorsInstrumented = true;
   addGlobalErrorInstrumentationHandler(setActiveRootSpanErrorStatus);
   addGlobalUnhandledRejectionInstrumentationHandler(setActiveRootSpanErrorStatus);
 }
