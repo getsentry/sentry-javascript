@@ -202,10 +202,13 @@ function instrumentBatch(
         },
         async span => {
           const res = await Reflect.apply(target, thisArg, args);
-          span.setAttribute(
-            DB_RESPONSE_RETURNED_ROWS,
-            res.reduce((sum, result) => sum + (Array.isArray(result.results) ? result.results.length : 0), 0),
-          );
+          let returnedRows = 0;
+          for (const result of res) {
+            if (Array.isArray(result.results)) {
+              returnedRows += result.results.length;
+            }
+          }
+          span.setAttribute(DB_RESPONSE_RETURNED_ROWS, returnedRows);
           createD1Breadcrumb('D1 batch', 'batch');
           return res;
         },
