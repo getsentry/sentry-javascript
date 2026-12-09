@@ -28,6 +28,14 @@ function extractErrorContext(errorContext: NitroCapturedErrorContext | undefined
   return ctx;
 }
 
+function shouldCaptureError(error: unknown, errorContext: NitroCapturedErrorContext): boolean {
+  const shouldHandleError =
+    getClient()?.getIntegrationByName<NitroIntegration>(INTEGRATION_NAME)?.getShouldHandleError?.() ??
+    defaultShouldHandleError;
+
+  return shouldHandleError !== false && shouldHandleError(error, errorContext);
+}
+
 /**
  * Captures an error passed to Nitro's `error` hook and sends it to Sentry, unless the `shouldHandleError` option of
  * `nitroIntegration` skips it.
@@ -36,11 +44,7 @@ export async function captureNitroRequestError(
   error: unknown,
   errorContext?: NitroCapturedErrorContext,
 ): Promise<void> {
-  const shouldHandleError =
-    getClient()?.getIntegrationByName<NitroIntegration>(INTEGRATION_NAME)?.getShouldHandleError?.() ??
-    defaultShouldHandleError;
-
-  if (shouldHandleError === false || !shouldHandleError(error, errorContext ?? {})) {
+  if (!shouldCaptureError(error, errorContext ?? {})) {
     return;
   }
 
@@ -59,9 +63,15 @@ export async function captureNitroRequestError(
 }
 
 /**
- * Captures an error thrown by a Nitro task and sends it to Sentry.
+ * Captures an error thrown by a Nitro task and sends it to Sentry, unless the `shouldHandleError` option of
+ * `nitroIntegration` skips it.
  */
 export async function captureNitroTaskError(error: unknown, taskName: string): Promise<void> {
+  // Nitro tags the errors it captures outside a request with their source, such as `plugin` or `cache`.
+  if (!shouldCaptureError(error, { tags: ['task'] })) {
+    return;
+  }
+
   captureException(error, {
     captureContext: { contexts: { nitro: { task: taskName } } },
     mechanism: { handled: false, type: 'auto.function.nitro.task' },

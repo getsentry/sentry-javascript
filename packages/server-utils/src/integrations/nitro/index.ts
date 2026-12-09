@@ -30,12 +30,12 @@ export interface NitroIntegrationOptions {
   storage?: boolean;
 
   /**
-   * Callback deciding whether an error that reaches Nitro's `error` hook should be captured and sent to Sentry.
-   * The second argument is Nitro's error context, with the request `event` when the error came from a request.
+   * Callback deciding whether an error that reaches Nitro's `error` hook, or that a Nitro task throws, should be
+   * captured and sent to Sentry. The second argument is Nitro's error context, with the request `event` when the
+   * error came from a request. A task error has `tags: ['task']` and no `event`.
    * An error thrown in a route arrives wrapped in h3's `HTTPError`, with the thrown error in `cause`.
    *
    * By default, all errors are sent except h3 `HTTPError`s with a 3xx or 4xx status.
-   * Errors thrown by Nitro tasks are not passed to it.
    *
    * Set to `false` to turn off Sentry's capture of these errors; you can then capture them yourself with
    * `Sentry.captureException`.

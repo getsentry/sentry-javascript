@@ -173,6 +173,8 @@ describe('nitro error capture', () => {
   });
 
   describe('captureNitroTaskError', () => {
+    const TASK_MECHANISM = { handled: false, type: 'auto.function.nitro.task' };
+
     it('captures the error with the task name and flushes', async () => {
       const error = new Error('Task failed');
 
@@ -180,9 +182,56 @@ describe('nitro error capture', () => {
 
       expect(captureExceptionSpy).toHaveBeenCalledWith(error, {
         captureContext: { contexts: { nitro: { task: 'db:cleanup' } } },
-        mechanism: { handled: false, type: 'auto.function.nitro.task' },
+        mechanism: TASK_MECHANISM,
       });
       expect(flushSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not capture an HTTPError with a 4xx status', async () => {
+      await captureNitroTaskError(makeHTTPError(404), 'db:cleanup');
+
+      expect(captureExceptionSpy).not.toHaveBeenCalled();
+    });
+
+    describe('with `shouldHandleError` set on `nitroIntegration`', () => {
+      function mockShouldHandleError(shouldHandleError: ((error: unknown) => boolean) | false): void {
+        vi.spyOn(SentryCore, 'getClient').mockReturnValue({
+          getIntegrationByName: (name: string) =>
+            name === 'Nitro' ? { name, getShouldHandleError: () => shouldHandleError } : undefined,
+        } as unknown as SentryCore.Client);
+      }
+
+      it('passes the error with a `task` tag', async () => {
+        const shouldHandleError = vi.fn(() => true);
+        mockShouldHandleError(shouldHandleError);
+        const error = new Error('Task failed');
+
+        await captureNitroTaskError(error, 'db:cleanup');
+
+        expect(shouldHandleError).toHaveBeenCalledWith(error, { tags: ['task'] });
+        expect(captureExceptionSpy).toHaveBeenCalledWith(error, {
+          captureContext: { contexts: { nitro: { task: 'db:cleanup' } } },
+          mechanism: TASK_MECHANISM,
+        });
+      });
+
+      it('does not capture an error the callback rejects', async () => {
+        mockShouldHandleError(() => false);
+
+        await captureNitroTaskError(new Error('Task failed'), 'db:cleanup');
+
+        expect(captureExceptionSpy).not.toHaveBeenCalled();
+        expect(flushSpy).not.toHaveBeenCalled();
+      });
+
+      it('does not capture any error when it is `false`', async () => {
+        mockShouldHandleError(false);
+
+        await captureNitroTaskError(new Error('Task failed'), 'db:cleanup');
+
+        expect(captureExceptionSpy).not.toHaveBeenCalled();
+        expect(flushSpy).not.toHaveBeenCalled();
+      });
     });
   });
 });
