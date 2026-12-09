@@ -3,7 +3,17 @@ import { sentryNitro } from '@sentry/node/nitro';
 import { defineConfig } from 'nitro';
 
 export default defineConfig({
-  modules: [sentryNitro()],
+  modules: [
+    // The mock Sentry server in `start-mock-sentry-server.mjs` receives the source map upload of `nitro build`.
+    sentryNitro({
+      sentryUrl: 'http://localhost:3032',
+      authToken: 'fake-auth-token',
+      org: 'test-org',
+      project: 'test-project',
+      release: { name: 'test-release' },
+      debug: true,
+    }),
+  ],
   experimental: { tasks: true },
   // Nitro's default in-memory cache does not go through unstorage, which publishes the channels for cache spans.
   cache: { driver: 'kv' },

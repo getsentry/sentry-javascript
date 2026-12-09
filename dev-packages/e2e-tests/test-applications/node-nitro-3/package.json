@@ -4,13 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "nitro build",
+    "build": "node start-mock-sentry-server.mjs & nitro build > .tmp_build_stdout 2> .tmp_build_stderr; BUILD_EXIT=$?; kill %1 2>/dev/null; if [ $BUILD_EXIT -ne 0 ]; then cat .tmp_build_stdout; cat .tmp_build_stderr >&2; fi; exit $BUILD_EXIT",
     "start": "PORT=3030 node .output/server/index.mjs",
-    "clean": "npx rimraf node_modules pnpm-lock.yaml .output .nitro",
+    "clean": "npx rimraf node_modules pnpm-lock.yaml .output .nitro .tmp_build_stdout .tmp_build_stderr .tmp_mock_uploads.json .tmp_chunks",
     "test:prod": "TEST_ENV=production playwright test",
     "test:dev": "TEST_ENV=development playwright test",
     "test:build": "pnpm install && pnpm build",
-    "test:assert": "pnpm test:prod"
+    "test:assert": "node assert-build.ts && pnpm test:prod"
   },
   "dependencies": {
     "@sentry/node": "latest || *",
@@ -29,7 +29,7 @@
   "sentryTest": {
     "baseVariant": {
       "build-command": "pnpm test:build",
-      "assert-command": "pnpm test:prod",
+      "assert-command": "pnpm test:assert",
       "label": "node-nitro-3 (production)"
     },
     "variants": [
