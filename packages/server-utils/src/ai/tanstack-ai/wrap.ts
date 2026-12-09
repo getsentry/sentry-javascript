@@ -37,7 +37,8 @@ export function wrapAdapter(adapter: object, getChatSpan: () => Span | undefined
       if (typeof value !== 'function') {
         return value;
       }
-      if (prop === 'chatStream') {
+      // TanStack calls `structuredOutputStream` in place of `structuredOutput` when the adapter has it.
+      if (prop === 'chatStream' || prop === 'structuredOutputStream') {
         return (...args: unknown[]) => {
           const span = getChatSpan();
           const stream = value.apply(target, args) as AsyncIterable<unknown>;

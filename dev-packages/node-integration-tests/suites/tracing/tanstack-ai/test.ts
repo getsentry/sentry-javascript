@@ -204,8 +204,10 @@ describe('TanStack AI integration', () => {
             const run = runSpans(spans, 'thread-providers');
             expect(run.chats).toHaveLength(2);
             expect(run.tools).toHaveLength(1);
+            expect(runSpans(spans, 'thread-providers-structured').chats).toHaveLength(1);
 
-            // The model calls of the adapter get no OpenAI span. The call in the tool keeps its span.
+            // The model calls of the adapter get no OpenAI span, also the streamed structured output call.
+            // The call in the tool keeps its span.
             const openAISpans = spans.filter(span => attr(span, SENTRY_ORIGIN) === 'auto.ai.openai');
             expect(openAISpans.map(span => attr(span, GEN_AI_REQUEST_MODEL))).toEqual(['tool-model']);
             const lookup = spans.find(span => span.name === 'weather-lookup')!;

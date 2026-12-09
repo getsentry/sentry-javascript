@@ -19,6 +19,28 @@ class OpenAIBackedAdapter extends FakeTextAdapter {
     await client.chat.completions.create({ model: 'adapter-model', messages: [{ role: 'user', content: 'Hi' }] });
     yield* super.chatStream(options);
   }
+
+  // Like the OpenAI Responses and Gemini adapters, which stream the structured output.
+  async *structuredOutputStream(options) {
+    await client.chat.completions.create({ model: 'structured-model', messages: [{ role: 'user', content: 'Hi' }] });
+    const { data, rawText } = await this.structuredOutput(options);
+    const { threadId, model } = options.chatOptions;
+    yield { type: 'RUN_STARTED', runId: 'run-structured', threadId, model, timestamp: Date.now() };
+    yield {
+      type: 'CUSTOM',
+      name: 'structured-output.complete',
+      value: { object: data, raw: rawText },
+      timestamp: Date.now(),
+    };
+    yield {
+      type: 'RUN_FINISHED',
+      runId: 'run-structured',
+      threadId,
+      model,
+      finishReason: 'stop',
+      timestamp: Date.now(),
+    };
+  }
 }
 
 const getWeather = toolDefinition({
@@ -46,6 +68,18 @@ await Sentry.startSpan({ name: 'main' }, async () => {
     tools: [getWeather],
     stream: false,
   });
+
+  const structured = new OpenAIBackedAdapter('fake-model', {});
+  structured.setResponses([{ text: '{"city":"Kyoto"}' }]);
+  for await (const _chunk of chat({
+    adapter: structured,
+    threadId: 'thread-providers-structured',
+    messages: [{ role: 'user', content: 'Which city?' }],
+    outputSchema: { type: 'object', properties: { city: { type: 'string' } } },
+    stream: true,
+  })) {
+    // Read the stream to the end.
+  }
 });
 
 server.close();
