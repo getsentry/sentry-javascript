@@ -60,7 +60,10 @@ export function expectInteractionSpans(allSpans: SerializedStreamedSpan[]): void
   expect(agent.attributes[SENTRY_OP]?.value).toBe(GEN_AI_INVOKE_AGENT);
   expect(agent.attributes[GEN_AI_AGENT_NAME]?.value).toBe('deep-research-pro-preview-12-2025');
   expect(agent.attributes[GEN_AI_REQUEST_MODEL]).toBeUndefined();
-  expect(agent.attributes[GEN_AI_OUTPUT_MESSAGES]?.value).toBe(outputMessages('Research report'));
+  // A background agent call ends when it is submitted, so the span has no output or usage yet.
+  expect(agent.attributes[GEN_AI_RESPONSE_ID]?.value).toBe('interaction-3');
+  expect(agent.attributes[GEN_AI_OUTPUT_MESSAGES]).toBeUndefined();
+  expect(agent.attributes[GEN_AI_USAGE_TOTAL_TOKENS]).toBeUndefined();
 
   expect(stream.status).toBe('ok');
   expect(stream.attributes[GEN_AI_RESPONSE_STREAMING]?.value).toBe(true);

@@ -12,7 +12,7 @@ function isLegacyClient(req) {
 }
 
 function interaction(req, text) {
-  const { model, agent } = req.body;
+  const { model } = req.body;
   const output = isLegacyClient(req)
     ? { outputs: [{ type: 'text', text }] }
     : {
@@ -21,7 +21,7 @@ function interaction(req, text) {
           { type: 'model_output', content: [{ type: 'text', text }] },
         ],
       };
-  return { id: 'interaction-1', status: 'completed', model, agent, usage: USAGE, ...output };
+  return { id: 'interaction-1', status: 'completed', model, usage: USAGE, ...output };
 }
 
 function streamEvents(req) {
@@ -55,7 +55,12 @@ function startMockGoogleGenAIServer() {
       streamSseEvents(res, streamEvents(req));
       return;
     }
-    res.send(interaction(req, req.body.agent ? 'Research report' : 'Hi there'));
+    if (req.body.background) {
+      // A background call returns at once, before the agent has output or usage.
+      res.send({ id: 'interaction-3', status: 'in_progress', agent: req.body.agent });
+      return;
+    }
+    res.send(interaction(req, 'Hi there'));
   });
 
   return startMockServer(app);
@@ -74,7 +79,11 @@ async function run() {
       generation_config: { temperature: 0.5 },
     });
 
-    await client.interactions.create({ agent: 'deep-research-pro-preview-12-2025', input: 'Research Sentry' });
+    await client.interactions.create({
+      agent: 'deep-research-pro-preview-12-2025',
+      input: 'Research Sentry',
+      background: true,
+    });
 
     const stream = await client.interactions.create({
       model: 'gemini-2.5-flash',
