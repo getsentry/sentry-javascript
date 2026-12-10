@@ -14,6 +14,8 @@ export function _resetErrorsInstrumented(): void {
 
 /**
  * Ensure that global errors automatically set the active span status.
+ *
+ * @deprecated Use `registerSpanErrorInstrumentation` from `@sentry/browser` instead.
  */
 export function registerSpanErrorInstrumentation(): void {
   if (errorsInstrumented) {

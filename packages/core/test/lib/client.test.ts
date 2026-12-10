@@ -641,6 +641,32 @@ describe('Client', () => {
       expect(clientEventFromException).toHaveBeenCalledTimes(1);
     });
 
+    test('emits `beforeCaptureException` with the original exception before its event is built', () => {
+      const client = new TestClient(getDefaultTestClientOptions({ dsn: PUBLIC_DSN }));
+      const beforeCaptureException = vi.fn();
+      client.on('beforeCaptureException', beforeCaptureException);
+      const error = new Error('test exception');
+
+      const eventId = client.captureException(error, { data: 'extra' });
+
+      expect(beforeCaptureException).toHaveBeenCalledOnce();
+      expect(beforeCaptureException).toHaveBeenCalledWith(error, { event_id: eventId, data: 'extra' });
+      expect(beforeCaptureException).toHaveBeenCalledBefore(clientEventFromException);
+    });
+
+    test('emits `beforeCaptureException` for an exception captured before', () => {
+      const client = new TestClient(getDefaultTestClientOptions({ dsn: PUBLIC_DSN }));
+      const beforeCaptureException = vi.fn();
+      client.on('beforeCaptureException', beforeCaptureException);
+      const error = new Error('test exception');
+
+      client.captureException(error);
+      client.captureException(error);
+
+      expect(beforeCaptureException).toHaveBeenCalledTimes(2);
+      expect(clientEventFromException).toHaveBeenCalledOnce();
+    });
+
     test('captures debug message', () => {
       const logSpy = vi.spyOn(debugLoggerModule.debug, 'log').mockImplementation(() => undefined);
 

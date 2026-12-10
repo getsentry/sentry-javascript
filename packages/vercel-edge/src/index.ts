@@ -17,6 +17,7 @@ export type {
   Thread,
   User,
   Metric,
+  ExhaustiveDataCollection,
 } from '@sentry/core';
 
 export type { VercelEdgeOptions } from './types';

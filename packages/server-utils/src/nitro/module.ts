@@ -22,7 +22,7 @@ export type SentryNitroOptions = Pick<
   serverConfigFile?: string | false;
 };
 
-type NitroBundlerConfig = { plugins?: unknown };
+export type NitroBundlerConfig = { plugins?: unknown };
 
 type NitroBuildConfig = { builder?: string; rollup?: NitroBundlerConfig; rolldown?: NitroBundlerConfig };
 
@@ -210,26 +210,47 @@ function isNitroPlugin(nitro: NitroLike, file: string): boolean {
 /**
  * Adds the orchestrion code transform to Nitro's Rollup or Rolldown build, so instrumented dependencies publish
  * `diagnostics_channel` events from the bundle.
- *
- * Nitro 3 betas have no `build:config` hook and pass the bundler config to `rollup:before`. The release candidates
- * still call `rollup:before`, but warn that it is deprecated, so it is only used on the betas.
  */
 function addOrchestrionTransform(nitro: NitroLike): void {
-  if (/-(alpha|beta)\b/.test(nitro.meta?.version ?? '')) {
-    nitro.hooks.hook('rollup:before', (_nitro, bundlerConfig) => addOrchestrionPlugin(nitro, bundlerConfig));
+  onNitroBundlerConfig(
+    nitro,
+    bundlerConfig => addOrchestrionPlugin(nitro, bundlerConfig),
+    builder =>
+      nitro.logger.warn(
+        `[Sentry] Sentry's code transform supports only the \`rollup\` and \`rolldown\` builders, so with the \`${builder}\` builder, the dependencies bundled into the server are not instrumented.`,
+      ),
+  );
+}
+
+/**
+ * Calls `callback` with the Rollup or Rolldown config of the Nitro server build, or `onUnsupportedBuilder` with the
+ * name of any other builder.
+ *
+ * Nitro 3 release candidates pass the config to `build:config` and warn that `rollup:before` is deprecated. Nitro 2
+ * and the Nitro 3 betas have only `rollup:before`. Nightlies keep it too, because the older ones lack `build:config`.
+ */
+export function onNitroBundlerConfig(
+  nitro: NitroLike,
+  callback: (bundlerConfig: NitroBundlerConfig) => void,
+  onUnsupportedBuilder?: (builder: string) => void,
+): void {
+  if (!hasBuildConfigHook(nitro.meta?.version)) {
+    nitro.hooks.hook('rollup:before', (_nitro, bundlerConfig) => callback(bundlerConfig));
     return;
   }
 
   nitro.hooks.hook('build:config', (_nitro, buildConfig) => {
     const bundlerConfig = buildConfig.rolldown ?? buildConfig.rollup;
-    if (!bundlerConfig) {
-      nitro.logger.warn(
-        `[Sentry] Sentry's code transform supports only the \`rollup\` and \`rolldown\` builders, so with the \`${buildConfig.builder ?? 'unknown'}\` builder, the dependencies bundled into the server are not instrumented.`,
-      );
-      return;
+    if (bundlerConfig) {
+      callback(bundlerConfig);
+    } else {
+      onUnsupportedBuilder?.(buildConfig.builder ?? 'unknown');
     }
-    addOrchestrionPlugin(nitro, bundlerConfig);
   });
+}
+
+function hasBuildConfigHook(version = ''): boolean {
+  return /^3\.\d+\.\d+(?:-rc\b.*)?$/.test(version);
 }
 
 function addOrchestrionPlugin(nitro: NitroLike, bundlerConfig: NitroBundlerConfig): void {

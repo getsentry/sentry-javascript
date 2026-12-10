@@ -7,6 +7,7 @@ import {
   feedbackOutputSchema,
   withFeedbackHint,
 } from '../../src/feedback/captureFeedback';
+import { asMcpRequest, runToolCallback } from './mcpRequest';
 
 vi.mock('@sentry/core', async importOriginal => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -23,6 +24,7 @@ const report = {
 type Handler = (...args: never[]) => unknown;
 
 // Like the MCP SDKs: the `tools/call` handler is set with the first tool and passes the request context on.
+// Like a server wrapped with `wrapMcpServerWithSentry`, each call has its own `mcpRequest` that records the tool call.
 function createServer() {
   const tools: Record<string, { handler: Handler; enabled?: boolean }> = {};
   const _requestHandlers = new Map<string, (request: { params: { name: string } }, context: unknown) => unknown>();
@@ -33,14 +35,16 @@ function createServer() {
       tools[name] = { handler };
       if (!_requestHandlers.has('tools/call')) {
         _requestHandlers.set('tools/call', (request, context) =>
-          tools[request.params.name]!.handler(undefined as never, context as never),
+          runToolCallback(() => tools[request.params.name]!.handler(undefined as never, context as never)),
         );
       }
 
       return tools[name];
     },
     call: (name: string) =>
-      _requestHandlers.get('tools/call')!({ params: { name } }, { signal: new AbortController().signal }),
+      asMcpRequest(server, () =>
+        _requestHandlers.get('tools/call')!({ params: { name } }, { signal: new AbortController().signal }),
+      ),
   };
 
   return { server, tools };
@@ -51,6 +55,7 @@ describe('createFeedbackTool', () => {
     vi.mocked(getClient).mockReturnValue({
       getDsn: () => ({}),
       getDataCollectionOptions: () => ({ userInfo: true }),
+      on: () => undefined,
     } as unknown as ReturnType<typeof getClient>);
   });
 

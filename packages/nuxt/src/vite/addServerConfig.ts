@@ -10,6 +10,7 @@ import type { InputPluginOption } from 'rollup';
 import type { SentryNuxtModuleOptions } from '../common/types';
 import { getNitroPublicFilePaths } from './publicFiles';
 import {
+  addNitroBuildPlugin,
   addRuntimeFlagsTemplate,
   constructFunctionReExport,
   constructWrappedFunctionExportQuery,
@@ -44,16 +45,7 @@ export function addServerConfigToBuild(
   nitro: Nitro,
   serverConfigFile: string,
 ): void {
-  nitro.hooks.hook('rollup:before', (nitro, rollupConfig) => {
-    if (rollupConfig?.plugins === null || rollupConfig?.plugins === undefined) {
-      rollupConfig.plugins = [];
-    } else if (!Array.isArray(rollupConfig.plugins)) {
-      // `rollupConfig.plugins` can be a single plugin, so we want to put it into an array so that we can push our own plugin
-      rollupConfig.plugins = [rollupConfig.plugins];
-    }
-
-    rollupConfig.plugins.push(injectServerConfigPlugin(nitro, serverConfigFile, moduleOptions.debug));
-  });
+  addNitroBuildPlugin(nitro, () => injectServerConfigPlugin(nitro, serverConfigFile, moduleOptions.debug));
 }
 
 /**

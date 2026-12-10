@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import express from 'express';
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import * as Sentry from '@sentry/node';
 import { z } from 'zod';
 
 const mcpRouter = express.Router();
@@ -63,6 +64,18 @@ server.registerTool('returns-error', {}, async () => ({
   isError: true,
   content: [{ type: 'text', text: 'Upstream returned 500.' }],
 }));
+
+server.registerTool('captures-error', {}, async () => {
+  Sentry.captureException(new Error('Upstream returned 500.'));
+
+  return { isError: true, content: [{ type: 'text', text: 'Upstream returned 500.' }] };
+});
+
+server.registerTool('captures-client-error', {}, async () => {
+  Sentry.captureException(Object.assign(new Error('Order not found.'), { status: 404 }));
+
+  return { isError: true, content: [{ type: 'text', text: 'Order not found.' }] };
+});
 
 server.registerTool('bad-output', { outputSchema: { count: z.number() } }, async () => ({
   content: [{ type: 'text', text: 'not a count' }],
