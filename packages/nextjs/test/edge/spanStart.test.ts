@@ -1,6 +1,6 @@
 import type { Span } from '@sentry/core';
 import { addChildSpanToSpan, GLOBAL_OBJ, SentrySpan, spanToJSON } from '@sentry/core';
-import { SENTRY_SEGMENT_NAME_SOURCE } from '@sentry/conventions/attributes';
+import { HTTP_METHOD, HTTP_TARGET, SENTRY_SEGMENT_NAME_SOURCE } from '@sentry/conventions/attributes';
 import type * as VercelEdgeModule from '@sentry/vercel-edge';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ATTR_NEXT_SPAN_TYPE } from '../../src/common/nextSpanAttributes';
@@ -49,7 +49,7 @@ describe('edge spanStart handler', () => {
   it.each(['Middleware.execute', 'Next.request'])('names a %s root span after the route at its start', spanType => {
     const span = new SentrySpan({
       name: 'middleware GET',
-      attributes: { [ATTR_NEXT_SPAN_TYPE]: spanType, 'http.method': 'GET', 'http.target': '/users/123?tab=posts' },
+      attributes: { [ATTR_NEXT_SPAN_TYPE]: spanType, [HTTP_METHOD]: 'GET', [HTTP_TARGET]: '/users/123?tab=posts' },
     });
 
     spanStartHandler!(span);
@@ -62,7 +62,7 @@ describe('edge spanStart handler', () => {
     const rootSpan = new SentrySpan({ name: 'GET', attributes: { [ATTR_NEXT_SPAN_TYPE]: 'BaseServer.handleRequest' } });
     const span = new SentrySpan({
       name: 'middleware GET',
-      attributes: { [ATTR_NEXT_SPAN_TYPE]: 'Middleware.execute', 'http.method': 'GET', 'http.target': '/users/123' },
+      attributes: { [ATTR_NEXT_SPAN_TYPE]: 'Middleware.execute', [HTTP_METHOD]: 'GET', [HTTP_TARGET]: '/users/123' },
     });
     addChildSpanToSpan(rootSpan, span);
 

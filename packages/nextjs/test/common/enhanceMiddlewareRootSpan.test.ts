@@ -1,4 +1,4 @@
-import { HTTP_METHOD, SENTRY_SEGMENT_NAME_SOURCE } from '@sentry/conventions/attributes';
+import { HTTP_METHOD, HTTP_TARGET, SENTRY_SEGMENT_NAME_SOURCE } from '@sentry/conventions/attributes';
 import { GLOBAL_OBJ } from '@sentry/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { enhanceMiddlewareRootSpan } from '../../src/common/enhanceMiddlewareRootSpan';
@@ -162,7 +162,6 @@ describe('enhanceMiddlewareRootSpan', () => {
 
   it('sets the op and names the Next.request root span of a proxy run after its method', () => {
     const { span, getName, getOp, getSource } = makeSpan(
-      // oxlint-disable-next-line typescript/no-deprecated
       { [ATTR_NEXT_SPAN_TYPE]: 'Next.request', [ATTR_NEXT_SPAN_NAME]: 'GET', [HTTP_METHOD]: 'GET' },
       'GET',
     );
@@ -203,7 +202,7 @@ describe('enhanceMiddlewareRootSpan', () => {
     ])('names a proxy run for "%s" "%s"', (target, expected) => {
       injectManifest();
       const { span, getName, getSource } = makeSpan(
-        { [ATTR_NEXT_SPAN_TYPE]: 'Middleware.execute', [ATTR_NEXT_SPAN_NAME]: 'middleware GET', 'http.target': target },
+        { [ATTR_NEXT_SPAN_TYPE]: 'Middleware.execute', [ATTR_NEXT_SPAN_NAME]: 'middleware GET', [HTTP_TARGET]: target },
         'middleware GET',
       );
 
@@ -219,8 +218,8 @@ describe('enhanceMiddlewareRootSpan', () => {
         {
           [ATTR_NEXT_SPAN_TYPE]: 'Next.request',
           [ATTR_NEXT_SPAN_NAME]: 'GET',
-          'http.method': 'GET',
-          'http.target': '/users/123',
+          [HTTP_METHOD]: 'GET',
+          [HTTP_TARGET]: '/users/123',
         },
         'GET',
       );
@@ -239,7 +238,7 @@ describe('enhanceMiddlewareRootSpan', () => {
         {
           [ATTR_NEXT_SPAN_TYPE]: 'Middleware.execute',
           [ATTR_NEXT_SPAN_NAME]: 'middleware GET',
-          'http.target': '/pricing',
+          [HTTP_TARGET]: '/pricing',
         },
         'middleware GET',
       );

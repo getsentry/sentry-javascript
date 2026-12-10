@@ -1,6 +1,8 @@
 import {
+  HTTP_METHOD,
   HTTP_REQUEST_METHOD,
   HTTP_ROUTE,
+  HTTP_TARGET,
   SENTRY_OP,
   SENTRY_ORIGIN,
   SENTRY_SEGMENT_NAME_SOURCE,
@@ -53,7 +55,7 @@ describe('handleOnSpanStart', () => {
         attributes: {
           'next.span_type': 'Middleware.execute',
           'next.span_name': 'middleware GET',
-          'http.target': '/users/123',
+          [HTTP_TARGET]: '/users/123',
         },
       });
 
@@ -77,7 +79,7 @@ describe('handleOnSpanStart', () => {
         attributes: {
           'next.span_type': 'Middleware.execute',
           'next.span_name': 'middleware GET',
-          'http.target': '/users/123',
+          [HTTP_TARGET]: '/users/123',
         },
       });
       addChildSpanToSpan(rootSpan, middlewareSpan);
@@ -98,8 +100,8 @@ describe('handleOnSpanStart', () => {
         attributes: {
           'next.span_type': 'Next.request',
           'next.span_name': 'GET',
-          'http.method': 'GET',
-          'http.target': '/users/123',
+          [HTTP_METHOD]: 'GET',
+          [HTTP_TARGET]: '/users/123',
         },
       });
 
@@ -121,8 +123,8 @@ describe('handleOnSpanStart', () => {
         attributes: {
           'next.span_type': 'Next.request',
           'next.span_name': 'GET',
-          'http.method': 'GET',
-          'http.target': '/pricing',
+          [HTTP_METHOD]: 'GET',
+          [HTTP_TARGET]: '/pricing',
         },
       });
       const middlewareSpan = new SentrySpan({
@@ -131,8 +133,8 @@ describe('handleOnSpanStart', () => {
         attributes: {
           'next.span_type': 'Middleware.execute',
           'next.span_name': 'middleware GET',
-          'http.method': 'GET',
-          'http.target': '/pricing',
+          [HTTP_METHOD]: 'GET',
+          [HTTP_TARGET]: '/pricing',
         },
       });
       addChildSpanToSpan(rootSpan, middlewareSpan);
