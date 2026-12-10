@@ -4,7 +4,20 @@ import { defineConfig } from 'nitro';
 
 // `E2E_SENTRY_SETUP=vite` sets Sentry up with `sentryVitePlugin` alone, see `vite.config.ts`.
 export default defineConfig({
-  modules: process.env.E2E_SENTRY_SETUP === 'vite' ? [] : [sentryNitro()],
+  modules:
+    process.env.E2E_SENTRY_SETUP === 'vite'
+      ? []
+      : [
+          // `with-mock-sentry-sourcemaps-server` in the build script starts the mock Sentry server that receives the upload.
+          sentryNitro({
+            sentryUrl: 'http://localhost:3032',
+            authToken: 'fake-auth-token',
+            org: 'test-org',
+            project: 'test-project',
+            release: { name: 'test-release' },
+            debug: true,
+          }),
+        ],
   experimental: { tasks: true },
   // Nitro's default in-memory cache does not go through unstorage, which publishes the channels for cache spans.
   cache: { driver: 'kv' },

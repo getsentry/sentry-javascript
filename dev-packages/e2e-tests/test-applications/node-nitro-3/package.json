@@ -4,11 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "NITRO_BUILDER=rolldown nitro build",
+    "build": "NITRO_BUILDER=rolldown with-mock-sentry-sourcemaps-server nitro build",
     "build:vite": "E2E_SENTRY_SETUP=vite with-mock-sentry-sourcemaps-server vite build",
     "build:vite-both": "E2E_SENTRY_SETUP=both with-mock-sentry-sourcemaps-server vite build",
     "start": "PORT=3030 node .output/server/index.mjs",
-    "clean": "npx rimraf node_modules pnpm-lock.yaml .output .nitro",
+    "clean": "npx rimraf node_modules pnpm-lock.yaml .output .nitro .tmp_build_stdout .tmp_build_stderr .tmp_mock_uploads.json tmp_mock_chunks",
     "test:prod": "TEST_ENV=production playwright test",
     "test:prod:vite-both": "E2E_SENTRY_SETUP=both TEST_ENV=production playwright test",
     "test:assert:vite": "node assert-vite-build.ts && pnpm test:prod",
@@ -18,7 +18,7 @@
     "test:build": "pnpm install && pnpm build",
     "test:build:vite": "pnpm install && pnpm build:vite",
     "test:build:vite-both": "pnpm install && pnpm build:vite-both",
-    "test:assert": "pnpm test:prod"
+    "test:assert": "node assert-build.ts && pnpm test:prod"
   },
   "dependencies": {
     "@sentry/node": "latest || *",
@@ -38,7 +38,7 @@
   "sentryTest": {
     "baseVariant": {
       "build-command": "pnpm test:build",
-      "assert-command": "pnpm test:prod",
+      "assert-command": "pnpm test:assert",
       "label": "node-nitro-3 (nitro, production)"
     },
     "variants": [
