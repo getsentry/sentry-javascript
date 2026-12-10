@@ -162,7 +162,10 @@ function getBuildPluginOptions(options: SentryNitroOptions): NitroBuildPluginOpt
  */
 function getSourceMapKind(nitro: NitroLike): SourceMapKind {
   const { sourcemap, _c12 } = nitro.options;
-  const userSet = (_c12?.layers ?? []).some(layer => layer.config?.sourcemap !== undefined && !layer.config._meta);
+  const userSet = (_c12?.layers ?? []).some(layer => {
+    const config: { sourcemap?: unknown; _meta?: unknown } | null | undefined = layer.config;
+    return config?.sourcemap !== undefined && !config._meta;
+  });
 
   if (!sourcemap && !userSet) {
     return 'unset';
