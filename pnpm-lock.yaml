@@ -250,9 +250,6 @@ importers:
       rollup-plugin-license:
         specifier: ^3.7.1
         version: 3.7.1(picomatch@4.0.7)(rollup@4.68.3)
-      semver:
-        specifier: ^7.8.5
-        version: 7.8.5
       tslib:
         specifier: ^2.4.1
         version: 2.8.1
