@@ -238,6 +238,20 @@ describe('nitro error capture', () => {
         expect(flushSpy).not.toHaveBeenCalled();
       });
 
+      it('captures the task error when the callback throws', async () => {
+        mockShouldHandleTaskError(() => {
+          throw new Error('Callback failed');
+        });
+        const error = new Error('Task failed');
+
+        await expect(captureNitroTaskError(error, task)).resolves.toBeUndefined();
+
+        expect(captureExceptionSpy).toHaveBeenCalledWith(error, {
+          captureContext: { contexts: { nitro: { task: 'db:cleanup' } } },
+          mechanism: TASK_MECHANISM,
+        });
+      });
+
       it('does not capture any task error when it is `false`', async () => {
         mockShouldHandleTaskError(false);
 

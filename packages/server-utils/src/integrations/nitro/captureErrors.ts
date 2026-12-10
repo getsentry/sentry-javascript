@@ -1,6 +1,7 @@
 import type { Integration } from '@sentry/core';
-import { captureException, getClient, isAlreadyCaptured, parseUrl } from '@sentry/core';
+import { captureException, debug, getClient, isAlreadyCaptured, parseUrl } from '@sentry/core';
 import { flushIfServerless } from '@sentry/core/server';
+import { DEBUG_BUILD } from '../../debug-build';
 import type {
   NitroCapturedErrorContext,
   NitroShouldHandleError,
@@ -73,7 +74,10 @@ export async function captureNitroTaskError(error: unknown, task: NitroTaskEvent
     ?.getIntegrationByName<NitroIntegration>(INTEGRATION_NAME)
     ?.getShouldHandleTaskError?.();
 
-  if (shouldHandleTaskError === false || (shouldHandleTaskError && !shouldHandleTaskError(error, task))) {
+  if (
+    shouldHandleTaskError === false ||
+    (shouldHandleTaskError && !callShouldHandleTaskError(shouldHandleTaskError, error, task))
+  ) {
     return;
   }
 
@@ -83,4 +87,18 @@ export async function captureNitroTaskError(error: unknown, task: NitroTaskEvent
   });
 
   await flushIfServerless();
+}
+
+// This runs while the task's own error is being rethrown, so a throwing callback must not replace that error.
+function callShouldHandleTaskError(
+  shouldHandleTaskError: Exclude<NitroShouldHandleTaskError, false>,
+  error: unknown,
+  task: NitroTaskEvent,
+): boolean {
+  try {
+    return shouldHandleTaskError(error, task);
+  } catch (callbackError) {
+    DEBUG_BUILD && debug.warn('`shouldHandleTaskError` threw, so the task error is captured anyway:', callbackError);
+    return true;
+  }
 }

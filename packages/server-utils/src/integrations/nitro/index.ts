@@ -35,7 +35,7 @@ export interface NitroIntegrationOptions {
    * An error thrown in a route arrives wrapped in h3's `HTTPError`, with the thrown error in `cause`.
    *
    * By default, all errors are sent except h3 `HTTPError`s with a 3xx or 4xx status.
-   * Errors thrown by Nitro tasks are not passed to it; use `shouldHandleTaskError` for those.
+   * Errors thrown by Nitro tasks go to `shouldHandleTaskError` instead, unless they propagate out of a request handler.
    *
    * Set to `false` to turn off Sentry's capture of these errors; you can then capture them yourself with
    * `Sentry.captureException`.
@@ -66,6 +66,9 @@ export interface NitroIntegrationOptions {
    *
    * Set to `false` to turn off Sentry's capture of task errors; you can then capture them yourself with
    * `Sentry.captureException`.
+   *
+   * A task error that propagates out of a request handler, for example from a `runTask()` call whose rejection is not
+   * caught, also reaches Nitro's `error` hook, where `shouldHandleError` decides whether to send it.
    *
    * @example
    *
