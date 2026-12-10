@@ -60,10 +60,6 @@ pnpm run test:run <app-name> --variant <variant-name>
 
 Pass the variant's full label from the test app's `package.json`, for example `--variant "nextjs-16 (webpack, production)"`.
 
-The runner selects the first variant whose label contains the supplied value, ignoring case. Use the full label to
-avoid ambiguous matches, and check the printed "Using variant" label. If no variant matches, the runner logs a message
-and falls back to the app's default scripts.
-
 Without `--variant`, the local runner executes `test:build` and `test:assert`; it does not enumerate variants or apply
 `sentryTest.baseVariant`. To match a particular CI job, select its variant explicitly.
 
