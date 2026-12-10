@@ -123,6 +123,7 @@ describe.runIf(supports({ min: 22 }))('Mastra integration', () => {
     (createRunner, test) => {
       test('records the agent name only for a classifier evaluation that runs directly under the agent', async () => {
         await createRunner()
+          .unordered()
           .expect({
             span: container => {
               const spanName = (id?: string) => container.items.find(span => span.span_id === id)?.name;

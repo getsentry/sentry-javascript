@@ -111,18 +111,21 @@ async function run() {
     }),
   });
 
-  await Sentry.startSpan({ op: 'function', name: 'mastra-test' }, async () => {
-    await mastra.getAgent('weather_agent').generate('Weather in Berlin?', {
-      maxSteps: 3,
-      requireToolApproval: async ({ toolName }) => {
-        const result = await inApproval.evaluate({ state: toolName });
-        return result.answers.yes.probability >= 0.7;
-      },
+  try {
+    await Sentry.startSpan({ op: 'function', name: 'mastra-test' }, async () => {
+      await mastra.getAgent('weather_agent').generate('Weather in Berlin?', {
+        maxSteps: 3,
+        requireToolApproval: async ({ toolName }) => {
+          const result = await inApproval.evaluate({ state: toolName });
+          return result.answers.yes.probability >= 0.7;
+        },
+      });
     });
-  });
 
-  await mastra.observability.shutdown();
-  provider.close();
+    await mastra.observability.shutdown();
+  } finally {
+    provider.close();
+  }
 }
 
 run();

@@ -182,10 +182,12 @@ describe('SentryMastraExporter', () => {
   });
 
   it.each([
-    ['agent', 'support_agent'],
-    ['tool', undefined],
-  ])('records the agent name of a classifier evaluation under a `%s` entity', async (entityType, agentName) => {
-    const span = makeSpan({ id: 'eval-1', type: 'classifier_evaluation', entityType, entityName: 'support_agent' });
+    ['agent', { entityName: 'support_agent' }, 'support_agent'],
+    ['agent', { entityId: 'agent-42' }, 'agent-42'],
+    ['tool', { entityName: 'get_weather' }, undefined],
+    [undefined, {}, undefined],
+  ])('records the agent name of a classifier evaluation under a `%s` entity', async (entityType, entity, agentName) => {
+    const span = makeSpan({ id: 'eval-1', type: 'classifier_evaluation', entityType, ...entity });
     await run(started(span), ended(span));
 
     expect(spanToStaticSpanJSON(endedSpans[0]!).data[GEN_AI_AGENT_NAME]).toBe(agentName);
