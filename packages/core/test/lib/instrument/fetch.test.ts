@@ -124,7 +124,7 @@ describe('instrument > addFetchInstrumentationHandler', () => {
 
   // `is-network-error` (and `p-retry`, which uses it) only treats Safari's "Load failed" as a
   // network error when the error has no stack.
-  it('does not add a stack to a fetch error without one', async () => {
+  it('does not add a stack to a fetch error without its own stack', async () => {
     const error = new TypeError('Load failed');
     Reflect.deleteProperty(error, 'stack');
 

@@ -9,11 +9,11 @@ import type {
 } from '@sentry/core';
 import {
   _INTERNAL_enhanceErrorWithSentryInfo,
-  _INTERNAL_getFetchErrorStack,
   addExceptionMechanism,
   addExceptionTypeValue,
   extractExceptionKeysForMessage,
   getClient,
+  getFetchErrorStack,
   isDOMError,
   isDOMException,
   isError,
@@ -116,7 +116,8 @@ function parseStackFrames(
   // else to it because Opera is not very good at providing it
   // reliably in other circumstances.
   const stacktrace = ex.stacktrace || ex.stack || '';
-  const fetchStack = stacktrace ? undefined : _INTERNAL_getFetchErrorStack(ex);
+  // Set by the fetch instrumentation, to enhance the event without modifying the error
+  const fetchStack = stacktrace ? undefined : getFetchErrorStack(ex);
 
   const skipLines = getSkipFirstStackStringLines(ex);
   // The top frame of the stored fetch stack is the fetch instrumentation itself

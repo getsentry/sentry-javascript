@@ -20,13 +20,15 @@ sentryTest(
 
     const eventData = envelopeRequestParser(await reqPromise);
 
-    expect(await page.evaluate('window.fetchErrorHasStack')).toBe(false);
     expect(eventData.exception?.values?.[0]).toMatchObject({
       type: 'TypeError',
       value: 'Load failed (sentry-test-external.io)',
       stacktrace: {
-        frames: expect.arrayContaining([expect.objectContaining({ filename: expect.stringContaining('subject') })]),
+        frames: expect.arrayContaining([
+          expect.objectContaining({ filename: expect.stringContaining('subject.bundle.js') }),
+        ]),
       },
     });
+    expect(await page.evaluate('window.fetchErrorHasStack')).toBe(false);
   },
 );
