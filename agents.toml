@@ -71,10 +71,6 @@ name = "linear-project-update"
 source = "path:.agents/skills/linear-project-update"
 
 [[skills]]
-name = "track-framework-updates"
-source = "path:.agents/skills/track-framework-updates"
-
-[[skills]]
 name = "write-tests"
 source = "path:.agents/skills/write-tests"
 
