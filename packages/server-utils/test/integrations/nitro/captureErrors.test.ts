@@ -77,6 +77,17 @@ describe('nitro error capture', () => {
       });
     });
 
+    it('captures a 4xx HTTPError that h3 marks as unhandled', async () => {
+      const error = Object.assign(makeHTTPError(401, new Error('Unauthorized')), { unhandled: true });
+
+      await captureNitroRequestError(error);
+
+      expect(captureExceptionSpy).toHaveBeenCalledWith(error, {
+        captureContext: { contexts: { nitro: {} } },
+        mechanism: REQUEST_MECHANISM,
+      });
+    });
+
     it('does not capture an HTTPError whose cause was already captured', async () => {
       await captureNitroRequestError(makeHTTPError(500, makeCapturedError()));
 

@@ -34,7 +34,8 @@ export interface NitroIntegrationOptions {
    * The second argument is Nitro's error context, with the request `event` when the error came from a request.
    * An error thrown in a route arrives wrapped in h3's `HTTPError`, with the thrown error in `cause`.
    *
-   * By default, all errors are sent except h3 `HTTPError`s with a 3xx or 4xx status.
+   * By default, all errors are sent except h3 `HTTPError`s with a 3xx or 4xx status that the app throws.
+   * h3's wrapper copies the status of the thrown error and has `unhandled: true`, so the wrapper is sent.
    * Errors thrown by Nitro tasks are not passed to it.
    *
    * Set to `false` to turn off Sentry's capture of these errors; you can then capture them yourself with
