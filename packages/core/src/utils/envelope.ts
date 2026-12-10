@@ -71,7 +71,7 @@ export function envelopeContainsItemType(envelope: Envelope, types: EnvelopeItem
 /**
  * Encode a string to UTF8 array.
  */
-function encodeUTF8(input: string): Uint8Array {
+export function encodeUTF8(input: string): Uint8Array {
   const carrier = getSentryCarrier(GLOBAL_OBJ);
   return carrier.encodePolyfill ? carrier.encodePolyfill(input) : new TextEncoder().encode(input);
 }
