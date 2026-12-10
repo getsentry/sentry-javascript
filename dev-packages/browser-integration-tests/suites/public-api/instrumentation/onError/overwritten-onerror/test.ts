@@ -1,7 +1,6 @@
 import { expect } from '@playwright/test';
-import type { Event } from '@sentry/core';
 import { sentryTest } from '../../../../../utils/fixtures';
-import { getFirstSentryEnvelopeRequest, runScriptInSandbox } from '../../../../../utils/helpers';
+import { envelopeRequestParser, runScriptInSandbox, waitForErrorRequest } from '../../../../../utils/helpers';
 
 sentryTest(
   'should catch thrown errors when `window.onerror` is overwritten after init',
@@ -15,14 +14,7 @@ sentryTest(
 
     await page.goto(url);
 
-    await page.evaluate(() => {
-      (window as unknown as { onErrorCalls: number }).onErrorCalls = 0;
-      window.onerror = () => {
-        (window as unknown as { onErrorCalls: number }).onErrorCalls++;
-      };
-    });
-
-    const errorEventPromise = getFirstSentryEnvelopeRequest<Event>(page);
+    const errorRequestPromise = waitForErrorRequest(page);
 
     await runScriptInSandbox(page, {
       content: `
@@ -30,7 +22,7 @@ sentryTest(
       `,
     });
 
-    const eventData = await errorEventPromise;
+    const eventData = envelopeRequestParser(await errorRequestPromise);
 
     expect(eventData.exception?.values?.[0]).toMatchObject({
       type: 'Error',
