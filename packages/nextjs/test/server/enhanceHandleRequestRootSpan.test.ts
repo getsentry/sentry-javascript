@@ -7,6 +7,7 @@ import {
   SENTRY_OP,
   SENTRY_SEGMENT_NAME_SOURCE,
 } from '@sentry/conventions/attributes';
+import { MIDDLEWARE } from '@sentry/conventions/op';
 import { GLOBAL_OBJ as SENTRY_GLOBAL_OBJ } from '@sentry/core';
 import { describe, expect, it } from 'vitest';
 import { ATTR_NEXT_ROUTE, ATTR_NEXT_SPAN_NAME, ATTR_NEXT_SPAN_TYPE } from '../../src/common/nextSpanAttributes';
@@ -193,7 +194,7 @@ describe('enhanceHandleRequestRootSpan', () => {
     }
 
     expect(getName()).toBe('middleware GET /users/[id]');
-    expect(getOp()).toBe('middleware');
+    expect(getOp()).toBe(MIDDLEWARE);
     expect(span.attributes[SENTRY_SEGMENT_NAME_SOURCE]).toBe('route');
   });
 
@@ -209,7 +210,7 @@ describe('enhanceHandleRequestRootSpan', () => {
     enhanceHandleRequestRootSpan(span);
 
     expect(getName()).toBe('middleware POST');
-    expect(getOp()).toBe('middleware');
+    expect(getOp()).toBe(MIDDLEWARE);
     expect(span.attributes[SENTRY_SEGMENT_NAME_SOURCE]).toBe('route');
   });
 
@@ -235,7 +236,7 @@ describe('enhanceHandleRequestRootSpan', () => {
     enhanceHandleRequestRootSpan(span);
 
     expect(name).toBe('middleware GET');
-    expect(attributes[SENTRY_OP]).toBe('middleware');
+    expect(attributes[SENTRY_OP]).toBe(MIDDLEWARE);
   });
 
   it('rewrites GET /_error using the http.target attribute', () => {

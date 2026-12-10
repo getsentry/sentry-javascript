@@ -1,4 +1,5 @@
 import { HTTP_METHOD, HTTP_TARGET, SENTRY_SEGMENT_NAME_SOURCE } from '@sentry/conventions/attributes';
+import { MIDDLEWARE } from '@sentry/conventions/op';
 import { GLOBAL_OBJ } from '@sentry/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { enhanceMiddlewareRootSpan } from '../../src/common/enhanceMiddlewareRootSpan';
@@ -48,8 +49,8 @@ describe('enhanceMiddlewareRootSpan', () => {
 
     enhanceMiddlewareRootSpan(span);
 
-    expect(getName()).toBe('middleware');
-    expect(getOp()).toBe('middleware');
+    expect(getName()).toBe(MIDDLEWARE);
+    expect(getOp()).toBe(MIDDLEWARE);
     expect(getSource()).toBeUndefined();
   });
 
@@ -61,8 +62,8 @@ describe('enhanceMiddlewareRootSpan', () => {
 
     enhanceMiddlewareRootSpan(span);
 
-    expect(getName()).toBe('middleware');
-    expect(getOp()).toBe('middleware');
+    expect(getName()).toBe(MIDDLEWARE);
+    expect(getOp()).toBe(MIDDLEWARE);
   });
 
   it('sets the op but keeps the name when next.span_name is not a string', () => {
@@ -73,8 +74,8 @@ describe('enhanceMiddlewareRootSpan', () => {
 
     enhanceMiddlewareRootSpan(span);
 
-    expect(getName()).toBe('middleware');
-    expect(getOp()).toBe('middleware');
+    expect(getName()).toBe(MIDDLEWARE);
+    expect(getOp()).toBe(MIDDLEWARE);
   });
 
   it('sets the op but keeps the name when the current name is empty', () => {
@@ -86,7 +87,7 @@ describe('enhanceMiddlewareRootSpan', () => {
     enhanceMiddlewareRootSpan(span);
 
     expect(getName()).toBeUndefined();
-    expect(getOp()).toBe('middleware');
+    expect(getOp()).toBe(MIDDLEWARE);
   });
 
   it.each([
@@ -103,7 +104,7 @@ describe('enhanceMiddlewareRootSpan', () => {
     enhanceMiddlewareRootSpan(span);
 
     expect(getName()).toBe(expected);
-    expect(getOp()).toBe('middleware');
+    expect(getOp()).toBe(MIDDLEWARE);
     expect(getSource()).toBe('route');
   });
 
@@ -134,7 +135,7 @@ describe('enhanceMiddlewareRootSpan', () => {
     enhanceMiddlewareRootSpan(span);
 
     expect(getName()).toBe('middleware GET');
-    expect(getOp()).toBe('middleware');
+    expect(getOp()).toBe(MIDDLEWARE);
   });
 
   it('strips query and fragment from non-method-prefixed middleware names', () => {
@@ -169,7 +170,7 @@ describe('enhanceMiddlewareRootSpan', () => {
     enhanceMiddlewareRootSpan(span);
 
     expect(getName()).toBe('middleware GET');
-    expect(getOp()).toBe('middleware');
+    expect(getOp()).toBe(MIDDLEWARE);
     expect(getSource()).toBe('route');
   });
 
@@ -212,14 +213,18 @@ describe('enhanceMiddlewareRootSpan', () => {
       expect(getSource()).toBe('route');
     });
 
-    it.each(['/:slug*', '/:slug*?'])(
-      'does not name a proxy run after the root catch-all "%s", which Next.js serves after pages and public files',
-      catchAllPath => {
+    it.each([
+      ['/:slug*', '^/(.+)$', false],
+      ['/:slug*?', '^(?:/(.*))?$', false],
+      ['/:locale/:rest*', '^/([^/]+)/(.+)$', true],
+    ])(
+      'does not name a proxy run after the catch-all "%s", which Next.js serves after pages and public files',
+      (catchAllPath, regex, hasOptionalPrefix) => {
         globalWithInjectedValues._sentryRouteManifest = JSON.stringify({
           staticRoutes: [],
           dynamicRoutes: [
             { path: '/users/:id', regex: '^/users/([^/]+)$', paramNames: ['id'] },
-            { path: catchAllPath, regex: '^/(.+)$', paramNames: ['slug'] },
+            { path: catchAllPath, regex, paramNames: ['slug'], hasOptionalPrefix },
           ],
         });
 
@@ -259,7 +264,7 @@ describe('enhanceMiddlewareRootSpan', () => {
       enhanceMiddlewareRootSpan(span);
 
       expect(getName()).toBe('middleware GET /users/[id]');
-      expect(getOp()).toBe('middleware');
+      expect(getOp()).toBe(MIDDLEWARE);
       expect(getSource()).toBe('route');
     });
 

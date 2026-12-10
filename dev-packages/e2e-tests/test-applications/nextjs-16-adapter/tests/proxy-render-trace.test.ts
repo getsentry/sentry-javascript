@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { collectStreamedSpans } from '@sentry-internal/test-utils';
 import { HTTP_ROUTE, HTTP_TARGET, SENTRY_OP, SENTRY_SEGMENT_NAME_SOURCE } from '@sentry/conventions/attributes';
+import { MIDDLEWARE } from '@sentry/conventions/op';
 
 // The proxy and the render run in processes of their own, so Next.js hands the trace of the proxy over to the render in
 // the `traceparent` and `tracestate` request headers.
@@ -77,9 +78,9 @@ test('names the proxy segment after the route of the request', async ({ request 
   const middlewareSpan = spans.find(span => span.attributes['next.span_type']?.value === 'Middleware.execute')!;
 
   expect(proxySegment.attributes['next.span_type']?.value).toBe('Next.request');
-  expect(proxySegment.attributes[SENTRY_OP]?.value).toBe('middleware');
+  expect(proxySegment.attributes[SENTRY_OP]?.value).toBe(MIDDLEWARE);
   expect(proxySegment.attributes[SENTRY_SEGMENT_NAME_SOURCE]?.value).toBe('route');
   expect(proxySegment.attributes[HTTP_ROUTE]).toBeUndefined();
   expect(middlewareSpan.parent_span_id).toBe(proxySegment.span_id);
-  expect(middlewareSpan.attributes[SENTRY_OP]?.value).toBe('middleware');
+  expect(middlewareSpan.attributes[SENTRY_OP]?.value).toBe(MIDDLEWARE);
 });

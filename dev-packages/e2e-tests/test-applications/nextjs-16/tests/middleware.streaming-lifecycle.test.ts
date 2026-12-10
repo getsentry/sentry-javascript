@@ -1,4 +1,5 @@
 import { HTTP_ROUTE, SENTRY_SEGMENT_NAME_SOURCE } from '@sentry/conventions/attributes';
+import { MIDDLEWARE } from '@sentry/conventions/op';
 import { expect, test } from '@playwright/test';
 import {
   collectStreamedSpans,
@@ -116,7 +117,7 @@ test('Should name the middleware segment after the route of the request', async 
   )!;
   const renderSegment = spans.find(span => span.is_segment && span.name === 'GET /page-behind-proxy/[id]')!;
 
-  expect(getSpanOp(middlewareSegment)).toBe('middleware');
+  expect(getSpanOp(middlewareSegment)).toBe(MIDDLEWARE);
   expect(middlewareSegment.attributes[SENTRY_SEGMENT_NAME_SOURCE]?.value).toBe('route');
   expect(middlewareSegment.attributes[HTTP_ROUTE]).toBeUndefined();
   expect(renderSegment.trace_id).toBe(middlewareSegment.trace_id);
