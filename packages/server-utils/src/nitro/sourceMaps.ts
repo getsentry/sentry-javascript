@@ -156,16 +156,27 @@ function getBuildPluginOptions(options: SentryNitroOptions): NitroBuildPluginOpt
   };
 }
 
+type NitroConfigLayer = {
+  sourcemap?: unknown;
+  rollupConfig?: { output?: { sourcemap?: unknown } };
+  rolldownConfig?: { output?: { sourcemap?: unknown } };
+  _meta?: unknown;
+};
+
 /**
  * Nitro resolves its options before it installs modules, and its default for `sourcemap` is `false`. So `sourcemap`
- * counts as unset when it is off and no config layer other than a preset sets it.
+ * counts as unset when it is off and no config layer other than a preset sets it. `output.sourcemap` of the bundler
+ * config overrides `sourcemap` in the build output.
  */
 function getSourceMapKind(nitro: NitroLike): SourceMapKind {
-  const { sourcemap, _c12 } = nitro.options;
-  const userSet = (_c12?.layers ?? []).some(layer => {
-    const config: { sourcemap?: unknown; _meta?: unknown } | null | undefined = layer.config;
-    return config?.sourcemap !== undefined && !config._meta;
-  });
+  const userLayers = (nitro.options._c12?.layers ?? [])
+    .map((layer): NitroConfigLayer | null | undefined => layer.config)
+    .filter(config => config && !config._meta);
+  const bundlerSourcemap = userLayers
+    .map(config => config?.rolldownConfig?.output?.sourcemap ?? config?.rollupConfig?.output?.sourcemap)
+    .find(setting => setting !== undefined);
+  const sourcemap = bundlerSourcemap ?? nitro.options.sourcemap;
+  const userSet = bundlerSourcemap !== undefined || userLayers.some(config => config?.sourcemap !== undefined);
 
   if (!sourcemap && !userSet) {
     return 'unset';

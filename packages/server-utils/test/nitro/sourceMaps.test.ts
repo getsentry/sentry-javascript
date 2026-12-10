@@ -226,6 +226,21 @@ describe('Nitro module source maps', () => {
     expect(manager.sourceMaps.decide).toHaveBeenCalledWith('unset', { log: false });
   });
 
+  it.each([
+    ['rollupConfig', true, 'visible'],
+    ['rolldownConfig', 'hidden', 'hidden'],
+    ['rolldownConfig', false, 'off'],
+  ])('counts `%s.output.sourcemap: %j` from the user as the source map setting', (bundlerConfig, sourcemap, kind) => {
+    const { nitro } = createNitro({
+      _c12: { layers: [{ config: { rootDir, [bundlerConfig]: { output: { sourcemap } } } }] },
+    });
+    const manager = createManager(NO_CHANGE);
+
+    setup(nitro, manager);
+
+    expect(manager.sourceMaps.decide).toHaveBeenCalledWith(kind, { log: false });
+  });
+
   it('leaves source maps off when the manager cannot upload them, and only creates the release', async () => {
     const { nitro, callCompiled } = createNitro();
     const manager = createManager(NO_CHANGE);
