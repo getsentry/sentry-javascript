@@ -15,23 +15,6 @@ current state.
 
 ## How to run
 
-From the repository root, build and pack the SDK packages, then switch to the E2E directory:
-
-```bash
-pnpm run build:tarball
-cd dev-packages/e2e-tests
-```
-
-After SDK changes, rebuild and repack the affected packages before rerunning tests. For example, from the repository root:
-
-```bash
-cd packages/<package-name>
-pnpm run build && pnpm run build:tarball
-cd ../..
-```
-
-Run the following setup and test commands from `dev-packages/e2e-tests`:
-
 - Copy `.env.example` to `.env`
 - OPTIONAL: Fill in auth information in `.env` for an example Sentry project - you only need this to run E2E tests that
   send data to Sentry.
@@ -39,8 +22,10 @@ Run the following setup and test commands from `dev-packages/e2e-tests`:
   Cloudflare Worker (e.g. `cloudflare-workers-send-to-sentry`). A local run deploys a throwaway worker and deletes it
   again afterwards; set `E2E_KEEP_WORKER=1` to keep it for debugging. CI keeps one worker per branch or PR instead, and
   PR workers are deleted by the `cleanup-e2e-workers` workflow when the PR closes.
+- Run `pnpm run build:tarball` in the root of the repository (needs to be rerun after every update in /packages for the
+  changes to have effect on the tests).
 
-To run the default scripts for every test app:
+To finally run all of the tests:
 
 ```bash
 pnpm run test:e2e
@@ -59,9 +44,6 @@ pnpm run test:run <app-name> --variant <variant-name>
 ```
 
 Pass the variant's full label from the test app's `package.json`, for example `--variant "nextjs-16 (webpack, production)"`.
-
-Without `--variant`, the local runner executes `test:build` and `test:assert`; it does not enumerate variants or apply
-`sentryTest.baseVariant`. To match a particular CI job, select its variant explicitly.
 
 ### Using the Makefile
 
@@ -123,10 +105,6 @@ test-utils, run `pnpm run build:tarball` again.
 
 The E2E test script looks for test applications in the `test-applications` folder. These are standalone apps that use
 our SDKs and can be used to verify their behavior.
-
-The local runner refreshes the packed-tarball symlinks, cleans the source apps' dependencies and build output, then
-copies each app to a temporary directory. It installs dependencies, builds, and tests in that copy. The temporary path
-is printed in the output and is retained if the build or tests fail; successful runs delete it.
 
 ## How to set up a new test
 
@@ -295,9 +273,9 @@ is the reference setup.
 
 #### Tests fail with "Cannot find module '@sentry/...'" or use wrong package version
 
-1. Rebuild and repack the affected SDK packages from the repository root (see [How to run](#how-to-run)).
-2. Re-run the app. The runner refreshes packed-tarball symlinks and creates a fresh temporary copy automatically.
-3. If the problem persists, inspect the installed package in the temporary directory printed by the runner.
+1. Rebuild tarballs: `pnpm run build && pnpm run build:tarball`
+2. Re-run `pnpm run test:prepare` to refresh symlinks
+3. Re-run the test. If it still fails, inspect the installed package in the temporary app directory printed by the runner.
 
 #### Install fails with `ERR_PNPM_IGNORED_BUILDS`
 
@@ -315,7 +293,7 @@ Add the dependency to the source app's `pnpm-workspace.yaml` under `allowBuilds`
 1. **Enable Sentry debug mode**: Add `debug: true` to the Sentry init config to see detailed SDK logs
 2. **Check browser console**: Look for SDK initialization errors or warnings
 3. **Inspect network requests**: Verify events are being sent to the expected endpoint
-4. **Check installed versions**: inspect `node_modules/@sentry/<package>/package.json` in the temporary app directory printed by the runner.
+4. **Check installed versions**: run `cat node_modules/@sentry/browser/package.json | grep version` in the temporary app directory printed by the runner.
 
 ## CI configuration
 
