@@ -207,7 +207,12 @@ export {
   eveIntegration,
   getInstrumentedModuleNames,
 } from '@sentry/node';
-export type { HandleTunnelRequestOptions, ServerTunnelOptions, TunnelRequestLike } from '@sentry/node';
+export type {
+  ExhaustiveDataCollection,
+  HandleTunnelRequestOptions,
+  ServerTunnelOptions,
+  TunnelRequestLike,
+} from '@sentry/node';
 
 export {
   captureConsoleIntegration,

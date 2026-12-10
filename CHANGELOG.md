@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+### Important Changes
+
+- **feat(core): Add `ExhaustiveDataCollection` type ([#27299](https://github.com/getsentry/sentry-javascript/pull/27299))**
+
+`dataCollection` collects data by default, also for options that a later SDK version adds. To decide on each new option before it collects data, check your config with the `ExhaustiveDataCollection` type:
+
+```ts
+import * as Sentry from '@sentry/node';
+import type { ExhaustiveDataCollection } from '@sentry/node';
+
+Sentry.init({
+  dsn: '__DSN__',
+  dataCollection: {
+    userInfo: false,
+    genAI: { inputs: false, outputs: false },
+    // ...and every other option
+  } satisfies ExhaustiveDataCollection,
+});
+```
+
+The type makes every option required, including nested fields. When an SDK update adds an option, also in a minor release, your build fails until you set the new option.
+
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 
 ## 11.25.0

@@ -46,6 +46,7 @@ export type {
   Stacktrace,
   Thread,
   User,
+  ExhaustiveDataCollection,
 } from '@sentry/core';
 
 export {
