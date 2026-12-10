@@ -4,7 +4,7 @@ import { defineConfig } from 'nitro';
 
 export default defineConfig({
   modules: [
-    // The mock Sentry server in `start-mock-sentry-server.mjs` receives the source map upload of `nitro build`.
+    // `with-mock-sentry-sourcemaps-server` in the build script starts the mock Sentry server that receives the upload.
     sentryNitro({
       sentryUrl: 'http://localhost:3032',
       authToken: 'fake-auth-token',
