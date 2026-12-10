@@ -33,7 +33,7 @@ describe('internal wrap()', () => {
   it('passes an error created in its catch block, so the third-party error filter can find the wrapper frame', () => {
     let catchSiteStack: string | undefined;
     const captureException = vi.fn((_exception: unknown, hint: EventHint) => {
-      catchSiteStack = hint.data?.sentryWrappedCatchSite?.stack;
+      catchSiteStack = hint.sentryWrappedCatchSite?.stack;
     });
     getCurrentScope().setClient({ captureException } as unknown as Client);
     const error = new Error('boom');
@@ -50,7 +50,7 @@ describe('internal wrap()', () => {
 
     expect(captureException).toHaveBeenCalledWith(
       error,
-      expect.objectContaining({ data: { sentryWrappedCatchSite: expect.any(Error) } }),
+      expect.objectContaining({ sentryWrappedCatchSite: expect.any(Error) }),
       expect.anything(),
     );
     // The top frame must be the wrapper itself, not a callback inside it.

@@ -174,7 +174,7 @@ export function wrap<T extends WrappableFunction, NonFunction>(
         });
 
         // oxlint-disable-next-line sdk/require-exception-mechanism -- mechanism is set by the event processor above
-        captureException(ex, { data: { sentryWrappedCatchSite: catchSite } });
+        captureException(ex, { sentryWrappedCatchSite: catchSite });
       });
 
       throw ex;

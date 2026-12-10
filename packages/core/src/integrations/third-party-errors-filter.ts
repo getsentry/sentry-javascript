@@ -127,7 +127,7 @@ export const thirdPartyErrorFilterIntegration = defineIntegration((options: Opti
  * When in doubt, this returns `undefined`, so that no application frame is ever skipped by mistake.
  */
 function getSentryWrappedFrameIndex(event: Event, hint: EventHint, client: Client): number | undefined {
-  const catchSiteError = (hint.data as { sentryWrappedCatchSite?: unknown } | undefined)?.sentryWrappedCatchSite;
+  const catchSiteError = hint.sentryWrappedCatchSite;
   const values = event.exception?.values;
   const frames = values?.length === 1 ? values[0]?.stacktrace?.frames : undefined;
   if (!isError(catchSiteError) || !catchSiteError.stack || !frames) {

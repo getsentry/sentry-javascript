@@ -50,7 +50,7 @@ describe('thirdPartyErrorFilterIntegration with ignoreSentryInternalFrames', () 
         filterKeys: ['my-app'],
         ignoreSentryInternalFrames: true,
       });
-      const result = await integration.processEvent?.(event, { data: { sentryWrappedCatchSite: catchSite } }, client);
+      const result = await integration.processEvent?.(event, { sentryWrappedCatchSite: catchSite }, client);
 
       expect(result?.tags).toEqual({ third_party_code: true });
     });
@@ -76,7 +76,7 @@ describe('thirdPartyErrorFilterIntegration with ignoreSentryInternalFrames', () 
         filterKeys: ['my-app'],
         ignoreSentryInternalFrames: true,
       });
-      const result = await integration.processEvent?.(event, { data: { sentryWrappedCatchSite: catchSite } }, client);
+      const result = await integration.processEvent?.(event, { sentryWrappedCatchSite: catchSite }, client);
 
       expect(result?.tags).toEqual({ third_party_code: true });
     });
@@ -109,7 +109,7 @@ describe('thirdPartyErrorFilterIntegration with ignoreSentryInternalFrames', () 
         filterKeys: ['my-app'],
         ignoreSentryInternalFrames: true,
       });
-      const result = await integration.processEvent?.(event, { data: { sentryWrappedCatchSite: catchSite } }, client);
+      const result = await integration.processEvent?.(event, { sentryWrappedCatchSite: catchSite }, client);
 
       expect(result?.tags).toEqual({ third_party_code: true });
     });
@@ -150,7 +150,7 @@ describe('thirdPartyErrorFilterIntegration with ignoreSentryInternalFrames', () 
         filterKeys: ['my-app'],
         ignoreSentryInternalFrames: true,
       });
-      const result = await integration.processEvent?.(event, { data: { sentryWrappedCatchSite: catchSite } }, client);
+      const result = await integration.processEvent?.(event, { sentryWrappedCatchSite: catchSite }, client);
 
       expect(result?.tags).toBeUndefined();
     });
@@ -181,7 +181,7 @@ describe('thirdPartyErrorFilterIntegration with ignoreSentryInternalFrames', () 
         filterKeys: ['my-app'],
         ignoreSentryInternalFrames: true,
       });
-      const result = await integration.processEvent?.(event, { data: { sentryWrappedCatchSite: catchSite } }, client);
+      const result = await integration.processEvent?.(event, { sentryWrappedCatchSite: catchSite }, client);
 
       expect(result?.tags).toEqual({ third_party_code: true });
     });
@@ -210,7 +210,7 @@ describe('thirdPartyErrorFilterIntegration with ignoreSentryInternalFrames', () 
         filterKeys: ['my-app'],
         ignoreSentryInternalFrames: true,
       });
-      const result = await integration.processEvent?.(event, { data: { sentryWrappedCatchSite: catchSite } }, client);
+      const result = await integration.processEvent?.(event, { sentryWrappedCatchSite: catchSite }, client);
 
       expect(result?.tags).toEqual({ third_party_code: true });
     });
@@ -240,7 +240,7 @@ describe('thirdPartyErrorFilterIntegration with ignoreSentryInternalFrames', () 
         filterKeys: ['my-app'],
         ignoreSentryInternalFrames: true,
       });
-      const result = await integration.processEvent?.(event, { data: { sentryWrappedCatchSite: catchSite } }, client);
+      const result = await integration.processEvent?.(event, { sentryWrappedCatchSite: catchSite }, client);
 
       expect(result?.tags).toEqual({ third_party_code: true });
     });
@@ -266,7 +266,7 @@ describe('thirdPartyErrorFilterIntegration with ignoreSentryInternalFrames', () 
         filterKeys: ['my-app'],
         ignoreSentryInternalFrames: true,
       });
-      const result = await integration.processEvent?.(event, { data: { sentryWrappedCatchSite: catchSite } }, client);
+      const result = await integration.processEvent?.(event, { sentryWrappedCatchSite: catchSite }, client);
 
       expect(result?.tags).toEqual({ third_party_code: true });
     });
@@ -290,7 +290,7 @@ describe('thirdPartyErrorFilterIntegration with ignoreSentryInternalFrames', () 
         filterKeys: ['my-app'],
         ignoreSentryInternalFrames: true,
       });
-      const result = await integration.processEvent?.(event, { data: { sentryWrappedCatchSite: catchSite } }, client);
+      const result = await integration.processEvent?.(event, { sentryWrappedCatchSite: catchSite }, client);
 
       expect(result?.tags).toEqual({ third_party_code: true });
     });
@@ -323,7 +323,7 @@ describe('thirdPartyErrorFilterIntegration with ignoreSentryInternalFrames', () 
         filterKeys: ['my-app'],
         ignoreSentryInternalFrames: true,
       });
-      const result = await integration.processEvent?.(event, { data: { sentryWrappedCatchSite: catchSite } }, client);
+      const result = await integration.processEvent?.(event, { sentryWrappedCatchSite: catchSite }, client);
 
       expect(result?.tags).toEqual({ third_party_code: true });
     });
