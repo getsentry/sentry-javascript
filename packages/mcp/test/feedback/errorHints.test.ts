@@ -251,6 +251,16 @@ describe('error hints', () => {
     );
   });
 
+  it('adds no hint when the errorHints filter returns an empty string', async () => {
+    const server = createServer();
+    addFeedbackTool(server, { errorHints: () => '' });
+    server.registerTool('agent', {}, () => {
+      throw new Error('The agent gave up.');
+    });
+
+    await expect(server.call('agent')).resolves.toEqual(errorResult('The agent gave up.'));
+  });
+
   it('passes the tool name, the error result and the errors of the call to the errorHints filter', async () => {
     const server = createServer();
     const contexts: ErrorHintContext[] = [];

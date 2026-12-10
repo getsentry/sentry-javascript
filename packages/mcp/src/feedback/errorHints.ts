@@ -31,7 +31,8 @@ export interface ErrorHintContext {
 
 /**
  * Decides whether a failed tool call points the agent at the feedback tool. Return a string to word the hint's
- * condition, as `feedbackHint(condition)` does, `true` for the default condition, or `false` for no hint.
+ * condition, as `feedbackHint(condition)` does, `true` for the default condition, or `false` or an empty string for
+ * no hint.
  */
 export type ErrorHintFilter = (context: ErrorHintContext) => boolean | string;
 
