@@ -39,7 +39,8 @@ export interface WorkerConfig {
 
 export interface ResolvedWorkerConfig {
   config: WorkerConfig;
-  configPath: string;
+  /** Absent when the `worker` plugin option describes the Worker. */
+  configPath?: string;
   configDir: string;
 }
 

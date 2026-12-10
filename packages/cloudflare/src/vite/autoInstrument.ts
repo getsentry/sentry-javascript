@@ -11,7 +11,8 @@ import { collectAgentCandidates, detectAgentClasses } from './agentClass';
 import { buildOptionsImport, ENV_FALLBACK_OPTIONS_FN, resolveInstrumentFile } from './instrumentFile';
 import { applyAutoInstrumentTransforms, type BaseNode, type ClassWrapperKind, type ProgramBody } from './transform';
 import { resolveCloudflareConfig } from './cloudflareConfig';
-import { type ResolvedWorkerConfig, resolveWranglerConfig, type WorkerConfig } from './wranglerConfig';
+import { resolveWorkerOption, type WorkerOption } from './workerOption';
+import { resolveWranglerConfig, type WorkerConfig } from './wranglerConfig';
 
 // Vite normalizes module IDs to posix separators even on Windows, while
 // `path.resolve` yields backslashes there — normalize before comparing.
@@ -87,7 +88,9 @@ type PluginContext = PluginContextLike & {
   environment?: Parameters<ReturnType<typeof createIdResolver>>[0];
 };
 
-export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPath?: string } = {}) {
+export function sentryCloudflareAutoInstrumentPlugin(
+  options: { wranglerConfigPath?: string; worker?: WorkerOption } = {},
+) {
   let workerConfig: WorkerConfig | undefined;
   let entryFilePath: string | undefined;
   // A `main` that is not a file path (a package export or virtual module).
@@ -272,9 +275,9 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
     }): Promise<void> {
       isVinext = config.plugins?.some(plugin => plugin.name?.startsWith('vinext:')) ?? false;
 
-      let result: ResolvedWorkerConfig | undefined;
+      let result = options.worker ? resolveWorkerOption(config.root, options.worker) : undefined;
       // `@cloudflare/vite-plugin` v2 reads only `cloudflare.config.ts`. An explicit wrangler config path wins.
-      if (!options.wranglerConfigPath) {
+      if (!result && !options.wranglerConfigPath) {
         try {
           result = await resolveCloudflareConfig(config.root, config.mode);
         } catch (error) {
@@ -296,7 +299,8 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
             ? `[sentry] Could not find or parse the wrangler config "${basename(options.wranglerConfigPath)}" ` +
                 '(resolved against the Vite root) — auto-instrumentation disabled.'
             : '[sentry] Found no `cloudflare.config.ts` and no parseable wrangler config, auto-instrumentation ' +
-                'disabled. Set `wranglerConfigPath` if your wrangler config uses a custom name.',
+                'disabled. Set `wranglerConfigPath` if your wrangler config uses a custom name, or `worker` if ' +
+                'no config file describes your Worker.',
         );
         return;
       }
