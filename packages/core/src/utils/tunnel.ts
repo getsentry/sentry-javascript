@@ -63,7 +63,7 @@ export function applyBrowserTunnelDefaults(
   tunnel: TunnelInit | undefined,
   defaults: TunnelOptions | undefined,
 ): TunnelInit | undefined {
-  if (!tunnel || typeof tunnel === 'string' || (tunnel !== true && tunnel.path)) {
+  if (!tunnel || typeof tunnel === 'string' || (tunnel !== true && normalizeTunnelBasePath(tunnel.path))) {
     return tunnel;
   }
 
@@ -109,7 +109,7 @@ export function getTunnelPaths(): string[] {
  */
 export function resolveTunnelPaths(tunnelOptions: ServerTunnelOptions, allowedDsns: Array<string>): string[] {
   // A root path would take over every POST to the app's root, so it falls back to the DSN-derived ones.
-  const fixedPath = tunnelOptions.path?.replace(/\/$/, '');
+  const fixedPath = normalizeTunnelBasePath(tunnelOptions.path);
   if (fixedPath) {
     return [fixedPath];
   }
@@ -141,7 +141,7 @@ export function getTunnelIgnoreSpanFilters(tunnelOptions: TunnelOptions, paths: 
 }
 
 /**
- * Normalizes a base path to `/app`, or `''` for the root.
+ * Normalizes a base path or a fixed tunnel path to `/app`, or `''` for the root.
  */
 export function normalizeTunnelBasePath(basePath: string | undefined): string {
   const path = (basePath?.startsWith('./') ? basePath.slice(1) : (basePath ?? '')).replace(/\/$/, '');

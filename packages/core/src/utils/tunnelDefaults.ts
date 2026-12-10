@@ -65,7 +65,7 @@ export function applyServerTunnelDefaults(client: Client | undefined): void {
 
   const basePath = normalizeTunnelBasePath(tunnelDefaults?.basePath);
   const resolved =
-    tunnelOptions.basePath === undefined && !tunnelOptions.path && basePath
+    tunnelOptions.basePath === undefined && !normalizeTunnelBasePath(tunnelOptions.path) && basePath
       ? { ...tunnelOptions, basePath }
       : tunnelOptions;
   options._managedTunnel = resolved;

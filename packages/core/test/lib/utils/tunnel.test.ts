@@ -798,6 +798,15 @@ describe('getTunnelPaths', () => {
     expect(isTunnelRequestFor({ method: 'POST', url: '/' }, { path: '/', allowedDsns: [TEST_DSN] })).toBe(false);
   });
 
+  it('normalizes a fixed path to a leading slash and no trailing slash', () => {
+    expect(resolveTunnelPaths({ path: 'monitor' }, [TEST_DSN])).toEqual(['/monitor']);
+    expect(resolveTunnelPaths({ path: './monitor/' }, [TEST_DSN])).toEqual(['/monitor']);
+    expect(resolveTunnelPaths({ path: '' }, [TEST_DSN])).toEqual([getTunnelPath(TEST_DSN)]);
+    expect(isTunnelRequestFor({ method: 'POST', url: '/monitor' }, { path: 'monitor', allowedDsns: [TEST_DSN] })).toBe(
+      true,
+    );
+  });
+
   it('matches a fixed path that ends with a slash', () => {
     expect(isTunnelRequestFor({ method: 'POST', url: '/monitor' }, { path: '/monitor/' })).toBe(true);
     expect(isTunnelRequestFor({ method: 'POST', url: '/monitor/' }, { path: '/monitor/' })).toBe(true);
@@ -1149,6 +1158,7 @@ describe('applyBrowserTunnelDefaults', () => {
       allowedDsns: [TEST_DSN],
     });
     expect(applyBrowserTunnelDefaults({ basePath: '/custom' }, { basePath: '/app' })).toEqual({ basePath: '/custom' });
+    expect(applyBrowserTunnelDefaults({ path: '/' }, { basePath: '/app' })).toEqual({ basePath: '/app', path: '/' });
   });
 
   it('leaves a path the user wrote as written', () => {
