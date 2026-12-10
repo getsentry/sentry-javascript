@@ -5,12 +5,14 @@
   "type": "module",
   "scripts": {
     "build": "NITRO_BUILDER=rolldown nitro build",
-    "build:vite": "E2E_SENTRY_SETUP=vite vite build",
-    "build:vite-both": "E2E_SENTRY_SETUP=both vite build > .tmp_build_stdout 2>&1; BUILD_EXIT=$?; cat .tmp_build_stdout; exit $BUILD_EXIT",
+    "build:vite": "E2E_SENTRY_SETUP=vite with-mock-sentry-sourcemaps-server vite build",
+    "build:vite-both": "E2E_SENTRY_SETUP=both with-mock-sentry-sourcemaps-server vite build",
     "start": "PORT=3030 node .output/server/index.mjs",
     "clean": "npx rimraf node_modules pnpm-lock.yaml .output .nitro",
     "test:prod": "TEST_ENV=production playwright test",
     "test:prod:vite-both": "E2E_SENTRY_SETUP=both TEST_ENV=production playwright test",
+    "test:assert:vite": "node assert-vite-build.ts && pnpm test:prod",
+    "test:assert:vite-both": "node assert-vite-build.ts && pnpm test:prod:vite-both",
     "test:dev": "TEST_ENV=development playwright test",
     "test:vite-dev": "TEST_ENV=vite-development playwright test",
     "test:build": "pnpm install && pnpm build",
@@ -47,7 +49,7 @@
       },
       {
         "build-command": "pnpm test:build:vite",
-        "assert-command": "pnpm test:prod",
+        "assert-command": "pnpm test:assert:vite",
         "label": "node-nitro-3 (vite, production)"
       },
       {
@@ -57,7 +59,7 @@
       },
       {
         "build-command": "pnpm test:build:vite-both",
-        "assert-command": "pnpm test:prod:vite-both",
+        "assert-command": "pnpm test:assert:vite-both",
         "label": "node-nitro-3 (vite, production, sentryNitro and sentryVitePlugin)"
       }
     ]

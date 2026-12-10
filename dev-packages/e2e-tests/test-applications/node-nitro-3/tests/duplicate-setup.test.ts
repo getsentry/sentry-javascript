@@ -5,8 +5,8 @@ import { expect, test } from '@playwright/test';
 test.skip(process.env.E2E_SENTRY_SETUP !== 'both', 'Needs `sentryNitro()` and `sentryVitePlugin` in one build');
 
 test('warns once that Sentry is set up twice, and that `sentryVitePlugin` sets it up', () => {
-  // Written by `pnpm build:vite-both`.
-  const buildOutput = readFileSync('.tmp_build_stdout', 'utf8');
+  // Written by `with-mock-sentry-sourcemaps-server` in `pnpm build:vite-both`.
+  const buildOutput = ['.tmp_build_stdout', '.tmp_build_stderr'].map(file => readFileSync(file, 'utf8')).join('\n');
 
   expect(buildOutput.match(/Sentry is set up more than once in this Nitro app/g)).toHaveLength(1);
   expect(buildOutput).toContain(
