@@ -279,8 +279,8 @@ export function instrumentWorkflowWithSentry<
     // oxlint-disable-next-line typescript/no-explicit-any
     construct(target: C, args: [ctx: ExecutionContext, env: any], newTarget) {
       const [ctx, env] = args;
-      const context = instrumentContext(ctx);
       const options = _INTERNAL_captureOptionsSetByUser(optionsCallback(env) || {});
+      const context = instrumentContext(ctx, options);
       args[0] = getRuntimeContext(ctx);
       args[1] = instrumentEnv(env as Record<string, unknown>, options) as E;
       // The native `WorkflowEntrypoint` constructor only accepts the runtime's own `ctx`,

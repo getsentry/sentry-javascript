@@ -266,6 +266,13 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
     // path. That module is transformed after this one, and its classes are wrapped there.
     const workerExports = isVoid ? starReexportSources(ast).filter(source => isAbsolute(source)) : [];
 
+    // `ctx.exports.<name>` reaches a Durable Object of this worker without a binding, and its RPC
+    // calls are matched by the export name.
+    const sameWorkerBindings = [
+      ...config.sameWorkerBindings,
+      ...config.durableObjects.map(({ className }) => ({ bindingName: className, className })),
+    ];
+
     // No registration import is injected here: the orchestrion plugin's
     // subscribe-injection makes each bundled package self-register its channel
     // subscriber on the global marker, so wrapping the entry with `withSentry`
@@ -278,7 +285,7 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
         agentClasses,
         optionsFn,
         optionsImport,
-        sameWorkerBindings: config.sameWorkerBindings,
+        sameWorkerBindings,
         separatelyWrappedModules: workerExports,
         sentryModule,
         workerInfo: { name: config.name, compatibilityDate: config.compatibilityDate },
