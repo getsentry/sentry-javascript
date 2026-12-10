@@ -63,10 +63,10 @@ jobs:
           client-id: ${{ vars.GITFLOW_APP_ID }}
           private-key: ${{ secrets.GITFLOW_APP_PRIVATE_KEY }}
 
-      - name: Checkout develop
+      - name: Checkout PR branch for dry-run
         uses: actions/checkout@v7
         with:
-          ref: develop
+          ref: fix/dependabot-triage-pnpm
           token: ${{ steps.app-token.outputs.token }}
 
       - name: Set up Node
