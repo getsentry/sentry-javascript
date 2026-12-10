@@ -55,7 +55,6 @@ export type InternalGlobal = {
    */
   _sentryModuleMetadata?: Record<string, any>;
   _sentryEsmLoaderHookRegistered?: boolean;
-  _sentryWrappedDepth?: number;
   /**
    * Orchestrion bundler and runtime detection.
    */
