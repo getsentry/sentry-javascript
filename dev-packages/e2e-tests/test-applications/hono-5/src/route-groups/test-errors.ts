@@ -20,9 +20,8 @@ errorRoutes.get('/middleware-http-exception-4xx', c => c.text('should not reach'
 // Sub-app with a custom onError handler that swallows errors
 const subAppWithOnError = new Hono();
 
-// In Hono 5, `onError` handlers are middleware: they read the error from `c.error`.
-subAppWithOnError.onError(c => {
-  return c.text(`Handled by onError: ${c.error?.message}`, 500);
+subAppWithOnError.onError((err, c) => {
+  return c.text(`Handled by onError: ${err.message}`, 500);
 });
 
 subAppWithOnError.get('/fail', () => {
@@ -34,8 +33,8 @@ errorRoutes.route('/custom-on-error', subAppWithOnError);
 // An `onError` handler that throws replaces `c.error`.
 const subAppWithReplacingOnError = new Hono();
 
-subAppWithReplacingOnError.onError(c => {
-  throw new Error('Replacement error from onError', { cause: c.error });
+subAppWithReplacingOnError.onError(err => {
+  throw new Error('Replacement error from onError', { cause: err });
 });
 
 subAppWithReplacingOnError.get('/fail', () => {
@@ -43,15 +42,6 @@ subAppWithReplacingOnError.get('/fail', () => {
 });
 
 errorRoutes.route('/replacing-on-error', subAppWithReplacingOnError);
-
-// In Hono 5, `notFound` handlers are middleware, and an error in them goes to `onError`.
-errorRoutes.notFound('/not-found-error/*', () => {
-  throw new Error('Error from notFound handler');
-});
-
-errorRoutes.notFound('/not-found-http-exception/*', () => {
-  throw new HTTPException(404, { message: 'Not found from notFound handler' });
-});
 
 // Nested sub-apps: parent mounts child, child route throws
 const childApp = new Hono();
