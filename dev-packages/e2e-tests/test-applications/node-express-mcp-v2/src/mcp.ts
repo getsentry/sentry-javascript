@@ -3,7 +3,6 @@ import express from 'express';
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/server';
 import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import { createFeedbackTool, shouldHintFeedback } from '@sentry/mcp';
-import * as Sentry from '@sentry/node';
 import { z } from 'zod';
 
 const mcpRouter = express.Router();
@@ -72,22 +71,16 @@ server.registerTool('returns-error', {}, async () => ({
   content: [{ type: 'text', text: 'Upstream returned 500.' }],
 }));
 
-server.registerTool('captures-error', {}, async () => {
-  Sentry.captureException(new Error('Upstream returned 500.'));
-
-  return { isError: true, content: [{ type: 'text', text: 'Upstream returned 500.' }] };
+server.registerTool('throws-error', {}, async () => {
+  throw new Error('Upstream returned 500.');
 });
 
-server.registerTool('captures-client-error', {}, async () => {
-  Sentry.captureException(Object.assign(new Error('Order not found.'), { status: 404 }));
-
-  return { isError: true, content: [{ type: 'text', text: 'Order not found.' }] };
+server.registerTool('throws-client-error', {}, async () => {
+  throw Object.assign(new Error('Order not found.'), { status: 404 });
 });
 
-server.registerTool('captures-quota-error', {}, async () => {
-  Sentry.captureException(new QuotaError('Quota exceeded.'));
-
-  return { isError: true, content: [{ type: 'text', text: 'Quota exceeded.' }] };
+server.registerTool('throws-quota-error', {}, async () => {
+  throw new QuotaError('Quota exceeded.');
 });
 
 // SDK v2 writes `structuredContent` that is not an object as a text block when the result has none, so the hint must
@@ -107,7 +100,7 @@ server.registerTool('bad-output', { outputSchema: z.object({ count: z.number() }
 const feedbackTool = createFeedbackTool({
   serverName: 'Echo-V2',
   server,
-  errorHints: context => shouldHintFeedback(context) && !(context.errors.at(-1) instanceof QuotaError),
+  errorHints: context => shouldHintFeedback(context) && !(context.error instanceof QuotaError),
 });
 const registeredFeedbackTool = server.registerTool(feedbackTool.name, feedbackTool.config, feedbackTool.handler);
 

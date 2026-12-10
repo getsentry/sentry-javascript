@@ -1,5 +1,4 @@
-import type { Client } from '@sentry/core';
-import { debug, fill, getClient, isObjectLike } from '@sentry/core';
+import { debug, fill, isObjectLike } from '@sentry/core';
 import { DEBUG_BUILD } from '../debug-build';
 import type { RegisteredFeedbackTool } from './captureFeedback';
 import { formatFeedbackHint, getMcpRequest, isFeedbackAvailable, isFeedbackToolVisible } from './captureFeedback';
@@ -23,10 +22,9 @@ export interface ErrorHintContext {
    */
   response: ToolErrorResult;
   /**
-   * Exceptions captured with `captureException` while the call ran, then the error the tool threw, oldest first.
-   * Empty when the tool returned the error result without throwing or capturing one.
+   * The error the tool threw. Absent when the tool returned the error result.
    */
-  errors: unknown[];
+  error?: unknown;
 }
 
 /**
@@ -42,24 +40,19 @@ type ToolCallback = (...args: unknown[]) => unknown;
 const JSON_RPC_CLIENT_ERROR_CODES = new Set([-32700, -32600, -32601, -32602, -32002]);
 
 const hintRequestHandlers = new WeakSet<ToolCallback>();
-const recordingClients = new WeakSet<Client>();
-// Keyed by the `toolCall` that `wrapMcpServerWithSentry` puts on each request's `mcpRequest`.
-const capturedErrors = new WeakMap<object, Set<unknown>>();
 
 /**
- * The default `errorHints` filter. Hints on error results the tool returned without throwing or capturing an error,
- * and on errors unless the last one is an upstream HTTP 4xx or a JSON-RPC client error, which are not the server's to
- * fix.
+ * The default `errorHints` filter. Hints on error results the tool returned, and on errors it threw unless they are
+ * an upstream HTTP 4xx or a JSON-RPC client error, which are not the server's to fix.
  *
  * @example
  * ```ts
  * mcpFeedbackIntegration({
- *   errorHints: context => shouldHintFeedback(context) && !(context.errors.at(-1) instanceof CustomError),
+ *   errorHints: context => shouldHintFeedback(context) && !(context.error instanceof CustomError),
  * });
  * ```
  */
-export function shouldHintFeedback({ errors }: ErrorHintContext): boolean {
-  const error = errors[errors.length - 1];
+export function shouldHintFeedback({ error }: ErrorHintContext): boolean {
   if (!isObjectLike(error)) {
     return true;
   }
@@ -140,7 +133,6 @@ function wrapToolCallHandler(
 
   let warned = false;
   const wrapped = async function (this: unknown, request: unknown, context: unknown): Promise<unknown> {
-    recordCapturedErrors();
     const result = await (handler as ToolCallback).call(this, request, context);
     const mcpRequest = getMcpRequest();
     if (!mcpRequest && !warned) {
@@ -154,15 +146,14 @@ function wrapToolCallHandler(
       return result;
     }
 
-    // A thrown error is usually captured already; this adds it when the capture failed.
-    const errors = new Set(capturedErrors.get(toolCall));
+    const hintContext: ErrorHintContext = { toolName: getToolName(request), response: result };
     if ('thrown' in toolCall) {
-      errors.add(toolCall['thrown']);
+      hintContext.error = toolCall['thrown'];
     }
 
     let decision: boolean | string;
     try {
-      decision = shouldHint({ toolName: getToolName(request), response: result, errors: [...errors] });
+      decision = shouldHint(hintContext);
     } catch {
       // A throwing filter, or a throwing getter it reads, must not replace the tool's result.
       return result;
@@ -176,31 +167,6 @@ function wrapToolCallHandler(
   };
   hintRequestHandlers.add(wrapped);
   handlers.set('tools/call', wrapped);
-}
-
-/**
- * Registered on first use per client, so it also covers a feedback tool added before `Sentry.init()`.
- */
-function recordCapturedErrors(): void {
-  const client = getClient();
-  if (!client || recordingClients.has(client)) {
-    return;
-  }
-
-  recordingClients.add(client);
-  client.on('beforeCaptureException', exception => {
-    const toolCall = getMcpRequest()?.['toolCall'];
-    if (!isObjectLike(toolCall)) {
-      return;
-    }
-
-    const errors = capturedErrors.get(toolCall);
-    if (errors) {
-      errors.add(exception);
-    } else {
-      capturedErrors.set(toolCall, new Set([exception]));
-    }
-  });
 }
 
 function getRequestHandlers(server: Record<string, unknown>): Map<string, unknown> | undefined {

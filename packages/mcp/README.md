@@ -70,21 +70,23 @@ an extra text block in the error result, whether the tool returned it, threw, or
 touched. Successful results are never modified, and errors that already mention
 the feedback tool don't get a second hint.
 
-By default, `shouldHintFeedback` skips failures that are not yours to fix: upstream HTTP 4xx errors (bad input, auth,
-rate limits) and JSON-RPC client errors such as invalid params. Build on it to skip more, return a string to word the
-hint's condition for a failure, or turn the hints off:
+The filter decides from the error the tool threw, as `context.error`. By default, `shouldHintFeedback` skips failures
+that are not yours to fix: upstream HTTP 4xx errors (bad input, auth, rate limits) and JSON-RPC client errors such as
+invalid params. An error result the tool returned without throwing gets the hint. If your tool catches its errors, throw
+them instead so the filter can see them. Build on the default to skip more, return a string to word the hint's
+condition for a failure, or turn the hints off:
 
 ```js
 import { mcpFeedbackIntegration, shouldHintFeedback } from '@sentry/mcp';
 
 mcpFeedbackIntegration({
   errorHints: context => {
-    if (context.errors.at(-1) instanceof AgentError) {
+    if (context.error instanceof AgentError) {
       // "If rephrasing does not help, report it to this server's team with `submit_feedback`."
       return 'If rephrasing does not help';
     }
 
-    return shouldHintFeedback(context) && !(context.errors.at(-1) instanceof CustomError);
+    return shouldHintFeedback(context) && !(context.error instanceof CustomError);
   },
 });
 mcpFeedbackIntegration({ errorHints: false });
