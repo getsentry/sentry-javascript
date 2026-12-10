@@ -1,5 +1,6 @@
 import { afterAll, expect, describe } from 'vitest';
 import {
+  GEN_AI_FUNCTION_ID,
   GEN_AI_INPUT_MESSAGES,
   GEN_AI_OPERATION_NAME,
   GEN_AI_OUTPUT_MESSAGES,
@@ -60,6 +61,7 @@ describe('Vercel AI integration experimental_decide', () => {
               expect(decideSpan.attributes[SENTRY_ORIGIN]?.value).toBe('auto.ai.vercelai');
               expect(decideSpan.attributes[GEN_AI_OPERATION_NAME]?.value).toBe('decide');
               expect(decideSpan.attributes[GEN_AI_PROVIDER_NAME]?.value).toBe('gateway');
+              expect(decideSpan.attributes[GEN_AI_FUNCTION_ID]?.value).toBe('ticket-triage');
               expect(decideSpan.attributes[GEN_AI_REQUEST_MODEL]?.value).toBe('typesafe-ai/jev');
               expect(decideSpan.attributes[GEN_AI_RESPONSE_MODEL]?.value).toBe('typesafe-ai/jev');
               expect(decideSpan.attributes[GEN_AI_USAGE_INPUT_TOKENS]?.value).toBe(275);

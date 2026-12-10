@@ -181,6 +181,16 @@ describe('SentryMastraExporter', () => {
     });
   });
 
+  it.each([
+    ['agent', 'support_agent'],
+    ['tool', undefined],
+  ])('records the agent name of a classifier evaluation under a `%s` entity', async (entityType, agentName) => {
+    const span = makeSpan({ id: 'eval-1', type: 'classifier_evaluation', entityType, entityName: 'support_agent' });
+    await run(started(span), ended(span));
+
+    expect(spanToStaticSpanJSON(endedSpans[0]!).data[GEN_AI_AGENT_NAME]).toBe(agentName);
+  });
+
   it('leaves a classifier evaluation span open for the call to end once it settles', async () => {
     const call: ClassifierEvaluationCall = {};
     const span = makeSpan({ id: 'eval-1', type: 'classifier_evaluation', attributes: { modelId: 'jev-1' } });

@@ -595,6 +595,7 @@ function startSpanFromEvent(
     case 'experimental_decide':
       return startGenAiSpan('decide', modelId, {
         ...baseAttributes,
+        [GEN_AI_FUNCTION_ID]: asString(event.functionId),
         ...(recordInputs && !(isStrippedInput(event.state) && isStrippedInput(event.questions))
           ? {
               [GEN_AI_INPUT_MESSAGES]: getEvaluationInputMessages({

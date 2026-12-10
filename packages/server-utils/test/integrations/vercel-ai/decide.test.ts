@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { GEN_AI_INPUT_MESSAGES, GEN_AI_OUTPUT_MESSAGES } from '@sentry/conventions/attributes';
+import { GEN_AI_FUNCTION_ID, GEN_AI_INPUT_MESSAGES, GEN_AI_OUTPUT_MESSAGES } from '@sentry/conventions/attributes';
 import { GEN_AI_DECIDE } from '@sentry/conventions/op';
 import { getMainCarrier, setCurrentClient, spanToStaticSpanJSON } from '@sentry/core';
 import type { Span } from '@sentry/core';
@@ -58,6 +58,10 @@ describe('Vercel AI decide spans', () => {
   function recordedState(state: unknown): unknown {
     return JSON.parse(recordDecide({ state })[GEN_AI_INPUT_MESSAGES] as string)[0].state;
   }
+
+  it('records the telemetry functionId as the function id', () => {
+    expect(recordDecide({ functionId: 'ticket-triage' })[GEN_AI_FUNCTION_ID]).toBe('ticket-triage');
+  });
 
   describe('state', () => {
     const pngBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
