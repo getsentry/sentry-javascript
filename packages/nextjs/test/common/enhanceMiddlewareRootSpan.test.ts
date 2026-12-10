@@ -153,4 +153,17 @@ describe('enhanceMiddlewareRootSpan', () => {
 
     expect(getName()).toBe('middleware CONNECT /foo');
   });
+
+  it('sets the op and names the Next.request root span of a proxy run after its method', () => {
+    const { span, getName, getOp, getSource } = makeSpan(
+      { [ATTR_NEXT_SPAN_TYPE]: 'Next.request', [ATTR_NEXT_SPAN_NAME]: 'GET', 'http.method': 'GET' },
+      'GET',
+    );
+
+    enhanceMiddlewareRootSpan(span);
+
+    expect(getName()).toBe('middleware GET');
+    expect(getOp()).toBe('middleware');
+    expect(getSource()).toBe('route');
+  });
 });

@@ -27,12 +27,33 @@ describe('handleOnSpanStart', () => {
     const { description, data } = spanToStaticSpanJSON(middlewareSpan);
     expect(description).toBe('middleware GET');
     expect(data).toEqual({
+      [SENTRY_OP]: MIDDLEWARE,
       [SENTRY_ORIGIN]: 'auto',
       [ATTR_NEXT_SPAN_TYPE]: 'Middleware.execute',
       [ATTR_NEXT_SPAN_NAME]: 'middleware GET',
       [SENTRY_SEGMENT_NAME_SOURCE]: 'route',
-      [HTTP_ROUTE]: 'middleware GET',
     });
+  });
+
+  it('does not rename the root span of a proxy run after a route span inside it', () => {
+    const rootSpan = new SentrySpan({
+      sampled: true,
+      name: 'GET',
+      attributes: { 'next.span_type': 'Next.request', 'http.request.method': 'GET' },
+    });
+    const middlewareSpan = new SentrySpan({
+      sampled: true,
+      name: 'middleware GET',
+      attributes: { 'next.span_type': 'Middleware.execute', 'next.span_name': 'middleware GET' },
+    });
+    const routeSpan = new SentrySpan({ sampled: true, name: 'route', attributes: { 'next.route': '/api/endpoint' } });
+    addChildSpanToSpan(rootSpan, middlewareSpan);
+    addChildSpanToSpan(middlewareSpan, routeSpan);
+
+    handleOnSpanStart(middlewareSpan, client);
+    handleOnSpanStart(routeSpan, client);
+
+    expect(spanToStaticSpanJSON(rootSpan).description).toBe('middleware GET');
   });
 
   it('names a root span that another SDK started after the middleware', () => {
