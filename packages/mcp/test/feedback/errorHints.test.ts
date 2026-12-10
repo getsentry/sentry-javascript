@@ -16,16 +16,8 @@ const HINT =
 
 type Callback = (...args: unknown[]) => unknown;
 
-// What `client.on('beforeCaptureException')` registered, called like `captureException` would.
-let captureListeners: Callback[] = [];
-
-function captureException(error: unknown): void {
-  captureListeners.forEach(listener => listener(error, {}));
-}
-
 // Mimics the SDK's `tools/call`: thrown errors become results, plus v2's text for non-object `structuredContent`.
-// Like a server wrapped with `wrapMcpServerWithSentry`, each call has its own `mcpRequest` that records the tool call,
-// and errors the tool callback throws are captured.
+// Like a server wrapped with `wrapMcpServerWithSentry`, each call has its own `mcpRequest` that records the tool call.
 function createServer() {
   const _registeredTools: Record<string, Record<string, unknown>> = {};
   const _requestHandlers = new Map<string, Callback>();
@@ -34,14 +26,7 @@ function createServer() {
       .params;
     const tool = _registeredTools[name]!;
     try {
-      const result = await runToolCallback(async () => {
-        try {
-          return await (tool.callback as Callback)(args, context);
-        } catch (error) {
-          captureException(error);
-          throw error;
-        }
-      });
+      const result = await runToolCallback(async () => (tool.callback as Callback)(args, context));
       const { content, structuredContent } = result as {
         content: Array<{ type: string }>;
         structuredContent?: unknown;
@@ -90,15 +75,9 @@ function errorResult(...texts: string[]) {
 
 describe('error hints', () => {
   beforeEach(() => {
-    captureListeners = [];
     vi.mocked(getClient).mockReturnValue({
       getDsn: () => ({}),
       getDataCollectionOptions: () => ({ userInfo: true }),
-      on: (hook: string, listener: Callback) => {
-        if (hook === 'beforeCaptureException') {
-          captureListeners.push(listener);
-        }
-      },
     } as unknown as ReturnType<typeof getClient>);
   });
 
@@ -228,7 +207,7 @@ describe('error hints', () => {
     const server = createServer();
     class CustomError extends Error {}
     const error = new CustomError('query is required');
-    addFeedbackTool(server, { errorHints: ({ errors }) => !(errors.at(-1) instanceof CustomError) });
+    addFeedbackTool(server, { errorHints: ({ error }) => !(error instanceof CustomError) });
     server.registerTool('custom', {}, () => {
       throw error;
     });
@@ -261,11 +240,10 @@ describe('error hints', () => {
     await expect(server.call('agent')).resolves.toEqual(errorResult('The agent gave up.'));
   });
 
-  it('passes the tool name, the error result and the errors of the call to the errorHints filter', async () => {
+  it('passes the tool name, the error result and the thrown error to the errorHints filter', async () => {
     const server = createServer();
     const contexts: ErrorHintContext[] = [];
     const thrown = new Error('Upstream returned 500');
-    const caught = new Error('Upstream timed out');
     const returned = errorResult('nope');
     addFeedbackTool(server, {
       errorHints: context => {
@@ -277,21 +255,14 @@ describe('error hints', () => {
     server.registerTool('throws', {}, () => {
       throw thrown;
     });
-    server.registerTool('captures', {}, () => {
-      captureException(caught);
-
-      return returned;
-    });
     server.registerTool('returns', {}, () => returned);
 
     await server.call('throws');
-    await server.call('captures');
     await server.call('returns');
 
     expect(contexts).toEqual([
-      { toolName: 'throws', response: errorResult('Upstream returned 500'), errors: [thrown] },
-      { toolName: 'captures', response: returned, errors: [caught] },
-      { toolName: 'returns', response: returned, errors: [] },
+      { toolName: 'throws', response: errorResult('Upstream returned 500'), error: thrown },
+      { toolName: 'returns', response: returned },
     ]);
   });
 
@@ -381,8 +352,8 @@ describe('error hints', () => {
 });
 
 describe('shouldHintFeedback', () => {
-  function context(...errors: unknown[]): ErrorHintContext {
-    return { toolName: 'search', response: errorResult('Upstream failed.'), errors };
+  function context(error?: unknown): ErrorHintContext {
+    return { toolName: 'search', response: errorResult('Upstream failed.'), error };
   }
 
   it.each([
@@ -396,14 +367,6 @@ describe('shouldHintFeedback', () => {
     expect(shouldHintFeedback(context(failure))).toBe(false);
   });
 
-  it('checks the last error', () => {
-    const rateLimited = Object.assign(new Error('Rate limited'), { status: 429 });
-    const crashed = new Error('Cannot read properties of undefined');
-
-    expect(shouldHintFeedback(context(crashed, rateLimited))).toBe(false);
-    expect(shouldHintFeedback(context(rateLimited, crashed))).toBe(true);
-  });
-
   it.each([
     ['5xx status', Object.assign(new Error('Bad gateway'), { status: 502 })],
     ['JSON-RPC InternalError', Object.assign(new Error('Internal error'), { code: -32603 })],
@@ -415,7 +378,7 @@ describe('shouldHintFeedback', () => {
     expect(shouldHintFeedback(context(failure))).toBe(true);
   });
 
-  it('hints on an error result without errors', () => {
+  it('hints on an error result the tool returned', () => {
     expect(shouldHintFeedback(context())).toBe(true);
   });
 });

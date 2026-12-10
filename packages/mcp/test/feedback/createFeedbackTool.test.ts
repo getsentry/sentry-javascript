@@ -55,7 +55,6 @@ describe('createFeedbackTool', () => {
     vi.mocked(getClient).mockReturnValue({
       getDsn: () => ({}),
       getDataCollectionOptions: () => ({ userInfo: true }),
-      on: () => undefined,
     } as unknown as ReturnType<typeof getClient>);
   });
 

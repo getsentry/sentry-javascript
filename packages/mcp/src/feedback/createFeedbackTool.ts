@@ -48,9 +48,9 @@ export interface CreateFeedbackToolOptions extends FeedbackToolOptions {
   server?: object | undefined;
   /**
    * Whether failed calls to the server's other tools point the agent at the feedback tool. Needs `server`.
-   * Defaults to `shouldHintFeedback`, which hints unless the last error the call captured or threw is an upstream HTTP
-   * 4xx or a JSON-RPC client error. Pass a function to choose per failure from those errors, returning a string to
-   * word the hint's condition, or `false` to turn the hints off.
+   * Defaults to `shouldHintFeedback`, which hints unless the error the tool threw is an upstream HTTP 4xx or a
+   * JSON-RPC client error. Pass a function to choose per failure, returning a string to word the hint's condition,
+   * or `false` to turn the hints off.
    *
    * @deprecated Use `mcpFeedbackIntegration`, which takes the same option.
    */
