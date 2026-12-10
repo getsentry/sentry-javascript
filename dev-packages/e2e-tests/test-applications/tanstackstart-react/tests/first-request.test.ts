@@ -1,14 +1,21 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { expect, test } from '@playwright/test';
-import { getSpanOp, waitForStreamedSpan } from '@sentry-internal/test-utils';
+import { getRuntime, getSpanOp, waitForStreamedSpan } from '@sentry-internal/test-utils';
 import { URL_FULL, URL_PATH } from '@sentry/conventions/attributes';
 import { HTTP_SERVER } from '@sentry/conventions/op';
 
 test.skip(process.env.TEST_ENV === 'development', 'Needs the production build');
+test.skip(getRuntime() === 'cloudflare', 'The Worker is no process the test can start');
 
 // The server that Playwright starts has already handled requests, so this test starts one of its own. Nitro imports
 // the server entry on the first request, so the SDK must be initialized before that.
 const PORT = 3001;
+
+const SERVER_COMMANDS = {
+  node: ['node', ['.output/server/index.mjs']],
+  bun: ['bun', ['.output/server/index.mjs']],
+  deno: ['deno', ['run', '-A', '.output/server/index.mjs']],
+} as const;
 
 let server: ChildProcess | undefined;
 
@@ -18,7 +25,8 @@ test.afterEach(() => {
 });
 
 test('Sends an http.server span for the first request of a server started without --import', async () => {
-  const serverProcess = spawn('node', ['.output/server/index.mjs'], {
+  const [command, args] = SERVER_COMMANDS[getRuntime() as keyof typeof SERVER_COMMANDS];
+  const serverProcess = spawn(command, args, {
     env: { ...process.env, PORT: String(PORT) },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
