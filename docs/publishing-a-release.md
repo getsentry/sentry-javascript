@@ -20,7 +20,7 @@ The [release skill](../.agents/skills/release/SKILL.md) follows this guide.
 8. Set the `accepted` label on the issue to approve the release. Publishing starts once the CI checks pass
    (there is a link to them in the issue).
 
-A sync PR from `master` to `develop` is automatically created when `.version.json` changes on `master`.
+Once the release is completed, a sync PR from `master` to `develop` is automatically created.
 
 ## Publishing a release for previous majors or prerelease (alpha, beta) versions
 
