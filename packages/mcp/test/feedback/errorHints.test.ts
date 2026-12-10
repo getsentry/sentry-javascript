@@ -236,6 +236,21 @@ describe('error hints', () => {
     await expect(server.call('custom')).resolves.toEqual(errorResult('query is required'));
   });
 
+  it('words the hint with the condition the errorHints filter returns', async () => {
+    const server = createServer();
+    addFeedbackTool(server, { serverName: 'Acme', errorHints: () => 'If rephrasing does not help' });
+    server.registerTool('agent', {}, () => {
+      throw new Error('The agent gave up.');
+    });
+
+    await expect(server.call('agent')).resolves.toEqual(
+      errorResult(
+        'The agent gave up.',
+        'If rephrasing does not help, report it to the Acme team with `submit_feedback`.',
+      ),
+    );
+  });
+
   it('passes the tool name, the error result and the errors of the call to the errorHints filter', async () => {
     const server = createServer();
     const contexts: ErrorHintContext[] = [];
