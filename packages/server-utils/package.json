@@ -169,8 +169,7 @@
         "browser": "./build/esm/nitro/module.js",
         "module": "./build/esm/nitro/module.js",
         "default": "./build/esm-flat/nitro/module.js"
-      },
-      "require": "./build/cjs/nitro/module.js"
+      }
     },
     "./nitro/vite": {
       "types": "./build/types/nitro/vite.d.ts",
