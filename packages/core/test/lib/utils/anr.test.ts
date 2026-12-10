@@ -176,4 +176,17 @@ describe('callFrameToStackFrame', () => {
     });
     expect(getModule).toHaveBeenCalledWith(undefined);
   });
+
+  it('converts line 0 and column 0 to line 1 and column 1', () => {
+    const frame = {
+      functionName: 'handleRequest',
+      location: { scriptId: '42', lineNumber: 0, columnNumber: 0 },
+      url: 'file:///app/server/routes.js',
+    };
+
+    const result = callFrameToStackFrame(frame, frame.url, getModuleFromFilename);
+
+    expect(result.lineno).toBe(1);
+    expect(result.colno).toBe(1);
+  });
 });
