@@ -19,6 +19,10 @@ export type RouteInfo = {
    * When true, routes like '/foo' should match '/:locale/foo' patterns
    */
   hasOptionalPrefix?: boolean;
+  /**
+   * (Optional) Indicates a route handler (`route.ts`) rather than a page. Only the server gets route handlers.
+   */
+  isRouteHandler?: boolean;
 };
 
 /**

@@ -1,6 +1,6 @@
 import { GLOBAL_OBJ } from '@sentry/core';
 import { afterEach, describe, expect, it } from 'vitest';
-import { maybeParameterizeRoute, stripBasePath } from '../../src/client/routing/parameterization';
+import { maybeParameterizeRoute, stripBasePath } from '../../src/common/utils/parameterization';
 import type { RouteManifest } from '../../src/config/manifest/types';
 
 const globalWithInjectedManifest = GLOBAL_OBJ as typeof GLOBAL_OBJ & {

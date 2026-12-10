@@ -41,6 +41,10 @@ function isPageFile(filename: string): boolean {
   return filename === 'page.tsx' || filename === 'page.jsx' || filename === 'page.ts' || filename === 'page.js';
 }
 
+function isRouteHandlerFile(filename: string): boolean {
+  return filename === 'route.ts' || filename === 'route.js' || filename === 'route.tsx' || filename === 'route.jsx';
+}
+
 function isRouteGroup(name: string): boolean {
   return name.startsWith('(') && name.endsWith(')');
 }
@@ -148,8 +152,10 @@ function scanAppDirectory(
   try {
     const entries = fs.readdirSync(dir, { withFileTypes: true });
     const pageFile = entries.find(entry => isPageFile(entry.name));
+    // Next.js does not allow a page and a route handler for the same path.
+    const routeHandlerFile = !pageFile && entries.find(entry => isRouteHandlerFile(entry.name));
 
-    if (pageFile) {
+    if (pageFile || routeHandlerFile) {
       // Conditionally normalize the path based on includeRouteGroups option
       const routePath = includeRouteGroups ? basePath || '/' : normalizeRouteGroupPath(basePath || '/');
       const isDynamic = routePath.includes(':');
@@ -161,10 +167,12 @@ function scanAppDirectory(
           regex,
           paramNames,
           hasOptionalPrefix,
+          ...(routeHandlerFile ? { isRouteHandler: true } : {}),
         });
       } else {
         staticRoutes.push({
           path: routePath,
+          ...(routeHandlerFile ? { isRouteHandler: true } : {}),
         });
       }
     }
@@ -262,4 +270,15 @@ export function createRouteManifest(options?: CreateRouteManifestOptions): Route
   lastLocaleParamNames = localeParamNames;
 
   return manifest;
+}
+
+/**
+ * Returns the manifest without route handlers. The client only names navigations, which never land on a route handler,
+ * and the client bundle would publish the paths of the app's API.
+ */
+export function getClientRouteManifest(manifest: RouteManifest): RouteManifest {
+  return {
+    dynamicRoutes: manifest.dynamicRoutes.filter(route => !route.isRouteHandler),
+    staticRoutes: manifest.staticRoutes.filter(route => !route.isRouteHandler),
+  };
 }

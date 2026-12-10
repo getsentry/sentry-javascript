@@ -122,6 +122,7 @@ describe('constructTurbopackConfig', () => {
                 options: {
                   values: {
                     _sentryTurbopack: true,
+                    _sentryRouteManifest: JSON.stringify(mockRouteManifest),
                     _sentryRewriteFramesDistDir: '.next',
                   },
                 },
@@ -261,6 +262,7 @@ describe('constructTurbopackConfig', () => {
                 options: {
                   values: {
                     _sentryTurbopack: true,
+                    _sentryRouteManifest: JSON.stringify(mockRouteManifest),
                     _sentryRewriteFramesDistDir: '.next',
                   },
                 },
@@ -345,6 +347,7 @@ describe('constructTurbopackConfig', () => {
                 options: {
                   values: {
                     _sentryTurbopack: true,
+                    _sentryRouteManifest: JSON.stringify(emptyManifest),
                     _sentryRewriteFramesDistDir: '.next',
                   },
                 },
@@ -391,6 +394,7 @@ describe('constructTurbopackConfig', () => {
                 options: {
                   values: {
                     _sentryTurbopack: true,
+                    _sentryRouteManifest: JSON.stringify(complexManifest),
                     _sentryRewriteFramesDistDir: '.next',
                   },
                 },
@@ -434,6 +438,7 @@ describe('constructTurbopackConfig', () => {
                 options: {
                   values: {
                     _sentryTurbopack: true,
+                    _sentryRouteManifest: JSON.stringify(mockRouteManifest),
                     _sentryRewriteFramesDistDir: '.next',
                   },
                 },
@@ -532,6 +537,7 @@ describe('constructTurbopackConfig', () => {
                 options: {
                   values: {
                     _sentryTurbopack: true,
+                    _sentryRouteManifest: JSON.stringify(mockRouteManifest),
                     _sentryRewriteFramesDistDir: '.next',
                     _sentryNextJsVersion: '14.0.0',
                   },
@@ -576,6 +582,7 @@ describe('constructTurbopackConfig', () => {
                 options: {
                   values: {
                     _sentryTurbopack: true,
+                    _sentryRouteManifest: JSON.stringify(mockRouteManifest),
                     _sentryRewriteFramesDistDir: '.next',
                   },
                 },
@@ -686,6 +693,7 @@ describe('constructTurbopackConfig', () => {
                 options: {
                   values: {
                     _sentryTurbopack: true,
+                    _sentryRouteManifest: JSON.stringify(mockRouteManifest),
                     _sentryRewriteFramesDistDir: '.next',
                     _sentryNextJsVersion: nextJsVersion,
                   },
@@ -913,6 +921,7 @@ describe('constructTurbopackConfig', () => {
                 options: {
                   values: {
                     _sentryTurbopack: true,
+                    _sentryRouteManifest: JSON.stringify(mockRouteManifest),
                     _sentryRewriteFramesDistDir: '.next',
                     _sentryNextJsVersion: nextJsVersion,
                   },
