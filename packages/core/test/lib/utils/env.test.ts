@@ -14,7 +14,7 @@ describe('isBrowserBundle', () => {
     [true, true],
     [false, false],
     [undefined, false],
-  ])('returns %s when __SENTRY_BROWSER_BUNDLE__ is %s', (value, expected) => {
+  ])('when __SENTRY_BROWSER_BUNDLE__ is %s, returns %s', (value, expected) => {
     vi.stubGlobal('__SENTRY_BROWSER_BUNDLE__', value);
 
     expect(isBrowserBundle()).toBe(expected);
