@@ -38,9 +38,9 @@ integrity = "sha256-vR9WjFQ+qi7pH+1usde0vuZwbMr4pPVVEu8UR3jn/NA="
 [skills.skill-scanner]
 source = "getsentry/skills"
 resolved_url = "https://github.com/getsentry/skills.git"
-resolved_path = ".agents/skills/skill-scanner"
-commit = "360070a6ed7a7530ff1df26adb285807f4483ffa"
-integrity = "sha256-IlmfhBZzW5gl9117KXUqjAekn4iORqDpjM3+EPS6Ods="
+resolved_path = "skills/skill-scanner"
+commit = "a582c51ee29d0f35e6ac321340796f77d43da733"
+integrity = "sha256-nLr/VIM/xM7ISkN2sCX4x96lUDl9lmq4HPij6IG/hHU="
 
 [skills.triage-issue]
 source = "path:.agents/skills/triage-issue"
