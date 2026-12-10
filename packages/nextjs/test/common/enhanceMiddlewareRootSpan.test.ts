@@ -1,4 +1,4 @@
-import { SENTRY_SEGMENT_NAME_SOURCE } from '@sentry/conventions/attributes';
+import { HTTP_METHOD, SENTRY_SEGMENT_NAME_SOURCE } from '@sentry/conventions/attributes';
 import { describe, expect, it } from 'vitest';
 import { enhanceMiddlewareRootSpan } from '../../src/common/enhanceMiddlewareRootSpan';
 import { ATTR_NEXT_SPAN_NAME, ATTR_NEXT_SPAN_TYPE } from '../../src/common/nextSpanAttributes';
@@ -156,7 +156,8 @@ describe('enhanceMiddlewareRootSpan', () => {
 
   it('sets the op and names the Next.request root span of a proxy run after its method', () => {
     const { span, getName, getOp, getSource } = makeSpan(
-      { [ATTR_NEXT_SPAN_TYPE]: 'Next.request', [ATTR_NEXT_SPAN_NAME]: 'GET', 'http.method': 'GET' },
+      // oxlint-disable-next-line typescript/no-deprecated
+      { [ATTR_NEXT_SPAN_TYPE]: 'Next.request', [ATTR_NEXT_SPAN_NAME]: 'GET', [HTTP_METHOD]: 'GET' },
       'GET',
     );
 
