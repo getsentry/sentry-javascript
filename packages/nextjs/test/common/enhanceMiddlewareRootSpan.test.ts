@@ -212,6 +212,38 @@ describe('enhanceMiddlewareRootSpan', () => {
       expect(getSource()).toBe('route');
     });
 
+    it.each(['/:slug*', '/:slug*?'])(
+      'does not name a proxy run after the root catch-all "%s", which Next.js serves after pages and public files',
+      catchAllPath => {
+        globalWithInjectedValues._sentryRouteManifest = JSON.stringify({
+          staticRoutes: [],
+          dynamicRoutes: [
+            { path: '/users/:id', regex: '^/users/([^/]+)$', paramNames: ['id'] },
+            { path: catchAllPath, regex: '^/(.+)$', paramNames: ['slug'] },
+          ],
+        });
+
+        for (const [target, expected] of [
+          ['/users/123', 'middleware GET /users/[id]'],
+          ['/api/pages-router-endpoint', 'middleware GET'],
+          ['/logo.png', 'middleware GET'],
+        ]) {
+          const { span, getName } = makeSpan(
+            {
+              [ATTR_NEXT_SPAN_TYPE]: 'Middleware.execute',
+              [ATTR_NEXT_SPAN_NAME]: 'middleware GET',
+              [HTTP_TARGET]: target,
+            },
+            'middleware GET',
+          );
+
+          enhanceMiddlewareRootSpan(span);
+
+          expect(getName()).toBe(expected);
+        }
+      },
+    );
+
     it('names the Next.request root span of a proxy run after its method and route', () => {
       injectManifest();
       const { span, getName, getOp, getSource } = makeSpan(

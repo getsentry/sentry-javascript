@@ -20,6 +20,8 @@ export interface MutableMiddlewareRootSpan {
 /** Matches the name Next.js gives a proxy run, `middleware {METHOD}`, and captures the method. */
 export const MIDDLEWARE_SPAN_NAME_REGEX = /^middleware (GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)/;
 const MIDDLEWARE_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS'];
+// `/:slug*` and `/:slug*?`, the manifest paths of `app/[...slug]` and `app/[[...slug]]`.
+const ROOT_CATCH_ALL_ROUTE_REGEX = /^\/:[^/]+\*\??$/;
 
 /**
  * Returns the segment name of a proxy run: `middleware {METHOD} {route}` when the request path matches a route of the
@@ -47,12 +49,17 @@ export function getMiddlewareSegmentName(attributes: Record<string, unknown> | u
 
 /**
  * Returns `middleware {METHOD} {route}` when `pathname`, including the `basePath`, matches a route of the route
- * manifest, `middleware {METHOD}` otherwise.
+ * manifest other than a root catch-all, `middleware {METHOD}` otherwise.
  */
 export function getMiddlewareSegmentNameForPath(method: string, pathname: string | undefined): string {
-  const route = pathname ? maybeParameterizeRoute(stripUrlQueryAndFragment(pathname)) : undefined;
+  const matchedRoute = pathname ? maybeParameterizeRoute(stripUrlQueryAndFragment(pathname)) : undefined;
   // The routes of the manifest include the `basePath`, the route of the render segment does not.
-  return route ? `middleware ${method} ${toNextRouteFormat(stripBasePath(route))}` : `middleware ${method}`;
+  const route = matchedRoute ? stripBasePath(matchedRoute) : undefined;
+  // Next.js serves `public/` files and Pages Router routes before a root catch-all, and the manifest has neither.
+  if (!route || ROOT_CATCH_ALL_ROUTE_REGEX.test(route)) {
+    return `middleware ${method}`;
+  }
+  return `middleware ${method} ${toNextRouteFormat(route)}`;
 }
 
 /**
