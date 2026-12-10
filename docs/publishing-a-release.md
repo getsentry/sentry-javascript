@@ -2,8 +2,6 @@
 
 _These steps are only relevant to Sentry employees when preparing and publishing a new SDK release._
 
-The [release skill](../.agents/skills/release/SKILL.md) follows this guide.
-
 **If you want to release a new SDK for the first time, be sure to follow the
 [New SDK Release Checklist](./new-sdk-release-checklist.md)**
 
