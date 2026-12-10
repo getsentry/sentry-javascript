@@ -1,4 +1,5 @@
 import { type DurableObjectState, type DurableObjectStorage, type ExecutionContext } from '@cloudflare/workers-types';
+import type { CloudflareOptions } from '../client';
 import { instrumentDurableObjectStorage } from '../instrumentations/instrumentDurableObjectStorage';
 import { instrumentEnv } from '../instrumentations/worker/instrumentEnv';
 
@@ -23,12 +24,14 @@ export function getRuntimeContext<T extends ContextType>(ctx: T): T {
  * - For DurableObjectState: instruments storage operations (get, put, delete, list, etc.)
  *   to create Sentry spans automatically
  * - Instruments `exports` like `env`, so `fetch` calls to this Worker's own entrypoints carry
- *   the trace headers
+ *   the trace headers, and RPC calls carry the trace for the export names in
+ *   `rpcTracePropagationBindings`
  *
  * @param ctx - The execution context or DurableObjectState to instrument
+ * @param options - The SDK options that control RPC trace propagation for `exports`
  * @returns An instrumented copy of the context
  */
-export function instrumentContext<T extends ContextType>(ctx: T): T {
+export function instrumentContext<T extends ContextType>(ctx: T, options?: CloudflareOptions): T {
   if (!ctx) return ctx;
 
   const overrides: OverridesStore<T> = new Map();
@@ -77,7 +80,7 @@ export function instrumentContext<T extends ContextType>(ctx: T): T {
     descriptors.exports = {
       configurable: true,
       enumerable: true,
-      get: () => (instrumentedExports ??= instrumentEnv(ctx.exports as Record<string, unknown>)),
+      get: () => (instrumentedExports ??= instrumentEnv(ctx.exports as Record<string, unknown>, options)),
     };
   }
 

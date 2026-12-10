@@ -1388,6 +1388,19 @@ describe('same-worker RPC binding floor', () => {
     );
   });
 
+  it('keeps a binding whose local class is exported by specifier', () => {
+    const code = ['class MyDO {}', 'export { MyDO };'].join('\n');
+
+    const result = transform(code, {
+      classWrappers: doWrappers('MyDO'),
+      optionsFn: '() => undefined',
+      sameWorkerBindings: [{ bindingName: 'MY_DO', className: 'MyDO' }],
+    })!;
+
+    expect(result.code).toContain('rpcTracePropagationBindings: ["MY_DO",');
+    expect(result.code).toContain('__SENTRY__.instrumentDurableObjectWithSentry(__SENTRY_OPTIONS__, MyDO)');
+  });
+
   it('leaves the output untouched when there are no same-worker bindings', () => {
     const code = 'export class MyDO {}';
     const ctx: TransformContext = { classWrappers: doWrappers('MyDO'), optionsFn: '() => undefined' };

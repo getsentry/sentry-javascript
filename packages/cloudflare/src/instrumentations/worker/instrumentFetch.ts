@@ -34,8 +34,8 @@ export function instrumentExportedHandlerFetch<T extends AnyExportedHandler>(
             return withUnflushedIsolationScope(() => target.apply(thisArg, args), ctx);
           }
 
-          const context = instrumentContext(ctx);
           const options = getFinalOptions(optionsCallback(env), env);
+          const context = instrumentContext(ctx, options);
           args[1] = instrumentEnv(env, options);
           args[2] = context;
 

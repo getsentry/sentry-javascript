@@ -61,7 +61,7 @@ export function constructInstrumentedDurableObject<E, T extends DurableObject<E>
   // See InstrumentedDurableObjectContext — `ctx` is widened to `any` so the concrete
   // `DurableObjectState` type never enters the checker's relation graph in this module.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const context = instrumentContext(ctx as any);
+  const context = instrumentContext(ctx as any, options);
   const instrumentedEnv = instrumentEnv(env as Record<string, unknown>, options);
 
   const prototype = (newTarget as unknown as { prototype?: object }).prototype ?? target.prototype;
