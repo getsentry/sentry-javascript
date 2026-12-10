@@ -624,7 +624,7 @@ describe('registerWebWorker', () => {
 
       const reason = new TypeError('Load failed');
       Reflect.deleteProperty(reason, 'stack');
-      SentryCore.addNonEnumerableProperty(reason, '__sentry_fetch_stack__', 'stored stack');
+      SentryCore.setFetchErrorStack(reason, 'stored stack');
       trigger('unhandledrejection', { reason });
 
       expect(mockWorkerSelf.postMessage).toHaveBeenLastCalledWith({
@@ -637,7 +637,7 @@ describe('registerWebWorker', () => {
       registerWebWorker({ self: mockWorkerSelf as any });
 
       const reason = new TypeError('Load failed');
-      SentryCore.addNonEnumerableProperty(reason, '__sentry_fetch_url_host__', 'example.com');
+      SentryCore.setFetchErrorUrlHost(reason, 'example.com');
       trigger('unhandledrejection', { reason });
 
       expect(mockWorkerSelf.postMessage).toHaveBeenLastCalledWith({

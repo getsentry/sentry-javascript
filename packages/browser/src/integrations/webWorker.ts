@@ -6,10 +6,13 @@ import {
   defineIntegration,
   getClient,
   getFetchErrorStack,
+  getFetchErrorUrlHost,
   isError,
   isPlainObject,
   isPrimitive,
   normalize,
+  setFetchErrorStack,
+  setFetchErrorUrlHost,
 } from '@sentry/core';
 import { DEBUG_BUILD } from '../debug-build';
 import { eventFromUnknownInput, extractMessage, extractType } from '../eventbuilder';
@@ -233,12 +236,12 @@ function handleForwardedWorkerError(workerError: SerializedWorkerError): void {
   }
 
   if (fetchStack && isError(error)) {
-    addNonEnumerableProperty(error, '__sentry_fetch_stack__', fetchStack);
+    setFetchErrorStack(error, fetchStack);
   }
 
   // A plain copy's message already includes the host
   if (fetchUrlHost && !plainError && isError(error)) {
-    addNonEnumerableProperty(error, '__sentry_fetch_url_host__', fetchUrlHost);
+    setFetchErrorUrlHost(error, fetchUrlHost);
   }
 
   const client = getClient();
@@ -354,7 +357,7 @@ export function registerWebWorker({ self }: RegisterWebWorkerOptions): void {
       filename: self.location?.href,
       name: isError(reason) ? extractType(reason) : undefined,
       fetchStack: isError(reason) ? getFetchErrorStack(reason) : undefined,
-      fetchUrlHost: getFetchUrlHost(reason),
+      fetchUrlHost: getFetchErrorUrlHost(reason),
     });
   };
 
@@ -412,13 +415,6 @@ function postSerializedWorkerError(
   } catch {
     // Dropping the forward is better than throwing out of the worker's error handler.
   }
-}
-
-function getFetchUrlHost(reason: unknown): string | undefined {
-  const host = isError(reason)
-    ? (reason as { __sentry_fetch_url_host__?: unknown }).__sentry_fetch_url_host__
-    : undefined;
-  return typeof host === 'string' ? host : undefined;
 }
 
 function errorFromPlain(plain: Record<string, unknown>): Error {

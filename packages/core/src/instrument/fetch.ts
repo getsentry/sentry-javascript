@@ -2,7 +2,7 @@
 import { getClient } from '../currentScopes';
 import type { HandlerDataFetch } from '../types/instrument';
 import type { WebFetchHeaders } from '../types/webfetchapi';
-import { setFetchErrorStack } from '../utils/eventbuilder';
+import { setFetchErrorStack, setFetchErrorUrlHost } from '../utils/eventbuilder';
 import { isError, isObjectLike, isRequest } from '../utils/is';
 import { isBrowser } from '../utils/isBrowser';
 import { addNonEnumerableProperty, fill } from '../utils/object';
@@ -150,7 +150,7 @@ function instrumentFetch(onFetchResolved?: (response: Response) => void): void {
                   } else {
                     // Store hostname as non-enumerable property for Sentry-only enhancement
                     // This preserves the original error message for third-party packages
-                    addNonEnumerableProperty(error, '__sentry_fetch_url_host__', hostname);
+                    setFetchErrorUrlHost(error, hostname);
                   }
                 }
               } catch {
