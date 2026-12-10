@@ -20,9 +20,9 @@ export interface MutableMiddlewareRootSpan {
 /** Matches the name Next.js gives a proxy run, `middleware {METHOD}`, and captures the method. */
 export const MIDDLEWARE_SPAN_NAME_REGEX = /^middleware (GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)/;
 const MIDDLEWARE_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS'];
-// A catch-all with only dynamic segments before it, e.g. `/:slug*` (`app/[...slug]`) or `/:locale/:rest*`
-// (`app/[locale]/[...rest]`), matches nearly every path.
-const CATCH_ALL_ONLY_ROUTE_REGEX = /^(?:\/:[^/*]+)*\/:[^/]+\*\??$/;
+// e.g. `/:username`, `/:locale/:slug` or `/:slug*`
+const DYNAMIC_SEGMENTS_ONLY_ROUTE_REGEX = /^(?:\/:[^/]+)+$/;
+const FILE_EXTENSION_REGEX = /\.[^./]+$/;
 
 /**
  * Returns the segment name of a proxy run: `middleware {METHOD} {route}` when the request path matches a route of the
@@ -50,17 +50,26 @@ export function getMiddlewareSegmentName(attributes: Record<string, unknown> | u
 
 /**
  * Returns `middleware {METHOD} {route}` when `pathname`, including the `basePath`, matches a route of the route
- * manifest other than a catch-all with only dynamic segments, `middleware {METHOD}` otherwise.
+ * manifest, `middleware {METHOD}` otherwise.
  */
 export function getMiddlewareSegmentNameForPath(method: string, pathname: string | undefined): string {
-  const matchedRoute = pathname ? maybeParameterizeRoute(stripUrlQueryAndFragment(pathname)) : undefined;
+  const path = pathname ? stripUrlQueryAndFragment(pathname) : undefined;
+  const matchedRoute = path ? maybeParameterizeRoute(path) : undefined;
   // The routes of the manifest include the `basePath`, the route of the render segment does not.
   const route = matchedRoute ? stripBasePath(matchedRoute) : undefined;
-  // Next.js serves `public/` files and Pages Router routes before such a catch-all, and the manifest has neither.
-  if (!route || CATCH_ALL_ONLY_ROUTE_REGEX.test(route)) {
+  if (!path || !route || isLikelyPublicFile(path, route)) {
     return `middleware ${method}`;
   }
   return `middleware ${method} ${toNextRouteFormat(route)}`;
+}
+
+/**
+ * Next.js serves `public/` files before dynamic routes, and the manifest does not list them, as there can be many. A
+ * route made only of dynamic segments matches nearly every path, so a path that ends in a file extension is more likely
+ * a file than a page of that route.
+ */
+function isLikelyPublicFile(path: string, route: string): boolean {
+  return DYNAMIC_SEGMENTS_ONLY_ROUTE_REGEX.test(route) && FILE_EXTENSION_REGEX.test(path);
 }
 
 /**
