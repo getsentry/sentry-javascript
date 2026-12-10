@@ -104,6 +104,19 @@ export function attributeValueToTypedAttributeValue(
 }
 
 /**
+ * Adds scope attributes that `target` does not set yet, so `target`'s own values win.
+ *
+ * Values that cannot be serialized are skipped, so they are dropped instead of stringified later.
+ */
+export function addScopeAttributes(target: Record<string, unknown>, scopeAttributes: Record<string, unknown>): void {
+  for (const [key, value] of Object.entries(scopeAttributes)) {
+    if (target[key] === undefined && attributeValueToTypedAttributeValue(value)) {
+      target[key] = value;
+    }
+  }
+}
+
+/**
  * Serializes raw attributes to typed attributes as expected in our envelopes.
  *
  * @param attributes The raw attributes to serialize.

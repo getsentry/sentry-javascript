@@ -11,7 +11,7 @@ import {
   USER_NAME,
 } from '@sentry/conventions/attributes';
 import type { Attributes } from '../attributes';
-import { serializeAttributes } from '../attributes';
+import { addScopeAttributes, serializeAttributes } from '../attributes';
 import { getGlobalSingleton } from '../carrier';
 import type { Client } from '../client';
 import { getClient, getCurrentScope, getIsolationScope } from '../currentScopes';
@@ -162,6 +162,8 @@ export function captureLogEvent(
   // oxlint-disable-next-line typescript/no-deprecated -- Preserve the existing attribute name.
   setLogAttribute(processedLogAttributes, SENTRY_TRACE_PARENT_SPAN_ID, span?.spanContext().spanId);
 
+  addScopeAttributes(processedLogAttributes, scopeAttributes);
+
   const processedLog = { ...beforeLog, attributes: processedLogAttributes };
 
   client.emit('beforeCaptureLog', processedLog);
@@ -196,7 +198,6 @@ export function captureLogEvent(
     trace_id: traceContext?.trace_id,
     severity_number: severityNumber ?? SEVERITY_TEXT_TO_SEVERITY_NUMBER[level],
     attributes: sanitizeLogAttributes({
-      ...serializeAttributes(scopeAttributes),
       ...serializeAttributes(logAttributes, true),
       [sequenceAttr.key]: sequenceAttr.value,
     }),
