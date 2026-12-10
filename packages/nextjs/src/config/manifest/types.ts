@@ -23,6 +23,10 @@ export type RouteInfo = {
    * (Optional) Indicates a route handler (`route.ts`) rather than a page. Only the server gets route handlers.
    */
   isRouteHandler?: boolean;
+  /**
+   * (Optional) Indicates a route of the Pages Router. Only the server gets Pages Router routes.
+   */
+  isPagesRoute?: boolean;
 };
 
 /**
