@@ -30,9 +30,11 @@ export interface ErrorHintContext {
 }
 
 /**
- * Decides whether a failed tool call points the agent at the feedback tool.
+ * Decides whether a failed tool call points the agent at the feedback tool. Return a string to word the hint's
+ * condition, as `feedbackHint(condition)` does, `true` for the default condition, or `false` or an empty string for
+ * no hint.
  */
-export type ErrorHintFilter = (context: ErrorHintContext) => boolean;
+export type ErrorHintFilter = (context: ErrorHintContext) => boolean | string;
 
 type ToolCallback = (...args: unknown[]) => unknown;
 
@@ -100,8 +102,9 @@ export function addErrorHints(
     isFeedbackToolVisible(server, feedbackToolName) &&
     !mentions(context.response, hintMarker) &&
     filter(context);
-  const hint = formatFeedbackHint(feedbackToolName, feedbackTool.recipient);
-  wrapToolCallHandler(server, hint, shouldHint);
+  const formatHint = (condition?: string): string =>
+    formatFeedbackHint(feedbackToolName, feedbackTool.recipient, condition);
+  wrapToolCallHandler(server, formatHint, shouldHint);
 
   for (const method of ['registerTool', 'tool']) {
     if (typeof server[method] !== 'function') {
@@ -112,7 +115,7 @@ export function addErrorHints(
       return function (this: unknown, ...args: unknown[]): unknown {
         const registered = original.apply(this, args);
         // The SDK sets its `tools/call` handler when the first tool is registered.
-        wrapToolCallHandler(server, hint, shouldHint);
+        wrapToolCallHandler(server, formatHint, shouldHint);
 
         return registered;
       };
@@ -124,7 +127,11 @@ export function addErrorHints(
  * Wraps the SDK's `tools/call` handler, so every error result the client gets ends with the hint. Appending after the
  * SDK keeps its own changes to the result, such as its text for `structuredContent`.
  */
-function wrapToolCallHandler(server: Record<string, unknown>, hint: string, shouldHint: ErrorHintFilter): void {
+function wrapToolCallHandler(
+  server: Record<string, unknown>,
+  formatHint: (condition?: string) => string,
+  shouldHint: ErrorHintFilter,
+): void {
   const handlers = getRequestHandlers(server);
   const handler: unknown = handlers?.get('tools/call');
   if (!handlers || typeof handler !== 'function' || hintRequestHandlers.has(handler as ToolCallback)) {
@@ -153,16 +160,19 @@ function wrapToolCallHandler(server: Record<string, unknown>, hint: string, shou
       errors.add(toolCall['thrown']);
     }
 
+    let decision: boolean | string;
     try {
-      if (!shouldHint({ toolName: getToolName(request), response: result, errors: [...errors] })) {
-        return result;
-      }
+      decision = shouldHint({ toolName: getToolName(request), response: result, errors: [...errors] });
     } catch {
       // A throwing filter, or a throwing getter it reads, must not replace the tool's result.
       return result;
     }
 
-    return withHint(result, hint);
+    if (!decision) {
+      return result;
+    }
+
+    return withHint(result, formatHint(typeof decision === 'string' ? decision : undefined));
   };
   hintRequestHandlers.add(wrapped);
   handlers.set('tools/call', wrapped);
