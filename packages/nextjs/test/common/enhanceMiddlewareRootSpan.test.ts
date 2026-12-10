@@ -1,4 +1,4 @@
-import { SENTRY_SEGMENT_NAME_SOURCE } from '@sentry/conventions/attributes';
+import { HTTP_METHOD, SENTRY_SEGMENT_NAME_SOURCE } from '@sentry/conventions/attributes';
 import { GLOBAL_OBJ } from '@sentry/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { enhanceMiddlewareRootSpan } from '../../src/common/enhanceMiddlewareRootSpan';
@@ -158,6 +158,20 @@ describe('enhanceMiddlewareRootSpan', () => {
     enhanceMiddlewareRootSpan(span);
 
     expect(getName()).toBe('middleware CONNECT /foo');
+  });
+
+  it('sets the op and names the Next.request root span of a proxy run after its method', () => {
+    const { span, getName, getOp, getSource } = makeSpan(
+      // oxlint-disable-next-line typescript/no-deprecated
+      { [ATTR_NEXT_SPAN_TYPE]: 'Next.request', [ATTR_NEXT_SPAN_NAME]: 'GET', [HTTP_METHOD]: 'GET' },
+      'GET',
+    );
+
+    enhanceMiddlewareRootSpan(span);
+
+    expect(getName()).toBe('middleware GET');
+    expect(getOp()).toBe('middleware');
+    expect(getSource()).toBe('route');
   });
 
   describe('with a route manifest', () => {

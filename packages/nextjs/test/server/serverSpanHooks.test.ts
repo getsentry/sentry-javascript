@@ -70,7 +70,7 @@ describe('handleOnSpanStart', () => {
         staticRoutes: [],
         dynamicRoutes: [{ path: '/users/:id', regex: '^/users/([^/]+)$', paramNames: ['id'] }],
       });
-      const rootSpan = new SentrySpan({ sampled: true, name: 'GET', attributes: { 'http.request.method': 'GET' } });
+      const rootSpan = new SentrySpan({ sampled: true, name: 'GET', attributes: { [HTTP_REQUEST_METHOD]: 'GET' } });
       const middlewareSpan = new SentrySpan({
         sampled: true,
         name: 'middleware GET',
@@ -151,7 +151,7 @@ describe('handleOnSpanStart', () => {
     const rootSpan = new SentrySpan({
       sampled: true,
       name: 'GET',
-      attributes: { 'next.span_type': 'Next.request', 'http.request.method': 'GET' },
+      attributes: { 'next.span_type': 'Next.request', [HTTP_REQUEST_METHOD]: 'GET' },
     });
     const middlewareSpan = new SentrySpan({
       sampled: true,
@@ -169,7 +169,7 @@ describe('handleOnSpanStart', () => {
   });
 
   it('names a root span that another SDK started after the middleware', () => {
-    const rootSpan = new SentrySpan({ sampled: true, name: 'GET', attributes: { 'http.request.method': 'GET' } });
+    const rootSpan = new SentrySpan({ sampled: true, name: 'GET', attributes: { [HTTP_REQUEST_METHOD]: 'GET' } });
     const middlewareSpan = new SentrySpan({
       sampled: true,
       name: 'middleware GET',
@@ -189,7 +189,7 @@ describe('handleOnSpanStart', () => {
   });
 
   it('sets the middleware op on the middleware span when another SDK started the root span', () => {
-    const rootSpan = new SentrySpan({ sampled: true, name: 'GET', attributes: { 'http.request.method': 'GET' } });
+    const rootSpan = new SentrySpan({ sampled: true, name: 'GET', attributes: { [HTTP_REQUEST_METHOD]: 'GET' } });
     const middlewareSpan = new SentrySpan({
       sampled: true,
       name: 'middleware GET',
@@ -203,7 +203,7 @@ describe('handleOnSpanStart', () => {
   });
 
   it('names a root span that another SDK started after the route once a route span starts behind the middleware', () => {
-    const rootSpan = new SentrySpan({ sampled: true, name: 'GET', attributes: { 'http.request.method': 'GET' } });
+    const rootSpan = new SentrySpan({ sampled: true, name: 'GET', attributes: { [HTTP_REQUEST_METHOD]: 'GET' } });
     const middlewareSpan = new SentrySpan({
       sampled: true,
       name: 'middleware GET',
@@ -227,7 +227,7 @@ describe('handleOnSpanStart', () => {
   });
 
   it('keeps the middleware name of a root span that another SDK started when Next.js renders an error page', () => {
-    const rootSpan = new SentrySpan({ sampled: true, name: 'GET', attributes: { 'http.request.method': 'GET' } });
+    const rootSpan = new SentrySpan({ sampled: true, name: 'GET', attributes: { [HTTP_REQUEST_METHOD]: 'GET' } });
     const middlewareSpan = new SentrySpan({
       sampled: true,
       name: 'middleware GET',
@@ -250,7 +250,7 @@ describe('handleOnSpanStart', () => {
   });
 
   it('names a root span that another SDK started after an error page when no middleware ran', () => {
-    const rootSpan = new SentrySpan({ sampled: true, name: 'GET', attributes: { 'http.request.method': 'GET' } });
+    const rootSpan = new SentrySpan({ sampled: true, name: 'GET', attributes: { [HTTP_REQUEST_METHOD]: 'GET' } });
     const errorPageSpan = new SentrySpan({
       sampled: true,
       name: 'resolve page components',
@@ -264,7 +264,7 @@ describe('handleOnSpanStart', () => {
   });
 
   it('names a root span that another SDK started after the 404 page behind the middleware', () => {
-    const rootSpan = new SentrySpan({ sampled: true, name: 'GET', attributes: { 'http.request.method': 'GET' } });
+    const rootSpan = new SentrySpan({ sampled: true, name: 'GET', attributes: { [HTTP_REQUEST_METHOD]: 'GET' } });
     const middlewareSpan = new SentrySpan({
       sampled: true,
       name: 'middleware GET',
@@ -290,7 +290,7 @@ describe('handleOnSpanStart', () => {
     const rootSpan = new SentrySpan({
       sampled: true,
       name: 'GET /api/endpoint',
-      attributes: { 'http.request.method': 'GET', [HTTP_ROUTE]: '/api/endpoint' },
+      attributes: { [HTTP_REQUEST_METHOD]: 'GET', [HTTP_ROUTE]: '/api/endpoint' },
     });
     const middlewareSpan = new SentrySpan({
       sampled: true,
