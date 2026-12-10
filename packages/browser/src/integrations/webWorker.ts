@@ -5,6 +5,7 @@ import {
   debug,
   defineIntegration,
   getClient,
+  getFetchErrorStack,
   isError,
   isPlainObject,
   isPrimitive,
@@ -48,6 +49,10 @@ interface SerializedWorkerError {
   colno?: number;
   /** Set when `reason` is a plain `{ message, stack }` copy of an error that did not clone. */
   plainError?: boolean;
+  /** Call-site stack of a fetch error without a stack. Structured clone drops it from `reason`. */
+  fetchStack?: string;
+  /** Host of a failed fetch with `enhanceFetchErrorMessages: 'report-only'`. Structured clone drops it from `reason`. */
+  fetchUrlHost?: string;
 }
 
 interface WebWorkerIntegrationOptions {
@@ -217,7 +222,7 @@ function listenForSentryMessages(worker: Worker): void {
 }
 
 function handleForwardedWorkerError(workerError: SerializedWorkerError): void {
-  const { reason, kind, name, filename, url, lineno, colno, plainError } = workerError;
+  const { reason, kind, name, filename, url, lineno, colno, plainError, fetchStack, fetchUrlHost } = workerError;
   // Older workers only ever forwarded rejections and send no `kind`.
   const isUnhandledRejection = kind !== 'error';
 
@@ -225,6 +230,15 @@ function handleForwardedWorkerError(workerError: SerializedWorkerError): void {
 
   if (name && isError(error) && error.name !== name) {
     addNonEnumerableProperty(error, 'name', name);
+  }
+
+  if (fetchStack && isError(error)) {
+    addNonEnumerableProperty(error, '__sentry_fetch_stack__', fetchStack);
+  }
+
+  // A plain copy's message already includes the host
+  if (fetchUrlHost && !plainError && isError(error)) {
+    addNonEnumerableProperty(error, '__sentry_fetch_url_host__', fetchUrlHost);
   }
 
   const client = getClient();
@@ -339,6 +353,8 @@ export function registerWebWorker({ self }: RegisterWebWorkerOptions): void {
       ...serializedError,
       filename: self.location?.href,
       name: isError(reason) ? extractType(reason) : undefined,
+      fetchStack: isError(reason) ? getFetchErrorStack(reason) : undefined,
+      fetchUrlHost: getFetchUrlHost(reason),
     });
   };
 
@@ -396,6 +412,13 @@ function postSerializedWorkerError(
   } catch {
     // Dropping the forward is better than throwing out of the worker's error handler.
   }
+}
+
+function getFetchUrlHost(reason: unknown): string | undefined {
+  const host = isError(reason)
+    ? (reason as { __sentry_fetch_url_host__?: unknown }).__sentry_fetch_url_host__
+    : undefined;
+  return typeof host === 'string' ? host : undefined;
 }
 
 function errorFromPlain(plain: Record<string, unknown>): Error {
