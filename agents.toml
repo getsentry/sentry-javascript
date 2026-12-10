@@ -47,10 +47,6 @@ name = "upgrade-dep"
 source = "path:.agents/skills/upgrade-dep"
 
 [[skills]]
-name = "vendor-otel"
-source = "path:.agents/skills/vendor-otel"
-
-[[skills]]
 name = "skill-scanner"
 source = "getsentry/skills"
 
