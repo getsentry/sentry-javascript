@@ -111,12 +111,10 @@ function instrumentFetch(onFetchResolved?: (response: Response) => void): void {
             });
 
             if (isError(error) && error.stack === undefined) {
-              // NOTE: If you are a Sentry user, and you are seeing this stack frame,
-              //       it means the error, that was caused by your fetch call did not
-              //       have a stack trace, so the SDK backfilled the stack trace so
-              //       you can see which fetch call failed.
-              error.stack = virtualError.stack;
-              addNonEnumerableProperty(error, 'framesToPop', 1);
+              // Kept off `error.stack`, so that the app gets the error as the browser threw it:
+              // `is-network-error` (and `p-retry`) only accept Safari's "Load failed" without a stack.
+              // The event builders use this stack instead, so events still show which fetch call failed.
+              addNonEnumerableProperty(error, '__sentry_fetch_stack__', virtualError.stack);
             } else if (isBrowser() && isNativeFunction(target) && isError(error) && error.name === 'TypeError') {
               // Browsers record the stack of a native fetch error at the call site,
               // so the innermost frame of this error is this proxy trap.

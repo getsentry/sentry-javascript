@@ -122,6 +122,22 @@ describe('instrument > addFetchInstrumentationHandler', () => {
     expect(error.message).toBe('Failed to fetch (example.com)');
   });
 
+  // `is-network-error` (and `p-retry`, which uses it) only treats Safari's "Load failed" as a
+  // network error when the error has no stack.
+  it('does not add a stack to a fetch error without one', async () => {
+    const error = new TypeError('Load failed');
+    Reflect.deleteProperty(error, 'stack');
+
+    globalThis.fetch = vi.fn<typeof fetch>().mockRejectedValue(error);
+    addFetchInstrumentationHandler(() => undefined);
+
+    await expect(globalThis.fetch('https://example.com/path')).rejects.toBe(error);
+
+    expect(error.stack).toBeUndefined();
+    expect(Object.keys(error)).toEqual([]);
+    expect((error as { __sentry_fetch_stack__?: string }).__sentry_fetch_stack__).toContain('fetch.test.ts');
+  });
+
   describe('relative URLs', () => {
     const globalWithLocation = GLOBAL_OBJ as typeof GLOBAL_OBJ & { location?: { href: string } };
 

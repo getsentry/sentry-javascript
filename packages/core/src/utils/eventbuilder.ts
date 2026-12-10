@@ -17,7 +17,18 @@ import { stringify } from './string';
  * Extracts stack frames from the error.stack string
  */
 export function parseStackFrames(stackParser: StackParser, error: Error): StackFrame[] {
-  return stackParser(error.stack || '', 1);
+  return stackParser(error.stack || _getFetchErrorStack(error) || '', 1);
+}
+
+/**
+ * Returns the call-site stack the fetch instrumentation stored for a fetch error that has no stack.
+ *
+ * Only used internally
+ * @hidden
+ */
+export function _getFetchErrorStack(error: Error): string | undefined {
+  const stack = (error as { __sentry_fetch_stack__?: unknown }).__sentry_fetch_stack__;
+  return typeof stack === 'string' ? stack : undefined;
 }
 
 function hasSentryFetchUrlHost(error: unknown): error is Error & { __sentry_fetch_url_host__: string } {
