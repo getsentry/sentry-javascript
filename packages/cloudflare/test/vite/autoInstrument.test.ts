@@ -865,7 +865,7 @@ describe('cloudflare.config.ts', () => {
 describe('worker option', () => {
   it('wraps the entry and Durable Objects it names, without reading a config file', async () => {
     loadAndParseConfig.mockReset();
-    const dir = writeTempDir({ 'wrangler.toml': 'main = "src/other.ts"' });
+    const dir = writeTempDir({ 'cloudflare.config.ts': '', 'wrangler.toml': 'main = "src/other.ts"' });
     const plugin = sentryCloudflareVitePlugin({
       worker: { main: 'src/worker.ts', name: 'my-worker', durableObjects: { COUNTER: 'Counter' } },
     }).find(({ name }) => name === 'sentry-cloudflare-auto-instrument') as ReturnType<
