@@ -440,6 +440,7 @@ function wrapSpecifier(
     if (localClass?.id) {
       const wrappedName = wrapLocalBinding(state.rewrite, localName, localClass, wrapWith(kind, state));
       state.wrappedClasses.add(exportedName);
+      state.autoWrapped.add(exportedName);
       return `${wrappedName} as ${exportedName}`;
     }
 

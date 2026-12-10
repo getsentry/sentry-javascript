@@ -490,7 +490,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
       expect(result.code).toBe(
         [
           "import * as __SENTRY__ from '@sentry/cloudflare';",
-          'const __SENTRY_OPTIONS__ = (env) => { const opts = (() => undefined)(env); return { ...opts, rpcTracePropagationBindings: ["MY_AGENT", ...(opts?.rpcTracePropagationBindings ?? [])] }; };',
+          'const __SENTRY_OPTIONS__ = (env) => { const opts = (() => undefined)(env); return { ...opts, rpcTracePropagationBindings: ["MY_AGENT", "MyAgent", ...(opts?.rpcTracePropagationBindings ?? [])] }; };',
           "import { MyAgent } from './agent';",
           'const __SENTRY_WRAPPED_MyAgent__ = __SENTRY__._INTERNAL_wrapUnlessInstrumented(__SENTRY__.instrumentAgentWithSentry, __SENTRY_OPTIONS__, MyAgent);',
           'export { __SENTRY_WRAPPED_MyAgent__ as MyAgent };',
@@ -508,7 +508,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
       expect(result.code).toBe(
         [
           "import * as __SENTRY__ from '@sentry/cloudflare';",
-          'const __SENTRY_OPTIONS__ = (env) => { const opts = (() => undefined)(env); return { ...opts, rpcTracePropagationBindings: ["MY_AGENT", ...(opts?.rpcTracePropagationBindings ?? [])] }; };',
+          'const __SENTRY_OPTIONS__ = (env) => { const opts = (() => undefined)(env); return { ...opts, rpcTracePropagationBindings: ["MY_AGENT", "MyAgent", ...(opts?.rpcTracePropagationBindings ?? [])] }; };',
           "import { MyAgent as __SENTRY_REEXPORT_MyAgent__ } from './agent';",
           'const __SENTRY_WRAPPED_MyAgent__ = __SENTRY__._INTERNAL_wrapUnlessInstrumented(__SENTRY__.instrumentAgentWithSentry, __SENTRY_OPTIONS__, __SENTRY_REEXPORT_MyAgent__);',
           'export { __SENTRY_WRAPPED_MyAgent__ as MyAgent };',
@@ -529,7 +529,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
       expect(result.code).toBe(
         [
           "import * as __SENTRY__ from '@sentry/cloudflare';",
-          'const __SENTRY_OPTIONS__ = (env) => { const opts = (() => undefined)(env); return { ...opts, rpcTracePropagationBindings: ["MY_AGENT", ...(opts?.rpcTracePropagationBindings ?? [])] }; };',
+          'const __SENTRY_OPTIONS__ = (env) => { const opts = (() => undefined)(env); return { ...opts, rpcTracePropagationBindings: ["MY_AGENT", "MyAgent", ...(opts?.rpcTracePropagationBindings ?? [])] }; };',
           "import { MyAgent as __SENTRY_REEXPORT_MyAgent__ } from './do';",
           'const __SENTRY_WRAPPED_MyAgent__ = __SENTRY__._INTERNAL_wrapUnlessInstrumented(__SENTRY__.instrumentDurableObjectWithSentry, __SENTRY_OPTIONS__, __SENTRY_REEXPORT_MyAgent__);',
           'export { __SENTRY_WRAPPED_MyAgent__ as MyAgent };',
@@ -811,15 +811,42 @@ describe('cloudflare.config.ts', () => {
       [
         'globalThis.__SENTRY_CLOUDFLARE_WORKER__ = {"name":"my-worker","compatibilityDate":"2026-11-01"};',
         "import * as __SENTRY__ from '@sentry/cloudflare';",
+        'const __SENTRY_OPTIONS__ = (env) => { const opts = (() => undefined)(env); return { ...opts, rpcTracePropagationBindings: ["Counter", ...(opts?.rpcTracePropagationBindings ?? [])] }; };',
         'export { __SENTRY_WRAPPED_Counter__ as Counter };',
         'class Counter {}',
-        'const __SENTRY_WRAPPED_Counter__ = __SENTRY__.instrumentDurableObjectWithSentry(() => undefined, Counter);',
+        'const __SENTRY_WRAPPED_Counter__ = __SENTRY__.instrumentDurableObjectWithSentry(__SENTRY_OPTIONS__, Counter);',
         '',
         'var __SENTRY_DEFAULT_EXPORT__ = { fetch() { return new Response("ok"); } };',
         'export { __SENTRY_DEFAULT_EXPORT__ as default };',
-        '__SENTRY_DEFAULT_EXPORT__ = __SENTRY__.withSentry(() => undefined, __SENTRY_DEFAULT_EXPORT__);',
+        '__SENTRY_DEFAULT_EXPORT__ = __SENTRY__.withSentry(__SENTRY_OPTIONS__, __SENTRY_DEFAULT_EXPORT__);',
       ].join('\n'),
     );
+  });
+
+  it('does not add the export names of a workflow and a named entrypoint to rpcTracePropagationBindings', async () => {
+    const dir = writeTempDir({ 'cloudflare.config.ts': '' });
+    loadAndParseConfig.mockResolvedValue({
+      config: {
+        worker: {
+          name: 'my-worker',
+          entrypoint: join(dir, 'src/index.ts'),
+          exports: { OrderWorkflow: { type: 'workflow', name: 'order-workflow' }, Greeter: { type: 'worker' } },
+        },
+      },
+    });
+    const plugin = sentryCloudflareAutoInstrumentPlugin();
+    await plugin.configResolved({ root: dir });
+
+    const result = await callTransform(
+      plugin,
+      { parse: (c: string) => parseJS(c) },
+      'export class OrderWorkflow {}\nexport class Greeter {}',
+      join(dir, 'src/index.ts'),
+    );
+
+    expect(result.code).toContain('__SENTRY__.instrumentWorkflowWithSentry(() => undefined, OrderWorkflow);');
+    expect(result.code).toContain('__SENTRY__.withSentry(() => undefined, Greeter);');
+    expect(result.code).not.toContain('rpcTracePropagationBindings');
   });
 
   it('prefers cloudflare.config.ts over a wrangler config', async () => {
@@ -1164,7 +1191,7 @@ describe('instrument file auto-detection', () => {
     const code = ['class DurableObject {}', 'export class MyDO extends DurableObject {}'].join('\n');
     const result = await tx(code, entryPath)!;
     expect(result.code).toContain(
-      'const __SENTRY_OPTIONS__ = (env) => { const opts = (__SENTRY_OPTIONS_CALLBACK__)(env); return { ...opts, rpcTracePropagationBindings: ["MY_DO", ...(opts?.rpcTracePropagationBindings ?? [])] }; };',
+      'const __SENTRY_OPTIONS__ = (env) => { const opts = (__SENTRY_OPTIONS_CALLBACK__)(env); return { ...opts, rpcTracePropagationBindings: ["MY_DO", "MyDO", ...(opts?.rpcTracePropagationBindings ?? [])] }; };',
     );
     expect(result.code).toContain('__SENTRY__.instrumentDurableObjectWithSentry(__SENTRY_OPTIONS__,');
   });

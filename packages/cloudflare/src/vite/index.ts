@@ -61,7 +61,8 @@ export interface SentryCloudflareVitePluginOptions {
    * targets on or off. The targets that the object does not name stay on.
    *
    * The `worker` target also adds the bindings that resolve to the wrapped classes (this worker's
-   * own Durable Objects and self service bindings) to `rpcTracePropagationBindings`. Bindings to
+   * own Durable Objects and self service bindings), and the export names of the wrapped Durable
+   * Objects for calls through `ctx.exports`, to `rpcTracePropagationBindings`. Bindings to
    * other workers stay opt-in, their receivers may not run Sentry.
    *
    * The `worker` target also sets the `name` of your config as the default `serverName` and the

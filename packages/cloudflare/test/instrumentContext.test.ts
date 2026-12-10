@@ -116,6 +116,47 @@ describe('instrumentContext', () => {
     });
     expect(context.exports.Entrypoint).toBe(entrypoint);
   });
+
+  it('adds the trace to RPC calls on a Durable Object of exports that rpcTracePropagationBindings names', () => {
+    vi.spyOn(SentryCore, 'getTraceData').mockReturnValue({
+      'sentry-trace': '12345678901234567890123456789012-1234567890123456-1',
+      baggage: 'sentry-environment=production',
+    });
+    const increment = vi.fn().mockResolvedValue(6);
+    const counter = Object.assign(vi.fn(), {
+      idFromName: vi.fn(),
+      getByName: vi.fn().mockReturnValue(createRpcStub({ fetch: vi.fn(), increment })),
+    });
+    const context = { ...makeExecutionContextMock(), exports: { Counter: counter } };
+    const instrumented = instrumentContext(context, { rpcTracePropagationBindings: ['Counter'] });
+
+    instrumented.exports.Counter.getByName('user-42').increment(5);
+
+    expect(increment).toHaveBeenCalledWith(5, {
+      __sentry_rpc_meta__: {
+        'sentry-trace': '12345678901234567890123456789012-1234567890123456-1',
+        baggage: 'sentry-environment=production',
+      },
+    });
+  });
+
+  it('calls a Durable Object of exports that rpcTracePropagationBindings does not name with the original arguments', () => {
+    vi.spyOn(SentryCore, 'getTraceData').mockReturnValue({
+      'sentry-trace': '12345678901234567890123456789012-1234567890123456-1',
+      baggage: 'sentry-environment=production',
+    });
+    const increment = vi.fn().mockResolvedValue(6);
+    const counter = Object.assign(vi.fn(), {
+      idFromName: vi.fn(),
+      getByName: vi.fn().mockReturnValue(createRpcStub({ fetch: vi.fn(), increment })),
+    });
+    const context = { ...makeExecutionContextMock(), exports: { Counter: counter } };
+    const instrumented = instrumentContext(context, { rpcTracePropagationBindings: ['ORDERS'] });
+
+    instrumented.exports.Counter.getByName('user-42').increment(5);
+
+    expect(increment).toHaveBeenCalledWith(5);
+  });
 });
 
 /** An RPC stub returns a value for every property name, as workerd's RPC stubs do. */

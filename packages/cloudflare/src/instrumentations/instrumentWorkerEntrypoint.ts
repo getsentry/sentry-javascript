@@ -155,8 +155,8 @@ export function instrumentWorkerEntrypoint<
 
   const InstrumentedClass = new Proxy(WorkerEntrypointClass, {
     construct(target, [ctx, env]) {
-      const context = instrumentContext(ctx);
       const options = getFinalOptions(optionsCallback(env), env);
+      const context = instrumentContext(ctx, options);
       const instrumentedEnv = instrumentEnv(env, options);
       const obj = new target(context, instrumentedEnv);
 

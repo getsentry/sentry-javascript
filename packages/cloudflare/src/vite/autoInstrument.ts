@@ -209,6 +209,13 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
     // `withSentry` would start a second trace for each request.
     const reexportsEntry = reexportsAllFromSameFile(ast, normalizedId);
 
+    // `ctx.exports.<name>` reaches a Durable Object of this worker without a binding, and its RPC
+    // calls are matched by the export name.
+    const sameWorkerBindings = [
+      ...config.sameWorkerBindings,
+      ...config.durableObjects.map(({ className }) => ({ bindingName: className, className })),
+    ];
+
     // No registration import is injected here: the orchestrion plugin's
     // subscribe-injection makes each bundled package self-register its channel
     // subscriber on the global marker, so wrapping the entry with `withSentry`
@@ -221,7 +228,7 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
         agentClasses,
         optionsFn,
         optionsImport,
-        sameWorkerBindings: config.sameWorkerBindings,
+        sameWorkerBindings,
         sentryModule,
         workerInfo: { name: config.name, compatibilityDate: config.compatibilityDate },
         wrapDefault: !reexportsEntry,

@@ -83,8 +83,8 @@ export function instrumentExportedHandlerEmail<T extends AnyExportedHandler>(
       new Proxy(original, {
         apply(target, thisArg, args: Parameters<NonNullable<T['email']>>) {
           const [emailMessage, env, ctx] = args;
-          const context = instrumentContext(ctx);
           const options = getFinalOptions(optionsCallback(env), env);
+          const context = instrumentContext(ctx, options);
           args[1] = instrumentEnv(env, options);
           args[2] = context;
 
