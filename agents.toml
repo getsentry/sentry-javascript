@@ -47,10 +47,6 @@ name = "upgrade-dep"
 source = "path:.agents/skills/upgrade-dep"
 
 [[skills]]
-name = "bump-size-limit"
-source = "path:.agents/skills/bump-size-limit"
-
-[[skills]]
 name = "skill-scanner"
 source = "getsentry/skills"
 
@@ -81,10 +77,6 @@ source = "path:.agents/skills/track-framework-updates"
 [[skills]]
 name = "write-tests"
 source = "path:.agents/skills/write-tests"
-
-[[skills]]
-name = "port-span-names"
-source = "path:.agents/skills/port-span-names"
 
 [[skills]]
 name = "sdk-pr-review"
