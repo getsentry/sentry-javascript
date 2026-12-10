@@ -51,10 +51,6 @@ name = "bump-size-limit"
 source = "path:.agents/skills/bump-size-limit"
 
 [[skills]]
-name = "vendor-otel"
-source = "path:.agents/skills/vendor-otel"
-
-[[skills]]
 name = "skill-scanner"
 source = "getsentry/skills"
 
