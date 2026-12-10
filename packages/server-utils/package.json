@@ -171,6 +171,19 @@
         "default": "./build/esm-flat/nitro/module.js"
       },
       "require": "./build/cjs/nitro/module.js"
+    },
+    "./nitro/vite": {
+      "types": "./build/types/nitro/vite.d.ts",
+      "import": {
+        "workerd": "./build/esm/nitro/vite.js",
+        "worker": "./build/esm/nitro/vite.js",
+        "edge-light": "./build/esm/nitro/vite.js",
+        "node": "./build/esm-flat/nitro/vite.js",
+        "browser": "./build/esm/nitro/vite.js",
+        "module": "./build/esm/nitro/vite.js",
+        "default": "./build/esm-flat/nitro/vite.js"
+      },
+      "require": "./build/cjs/nitro/vite.js"
     }
   },
   "typesVersions": {
@@ -198,6 +211,9 @@
       ],
       "nitro": [
         "build/types/nitro/module.d.ts"
+      ],
+      "nitro/vite": [
+        "build/types/nitro/vite.d.ts"
       ]
     }
   },

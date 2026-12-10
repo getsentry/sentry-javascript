@@ -1,6 +1,6 @@
-import { createSentryNitroModule } from '@sentry/server-utils/nitro';
-import type { SentryNitroModule, SentryNitroOptions } from '@sentry/server-utils/nitro';
-import type { VitePlugin } from '@sentry/server-utils/orchestrion/vite';
+import type { VitePlugin } from '../orchestrion/bundler/vite';
+import { createSentryNitroModule } from './module';
+import type { SentryNitroModule, SentryNitroOptions } from './module';
 
 export type SentryNitroVitePluginOptions = Pick<SentryNitroOptions, 'serverConfigFile'>;
 

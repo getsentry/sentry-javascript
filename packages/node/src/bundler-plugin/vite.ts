@@ -3,8 +3,8 @@ import type { SentryVitePluginOptions as SentryVitePluginOptionsBase } from '@se
 import type { InstrumentationConfig } from '@sentry/server-utils';
 import { sentryOrchestrionPlugin } from '@sentry/server-utils/orchestrion/vite';
 import type { VitePlugin } from '@sentry/server-utils/orchestrion/vite';
-import { sentryNitroVitePlugins } from './nitro';
-import type { SentryNitroVitePluginOptions } from './nitro';
+import { sentryNitroVitePlugins } from '@sentry/server-utils/nitro/vite';
+import type { SentryNitroVitePluginOptions } from '@sentry/server-utils/nitro/vite';
 
 export type SentryVitePluginOptions = SentryVitePluginOptionsBase & {
   /**
