@@ -11,7 +11,7 @@ const RUNTIME_PLUGIN_FILE = resolve(__dirname, '../../src/integrations/nitro/run
 
 type BundlerConfig = { plugins?: unknown };
 type BuildConfig = { builder?: string; rollup?: BundlerConfig; rolldown?: BundlerConfig };
-type HookName = 'build:config' | 'rollup:before';
+type HookName = 'build:config' | 'rollup:before' | 'compiled';
 
 let rootDir: string;
 
@@ -20,7 +20,15 @@ function createNitro(options: Partial<NitroLike['options']> = {}, version = '3.0
   const callHook = (name: HookName, config: BuildConfig | BundlerConfig) =>
     hooks.filter(hook => hook.name === name).forEach(hook => hook.callback(nitro, config as never));
   const nitro = {
-    options: { rootDir, modules: [], plugins: [USER_PLUGIN], scanDirs: [], virtual: {}, ...options },
+    options: {
+      rootDir,
+      modules: [],
+      plugins: [USER_PLUGIN],
+      scanDirs: [],
+      virtual: {},
+      output: { serverDir: join(rootDir, '.output/server') },
+      ...options,
+    },
     meta: { version },
     logger: { warn: vi.fn() },
     hooks: {
