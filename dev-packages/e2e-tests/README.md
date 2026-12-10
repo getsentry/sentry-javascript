@@ -25,7 +25,9 @@ cd dev-packages/e2e-tests
 After SDK changes, rebuild and repack the affected packages before rerunning tests. For example, from the repository root:
 
 ```bash
-pnpm exec nx run-many -t build:tarball -p @sentry/node
+cd packages/<package-name>
+pnpm run build && pnpm run build:tarball
+cd ../..
 ```
 
 Run the following setup and test commands from `dev-packages/e2e-tests`:
