@@ -41,7 +41,7 @@ import {
 } from '../common/utils/responseEnd';
 import { setUrlProcessingMetadata } from '../common/utils/setUrlProcessingMetadata';
 import { distDirRewriteFramesIntegration } from './distDirRewriteFramesIntegration';
-import { enhanceMiddlewareRootSpan } from '../common/enhanceMiddlewareRootSpan';
+import { enhanceMiddlewareRootSpan, getMiddlewareSegmentName } from '../common/enhanceMiddlewareRootSpan';
 import { enhanceRunHandlerRootSpan } from './enhanceRunHandlerRootSpan';
 import { isolateRequestsOnTracerProvider, isRequestIsolated } from './isolateRequestsOnTracerProvider';
 import {
@@ -209,6 +209,17 @@ export function init(options: VercelEdgeOptions = {}): void {
     if (spanAttributes?.[ATTR_NEXT_SPAN_TYPE] === 'Middleware.execute') {
       span.setAttribute(SENTRY_OP, MIDDLEWARE);
       span.setAttribute(SENTRY_SEGMENT_NAME_SOURCE, 'url');
+    }
+
+    // Next.js reads the trace context it hands over to the render while the middleware runs. Named here, the dynamic
+    // sampling context of the trace carries the route.
+    const spanType = spanAttributes?.[ATTR_NEXT_SPAN_TYPE];
+    if (isRootSpan && (spanType === 'Middleware.execute' || spanType === 'Next.request')) {
+      const segmentName = getMiddlewareSegmentName(spanAttributes);
+      if (segmentName) {
+        createLiveRootSpanAdapter(span).setName(segmentName);
+        span.setAttribute(SENTRY_SEGMENT_NAME_SOURCE, 'route');
+      }
     }
 
     // Backfill op and source for pages-router API routes: we no longer create this span in the wrapper,

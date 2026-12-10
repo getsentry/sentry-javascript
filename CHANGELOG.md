@@ -4,6 +4,10 @@
 
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 
+- **feat(nextjs): Name the proxy segment after the route of the request ([#27302](https://github.com/getsentry/sentry-javascript/pull/27302))**
+
+  The root middleware span is now parameterized with the route of the request, for example `middleware GET /users/[id]` instead of `middleware GET`.
+
 ## 11.25.0
 
 ### Important Changes

@@ -7,12 +7,14 @@ import {
 } from '@sentry/conventions/attributes';
 import { MIDDLEWARE } from '@sentry/conventions/op';
 import type { Client } from '@sentry/core';
-import { addChildSpanToSpan, SentrySpan, spanToStaticSpanJSON } from '@sentry/core';
-import { describe, expect, it } from 'vitest';
+import { addChildSpanToSpan, GLOBAL_OBJ, SentrySpan, spanToStaticSpanJSON } from '@sentry/core';
+import { afterEach, describe, expect, it } from 'vitest';
 import { ATTR_NEXT_SPAN_NAME, ATTR_NEXT_SPAN_TYPE } from '../../src/common/nextSpanAttributes';
 import { handleOnSpanStart } from '../../src/server/serverSpanHooks';
 
 const client = { getOptions: () => ({}) } as unknown as Client;
+
+const globalWithInjectedValues = GLOBAL_OBJ as typeof GLOBAL_OBJ & { _sentryRouteManifest?: string };
 
 describe('handleOnSpanStart', () => {
   it('names the root span after the middleware when Next.js started the root span', () => {
@@ -32,6 +34,116 @@ describe('handleOnSpanStart', () => {
       [ATTR_NEXT_SPAN_TYPE]: 'Middleware.execute',
       [ATTR_NEXT_SPAN_NAME]: 'middleware GET',
       [SENTRY_SEGMENT_NAME_SOURCE]: 'route',
+    });
+  });
+
+  describe('with a route manifest', () => {
+    afterEach(() => {
+      globalWithInjectedValues._sentryRouteManifest = undefined;
+    });
+
+    it('names the root span after the middleware and the route of the request', () => {
+      globalWithInjectedValues._sentryRouteManifest = JSON.stringify({
+        staticRoutes: [],
+        dynamicRoutes: [{ path: '/users/:id', regex: '^/users/([^/]+)$', paramNames: ['id'] }],
+      });
+      const middlewareSpan = new SentrySpan({
+        sampled: true,
+        name: 'middleware GET',
+        attributes: {
+          'next.span_type': 'Middleware.execute',
+          'next.span_name': 'middleware GET',
+          'http.target': '/users/123',
+        },
+      });
+
+      handleOnSpanStart(middlewareSpan, client);
+
+      const { description, data } = spanToStaticSpanJSON(middlewareSpan);
+      expect(description).toBe('middleware GET /users/[id]');
+      expect(data[SENTRY_SEGMENT_NAME_SOURCE]).toBe('route');
+      expect(data[HTTP_ROUTE]).toBeUndefined();
+    });
+
+    it('names a root span that another SDK started after the middleware and the route of the request', () => {
+      globalWithInjectedValues._sentryRouteManifest = JSON.stringify({
+        staticRoutes: [],
+        dynamicRoutes: [{ path: '/users/:id', regex: '^/users/([^/]+)$', paramNames: ['id'] }],
+      });
+      const rootSpan = new SentrySpan({ sampled: true, name: 'GET', attributes: { 'http.request.method': 'GET' } });
+      const middlewareSpan = new SentrySpan({
+        sampled: true,
+        name: 'middleware GET',
+        attributes: {
+          'next.span_type': 'Middleware.execute',
+          'next.span_name': 'middleware GET',
+          'http.target': '/users/123',
+        },
+      });
+      addChildSpanToSpan(rootSpan, middlewareSpan);
+
+      handleOnSpanStart(middlewareSpan, client);
+
+      expect(spanToStaticSpanJSON(rootSpan).description).toBe('middleware GET /users/[id]');
+    });
+
+    it('names the Next.request root span after the route of the request when it starts', () => {
+      globalWithInjectedValues._sentryRouteManifest = JSON.stringify({
+        staticRoutes: [],
+        dynamicRoutes: [{ path: '/users/:id', regex: '^/users/([^/]+)$', paramNames: ['id'] }],
+      });
+      const rootSpan = new SentrySpan({
+        sampled: true,
+        name: 'GET',
+        attributes: {
+          'next.span_type': 'Next.request',
+          'next.span_name': 'GET',
+          'http.method': 'GET',
+          'http.target': '/users/123',
+        },
+      });
+
+      handleOnSpanStart(rootSpan, client);
+
+      const { description, data } = spanToStaticSpanJSON(rootSpan);
+      expect(description).toBe('middleware GET /users/[id]');
+      expect(data[SENTRY_SEGMENT_NAME_SOURCE]).toBe('route');
+    });
+
+    it('names the Next.request root span of a proxy run after the middleware and the route of the request', () => {
+      globalWithInjectedValues._sentryRouteManifest = JSON.stringify({
+        staticRoutes: [{ path: '/pricing' }],
+        dynamicRoutes: [],
+      });
+      const rootSpan = new SentrySpan({
+        sampled: true,
+        name: 'GET',
+        attributes: {
+          'next.span_type': 'Next.request',
+          'next.span_name': 'GET',
+          'http.method': 'GET',
+          'http.target': '/pricing',
+        },
+      });
+      const middlewareSpan = new SentrySpan({
+        sampled: true,
+        name: 'middleware GET',
+        attributes: {
+          'next.span_type': 'Middleware.execute',
+          'next.span_name': 'middleware GET',
+          'http.method': 'GET',
+          'http.target': '/pricing',
+        },
+      });
+      addChildSpanToSpan(rootSpan, middlewareSpan);
+
+      handleOnSpanStart(middlewareSpan, client);
+
+      const root = spanToStaticSpanJSON(rootSpan);
+      expect(root.description).toBe('middleware GET /pricing');
+      expect(root.data[SENTRY_SEGMENT_NAME_SOURCE]).toBe('route');
+      expect(root.data[HTTP_ROUTE]).toBeUndefined();
+      expect(spanToStaticSpanJSON(middlewareSpan).data[SENTRY_OP]).toBe(MIDDLEWARE);
     });
   });
 

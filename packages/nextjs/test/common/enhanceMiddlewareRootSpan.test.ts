@@ -1,5 +1,6 @@
 import { SENTRY_SEGMENT_NAME_SOURCE } from '@sentry/conventions/attributes';
-import { describe, expect, it } from 'vitest';
+import { GLOBAL_OBJ } from '@sentry/core';
+import { afterEach, describe, expect, it } from 'vitest';
 import { enhanceMiddlewareRootSpan } from '../../src/common/enhanceMiddlewareRootSpan';
 import { ATTR_NEXT_SPAN_NAME, ATTR_NEXT_SPAN_TYPE } from '../../src/common/nextSpanAttributes';
 
@@ -22,6 +23,11 @@ function makeSpan(attributes: Record<string, unknown>, name?: string) {
     getSource: () => attributes[SENTRY_SEGMENT_NAME_SOURCE],
   };
 }
+
+const globalWithInjectedValues = GLOBAL_OBJ as typeof GLOBAL_OBJ & {
+  _sentryRouteManifest?: string;
+  _sentryBasePath?: string;
+};
 
 describe('enhanceMiddlewareRootSpan', () => {
   it('does nothing for spans that are not Middleware.execute', () => {
@@ -154,16 +160,79 @@ describe('enhanceMiddlewareRootSpan', () => {
     expect(getName()).toBe('middleware CONNECT /foo');
   });
 
-  it('sets the op and names the Next.request root span of a proxy run after its method', () => {
-    const { span, getName, getOp, getSource } = makeSpan(
-      { [ATTR_NEXT_SPAN_TYPE]: 'Next.request', [ATTR_NEXT_SPAN_NAME]: 'GET', 'http.method': 'GET' },
-      'GET',
-    );
+  describe('with a route manifest', () => {
+    afterEach(() => {
+      globalWithInjectedValues._sentryRouteManifest = undefined;
+      globalWithInjectedValues._sentryBasePath = undefined;
+    });
 
-    enhanceMiddlewareRootSpan(span);
+    function injectManifest(): void {
+      globalWithInjectedValues._sentryRouteManifest = JSON.stringify({
+        staticRoutes: [{ path: '/' }, { path: '/pricing' }, { path: '/docs/pricing' }],
+        dynamicRoutes: [
+          { path: '/users/:id', regex: '^/users/([^/]+)$', paramNames: ['id'] },
+          { path: '/blog/:slug*', regex: '^/blog/(.+)$', paramNames: ['slug'] },
+          { path: '/shop/:path*?', regex: '^/shop(?:/(.*))?$', paramNames: ['path'] },
+        ],
+      });
+    }
 
-    expect(getName()).toBe('middleware GET');
-    expect(getOp()).toBe('middleware');
-    expect(getSource()).toBe('route');
+    it.each([
+      ['/', 'middleware GET /'],
+      ['/pricing', 'middleware GET /pricing'],
+      ['/pricing/', 'middleware GET /pricing'],
+      ['/users/123', 'middleware GET /users/[id]'],
+      ['/users/123?tab=posts', 'middleware GET /users/[id]'],
+      ['/blog/2026/hello', 'middleware GET /blog/[...slug]'],
+      ['/shop', 'middleware GET /shop/[[...path]]'],
+      ['/api/endpoint', 'middleware GET'],
+    ])('names a proxy run for "%s" "%s"', (target, expected) => {
+      injectManifest();
+      const { span, getName, getSource } = makeSpan(
+        { [ATTR_NEXT_SPAN_TYPE]: 'Middleware.execute', [ATTR_NEXT_SPAN_NAME]: 'middleware GET', 'http.target': target },
+        'middleware GET',
+      );
+
+      enhanceMiddlewareRootSpan(span);
+
+      expect(getName()).toBe(expected);
+      expect(getSource()).toBe('route');
+    });
+
+    it('names the Next.request root span of a proxy run after its method and route', () => {
+      injectManifest();
+      const { span, getName, getOp, getSource } = makeSpan(
+        {
+          [ATTR_NEXT_SPAN_TYPE]: 'Next.request',
+          [ATTR_NEXT_SPAN_NAME]: 'GET',
+          'http.method': 'GET',
+          'http.target': '/users/123',
+        },
+        'GET',
+      );
+
+      enhanceMiddlewareRootSpan(span);
+
+      expect(getName()).toBe('middleware GET /users/[id]');
+      expect(getOp()).toBe('middleware');
+      expect(getSource()).toBe('route');
+    });
+
+    it('matches the path of the request with the base path, but names the route without it', () => {
+      injectManifest();
+      globalWithInjectedValues._sentryBasePath = '/docs';
+      const { span, getName } = makeSpan(
+        {
+          [ATTR_NEXT_SPAN_TYPE]: 'Middleware.execute',
+          [ATTR_NEXT_SPAN_NAME]: 'middleware GET',
+          'http.target': '/pricing',
+        },
+        'middleware GET',
+      );
+
+      enhanceMiddlewareRootSpan(span);
+
+      expect(getName()).toBe('middleware GET /pricing');
+    });
   });
 });
