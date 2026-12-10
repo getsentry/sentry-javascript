@@ -2,6 +2,7 @@
 import { getClient } from '../currentScopes';
 import type { HandlerDataFetch } from '../types/instrument';
 import type { WebFetchHeaders } from '../types/webfetchapi';
+import { setFetchErrorStack } from '../utils/eventbuilder';
 import { isError, isObjectLike, isRequest } from '../utils/is';
 import { isBrowser } from '../utils/isBrowser';
 import { addNonEnumerableProperty, fill } from '../utils/object';
@@ -114,7 +115,7 @@ function instrumentFetch(onFetchResolved?: (response: Response) => void): void {
               // Kept off `error.stack`, so that the app gets the error as the browser threw it:
               // `is-network-error` (and `p-retry`) only accept Safari's "Load failed" without a stack.
               // The event builders use this stack instead, so events still show which fetch call failed.
-              addNonEnumerableProperty(error, '__sentry_fetch_stack__', virtualError.stack);
+              setFetchErrorStack(error, virtualError.stack);
             } else if (isBrowser() && isNativeFunction(target) && isError(error) && error.name === 'TypeError') {
               // Browsers record the stack of a native fetch error at the call site,
               // so the innermost frame of this error is this proxy trap.

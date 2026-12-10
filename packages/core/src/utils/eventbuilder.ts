@@ -10,7 +10,7 @@ import type { StackParser } from '../types/stacktrace';
 import { isError, isErrorEvent, isParameterizedString, isPlainObject, isPrimitive } from './is';
 import { addExceptionMechanism, addExceptionTypeValue } from './misc';
 import { normalizeToSize, stringifyValue } from './normalize';
-import { extractExceptionKeysForMessage } from './object';
+import { addNonEnumerableProperty, extractExceptionKeysForMessage } from './object';
 import { stringify } from './string';
 
 /**
@@ -20,11 +20,22 @@ export function parseStackFrames(stackParser: StackParser, error: Error): StackF
   return stackParser(error.stack || getFetchErrorStack(error) || '', 1);
 }
 
+const FETCH_ERROR_STACK_KEY = '__sentry_fetch_stack__';
+
+type ErrorWithFetchStack = Error & { [FETCH_ERROR_STACK_KEY]?: unknown };
+
+/**
+ * Stores the call-site stack of a fetch error that has no stack, without changing `error.stack`.
+ */
+export function setFetchErrorStack(error: Error, stack: string | undefined): void {
+  addNonEnumerableProperty(error, FETCH_ERROR_STACK_KEY, stack);
+}
+
 /**
  * Returns the call-site stack the fetch instrumentation stored for a fetch error that has no stack.
  */
 export function getFetchErrorStack(error: Error): string | undefined {
-  const stack = (error as { __sentry_fetch_stack__?: unknown }).__sentry_fetch_stack__;
+  const stack = (error as ErrorWithFetchStack)[FETCH_ERROR_STACK_KEY];
   return typeof stack === 'string' ? stack : undefined;
 }
 

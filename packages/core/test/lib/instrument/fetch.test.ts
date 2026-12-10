@@ -1,6 +1,7 @@
 import { runInNewContext } from 'node:vm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseFetchArgs } from '../../../src/instrument/fetch';
+import { getFetchErrorStack } from '../../../src/utils/eventbuilder';
 import { GLOBAL_OBJ } from '../../../src/utils/worldwide';
 
 describe('instrument > parseFetchArgs', () => {
@@ -135,7 +136,7 @@ describe('instrument > addFetchInstrumentationHandler', () => {
 
     expect(error.stack).toBeUndefined();
     expect(Object.keys(error)).toEqual([]);
-    expect((error as { __sentry_fetch_stack__?: string }).__sentry_fetch_stack__).toContain('fetch.test.ts');
+    expect(getFetchErrorStack(error)).toContain('fetch.test.ts');
   });
 
   describe('relative URLs', () => {

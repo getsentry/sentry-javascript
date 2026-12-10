@@ -3,7 +3,7 @@
  */
 
 import { runInNewContext } from 'node:vm';
-import { addNonEnumerableProperty } from '@sentry/core';
+import { addNonEnumerableProperty, setFetchErrorStack } from '@sentry/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defaultStackParser } from '../src';
 import { eventFromMessage, eventFromUnknownInput, extractMessage, extractType } from '../src/eventbuilder';
@@ -475,9 +475,8 @@ describe('stack stored by the fetch instrumentation', () => {
   it('uses the stored stack for an error without a stack and drops the instrumentation frame', () => {
     const error = new TypeError('Load failed');
     Reflect.deleteProperty(error, 'stack');
-    addNonEnumerableProperty(
+    setFetchErrorStack(
       error,
-      '__sentry_fetch_stack__',
       [
         'Error',
         '    at Object.apply (http://localhost/sentry.js:70:30)',
