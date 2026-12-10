@@ -16,6 +16,9 @@ import {
 import { sentryOrchestrionPlugin } from '@sentry/server-utils/orchestrion/vite';
 import { sentryCloudflareAutoInstrumentPlugin } from './autoInstrument';
 import { sentryMastraObservabilityProviderPlugin } from './mastraObservability';
+import type { WorkerOption } from './workerOption';
+
+export type { WorkerOption };
 
 /**
  * Options for {@link sentryCloudflareVitePlugin}.
@@ -34,6 +37,19 @@ export interface SentryCloudflareVitePluginOptions {
    */
   wranglerConfigPath?: string;
   /**
+   * Describes the Worker for auto-instrumentation when no config file does, for example when
+   * Alchemy builds the Worker and deploys it through the Cloudflare API. When set, the plugin
+   * reads no `cloudflare.config.ts` or wrangler config.
+   *
+   * @example
+   * ```ts
+   * sentryCloudflareVitePlugin({
+   *   worker: { main: 'src/worker.ts', durableObjects: { COUNTER: 'Counter' } },
+   * });
+   * ```
+   */
+  worker?: WorkerOption;
+  /**
    * Build-time automatic instrumentation of supported dependencies (e.g.
    * database clients like `mysql`) so the Sentry Cloudflare SDK can trace them
    * without monkey-patching, which wouldn't work in workerd anyway.
@@ -51,8 +67,8 @@ export interface SentryCloudflareVitePluginOptions {
    * Automatic instrumentation of your Worker code at build time, by target.
    *
    * - `worker`: wraps your Worker at build time so you don't have to edit
-   *   your entry: the plugin reads your `cloudflare.config.ts` or wrangler
-   *   config, wraps the default export with `Sentry.withSentry()` (sourcing
+   *   your entry: the plugin reads your `cloudflare.config.ts`, wrangler
+   *   config or `worker` option, wraps the default export with `Sentry.withSentry()` (sourcing
    *   options from a co-located `instrument.*` file, falling back to env),
    *   and wraps any configured Durable Object class with
    *   `instrumentDurableObjectWithSentry`. Both `vite build` and `vite dev`
@@ -97,7 +113,7 @@ export interface SentryCloudflareVitePluginOptions {
  *   they are traced without changing your application code — opt out with
  *   `buildTimeInstrumentation: false`, and
  * - wraps your Worker entry (and any Durable Object, Workflow or
- *   WorkerEntrypoint class in your `cloudflare.config.ts` or wrangler config) with the matching Sentry
+ *   WorkerEntrypoint class in your `cloudflare.config.ts`, wrangler config or `worker` option) with the matching Sentry
  *   helper — opt out with `autoInstrument: false` and call
  *   `Sentry.withSentry()` yourself. WorkerEntrypoint classes that another Vite
  *   plugin adds to the Worker's exports, such as the Workers Cache entrypoints
@@ -140,7 +156,12 @@ export function sentryCloudflareVitePlugin(options: SentryCloudflareVitePluginOp
     sentryMastraObservabilityProviderPlugin(),
     createTransformPlugin('vite', [createVoidMiddlewareRule('@sentry/cloudflare')]) as TransformPlugin,
     ...(autoInstrument.worker
-      ? [sentryCloudflareAutoInstrumentPlugin({ wranglerConfigPath: options.wranglerConfigPath })]
+      ? [
+          sentryCloudflareAutoInstrumentPlugin({
+            wranglerConfigPath: options.wranglerConfigPath,
+            worker: options.worker,
+          }),
+        ]
       : []),
   ];
 }
