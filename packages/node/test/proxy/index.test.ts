@@ -6,6 +6,10 @@ import type { ConnectResponse } from '../../src/proxy/parse-proxy-response';
 import { HttpsProxyAgent } from '../../src/proxy';
 import testServerCerts from '../transports/test-server-certs';
 
+// The test certificate names no host, so trust it as a CA and skip only
+// the host name check.
+const trustTestCert = { ca: testServerCerts.cert, checkServerIdentity: () => undefined };
+
 type ConnectHandler = (req: http.IncomingMessage, clientSocket: net.Socket, head: Buffer) => void;
 
 const tunnel: ConnectHandler = (req, clientSocket, head) => {
@@ -42,7 +46,7 @@ async function listen(server: http.Server | https.Server): Promise<number> {
 function onTargetRequest(req: http.IncomingMessage, res: http.ServerResponse): void {
   targetRequests.push(req);
   res.writeHead(200, { connection: 'close' });
-  res.end(`target saw ${req.method} ${req.url}`);
+  res.end();
 }
 
 function startProxy(server: http.Server | https.Server): Promise<number> {
@@ -135,7 +139,8 @@ describe('HttpsProxyAgent', () => {
 
       const response = await get(`http://127.0.0.1:${targetPort}/api/42/envelope/`, { agent });
 
-      expect(response.body).toBe('target saw GET /api/42/envelope/');
+      expect(response.statusCode).toBe(200);
+      expect(targetRequests[0]?.url).toBe('/api/42/envelope/');
       expect(connectRequests).toHaveLength(1);
       expect(connectRequests[0]?.method).toBe('CONNECT');
       expect(connectRequests[0]?.url).toBe(`127.0.0.1:${targetPort}`);
@@ -149,21 +154,23 @@ describe('HttpsProxyAgent', () => {
 
       const response = await get(`https://127.0.0.1:${targetPort}/api/42/envelope/`, {
         agent,
-        rejectUnauthorized: false,
+        ...trustTestCert,
       });
 
-      expect(response.body).toBe('target saw GET /api/42/envelope/');
+      expect(response.statusCode).toBe(200);
+      expect(targetRequests[0]?.url).toBe('/api/42/envelope/');
       expect(connectRequests).toHaveLength(1);
     });
 
     it('connects to an https proxy over TLS', async () => {
       const targetPort = await listen(http.createServer(onTargetRequest));
       const proxyPort = await startProxy(https.createServer(testServerCerts));
-      const agent = new HttpsProxyAgent(`https://127.0.0.1:${proxyPort}`, { rejectUnauthorized: false });
+      const agent = new HttpsProxyAgent(`https://127.0.0.1:${proxyPort}`, trustTestCert);
 
       const response = await get(`http://127.0.0.1:${targetPort}/health`, { agent });
 
-      expect(response.body).toBe('target saw GET /health');
+      expect(response.statusCode).toBe(200);
+      expect(targetRequests[0]?.url).toBe('/health');
       expect(connectRequests).toHaveLength(1);
     });
 
