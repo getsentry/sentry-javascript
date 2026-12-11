@@ -15,4 +15,13 @@ describe('formatReport', () => {
       '[Sentry] Could not auto-instrument requestMiddleware and functionMiddleware in /app/start.ts.',
     );
   });
+
+  it('formats the list it is given', () => {
+    const report = createReport();
+    report.skipped.push('loud');
+    report.skippedDebug.push('createBrowserRouter()');
+    expect(formatReport(report, '/app/main.tsx', report.skippedDebug)).toBe(
+      '[Sentry] Could not auto-instrument createBrowserRouter() in /app/main.tsx.',
+    );
+  });
 });

@@ -129,6 +129,20 @@ describe('createCallSiteRewriter', () => {
     expect(warn).toHaveBeenCalledWith('[Sentry] Could not auto-instrument array in /app/a.ts.');
   });
 
+  it('sends the sites of skippedDebug to the debug logger only', () => {
+    const warn = vi.fn();
+    const debug = vi.fn();
+    const quiet: RewriteRule = {
+      name: 'quiet',
+      include: {},
+      apply: ({ state }) => void state.report.skippedDebug.push('router'),
+    };
+    const result = createCallSiteRewriter([quiet], { logger: { warn, debug } }).transform('g();', '/app/a.ts');
+    expect(result).toBeNull();
+    expect(warn).not.toHaveBeenCalled();
+    expect(debug).toHaveBeenCalledWith('[Sentry] Could not auto-instrument router in /app/a.ts.');
+  });
+
   it.each([
     ['the id is excluded', { exclude: /node_modules/ }, undefined],
     ['the source fails the pattern', { code: /<[A-Z]/ }, undefined],
@@ -170,6 +184,7 @@ describe('createCallSiteRewriter', () => {
       apply: ctx => {
         importRule.apply(ctx);
         ctx.state.report.skipped.push('site');
+        ctx.state.report.skippedDebug.push('quiet site');
         ctx.state.needsImport = true;
         return fail();
       },
@@ -185,15 +200,17 @@ describe('createCallSiteRewriter', () => {
       ['rejects', () => Promise.reject(new Error('broken'))],
     ])('loses its changes when it %s, and the other rules run', async (_, fail) => {
       const warn = vi.fn();
+      const debug = vi.fn();
       const seen: boolean[] = [];
       const spy: RewriteRule = { name: 'spy', include: {}, apply: ({ state }) => void seen.push(state.needsImport) };
       const rules = [arrayRule, failing(fail), spy, importRule];
 
-      const result = await createCallSiteRewriter(rules, { logger: { warn } }).transform('g();', '/app/a.ts');
+      const result = await createCallSiteRewriter(rules, { logger: { warn, debug } }).transform('g();', '/app/a.ts');
       expect(result?.code).toBe("import { wrap } from 'sentry';\ng();");
       expect(seen).toEqual([false]);
       expect(warn).toHaveBeenCalledTimes(1);
       expect(warn).toHaveBeenCalledWith('[Sentry] Skipped the "failing" rule in /app/a.ts: broken');
+      expect(debug).not.toHaveBeenCalled();
     });
 
     it('warns on the console without a logger', () => {

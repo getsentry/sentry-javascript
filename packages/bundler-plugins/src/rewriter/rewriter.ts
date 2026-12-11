@@ -97,8 +97,9 @@ export interface RewriterOptions {
   /**
    * Receives the warning for sites a rule could not wrap, and the warning
    * for a dropped rule. Without a logger, the second goes to the console.
+   * `debug` receives the sites of `report.skippedDebug`.
    */
-  logger?: { warn(message: string): void };
+  logger?: { warn(message: string): void; debug?(message: string): void };
   /**
    * Adds identifier names to the map of a module that was parsed. SWC takes
    * names only from the map it gets, so a loader for Next.js needs them.
@@ -168,6 +169,8 @@ export function createCallSiteRewriter(rules: RewriteRule[], options: RewriterOp
     const finish = (): RewriteOutput | null => {
       const warning = formatReport(state.report, id);
       if (warning) options.logger?.warn(warning);
+      const note = formatReport(state.report, id, state.report.skippedDebug);
+      if (note) options.logger?.debug?.(note);
       if (state.edits.length === 0) return null;
       if (meta?.magicString) {
         applyEditsTo(meta.magicString, state.edits);
@@ -264,6 +267,7 @@ function snapshot(state: RewriteState): { editCount: number; restore: () => void
   const report = {
     wrapped: [...state.report.wrapped],
     skipped: [...state.report.skipped],
+    skippedDebug: [...state.report.skippedDebug],
     alreadyWrapped: [...state.report.alreadyWrapped],
   };
 
