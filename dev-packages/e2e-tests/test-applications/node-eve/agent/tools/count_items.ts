@@ -2,10 +2,8 @@ import DataLoader from 'dataloader';
 import { defineTool } from 'eve/tools';
 import { z } from 'zod';
 
-// Uses `dataloader` so the e2e test can assert Sentry's orchestrion-based
-// instrumentation of it. Unlike the Vercel AI SDK (native diagnostics channel),
-// orchestrion packages are only instrumented when the Sentry loader is
-// registered at process start (the "orchestrion" test variant).
+// Uses `dataloader` so the e2e test can assert Sentry's orchestrion-based instrumentation of it.
+// `tests/dataloader.test.ts` lists the setups where it is instrumented.
 export default defineTool({
   description: 'Count the number of letters in each given name. Call this when asked to count items.',
   inputSchema: z.object({ names: z.array(z.string()).min(1) }),
