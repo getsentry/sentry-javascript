@@ -619,6 +619,33 @@ describe('registerWebWorker', () => {
       });
     });
 
+    it('sends the stored stack of a fetch error without a stack, which structured clone drops', () => {
+      registerWebWorker({ self: mockWorkerSelf as any });
+
+      const reason = new TypeError('Load failed');
+      Reflect.deleteProperty(reason, 'stack');
+      SentryCore.setFetchErrorStack(reason, 'stored stack');
+      trigger('unhandledrejection', { reason });
+
+      expect(mockWorkerSelf.postMessage).toHaveBeenLastCalledWith({
+        _sentryMessage: true,
+        _sentryWorkerError: expect.objectContaining({ reason, fetchStack: 'stored stack' }),
+      });
+    });
+
+    it("sends the host of a failed fetch with `enhanceFetchErrorMessages: 'report-only'`", () => {
+      registerWebWorker({ self: mockWorkerSelf as any });
+
+      const reason = new TypeError('Load failed');
+      SentryCore.setFetchErrorUrlHost(reason, 'example.com');
+      trigger('unhandledrejection', { reason });
+
+      expect(mockWorkerSelf.postMessage).toHaveBeenLastCalledWith({
+        _sentryMessage: true,
+        _sentryWorkerError: expect.objectContaining({ reason, fetchUrlHost: 'example.com' }),
+      });
+    });
+
     describe('when the reason cannot be structured-cloned', () => {
       beforeEach(() => {
         mockWorkerSelf.postMessage.mockImplementation(message => structuredClone(message));
@@ -884,6 +911,46 @@ describe('forwarded worker errors', () => {
       }),
       expect.anything(),
     );
+  });
+
+  it('uses the forwarded stack of a fetch error without a stack', () => {
+    const reason = new TypeError('Load failed');
+    Reflect.deleteProperty(reason, 'stack');
+
+    forward({
+      reason,
+      kind: 'unhandledrejection',
+      fetchStack: [
+        'Error',
+        '    at Object.apply (http://localhost/sentry.js:70:30)',
+        '    at loadUsers (http://localhost/worker.js:10:5)',
+      ].join('\n'),
+    });
+
+    expect(reason.stack).toBeUndefined();
+    expectCapturedException({
+      stacktrace: { frames: [expect.objectContaining({ function: 'loadUsers' })] },
+    });
+  });
+
+  it('adds the forwarded fetch host to the message', () => {
+    const reason = new TypeError('Load failed');
+
+    forward({ reason, kind: 'unhandledrejection', fetchUrlHost: 'example.com' });
+
+    expect(reason.message).toBe('Load failed');
+    expectCapturedException({ value: 'Load failed (example.com)' });
+  });
+
+  it('does not add the fetch host twice to a plain copy, whose message already has it', () => {
+    forward({
+      reason: { message: 'Load failed (example.com)' },
+      plainError: true,
+      kind: 'unhandledrejection',
+      fetchUrlHost: 'example.com',
+    });
+
+    expectCapturedException({ value: 'Load failed (example.com)' });
   });
 
   it('does not apply promise-rejection wording to a thrown primitive', () => {

@@ -1,7 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { sentryTest } from '../../../utils/fixtures';
-import { shouldSkipFeedbackTest } from '../../../utils/helpers';
 
 async function drawBox(page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
   await page.mouse.move(from.x, from.y);
@@ -11,7 +10,6 @@ async function drawBox(page: Page, from: { x: number; y: number }, to: { x: numb
 }
 
 sentryTest.beforeEach(async ({ getLocalTestUrl, page, browserName }) => {
-  sentryTest.skip(shouldSkipFeedbackTest());
   sentryTest.skip(browserName !== 'chromium', 'The canvas screen-capture fixture requires Chromium.');
 
   await page.addInitScript(() => {

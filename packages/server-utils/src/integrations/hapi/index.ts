@@ -120,7 +120,7 @@ function instrumentHapi(shouldHandleError?: HapiShouldHandleError): void {
  * `orchestrion:@hapi/hapi:route` / `:ext` channels injected into `@hapi/hapi`'s
  * `lib/server.js`. Requires the Sentry runtime hook or bundler plugin.
  */
-export const hapiIntegration = defineIntegration(_hapiIntegration);
+export const hapiIntegration = /* @__PURE__ */ defineIntegration(_hapiIntegration);
 
 /**
  * Add a Hapi plugin to capture errors to Sentry.

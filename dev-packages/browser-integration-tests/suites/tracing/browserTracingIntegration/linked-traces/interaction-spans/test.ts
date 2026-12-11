@@ -5,6 +5,8 @@ import { sentryTest } from '../../../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../../../utils/helpers';
 import { getSpanOp, waitForStreamedSpan } from '../../../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest());
+
 /*
   This is quite peculiar behavior but it's a result of the route-based trace lifetime.
   Once we shortened trace lifetime, this whole scenario will change as the interaction
@@ -14,8 +16,6 @@ import { getSpanOp, waitForStreamedSpan } from '../../../../../utils/spanUtils';
 sentryTest(
   'only the first root spans in the trace link back to the previous trace',
   async ({ getLocalTestUrl, page }) => {
-    sentryTest.skip(shouldSkipTracingTest());
-
     const url = await getLocalTestUrl({ testDir: __dirname });
 
     const pageloadSpan = await sentryTest.step('Initial pageload', async () => {

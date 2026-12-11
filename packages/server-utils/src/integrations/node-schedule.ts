@@ -35,7 +35,7 @@ const _nodeScheduleIntegration = ((options: NodeScheduleIntegrationOptions = {})
  * The monitor slug is the job name. Jobs without a name, one-off jobs, and jobs with a schedule Crons can't express
  * are not monitored.
  */
-export const nodeScheduleIntegration = defineIntegration(_nodeScheduleIntegration);
+export const nodeScheduleIntegration = /* @__PURE__ */ defineIntegration(_nodeScheduleIntegration);
 
 function subscribe(options: NodeScheduleIntegrationOptions): void {
   subscribeToScheduleChange(CHANNELS.NODE_SCHEDULE_SCHEDULE, INTEGRATION_NAME, onSchedule, change =>

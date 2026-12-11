@@ -7,11 +7,9 @@ import {
   shouldSkipReplayTest,
 } from '../../../../../utils/replayHelpers';
 
-sentryTest('captures text response body', async ({ getLocalTestUrl, page, browserName }) => {
-  if (shouldSkipReplayTest()) {
-    sentryTest.skip();
-  }
+sentryTest.skip(shouldSkipReplayTest());
 
+sentryTest('captures text response body', async ({ getLocalTestUrl, page, browserName }) => {
   const additionalHeaders = browserName === 'webkit' ? { 'content-type': 'text/plain' } : undefined;
 
   await page.route('http://sentry-test.io/foo', route => {
@@ -80,10 +78,6 @@ sentryTest('captures text response body', async ({ getLocalTestUrl, page, browse
 });
 
 sentryTest('captures JSON response body', async ({ getLocalTestUrl, page, browserName }) => {
-  if (shouldSkipReplayTest()) {
-    sentryTest.skip();
-  }
-
   const additionalHeaders = browserName === 'webkit' ? { 'content-type': 'text/plain' } : undefined;
 
   await page.route('http://sentry-test.io/foo', route => {
@@ -152,10 +146,6 @@ sentryTest('captures JSON response body', async ({ getLocalTestUrl, page, browse
 });
 
 sentryTest('captures non-text response body', async ({ getLocalTestUrl, page, browserName }) => {
-  if (shouldSkipReplayTest()) {
-    sentryTest.skip();
-  }
-
   const additionalHeaders = browserName === 'webkit' ? { 'content-type': 'application/octet-stream' } : {};
 
   await page.route('http://sentry-test.io/foo', route => {

@@ -2,7 +2,7 @@ import * as Sentry from '@sentry/cloudflare';
 import { McpAgent } from 'agents/mcp';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
-import { addFeedbackTool } from '@sentry/mcp';
+import { mcpFeedbackIntegration } from '@sentry/mcp';
 
 class MyMCPAgentBase extends McpAgent<Env, unknown, Record<string, unknown>> {
   #mcpServer = Sentry.wrapMcpServerWithSentry(
@@ -17,8 +17,6 @@ class MyMCPAgentBase extends McpAgent<Env, unknown, Record<string, unknown>> {
   }
 
   async init(): Promise<void> {
-    addFeedbackTool(this.#mcpServer);
-
     this.#mcpServer.registerTool(
       'my-tool',
       {
@@ -48,6 +46,24 @@ class MyMCPAgentBase extends McpAgent<Env, unknown, Record<string, unknown>> {
         };
       },
     );
+
+    // One tool per kind of failure the feedback hint covers. Each goes through a different part of the SDK, so these
+    // catch SDK and `agents` changes that break the hint.
+    this.#mcpServer.registerTool('aborted-fetch', {}, async () => {
+      await fetch('http://localhost:1', { signal: AbortSignal.abort() });
+
+      return { content: [] };
+    });
+
+    this.#mcpServer.registerTool('returns-error', {}, async () => ({
+      isError: true,
+      content: [{ type: 'text' as const, text: 'Upstream returned 500.' }],
+    }));
+
+    this.#mcpServer.registerTool('bad-output', { outputSchema: { count: z.number() } }, async () => ({
+      content: [{ type: 'text' as const, text: 'not a count' }],
+      structuredContent: { count: 'not a count' } as unknown as { count: number },
+    }));
   }
 }
 
@@ -64,6 +80,7 @@ export const MyMCPAgent = Sentry.instrumentDurableObjectWithSentry(
         outputs: false,
       },
     },
+    integrations: [mcpFeedbackIntegration()],
     transportOptions: {
       bufferSize: 1000,
     },
@@ -86,6 +103,7 @@ export default Sentry.withSentry(
         outputs: false,
       },
     },
+    integrations: [mcpFeedbackIntegration()],
     transportOptions: {
       bufferSize: 1000,
     },

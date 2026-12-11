@@ -4,10 +4,12 @@ import { shouldSkipTracingTest } from '../../../utils/helpers';
 import { getReplaySnapshot, shouldSkipReplayTest, waitForReplayRunning } from '../../../utils/replayHelpers';
 import { getSpanOp, waitForStreamedSpanEnvelope } from '../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipReplayTest() || shouldSkipTracingTest());
+
 sentryTest(
   'should set correct replay data on streamed spans when replay is active',
   async ({ getLocalTestUrl, page, browserName }) => {
-    if (shouldSkipReplayTest() || shouldSkipTracingTest() || browserName === 'webkit') {
+    if (browserName === 'webkit') {
       sentryTest.skip();
     }
 

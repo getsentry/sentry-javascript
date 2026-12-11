@@ -29,7 +29,7 @@
 /* eslint-disable @typescript-eslint/explicit-member-accessibility */
 /* eslint-disable @typescript-eslint/member-ordering */
 /* eslint-disable jsdoc/require-jsdoc */
-import * as http from 'node:http';
+import { Agent as HttpAgent, type AgentOptions, type ClientRequest } from 'node:http';
 import type * as net from 'node:net';
 import type { Duplex } from 'node:stream';
 import type * as tls from 'node:tls';
@@ -57,22 +57,19 @@ interface InternalState {
   currentSocket?: Duplex;
 }
 
-export abstract class Agent extends http.Agent {
+export abstract class Agent extends HttpAgent {
   private [INTERNAL]: InternalState;
 
   // Set by `http.Agent` - missing from `@types/node`
   options!: Partial<net.TcpNetConnectOpts & tls.ConnectionOptions>;
   keepAlive!: boolean;
 
-  constructor(opts?: http.AgentOptions) {
+  constructor(opts?: AgentOptions) {
     super(opts);
     this[INTERNAL] = {};
   }
 
-  abstract connect(
-    req: http.ClientRequest,
-    options: AgentConnectOpts,
-  ): Promise<Duplex | http.Agent> | Duplex | http.Agent;
+  abstract connect(req: ClientRequest, options: AgentConnectOpts): Promise<Duplex | HttpAgent> | Duplex | HttpAgent;
 
   /**
    * Determine whether this is an `http` or `https` request.
@@ -101,7 +98,7 @@ export abstract class Agent extends http.Agent {
     return stack.split('\n').some(l => l.indexOf('(https.js:') !== -1 || l.indexOf('node:https:') !== -1);
   }
 
-  createSocket(req: http.ClientRequest, options: AgentConnectOpts, cb: (err: Error | null, s?: Duplex) => void): void {
+  createSocket(req: ClientRequest, options: AgentConnectOpts, cb: (err: Error | null, s?: Duplex) => void): void {
     const connectOpts = {
       ...options,
       secureEndpoint: this.isSecureEndpoint(options),
@@ -109,7 +106,7 @@ export abstract class Agent extends http.Agent {
     Promise.resolve()
       .then(() => this.connect(req, connectOpts))
       .then(socket => {
-        if (socket instanceof http.Agent) {
+        if (socket instanceof HttpAgent) {
           // @ts-expect-error `addRequest()` isn't defined in `@types/node`
           return socket.addRequest(req, connectOpts);
         }

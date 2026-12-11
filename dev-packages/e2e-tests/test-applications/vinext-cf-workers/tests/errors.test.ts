@@ -12,7 +12,9 @@ test('Captures a route handler error in the trace of the request', async ({ requ
 
   const errorEvent = await errorPromise;
   const spans = await spansPromise;
-  const segmentSpan = spans.find(span => span.is_segment)!;
+  // On the first request of the Worker, vinext (1.4.8+) also sends its instrumentation lifecycle spans (e.g.
+  // `register instrumentation`) as segments of this trace.
+  const segmentSpan = spans.find(span => span.is_segment && span.name === 'GET /api/throw')!;
 
   expect(errorEvent.sdk?.name).toBe('sentry.javascript.nextjs');
   // `sentry.server.config.ts` sets another environment, so the client of `withSentry` sent the event.

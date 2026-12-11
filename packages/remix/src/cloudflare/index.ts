@@ -15,6 +15,7 @@ export { browserTracingIntegration } from '../client';
 export { ErrorBoundary } from '@sentry/react';
 export { makeWrappedCreateRequestHandler, sentryHandleError };
 export { generateSentryServerTimingHeader } from '../server/serverTimingTracePropagation';
+export { captureRemixServerException } from '../server/errors';
 
 /**
  * Instruments a Remix build to capture errors and performance data.
@@ -45,6 +46,7 @@ export type {
   Stacktrace,
   Thread,
   User,
+  ExhaustiveDataCollection,
 } from '@sentry/core';
 
 export {

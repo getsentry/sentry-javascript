@@ -64,8 +64,10 @@ import {
 } from '../../ai/core/span-hooks';
 import { isEveGenAiRecordingDefault } from './gen-ai-recording-mode';
 import {
+  BLOB_SUBSTITUTE,
   type GenAiCallOptions,
   type GenAiOptions,
+  getEvaluationInputMessages,
   getEvaluationOutputMessages,
   resolveRecordingOption,
 } from '../../ai/core/utils';
@@ -595,9 +597,10 @@ function startSpanFromEvent(
         ...baseAttributes,
         ...(recordInputs && !(isStrippedInput(event.state) && isStrippedInput(event.questions))
           ? {
-              [GEN_AI_INPUT_MESSAGES]: stringify([
-                { type: 'evaluation', state: event.state, questions: event.questions },
-              ]),
+              [GEN_AI_INPUT_MESSAGES]: getEvaluationInputMessages({
+                state: toDecideState(event.state),
+                questions: event.questions,
+              }),
             }
           : {}),
       });
@@ -833,6 +836,28 @@ function getOutputMessages(
   return buildOutputMessages(parts, finishReason);
 }
 
+/** `state` can hold file parts, which keep their place without their bytes. */
+function toDecideState(state: unknown): unknown {
+  return Array.isArray(state)
+    ? state.map(part =>
+        isObjectLike(part) && part.type === 'file' && isInlineFileData(part.data)
+          ? { ...part, data: BLOB_SUBSTITUTE }
+          : part,
+      )
+    : state;
+}
+
+/**
+ * Bytes or base64, as opposed to a URL, a provider reference or inline text. Like the AI SDK, an `http(s)`
+ * string counts as a URL.
+ */
+function isInlineFileData(data: unknown): boolean {
+  if (typeof data === 'string') {
+    return !/^https?:\/\//i.test(data);
+  }
+  return data instanceof Uint8Array || data instanceof ArrayBuffer || (isObjectLike(data) && data.type === 'data');
+}
+
 /**
  * Providers move answer fields into `providerMetadata`: TypeSafe and OpenAI as `<provider>.confidence[id]`,
  * OpenRouter as `openrouter.answers[id].{confidence,legend}`. Put them back on the answers.
@@ -914,7 +939,7 @@ const TOKEN_ATTRIBUTES: Record<keyof TokenUsage, string> = {
   reasoning: GEN_AI_USAGE_REASONING_OUTPUT_TOKENS,
 };
 
-const TOKEN_KEYS = Object.keys(TOKEN_ATTRIBUTES) as Array<keyof TokenUsage>;
+const TOKEN_KEYS = /* @__PURE__ */ Object.keys(TOKEN_ATTRIBUTES) as Array<keyof TokenUsage>;
 
 /**
  * One model call's final token counts: its usage (flat or `{ total }`, v4 `promptTokens`/`completionTokens`)

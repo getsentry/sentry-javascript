@@ -9,6 +9,9 @@ import { NUXT_BUILD_ASSETS_DIR_GLOBAL, NUXT_PUBLIC_FILES_GLOBAL } from '../commo
 import { NUXT_DEV_MODE_FLAG, NUXT_PRERENDER_FLAG } from '../common/devMode';
 import { NUXT_BASE_PATH_GLOBAL } from '../common/tunnel';
 import { NUXT_NITRO_PRESET_FLAG } from '../runtime/utils/pageMetaTags';
+import type { Nitro } from 'nitropack';
+import { onNitroBundlerConfig } from '@sentry/server-utils/nitro';
+import type { InputPluginOption } from 'rollup';
 
 const SERVER_API_VARIANTS = { nitro2: 'nitro2', nitro3: 'nitro3', nuxt: 'nuxt' } as const;
 
@@ -281,5 +284,17 @@ export function addRuntimeFlagsTemplate(getPublicFilePaths: () => string[] = () 
         `globalThis.${NUXT_PUBLIC_FILES_GLOBAL} = ${stringifyForCodeInjection(getPublicFilePaths())};`,
         '',
       ].join('\n'),
+  });
+}
+
+/**
+ * Adds a Rollup plugin to the Nitro server build, through the hook that the Nitro version supports.
+ */
+export function addNitroBuildPlugin(nitro: Nitro, createPlugin: () => InputPluginOption): void {
+  onNitroBundlerConfig(nitro, bundlerConfig => {
+    if (!Array.isArray(bundlerConfig.plugins)) {
+      bundlerConfig.plugins = bundlerConfig.plugins ? [bundlerConfig.plugins] : [];
+    }
+    (bundlerConfig.plugins as unknown[]).push(createPlugin());
   });
 }

@@ -39,7 +39,8 @@ import { indexFs } from './utils';
 // Deno before 2.8.2 has `syncBuiltinESMExports` only on the default export of `node:module`, so a named import fails to link.
 type SyncBuiltinESMExports = { syncBuiltinESMExports?: () => void };
 const moduleExports = moduleNamespace as unknown as SyncBuiltinESMExports & { default?: SyncBuiltinESMExports };
-const syncBuiltinESMExports = moduleExports.default?.syncBuiltinESMExports ?? moduleExports.syncBuiltinESMExports;
+const syncBuiltinESMExports = /* @__PURE__ */ (() =>
+  moduleExports.default?.syncBuiltinESMExports ?? moduleExports.syncBuiltinESMExports)();
 
 const SPAN_ORIGIN = 'auto.file.fs';
 const SPAN_OP = FILE;

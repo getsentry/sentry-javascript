@@ -3,13 +3,11 @@ import { sentryTest } from '../../../../utils/fixtures';
 import { envelopeRequestParser } from '../../../../utils/helpers';
 import { getReplaySnapshot, isReplayEvent, shouldSkipReplayTest } from '../../../../utils/replayHelpers';
 
+sentryTest.skip(shouldSkipReplayTest());
+
 sentryTest(
   '[error-mode] should not start recording if an error occurred when the error was dropped',
   async ({ getLocalTestUrl, page, forceFlushReplay }) => {
-    if (shouldSkipReplayTest()) {
-      sentryTest.skip();
-    }
-
     let callsToSentry = 0;
 
     await page.route(/^https:\/\/dsn\.ingest\.sentry\.io\//, route => {

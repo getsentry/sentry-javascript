@@ -119,6 +119,11 @@ describe('RewriteFrames', () => {
       expect(event.exception!.values![0]?.stacktrace!.frames![1]?.filename).toEqual('app:///file2.js');
     });
 
+    it('does not mutate the frames of the original event', () => {
+      rewriteFrames.processEvent?.(exceptionEvent, {}, {} as any);
+      expect(exceptionEvent.exception!.values![0]?.stacktrace!.frames![0]?.filename).toEqual('/www/src/app/file1.js');
+    });
+
     it('ignore exception without StackTrace', () => {
       // @ts-expect-error Validates that the Stacktrace does not exist before validating the test.
       expect(exceptionWithoutStackTrace.exception?.values[0]?.stacktrace).toEqual(undefined);

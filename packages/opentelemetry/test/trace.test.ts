@@ -1458,6 +1458,33 @@ describe('trace (ignored child span)', () => {
     });
   });
 
+  it.each([
+    ['startSpan', startSpan],
+    ['startSpanManual', startSpanManual],
+  ])('%s parents spans started in the callback of an ignored span to its parentSpan', (_, start) => {
+    const parentSpan = startInactiveSpan({ name: 'queue.process' });
+
+    startSpan({ name: 'GET /users/:id' }, () => {
+      const childSpan = start({ name: 'ignored', parentSpan }, () => startInactiveSpan({ name: 'db.query' }));
+
+      expect(getSpanParentSpanId(childSpan)).toBe(parentSpan.spanContext().spanId);
+    });
+  });
+
+  it.each([
+    ['startSpan', startSpan],
+    ['startSpanManual', startSpanManual],
+  ])('%s keeps scope changes in the callback of an ignored span away from the caller', (_, start) => {
+    const parentSpan = startInactiveSpan({ name: 'queue.process' });
+    const callerScope = getCurrentScope();
+
+    start({ name: 'ignored', parentSpan }, () => {
+      getCurrentScope().setTag('order.id', 'ord_8f3a2c');
+    });
+
+    expect(callerScope.getScopeData().tags).toEqual({});
+  });
+
   it('keeps spans started by Sentry under an ignored child span set on the context', () => {
     startSpan({ name: 'GET /users/:id' }, rootSpan => {
       const ignoredSpan = trace.getTracer('test').startSpan('ignored');

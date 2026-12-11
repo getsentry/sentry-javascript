@@ -24,5 +24,7 @@ module.exports = {
     'require-timer-unref': require('./rules/require-timer-unref'),
     'no-unsafe-html-writes': require('./rules/no-unsafe-html-writes'),
     'require-define-integration': require('./rules/require-define-integration'),
+    'no-impure-module-scope': require('./rules/no-impure-module-scope'),
+    'valid-span-origin': require('./rules/valid-span-origin'),
   },
 };

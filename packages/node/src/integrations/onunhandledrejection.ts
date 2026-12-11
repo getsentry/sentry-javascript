@@ -49,7 +49,7 @@ const _onUnhandledRejectionIntegration = ((options: Partial<OnUnhandledRejection
   };
 }) satisfies IntegrationFn;
 
-export const onUnhandledRejectionIntegration = defineIntegration(_onUnhandledRejectionIntegration);
+export const onUnhandledRejectionIntegration = /* @__PURE__ */ defineIntegration(_onUnhandledRejectionIntegration);
 
 /** Extract error info safely */
 function extractErrorInfo(reason: unknown): { name: string; message: string } {

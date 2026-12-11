@@ -22,31 +22,32 @@ import { registrationOnly } from './registration-only';
 // less `query(sql)` returns a `Query` whose `.then()` throws (mysql2's "use the promise wrapper"
 // guard) — so `Auto` would crash streamed queries. `Callback` leaves that shape untouched (a rare,
 // row-streaming use that consumes the emitter's events), the tradeoff being it isn't traced.
-export const mysql2Config = [
-  registrationOnly({ name: 'mysql2', versionRange: '>=3.20.0', filePath: 'lib/base/connection.js' }),
-  {
-    channelName: 'query',
-    module: { name: 'mysql2', versionRange: '>=1.4.2 <3.11.5', filePath: 'lib/connection.js' },
-    functionQuery: { className: 'Connection', methodName: 'query', kind: 'Callback' },
-  },
-  {
-    channelName: 'execute',
-    module: { name: 'mysql2', versionRange: '>=1.4.2 <3.11.5', filePath: 'lib/connection.js' },
-    functionQuery: { className: 'Connection', methodName: 'execute', kind: 'Callback' },
-  },
-  {
-    channelName: 'query',
-    module: { name: 'mysql2', versionRange: '>=3.11.5 <3.20.0', filePath: 'lib/base/connection.js' },
-    functionQuery: { className: 'BaseConnection', methodName: 'query', kind: 'Callback' },
-  },
-  {
-    channelName: 'execute',
-    module: { name: 'mysql2', versionRange: '>=3.11.5 <3.20.0', filePath: 'lib/base/connection.js' },
-    functionQuery: { className: 'BaseConnection', methodName: 'execute', kind: 'Callback' },
-  },
-] satisfies InstrumentationConfig[];
+export const mysql2Config = /* @__PURE__ */ (() =>
+  [
+    registrationOnly({ name: 'mysql2', versionRange: '>=3.20.0', filePath: 'lib/base/connection.js' }),
+    {
+      channelName: 'query',
+      module: { name: 'mysql2', versionRange: '>=1.4.2 <3.11.5', filePath: 'lib/connection.js' },
+      functionQuery: { className: 'Connection', methodName: 'query', kind: 'Callback' },
+    },
+    {
+      channelName: 'execute',
+      module: { name: 'mysql2', versionRange: '>=1.4.2 <3.11.5', filePath: 'lib/connection.js' },
+      functionQuery: { className: 'Connection', methodName: 'execute', kind: 'Callback' },
+    },
+    {
+      channelName: 'query',
+      module: { name: 'mysql2', versionRange: '>=3.11.5 <3.20.0', filePath: 'lib/base/connection.js' },
+      functionQuery: { className: 'BaseConnection', methodName: 'query', kind: 'Callback' },
+    },
+    {
+      channelName: 'execute',
+      module: { name: 'mysql2', versionRange: '>=3.11.5 <3.20.0', filePath: 'lib/base/connection.js' },
+      functionQuery: { className: 'BaseConnection', methodName: 'execute', kind: 'Callback' },
+    },
+  ] satisfies InstrumentationConfig[])();
 
-export const mysql2ModuleNames = getModuleNames(mysql2Config);
+export const mysql2ModuleNames = /* @__PURE__ */ getModuleNames(mysql2Config);
 
 export const mysql2Channels = {
   MYSQL2_QUERY: 'orchestrion:mysql2:query',

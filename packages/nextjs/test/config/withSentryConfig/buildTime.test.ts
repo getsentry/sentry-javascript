@@ -58,6 +58,39 @@ describe('setUpBuildTimeVariables', () => {
     });
   });
 
+  describe('_sentryTracing', () => {
+    it('is set to "false" with `excludeTracing`', () => {
+      const nextConfig = {};
+
+      setUpBuildTimeVariables(
+        nextConfig,
+        { bundleSizeOptimizations: { excludeTracing: true } },
+        undefined,
+        makeProject(['app/page.tsx']),
+      );
+
+      expect(nextConfig).toEqual({ env: expect.objectContaining({ _sentryTracing: 'false' }) });
+    });
+
+    it('is set to "false" when the user defines `__SENTRY_TRACING__` as `false` themselves', () => {
+      const nextConfig = { compiler: { define: { __SENTRY_TRACING__: false } } };
+
+      setUpBuildTimeVariables(nextConfig, {}, undefined, makeProject(['app/page.tsx']));
+
+      expect(nextConfig).toEqual(
+        expect.objectContaining({ env: expect.objectContaining({ _sentryTracing: 'false' }) }),
+      );
+    });
+
+    it('is left unset by default', () => {
+      const nextConfig = {};
+
+      setUpBuildTimeVariables(nextConfig, {}, undefined, makeProject(['app/page.tsx']));
+
+      expect(nextConfig).toEqual({ env: expect.not.objectContaining({ _sentryTracing: expect.anything() }) });
+    });
+  });
+
   describe('_sentryDeterministicPrerenders', () => {
     it('is set to "true" with `deterministicPrerenders`', () => {
       const nextConfig = {};

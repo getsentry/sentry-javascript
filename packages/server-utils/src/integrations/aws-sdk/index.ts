@@ -255,4 +255,4 @@ function instrumentAwsSdk(servicesExtensions: ServicesExtensions): void {
  * spans identical to the OTel `@opentelemetry/instrumentation-aws-sdk` integration. Requires the
  * Sentry runtime hook or bundler plugin.
  */
-export const awsIntegration = defineIntegration(_awsIntegration);
+export const awsIntegration = /* @__PURE__ */ defineIntegration(_awsIntegration);

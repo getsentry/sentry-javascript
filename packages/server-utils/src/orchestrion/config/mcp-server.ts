@@ -38,9 +38,10 @@ const mcpServerV1Config: InstrumentationConfig[] = [
   },
 ];
 
-export const mcpServerConfig = [...mcpServerV2Config, ...mcpServerV1Config] satisfies InstrumentationConfig[];
+export const mcpServerConfig = /* @__PURE__ */ (() =>
+  [...mcpServerV2Config, ...mcpServerV1Config] satisfies InstrumentationConfig[])();
 
-export const mcpServerModuleNames = getModuleNames(mcpServerConfig);
+export const mcpServerModuleNames = /* @__PURE__ */ getModuleNames(mcpServerConfig);
 
 export const mcpServerChannels = {
   // Orchestrion prefixes each `channelName` with `orchestrion:${module.name}:`, so v1 and v2

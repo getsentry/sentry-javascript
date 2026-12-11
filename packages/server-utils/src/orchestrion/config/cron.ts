@@ -15,7 +15,7 @@ export const cronConfig = [
   },
 ] satisfies InstrumentationConfig[];
 
-export const cronModuleNames = getModuleNames(cronConfig);
+export const cronModuleNames = /* @__PURE__ */ getModuleNames(cronConfig);
 
 export const cronChannels = {
   CRON_JOB_CONSTRUCTOR: 'orchestrion:cron:cronJobConstructor',
