@@ -89,6 +89,32 @@ describe('setUpBuildTimeVariables', () => {
 
       expect(nextConfig).toEqual({ env: expect.not.objectContaining({ _sentryTracing: expect.anything() }) });
     });
+
+    it('is set to "false" when tracing is only excluded from the client', () => {
+      const nextConfig = {};
+
+      setUpBuildTimeVariables(
+        nextConfig,
+        { bundleSizeOptimizations: { excludeTracing: { client: true } } },
+        undefined,
+        makeProject(['app/page.tsx']),
+      );
+
+      expect(nextConfig).toEqual({ env: expect.objectContaining({ _sentryTracing: 'false' }) });
+    });
+
+    it('is left unset when tracing is only excluded from the server', () => {
+      const nextConfig = {};
+
+      setUpBuildTimeVariables(
+        nextConfig,
+        { bundleSizeOptimizations: { excludeTracing: { server: true } } },
+        undefined,
+        makeProject(['app/page.tsx']),
+      );
+
+      expect(nextConfig).toEqual({ env: expect.not.objectContaining({ _sentryTracing: expect.anything() }) });
+    });
   });
 
   describe('_sentryDeterministicPrerenders', () => {

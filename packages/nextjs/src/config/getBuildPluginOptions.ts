@@ -1,4 +1,5 @@
 import type { InternalOptions as SentryBuildPluginOptions } from '@sentry/bundler-plugins/core';
+import { resolveExcludeTracing } from '@sentry/core';
 import * as fs from 'fs';
 import * as path from 'path';
 import { getBuildLogger } from './buildLogger';
@@ -61,6 +62,20 @@ const FILE_PATTERNS = {
 const SOURCEMAP_EXTENSIONS = ['*.js.map', '*.mjs.map', '*.cjs.map', '*.css.map'] as const;
 
 type BuildTool = keyof typeof LOGGER_PREFIXES;
+
+function getExcludeTracingForBuildTool(sentryBuildOptions: SentryBuildOptions, buildTool: BuildTool): boolean {
+  const { client, server } = resolveExcludeTracing(sentryBuildOptions.bundleSizeOptimizations?.excludeTracing);
+
+  if (buildTool === 'webpack-client') {
+    return client;
+  }
+
+  if (buildTool === 'webpack-nodejs' || buildTool === 'webpack-edge') {
+    return server;
+  }
+
+  return client && server;
+}
 
 /**
  * Normalizes Windows paths to POSIX format for glob patterns
@@ -378,6 +393,7 @@ export function getBuildPluginOptions({
     release: createReleaseConfig(releaseName, sentryBuildOptions),
     bundleSizeOptimizations: {
       ...sentryBuildOptions.bundleSizeOptimizations,
+      excludeTracing: getExcludeTracingForBuildTool(sentryBuildOptions, buildTool),
     },
     moduleMetadata: sentryBuildOptions.moduleMetadata,
     _metaOptions: {

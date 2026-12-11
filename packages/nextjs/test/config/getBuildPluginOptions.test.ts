@@ -1122,6 +1122,22 @@ describe('getBuildPluginOptions', () => {
       });
     });
 
+    it.each([
+      ['webpack-client', true],
+      ['webpack-nodejs', false],
+      ['webpack-edge', false],
+      ['after-production-compile-webpack', false],
+    ] as const)('resolves `excludeTracing: { client: true }` for %s builds to %s', (buildTool, excludeTracing) => {
+      const result = getBuildPluginOptions({
+        sentryBuildOptions: { bundleSizeOptimizations: { excludeTracing: { client: true } } },
+        releaseName: mockReleaseName,
+        distDirAbsPath: mockDistDirAbsPath,
+        buildTool,
+      });
+
+      expect(result.bundleSizeOptimizations?.excludeTracing).toBe(excludeTracing);
+    });
+
     it('passes top-level applicationKey, moduleMetadata and sourcemaps through to the plugin', () => {
       const resolveSourceMap = (artifactPath: string): string => `${artifactPath}.map`;
       const sentryBuildOptions: SentryBuildOptions = {

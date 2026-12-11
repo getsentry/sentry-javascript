@@ -531,6 +531,33 @@ describe('constructWebpackConfigFunction()', () => {
       expect(definePlugin.definitions.__SENTRY_TRACING__).toBe(false);
     });
 
+    it.each([
+      ['client', clientWebpackConfig, clientBuildContext, true],
+      ['server', serverWebpackConfig, serverBuildContext, false],
+    ] as const)(
+      'only adds __SENTRY_TRACING__ to the %s build when tracing is only excluded from the client',
+      async (_, incomingWebpackConfig, incomingWebpackBuildContext, defined) => {
+        vi.spyOn(coreServer, 'loadModule').mockImplementation(() => ({
+          sentryWebpackPlugin: () => ({
+            _name: 'sentry-webpack-plugin',
+          }),
+        }));
+
+        const finalWebpackConfig = await materializeFinalWebpackConfig({
+          exportedNextConfig,
+          incomingWebpackConfig,
+          incomingWebpackBuildContext,
+          sentryBuildTimeOptions: { bundleSizeOptimizations: { excludeTracing: { client: true, server: false } } },
+        });
+
+        const definePlugin = finalWebpackConfig.plugins?.find(
+          plugin => plugin.constructor.name === 'DefinePlugin' && plugin.definitions?.__SENTRY_TRACING__ !== undefined,
+        ) as any;
+
+        expect(definePlugin?.definitions.__SENTRY_TRACING__).toBe(defined ? false : undefined);
+      },
+    );
+
     it('adds __RRWEB_EXCLUDE_IFRAME__ flag when excludeReplayIframe is true', async () => {
       vi.spyOn(coreServer, 'loadModule').mockImplementation(() => ({
         sentryWebpackPlugin: () => ({
