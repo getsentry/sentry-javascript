@@ -302,6 +302,18 @@ describe('sentrySvelteKit()', () => {
       getKitConfig: expect.any(Function),
     });
   });
+
+  it('keeps the default of the auto instrument targets that the option does not name', async () => {
+    const makePluginSpy = vi.spyOn(autoInstrument, 'makeAutoInstrumentationPlugin');
+    await getSentrySvelteKitPlugins({ autoInstrument: { serverLoad: false }, autoUploadSourceMaps: false });
+
+    expect(makePluginSpy).toHaveBeenCalledWith({
+      debug: false,
+      load: true,
+      serverLoad: false,
+      getKitConfig: expect.any(Function),
+    });
+  });
 });
 
 describe('OpenTelemetry API resolver plugin', () => {
