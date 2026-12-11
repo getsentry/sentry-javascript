@@ -502,11 +502,11 @@ function setupRouterSubscription(
 
 // Build-time auto-instrumentation may wrap a function that the app
 // already wrapped by hand, for example through a bundler alias.
-function isWrappedCreateRouter(createRouterFunction: unknown): boolean {
-  return !!(createRouterFunction as { __sentry_wrapped__?: boolean } | undefined)?.__sentry_wrapped__;
+function isSentryWrapped(fn: unknown): boolean {
+  return !!(fn as { __sentry_wrapped__?: boolean } | undefined)?.__sentry_wrapped__;
 }
 
-function markWrappedCreateRouter<T extends object>(wrapped: T): T {
+function markSentryWrapped<T extends object>(wrapped: T): T {
   addNonEnumerableProperty(wrapped, '__sentry_wrapped__', true);
   return wrapped;
 }
@@ -515,6 +515,43 @@ function markWrappedCreateRouter<T extends object>(wrapped: T): T {
 // pageload span does.
 function routerVersion(version: V6CompatibleVersion, config: ReactRouterConfig): V6CompatibleVersion {
   return version || config.version || '';
+}
+
+/** The React Router functions that `<Routes>` and `useRoutes` wrappers call. */
+export interface WrapRoutingOptions {
+  useLocation?: UseLocation;
+  useNavigationType?: UseNavigationType;
+  createRoutesFromChildren?: CreateRoutesFromChildren;
+  matchRoutes?: MatchRoutes;
+}
+
+function createRenameModeConfig(
+  functions: Partial<Pick<ReactRouterConfig, 'useLocation' | 'useNavigationType' | 'createRoutesFromChildren'>> & {
+    matchRoutes: MatchRoutes;
+  },
+  basename = '',
+): ReactRouterConfig {
+  // The defaults of the React Router integration. A caller that leaves out
+  // a hook does not call it.
+  return {
+    stripBasename: false,
+    enableAsyncRouteHandlers: false,
+    instrumentNavigation: true,
+    lazyRouteTimeout: 3000,
+    version: '',
+    ...functions,
+    basename,
+  } as ReactRouterConfig;
+}
+
+// Plain browser tracing starts the navigation span before React Router
+// tells the app about the new location. Only that span is renamed.
+function renameNavigationSpan(location: Location, routes: RouteObject[], config: ReactRouterConfig): void {
+  const span = getActiveRootSpan();
+  if (span && spanToJSON(span).attributes[SENTRY_OP] === NAVIGATION) {
+    updateNavigationSpan(span, location, Array.from(allRoutes), false, config);
+    patchSpanEnd(span, location, routes, 'navigation', config);
+  }
 }
 
 export interface WrapCreateRouterOptions {
@@ -534,17 +571,8 @@ function createRenamingRouter<TState extends RouterState, TRouter extends Router
   matchRoutes: MatchRoutes,
   isMemoryRouter: boolean,
 ): TRouter {
-  // The rename code reads only these fields. The hooks are for the
-  // `<Routes>` and `useRoutes` wrappers, which this mode does not serve.
-  const config = {
-    matchRoutes,
-    stripBasename: false,
-    enableAsyncRouteHandlers: false,
-    instrumentNavigation: true,
-    lazyRouteTimeout: 3000,
-    basename: opts?.basename || '',
-    version: '',
-  } as ReactRouterConfig;
+  // A data router calls no React Router hooks.
+  const config = createRenameModeConfig({ matchRoutes }, opts?.basename);
 
   addRoutesToAllRoutes(routes);
 
@@ -586,11 +614,7 @@ function createRenamingRouter<TState extends RouterState, TRouter extends Router
     }
     lastLocationKey = locationKey;
 
-    const span = getActiveRootSpan();
-    if (span && spanToJSON(span).attributes[SENTRY_OP] === NAVIGATION) {
-      updateNavigationSpan(span, state.location, Array.from(allRoutes), false, config);
-      patchSpanEnd(span, state.location, routes, 'navigation', config);
-    }
+    renameNavigationSpan(state.location, routes, config);
   });
 
   return router;
@@ -607,11 +631,11 @@ export function createV6CompatibleWrapCreateBrowserRouter<
   version: V6CompatibleVersion,
   options?: WrapCreateRouterOptions,
 ): CreateRouterFunction<TState, TRouter> {
-  if (isWrappedCreateRouter(createRouterFunction)) {
+  if (isSentryWrapped(createRouterFunction)) {
     return createRouterFunction;
   }
 
-  return markWrappedCreateRouter(function (
+  return markSentryWrapped(function (
     routes: RouteObject[],
     opts?: Record<string, unknown> & { basename?: string },
   ): TRouter {
@@ -686,11 +710,11 @@ export function createV6CompatibleWrapCreateMemoryRouter<
   version: V6CompatibleVersion,
   options?: WrapCreateRouterOptions,
 ): CreateRouterFunction<TState, TRouter> {
-  if (isWrappedCreateRouter(createRouterFunction)) {
+  if (isSentryWrapped(createRouterFunction)) {
     return createRouterFunction;
   }
 
-  return markWrappedCreateRouter(function (
+  return markSentryWrapped(function (
     routes: RouteObject[],
     opts?: Record<string, unknown> & {
       basename?: string;
@@ -891,7 +915,21 @@ export function createReactRouterV6CompatibleTracingIntegration(
   });
 }
 
-export function createV6CompatibleWrapUseRoutes(origUseRoutes: UseRoutes, version: V6CompatibleVersion): UseRoutes {
+export function createV6CompatibleWrapUseRoutes(
+  origUseRoutes: UseRoutes,
+  version: V6CompatibleVersion,
+  options?: WrapRoutingOptions,
+): UseRoutes {
+  if (isSentryWrapped(origUseRoutes)) {
+    return origUseRoutes;
+  }
+
+  const { useLocation, useNavigationType, matchRoutes } = options || {};
+  const renameConfig =
+    useLocation && useNavigationType && matchRoutes
+      ? createRenameModeConfig({ useLocation, useNavigationType, matchRoutes })
+      : undefined;
+
   // Null-rendering reporter that owns every config-dependent hook. It is mounted as a *sibling* of the
   // routes element (never wrapping it) and only once a client config exists, so the routes element always
   // keeps its position across the `Sentry.init()` transition and is never remounted - remounting would wipe
@@ -899,9 +937,10 @@ export function createV6CompatibleWrapUseRoutes(origUseRoutes: UseRoutes, versio
   // stays self-consistent for its whole lifetime, so this is Rules-of-Hooks safe.
   const RouteReporter: React.FC<{
     config: ReactRouterConfig;
+    renameOnly: boolean;
     routes: RouteObject[];
     locationArg?: Partial<Location> | string;
-  }> = ({ config, routes, locationArg }) => {
+  }> = ({ config, renameOnly, routes, locationArg }) => {
     const isMountRenderPass = React.useRef(true);
 
     const location = config.useLocation();
@@ -937,6 +976,10 @@ export function createV6CompatibleWrapUseRoutes(origUseRoutes: UseRoutes, versio
         // Note: Component-based routes don't support lazy route tracking via lazyRouteTimeout
         // because React.lazy() loads happen at the component level, not the router level.
         // Use createBrowserRouter with patchRoutesOnNavigation for lazy route tracking.
+        if (renameOnly) {
+          renameNavigationSpan(normalizedLocation as Location, routes, config);
+          return;
+        }
         handleNavigation({
           location: normalizedLocation,
           routes,
@@ -960,22 +1003,25 @@ export function createV6CompatibleWrapUseRoutes(origUseRoutes: UseRoutes, versio
     routes,
     locationArg,
   }) => {
-    const config = getRouterConfig(getClient());
+    const clientConfig = getRouterConfig(getClient());
+    const config = clientConfig || renameConfig;
     const routesElement = origUseRoutes(routes, locationArg);
     return (
       <>
         {routesElement}
         {/* Rendered after the routes so the reporter's layout effects run *after* the (descendant) route
             subtree has registered into `allRoutes`, matching the pre-refactor parent-after-child order. */}
-        {config ? <RouteReporter config={config} routes={routes} locationArg={locationArg} /> : null}
+        {config ? (
+          <RouteReporter config={config} renameOnly={!clientConfig} routes={routes} locationArg={locationArg} />
+        ) : null}
       </>
     );
   };
 
   // eslint-disable-next-line react/display-name
-  return (routes: RouteObject[], locationArg?: Partial<Location> | string): React.ReactElement | null => {
+  return markSentryWrapped((routes: RouteObject[], locationArg?: Partial<Location> | string) => {
     return <SentryRoutesWrapper routes={routes} locationArg={locationArg} />;
-  };
+  });
 }
 function wrapPatchRoutesOnNavigation(
   opts: Record<string, unknown> | undefined,
@@ -1541,14 +1587,26 @@ function patchSpanEnd(
 export function createV6CompatibleWithSentryReactRouterRouting<P extends Record<string, any>, R extends React.FC<P>>(
   Routes: R,
   version: V6CompatibleVersion,
+  options?: WrapRoutingOptions,
 ): R {
+  if (isSentryWrapped(Routes)) {
+    return Routes;
+  }
+
+  const { useLocation, useNavigationType, createRoutesFromChildren, matchRoutes } = options || {};
+  const renameConfig =
+    useLocation && useNavigationType && createRoutesFromChildren && matchRoutes
+      ? createRenameModeConfig({ useLocation, useNavigationType, createRoutesFromChildren, matchRoutes })
+      : undefined;
+
   // Null-rendering reporter that owns every config-dependent hook. It is mounted as a *sibling* of the
   // routes (never wrapping them) and only once a client config exists, so the route subtree always keeps
   // the same component type across the `Sentry.init()` transition and is never remounted - remounting
   // would wipe form state and in-flight work in the host app. As a freshly mounted component, its own hook
   // sequence stays self-consistent for its whole lifetime, so this is Rules-of-Hooks safe.
-  const RouteReporter: React.FC<{ config: ReactRouterConfig; routeChildren: React.ReactNode }> = ({
+  const RouteReporter: React.FC<{ config: ReactRouterConfig; renameOnly: boolean; routeChildren: React.ReactNode }> = ({
     config,
+    renameOnly,
     routeChildren,
   }) => {
     const isMountRenderPass = React.useRef(true);
@@ -1584,6 +1642,10 @@ export function createV6CompatibleWithSentryReactRouterRouting<P extends Record<
           // Note: Component-based routes don't support lazy route tracking via lazyRouteTimeout
           // because React.lazy() loads happen at the component level, not the router level.
           // Use createBrowserRouter with patchRoutesOnNavigation for lazy route tracking.
+          if (renameOnly) {
+            renameNavigationSpan(location, routes, config);
+            return;
+          }
           handleNavigation({
             location,
             routes,
@@ -1606,7 +1668,8 @@ export function createV6CompatibleWithSentryReactRouterRouting<P extends Record<
   // the sibling `RouteReporter`, which mounts only when config exists - so config appearing after the first
   // paint toggles a null-rendering sibling instead of swapping the routes' type and remounting them.
   const SentryRoutes: React.FC<P> = (props: P) => {
-    const config = getRouterConfig(getClient());
+    const clientConfig = getRouterConfig(getClient());
+    const config = clientConfig || renameConfig;
     return (
       <>
         {
@@ -1616,7 +1679,7 @@ export function createV6CompatibleWithSentryReactRouterRouting<P extends Record<
         }
         {/* Rendered after the routes so the reporter's layout effects run *after* the (descendant) route
             subtree has registered into `allRoutes`, matching the pre-refactor parent-after-child order. */}
-        {config ? <RouteReporter config={config} routeChildren={props.children} /> : null}
+        {config ? <RouteReporter config={config} renameOnly={!clientConfig} routeChildren={props.children} /> : null}
       </>
     );
   };
@@ -1625,5 +1688,5 @@ export function createV6CompatibleWithSentryReactRouterRouting<P extends Record<
 
   // @ts-expect-error Setting more specific React Component typing for `R` generic above
   // will break advanced type inference done by react router params
-  return SentryRoutes;
+  return markSentryWrapped(SentryRoutes);
 }

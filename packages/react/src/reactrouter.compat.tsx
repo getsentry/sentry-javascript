@@ -1,7 +1,7 @@
 import type { browserTracingIntegration } from '@sentry/browser';
 import type { Integration } from '@sentry/core';
 import { defineIntegration } from '@sentry/core';
-import type { ReactRouterOptions, WrapCreateRouterOptions } from './reactrouter-compat-utils';
+import type { ReactRouterOptions, WrapCreateRouterOptions, WrapRoutingOptions } from './reactrouter-compat-utils';
 import {
   createReactRouterV6CompatibleTracingIntegration,
   createV6CompatibleWithSentryReactRouterRouting,
@@ -33,11 +33,17 @@ export const reactRouterBrowserTracingIntegration: typeof _reactRouterBrowserTra
  * A higher-order component that adds Sentry routing instrumentation to a React Router Route component.
  * This is used to automatically capture route changes as transactions.
  *
+ * Without a React Router integration, pass `{ useLocation, useNavigationType, createRoutesFromChildren,
+ * matchRoutes }` to name the page load and navigation spans of `browserTracingIntegration()` by route.
+ *
  * Works with React Router v6+.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function wrapReactRouterRouting<P extends Record<string, any>, R extends React.FC<P>>(routes: R): R {
-  return createV6CompatibleWithSentryReactRouterRouting<P, R>(routes, '');
+export function wrapReactRouterRouting<P extends Record<string, any>, R extends React.FC<P>>(
+  routes: R,
+  options?: WrapRoutingOptions,
+): R {
+  return createV6CompatibleWithSentryReactRouterRouting<P, R>(routes, '', options);
 }
 
 /**
@@ -84,8 +90,11 @@ export function wrapCreateMemoryRouter<
  * A wrapper function that adds Sentry routing instrumentation to a React Router useRoutes hook.
  * This is used to automatically capture route changes as transactions when using the useRoutes hook.
  *
+ * Without a React Router integration, pass `{ useLocation, useNavigationType, matchRoutes }` to name the
+ * page load and navigation spans of `browserTracingIntegration()` by route.
+ *
  * Works with React Router v6+.
  */
-export function wrapUseRoutes(origUseRoutes: UseRoutes): UseRoutes {
-  return createV6CompatibleWrapUseRoutes(origUseRoutes, '');
+export function wrapUseRoutes(origUseRoutes: UseRoutes, options?: WrapRoutingOptions): UseRoutes {
+  return createV6CompatibleWrapUseRoutes(origUseRoutes, '', options);
 }
