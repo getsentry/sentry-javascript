@@ -496,7 +496,7 @@ function instrumentPostgRESTFilterBuilder(
                 (res: SupabaseResponse) => {
                   if (span) {
                     if (res && typeof res === 'object' && 'status' in res) {
-                      setHttpStatus(span, res.status || 500);
+                      setHttpStatus(span, res.status ?? 500);
                     }
                     // `data` is the rows, or the one row of `single()`/`maybeSingle()`. `count` would be the total
                     // match count. `null` is no row from `maybeSingle()`, but also a write without `select()`.
