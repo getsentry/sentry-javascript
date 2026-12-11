@@ -544,6 +544,43 @@ describe('withSentryConfig', () => {
       expect(finalConfig.compiler?.define).toBeUndefined();
     });
 
+    it('excludes tracing only from the server builds through `defineServer`', () => {
+      process.env.TURBOPACK = '1';
+      vi.spyOn(util, 'getNextjsVersion').mockReturnValue('16.0.0');
+
+      const finalConfig = materializeFinalNextConfig({ ...exportedNextConfig }, undefined, {
+        bundleSizeOptimizations: { excludeTracing: { server: true } },
+      });
+
+      expect(finalConfig.compiler?.define).toBeUndefined();
+      expect(finalConfig.compiler?.defineServer).toEqual(expect.objectContaining({ __SENTRY_TRACING__: false }));
+    });
+
+    it('does not set `defineServer` when the user defines `__SENTRY_TRACING__` themselves', () => {
+      process.env.TURBOPACK = '1';
+      vi.spyOn(util, 'getNextjsVersion').mockReturnValue('16.0.0');
+
+      const finalConfig = materializeFinalNextConfig(
+        { ...exportedNextConfig, compiler: { define: { __SENTRY_TRACING__: true } } },
+        undefined,
+        { bundleSizeOptimizations: { excludeTracing: { server: true } } },
+      );
+
+      expect(finalConfig.compiler?.defineServer).not.toHaveProperty('__SENTRY_TRACING__');
+    });
+
+    it('does not define `__SENTRY_TRACING__` when tracing is only excluded from the client', () => {
+      process.env.TURBOPACK = '1';
+      vi.spyOn(util, 'getNextjsVersion').mockReturnValue('16.0.0');
+
+      const finalConfig = materializeFinalNextConfig({ ...exportedNextConfig }, undefined, {
+        bundleSizeOptimizations: { excludeTracing: { client: true, server: false } },
+      });
+
+      expect(finalConfig.compiler?.define).toBeUndefined();
+      expect(finalConfig.compiler?.defineServer).not.toHaveProperty('__SENTRY_TRACING__');
+    });
+
     it('does not set defines on webpack builds', () => {
       delete process.env.TURBOPACK;
 

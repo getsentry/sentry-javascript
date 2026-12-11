@@ -72,5 +72,5 @@ test('ships browserTracingIntegration only when tracing is not excluded', () => 
   // Control: the Sentry client is in these files.
   expect(clientBundle).toContain('sentry.javascript.');
 
-  expect(clientBundle.includes('BrowserTracing')).toBe(process.env.E2E_EXCLUDE_TRACING !== '1');
+  expect(clientBundle.includes('BrowserTracing')).toBe(!process.env.E2E_EXCLUDE_TRACING);
 });

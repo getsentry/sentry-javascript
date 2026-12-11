@@ -1,7 +1,8 @@
 /* eslint-disable complexity */
 /* eslint-disable max-lines */
 
-import { debug, escapeStringForRegex, parseSemver } from '@sentry/core';
+import type { ExcludeTracingOptions } from '@sentry/core';
+import { debug, escapeStringForRegex, parseSemver, resolveExcludeTracing } from '@sentry/core';
 import { loadModule } from '@sentry/core/server';
 import * as fs from 'fs';
 import { createRequire } from 'module';
@@ -875,24 +876,43 @@ function prependOrchestrionRuntimeExternals(newConfig: WebpackConfigObjectWithMo
 }
 
 /**
- * Returns whether the build replaces `__SENTRY_TRACING__` with `false`, through `excludeTracing` or a define the user
- * set themselves.
+ * Returns whether the client and the server builds exclude tracing through `excludeTracing`.
  */
-export function isTracingExcludedAtBuildTime(
-  userNextConfig: NextConfigObject,
-  userSentryOptions: SentryBuildOptions = {},
-): boolean {
-  return (
-    getTreeshakeDefines(userSentryOptions).__SENTRY_TRACING__ === false ||
-    userNextConfig.compiler?.define?.__SENTRY_TRACING__ === false
+export function getExcludeTracing(userSentryOptions: SentryBuildOptions = {}): Required<ExcludeTracingOptions> {
+  return resolveExcludeTracing(
+    userSentryOptions.bundleSizeOptimizations?.excludeTracing ?? userSentryOptions.webpack?.treeshake?.removeTracing,
   );
 }
 
 /**
- * Returns the tree-shaking flags to define, based on the user's configuration.
+ * Returns whether the build replaces `__SENTRY_TRACING__` with `false` for the given runtime, through
+ * `excludeTracing` or a define the user set themselves. Without a runtime, whether it does so for any runtime.
+ */
+export function isTracingExcludedAtBuildTime(
+  userNextConfig: NextConfigObject,
+  userSentryOptions: SentryBuildOptions = {},
+  runtime?: 'client' | 'server',
+): boolean {
+  const excludeTracing = getExcludeTracing(userSentryOptions);
+  const excludedByOption = runtime ? excludeTracing[runtime] : excludeTracing.client || excludeTracing.server;
+  const excludedOnServerByUser = userNextConfig.compiler?.defineServer?.__SENTRY_TRACING__ === false;
+
+  return (
+    excludedByOption ||
+    userNextConfig.compiler?.define?.__SENTRY_TRACING__ === false ||
+    (runtime !== 'client' && excludedOnServerByUser)
+  );
+}
+
+/**
+ * Returns the tree-shaking flags to define for the given runtime, based on the user's configuration. Without a
+ * runtime, the flags that apply to every runtime.
  * https://docs.sentry.io/platforms/javascript/guides/nextjs/configuration/tree-shaking/
  */
-export function getTreeshakeDefines(userSentryOptions: SentryBuildOptions): Record<string, boolean> {
+export function getTreeshakeDefines(
+  userSentryOptions: SentryBuildOptions,
+  runtime?: 'client' | 'server',
+): Record<string, boolean> {
   const defines: Record<string, boolean> = {};
   const bundleSizeOptimizations = userSentryOptions.bundleSizeOptimizations;
   const treeshake = userSentryOptions.webpack?.treeshake;
@@ -901,7 +921,8 @@ export function getTreeshakeDefines(userSentryOptions: SentryBuildOptions): Reco
     defines.__SENTRY_DEBUG__ = false;
   }
 
-  if (bundleSizeOptimizations?.excludeTracing ?? treeshake?.removeTracing) {
+  const excludeTracing = getExcludeTracing(userSentryOptions);
+  if (runtime ? excludeTracing[runtime] : excludeTracing.client && excludeTracing.server) {
     defines.__SENTRY_TRACING__ = false;
   }
 
@@ -928,7 +949,7 @@ function setupTreeshakingFromConfig(
   newConfig: WebpackConfigObjectWithModuleRules,
   buildContext: BuildContext,
 ): void {
-  const defines = getTreeshakeDefines(userSentryOptions);
+  const defines = getTreeshakeDefines(userSentryOptions, buildContext.isServer ? 'server' : 'client');
 
   newConfig.plugins = newConfig.plugins || [];
 

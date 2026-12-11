@@ -94,6 +94,11 @@
         "assert-command": "E2E_EXCLUDE_TRACING=1 pnpm test:prod tests/exclude-tracing.test.ts tests/build-output.test.ts --grep \"browserTracingIntegration|with tracing excluded\""
       },
       {
+        "build-command": "E2E_EXCLUDE_TRACING=client pnpm test:build",
+        "label": "nextjs-16 (turbopack, exclude client tracing, production)",
+        "assert-command": "E2E_EXCLUDE_TRACING=client pnpm test:prod tests/exclude-tracing.test.ts tests/build-output.test.ts --grep \"browserTracingIntegration|tracing excluded\""
+      },
+      {
         "build-command": "pnpm test:build-webpack",
         "label": "nextjs-16 (webpack, production)",
         "assert-command": "pnpm test:prod"

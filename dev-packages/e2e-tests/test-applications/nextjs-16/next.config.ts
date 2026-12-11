@@ -21,7 +21,10 @@ export default withSentryConfig(nextConfig, {
   applicationKey: 'nextjs-16-e2e',
   applicationKeyExcludeDependencies: process.env.NEXT_PUBLIC_EXCLUDE_APPLICATION_KEY_DEPENDENCIES === '1',
   release: process.env.E2E_RELEASE_NOT_INJECTED ? { name: 'foobar123', inject: false } : undefined,
-  bundleSizeOptimizations: { excludeTracing: process.env.E2E_EXCLUDE_TRACING === '1' },
+  bundleSizeOptimizations: {
+    excludeTracing:
+      process.env.E2E_EXCLUDE_TRACING === 'client' ? { client: true } : process.env.E2E_EXCLUDE_TRACING === '1',
+  },
   reactComponentAnnotation: {
     enabled: true,
   },
