@@ -2,8 +2,6 @@ import { expect, test } from '@playwright/test';
 import { collectStreamedSpansUntilSegment, waitForError, waitForStreamedSpan } from '@sentry-internal/test-utils';
 import { isVinext } from './isVinext';
 
-// The request span of `withSentry` on Workers has no `http.target`, so the segment is matched by name. Tests run
-// one at a time, so a segment of another test can't match.
 const SEGMENT_NAME = 'GET /generation-functions';
 
 function isSegment(span: { name: string; is_segment?: boolean }): boolean {
@@ -17,12 +15,14 @@ function expectedTransaction(errorEvent: { tags?: Record<string, unknown> }, wra
 }
 
 test('Should emit a span for a generateMetadata() function invocation', async ({ page }) => {
+  const traceId = crypto.randomUUID().replaceAll('-', '');
+  await page.setExtraHTTPHeaders({ 'sentry-trace': `${traceId}-${traceId.slice(0, 16)}-1` });
   const testTitle = 'should-emit-span';
   const httpTarget = `/generation-functions?metadataTitle=${testTitle}`;
 
   const spansPromise = collectStreamedSpansUntilSegment(
     'nextjs-16',
-    SEGMENT_NAME,
+    span => isSegment(span) && span.trace_id === traceId,
     span => span.name === 'generateMetadata /generation-functions/page',
   );
 
@@ -49,13 +49,18 @@ test('Should emit a span for a generateMetadata() function invocation', async ({
 });
 
 test('Should send a span and an error event for a faulty generateMetadata() function invocation', async ({ page }) => {
+  const traceId = crypto.randomUUID().replaceAll('-', '');
+  await page.setExtraHTTPHeaders({ 'sentry-trace': `${traceId}-${traceId.slice(0, 16)}-1` });
   const testTitle = 'should-emit-error';
   const httpTarget = `/generation-functions?metadataTitle=${testTitle}&shouldThrowInGenerateMetadata=1`;
 
-  const spanPromise = waitForStreamedSpan('nextjs-16', isSegment);
+  const spanPromise = waitForStreamedSpan('nextjs-16', span => isSegment(span) && span.trace_id === traceId);
 
   const errorEventPromise = waitForError('nextjs-16', errorEvent => {
-    return errorEvent?.exception?.values?.[0]?.value === 'generateMetadata Error';
+    return (
+      errorEvent.contexts?.trace?.trace_id === traceId &&
+      errorEvent?.exception?.values?.[0]?.value === 'generateMetadata Error'
+    );
   });
 
   await page.goto(httpTarget);
@@ -72,6 +77,8 @@ test('Should send a span and an error event for a faulty generateMetadata() func
 });
 
 test('Should send a span for a generateViewport() function invocation', async ({ page }) => {
+  const traceId = crypto.randomUUID().replaceAll('-', '');
+  await page.setExtraHTTPHeaders({ 'sentry-trace': `${traceId}-${traceId.slice(0, 16)}-1` });
   test.skip(isVinext, 'vinext emits no `generateViewport` span');
 
   const testTitle = 'floob';
@@ -79,7 +86,7 @@ test('Should send a span for a generateViewport() function invocation', async ({
 
   const spansPromise = collectStreamedSpansUntilSegment(
     'nextjs-16',
-    SEGMENT_NAME,
+    span => isSegment(span) && span.trace_id === traceId,
     span => span.name === 'generateViewport /generation-functions/page',
   );
 
@@ -103,13 +110,18 @@ test('Should send a span for a generateViewport() function invocation', async ({
 });
 
 test('Should send a span and an error event for a faulty generateViewport() function invocation', async ({ page }) => {
+  const traceId = crypto.randomUUID().replaceAll('-', '');
+  await page.setExtraHTTPHeaders({ 'sentry-trace': `${traceId}-${traceId.slice(0, 16)}-1` });
   const testTitle = 'blargh';
   const httpTarget = `/generation-functions?viewportThemeColor=${testTitle}&shouldThrowInGenerateViewport=1`;
 
-  const spanPromise = waitForStreamedSpan('nextjs-16', isSegment);
+  const spanPromise = waitForStreamedSpan('nextjs-16', span => isSegment(span) && span.trace_id === traceId);
 
   const errorEventPromise = waitForError('nextjs-16', errorEvent => {
-    return errorEvent?.exception?.values?.[0]?.value === 'generateViewport Error';
+    return (
+      errorEvent.contexts?.trace?.trace_id === traceId &&
+      errorEvent?.exception?.values?.[0]?.value === 'generateViewport Error'
+    );
   });
 
   await page.goto(httpTarget);

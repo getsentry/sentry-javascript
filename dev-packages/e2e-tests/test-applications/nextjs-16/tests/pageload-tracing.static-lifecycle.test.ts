@@ -1,17 +1,16 @@
 import { expect, test } from '@playwright/test';
 import { waitForTransaction } from '@sentry-internal/test-utils';
 
-test('App router transactions should be attached to the pageload request span', async ({ page }, testInfo) => {
-  await page.setExtraHTTPHeaders({ 'x-request-id': testInfo.testId });
-  const serverTransactionPromise = waitForTransaction('nextjs-16', async transactionEvent => {
-    return (
-      transactionEvent.request?.headers?.['x-request-id'] === testInfo.testId &&
-      transactionEvent?.transaction === 'GET /pageload-tracing'
-    );
-  });
-
+test('App router transactions should be attached to the pageload request span', async ({ page }) => {
   const pageloadTransactionPromise = waitForTransaction('nextjs-16', async transactionEvent => {
     return transactionEvent?.transaction === '/pageload-tracing';
+  });
+
+  const serverTransactionPromise = waitForTransaction('nextjs-16', async transactionEvent => {
+    return (
+      transactionEvent.transaction === 'GET /pageload-tracing' &&
+      transactionEvent.contexts?.trace?.trace_id === (await pageloadTransactionPromise).contexts?.trace?.trace_id
+    );
   });
 
   await page.goto(`/pageload-tracing`);

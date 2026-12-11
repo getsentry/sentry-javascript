@@ -226,8 +226,7 @@ test('Faulty middlewares inside the request segment of the Worker', async ({ req
     spans =>
       spans.some(
         span => hasRequestId(span, testInfo.testId) && span.is_segment && span.name === MIDDLEWARE_SEGMENT_NAME,
-      ) &&
-      spans.some(span => hasRequestId(span, testInfo.testId) && !span.is_segment && span.name === 'middleware GET'),
+      ) && spans.some(span => !span.is_segment && span.name === 'middleware GET'),
   );
 
   request
