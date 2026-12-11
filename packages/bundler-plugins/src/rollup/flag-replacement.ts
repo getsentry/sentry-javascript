@@ -6,7 +6,7 @@ type RuntimeFlagValues = { client: FlagValues; server: FlagValues };
 type ViteConfigEnv = { command?: string; isSsrBuild?: boolean; ssrBuild?: boolean };
 
 type FlagReplacementHooks = {
-  config?: (userConfig?: unknown, env?: ViteConfigEnv) => { define: FlagValues } | undefined;
+  config?: (userConfig?: { build?: { ssr?: unknown } }, env?: ViteConfigEnv) => { define: FlagValues } | undefined;
   configEnvironment?: (name: string, config: { consumer?: string }) => { define: FlagValues } | undefined;
 };
 
@@ -43,12 +43,14 @@ function createViteDefineHooks(
   const hooks: FlagReplacementHooks = {};
 
   if (Object.keys(replacementValues).length > 0 || (hasRuntimeFlags && !hasEnvironments)) {
-    hooks.config = (_userConfig, env) => {
+    hooks.config = (userConfig, env) => {
+      // `isSsrBuild` only reflects `--ssr` or the inline config, not `build.ssr` from the config file or other plugins.
+      const isSsrBuild = !!(env?.isSsrBuild || env?.ssrBuild || userConfig?.build?.ssr);
       const define = {
         ...replacementValues,
         ...(hasEnvironments || env?.command !== 'build'
           ? {}
-          : runtimeReplacementValues[env.isSsrBuild || env.ssrBuild ? 'server' : 'client']),
+          : runtimeReplacementValues[isSsrBuild ? 'server' : 'client']),
       };
 
       return Object.keys(define).length > 0 ? { define } : undefined;

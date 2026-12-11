@@ -13,6 +13,9 @@ describe('createFlagReplacement', () => {
     });
     expect(hooks.config?.({}, { command: 'build', isSsrBuild: true })).toEqual({ define: { __SENTRY_DEBUG__: false } });
     expect(hooks.config?.({}, { command: 'build', ssrBuild: true })).toEqual({ define: { __SENTRY_DEBUG__: false } });
+    expect(hooks.config?.({ build: { ssr: 'src/server.js' } }, { command: 'build', isSsrBuild: false })).toEqual({
+      define: { __SENTRY_DEBUG__: false },
+    });
   });
 
   it('leaves the runtime flags out of the Vite 5 dev server, which serves the client and SSR with one config', () => {
