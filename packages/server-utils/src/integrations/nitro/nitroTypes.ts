@@ -61,9 +61,19 @@ export interface NitroCapturedErrorContext {
 /** Decides whether an error that reaches Nitro's `error` hook is sent to Sentry. `false` sends none of them. */
 export type NitroShouldHandleError = ((error: unknown, context: NitroCapturedErrorContext) => boolean) | false;
 
+/** Minimal shape of Nitro's `TaskEvent`, passed to a task's `run`. */
+export interface NitroTaskEvent {
+  name: string;
+  payload: Record<string, unknown>;
+  context: Record<string, unknown>;
+}
+
+/** Decides whether an error thrown by a Nitro task is sent to Sentry. `false` sends none of them. */
+export type NitroShouldHandleTaskError = ((error: unknown, task: NitroTaskEvent) => boolean) | false;
+
 /** Minimal shape of a Nitro task (`nitro/types`' `Task`). */
 export interface NitroTask {
-  run: (event: unknown) => unknown;
+  run: (event: NitroTaskEvent) => unknown;
 }
 
 /** Minimal shape of the `tasks` registry that `#nitro/virtual/tasks` exports. */
