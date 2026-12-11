@@ -50,7 +50,7 @@ const ALLOWED_DEPENDENCIES = {
   '@sentry/google-cloud-serverless': ['@sentry/conventions', '@types/express'],
   '@sentry/hono': ['@cloudflare/workers-types', 'hono'],
   '@sentry/nestjs': ['@nestjs/common', '@nestjs/core', '@sentry/conventions'],
-  '@sentry/nextjs': ['@opentelemetry/api', '@sentry/conventions', 'next', 'rollup'],
+  '@sentry/nextjs': ['@opentelemetry/api', '@sentry/conventions', 'next'],
   '@sentry/mcp': ['@sentry/conventions', 'zod'],
   '@sentry/nitro': ['nitro'],
   '@sentry/node': ['@opentelemetry/api', '@sentry/conventions'],

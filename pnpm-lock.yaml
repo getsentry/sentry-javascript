@@ -1699,9 +1699,6 @@ importers:
       '@sentry/vercel-edge':
         specifier: 11.27.0
         version: link:../vercel-edge
-      rollup:
-        specifier: ^4.60.3
-        version: 4.68.3
     devDependencies:
       '@sentry-internal/rollup-utils':
         specifier: 11.27.0
