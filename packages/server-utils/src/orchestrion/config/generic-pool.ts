@@ -20,7 +20,7 @@ export const genericPoolConfig = [
   },
 ] satisfies InstrumentationConfig[];
 
-export const genericPoolModuleNames = getModuleNames(genericPoolConfig);
+export const genericPoolModuleNames = /* @__PURE__ */ getModuleNames(genericPoolConfig);
 
 export const genericPoolChannels = {
   GENERIC_POOL_ACQUIRE: 'orchestrion:generic-pool:acquire',

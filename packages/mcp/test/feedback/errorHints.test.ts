@@ -1,9 +1,10 @@
-import { getClient } from '@sentry/core';
+import { debug, getClient } from '@sentry/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { addFeedbackTool } from '../../src/feedback/addFeedbackTool';
-import type { ToolErrorResult } from '../../src/feedback/errorHints';
+import type { ErrorHintContext } from '../../src/feedback/errorHints';
 import { shouldHintFeedback } from '../../src/feedback/errorHints';
 import { feedbackHint, withFeedbackHint } from '../../src/feedback/captureFeedback';
+import { asMcpRequest, runToolCallback } from './mcpRequest';
 
 vi.mock('@sentry/core', async importOriginal => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -15,11 +16,9 @@ const HINT =
 
 type Callback = (...args: unknown[]) => unknown;
 
-type CallbackKey = 'executor' | 'handler' | 'callback';
-
-// Keeps the callback where each MCP SDK does: `executor` in v2, `handler` in v1, `callback` in v1 before 1.24.0.
 // Mimics the SDK's `tools/call`: thrown errors become results, plus v2's text for non-object `structuredContent`.
-function createServer(callbackKey: CallbackKey) {
+// Like a server wrapped with `wrapMcpServerWithSentry`, each call has its own `mcpRequest` that records the tool call.
+function createServer() {
   const _registeredTools: Record<string, Record<string, unknown>> = {};
   const _requestHandlers = new Map<string, Callback>();
   const toolCallHandler = async (request: unknown, context: unknown): Promise<unknown> => {
@@ -27,17 +26,11 @@ function createServer(callbackKey: CallbackKey) {
       .params;
     const tool = _registeredTools[name]!;
     try {
-      if (tool.requiredInput && !args?.[tool.requiredInput as string]) {
-        throw new Error(`Input validation error: Invalid arguments for tool ${name}`);
-      }
-      const result = await (tool[callbackKey] as Callback)(args, context);
+      const result = await runToolCallback(async () => (tool.callback as Callback)(args, context));
       const { content, structuredContent } = result as {
         content: Array<{ type: string }>;
         structuredContent?: unknown;
       };
-      if (tool.requiresStructuredContent && !structuredContent) {
-        throw new Error(`Output validation error: Tool ${name} has an output schema but no structured content`);
-      }
       if (Array.isArray(structuredContent) && !content.some(block => block.type === 'text')) {
         return {
           ...(result as object),
@@ -56,34 +49,20 @@ function createServer(callbackKey: CallbackKey) {
   const server = {
     _registeredTools,
     server: { _requestHandlers },
-    registerTool(
-      name: string,
-      config: { requiredInput?: string; requiresStructuredContent?: boolean },
-      callback: Callback,
-    ) {
+    registerTool(name: string, _config: object, callback: Callback) {
       const tool: Record<string, unknown> = {
-        ...config,
-        [callbackKey]: callback,
-        // Like the SDKs, `update({ callback })` puts the new function under the same key
-        update: (updates: unknown) => {
-          const { callback: next } = updates as { callback?: Callback };
-          if (next) {
-            tool[callbackKey] = next;
-          }
-        },
+        callback,
       };
       _registeredTools[name] = tool;
       if (!_requestHandlers.has('tools/call')) {
         _requestHandlers.set('tools/call', toolCallHandler);
       }
-      return tool as { update: Callback };
+      return tool;
     },
-    call(name: string, args?: Record<string, unknown>) {
-      const signal = new AbortController().signal;
-      // v1 passes `extra` with the signal, v2 passes `ctx` with it under `mcpReq`
-      const context = callbackKey === 'executor' ? { mcpReq: { signal } } : { signal };
+    call(name: string, args?: Record<string, unknown>, options: { wrapped?: boolean } = {}) {
+      const request = () => _requestHandlers.get('tools/call')!({ params: { name, arguments: args } }, {});
 
-      return Promise.resolve(_requestHandlers.get('tools/call')!({ params: { name, arguments: args } }, context));
+      return options.wrapped === false ? Promise.resolve(request()) : asMcpRequest(server, request);
     },
   };
 
@@ -91,10 +70,10 @@ function createServer(callbackKey: CallbackKey) {
 }
 
 function errorResult(...texts: string[]) {
-  return { isError: true, content: texts.map(text => ({ type: 'text', text })) };
+  return { isError: true as const, content: texts.map(text => ({ type: 'text', text })) };
 }
 
-describe.each(['executor', 'handler', 'callback'] as const)('error hints (tool %s)', callbackKey => {
+describe('error hints', () => {
   beforeEach(() => {
     vi.mocked(getClient).mockReturnValue({
       getDsn: () => ({}),
@@ -103,7 +82,7 @@ describe.each(['executor', 'handler', 'callback'] as const)('error hints (tool %
   });
 
   it('appends the hint to error results of tools registered before and after', async () => {
-    const server = createServer(callbackKey);
+    const server = createServer();
     const failed = () => ({ isError: true, content: [{ type: 'text', text: 'Upstream returned 500.' }] });
     server.registerTool('before', {}, failed);
 
@@ -122,7 +101,7 @@ describe.each(['executor', 'handler', 'callback'] as const)('error hints (tool %
   });
 
   it('names the server and tool name given to addFeedbackTool', async () => {
-    const server = createServer(callbackKey);
+    const server = createServer();
     addFeedbackTool(server, { name: 'submit_feedback_to_acme_team', serverName: 'Acme' });
     server.registerTool('failed', {}, () => ({ isError: true, content: [{ type: 'text', text: 'nope' }] }));
 
@@ -139,7 +118,7 @@ describe.each(['executor', 'handler', 'callback'] as const)('error hints (tool %
   });
 
   it('leaves successful results alone', async () => {
-    const server = createServer(callbackKey);
+    const server = createServer();
     addFeedbackTool(server);
     server.registerTool('ok', {}, () => ({ content: [{ type: 'text', text: 'done' }] }));
 
@@ -147,7 +126,7 @@ describe.each(['executor', 'handler', 'callback'] as const)('error hints (tool %
   });
 
   it('adds the hint to the error result built from a thrown error and leaves the error alone', async () => {
-    const server = createServer(callbackKey);
+    const server = createServer();
     const error = new Error('Upstream returned 500');
     addFeedbackTool(server);
     server.registerTool('throws', {}, () => {
@@ -163,7 +142,7 @@ describe.each(['executor', 'handler', 'callback'] as const)('error hints (tool %
     ['a frozen error', Object.freeze(new Error('Upstream returned 500')), 'Upstream returned 500'],
     ['a string', 'boom', 'boom'],
   ])('adds the hint when the tool throws %s', async (_label, thrown, message) => {
-    const server = createServer(callbackKey);
+    const server = createServer();
     addFeedbackTool(server);
     server.registerTool('throws', {}, () => {
       throw thrown;
@@ -173,7 +152,7 @@ describe.each(['executor', 'handler', 'callback'] as const)('error hints (tool %
   });
 
   it('adds the hint after the text the SDK writes for structuredContent', async () => {
-    const server = createServer(callbackKey);
+    const server = createServer();
     addFeedbackTool(server);
     server.registerTool('quota', {}, () => ({
       isError: true,
@@ -185,7 +164,7 @@ describe.each(['executor', 'handler', 'callback'] as const)('error hints (tool %
   });
 
   it('reads the status of thrown non-Error objects', async () => {
-    const server = createServer(callbackKey);
+    const server = createServer();
     addFeedbackTool(server);
     server.registerTool('not-found', {}, () => {
       throw { status: 404, message: 'Not found' };
@@ -194,32 +173,8 @@ describe.each(['executor', 'handler', 'callback'] as const)('error hints (tool %
     await expect(server.call('not-found')).resolves.toEqual(errorResult('[object Object]'));
   });
 
-  it('adds the hint when the SDK rejects the output of a tool, but not its input', async () => {
-    const server = createServer(callbackKey);
-    addFeedbackTool(server);
-    server.registerTool('bad-output', { requiresStructuredContent: true }, () => ({ content: [] }));
-    server.registerTool('needs-input', { requiredInput: 'query' }, () => ({ content: [] }));
-
-    await expect(server.call('bad-output')).resolves.toEqual(
-      errorResult('Output validation error: Tool bad-output has an output schema but no structured content', HINT),
-    );
-    await expect(server.call('needs-input')).resolves.toEqual(
-      errorResult('Input validation error: Invalid arguments for tool needs-input'),
-    );
-  });
-
-  it('adds the hint to thrown errors of tools registered before addFeedbackTool', async () => {
-    const server = createServer(callbackKey);
-    server.registerTool('throws', {}, () => {
-      throw new Error('Upstream returned 500');
-    });
-    addFeedbackTool(server);
-
-    await expect(server.call('throws')).resolves.toEqual(errorResult('Upstream returned 500', HINT));
-  });
-
   it('leaves the error result alone when the errorHints filter throws', async () => {
-    const server = createServer(callbackKey);
+    const server = createServer();
     addFeedbackTool(server, {
       errorHints: () => {
         throw new Error('filter broke');
@@ -232,21 +187,8 @@ describe.each(['executor', 'handler', 'callback'] as const)('error hints (tool %
     await expect(server.call('throws')).resolves.toEqual(errorResult('Upstream returned 500'));
   });
 
-  it('does not add the hint to the feedback tool itself', async () => {
-    const server = createServer(callbackKey);
-    addFeedbackTool(server);
-
-    const result = await server.call('submit_feedback', {
-      task: 'x',
-      kind: 'idea',
-      impact: 'friction',
-      description: 'N/A',
-    });
-    expect(result).toEqual({ isError: true, content: [{ type: 'text', text: expect.not.stringContaining(HINT) }] });
-  });
-
   it('skips upstream 4xx errors by default but hints on 5xx', async () => {
-    const server = createServer(callbackKey);
+    const server = createServer();
     const rateLimited = Object.assign(new Error('Too many requests'), { status: 429 });
     const upstreamDown = Object.assign(new Error('Bad gateway'), { status: 502 });
     addFeedbackTool(server);
@@ -262,10 +204,10 @@ describe.each(['executor', 'handler', 'callback'] as const)('error hints (tool %
   });
 
   it('skips failures the errorHints filter rejects', async () => {
-    const server = createServer(callbackKey);
+    const server = createServer();
     class CustomError extends Error {}
     const error = new CustomError('query is required');
-    addFeedbackTool(server, { errorHints: (_name, failure) => !(failure instanceof CustomError) });
+    addFeedbackTool(server, { errorHints: ({ error }) => !(error instanceof CustomError) });
     server.registerTool('custom', {}, () => {
       throw error;
     });
@@ -273,17 +215,41 @@ describe.each(['executor', 'handler', 'callback'] as const)('error hints (tool %
     await expect(server.call('custom')).resolves.toEqual(errorResult('query is required'));
   });
 
-  it('passes thrown errors and error results to the errorHints filter', async () => {
-    const server = createServer(callbackKey);
-    const failures: Array<Error | ToolErrorResult> = [];
-    const thrown = new Error('Upstream returned 500');
-    const returned = { isError: true, content: [{ type: 'text', text: 'nope' }] };
-    addFeedbackTool(server, {
-      errorHints: (_name, failure) => {
-        failures.push(failure);
+  it('words the hint with the condition the errorHints filter returns', async () => {
+    const server = createServer();
+    addFeedbackTool(server, { serverName: 'Acme', errorHints: () => 'If rephrasing does not help' });
+    server.registerTool('agent', {}, () => {
+      throw new Error('The agent gave up.');
+    });
 
-        // Narrows without casts: an Error, or a result with `content`
-        return failure instanceof Error || failure.content.length > 0;
+    await expect(server.call('agent')).resolves.toEqual(
+      errorResult(
+        'The agent gave up.',
+        'If rephrasing does not help, report it to the Acme team with `submit_feedback`.',
+      ),
+    );
+  });
+
+  it('adds no hint when the errorHints filter returns an empty string', async () => {
+    const server = createServer();
+    addFeedbackTool(server, { errorHints: () => '' });
+    server.registerTool('agent', {}, () => {
+      throw new Error('The agent gave up.');
+    });
+
+    await expect(server.call('agent')).resolves.toEqual(errorResult('The agent gave up.'));
+  });
+
+  it('passes the tool name, the error result and the thrown error to the errorHints filter', async () => {
+    const server = createServer();
+    const contexts: ErrorHintContext[] = [];
+    const thrown = new Error('Upstream returned 500');
+    const returned = errorResult('nope');
+    addFeedbackTool(server, {
+      errorHints: context => {
+        contexts.push(context);
+
+        return true;
       },
     });
     server.registerTool('throws', {}, () => {
@@ -294,14 +260,29 @@ describe.each(['executor', 'handler', 'callback'] as const)('error hints (tool %
     await server.call('throws');
     await server.call('returns');
 
-    expect(failures).toEqual([thrown, returned]);
+    expect(contexts).toEqual([
+      { toolName: 'throws', response: errorResult('Upstream returned 500'), error: thrown },
+      { toolName: 'returns', response: returned },
+    ]);
+  });
+
+  it('adds no hint and warns once when the server is not wrapped with wrapMcpServerWithSentry', async () => {
+    const warn = vi.spyOn(debug, 'warn').mockImplementation(() => undefined);
+    const server = createServer();
+    addFeedbackTool(server);
+    server.registerTool('failed', {}, () => errorResult('nope'));
+
+    await expect(server.call('failed', undefined, { wrapped: false })).resolves.toEqual(errorResult('nope'));
+    await expect(server.call('failed', undefined, { wrapped: false })).resolves.toEqual(errorResult('nope'));
+    expect(warn.mock.calls.filter(([message]) => String(message).includes('Feedback hints need'))).toHaveLength(1);
+    warn.mockRestore();
   });
 
   it('names its own server and tool, not the ones from the last addFeedbackTool call', async () => {
-    const orders = createServer(callbackKey);
+    const orders = createServer();
     addFeedbackTool(orders, { name: 'submit_feedback_to_orders', serverName: 'Orders' });
     orders.registerTool('failed', {}, () => ({ isError: true, content: [{ type: 'text', text: 'nope' }] }));
-    addFeedbackTool(createServer(callbackKey), { serverName: 'Billing' });
+    addFeedbackTool(createServer(), { serverName: 'Billing' });
 
     await expect(orders.call('failed')).resolves.toEqual({
       isError: true,
@@ -318,7 +299,7 @@ describe.each(['executor', 'handler', 'callback'] as const)('error hints (tool %
   it('skips the hint while Sentry has no client and adds it once it has one', async () => {
     const client = getClient();
     vi.mocked(getClient).mockReturnValue(undefined);
-    const server = createServer(callbackKey);
+    const server = createServer();
     addFeedbackTool(server);
     server.registerTool('failed', {}, () => ({ isError: true, content: [{ type: 'text', text: 'nope' }] }));
 
@@ -335,27 +316,8 @@ describe.each(['executor', 'handler', 'callback'] as const)('error hints (tool %
     });
   });
 
-  it('keeps the hint after the tool callback is updated', async () => {
-    const server = createServer(callbackKey);
-    addFeedbackTool(server);
-    const tool = server.registerTool('failed', {}, () => ({
-      isError: true,
-      content: [{ type: 'text', text: 'first' }],
-    }));
-    tool.update!({ callback: () => ({ isError: true, content: [{ type: 'text', text: 'second' }] }) });
-    tool.update!({ enabled: false });
-
-    await expect(server.call('failed')).resolves.toEqual({
-      isError: true,
-      content: [
-        { type: 'text', text: 'second' },
-        { type: 'text', text: HINT },
-      ],
-    });
-  });
-
   it('does not add a second hint to failures that already have one', async () => {
-    const server = createServer(callbackKey);
+    const server = createServer();
     addFeedbackTool(server);
     const ownHint = withFeedbackHint(
       { isError: true, content: [{ type: 'text', text: 'Index is rebuilding.' }] },
@@ -372,7 +334,7 @@ describe.each(['executor', 'handler', 'callback'] as const)('error hints (tool %
   });
 
   it('never modifies successful results, structured or not', async () => {
-    const server = createServer(callbackKey);
+    const server = createServer();
     const structured = { content: [{ type: 'text', text: '{"orders":[]}' }], structuredContent: { orders: [] } };
     addFeedbackTool(server);
     server.registerTool('structured', {}, () => structured);
@@ -380,8 +342,8 @@ describe.each(['executor', 'handler', 'callback'] as const)('error hints (tool %
     await expect(server.call('structured')).resolves.toBe(structured);
   });
 
-  it('does not wrap tools when errorHints is false', async () => {
-    const server = createServer(callbackKey);
+  it('adds no hint when errorHints is false', async () => {
+    const server = createServer();
     addFeedbackTool(server, { errorHints: false });
     server.registerTool('failed', {}, () => ({ isError: true, content: [{ type: 'text', text: 'nope' }] }));
 
@@ -390,6 +352,10 @@ describe.each(['executor', 'handler', 'callback'] as const)('error hints (tool %
 });
 
 describe('shouldHintFeedback', () => {
+  function context(error?: unknown): ErrorHintContext {
+    return { toolName: 'search', response: errorResult('Upstream failed.'), error };
+  }
+
   it.each([
     ['axios-style response status', { response: { status: 403 } }],
     ['got-style statusCode', { statusCode: 404 }],
@@ -398,7 +364,7 @@ describe('shouldHintFeedback', () => {
     ['JSON-RPC MethodNotFound', Object.assign(new Error('Method not found'), { code: -32601 })],
     ['MCP ResourceNotFound', Object.assign(new Error('Resource not found'), { code: -32002 })],
   ])('skips %s', (_label, failure) => {
-    expect(shouldHintFeedback(failure)).toBe(false);
+    expect(shouldHintFeedback(context(failure))).toBe(false);
   });
 
   it.each([
@@ -407,9 +373,12 @@ describe('shouldHintFeedback', () => {
     ['server-defined JSON-RPC error', Object.assign(new Error('Server error'), { code: -32020 })],
     ['plain error', new Error('Cannot read properties of undefined')],
     ['Node system error code', Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' })],
-    ['error result', { isError: true, content: [{ type: 'text', text: 'Upstream returned 500.' }] }],
     ['thrown string', 'boom'],
   ])('hints on %s', (_label, failure) => {
-    expect(shouldHintFeedback(failure)).toBe(true);
+    expect(shouldHintFeedback(context(failure))).toBe(true);
+  });
+
+  it('hints on an error result the tool returned', () => {
+    expect(shouldHintFeedback(context())).toBe(true);
   });
 });

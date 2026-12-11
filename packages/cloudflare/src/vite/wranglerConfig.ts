@@ -1,12 +1,12 @@
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { type Unstable_Config, unstable_readConfig } from 'wrangler';
+import type { Unstable_Config } from 'wrangler';
 
 /**
- * The slice of the wrangler configuration the auto-instrument plugin cares
- * about.
+ * The slice of the Worker configuration the auto-instrument plugin cares
+ * about, read from a wrangler config or from `cloudflare.config.ts`.
  */
-export interface WranglerConfig {
+export interface WorkerConfig {
   /**
    * The name of the deployed Worker, `<name>-<environment>` for a wrangler environment.
    */
@@ -16,17 +16,18 @@ export interface WranglerConfig {
    */
   compatibilityDate?: string;
   /**
-   * An absolute path when `main` names a JS or TS file, otherwise the
-   * original value (a package export or virtual module) for Vite to resolve.
+   * An absolute path when the Worker entry (`main` in a wrangler config, `entrypoint` in
+   * `cloudflare.config.ts`) names a JS or TS file, otherwise the original value (a package
+   * export or virtual module) for Vite to resolve.
    */
   main?: string;
   durableObjects: Array<{ name: string; className: string }>;
   workflows: Array<{ name: string; className: string }>;
   /**
-   * Named `WorkerEntrypoint` exports this worker binds to itself via a service
-   * binding (`services[]` whose `service` is this worker's own `name`). Only
-   * self-bindings appear here: a service binding's `entrypoint` otherwise names
-   * an export on a *different* worker, which this build can't wrap.
+   * Named `WorkerEntrypoint` exports of this worker that the config names: the ones this worker
+   * binds to itself via a service binding, and the `worker` entries in the `exports` of
+   * `cloudflare.config.ts`. A service binding to another worker names an export on a *different*
+   * worker, which this build can't wrap.
    */
   workerEntrypoints: string[];
   /**
@@ -36,8 +37,14 @@ export interface WranglerConfig {
   sameWorkerBindings: SameWorkerBinding[];
 }
 
+export interface ResolvedWorkerConfig {
+  config: WorkerConfig;
+  configPath: string;
+  configDir: string;
+}
+
 // Same rule as `@cloudflare/vite-plugin`: only these extensions mark `main` as a file path.
-const ENTRY_FILE_REGEX = /\.(?:m?[jt]s|[jt]sx)$/;
+export const ENTRY_FILE_REGEX = /\.(?:m?[jt]s|[jt]sx)$/;
 
 /** Stands in for a class name where a binding targets the module's default export. */
 export const DEFAULT_EXPORT = Symbol('defaultExport');
@@ -65,10 +72,10 @@ export interface SameWorkerBinding {
  * (the caller warns and disables auto-instrumentation rather than failing the
  * whole build).
  */
-export function resolveWranglerConfig(
+export async function resolveWranglerConfig(
   root: string,
   explicitPath?: string,
-): { config: WranglerConfig; configPath: string; configDir: string } | undefined {
+): Promise<ResolvedWorkerConfig | undefined> {
   const configPath = explicitPath
     ? resolve(root, explicitPath)
     : ['wrangler.json', 'wrangler.jsonc', 'wrangler.toml'].map(name => resolve(root, name)).find(existsSync);
@@ -79,6 +86,8 @@ export function resolveWranglerConfig(
 
   let raw: Unstable_Config;
   try {
+    // Loaded only for a wrangler config: a project on `@cloudflare/vite-plugin` v2 has no `wrangler` installed.
+    const { unstable_readConfig } = await import('wrangler');
     // `hideWarnings` keeps wrangler's config diagnostics (e.g. missing DO
     // migrations) out of the Vite build output.
     raw = unstable_readConfig({ config: configPath }, { hideWarnings: true, preserveOriginalMain: true });

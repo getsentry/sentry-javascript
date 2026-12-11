@@ -12,6 +12,7 @@ const config = getPlaywrightConfig(
   {
     startCommand: `pnpm preview`,
     port: APP_PORT,
+    url: `http://localhost:${APP_PORT}/health`,
   },
   // Each test drives a real OpenRouter tool-calling turn (up to two model calls) and then waits for
   // the spans to flush, which does not fit the default 30s timeout when the provider is slow. The

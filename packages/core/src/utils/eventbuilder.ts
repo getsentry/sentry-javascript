@@ -10,18 +10,52 @@ import type { StackParser } from '../types/stacktrace';
 import { isError, isErrorEvent, isParameterizedString, isPlainObject, isPrimitive } from './is';
 import { addExceptionMechanism, addExceptionTypeValue } from './misc';
 import { normalizeToSize, stringifyValue } from './normalize';
-import { extractExceptionKeysForMessage } from './object';
+import { addNonEnumerableProperty, extractExceptionKeysForMessage } from './object';
 import { stringify } from './string';
 
 /**
  * Extracts stack frames from the error.stack string
  */
 export function parseStackFrames(stackParser: StackParser, error: Error): StackFrame[] {
-  return stackParser(error.stack || '', 1);
+  return stackParser(error.stack || getFetchErrorStack(error) || '', 1);
 }
 
-function hasSentryFetchUrlHost(error: unknown): error is Error & { __sentry_fetch_url_host__: string } {
-  return isError(error) && '__sentry_fetch_url_host__' in error && typeof error.__sentry_fetch_url_host__ === 'string';
+const FETCH_ERROR_STACK_KEY = '__sentry_fetch_stack__';
+
+type ErrorWithFetchStack = Error & { [FETCH_ERROR_STACK_KEY]?: unknown };
+
+/**
+ * Stores the call-site stack of a fetch error that has no stack, without changing `error.stack`.
+ */
+export function setFetchErrorStack(error: Error, stack: string | undefined): void {
+  addNonEnumerableProperty(error, FETCH_ERROR_STACK_KEY, stack);
+}
+
+/**
+ * Returns the call-site stack the fetch instrumentation stored for a fetch error that has no stack.
+ */
+export function getFetchErrorStack(error: Error): string | undefined {
+  const stack = (error as ErrorWithFetchStack)[FETCH_ERROR_STACK_KEY];
+  return typeof stack === 'string' ? stack : undefined;
+}
+
+const FETCH_ERROR_URL_HOST_KEY = '__sentry_fetch_url_host__';
+
+type ErrorWithFetchUrlHost = Error & { [FETCH_ERROR_URL_HOST_KEY]?: unknown };
+
+/**
+ * Stores the host of a failed fetch, so that only Sentry adds it to the error message.
+ */
+export function setFetchErrorUrlHost(error: Error, host: string): void {
+  addNonEnumerableProperty(error, FETCH_ERROR_URL_HOST_KEY, host);
+}
+
+/**
+ * Returns the host the fetch instrumentation stored for a failed fetch.
+ */
+export function getFetchErrorUrlHost(error: unknown): string | undefined {
+  const host = isError(error) ? (error as ErrorWithFetchUrlHost)[FETCH_ERROR_URL_HOST_KEY] : undefined;
+  return typeof host === 'string' ? host : undefined;
 }
 
 /**
@@ -35,10 +69,9 @@ function hasSentryFetchUrlHost(error: unknown): error is Error & { __sentry_fetc
 export function _enhanceErrorWithSentryInfo<T extends Error>(error: T): string {
   const message = errorMessageToString(error.message);
 
-  // If the error has a __sentry_fetch_url_host__ property (added by fetch instrumentation),
-  // enhance the error message with the hostname.
-  if (hasSentryFetchUrlHost(error)) {
-    return `${message} (${error.__sentry_fetch_url_host__})`;
+  const host = getFetchErrorUrlHost(error);
+  if (host) {
+    return `${message} (${host})`;
   }
 
   return message;

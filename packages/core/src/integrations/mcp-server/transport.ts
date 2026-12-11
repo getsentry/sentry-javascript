@@ -109,6 +109,9 @@ export function wrapTransportOnMessage(
         if (request) {
           const resolvedOptions = resolveMcpOptions(options);
           const isolationScope = getIsolationScope().clone();
+          // A new object for every request: `setSDKProcessingMetadata` merges into the one a request this one runs in
+          // already has, which would share that request's `toolCall`.
+          isolationScope.setSDKProcessingMetadata({ mcpRequest: undefined });
           if (server) {
             // Nested, because `setSDKProcessingMetadata` copies top-level objects and the server must stay the same object.
             isolationScope.setSDKProcessingMetadata({ mcpRequest: { server } });

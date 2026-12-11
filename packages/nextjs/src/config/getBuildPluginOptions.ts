@@ -348,6 +348,7 @@ export function getBuildPluginOptions({
     applicationKey:
       buildTool === 'webpack-nodejs' || buildTool === 'webpack-edge' ? undefined : sentryBuildOptions.applicationKey,
     authToken: sentryBuildOptions.authToken,
+    autoInstrument: sentryBuildOptions.autoInstrument,
     headers: sentryBuildOptions.headers,
     org: sentryBuildOptions.org,
     project: sentryBuildOptions.project,

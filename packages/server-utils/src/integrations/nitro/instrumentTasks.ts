@@ -1,6 +1,6 @@
 import { getActiveSpan, startNewTrace, withIsolationScope } from '@sentry/core';
 import { captureNitroTaskError } from './captureErrors';
-import type { NitroTaskRegistry } from './nitroTypes';
+import type { NitroTaskEvent, NitroTaskRegistry } from './nitroTypes';
 
 /**
  * Wraps the `run` function of every registered Nitro task to capture errors it throws.
@@ -10,7 +10,7 @@ import type { NitroTaskRegistry } from './nitroTypes';
  * are not shared with other runs or with anything else outside a request.
  */
 export function instrumentNitroTasks(tasks: NitroTaskRegistry): void {
-  for (const [name, task] of Object.entries(tasks)) {
+  for (const task of Object.values(tasks)) {
     const originalResolve = task.resolve;
     if (!originalResolve) {
       continue;
@@ -25,12 +25,12 @@ export function instrumentNitroTasks(tasks: NitroTaskRegistry): void {
       // `resolve` returns the same cached module object on every call, so return a copy instead of wrapping `run` again.
       return {
         ...handler,
-        run: (event: unknown) => {
+        run: (event: NitroTaskEvent) => {
           const runAndCapture = async (): Promise<unknown> => {
             try {
               return await handler.run(event);
             } catch (error) {
-              await captureNitroTaskError(error, name);
+              await captureNitroTaskError(error, event);
               throw error;
             }
           };

@@ -5,8 +5,8 @@ import { debug, defineIntegration, LRUMap, snipLine, stripUrlQueryAndFragment } 
 import { DEBUG_BUILD } from '../debug-build';
 
 const SOURCE_FILE_EXTENSION = /\.(?:[cm]?[jt]sx?|vue|svelte|astro|mdx)$/;
-const LRU_FILE_CONTENTS_CACHE = new LRUMap<string, Record<number, string>>(10);
-const LRU_FILE_CONTENTS_FS_READ_FAILED = new LRUMap<string, 1>(20);
+const LRU_FILE_CONTENTS_CACHE = /* @__PURE__ */ new LRUMap<string, Record<number, string>>(10);
+const LRU_FILE_CONTENTS_FS_READ_FAILED = /* @__PURE__ */ new LRUMap<string, 1>(20);
 const DEFAULT_LINES_OF_CONTEXT = 5;
 const INTEGRATION_NAME = 'ContextLines' as const;
 // Determines the upper bound of lineno/colno that we will attempt to read. Large colno values are likely to be
@@ -418,4 +418,4 @@ export const _contextLinesIntegration = ((options: ContextLinesOptions = {}) => 
 /**
  * Capture the lines before and after the frame's context.
  */
-export const contextLinesIntegration = defineIntegration(_contextLinesIntegration);
+export const contextLinesIntegration = /* @__PURE__ */ defineIntegration(_contextLinesIntegration);

@@ -1,5 +1,7 @@
 import type { Span } from '@opentelemetry/api';
 import { context, propagation, ROOT_CONTEXT, trace } from '@opentelemetry/api';
+import { HTTP_METHOD, HTTP_TARGET, SENTRY_SEGMENT_NAME_SOURCE } from '@sentry/conventions/attributes';
+import type { Span as SentrySpan } from '@sentry/core';
 import {
   getCurrentScope,
   getDynamicSamplingContextFromSpan,
@@ -294,6 +296,39 @@ describe('NextSentryPropagator', () => {
         span.end();
       });
     });
+  });
+
+  it('names the root span of next-server after the route of the proxy run before it hands the trace over', () => {
+    const globalWithManifest = GLOBAL_OBJ as typeof GLOBAL_OBJ & { _sentryRouteManifest?: string };
+    globalWithManifest._sentryRouteManifest = JSON.stringify({
+      staticRoutes: [],
+      dynamicRoutes: [{ path: '/users/:id', regex: '^/users/([^/]+)$', paramNames: ['id'] }],
+    });
+
+    try {
+      const options = {
+        attributes: {
+          [ATTR_NEXT_SPAN_TYPE]: 'BaseServer.handleRequest',
+          [HTTP_METHOD]: 'GET',
+          [HTTP_TARGET]: '/users/123',
+          [SENTRY_SEGMENT_NAME_SOURCE]: 'custom',
+        },
+      };
+      const { span, requestHeaders } = trace.getTracer('next.js').startActiveSpan('GET', options, span => {
+        const { traceparent, tracestate } = injectHeaders();
+        span.end();
+        return { span, requestHeaders: { traceparent: traceparent!, tracestate: tracestate! } };
+      });
+
+      expect(spanToJSON(span as unknown as SentrySpan).name).toBe('middleware GET /users/[id]');
+      context.with(propagation.extract(ROOT_CONTEXT, requestHeaders), () => {
+        startSpan({ name: 'GET /users/[id]' }, renderSpan => {
+          expect(getDynamicSamplingContextFromSpan(renderSpan).transaction).toBe('middleware GET /users/[id]');
+        });
+      });
+    } finally {
+      delete globalWithManifest._sentryRouteManifest;
+    }
   });
 
   it('does not continue a traceparent without the tracestate of a hand-off', () => {

@@ -37,7 +37,7 @@ import {
   startSpan,
   startSpanManual,
 } from '@sentry/core';
-import type { FastifyInstance } from './types';
+import type { FastifyInstance, FastifyInstrumentationOptions } from './types';
 import { setHttpServerSpanRouteAttribute } from '../../utils/setHttpServerSpanRouteAttribute';
 import { handleFastifyError } from './errors';
 
@@ -65,6 +65,7 @@ const ANONYMOUS_FUNCTION_NAME = 'anonymous';
 const kRequestSpan = Symbol('sentry fastify request span');
 const kAddHookOriginal = Symbol('sentry fastify addHook original');
 const kSetNotFoundOriginal = Symbol('sentry fastify setNotFoundHandler original');
+const kInstrumentHooks = Symbol('sentry fastify instrumentHooks');
 
 type AnyFn = (...args: any[]) => any;
 
@@ -94,7 +95,12 @@ function isFastifyRequest(arg: any): boolean {
  * patch `addHook`/`setNotFoundHandler` in time: `addHook` runs immediately, so hooks a user adds
  * synchronously before `listen()`/`ready()` would otherwise slip through un-instrumented.
  */
-function instrumentFastifyInstance(instance: FastifyInstance): void {
+export function instrumentFastifyInstance(
+  instance: FastifyInstance,
+  options: FastifyInstrumentationOptions = {},
+): void {
+  // Plugin instances inherit decorators, so hooks that a plugin adds use this value too.
+  instance.decorate(kInstrumentHooks, options.instrumentHooks ?? true);
   // oxlint-disable-next-line typescript/unbound-method
   instance.decorate(kAddHookOriginal, instance.addHook);
   instance.decorate(kSetNotFoundOriginal, instance.setNotFoundHandler);
@@ -119,6 +125,10 @@ function instrumentFastifyInstance(instance: FastifyInstance): void {
 
 function onRoute(this: any, routeOptions: any): void {
   for (const hook of FASTIFY_HOOKS) {
+    if (!shouldInstrumentHook(this, hook)) {
+      continue;
+    }
+
     const handlerLike = routeOptions[hook];
 
     if (typeof handlerLike === 'function') {
@@ -261,7 +271,7 @@ function recordErrorInSpanHook(request: any, _reply: any, error: any, hookDone: 
 function addHookPatched(this: any, name: string, hook: AnyFn): FastifyInstance {
   const addHookOriginal = this[kAddHookOriginal];
 
-  if (FASTIFY_HOOKS.includes(name)) {
+  if (FASTIFY_HOOKS.includes(name) && shouldInstrumentHook(this, name)) {
     return addHookOriginal.call(
       this,
       name,
@@ -291,7 +301,7 @@ function setNotFoundHandlerPatched(this: any, hooks: any, handler?: any): void {
     return;
   }
 
-  if (hooks.preValidation != null) {
+  if (hooks.preValidation != null && shouldInstrumentHook(this, 'preValidation')) {
     hooks.preValidation = handlerWrapper(hooks.preValidation, 'notFoundHandler - preValidation', {
       [ATTRIBUTE_HOOK_NAME]: `${this.pluginName} - not-found-handler - preValidation`,
       [ATTRIBUTE_FASTIFY_TYPE]: HOOK_TYPE_INSTANCE,
@@ -300,7 +310,7 @@ function setNotFoundHandlerPatched(this: any, hooks: any, handler?: any): void {
     });
   }
 
-  if (hooks.preHandler != null) {
+  if (hooks.preHandler != null && shouldInstrumentHook(this, 'preHandler')) {
     hooks.preHandler = handlerWrapper(hooks.preHandler, 'notFoundHandler - preHandler', {
       [ATTRIBUTE_HOOK_NAME]: `${this.pluginName} - not-found-handler - preHandler`,
       [ATTRIBUTE_FASTIFY_TYPE]: HOOK_TYPE_INSTANCE,
@@ -334,6 +344,12 @@ function getRequestFromArgs(args: any[]): any | null {
     }
   }
   return null;
+}
+
+// Decided when the hook is registered, so a hook without a span is not wrapped at all.
+function shouldInstrumentHook(instance: any, hookName: string): boolean {
+  const instrumentHooks: boolean | readonly string[] = instance[kInstrumentHooks];
+  return typeof instrumentHooks === 'boolean' ? instrumentHooks : instrumentHooks.includes(hookName);
 }
 
 function handlerWrapper(handler: AnyFn, hookName: string, spanAttributes: Record<string, string> = {}): AnyFn {
@@ -392,8 +408,9 @@ let _isInstrumented = false;
 /**
  * Set up the Fastify (>= 3.21.0 < 7) instrumentation by subscribing to the `fastify.initialization`
  * diagnostics channel and synchronously instrumenting every Fastify instance as it is created.
+ * Only the options of the first call apply.
  */
-export function instrumentFastify(): void {
+export function instrumentFastify(options: FastifyInstrumentationOptions = {}): void {
   if (_isInstrumented) {
     return;
   }
@@ -403,7 +420,7 @@ export function instrumentFastify(): void {
     const fastifyInstance = (message as { fastify?: FastifyInstance }).fastify;
 
     if (fastifyInstance) {
-      instrumentFastifyInstance(fastifyInstance);
+      instrumentFastifyInstance(fastifyInstance, options);
     }
   });
 }

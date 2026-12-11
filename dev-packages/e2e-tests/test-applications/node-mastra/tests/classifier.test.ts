@@ -54,12 +54,12 @@ test('captures a Mastra classifier (Jev) evaluation as a gen_ai.decide span', as
       type: 'evaluation',
       state: { ticket: TICKET },
       questions: {
-        is_bug: { type: 'boolean', instructions: 'Is the customer reporting a software defect?' },
+        is_bug: { type: 'noul', instructions: 'Is the customer reporting a software defect?' },
       },
     },
   ]);
   // The probability comes from the live model, so only its shape is stable.
   expect(JSON.parse(String(decideSpan.attributes?.[GEN_AI_OUTPUT_MESSAGES]?.value))).toEqual([
-    { type: 'evaluation', answers: { is_bug: { type: 'boolean', probability: expect.any(Number) } } },
+    { type: 'evaluation', answers: { is_bug: { type: 'noul', noul: expect.any(Number) } } },
   ]);
 });

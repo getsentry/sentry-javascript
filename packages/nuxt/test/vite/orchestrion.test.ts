@@ -58,7 +58,7 @@ describe('setupOrchestrion', () => {
       externals: { inline: ['ioredis', 'custom-dependency'] },
     };
 
-    setupOrchestrion(mockNuxt as unknown as Nuxt, true);
+    setupOrchestrion(mockNuxt as unknown as Nuxt, 'nitro2', true);
     await mockNuxt.triggerHook('nitro:config', nitroConfig);
 
     expect(mockSentryOrchestrionPlugin).toHaveBeenCalledOnce();
@@ -75,7 +75,7 @@ describe('setupOrchestrion', () => {
     const mockNuxt = createMockNuxt();
     const nitroConfig = { preset: 'cloudflare_module' };
 
-    setupOrchestrion(mockNuxt as unknown as Nuxt, false);
+    setupOrchestrion(mockNuxt as unknown as Nuxt, 'nitro2', false);
     await mockNuxt.triggerHook('nitro:config', nitroConfig);
 
     expect(mockSentryOrchestrionPlugin).toHaveBeenCalledWith({
@@ -88,7 +88,7 @@ describe('setupOrchestrion', () => {
     const mockNuxt = createMockNuxt();
     const nitroConfig = { preset: 'node-server' };
 
-    setupOrchestrion(mockNuxt as unknown as Nuxt, true);
+    setupOrchestrion(mockNuxt as unknown as Nuxt, 'nitro2', true);
     await mockNuxt.triggerHook('nitro:config', nitroConfig);
 
     expect(mockSentryOrchestrionPlugin).toHaveBeenCalledWith({});
@@ -99,7 +99,7 @@ describe('setupOrchestrion', () => {
     const mockNuxt = createMockNuxt();
     const nitroConfig = { preset: 'node-server' };
 
-    setupOrchestrion(mockNuxt as unknown as Nuxt, false);
+    setupOrchestrion(mockNuxt as unknown as Nuxt, 'nitro2', false);
     await mockNuxt.triggerHook('nitro:config', nitroConfig);
 
     expect(mockSentryOrchestrionPlugin).not.toHaveBeenCalled();
@@ -111,12 +111,26 @@ describe('setupOrchestrion', () => {
     const mockNuxt = createMockNuxt();
     const nitroConfig = {};
 
-    setupOrchestrion(mockNuxt as unknown as Nuxt, true);
+    setupOrchestrion(mockNuxt as unknown as Nuxt, 'nitro2', true);
     await mockNuxt.triggerHook('nitro:config', nitroConfig);
 
     expect(nitroConfig).toEqual({
       rollupConfig: { plugins: [{ name: 'sentry-orchestrion-plugin' }, { name: 'sentry-commonjs-interop' }] },
       externals: { inline: ['mysql', 'ioredis', 'standard-as-callback'] },
+      commonJS: mockCommonJSInteropOptions,
+    });
+  });
+
+  it('does not set `externals` on Nitro v3', async () => {
+    const { setupOrchestrion } = await import('../../src/vite/orchestrion');
+    const mockNuxt = createMockNuxt();
+    const nitroConfig = {};
+
+    setupOrchestrion(mockNuxt as unknown as Nuxt, 'nitro3', true);
+    await mockNuxt.triggerHook('nitro:config', nitroConfig);
+
+    expect(nitroConfig).toEqual({
+      rollupConfig: { plugins: [{ name: 'sentry-orchestrion-plugin' }, { name: 'sentry-commonjs-interop' }] },
       commonJS: mockCommonJSInteropOptions,
     });
   });
@@ -127,7 +141,7 @@ describe('setupOrchestrion', () => {
     const userRequireReturnsDefault = vi.fn();
     const nitroConfig = { commonJS: { requireReturnsDefault: userRequireReturnsDefault } };
 
-    setupOrchestrion(mockNuxt as unknown as Nuxt, true);
+    setupOrchestrion(mockNuxt as unknown as Nuxt, 'nitro2', true);
     await mockNuxt.triggerHook('nitro:config', nitroConfig);
 
     expect(nitroConfig.commonJS).toEqual({
@@ -141,7 +155,7 @@ describe('setupOrchestrion', () => {
     const mockNuxt = createMockNuxt();
     const nitroConfig = {};
 
-    setupOrchestrion(mockNuxt as unknown as Nuxt, true, false);
+    setupOrchestrion(mockNuxt as unknown as Nuxt, 'nitro2', true, false);
     await mockNuxt.triggerHook('nitro:config', nitroConfig);
 
     expect(mockSentryOrchestrionPlugin).not.toHaveBeenCalled();
@@ -153,7 +167,7 @@ describe('setupOrchestrion', () => {
     const mockNuxt = createMockNuxt({ dev: true });
     const nitroConfig = {};
 
-    setupOrchestrion(mockNuxt as unknown as Nuxt, true);
+    setupOrchestrion(mockNuxt as unknown as Nuxt, 'nitro2', true);
     await mockNuxt.triggerHook('nitro:config', nitroConfig);
 
     // Nothing to transform in dev, and inlining the CommonJS drivers there breaks them.
@@ -166,7 +180,7 @@ describe('setupOrchestrion', () => {
     const mockNuxt = createMockNuxt({ _prepare: true });
     const nitroConfig = { rollupConfig: { plugins: [] } };
 
-    setupOrchestrion(mockNuxt as unknown as Nuxt, true);
+    setupOrchestrion(mockNuxt as unknown as Nuxt, 'nitro2', true);
     await mockNuxt.triggerHook('nitro:config', nitroConfig);
 
     expect(mockSentryOrchestrionPlugin).not.toHaveBeenCalled();

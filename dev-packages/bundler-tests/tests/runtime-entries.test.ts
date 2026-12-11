@@ -63,6 +63,9 @@ const ESM: Format[] = ['esm'];
 
 const CASES: Case[] = [
   { specifier: '@sentry/node', conditions: NODE, formats: BOTH },
+  // The per-module ESM build, which tools that resolve with `module` and without `node` get. The
+  // `exports` maps list `node` first, so adding `node` here would trace the flat build again.
+  { specifier: '@sentry/node', conditions: ['module'], formats: ESM },
   { specifier: '@sentry/node/import', conditions: NODE, formats: ESM },
   { specifier: '@sentry/bun', conditions: ['bun', 'node'], formats: BOTH },
   { specifier: '@sentry/bun/import', conditions: ['bun', 'node'], formats: ESM },

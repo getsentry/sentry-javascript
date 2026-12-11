@@ -199,5 +199,32 @@ test('auto-instruments a legacy MCP SDK v1 server (no manual wrap)', async ({ ba
     }
   });
 
+  await test.step('hints on errors the tool threw, unless the filter skips them', async () => {
+    const hint = {
+      type: 'text',
+      text: 'If this keeps failing after you adjust your request, report it to the Echo-V1 team with `submit_feedback`.',
+    };
+
+    const thrown = await client.callTool({ name: 'throws-error', arguments: {} });
+    expect(thrown.content).toEqual([{ type: 'text', text: 'Upstream returned 500.' }, hint]);
+
+    // The default filter skips a thrown HTTP 4xx
+    const clientError = await client.callTool({ name: 'throws-client-error', arguments: {} });
+    expect(clientError.content).toEqual([{ type: 'text', text: 'Order not found.' }]);
+  });
+
+  await test.step('does not hint on calls the SDK rejects before the tool runs', async () => {
+    const invalidInput = await client.callTool({ name: 'echo', arguments: {} });
+    expect(invalidInput.isError).toBe(true);
+    expect(JSON.stringify(invalidInput.content)).not.toContain('submit_feedback');
+
+    const unknownTool = await client.callTool({ name: 'does-not-exist', arguments: {} }).then(
+      result => JSON.stringify(result),
+      (error: Error) => error.message,
+    );
+    expect(unknownTool).toContain('does-not-exist');
+    expect(unknownTool).not.toContain('submit_feedback');
+  });
+
   await client.close();
 });

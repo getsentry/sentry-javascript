@@ -13,7 +13,8 @@ import type { PrismaInstrumentationGlobalValue, TracingHelper } from './types';
 const majorVersion = '7';
 
 const GLOBAL_INSTRUMENTATION_KEY = 'PRISMA_INSTRUMENTATION';
-const GLOBAL_VERSIONED_INSTRUMENTATION_KEY = `V${majorVersion}_PRISMA_INSTRUMENTATION` as const;
+const GLOBAL_VERSIONED_INSTRUMENTATION_KEY = /* @__PURE__ */ (() =>
+  `V${majorVersion}_PRISMA_INSTRUMENTATION` as const)();
 
 type GlobalThisWithPrismaInstrumentation = typeof globalThis & {
   [GLOBAL_INSTRUMENTATION_KEY]?: PrismaInstrumentationGlobalValue;

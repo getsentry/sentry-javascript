@@ -22,6 +22,9 @@ import {
 import { FUNCTION } from '@sentry/conventions/op';
 import { DEBUG_BUILD } from '../../debug-build';
 
+/** Recorded in place of file data, which never goes on a span. */
+export const BLOB_SUBSTITUTE = '[Blob substitute]';
+
 export interface GenAiOptions {
   /**
    * Record input messages/prompts on gen_ai spans. Defaults to the global
@@ -192,14 +195,14 @@ export function getTokenUsageAttributes(
   return attributes;
 }
 
-/** Serialize the `state` and `questions` of an evaluation request (TypeSafe, Workers AI, Mastra classifiers). */
-export function getEvaluationInputMessages(request: Record<string, unknown>): string | undefined {
-  return stringify([{ type: 'evaluation', state: request.state, questions: request.questions }]);
-}
-
-/** Serialize the `answers` of an evaluation result (TypeSafe, Workers AI, Mastra classifiers). */
-export function getEvaluationOutputMessages(answers: unknown): string | undefined {
-  return stringify([{ type: 'evaluation', answers }]);
+/** Maps each object value of `record` and keeps the other values as they are. */
+export function mapObjectValues(
+  record: Record<string, unknown>,
+  fn: (value: Record<string, unknown>, key: string) => unknown,
+): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(record).map(([key, value]) => [key, isObjectLike(value) ? fn(value, key) : value]),
+  );
 }
 
 /** One assistant turn for {@link setOutputMessagesAttribute}. */

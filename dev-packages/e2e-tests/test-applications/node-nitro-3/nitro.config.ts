@@ -2,8 +2,22 @@ import { fileURLToPath } from 'node:url';
 import { sentryNitro } from '@sentry/node/nitro';
 import { defineConfig } from 'nitro';
 
+// `E2E_SENTRY_SETUP=vite` sets Sentry up with `sentryVitePlugin` alone, see `vite.config.ts`.
 export default defineConfig({
-  modules: [sentryNitro()],
+  modules:
+    process.env.E2E_SENTRY_SETUP === 'vite'
+      ? []
+      : [
+          // `with-mock-sentry-sourcemaps-server` in the build script starts the mock Sentry server that receives the upload.
+          sentryNitro({
+            sentryUrl: 'http://localhost:3032',
+            authToken: 'fake-auth-token',
+            org: 'test-org',
+            project: 'test-project',
+            release: { name: 'test-release' },
+            debug: true,
+          }),
+        ],
   experimental: { tasks: true },
   // Nitro's default in-memory cache does not go through unstorage, which publishes the channels for cache spans.
   cache: { driver: 'kv' },
@@ -13,14 +27,19 @@ export default defineConfig({
     '/api/test-cache': './server/api/test-cache.ts',
     '/api/test-error': './server/api/test-error.ts',
     '/api/test-error-400': './server/api/test-error-400.ts',
+    '/api/test-error-ignored': './server/api/test-error-ignored.ts',
     '/api/test-generic-pool': './server/api/test-generic-pool.ts',
     '/api/test-param/:id': './server/api/test-param/[id].ts',
     '/api/test-static': './server/api/test-static.ts',
     '/api/test-task-error': './server/api/test-task-error.ts',
+    '/api/test-task-error-ignored': './server/api/test-task-error-ignored.ts',
   },
   // Nitro resolves task handlers from where the build runs, unlike route handlers.
   tasks: {
     'test-error': { handler: fileURLToPath(new URL('./server/tasks/test-error.ts', import.meta.url)) },
+    'test-error-ignored': {
+      handler: fileURLToPath(new URL('./server/tasks/test-error-ignored.ts', import.meta.url)),
+    },
     'test-scheduled-error': {
       handler: fileURLToPath(new URL('./server/tasks/test-scheduled-error.ts', import.meta.url)),
     },

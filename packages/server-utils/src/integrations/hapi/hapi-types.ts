@@ -74,7 +74,7 @@ export const HapiLayerType = {
   EXT: 'server.ext',
 } as const;
 
-export const HapiLifecycleMethodNames = new Set<string>(LIFECYCLE_EXT_POINTS);
+export const HapiLifecycleMethodNames = /* @__PURE__ */ new Set<string>(LIFECYCLE_EXT_POINTS);
 
 /** The `request`/`error` event payload passed to the error listener. */
 export interface HapiRequestEvent {

@@ -1,7 +1,12 @@
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it, test } from 'vitest';
 import type { Client } from '../../../src/client';
-import { eventFromMessage, eventFromUnknownInput, exceptionFromError } from '../../../src/utils/eventbuilder';
+import {
+  eventFromMessage,
+  eventFromUnknownInput,
+  exceptionFromError,
+  setFetchErrorStack,
+} from '../../../src/utils/eventbuilder';
 import { nodeStackLineParser } from '../../../src/utils/node-stack-trace';
 import { addNonEnumerableProperty } from '../../../src/utils/object';
 import { createStackParser } from '../../../src/utils/stacktrace';
@@ -349,5 +354,27 @@ describe('exceptionFromError', () => {
 
     const exception = exceptionFromError(stackParser, error);
     expect(exception.value).toBe(expected);
+  });
+});
+
+describe('stack stored by the fetch instrumentation', () => {
+  it('uses the stored stack for an error without a stack', () => {
+    const error = new TypeError('Load failed');
+    Reflect.deleteProperty(error, 'stack');
+    setFetchErrorStack(error, 'Error\n    at loadUsers (/app/users.js:10:5)\n    at main (/app/index.js:20:3)');
+
+    const exception = exceptionFromError(stackParser, error);
+
+    expect(exception.stacktrace?.frames?.map(frame => frame.function)).toEqual(['main', 'loadUsers']);
+  });
+
+  it("prefers the error's own stack", () => {
+    const error = new TypeError('Load failed');
+    error.stack = 'TypeError: Load failed\n    at ownFrame (/app/own.js:1:1)';
+    setFetchErrorStack(error, 'Error\n    at storedFrame (/app/stored.js:1:1)');
+
+    const exception = exceptionFromError(stackParser, error);
+
+    expect(exception.stacktrace?.frames?.map(frame => frame.function)).toEqual(['ownFrame']);
   });
 });

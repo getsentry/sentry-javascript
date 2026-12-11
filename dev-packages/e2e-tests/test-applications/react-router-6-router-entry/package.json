@@ -25,7 +25,7 @@
     "clean": "npx rimraf node_modules pnpm-lock.yaml",
     "typecheck": "tsc --noEmit",
     "test:build": "pnpm install && pnpm build",
-    "test:build-canary": "pnpm install && pnpm add react@canary react-dom@canary && pnpm build",
+    "test:build-canary": "pnpm add react@canary react-dom@canary && pnpm build",
     "test:assert": "pnpm typecheck && pnpm test"
   },
   "eslintConfig": {

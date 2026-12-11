@@ -225,7 +225,9 @@ export { GLOBAL_OBJ } from './utils/worldwide';
 export type { InternalGlobal } from './utils/worldwide';
 export { addConsoleInstrumentationHandler, addConsoleInstrumentationFilter } from './instrument/console';
 export { addFetchEndInstrumentationHandler, addFetchInstrumentationHandler } from './instrument/fetch';
+// oxlint-disable-next-line typescript/no-deprecated
 export { addGlobalErrorInstrumentationHandler } from './instrument/globalError';
+// oxlint-disable-next-line typescript/no-deprecated
 export { addGlobalUnhandledRejectionInstrumentationHandler } from './instrument/globalUnhandledRejection';
 export { addHandler, maybeInstrument, resetInstrumentationHandlers, triggerHandlers } from './instrument/handlers';
 export {
@@ -367,6 +369,10 @@ export {
   exceptionFromError,
   parseStackFrames,
   _enhanceErrorWithSentryInfo as _INTERNAL_enhanceErrorWithSentryInfo,
+  getFetchErrorStack,
+  setFetchErrorStack,
+  getFetchErrorUrlHost,
+  setFetchErrorUrlHost,
 } from './utils/eventbuilder';
 export { LRUMap } from './utils/lru';
 export { generateTraceId, generateSpanId } from './utils/propagationContext';
@@ -430,6 +436,7 @@ export type { ExtractedNodeRequestData, HttpHeaderValue, Primitive, WorkerLocati
 export type {
   CollectBehavior,
   DataCollection,
+  ExhaustiveDataCollection,
   HttpBodyCollectionTarget,
   HttpHeadersCollection,
   ResolvedDataCollection,

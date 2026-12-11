@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { GEN_AI_OUTPUT_MESSAGES } from '@sentry/conventions/attributes';
+import { GEN_AI_FUNCTION_ID, GEN_AI_INPUT_MESSAGES, GEN_AI_OUTPUT_MESSAGES } from '@sentry/conventions/attributes';
 import { GEN_AI_DECIDE } from '@sentry/conventions/op';
-import { getMainCarrier, setCurrentClient, spanToStaticSpanJSON } from '@sentry/core';
+import { getMainCarrier, setCurrentClient, spanToStaticSpanJSON, withActiveSpan } from '@sentry/core';
 import type { Span } from '@sentry/core';
 import { createSpanFromMessage, enrichSpanOnEnd } from '../../../src/integrations/vercel-ai/vercel-ai-dc-subscriber';
 import { getDefaultTestClientOptions, TestClient } from '../../mocks/client';
@@ -29,16 +29,17 @@ describe('Vercel AI decide spans', () => {
     getMainCarrier().__SENTRY__ = undefined;
   });
 
-  function recordedAnswers(provider: string, result: Message['result']): unknown {
+  function recordDecide(event: Record<string, unknown>, result?: Message['result']): Record<string, unknown> {
     const message = {
       type: 'experimental_decide',
       event: {
-        provider,
+        provider: 'gateway',
         modelId: 'typesafe/jev-1.13',
         state: 'I was charged twice and the app keeps crashing',
         questions: {},
         recordInputs: true,
         recordOutputs: true,
+        ...event,
       },
       result,
     } satisfies Message;
@@ -47,8 +48,101 @@ describe('Vercel AI decide spans', () => {
     enrichSpanOnEnd(span, message);
     span.end();
 
-    return JSON.parse(spanToStaticSpanJSON(endedSpans[0]!).data?.[GEN_AI_OUTPUT_MESSAGES] as string)[0].answers;
+    return spanToStaticSpanJSON(endedSpans[0]!).data!;
   }
+
+  function recordedAnswers(provider: string, result: Message['result']): unknown {
+    return JSON.parse(recordDecide({ provider }, result)[GEN_AI_OUTPUT_MESSAGES] as string)[0].answers;
+  }
+
+  function recordedState(state: unknown): unknown {
+    return JSON.parse(recordDecide({ state })[GEN_AI_INPUT_MESSAGES] as string)[0].state;
+  }
+
+  it('records the telemetry functionId as the function id', () => {
+    expect(recordDecide({ functionId: 'ticket-triage' })[GEN_AI_FUNCTION_ID]).toBe('ticket-triage');
+  });
+
+  describe('inside a tool of an agent', () => {
+    function recordDecideInTool(event: Record<string, unknown>): Record<string, unknown> {
+      const options = {} as Parameters<typeof createSpanFromMessage>[1];
+      const agentSpan = createSpanFromMessage(
+        { type: 'generateText', event: { callId: 'call-1', functionId: 'support' } },
+        options,
+      )!;
+      const toolSpan = withActiveSpan(agentSpan, () =>
+        createSpanFromMessage(
+          { type: 'executeTool', event: { callId: 'call-1', toolCall: { toolName: 'triage', input: {} } } },
+          options,
+        ),
+      )!;
+      return withActiveSpan(toolSpan, () => recordDecide(event));
+    }
+
+    it("records the agent's functionId when the decide call has none", () => {
+      expect(recordDecideInTool({})[GEN_AI_FUNCTION_ID]).toBe('support');
+    });
+
+    it("keeps the decide call's own functionId", () => {
+      expect(recordDecideInTool({ functionId: 'ticket-triage' })[GEN_AI_FUNCTION_ID]).toBe('ticket-triage');
+    });
+  });
+
+  describe('state', () => {
+    const pngBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+
+    it.each([
+      ['a base64 string', 'iVBORw0KGgoAAAANSUhEUg=='],
+      ['a Uint8Array', pngBytes],
+      ['tagged file data', { type: 'data', data: pngBytes }],
+    ])('records file data given as %s as a blob substitute', (_, data) => {
+      const state = recordedState([
+        { type: 'text', text: 'Is the package damaged?' },
+        { type: 'file', mediaType: 'image/png', filename: 'package.png', data },
+      ]);
+
+      expect(state).toEqual([
+        { type: 'text', text: 'Is the package damaged?' },
+        { type: 'file', mediaType: 'image/png', filename: 'package.png', data: '[Blob substitute]' },
+      ]);
+    });
+
+    it.each([
+      ['a URL', new URL('https://cdn.example.com/returns/package.png'), 'https://cdn.example.com/returns/package.png'],
+      [
+        'an http(s) string',
+        'https://cdn.example.com/returns/package.png',
+        'https://cdn.example.com/returns/package.png',
+      ],
+      [
+        'a tagged URL',
+        { type: 'url', url: new URL('https://cdn.example.com/returns/package.png') },
+        { type: 'url', url: 'https://cdn.example.com/returns/package.png' },
+      ],
+      [
+        'a provider reference',
+        { type: 'reference', reference: { openai: 'file-8Kq2' } },
+        { type: 'reference', reference: { openai: 'file-8Kq2' } },
+      ],
+      [
+        'inline text',
+        { type: 'text', text: 'Carrier note: box crushed' },
+        { type: 'text', text: 'Carrier note: box crushed' },
+      ],
+    ])('keeps file data given as %s', (_, data, recorded) => {
+      const state = recordedState([{ type: 'file', mediaType: 'image/png', data }]);
+
+      expect(state).toEqual([{ type: 'file', mediaType: 'image/png', data: recorded }]);
+    });
+
+    it.each([
+      ['a string', 'The box arrived crushed on one corner.'],
+      ['a JSON object', { ticket: 'SUP-4821', body: 'The box arrived crushed on one corner.' }],
+      ['a JSON part shaped like a file part', [{ type: 'json', value: { type: 'file', data: 'not a file' } }]],
+    ])('records %s unchanged', (_, input) => {
+      expect(recordedState(input)).toEqual(input);
+    });
+  });
 
   // `ai` 7.0.128 renamed the channel event from `experimental_evaluate` to `experimental_decide`.
   it.each(['experimental_evaluate', 'experimental_decide'] as const)('creates a decide span for `%s`', type => {
@@ -74,7 +168,7 @@ describe('Vercel AI decide spans', () => {
     expect(json.description).toBe('decide typesafe-ai/jev');
     expect(json.op).toBe(GEN_AI_DECIDE);
     expect(JSON.parse(json.data?.[GEN_AI_OUTPUT_MESSAGES] as string)).toEqual([
-      { type: 'evaluation', answers: { wantsRefund: { type: 'boolean', probability: 0.99 } } },
+      { type: 'evaluation', answers: { wantsRefund: { type: 'noul', noul: 0.99 } } },
     ]);
   });
 
@@ -106,7 +200,7 @@ describe('Vercel AI decide spans', () => {
           probabilities: { billing: 0.82, technical: 0.18 },
           confidence: 0.64,
         },
-        wantsRefund: { type: 'boolean', probability: 0.97 },
+        wantsRefund: { type: 'noul', noul: 0.97 },
       });
     });
 

@@ -1,14 +1,23 @@
 import {
-  SENTRY_SEGMENT_NAME_SOURCE,
+  HTTP_METHOD,
   HTTP_RESPONSE_STATUS_CODE,
   HTTP_ROUTE,
   HTTP_STATUS_CODE,
+  HTTP_TARGET,
   SENTRY_OP,
+  SENTRY_SEGMENT_NAME_SOURCE,
 } from '@sentry/conventions/attributes';
+import { MIDDLEWARE } from '@sentry/conventions/op';
+import { GLOBAL_OBJ as SENTRY_GLOBAL_OBJ } from '@sentry/core';
 import { describe, expect, it } from 'vitest';
 import { ATTR_NEXT_ROUTE, ATTR_NEXT_SPAN_NAME, ATTR_NEXT_SPAN_TYPE } from '../../src/common/nextSpanAttributes';
 import { TRANSACTION_ATTR_SENTRY_ROUTE_BACKFILL } from '../../src/common/span-attributes-with-logic-attached';
 import { enhanceHandleRequestRootSpan } from '../../src/server/enhanceHandleRequestRootSpan';
+
+const GLOBAL_OBJ = SENTRY_GLOBAL_OBJ as typeof SENTRY_GLOBAL_OBJ & {
+  _sentryRouteManifest?: string;
+  _sentryBasePath?: string;
+};
 
 function makeSpan(attributes: Record<string, unknown>, name?: string) {
   let currentName = name;
@@ -42,7 +51,7 @@ describe('enhanceHandleRequestRootSpan', () => {
     const { span, getName, getOp } = makeSpan(
       {
         [ATTR_NEXT_SPAN_TYPE]: 'BaseServer.handleRequest',
-        'http.method': 'GET',
+        [HTTP_METHOD]: 'GET',
         'next.route': '/api/users/[id]',
       },
       'GET /api/users/123',
@@ -61,7 +70,7 @@ describe('enhanceHandleRequestRootSpan', () => {
     const { span } = makeSpan(
       {
         [ATTR_NEXT_SPAN_TYPE]: 'BaseServer.handleRequest',
-        'http.method': 'GET',
+        [HTTP_METHOD]: 'GET',
         [HTTP_STATUS_CODE]: 200,
       },
       'GET /foo',
@@ -75,7 +84,7 @@ describe('enhanceHandleRequestRootSpan', () => {
     const { span } = makeSpan(
       {
         [ATTR_NEXT_SPAN_TYPE]: 'BaseServer.handleRequest',
-        'http.method': 'GET',
+        [HTTP_METHOD]: 'GET',
         [HTTP_STATUS_CODE]: 200,
         [HTTP_RESPONSE_STATUS_CODE]: 500,
       },
@@ -90,7 +99,7 @@ describe('enhanceHandleRequestRootSpan', () => {
     const { span, getName } = makeSpan(
       {
         [ATTR_NEXT_SPAN_TYPE]: 'BaseServer.handleRequest',
-        'http.method': 'POST',
+        [HTTP_METHOD]: 'POST',
         'next.route': '/api/widgets/route',
       },
       'POST /api/widgets/route',
@@ -118,7 +127,7 @@ describe('enhanceHandleRequestRootSpan', () => {
     const { span, getName } = makeSpan(
       {
         [ATTR_NEXT_SPAN_TYPE]: 'BaseServer.handleRequest',
-        'http.method': 'GET',
+        [HTTP_METHOD]: 'GET',
         'next.route': 'middleware GET',
       },
       'GET /foo',
@@ -133,7 +142,7 @@ describe('enhanceHandleRequestRootSpan', () => {
     const { span, getName } = makeSpan(
       {
         [ATTR_NEXT_SPAN_TYPE]: 'BaseServer.handleRequest',
-        'http.method': 'GET',
+        [HTTP_METHOD]: 'GET',
         [TRANSACTION_ATTR_SENTRY_ROUTE_BACKFILL]: '/posts/[slug]',
       },
       'GET /posts/hello-world',
@@ -150,7 +159,7 @@ describe('enhanceHandleRequestRootSpan', () => {
     const { span, getName } = makeSpan(
       {
         [ATTR_NEXT_SPAN_TYPE]: 'BaseServer.handleRequest',
-        'http.method': 'GET',
+        [HTTP_METHOD]: 'GET',
         [TRANSACTION_ATTR_SENTRY_ROUTE_BACKFILL]: '/posts/[slug]',
       },
       'GET /_app',
@@ -159,6 +168,34 @@ describe('enhanceHandleRequestRootSpan', () => {
     enhanceHandleRequestRootSpan(span);
 
     expect(getName()).toBe('GET /_app');
+  });
+
+  it('names the middleware pass of a request after the middleware and the route of the request', () => {
+    GLOBAL_OBJ._sentryRouteManifest = JSON.stringify({
+      staticRoutes: [],
+      dynamicRoutes: [{ path: '/docs/users/:id', regex: '^/docs/users/([^/]+)$', paramNames: ['id'] }],
+    });
+    GLOBAL_OBJ._sentryBasePath = '/docs';
+    const { span, getName, getOp } = makeSpan(
+      {
+        [ATTR_NEXT_SPAN_TYPE]: 'BaseServer.handleRequest',
+        [ATTR_NEXT_SPAN_NAME]: 'middleware GET',
+        [HTTP_METHOD]: 'GET',
+        [HTTP_TARGET]: '/docs/users/123?tab=posts',
+      },
+      'middleware GET /users/[id]',
+    );
+
+    try {
+      enhanceHandleRequestRootSpan(span);
+    } finally {
+      GLOBAL_OBJ._sentryRouteManifest = undefined;
+      GLOBAL_OBJ._sentryBasePath = undefined;
+    }
+
+    expect(getName()).toBe('middleware GET /users/[id]');
+    expect(getOp()).toBe(MIDDLEWARE);
+    expect(span.attributes[SENTRY_SEGMENT_NAME_SOURCE]).toBe('route');
   });
 
   it('normalizes middleware span names and sets the `middleware` op and `route` source', () => {
@@ -173,7 +210,7 @@ describe('enhanceHandleRequestRootSpan', () => {
     enhanceHandleRequestRootSpan(span);
 
     expect(getName()).toBe('middleware POST');
-    expect(getOp()).toBe('middleware');
+    expect(getOp()).toBe(MIDDLEWARE);
     expect(span.attributes[SENTRY_SEGMENT_NAME_SOURCE]).toBe('route');
   });
 
@@ -199,15 +236,15 @@ describe('enhanceHandleRequestRootSpan', () => {
     enhanceHandleRequestRootSpan(span);
 
     expect(name).toBe('middleware GET');
-    expect(attributes[SENTRY_OP]).toBe('middleware');
+    expect(attributes[SENTRY_OP]).toBe(MIDDLEWARE);
   });
 
   it('rewrites GET /_error using the http.target attribute', () => {
     const { span, getName } = makeSpan(
       {
         [ATTR_NEXT_SPAN_TYPE]: 'BaseServer.handleRequest',
-        'http.method': 'GET',
-        'http.target': '/api/broken',
+        [HTTP_METHOD]: 'GET',
+        [HTTP_TARGET]: '/api/broken',
       },
       'GET /_error',
     );

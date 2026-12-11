@@ -23,7 +23,7 @@ export const kafkajsConfig = [
   },
 ] satisfies InstrumentationConfig[];
 
-export const kafkajsModuleNames = getModuleNames(kafkajsConfig);
+export const kafkajsModuleNames = /* @__PURE__ */ getModuleNames(kafkajsConfig);
 
 export const kafkajsChannels = {
   KAFKAJS_SEND_BATCH: 'orchestrion:kafkajs:send_batch',

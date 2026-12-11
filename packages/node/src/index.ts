@@ -31,6 +31,7 @@ export {
   kafkaIntegration,
   knexIntegration,
   koaIntegration,
+  orpcIntegration,
   langChainIntegration,
   langGraphIntegration,
   lruMemoizerIntegration,
@@ -225,6 +226,7 @@ export type {
   FeatureFlagsIntegration,
   ExclusiveEventHintOrCaptureContext,
   CaptureContext,
+  ExhaustiveDataCollection,
 } from '@sentry/core';
 
 export {

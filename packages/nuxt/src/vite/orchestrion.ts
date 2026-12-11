@@ -6,7 +6,7 @@ import {
   sentryOrchestrionPlugin,
 } from '@sentry/server-utils/orchestrion/rollup';
 import type { NitroConfig } from 'nitropack';
-import { isCloudflarePreset } from './utils';
+import { isCloudflarePreset, type ServerApi } from './utils';
 
 // ioredis requires this CommonJS helper to be bundled with it. Leaving it
 // external makes Nitro resolve the default export as a namespace object.
@@ -23,7 +23,12 @@ const CLOUDFLARE_DC_MODULE = '@sentry/cloudflare/orchestrion-diagnostics-channel
  * is initialized through `withSentry` or `sentryCloudflareNitroPlugin` instead (no server config file), so the
  * transform must still run there, detected via the Nitro preset.
  */
-export function setupOrchestrion(nuxt: Nuxt, hasServerConfig: boolean, buildTimeInstrumentation?: boolean): void {
+export function setupOrchestrion(
+  nuxt: Nuxt,
+  serverApi: ServerApi,
+  hasServerConfig: boolean,
+  buildTimeInstrumentation?: boolean,
+): void {
   if (buildTimeInstrumentation === false) {
     return;
   }
@@ -61,10 +66,13 @@ export function setupOrchestrion(nuxt: Nuxt, hasServerConfig: boolean, buildTime
       sentryCommonJSInteropPlugin(),
     );
 
-    const externals = (nitroConfig.externals ||= {});
-    const inline = externals.inline;
-    const existingInline = Array.isArray(inline) ? inline : inline ? [inline] : [];
-    externals.inline = [...new Set([...existingInline, ...INSTRUMENTED_MODULE_NAMES, ...IORedisDependencies])];
+    // Nitro v3 has no `externals` option. It bundles all dependencies except `traceDeps` and the ones it cannot bundle.
+    if (serverApi !== 'nitro3') {
+      const externals = (nitroConfig.externals ||= {});
+      const inline = externals.inline;
+      const existingInline = Array.isArray(inline) ? inline : inline ? [inline] : [];
+      externals.inline = [...new Set([...existingInline, ...INSTRUMENTED_MODULE_NAMES, ...IORedisDependencies])];
+    }
 
     // The inlined drivers `require()` CommonJS dependencies that stay external. Fix the interop
     // for those requires (see `commonJSInteropOptions`). User-provided options win.

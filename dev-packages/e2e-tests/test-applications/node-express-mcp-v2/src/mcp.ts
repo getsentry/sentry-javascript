@@ -2,10 +2,12 @@ import { randomUUID } from 'node:crypto';
 import express from 'express';
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/server';
 import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
-import { createFeedbackTool } from '@sentry/mcp';
+import { createFeedbackTool, shouldHintFeedback } from '@sentry/mcp';
 import { z } from 'zod';
 
 const mcpRouter = express.Router();
+
+class QuotaError extends Error {}
 
 // Intentionally NOT wrapped with `wrapMcpServerWithSentry`: the `mcpServer` integration
 // auto-instruments the `McpServer` constructor, so spans must be produced anyway.
@@ -69,6 +71,18 @@ server.registerTool('returns-error', {}, async () => ({
   content: [{ type: 'text', text: 'Upstream returned 500.' }],
 }));
 
+server.registerTool('throws-error', {}, async () => {
+  throw new Error('Upstream returned 500.');
+});
+
+server.registerTool('throws-client-error', {}, async () => {
+  throw Object.assign(new Error('Order not found.'), { status: 404 });
+});
+
+server.registerTool('throws-quota-error', {}, async () => {
+  throw new QuotaError('Quota exceeded.');
+});
+
 // SDK v2 writes `structuredContent` that is not an object as a text block when the result has none, so the hint must
 // come after it.
 server.registerTool('structured-error', {}, async () => ({
@@ -83,7 +97,11 @@ server.registerTool('bad-output', { outputSchema: z.object({ count: z.number() }
 }));
 
 // Registered by hand, unlike the v1 app, to get the handle that turns the tool off.
-const feedbackTool = createFeedbackTool({ serverName: 'Echo-V2', server });
+const feedbackTool = createFeedbackTool({
+  serverName: 'Echo-V2',
+  server,
+  errorHints: context => shouldHintFeedback(context) && !(context.error instanceof QuotaError),
+});
 const registeredFeedbackTool = server.registerTool(feedbackTool.name, feedbackTool.config, feedbackTool.handler);
 
 server.registerTool('disable-feedback', {}, async () => {

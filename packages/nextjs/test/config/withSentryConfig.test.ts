@@ -145,6 +145,40 @@ describe('withSentryConfig', () => {
     }
   });
 
+  describe('deprecated `webpack.autoInstrument*` options', () => {
+    it.each([[{ autoInstrument: false }], [{ webpack: { autoInstrumentMiddleware: false } }]])(
+      'does not warn with only one of the options: %j',
+      options => {
+        const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+        materializeFinalNextConfig(exportedNextConfig, undefined, options);
+
+        expect(consoleWarnSpy).not.toHaveBeenCalledWith(expect.stringContaining('is ignored'));
+
+        consoleWarnSpy.mockRestore();
+      },
+    );
+
+    it.each([
+      ['autoInstrumentServerFunctions', 'serverFunctions'],
+      ['autoInstrumentMiddleware', 'middleware'],
+      ['autoInstrumentAppDirectory', 'appDirectory'],
+    ])('warns that `webpack.%s` is ignored with `autoInstrument`', (deprecatedOption, target) => {
+      const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+      materializeFinalNextConfig(exportedNextConfig, undefined, {
+        autoInstrument: true,
+        webpack: { [deprecatedOption]: false },
+      });
+
+      expect(consoleWarnSpy).toHaveBeenCalledWith(
+        `[@sentry/nextjs] \`webpack.${deprecatedOption}\` is ignored because \`autoInstrument\` is set. Use \`autoInstrument.${target}\` instead.`,
+      );
+
+      consoleWarnSpy.mockRestore();
+    });
+  });
+
   describe('server packages configuration', () => {
     afterEach(() => {
       vi.restoreAllMocks();

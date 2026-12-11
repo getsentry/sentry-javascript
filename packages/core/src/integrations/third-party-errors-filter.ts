@@ -1,11 +1,12 @@
+import type { Client } from '../client';
 import { defineIntegration } from '../integration';
 import { addMetadataToStackFrames, stripMetadataFromStackFrames } from '../metadata';
 import type { EventItem } from '../types/envelope';
 import type { Event, EventHint } from '../types/event';
 import type { StackFrame } from '../types/stackframe';
 import { forEachEnvelopeItem } from '../utils/envelope';
-import { getFramesFromEvent } from '../utils/stacktrace';
-import { GLOBAL_OBJ } from '../utils/worldwide';
+import { isError } from '../utils/is';
+import { getFramesFromEvent, STACKTRACE_FRAME_LIMIT } from '../utils/stacktrace';
 
 interface Options {
   /**
@@ -37,9 +38,6 @@ interface Options {
 
   /**
    * Whether frames that are internal to the Sentry SDK are excluded from the third-party frame detection.
-   *
-   * In minified bundles the SDK wrapper frame is detected heuristically, so an application frame can be
-   * mistaken for an SDK frame — with a `drop-*` behaviour, that error is dropped.
    *
    * @default false
    */
@@ -80,27 +78,15 @@ export const thirdPartyErrorFilterIntegration = defineIntegration((options: Opti
       });
     },
 
-    preprocessEvent(event) {
-      // Snapshot the depth counter onto the event before any event processors run.
-      // This is necessary because async event processors could cause the finally block
-      // in sentryWrapped to decrement the counter before processEvent reads it.
-      if (ignoreSentryInternalFrames && (GLOBAL_OBJ._sentryWrappedDepth ?? 0) > 0) {
-        event.sdkProcessingMetadata = {
-          ...event.sdkProcessingMetadata,
-          insideSentryWrapped: true,
-        };
-      }
-    },
-
-    processEvent(event, hint) {
-      const insideSentryWrapped = ignoreSentryInternalFrames
-        ? event.sdkProcessingMetadata?.insideSentryWrapped === true && event.exception?.values?.length === 1
-        : false;
+    processEvent(event, hint, client) {
+      const sentryWrappedFrameIndex = ignoreSentryInternalFrames
+        ? getSentryWrappedFrameIndex(event, hint, client)
+        : undefined;
       const fetchFrame = ignoreSentryInternalFrames ? getFetchInstrumentationFrame(event, hint) : undefined;
       const frameKeys = getBundleKeysForAllFramesWithFilenames(
         event,
         ignoreSentryInternalFrames,
-        insideSentryWrapped,
+        sentryWrappedFrameIndex,
         fetchFrame,
       );
 
@@ -133,19 +119,76 @@ export const thirdPartyErrorFilterIntegration = defineIntegration((options: Opti
   };
 });
 
-/** Checks if a frame is Sentry-internal via runtime depth, function name, or source patterns. */
-function isSentryInternalFrame(frame: StackFrame, frameIndex: number, insideSentryWrapped: boolean): boolean {
+/**
+ * Finds the frame of the `sentryWrapped` function that caught the error, also in minified code.
+ *
+ * `sentryWrapped` passes an error created in its `catch` block. Below the wrapper, that error's stack has the
+ * same frames as the stack of the caught error. So the wrapper is the frame right above those shared frames.
+ * When in doubt, this returns `undefined`, so that no application frame is ever skipped by mistake.
+ */
+function getSentryWrappedFrameIndex(event: Event, hint: EventHint, client: Client): number | undefined {
+  const catchSiteError = hint.sentryWrappedCatchSite;
+  const values = event.exception?.values;
+  const frames = values?.length === 1 ? values[0]?.stacktrace?.frames : undefined;
+  if (!isError(catchSiteError) || !catchSiteError.stack || !frames) {
+    return undefined;
+  }
+
+  // A stack that is this long may have lost its oldest frames, so the wrapper may not be in it.
+  const stackTraceLimit = (Error as { stackTraceLimit?: unknown }).stackTraceLimit;
+  if (
+    frames.length >= STACKTRACE_FRAME_LIMIT ||
+    (typeof stackTraceLimit === 'number' && frames.length >= stackTraceLimit)
+  ) {
+    return undefined;
+  }
+
+  let catchSiteFrames: StackFrame[];
+  try {
+    catchSiteFrames = client.getOptions().stackParser(catchSiteError.stack);
+  } catch {
+    // A custom stack parser may throw. Throwing in `processEvent` would drop the event.
+    return undefined;
+  }
+
+  // Frames are ordered oldest first, so the last catch-site frame is the wrapper itself.
+  const wrapperIndex = catchSiteFrames.length - 1;
+  const catchSideWrapperFrame = catchSiteFrames[wrapperIndex];
+  const originalErrorWrapperFrame = frames[wrapperIndex];
+  // The column differs: the error was thrown at the call of the wrapped function, not in the `catch` block.
+  if (
+    !catchSideWrapperFrame ||
+    !originalErrorWrapperFrame ||
+    originalErrorWrapperFrame.function !== catchSideWrapperFrame.function ||
+    originalErrorWrapperFrame.filename !== catchSideWrapperFrame.filename
+  ) {
+    return undefined;
+  }
+
+  for (let i = 0; i < wrapperIndex; i++) {
+    if (!isSameFrame(frames[i], catchSiteFrames[i])) {
+      return undefined;
+    }
+  }
+
+  return wrapperIndex;
+}
+
+function isSameFrame(a: StackFrame | undefined, b: StackFrame | undefined): boolean {
+  return (
+    !!a && !!b && a.filename === b.filename && a.function === b.function && a.lineno === b.lineno && a.colno === b.colno
+  );
+}
+
+/** Checks if a frame is Sentry-internal via the `sentryWrapped` catch site, function name, or source patterns. */
+function isSentryInternalFrame(frame: StackFrame, frameIndex: number, sentryWrappedFrameIndex?: number): boolean {
+  if (frameIndex === sentryWrappedFrameIndex) {
+    return true;
+  }
+
   // Only match the last frame (index 0 in reversed stack)
   if (frameIndex !== 0) {
     return false;
-  }
-
-  // When processEvent runs inside a sentryWrapped call and the frame looks minified,
-  // the outermost frame is the sentryWrapped function with a mangled name.
-  // We gate on minified shape to avoid false positives in non-minified builds
-  // where stripSentryFramesAndReverse already removed the sentryWrapped frame.
-  if (insideSentryWrapped && isLikelyMinifiedSentryWrappedFrame(frame)) {
-    return true;
   }
 
   // Match by function name (works when function names survive bundling but source patterns don't)
@@ -194,7 +237,7 @@ function getFetchInstrumentationFrame(event: Event, hint: EventHint): StackFrame
 function getBundleKeysForAllFramesWithFilenames(
   event: Event,
   ignoreSentryInternalFrames?: boolean,
-  insideSentryWrapped?: boolean,
+  sentryWrappedFrameIndex?: number,
   fetchFrame?: StackFrame,
 ): string[][] | undefined {
   const frames = getFramesFromEvent(event);
@@ -218,7 +261,7 @@ function getBundleKeysForAllFramesWithFilenames(
         return false;
       }
       // Optionally ignore Sentry internal frames
-      return !ignoreSentryInternalFrames || !isSentryInternalFrame(frame, index, !!insideSentryWrapped);
+      return !ignoreSentryInternalFrames || !isSentryInternalFrame(frame, index, sentryWrappedFrameIndex);
     })
     .map(frame => {
       if (!frame.module_metadata) {
@@ -228,10 +271,6 @@ function getBundleKeysForAllFramesWithFilenames(
         .filter(key => key.startsWith(BUNDLER_PLUGIN_APP_KEY_PREFIX))
         .map(key => key.slice(BUNDLER_PLUGIN_APP_KEY_PREFIX.length));
     });
-}
-
-function isLikelyMinifiedSentryWrappedFrame(frame: StackFrame): boolean {
-  return !frame.context_line && !frame.pre_context && !!frame.function && frame.function.length <= 2;
 }
 
 const BUNDLER_PLUGIN_APP_KEY_PREFIX = '_sentryBundlerPluginAppKey:';

@@ -62,20 +62,21 @@ const FUNCTIONS_TRIGGERS = [
   },
 ] as const;
 
-export const firebaseConfig = [
-  ...FIRESTORE_OPERATIONS.map(({ functionName, channelName }) => ({
-    channelName,
-    module: { name: '@firebase/firestore', versionRange: FIRESTORE_VERSION_RANGE, filePath: FIRESTORE_FILE },
-    functionQuery: { functionName, kind: 'Auto' as const },
-  })),
-  ...FUNCTIONS_TRIGGERS.map(({ file, functionName, channelName }) => ({
-    channelName,
-    module: { name: 'firebase-functions', versionRange: FUNCTIONS_VERSION_RANGE, filePath: file },
-    functionQuery: { functionName, kind: 'Sync' as const },
-  })),
-] satisfies InstrumentationConfig[];
+export const firebaseConfig = /* @__PURE__ */ (() =>
+  [
+    ...FIRESTORE_OPERATIONS.map(({ functionName, channelName }) => ({
+      channelName,
+      module: { name: '@firebase/firestore', versionRange: FIRESTORE_VERSION_RANGE, filePath: FIRESTORE_FILE },
+      functionQuery: { functionName, kind: 'Auto' as const },
+    })),
+    ...FUNCTIONS_TRIGGERS.map(({ file, functionName, channelName }) => ({
+      channelName,
+      module: { name: 'firebase-functions', versionRange: FUNCTIONS_VERSION_RANGE, filePath: file },
+      functionQuery: { functionName, kind: 'Sync' as const },
+    })),
+  ] satisfies InstrumentationConfig[])();
 
-export const firebaseModuleNames = getModuleNames(firebaseConfig);
+export const firebaseModuleNames = /* @__PURE__ */ getModuleNames(firebaseConfig);
 
 export const firebaseChannels = {
   FIREBASE_FIRESTORE_ADD_DOC: 'orchestrion:@firebase/firestore:add-doc',

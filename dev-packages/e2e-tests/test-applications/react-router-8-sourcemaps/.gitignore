@@ -2,6 +2,6 @@
 /build
 .react-router
 .tmp_mock_uploads.json
-.tmp_chunks
+tmp_mock_chunks
 .tmp_build_stdout
 .tmp_build_stderr

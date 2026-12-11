@@ -64,6 +64,14 @@ server.registerTool('returns-error', {}, async () => ({
   content: [{ type: 'text', text: 'Upstream returned 500.' }],
 }));
 
+server.registerTool('throws-error', {}, async () => {
+  throw new Error('Upstream returned 500.');
+});
+
+server.registerTool('throws-client-error', {}, async () => {
+  throw Object.assign(new Error('Order not found.'), { status: 404 });
+});
+
 server.registerTool('bad-output', { outputSchema: { count: z.number() } }, async () => ({
   content: [{ type: 'text', text: 'not a count' }],
   structuredContent: { count: 'not a count' } as unknown as { count: number },

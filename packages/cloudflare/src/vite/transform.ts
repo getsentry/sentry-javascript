@@ -79,7 +79,7 @@ export interface TransformContext {
   optionsImport?: string;
   /** Module the generated code imports `withSentry` and the class wrappers from. Defaults to `@sentry/cloudflare`. */
   sentryModule?: string;
-  /** @see {@link import('./wranglerConfig').WranglerConfig.sameWorkerBindings} */
+  /** @see {@link import('./wranglerConfig').WorkerConfig.sameWorkerBindings} */
   sameWorkerBindings?: readonly SameWorkerBinding[];
   /**
    * The Worker name and compatibility date, stored on `globalThis` as the default `serverName` and

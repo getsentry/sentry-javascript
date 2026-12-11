@@ -1,3 +1,4 @@
+import type { AutoInstrumentOption } from '@sentry/bundler-plugins/core';
 import type { BuildTimeOptionsBase } from '@sentry/core';
 import type { RouteData } from 'astro';
 
@@ -23,7 +24,24 @@ type SdkInitPaths = {
 
 type InstrumentationOptions = {
   /**
+   * Automatic instrumentation of your app at build time, by target.
+   *
+   * - `requestHandler`: if your application is configured for SSR (or hybrid) mode, adds middleware to
+   *   capture server performance data and spans for incoming server requests, enable distributed tracing
+   *   between server and client, and annotate server errors with more information. In SSG/static mode,
+   *   the SDK adds no middleware.
+   *
+   * Set to `false` to turn off all targets, or pass an object to turn single targets on or off.
+   * The targets that the object does not name stay on.
+   *
+   * @default true
+   */
+  autoInstrument?: AutoInstrumentOption<{ requestHandler: boolean }>;
+
+  /**
    * Options for automatic instrumentation of your application.
+   *
+   * @deprecated Use `autoInstrument` instead, e.g. `autoInstrument: { requestHandler: false }`.
    */
   autoInstrumentation?: {
     /**

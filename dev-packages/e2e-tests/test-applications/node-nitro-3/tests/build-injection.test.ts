@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 import { collectStreamedSpans } from '@sentry-internal/test-utils';
 import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 
-test.skip(process.env.TEST_ENV === 'development', 'Reads the production build in `.output`');
+test.skip(process.env.TEST_ENV !== 'production', 'Reads the production build in `.output`');
 
 function readServerBundle(): string {
   const serverDir = path.join(process.cwd(), '.output/server');

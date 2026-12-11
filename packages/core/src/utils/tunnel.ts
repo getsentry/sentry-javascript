@@ -233,7 +233,7 @@ function matchServedTunnel(request: TunnelRequestLike, client?: Client): ServedT
  * runtime and framework SDKs answer tunnel requests with it, ahead of the app.
  *
  * It never throws, since a throw here would break the app's own requests. Until a request is claimed, a failure hands
- * it to the app. Once claimed, its body may be read already, so a failure ends in a 502 instead. `client` defaults to
+ * it to the app. Once claimed, its body may be read already, so a failure ends in a 500 instead. `client` defaults to
  * the active one.
  */
 export function handleServedTunnelRequest(request: Request, client?: Client): Promise<Response> | undefined {
@@ -250,7 +250,7 @@ export function handleServedTunnelRequest(request: Request, client?: Client): Pr
     return undefined;
   }
 
-  // Claimed from here on, so even a `forward` that throws right away ends in a 502.
+  // Claimed from here on, so even a `forward` that throws right away ends in a 500.
   const { forward, allowedDsns } = servedTunnel;
 
   return Promise.resolve()
@@ -258,7 +258,7 @@ export function handleServedTunnelRequest(request: Request, client?: Client): Pr
     .catch(error => {
       DEBUG_BUILD && debug.error('Sentry tunnel: failed to forward a request', error);
 
-      return new Response(null, { status: 502 });
+      return new Response(null, { status: 500 });
     });
 }
 

@@ -66,7 +66,7 @@ type ParsedChunk = any;
 /** The output parts are only collected when outputs are recorded. */
 type BedrockStreamState = StreamResponseState & { parts?: GenAiMessagePart[] };
 
-const textDecoder = new TextDecoder();
+const textDecoder = /* @__PURE__ */ new TextDecoder();
 
 /**
  * The call that `recordInputs`/`recordOutputs` decide on, and that the span hooks get: a Bedrock Runtime

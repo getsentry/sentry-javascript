@@ -87,10 +87,7 @@ function toGenAiMessage(message: TanstackAIModelMessage): Record<string, unknown
   } else if (typeof content === 'string') {
     parts.push({ type: 'text', content });
   } else if (Array.isArray(content)) {
-    for (const part of content) {
-      // Media parts carry inline data or provider handles, so keep only their type.
-      parts.push(part.type === 'text' ? { type: 'text', content: part.content } : { type: part.type });
-    }
+    parts.push(...content.map(toGenAiPart));
   }
   for (const toolCall of message.toolCalls ?? []) {
     parts.push({
@@ -101,6 +98,11 @@ function toGenAiMessage(message: TanstackAIModelMessage): Record<string, unknown
     });
   }
   return { role: message.role, parts };
+}
+
+/** Media parts carry inline data or provider handles, so they keep only their type. */
+export function toGenAiPart(part: { type?: unknown; content?: unknown }): Record<string, unknown> {
+  return part.type === 'text' ? { type: 'text', content: part.content } : { type: part.type };
 }
 
 /** The error of a `RUN_ERROR` chunk. */

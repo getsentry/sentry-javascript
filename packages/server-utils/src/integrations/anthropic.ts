@@ -29,14 +29,15 @@ type AnthropicChannelContext = OrchestrionChannelContext & {
 };
 
 // `stream` determines how the span is ended
-const INSTRUMENTED_CHANNELS = [
-  { channel: CHANNELS.ANTHROPIC_CHAT, operation: 'chat', stream: 'async-iterable' },
-  {
-    channel: CHANNELS.ANTHROPIC_MESSAGES_STREAM,
-    operation: 'chat',
-    stream: 'message-stream',
-  },
-] as const;
+const INSTRUMENTED_CHANNELS = /* @__PURE__ */ (() =>
+  [
+    { channel: CHANNELS.ANTHROPIC_CHAT, operation: 'chat', stream: 'async-iterable' },
+    {
+      channel: CHANNELS.ANTHROPIC_MESSAGES_STREAM,
+      operation: 'chat',
+      stream: 'message-stream',
+    },
+  ] as const)();
 
 type StreamMode = (typeof INSTRUMENTED_CHANNELS)[number]['stream'];
 
@@ -300,4 +301,4 @@ function wrapStreamResult(span: Span, data: AnthropicChannelContext, stream: Str
  * diagnostics_channels injected into the SDK's chat (`messages`/`completions`/beta `messages`) and
  * `messages.stream()` methods, so it requires the Sentry runtime hook or bundler plugin.
  */
-export const anthropicAIIntegration = defineIntegration(_anthropicAIIntegration);
+export const anthropicAIIntegration = /* @__PURE__ */ defineIntegration(_anthropicAIIntegration);

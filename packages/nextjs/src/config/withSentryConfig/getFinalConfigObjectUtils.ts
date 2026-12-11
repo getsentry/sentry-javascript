@@ -146,6 +146,7 @@ export function maybeCreateRouteManifest(
 
   const manifest = createRouteManifest({
     basePath: incomingUserNextConfigObject.basePath,
+    pageExtensions: incomingUserNextConfigObject.pageExtensions,
     localeParamNames: userSentryOptions.routeManifestInjection?.localeParamNames,
     silent: userSentryOptions.silent,
   });

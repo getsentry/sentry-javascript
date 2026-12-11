@@ -154,7 +154,6 @@ Add two entries in the "Browser CDN bundles" section:
   name: 'CDN Bundle (incl. {Human Readable Features})',
   path: createCDNPath('bundle.{FEATURE_COMBO}.min.js'),
   gzip: true,
-  limit: '{SIZE} KB',  // Estimate based on features
 },
 
 // Uncompressed (add in the non-gzipped section)
@@ -163,23 +162,8 @@ Add two entries in the "Browser CDN bundles" section:
   path: createCDNPath('bundle.{FEATURE_COMBO}.min.js'),
   gzip: false,
   brotli: false,
-  limit: '{SIZE} KB',  // ~3x the gzipped size
 },
 ```
-
-#### Size Estimation Guide
-
-Use these approximate sizes when setting limits in `.size-limit.js`:
-
-| Feature     | Gzipped Size |
-| ----------- | ------------ |
-| Base bundle | ~28 KB       |
-| + Tracing   | +15 KB       |
-| + Replay    | +37 KB       |
-| + Feedback  | +12 KB       |
-| + Logs      | +1 KB        |
-
-Uncompressed size is approximately 3x the gzipped size.
 
 ### 5. `dev-packages/browser-integration-tests/package.json`
 

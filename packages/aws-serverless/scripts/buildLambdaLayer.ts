@@ -225,7 +225,7 @@ function replaceSDKSource(): void {
 
   const buildDirs = [
     './build/aws/dist-serverless/nodejs/node_modules/@sentry/core/build/cjs',
-    './build/aws/dist-serverless/nodejs/node_modules/@sentry/core/build/esm',
+    './build/aws/dist-serverless/nodejs/node_modules/@sentry/core/build/esm-flat',
   ];
 
   // Tolerant of whitespace/quote variations: esbuild emits the marker and `return` on
@@ -235,7 +235,7 @@ function replaceSDKSource(): void {
   const replacement = `/*! __SENTRY_SDK_SOURCE__ */ return 'aws-lambda-layer';`;
 
   for (const buildDir of buildDirs) {
-    // The CJS build is flat, so the file that holds `getSDKSource` has no fixed name.
+    // The builds are flat, so the file that holds `getSDKSource` has no fixed name.
     let jsFiles: string[];
     try {
       jsFiles = fs

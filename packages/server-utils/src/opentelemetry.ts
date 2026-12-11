@@ -44,7 +44,7 @@ const _openTelemetryIntegration = (() => {
  * This does not export any spans. Configure your own span exporter and point it at Sentry using
  * {@link getOtlpTracesEndpoint}.
  */
-export const openTelemetryIntegration = defineIntegration(_openTelemetryIntegration);
+export const openTelemetryIntegration = /* @__PURE__ */ defineIntegration(_openTelemetryIntegration);
 
 /**
  * Builds the URL and auth headers for Sentry's OTLP traces endpoint, to configure an
