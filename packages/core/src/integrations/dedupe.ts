@@ -1,15 +1,18 @@
 import { DEBUG_BUILD } from '../debug-build';
 import { defineIntegration } from '../integration';
 import type { Event } from '../types/event';
-import type { Exception } from '../types/exception';
 import type { IntegrationFn } from '../types/integration';
 import { debug } from '../utils/debug-logger';
+import { fnv1a32 } from '../utils/hash';
 import { getFramesFromEvent } from '../utils/stacktrace';
 
 const INTEGRATION_NAME = 'Dedupe' as const;
 
+type DedupeKeys = (string | undefined)[];
+
 const _dedupeIntegration = (() => {
-  let previousEvent: Event | undefined;
+  // Keys instead of the event itself, so later processors and `beforeSend` cannot change them by mutating the event.
+  let previousKeys: DedupeKeys = [];
 
   return {
     name: INTEGRATION_NAME,
@@ -20,27 +23,13 @@ const _dedupeIntegration = (() => {
         return currentEvent;
       }
 
-      // Juuust in case something goes wrong
-      try {
-        if (_shouldDropEvent(currentEvent, previousEvent)) {
-          DEBUG_BUILD && debug.warn('Event dropped due to being a duplicate of previously captured event.');
-          return null;
-        }
-      } catch {} // eslint-disable-line no-empty
+      const keys = _getDedupeKeys(currentEvent);
+      if (_isSameEvent(keys, previousKeys)) {
+        DEBUG_BUILD && debug.warn('Event dropped due to being a duplicate of previously captured event.');
+        return null;
+      }
 
-      // Later processors and `beforeSend` may mutate the event in place, so copy only the compared fields (a full deep clone is costly and may hit circular data).
-      const { message, fingerprint, exception } = currentEvent;
-      previousEvent = {
-        message,
-        fingerprint: fingerprint?.slice(),
-        exception: exception && {
-          values: exception.values?.map(value => ({
-            ...value,
-            stacktrace: value.stacktrace && { frames: value.stacktrace.frames?.map(frame => ({ ...frame })) },
-          })),
-        },
-      };
-
+      previousKeys = keys;
       return currentEvent;
     },
   };
@@ -58,124 +47,29 @@ export const dedupeIntegration = defineIntegration(_dedupeIntegration);
 
 /** only exported for tests. */
 export function _shouldDropEvent(currentEvent: Event, previousEvent?: Event): boolean {
-  if (!previousEvent) {
-    return false;
-  }
-
-  if (_isSameMessageEvent(currentEvent, previousEvent)) {
-    return true;
-  }
-
-  if (_isSameExceptionEvent(currentEvent, previousEvent)) {
-    return true;
-  }
-
-  return false;
+  return _isSameEvent(_getDedupeKeys(currentEvent), previousEvent ? _getDedupeKeys(previousEvent) : []);
 }
 
-function _isSameMessageEvent(currentEvent: Event, previousEvent: Event): boolean {
-  const currentMessage = currentEvent.message;
-  const previousMessage = previousEvent.message;
-
-  // If neither event has a message property, they were both exceptions, so bail out
-  if (!currentMessage && !previousMessage) {
-    return false;
-  }
-
-  // If only one event has a stacktrace, but not the other one, they are not the same
-  if ((currentMessage && !previousMessage) || (!currentMessage && previousMessage)) {
-    return false;
-  }
-
-  if (currentMessage !== previousMessage) {
-    return false;
-  }
-
-  if (!_isSameFingerprint(currentEvent, previousEvent)) {
-    return false;
-  }
-
-  if (!_isSameStacktrace(currentEvent, previousEvent)) {
-    return false;
-  }
-
-  return true;
+function _isSameEvent(keys: DedupeKeys, previousKeys: DedupeKeys): boolean {
+  return keys.some((key, i) => key && key === previousKeys[i]);
 }
 
-function _isSameExceptionEvent(currentEvent: Event, previousEvent: Event): boolean {
-  const previousException = _getExceptionFromEvent(previousEvent);
-  const currentException = _getExceptionFromEvent(currentEvent);
-
-  if (!previousException || !currentException) {
-    return false;
-  }
-
-  if (previousException.type !== currentException.type || previousException.value !== currentException.value) {
-    return false;
-  }
-
-  if (!_isSameFingerprint(currentEvent, previousEvent)) {
-    return false;
-  }
-
-  if (!_isSameStacktrace(currentEvent, previousEvent)) {
-    return false;
-  }
-
-  return true;
-}
-
-function _isSameStacktrace(currentEvent: Event, previousEvent: Event): boolean {
-  const currentFrames = getFramesFromEvent(currentEvent);
-  const previousFrames = getFramesFromEvent(previousEvent);
-
-  // If either event is missing a stacktrace, they are the same only if neither has one
-  if (!currentFrames || !previousFrames) {
-    return !currentFrames && !previousFrames;
-  }
-
-  // If number of frames differ, they are not the same
-  if (previousFrames.length !== currentFrames.length) {
-    return false;
-  }
-
-  // Otherwise, compare the two
-  for (let i = 0; i < previousFrames.length; i++) {
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-    const frameA = previousFrames[i]!;
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-    const frameB = currentFrames[i]!;
-
-    if (
-      frameA.filename !== frameB.filename ||
-      frameA.lineno !== frameB.lineno ||
-      frameA.colno !== frameB.colno ||
-      frameA.function !== frameB.function
-    ) {
-      return false;
-    }
-  }
-
-  return true;
-}
-
-function _isSameFingerprint(currentEvent: Event, previousEvent: Event): boolean {
-  const currentFingerprint = currentEvent.fingerprint;
-  const previousFingerprint = previousEvent.fingerprint;
-
-  // If either event is missing a fingerprint, they are the same only if neither has one
-  if (!currentFingerprint || !previousFingerprint) {
-    return !currentFingerprint && !previousFingerprint;
-  }
-
-  // Otherwise, compare the two
+/**
+ * Returns a key for the message and one for the first exception, both covering fingerprint and stack trace.
+ * Hashed, so the previous keys stay small, however long the stack trace is.
+ */
+function _getDedupeKeys(event: Event): DedupeKeys {
+  const exception = event.exception?.values?.[0];
   try {
-    return !!(currentFingerprint.join('') === previousFingerprint.join(''));
+    const rest = JSON.stringify([
+      event.fingerprint,
+      getFramesFromEvent(event)?.map(frame => [frame.filename, frame.lineno, frame.colno, frame.function]),
+    ]);
+    return [
+      event.message ? fnv1a32(JSON.stringify(event.message) + rest) : undefined,
+      exception ? fnv1a32(JSON.stringify([exception.type, exception.value]) + rest) : undefined,
+    ];
   } catch {
-    return false;
+    return [];
   }
-}
-
-function _getExceptionFromEvent(event: Event): Exception | undefined {
-  return event.exception?.values?.[0];
 }

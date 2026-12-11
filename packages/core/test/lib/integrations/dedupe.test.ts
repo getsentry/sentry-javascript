@@ -118,6 +118,14 @@ describe('Dedupe', () => {
       expect(_shouldDropEvent(eventA, eventC)).toBe(false);
       expect(_shouldDropEvent(eventB, eventC)).toBe(false);
     });
+
+    it('should not drop if fingerprints only match when joined', () => {
+      const eventA = clone(messageEvent);
+      const eventB = clone(messageEvent);
+      eventA.fingerprint = ['ab', 'c'];
+      eventB.fingerprint = ['a', 'bc'];
+      expect(_shouldDropEvent(eventA, eventB)).toBe(false);
+    });
   });
 
   describe('shouldDropEvent(exceptionEvent)', () => {
