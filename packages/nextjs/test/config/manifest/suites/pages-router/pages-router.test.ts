@@ -101,6 +101,15 @@ describe('pages-router', () => {
     expect(sortByPath(createRouteManifest())).toEqual(sortByPath(manifest));
   });
 
+  test('looks up the app and pages directories on their own', () => {
+    vi.spyOn(process, 'cwd').mockReturnValue(path.join(__dirname, 'mixed-dir-project'));
+
+    expect(sortByPath(createRouteManifest())).toEqual({
+      staticRoutes: [{ path: '/' }, { path: '/about', isPagesRoute: true }],
+      dynamicRoutes: [{ path: '/:username', regex: '^/([^/]+)$', paramNames: ['username'], hasOptionalPrefix: false }],
+    });
+  });
+
   test('finds the app and pages directories in `src` when the project root has neither', () => {
     vi.spyOn(process, 'cwd').mockReturnValue(path.join(__dirname, 'src-dir-project'));
 
