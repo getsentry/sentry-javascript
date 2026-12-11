@@ -16,7 +16,7 @@ export default defineConfig({
       authToken: process.env.E2E_NO_UPLOAD ? undefined : 'fake-auth-token',
       org: 'test-org',
       project: 'test-project',
-      sentryUrl: 'http://localhost:3033',
+      sentryUrl: 'http://localhost:3032',
       release: {
         name: 'test-release',
       },

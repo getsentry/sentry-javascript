@@ -215,6 +215,12 @@ export function wrapMcpServerWithSentry<S extends object>(mcpServerInstance: S, 
     };
   });
 
+  // A server connected before the wrap never runs the patched `connect`, so its transport is instrumented here.
+  const connectedTransport = (serverInstance as { server?: { transport?: MCPTransport } }).server?.transport;
+  if (connectedTransport) {
+    instrumentTransport(serverInstance, connectedTransport, wrapperOptions, hasUpstreamInstrumentation);
+  }
+
   wrapAllMCPHandlers(serverInstance);
 
   wrapExistingHandlers(serverInstance);
