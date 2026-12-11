@@ -74,12 +74,31 @@ export function startTanstackAIActivitySpan(
           ...(isObjectLike(info.usage) && getUsageAttributes(info.usage)),
           // The embedding vectors are not recorded, like in the provider integrations.
           ...(operation === 'decide' &&
-            recordOutputs && { [GEN_AI_OUTPUT_MESSAGES]: getEvaluationOutputMessages(answers) }),
+            recordOutputs && {
+              [GEN_AI_OUTPUT_MESSAGES]: getEvaluationOutputMessages(
+                Object.fromEntries(Object.entries(answers).map(([key, answer]) => [key, toWireAnswer(answer)])),
+              ),
+            }),
         });
       }
       runGenAiSpanEnd(options, span, call, result);
     },
   ];
+}
+
+/**
+ * `decide()` changes the answers of the model into its own shape (`boolean`, and `value` and `probability`
+ * of the nearest option). The `gen_ai.output.messages` schema has the answers of the model, so we change
+ * them back.
+ */
+function toWireAnswer(answer: unknown): unknown {
+  if (!isObjectLike(answer)) {
+    return answer;
+  }
+  const { type, value, probability, ...rest } = answer;
+  return type === 'boolean'
+    ? { type: 'noul', noul: probability }
+    : { type, ...(type === 'choice' && { choice: value }), ...rest };
 }
 
 // An item is a string, a part, or an array of parts.

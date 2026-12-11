@@ -266,11 +266,30 @@ describe('TanStack AI integration', () => {
               {
                 type: 'evaluation',
                 state: { ticket: 'I want my money back.' },
-                questions: { refund: { type: 'noul', instructions: 'Is the customer asking for a refund?' } },
+                questions: {
+                  refund: { type: 'noul', instructions: 'Is the customer asking for a refund?' },
+                  queue: {
+                    type: 'choice',
+                    instructions: 'Which team should handle this ticket?',
+                    criteria: { billing: null, tech: null },
+                  },
+                },
               },
             ]);
             expect(JSON.parse(String(attr(decision, GEN_AI_OUTPUT_MESSAGES)))).toEqual([
-              { type: 'evaluation', answers: { refund: { type: 'boolean', value: true, probability: 0.9 } } },
+              // The answers of the model, not the ones that `decide()` returns.
+              {
+                type: 'evaluation',
+                answers: {
+                  refund: { type: 'noul', noul: 0.9 },
+                  queue: {
+                    type: 'choice',
+                    choice: 'billing',
+                    confidence: 0.8,
+                    probabilities: { billing: 0.8, tech: 0.2 },
+                  },
+                },
+              },
             ]);
 
             expect(spans.filter(span => attr(span, SENTRY_ORIGIN) === 'auto.ai.openai')).toEqual([]);

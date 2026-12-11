@@ -1,6 +1,6 @@
 import * as Sentry from '@sentry/node';
 import { openAiEmbeddings, startMockServer } from '@sentry-internal/node-integration-tests';
-import { boolean, decide, embed } from '@tanstack/ai';
+import { boolean, choice, decide, embed } from '@tanstack/ai';
 import express from 'express';
 import OpenAI from 'openai';
 
@@ -34,7 +34,10 @@ const deciderAdapter = {
     return {
       id: 'decision-1',
       model: 'jev-1',
-      answers: { refund: { type: 'noul', noul: 0.9 } },
+      answers: {
+        refund: { type: 'noul', noul: 0.9 },
+        queue: { type: 'choice', choice: 'billing', confidence: 0.8, probabilities: { billing: 0.8, tech: 0.2 } },
+      },
       usage: { promptTokens: 12, completionTokens: 3, totalTokens: 15 },
     };
   },
@@ -57,7 +60,10 @@ await Sentry.startSpan({ name: 'main' }, async () => {
   await decide({
     adapter: deciderAdapter,
     state: { ticket: 'I want my money back.' },
-    questions: { refund: boolean({ instructions: 'Is the customer asking for a refund?' }) },
+    questions: {
+      refund: boolean({ instructions: 'Is the customer asking for a refund?' }),
+      queue: choice({ instructions: 'Which team should handle this ticket?', options: { billing: null, tech: null } }),
+    },
   });
 
   await embed({ adapter: failingAdapter, input: 'a red guitar' }).catch(() => undefined);
