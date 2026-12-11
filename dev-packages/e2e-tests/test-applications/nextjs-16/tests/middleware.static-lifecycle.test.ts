@@ -26,7 +26,9 @@ test('Should create a transaction for middleware', async ({ request }) => {
 
   // The `Middleware.execute` OTEL root span is the only `middleware` span. The build-time
   // `wrapMiddlewareWithSentry` wrapper used to start a second, redundant one nested inside it.
-  const nestedMiddlewareSpans = middlewareTransaction.spans?.filter(span => span.op === 'middleware');
+  const nestedMiddlewareSpans = middlewareTransaction.spans?.filter(
+    span => span.op === 'middleware' && span.data?.['next.span_type'] !== 'Middleware.execute',
+  );
   expect(nestedMiddlewareSpans).toHaveLength(0);
 
   // Assert that isolation scope works properly

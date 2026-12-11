@@ -10,6 +10,7 @@ import {
 } from '@sentry/conventions/attributes';
 import { HTTP_SERVER, MIDDLEWARE } from '@sentry/conventions/op';
 import { stripUrlQueryAndFragment } from '@sentry/core';
+import { MIDDLEWARE_SPAN_NAME_REGEX } from '../common/enhanceMiddlewareRootSpan';
 import { ATTR_NEXT_ROUTE, ATTR_NEXT_SPAN_NAME, ATTR_NEXT_SPAN_TYPE } from '../common/nextSpanAttributes';
 import { TRANSACTION_ATTR_SENTRY_ROUTE_BACKFILL } from '../common/span-attributes-with-logic-attached';
 import { backfillHttpResponseStatusCode } from '../common/utils/backfillHttpResponseStatusCode';
@@ -79,11 +80,10 @@ export function enhanceHandleRequestRootSpan(span: MutableRootSpan): void {
     attributes[HTTP_ROUTE] = attributes[HTTP_ROUTE] ?? routeBackfill;
   }
 
-  const middlewareMatch =
-    typeof spanName === 'string' && spanName.match(/^middleware (GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)/);
+  const middlewareMethod = typeof spanName === 'string' ? spanName.match(MIDDLEWARE_SPAN_NAME_REGEX)?.[1] : undefined;
 
-  if (middlewareMatch) {
-    span.setName(`middleware ${middlewareMatch[1]}`);
+  if (middlewareMethod) {
+    span.setName(`middleware ${middlewareMethod}`);
     span.setOp(MIDDLEWARE);
     attributes[SENTRY_SEGMENT_NAME_SOURCE] = 'route';
   }

@@ -102,8 +102,11 @@ function maybeHoistRouteToRootSpan(
   // eslint-disable-next-line typescript/no-deprecated
   const method = rootSpanAttributes?.[HTTP_REQUEST_METHOD] || rootSpanAttributes?.[HTTP_METHOD];
 
+  const rootSpanName = rootSpanAttributes?.[ATTR_NEXT_SPAN_NAME];
+  const isNamedByMiddleware = typeof rootSpanName === 'string' && rootSpanName.startsWith('middleware ');
+
   // Only hoist the http.route attribute if the transaction doesn't already have it
-  if (!method || rootSpanAttributes?.[HTTP_ROUTE] || isErrorPageBehindMiddleware) {
+  if (!method || rootSpanAttributes?.[HTTP_ROUTE] || isErrorPageBehindMiddleware || isNamedByMiddleware) {
     return;
   }
 
@@ -127,7 +130,7 @@ function maybeHoistRouteToRootSpan(
   maybeEnrichQueueConsumerSpan(rootSpan);
 }
 
-/** Names the root span after the middleware. When Next.js did not start the root span, also sets the op of the middleware span. */
+/** Names the root span after the middleware and sets the op of the middleware span. */
 function handleMiddlewareSpanStart(
   span: Span,
   spanAttributes: SpanAttributes,
@@ -135,11 +138,11 @@ function handleMiddlewareSpanStart(
   rootSpanAttributes: SpanAttributes,
 ): void {
   const middlewareName = spanAttributes?.[ATTR_NEXT_SPAN_NAME];
+  span.setAttribute(SENTRY_OP, MIDDLEWARE);
   if (rootSpanAttributes?.[ATTR_NEXT_SPAN_TYPE] === undefined) {
     // The middleware runs inside a request span that Next.js did not start, e.g. the one of `withSentry` from
     // `@sentry/cloudflare`. That span gets the middleware name until a route span hoists its route, so a request
     // that the middleware answers is named like the middleware segment on Node.js.
-    span.setAttribute(SENTRY_OP, MIDDLEWARE);
     if (typeof middlewareName === 'string' && !rootSpanAttributes?.[HTTP_ROUTE]) {
       rootSpan.updateName(middlewareName);
       rootSpan.setAttribute(SENTRY_SEGMENT_NAME_SOURCE, 'route');
@@ -147,7 +150,6 @@ function handleMiddlewareSpanStart(
   } else if (typeof middlewareName === 'string') {
     rootSpan.updateName(middlewareName);
     rootSpan.setAttributes({
-      [HTTP_ROUTE]: middlewareName,
       [ATTR_NEXT_SPAN_NAME]: middlewareName,
       [SENTRY_SEGMENT_NAME_SOURCE]: 'route',
     });
