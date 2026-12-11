@@ -102,7 +102,8 @@
     "@sentry/react": "11.29.0",
     "@sentry/server-runtime-injection": "11.29.0",
     "@sentry/server-utils": "11.29.0",
-    "@sentry/vercel-edge": "11.29.0"
+    "@sentry/vercel-edge": "11.29.0",
+    "rollup": "^4.60.3"
   },
   "devDependencies": {
     "@sentry-internal/rollup-utils": "11.29.0",
