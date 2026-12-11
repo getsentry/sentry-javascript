@@ -15,7 +15,8 @@ import {
   HTTP_SPAN_NAME_FALLBACK,
   spanToJSON,
 } from '@sentry/core';
-import { enhanceMiddlewareRootSpan, getMiddlewareSegmentName } from '../common/enhanceMiddlewareRootSpan';
+import { enhanceMiddlewareRootSpan } from '../common/enhanceMiddlewareRootSpan';
+import { getMiddlewareSegmentName } from '../common/utils/middlewareSegmentName';
 import { ATTR_NEXT_ROUTE, ATTR_NEXT_SPAN_NAME, ATTR_NEXT_SPAN_TYPE } from '../common/nextSpanAttributes';
 import { TRANSACTION_ATTR_SHOULD_DROP_TRANSACTION } from '../common/span-attributes-with-logic-attached';
 import { addHeadersAsAttributes } from '../common/utils/addHeadersAsAttributes';

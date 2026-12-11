@@ -41,7 +41,8 @@ import {
 } from '../common/utils/responseEnd';
 import { setUrlProcessingMetadata } from '../common/utils/setUrlProcessingMetadata';
 import { distDirRewriteFramesIntegration } from './distDirRewriteFramesIntegration';
-import { enhanceMiddlewareRootSpan, getMiddlewareSegmentName } from '../common/enhanceMiddlewareRootSpan';
+import { enhanceMiddlewareRootSpan } from '../common/enhanceMiddlewareRootSpan';
+import { getMiddlewareSegmentName } from '../common/utils/middlewareSegmentName';
 import { enhanceRunHandlerRootSpan } from './enhanceRunHandlerRootSpan';
 import { isolateRequestsOnTracerProvider, isRequestIsolated } from './isolateRequestsOnTracerProvider';
 import {

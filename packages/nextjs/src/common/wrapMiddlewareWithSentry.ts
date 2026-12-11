@@ -9,7 +9,7 @@ import {
   winterCGRequestToRequestData,
   withIsolationScope,
 } from '@sentry/core';
-import { getMiddlewareSegmentNameForPath } from './enhanceMiddlewareRootSpan';
+import { getMiddlewareSegmentNameForPath } from './utils/middlewareSegmentName';
 import { flushSafelyWithTimeout, waitUntil } from './utils/responseEnd';
 import type { EdgeRouteHandler } from '../edge/types';
 
