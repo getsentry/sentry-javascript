@@ -733,12 +733,12 @@ describe('Client', () => {
       client.captureMessage(1 as any);
       client.captureMessage(false as any);
 
-      expect(spy.mock.calls.length).toEqual(0);
+      expect(spy).toHaveBeenCalledTimes(0);
 
       client.captureMessage({} as any);
       client.captureMessage([] as any);
 
-      expect(spy.mock.calls.length).toEqual(2);
+      expect(spy).toHaveBeenCalledTimes(2);
     });
 
     test('allows for providing explicit scope', () => {
@@ -3014,7 +3014,7 @@ describe('Client', () => {
       const client = new TestClient(options);
       client.init();
 
-      expect(Object.keys((client as any)._integrations).length).toEqual(1);
+      expect(Object.keys((client as any)._integrations)).toHaveLength(1);
       expect(client.getIntegrationByName(TestIntegration.id)).toBeTruthy();
     });
 
@@ -3025,7 +3025,7 @@ describe('Client', () => {
       const client = new TestClient(options);
       client.init();
 
-      expect(Object.keys((client as any)._integrations).length).toEqual(0);
+      expect(Object.keys((client as any)._integrations)).toHaveLength(0);
       expect(client.getIntegrationByName(TestIntegration.id)).toBeFalsy();
     });
 
@@ -3040,7 +3040,7 @@ describe('Client', () => {
       const client = new TestClient(options);
       client.init();
 
-      expect(Object.keys((client as any)._integrations).length).toEqual(0);
+      expect(Object.keys((client as any)._integrations)).toHaveLength(0);
       expect(client.getIntegrationByName(TestIntegration.id)).toBeFalsy();
     });
 
@@ -3053,7 +3053,7 @@ describe('Client', () => {
       // it should install the first time, because integrations aren't yet installed...
       client.init();
 
-      expect(Object.keys((client as any)._integrations).length).toEqual(1);
+      expect(Object.keys((client as any)._integrations)).toHaveLength(1);
       expect(client.getIntegrationByName(TestIntegration.id)).toBeTruthy();
       expect(setupIntegrationsHelper).toHaveBeenCalledTimes(1);
 
@@ -3919,18 +3919,18 @@ describe('Client', () => {
       client.recordDroppedEvent('event_processor', 'attachment');
 
       const clearedOutcomes1 = client._clearOutcomes();
-      expect(clearedOutcomes1.length).toEqual(2);
+      expect(clearedOutcomes1).toHaveLength(2);
 
       const clearedOutcomes2 = client._clearOutcomes();
-      expect(clearedOutcomes2.length).toEqual(0);
+      expect(clearedOutcomes2).toHaveLength(0);
 
       client.recordDroppedEvent('network_error', 'attachment');
 
       const clearedOutcomes3 = client._clearOutcomes();
-      expect(clearedOutcomes3.length).toEqual(1);
+      expect(clearedOutcomes3).toHaveLength(1);
 
       const clearedOutcomes4 = client._clearOutcomes();
-      expect(clearedOutcomes4.length).toEqual(0);
+      expect(clearedOutcomes4).toHaveLength(0);
     });
   });
 

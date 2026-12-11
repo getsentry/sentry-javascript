@@ -43,7 +43,7 @@ test('sends a streamed span envelope with correct spans for a manually started s
     .expect({
       span: container => {
         const spans = container.items;
-        expect(spans.length).toBe(4);
+        expect(spans).toHaveLength(4);
 
         const segmentSpan = spans.find(s => !!s.is_segment);
         expect(segmentSpan).toBeDefined();

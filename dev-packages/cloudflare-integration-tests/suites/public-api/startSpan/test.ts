@@ -60,7 +60,7 @@ it('sends a streamed span envelope with correct spans for a manually started spa
 
   const spans = await spansPromise;
 
-  expect(spans.length).toBe(5);
+  expect(spans).toHaveLength(5);
 
   const segmentSpan = spans.find(s => !!s.is_segment);
   expect(segmentSpan).toBeDefined();

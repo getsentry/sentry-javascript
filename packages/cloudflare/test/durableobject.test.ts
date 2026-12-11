@@ -810,7 +810,7 @@ describe('instrumentDurableObjectWithSentry', () => {
     Reflect.construct(instrumented, []);
 
     expect(testClass.prototype.rpcMethod.name).toBe('rpcMethod');
-    expect(testClass.prototype.rpcMethod.length).toBe(2);
+    expect(testClass.prototype.rpcMethod).toHaveLength(2);
   });
 
   // The runtime rejects these before any property lookup (`isReservedName` in workerd's

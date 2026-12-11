@@ -229,7 +229,7 @@ describe('Server init()', () => {
     await close();
     init({});
 
-    expect(getGlobalScope().getScopeData().eventProcessors.length).toBe(globalProcessorCount);
+    expect(getGlobalScope().getScopeData().eventProcessors).toHaveLength(globalProcessorCount);
   });
 
   it('returns the existing client if already initialized', () => {

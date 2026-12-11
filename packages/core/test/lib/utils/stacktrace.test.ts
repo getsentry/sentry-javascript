@@ -79,7 +79,7 @@ describe('Stacktrace', () => {
         // Should remove `captureException` as its a name considered "internal"
         const frames = stripSentryFramesAndReverse(stack);
 
-        expect(frames.length).toBe(2);
+        expect(frames).toHaveLength(2);
         expect(frames[0]?.function).toBe('bar');
         expect(frames[1]?.function).toBe('foo');
       });
@@ -94,7 +94,7 @@ describe('Stacktrace', () => {
         // Should remove `captureMessage` as its a name considered "internal"
         const frames = stripSentryFramesAndReverse(stack);
 
-        expect(frames.length).toBe(2);
+        expect(frames).toHaveLength(2);
         expect(frames[0]?.function).toBe('bar');
         expect(frames[1]?.function).toBe('foo');
       });
@@ -109,7 +109,7 @@ describe('Stacktrace', () => {
 
         const exceptionFrames = stripSentryFramesAndReverse(exceptionStack);
 
-        expect(exceptionFrames.length).toBe(2);
+        expect(exceptionFrames).toHaveLength(2);
         expect(exceptionFrames[0]?.function).toBe('bar');
         expect(exceptionFrames[1]?.function).toBe('foo');
 
@@ -122,7 +122,7 @@ describe('Stacktrace', () => {
 
         const messageFrames = stripSentryFramesAndReverse(messageStack);
 
-        expect(messageFrames.length).toBe(2);
+        expect(messageFrames).toHaveLength(2);
         expect(messageFrames[0]?.function).toBe('bar');
         expect(messageFrames[1]?.function).toBe('foo');
       });
@@ -139,7 +139,7 @@ describe('Stacktrace', () => {
         // Should remove `sentryWrapped` as its a name considered "internal"
         const frames = stripSentryFramesAndReverse(stack);
 
-        expect(frames.length).toBe(2);
+        expect(frames).toHaveLength(2);
         expect(frames[0]?.function).toBe('bar');
         expect(frames[1]?.function).toBe('foo');
       });
@@ -157,7 +157,7 @@ describe('Stacktrace', () => {
       // Should remove `captureMessage` and `sentryWrapped` as its a name considered "internal"
       const frames = stripSentryFramesAndReverse(stack);
 
-      expect(frames.length).toBe(2);
+      expect(frames).toHaveLength(2);
       expect(frames[0]?.function).toBe('bar');
       expect(frames[1]?.function).toBe('foo');
     });
@@ -174,7 +174,7 @@ describe('Stacktrace', () => {
       // Should remove 2x `captureMessage`, `sentryWrapped`, and then limit frames to default 50.
       const frames = stripSentryFramesAndReverse(stack);
 
-      expect(frames.length).toBe(50);
+      expect(frames).toHaveLength(50);
 
       // Frames are named 0-54, thus after reversal and trimming, we should have frames 54-5, 50 in total.
       expect(frames[0]?.function).toBe('54');

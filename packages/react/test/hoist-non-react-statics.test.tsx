@@ -59,7 +59,7 @@ describe('hoistNonReactStatics', () => {
     hoistNonReactStatics(Target, Source);
 
     expect(Target.name).toBe(originalName);
-    expect(Target.length).toBe(originalLength);
+    expect(Target).toHaveLength(originalLength);
     expect((Target as any).customStatic).toBe('customValue');
   });
 

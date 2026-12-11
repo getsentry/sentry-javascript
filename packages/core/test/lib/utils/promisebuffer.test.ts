@@ -31,11 +31,11 @@ describe('PromiseBuffer', () => {
       expect(producer5).toHaveBeenCalledTimes(1);
       expect(producer6).not.toHaveBeenCalled();
 
-      expect(buffer.$.length).toEqual(5);
+      expect(buffer.$).toHaveLength(5);
 
       await buffer.drain();
 
-      expect(buffer.$.length).toEqual(0);
+      expect(buffer.$).toHaveLength(0);
 
       expect(producer1).toHaveBeenCalledTimes(1);
       expect(producer2).toHaveBeenCalledTimes(1);
@@ -57,7 +57,7 @@ describe('PromiseBuffer', () => {
       const add2 = buffer.add(producer2);
 
       // This is immediately executed and removed again from the buffer
-      expect(buffer.$.length).toEqual(0);
+      expect(buffer.$).toHaveLength(0);
 
       await expect(add2).resolves.toBeUndefined();
 
@@ -76,7 +76,7 @@ describe('PromiseBuffer', () => {
       expect(buffer.add(producer1)).toEqual(task1);
       const add2 = buffer.add(producer2);
 
-      expect(buffer.$.length).toEqual(1);
+      expect(buffer.$).toHaveLength(1);
 
       await expect(add2).rejects.toThrowError();
 
@@ -95,14 +95,14 @@ describe('PromiseBuffer', () => {
       expect(buffer.add(producer)).toEqual(promise);
       expect(buffer.add(producer2)).toEqual(promise);
 
-      expect(buffer.$.length).toEqual(1);
+      expect(buffer.$).toHaveLength(1);
 
       expect(producer).toHaveBeenCalled();
       expect(producer2).toHaveBeenCalled();
 
       await buffer.drain();
 
-      expect(buffer.$.length).toEqual(0);
+      expect(buffer.$).toHaveLength(0);
     });
   });
 
@@ -122,7 +122,7 @@ describe('PromiseBuffer', () => {
         void buffer.add(p);
       });
 
-      expect(buffer.$.length).toEqual(5);
+      expect(buffer.$).toHaveLength(5);
 
       const drainPromise = buffer.drain();
 
@@ -131,7 +131,7 @@ describe('PromiseBuffer', () => {
 
       const result = await drainPromise;
       expect(result).toEqual(true);
-      expect(buffer.$.length).toEqual(0);
+      expect(buffer.$).toHaveLength(0);
 
       expect(p1).toHaveBeenCalled();
       expect(p2).toHaveBeenCalled();
@@ -161,7 +161,7 @@ describe('PromiseBuffer', () => {
       expect(p4).toHaveBeenCalled();
       expect(p5).toHaveBeenCalled();
 
-      expect(buffer.$.length).toEqual(5);
+      expect(buffer.$).toHaveLength(5);
 
       // Start draining with a 50ms timeout
       const drainPromise = buffer.drain(50);
@@ -176,7 +176,7 @@ describe('PromiseBuffer', () => {
       expect(result).toEqual(false);
 
       // p3, p4 & p5 are still in the buffer
-      expect(buffer.$.length).toEqual(3);
+      expect(buffer.$).toHaveLength(3);
 
       // Now drain remaining items without timeout
       const drainPromise2 = buffer.drain();
@@ -186,15 +186,15 @@ describe('PromiseBuffer', () => {
 
       const result2 = await drainPromise2;
       expect(result2).toEqual(true);
-      expect(buffer.$.length).toEqual(0);
+      expect(buffer.$).toHaveLength(0);
     });
 
     test('on empty buffer', async () => {
       const buffer = makePromiseBuffer();
-      expect(buffer.$.length).toEqual(0);
+      expect(buffer.$).toHaveLength(0);
       const result = await buffer.drain();
       expect(result).toEqual(true);
-      expect(buffer.$.length).toEqual(0);
+      expect(buffer.$).toHaveLength(0);
     });
 
     test('resolves even if one of the promises rejects', async () => {
@@ -206,7 +206,7 @@ describe('PromiseBuffer', () => {
 
       const result = await buffer.drain();
       expect(result).toEqual(true);
-      expect(buffer.$.length).toEqual(0);
+      expect(buffer.$).toHaveLength(0);
 
       expect(p1).toHaveBeenCalled();
       expect(p2).toHaveBeenCalled();
@@ -217,9 +217,9 @@ describe('PromiseBuffer', () => {
     const buffer = makePromiseBuffer();
     const producer = () => new Promise(resolve => setTimeout(resolve, 1));
     const task = buffer.add(producer);
-    expect(buffer.$.length).toEqual(1);
+    expect(buffer.$).toHaveLength(1);
     await task;
-    expect(buffer.$.length).toEqual(0);
+    expect(buffer.$).toHaveLength(0);
   });
 
   test('rejected promises should not show up in buffer length', async () => {
@@ -227,10 +227,10 @@ describe('PromiseBuffer', () => {
     const error = new Error('whoops');
     const producer = () => new Promise((_, reject) => setTimeout(() => reject(error), 1));
     const task = buffer.add(producer);
-    expect(buffer.$.length).toEqual(1);
+    expect(buffer.$).toHaveLength(1);
 
     await expect(task).rejects.toThrow(error);
-    expect(buffer.$.length).toEqual(0);
+    expect(buffer.$).toHaveLength(0);
   });
 
   test('resolved task should give an access to the return value', async () => {
@@ -255,7 +255,7 @@ describe('PromiseBuffer', () => {
 
   test('drain returns immediately when buffer is empty', async () => {
     const buffer = makePromiseBuffer();
-    expect(buffer.$.length).toEqual(0);
+    expect(buffer.$).toHaveLength(0);
 
     const startTime = Date.now();
     const result = await buffer.drain(5000);
