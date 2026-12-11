@@ -239,12 +239,14 @@ describe('enhanceMiddlewareRootSpan', () => {
       ['/hello', 'middleware GET /[locale]/[slug]', localeManifest],
       ['/about', 'middleware GET /about', localeManifest],
       ['/blog/hello', 'middleware GET /blog/[slug]', localeManifest],
+      ['/blog/jane.doe', 'middleware GET /blog/[slug]', localeManifest],
       ['/en/logo.png', 'middleware GET', localeManifest],
       ['/logo.png', 'middleware GET', localeManifest],
       ['/docs/intro', 'middleware GET /[...slug]', catchAllManifest],
       ['/api/hello', 'middleware GET /api/hello', catchAllManifest],
       ['/robots.txt', 'middleware GET', catchAllManifest],
       ['/jane', 'middleware GET /[username]', usernameManifest],
+      ['/jane.doe', 'middleware GET', usernameManifest],
       ['/favicon.ico?v=2', 'middleware GET', usernameManifest],
     ])('names a proxy run for "%s" "%s" like Next.js resolves it', (target, expected, manifest) => {
       globalWithInjectedValues._sentryRouteManifest = JSON.stringify(manifest);
