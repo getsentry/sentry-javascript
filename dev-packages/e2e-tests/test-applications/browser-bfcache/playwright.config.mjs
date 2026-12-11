@@ -1,8 +1,14 @@
 import { getPlaywrightConfig } from '@sentry-internal/test-utils';
 
-const config = getPlaywrightConfig({
-  startCommand: `pnpm preview`,
-});
+const config = getPlaywrightConfig(
+  {
+    startCommand: `pnpm preview`,
+  },
+  {
+    workers: 4,
+    fullyParallel: true,
+  },
+);
 
 // Real bfcache only restores under the full Chrome-for-Testing binary (`channel: 'chromium'`) with
 // Playwright's default `--disable-back-forward-cache` flag stripped and the feature enabled. The

@@ -13,6 +13,9 @@ Sentry.init({
   ...(tracing && { tracesSampleRate: 1 }),
   release: 'e2e-test',
   environment: 'qa',
+  initialScope: {
+    user: { id: (window as Window & { __E2E_TEST_ID__?: string }).__E2E_TEST_ID__ },
+  },
   tunnel: 'http://localhost:3031',
 });
 
