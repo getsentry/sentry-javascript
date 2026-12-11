@@ -2,7 +2,13 @@ import type { Client } from '../client';
 import { getClient } from '../currentScopes';
 import { URL_PATH } from '@sentry/conventions/attributes';
 import type { DsnComponents, DsnLike } from '../types/dsn';
-import type { IgnoreSpanFilter, ServerTunnelOptions, TunnelInit, TunnelOptions } from '../types/options';
+import type {
+  BrowserTunnelOptions,
+  IgnoreSpanFilter,
+  ServerTunnelOptions,
+  TunnelInit,
+  TunnelOptions,
+} from '../types/options';
 import { DEBUG_BUILD } from '../debug-build';
 import { escapeStringForRegex } from '../vendor/escapeStringForRegex';
 import { debug } from './debug-logger';
@@ -55,21 +61,22 @@ export function getServedTunnel(client = getClient()): ServedTunnel | undefined 
 }
 
 /**
- * Fills in framework defaults (like the base path) for a managed tunnel on the DSN-derived path. User options win.
- * A tunnel string or a fixed `path` gets no framework defaults, so a tunnel served outside the app keeps working.
- * The base path is normalized, and a root one is no default at all.
+ * Fills in framework defaults (like the base path and trailing slash) for a managed tunnel. User options win.
+ * A tunnel string gets no defaults, and a fixed `path` gets no default base path, so a tunnel served outside the app
+ * keeps working. The base path is normalized, and a root one is no default at all.
  */
 export function applyBrowserTunnelDefaults(
   tunnel: TunnelInit | undefined,
-  defaults: TunnelOptions | undefined,
+  defaults: BrowserTunnelOptions | undefined,
 ): TunnelInit | undefined {
-  if (!tunnel || typeof tunnel === 'string' || (tunnel !== true && normalizeTunnelBasePath(tunnel.path))) {
+  if (!tunnel || typeof tunnel === 'string') {
     return tunnel;
   }
 
   const { basePath, ...rest } = defaults ?? {};
-  const normalizedBasePath = normalizeTunnelBasePath(basePath);
-  const resolvedDefaults: TunnelOptions = normalizedBasePath ? { ...rest, basePath: normalizedBasePath } : rest;
+  const hasFixedPath = tunnel !== true && !!normalizeTunnelBasePath(tunnel.path);
+  const normalizedBasePath = hasFixedPath ? '' : normalizeTunnelBasePath(basePath);
+  const resolvedDefaults: BrowserTunnelOptions = normalizedBasePath ? { ...rest, basePath: normalizedBasePath } : rest;
   if (!Object.keys(resolvedDefaults).length) {
     return tunnel;
   }

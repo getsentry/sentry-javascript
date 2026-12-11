@@ -1161,9 +1161,20 @@ describe('applyBrowserTunnelDefaults', () => {
     expect(applyBrowserTunnelDefaults({ path: '/' }, { basePath: '/app' })).toEqual({ basePath: '/app', path: '/' });
   });
 
-  it('leaves a path the user wrote as written', () => {
-    expect(applyBrowserTunnelDefaults('/monitor', { basePath: '/app' })).toBe('/monitor');
+  it('leaves a tunnel string alone and gives a fixed path no default base path', () => {
+    expect(applyBrowserTunnelDefaults('/monitor', { basePath: '/app', trailingSlash: true })).toBe('/monitor');
     expect(applyBrowserTunnelDefaults({ path: '/monitor' }, { basePath: '/app' })).toEqual({ path: '/monitor' });
+  });
+
+  it("gives a fixed path the framework's trailing slash, unless the user set one", () => {
+    expect(applyBrowserTunnelDefaults({ path: '/monitor/' }, { basePath: '/app', trailingSlash: true })).toEqual({
+      path: '/monitor/',
+      trailingSlash: true,
+    });
+    expect(applyBrowserTunnelDefaults({ path: '/monitor', trailingSlash: false }, { trailingSlash: true })).toEqual({
+      path: '/monitor',
+      trailingSlash: false,
+    });
   });
 
   it('leaves a URL, an unset tunnel and empty defaults alone', () => {
