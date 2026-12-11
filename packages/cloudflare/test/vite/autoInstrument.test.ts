@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { loadParser, parseModule } from '@sentry/bundler-plugins/rewriter';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sentryCloudflareAutoInstrumentPlugin } from '../../src/vite/autoInstrument';
+import { sentryCloudflareVitePlugin } from '../../src/vite/index';
 
 const { idResolver } = vi.hoisted(() => ({ idResolver: vi.fn() }));
 vi.mock('vite', () => ({ createIdResolver: () => idResolver }));
@@ -858,6 +859,29 @@ describe('cloudflare.config.ts', () => {
     await expect(
       callTransform(plugin, { parse: (c: string) => parseJS(c) }, code, join(dir, 'src/index.ts')),
     ).resolves.toBeNull();
+  });
+});
+
+describe('worker option', () => {
+  it('wraps the entry and Durable Objects it names, without reading a config file', async () => {
+    loadAndParseConfig.mockReset();
+    const dir = writeTempDir({ 'cloudflare.config.ts': '', 'wrangler.toml': 'main = "src/other.ts"' });
+    const plugin = sentryCloudflareVitePlugin({
+      worker: { main: 'src/worker.ts', name: 'my-worker', durableObjects: { COUNTER: 'Counter' } },
+    }).find(({ name }) => name === 'sentry-cloudflare-auto-instrument') as ReturnType<
+      typeof sentryCloudflareAutoInstrumentPlugin
+    >;
+    await plugin.configResolved({ root: dir });
+
+    const code = 'export class Counter {}\nexport default { fetch() { return new Response("ok"); } };';
+    const tx = (id: string) => callTransform(plugin, { parse: (c: string) => parseJS(c) }, code, id);
+
+    expect(loadAndParseConfig).not.toHaveBeenCalled();
+    expect(await tx(join(dir, 'src/other.ts'))).toBeNull();
+    const result = (await tx(join(dir, 'src/worker.ts'))).code;
+    expect(result).toContain('__SENTRY__.withSentry(');
+    expect(result).toContain('__SENTRY__.instrumentDurableObjectWithSentry(__SENTRY_OPTIONS__, Counter)');
+    expect(result).toContain('rpcTracePropagationBindings: ["COUNTER"');
   });
 });
 
