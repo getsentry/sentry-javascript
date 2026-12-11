@@ -3,6 +3,20 @@ import { isError } from '@sentry/core';
 import type { ErrorInfo } from 'react';
 
 /**
+ * The error info React DOM passes to the `onCaughtError`, `onUncaughtError` and `onRecoverableError` options of
+ * `createRoot` and `hydrateRoot`. It is not React's `ErrorInfo` (`componentStack?: string | null`), which is only
+ * used by `componentDidCatch`.
+ *
+ * This is not derived from `@types/react-dom`, because it is not a dependency and its types differ between versions:
+ * - v18 only has `onRecoverableError`, with `ErrorInfo` (`componentStack?: string`).
+ * - v19 adds `onCaughtError` and `onUncaughtError`, with an inline `componentStack?: string | undefined`.
+ *
+ * With `exactOptionalPropertyTypes`, `string` and `string | undefined` are not interchangeable for an optional
+ * property. Taking `string | undefined` accepts the error info of all three options in both versions.
+ */
+type ReactDOMErrorInfo = { componentStack?: string | undefined };
+
+/**
  * Recurse through `error.cause` chain to set cause on an error.
  */
 export function setCause(error: Error & { cause?: Error }, cause: Error): void {
@@ -82,15 +96,18 @@ export function captureReactException(
  */
 export function reactErrorHandler(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  callback?: (error: any, errorInfo: ErrorInfo, eventId: string) => void,
+  callback?: (error: any, errorInfo: ReactDOMErrorInfo, eventId: string) => void,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-): (error: any, errorInfo: ErrorInfo) => void {
+): (error: any, errorInfo: ReactDOMErrorInfo) => void {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return (error: any, errorInfo: ErrorInfo) => {
+  return (error: any, errorInfo: ReactDOMErrorInfo) => {
     const hasCallback = !!callback;
-    const eventId = captureReactException(error, errorInfo, {
-      mechanism: { handled: hasCallback, type: 'auto.function.react.error_handler' },
-    });
+    // React's `ErrorInfo` expects a string, React DOM's `componentStack` can be `undefined`
+    const eventId = captureReactException(
+      error,
+      { componentStack: errorInfo.componentStack ?? '' },
+      { mechanism: { handled: hasCallback, type: 'auto.function.react.error_handler' } },
+    );
     if (hasCallback) {
       callback(error, errorInfo, eventId);
     }
