@@ -210,8 +210,18 @@ describe('server route rule', () => {
     expectWrappedRoute(result, PATH, 'GET');
   });
 
-  it('wraps handlers when SvelteKit native server tracing is enabled', async () => {
-    const plugin = makePlugin({ serverRoute: true }, { tracing: { server: true } });
+  it.each([[{ tracing: { server: true } }], [{ experimental: { tracing: { server: true } } }]])(
+    'does not transform a module when SvelteKit native server tracing is enabled: %j',
+    async kitConfig => {
+      const plugin = makePlugin({ serverRoute: true }, kitConfig);
+      // @ts-expect-error this exists and is callable
+      await plugin.configResolved({ build: { ssr: true } });
+      expect(await transform(plugin, PATH, 'export const GET = () => {};')).toBeNull();
+    },
+  );
+
+  it('wraps handlers when SvelteKit native server tracing is off', async () => {
+    const plugin = makePlugin({ serverRoute: true }, { tracing: { server: false } });
     // @ts-expect-error this exists and is callable
     await plugin.configResolved({ build: { ssr: true } });
     expectWrappedRoute(await transform(plugin, PATH, 'export const GET = () => {};'), PATH, 'GET');
