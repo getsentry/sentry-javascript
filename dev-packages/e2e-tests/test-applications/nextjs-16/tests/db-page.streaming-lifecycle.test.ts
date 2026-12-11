@@ -1,13 +1,19 @@
 import { expect, test } from '@playwright/test';
-import { collectStreamedSpansUntilSegment, getRuntime } from '@sentry-internal/test-utils';
+import { collectStreamedSpans, collectStreamedSpansUntilSegment, getRuntime } from '@sentry-internal/test-utils';
 import { isVinext } from './isVinext';
 
 // pg is externalized, so the runtime module hook instruments it.
 test('Instruments pg calls made during server-side rendering of a page', async ({ page }) => {
   test.skip(getRuntime() === 'bun' || getRuntime() === 'cloudflare', 'Bun and Workers have no runtime module hook');
 
-  // The db spans are children of the segment span, which ends last.
-  const spansPromise = collectStreamedSpansUntilSegment('nextjs-16', 'GET /db-page');
+  const traceId = crypto.randomUUID().replaceAll('-', '');
+  await page.setExtraHTTPHeaders({ 'sentry-trace': `${traceId}-${traceId.slice(0, 16)}-1` });
+
+  const spansPromise = collectStreamedSpansUntilSegment(
+    'nextjs-16',
+    span => span.is_segment && span.name === 'GET /db-page' && span.trace_id === traceId,
+    span => span.name === 'SELECT',
+  );
 
   await page.goto('/db-page');
   await expect(page.locator('#answer')).toHaveText('answer: 42');
@@ -32,8 +38,16 @@ test('Instruments pg calls made during server-side rendering of a page', async (
 test('Instruments ioredis calls made during server-side rendering of a page', async ({ page }) => {
   test.skip(isVinext, 'vinext does not run the build-time loader of webpack or Turbopack');
 
-  // The db spans are children of the segment span, which ends last.
-  const spansPromise = collectStreamedSpansUntilSegment('nextjs-16', 'GET /db-page');
+  const traceId = crypto.randomUUID().replaceAll('-', '');
+  await page.setExtraHTTPHeaders({ 'sentry-trace': `${traceId}-${traceId.slice(0, 16)}-1` });
+
+  const spansPromise = collectStreamedSpans(
+    'nextjs-16',
+    spans =>
+      spans.some(span => span.is_segment && span.name === 'GET /db-page' && span.trace_id === traceId) &&
+      spans.some(span => span.name === 'set localhost:6379') &&
+      spans.some(span => span.name === 'get localhost:6379'),
+  );
 
   await page.goto('/db-page');
   await expect(page.locator('#cached')).toHaveText('cached: 42');
