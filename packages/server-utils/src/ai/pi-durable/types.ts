@@ -105,7 +105,7 @@ export interface PiRegistryReader {
 
 export interface PiHarnessOptions {
   registry?: PiRegistryReader;
-  onReport?: (error: unknown) => void;
+  onReport?: (report: unknown, ...rest: unknown[]) => void;
 }
 
 export interface PiHarness {

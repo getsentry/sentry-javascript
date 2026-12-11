@@ -175,6 +175,20 @@ describe('instrumentPiDurableHarnessOptions', () => {
     expect(client.event?.exception?.values?.[0]?.mechanism).toEqual({ type: 'auto.ai.pi_durable', handled: true });
   });
 
+  // pi-durable 1.5.0 and later report an object that holds the error.
+  it('captures the error of a report object and hands the report to the caller', async () => {
+    const onReport = vi.fn();
+    const instrumented = instrumentPiDurableHarnessOptions({ onReport });
+    const report = { kind: 'extension_error', error: new Error('afterResponse hook failed') };
+
+    instrumented.onReport!(report);
+    await client.flush();
+
+    expect(onReport).toHaveBeenCalledWith(report);
+    expect(client.event?.exception?.values?.[0]?.value).toBe('afterResponse hook failed');
+    expect(client.event?.exception?.values?.[0]?.mechanism).toEqual({ type: 'auto.ai.pi_durable', handled: true });
+  });
+
   it('reports the failures as unhandled when the app passed no onReport', async () => {
     const options: PiHarnessOptions = {};
     const instrumented = instrumentPiDurableHarnessOptions(options);
