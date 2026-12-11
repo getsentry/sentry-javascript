@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { FAAS_CRON, FAAS_TRIGGER } from '@sentry/conventions/attributes';
 import { waitForEnvelopeItem, waitForStreamedSpan } from '@sentry-internal/test-utils';
 
 const PROXY_SERVER_NAME = 'sveltekit-2-kit-tracing';
@@ -45,27 +46,31 @@ test('adds the cron attributes to the root span of a Vercel cron job', async ({ 
 
   await request.get('/api/cron', { headers: { 'User-Agent': 'vercel-cron/1.0' } });
 
-  expect((await rootSpanPromise).attributes).toMatchObject({
-    'faas.cron': { value: '0 * * * *', type: 'string' },
-    'faas.trigger': { value: 'timer', type: 'string' },
-  });
+  const { attributes } = await rootSpanPromise;
+  expect(attributes[FAAS_CRON]).toEqual({ value: '0 * * * *', type: 'string' });
+  expect(attributes[FAAS_TRIGGER]).toEqual({ value: 'timer', type: 'string' });
 });
 
-test('sends an error check-in for a failed Vercel cron job', async ({ request }) => {
-  const inProgressPromise = waitForCheckIn('/api/cron-error', 'in_progress');
-  const errorPromise = waitForCheckIn('/api/cron-error', 'error');
+[
+  { description: 'that throws', path: '/api/cron-error', responseStatus: 500 },
+  { description: 'whose path has no route', path: '/api/cron-without-route', responseStatus: 404 },
+].forEach(({ description, path, responseStatus }) => {
+  test(`sends an error check-in for a Vercel cron job ${description}`, async ({ request }) => {
+    const inProgressPromise = waitForCheckIn(path, 'in_progress');
+    const errorPromise = waitForCheckIn(path, 'error');
 
-  const response = await request.get('/api/cron-error', { headers: { 'User-Agent': 'vercel-cron/1.0' } });
-  expect(response.status()).toBe(500);
+    const response = await request.get(path, { headers: { 'User-Agent': 'vercel-cron/1.0' } });
+    expect(response.status()).toBe(responseStatus);
 
-  const [inProgress, error] = await Promise.all([inProgressPromise, errorPromise]);
+    const [inProgress, error] = await Promise.all([inProgressPromise, errorPromise]);
 
-  expect(error[1]).toEqual(
-    expect.objectContaining({
-      check_in_id: (inProgress[1] as { check_in_id: string }).check_in_id,
-      monitor_slug: '/api/cron-error',
-      status: 'error',
-      duration: expect.any(Number),
-    }),
-  );
+    expect(error[1]).toEqual(
+      expect.objectContaining({
+        check_in_id: (inProgress[1] as { check_in_id: string }).check_in_id,
+        monitor_slug: path,
+        status: 'error',
+        duration: expect.any(Number),
+      }),
+    );
+  });
 });

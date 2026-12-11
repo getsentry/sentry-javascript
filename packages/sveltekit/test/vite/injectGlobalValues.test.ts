@@ -39,21 +39,24 @@ function fromCwd(...segments: string[]): string {
   return path.join(process.cwd(), ...segments);
 }
 
+// Exercises the whole chain: the SvelteKit Vite plugin's `api.options` -> kit config resolver ->
+// adapter detection -> adapter output dir + hooks file.
+async function getPluginsForKitConfig(
+  kitConfigOptions: unknown,
+  pluginOptions: Parameters<typeof sentrySvelteKit>[0] = { autoUploadSourceMaps: true },
+): Promise<Plugin[]> {
+  const plugins = await sentrySvelteKit({ autoInstrument: false, ...pluginOptions });
+
+  const resolver = plugins.find(plugin => plugin.name === 'sentry-sveltekit-kit-config-resolver')!;
+  // @ts-expect-error this hook exists and is callable
+  resolver.config({
+    plugins: [{ name: 'vite-plugin-sveltekit-setup', api: { options: kitConfigOptions } }],
+  });
+
+  return plugins;
+}
+
 describe('global values injection plugin', () => {
-  // Exercises the whole chain: the SvelteKit Vite plugin's `api.options` -> kit config resolver ->
-  // adapter detection -> adapter output dir + hooks file.
-  async function getPluginsForKitConfig(kitConfigOptions: unknown): Promise<Plugin[]> {
-    const plugins = await sentrySvelteKit({ autoUploadSourceMaps: true, autoInstrument: false });
-
-    const resolver = plugins.find(plugin => plugin.name === 'sentry-sveltekit-kit-config-resolver')!;
-    // @ts-expect-error this hook exists and is callable
-    resolver.config({
-      plugins: [{ name: 'vite-plugin-sveltekit-setup', api: { options: kitConfigOptions } }],
-    });
-
-    return plugins;
-  }
-
   const nodeAdapterWithCustomOutDir = {
     name: '@sveltejs/adapter-node',
     adapt: (builder: { writeClient: (dest: string) => void }) => {
@@ -140,32 +143,37 @@ describe('Vercel cron jobs injection', () => {
     fs.rmSync(rootDir, { recursive: true, force: true });
   });
 
-  async function getResolvedPlugins(options: Parameters<typeof sentrySvelteKit>[0]): Promise<Plugin[]> {
-    const plugins = await sentrySvelteKit({ autoInstrument: false, ...options });
-
-    const resolver = plugins.find(plugin => plugin.name === 'sentry-sveltekit-kit-config-resolver')!;
-    // @ts-expect-error this hook exists and is callable
-    resolver.config({ plugins: [{ name: 'vite-plugin-sveltekit-setup', api: { options: {} } }] });
-
-    return plugins;
-  }
+  const CRONS_INJECTION_CODE =
+    'globalThis["_sentryVercelCronsConfig"] = "[{\\"path\\":\\"/api/cron/cleanup\\",\\"schedule\\":\\"0 5 * * *\\"}]";\n';
 
   it('injects only the cron jobs of vercel.json when source maps upload is off', async () => {
-    const plugins = await getResolvedPlugins({
-      autoUploadSourceMaps: false,
-      _experimental: { vercelCronsMonitoring: true },
-    });
+    const plugins = await getPluginsForKitConfig(
+      {},
+      { autoUploadSourceMaps: false, _experimental: { vercelCronsMonitoring: true } },
+    );
+
+    // @ts-expect-error this hook exists and is callable
+    const result = await getGlobalValuesPlugin(plugins).load(VIRTUAL_GLOBAL_VALUES_FILE);
+
+    expect(result.code).toBe(CRONS_INJECTION_CODE);
+  });
+
+  it('injects the cron jobs and the output directory when source maps upload is on', async () => {
+    const plugins = await getPluginsForKitConfig(
+      {},
+      { autoUploadSourceMaps: true, _experimental: { vercelCronsMonitoring: true } },
+    );
 
     // @ts-expect-error this hook exists and is callable
     const result = await getGlobalValuesPlugin(plugins).load(VIRTUAL_GLOBAL_VALUES_FILE);
 
     expect(result.code).toBe(
-      'globalThis["_sentryVercelCronsConfig"] = "[{\\"path\\":\\"/api/cron/cleanup\\",\\"schedule\\":\\"0 5 * * *\\"}]";\n',
+      `globalThis["__sentry_sveltekit_output_dir"] = ".svelte-kit/output";\n${CRONS_INJECTION_CODE}`,
     );
   });
 
   it('does not inject the cron jobs without `vercelCronsMonitoring`', async () => {
-    const plugins = await getResolvedPlugins({ autoUploadSourceMaps: false });
+    const plugins = await getPluginsForKitConfig({}, { autoUploadSourceMaps: false });
 
     expect(getGlobalValuesPlugin(plugins)).toBeUndefined();
   });
