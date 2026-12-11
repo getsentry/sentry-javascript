@@ -6,7 +6,6 @@ const ssr = !!process.env["SSR_BUILD"];
 export default defineConfig({
   build: {
     minify: false,
-    ssr: ssr ? "src/exclude-tracing.js" : undefined,
     rollupOptions: {
       input: "src/exclude-tracing.js",
       output: {
@@ -16,6 +15,11 @@ export default defineConfig({
     },
   },
   plugins: [
+    // Like SvelteKit, set `build.ssr` from a plugin that runs after the Sentry plugin.
+    {
+      name: "set-ssr",
+      config: () => (ssr ? { build: { ssr: "src/exclude-tracing.js" } } : undefined),
+    },
     sentryVitePlugin({
       telemetry: false,
       bundleSizeOptimizations: { excludeTracing: { client: true } },
