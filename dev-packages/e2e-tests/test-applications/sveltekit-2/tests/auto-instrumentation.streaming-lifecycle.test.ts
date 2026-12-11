@@ -33,26 +33,13 @@ test.describe('build-time auto-instrumentation', () => {
     const traceId = randomUUID().replaceAll('-', '');
     const spansPromise = collectStreamedSpansUntilSegment(
       'sveltekit-2',
-      span => span.trace_id === traceId && span.name === 'GET /wrap-server-route/api',
+      span => span.trace_id === traceId && span.name === 'GET /api/hand-wrapped',
     );
 
-    await fetch(`${baseURL}/wrap-server-route/api`, { headers: { 'sentry-trace': `${traceId}-1234567890123456-1` } });
+    await fetch(`${baseURL}/api/hand-wrapped`, { headers: { 'sentry-trace': `${traceId}-1234567890123456-1` } });
 
     const spans = await spansPromise;
     expect(spans.filter(span => getSpanOp(span) === 'function')).toHaveLength(1);
-  });
-
-  test('captures a `+server` handler error through the route wrapper', async ({ page }) => {
-    const errorEventPromise = waitForError('sveltekit-2', errorEvent => {
-      return errorEvent?.exception?.values?.[0]?.value === 'Server Route Error';
-    });
-
-    await page.goto('/server-route-error');
-
-    expect((await errorEventPromise).exception?.values?.[0]?.mechanism).toMatchObject({
-      type: 'auto.function.sveltekit.server_route',
-      handled: false,
-    });
   });
 
   test('captures a server render error through `handleError`', async ({ page }) => {

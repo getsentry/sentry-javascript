@@ -76,6 +76,12 @@ test.describe('server-side errors', () => {
       }),
     );
 
+    // The Sentry Vite plugin wraps the handler, so the route wrapper captures the error.
+    expect(errorEvent.exception?.values?.[0]?.mechanism).toMatchObject({
+      type: 'auto.function.sveltekit.server_route',
+      handled: false,
+    });
+
     expect(errorEvent.transaction).toEqual('GET /server-route-error');
 
     expect(errorEvent.request).toEqual({
