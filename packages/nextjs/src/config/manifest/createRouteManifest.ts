@@ -285,23 +285,18 @@ function scanPagesDirectory(
   return { dynamicRoutes, staticRoutes };
 }
 
-function findRouterDirectories(options?: CreateRouteManifestOptions): { appDir?: string; pagesDir?: string } {
-  if (options?.appDirPath || options?.pagesDirPath) {
+function findRouterDirectories(options: CreateRouteManifestOptions): { appDir?: string; pagesDir?: string } {
+  if (options.appDirPath || options.pagesDirPath) {
     return { appDir: options.appDirPath, pagesDir: options.pagesDirPath };
   }
 
-  // Like Next.js, only look into `src` when the project root has neither an `app` nor a `pages` directory.
+  return { appDir: findRouterDirectory('app'), pagesDir: findRouterDirectory('pages') };
+}
+
+// Like Next.js, looks up each router directory on its own, in the project root first and in `src` second.
+function findRouterDirectory(name: 'app' | 'pages'): string | undefined {
   const projectDir = process.cwd();
-  const rootDir =
-    isDirectory(path.join(projectDir, 'app')) || isDirectory(path.join(projectDir, 'pages'))
-      ? projectDir
-      : path.join(projectDir, 'src');
-  const appDir = path.join(rootDir, 'app');
-  const pagesDir = path.join(rootDir, 'pages');
-  return {
-    appDir: isDirectory(appDir) ? appDir : undefined,
-    pagesDir: isDirectory(pagesDir) ? pagesDir : undefined,
-  };
+  return [path.join(projectDir, name), path.join(projectDir, 'src', name)].find(isDirectory);
 }
 
 /**
