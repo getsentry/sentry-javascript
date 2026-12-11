@@ -16,6 +16,7 @@ import type { PiAssistantMessage } from '../pi-ai/types';
 import { PI_DURABLE_ORIGIN, PI_TASK } from './constants';
 import type { PiRuns } from './runs';
 import { createRuns, endRun, observeRunControl, readProviderSessionId, startRun, toSentryConversationId } from './runs';
+import { getTraceCarrier, piDurableTelemetry } from './telemetry';
 import { instrumentTool, instrumentToolPhase } from './tools';
 import type {
   PiDurableCallInfo,
@@ -53,14 +54,18 @@ const RUNS = Symbol.for('sentry.pi-durable.runs');
  * getters included.
  *
  * Spans:
- * - `gen_ai.invoke_agent` for each run, a new trace per run, or a child of the tool call that
- *   created the conversation for a subagent;
+ * - `gen_ai.invoke_agent` for each run, or a child of the tool call that created the conversation
+ *   for a subagent. With pi-durable 1.4.0 and later, a run continues the trace of the span that was
+ *   active when its input was submitted, also in another process or after a restart. A run with no
+ *   such span starts a new trace;
  * - `gen_ai.chat` for each model request, under its run, from `piAiIntegration`;
  * - `gen_ai.execute_tool` for each tool call, under its run.
  *
  * The scheduler starts task phases from whichever async context last woke it, often an unrelated
  * request. Every phase therefore runs in its run's own scopes and trace, never in the ones it
  * inherits.
+ *
+ * An app that passes its own `telemetry` keeps it, and its runs start new traces.
  */
 export function instrumentPiDurableHarnessOptions<T extends PiHarnessOptions>(
   harnessOptions: T,
@@ -80,6 +85,7 @@ export function instrumentPiDurableHarnessOptions<T extends PiHarnessOptions>(
       captureException(error, { mechanism: { handled: !!harnessOptions.onReport, type: PI_DURABLE_ORIGIN } });
       harnessOptions.onReport?.(error);
     }),
+    ...(harnessOptions.telemetry ? {} : { telemetry: own(piDurableTelemetry) }),
   });
   addNonEnumerableProperty(instrumented, INSTRUMENTED, true);
   addNonEnumerableProperty(instrumented, RUNS, runs);
@@ -219,7 +225,8 @@ function runPhase(
   // so it joins that run but never starts one. Tasks of extensions never join a run.
   const run =
     isRunWork || kind === PI_TASK.COMPACTION
-      ? (runs.active.get(conversationId) ?? (isRunWork && !isAbort ? startRun(conversationId, runs) : undefined))
+      ? (runs.active.get(conversationId) ??
+        (isRunWork && !isAbort ? startRun(conversationId, runs, getTraceCarrier(context)) : undefined))
       : undefined;
 
   // A call that a tool makes with `api.executeTool()`, as a code mode script does, is a `pi.tool`
