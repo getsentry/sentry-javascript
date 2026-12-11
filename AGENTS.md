@@ -89,6 +89,10 @@ Uses **Git Flow** (see `docs/gitflow.md`).
 Use `pnpm run lint` (Oxlint) and `pnpm run format` (Oxfmt). Never run ESLint or Prettier, and never add their config
 files. ESLint packages in the repo belong to legacy and E2E test apps.
 
+## Testing
+
+Before adding or modifying tests, read `.agents/skills/write-tests/SKILL.md`, including when tests are needed as part of another task.
+
 ## Coding Standards
 
 - **Write few comments; default to none.** Comments explain **why**, never **what** — never add a comment that restates what the code does or narrates the change being made. Only add one when the reasoning isn't clear from the code itself, or to flag a tradeoff or something that would otherwise look surprising to a reader. When in doubt, leave it out.
