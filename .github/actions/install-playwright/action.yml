@@ -27,8 +27,14 @@ runs:
         key: playwright-${{ runner.os }}-iteration-1-${{ steps.playwright-version.outputs.version }}
 
     # We always install all browsers, if uncached
+    # The browser download from the Playwright CDN sometimes stalls until the job times out, so retry it.
     - name: Install Playwright dependencies (uncached)
-      run: npx playwright install chromium webkit firefox --with-deps
+      run: |
+        for attempt in 1 2 3; do
+          timeout 300 npx playwright install chromium webkit firefox --with-deps && exit 0
+          echo "Playwright install attempt $attempt failed or timed out"
+        done
+        exit 1
       if: steps.playwright-cache.outputs.cache-hit != 'true'
       shell: bash
       working-directory: ${{ inputs.cwd }}
