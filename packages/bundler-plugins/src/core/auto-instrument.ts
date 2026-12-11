@@ -1,3 +1,5 @@
+import { consoleSandbox } from '@sentry/core';
+
 /** Whether each auto-instrumentation target is on, by the name of the target. */
 export type AutoInstrumentTargets = Record<string, boolean>;
 
@@ -39,4 +41,32 @@ export function resolveAutoInstrument<Targets extends AutoInstrumentTargets>(
   }
 
   return targets as Targets;
+}
+
+// TODO(v12): remove `warnOnIgnoredAutoInstrumentOption`
+// An SDK can call it for each of its builds in one process.
+const loggedIgnoredOptions = new Set<string>();
+
+/**
+ * Warns that the SDK ignores a deprecated option because the user also set `autoInstrument`. It
+ * logs each warning once per process.
+ *
+ * @param deprecatedOption The name of the ignored option, e.g. `webpack.autoInstrumentMiddleware`.
+ * @param replacement The name of the option to use instead, e.g. `autoInstrument.middleware`.
+ * @param logWarning Called with the warning message. Defaults to `console.warn` with a `[Sentry]`
+ * prefix. Pass a logger that adds its own prefix to route the warning through it.
+ */
+export function warnOnIgnoredAutoInstrumentOption(
+  deprecatedOption: string,
+  replacement: string,
+  logWarning: (message: string) => void = message =>
+    consoleSandbox(() => {
+      console.warn(`[Sentry] ${message}`);
+    }),
+): void {
+  const message = `\`${deprecatedOption}\` is ignored because \`autoInstrument\` is set. Use \`${replacement}\` instead.`;
+  if (!loggedIgnoredOptions.has(message)) {
+    loggedIgnoredOptions.add(message);
+    logWarning(message);
+  }
 }

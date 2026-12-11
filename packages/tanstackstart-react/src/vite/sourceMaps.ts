@@ -69,6 +69,7 @@ export function makeAddSentryVitePlugin(
   const {
     applicationKey,
     authToken,
+    autoInstrument,
     bundleSizeOptimizations,
     debug,
     errorHandler,
@@ -87,6 +88,7 @@ export function makeAddSentryVitePlugin(
   const sentryPlugins = sentryVitePlugin({
     applicationKey,
     authToken: authToken ?? process.env.SENTRY_AUTH_TOKEN,
+    autoInstrument,
     bundleSizeOptimizations: bundleSizeOptimizations ?? undefined,
     debug: debug ?? false,
     errorHandler,
