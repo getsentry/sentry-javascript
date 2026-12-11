@@ -110,7 +110,7 @@ export function attributeValueToTypedAttributeValue(
  */
 export function addScopeAttributes(target: Record<string, unknown>, scopeAttributes: Record<string, unknown>): void {
   for (const [key, value] of Object.entries(scopeAttributes)) {
-    if (target[key] === undefined && attributeValueToTypedAttributeValue(value)) {
+    if (target[key] == null && attributeValueToTypedAttributeValue(value)) {
       target[key] = value;
     }
   }
