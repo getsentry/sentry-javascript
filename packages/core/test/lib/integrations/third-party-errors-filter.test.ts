@@ -713,56 +713,7 @@ describe('ThirdPartyErrorFilter', () => {
       });
     });
 
-    describe('minified/bundled code detection', () => {
-      afterEach(() => {
-        GLOBAL_OBJ._sentryWrappedDepth = 0;
-      });
-
-      it('detects Sentry internal frame when preprocessEvent snapshots depth inside a sentryWrapped call', async () => {
-        const eventWithMinifiedSentryFrame: Event = {
-          exception: {
-            values: [
-              {
-                stacktrace: {
-                  frames: [
-                    {
-                      colno: 12345,
-                      filename: 'https://example.com/assets/app-abc123.js',
-                      function: 'a',
-                      lineno: 1,
-                    },
-                    {
-                      colno: 1,
-                      filename: 'other-file.js',
-                      function: 'function',
-                      lineno: 1,
-                    },
-                  ],
-                },
-                type: 'Error',
-                value: 'Third party error',
-              },
-            ],
-          },
-        };
-
-        const integration = thirdPartyErrorFilterIntegration({
-          behaviour: 'drop-error-if-exclusively-contains-third-party-frames',
-          filterKeys: ['some-key'],
-          ignoreSentryInternalFrames: true,
-        });
-
-        // Simulate being inside a sentryWrapped call
-        GLOBAL_OBJ._sentryWrappedDepth = 1;
-        const event = clone(eventWithMinifiedSentryFrame);
-        // preprocessEvent snapshots the depth onto the event
-        integration.preprocessEvent?.(event, {}, MOCK_CLIENT);
-        // Even if depth resets before processEvent (async processor scenario), the snapshot survives
-        GLOBAL_OBJ._sentryWrappedDepth = 0;
-        const result = await integration.processEvent?.(event, {}, MOCK_CLIENT);
-        expect(result).toBe(null);
-      });
-
+    describe('function name detection', () => {
       it('detects Sentry internal frame by function name sentryWrapped even without source patterns', async () => {
         const eventWithFunctionName: Event = {
           exception: {
@@ -801,127 +752,466 @@ describe('ThirdPartyErrorFilter', () => {
         const result = await integration.processEvent?.(event, {}, MOCK_CLIENT);
         expect(result).toBe(null);
       });
+    });
 
-      it('does not detect minified frame as Sentry internal when not inside sentryWrapped and function name is mangled', async () => {
-        const eventWithMinifiedFrame: Event = {
+    // Real browser stacks are covered in the browser package. These tests cover the matching rules.
+    // The client's stack parser returns the frames of the catch-site error that `sentryWrapped` passes in the hint.
+    describe('sentryWrapped catch site detection', () => {
+      const originalStackTraceLimit = Error.stackTraceLimit;
+
+      afterEach(() => {
+        Error.stackTraceLimit = originalStackTraceLimit;
+      });
+
+      it('skips the wrapper when it is the oldest frame', async () => {
+        const event: Event = {
           exception: {
             values: [
               {
+                type: 'Error',
                 stacktrace: {
                   frames: [
                     {
-                      colno: 12345,
-                      filename: 'https://example.com/assets/app-abc123.js',
-                      function: 'a',
+                      filename: 'https://example.com/app.js',
+                      function: 'r', // sentryWrapped
                       lineno: 1,
+                      colno: 69,
+                      module_metadata: { '_sentryBundlerPluginAppKey:some-key': true },
                     },
-                    {
-                      colno: 1,
-                      filename: 'other-file.js',
-                      function: 'function',
-                      lineno: 1,
-                    },
+                    { filename: 'https://example.com/third-party.js', function: 'listener', lineno: 1, colno: 5 },
                   ],
                 },
-                type: 'Error',
-                value: 'Third party error',
               },
             ],
           },
         };
+        const client = {
+          getOptions: () => ({
+            stackParser: () => [{ filename: 'https://example.com/app.js', function: 'r', lineno: 1, colno: 118 }],
+          }),
+        } as unknown as Client;
 
         const integration = thirdPartyErrorFilterIntegration({
-          behaviour: 'drop-error-if-exclusively-contains-third-party-frames',
+          behaviour: 'apply-tag-if-exclusively-contains-third-party-frames',
           filterKeys: ['some-key'],
           ignoreSentryInternalFrames: true,
         });
+        const result = await integration.processEvent?.(event, { sentryWrappedCatchSite: new Error() }, client);
 
-        GLOBAL_OBJ._sentryWrappedDepth = 0;
-        const event = clone(eventWithMinifiedFrame);
-        integration.preprocessEvent?.(event, {}, MOCK_CLIENT);
-        const result = await integration.processEvent?.(event, {}, MOCK_CLIENT);
-        expect(result).toBeDefined();
+        expect(result?.tags).toEqual({ third_party_code: true });
       });
 
-      it('does not exclude non-minified frame even when inside sentryWrapped (parser already stripped it)', async () => {
-        const eventWithNonMinifiedFrame: Event = {
+      it('skips the wrapper when it is called by other frames', async () => {
+        const event: Event = {
           exception: {
             values: [
               {
+                type: 'Error',
                 stacktrace: {
                   frames: [
+                    { filename: 'https://example.com/third-party.js', function: '?', lineno: 1, colno: 1 },
+                    { filename: 'https://example.com/third-party.js', function: 'setup', lineno: 1, colno: 17 },
                     {
-                      colno: 10,
-                      filename: 'app.js',
-                      function: 'handleClick',
-                      lineno: 42,
-                      context_line: '    throw new Error("oops");',
+                      filename: 'https://example.com/app.js',
+                      function: 'HTMLIFrameElement.r', // sentryWrapped
+                      lineno: 1,
+                      colno: 69,
+                      module_metadata: { '_sentryBundlerPluginAppKey:some-key': true },
                     },
+                    { filename: 'https://example.com/third-party.js', function: 'listener', lineno: 1, colno: 5 },
                   ],
                 },
-                type: 'Error',
-                value: 'oops',
               },
             ],
           },
         };
+        const client = {
+          getOptions: () => ({
+            stackParser: () => [
+              { filename: 'https://example.com/third-party.js', function: '?', lineno: 1, colno: 1 },
+              { filename: 'https://example.com/third-party.js', function: 'setup', lineno: 1, colno: 17 },
+              { filename: 'https://example.com/app.js', function: 'HTMLIFrameElement.r', lineno: 1, colno: 118 },
+            ],
+          }),
+        } as unknown as Client;
 
         const integration = thirdPartyErrorFilterIntegration({
-          behaviour: 'drop-error-if-exclusively-contains-third-party-frames',
+          behaviour: 'apply-tag-if-exclusively-contains-third-party-frames',
           filterKeys: ['some-key'],
           ignoreSentryInternalFrames: true,
         });
+        const result = await integration.processEvent?.(event, { sentryWrappedCatchSite: new Error() }, client);
 
-        GLOBAL_OBJ._sentryWrappedDepth = 1;
-        const event = clone(eventWithNonMinifiedFrame);
-        integration.preprocessEvent?.(event, {}, MOCK_CLIENT);
-        GLOBAL_OBJ._sentryWrappedDepth = 0;
-        const result = await integration.processEvent?.(event, {}, MOCK_CLIENT);
-        // Should NOT be dropped — the frame has context_line, so it's not a minified sentryWrapped frame.
-        // The real sentryWrapped frame was already stripped by the parser.
-        expect(result).toBeDefined();
+        expect(result?.tags).toEqual({ third_party_code: true });
       });
 
-      it('does not use sentryWrappedDepth when ignoreSentryInternalFrames is false', async () => {
-        const eventWithMinifiedSentryFrame: Event = {
+      it('does not skip a frame when the callers do not match', async () => {
+        const event: Event = {
           exception: {
             values: [
               {
+                type: 'Error',
                 stacktrace: {
                   frames: [
+                    { filename: 'https://example.com/third-party.js', function: 'setup', lineno: 1, colno: 17 },
                     {
-                      colno: 12345,
-                      filename: 'https://example.com/assets/app-abc123.js',
-                      function: 'a',
+                      filename: 'https://example.com/app.js',
+                      function: 'r',
                       lineno: 1,
+                      colno: 69,
+                      module_metadata: { '_sentryBundlerPluginAppKey:some-key': true },
                     },
-                    {
-                      colno: 1,
-                      filename: 'other-file.js',
-                      function: 'function',
-                      lineno: 1,
-                    },
+                    { filename: 'https://example.com/third-party.js', function: 'listener', lineno: 1, colno: 5 },
                   ],
                 },
-                type: 'Error',
-                value: 'Third party error',
               },
             ],
           },
         };
+        const client = {
+          getOptions: () => ({
+            stackParser: () => [
+              { filename: 'https://example.com/third-party.js', function: 'setup', lineno: 1, colno: 99 },
+              { filename: 'https://example.com/app.js', function: 'r', lineno: 1, colno: 118 },
+            ],
+          }),
+        } as unknown as Client;
 
         const integration = thirdPartyErrorFilterIntegration({
-          behaviour: 'drop-error-if-exclusively-contains-third-party-frames',
+          behaviour: 'apply-tag-if-exclusively-contains-third-party-frames',
+          filterKeys: ['some-key'],
+          ignoreSentryInternalFrames: true,
+        });
+        const result = await integration.processEvent?.(event, { sentryWrappedCatchSite: new Error() }, client);
+
+        expect(result?.tags).toBeUndefined();
+      });
+
+      it('does not skip a frame with another function name than the wrapper', async () => {
+        const event: Event = {
+          exception: {
+            values: [
+              {
+                type: 'Error',
+                stacktrace: {
+                  frames: [
+                    {
+                      filename: 'https://example.com/app.js',
+                      function: 't',
+                      lineno: 1,
+                      colno: 69,
+                      module_metadata: { '_sentryBundlerPluginAppKey:some-key': true },
+                    },
+                    { filename: 'https://example.com/third-party.js', function: 'listener', lineno: 1, colno: 5 },
+                  ],
+                },
+              },
+            ],
+          },
+        };
+        const client = {
+          getOptions: () => ({
+            stackParser: () => [{ filename: 'https://example.com/app.js', function: 'r', lineno: 1, colno: 118 }],
+          }),
+        } as unknown as Client;
+
+        const integration = thirdPartyErrorFilterIntegration({
+          behaviour: 'apply-tag-if-exclusively-contains-third-party-frames',
+          filterKeys: ['some-key'],
+          ignoreSentryInternalFrames: true,
+        });
+        const result = await integration.processEvent?.(event, { sentryWrappedCatchSite: new Error() }, client);
+
+        expect(result?.tags).toBeUndefined();
+      });
+
+      it('does not skip a frame in another file than the wrapper', async () => {
+        const event: Event = {
+          exception: {
+            values: [
+              {
+                type: 'Error',
+                stacktrace: {
+                  frames: [
+                    {
+                      filename: 'https://example.com/other-app.js',
+                      function: 'r',
+                      lineno: 1,
+                      colno: 69,
+                      module_metadata: { '_sentryBundlerPluginAppKey:some-key': true },
+                    },
+                    { filename: 'https://example.com/third-party.js', function: 'listener', lineno: 1, colno: 5 },
+                  ],
+                },
+              },
+            ],
+          },
+        };
+        const client = {
+          getOptions: () => ({
+            stackParser: () => [{ filename: 'https://example.com/app.js', function: 'r', lineno: 1, colno: 118 }],
+          }),
+        } as unknown as Client;
+
+        const integration = thirdPartyErrorFilterIntegration({
+          behaviour: 'apply-tag-if-exclusively-contains-third-party-frames',
+          filterKeys: ['some-key'],
+          ignoreSentryInternalFrames: true,
+        });
+        const result = await integration.processEvent?.(event, { sentryWrappedCatchSite: new Error() }, client);
+
+        expect(result?.tags).toBeUndefined();
+      });
+
+      it('does not skip a frame when the stack may have been cut at Error.stackTraceLimit', async () => {
+        // The wrapper was cut off. The oldest frame left is an app function with the same name as the wrapper.
+        Error.stackTraceLimit = 10;
+        const event: Event = {
+          exception: {
+            values: [
+              {
+                type: 'Error',
+                stacktrace: {
+                  frames: [
+                    {
+                      filename: 'https://example.com/app.js',
+                      function: 'r',
+                      lineno: 1,
+                      colno: 40,
+                      module_metadata: { '_sentryBundlerPluginAppKey:some-key': true },
+                    },
+                    ...Array.from({ length: 9 }, () => ({
+                      filename: 'https://example.com/third-party.js',
+                      function: 'deep',
+                      lineno: 1,
+                      colno: 70,
+                    })),
+                  ],
+                },
+              },
+            ],
+          },
+        };
+        const client = {
+          getOptions: () => ({
+            stackParser: () => [{ filename: 'https://example.com/app.js', function: 'r', lineno: 1, colno: 118 }],
+          }),
+        } as unknown as Client;
+
+        const integration = thirdPartyErrorFilterIntegration({
+          behaviour: 'apply-tag-if-exclusively-contains-third-party-frames',
+          filterKeys: ['some-key'],
+          ignoreSentryInternalFrames: true,
+        });
+        const result = await integration.processEvent?.(event, { sentryWrappedCatchSite: new Error() }, client);
+
+        expect(result?.tags).toBeUndefined();
+      });
+
+      it('does not skip a frame when the stack may have been cut at the stack parser limit of 50 frames', async () => {
+        // The wrapper was cut off. The oldest frame left is an app function with the same name as the wrapper.
+        Error.stackTraceLimit = 100;
+        const event: Event = {
+          exception: {
+            values: [
+              {
+                type: 'Error',
+                stacktrace: {
+                  frames: [
+                    {
+                      filename: 'https://example.com/app.js',
+                      function: 'r',
+                      lineno: 1,
+                      colno: 40,
+                      module_metadata: { '_sentryBundlerPluginAppKey:some-key': true },
+                    },
+                    ...Array.from({ length: 49 }, () => ({
+                      filename: 'https://example.com/third-party.js',
+                      function: 'deep',
+                      lineno: 1,
+                      colno: 70,
+                    })),
+                  ],
+                },
+              },
+            ],
+          },
+        };
+        const client = {
+          getOptions: () => ({
+            stackParser: () => [{ filename: 'https://example.com/app.js', function: 'r', lineno: 1, colno: 118 }],
+          }),
+        } as unknown as Client;
+
+        const integration = thirdPartyErrorFilterIntegration({
+          behaviour: 'apply-tag-if-exclusively-contains-third-party-frames',
+          filterKeys: ['some-key'],
+          ignoreSentryInternalFrames: true,
+        });
+        const result = await integration.processEvent?.(event, { sentryWrappedCatchSite: new Error() }, client);
+
+        expect(result?.tags).toBeUndefined();
+      });
+
+      it('does not skip a frame and keeps the event when the stack parser throws', async () => {
+        const event: Event = {
+          exception: {
+            values: [
+              {
+                type: 'Error',
+                stacktrace: {
+                  frames: [
+                    {
+                      filename: 'https://example.com/app.js',
+                      function: 'r',
+                      lineno: 1,
+                      colno: 69,
+                      module_metadata: { '_sentryBundlerPluginAppKey:some-key': true },
+                    },
+                    { filename: 'https://example.com/third-party.js', function: 'listener', lineno: 1, colno: 5 },
+                  ],
+                },
+              },
+            ],
+          },
+        };
+        const client = {
+          getOptions: () => ({
+            stackParser: () => {
+              throw new Error('parser failed');
+            },
+          }),
+        } as unknown as Client;
+
+        const integration = thirdPartyErrorFilterIntegration({
+          behaviour: 'apply-tag-if-exclusively-contains-third-party-frames',
+          filterKeys: ['some-key'],
+          ignoreSentryInternalFrames: true,
+        });
+        const result = await integration.processEvent?.(event, { sentryWrappedCatchSite: new Error() }, client);
+
+        expect(result).toBe(event);
+        expect(result?.tags).toBeUndefined();
+      });
+
+      it('does not skip a frame without a catch site', async () => {
+        const event: Event = {
+          exception: {
+            values: [
+              {
+                type: 'Error',
+                stacktrace: {
+                  frames: [
+                    {
+                      filename: 'https://example.com/app.js',
+                      function: 'r',
+                      lineno: 1,
+                      colno: 69,
+                      module_metadata: { '_sentryBundlerPluginAppKey:some-key': true },
+                    },
+                    { filename: 'https://example.com/third-party.js', function: 'listener', lineno: 1, colno: 5 },
+                  ],
+                },
+              },
+            ],
+          },
+        };
+        const client = {
+          getOptions: () => ({
+            stackParser: () => [{ filename: 'https://example.com/app.js', function: 'r', lineno: 1, colno: 118 }],
+          }),
+        } as unknown as Client;
+
+        const integration = thirdPartyErrorFilterIntegration({
+          behaviour: 'apply-tag-if-exclusively-contains-third-party-frames',
+          filterKeys: ['some-key'],
+          ignoreSentryInternalFrames: true,
+        });
+        const result = await integration.processEvent?.(event, {}, client);
+
+        expect(result?.tags).toBeUndefined();
+      });
+
+      it('does not skip a frame when ignoreSentryInternalFrames is disabled', async () => {
+        const event: Event = {
+          exception: {
+            values: [
+              {
+                type: 'Error',
+                stacktrace: {
+                  frames: [
+                    {
+                      filename: 'https://example.com/app.js',
+                      function: 'r',
+                      lineno: 1,
+                      colno: 69,
+                      module_metadata: { '_sentryBundlerPluginAppKey:some-key': true },
+                    },
+                    { filename: 'https://example.com/third-party.js', function: 'listener', lineno: 1, colno: 5 },
+                  ],
+                },
+              },
+            ],
+          },
+        };
+        const client = {
+          getOptions: () => ({
+            stackParser: () => [{ filename: 'https://example.com/app.js', function: 'r', lineno: 1, colno: 118 }],
+          }),
+        } as unknown as Client;
+
+        const integration = thirdPartyErrorFilterIntegration({
+          behaviour: 'apply-tag-if-exclusively-contains-third-party-frames',
           filterKeys: ['some-key'],
           ignoreSentryInternalFrames: false,
         });
+        const result = await integration.processEvent?.(event, { sentryWrappedCatchSite: new Error() }, client);
 
-        GLOBAL_OBJ._sentryWrappedDepth = 1;
-        const event = clone(eventWithMinifiedSentryFrame);
-        integration.preprocessEvent?.(event, {}, MOCK_CLIENT);
-        GLOBAL_OBJ._sentryWrappedDepth = 0;
-        const result = await integration.processEvent?.(event, {}, MOCK_CLIENT);
-        expect(result).toBeDefined();
+        expect(result?.tags).toBeUndefined();
+      });
+
+      it('does not skip a frame when the event has more than one exception', async () => {
+        const event: Event = {
+          exception: {
+            values: [
+              {
+                type: 'Error',
+                stacktrace: {
+                  frames: [{ filename: 'https://example.com/third-party.js', function: 'cause', lineno: 1, colno: 9 }],
+                },
+              },
+              {
+                type: 'Error',
+                stacktrace: {
+                  frames: [
+                    {
+                      filename: 'https://example.com/app.js',
+                      function: 'r',
+                      lineno: 1,
+                      colno: 69,
+                      module_metadata: { '_sentryBundlerPluginAppKey:some-key': true },
+                    },
+                    { filename: 'https://example.com/third-party.js', function: 'listener', lineno: 1, colno: 5 },
+                  ],
+                },
+              },
+            ],
+          },
+        };
+        const client = {
+          getOptions: () => ({
+            stackParser: () => [{ filename: 'https://example.com/app.js', function: 'r', lineno: 1, colno: 118 }],
+          }),
+        } as unknown as Client;
+
+        const integration = thirdPartyErrorFilterIntegration({
+          behaviour: 'apply-tag-if-exclusively-contains-third-party-frames',
+          filterKeys: ['some-key'],
+          ignoreSentryInternalFrames: true,
+        });
+        const result = await integration.processEvent?.(event, { sentryWrappedCatchSite: new Error() }, client);
+
+        expect(result?.tags).toBeUndefined();
       });
     });
   });

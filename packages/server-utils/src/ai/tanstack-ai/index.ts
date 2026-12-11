@@ -42,10 +42,10 @@ import { wrapAdapter, wrapTool } from './wrap';
 import { getInputAttributes, getProviderName, getRequestAttributes, getRunError, getUsageAttributes } from './utils';
 
 /**
- * `call` is the options object of the `chat()` call. The recording options run when `chat()` is
- * called. The hooks run for every span (`invoke_agent`, `chat` and `execute_tool`) while the run is
- * read, which can be in another async context than the call. `onSpanEnd` gets the `error` of a
- * failed run or tool.
+ * `call` is the options object of the `chat()`, `embed()` or `decide()` call. The recording options run
+ * when the function is called. The hooks run for every span (`invoke_agent`, `chat`, `execute_tool`,
+ * `embeddings` and `decide`). For `chat()` they run while the run is read, which can be in another
+ * async context than the call. `onSpanEnd` gets the `error` of a failed call, run or tool.
  */
 export type TanstackAIOptions = GenAiCallOptions<TanstackAICallInfo> & GenAiSpanHooks<TanstackAICallInfo>;
 

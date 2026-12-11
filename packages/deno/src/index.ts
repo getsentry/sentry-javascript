@@ -19,6 +19,7 @@ export type {
   Stacktrace,
   Thread,
   User,
+  ExhaustiveDataCollection,
 } from '@sentry/core';
 
 export type { DenoOptions } from './types';

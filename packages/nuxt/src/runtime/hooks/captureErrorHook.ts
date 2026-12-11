@@ -40,10 +40,10 @@ export async function sentryCaptureErrorHook(error: Error, errorContext: Capture
 
   const statusCode = getH3ErrorStatusCode(error);
 
-  // Do not handle 404 and 422
   if (statusCode !== undefined) {
-    // Do not report if status code is 3xx or 4xx
-    if (statusCode >= 300 && statusCode < 500) {
+    // Skip only 3xx or 4xx errors that the app throws. h3 wraps a thrown error that is not an h3 error, copies its
+    // status and sets `unhandled: true`. So a 401 from an upstream API is still sent.
+    if (statusCode >= 300 && statusCode < 500 && !(error as { unhandled?: boolean }).unhandled) {
       return;
     }
 

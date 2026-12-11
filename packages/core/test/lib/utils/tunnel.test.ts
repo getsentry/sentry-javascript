@@ -204,7 +204,7 @@ describe('handleTunnelRequest call forms', () => {
     }
   });
 
-  it("answers a Node request with a 500 when Sentry's answer breaks off", async () => {
+  it("answers a Node request with a 502 when Sentry's answer breaks off", async () => {
     fetchMock.mockResolvedValue(
       new Response(
         new ReadableStream({
@@ -224,7 +224,7 @@ describe('handleTunnelRequest call forms', () => {
     try {
       const response = await realFetch(`http://localhost:${port}/tunnel`, { method: 'POST', body: envelope });
 
-      expect(response.status).toBe(500);
+      expect(response.status).toBe(502);
     } finally {
       await new Promise(resolve => server.close(resolve));
     }
@@ -574,13 +574,13 @@ describe('handleTunnelRequest', () => {
     expect(await result.text()).toBe('ok');
   });
 
-  it('returns 500 when fetch throws a network error', async () => {
+  it('returns 502 when fetch throws a network error', async () => {
     fetchMock.mockRejectedValueOnce(new Error('Network failure'));
 
     const result = await handleTunnelRequest(makeEnvelopeRequest({ dsn: TEST_DSN }), { allowedDsns: [TEST_DSN] });
 
     expect(result).toBeInstanceOf(Response);
-    expect(result.status).toBe(500);
+    expect(result.status).toBe(502);
     expect(await result.text()).toBe('Failed to forward envelope to Sentry');
   });
 
@@ -999,15 +999,15 @@ describe('a forward that throws right away', () => {
     getCurrentScope().setClient(undefined);
   });
 
-  it('ends a claimed `Request` in a 502 instead of handing it to the app', async () => {
+  it('ends a claimed `Request` in a 500 instead of handing it to the app', async () => {
     const response = handleServedTunnelRequest(
       makeEnvelopeRequest({ dsn: TEST_DSN }, `http://localhost${getTunnelPath(TEST_DSN)}`),
     );
 
-    expect((await response)?.status).toBe(502);
+    expect((await response)?.status).toBe(500);
   });
 
-  it('ends a claimed Node request in a 502 instead of handing it to the app', async () => {
+  it('ends a claimed Node request in a 500 instead of handing it to the app', async () => {
     const server = http.createServer((req, res) => {
       if (!handleServedNodeTunnelRequest(req, res)) {
         res.end('app');
@@ -1031,7 +1031,7 @@ describe('a forward that throws right away', () => {
         request.end(envelope);
       });
 
-      expect(status).toBe(502);
+      expect(status).toBe(500);
     } finally {
       await new Promise(resolve => server.close(resolve));
     }

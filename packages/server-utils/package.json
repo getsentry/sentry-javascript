@@ -1,6 +1,6 @@
 {
   "name": "@sentry/server-utils",
-  "version": "11.24.0",
+  "version": "11.27.0",
   "description": "Server Utilities for all Sentry JavaScript SDKs",
   "repository": "git://github.com/getsentry/sentry-javascript.git",
   "homepage": "https://github.com/getsentry/sentry-javascript/tree/master/packages/server-utils",
@@ -170,6 +170,19 @@
         "module": "./build/esm/nitro/module.js",
         "default": "./build/esm-flat/nitro/module.js"
       }
+    },
+    "./nitro/vite": {
+      "types": "./build/types/nitro/vite.d.ts",
+      "import": {
+        "workerd": "./build/esm/nitro/vite.js",
+        "worker": "./build/esm/nitro/vite.js",
+        "edge-light": "./build/esm/nitro/vite.js",
+        "node": "./build/esm-flat/nitro/vite.js",
+        "browser": "./build/esm/nitro/vite.js",
+        "module": "./build/esm/nitro/vite.js",
+        "default": "./build/esm-flat/nitro/vite.js"
+      },
+      "require": "./build/cjs/nitro/vite.js"
     }
   },
   "typesVersions": {
@@ -197,6 +210,9 @@
       ],
       "nitro": [
         "build/types/nitro/module.d.ts"
+      ],
+      "nitro/vite": [
+        "build/types/nitro/vite.d.ts"
       ]
     }
   },
@@ -206,12 +222,12 @@
   "dependencies": {
     "@opentelemetry/api": "^1.9.1",
     "@sentry/conventions": "^0.38.0",
-    "@sentry/core": "11.24.0"
+    "@sentry/core": "11.27.0"
   },
   "devDependencies": {
     "@apm-js-collab/code-transformer-bundler-plugins": "^0.7.7",
     "@neondatabase/serverless": "1.2.0",
-    "@sentry-internal/rollup-utils": "11.24.0",
+    "@sentry-internal/rollup-utils": "11.27.0",
     "@types/node": "^20.19.0",
     "meriyah": "^6.1.4",
     "vite": "^8.4.1",

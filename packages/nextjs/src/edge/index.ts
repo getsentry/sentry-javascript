@@ -11,10 +11,9 @@ import {
   GLOBAL_OBJ,
   hasSpanStreamingEnabled,
   HTTP_SPAN_NAME_FALLBACK,
-  registerSpanErrorInstrumentation,
   spanToJSON,
 } from '@sentry/core';
-import type { VercelEdgeOptions } from '@sentry/vercel-edge';
+import type { VercelEdgeClient, VercelEdgeOptions } from '@sentry/vercel-edge';
 import { getDefaultIntegrations, init as vercelEdgeInit } from '@sentry/vercel-edge';
 import { forwardTunnelRequest, setTunnelDefaults } from '@sentry/core/server';
 import { DEBUG_BUILD } from '../common/debug-build';
@@ -43,7 +42,9 @@ import {
 import { setUrlProcessingMetadata } from '../common/utils/setUrlProcessingMetadata';
 import { distDirRewriteFramesIntegration } from './distDirRewriteFramesIntegration';
 import { enhanceMiddlewareRootSpan } from '../common/enhanceMiddlewareRootSpan';
+import { getMiddlewareSegmentName } from '../common/utils/middlewareSegmentName';
 import { enhanceRunHandlerRootSpan } from './enhanceRunHandlerRootSpan';
+import { isolateRequestsOnTracerProvider, isRequestIsolated } from './isolateRequestsOnTracerProvider';
 import {
   HTTP_METHOD,
   HTTP_REQUEST_METHOD,
@@ -74,8 +75,6 @@ const globalWithInjectedValues = GLOBAL_OBJ as typeof GLOBAL_OBJ & {
 
 /** Inits the Sentry NextJS SDK on the Edge Runtime. */
 export function init(options: VercelEdgeOptions = {}): void {
-  registerSpanErrorInstrumentation();
-
   if (isBuild()) {
     return;
   }
@@ -152,6 +151,10 @@ export function init(options: VercelEdgeOptions = {}): void {
   }
 
   const client = vercelEdgeInit(opts);
+  const traceProvider = (client as VercelEdgeClient).traceProvider;
+  if (traceProvider) {
+    isolateRequestsOnTracerProvider(traceProvider);
+  }
   const clientOptions = client.getOptions();
   clientOptions.ignoreSpans = [...(clientOptions.ignoreSpans || []), ...getTunnelRouteIgnoreSpans(client)];
 
@@ -209,6 +212,17 @@ export function init(options: VercelEdgeOptions = {}): void {
       span.setAttribute(SENTRY_SEGMENT_NAME_SOURCE, 'url');
     }
 
+    // Next.js reads the trace context it hands over to the render while the middleware runs. Named here, the dynamic
+    // sampling context of the trace carries the route.
+    const spanType = spanAttributes?.[ATTR_NEXT_SPAN_TYPE];
+    if (isRootSpan && (spanType === 'Middleware.execute' || spanType === 'Next.request')) {
+      const segmentName = getMiddlewareSegmentName(spanAttributes);
+      if (segmentName) {
+        createLiveRootSpanAdapter(span).setName(segmentName);
+        span.setAttribute(SENTRY_SEGMENT_NAME_SOURCE, 'route');
+      }
+    }
+
     // Backfill op and source for pages-router API routes: we no longer create this span in the wrapper,
     // so we rely on the Next.js `Node.runHandler` span becoming the transaction.
     if (
@@ -225,8 +239,10 @@ export function init(options: VercelEdgeOptions = {}): void {
       span.setAttribute(SENTRY_OP, HTTP_SERVER);
     }
 
-    // We want to fork the isolation scope for incoming requests
-    maybeForkIsolationScopeForRootSpan(span, spanAttributes);
+    // We want to fork the isolation scope for incoming requests, unless the tracer wrapper already did.
+    if (!isRequestIsolated()) {
+      maybeForkIsolationScopeForRootSpan(span, spanAttributes);
+    }
 
     if (isRootSpan) {
       // todo: check if we can set request headers for edge on sdkProcessingMetadata

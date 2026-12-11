@@ -162,6 +162,20 @@ describe('wrapMcpServerWithSentry', () => {
       expect(server._registeredPrompts['my-prompt']!.handler).not.toBe(promptHandler);
     });
 
+    it('should wrap the handler of pre-registered tools on MCP SDK v1', () => {
+      const handler = vi.fn();
+      const callback = vi.fn();
+      const server = {
+        ...createMockMcpServerWithRegisterApi(),
+        _registeredTools: { current: { handler }, legacy: { callback } },
+      };
+
+      wrapMcpServerWithSentry(server);
+
+      expect(server._registeredTools.current.handler).not.toBe(handler);
+      expect(server._registeredTools.legacy.callback).not.toBe(callback);
+    });
+
     it('should still wrap the registration methods for future handlers', () => {
       const server = createMockMcpServerWithPreregisteredHandlers();
       const originalRegisterTool = server.registerTool;

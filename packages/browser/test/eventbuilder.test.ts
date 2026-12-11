@@ -3,7 +3,7 @@
  */
 
 import { runInNewContext } from 'node:vm';
-import { addNonEnumerableProperty } from '@sentry/core';
+import { addNonEnumerableProperty, setFetchErrorStack } from '@sentry/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defaultStackParser } from '../src';
 import { eventFromMessage, eventFromUnknownInput, extractMessage, extractType } from '../src/eventbuilder';
@@ -468,5 +468,28 @@ describe('__sentry_fetch_url_host__ error enhancement', () => {
 
     const message = extractMessage(error);
     expect(message).toBe('Failed to fetch (localhost:8080)');
+  });
+});
+
+describe('stack stored by the fetch instrumentation', () => {
+  it('uses the stored stack for an error without a stack and drops the instrumentation frame', () => {
+    const error = new TypeError('Load failed');
+    Reflect.deleteProperty(error, 'stack');
+    setFetchErrorStack(
+      error,
+      [
+        'Error',
+        '    at Object.apply (http://localhost/sentry.js:70:30)',
+        '    at loadUsers (http://localhost/app.js:10:5)',
+        '    at main (http://localhost/app.js:20:3)',
+      ].join('\n'),
+    );
+
+    const event = eventFromUnknownInput(defaultStackParser, error);
+
+    expect(event.exception?.values?.[0]?.stacktrace?.frames?.map(frame => frame.function)).toEqual([
+      'main',
+      'loadUsers',
+    ]);
   });
 });

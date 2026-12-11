@@ -1,7 +1,4 @@
-import { registerSpanErrorInstrumentation } from '@sentry/core';
 import { feedbackIntegrationShim, replayIntegrationShim } from '@sentry-internal/integration-shims';
-
-registerSpanErrorInstrumentation();
 
 export * from './index.bundle.base';
 
