@@ -1,0 +1,204 @@
+diff --git a/dev-packages/browser-integration-tests/suites/replay/multiple-pages/test.ts-snapshots/seg-1-snap-incremental-chromium b/dev-packages/browser-integration-tests/suites/replay/multiple-pages/test.ts-snapshots/seg-1-snap-incremental-chromium
+index c5c1f6a316..4e76cedf3b 100644
+--- a/dev-packages/browser-integration-tests/suites/replay/multiple-pages/test.ts-snapshots/seg-1-snap-incremental-chromium
++++ b/dev-packages/browser-integration-tests/suites/replay/multiple-pages/test.ts-snapshots/seg-1-snap-incremental-chromium
+@@ -5,7 +5,7 @@
+       "source": 2,
+       "type": 1,
+       "id": 9,
+-      "x": 43.5,
++      "x": 41.810001373291016,
+       "y": 18.5
+     },
+     "timestamp": [timestamp]
+@@ -25,7 +25,7 @@
+       "source": 2,
+       "type": 0,
+       "id": 9,
+-      "x": 43.5,
++      "x": 41.810001373291016,
+       "y": 18.5
+     },
+     "timestamp": [timestamp]
+@@ -36,7 +36,7 @@
+       "source": 2,
+       "type": 2,
+       "id": 9,
+-      "x": 43,
++      "x": 41,
+       "y": 18,
+       "pointerType": 0
+     },
+diff --git a/dev-packages/browser-integration-tests/suites/replay/multiple-pages/test.ts-snapshots/seg-3-snap-incremental-chromium b/dev-packages/browser-integration-tests/suites/replay/multiple-pages/test.ts-snapshots/seg-3-snap-incremental-chromium
+index c5c1f6a316..4e76cedf3b 100644
+--- a/dev-packages/browser-integration-tests/suites/replay/multiple-pages/test.ts-snapshots/seg-3-snap-incremental-chromium
++++ b/dev-packages/browser-integration-tests/suites/replay/multiple-pages/test.ts-snapshots/seg-3-snap-incremental-chromium
+@@ -5,7 +5,7 @@
+       "source": 2,
+       "type": 1,
+       "id": 9,
+-      "x": 43.5,
++      "x": 41.810001373291016,
+       "y": 18.5
+     },
+     "timestamp": [timestamp]
+@@ -25,7 +25,7 @@
+       "source": 2,
+       "type": 0,
+       "id": 9,
+-      "x": 43.5,
++      "x": 41.810001373291016,
+       "y": 18.5
+     },
+     "timestamp": [timestamp]
+@@ -36,7 +36,7 @@
+       "source": 2,
+       "type": 2,
+       "id": 9,
+-      "x": 43,
++      "x": 41,
+       "y": 18,
+       "pointerType": 0
+     },
+diff --git a/dev-packages/browser-integration-tests/suites/replay/multiple-pages/test.ts-snapshots/seg-5-snap-incremental-chromium b/dev-packages/browser-integration-tests/suites/replay/multiple-pages/test.ts-snapshots/seg-5-snap-incremental-chromium
+index 83d58dba54..6dd84be3e2 100644
+--- a/dev-packages/browser-integration-tests/suites/replay/multiple-pages/test.ts-snapshots/seg-5-snap-incremental-chromium
++++ b/dev-packages/browser-integration-tests/suites/replay/multiple-pages/test.ts-snapshots/seg-5-snap-incremental-chromium
+@@ -5,8 +5,8 @@
+       "source": 2,
+       "type": 1,
+       "id": 12,
+-      "x": 43.5,
+-      "y": 91.37000274658203
++      "x": 41.810001373291016,
++      "y": 90.37000274658203
+     },
+     "timestamp": [timestamp]
+   },
+@@ -25,8 +25,8 @@
+       "source": 2,
+       "type": 0,
+       "id": 12,
+-      "x": 43.5,
+-      "y": 91.37000274658203
++      "x": 41.810001373291016,
++      "y": 90.37000274658203
+     },
+     "timestamp": [timestamp]
+   },
+@@ -36,8 +36,8 @@
+       "source": 2,
+       "type": 2,
+       "id": 12,
+-      "x": 43,
+-      "y": 91,
++      "x": 41,
++      "y": 90,
+       "pointerType": 0
+     },
+     "timestamp": [timestamp]
+diff --git a/dev-packages/browser-integration-tests/suites/replay/multiple-pages/test.ts-snapshots/seg-6-snap-incremental-chromium b/dev-packages/browser-integration-tests/suites/replay/multiple-pages/test.ts-snapshots/seg-6-snap-incremental-chromium
+index 5892b1f506..575f121008 100644
+--- a/dev-packages/browser-integration-tests/suites/replay/multiple-pages/test.ts-snapshots/seg-6-snap-incremental-chromium
++++ b/dev-packages/browser-integration-tests/suites/replay/multiple-pages/test.ts-snapshots/seg-6-snap-incremental-chromium
+@@ -5,8 +5,8 @@
+       "source": 2,
+       "type": 1,
+       "id": 15,
+-      "x": 168,
+-      "y": 91.37000274658203
++      "x": 157.13999938964844,
++      "y": 90.37000274658203
+     },
+     "timestamp": [timestamp]
+   },
+@@ -34,8 +34,8 @@
+       "source": 2,
+       "type": 0,
+       "id": 15,
+-      "x": 168,
+-      "y": 91.37000274658203
++      "x": 157.13999938964844,
++      "y": 90.37000274658203
+     },
+     "timestamp": [timestamp]
+   },
+@@ -45,8 +45,8 @@
+       "source": 2,
+       "type": 2,
+       "id": 15,
+-      "x": 168,
+-      "y": 91,
++      "x": 157,
++      "y": 90,
+       "pointerType": 0
+     },
+     "timestamp": [timestamp]
+diff --git a/dev-packages/browser-integration-tests/suites/replay/multiple-pages/test.ts-snapshots/seg-7-snap-incremental-chromium b/dev-packages/browser-integration-tests/suites/replay/multiple-pages/test.ts-snapshots/seg-7-snap-incremental-chromium
+index dc4c8c312b..f952a6e3bf 100644
+--- a/dev-packages/browser-integration-tests/suites/replay/multiple-pages/test.ts-snapshots/seg-7-snap-incremental-chromium
++++ b/dev-packages/browser-integration-tests/suites/replay/multiple-pages/test.ts-snapshots/seg-7-snap-incremental-chromium
+@@ -5,8 +5,8 @@
+       "source": 2,
+       "type": 1,
+       "id": 12,
+-      "x": 43.5,
+-      "y": 91.37000274658203
++      "x": 41.810001373291016,
++      "y": 90.37000274658203
+     },
+     "timestamp": [timestamp]
+   },
+@@ -34,8 +34,8 @@
+       "source": 2,
+       "type": 0,
+       "id": 12,
+-      "x": 43.5,
+-      "y": 91.37000274658203
++      "x": 41.810001373291016,
++      "y": 90.37000274658203
+     },
+     "timestamp": [timestamp]
+   },
+@@ -45,8 +45,8 @@
+       "source": 2,
+       "type": 2,
+       "id": 12,
+-      "x": 43,
+-      "y": 91,
++      "x": 41,
++      "y": 90,
+       "pointerType": 0
+     },
+     "timestamp": [timestamp]
+diff --git a/dev-packages/browser-integration-tests/suites/replay/multiple-pages/test.ts-snapshots/seg-9-snap-incremental-chromium b/dev-packages/browser-integration-tests/suites/replay/multiple-pages/test.ts-snapshots/seg-9-snap-incremental-chromium
+index c5c1f6a316..4e76cedf3b 100644
+--- a/dev-packages/browser-integration-tests/suites/replay/multiple-pages/test.ts-snapshots/seg-9-snap-incremental-chromium
++++ b/dev-packages/browser-integration-tests/suites/replay/multiple-pages/test.ts-snapshots/seg-9-snap-incremental-chromium
+@@ -5,7 +5,7 @@
+       "source": 2,
+       "type": 1,
+       "id": 9,
+-      "x": 43.5,
++      "x": 41.810001373291016,
+       "y": 18.5
+     },
+     "timestamp": [timestamp]
+@@ -25,7 +25,7 @@
+       "source": 2,
+       "type": 0,
+       "id": 9,
+-      "x": 43.5,
++      "x": 41.810001373291016,
+       "y": 18.5
+     },
+     "timestamp": [timestamp]
+@@ -36,7 +36,7 @@
+       "source": 2,
+       "type": 2,
+       "id": 9,
+-      "x": 43,
++      "x": 41,
+       "y": 18,
+       "pointerType": 0
+     },
