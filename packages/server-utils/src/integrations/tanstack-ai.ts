@@ -66,18 +66,21 @@ function instrumentTanstackAIActivities(options: TanstackAIOptions): void {
   for (const { channel, operation } of ACTIVITY_CHANNELS) {
     bindTracingChannelToSpan(
       diagnosticsChannel.tracingChannel<ActivityChannelContext>(channel),
-      data => {
-        const call = data.arguments[0];
-        if (!isObjectLike(call)) {
-          return undefined;
-        }
-        const [span, endSpan] = startTanstackAIActivitySpan(options, operation, call);
-        data._sentryEndSpan = endSpan;
-        return span;
-      },
+      data =>
+        safeChannelCallback(() => {
+          const call = data.arguments[0];
+          if (!isObjectLike(call)) {
+            return undefined;
+          }
+          const [span, endSpan] = startTanstackAIActivitySpan(options, operation, call);
+          data._sentryEndSpan = endSpan;
+          return span;
+        }),
       {
         beforeSpanEnd: (_span, data) => {
-          data._sentryEndSpan?.('error' in data ? { error: data.error } : { response: data.result });
+          safeChannelCallback(() =>
+            data._sentryEndSpan?.('error' in data ? { error: data.error } : { response: data.result }),
+          );
         },
       },
     );
