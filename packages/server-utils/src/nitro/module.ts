@@ -4,13 +4,26 @@ import { fileURLToPath } from 'node:url';
 import type { BuildTimeOptionsBase } from '@sentry/core';
 import { stringifyForCodeInjection } from '@sentry/core';
 import { sentryOrchestrionPlugin } from '../orchestrion/bundler/rollup';
+import type { CreateNitroBuildPluginManager } from './sourceMaps';
+import { setupNitroSourceMaps } from './sourceMaps';
 
 /**
  * Options of the Sentry Nitro module. `Sentry.init()` options go in `sentry.server.config.ts`.
  */
 export type SentryNitroOptions = Pick<
   BuildTimeOptionsBase,
-  'org' | 'project' | 'authToken' | 'release' | 'sourcemaps' | 'buildTimeInstrumentation'
+  | 'org'
+  | 'project'
+  | 'authToken'
+  | 'sentryUrl'
+  | 'headers'
+  | 'telemetry'
+  | 'silent'
+  | 'errorHandler'
+  | 'debug'
+  | 'release'
+  | 'sourcemaps'
+  | 'buildTimeInstrumentation'
 > & {
   /**
    * The file that calls `Sentry.init()` on the server, relative to Nitro's root directory. The module imports it
@@ -33,17 +46,28 @@ type NitroBuildConfig = { builder?: string; rollup?: NitroBundlerConfig; rolldow
 export interface NitroLike {
   options: {
     rootDir: string;
+    dev?: boolean;
+    preset?: string;
     modules?: unknown[];
     plugins: string[];
     scanDirs: string[];
     tracingChannel?: unknown;
     virtual: Record<string, string | (() => string | Promise<string>)>;
+    // Nitro types it as `boolean`, but passes it on to the bundler, which also takes `'hidden'` and `'inline'`.
+    sourcemap?: unknown;
+    experimental?: { sourcemapMinify?: false };
+    output: { serverDir: string };
+    // The result of c12's `loadConfig`, which Nitro loads its config with: one layer per config source, such as the
+    // overrides passed to `createNitro`, `nitro.config.ts` and presets, before Nitro merges in its defaults.
+    // A narrower `config` type fails TypeScript's weak type check for the `Nitro` that `@sentry/nuxt` passes in.
+    _c12?: { layers?: Array<{ config?: object | null }> };
   };
   meta?: { version?: string };
   logger: { warn: (message: string) => void };
   hooks: {
     hook(name: 'build:config', callback: (nitro: unknown, config: NitroBuildConfig) => void): unknown;
     hook(name: 'rollup:before', callback: (nitro: unknown, config: NitroBundlerConfig) => void): unknown;
+    hook(name: 'compiled', callback: (nitro: unknown) => Promise<void>): unknown;
   };
 }
 
@@ -58,6 +82,11 @@ interface CreateSentryNitroModuleOptions {
    * Set by `sentryVitePlugin`, whose instance wins over the ones in `modules`, and which adds the transform itself.
    */
   installedBy?: 'module' | 'vite';
+  /**
+   * `createSentryBuildPluginManager` from `@sentry/bundler-plugins/core`, which the module uploads source maps with.
+   * Without it, the module leaves source maps alone, as `sentryVitePlugin` needs, because it uploads them itself.
+   */
+  createBuildPluginManager?: CreateNitroBuildPluginManager;
 }
 
 interface SentryNitroInstance {
@@ -80,7 +109,7 @@ const ORCHESTRION_PLUGIN_NAMES = ['code-transformer', 'sentry-orchestrion-disabl
  */
 export function createSentryNitroModule(
   options: SentryNitroOptions,
-  { installedBy = 'module' }: CreateSentryNitroModuleOptions = {},
+  { installedBy = 'module', createBuildPluginManager }: CreateSentryNitroModuleOptions = {},
 ): SentryNitroModule {
   const instance: SentryNitroInstance = { id: Symbol('sentry.nitro.instance'), installedBy };
 
@@ -99,6 +128,10 @@ export function createSentryNitroModule(
 
       if (installedBy === 'module' && options.buildTimeInstrumentation !== false) {
         addOrchestrionTransform(nitro);
+      }
+
+      if (createBuildPluginManager) {
+        setupNitroSourceMaps(nitro, options, createBuildPluginManager);
       }
     },
   } as SentryNitroModule;

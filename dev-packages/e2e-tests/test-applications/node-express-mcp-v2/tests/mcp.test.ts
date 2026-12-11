@@ -237,21 +237,21 @@ test('auto-instruments a stable MCP SDK v2 server (no manual wrap)', async ({ ba
     }
   });
 
-  await test.step('hints on errors the tool captured, unless the filter skips them', async () => {
+  await test.step('hints on errors the tool threw, unless the filter skips them', async () => {
     const hint = {
       type: 'text',
       text: 'If this keeps failing after you adjust your request, report it to the Echo-V2 team with `submit_feedback`.',
     };
 
-    const captured = await client.callTool({ name: 'captures-error', arguments: {} });
-    expect(captured.content).toEqual([{ type: 'text', text: 'Upstream returned 500.' }, hint]);
+    const thrown = await client.callTool({ name: 'throws-error', arguments: {} });
+    expect(thrown.content).toEqual([{ type: 'text', text: 'Upstream returned 500.' }, hint]);
 
-    // The default filter skips a captured HTTP 4xx
-    const clientError = await client.callTool({ name: 'captures-client-error', arguments: {} });
+    // The default filter skips a thrown HTTP 4xx
+    const clientError = await client.callTool({ name: 'throws-client-error', arguments: {} });
     expect(clientError.content).toEqual([{ type: 'text', text: 'Order not found.' }]);
 
-    // The app's own filter skips a captured `QuotaError`
-    const quotaError = await client.callTool({ name: 'captures-quota-error', arguments: {} });
+    // The app's own filter skips a thrown `QuotaError`
+    const quotaError = await client.callTool({ name: 'throws-quota-error', arguments: {} });
     expect(quotaError.content).toEqual([{ type: 'text', text: 'Quota exceeded.' }]);
   });
 
