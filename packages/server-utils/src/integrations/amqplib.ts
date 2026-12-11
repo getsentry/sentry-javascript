@@ -674,4 +674,4 @@ function getHeaderAsString(headers: Record<string, unknown> | undefined, key: st
  * injects into `amqplib`'s channel/connection methods. Requires the Sentry runtime hook or
  * bundler plugin to be active.
  */
-export const amqplibIntegration = defineIntegration(_amqplibIntegration);
+export const amqplibIntegration = /* @__PURE__ */ defineIntegration(_amqplibIntegration);

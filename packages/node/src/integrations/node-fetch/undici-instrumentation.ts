@@ -84,7 +84,7 @@ const spanFromReq = new WeakMap<UndiciRequest, Span>();
 // time the response-headers event fires.
 const ignoreRequestMap = new WeakMap<UndiciRequest, boolean>();
 // Caches trace-propagation decisions per URL so we don't recompute the `tracePropagationTargets` regexes per request.
-const propagationDecisionMap = new LRUMap<string, boolean>(100);
+const propagationDecisionMap = /* @__PURE__ */ new LRUMap<string, boolean>(100);
 
 /**
  * Instrument outgoing HTTP requests made through `undici` or the global `fetch` API: emit `http.client`

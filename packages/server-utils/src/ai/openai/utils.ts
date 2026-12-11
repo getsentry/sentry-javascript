@@ -27,7 +27,7 @@ import {
   GEN_AI_REQUEST_STREAM_ATTRIBUTE,
 } from '../core/gen-ai-attributes';
 import { getDecisionOutputMessages } from './mapping';
-import type { ChatCompletionChunk, ResponseStreamingEvent } from './types';
+import type { ChatCompletionChunk, ResponseFunctionCall, ResponseStreamingEvent } from './types';
 
 /**
  * Check if streaming event is from the Responses API
@@ -52,6 +52,13 @@ export function isChatCompletionChunk(event: unknown): event is ChatCompletionCh
     'object' in event &&
     (event as Record<string, unknown>).object === 'chat.completion.chunk'
   );
+}
+
+/**
+ * Check if a Responses API output item is a function call
+ */
+export function isResponseFunctionCall(item: unknown): item is ResponseFunctionCall {
+  return isObjectLike(item) && item.type === 'function_call';
 }
 
 /**
@@ -146,9 +153,7 @@ export function addResponseAttributes(
 
     // Tool calls from output array (responses API)
     if (Array.isArray(response.output) && response.output.length > 0 && !attrs[GEN_AI_RESPONSE_TOOL_CALLS]) {
-      const functionCalls = (response.output as Array<Record<string, unknown>>).filter(
-        item => item?.type === 'function_call',
-      );
+      const functionCalls = (response.output as unknown[]).filter(isResponseFunctionCall);
       if (functionCalls.length > 0) {
         attrs[GEN_AI_RESPONSE_TOOL_CALLS] = JSON.stringify(functionCalls);
       }

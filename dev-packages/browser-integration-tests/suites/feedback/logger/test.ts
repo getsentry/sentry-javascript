@@ -1,6 +1,5 @@
 import { expect } from '@playwright/test';
 import { sentryTest } from '../../../utils/fixtures';
-import { shouldSkipFeedbackTest } from '../../../utils/helpers';
 
 /**
  * This test is mostly relevant for ensuring that the logger works in all combinations of CDN bundles.
@@ -8,7 +7,7 @@ import { shouldSkipFeedbackTest } from '../../../utils/helpers';
  */
 sentryTest('should log error correctly', async ({ getLocalTestUrl, page }) => {
   // In minified bundles we do not have logger messages, so we skip the test
-  if (shouldSkipFeedbackTest() || (process.env.PW_BUNDLE || '').includes('_min')) {
+  if ((process.env.PW_BUNDLE || '').includes('_min')) {
     sentryTest.skip();
   }
 

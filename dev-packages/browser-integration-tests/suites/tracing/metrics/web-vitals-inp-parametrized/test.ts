@@ -33,12 +33,14 @@ import {
   waitForStreamedSpanEnvelope,
 } from '../../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest());
+
 sentryTest(
   'captures an INP click as a streamed span for a parametrized transaction',
   async ({ browserName, getLocalTestUrl, page }) => {
     const supportedBrowsers = ['chromium'];
 
-    if (shouldSkipTracingTest() || !supportedBrowsers.includes(browserName)) {
+    if (!supportedBrowsers.includes(browserName)) {
       sentryTest.skip();
     }
 

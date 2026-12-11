@@ -97,7 +97,8 @@ test.describe('expected errors thrown with `error()`', () => {
   // These match on the request URL rather than the exception value: SvelteKit hands `handleError`
   // the error *body* (a plain object), so the captured exception gets a synthesized message
   // ("Object captured as exception with keys: ...") rather than the message passed to `error()`.
-  test("doesn't capture a 4xx error", async ({ page }) => {
+  // One test, so the 5xx error is triggered once: a second identical error in a row would be dropped by `dedupeIntegration`.
+  test("captures a 5xx error but doesn't capture a 4xx error", async ({ page }) => {
     let captured4xxError = false;
     // Deliberately floating: this must never resolve, so it can't be awaited
     void waitForError('sveltekit-3', errorEvent => {
@@ -114,20 +115,9 @@ test.describe('expected errors thrown with `error()`', () => {
 
     await page.goto('/expected-error-4xx');
     await page.goto('/expected-error-5xx');
-    await signalErrorPromise;
+    const errorEvent = await signalErrorPromise;
 
     expect(captured4xxError).toBe(false);
-  });
-
-  test('captures a 5xx error', async ({ page }) => {
-    const errorEventPromise = waitForError('sveltekit-3', errorEvent => {
-      return !!errorEvent?.request?.url?.endsWith('/expected-error-5xx');
-    });
-
-    await page.goto('/expected-error-5xx');
-
-    const errorEvent = await errorEventPromise;
-
     expect(errorEvent.exception?.values?.[0]?.mechanism).toEqual(
       expect.objectContaining({ type: 'auto.function.sveltekit.handle_error' }),
     );

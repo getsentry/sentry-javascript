@@ -26,7 +26,6 @@ import {
   isURLObjectRelative,
   parseStringToURLObject,
   propagationContextFromHeaders,
-  registerSpanErrorInstrumentation,
   spanIsSampled,
   spanToJSON,
   timestampInSeconds,
@@ -49,6 +48,7 @@ import { getHttpRequestData, WINDOW } from '../helpers';
 import type { WebVitalsOptions } from '../integrations/webVitals';
 import { webVitalsIntegration } from '../integrations/webVitals';
 import { registerBackgroundTabDetection } from './backgroundtab';
+import { registerSpanErrorInstrumentation } from './spanErrorInstrumentation';
 import { linkedTracesIntegration } from '../integrations/linkedTraces';
 import { fetchTracingIntegration } from '../integrations/fetchTracing';
 import { xhrTracingIntegration } from '../integrations/xhrTracing';

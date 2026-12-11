@@ -61,37 +61,32 @@ export function startSpan<T>(options: StartSpanOptions, callback: (span: Span) =
   // and we need to ensure that it is cleaned up properly once the span ends.
   const customForkedScope = customScope?.clone();
 
-  return withScope(customForkedScope, () => {
-    // If `options.parentSpan` is defined, we want to wrap the callback in `withActiveSpan`
-    const wrapper = getActiveSpanWrapper<T>(customParentSpan);
+  return withForkedScopeAndParentSpan(customForkedScope, customParentSpan, () => {
+    const scope = getCurrentScope();
+    const parentSpan = getParentSpan(customScope ?? scope, customParentSpan);
+    const client = getClient();
 
-    return wrapper(() => {
-      const scope = getCurrentScope();
-      const parentSpan = getParentSpan(customScope ?? scope, customParentSpan);
-      const client = getClient();
+    const missingRequiredParent = options.onlyIfParent && !parentSpan;
+    const activeSpan = missingRequiredParent
+      ? startMissingRequiredParentSpan(scope, client)
+      : createChildOrRootSpan({
+          parentSpan,
+          spanArguments,
+          forceTransaction,
+          scope,
+        });
 
-      const missingRequiredParent = options.onlyIfParent && !parentSpan;
-      const activeSpan = missingRequiredParent
-        ? startMissingRequiredParentSpan(scope, client)
-        : createChildOrRootSpan({
-            parentSpan,
-            spanArguments,
-            forceTransaction,
-            scope,
-          });
+    // Ignored root spans still need to be set on scope so that `getActiveSpan()` returns them
+    // and descendants are also non-recording. Ignored child spans don't need this because
+    // the parent span is already on scope.
+    const makeSpanActive = !spanIsIgnored(activeSpan) || !parentSpan;
 
-      // Ignored root spans still need to be set on scope so that `getActiveSpan()` returns them
-      // and descendants are also non-recording. Ignored child spans don't need this because
-      // the parent span is already on scope.
-      const makeSpanActive = !spanIsIgnored(activeSpan) || !parentSpan;
-
-      return runCallback(
-        activeSpan,
-        makeSpanActive,
-        () => callback(activeSpan),
-        () => activeSpan.end(),
-      );
-    });
+    return runCallback(
+      activeSpan,
+      makeSpanActive,
+      () => callback(activeSpan),
+      () => activeSpan.end(),
+    );
   });
 }
 
@@ -112,34 +107,29 @@ export function startSpanManual<T>(options: StartSpanOptions, callback: (span: S
 
   const customForkedScope = customScope?.clone();
 
-  return withScope(customForkedScope, () => {
-    // If `options.parentSpan` is defined, we want to wrap the callback in `withActiveSpan`
-    const wrapper = getActiveSpanWrapper<T>(customParentSpan);
+  return withForkedScopeAndParentSpan(customForkedScope, customParentSpan, () => {
+    const scope = getCurrentScope();
+    const parentSpan = getParentSpan(customScope ?? scope, customParentSpan);
 
-    return wrapper(() => {
-      const scope = getCurrentScope();
-      const parentSpan = getParentSpan(customScope ?? scope, customParentSpan);
+    const missingRequiredParent = options.onlyIfParent && !parentSpan;
+    const activeSpan = missingRequiredParent
+      ? startMissingRequiredParentSpan(scope, getClient())
+      : createChildOrRootSpan({
+          parentSpan,
+          spanArguments,
+          forceTransaction,
+          scope,
+        });
 
-      const missingRequiredParent = options.onlyIfParent && !parentSpan;
-      const activeSpan = missingRequiredParent
-        ? startMissingRequiredParentSpan(scope, getClient())
-        : createChildOrRootSpan({
-            parentSpan,
-            spanArguments,
-            forceTransaction,
-            scope,
-          });
+    // We don't set ignored child spans onto the scope because there likely is an active,
+    // unignored span on the scope already.
+    const makeSpanActive = !spanIsIgnored(activeSpan) || !parentSpan;
 
-      // We don't set ignored child spans onto the scope because there likely is an active,
-      // unignored span on the scope already.
-      const makeSpanActive = !spanIsIgnored(activeSpan) || !parentSpan;
-
-      // We pass the `finish` function to the callback, so the user can finish the span manually
-      // this is mainly here for historic purposes because previously, we instructed users to call
-      // `finish` instead of `span.end()` to also clean up the scope. Nowadays, calling `span.end()`
-      // or `finish` has the same effect and we simply leave it here to avoid breaking user code.
-      return runCallback(activeSpan, makeSpanActive, () => callback(activeSpan, () => activeSpan.end()));
-    });
+    // We pass the `finish` function to the callback, so the user can finish the span manually
+    // this is mainly here for historic purposes because previously, we instructed users to call
+    // `finish` instead of `span.end()` to also clean up the scope. Nowadays, calling `span.end()`
+    // or `finish` has the same effect and we simply leave it here to avoid breaking user code.
+    return runCallback(activeSpan, makeSpanActive, () => callback(activeSpan, () => activeSpan.end()));
   });
 }
 
@@ -632,12 +622,17 @@ function getParentSpan(scope: Scope, customParentSpan: Span | null | undefined):
   return getSpanOrUnignoredParent(span);
 }
 
-function getActiveSpanWrapper<T>(parentSpan: Span | undefined | null): (callback: () => T) => T {
-  return parentSpan !== undefined
-    ? (callback: () => T) => {
-        return withActiveSpan(parentSpan, callback);
-      }
-    : (callback: () => T) => callback();
+function withForkedScopeAndParentSpan<T>(
+  scope: Scope | undefined,
+  parentSpan: Span | undefined | null,
+  callback: () => T,
+): T {
+  if (parentSpan === undefined) {
+    return withScope(scope, callback);
+  }
+
+  // `withActiveSpan` forks the scope itself, so a fork of the current scope here would be thrown away.
+  return scope ? withScope(scope, () => withActiveSpan(parentSpan, callback)) : withActiveSpan(parentSpan, callback);
 }
 
 /* Checks if `ignoreSpans` applies (extracted for bundle size)*/

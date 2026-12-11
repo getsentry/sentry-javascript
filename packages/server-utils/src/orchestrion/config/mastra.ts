@@ -29,8 +29,8 @@ const mastraConstructorConfig: InstrumentationConfig[] = [
 // nests under it. Both live in the stable, unhashed `observability/context-storage` entry (a real
 // package export, not a content-hashed chunk), so an exact-ish path match is safe. `functionName`
 // selects the exported functions.
-const mastraContextConfig: InstrumentationConfig[] = ['executeWithContext', 'executeWithContextSync'].map(
-  functionName => ({
+const mastraContextConfig = /* @__PURE__ */ ((): InstrumentationConfig[] =>
+  ['executeWithContext', 'executeWithContextSync'].map(functionName => ({
     channelName: 'mastraExecuteWithContext',
     module: {
       name: '@mastra/core',
@@ -38,8 +38,7 @@ const mastraContextConfig: InstrumentationConfig[] = ['executeWithContext', 'exe
       filePath: /^dist\/observability\/context-storage\.(?:cjs|mjs|js)$/,
     },
     functionQuery: { functionName, kind: 'Auto' as const },
-  }),
-);
+  })))();
 
 // Mastra's `classifier_evaluation` span carries no input or output, so we read them from the
 // `Classifier.evaluate()` call. `Classifier` lives in the stable, unhashed `classifier` entry.
@@ -55,13 +54,10 @@ const mastraClassifierConfig: InstrumentationConfig[] = [
   },
 ];
 
-export const mastraConfig = [
-  ...mastraConstructorConfig,
-  ...mastraContextConfig,
-  ...mastraClassifierConfig,
-] satisfies InstrumentationConfig[];
+export const mastraConfig = /* @__PURE__ */ (() =>
+  [...mastraConstructorConfig, ...mastraContextConfig, ...mastraClassifierConfig] satisfies InstrumentationConfig[])();
 
-export const mastraModuleNames = getModuleNames(mastraConfig);
+export const mastraModuleNames = /* @__PURE__ */ getModuleNames(mastraConfig);
 
 export const mastraChannels = {
   MASTRA_CONSTRUCTOR: 'orchestrion:@mastra/core:mastraConstructor',

@@ -77,9 +77,15 @@ jobs:
       - name: Install dependencies
         uses: ./.github/actions/install-dependencies
 
+      - name: Install classifier dependency
+        run: |
+          mkdir -p "$RUNNER_TEMP/dependabot-triage"
+          pnpm --dir "$RUNNER_TEMP/dependabot-triage" add --ignore-workspace --ignore-scripts semver@7.8.5
+
       - name: Classify open alerts
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          DEPENDABOT_DEPENDENCIES: ${{ runner.temp }}/dependabot-triage
         run: node .claude/skills/fix-security-vulnerability/scripts/classify-alerts.mjs
 
       # Runs BEFORE dismiss so a dismissal hiccup can never suppress the fix PRs (outputs are

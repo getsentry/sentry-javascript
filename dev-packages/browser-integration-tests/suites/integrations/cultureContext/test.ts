@@ -19,20 +19,23 @@ sentryTest('cultureContextIntegration captures locale, timezone, and calendar', 
   });
 });
 
-sentryTest(
-  'cultureContextIntegration adds locale, timezone, and calendar to spans',
-  async ({ getLocalTestUrl, page }) => {
-    sentryTest.skip(shouldSkipTracingTest());
-    const url = await getLocalTestUrl({ testDir: __dirname });
+sentryTest.describe('tracing', () => {
+  sentryTest.skip(shouldSkipTracingTest());
 
-    const spanPromise = waitForStreamedSpan(page, span => span.is_segment && getSpanOp(span) === 'pageload');
+  sentryTest(
+    'cultureContextIntegration adds locale, timezone, and calendar to spans',
+    async ({ getLocalTestUrl, page }) => {
+      const url = await getLocalTestUrl({ testDir: __dirname });
 
-    await page.goto(url);
+      const spanPromise = waitForStreamedSpan(page, span => span.is_segment && getSpanOp(span) === 'pageload');
 
-    const pageloadSpan = await spanPromise;
+      await page.goto(url);
 
-    expect(pageloadSpan.attributes['culture.locale']).toEqual({ type: 'string', value: expect.any(String) });
-    expect(pageloadSpan.attributes['culture.timezone']).toEqual({ type: 'string', value: expect.any(String) });
-    expect(pageloadSpan.attributes['culture.calendar']).toEqual({ type: 'string', value: expect.any(String) });
-  },
-);
+      const pageloadSpan = await spanPromise;
+
+      expect(pageloadSpan.attributes['culture.locale']).toEqual({ type: 'string', value: expect.any(String) });
+      expect(pageloadSpan.attributes['culture.timezone']).toEqual({ type: 'string', value: expect.any(String) });
+      expect(pageloadSpan.attributes['culture.calendar']).toEqual({ type: 'string', value: expect.any(String) });
+    },
+  );
+});

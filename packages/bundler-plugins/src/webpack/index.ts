@@ -13,7 +13,6 @@ import {
   generateReleaseInjectorCode,
   generateModuleMetadataInjectorCode,
   stringToUUID,
-  createComponentNameAnnotateHooks,
   CodeInjection,
   getDebugIdSnippet,
   createDebugIdUploadFunction,
@@ -21,7 +20,10 @@ import {
   isJsFile,
   stampDebugId,
   getSourceMapFeatures,
+  getServerModulesDefinition,
 } from '../core/index';
+import { componentAnnotationRule } from '../core/component-annotation-oxc';
+import { createTransformLoaderRule } from '../rewriter';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
@@ -34,16 +36,16 @@ const _req = createRequire(import.meta.url);
 // does not point to the webpack/ directory where the transform file lives, so
 // a path-relative lookup would fail. Using require.resolve on the package export
 // always finds the correct installed file regardless of chunk placement.
-let COMPONENT_ANNOTATION_LOADER: string;
+let TRANSFORM_LOADER: string;
 try {
-  COMPONENT_ANNOTATION_LOADER = _req.resolve('@sentry/bundler-plugins/webpack-loader');
+  TRANSFORM_LOADER = _req.resolve('@sentry/bundler-plugins/webpack-loader');
 } catch {
   // Fallback for non-packaged environments (e.g., monorepo source runs without dist)
   // eslint-disable-next-line @typescript-eslint/ban-ts-comment
   // @ts-ignore Rollup transpiles import.meta for us for CJS
   const dirname = path.dirname(fileURLToPath(import.meta.url));
   // The Rollup build emits `.js` for both CJS and ESM, so the extension is the same in both.
-  COMPONENT_ANNOTATION_LOADER = path.resolve(dirname, 'component-annotation-transform.js');
+  TRANSFORM_LOADER = path.resolve(dirname, 'transform-loader.js');
 }
 
 type PluginClass = {
@@ -80,6 +82,8 @@ type WebpackCompiler = {
     plugins?: unknown[];
     mode?: string;
     devtool?: string | false;
+    target?: string | string[] | false;
+    context?: string;
     module?: {
       rules?: unknown[];
     };
@@ -206,6 +210,13 @@ type WebpackModule = {
   version?: string;
   default?: { version?: string };
 };
+
+// Electron's preload and renderer contexts run browser SDKs, so only its main process counts.
+const NODE_TARGET = /^(?:(?:async-)?node(?:\d+(?:\.\d+)?)?|electron(?:\d+(?:\.\d+)?)?-main)$/;
+
+function isNodeTarget(target: string | string[] | false | undefined): boolean {
+  return (Array.isArray(target) ? target : [target]).some(t => typeof t === 'string' && NODE_TARGET.test(t));
+}
 
 // Only used for telemetry; `webpack` is an optional peer dependency and may be absent (e.g. rspack).
 function getWebpackMajorVersion(): string | undefined {
@@ -376,13 +387,19 @@ function createSentryWebpackPlugin(userOptions: SentryWebpackPluginInternalOptio
     chunkInjectionCode.append(generateModuleMetadataInjectorCode(bundleMetadata));
   }
 
-  const transformAnnotations = options.reactComponentAnnotation?.enabled
-    ? createComponentNameAnnotateHooks(
-        options.reactComponentAnnotation?.ignoredComponents || [],
-        !!options.reactComponentAnnotation?._experimentalInjectIntoHtml,
-        { logger },
-      )
-    : undefined;
+  const annotation = options.reactComponentAnnotation;
+  const transformLoaderRule = createTransformLoaderRule(
+    TRANSFORM_LOADER,
+    annotation?.enabled
+      ? [
+          componentAnnotationRule({
+            ignoredComponents: annotation.ignoredComponents,
+            injectIntoHtml: annotation._experimentalInjectIntoHtml,
+          }),
+        ]
+      : [],
+    { logger },
+  );
 
   const transformReplace = Object.keys(replacementValues).length > 0;
 
@@ -582,23 +599,19 @@ function createSentryWebpackPlugin(userOptions: SentryWebpackPluginInternalOptio
         compiler.options.plugins.push(new DefinePlugin(replacementValues));
       }
 
-      // Add component name annotation transform
-      if (transformAnnotations?.transform) {
+      const serverModules = sentryBuildPluginManager.getModuleVersions({
+        root: compiler.options.context,
+        isServerBuild: isNodeTarget(compiler.options.target),
+      });
+      if (serverModules && DefinePlugin) {
+        compiler.options.plugins = compiler.options.plugins || [];
+        compiler.options.plugins.push(new DefinePlugin(getServerModulesDefinition(serverModules)));
+      }
+
+      if (transformLoaderRule) {
         compiler.options.module = compiler.options.module || {};
         compiler.options.module.rules = compiler.options.module.rules || [];
-        compiler.options.module.rules.unshift({
-          test: /\.[jt]sx$/,
-          exclude: /node_modules/,
-          enforce: 'pre',
-          use: [
-            {
-              loader: COMPONENT_ANNOTATION_LOADER,
-              options: {
-                transform: transformAnnotations.transform,
-              },
-            },
-          ],
-        });
+        compiler.options.module.rules.unshift(transformLoaderRule);
       }
 
       compiler.hooks.afterEmit.tapAsync(

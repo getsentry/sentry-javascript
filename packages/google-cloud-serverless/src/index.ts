@@ -117,6 +117,7 @@ export {
   honoIntegration,
   honoMiddleware,
   koaIntegration,
+  orpcIntegration,
   // oxlint-disable-next-line typescript/no-deprecated
   setupKoaErrorHandler,
   fastifyIntegration,
@@ -207,7 +208,12 @@ export {
   eveIntegration,
   getInstrumentedModuleNames,
 } from '@sentry/node';
-export type { HandleTunnelRequestOptions, ServerTunnelOptions, TunnelRequestLike } from '@sentry/node';
+export type {
+  ExhaustiveDataCollection,
+  HandleTunnelRequestOptions,
+  ServerTunnelOptions,
+  TunnelRequestLike,
+} from '@sentry/node';
 
 export {
   captureConsoleIntegration,

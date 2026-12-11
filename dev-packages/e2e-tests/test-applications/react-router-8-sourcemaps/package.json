@@ -24,7 +24,7 @@
     "vite": "^7.3.2"
   },
   "scripts": {
-    "build": "node start-mock-sentry-server.mjs & SENTRY_URL=http://localhost:3032 react-router build > .tmp_build_stdout 2> .tmp_build_stderr; BUILD_EXIT=$?; kill %1 2>/dev/null; exit $BUILD_EXIT",
+    "build": "with-mock-sentry-sourcemaps-server react-router build",
     "clean": "npx rimraf node_modules pnpm-lock.yaml",
     "test:build": "pnpm install && pnpm build",
     "test:assert": "pnpm tsx assert-build.ts",

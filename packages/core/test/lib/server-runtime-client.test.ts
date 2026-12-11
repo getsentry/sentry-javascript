@@ -4,6 +4,8 @@ import { startRequestSession } from '../../src/integrations/http/record-request-
 import { captureMetricEvent, getMetricBuffer } from '../../src/metrics/internal';
 import type { ServerRuntimeClientOptions } from '../../src/server-runtime-client';
 import { ServerRuntimeClient } from '../../src/server-runtime-client';
+import { wrapMcpServerWithSentry } from '../../src/integrations/mcp-server';
+import { createMockMcpServerWithRegisterApi } from './integrations/mcp-server/testUtils';
 import type { ErrorEvent, Event, EventHint } from '../../src/types/event';
 import { resetGlobals } from '../testutils';
 
@@ -455,6 +457,47 @@ describe('ServerRuntimeClient', () => {
       cleanups.forEach(cleanup => {
         expect(cleanup).toHaveBeenCalledTimes(1);
       });
+    });
+  });
+  describe('afterWrapMcpServer', () => {
+    it('emits the hook in init for MCP servers wrapped before any client existed', () => {
+      const server = createMockMcpServerWithRegisterApi();
+      wrapMcpServerWithSentry(server);
+
+      const onServerWrapped = vi.fn();
+      const client = new ServerRuntimeClient(
+        getDefaultClientOptions({
+          dsn: PUBLIC_DSN,
+          integrations: [{ name: 'Test', setup: c => void c.on('afterWrapMcpServer', onServerWrapped) }],
+        }),
+      );
+      client.init();
+
+      expect(onServerWrapped).toHaveBeenCalledTimes(1);
+      expect(onServerWrapped).toHaveBeenCalledWith(server);
+
+      const nextClient = new ServerRuntimeClient(getDefaultClientOptions({ dsn: PUBLIC_DSN }));
+      const emitSpy = vi.spyOn(nextClient, 'emit');
+      nextClient.init();
+
+      expect(emitSpy).not.toHaveBeenCalledWith('afterWrapMcpServer', expect.anything());
+    });
+
+    it('holds at most 100 servers wrapped before any client existed', () => {
+      for (let i = 0; i < 101; i++) {
+        wrapMcpServerWithSentry(createMockMcpServerWithRegisterApi());
+      }
+
+      const onServerWrapped = vi.fn();
+      const client = new ServerRuntimeClient(
+        getDefaultClientOptions({
+          dsn: PUBLIC_DSN,
+          integrations: [{ name: 'Test', setup: c => void c.on('afterWrapMcpServer', onServerWrapped) }],
+        }),
+      );
+      client.init();
+
+      expect(onServerWrapped).toHaveBeenCalledTimes(100);
     });
   });
 });

@@ -21,7 +21,7 @@ const _nativeNodeFetchIntegration = ((options: NodeFetchOptions = {}) => {
  * Instrument outgoing fetch requests made through the native node `fetch` API.
  * This emits (depending on the integration options) spans and breadcrumbs, as well as injecting trace propagation headers into the request.
  */
-export const nativeNodeFetchIntegration = defineIntegration(_nativeNodeFetchIntegration);
+export const nativeNodeFetchIntegration = /* @__PURE__ */ defineIntegration(_nativeNodeFetchIntegration);
 
 function _shouldInstrumentSpans(options: NodeFetchOptions, clientOptions: Partial<NodeClientOptions> = {}): boolean {
   // If `spans` is passed in, it takes precedence. Otherwise emit spans whenever tracing is enabled;

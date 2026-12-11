@@ -10,16 +10,19 @@ import { wrapFunctionsRegistration } from './functions';
 // of the wrapped `addDoc`/`getDocs`/`setDoc`/`deleteDoc` call, `arguments[0]` the reference.
 // The firestore operations, keyed by channel. `useParent` mirrors the OTel integration: `setDoc`/
 // `deleteDoc` take a *document* reference but the span is named after its parent *collection*.
-const FIRESTORE_OPERATIONS: Array<{ channel: string; spanName: string; useParent: boolean }> = [
+const FIRESTORE_OPERATIONS = /* @__PURE__ */ ((): Array<{ channel: string; spanName: string; useParent: boolean }> => [
   { channel: CHANNELS.FIREBASE_FIRESTORE_ADD_DOC, spanName: 'addDoc', useParent: false },
   { channel: CHANNELS.FIREBASE_FIRESTORE_GET_DOCS, spanName: 'getDocs', useParent: false },
   { channel: CHANNELS.FIREBASE_FIRESTORE_SET_DOC, spanName: 'setDoc', useParent: true },
   { channel: CHANNELS.FIREBASE_FIRESTORE_DELETE_DOC, spanName: 'deleteDoc', useParent: true },
-];
+])();
 
 // The firebase-functions triggers, keyed by channel. The value is the faas trigger type used for the
 // span name (`firebase.function.<trigger>`) and `faas.trigger` attribute.
-const FUNCTIONS_TRIGGERS: Array<{ channel: string; triggerType: string }> = [
+const FUNCTIONS_TRIGGERS: Array<{ channel: string; triggerType: string }> = /* @__PURE__ */ ((): Array<{
+  channel: string;
+  triggerType: string;
+}> => [
   { channel: CHANNELS.FIREBASE_FUNCTIONS_HTTP_REQUEST, triggerType: 'http.request' },
   { channel: CHANNELS.FIREBASE_FUNCTIONS_HTTP_CALL, triggerType: 'http.call' },
   { channel: CHANNELS.FIREBASE_FUNCTIONS_FIRESTORE_CREATED, triggerType: 'firestore.document.created' },
@@ -31,7 +34,7 @@ const FUNCTIONS_TRIGGERS: Array<{ channel: string; triggerType: string }> = [
   { channel: CHANNELS.FIREBASE_FUNCTIONS_STORAGE_ARCHIVED, triggerType: 'storage.object.archived' },
   { channel: CHANNELS.FIREBASE_FUNCTIONS_STORAGE_DELETED, triggerType: 'storage.object.deleted' },
   { channel: CHANNELS.FIREBASE_FUNCTIONS_STORAGE_METADATA_UPDATED, triggerType: 'storage.object.metadataUpdated' },
-];
+])();
 
 const NOOP = (): void => {};
 

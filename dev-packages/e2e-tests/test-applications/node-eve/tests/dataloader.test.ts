@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { collectStreamedSpans, getSpanOp } from '@sentry-internal/test-utils';
-import { runAgentTurn } from './utils';
+import { IS_EVE_0X, runAgentTurn } from './utils';
 
 const APP = 'node-eve';
 const useOrchestrion = process.env.USE_ORCHESTRION === '1';
@@ -9,23 +9,23 @@ const isDataloaderSpan = (span: { attributes?: Record<string, { value?: unknown 
   getSpanOp(span) === 'cache.get' && span.attributes?.['sentry.origin']?.value === 'auto.db.dataloader';
 
 /**
- * `dataloader` is instrumented by Sentry via orchestrion (a module transform),
- * unlike the Vercel AI SDK which publishes to a native diagnostics channel.
- * Under eve's bundled server output the transform only runs when the Sentry
- * loader is registered at process start via
- * `NODE_OPTIONS=--import=@sentry/node/import` (the `node-eve (orchestrion)`
- * variant, `USE_ORCHESTRION=1`). Without that bootstrap no dataloader span is
- * captured, so this test is expected to fail — see `test.fail(!useOrchestrion)`.
+ * `Sentry.init()` registers a module hook that instruments `dataloader` when Node loads it.
+ * Whether a span is captured depends on how the app loads `dataloader`:
+ *
+ * - `USE_ORCHESTRION=1` (dev and production): the app starts with `--import=@sentry/node/import` and keeps
+ *   `dataloader` external (see `agent/agent.ts`), so it is instrumented.
+ * - `eve dev`: eve loads `dataloader` from `node_modules` after `Sentry.init()`, so it is instrumented.
+ * - `eve dev` on eve 0.x: the tool runs with a copy of `dataloader` that the hook never sees, so it is not.
+ * - `eve start`: `eve build` inlines `dataloader` into the server bundle, so the hook never sees it.
  */
-test('captures orchestrion-instrumented dataloader spans (requires the --import bootstrap)', async ({ baseURL }) => {
-  test.fail(!useOrchestrion, 'orchestrion module instrumentation needs NODE_OPTIONS=--import=@sentry/node/import');
+const expectDataloaderSpan = useOrchestrion || (process.env.TEST_ENV === 'development' && !IS_EVE_0X);
 
-  // Accumulate the workflow trace's spans across envelopes. With orchestrion we
-  // wait for the dataloader span itself; without it that span never arrives, so
-  // anchor on the (always-present) tool-execution span and let the assertion
-  // below fail fast rather than time out.
+test('captures orchestrion-instrumented dataloader spans', async ({ baseURL }) => {
+  test.fail(!expectDataloaderSpan, 'dataloader is not instrumented in this setup');
+
+  // Without an expected dataloader span, wait for the tool span instead so the assertions fail fast.
   const spansPromise = collectStreamedSpans(APP, spansOfTrace =>
-    useOrchestrion
+    expectDataloaderSpan
       ? spansOfTrace.some(isDataloaderSpan)
       : spansOfTrace.some(span => getSpanOp(span) === 'gen_ai.execute_tool'),
   );

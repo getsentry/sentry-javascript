@@ -16,13 +16,14 @@ const VERSION_RANGE = '>=1.11.0 <21';
 // span-ending rather than the channel lifecycle.
 const METHODS = ['connect', 'execSql', 'execSqlBatch', 'callProcedure', 'execBulkLoad', 'prepare', 'execute'] as const;
 
-export const tediousConfig: InstrumentationConfig[] = METHODS.map(methodName => ({
-  channelName: methodName,
-  module: { name: MODULE_NAME, versionRange: VERSION_RANGE, filePath: FILE_PATH },
-  functionQuery: { className: 'Connection', methodName, kind: 'Sync' },
-}));
+export const tediousConfig = /* @__PURE__ */ ((): InstrumentationConfig[] =>
+  METHODS.map(methodName => ({
+    channelName: methodName,
+    module: { name: MODULE_NAME, versionRange: VERSION_RANGE, filePath: FILE_PATH },
+    functionQuery: { className: 'Connection', methodName, kind: 'Sync' },
+  })))();
 
-export const tediousModuleNames = getModuleNames(tediousConfig);
+export const tediousModuleNames = /* @__PURE__ */ getModuleNames(tediousConfig);
 
 export const tediousChannels = {
   TEDIOUS_CONNECT: 'orchestrion:tedious:connect',

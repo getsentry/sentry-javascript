@@ -2,7 +2,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "cloudflare-mcp-agent",
   "main": "src/index.ts",
-  "compatibility_date": "2025-03-21",
+  "compatibility_date": "2026-05-20",
   "compatibility_flags": ["nodejs_compat"],
   "durable_objects": {
     "bindings": [

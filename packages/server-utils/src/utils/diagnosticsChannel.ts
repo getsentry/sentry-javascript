@@ -8,36 +8,38 @@ import { isBun } from './runtime';
 // `node:diagnostics_channel` functions keep a reference to every channel they return, so the SDK's
 // subscriptions stay active. Other runtimes get the original functions.
 // See https://github.com/oven-sh/bun/issues/43086
-const keepChannelsReferenced = isBun();
+const keepChannelsReferenced = /* @__PURE__ */ isBun();
 
 const channelsByName = new Map<string | symbol, nodeDiagnosticsChannel.Channel>();
 const tracingChannelsByName = new Map<string, nodeDiagnosticsChannel.TracingChannel>();
 
 /** `diagnostics_channel.channel()`, with the returned channel kept referenced on Bun. */
-export const channel: typeof nodeDiagnosticsChannel.channel = keepChannelsReferenced
-  ? name => {
-      let result = channelsByName.get(name);
-      if (!result) {
-        result = nodeDiagnosticsChannel.channel(name);
-        channelsByName.set(name, result);
+export const channel = /* @__PURE__ */ ((): typeof nodeDiagnosticsChannel.channel =>
+  keepChannelsReferenced
+    ? name => {
+        let result = channelsByName.get(name);
+        if (!result) {
+          result = nodeDiagnosticsChannel.channel(name);
+          channelsByName.set(name, result);
+        }
+        return result;
       }
-      return result;
-    }
-  : nodeDiagnosticsChannel.channel;
+    : nodeDiagnosticsChannel.channel)();
 
 /** `diagnostics_channel.subscribe()`, on Bun on a channel kept referenced by {@link channel}. */
-export const subscribe: typeof nodeDiagnosticsChannel.subscribe = keepChannelsReferenced
-  ? (name, onMessage) => {
-      channel(name).subscribe(onMessage);
-    }
-  : nodeDiagnosticsChannel.subscribe;
+export const subscribe = /* @__PURE__ */ ((): typeof nodeDiagnosticsChannel.subscribe =>
+  keepChannelsReferenced
+    ? (name, onMessage) => {
+        channel(name).subscribe(onMessage);
+      }
+    : nodeDiagnosticsChannel.subscribe)();
 
 /**
  * `diagnostics_channel.tracingChannel()`, with the returned tracing channel (and so its five
  * channels) kept referenced on Bun when it is created by name. `undefined` where the runtime has
  * no `tracingChannel` (Node < 18.19), like the original export.
  */
-export const tracingChannel: typeof nodeDiagnosticsChannel.tracingChannel =
+export const tracingChannel = /* @__PURE__ */ ((): typeof nodeDiagnosticsChannel.tracingChannel =>
   keepChannelsReferenced && nodeDiagnosticsChannel.tracingChannel
     ? (((nameOrChannels: Parameters<typeof nodeDiagnosticsChannel.tracingChannel>[0]) => {
         if (typeof nameOrChannels !== 'string') {
@@ -50,4 +52,4 @@ export const tracingChannel: typeof nodeDiagnosticsChannel.tracingChannel =
         }
         return result;
       }) as typeof nodeDiagnosticsChannel.tracingChannel)
-    : nodeDiagnosticsChannel.tracingChannel;
+    : nodeDiagnosticsChannel.tracingChannel)();

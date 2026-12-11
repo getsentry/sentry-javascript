@@ -7,9 +7,11 @@ import {
   shouldSkipReplayTest,
 } from '../../../../../utils/replayHelpers';
 
+sentryTest.skip(shouldSkipReplayTest());
+
 sentryTest('captures text request body', async ({ getLocalTestUrl, page, browserName }) => {
   // These are a bit flaky on non-chromium browsers
-  if (shouldSkipReplayTest() || browserName !== 'chromium') {
+  if (browserName !== 'chromium') {
     sentryTest.skip();
   }
 
@@ -81,7 +83,7 @@ sentryTest('captures text request body', async ({ getLocalTestUrl, page, browser
 
 sentryTest('captures JSON request body', async ({ getLocalTestUrl, page, browserName }) => {
   // These are a bit flaky on non-chromium browsers
-  if (shouldSkipReplayTest() || browserName !== 'chromium') {
+  if (browserName !== 'chromium') {
     sentryTest.skip();
   }
 
@@ -153,7 +155,7 @@ sentryTest('captures JSON request body', async ({ getLocalTestUrl, page, browser
 
 sentryTest('captures non-text request body', async ({ getLocalTestUrl, page, browserName }) => {
   // These are a bit flaky on non-chromium browsers
-  if (shouldSkipReplayTest() || browserName !== 'chromium') {
+  if (browserName !== 'chromium') {
     sentryTest.skip();
   }
 
@@ -229,7 +231,7 @@ sentryTest('captures non-text request body', async ({ getLocalTestUrl, page, bro
 
 sentryTest('captures text request body when matching relative URL', async ({ getLocalTestUrl, page, browserName }) => {
   // These are a bit flaky on non-chromium browsers
-  if (shouldSkipReplayTest() || browserName !== 'chromium') {
+  if (browserName !== 'chromium') {
     sentryTest.skip();
   }
 
@@ -301,7 +303,7 @@ sentryTest('captures text request body when matching relative URL', async ({ get
 
 sentryTest('does not capture request body when URL does not match', async ({ getLocalTestUrl, page, browserName }) => {
   // These are a bit flaky on non-chromium browsers
-  if (shouldSkipReplayTest() || browserName !== 'chromium') {
+  if (browserName !== 'chromium') {
     sentryTest.skip();
   }
 

@@ -11,7 +11,7 @@ services:
       POSTGRES_USER: prisma
       POSTGRES_PASSWORD: prisma
       POSTGRES_DB: tests
-    # Dumped from `prisma-cli db init`; the Prisma 8 CLI needs Node 22.18+, so it isn't run at test time.
+    # Dumped from `prisma db init`; the Prisma 8 CLI needs Node 22.18+, so it isn't run at test time.
     volumes:
       - ./prisma/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:

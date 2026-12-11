@@ -9,15 +9,13 @@ import {
 } from '../../../../utils/helpers';
 import { waitForStreamedSpan } from '../../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest());
+
 sentryTest(
   'should capture an error within a sync startSpan callback',
   async ({ getLocalTestUrl, page, browserName }) => {
     if (browserName === 'webkit') {
       // This test fails on Webkit as errors thrown from `runScriptInSandbox` are Script Errors and skipped by Sentry
-      sentryTest.skip();
-    }
-
-    if (shouldSkipTracingTest()) {
       sentryTest.skip();
     }
 

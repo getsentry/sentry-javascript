@@ -9,7 +9,7 @@
     "start": "next start",
     "test:prod": "TEST_ENV=production playwright test",
     "test:build": "pnpm install && pnpm build",
-    "test:build-latest": "pnpm install && pnpm add next@latest && pnpm build",
+    "test:build-latest": "pnpm add next@latest && pnpm build",
     "test:assert": "pnpm test:prod"
   },
   "dependencies": {

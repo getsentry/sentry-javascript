@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import type { Span } from '@sentry/core';
 import { GEN_AI_RESPONSE_TOOL_CALLS } from '@sentry/conventions/attributes';
 import { instrumentStream } from '../../../../src/ai/openai/streaming';
-import type { ChatCompletionChunk, ChatCompletionToolCall } from '../../../../src/ai/openai/types';
+import type {
+  ChatCompletionChunk,
+  ChatCompletionToolCall,
+  ResponseStreamingEvent,
+} from '../../../../src/ai/openai/types';
 
 function createMockSpan(): { span: Span; attributes: Record<string, unknown> } {
   const attributes: Record<string, unknown> = {};
@@ -33,15 +37,23 @@ function chunkWith(toolCalls: Array<Partial<ChatCompletionToolCall>>): ChatCompl
   } as unknown as ChatCompletionChunk;
 }
 
-async function recordedToolCalls(chunks: ChatCompletionChunk[]): Promise<Array<Record<string, unknown>>> {
+type StreamEvent = ChatCompletionChunk | ResponseStreamingEvent;
+
+async function recordedToolCallsAttribute(events: StreamEvent[]): Promise<string | undefined> {
   const { span, attributes } = createMockSpan();
-  async function* stream(): AsyncGenerator<ChatCompletionChunk> {
-    yield* chunks;
+  async function* stream(): AsyncGenerator<StreamEvent> {
+    yield* events;
   }
   for await (const _ of instrumentStream(stream(), span, true)) {
     void _;
   }
-  return JSON.parse(attributes[GEN_AI_RESPONSE_TOOL_CALLS] as string) as Array<Record<string, unknown>>;
+  return attributes[GEN_AI_RESPONSE_TOOL_CALLS] as string | undefined;
+}
+
+async function recordedToolCalls(events: StreamEvent[]): Promise<Array<Record<string, unknown>>> {
+  const toolCalls = await recordedToolCallsAttribute(events);
+  expect(toolCalls).toBeTypeOf('string');
+  return JSON.parse(toolCalls as string) as Array<Record<string, unknown>>;
 }
 
 describe('instrumentStream (openai chat completion tool calls)', () => {
@@ -168,5 +180,52 @@ describe('instrumentStream (openai chat completion tool calls)', () => {
     ]);
 
     expect(toolCalls.map(call => call.id)).toEqual(['call_a', 'call_b', 'call_c']);
+  });
+});
+
+describe('instrumentStream (openai responses api tool calls)', () => {
+  function outputItemDone(item: Record<string, unknown>, outputIndex: number): ResponseStreamingEvent {
+    return {
+      type: 'response.output_item.done',
+      response_id: 'resp_1',
+      output_index: outputIndex,
+      item,
+      event_id: `event_${outputIndex}`,
+    };
+  }
+
+  it('records only function_call output items', async () => {
+    const functionCall = {
+      type: 'function_call',
+      id: 'fc_1',
+      call_id: 'call_1',
+      name: 'get_weather',
+      arguments: '{"city":"Paris"}',
+    };
+
+    const toolCalls = await recordedToolCalls([
+      outputItemDone({ type: 'reasoning', id: 'rs_1', summary: [], encrypted_content: 'gAAAAA' }, 0),
+      outputItemDone({ type: 'web_search_call', id: 'ws_1', status: 'completed' }, 1),
+      outputItemDone({ type: 'compaction', id: 'cmp_1', encrypted_content: 'gAAAAA' }, 2),
+      outputItemDone(functionCall, 3),
+      outputItemDone(
+        { type: 'message', id: 'msg_1', role: 'assistant', content: [{ type: 'output_text', text: 'Sunny' }] },
+        4,
+      ),
+    ]);
+
+    expect(toolCalls).toEqual([functionCall]);
+  });
+
+  it('leaves tool calls unset when a text answer has no function calls', async () => {
+    const toolCalls = await recordedToolCallsAttribute([
+      outputItemDone({ type: 'reasoning', id: 'rs_1', summary: [], encrypted_content: 'gAAAAA' }, 0),
+      outputItemDone(
+        { type: 'message', id: 'msg_1', role: 'assistant', content: [{ type: 'output_text', text: 'Sunny' }] },
+        1,
+      ),
+    ]);
+
+    expect(toolCalls).toBeUndefined();
   });
 });

@@ -22,6 +22,9 @@ import {
 import { FUNCTION } from '@sentry/conventions/op';
 import { DEBUG_BUILD } from '../../debug-build';
 
+/** Recorded in place of file data, which never goes on a span. */
+export const BLOB_SUBSTITUTE = '[Blob substitute]';
+
 export interface GenAiOptions {
   /**
    * Record input messages/prompts on gen_ai spans. Defaults to the global

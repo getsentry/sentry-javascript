@@ -33,12 +33,14 @@ import {
   waitForStreamedSpanEnvelope,
 } from '../../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest());
+
 const supportedBrowsers = ['chromium'];
 
 sentryTest(
   'captures INP with correct target name when navigation keeps DOM element',
   async ({ browserName, getLocalTestUrl, page }) => {
-    if (shouldSkipTracingTest() || !supportedBrowsers.includes(browserName)) {
+    if (!supportedBrowsers.includes(browserName)) {
       sentryTest.skip();
     }
 
@@ -141,7 +143,7 @@ sentryTest(
 sentryTest(
   'captures INP with unknown target name when navigation removes element from DOM',
   async ({ browserName, getLocalTestUrl, page }) => {
-    if (shouldSkipTracingTest() || !supportedBrowsers.includes(browserName)) {
+    if (!supportedBrowsers.includes(browserName)) {
       sentryTest.skip();
     }
 

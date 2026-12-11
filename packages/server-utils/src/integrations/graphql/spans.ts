@@ -38,10 +38,11 @@ import type {
   ObjectWithGraphQLData,
 } from './types';
 
-const BASE_ATTRIBUTES = {
-  [SENTRY_ORIGIN]: ORIGIN,
-  [SENTRY_OP]: GRAPHQL,
-} as const;
+const BASE_ATTRIBUTES = /* @__PURE__ */ (() =>
+  ({
+    [SENTRY_ORIGIN]: ORIGIN,
+    [SENTRY_OP]: GRAPHQL,
+  }) as const)();
 
 export function startParseSpan(): Span {
   const client = getClient();
