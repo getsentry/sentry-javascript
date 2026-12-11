@@ -1954,4 +1954,76 @@ describe('defineIntegration loader', () => {
 
     expect(result.rules?.[matcher]).toBeUndefined();
   });
+
+  it.each([{ client: true }, { server: true }])(
+    'rewrites the SDK integrations with `excludeTracing: %j`',
+    excludeTracing => {
+      const result = constructTurbopackConfig({
+        userNextConfig: {},
+        userSentryOptions: { bundleSizeOptimizations: { excludeTracing } },
+        nextJsVersion: '16.0.0',
+      });
+
+      expect(result.rules?.[matcher]).toBeDefined();
+    },
+  );
+});
+
+describe('exclude tracing loader', () => {
+  const matcher = '**/node_modules/**/@sentry/*/build/**/*.js';
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('replaces `__SENTRY_TRACING__` in the browser when tracing is only excluded from the client', () => {
+    vi.spyOn(path, 'resolve').mockImplementation((...args: string[]) => `/mocked/path/to/${args[args.length - 1]}`);
+
+    const result = constructTurbopackConfig({
+      userNextConfig: {},
+      userSentryOptions: { bundleSizeOptimizations: { excludeTracing: { client: true, server: false } } },
+      nextJsVersion: '16.0.0',
+    });
+
+    expect(result.rules?.[matcher]).toEqual({
+      condition: 'browser',
+      loaders: ['/mocked/path/to/excludeTracingLoader.js'],
+    });
+  });
+
+  it.each([true, { server: true }, { client: true, server: true }, false])(
+    'is not added with `excludeTracing: %j`',
+    excludeTracing => {
+      const result = constructTurbopackConfig({
+        userNextConfig: {},
+        userSentryOptions: { bundleSizeOptimizations: { excludeTracing } },
+        nextJsVersion: '16.0.0',
+      });
+
+      expect(result.rules?.[matcher]).toBeUndefined();
+    },
+  );
+
+  it('is not added when the user defines `__SENTRY_TRACING__` themselves', () => {
+    const result = constructTurbopackConfig({
+      userNextConfig: { compiler: { define: { __SENTRY_TRACING__: true } } },
+      userSentryOptions: { bundleSizeOptimizations: { excludeTracing: { client: true } } },
+      nextJsVersion: '16.0.0',
+    });
+
+    expect(result.rules?.[matcher]).toBeUndefined();
+  });
+
+  it('warns and adds no rule before Next.js 16', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const result = constructTurbopackConfig({
+      userNextConfig: {},
+      userSentryOptions: { bundleSizeOptimizations: { excludeTracing: { client: true } } },
+      nextJsVersion: '15.5.0',
+    });
+
+    expect(result.rules?.[matcher]).toBeUndefined();
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('detected 15.5.0'));
+  });
 });
