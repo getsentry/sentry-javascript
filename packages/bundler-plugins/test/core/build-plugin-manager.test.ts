@@ -283,6 +283,39 @@ describe('createSentryBuildPluginManager', () => {
     });
   });
 
+  describe('bundleSizeOptimizations.excludeTracing', () => {
+    it.each([
+      [true, { __SENTRY_TRACING__: false }, { client: {}, server: {} }],
+      [{ client: true, server: true }, { __SENTRY_TRACING__: false }, { client: {}, server: {} }],
+      [{ client: true }, {}, { client: { __SENTRY_TRACING__: false }, server: {} }],
+      [{ server: true }, {}, { client: {}, server: { __SENTRY_TRACING__: false } }],
+      [{ client: false, server: false }, {}, { client: {}, server: {} }],
+    ])('resolves %j', (excludeTracing, replacementValues, runtimeReplacementValues) => {
+      const manager = createSentryBuildPluginManager(
+        { telemetry: false, bundleSizeOptimizations: { excludeTracing } },
+        { buildTool: 'vite', loggerPrefix: '[sentry-vite-plugin]' },
+      );
+
+      expect(manager.bundleSizeOptimizationReplacementValues).toEqual(replacementValues);
+      expect(manager.runtimeBundleSizeOptimizationReplacementValues).toEqual(runtimeReplacementValues);
+    });
+
+    it('warns when a plugin that cannot tell the builds apart gets tracing excluded from one of them', () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+      createSentryBuildPluginManager(
+        { telemetry: false, bundleSizeOptimizations: { excludeTracing: { client: true } } },
+        { buildTool: 'webpack', loggerPrefix: '[sentry-webpack-plugin]' },
+      );
+
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining(
+          'Only the Vite plugin can exclude tracing from just the client or just the server build',
+        ),
+      );
+    });
+  });
+
   describe('uploadSourcemaps', () => {
     it('uploads in-place when prepareArtifacts is false', async () => {
       mockSourcemapUpload.mockResolvedValue(undefined);

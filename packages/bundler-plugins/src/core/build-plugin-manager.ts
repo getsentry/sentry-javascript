@@ -1,6 +1,13 @@
 /* oxlint-disable max-lines */
 /* oxlint-disable sdk/require-exception-mechanism -- these calls report failures of the plugin itself to its own telemetry, not user errors */
-import { closeSession, DEFAULT_ENVIRONMENT, makeSession, setMeasurement, startSpan } from '@sentry/core';
+import {
+  closeSession,
+  DEFAULT_ENVIRONMENT,
+  makeSession,
+  resolveExcludeTracing,
+  setMeasurement,
+  startSpan,
+} from '@sentry/core';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -78,6 +85,9 @@ export type UploadStaging = {
   keep(reason: string): Promise<void>;
 };
 
+// Plugins that bundle, but cannot tell a client from a server build.
+const BUILD_TOOLS_WITHOUT_RUNTIMES = ['rollup', 'webpack', 'esbuild', 'bun'];
+
 export type SentryBuildPluginManager = {
   /**
    * A logger instance that takes the options passed to the build plugin manager into account. (for silencing and log level etc.)
@@ -93,6 +103,11 @@ export type SentryBuildPluginManager = {
    * into account the options passed to the build plugin manager.
    */
   bundleSizeOptimizationReplacementValues: SentrySDKBuildFlags;
+  /**
+   * Replacement values that only apply to the client or only to the server builds, on top of
+   * `bundleSizeOptimizationReplacementValues`. Only the Vite plugin can tell these builds apart.
+   */
+  runtimeBundleSizeOptimizationReplacementValues: { client: SentrySDKBuildFlags; server: SentrySDKBuildFlags };
   /**
    * Metadata that should be injected into bundles if possible. Takes into account options passed to the build plugin manager.
    */
@@ -234,6 +249,7 @@ export function createSentryBuildPluginManager(
       normalizedOptions: options,
       logger,
       bundleSizeOptimizationReplacementValues: {},
+      runtimeBundleSizeOptimizationReplacementValues: { client: {}, server: {} },
       telemetry: {
         emitBundlerPluginExecutionSignal: async () => {
           /* noop */
@@ -423,14 +439,30 @@ export function createSentryBuildPluginManager(
   }
 
   const bundleSizeOptimizationReplacementValues: SentrySDKBuildFlags = {};
+  const runtimeBundleSizeOptimizationReplacementValues = {
+    client: {} as SentrySDKBuildFlags,
+    server: {} as SentrySDKBuildFlags,
+  };
   if (options.bundleSizeOptimizations) {
     const { bundleSizeOptimizations } = options;
 
     if (bundleSizeOptimizations.excludeDebugStatements) {
       bundleSizeOptimizationReplacementValues['__SENTRY_DEBUG__'] = false;
     }
-    if (bundleSizeOptimizations.excludeTracing) {
+
+    const excludeTracing = resolveExcludeTracing(bundleSizeOptimizations.excludeTracing);
+    if (excludeTracing.client && excludeTracing.server) {
       bundleSizeOptimizationReplacementValues['__SENTRY_TRACING__'] = false;
+    } else if (excludeTracing.client || excludeTracing.server) {
+      runtimeBundleSizeOptimizationReplacementValues[excludeTracing.client ? 'client' : 'server'][
+        '__SENTRY_TRACING__'
+      ] = false;
+
+      if (BUILD_TOOLS_WITHOUT_RUNTIMES.includes(bundlerPluginMetaContext.buildTool)) {
+        logger.warn(
+          `Only the Vite plugin can exclude tracing from just the client or just the server build, so the ${bundlerPluginMetaContext.buildTool} plugin keeps tracing. Set \`bundleSizeOptimizations.excludeTracing\` to a boolean for each build instead.`,
+        );
+      }
     }
     if (bundleSizeOptimizations.excludeChannelInjection) {
       bundleSizeOptimizationReplacementValues['__SENTRY_CHANNEL_INJECTION__'] = false;
@@ -506,6 +538,8 @@ export function createSentryBuildPluginManager(
      * into account the options passed to the build plugin manager.
      */
     bundleSizeOptimizationReplacementValues,
+
+    runtimeBundleSizeOptimizationReplacementValues,
 
     /**
      * Metadata that should be injected into bundles if possible. Takes into account options passed to the build plugin manager.

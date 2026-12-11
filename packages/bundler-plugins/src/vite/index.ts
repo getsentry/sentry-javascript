@@ -1,6 +1,7 @@
 import type { InternalOptions } from '../core';
 import { _createRollupPluginInternals } from '../rollup';
 import { createRequire } from 'node:module';
+import * as path from 'node:path';
 
 interface SentryVitePlugin {
   name: string;
@@ -9,14 +10,18 @@ interface SentryVitePlugin {
 }
 
 function getViteMajorVersion(): string | undefined {
-  try {
-    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-    // @ts-ignore - Rollup already transpiles this for us
-    const req = createRequire(import.meta.url);
-    const vite = req('vite') as { version?: string };
-    return vite.version?.split('.')[0];
-  } catch {
-    // do nothing, we'll just not report a version
+  // `vite` is no dependency of this package, so with isolated installs only the project can resolve the app's Vite.
+  // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+  // @ts-ignore - Rollup already transpiles this for us
+  const requireFrom = [path.join(process.cwd(), 'package.json'), import.meta.url];
+
+  for (const from of requireFrom) {
+    try {
+      const vite = createRequire(from)('vite/package.json') as { version?: string };
+      return vite.version?.split('.')[0];
+    } catch {
+      // try the next location
+    }
   }
 
   return undefined;
