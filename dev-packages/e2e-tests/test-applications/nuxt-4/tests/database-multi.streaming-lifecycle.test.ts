@@ -1,3 +1,4 @@
+import { createRequestTrace } from './request-trace';
 import { expect, test } from '@playwright/test';
 import { collectStreamedSpansUntilSegment, getSpanOp } from '@sentry-internal/test-utils';
 import { isViteServer, NITRO_ONLY } from './isViteServer';
@@ -5,10 +6,10 @@ import { DB_ORIGIN, DB_SYSTEM_NAME, RUNTIME } from './runtime';
 
 test.skip(isViteServer, NITRO_ONLY);
 
-async function collectDbSpans() {
+async function collectDbSpans(traceId: string) {
   const spans = await collectStreamedSpansUntilSegment(
     'nuxt-4',
-    span => span.attributes['url.path']?.value === '/api/db-multi-test',
+    span => span.trace_id === traceId && span.attributes['url.path']?.value === '/api/db-multi-test',
     span => getSpanOp(span) === 'db.query',
   );
   const rootSpan = spans.find(span => span.is_segment && span.attributes['url.path']?.value === '/api/db-multi-test');
@@ -18,9 +19,10 @@ async function collectDbSpans() {
 
 test.describe('multiple database instances', () => {
   test('instruments default database instance', async ({ request }) => {
-    const dbSpansPromise = collectDbSpans();
+    const { traceId, headers } = createRequestTrace();
+    const dbSpansPromise = collectDbSpans(traceId);
 
-    await request.get('/api/db-multi-test?method=default-db');
+    await request.get('/api/db-multi-test?method=default-db', { headers });
 
     const dbSpans = await dbSpansPromise;
     expect(dbSpans.length).toBeGreaterThan(0);
@@ -37,9 +39,10 @@ test.describe('multiple database instances', () => {
   });
 
   test('instruments named database instance (users)', async ({ request }) => {
-    const dbSpansPromise = collectDbSpans();
+    const { traceId, headers } = createRequestTrace();
+    const dbSpansPromise = collectDbSpans(traceId);
 
-    await request.get('/api/db-multi-test?method=users-db');
+    await request.get('/api/db-multi-test?method=users-db', { headers });
 
     const dbSpans = await dbSpansPromise;
     expect(dbSpans.length).toBeGreaterThan(0);
@@ -56,9 +59,10 @@ test.describe('multiple database instances', () => {
   });
 
   test('instruments named database instance (analytics)', async ({ request }) => {
-    const dbSpansPromise = collectDbSpans();
+    const { traceId, headers } = createRequestTrace();
+    const dbSpansPromise = collectDbSpans(traceId);
 
-    await request.get('/api/db-multi-test?method=analytics-db');
+    await request.get('/api/db-multi-test?method=analytics-db', { headers });
 
     const dbSpans = await dbSpansPromise;
     expect(dbSpans.length).toBeGreaterThan(0);
@@ -75,9 +79,10 @@ test.describe('multiple database instances', () => {
   });
 
   test('instruments multiple database instances in single request', async ({ request }) => {
-    const dbSpansPromise = collectDbSpans();
+    const { traceId, headers } = createRequestTrace();
+    const dbSpansPromise = collectDbSpans(traceId);
 
-    await request.get('/api/db-multi-test?method=multiple-dbs');
+    await request.get('/api/db-multi-test?method=multiple-dbs', { headers });
 
     const dbSpans = await dbSpansPromise;
     expect(dbSpans.length).toBeGreaterThan(0);
@@ -115,9 +120,10 @@ test.describe('multiple database instances', () => {
   });
 
   test('instruments SQL template tag across multiple databases', async ({ request }) => {
-    const dbSpansPromise = collectDbSpans();
+    const { traceId, headers } = createRequestTrace();
+    const dbSpansPromise = collectDbSpans(traceId);
 
-    await request.get('/api/db-multi-test?method=sql-template-multi');
+    await request.get('/api/db-multi-test?method=sql-template-multi', { headers });
 
     const dbSpans = await dbSpansPromise;
     expect(dbSpans.length).toBeGreaterThan(0);
@@ -145,9 +151,10 @@ test.describe('multiple database instances', () => {
   });
 
   test('creates correct span count for multiple database operations', async ({ request }) => {
-    const dbSpansPromise = collectDbSpans();
+    const { traceId, headers } = createRequestTrace();
+    const dbSpansPromise = collectDbSpans(traceId);
 
-    await request.get('/api/db-multi-test?method=multiple-dbs');
+    await request.get('/api/db-multi-test?method=multiple-dbs', { headers });
 
     const dbSpans = await dbSpansPromise;
 
