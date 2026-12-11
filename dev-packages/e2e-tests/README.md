@@ -275,7 +275,13 @@ is the reference setup.
 
 1. Rebuild tarballs: `pnpm run build && pnpm run build:tarball`
 2. Re-run `pnpm run test:prepare` to refresh symlinks
-3. Delete `node_modules` in the test application and re-run the test
+3. Re-run the test. If it still fails, inspect the installed package in the temporary app directory printed by the runner.
+
+#### Install fails with `ERR_PNPM_IGNORED_BUILDS`
+
+Add the dependency to the source app's `pnpm-workspace.yaml` under `allowBuilds`: `true` if the app needs the build script,
+`false` if the script only prints a message. If you use `pnpm approve-builds` in the temporary copy, copy its resulting
+`allowBuilds` change back to the source app before rerunning.
 
 #### Tests pass locally but fail in CI (or vice versa)
 
@@ -287,48 +293,11 @@ is the reference setup.
 1. **Enable Sentry debug mode**: Add `debug: true` to the Sentry init config to see detailed SDK logs
 2. **Check browser console**: Look for SDK initialization errors or warnings
 3. **Inspect network requests**: Verify events are being sent to the expected endpoint
-4. **Check installed versions**: `cat node_modules/@sentry/browser/package.json | grep version`
+4. **Check installed versions**: run `cat node_modules/@sentry/browser/package.json | grep version` in the temporary app directory printed by the runner.
 
-## Bundler-Specific Behavior
+## CI configuration
 
-Different bundlers handle environment variables and code replacement differently. This is important when writing tests or SDK code that relies on build-time constants.
-
-### Webpack
-
-- `DefinePlugin` replaces variables in your application code
-- **Does NOT replace values inside `node_modules`**
-- Environment variables must be explicitly defined
-
-### Vite
-
-- `define` option replaces variables in your application code
-- **Does NOT replace values inside `node_modules`**
-- `import.meta.env.VITE_*` variables are replaced at build time
-- For replacing values in dependencies, use `@rollup/plugin-replace`
-
-### Next.js
-
-- Automatically injects `process.env` via webpack/turbopack
-- Handles environment variables more seamlessly than raw webpack/Vite
-- Server and client bundles may have different environment variable access
-
-### `import.meta.env` Considerations
-
-- Only available in Vite and ES modules
-- Webpack and Turbopack do not have `import.meta.env`
-- SDK code accessing `import.meta.env` must use try-catch to handle environments where it doesn't exist
-
-```typescript
-// Safe pattern for SDK code
-let envValue: string | undefined;
-try {
-  envValue = import.meta.env.VITE_SOME_VAR;
-} catch {
-  // import.meta.env not available in this bundler
-}
-```
-
-Test apps in the folder `test-applications` will be automatically picked up by CI in the job `job_e2e_tests` (in `.github/workflows/build.yml`).
+Test apps in the folder `test-applications` are included in the E2E CI jobs in `.github/workflows/build.yml`.
 The test matrix for CI is generated in `dev-packages/e2e-tests/lib/getTestMatrix.mjs`.
 
 For each test app, CI checks its dependencies (and devDependencies) to see if any of them have changed in the current PR (based on nx affected projects).
@@ -378,67 +347,3 @@ for it to work with both regular and prerelease versions:
 ```
 
 All that is left for you to do now is to create a test app and run `pnpm run test:e2e`.
-
-## Standardized Test Apps
-
-For some of our E2E tests we define a standard for test applications as to how they should look and behave. Standardized
-test apps enables us to reuse the same test suite over a number of different frameworks/SDKs.
-
-### Standardized Frontend Test Apps
-
-TODO: This is not up to date.
-
-A standardized frontend test application has the following features:
-
-- Just for the sake of consistency we prefix the standardized frontend tests with `standard-frontend-`. For example
-  `standard-frontend-nextjs`.
-- A page at path `/`
-  - Having a `<input type="button" id="exception-button">` that captures an Exception when clicked. The returned
-    `eventId` from the `Sentry.captureException()` call must be written to `window.capturedExceptionId`. It does not
-    matter what the captured error looks like.
-  - Having an link with `id="navigation"` that navigates to `/user/5`. It doesn't have to be an `<a>` tag, for example
-    if a framework has another way of doing routing, the important part is that the element to click for navigation has
-    the correct `id`. Text of the link doesn't matter.
-- An empty page at `/user/5`
-- Apps should write all pageload and navigation transaction IDs into an array at `window.recordedTransactions`. This can
-  be done with an event processor:
-
-  ```ts
-  Sentry.addEventProcessor(event => {
-    if (
-      event.type === 'transaction' &&
-      (event.contexts?.trace?.op === 'pageload' || event.contexts?.trace?.op === 'navigation')
-    ) {
-      const eventId = event.event_id;
-      window.recordedTransactions = window.recordedTransactions || [];
-      window.recordedTransactions.push(eventId);
-    }
-
-    return event;
-  });
-  ```
-
-### Standardized Backend Test Apps
-
-TBD
-
-### Standardized Frontend-to-Backend Test Apps
-
-A standardized Meta-Framework test application has the following features:
-
-- Has a parameterized backend API route `/user/:id` that returns a JSON object with the user ID.
-- Has a parameterized frontend page (can be SSR) `/user/:id` that fetches the user data on the client-side from the API route and displays it.
-
-This setup creates the scenario where the frontend page loads, and then immediately makes an API request to the backend API.
-
-The following test cases for connected tracing should be implemented in the test app:
-
-- Capturing a distributed page load trace when a page is loaded
-  - The HTML meta-tag should include the Sentry trace data and baggage
-  - The server root span should be the parent of the client pageload span
-  - All routes (server and client) should be parameterized, e.g. `/user/5` should be captured as `/user/:id` route
-- Capturing a distributed trace when requesting the API from the client-side
-  - There should be three transactions involved: the client pageload, the server "pageload", and the server API request
-  - The client pageload should include an `http.client` span that is the parent of the server API request span
-  - All three transactions and the `http.client` span should share the same `trace_id`
-  - All `transaction` names and the `span` description should be parameterized, e.g. `/user/5` should be captured as `/user/:id` route
