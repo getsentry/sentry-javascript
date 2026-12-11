@@ -49,11 +49,13 @@ describe('React Router instrumentation (vite)', () => {
       kind: 'browser',
       routes: [{ path: '/' }],
       wrappedBy: 'wrapCreateBrowserRouter',
+      matchRoutesFrom: 'react-router-dom',
     });
     expect(routers.memory).toEqual({
       kind: 'memory',
       routes: [{ path: '/memory' }],
       wrappedBy: 'wrapCreateMemoryRouter',
+      matchRoutesFrom: 'react-router-dom',
     });
   });
 

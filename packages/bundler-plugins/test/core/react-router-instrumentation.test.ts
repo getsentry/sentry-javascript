@@ -9,6 +9,11 @@ import { createCallSiteRewriter, loadParser, parseModule, type PluginContextLike
 const ID = '/app/src/main.tsx';
 const BROWSER_IMPORT = "import { wrapCreateBrowserRouter as __sentry_wrapCreateBrowserRouter } from '@sentry/react';\n";
 const MEMORY_IMPORT = "import { wrapCreateMemoryRouter as __sentry_wrapCreateMemoryRouter } from '@sentry/react';\n";
+const MATCH_ROUTES = ', { matchRoutes: __sentry_matchRoutes })';
+
+function matchRoutesImport(module: string): string {
+  return `import { matchRoutes as __sentry_matchRoutes } from '${module}';\n`;
+}
 
 let packagesDir: string;
 
@@ -45,8 +50,8 @@ describe('reactRouterInstrumentationRule', () => {
   it('wraps a call of createBrowserRouter from react-router-dom', async () => {
     const code = "import { createBrowserRouter } from 'react-router-dom';\nconst router = createBrowserRouter(routes);";
     expect((await rewrite(code)).code).toBe(
-      `${BROWSER_IMPORT}import { createBrowserRouter } from 'react-router-dom';\n` +
-        'const router = __sentry_wrapCreateBrowserRouter(createBrowserRouter)(routes);',
+      `${matchRoutesImport('react-router-dom')}${BROWSER_IMPORT}import { createBrowserRouter } from 'react-router-dom';\n` +
+        `const router = __sentry_wrapCreateBrowserRouter(createBrowserRouter${MATCH_ROUTES}(routes);`,
     );
   });
 
@@ -58,22 +63,22 @@ describe('reactRouterInstrumentationRule', () => {
     ].join('\n');
     expect((await rewrite(code)).code).toBe(
       [
-        `${BROWSER_IMPORT}${MEMORY_IMPORT}import { createHashRouter, createMemoryRouter } from 'react-router';`,
-        'const hash = __sentry_wrapCreateBrowserRouter(createHashRouter)(routes);',
-        'const memory = __sentry_wrapCreateMemoryRouter(createMemoryRouter)(routes, { initialEntries: ["/"] });',
+        `${matchRoutesImport('react-router')}${BROWSER_IMPORT}${MEMORY_IMPORT}import { createHashRouter, createMemoryRouter } from 'react-router';`,
+        `const hash = __sentry_wrapCreateBrowserRouter(createHashRouter${MATCH_ROUTES}(routes);`,
+        `const memory = __sentry_wrapCreateMemoryRouter(createMemoryRouter${MATCH_ROUTES}(routes, { initialEntries: ["/"] });`,
       ].join('\n'),
     );
   });
 
   it('wraps a call of an aliased import', async () => {
     const code = "import { createBrowserRouter as make } from 'react-router';\nmake(routes);";
-    expect((await rewrite(code)).code).toContain('__sentry_wrapCreateBrowserRouter(make)(routes);');
+    expect((await rewrite(code)).code).toContain(`__sentry_wrapCreateBrowserRouter(make${MATCH_ROUTES}(routes);`);
   });
 
   it('wraps a call through a namespace import', async () => {
     const code = "import * as ReactRouter from 'react-router-dom';\nReactRouter.createBrowserRouter(routes);";
     expect((await rewrite(code)).code).toContain(
-      '__sentry_wrapCreateBrowserRouter(ReactRouter.createBrowserRouter)(routes);',
+      `__sentry_wrapCreateBrowserRouter(ReactRouter.createBrowserRouter${MATCH_ROUTES}(routes);`,
     );
   });
 
@@ -84,14 +89,31 @@ describe('reactRouterInstrumentationRule', () => {
       'export function b() { return createBrowserRouter(other); }',
     ].join('\n');
     const output = (await rewrite(code)).code as string;
-    expect(output.split('__sentry_wrapCreateBrowserRouter(createBrowserRouter)')).toHaveLength(3);
+    expect(output.split(`__sentry_wrapCreateBrowserRouter(createBrowserRouter${MATCH_ROUTES}`)).toHaveLength(3);
     expect(output.split("from '@sentry/react'")).toHaveLength(2);
+    expect(output.split("from 'react-router-dom'")).toHaveLength(3);
+  });
+
+  it('takes matchRoutes from the module of each router function', async () => {
+    const code = [
+      "import { createBrowserRouter } from 'react-router-dom';",
+      "import { createMemoryRouter } from 'react-router';",
+      'createBrowserRouter(routes);',
+      'createMemoryRouter(routes);',
+    ].join('\n');
+    const output = (await rewrite(code)).code as string;
+    expect(output).toContain("import { matchRoutes as __sentry_matchRoutes } from 'react-router-dom';");
+    expect(output).toContain("import { matchRoutes as __sentry_matchRoutes1 } from 'react-router';");
+    expect(output).toContain(`__sentry_wrapCreateBrowserRouter(createBrowserRouter${MATCH_ROUTES}(routes);`);
+    expect(output).toContain(
+      '__sentry_wrapCreateMemoryRouter(createMemoryRouter, { matchRoutes: __sentry_matchRoutes1 })(routes);',
+    );
   });
 
   it('adds the import after directives', async () => {
     const code = "'use client';\nimport { createBrowserRouter } from 'react-router-dom';\ncreateBrowserRouter(routes);";
     expect((await rewrite(code)).code).toMatch(
-      /^'use client';\nimport \{ wrapCreateBrowserRouter as __sentry_wrapCreateBrowserRouter \} from '@sentry\/react';\n/,
+      /^'use client';\nimport \{ matchRoutes as __sentry_matchRoutes \} from 'react-router-dom';\nimport \{ wrapCreateBrowserRouter as __sentry_wrapCreateBrowserRouter \} from '@sentry\/react';\n/,
     );
   });
 
@@ -99,7 +121,7 @@ describe('reactRouterInstrumentationRule', () => {
     const routes = '[{ path: "/", element: <App />, children: [{ path: "a", lazy: () => import("./a") }] }]';
     const code = `import { createBrowserRouter } from 'react-router-dom';\ncreateBrowserRouter(${routes}, { basename: '/app' });`;
     expect((await rewrite(code)).code).toContain(
-      `__sentry_wrapCreateBrowserRouter(createBrowserRouter)(${routes}, { basename: '/app' });`,
+      `__sentry_wrapCreateBrowserRouter(createBrowserRouter${MATCH_ROUTES}(${routes}, { basename: '/app' });`,
     );
   });
 
@@ -113,7 +135,7 @@ describe('reactRouterInstrumentationRule', () => {
       reactRouterInstrumentationRule(),
       componentAnnotationRule({}),
     ]).transform(code, ID, withSentryReact('10.59.0'));
-    expect(output?.code).toContain('__sentry_wrapCreateBrowserRouter(createBrowserRouter)([');
+    expect(output?.code).toContain(`__sentry_wrapCreateBrowserRouter(createBrowserRouter${MATCH_ROUTES}([`);
     expect(output?.code).toContain('<div data-sentry-component="App"');
   });
 
@@ -213,7 +235,7 @@ describe('reactRouterInstrumentationRule', () => {
         'createBrowserRouter(routes);',
       ].join('\n');
       const { code: output, warn, debug } = await rewrite(code);
-      expect(output).toContain('__sentry_wrapCreateBrowserRouter(createBrowserRouter)(routes);');
+      expect(output).toContain(`__sentry_wrapCreateBrowserRouter(createBrowserRouter${MATCH_ROUTES}(routes);`);
       expect(output).toContain('const create = createBrowserRouter;');
       expect(warn).not.toHaveBeenCalled();
       expect(debug).toHaveBeenCalledWith(
@@ -268,7 +290,7 @@ describe('reactRouterInstrumentationRule', () => {
 
     it.each(['10.59.0', '10.59.0-alpha.1', '10.60.2', '11.0.0'])('wraps with %s', async version => {
       expect((await rewrite(code, { plugin: withSentryReact(version) })).code).toContain(
-        '__sentry_wrapCreateBrowserRouter(createBrowserRouter)(routes);',
+        `__sentry_wrapCreateBrowserRouter(createBrowserRouter${MATCH_ROUTES}(routes);`,
       );
     });
 

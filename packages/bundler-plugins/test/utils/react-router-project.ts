@@ -8,6 +8,8 @@ export interface StubRouter {
   kind: string;
   routes: unknown;
   wrappedBy?: string;
+  /** The module of the `matchRoutes` that the wrapper received. */
+  matchRoutesFrom?: string;
 }
 
 function writePackage(root: string, name: string, code: string, version = '1.0.0'): void {
@@ -22,7 +24,8 @@ export type StubSentryReact = { version: string; wrappers: boolean } | false;
 
 /**
  * Creates an app with a stub `react-router-dom` and the stub `@sentry/react` that `sentryReact` describes. With
- * `wrappers`, the stub exports `wrapCreateBrowserRouter` and `wrapCreateMemoryRouter`, which mark the router.
+ * `wrappers`, the stub exports `wrapCreateBrowserRouter` and `wrapCreateMemoryRouter`, which mark the router
+ * with their name and the module of the `matchRoutes` they received.
  * Its `src/main.js` creates a browser router and a memory router and puts them on `globalThis.routers`.
  */
 export function createReactRouterProject({
@@ -36,14 +39,21 @@ export function createReactRouterProject({
     [
       'exports.createBrowserRouter = function (routes) { return { kind: "browser", routes: routes }; };',
       'exports.createMemoryRouter = function (routes) { return { kind: "memory", routes: routes }; };',
+      'exports.matchRoutes = function () { return null; };',
+      'exports.matchRoutes.from = "react-router-dom";',
       '',
     ].join('\n'),
   );
   if (sentryReact) {
     const wrappers = [
       'function wrap(name) {',
-      '  return function (create) {',
-      '    return function () { var router = create.apply(this, arguments); router.wrappedBy = name; return router; };',
+      '  return function (create, options) {',
+      '    return function () {',
+      '      var router = create.apply(this, arguments);',
+      '      router.wrappedBy = name;',
+      '      if (options && options.matchRoutes) router.matchRoutesFrom = options.matchRoutes.from;',
+      '      return router;',
+      '    };',
       '  };',
       '}',
       'exports.wrapCreateBrowserRouter = wrap("wrapCreateBrowserRouter");',

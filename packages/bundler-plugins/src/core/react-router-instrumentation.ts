@@ -8,9 +8,10 @@ const ROUTER_MODULES = new Set(['react-router', 'react-router-dom']);
 const SENTRY_MODULES = new Set([SENTRY_REACT, `${SENTRY_REACT}/react-router`]);
 
 /**
- * React Router function → the `@sentry/react` wrapper for it. The
- * unversioned wrappers take the React Router version from the integration
- * in `Sentry.init`.
+ * React Router function → the `@sentry/react` wrapper for it. With a React
+ * Router integration in `Sentry.init`, the wrappers follow it. Without
+ * one, they use the `matchRoutes` the rule passes to name the spans of
+ * `browserTracingIntegration()`.
  */
 const ROUTER_WRAPPERS = new Map([
   ['createBrowserRouter', 'wrapCreateBrowserRouter'],
@@ -139,16 +140,25 @@ function skipAll(state: RewriteState, references: ImportedReference[], reason: s
   state.report.skippedDebug.push(...references.map(reference => `${label(reference)} (${reason})`));
 }
 
+// `matchRoutes` comes from the module of the router function, so both use
+// the same copy of React Router.
 function wrapCalls(state: RewriteState, ast: ProgramBody, references: ImportedReference[]): void {
+  const matchRoutesByModule = new Map<string, string>();
   for (const reference of references) {
     if (!reference.call) {
       state.report.skippedDebug.push(`${reference.name} (not called directly)`);
       continue;
     }
+    let matchRoutes = matchRoutesByModule.get(reference.module);
+    if (!matchRoutes) {
+      matchRoutes = `__sentry_matchRoutes${matchRoutesByModule.size || ''}`;
+      matchRoutesByModule.set(reference.module, matchRoutes);
+      addImport(state, ast, `import { matchRoutes as ${matchRoutes} } from '${reference.module}';`);
+    }
     const wrapper = ROUTER_WRAPPERS.get(reference.name) as string;
     const local = `__sentry_${wrapper}`;
     state.insert(reference.node.start, `${local}(`);
-    state.insert(reference.node.end, ')');
+    state.insert(reference.node.end, `, { matchRoutes: ${matchRoutes} })`);
     addImport(state, ast, `import { ${wrapper} as ${local} } from '${SENTRY_REACT}';`);
     state.report.wrapped.push(label(reference));
   }
