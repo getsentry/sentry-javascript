@@ -81,7 +81,7 @@ test('records a text decision with its state, questions and answers', async ({ b
       type: 'evaluation',
       state: 'I was charged twice this month and want a refund.',
       questions: {
-        wants_refund: { type: 'predicate', instructions: 'Is a refund requested?' },
+        wants_refund: { type: 'noul', instructions: 'Is a refund requested?' },
         department: {
           type: 'choice',
           instructions: 'Which team should handle this?',
@@ -101,7 +101,7 @@ test('records a text decision with its state, questions and answers', async ({ b
     {
       type: 'evaluation',
       answers: {
-        wants_refund: { type: 'predicate', probability: expect.any(Number) },
+        wants_refund: { type: 'noul', noul: expect.any(Number) },
         department: {
           type: 'choice',
           choice: expect.stringMatching(/^(billing|other)$/),
@@ -137,12 +137,12 @@ test('records an image decision with the media type of its image', async ({ base
           ],
         },
       ],
-      questions: { is_red: { type: 'predicate', instructions: 'Is the image mostly red?' } },
+      questions: { is_red: { type: 'noul', instructions: 'Is the image mostly red?' } },
     },
   ]);
 
   expect(JSON.parse(attr(span, GEN_AI_OUTPUT_MESSAGES) as string)).toEqual([
-    { type: 'evaluation', answers: { is_red: { type: 'predicate', probability: expect.any(Number) } } },
+    { type: 'evaluation', answers: { is_red: { type: 'noul', noul: expect.any(Number) } } },
   ]);
 });
 
@@ -160,7 +160,7 @@ test('records a Vercel AI decision with the confidence of its answers', async ({
       type: 'evaluation',
       state: 'I was charged twice this month and want a refund.',
       questions: {
-        wantsRefund: { type: 'boolean', instructions: 'Is a refund requested?' },
+        wantsRefund: { type: 'noul', instructions: 'Is a refund requested?' },
         department: {
           type: 'choice',
           instructions: 'Which team should handle this?',
@@ -176,7 +176,7 @@ test('records a Vercel AI decision with the confidence of its answers', async ({
     {
       type: 'evaluation',
       answers: {
-        wantsRefund: { type: 'boolean', probability: expect.any(Number) },
+        wantsRefund: { type: 'noul', noul: expect.any(Number) },
         department: {
           type: 'choice',
           choice: expect.stringMatching(/^(billing|other)$/),

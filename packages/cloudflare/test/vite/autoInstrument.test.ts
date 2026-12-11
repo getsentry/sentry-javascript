@@ -27,6 +27,7 @@ function callTransform(
 
 beforeAll(async () => {
   await loadParser();
+  await import('wrangler');
 });
 
 const tempDirs: string[] = [];

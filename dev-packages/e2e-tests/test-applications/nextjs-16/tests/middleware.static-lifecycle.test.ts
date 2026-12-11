@@ -4,7 +4,7 @@ import { isDevMode } from './isDevMode';
 
 test('Should create a transaction for middleware', async ({ request }) => {
   const middlewareTransactionPromise = waitForTransaction('nextjs-16', async transactionEvent => {
-    return transactionEvent?.transaction === 'middleware GET';
+    return transactionEvent?.transaction === 'middleware GET /api/endpoint-behind-middleware';
   });
 
   const routeTransactionPromise = waitForTransaction('nextjs-16', async transactionEvent => {
@@ -24,9 +24,11 @@ test('Should create a transaction for middleware', async ({ request }) => {
   expect(middlewareTransaction.request?.method).toBe('GET');
   expect(middlewareTransaction.request?.url).toContain('/api/endpoint-behind-middleware');
 
-  // The `Middleware.execute` OTEL root span is the only `middleware` span. The build-time
-  // `wrapMiddlewareWithSentry` wrapper used to start a second, redundant one nested inside it.
-  const nestedMiddlewareSpans = middlewareTransaction.spans?.filter(span => span.op === 'middleware');
+  // The build-time `wrapMiddlewareWithSentry` wrapper used to start a second, redundant `middleware` span nested inside
+  // the `Middleware.execute` span.
+  const nestedMiddlewareSpans = middlewareTransaction.spans?.filter(
+    span => span.op === 'middleware' && span.data?.['next.span_type'] !== 'Middleware.execute',
+  );
   expect(nestedMiddlewareSpans).toHaveLength(0);
 
   // Assert that isolation scope works properly
@@ -47,7 +49,7 @@ test('Should create a transaction for middleware', async ({ request }) => {
 test('Faulty middlewares', async ({ request }) => {
   test.skip(isDevMode, 'Throwing crashes the dev server atm'); // https://github.com/vercel/next.js/issues/85261
   const middlewareTransactionPromise = waitForTransaction('nextjs-16', async transactionEvent => {
-    return transactionEvent?.transaction === 'middleware GET';
+    return transactionEvent?.transaction === 'middleware GET /api/endpoint-behind-middleware';
   });
 
   const errorEventPromise = waitForError('nextjs-16', errorEvent => {
@@ -84,7 +86,7 @@ test('Faulty middlewares', async ({ request }) => {
 test('Should trace outgoing fetch requests inside middleware and create breadcrumbs for it', async ({ request }) => {
   test.skip(isDevMode, 'The fetch requests ends up in a separate tx in dev atm');
   const middlewareTransactionPromise = waitForTransaction('nextjs-16', async transactionEvent => {
-    return transactionEvent?.transaction === 'middleware GET';
+    return transactionEvent?.transaction === 'middleware GET /api/endpoint-behind-middleware';
   });
 
   // In some builds (especially webpack), fetch spans may end up in a separate transaction instead of as child spans
