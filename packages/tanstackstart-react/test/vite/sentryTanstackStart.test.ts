@@ -1,3 +1,4 @@
+import { warnOnIgnoredAutoInstrumentOption } from '@sentry/bundler-plugins/core';
 import type { Plugin } from 'vite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeTransformPlugin } from '../../src/vite/autoInstrumentMiddleware';
@@ -90,6 +91,11 @@ vi.mock('../../src/vite/nitroSourceMaps', () => ({
 
 vi.mock('../../src/vite/serverInstrumentation', () => ({
   makeServerInstrumentationPlugin: vi.fn(() => mockServerInstrumentationPlugin),
+}));
+
+vi.mock('@sentry/bundler-plugins/core', async importOriginal => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  warnOnIgnoredAutoInstrumentOption: vi.fn(),
 }));
 
 vi.mock('../../src/vite/autoInstrumentMiddleware', () => ({
@@ -300,6 +306,24 @@ describe('sentryTanstackStart()', () => {
     it('turns off the middleware plugin with `autoInstrument: false`', () => {
       expect(sentryTanstackStart({ autoInstrument: false })).not.toContain(mockMiddlewarePlugin);
     });
+
+    it('warns that `autoInstrumentMiddleware` is ignored with `autoInstrument`', () => {
+      sentryTanstackStart({ autoInstrument: { middleware: true }, autoInstrumentMiddleware: false });
+
+      expect(warnOnIgnoredAutoInstrumentOption).toHaveBeenCalledWith(
+        'autoInstrumentMiddleware',
+        'autoInstrument.middleware',
+      );
+    });
+
+    it.each([[{ autoInstrumentMiddleware: false }], [{ autoInstrument: { middleware: false } }]])(
+      'does not warn with only one of the options: %j',
+      options => {
+        sentryTanstackStart(options);
+
+        expect(warnOnIgnoredAutoInstrumentOption).not.toHaveBeenCalled();
+      },
+    );
 
     it('passes the options to makeTransformPlugin', () => {
       const options = { debug: true, reactComponentAnnotation: { enabled: true }, sourcemaps: { disable: true } };
