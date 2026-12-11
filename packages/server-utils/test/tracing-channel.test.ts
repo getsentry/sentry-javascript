@@ -748,6 +748,25 @@ describe('bindTracingChannelToSpan', () => {
       expect(spanToJSON(span).attributes.enriched).toBe(true);
     });
 
+    it('still ends the span when it throws', () => {
+      installTestAsyncContextStrategy();
+      initTestClient();
+
+      const span = startInactiveSpan({ name: 'channel-span' });
+      const { channel } = bindTracingChannelToSpan(
+        tracingChannel<{ operation: string }>('test:beforeSpanEnd:throws'),
+        () => span,
+        {
+          beforeSpanEnd() {
+            throw new Error('boom');
+          },
+        },
+      );
+
+      expect(channel.traceSync(() => 'ok', { operation: 'read' })).toBe('ok');
+      expect(spanToJSON(span).end_timestamp).toBeDefined();
+    });
+
     it('runs before the span is ended on async completion', async () => {
       installTestAsyncContextStrategy();
       initTestClient();
