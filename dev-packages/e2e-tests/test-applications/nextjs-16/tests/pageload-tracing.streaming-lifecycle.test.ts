@@ -1,9 +1,11 @@
+import { hasRequestId } from './request-id';
 import { expect, test } from '@playwright/test';
 import { getSpanOp, waitForStreamedSpan } from '@sentry-internal/test-utils';
 
-test('App router spans should be attached to the pageload request span', async ({ page }) => {
+test('App router spans should be attached to the pageload request span', async ({ page }, testInfo) => {
+  await page.setExtraHTTPHeaders({ 'x-request-id': testInfo.testId });
   const serverSpanPromise = waitForStreamedSpan('nextjs-16', span => {
-    return span.name === 'GET /pageload-tracing' && span.is_segment;
+    return hasRequestId(span, testInfo.testId) && span.name === 'GET /pageload-tracing' && span.is_segment;
   });
 
   const pageloadSpanPromise = waitForStreamedSpan('nextjs-16', span => {
