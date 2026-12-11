@@ -8,11 +8,11 @@ import { getFramesFromEvent } from '../utils/stacktrace';
 
 const INTEGRATION_NAME = 'Dedupe' as const;
 
-type DedupeKeys = (string | undefined)[];
+type EventHashes = [messageHash?: string, exceptionHash?: string];
 
 const _dedupeIntegration = (() => {
-  // Keys instead of the event itself, so later processors and `beforeSend` cannot change them by mutating the event.
-  let previousKeys: DedupeKeys = [];
+  // Hashes instead of the event itself, so later processors and `beforeSend` cannot change them by mutating the event.
+  let previousEventHashes: EventHashes = [];
 
   return {
     name: INTEGRATION_NAME,
@@ -23,13 +23,13 @@ const _dedupeIntegration = (() => {
         return currentEvent;
       }
 
-      const keys = _getDedupeKeys(currentEvent);
-      if (_isSameEvent(keys, previousKeys)) {
+      const eventHashes = _getEventHashes(currentEvent);
+      if (_isSameEvent(eventHashes, previousEventHashes)) {
         DEBUG_BUILD && debug.warn('Event dropped due to being a duplicate of previously captured event.');
         return null;
       }
 
-      previousKeys = keys;
+      previousEventHashes = eventHashes;
       return currentEvent;
     },
   };
@@ -47,27 +47,27 @@ export const dedupeIntegration = defineIntegration(_dedupeIntegration);
 
 /** only exported for tests. */
 export function _shouldDropEvent(currentEvent: Event, previousEvent?: Event): boolean {
-  return _isSameEvent(_getDedupeKeys(currentEvent), previousEvent ? _getDedupeKeys(previousEvent) : []);
+  return _isSameEvent(_getEventHashes(currentEvent), previousEvent ? _getEventHashes(previousEvent) : []);
 }
 
-function _isSameEvent(keys: DedupeKeys, previousKeys: DedupeKeys): boolean {
-  return keys.some((key, i) => key && key === previousKeys[i]);
+function _isSameEvent(eventHashes: EventHashes, previousEventHashes: EventHashes): boolean {
+  return eventHashes.some((hash, i) => hash && hash === previousEventHashes[i]);
 }
 
 /**
- * Returns a key for the message and one for the first exception, both covering fingerprint and stack trace.
- * Hashed, so the previous keys stay small, however long the stack trace is.
+ * Returns a hash of the message and one of the first exception, both covering fingerprint and stack trace.
+ * Unlike the event, the hashes stay small, however long the stack trace is.
  */
-function _getDedupeKeys(event: Event): DedupeKeys {
+function _getEventHashes(event: Event): EventHashes {
   const exception = event.exception?.values?.[0];
   try {
-    const rest = JSON.stringify([
+    const fingerprintAndFrames = JSON.stringify([
       event.fingerprint,
       getFramesFromEvent(event)?.map(frame => [frame.filename, frame.lineno, frame.colno, frame.function]),
     ]);
     return [
-      event.message ? fnv1a32(JSON.stringify(event.message) + rest) : undefined,
-      exception ? fnv1a32(JSON.stringify([exception.type, exception.value]) + rest) : undefined,
+      event.message ? fnv1a32(JSON.stringify(event.message) + fingerprintAndFrames) : undefined,
+      exception ? fnv1a32(JSON.stringify([exception.type, exception.value]) + fingerprintAndFrames) : undefined,
     ];
   } catch {
     return [];
