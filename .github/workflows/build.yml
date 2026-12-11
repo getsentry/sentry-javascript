@@ -1177,10 +1177,8 @@ jobs:
           if [ -f "$compose" ]; then
             docker compose -f "$compose" pull
           fi
-      - name: Set up build tools
-        uses: ./.github/actions/setup-build-tools
-      - name: Restore workspace dependencies
-        uses: ./.github/actions/install-dependencies
+      - name: Set up E2E dependencies
+        uses: ./.github/actions/setup-e2e-dependencies
       - name: Build SDK packages locally
         uses: ./.github/actions/build-local-sdk
         with:

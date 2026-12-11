@@ -1,0 +1,64 @@
+name: 'Set up E2E dependencies'
+description: 'Restore the repository-pinned Node.js, pnpm and workspace dependencies together.'
+runs:
+  using: 'composite'
+  steps:
+    - name: Resolve dependency cache key
+      id: dependencies
+      shell: bash
+      run: |
+        sh .github/actions/setup-node/resolve-node.sh
+        version=$(jq -er '.packageManager | sub("^pnpm@"; "") | split("+")[0]' package.json)
+        echo "pnpm-version=$version" >> "$GITHUB_OUTPUT"
+        node scripts/dependency-hash-key.js >> "$GITHUB_OUTPUT"
+
+    - name: Restore Node.js, pnpm and workspace dependencies
+      id: cache
+      uses: actions/cache/restore@v6.1.0
+      env:
+        NODE_OPTIONS: --require ${{ github.workspace }}/scripts/disable-cache-debug.cjs
+      with:
+        path: |
+          ${{ steps.dependencies.outputs.cache-path }}
+          ${{ runner.temp }}/setup-pnpm
+          ${{ env.CACHED_DEPENDENCY_PATHS }}
+        key:
+          e2e-setup-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.dependencies.outputs.version }}-${{
+          steps.dependencies.outputs.pnpm-version }}-${{ steps.dependencies.outputs.hash }}
+
+    - name: Recognize restored pnpm
+      if: steps.cache.outputs.cache-hit == 'true'
+      shell: bash
+      env:
+        PNPM_VERSION: ${{ steps.dependencies.outputs.pnpm-version }}
+      run: |
+        if [ -x "$RUNNER_TEMP/setup-pnpm/node_modules/.bin/pnpm" ]; then
+          echo "SENTRY_CI_PNPM_VERSION=$PNPM_VERSION" >> "$GITHUB_ENV"
+        fi
+
+    # A cold combined cache reuses the existing tool and workspace caches before installing anything fresh.
+    - name: Set up build tools
+      if: steps.cache.outputs.cache-hit != 'true'
+      uses: ./.github/actions/setup-build-tools
+    - name: Restore workspace dependencies
+      if: steps.cache.outputs.cache-hit != 'true'
+      uses: ./.github/actions/install-dependencies
+
+    - name: Use restored Node.js
+      if: steps.cache.outputs.cache-hit == 'true'
+      uses: ./.github/actions/setup-node
+    - name: Use restored pnpm
+      if: steps.cache.outputs.cache-hit == 'true'
+      uses: ./.github/actions/install-pnpm
+
+    - name: Save Node.js, pnpm and workspace dependencies
+      if: steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/develop'
+      uses: actions/cache/save@v6.1.0
+      env:
+        NODE_OPTIONS: --require ${{ github.workspace }}/scripts/disable-cache-debug.cjs
+      with:
+        path: |
+          ${{ steps.dependencies.outputs.cache-path }}
+          ${{ runner.temp }}/setup-pnpm
+          ${{ env.CACHED_DEPENDENCY_PATHS }}
+        key: ${{ steps.cache.outputs.cache-primary-key }}
