@@ -1,7 +1,6 @@
 """
 Parse GitHub API JSON (single issue or search/issues) and print a concise summary.
 Reads from stdin if no argument, else from the file path given as first argument.
-Used by the triage-issue skill in CI so the AI does not need inline python3 -c in Bash.
 """
 import json
 import sys
