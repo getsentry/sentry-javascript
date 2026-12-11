@@ -191,6 +191,50 @@ describe('Dedupe', () => {
     });
   });
 
+  describe('processEvent', () => {
+    it('ignores consecutive errors', () => {
+      const integration = dedupeIntegration();
+
+      expect(integration.processEvent?.(clone(exceptionEvent), {}, {} as any)).not.toBeNull();
+      expect(integration.processEvent?.(clone(exceptionEvent), {}, {} as any)).toBeNull();
+      expect(integration.processEvent?.(clone(exceptionEvent), {}, {} as any)).toBeNull();
+    });
+
+    it('ignores transactions between errors', () => {
+      const integration = dedupeIntegration();
+
+      expect(integration.processEvent?.(clone(exceptionEvent), {}, {} as any)).not.toBeNull();
+      expect(
+        integration.processEvent?.(
+          {
+            event_id: 'aa3ff046696b4bc6b609ce6d28fde9e2',
+            message: 'someMessage',
+            transaction: 'wat',
+            type: 'transaction',
+          },
+          {},
+          {} as any,
+        ),
+      ).not.toBeNull();
+      expect(integration.processEvent?.(clone(exceptionEvent), {}, {} as any)).toBeNull();
+      expect(integration.processEvent?.(clone(exceptionEvent), {}, {} as any)).toBeNull();
+    });
+
+    it('drops a duplicate when the previous event was mutated in place after dedupe', () => {
+      const integration = dedupeIntegration();
+      const first = clone(messageEvent);
+
+      expect(integration.processEvent?.(first, {}, {} as any)).toBe(first);
+
+      first.message = 'mutated';
+      first.fingerprint!.push('mutated');
+      first.exception.values[0]!.value = 'mutated';
+      first.exception.values[0]!.stacktrace.frames[0]!.filename = 'app:///mutated.js';
+
+      expect(integration.processEvent?.(clone(messageEvent), {}, {} as any)).toBeNull();
+    });
+  });
+
   describe('integration', () => {
     beforeEach(() => {
       TestClient.instance = undefined;
@@ -334,20 +378,6 @@ describe('Dedupe', () => {
       client.captureException(new Error('duplicate'));
 
       expect(sendEventCalled).toHaveBeenCalledOnce();
-    });
-
-    it('drops a duplicate when the previous event was mutated in place after dedupe', () => {
-      const integration = dedupeIntegration();
-      const first = clone(messageEvent);
-
-      expect(integration.processEvent?.(first, {}, {} as any)).toBe(first);
-
-      first.message = 'mutated';
-      first.fingerprint!.push('mutated');
-      first.exception.values[0]!.value = 'mutated';
-      first.exception.values[0]!.stacktrace.frames[0]!.filename = 'app:///mutated.js';
-
-      expect(integration.processEvent?.(clone(messageEvent), {}, {} as any)).toBeNull();
     });
   });
 });
