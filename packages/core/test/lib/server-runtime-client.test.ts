@@ -526,6 +526,7 @@ describe('ServerRuntimeClient', () => {
       endErroredRequestSession();
 
       const flushed = client.flush();
+      expect(sendSessionSpy).not.toHaveBeenCalled();
       startRequestSession(client, { requestIsolationScope: new Scope() })();
       await flushed;
 
