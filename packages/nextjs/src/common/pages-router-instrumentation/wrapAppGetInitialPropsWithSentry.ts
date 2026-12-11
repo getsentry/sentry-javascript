@@ -23,7 +23,7 @@ export function wrapAppGetInitialPropsWithSentry(origAppGetInitialProps: AppGetI
       const [context] = args;
       const { req, res } = context.ctx;
 
-      const errorWrappedAppGetInitialProps = withErrorInstrumentation(wrappingTarget);
+      const errorWrappedAppGetInitialProps = withErrorInstrumentation(wrappingTarget, 'getInitialProps');
 
       // Generally we can assume that `req` and `res` are always defined on the server:
       // https://nextjs.org/docs/api-reference/data-fetching/get-initial-props#context-object

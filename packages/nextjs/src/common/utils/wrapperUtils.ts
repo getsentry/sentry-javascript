@@ -16,10 +16,14 @@ import { pagesRouterRequestToRequestData } from './pagesRouterRequestToRequestDa
  * Wraps a function that potentially throws. If it does, the error is passed to `captureException` and rethrown.
  *
  * Note: This function turns the wrapped function into an asynchronous one.
+ *
+ * @param functionName The name of the data fetcher, which goes on the error. The name of `origFunction` is not used,
+ * because a minifier changes or removes it.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function withErrorInstrumentation<F extends (...args: any[]) => any>(
   origFunction: F,
+  functionName: string,
 ): (...params: Parameters<F>) => Promise<ReturnType<F>> {
   return async function (this: unknown, ...origFunctionArguments: Parameters<F>): Promise<ReturnType<F>> {
     try {
@@ -27,9 +31,7 @@ export function withErrorInstrumentation<F extends (...args: any[]) => any>(
     } catch (e) {
       // TODO: Extract error logic from `withSentry` in here or create a new wrapper with said logic or something like that.
       captureException(e, {
-        // TODO: check if origFunction.name actually returns the correct name or minified garbage
-        // in this case, we can add another argument to this wrapper with the respective function name
-        mechanism: { handled: false, type: 'auto.function.nextjs.wrapped', data: { function: origFunction.name } },
+        mechanism: { handled: false, type: 'auto.function.nextjs.wrapped', data: { function: functionName } },
       });
       throw e;
     }

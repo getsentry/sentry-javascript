@@ -5,6 +5,7 @@ import {
   type RewriterOptions,
   type RewriteRule,
 } from './rewriter';
+import { composeSourceMaps } from './source-map';
 
 type LoaderCallback = (error: Error | null, content?: string, sourceMap?: unknown) => void;
 
@@ -34,8 +35,12 @@ export function createTransformLoader<Options>(
   return function (source, inputMap) {
     const callback = this.async() ?? this.callback;
     const passThrough = (): void => callback(null, source, inputMap);
+    // The map of the rewrite refers to the code that the loader got. With
+    // an input map, webpack needs one that refers to the first source.
+    const mapOf = (output: RewriteOutput): unknown =>
+      (output.map && inputMap && composeSourceMaps(output.map, inputMap)) || output.map || inputMap;
     const finish = (output: RewriteOutput | null | undefined): void =>
-      output ? callback(null, output.code, output.map ?? inputMap) : passThrough();
+      output ? callback(null, output.code, mapOf(output)) : passThrough();
 
     let output: ReturnType<CallSiteRewriter['transform']> | undefined;
     try {

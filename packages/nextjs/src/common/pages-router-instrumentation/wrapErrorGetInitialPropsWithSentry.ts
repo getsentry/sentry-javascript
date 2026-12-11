@@ -26,7 +26,7 @@ export function wrapErrorGetInitialPropsWithSentry(
       const [context] = args;
       const { req, res } = context;
 
-      const errorWrappedGetInitialProps = withErrorInstrumentation(wrappingTarget);
+      const errorWrappedGetInitialProps = withErrorInstrumentation(wrappingTarget, 'getInitialProps');
       // Generally we can assume that `req` and `res` are always defined on the server:
       // https://nextjs.org/docs/api-reference/data-fetching/get-initial-props#context-object
       // This does not seem to be the case in dev mode. Because we have no clean way of associating the the data fetcher
