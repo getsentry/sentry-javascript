@@ -202,6 +202,23 @@ export function createCallSiteRewriter(rules: RewriteRule[], options: RewriterOp
   };
 }
 
+/**
+ * The id tests a bundler can run before it calls the rewriter. `include`
+ * is set when every rule has an `id`, and `exclude` when every rule has
+ * the same `exclude`.
+ */
+export function idFilter(rules: RewriteRule[]): { include?: RegExp[]; exclude?: RegExp } {
+  const ids = rules.map(rule => rule.include.id).filter(id => id !== undefined);
+  const exclude = rules[0]?.include.exclude;
+  const sameExclude =
+    exclude !== undefined &&
+    rules.every(({ include }) => include.exclude?.source === exclude.source && include.exclude.flags === exclude.flags);
+  return {
+    ...(ids.length === rules.length && { include: ids }),
+    ...(sameExclude && { exclude }),
+  };
+}
+
 function matches(include: RuleInclude, code: string, id: string, environment: string | undefined): boolean {
   if (include.id && !include.id.test(id)) return false;
   if (include.basename && !include.basename.test(basename(id))) return false;

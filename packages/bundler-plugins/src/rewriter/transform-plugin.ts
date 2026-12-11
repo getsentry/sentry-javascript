@@ -1,5 +1,6 @@
 import {
   createCallSiteRewriter,
+  idFilter,
   type PluginContextLike,
   type RewriteOutput,
   type RewriterOptions,
@@ -17,7 +18,9 @@ type TransformHook = (
 export interface TransformPlugin {
   name: string;
   enforce?: 'pre';
-  transform: TransformHook | { filter?: { id: RegExp[] }; handler: TransformHook };
+  transform:
+    | TransformHook
+    | { filter?: { id: RegExp[] | { include: RegExp[]; exclude: RegExp[] } }; handler: TransformHook };
 }
 
 /**
@@ -41,7 +44,7 @@ export function createTransformPlugin(
   if (buildTool === 'rollup') return { name, transform: handler };
 
   // With a filter, Vite does not call the hook for other modules.
-  const ids = rules.map(rule => rule.include.id).filter(id => id !== undefined);
-  const filter = ids.length === rules.length ? { id: ids } : undefined;
+  const { include, exclude } = idFilter(rules);
+  const filter = include && { id: exclude ? { include, exclude: [exclude] } : include };
   return { name, enforce: 'pre', transform: { ...(filter && { filter }), handler } };
 }

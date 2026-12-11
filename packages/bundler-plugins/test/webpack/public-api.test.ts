@@ -94,6 +94,7 @@ describe('sentryWebpackPlugin', () => {
     expect(compiler.options.module.rules).toEqual([
       {
         test: [expect.any(RegExp)],
+        exclude: expect.any(RegExp),
         enforce: 'pre',
         use: [
           {

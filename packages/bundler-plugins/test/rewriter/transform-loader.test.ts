@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { componentAnnotationRule } from '../../src/core/component-annotation-oxc';
+import { reactRouterInstrumentationRule } from '../../src/core/react-router-instrumentation';
 import { type CallSiteRewriter, createCallSiteRewriter, type RewriteRule } from '../../src/rewriter/rewriter';
 import {
   createTransformLoader,
@@ -132,6 +133,7 @@ describe('createTransformLoaderRule', () => {
 
     expect(rule).toEqual({
       test: [annotation.include.id],
+      exclude: annotation.include.exclude,
       enforce: 'pre',
       use: [{ loader: LOADER_PATH, options: { rewriter: { transform: expect.any(Function) } } }],
     });
@@ -139,6 +141,17 @@ describe('createTransformLoaderRule', () => {
 
   it('runs the loader for every module when a rule has no id pattern', () => {
     expect(createTransformLoaderRule(LOADER_PATH, [annotation, ruleWithoutId])).not.toHaveProperty('test');
+  });
+
+  it('skips the modules that every rule excludes', () => {
+    const rule = createTransformLoaderRule(LOADER_PATH, [annotation, reactRouterInstrumentationRule()]);
+    expect(rule?.exclude?.test('/app/node_modules/lib/index.js')).toBe(true);
+    expect(rule?.exclude?.test('/app/src/main.tsx')).toBe(false);
+  });
+
+  it('runs the loader for excluded modules when the rules exclude different modules', () => {
+    const other: RewriteRule = { ...annotation, include: { ...annotation.include, exclude: /vendor/ } };
+    expect(createTransformLoaderRule(LOADER_PATH, [annotation, other])).not.toHaveProperty('exclude');
   });
 
   it('gives the webpack loader a rewriter that writes identifier names to the map', async () => {

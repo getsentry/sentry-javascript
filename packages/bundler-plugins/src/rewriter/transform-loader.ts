@@ -2,6 +2,7 @@ import { dirname } from 'node:path';
 import {
   type CallSiteRewriter,
   createCallSiteRewriter,
+  idFilter,
   type PluginContextLike,
   type RewriteOutput,
   type RewriterOptions,
@@ -75,6 +76,7 @@ export interface TransformLoaderOptions {
 
 export interface TransformLoaderRule {
   test?: RegExp[];
+  exclude?: RegExp;
   enforce: 'pre';
   use: [{ loader: string; options: TransformLoaderOptions }];
 }
@@ -97,10 +99,14 @@ export function createTransformLoaderRule(
   const rewriter = createCallSiteRewriter(rules, { mapNames: true, ...options });
 
   // With a test, webpack does not run the loader for other modules.
-  const ids = rules.map(rule => rule.include.id).filter(id => id !== undefined);
-  const test = ids.length === rules.length ? ids : undefined;
+  const { include: test, exclude } = idFilter(rules);
 
   // The rewriter goes to the loader by reference, as webpack keeps the
   // options object of a rule that a plugin adds.
-  return { ...(test && { test }), enforce: 'pre', use: [{ loader, options: { rewriter } }] };
+  return {
+    ...(test && { test }),
+    ...(exclude && { exclude }),
+    enforce: 'pre',
+    use: [{ loader, options: { rewriter } }],
+  };
 }
