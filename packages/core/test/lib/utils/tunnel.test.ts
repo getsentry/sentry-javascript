@@ -650,9 +650,15 @@ describe('getTunnelPath', () => {
     expect(path).not.toContain('sentry');
   });
 
-  // Browser and server SDKs of different versions must derive the same path, so the hash must never change.
-  it('derives a fixed path for a known DSN', () => {
-    expect(getTunnelPath(TEST_DSN)).toBe('/fdv680');
+  // Browser and server SDKs of any version or platform must derive the same path, so the hash must never change.
+  it.each([
+    ['https://public@dsn.ingest.sentry.io/1337', '/fdv680'],
+    ['https://public:secret@dsn.ingest.sentry.io/1337', '/fdv680'],
+    ['https://public@dsn.ingest.sentry.io:443/1337', '/1fbdot5'],
+    ['http://key@localhost:9000/sub/path/42', '/11v3nru'],
+    ['https://public@dsn.ingest.sentry.io/pfäd/1337', '/1fj150w'],
+  ])('derives the managed tunnel spec path for %s', (dsn, path) => {
+    expect(getTunnelPath(dsn)).toBe(path);
   });
 
   it('is stable for the same DSN and differs between DSNs', () => {
