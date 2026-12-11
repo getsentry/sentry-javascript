@@ -66,9 +66,6 @@ export default defineConfig({
           env: { RUNTIME: 'bun' },
           // Above the 30 second port timeout of the runner on Bun, so a slow start can still pass.
           testTimeout: 45_000,
-          maxWorkers: 2,
-          // Vitest requires projects with a different `maxWorkers` to run in their own group.
-          sequence: { groupOrder: 1 },
         },
       },
       {
