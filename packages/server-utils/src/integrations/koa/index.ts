@@ -266,4 +266,4 @@ function getMiddlewareMetadata(
  * wraps each registered middleware/router layer in a span-creating proxy.
  * Requires the Sentry runtime hook or bundler plugin.
  */
-export const koaIntegration = defineIntegration(_koaIntegration);
+export const koaIntegration = /* @__PURE__ */ defineIntegration(_koaIntegration);

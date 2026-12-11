@@ -16,7 +16,7 @@ import {
 } from '@sentry/core';
 import { _INTERNAL_withCacheOrigin } from '@sentry/core/browser';
 import { resolveCurrentRoute, startBrowserTracingPageLoadSpan, WINDOW } from '@sentry/react';
-import { stripTrailingSlash } from './parameterization';
+import { stripTrailingSlash } from '../../common/utils/parameterization';
 import type { TraceMetaTagValues, TraceMetaTagWait } from './traceMetaTags';
 import {
   canWaitForTraceMetaTag,

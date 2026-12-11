@@ -357,9 +357,12 @@ export type SentryBuildOptions = Omit<
   /**
    * Options for the route manifest injection feature.
    *
-   * The route manifest is a build-time generated mapping of your Next.js App Router
+   * The route manifest is a build-time generated mapping of your Next.js App Router and Pages Router
    * routes that enables Sentry to group transactions by parameterized route names
    * (e.g., `/users/:id` instead of `/users/123`, `/users/456`, etc.).
+   *
+   * The server also names proxy runs after the route of the request with it. Only the server gets route handlers
+   * (`route.ts`); the client bundle holds pages only.
    *
    * Set to `false` to disable route manifest injection entirely.
    *

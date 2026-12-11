@@ -15,6 +15,7 @@ import {
 } from '@sentry-internal/integration-shims';
 import { describe, expect, it } from 'vitest';
 import * as Bundle from '../src/index.bundle';
+import { triggerGlobalErrorHandlers, triggerGlobalUnhandledRejectionHandlers } from '../src/instrument/globalHandlers';
 
 describe('index.bundle', () => {
   it('has correct exports', () => {
@@ -34,5 +35,8 @@ describe('index.bundle', () => {
     expect(Bundle.logger).toBe(loggerShim);
     expect(Bundle.consoleLoggingIntegration).toBe(consoleLoggingIntegrationShim);
     expect(Bundle.metrics).toBe(metricsShim);
+
+    expect(Bundle.triggerGlobalErrorHandlers).toBe(triggerGlobalErrorHandlers);
+    expect(Bundle.triggerGlobalUnhandledRejectionHandlers).toBe(triggerGlobalUnhandledRejectionHandlers);
   });
 });

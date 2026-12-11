@@ -8,7 +8,7 @@
     "start": "node ./dist/server/entry.mjs",
     "test:build": "pnpm install && pnpm build",
     "test:build:cloudflare-workers": "pnpm install && rm sentry.server.config.js && pnpm build",
-    "test:build:cloudflare-pages": "pnpm install && pnpm add astro@^5.17.1 @astrojs/cloudflare@^12.6.12 && cp wrangler.pages.jsonc wrangler.jsonc && rm src/pages/static.astro && E2E_TEST_CF_PAGES=1 pnpm build",
+    "test:build:cloudflare-pages": "pnpm add astro@^5.17.1 @astrojs/cloudflare@^12.6.12 && cp wrangler.pages.jsonc wrangler.jsonc && rm src/pages/static.astro && E2E_TEST_CF_PAGES=1 pnpm build",
     "test:assert": "pnpm test:prod && TEST_ENV=development playwright test",
     "test:prod": "TEST_ENV=production playwright test"
   },

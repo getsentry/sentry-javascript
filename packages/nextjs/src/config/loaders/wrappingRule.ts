@@ -181,7 +181,7 @@ function pagesRoute(pagesDir: string, resourcePath: string, pageExtensionRegex: 
       .replace(/\\/g, '/')
       .replace(/(.*)/, '/$1')
       // oxlint-disable-next-line sdk/no-regexp-constructor -- not end user input
-      .replace(new RegExp(`\\.(${pageExtensionRegex})`), '')
+      .replace(new RegExp(`\\.(${pageExtensionRegex})$`), '')
       .replace(/\/index$/, '')
       .replace(/^$/, '/')
   );

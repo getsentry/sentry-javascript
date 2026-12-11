@@ -19,6 +19,7 @@ export type {
   Stacktrace,
   Thread,
   User,
+  ExhaustiveDataCollection,
 } from '@sentry/core';
 
 export type { DenoOptions } from './types';
@@ -193,6 +194,7 @@ export {
   mysql2Integration,
   nitroIntegration,
   mistralAIIntegration,
+  orpcIntegration,
   openAIIntegration,
   pinoIntegration,
   groqIntegration,

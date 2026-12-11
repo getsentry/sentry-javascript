@@ -50,7 +50,7 @@ declare const awslambda:
  * so `wrapHandler` answers it from the handler invocation. Returns `undefined` for every other event.
  *
  * It never throws. Until a request is claimed, a failure hands the event to the handler. Once claimed, it ends in a
- * 502 instead.
+ * 500 instead, or a 502 when Sentry's answer breaks off.
  */
 export function handleTunnelEvent(event: unknown): Promise<HttpResult> | undefined {
   const request = toTunnelRequest(event);
@@ -66,8 +66,15 @@ export function handleTunnelEvent(event: unknown): Promise<HttpResult> | undefin
   const httpEvent = event as HttpEvent;
 
   return handled
-    .then(response => toHttpResult(response, !!httpEvent.multiValueHeaders))
-    .catch(() => ({ statusCode: 502, body: '', isBase64Encoded: false }));
+    .then(async response => {
+      const body = await response.text().catch(() => undefined);
+      if (body === undefined) {
+        return { statusCode: 502, body: '', isBase64Encoded: false };
+      }
+
+      return toHttpResult(response, body, !!httpEvent.multiValueHeaders);
+    })
+    .catch(() => ({ statusCode: 500, body: '', isBase64Encoded: false }));
 }
 
 /**
@@ -87,18 +94,23 @@ export function handleStreamingTunnelEvent(event: unknown, responseStream: unkno
 
   return handled
     .then(async response => {
-      const body = new Uint8Array(await response.arrayBuffer());
+      const body = await response.arrayBuffer().catch(() => undefined);
+      if (!body) {
+        awslambda.HttpResponseStream.from(responseStream, { statusCode: 502, headers: {} }).end();
+        return;
+      }
+
       const stream = awslambda.HttpResponseStream.from(responseStream, {
         statusCode: response.status,
         headers: pickForwardedHeaders(response),
       });
-      stream.end(body);
+      stream.end(new Uint8Array(body));
     })
     .catch(error => {
       DEBUG_BUILD && debug.error('Sentry tunnel: failed to answer a streaming tunnel request', error);
       // Lambda holds an unended stream until the function timeout.
       try {
-        awslambda?.HttpResponseStream.from(responseStream, { statusCode: 502, headers: {} }).end();
+        awslambda?.HttpResponseStream.from(responseStream, { statusCode: 500, headers: {} }).end();
       } catch {
         // `from` already wrote the metadata, so only ending the stream is left.
         (responseStream as { end(): void }).end();
@@ -159,7 +171,7 @@ function toTunnelRequest(event: unknown): Request | undefined {
   }
 }
 
-async function toHttpResult(response: Response, multiValueHeaders: boolean): Promise<HttpResult> {
+function toHttpResult(response: Response, body: string, multiValueHeaders: boolean): HttpResult {
   const headers = pickForwardedHeaders(response);
 
   return {
@@ -167,7 +179,7 @@ async function toHttpResult(response: Response, multiValueHeaders: boolean): Pro
     ...(multiValueHeaders
       ? { multiValueHeaders: Object.fromEntries(Object.entries(headers).map(([name, value]) => [name, [value]])) }
       : { headers }),
-    body: await response.text(),
+    body,
     isBase64Encoded: false,
   };
 }
