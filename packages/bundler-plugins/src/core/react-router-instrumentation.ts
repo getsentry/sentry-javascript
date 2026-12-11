@@ -1,24 +1,25 @@
+import { readFile } from 'node:fs/promises';
+import { parseSemver } from '@sentry/core';
 import type { ImportedReference, ProgramBody, RewriteRule, RewriteState } from '../rewriter';
 import { addImport, findImportedReferences } from '../rewriter';
 
 const SENTRY_REACT = '@sentry/react';
 const ROUTER_MODULES = new Set(['react-router', 'react-router-dom']);
 const SENTRY_MODULES = new Set([SENTRY_REACT, `${SENTRY_REACT}/react-router`]);
-const NAMESPACE = '__sentryReact';
 
 /**
- * React Router function → the `@sentry/react` wrapper for it. The wrapper
- * takes the React Router version from the integration in `Sentry.init`.
+ * React Router function → the `@sentry/react` wrapper for it. The
+ * unversioned wrappers take the React Router version from the integration
+ * in `Sentry.init`.
  */
 const ROUTER_WRAPPERS = new Map([
-  ['createBrowserRouter', '_INTERNAL_wrapCreateBrowserRouter'],
-  ['createHashRouter', '_INTERNAL_wrapCreateBrowserRouter'],
-  ['createMemoryRouter', '_INTERNAL_wrapCreateMemoryRouter'],
+  ['createBrowserRouter', 'wrapCreateBrowserRouter'],
+  ['createHashRouter', 'wrapCreateBrowserRouter'],
+  ['createMemoryRouter', 'wrapCreateMemoryRouter'],
 ]);
 
 /** A module that imports one of these was wrapped by hand or by this rule. */
 const SENTRY_WRAPPERS = new Set([
-  ...ROUTER_WRAPPERS.values(),
   'wrapCreateBrowserRouter',
   'wrapCreateBrowserRouterV6',
   'wrapCreateBrowserRouterV7',
@@ -26,6 +27,10 @@ const SENTRY_WRAPPERS = new Set([
   'wrapCreateMemoryRouterV6',
   'wrapCreateMemoryRouterV7',
 ]);
+
+/** The first `@sentry/react` release with both unversioned wrappers. */
+const MIN_VERSION = { major: 10, minor: 59, patch: 0 };
+const MIN_VERSION_TEXT = `${MIN_VERSION.major}.${MIN_VERSION.minor}.${MIN_VERSION.patch}`;
 
 const SCRIPT_FILE_REGEXP = /^[^?#]*\.(?:[cm]?[jt]s|[jt]sx)(?:[?#]|$)/;
 const NODE_MODULES_REGEXP = /^[^?#]*[\\/]node_modules[\\/]/;
@@ -39,6 +44,22 @@ const ROUTER_FUNCTION_REGEXP = /\bcreate(?:Browser|Hash|Memory)Router\b/;
  * reports the sites it cannot wrap only in debug mode.
  */
 export function reactRouterInstrumentationRule(): RewriteRule {
+  // Resolved `package.json` path → its version, read once per build.
+  const versions = new Map<string, Promise<string | undefined>>();
+  const readVersion = (path: string): Promise<string | undefined> => {
+    let version = versions.get(path);
+    if (!version) {
+      version = readFile(path, 'utf8')
+        .then(json => (JSON.parse(json) as { version?: unknown }).version)
+        .then(
+          parsed => (typeof parsed === 'string' ? parsed : undefined),
+          () => undefined,
+        );
+      versions.set(path, version);
+    }
+    return version;
+  };
+
   return {
     name: 'react-router-instrumentation',
     include: { id: SCRIPT_FILE_REGEXP, exclude: NODE_MODULES_REGEXP, code: ROUTER_FUNCTION_REGEXP },
@@ -72,23 +93,42 @@ export function reactRouterInstrumentationRule(): RewriteRule {
       }
       if (routerReferences.length === 0) return;
 
-      // An app without `@sentry/react` would fail to build with the import.
+      // An app without `@sentry/react`, or with one that lacks the
+      // wrappers, would fail to build with the import.
       if (!plugin?.resolve) {
         skipAll(state, routerReferences, `the bundler cannot resolve ${SENTRY_REACT}`);
         return;
       }
       return plugin
-        .resolve(SENTRY_REACT, id)
+        .resolve(`${SENTRY_REACT}/package.json`, id)
         .catch(() => null)
-        .then(resolved => {
-          if (resolved) {
-            wrapCalls(state, ast, routerReferences);
-          } else {
+        .then(async resolved => {
+          if (!resolved) {
             skipAll(state, routerReferences, `${SENTRY_REACT} is not installed`);
+            return;
           }
+          const version = await readVersion(resolved.id.replace(/[?#].*$/, ''));
+          if (!version) {
+            skipAll(state, routerReferences, `the version of ${SENTRY_REACT} is unknown`);
+            return;
+          }
+          if (!isSupported(version)) {
+            skipAll(state, routerReferences, `${SENTRY_REACT} ${version} is older than ${MIN_VERSION_TEXT}`);
+            return;
+          }
+          wrapCalls(state, ast, routerReferences);
         });
     },
   };
+}
+
+/** Prereleases of the minimum version count as supported. */
+function isSupported(version: string): boolean {
+  const { major, minor, patch } = parseSemver(version);
+  if (major === undefined || minor === undefined || patch === undefined) return false;
+  if (major !== MIN_VERSION.major) return major > MIN_VERSION.major;
+  if (minor !== MIN_VERSION.minor) return minor > MIN_VERSION.minor;
+  return patch >= MIN_VERSION.patch;
 }
 
 function label(reference: ImportedReference): string {
@@ -106,11 +146,10 @@ function wrapCalls(state: RewriteState, ast: ProgramBody, references: ImportedRe
       continue;
     }
     const wrapper = ROUTER_WRAPPERS.get(reference.name) as string;
-    // A namespace read of an export that an older `@sentry/react` lacks
-    // gives `undefined` where a named import fails the build.
-    state.insert(reference.node.start, `(${NAMESPACE}.${wrapper} || (f => f))(`);
+    const local = `__sentry_${wrapper}`;
+    state.insert(reference.node.start, `${local}(`);
     state.insert(reference.node.end, ')');
-    addImport(state, ast, `import * as ${NAMESPACE} from '${SENTRY_REACT}';`);
+    addImport(state, ast, `import { ${wrapper} as ${local} } from '${SENTRY_REACT}';`);
     state.report.wrapped.push(label(reference));
   }
 }

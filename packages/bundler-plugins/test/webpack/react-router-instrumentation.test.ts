@@ -15,6 +15,7 @@ describe('React Router instrumentation (webpack)', () => {
     root = undefined;
   });
 
+  /** Builds `src/main.js`, and fails on a warning of the bundler. */
   function buildApp(pluginOptions: Options): Promise<string> {
     const outDir = path.join(root as string, 'dist');
     return new Promise((resolve, reject) => {
@@ -29,7 +30,7 @@ describe('React Router instrumentation (webpack)', () => {
           ],
         },
         (error, stats) => {
-          if (error || !stats || stats.hasErrors()) {
+          if (error || !stats || stats.hasErrors() || stats.hasWarnings()) {
             reject(error ?? new Error(stats?.toString() ?? 'no stats'));
             return;
           }
@@ -52,12 +53,12 @@ describe('React Router instrumentation (webpack)', () => {
     expect(routers.browser).toEqual({
       kind: 'browser',
       routes: [{ path: '/' }],
-      wrappedBy: '_INTERNAL_wrapCreateBrowserRouter',
+      wrappedBy: 'wrapCreateBrowserRouter',
     });
     expect(routers.memory).toEqual({
       kind: 'memory',
       routes: [{ path: '/memory' }],
-      wrappedBy: '_INTERNAL_wrapCreateMemoryRouter',
+      wrappedBy: 'wrapCreateMemoryRouter',
     });
   });
 
@@ -73,17 +74,31 @@ describe('React Router instrumentation (webpack)', () => {
     expect(routers.memory?.wrappedBy).toBeUndefined();
   });
 
-  it('builds an app whose @sentry/react has no router wrappers and keeps the original functions', async () => {
-    root = createReactRouterProject({ sentryReact: 'old' });
+  it('wraps the routers with a newer @sentry/react', async () => {
+    root = createReactRouterProject({ sentryReact: { version: '11.2.0-beta.1', wrappers: true } });
 
     const routers = runAndReadRouters(await buildApp({}));
 
+    expect(routers.browser?.wrappedBy).toBe('wrapCreateBrowserRouter');
+    expect(routers.memory?.wrappedBy).toBe('wrapCreateMemoryRouter');
+  });
+
+  it('leaves the routers alone with an @sentry/react older than 10.59.0 and does not warn', async () => {
+    root = createReactRouterProject({ sentryReact: { version: '10.58.0', wrappers: false } });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    const routers = runAndReadRouters(await buildApp({ debug: true }));
+
     expect(routers.browser).toEqual({ kind: 'browser', routes: [{ path: '/' }] });
     expect(routers.memory).toEqual({ kind: 'memory', routes: [{ path: '/memory' }] });
+    expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('auto-instrument'));
+    expect(debug).toHaveBeenCalledWith(expect.stringContaining('(@sentry/react 10.58.0 is older than 10.59.0)'));
   });
 
   it('builds an app without @sentry/react and does not warn', async () => {
-    root = createReactRouterProject({ sentryReact: 'none' });
+    root = createReactRouterProject({ sentryReact: false });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
     const routers = runAndReadRouters(await buildApp({}));
@@ -93,7 +108,7 @@ describe('React Router instrumentation (webpack)', () => {
   });
 
   it('reports an app without @sentry/react in debug mode', async () => {
-    root = createReactRouterProject({ sentryReact: 'none' });
+    root = createReactRouterProject({ sentryReact: false });
     vi.spyOn(console, 'info').mockImplementation(() => undefined);
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);

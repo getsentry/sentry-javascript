@@ -487,11 +487,11 @@ export interface Options {
    * This plugin has one target:
    *
    * - `reactRouter` (default: `true`): wraps each call of `createBrowserRouter`, `createHashRouter` or
-   *   `createMemoryRouter` imported from `react-router` or `react-router-dom` with the router wrapper of
-   *   `@sentry/react`, so the router does not need to be wrapped by hand. The React Router browser tracing
-   *   integration must still be added to `Sentry.init`, which must run before the router is created. Modules that
-   *   already use a Sentry router wrapper, modules in `node_modules` and modules from which `@sentry/react` does not
-   *   resolve are left unchanged. Not supported by the esbuild plugin.
+   *   `createMemoryRouter` imported from `react-router` or `react-router-dom` with `wrapCreateBrowserRouter` or
+   *   `wrapCreateMemoryRouter` of `@sentry/react`, so the router does not need to be wrapped by hand. The React
+   *   Router browser tracing integration must still be added to `Sentry.init`, which must run before the router is
+   *   created. Modules that already use a Sentry router wrapper, modules in `node_modules`, and modules from which
+   *   `@sentry/react` 10.59.0 or later does not resolve are left unchanged. Not supported by the esbuild plugin.
    *
    * A Sentry SDK that uses this plugin can add targets of its own, and the docs of that SDK list their names.
    */

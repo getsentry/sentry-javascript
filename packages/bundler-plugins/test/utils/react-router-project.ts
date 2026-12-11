@@ -10,21 +10,24 @@ export interface StubRouter {
   wrappedBy?: string;
 }
 
-function writePackage(root: string, name: string, code: string, type?: 'module'): void {
+function writePackage(root: string, name: string, code: string, version = '1.0.0'): void {
   const dir = path.join(root, 'node_modules', ...name.split('/'));
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name, version: '1.0.0', main: 'index.js', type }));
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name, version, main: 'index.js' }));
   fs.writeFileSync(path.join(dir, 'index.js'), code);
 }
 
+/** The stub `@sentry/react` of a project, or `false` for none. */
+export type StubSentryReact = { version: string; wrappers: boolean } | false;
+
 /**
- * Creates an app with a stub `react-router-dom` and a stub `@sentry/react`: `current` has the router wrappers,
- * `old` is an ES module without them, and `none` leaves the package out. Its `src/main.js` creates a browser
- * router and a memory router and puts them on `globalThis.routers`.
+ * Creates an app with a stub `react-router-dom` and the stub `@sentry/react` that `sentryReact` describes. With
+ * `wrappers`, the stub exports `wrapCreateBrowserRouter` and `wrapCreateMemoryRouter`, which mark the router.
+ * Its `src/main.js` creates a browser router and a memory router and puts them on `globalThis.routers`.
  */
 export function createReactRouterProject({
-  sentryReact = 'current',
-}: { sentryReact?: 'current' | 'old' | 'none' } = {}): string {
+  sentryReact = { version: '10.59.0', wrappers: true },
+}: { sentryReact?: StubSentryReact } = {}): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sentry-react-router-'));
   fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'app', private: true }));
   writePackage(
@@ -36,24 +39,18 @@ export function createReactRouterProject({
       '',
     ].join('\n'),
   );
-  if (sentryReact === 'old') {
-    writePackage(root, '@sentry/react', 'export function init() {}\n', 'module');
-  }
-  if (sentryReact === 'current') {
-    writePackage(
-      root,
-      '@sentry/react',
-      [
-        'function wrap(name) {',
-        '  return function (create) {',
-        '    return function () { var router = create.apply(this, arguments); router.wrappedBy = name; return router; };',
-        '  };',
-        '}',
-        'exports._INTERNAL_wrapCreateBrowserRouter = wrap("_INTERNAL_wrapCreateBrowserRouter");',
-        'exports._INTERNAL_wrapCreateMemoryRouter = wrap("_INTERNAL_wrapCreateMemoryRouter");',
-        '',
-      ].join('\n'),
-    );
+  if (sentryReact) {
+    const wrappers = [
+      'function wrap(name) {',
+      '  return function (create) {',
+      '    return function () { var router = create.apply(this, arguments); router.wrappedBy = name; return router; };',
+      '  };',
+      '}',
+      'exports.wrapCreateBrowserRouter = wrap("wrapCreateBrowserRouter");',
+      'exports.wrapCreateMemoryRouter = wrap("wrapCreateMemoryRouter");',
+    ];
+    const code = [...(sentryReact.wrappers ? wrappers : []), 'exports.init = function () {};', ''].join('\n');
+    writePackage(root, '@sentry/react', code, sentryReact.version);
   }
   fs.mkdirSync(path.join(root, 'src'));
   fs.writeFileSync(
