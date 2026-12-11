@@ -7,6 +7,7 @@ import {
   getRuntime,
   getSpanOp,
   waitForStreamedSpan,
+  waitForStreamedSpanEnvelope,
 } from '@sentry-internal/test-utils';
 import { isDevMode } from './isDevMode';
 import { isVinext } from './isVinext';
@@ -107,11 +108,20 @@ test('Should name the middleware segment after the route of the request', async 
       spans.some(span => span.is_segment && span.name === 'middleware GET /page-behind-proxy/[id]') &&
       spans.some(span => span.is_segment && span.name === 'GET /page-behind-proxy/[id]'),
   );
+  const envelopeWithSegment = (name: string) =>
+    waitForStreamedSpanEnvelope('nextjs-16', envelope =>
+      envelope[1].some(([, container]) => container.items.some(span => span.is_segment && span.name === name)),
+    );
+  const middlewareEnvelopePromise = envelopeWithSegment('middleware GET /page-behind-proxy/[id]');
+  const renderEnvelopePromise = envelopeWithSegment('GET /page-behind-proxy/[id]');
 
   const response = await request.get('/page-behind-proxy/123');
   expect(response.status()).toBe(200);
 
   const spans = await spansPromise;
+  // Sampling rules match the DSC, which the render takes over from the proxy.
+  expect((await middlewareEnvelopePromise)[0].trace?.transaction).toBe('middleware GET /page-behind-proxy/[id]');
+  expect((await renderEnvelopePromise)[0].trace?.transaction).toBe('middleware GET /page-behind-proxy/[id]');
   const middlewareSegment = spans.find(
     span => span.is_segment && span.name === 'middleware GET /page-behind-proxy/[id]',
   )!;
