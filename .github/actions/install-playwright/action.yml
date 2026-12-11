@@ -26,9 +26,16 @@ runs:
         # Bump the iteration when bumping runner images to use a new cache
         key: playwright-${{ runner.os }}-iteration-1-${{ steps.playwright-version.outputs.version }}
 
-    # We always install all browsers, if uncached
+    # We always install all browsers, if uncached, so the cache can be reused by any job.
+    # System dependencies are only installed for the browsers this job uses, like in the cached case below:
+    # the WebKit and Firefox dependencies are a few hundred apt packages, which can take longer than the job timeout.
     - name: Install Playwright dependencies (uncached)
-      run: npx playwright install chromium webkit firefox --with-deps
+      env:
+        PLAYWRIGHT_BROWSERS: ${{ inputs.browsers || 'chromium webkit firefox' }}
+      run: |
+        npx playwright install chromium webkit firefox
+        # Intentionally unquoted, so that each browser is passed as its own argument
+        npx playwright install-deps $PLAYWRIGHT_BROWSERS
       if: steps.playwright-cache.outputs.cache-hit != 'true'
       shell: bash
       working-directory: ${{ inputs.cwd }}
