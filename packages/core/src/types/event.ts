@@ -82,6 +82,8 @@ export interface EventHint {
   mechanism?: Partial<Mechanism>;
   syntheticException?: Error | null;
   originalException?: unknown;
+  /** Error created in the `catch` block of the browser SDK's `sentryWrapped`, to find its frame in the stack. */
+  sentryWrappedCatchSite?: Error;
   attachments?: Attachment[];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   data?: any;

@@ -1,6 +1,13 @@
 import * as Sentry from '@sentry/node';
 import { openAiChatCompletion } from '@sentry-internal/node-integration-tests';
 
+const REASONING_ITEM = {
+  type: 'reasoning',
+  id: 'rs_12345xyz',
+  summary: [],
+  encrypted_content: 'gAAAAA-encrypted-reasoning',
+};
+
 class MockOpenAIToolCalls {
   constructor(config) {
     this.apiKey = config.apiKey;
@@ -174,11 +181,20 @@ class MockOpenAIToolCalls {
       sequence_number: 1,
     };
 
+    // Reasoning output item, which must not be recorded as a tool call
+    yield {
+      type: 'response.output_item.done',
+      response_id: responseId,
+      output_index: 0,
+      item: REASONING_ITEM,
+      sequence_number: 2,
+    };
+
     // Function call output item added
     yield {
       type: 'response.output_item.added',
       response_id: responseId,
-      output_index: 0,
+      output_index: 1,
       item: {
         type: 'function_call',
         id: 'fc_12345xyz',
@@ -186,7 +202,7 @@ class MockOpenAIToolCalls {
         name: 'get_weather',
         arguments: '',
       },
-      sequence_number: 2,
+      sequence_number: 3,
     };
 
     // Function call arguments delta events
@@ -194,9 +210,9 @@ class MockOpenAIToolCalls {
       type: 'response.function_call_arguments.delta',
       response_id: responseId,
       item_id: 'fc_12345xyz',
-      output_index: 0,
+      output_index: 1,
       delta: '{"latitude":48.8566,"longitude":2.3522}',
-      sequence_number: 3,
+      sequence_number: 4,
     };
 
     // Function call arguments done
@@ -204,16 +220,16 @@ class MockOpenAIToolCalls {
       type: 'response.function_call_arguments.done',
       response_id: responseId,
       item_id: 'fc_12345xyz',
-      output_index: 0,
+      output_index: 1,
       arguments: '{"latitude":48.8566,"longitude":2.3522}',
-      sequence_number: 4,
+      sequence_number: 5,
     };
 
     // Output item done
     yield {
       type: 'response.output_item.done',
       response_id: responseId,
-      output_index: 0,
+      output_index: 1,
       item: {
         type: 'function_call',
         id: 'fc_12345xyz',
@@ -221,7 +237,7 @@ class MockOpenAIToolCalls {
         name: 'get_weather',
         arguments: '{"latitude":48.8566,"longitude":2.3522}',
       },
-      sequence_number: 5,
+      sequence_number: 6,
     };
 
     // Response completed event
@@ -234,6 +250,7 @@ class MockOpenAIToolCalls {
         model: params.model,
         status: 'completed',
         output: [
+          REASONING_ITEM,
           {
             type: 'function_call',
             id: 'fc_12345xyz',
@@ -244,7 +261,7 @@ class MockOpenAIToolCalls {
         ],
         usage: { input_tokens: 8, output_tokens: 12, total_tokens: 20 },
       },
-      sequence_number: 6,
+      sequence_number: 7,
     };
   }
 }

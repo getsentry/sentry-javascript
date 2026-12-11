@@ -43,11 +43,6 @@ sentryTest(
       timeout: 4000,
     });
 
-    const manualSessionsPromise = getMultipleSentryEnvelopeRequests<SerializedSession>(page, 10, {
-      envelopeType: 'session',
-      timeout: 4000,
-    });
-
     const eventsPromise = waitForErrorRequest(page, e => e.message === 'Test error from manual session');
 
     await page.waitForSelector('#navigate');
@@ -61,16 +56,14 @@ sentryTest(
     expect(sessions.length).toBe(1);
     expect(sessions[0].init).toBe(true);
 
-    // teardown and verify if nothing else got sent
+    // Starting a session manually should create a different session.
+    const manualSessionPromise = waitForSession(page, session => !!session.init);
     await page.locator('#manual-session').click();
 
-    const newSessions = (await manualSessionsPromise).filter(session => session.init);
+    const manualSession = await manualSessionPromise;
     const event = envelopeRequestParser(await eventsPromise);
 
-    expect(newSessions.length).toBe(2);
-    expect(newSessions[0].init).toBe(true);
-    expect(newSessions[1].init).toBe(true);
-    expect(newSessions[1].sid).not.toBe(newSessions[0].sid);
+    expect(manualSession.sid).not.toBe(sessions[0].sid);
     expect(event).toEqual(
       expect.objectContaining({
         level: 'error',

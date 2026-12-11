@@ -78,8 +78,8 @@ export function callFrameToStackFrame(
   const filename = url ? url.replace(/^file:\/\//, '') : undefined;
 
   // CallFrame row/col are 0 based, whereas StackFrame are 1 based
-  const colno = frame.location.columnNumber ? frame.location.columnNumber + 1 : undefined;
-  const lineno = frame.location.lineNumber ? frame.location.lineNumber + 1 : undefined;
+  const colno = frame.location.columnNumber !== undefined ? frame.location.columnNumber + 1 : undefined;
+  const lineno = frame.location.lineNumber !== undefined ? frame.location.lineNumber + 1 : undefined;
 
   return {
     filename,

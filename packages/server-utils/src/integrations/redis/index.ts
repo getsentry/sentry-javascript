@@ -341,4 +341,4 @@ function instrumentNodeRedis(options: RedisIntegrationOptions): void {
  * });
  * ```
  */
-export const redisIntegration = defineIntegration(_redisIntegration);
+export const redisIntegration = /* @__PURE__ */ defineIntegration(_redisIntegration);

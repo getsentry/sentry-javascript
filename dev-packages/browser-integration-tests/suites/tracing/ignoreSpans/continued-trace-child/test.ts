@@ -10,11 +10,11 @@ import {
 } from '../../../../utils/helpers';
 import { getSpanOp, waitForStreamedSpans } from '../../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest());
+
 sentryTest(
   'ignoring a child span preserves the positive sampling decision of a continued trace when propagating it',
   async ({ getLocalTestUrl, page }) => {
-    sentryTest.skip(shouldSkipTracingTest());
-
     const url = await getLocalTestUrl({ testDir: __dirname });
 
     const clientReportPromise = waitForClientReportRequest(page);

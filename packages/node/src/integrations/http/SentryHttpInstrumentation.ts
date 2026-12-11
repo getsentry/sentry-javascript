@@ -14,10 +14,10 @@ import { NODE_VERSION } from '../../nodeVersion';
 import { errorMonitor } from 'node:events';
 import * as http from 'node:http';
 
-const FULLY_SUPPORTS_HTTP_DIAGNOSTICS_CHANNEL =
+const FULLY_SUPPORTS_HTTP_DIAGNOSTICS_CHANNEL = /* @__PURE__ */ (() =>
   (NODE_VERSION.major === 22 && NODE_VERSION.minor >= 12) ||
   (NODE_VERSION.major === 23 && NODE_VERSION.minor >= 2) ||
-  NODE_VERSION.major >= 24;
+  NODE_VERSION.major >= 24)();
 
 export interface OutgoingHttpRequestInstrumentationOptions {
   /**

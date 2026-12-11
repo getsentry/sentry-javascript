@@ -2,6 +2,7 @@ import * as childProcess from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { NextConfigObject, SentryBuildOptions } from '../types';
+import { isTracingExcludedAtBuildTime } from '../webpack';
 import { hasOnlyAppRouterPages } from './pagesRouterDetection';
 import { shouldInjectReleaseIntoClient } from './release';
 import { getTunnelRouteInjectedValues } from './tunnel';
@@ -74,6 +75,11 @@ export function setUpBuildTimeVariables(
 
   if (userSentryOptions.deterministicPrerenders) {
     buildTimeVariables._sentryDeterministicPrerenders = 'true';
+  }
+
+  // See `getDefaultIntegrations` in `client/index.ts`.
+  if (isTracingExcludedAtBuildTime(userNextConfig, userSentryOptions)) {
+    buildTimeVariables._sentryTracing = 'false';
   }
 
   // See `client/routing/nextRoutingInstrumentation.ts`.

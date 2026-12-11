@@ -1,5 +1,21 @@
+import { URL_PATH } from '@sentry/conventions/attributes';
+import type { SerializedStreamedSpan } from '@sentry/core';
 import { afterAll, describe, expect } from 'vitest';
 import { cleanupChildProcesses, createEsmAndCjsTests } from '../../../utils/runner';
+
+// Lists each span with its parent, as `span < parent`. Fastify spans carry their `fastify.type`.
+function spanTree(items: SerializedStreamedSpan[]): string[] {
+  const label = (span: SerializedStreamedSpan | undefined): string => {
+    const type = span?.attributes['fastify.type']?.value;
+    return type ? `${span?.name} (${type})` : `${span?.name}`;
+  };
+  const byId = new Map(items.map(item => [item.span_id, item]));
+
+  return items
+    .filter(item => !item.is_segment)
+    .map(item => `${label(item)} < ${label(byId.get(item.parent_span_id ?? ''))}`)
+    .sort();
+}
 
 describe('fastify v5 auto-instrumentation', () => {
   afterAll(() => {
@@ -18,7 +34,7 @@ describe('fastify v5 auto-instrumentation', () => {
         const key = path;
         return [
           key,
-          runner.collectStreamedSpansUntilSegment(span => span.attributes['url.path']?.value === key),
+          runner.collectStreamedSpansUntilSegment(span => span.attributes[URL_PATH]?.value === key),
         ] as const;
       });
       const responses = new Map<string, { headers: Record<string, string> } | undefined>();
@@ -176,6 +192,49 @@ describe('fastify v5 auto-instrumentation', () => {
       });
     },
   );
+
+  createEsmAndCjsTests(__dirname, 'scenario-hooks.mjs', 'instrument-no-hook-spans.mjs', (createRunner, test) => {
+    test('creates no hook spans with `instrumentHooks: false`', async () => {
+      const paths = ['/orders', '/health', '/invoices', '/missing'];
+      const runner = createRunner();
+      const collectors = paths.map(path =>
+        runner.collectStreamedSpansUntilSegment(span => span.attributes[URL_PATH]?.value === path),
+      );
+      const started = runner.start();
+      for (const path of paths) {
+        await started.makeRequest('get', path, { expectError: path === '/missing' });
+      }
+      await started.completed();
+      const [orders, health, invoices, missing] = await Promise.all(collectors);
+
+      expect(spanTree(orders!)).toEqual([
+        '/orders (request-handler) < /orders',
+        '/orders < GET /orders',
+        'sign-response < /orders',
+        'verify-session < /orders',
+      ]);
+      // The handler calls `reply.send()` itself, so the `onSend` hook runs inside the handler span.
+      expect(spanTree(health!)).toEqual([
+        '/health (request-handler) < /health',
+        '/health < GET /health',
+        'sign-response < /health (request-handler)',
+        'verify-session < /health',
+      ]);
+      expect(spanTree(invoices!)).toEqual([
+        '/invoices (request-handler) < /invoices',
+        '/invoices < GET /invoices',
+        'sign-response < /invoices',
+        'verify-session < /invoices',
+      ]);
+      // The not-found handler keeps its span. Its `preHandler` hook gets none.
+      expect(spanTree(missing!)).toEqual([
+        'Request handler < GET',
+        'fastify - not-found-handler (hook) < Request handler',
+        'sign-response < fastify - not-found-handler (hook)',
+        'verify-session < Request handler',
+      ]);
+    });
+  });
 
   createEsmAndCjsTests(__dirname, 'scenario.mjs', 'instrument-no-tracing.mjs', (createRunner, test) => {
     test('captures errors thrown in route handlers without tracing', async () => {

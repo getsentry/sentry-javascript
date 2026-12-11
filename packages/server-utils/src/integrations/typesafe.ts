@@ -67,4 +67,4 @@ function instrumentTypeSafe(options: TypeSafeOptions): void {
  * Subscribes to the `orchestrion:@typesafe-ai/sdk:system-one` channel injected into
  * `TypeSafeClient.systemOne`, so it requires the Sentry runtime hook or bundler plugin.
  */
-export const typesafeIntegration = defineIntegration(_typesafeIntegration);
+export const typesafeIntegration = /* @__PURE__ */ defineIntegration(_typesafeIntegration);

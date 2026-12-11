@@ -2,9 +2,11 @@ import { expect } from '@playwright/test';
 import { sentryTest } from '../../../utils/fixtures';
 import { shouldSkipReplayTest, waitForReplayRequest } from '../../../utils/replayHelpers';
 
+sentryTest.skip(shouldSkipReplayTest());
+
 sentryTest('should output logger messages', async ({ getLocalTestUrl, page }) => {
   // In minified bundles we do not have logger messages, so we skip the test
-  if (shouldSkipReplayTest() || (process.env.PW_BUNDLE || '').includes('_min')) {
+  if ((process.env.PW_BUNDLE || '').includes('_min')) {
     sentryTest.skip();
   }
 

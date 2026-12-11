@@ -40,8 +40,8 @@ import type {
 } from '@sentry/core';
 import { defineIntegration, safeSetSpanJSONAttributes } from '@sentry/core';
 
-export const readFileAsync = promisify(readFile);
-export const readDirAsync = promisify(readdir);
+export const readFileAsync = /* @__PURE__ */ promisify(readFile);
+export const readDirAsync = /* @__PURE__ */ promisify(readdir);
 
 const INTEGRATION_NAME = 'Context' as const;
 
@@ -146,7 +146,7 @@ const _nodeContextIntegration = ((options: ContextOptions = {}) => {
 /**
  * Capture context about the environment and the device that the client is running on, to events.
  */
-export const nodeContextIntegration = defineIntegration(_nodeContextIntegration);
+export const nodeContextIntegration = /* @__PURE__ */ defineIntegration(_nodeContextIntegration);
 
 /**
  * Updates the context with dynamic values that can change

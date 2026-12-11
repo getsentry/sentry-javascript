@@ -25,7 +25,10 @@ async function run() {
           warnings: [],
         }),
       }),
-      state: 'I cannot log in, and I also want a refund for last month.',
+      state: [
+        { type: 'text', text: 'I cannot log in, and I also want a refund for last month.' },
+        { type: 'file', mediaType: 'image/png', data: 'iVBORw0KGgoAAAANSUhEUg==' },
+      ],
       questions: {
         authIssue: { type: 'boolean', instructions: 'Is there a login problem?' },
         department: {

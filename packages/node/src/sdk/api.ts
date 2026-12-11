@@ -23,4 +23,5 @@ export function getSentryRelease(fallback?: string): string | undefined {
 }
 
 /** Node.js stack parser */
-export const defaultStackParser: StackParser = createStackParser(nodeStackLineParser(createGetModuleFromFilename()));
+export const defaultStackParser = /* @__PURE__ */ ((): StackParser =>
+  createStackParser(/* @__PURE__ */ nodeStackLineParser(createGetModuleFromFilename())))();

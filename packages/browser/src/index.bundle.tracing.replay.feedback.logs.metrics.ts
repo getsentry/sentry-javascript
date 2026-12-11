@@ -1,7 +1,4 @@
-import { registerSpanErrorInstrumentation } from '@sentry/core';
 import { feedbackAsyncIntegration } from './feedbackAsync';
-
-registerSpanErrorInstrumentation();
 
 export * from './index.bundle.base';
 

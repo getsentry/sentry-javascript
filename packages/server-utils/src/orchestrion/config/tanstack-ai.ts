@@ -12,7 +12,7 @@ export const tanstackAiConfig = [
   },
 ] satisfies InstrumentationConfig[];
 
-export const tanstackAiModuleNames = getModuleNames(tanstackAiConfig);
+export const tanstackAiModuleNames = /* @__PURE__ */ getModuleNames(tanstackAiConfig);
 
 export const tanstackAiChannels = {
   TANSTACK_AI_CHAT: 'orchestrion:@tanstack/ai:chat',

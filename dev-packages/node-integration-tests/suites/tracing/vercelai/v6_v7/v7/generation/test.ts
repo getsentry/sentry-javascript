@@ -68,7 +68,10 @@ describe('Vercel AI integration experimental_decide', () => {
               expect(JSON.parse(decideSpan.attributes[GEN_AI_INPUT_MESSAGES]?.value as string)).toEqual([
                 {
                   type: 'evaluation',
-                  state: 'I cannot log in, and I also want a refund for last month.',
+                  state: [
+                    { type: 'text', text: 'I cannot log in, and I also want a refund for last month.' },
+                    { type: 'file', mediaType: 'image/png', data: '[Blob substitute]' },
+                  ],
                   questions: {
                     authIssue: { type: 'boolean', instructions: 'Is there a login problem?' },
                     department: {

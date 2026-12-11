@@ -26,13 +26,14 @@ type MistralChannelContext = OrchestrionChannelContext & {
 
 // Each instrumented channel maps to the gen_ai operation its span reports. Streaming methods publish
 // on their own channel, so the span knows it is a stream before the result exists.
-const INSTRUMENTED_CHANNELS = [
-  { channel: CHANNELS.MISTRAL_CHAT, operation: 'chat', streaming: false },
-  { channel: CHANNELS.MISTRAL_CHAT_STREAM, operation: 'chat', streaming: true },
-  { channel: CHANNELS.MISTRAL_EMBEDDINGS, operation: 'embeddings', streaming: false },
-  { channel: CHANNELS.MISTRAL_AGENTS, operation: 'invoke_agent', streaming: false },
-  { channel: CHANNELS.MISTRAL_AGENTS_STREAM, operation: 'invoke_agent', streaming: true },
-] as const;
+const INSTRUMENTED_CHANNELS = /* @__PURE__ */ (() =>
+  [
+    { channel: CHANNELS.MISTRAL_CHAT, operation: 'chat', streaming: false },
+    { channel: CHANNELS.MISTRAL_CHAT_STREAM, operation: 'chat', streaming: true },
+    { channel: CHANNELS.MISTRAL_EMBEDDINGS, operation: 'embeddings', streaming: false },
+    { channel: CHANNELS.MISTRAL_AGENTS, operation: 'invoke_agent', streaming: false },
+    { channel: CHANNELS.MISTRAL_AGENTS_STREAM, operation: 'invoke_agent', streaming: true },
+  ] as const)();
 
 const _mistralAIIntegration = ((options: MistralOptions = {}) => {
   return {
@@ -114,4 +115,4 @@ function createGenAiSpan(
 /**
  * An integration to instrument @mistralai/mistrailai.
  */
-export const mistralAIIntegration = defineIntegration(_mistralAIIntegration);
+export const mistralAIIntegration = /* @__PURE__ */ defineIntegration(_mistralAIIntegration);

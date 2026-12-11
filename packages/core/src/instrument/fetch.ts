@@ -2,10 +2,11 @@
 import { getClient } from '../currentScopes';
 import type { HandlerDataFetch } from '../types/instrument';
 import type { WebFetchHeaders } from '../types/webfetchapi';
+import { setFetchErrorStack, setFetchErrorUrlHost } from '../utils/eventbuilder';
 import { isError, isObjectLike, isRequest } from '../utils/is';
 import { isBrowser } from '../utils/isBrowser';
 import { addNonEnumerableProperty, fill } from '../utils/object';
-import { supportsNativeFetch } from '../utils/supports';
+import { isNativeFunction, supportsNativeFetch } from '../utils/supports';
 import { timestampInSeconds } from '../utils/time';
 import { safeUnref } from '../utils/timer';
 import { GLOBAL_OBJ } from '../utils/worldwide';
@@ -111,12 +112,14 @@ function instrumentFetch(onFetchResolved?: (response: Response) => void): void {
             });
 
             if (isError(error) && error.stack === undefined) {
-              // NOTE: If you are a Sentry user, and you are seeing this stack frame,
-              //       it means the error, that was caused by your fetch call did not
-              //       have a stack trace, so the SDK backfilled the stack trace so
-              //       you can see which fetch call failed.
-              error.stack = virtualError.stack;
-              addNonEnumerableProperty(error, 'framesToPop', 1);
+              // Kept off `error.stack`, so that the app gets the error as the browser threw it:
+              // `is-network-error` (and `p-retry`) only accept Safari's "Load failed" without a stack.
+              // The event builders use this stack instead, so events still show which fetch call failed.
+              setFetchErrorStack(error, virtualError.stack);
+            } else if (isBrowser() && isNativeFunction(target) && isError(error) && error.name === 'TypeError') {
+              // Browsers record the stack of a native fetch error at the call site,
+              // so the innermost frame of this error is this proxy trap.
+              addNonEnumerableProperty(error, '__sentry_fetch_frame__', true);
             }
 
             // We enhance fetch error messages with hostname information based on the configuration.
@@ -147,7 +150,7 @@ function instrumentFetch(onFetchResolved?: (response: Response) => void): void {
                   } else {
                     // Store hostname as non-enumerable property for Sentry-only enhancement
                     // This preserves the original error message for third-party packages
-                    addNonEnumerableProperty(error, '__sentry_fetch_url_host__', hostname);
+                    setFetchErrorUrlHost(error, hostname);
                   }
                 }
               } catch {

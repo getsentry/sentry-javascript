@@ -17,7 +17,7 @@ const INTEGRATION_NAME = 'ChildProcess' as const;
  * Capture breadcrumbs and events for child processes.
  * For worker thread events, use `workerThreadsIntegration()` instead.
  */
-export const childProcessIntegration = defineIntegration((options: Options = {}) => {
+export const childProcessIntegration = /* @__PURE__ */ defineIntegration((options: Options = {}) => {
   return {
     name: INTEGRATION_NAME,
     setup() {

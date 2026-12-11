@@ -20,6 +20,7 @@ export type {
   ExclusiveEventHintOrCaptureContext,
   Log,
   LogSeverityLevel,
+  ExhaustiveDataCollection,
 } from '@sentry/core';
 
 export type { BrowserOptions } from './client';

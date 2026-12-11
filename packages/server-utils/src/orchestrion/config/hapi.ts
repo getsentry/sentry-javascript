@@ -35,7 +35,7 @@ export const hapiConfig = [
   },
 ] satisfies InstrumentationConfig[];
 
-export const hapiModuleNames = getModuleNames(hapiConfig);
+export const hapiModuleNames = /* @__PURE__ */ getModuleNames(hapiConfig);
 
 export const hapiChannels = {
   HAPI_ROUTE: 'orchestrion:@hapi/hapi:route',

@@ -23,7 +23,7 @@ function writeTempDir(files: Record<string, string>): string {
 }
 
 describe('resolveWranglerConfig', () => {
-  it('parses wrangler.toml', () => {
+  it('parses wrangler.toml', async () => {
     const dir = writeTempDir({
       'wrangler.toml': [
         'main = "src/index.ts"',
@@ -34,22 +34,22 @@ describe('resolveWranglerConfig', () => {
       ].join('\n'),
     });
 
-    const result = resolveWranglerConfig(dir);
+    const result = await resolveWranglerConfig(dir);
     expect(result).toBeDefined();
     // wrangler resolves `main` to an absolute path against the config dir.
     expect(result!.config.main).toBe(join(dir, 'src/index.ts'));
     expect(result!.config.durableObjects).toEqual([{ name: 'MY_DO', className: 'MyDurableObject' }]);
   });
 
-  it('keeps a package specifier `main` unchanged', () => {
+  it('keeps a package specifier `main` unchanged', async () => {
     const dir = writeTempDir({
       'wrangler.jsonc': JSON.stringify({ main: '@astrojs/cloudflare/entrypoints/server' }),
     });
 
-    expect(resolveWranglerConfig(dir)!.config.main).toBe('@astrojs/cloudflare/entrypoints/server');
+    expect((await resolveWranglerConfig(dir))!.config.main).toBe('@astrojs/cloudflare/entrypoints/server');
   });
 
-  it('parses wrangler.json', () => {
+  it('parses wrangler.json', async () => {
     const dir = writeTempDir({
       'wrangler.json': JSON.stringify({
         main: 'src/worker.ts',
@@ -59,13 +59,13 @@ describe('resolveWranglerConfig', () => {
       }),
     });
 
-    const result = resolveWranglerConfig(dir);
+    const result = await resolveWranglerConfig(dir);
     expect(result).toBeDefined();
     expect(result!.config.main).toBe(join(dir, 'src/worker.ts'));
     expect(result!.config.durableObjects).toEqual([{ name: 'DO_A', className: 'A' }]);
   });
 
-  it('parses wrangler.jsonc (strips comments)', () => {
+  it('parses wrangler.jsonc (strips comments)', async () => {
     const dir = writeTempDir({
       'wrangler.jsonc': [
         '{',
@@ -81,13 +81,13 @@ describe('resolveWranglerConfig', () => {
       ].join('\n'),
     });
 
-    const result = resolveWranglerConfig(dir);
+    const result = await resolveWranglerConfig(dir);
     expect(result).toBeDefined();
     expect(result!.config.main).toBe(join(dir, 'src/index.ts'));
     expect(result!.config.durableObjects).toEqual([{ name: 'DO', className: 'MyDO' }]);
   });
 
-  it('parses JSONC with trailing commas', () => {
+  it('parses JSONC with trailing commas', async () => {
     const dir = writeTempDir({
       'wrangler.jsonc': [
         '{',
@@ -101,39 +101,39 @@ describe('resolveWranglerConfig', () => {
       ].join('\n'),
     });
 
-    const result = resolveWranglerConfig(dir);
+    const result = await resolveWranglerConfig(dir);
     expect(result!.config.main).toBe(join(dir, 'src/index.ts'));
     expect(result!.config.durableObjects).toEqual([{ name: 'DO', className: 'MyDO' }]);
   });
 
-  it('parses TOML single-quoted (literal) strings', () => {
+  it('parses TOML single-quoted (literal) strings', async () => {
     const dir = writeTempDir({ 'wrangler.toml': "main = 'src/index.ts'" });
 
-    const result = resolveWranglerConfig(dir);
+    const result = await resolveWranglerConfig(dir);
     expect(result!.config.main).toBe(join(dir, 'src/index.ts'));
   });
 
-  it('prefers wrangler.json over wrangler.toml (matching wrangler itself)', () => {
+  it('prefers wrangler.json over wrangler.toml (matching wrangler itself)', async () => {
     const dir = writeTempDir({
       'wrangler.toml': 'main = "from-toml.ts"',
       'wrangler.json': '{ "main": "from-json.ts" }',
     });
 
-    const result = resolveWranglerConfig(dir);
+    const result = await resolveWranglerConfig(dir);
     expect(result!.config.main).toBe(join(dir, 'from-json.ts'));
   });
 
-  it('prefers wrangler.jsonc over wrangler.toml (matching wrangler itself)', () => {
+  it('prefers wrangler.jsonc over wrangler.toml (matching wrangler itself)', async () => {
     const dir = writeTempDir({
       'wrangler.toml': 'main = "from-toml.ts"',
       'wrangler.jsonc': '{ "main": "from-jsonc.ts" }',
     });
 
-    const result = resolveWranglerConfig(dir);
+    const result = await resolveWranglerConfig(dir);
     expect(result!.config.main).toBe(join(dir, 'from-jsonc.ts'));
   });
 
-  it('handles TOML with commented-out bindings', () => {
+  it('handles TOML with commented-out bindings', async () => {
     const dir = writeTempDir({
       'wrangler.toml': [
         'main = "src/index.ts"',
@@ -148,11 +148,11 @@ describe('resolveWranglerConfig', () => {
       ].join('\n'),
     });
 
-    const result = resolveWranglerConfig(dir);
+    const result = await resolveWranglerConfig(dir);
     expect(result!.config.durableObjects).toEqual([{ name: 'REAL', className: 'RealDO' }]);
   });
 
-  it('handles multiple DO bindings', () => {
+  it('handles multiple DO bindings', async () => {
     const dir = writeTempDir({
       'wrangler.toml': [
         'main = "src/index.ts"',
@@ -167,41 +167,41 @@ describe('resolveWranglerConfig', () => {
       ].join('\n'),
     });
 
-    const result = resolveWranglerConfig(dir);
+    const result = await resolveWranglerConfig(dir);
     expect(result!.config.durableObjects).toHaveLength(2);
     expect(result!.config.durableObjects[0]).toEqual({ name: 'DO_A', className: 'A' });
     expect(result!.config.durableObjects[1]).toEqual({ name: 'DO_B', className: 'B' });
   });
 
-  it('returns undefined when no config exists', () => {
+  it('returns undefined when no config exists', async () => {
     const dir = writeTempDir({});
-    expect(resolveWranglerConfig(dir)).toBeUndefined();
+    expect(await resolveWranglerConfig(dir)).toBeUndefined();
   });
 
-  it('returns undefined for explicit non-existent path', () => {
-    expect(resolveWranglerConfig('/tmp', '/tmp/nonexistent.toml')).toBeUndefined();
+  it('returns undefined for explicit non-existent path', async () => {
+    expect(await resolveWranglerConfig('/tmp', '/tmp/nonexistent.toml')).toBeUndefined();
   });
 
-  it('resolves a relative explicit path against the root', () => {
+  it('resolves a relative explicit path against the root', async () => {
     const dir = writeTempDir({ 'custom.toml': 'main = "src/index.ts"' });
 
-    const result = resolveWranglerConfig(dir, 'custom.toml');
+    const result = await resolveWranglerConfig(dir, 'custom.toml');
     expect(result).toBeDefined();
     expect(result!.config.main).toBe(join(dir, 'src/index.ts'));
     expect(result!.configDir).toBe(dir);
   });
 
-  it('returns undefined for an empty config file instead of crashing', () => {
+  it('returns undefined for an empty config file instead of crashing', async () => {
     const dir = writeTempDir({ 'wrangler.json': '' });
-    expect(resolveWranglerConfig(dir)).toBeUndefined();
+    expect(await resolveWranglerConfig(dir)).toBeUndefined();
   });
 
-  it('returns undefined for invalid TOML instead of crashing', () => {
+  it('returns undefined for invalid TOML instead of crashing', async () => {
     const dir = writeTempDir({ 'wrangler.toml': 'main = [' });
-    expect(resolveWranglerConfig(dir)).toBeUndefined();
+    expect(await resolveWranglerConfig(dir)).toBeUndefined();
   });
 
-  it('skips DO bindings with a script_name (class lives in another worker)', () => {
+  it('skips DO bindings with a script_name (class lives in another worker)', async () => {
     const dir = writeTempDir({
       'wrangler.json': JSON.stringify({
         main: 'src/index.ts',
@@ -214,11 +214,11 @@ describe('resolveWranglerConfig', () => {
       }),
     });
 
-    const result = resolveWranglerConfig(dir);
+    const result = await resolveWranglerConfig(dir);
     expect(result!.config.durableObjects).toEqual([{ name: 'LOCAL', className: 'LocalDO' }]);
   });
 
-  it('uses only the active environment DO bindings (does not union across envs)', () => {
+  it('uses only the active environment DO bindings (does not union across envs)', async () => {
     // wrangler flattens to the active environment (top level here, since no
     // CLOUDFLARE_ENV), matching what the deployed Worker actually binds. A
     // class bound only in a non-active env is intentionally not included.
@@ -236,11 +236,11 @@ describe('resolveWranglerConfig', () => {
       }),
     });
 
-    const result = resolveWranglerConfig(dir);
+    const result = await resolveWranglerConfig(dir);
     expect(result!.config.durableObjects).toEqual([{ name: 'TOP', className: 'TopDO' }]);
   });
 
-  it('honors CLOUDFLARE_ENV for both main and DO bindings', () => {
+  it('honors CLOUDFLARE_ENV for both main and DO bindings', async () => {
     const dir = writeTempDir({
       'wrangler.json': JSON.stringify({
         main: 'src/index.ts',
@@ -257,7 +257,7 @@ describe('resolveWranglerConfig', () => {
     const previous = process.env.CLOUDFLARE_ENV;
     process.env.CLOUDFLARE_ENV = 'staging';
     try {
-      const result = resolveWranglerConfig(dir)!;
+      const result = (await resolveWranglerConfig(dir))!;
       expect(result.config.main).toBe(join(dir, 'src/staging.ts'));
       expect(result.config.durableObjects).toEqual([{ name: 'STAGING_DO', className: 'StagingDO' }]);
     } finally {
@@ -266,23 +266,23 @@ describe('resolveWranglerConfig', () => {
     }
   });
 
-  it('reads the worker name', () => {
+  it('reads the worker name', async () => {
     const dir = writeTempDir({
       'wrangler.json': JSON.stringify({ name: 'my-worker', main: 'src/index.ts' }),
     });
 
-    expect(resolveWranglerConfig(dir)!.config.name).toBe('my-worker');
+    expect((await resolveWranglerConfig(dir))!.config.name).toBe('my-worker');
   });
 
-  it('reads the compatibility date', () => {
+  it('reads the compatibility date', async () => {
     const dir = writeTempDir({
       'wrangler.json': JSON.stringify({ name: 'my-worker', main: 'src/index.ts', compatibility_date: '2025-06-17' }),
     });
 
-    expect(resolveWranglerConfig(dir)!.config.compatibilityDate).toBe('2025-06-17');
+    expect((await resolveWranglerConfig(dir))!.config.compatibilityDate).toBe('2025-06-17');
   });
 
-  it('reads the deployed worker name and compatibility date of the CLOUDFLARE_ENV environment', () => {
+  it('reads the deployed worker name and compatibility date of the CLOUDFLARE_ENV environment', async () => {
     const dir = writeTempDir({
       'wrangler.json': JSON.stringify({
         name: 'my-worker',
@@ -295,7 +295,7 @@ describe('resolveWranglerConfig', () => {
     const previous = process.env.CLOUDFLARE_ENV;
     process.env.CLOUDFLARE_ENV = 'staging';
     try {
-      const { config } = resolveWranglerConfig(dir)!;
+      const { config } = (await resolveWranglerConfig(dir))!;
       expect(config.name).toBe('my-worker-staging');
       expect(config.compatibilityDate).toBe('2025-03-10');
     } finally {
@@ -304,7 +304,7 @@ describe('resolveWranglerConfig', () => {
     }
   });
 
-  it('parses workflow bindings', () => {
+  it('parses workflow bindings', async () => {
     const dir = writeTempDir({
       'wrangler.json': JSON.stringify({
         main: 'src/index.ts',
@@ -315,14 +315,14 @@ describe('resolveWranglerConfig', () => {
       }),
     });
 
-    const result = resolveWranglerConfig(dir);
+    const result = await resolveWranglerConfig(dir);
     expect(result!.config.workflows).toEqual([
       { name: 'my-workflow', className: 'MyWorkflow' },
       { name: 'other', className: 'OtherWorkflow' },
     ]);
   });
 
-  it('parses workflow bindings from TOML', () => {
+  it('parses workflow bindings from TOML', async () => {
     const dir = writeTempDir({
       'wrangler.toml': [
         'main = "src/index.ts"',
@@ -334,11 +334,11 @@ describe('resolveWranglerConfig', () => {
       ].join('\n'),
     });
 
-    const result = resolveWranglerConfig(dir);
+    const result = await resolveWranglerConfig(dir);
     expect(result!.config.workflows).toEqual([{ name: 'my-workflow', className: 'MyWorkflow' }]);
   });
 
-  it('skips workflow bindings with a script_name (class lives in another worker)', () => {
+  it('skips workflow bindings with a script_name (class lives in another worker)', async () => {
     const dir = writeTempDir({
       'wrangler.json': JSON.stringify({
         main: 'src/index.ts',
@@ -349,18 +349,18 @@ describe('resolveWranglerConfig', () => {
       }),
     });
 
-    const result = resolveWranglerConfig(dir);
+    const result = await resolveWranglerConfig(dir);
     expect(result!.config.workflows).toEqual([{ name: 'local', className: 'LocalWorkflow' }]);
   });
 
-  it('defaults workflows to an empty array when none are configured', () => {
+  it('defaults workflows to an empty array when none are configured', async () => {
     const dir = writeTempDir({ 'wrangler.json': JSON.stringify({ main: 'src/index.ts' }) });
 
-    const result = resolveWranglerConfig(dir);
+    const result = await resolveWranglerConfig(dir);
     expect(result!.config.workflows).toEqual([]);
   });
 
-  it('collects a self-bound service entrypoint', () => {
+  it('collects a self-bound service entrypoint', async () => {
     const dir = writeTempDir({
       'wrangler.json': JSON.stringify({
         name: 'worker-self',
@@ -369,11 +369,11 @@ describe('resolveWranglerConfig', () => {
       }),
     });
 
-    const result = resolveWranglerConfig(dir);
+    const result = await resolveWranglerConfig(dir);
     expect(result!.config.workerEntrypoints).toEqual(['InternalEntry']);
   });
 
-  it('collects multiple self-bound entrypoints from a wrangler.jsonc', () => {
+  it('collects multiple self-bound entrypoints from a wrangler.jsonc', async () => {
     // Mirrors the `worker-workerentrypoint-rpc` integration test's config shape:
     // several `services[].entrypoint` entries in a JSONC file (comments +
     // trailing commas), all self-bound to this worker.
@@ -391,11 +391,11 @@ describe('resolveWranglerConfig', () => {
       ].join('\n'),
     });
 
-    const result = resolveWranglerConfig(dir);
+    const result = await resolveWranglerConfig(dir);
     expect(result!.config.workerEntrypoints).toEqual(['BindingEntrypoint', 'NoPropagationEntrypoint']);
   });
 
-  it("ignores outward service entrypoints (they name another worker's export)", () => {
+  it("ignores outward service entrypoints (they name another worker's export)", async () => {
     const dir = writeTempDir({
       'wrangler.json': JSON.stringify({
         name: 'worker-self',
@@ -407,11 +407,11 @@ describe('resolveWranglerConfig', () => {
       }),
     });
 
-    const result = resolveWranglerConfig(dir);
+    const result = await resolveWranglerConfig(dir);
     expect(result!.config.workerEntrypoints).toEqual(['InternalEntry']);
   });
 
-  it('derives no entrypoints when the worker has no name', () => {
+  it('derives no entrypoints when the worker has no name', async () => {
     const dir = writeTempDir({
       'wrangler.json': JSON.stringify({
         main: 'src/index.ts',
@@ -419,14 +419,14 @@ describe('resolveWranglerConfig', () => {
       }),
     });
 
-    const result = resolveWranglerConfig(dir);
+    const result = await resolveWranglerConfig(dir);
     expect(result!.config.workerEntrypoints).toEqual([]);
   });
 
-  it('defaults workerEntrypoints to an empty array when no services are configured', () => {
+  it('defaults workerEntrypoints to an empty array when no services are configured', async () => {
     const dir = writeTempDir({ 'wrangler.json': JSON.stringify({ name: 'w', main: 'src/index.ts' }) });
 
-    const result = resolveWranglerConfig(dir);
+    const result = await resolveWranglerConfig(dir);
     expect(result!.config.workerEntrypoints).toEqual([]);
   });
 });
@@ -508,13 +508,13 @@ describe('unstable_readConfig: service-binding entrypoint semantics', () => {
 });
 
 describe('sameWorkerBindings', () => {
-  function sameWorkerBindings(files: Record<string, string>) {
-    return resolveWranglerConfig(writeTempDir(files))!.config.sameWorkerBindings;
+  async function sameWorkerBindings(files: Record<string, string>) {
+    return (await resolveWranglerConfig(writeTempDir(files)))!.config.sameWorkerBindings;
   }
 
-  it('includes Durable Object bindings declared by this worker', () => {
+  it('includes Durable Object bindings declared by this worker', async () => {
     expect(
-      sameWorkerBindings({
+      await sameWorkerBindings({
         'wrangler.json': JSON.stringify({
           name: 'my-worker',
           main: 'src/index.ts',
@@ -524,9 +524,9 @@ describe('sameWorkerBindings', () => {
     ).toEqual([{ bindingName: 'COUNTER', className: 'Counter' }]);
   });
 
-  it('keeps every binding name pointing at the same Durable Object class', () => {
+  it('keeps every binding name pointing at the same Durable Object class', async () => {
     expect(
-      sameWorkerBindings({
+      await sameWorkerBindings({
         'wrangler.json': JSON.stringify({
           name: 'my-worker',
           main: 'src/index.ts',
@@ -544,9 +544,9 @@ describe('sameWorkerBindings', () => {
     ]);
   });
 
-  it('excludes Durable Object bindings owned by another worker', () => {
+  it('excludes Durable Object bindings owned by another worker', async () => {
     expect(
-      sameWorkerBindings({
+      await sameWorkerBindings({
         'wrangler.json': JSON.stringify({
           name: 'my-worker',
           main: 'src/index.ts',
@@ -558,10 +558,10 @@ describe('sameWorkerBindings', () => {
     ).toEqual([]);
   });
 
-  it('excludes a Durable Object binding carrying this worker as `script_name`', () => {
+  it('excludes a Durable Object binding carrying this worker as `script_name`', async () => {
     // A `script_name` binding is never wrapped by this build, propagation would target an uninstrumented receiver.
     expect(
-      sameWorkerBindings({
+      await sameWorkerBindings({
         'wrangler.json': JSON.stringify({
           name: 'my-worker',
           main: 'src/index.ts',
@@ -573,9 +573,9 @@ describe('sameWorkerBindings', () => {
     ).toEqual([]);
   });
 
-  it('includes self service bindings and excludes bindings to other workers', () => {
+  it('includes self service bindings and excludes bindings to other workers', async () => {
     expect(
-      sameWorkerBindings({
+      await sameWorkerBindings({
         'wrangler.json': JSON.stringify({
           name: 'my-worker',
           main: 'src/index.ts',
@@ -592,9 +592,9 @@ describe('sameWorkerBindings', () => {
     ]);
   });
 
-  it('derives nothing from service bindings when the config omits `name`', () => {
+  it('derives nothing from service bindings when the config omits `name`', async () => {
     expect(
-      sameWorkerBindings({
+      await sameWorkerBindings({
         'wrangler.json': JSON.stringify({
           main: 'src/index.ts',
           services: [{ binding: 'SELF', service: 'my-worker', entrypoint: 'AdminEntry' }],
@@ -603,10 +603,10 @@ describe('sameWorkerBindings', () => {
     ).toEqual([]);
   });
 
-  it('never includes workflow bindings or tail consumers', () => {
+  it('never includes workflow bindings or tail consumers', async () => {
     // Workflow bindings never reach the RPC instrumentation, tail consumers are not `env` bindings.
     expect(
-      sameWorkerBindings({
+      await sameWorkerBindings({
         'wrangler.json': JSON.stringify({
           name: 'my-worker',
           main: 'src/index.ts',

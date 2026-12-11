@@ -95,11 +95,14 @@ const COMMON_NICKNAMES: Record<string, string> = {
   '@hourly': '0 * * * *',
 };
 
-const NICKNAMES: Record<CronDialect, Record<string, string>> = {
+const NICKNAMES: Record<CronDialect, Record<string, string>> = /* @__PURE__ */ ((): Record<
+  CronDialect,
+  Record<string, string>
+> => ({
   'node-cron': { ...COMMON_NICKNAMES, '@annually': '0 0 1 1 *', '@midnight': '0 0 * * *' },
   cron: { ...COMMON_NICKNAMES, '@minutely': '* * * * *', '@weekdays': '0 0 * * 1-5', '@weekends': '0 0 * * 0,6' },
   'cron-parser': COMMON_NICKNAMES,
-};
+}))();
 
 const MONTHS = [
   'january',

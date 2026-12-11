@@ -13,7 +13,7 @@ const INTEGRATION_NAME = 'FileSystem' as const;
  *
  * @param options Configuration for this integration.
  */
-export const fsIntegration = defineIntegration((options: FsInstrumentationConfig = {}) => {
+export const fsIntegration = /* @__PURE__ */ defineIntegration((options: FsInstrumentationConfig = {}) => {
   return {
     name: INTEGRATION_NAME,
     setupOnce() {

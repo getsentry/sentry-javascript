@@ -1,4 +1,3 @@
-import { registerSpanErrorInstrumentation } from '@sentry/core';
 import {
   consoleLoggingIntegrationShim,
   elementTimingIntegrationShim,
@@ -6,8 +5,6 @@ import {
   loggerShim,
   metricsShim,
 } from '@sentry-internal/integration-shims';
-
-registerSpanErrorInstrumentation();
 
 export * from './index.bundle.base';
 

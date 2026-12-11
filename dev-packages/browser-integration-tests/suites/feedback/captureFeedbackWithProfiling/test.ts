@@ -1,17 +1,14 @@
 import { expect } from '@playwright/test';
 import { getSpanOp, waitForStreamedSpan } from '../../../utils/spanUtils';
 import { sentryTest } from '../../../utils/fixtures';
-import {
-  envelopeRequestParser,
-  getEnvelopeType,
-  shouldSkipFeedbackTest,
-  shouldSkipTracingTest,
-} from '../../../utils/helpers';
+import { envelopeRequestParser, getEnvelopeType, shouldSkipTracingTest } from '../../../utils/helpers';
+
+sentryTest.skip(shouldSkipTracingTest());
 
 sentryTest(
   'feedback should have trace_id when profiling is enabled and idle span has ended',
   async ({ getLocalTestUrl, page, browserName }) => {
-    if (shouldSkipFeedbackTest() || shouldSkipTracingTest() || browserName !== 'chromium') {
+    if (browserName !== 'chromium') {
       sentryTest.skip();
     }
 
