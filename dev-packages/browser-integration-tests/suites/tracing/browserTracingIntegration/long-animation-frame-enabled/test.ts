@@ -3,7 +3,7 @@ import { expect } from '@playwright/test';
 import { SEMANTIC_ATTRIBUTE_SENTRY_OP, SEMANTIC_ATTRIBUTE_SENTRY_ORIGIN } from '@sentry/browser';
 import type { Event } from '@sentry/core';
 import { sentryTest } from '../../../../utils/fixtures';
-import { getFirstSentryEnvelopeRequest, shouldSkipTracingTest } from '../../../../utils/helpers';
+import { getFirstSentryEnvelopeRequest, shouldSkipTracingTest, waitForNextFrame } from '../../../../utils/helpers';
 
 sentryTest(
   'should capture long animation frame for top-level script.',
@@ -76,8 +76,11 @@ sentryTest(
 
     await page.goto(url);
 
-    // trigger long animation frame function
-    await page.getByRole('button').click();
+    // Separate mousedown and click into different frames so LoAF reports the click handler.
+    await page.getByRole('button').hover();
+    await page.mouse.down();
+    await waitForNextFrame(page);
+    await page.mouse.up();
 
     await new Promise(resolve => setTimeout(resolve, 1000));
 

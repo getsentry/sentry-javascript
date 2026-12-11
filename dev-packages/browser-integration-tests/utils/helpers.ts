@@ -580,3 +580,12 @@ export async function waitForTracingHeadersOnUrl(
       });
   });
 }
+
+/**
+ * Resolves after the current frame has been presented (double rAF).
+ */
+export async function waitForNextFrame(page: Page): Promise<void> {
+  await page.evaluate(
+    () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  );
+}
