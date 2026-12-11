@@ -89,7 +89,10 @@ IMPORT_SURFACES.forEach(({ name, apiPrefix }) => {
     // is covered by the unit tests.
     test('captures a thrown third-party `HTTPError`', async ({ page }) => {
       const errorPromise = waitForError('nuxt-4', async errorEvent => {
-        return !!errorEvent?.exception?.values?.some(value => value.value === 'Nuxt 4 third-party HTTPError');
+        return (
+          errorEvent.request?.url?.endsWith(`${apiPrefix}/third-party-http-error`) === true &&
+          !!errorEvent?.exception?.values?.some(value => value.value === 'Nuxt 4 third-party HTTPError')
+        );
       });
 
       await page.goto(`/fetch-server-routes?apiPrefix=${apiPrefix}`);
