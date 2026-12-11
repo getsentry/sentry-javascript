@@ -739,6 +739,26 @@ describe('setupSourceMaps hooks', () => {
       expect(nitroConfig.rollupConfig.plugins.length).toBeGreaterThan(0);
     });
 
+    it.each([
+      [{ client: true }, false],
+      [{ server: true }, true],
+      [true, true],
+    ])('passes the server value of `excludeTracing: %j` to the Nitro plugin', async (excludeTracing, expected) => {
+      const mockNuxt = createMockNuxt({ _prepare: false, dev: false });
+      const { mockAddVitePlugin } = createMockAddVitePlugin();
+
+      setupSourceMaps({ bundleSizeOptimizations: { excludeTracing } }, mockNuxt as unknown as Nuxt, mockAddVitePlugin);
+      await mockNuxt.triggerHook('modules:done');
+      await mockNuxt.triggerHook('nitro:config', {
+        rollupConfig: { plugins: [] as unknown[], output: {} },
+        dev: false,
+      });
+
+      expect(mockSentryRollupPlugin).toHaveBeenCalledWith(
+        expect.objectContaining({ bundleSizeOptimizations: { excludeTracing: expected } }),
+      );
+    });
+
     it.each<{
       label: string;
       del: boolean;

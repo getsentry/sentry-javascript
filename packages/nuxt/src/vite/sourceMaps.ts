@@ -3,7 +3,7 @@ import type { Nuxt } from '@nuxt/schema';
 import { getDisabledSourcemapsOptions, type InternalOptions, resolveReleaseName } from '@sentry/bundler-plugins/core';
 import { sentryRollupPlugin } from '@sentry/bundler-plugins/rollup';
 import { sentryVitePlugin } from '@sentry/bundler-plugins/vite';
-import { resolveSourceMapsFeatures, warnOnRemovedBuildOptions } from '@sentry/core';
+import { resolveExcludeTracing, resolveSourceMapsFeatures, warnOnRemovedBuildOptions } from '@sentry/core';
 import type { NitroConfig } from 'nitropack';
 import type { Plugin } from 'vite';
 import type { SentryNuxtModuleOptions } from '../common/types';
@@ -160,6 +160,10 @@ export function setupSourceMaps(
     nitroConfig.rollupConfig.plugins.push(
       sentryRollupPlugin({
         ...serverPluginOptions,
+        bundleSizeOptimizations: {
+          ...serverPluginOptions.bundleSizeOptimizations,
+          excludeTracing: resolveExcludeTracing(moduleOptions.bundleSizeOptimizations?.excludeTracing).server,
+        },
         injectModuleVersions: true,
         _metaOptions: { ...serverPluginOptions._metaOptions, projectRoot: nuxt.options.rootDir },
       }),
