@@ -4,8 +4,11 @@ import { isDevMode } from './isDevMode';
 import { isVinext } from './isVinext';
 
 test('Should send a span for instrumented server actions', async ({ page }) => {
+  const traceId = crypto.randomUUID().replaceAll('-', '');
+  await page.setExtraHTTPHeaders({ 'sentry-trace': `${traceId}-${traceId.slice(0, 16)}-1` });
+
   const serverActionSpanPromise = waitForStreamedSpan('nextjs-16', span => {
-    return span.name === 'myServerAction' && span.is_segment;
+    return span.trace_id === traceId && span.name === 'myServerAction' && span.is_segment;
   });
 
   await page.goto('/server-action');
@@ -27,6 +30,9 @@ test('Should send a wrapped server action as a child of a nextjs span', async ({
   test.skip(isDevMode, 'this magically only works in production');
   test.skip(isVinext, 'vinext emits no request span for the server action POST');
 
+  const traceId = crypto.randomUUID().replaceAll('-', '');
+  await page.setExtraHTTPHeaders({ 'sentry-trace': `${traceId}-${traceId.slice(0, 16)}-1` });
+
   // On Workers the request span comes from `withSentry`
   const requestSpanOrigin = getRuntime() === 'cloudflare' ? 'auto.http.cloudflare' : 'auto';
 
@@ -37,10 +43,11 @@ test('Should send a wrapped server action as a child of a nextjs span', async ({
     return (
       spans.some(
         span =>
+          span.trace_id === traceId &&
           span.name === 'POST /server-action' &&
           span.is_segment &&
           span.attributes['sentry.origin']?.value === requestSpanOrigin,
-      ) && spans.some(span => span.name === 'myServerAction' && span.is_segment)
+      ) && spans.some(span => span.trace_id === traceId && span.name === 'myServerAction' && span.is_segment)
     );
   });
 

@@ -1,3 +1,4 @@
+import { hasRequestId } from './request-id';
 import { HTTP_ROUTE, SENTRY_SEGMENT_NAME_SOURCE } from '@sentry/conventions/attributes';
 import { MIDDLEWARE } from '@sentry/conventions/op';
 import { expect, test } from '@playwright/test';
@@ -14,16 +15,23 @@ import { isVinext } from './isVinext';
 
 const MIDDLEWARE_SEGMENT_NAME = 'middleware GET /api/endpoint-behind-middleware';
 
-test('Should create a span for middleware', async ({ request }) => {
+test('Should create a span for middleware', async ({ request }, testInfo) => {
   test.skip(getRuntime() === 'cloudflare', 'On Workers the middleware span is a child of the request span');
 
-  const spansPromise = collectStreamedSpansUntilSegment('nextjs-16', MIDDLEWARE_SEGMENT_NAME);
+  const spansPromise = collectStreamedSpansUntilSegment(
+    'nextjs-16',
+    span => hasRequestId(span, testInfo.testId) && span.is_segment && span.name === MIDDLEWARE_SEGMENT_NAME,
+  );
 
   const routeSpanPromise = waitForStreamedSpan('nextjs-16', span => {
-    return span.name === 'GET /api/endpoint-behind-middleware' && span.is_segment;
+    return (
+      hasRequestId(span, testInfo.testId) && span.name === 'GET /api/endpoint-behind-middleware' && span.is_segment
+    );
   });
 
-  const response = await request.get('/api/endpoint-behind-middleware');
+  const response = await request.get('/api/endpoint-behind-middleware', {
+    headers: { 'x-request-id': testInfo.testId },
+  });
   expect(await response.json()).toStrictEqual({ name: 'John Doe' });
 
   const spans = await spansPromise;
@@ -62,24 +70,34 @@ test('Should create a span for middleware', async ({ request }) => {
 for (const incomingTrace of [false, true]) {
   test(`Should parent the route segment to the middleware segment (incoming trace: ${incomingTrace})`, async ({
     request,
-  }) => {
+  }, testInfo) => {
     test.skip(getRuntime() === 'cloudflare', 'On Workers the middleware span is a child of the request span');
     test.skip(isVinext, 'vinext does not hand the trace of the middleware over to the render');
 
     const spansPromise = collectStreamedSpans(
       'nextjs-16',
       spans =>
-        spans.some(span => span.is_segment && span.name === MIDDLEWARE_SEGMENT_NAME) &&
-        spans.some(span => span.is_segment && span.name === 'GET /api/endpoint-behind-middleware'),
+        spans.some(
+          span => hasRequestId(span, testInfo.testId) && span.is_segment && span.name === MIDDLEWARE_SEGMENT_NAME,
+        ) &&
+        spans.some(
+          span =>
+            hasRequestId(span, testInfo.testId) &&
+            span.is_segment &&
+            span.name === 'GET /api/endpoint-behind-middleware',
+        ),
     );
 
     const response = await request.get('/api/endpoint-behind-middleware', {
-      headers: incomingTrace
-        ? {
-            'sentry-trace': '12312012123120121231201212312012-1121201211212012-1',
-            baggage: 'sentry-trace_id=12312012123120121231201212312012,sentry-sampled=true,sentry-sample_rate=1',
-          }
-        : {},
+      headers: {
+        'x-request-id': testInfo.testId,
+        ...(incomingTrace
+          ? {
+              'sentry-trace': '12312012123120121231201212312012-1121201211212012-1',
+              baggage: 'sentry-trace_id=12312012123120121231201212312012,sentry-sampled=true,sentry-sample_rate=1',
+            }
+          : {}),
+      },
     });
     expect(await response.json()).toStrictEqual({ name: 'John Doe' });
 
@@ -98,24 +116,33 @@ for (const incomingTrace of [false, true]) {
   });
 }
 
-test('Should name the middleware segment after the route of the request', async ({ request }) => {
+test('Should name the middleware segment after the route of the request', async ({ request }, testInfo) => {
   test.skip(getRuntime() === 'cloudflare', 'On Workers the middleware span is a child of the request span');
   test.skip(isVinext, 'vinext does not hand the trace of the middleware over to the render');
 
   const spansPromise = collectStreamedSpans(
     'nextjs-16',
     spans =>
-      spans.some(span => span.is_segment && span.name === 'middleware GET /page-behind-proxy/[id]') &&
-      spans.some(span => span.is_segment && span.name === 'GET /page-behind-proxy/[id]'),
+      spans.some(
+        span =>
+          hasRequestId(span, testInfo.testId) &&
+          span.is_segment &&
+          span.name === 'middleware GET /page-behind-proxy/[id]',
+      ) &&
+      spans.some(
+        span => hasRequestId(span, testInfo.testId) && span.is_segment && span.name === 'GET /page-behind-proxy/[id]',
+      ),
   );
   const envelopeWithSegment = (name: string) =>
     waitForStreamedSpanEnvelope('nextjs-16', envelope =>
-      envelope[1].some(([, container]) => container.items.some(span => span.is_segment && span.name === name)),
+      envelope[1].some(([, container]) =>
+        container.items.some(span => hasRequestId(span, testInfo.testId) && span.is_segment && span.name === name),
+      ),
     );
   const middlewareEnvelopePromise = envelopeWithSegment('middleware GET /page-behind-proxy/[id]');
   const renderEnvelopePromise = envelopeWithSegment('GET /page-behind-proxy/[id]');
 
-  const response = await request.get('/page-behind-proxy/123');
+  const response = await request.get('/page-behind-proxy/123', { headers: { 'x-request-id': testInfo.testId } });
   expect(response.status()).toBe(200);
 
   const spans = await spansPromise;
@@ -136,12 +163,18 @@ test('Should name the middleware segment after the route of the request', async 
 
 // `withSentry` from `@sentry/nextjs/cloudflare` wraps the Worker entry, so middleware runs inside the request's
 // `http.server` segment and its span is a child of it rather than a segment of its own.
-test('Should create a span for middleware inside the request segment of the Worker', async ({ request }) => {
+test('Should create a span for middleware inside the request segment of the Worker', async ({ request }, testInfo) => {
   test.skip(getRuntime() !== 'cloudflare', 'Only on Workers the request span of `withSentry` is the segment');
 
-  const spansPromise = collectStreamedSpansUntilSegment('nextjs-16', 'GET /api/endpoint-behind-middleware');
+  const spansPromise = collectStreamedSpansUntilSegment(
+    'nextjs-16',
+    span =>
+      hasRequestId(span, testInfo.testId) && span.is_segment && span.name === 'GET /api/endpoint-behind-middleware',
+  );
 
-  const response = await request.get('/api/endpoint-behind-middleware');
+  const response = await request.get('/api/endpoint-behind-middleware', {
+    headers: { 'x-request-id': testInfo.testId },
+  });
   expect(await response.json()).toStrictEqual({ name: 'John Doe' });
 
   const spans = await spansPromise;
@@ -158,16 +191,20 @@ test('Should create a span for middleware inside the request segment of the Work
   expect(getSpanOp(middlewareSpan)).toBe('middleware');
 });
 
-test('Faulty middlewares', async ({ request }) => {
+test('Faulty middlewares', async ({ request }, testInfo) => {
   test.skip(isDevMode, 'Throwing crashes the dev server atm'); // https://github.com/vercel/next.js/issues/85261
   test.skip(getRuntime() === 'cloudflare', 'On Workers the middleware span is a child of the request span');
   const middlewareSpanPromise = waitForStreamedSpan('nextjs-16', span => {
-    return span.name === MIDDLEWARE_SEGMENT_NAME && span.is_segment;
+    return hasRequestId(span, testInfo.testId) && span.name === MIDDLEWARE_SEGMENT_NAME && span.is_segment;
   });
 
-  request.get('/api/endpoint-behind-middleware', { headers: { 'x-should-throw': '1' } }).catch(() => {
-    // Noop
-  });
+  request
+    .get('/api/endpoint-behind-middleware', {
+      headers: { 'x-request-id': testInfo.testId, ...{ 'x-should-throw': '1' } },
+    })
+    .catch(() => {
+      // Noop
+    });
 
   await test.step('should record spans', async () => {
     const middlewareSpan = await middlewareSpanPromise;
@@ -180,20 +217,26 @@ test('Faulty middlewares', async ({ request }) => {
   // await test.step('should record exceptions', async () => { ... });
 });
 
-test('Faulty middlewares inside the request segment of the Worker', async ({ request }) => {
+test('Faulty middlewares inside the request segment of the Worker', async ({ request }, testInfo) => {
   test.skip(getRuntime() !== 'cloudflare', 'Only on Workers the request span of `withSentry` is the segment');
   // The middleware throws, so the request span of `withSentry` keeps the middleware name, like the middleware segment
   // of Node.js.
   const spansPromise = collectStreamedSpans(
     'nextjs-16',
     spans =>
-      spans.some(span => span.is_segment && span.name === MIDDLEWARE_SEGMENT_NAME) &&
-      spans.some(span => !span.is_segment && span.name === 'middleware GET'),
+      spans.some(
+        span => hasRequestId(span, testInfo.testId) && span.is_segment && span.name === MIDDLEWARE_SEGMENT_NAME,
+      ) &&
+      spans.some(span => hasRequestId(span, testInfo.testId) && !span.is_segment && span.name === 'middleware GET'),
   );
 
-  request.get('/api/endpoint-behind-middleware', { headers: { 'x-should-throw': '1' } }).catch(() => {
-    // Noop
-  });
+  request
+    .get('/api/endpoint-behind-middleware', {
+      headers: { 'x-request-id': testInfo.testId, ...{ 'x-should-throw': '1' } },
+    })
+    .catch(() => {
+      // Noop
+    });
 
   const spans = await spansPromise;
   const segmentSpan = spans.find(span => span.is_segment)!;
@@ -206,7 +249,7 @@ test('Faulty middlewares inside the request segment of the Worker', async ({ req
   expect(getSpanOp(middlewareSpan)).toBe('middleware');
 });
 
-test('Should trace outgoing fetch requests inside middleware', async ({ request }) => {
+test('Should trace outgoing fetch requests inside middleware', async ({ request }, testInfo) => {
   test.skip(isDevMode, 'The fetch requests ends up in a separate tx in dev atm');
   test.skip(
     isVinext && getRuntime() === 'bun',
@@ -229,9 +272,13 @@ test('Should trace outgoing fetch requests inside middleware', async ({ request 
     );
   });
 
-  request.get('/api/endpoint-behind-middleware', { headers: { 'x-should-make-request': '1' } }).catch(() => {
-    // Noop
-  });
+  request
+    .get('/api/endpoint-behind-middleware', {
+      headers: { 'x-request-id': testInfo.testId, ...{ 'x-should-make-request': '1' } },
+    })
+    .catch(() => {
+      // Noop
+    });
 
   const fetchSpan = await fetchSpanPromise;
 
