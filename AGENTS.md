@@ -78,6 +78,12 @@ Uses **Git Flow** (see `docs/gitflow.md`).
   is the span op category (`auto.queue.kafkajs.producer`, not `auto.kafkajs.producer`).
   `sdk/valid-span-origin` checks the rest.
 
+- Prefer the call-site rewriter in `@sentry/bundler-plugins/rewriter`
+  (`packages/bundler-plugins/src/rewriter/`) for build-time code that rewrites, wraps or injects
+  into a module. Write a `RewriteRule` and run it with `createTransformPlugin` (Vite, Rollup) or
+  `createTransformLoader` (webpack, Turbopack). Do not add another parser, a regex or string
+  rewrite, or your own source map code. If the rewriter cannot do what you need, extend it.
+
 ## Linting & Formatting
 
 Use `pnpm run lint` (Oxlint) and `pnpm run format` (Oxfmt). Never run ESLint or Prettier, and never add their config
