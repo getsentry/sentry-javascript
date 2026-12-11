@@ -13,13 +13,8 @@ import {
 } from '@sentry/conventions/attributes';
 import type { GenAiSpanResult } from '../core/span-hooks';
 import { runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
-import {
-  getEvaluationInputMessages,
-  getEvaluationOutputMessages,
-  getGenAiSpanOp,
-  markCancelledIfAborted,
-  resolveGenAiCallRecording,
-} from '../core/utils';
+import { getEvaluationInputMessages, getEvaluationOutputMessages } from '../core/decide';
+import { getGenAiSpanOp, mapObjectValues, markCancelledIfAborted, resolveGenAiCallRecording } from '../core/utils';
 import { TANSTACK_AI_ORIGIN } from './constants';
 import type { TanstackAIOptions } from './index';
 import type { TanstackAICallInfo } from './types';
@@ -75,9 +70,7 @@ export function startTanstackAIActivitySpan(
           // The embedding vectors are not recorded, like in the provider integrations.
           ...(operation === 'decide' &&
             recordOutputs && {
-              [GEN_AI_OUTPUT_MESSAGES]: getEvaluationOutputMessages(
-                Object.fromEntries(Object.entries(answers).map(([key, answer]) => [key, toWireAnswer(answer)])),
-              ),
+              [GEN_AI_OUTPUT_MESSAGES]: getEvaluationOutputMessages(mapObjectValues(answers, toWireAnswer)),
             }),
         });
       }
@@ -91,10 +84,7 @@ export function startTanstackAIActivitySpan(
  * of the nearest option). The `gen_ai.output.messages` schema has the answers of the model, so we change
  * them back.
  */
-function toWireAnswer(answer: unknown): unknown {
-  if (!isObjectLike(answer)) {
-    return answer;
-  }
+function toWireAnswer(answer: Record<string, unknown>): unknown {
   const { type, value, probability, ...rest } = answer;
   return type === 'boolean'
     ? { type: 'noul', noul: probability }
