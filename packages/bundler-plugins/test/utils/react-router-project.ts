@@ -10,18 +10,21 @@ export interface StubRouter {
   wrappedBy?: string;
 }
 
-function writePackage(root: string, name: string, code: string): void {
+function writePackage(root: string, name: string, code: string, type?: 'module'): void {
   const dir = path.join(root, 'node_modules', ...name.split('/'));
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name, version: '1.0.0', main: 'index.js' }));
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name, version: '1.0.0', main: 'index.js', type }));
   fs.writeFileSync(path.join(dir, 'index.js'), code);
 }
 
 /**
- * Creates an app with stub `react-router-dom` and, unless `withSentryReact` is false, stub `@sentry/react`
- * packages. Its `src/main.js` creates a browser router and a memory router and puts them on `globalThis.routers`.
+ * Creates an app with a stub `react-router-dom` and a stub `@sentry/react`: `current` has the router wrappers,
+ * `old` is an ES module without them, and `none` leaves the package out. Its `src/main.js` creates a browser
+ * router and a memory router and puts them on `globalThis.routers`.
  */
-export function createReactRouterProject({ withSentryReact = true } = {}): string {
+export function createReactRouterProject({
+  sentryReact = 'current',
+}: { sentryReact?: 'current' | 'old' | 'none' } = {}): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sentry-react-router-'));
   fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'app', private: true }));
   writePackage(
@@ -33,7 +36,10 @@ export function createReactRouterProject({ withSentryReact = true } = {}): strin
       '',
     ].join('\n'),
   );
-  if (withSentryReact) {
+  if (sentryReact === 'old') {
+    writePackage(root, '@sentry/react', 'export function init() {}\n', 'module');
+  }
+  if (sentryReact === 'current') {
     writePackage(
       root,
       '@sentry/react',

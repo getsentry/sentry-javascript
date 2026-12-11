@@ -66,8 +66,17 @@ describe('React Router instrumentation (vite)', () => {
     expect(routers.memory?.wrappedBy).toBeUndefined();
   });
 
+  it('builds an app whose @sentry/react has no router wrappers and keeps the original functions', async () => {
+    root = createReactRouterProject({ sentryReact: 'old' });
+
+    const routers = runAndReadRouters(await buildApp({}));
+
+    expect(routers.browser).toEqual({ kind: 'browser', routes: [{ path: '/' }] });
+    expect(routers.memory).toEqual({ kind: 'memory', routes: [{ path: '/memory' }] });
+  });
+
   it('builds an app without @sentry/react and does not warn', async () => {
-    root = createReactRouterProject({ withSentryReact: false });
+    root = createReactRouterProject({ sentryReact: 'none' });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
     const routers = runAndReadRouters(await buildApp({}));
@@ -77,7 +86,7 @@ describe('React Router instrumentation (vite)', () => {
   });
 
   it('reports an app without @sentry/react in debug mode', async () => {
-    root = createReactRouterProject({ withSentryReact: false });
+    root = createReactRouterProject({ sentryReact: 'none' });
     vi.spyOn(console, 'info').mockImplementation(() => undefined);
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);

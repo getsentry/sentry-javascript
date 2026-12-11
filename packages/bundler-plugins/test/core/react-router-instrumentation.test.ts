@@ -8,10 +8,7 @@ beforeAll(async () => {
 });
 
 const ID = '/app/src/main.tsx';
-const BROWSER_IMPORT =
-  "import { _INTERNAL_wrapCreateBrowserRouter as __sentry_INTERNAL_wrapCreateBrowserRouter } from '@sentry/react';\n";
-const MEMORY_IMPORT =
-  "import { _INTERNAL_wrapCreateMemoryRouter as __sentry_INTERNAL_wrapCreateMemoryRouter } from '@sentry/react';\n";
+const SENTRY_IMPORT = "import * as __sentryReact from '@sentry/react';\n";
 
 const withSentryReact: PluginContextLike = {
   resolve: async source => (source === '@sentry/react' ? { id: '/app/node_modules/@sentry/react/index.js' } : null),
@@ -34,8 +31,8 @@ describe('reactRouterInstrumentationRule', () => {
   it('wraps a call of createBrowserRouter from react-router-dom', async () => {
     const code = "import { createBrowserRouter } from 'react-router-dom';\nconst router = createBrowserRouter(routes);";
     expect((await rewrite(code)).code).toBe(
-      `${BROWSER_IMPORT}import { createBrowserRouter } from 'react-router-dom';\n` +
-        'const router = __sentry_INTERNAL_wrapCreateBrowserRouter(createBrowserRouter)(routes);',
+      `${SENTRY_IMPORT}import { createBrowserRouter } from 'react-router-dom';\n` +
+        'const router = (__sentryReact._INTERNAL_wrapCreateBrowserRouter || (f => f))(createBrowserRouter)(routes);',
     );
   });
 
@@ -47,22 +44,24 @@ describe('reactRouterInstrumentationRule', () => {
     ].join('\n');
     expect((await rewrite(code)).code).toBe(
       [
-        `${BROWSER_IMPORT}${MEMORY_IMPORT}import { createHashRouter, createMemoryRouter } from 'react-router';`,
-        'const hash = __sentry_INTERNAL_wrapCreateBrowserRouter(createHashRouter)(routes);',
-        'const memory = __sentry_INTERNAL_wrapCreateMemoryRouter(createMemoryRouter)(routes, { initialEntries: ["/"] });',
+        `${SENTRY_IMPORT}import { createHashRouter, createMemoryRouter } from 'react-router';`,
+        'const hash = (__sentryReact._INTERNAL_wrapCreateBrowserRouter || (f => f))(createHashRouter)(routes);',
+        'const memory = (__sentryReact._INTERNAL_wrapCreateMemoryRouter || (f => f))(createMemoryRouter)(routes, { initialEntries: ["/"] });',
       ].join('\n'),
     );
   });
 
   it('wraps a call of an aliased import', async () => {
     const code = "import { createBrowserRouter as make } from 'react-router';\nmake(routes);";
-    expect((await rewrite(code)).code).toContain('__sentry_INTERNAL_wrapCreateBrowserRouter(make)(routes);');
+    expect((await rewrite(code)).code).toContain(
+      '(__sentryReact._INTERNAL_wrapCreateBrowserRouter || (f => f))(make)(routes);',
+    );
   });
 
   it('wraps a call through a namespace import', async () => {
     const code = "import * as ReactRouter from 'react-router-dom';\nReactRouter.createBrowserRouter(routes);";
     expect((await rewrite(code)).code).toContain(
-      '__sentry_INTERNAL_wrapCreateBrowserRouter(ReactRouter.createBrowserRouter)(routes);',
+      '(__sentryReact._INTERNAL_wrapCreateBrowserRouter || (f => f))(ReactRouter.createBrowserRouter)(routes);',
     );
   });
 
@@ -73,20 +72,22 @@ describe('reactRouterInstrumentationRule', () => {
       'export function b() { return createBrowserRouter(other); }',
     ].join('\n');
     const output = (await rewrite(code)).code as string;
-    expect(output.split('__sentry_INTERNAL_wrapCreateBrowserRouter(createBrowserRouter)')).toHaveLength(3);
+    expect(
+      output.split('(__sentryReact._INTERNAL_wrapCreateBrowserRouter || (f => f))(createBrowserRouter)'),
+    ).toHaveLength(3);
     expect(output.split("from '@sentry/react'")).toHaveLength(2);
   });
 
   it('adds the import after directives', async () => {
     const code = "'use client';\nimport { createBrowserRouter } from 'react-router-dom';\ncreateBrowserRouter(routes);";
-    expect((await rewrite(code)).code).toMatch(/^'use client';\nimport \{ _INTERNAL_wrapCreateBrowserRouter/);
+    expect((await rewrite(code)).code).toMatch(/^'use client';\nimport \* as __sentryReact from '@sentry\/react';\n/);
   });
 
   it('leaves the arguments as written', async () => {
     const routes = '[{ path: "/", element: <App />, children: [{ path: "a", lazy: () => import("./a") }] }]';
     const code = `import { createBrowserRouter } from 'react-router-dom';\ncreateBrowserRouter(${routes}, { basename: '/app' });`;
     expect((await rewrite(code)).code).toContain(
-      `__sentry_INTERNAL_wrapCreateBrowserRouter(createBrowserRouter)(${routes}, { basename: '/app' });`,
+      `(__sentryReact._INTERNAL_wrapCreateBrowserRouter || (f => f))(createBrowserRouter)(${routes}, { basename: '/app' });`,
     );
   });
 
@@ -100,7 +101,9 @@ describe('reactRouterInstrumentationRule', () => {
       reactRouterInstrumentationRule(),
       componentAnnotationRule({}),
     ]).transform(code, ID, withSentryReact);
-    expect(output?.code).toContain('__sentry_INTERNAL_wrapCreateBrowserRouter(createBrowserRouter)([');
+    expect(output?.code).toContain(
+      '(__sentryReact._INTERNAL_wrapCreateBrowserRouter || (f => f))(createBrowserRouter)([',
+    );
     expect(output?.code).toContain('<div data-sentry-component="App"');
   });
 
@@ -148,10 +151,25 @@ describe('reactRouterInstrumentationRule', () => {
       expect(debug).not.toHaveBeenCalled();
     });
 
-    it('for a module that the rule already rewrote', async () => {
-      const code = "import { createBrowserRouter } from 'react-router-dom';\ncreateBrowserRouter(routes);";
+    it.each([
+      ['a browser router', "import { createBrowserRouter } from 'react-router-dom';\ncreateBrowserRouter(routes);"],
+      [
+        'every kind of router',
+        [
+          "'use client';",
+          "import { createBrowserRouter, createHashRouter, createMemoryRouter } from 'react-router';",
+          'createBrowserRouter(routes);',
+          'createHashRouter(routes);',
+          'createMemoryRouter(routes);',
+        ].join('\n'),
+      ],
+    ])('for a module that the rule already rewrote, with %s', async (_name, code) => {
       const once = (await rewrite(code)).code as string;
-      expect((await rewrite(once)).code).toBeUndefined();
+      expect(once).toContain("import * as __sentryReact from '@sentry/react';");
+      const { code: twice, warn, debug } = await rewrite(once);
+      expect(twice).toBeUndefined();
+      expect(warn).not.toHaveBeenCalled();
+      expect(debug).not.toHaveBeenCalled();
     });
 
     it('for a module in node_modules', async () => {
@@ -183,7 +201,9 @@ describe('reactRouterInstrumentationRule', () => {
         'createBrowserRouter(routes);',
       ].join('\n');
       const { code: output, warn, debug } = await rewrite(code);
-      expect(output).toContain('__sentry_INTERNAL_wrapCreateBrowserRouter(createBrowserRouter)(routes);');
+      expect(output).toContain(
+        '(__sentryReact._INTERNAL_wrapCreateBrowserRouter || (f => f))(createBrowserRouter)(routes);',
+      );
       expect(output).toContain('const create = createBrowserRouter;');
       expect(warn).not.toHaveBeenCalled();
       expect(debug).toHaveBeenCalledWith(

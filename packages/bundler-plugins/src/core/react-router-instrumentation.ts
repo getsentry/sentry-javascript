@@ -4,6 +4,7 @@ import { addImport, findImportedReferences } from '../rewriter';
 const SENTRY_REACT = '@sentry/react';
 const ROUTER_MODULES = new Set(['react-router', 'react-router-dom']);
 const SENTRY_MODULES = new Set([SENTRY_REACT, `${SENTRY_REACT}/react-router`]);
+const NAMESPACE = '__sentryReact';
 
 /**
  * React Router function → the `@sentry/react` wrapper for it. The wrapper
@@ -105,10 +106,11 @@ function wrapCalls(state: RewriteState, ast: ProgramBody, references: ImportedRe
       continue;
     }
     const wrapper = ROUTER_WRAPPERS.get(reference.name) as string;
-    const local = `__sentry${wrapper}`;
-    state.insert(reference.node.start, `${local}(`);
+    // A namespace read of an export that an older `@sentry/react` lacks
+    // gives `undefined` where a named import fails the build.
+    state.insert(reference.node.start, `(${NAMESPACE}.${wrapper} || (f => f))(`);
     state.insert(reference.node.end, ')');
-    addImport(state, ast, `import { ${wrapper} as ${local} } from '${SENTRY_REACT}';`);
+    addImport(state, ast, `import * as ${NAMESPACE} from '${SENTRY_REACT}';`);
     state.report.wrapped.push(label(reference));
   }
 }
