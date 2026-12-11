@@ -3,17 +3,15 @@ import { FILTERED_VALUE } from './filtering-snippets';
 import { shouldFilterDataKey } from './filterKeyValueData';
 
 /**
- * Decodes a query parameter name the way `URLSearchParams` does.
+ * Decodes a query parameter name, or returns `undefined` if its encoding is malformed.
  *
- * `URLSearchParams` itself can't be used here because React Native < 0.80 ships an incomplete version without `keys()`.
+ * `URLSearchParams` can't be used here because React Native < 0.80 ships an incomplete version without `keys()`.
  */
-function decodeQueryKey(encodedKey: string): string {
-  const key = encodedKey.replace(/\+/g, ' ');
+function decodeQueryKey(encodedKey: string): string | undefined {
   try {
-    return decodeURIComponent(key);
+    return decodeURIComponent(encodedKey.replace(/\+/g, ' '));
   } catch {
-    // Malformed encoding must not hide a sensitive name from the filter, so still decode the ASCII characters.
-    return key.replace(/%[0-7][\da-f]/gi, char => decodeURIComponent(char));
+    return undefined;
   }
 }
 
@@ -27,7 +25,8 @@ export function filterQueryPair(pair: string, behavior: CollectBehavior): string
   const encodedKey = separatorIndex === -1 ? pair : pair.slice(0, separatorIndex);
   const key = decodeQueryKey(encodedKey);
 
-  return shouldFilterDataKey(key, behavior) ? `${encodedKey}=${FILTERED_VALUE}` : pair;
+  // A name we can't decode could be sensitive, so filter it too.
+  return key === undefined || shouldFilterDataKey(key, behavior) ? `${encodedKey}=${FILTERED_VALUE}` : pair;
 }
 
 /**

@@ -73,11 +73,11 @@ describe('filterQueryParams', () => {
     });
 
     it.each([
-      ['a lone percent sign', 'to%6Ben%=secret', 'to%6Ben%=[Filtered]'],
-      ['an invalid escape', '%74oken%zz=secret', '%74oken%zz=[Filtered]'],
-      ['an invalid UTF-8 byte', '%74oken%FF=secret', '%74oken%FF=[Filtered]'],
-    ])('filters sensitive param names containing %s', (_, query, expected) => {
-      expect(filterQueryParams(query, true)).toBe(expected);
+      ['a sensitive name', 'to%6Ben%=secret', 'to%6Ben%=[Filtered]'],
+      ['a name matching a non-ASCII deny term', 'caf%C3%A9%=secret', 'caf%C3%A9%=[Filtered]'],
+      ['a harmless name', '100%=foo', '100%=[Filtered]'],
+    ])('filters params with malformed encoding in %s', (_, query, expected) => {
+      expect(filterQueryParams(query, { deny: ['café'] })).toBe(expected);
     });
 
     it('decodes plus signs and multi-byte characters in param names', () => {
