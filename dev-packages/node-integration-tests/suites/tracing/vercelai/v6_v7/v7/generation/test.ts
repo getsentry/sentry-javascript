@@ -1,5 +1,6 @@
 import { afterAll, expect, describe } from 'vitest';
 import {
+  GEN_AI_FUNCTION_ID,
   GEN_AI_INPUT_MESSAGES,
   GEN_AI_OPERATION_NAME,
   GEN_AI_OUTPUT_MESSAGES,
@@ -60,6 +61,7 @@ describe('Vercel AI integration experimental_decide', () => {
               expect(decideSpan.attributes[SENTRY_ORIGIN]?.value).toBe('auto.ai.vercelai');
               expect(decideSpan.attributes[GEN_AI_OPERATION_NAME]?.value).toBe('decide');
               expect(decideSpan.attributes[GEN_AI_PROVIDER_NAME]?.value).toBe('gateway');
+              expect(decideSpan.attributes[GEN_AI_FUNCTION_ID]?.value).toBe('ticket-triage');
               expect(decideSpan.attributes[GEN_AI_REQUEST_MODEL]?.value).toBe('typesafe-ai/jev');
               expect(decideSpan.attributes[GEN_AI_RESPONSE_MODEL]?.value).toBe('typesafe-ai/jev');
               expect(decideSpan.attributes[GEN_AI_USAGE_INPUT_TOKENS]?.value).toBe(275);
@@ -104,6 +106,37 @@ describe('Vercel AI integration experimental_decide', () => {
                   },
                 },
               ]);
+            },
+          })
+          .start()
+          .completed();
+      });
+    },
+    {
+      additionalDependencies: {
+        ai: '^7.0.128',
+      },
+    },
+  );
+
+  createEsmTests(
+    join(__dirname, '../..'),
+    'scenario-decide-in-tool.mjs',
+    'instrument-decide.mjs',
+    (createRunner, test) => {
+      test("records the agent's functionId on a decide span inside a tool", async () => {
+        await createRunner()
+          .expect({
+            span: container => {
+              const invokeAgentSpan = container.items.find(
+                span => span.attributes[SENTRY_OP]?.value === GEN_AI_INVOKE_AGENT,
+              )!;
+              const toolSpan = container.items.find(span => span.attributes[SENTRY_OP]?.value === GEN_AI_EXECUTE_TOOL)!;
+              const decideSpan = container.items.find(span => span.attributes[SENTRY_OP]?.value === GEN_AI_DECIDE)!;
+              expect(invokeAgentSpan.attributes[GEN_AI_FUNCTION_ID]?.value).toBe('support');
+              expect(decideSpan.parent_span_id).toBe(toolSpan.span_id);
+              expect(toolSpan.parent_span_id).toBe(invokeAgentSpan.span_id);
+              expect(decideSpan.attributes[GEN_AI_FUNCTION_ID]?.value).toBe('support');
             },
           })
           .start()
