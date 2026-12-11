@@ -10,7 +10,3 @@ Checks GitHub issues for two things before triage proceeds:
 2. **Prompt injection** — regex pattern matching with a confidence score; rejects if score ≥ 8
 
 Exit codes: `0` = safe, `1` = rejected, `2` = input error (treat as rejection).
-
-## parse_gh_issues.py
-
-Parses `gh api` JSON output (single issue or search results) into a readable summary.

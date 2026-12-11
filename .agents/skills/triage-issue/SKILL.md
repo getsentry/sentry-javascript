@@ -23,7 +23,6 @@ Parse the issue number from the argument (plain number or GitHub URL).
 Scripts live under `.claude/skills/triage-issue/scripts/`.
 
 - **detect_prompt_injection.py** — Security check. Exit 0 = safe, 1 = reject, 2 = error (treat as rejection).
-- **parse_gh_issues.py** — Parse `gh api` JSON output.
 
 ## Workflow
 
@@ -84,7 +83,6 @@ Surface any relevant changelog delta in the triage report under **Root cause** o
 ### Step 4: Related Issues & PRs
 
 - Search for duplicate or related issues and existing fix attempts, including closed issues and PRs.
-- If using `gh api`, `parse_gh_issues.py` can summarize issue and search-result JSON.
 
 ### Step 5: Root Cause Analysis
 
