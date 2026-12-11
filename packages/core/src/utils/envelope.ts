@@ -1,4 +1,3 @@
-import { getSentryCarrier } from '../carrier';
 import type { Attachment } from '../types/attachment';
 import type { DataCategory } from '../types/datacategory';
 import type { DsnComponents } from '../types/dsn';
@@ -16,7 +15,7 @@ import type { SdkMetadata } from '../types/sdkmetadata';
 import { dsnToString } from './dsn';
 import { normalize } from './normalize';
 import { safeDateNow } from './randomSafeContext';
-import { GLOBAL_OBJ } from './worldwide';
+import { decodeUTF8, encodeUTF8 } from './utf8';
 
 /**
  * Creates an envelope.
@@ -66,22 +65,6 @@ export function forEachEnvelopeItem<E extends Envelope>(
  */
 export function envelopeContainsItemType(envelope: Envelope, types: EnvelopeItemType[]): boolean {
   return forEachEnvelopeItem(envelope, (_, type) => types.includes(type));
-}
-
-/**
- * Encode a string to UTF8 array.
- */
-export function encodeUTF8(input: string): Uint8Array {
-  const carrier = getSentryCarrier(GLOBAL_OBJ);
-  return carrier.encodePolyfill ? carrier.encodePolyfill(input) : new TextEncoder().encode(input);
-}
-
-/**
- * Decode a UTF8 array to string.
- */
-function decodeUTF8(input: Uint8Array): string {
-  const carrier = getSentryCarrier(GLOBAL_OBJ);
-  return carrier.decodePolyfill ? carrier.decodePolyfill(input) : new TextDecoder().decode(input);
 }
 
 /**

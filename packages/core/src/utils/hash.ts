@@ -1,4 +1,4 @@
-import { encodeUTF8 } from './envelope';
+import { encodeUTF8 } from './utf8';
 
 /**
  * 32-bit FNV-1a over the UTF-8 bytes of `input`. Keep this algorithm stable: tunnel paths must match across SDK
