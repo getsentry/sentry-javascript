@@ -87,6 +87,7 @@ export function _createRollupPluginInternals(
     logger,
     normalizedOptions: options,
     bundleSizeOptimizationReplacementValues: replacementValues,
+    runtimeBundleSizeOptimizationReplacementValues: runtimeReplacementValues,
     bundleMetadata,
     createDependencyOnBuildArtifacts,
   } = sentryBuildPluginManager;
@@ -142,7 +143,12 @@ export function _createRollupPluginInternals(
     );
   }
 
-  const flagReplacement = createFlagReplacement(buildTool, replacementValues);
+  const flagReplacement = createFlagReplacement(
+    buildTool,
+    replacementValues,
+    runtimeReplacementValues,
+    buildToolMajorVersion,
+  );
   const annotation = options.reactComponentAnnotation;
   const transformPlugin = createTransformPlugin(
     buildTool,

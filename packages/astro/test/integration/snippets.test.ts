@@ -63,6 +63,15 @@ describe('buildClientSnippet', () => {
     `);
   });
 
+  it('includes browserTracingIntegration only if tracing is kept in the client', () => {
+    expect(buildClientSnippet({ bundleSizeOptimizations: { excludeTracing: { client: true } } })).not.toContain(
+      'browserTracingIntegration',
+    );
+    expect(buildClientSnippet({ bundleSizeOptimizations: { excludeTracing: { server: true } } })).toContain(
+      'browserTracingIntegration',
+    );
+  });
+
   it('leaves the release to the global the page sets with `releaseFromGlobal`', () => {
     const snippet = buildClientSnippet(buildTimeSdkOptions, true);
 

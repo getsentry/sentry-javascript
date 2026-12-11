@@ -571,6 +571,7 @@ export type { ScriptURLPolicy, TrustedScriptURL } from './types/trustedTypes';
 export type { SerializedLog, SerializedLogContainer } from './types/log';
 export type {
   BuildTimeOptionsBase,
+  ExcludeTracingOptions,
   ModuleMetadata,
   ModuleMetadataCallback,
   ModuleMetadataCallbackArgs,
@@ -589,4 +590,5 @@ export type { SourceMapsFeatures } from './build-time-plugins/resolveSourceMapsF
 export { warnOnConflictingSourceMapOptions } from './build-time-plugins/warnOnConflictingSourceMapOptions';
 export type { ConflictingSourceMapOptions } from './build-time-plugins/warnOnConflictingSourceMapOptions';
 export { stringifyForCodeInjection } from './build-time-plugins/stringifyForCodeInjection';
+export { resolveExcludeTracing } from './build-time-plugins/resolveExcludeTracing';
 export { startSpan, startInactiveSpan, startSpanManual } from './tracing/trace';

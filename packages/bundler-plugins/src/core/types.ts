@@ -388,10 +388,13 @@ export interface Options {
      * Note that the success of this depends on tree-shaking being enabled in your build tooling.
      *
      * **Notice:** Do not enable this when you're using any performance monitoring-related SDK features (e.g. `Sentry.startTransaction()`).
+     *
+     * The Vite plugin also takes an object to exclude tracing only from the client or only from the server build, for
+     * example `{ client: true, server: false }`.
 
      * @default false
      */
-    excludeTracing?: boolean;
+    excludeTracing?: boolean | { client?: boolean; server?: boolean };
 
     /**
      * Exclude the Node SDK's runtime diagnostics-channel injection from the bundle.
