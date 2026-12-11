@@ -55,6 +55,7 @@ import {
   withScope,
 } from '@sentry/core';
 import type { TracingChannel } from 'node:diagnostics_channel';
+import { getEvaluationInputMessages, getEvaluationOutputMessages } from '../../ai/core/decide';
 import { GEN_AI_TOOL_CALL_ID_ATTRIBUTE } from '../../ai/core/gen-ai-attributes';
 import {
   type GenAiSpanHooks,
@@ -67,23 +68,14 @@ import {
   BLOB_SUBSTITUTE,
   type GenAiCallOptions,
   type GenAiOptions,
-  getEvaluationInputMessages,
-  getEvaluationOutputMessages,
+  mapObjectValues,
   resolveRecordingOption,
 } from '../../ai/core/utils';
 import { getProviderMetadataAttributes } from '../../ai/vercel-ai';
 import { WORKERS_AI_INTEGRATION_NAME } from '../../ai/workers-ai/constants';
 import { bindTracingChannelToSpan } from '../../tracing-channel';
 import { toExtractAnswers, toExtractFields, toExtractState } from './extract';
-import {
-  asNumber,
-  asString,
-  isReadableStream,
-  mapObjectValues,
-  type StreamedModelCallResult,
-  sum,
-  tapModelCallStream,
-} from './util';
+import { asNumber, asString, isReadableStream, type StreamedModelCallResult, sum, tapModelCallStream } from './util';
 
 /**
  * The single tracing channel the `ai` package (>= 7) publishes all telemetry lifecycle events to

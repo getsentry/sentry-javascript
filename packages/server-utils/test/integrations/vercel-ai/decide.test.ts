@@ -168,7 +168,7 @@ describe('Vercel AI decide spans', () => {
     expect(json.description).toBe('decide typesafe-ai/jev');
     expect(json.op).toBe(GEN_AI_DECIDE);
     expect(JSON.parse(json.data?.[GEN_AI_OUTPUT_MESSAGES] as string)).toEqual([
-      { type: 'evaluation', answers: { wantsRefund: { type: 'boolean', probability: 0.99 } } },
+      { type: 'evaluation', answers: { wantsRefund: { type: 'noul', noul: 0.99 } } },
     ]);
   });
 
@@ -200,7 +200,7 @@ describe('Vercel AI decide spans', () => {
           probabilities: { billing: 0.82, technical: 0.18 },
           confidence: 0.64,
         },
-        wantsRefund: { type: 'boolean', probability: 0.97 },
+        wantsRefund: { type: 'noul', noul: 0.97 },
       });
     });
 

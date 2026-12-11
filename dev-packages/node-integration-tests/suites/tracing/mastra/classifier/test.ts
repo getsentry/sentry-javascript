@@ -73,12 +73,12 @@ describe.runIf(supports({ min: 22 }))('Mastra integration', () => {
                   type: 'evaluation',
                   state: { message: 'I was charged twice.', apiKey: '[REDACTED]' },
                   questions: {
-                    urgent: { type: 'boolean', instructions: 'Does this request need an immediate response?' },
+                    urgent: { type: 'noul', instructions: 'Does this request need an immediate response?' },
                   },
                 },
               ]);
               expect(JSON.parse(decideSpan.attributes[GEN_AI_OUTPUT_MESSAGES].value)).toEqual([
-                { type: 'evaluation', answers: { urgent: { type: 'boolean', probability: 0.9 } } },
+                { type: 'evaluation', answers: { urgent: { type: 'noul', noul: 0.9 } } },
               ]);
             },
           })
