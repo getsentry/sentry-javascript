@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { build, type Rollup } from 'vite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Options } from '../../src/core';
+import { getDisabledSourcemapsOptions, type Options } from '../../src/core';
 import { sentryVitePlugin } from '../../src/vite';
 import { createReactRouterProject, runAndReadRouters } from '../utils/react-router-project';
 
@@ -56,6 +56,7 @@ describe('React Router instrumentation (vite)', () => {
   it.each([
     ['autoInstrument: false', { autoInstrument: false }],
     ['autoInstrument: { reactRouter: false }', { autoInstrument: { reactRouter: false } }],
+    ['the options of getDisabledSourcemapsOptions()', getDisabledSourcemapsOptions()],
   ])('leaves the routers alone with %s', async (_name, pluginOptions: Options) => {
     root = createReactRouterProject();
 

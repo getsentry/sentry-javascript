@@ -16,7 +16,7 @@ export function getInstalledModules(root: string): Record<string, string> {
 /**
  * Plugin options for frameworks that add the plugin although the user turned source maps off. For now they turn off
  * everything except injecting module versions: no source map upload, deletion or debug IDs, no release creation or
- * injection, and no telemetry.
+ * injection, no auto-instrumentation, and no telemetry.
  */
 export function getDisabledSourcemapsOptions(
   options: Pick<Options, 'debug' | 'injectModuleVersions' | '_metaOptions'> = {},
@@ -26,5 +26,6 @@ export function getDisabledSourcemapsOptions(
     telemetry: false,
     sourcemaps: { upload: false, injectDebugIds: false },
     release: { inject: false, create: false, finalize: false, setCommits: false, deploy: false },
+    autoInstrument: false,
   };
 }

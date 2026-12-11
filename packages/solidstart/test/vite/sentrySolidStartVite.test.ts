@@ -52,6 +52,7 @@ describe('sentrySolidStartVite()', () => {
       telemetry: false,
       sourcemaps: { upload: false, injectDebugIds: false },
       release: { inject: false, create: false, finalize: false, setCommits: false, deploy: false },
+      autoInstrument: false,
     });
   });
 
