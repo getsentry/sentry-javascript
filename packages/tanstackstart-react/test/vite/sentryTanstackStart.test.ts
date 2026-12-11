@@ -1,6 +1,7 @@
+import { warnOnIgnoredAutoInstrumentOption } from '@sentry/bundler-plugins/core';
 import type { Plugin } from 'vite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { makeAutoInstrumentMiddlewarePlugin } from '../../src/vite/autoInstrumentMiddleware';
+import { makeTransformPlugin } from '../../src/vite/autoInstrumentMiddleware';
 import { sentryTanstackStart, type SentryTanstackStartOptions } from '../../src/vite/sentryTanstackStart';
 import { makeServerInstrumentationPlugin } from '../../src/vite/serverInstrumentation';
 import { makeAddSentryVitePlugin } from '../../src/vite/sourceMaps';
@@ -35,7 +36,7 @@ const mockServerInstrumentationPlugin: Plugin = {
 };
 
 const mockMiddlewarePlugin: Plugin = {
-  name: 'sentry-tanstack-middleware-auto-instrument',
+  name: 'sentry-vite-transform',
   apply: 'build',
   transform: vi.fn(),
 };
@@ -92,8 +93,15 @@ vi.mock('../../src/vite/serverInstrumentation', () => ({
   makeServerInstrumentationPlugin: vi.fn(() => mockServerInstrumentationPlugin),
 }));
 
+vi.mock('@sentry/bundler-plugins/core', async importOriginal => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  warnOnIgnoredAutoInstrumentOption: vi.fn(),
+}));
+
 vi.mock('../../src/vite/autoInstrumentMiddleware', () => ({
-  makeAutoInstrumentMiddlewarePlugin: vi.fn(() => mockMiddlewarePlugin),
+  makeTransformPlugin: vi.fn((options: SentryTanstackStartOptions) =>
+    options.autoInstrument === false || options.autoInstrumentMiddleware === false ? undefined : mockMiddlewarePlugin,
+  ),
 }));
 
 const getRuntimeRelease = vi.fn<(options: SentryTanstackStartOptions) => string | undefined>(() => undefined);
@@ -119,7 +127,7 @@ describe('sentryTanstackStart()', () => {
 
   describe('source maps', () => {
     it('returns source maps plugins in production mode', () => {
-      const plugins = sentryTanstackStart({ autoInstrumentMiddleware: false });
+      const plugins = sentryTanstackStart({ autoInstrument: false });
 
       expect(plugins).toEqual([
         mockRoutePatternPlugin,
@@ -137,7 +145,7 @@ describe('sentryTanstackStart()', () => {
     it('returns no build-time plugins in development mode when tunnelRoute is not configured', () => {
       process.env.NODE_ENV = 'development';
 
-      const plugins = sentryTanstackStart({ autoInstrumentMiddleware: false });
+      const plugins = sentryTanstackStart({ autoInstrument: false });
 
       expect(plugins).toEqual([mockRoutePatternPlugin, mockTunnelBasePathPlugin, mockServerEntryTunnelPlugin]);
     });
@@ -146,7 +154,7 @@ describe('sentryTanstackStart()', () => {
       process.env.NODE_ENV = 'development';
 
       const plugins = sentryTanstackStart({
-        autoInstrumentMiddleware: false,
+        autoInstrument: false,
         tunnelRoute: { allowedDsns: ['https://public@o0.ingest.sentry.io/0'] },
       });
 
@@ -160,7 +168,7 @@ describe('sentryTanstackStart()', () => {
 
     it('returns Sentry Vite plugins but not enable source maps plugin when sourcemaps.disable is true', () => {
       const plugins = sentryTanstackStart({
-        autoInstrumentMiddleware: false,
+        autoInstrument: false,
         sourcemaps: { disable: true },
       });
 
@@ -177,7 +185,7 @@ describe('sentryTanstackStart()', () => {
 
     it('returns Sentry Vite plugins but not enable source maps plugin when sourcemaps.disable is "disable-upload"', () => {
       const plugins = sentryTanstackStart({
-        autoInstrumentMiddleware: false,
+        autoInstrument: false,
         sourcemaps: { disable: 'disable-upload' },
       });
 
@@ -195,7 +203,7 @@ describe('sentryTanstackStart()', () => {
     it.each([{ upload: false }, { injectDebugIds: false }, { injectDebugIds: false, delete: false }])(
       'returns no enable source maps plugin with sourcemaps %j',
       sourcemaps => {
-        const plugins = sentryTanstackStart({ autoInstrumentMiddleware: false, sourcemaps });
+        const plugins = sentryTanstackStart({ autoInstrument: false, sourcemaps });
 
         expect(plugins).not.toContain(mockEnableSourceMapsPlugin);
         expect(plugins).not.toContain(mockEnableNitroSourceMapsPlugin);
@@ -206,7 +214,7 @@ describe('sentryTanstackStart()', () => {
     it.each([{ upload: false, delete: false }, { delete: true }, { disable: true, upload: true }])(
       'returns the enable source maps plugins with sourcemaps %j',
       sourcemaps => {
-        const plugins = sentryTanstackStart({ autoInstrumentMiddleware: false, sourcemaps });
+        const plugins = sentryTanstackStart({ autoInstrument: false, sourcemaps });
 
         expect(plugins).toContain(mockEnableSourceMapsPlugin);
         expect(plugins).toContain(mockEnableNitroSourceMapsPlugin);
@@ -215,7 +223,7 @@ describe('sentryTanstackStart()', () => {
 
     it('returns Sentry Vite plugins and enable source maps plugin when sourcemaps.disable is false', () => {
       const plugins = sentryTanstackStart({
-        autoInstrumentMiddleware: false,
+        autoInstrument: false,
         sourcemaps: { disable: false },
       });
 
@@ -284,16 +292,44 @@ describe('sentryTanstackStart()', () => {
       ]);
     });
 
-    it('passes correct options to makeAutoInstrumentMiddlewarePlugin', () => {
-      sentryTanstackStart({ debug: true, sourcemaps: { disable: true } });
+    it('includes the transform plugin in development mode', () => {
+      process.env.NODE_ENV = 'development';
 
-      expect(makeAutoInstrumentMiddlewarePlugin).toHaveBeenCalledWith({ enabled: true, debug: true });
+      expect(sentryTanstackStart()).toEqual([
+        mockRoutePatternPlugin,
+        mockTunnelBasePathPlugin,
+        mockServerEntryTunnelPlugin,
+        mockMiddlewarePlugin,
+      ]);
     });
 
-    it('passes debug: undefined when not specified', () => {
-      sentryTanstackStart({ sourcemaps: { disable: true } });
+    it('turns off the middleware plugin with `autoInstrument: false`', () => {
+      expect(sentryTanstackStart({ autoInstrument: false })).not.toContain(mockMiddlewarePlugin);
+    });
 
-      expect(makeAutoInstrumentMiddlewarePlugin).toHaveBeenCalledWith({ enabled: true, debug: undefined });
+    it('warns that `autoInstrumentMiddleware` is ignored with `autoInstrument`', () => {
+      sentryTanstackStart({ autoInstrument: { middleware: true }, autoInstrumentMiddleware: false });
+
+      expect(warnOnIgnoredAutoInstrumentOption).toHaveBeenCalledWith(
+        'autoInstrumentMiddleware',
+        'autoInstrument.middleware',
+      );
+    });
+
+    it.each([[{ autoInstrumentMiddleware: false }], [{ autoInstrument: { middleware: false } }]])(
+      'does not warn with only one of the options: %j',
+      options => {
+        sentryTanstackStart(options);
+
+        expect(warnOnIgnoredAutoInstrumentOption).not.toHaveBeenCalled();
+      },
+    );
+
+    it('passes the options to makeTransformPlugin', () => {
+      const options = { debug: true, reactComponentAnnotation: { enabled: true }, sourcemaps: { disable: true } };
+      sentryTanstackStart(options);
+
+      expect(makeTransformPlugin).toHaveBeenCalledWith(options);
     });
   });
 

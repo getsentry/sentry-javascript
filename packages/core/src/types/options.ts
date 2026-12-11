@@ -654,7 +654,10 @@ export type BeforeSendStaticSpanCallback = (span: SpanJSON) => SpanJSON;
 
 /** Managed tunnel options shared by the browser `tunnel` option and the server `serveTunnelIntegration`. */
 export interface TunnelOptions {
-  /** A fixed tunnel path instead of the one derived from the DSN, used as written without `basePath`. */
+  /**
+   * A fixed tunnel path instead of the one derived from the DSN. The SDK adds a leading `/` and removes a trailing `/`.
+   * A framework's default `basePath` does not apply to it.
+   */
   path?: string;
 
   /** Path prefix the app is served under, e.g. `/docs`. Set the same value in the browser and on the server. */

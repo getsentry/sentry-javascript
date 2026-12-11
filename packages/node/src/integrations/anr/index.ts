@@ -15,8 +15,6 @@ import type { NodeClient } from '../../sdk/client';
 import { isDebuggerEnabled } from '../../utils/debug';
 import type { AnrIntegrationOptions, WorkerStartData } from './common';
 
-const { isPromise } = types;
-
 // This string is a placeholder that gets overwritten with the worker code.
 export const base64WorkerScript = '###AnrWorkerScript###';
 
@@ -158,7 +156,7 @@ type AnrReturn = (options?: Partial<AnrIntegrationOptions>) => Integration & Anr
  * });
  * ```
  */
-export const anrIntegration = defineIntegration(_anrIntegration) as AnrReturn;
+export const anrIntegration = /* @__PURE__ */ defineIntegration(_anrIntegration) as AnrReturn;
 
 /**
  * Starts the ANR worker thread
@@ -303,7 +301,7 @@ export function disableAnrDetectionForCallback<T>(callback: () => T | Promise<T>
   integration.stopWorker();
 
   const result = callback();
-  if (isPromise(result)) {
+  if (types.isPromise(result)) {
     return result.finally(() => integration.startWorker());
   }
 

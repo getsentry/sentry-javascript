@@ -152,13 +152,6 @@ describe.runIf(supports({ min: 22 }))('pi-durable integration', () => {
           },
         })
         .expect({
-          span: container => {
-            // The request that opened the Harness and submitted both inputs holds no agent work.
-            expect(container.items).toHaveLength(1);
-            expect(container.items[0]!.name).toBe('pi-durable-request');
-          },
-        })
-        .expect({
           event: event => {
             const exception = event.exception?.values?.[0];
             expect(exception?.value).toBe('broken tool');
@@ -348,6 +341,38 @@ describe.runIf(supports({ min: 22 }))('pi-durable integration', () => {
 
       // Each tool error belongs to its run's trace.
       expect(errorTraceIds).toEqual(runTraceIds);
+      // No span was active at either submission, so the runs do not share the trace of the scope.
+      expect(runTraceIds.size).toBe(2);
+    });
+  });
+
+  createEsmTests(__dirname, 'scenario-propagation.mjs', 'instrument.mjs', (createRunner, test) => {
+    test('continues the trace of the request that submitted the input, also after a restart', async () => {
+      const requests = new Map<string, { traceId: string; spanId: string }>();
+      const runs: Array<{ traceId: string; parentSpanId?: string }> = [];
+
+      // Spans are sent per trace: one container for each of the two requests.
+      const expectTrace = {
+        span: (container: SerializedStreamedSpanContainer) => {
+          for (const span of container.items.filter(item => item.is_segment)) {
+            if (span.name === 'invoke_agent') {
+              runs.push({ traceId: span.trace_id, parentSpanId: span.parent_span_id });
+            } else {
+              requests.set(span.name, { traceId: span.trace_id, spanId: span.span_id });
+            }
+          }
+        },
+      };
+
+      await createRunner().unordered().expect(expectTrace).expect(expectTrace).start().completed();
+
+      const submit = requests.get('submit-request')!;
+      expect(requests.get('restart-request')!.traceId).not.toBe(submit.traceId);
+      // The run the first Harness started, and the one the second Harness started from storage.
+      expect(runs).toEqual([
+        { traceId: submit.traceId, parentSpanId: submit.spanId },
+        { traceId: submit.traceId, parentSpanId: submit.spanId },
+      ]);
     });
   });
 });

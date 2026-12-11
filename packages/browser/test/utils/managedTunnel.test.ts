@@ -47,6 +47,18 @@ describe('resolveBrowserTunnelOption', () => {
     expect(resolveBrowserTunnelOption({ dsn: DSN, tunnel: { path: '/monitor' } }).tunnel).toBe('/monitor');
   });
 
+  it('normalizes a fixed path like the server does, so the tunnel URL is never page-relative', () => {
+    expect(resolveBrowserTunnelOption({ dsn: DSN, tunnel: { path: 'monitor' } }).tunnel).toBe('/monitor');
+    expect(resolveBrowserTunnelOption({ dsn: DSN, tunnel: { path: './monitor/' } }).tunnel).toBe('/monitor');
+    expect(resolveBrowserTunnelOption({ dsn: DSN, tunnel: { path: 'monitor', basePath: '/docs' } }).tunnel).toBe(
+      '/docs/monitor',
+    );
+  });
+
+  it.each(['', '/'])('uses the DSN-derived path for the root path %j', path => {
+    expect(resolveBrowserTunnelOption({ dsn: DSN, tunnel: { path } }).tunnel).toBe(getTunnelPath(DSN));
+  });
+
   it.each(['/monitor', 'monitor', `${location.origin}/monitor`])(
     'sends to the same-origin string tunnel %s as application/x-sentry-envelope too',
     tunnel => {

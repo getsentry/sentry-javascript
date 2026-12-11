@@ -7,6 +7,7 @@ import { registrationOnly } from './registration-only';
  * integration gets registered at evaluation time, which is what installs it on a bundler-only SDK
  * like `@sentry/cloudflare`. With `selfProvidedModules`, the entry also publishes its namespace.
  */
-export const flueConfig = [
-  registrationOnly({ name: '@flue/runtime', versionRange: '>=2.0.0 <3.0.0', filePath: 'dist/index.mjs' }),
-] satisfies InstrumentationConfig[];
+export const flueConfig = /* @__PURE__ */ (() =>
+  [
+    registrationOnly({ name: '@flue/runtime', versionRange: '>=2.0.0 <3.0.0', filePath: 'dist/index.mjs' }),
+  ] satisfies InstrumentationConfig[])();

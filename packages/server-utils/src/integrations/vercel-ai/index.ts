@@ -36,7 +36,7 @@ const _vercelAIIntegration = ((options: VercelAiOptions = {}) => {
  * - v7 via native `ai:telemetry` tracing channel
  * - v4, v5 & v6 via the injected `orchestrion:ai:*` channels
  */
-export const vercelAIIntegration = defineIntegration(_vercelAIIntegration);
+export const vercelAIIntegration = /* @__PURE__ */ defineIntegration(_vercelAIIntegration);
 
 function instrumentVercelAiOrchestrion(options: VercelAiOptions): void {
   subscribeVercelAiOrchestrionChannels(dc.tracingChannel, options);

@@ -1,10 +1,12 @@
 import {
   addImport,
+  applyEdits,
   type BaseNode,
   type CallExpressionNode,
   collectDeclaringStatements,
-  createCallSiteRewriter,
+  componentAnnotationRule,
   createRewriteState,
+  createTransformPlugin,
   exportedName,
   isCallToMethod,
   parseModule,
@@ -15,11 +17,15 @@ import {
   walk,
   wrapArrayLiteral,
 } from '@sentry/bundler-plugins/rewriter';
+import { type AutoInstrumentOption, resolveAutoInstrument } from '@sentry/bundler-plugins/core';
+import type { ReactComponentAnnotationOptions } from '@sentry/core';
 import type { Plugin } from 'vite';
 
-type AutoInstrumentMiddlewareOptions = {
-  enabled?: boolean;
+type TransformPluginOptions = {
+  autoInstrument?: AutoInstrumentOption<{ middleware: boolean }>;
+  autoInstrumentMiddleware?: boolean;
   debug?: boolean;
+  reactComponentAnnotation?: ReactComponentAnnotationOptions;
 };
 
 type WrapResult = {
@@ -125,7 +131,11 @@ function wrapStandalone(code: string, id: string, debug: boolean, findSites: Sit
 
   const state = createRewriteState(code);
   wrapSites({ ast, code, id, state }, findSites, debug);
-  return { code: state.ms.toString(), didWrap: state.report.wrapped.length > 0, skipped: state.report.skipped };
+  return {
+    code: applyEdits(code, state.edits).toString(),
+    didWrap: state.report.wrapped.length > 0,
+    skipped: state.report.skipped,
+  };
 }
 
 /**
@@ -149,14 +159,25 @@ export function wrapServerFnMiddleware(code: string, id: string, debug: boolean)
   return wrapStandalone(code, id, debug, findServerFnSites);
 }
 
+const MANUAL_HINT = 'To instrument these middlewares, use wrapMiddlewaresWithSentry() manually.';
+
 /**
- * A Vite plugin that automatically instruments TanStack Start middlewares:
+ * The transform plugin of the SDK. All rules run on a module in one pass:
+ *
  * - `requestMiddleware` and `functionMiddleware` arrays in `createStart()`
  * - `middleware` arrays in `createFileRoute()` route definitions
  * - `middleware` arrays in `createServerFn().middleware()` calls
+ * - React component annotation
+ *
+ * Returns `undefined` when no option turns a rule on.
  */
-export function makeAutoInstrumentMiddlewarePlugin(options: AutoInstrumentMiddlewareOptions = {}): Plugin {
-  const { enabled = true, debug = false } = options;
+export function makeTransformPlugin(options: TransformPluginOptions = {}): Plugin | undefined {
+  const { debug = false, reactComponentAnnotation: annotation } = options;
+  // TODO(v12): remove the deprecated option
+  const autoInstrument =
+    options.autoInstrument === undefined
+      ? { middleware: options.autoInstrumentMiddleware ?? true }
+      : resolveAutoInstrument(options.autoInstrument, { middleware: true });
 
   const rule = (name: string, contains: string[], findSites: SiteFinder): RewriteRule => ({
     name,
@@ -170,30 +191,22 @@ export function makeAutoInstrumentMiddlewarePlugin(options: AutoInstrumentMiddle
     },
   });
 
-  const rewriter = createCallSiteRewriter(
-    [
-      rule('global-middleware', ['createStart('], findGlobalSites),
-      rule('route-middleware', ['createFileRoute(', 'middleware'], findRouteSites),
-      rule('server-fn-middleware', ['createServerFn', '.middleware'], findServerFnSites),
-    ],
-    {
-      logger: {
-        warn: message =>
-          console.warn(`${message} To instrument these middlewares, use wrapMiddlewaresWithSentry() manually. `),
-      },
+  const rules = [
+    ...(autoInstrument.middleware
+      ? [
+          rule('global-middleware', ['createStart('], findGlobalSites),
+          rule('route-middleware', ['createFileRoute(', 'middleware'], findRouteSites),
+          rule('server-fn-middleware', ['createServerFn', '.middleware'], findServerFnSites),
+        ]
+      : []),
+    ...(annotation?.enabled ? [componentAnnotationRule({ ignoredComponents: annotation.ignoredComponents })] : []),
+  ];
+
+  return createTransformPlugin('vite', rules, {
+    mapNames: !!annotation?.enabled,
+    logger: {
+      warn: message =>
+        console.warn(message.includes('Could not auto-instrument') ? `${message} ${MANUAL_HINT} ` : message),
     },
-  );
-
-  return {
-    name: 'sentry-tanstack-middleware-auto-instrument',
-    enforce: 'pre',
-
-    transform(code, id) {
-      if (!enabled) {
-        return null;
-      }
-
-      return rewriter.transform(code, id, this);
-    },
-  };
+  }) as Plugin | undefined;
 }

@@ -42,6 +42,32 @@ describe('wrapMiddlewareWithSentry', () => {
     expect(startSpanSpy).not.toHaveBeenCalled();
   });
 
+  it('names errors of the middleware like its segment', async () => {
+    const globalWithInjectedValues = SentryCore.GLOBAL_OBJ as typeof SentryCore.GLOBAL_OBJ & {
+      _sentryRouteManifest?: string;
+    };
+    globalWithInjectedValues._sentryRouteManifest = JSON.stringify({
+      staticRoutes: [],
+      dynamicRoutes: [{ path: '/users/:id', regex: '^/users/([^/]+)$', paramNames: ['id'] }],
+    });
+    vi.spyOn(SentryCore, 'getActiveSpan').mockReturnValue(undefined);
+
+    try {
+      const transactionNames: (string | undefined)[] = [];
+      const wrapped = wrapMiddlewareWithSentry(async (_req: Request) => {
+        transactionNames.push(SentryCore.getCurrentScope().getScopeData().transactionName);
+        return new Response('ok');
+      });
+
+      await wrapped(new Request('https://example.com/users/123?tab=posts', { method: 'GET' }));
+      await wrapped(new Request('https://example.com/unknown', { method: 'POST' }));
+
+      expect(transactionNames).toEqual(['middleware GET /users/[id]', 'middleware POST']);
+    } finally {
+      globalWithInjectedValues._sentryRouteManifest = undefined;
+    }
+  });
+
   it('captures errors thrown by the middleware when a root span is already active', async () => {
     vi.spyOn(SentryCore, 'getActiveSpan').mockReturnValue({} as SentryCore.Span);
     vi.spyOn(SentryCore, 'getRootSpan').mockReturnValue({} as SentryCore.Span);

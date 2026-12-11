@@ -10,7 +10,7 @@ export const mysqlConfig = [
   },
 ] satisfies InstrumentationConfig[];
 
-export const mysqlModuleNames = getModuleNames(mysqlConfig);
+export const mysqlModuleNames = /* @__PURE__ */ getModuleNames(mysqlConfig);
 
 export const mysqlChannels = {
   MYSQL_QUERY: 'orchestrion:mysql:query',

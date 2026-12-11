@@ -85,12 +85,20 @@ describe('sentryVitePlugin', () => {
   });
 
   it('only transforms JSX modules for component annotation', () => {
-    const [plugin] = sentryVitePlugin({
+    const plugins = sentryVitePlugin({
       telemetry: false,
       reactComponentAnnotation: { enabled: true },
       bundleSizeOptimizations: { excludeDebugStatements: true },
-    }) as Array<Plugin>;
-    const { filter } = plugin?.transform as { filter: { id: RegExp } };
+    }) as Array<Plugin & { enforce?: string }>;
+    const { filter } = plugins[1]?.transform as { filter: { id: RegExp[] } };
+
+    expect(plugins.map(plugin => [plugin.name, plugin.enforce])).toEqual([
+      ['sentry-vite-plugin', 'pre'],
+      ['sentry-vite-transform', 'pre'],
+      ['sentry-vite-module-versions', 'pre'],
+      ['sentry-vite-upload-staging', 'post'],
+    ]);
+    expect(plugins[0]?.transform).toBeUndefined();
 
     const ids = [
       '/src/app.jsx',
@@ -101,7 +109,11 @@ describe('sentryVitePlugin', () => {
       '/node_modules/@sentry/core/build/esm/debug-build.js',
     ];
 
-    expect(ids.filter(id => filter.id.test(id))).toEqual(['/src/app.jsx', '/src/app.tsx', '/src/app.tsx?v=1']);
+    expect(ids.filter(id => filter.id.some(pattern => pattern.test(id)))).toEqual([
+      '/src/app.jsx',
+      '/src/app.tsx',
+      '/src/app.tsx?v=1',
+    ]);
   });
 
   it.each([

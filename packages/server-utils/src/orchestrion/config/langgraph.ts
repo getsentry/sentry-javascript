@@ -12,25 +12,26 @@ const module = (filePath: string): InstrumentationConfig['module'] => ({
   filePath,
 });
 
-const compileConfig = ['dist/graph/state.cjs', 'dist/graph/state.js'].map(filePath => ({
-  channelName: 'stateGraphCompile',
-  module: module(filePath),
-  functionQuery: { className: 'StateGraph', methodName: 'compile', kind: 'Sync' as const },
-}));
+const compileConfig = /* @__PURE__ */ (() =>
+  ['dist/graph/state.cjs', 'dist/graph/state.js'].map(filePath => ({
+    channelName: 'stateGraphCompile',
+    module: module(filePath),
+    functionQuery: { className: 'StateGraph', methodName: 'compile', kind: 'Sync' as const },
+  })))();
 
 // `createReactAgent` is a single function declaration re-exported from both `@langchain/langgraph` and
 // `@langchain/langgraph/prebuilt`; hooking its definition file covers every import path.
-const createReactAgentConfig = ['dist/prebuilt/react_agent_executor.cjs', 'dist/prebuilt/react_agent_executor.js'].map(
-  filePath => ({
+const createReactAgentConfig = /* @__PURE__ */ (() =>
+  ['dist/prebuilt/react_agent_executor.cjs', 'dist/prebuilt/react_agent_executor.js'].map(filePath => ({
     channelName: 'createReactAgent',
     module: module(filePath),
     functionQuery: { functionName: 'createReactAgent', kind: 'Sync' as const },
-  }),
-);
+  })))();
 
-export const langgraphConfig = [...compileConfig, ...createReactAgentConfig] satisfies InstrumentationConfig[];
+export const langgraphConfig = /* @__PURE__ */ (() =>
+  [...compileConfig, ...createReactAgentConfig] satisfies InstrumentationConfig[])();
 
-export const langgraphModuleNames = getModuleNames(langgraphConfig);
+export const langgraphModuleNames = /* @__PURE__ */ getModuleNames(langgraphConfig);
 
 export const langgraphChannels = {
   LANGGRAPH_STATE_GRAPH_COMPILE: 'orchestrion:@langchain/langgraph:stateGraphCompile',

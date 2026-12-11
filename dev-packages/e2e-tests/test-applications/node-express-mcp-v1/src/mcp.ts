@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import express from 'express';
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { addFeedbackTool } from '@sentry/mcp';
 import { z } from 'zod';
 
 const mcpRouter = express.Router();
@@ -65,12 +64,18 @@ server.registerTool('returns-error', {}, async () => ({
   content: [{ type: 'text', text: 'Upstream returned 500.' }],
 }));
 
+server.registerTool('throws-error', {}, async () => {
+  throw new Error('Upstream returned 500.');
+});
+
+server.registerTool('throws-client-error', {}, async () => {
+  throw Object.assign(new Error('Order not found.'), { status: 404 });
+});
+
 server.registerTool('bad-output', { outputSchema: { count: z.number() } }, async () => ({
   content: [{ type: 'text', text: 'not a count' }],
   structuredContent: { count: 'not a count' } as unknown as { count: number },
 }));
-
-addFeedbackTool(server, { serverName: 'Echo-V1' });
 
 const transports: Record<string, StreamableHTTPServerTransport> = {};
 

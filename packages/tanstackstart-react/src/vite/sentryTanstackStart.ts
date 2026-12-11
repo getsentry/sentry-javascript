@@ -1,8 +1,9 @@
+import { type AutoInstrumentOption, warnOnIgnoredAutoInstrumentOption } from '@sentry/bundler-plugins/core';
 import type { BuildTimeOptionsBase, ReactComponentAnnotationOptions } from '@sentry/core';
 import { resolveSourceMapsFeatures, warnOnConflictingSourceMapOptions } from '@sentry/core';
 import { sentryOrchestrionPlugin } from '@sentry/server-utils/orchestrion/vite';
 import type { Plugin } from 'vite';
-import { makeAutoInstrumentMiddlewarePlugin } from './autoInstrumentMiddleware';
+import { makeTransformPlugin } from './autoInstrumentMiddleware';
 import { makeComposeNitroServiceSourceMapsPlugin, makeEnableNitroSourceMapsPlugin } from './nitroSourceMaps';
 import { getRuntimeRelease } from './release';
 import { makeRoutePatternPlugin } from './routePatterns';
@@ -27,8 +28,24 @@ export interface SentryTanstackStartOptions extends BuildTimeOptionsBase {
    * using `wrapMiddlewaresWithSentry`.
    *
    * @default true
+   *
+   * @deprecated Use `autoInstrument` instead, e.g. `autoInstrument: { middleware: false }`.
    */
   autoInstrumentMiddleware?: boolean;
+
+  /**
+   * Automatic instrumentation of your app code at build time, by target.
+   *
+   * - `middleware`: wraps global middlewares (`requestMiddleware` and `functionMiddleware`) in `createStart()`, and the
+   *   middlewares of routes and server functions, with Sentry instrumentation to capture performance data.
+   *
+   * Set to `false` to turn off all targets, or pass an object to turn single targets on or off. The targets that the
+   * object does not name stay on. Turn off `middleware` if you prefer to wrap middlewares manually using
+   * `wrapMiddlewaresWithSentry`.
+   *
+   * @default true
+   */
+  autoInstrument?: AutoInstrumentOption<{ middleware: boolean }>;
 
   /**
    * Options related to react component name annotations.
@@ -93,6 +110,12 @@ export function sentryTanstackStart(options: SentryTanstackStartOptions = {}): P
     );
   }
 
+  // TODO(v12): remove along with the deprecated option
+  // oxlint-disable-next-line typescript/no-deprecated
+  if (options.autoInstrument !== undefined && options.autoInstrumentMiddleware !== undefined) {
+    warnOnIgnoredAutoInstrumentOption('autoInstrumentMiddleware', 'autoInstrument.middleware');
+  }
+
   const isDevelopment = process.env.NODE_ENV === 'development';
   const release = isDevelopment ? undefined : getRuntimeRelease(options);
 
@@ -107,9 +130,12 @@ export function sentryTanstackStart(options: SentryTanstackStartOptions = {}): P
     plugins.push(makeTunnelRoutePlugin(tunnelRoute, options.debug));
   }
 
+  // Also in development, so that the dev server gives the same spans and attributes as a build.
+  const transformPlugin = makeTransformPlugin(options);
+
   // only add build-time plugins in production builds
   if (isDevelopment) {
-    return plugins;
+    return transformPlugin ? [...plugins, transformPlugin] : plugins;
   }
 
   // The bundler plugin does not get `sourcemaps.deleteSourcemapsAfterUpload`.
@@ -143,9 +169,8 @@ export function sentryTanstackStart(options: SentryTanstackStartOptions = {}): P
     makeComposeNitroServiceSourceMapsPlugin(),
   );
 
-  // middleware auto-instrumentation
-  if (options.autoInstrumentMiddleware !== false) {
-    plugins.push(makeAutoInstrumentMiddlewarePlugin({ enabled: true, debug: options.debug }));
+  if (transformPlugin) {
+    plugins.push(transformPlugin);
   }
 
   return plugins;

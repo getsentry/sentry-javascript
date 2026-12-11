@@ -123,6 +123,12 @@ describe('instrumentPiDurableHarnessOptions', () => {
     expect(instrumented.env).toBe('second');
   });
 
+  it("keeps the caller's telemetry adapter", () => {
+    const telemetry = { startSpan: vi.fn() };
+
+    expect(instrumentPiDurableHarnessOptions({ telemetry }).telemetry).toBe(telemetry);
+  });
+
   describe('content recording', () => {
     const tool: PiTool = {
       name: 'get_weather',

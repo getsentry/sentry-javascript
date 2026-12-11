@@ -51,12 +51,12 @@ const postgresJsInstrumentationConfig = (dir: string): InstrumentationConfig[] =
 // Gated to `< 4`: from 4.0.0 postgres publishes `postgres:query` natively, which
 // `subscribePostgresJsDiagnosticChannels` instruments. The registration-only entry
 // lets bundler-only SDKs detect v4 and register the integration.
-export const postgresJsConfig = [
+export const postgresJsConfig = /* @__PURE__ */ (() => [
   registrationOnly({ name: 'postgres', versionRange: '>=4.0.0', filePath: 'src/query.js' }),
   ...['src', 'cjs/src'].flatMap(postgresJsInstrumentationConfig),
-];
+])();
 
-export const postgresJsModuleNames = getModuleNames(postgresJsConfig);
+export const postgresJsModuleNames = /* @__PURE__ */ getModuleNames(postgresJsConfig);
 
 export const postgresJsChannels = {
   POSTGRESJS_HANDLE: 'orchestrion:postgres:handle',

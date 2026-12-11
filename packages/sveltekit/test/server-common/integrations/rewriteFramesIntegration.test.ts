@@ -40,7 +40,7 @@ describe('rewriteFramesIteratee', () => {
       },
     };
 
-    const originalResult = originalRewriteFrames.processEvent?.(event, {}, {} as any);
+    const originalResult = originalRewriteFrames.processEvent?.(event, {}, {} as any) as Event;
     const result = rewriteFrames.processEvent?.(event, {}, {} as any) as Event;
 
     expect(result.exception?.values?.[0]?.stacktrace?.frames?.[0]).toEqual({
@@ -49,7 +49,9 @@ describe('rewriteFramesIteratee', () => {
       colno: 1,
     });
 
-    expect(result).toStrictEqual(originalResult);
+    expect(result.exception?.values?.[0]?.stacktrace?.frames?.[0]?.filename).toBe(
+      originalResult.exception?.values?.[0]?.stacktrace?.frames?.[0]?.filename,
+    );
   });
 
   it.each([

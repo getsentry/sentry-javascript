@@ -196,6 +196,12 @@ describe('makeAddSentryVitePlugin()', () => {
     );
   });
 
+  it('passes the raw `autoInstrument` option to sentryVitePlugin', () => {
+    makeAddSentryVitePlugin({ autoInstrument: false });
+
+    expect(sentryVitePluginSpy).toHaveBeenCalledWith(expect.objectContaining({ autoInstrument: false }));
+  });
+
   it.each([
     { name: 'client', consumer: 'client', expected: true },
     { name: 'ssr', consumer: 'server', expected: false },
@@ -373,6 +379,14 @@ describe('makeAddSentryVitePlugin()', () => {
         },
       }),
     );
+  });
+
+  it("leaves out the bundler plugin's transform plugin, because the SDK adds its own", () => {
+    sentryVitePluginSpy.mockReturnValueOnce([mockedSentryVitePlugin, { name: 'sentry-vite-transform' }] as never);
+
+    const plugins = makeAddSentryVitePlugin({ reactComponentAnnotation: { enabled: true } });
+
+    expect(plugins.map(plugin => plugin.name)).toEqual(['sentry-vite-debug-id-upload-plugin']);
   });
 
   it('passes undefined reactComponentAnnotation values when not configured', () => {

@@ -11,7 +11,7 @@ import { MAX_TRACKED_MASTRA_SPANS } from './constants';
  * process-wide table stays bounded even if an `unregister` is ever missed (a dropped entry only means a
  * nested span won't reparent — it degrades, it can't leak).
  */
-const spansByMastraId = new LRUMap<string, Span>(MAX_TRACKED_MASTRA_SPANS);
+const spansByMastraId = /* @__PURE__ */ new LRUMap<string, Span>(MAX_TRACKED_MASTRA_SPANS);
 
 export function registerMastraSpan(mastraId: string, span: Span): void {
   spansByMastraId.set(mastraId, span);
