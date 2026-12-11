@@ -9,6 +9,7 @@ let _oldOnUnhandledRejectionHandler: (typeof GLOBAL_OBJ)['onunhandledrejection']
  *
  * Use at your own risk, this might break without changelog notice, only used internally.
  * @hidden
+ * @deprecated The browser SDK listens for unhandled rejections itself. This will be removed in the next major version.
  */
 export function addGlobalUnhandledRejectionInstrumentationHandler(
   handler: (data: HandlerDataUnhandledRejection) => void,

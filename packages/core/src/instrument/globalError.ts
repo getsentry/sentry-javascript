@@ -9,6 +9,7 @@ let _oldOnErrorHandler: (typeof GLOBAL_OBJ)['onerror'] | null = null;
  *
  * Use at your own risk, this might break without changelog notice, only used internally.
  * @hidden
+ * @deprecated The browser SDK listens for global errors itself. This will be removed in the next major version.
  */
 export function addGlobalErrorInstrumentationHandler(handler: (data: HandlerDataError) => void): void {
   const type = 'error';
