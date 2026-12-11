@@ -312,7 +312,9 @@ conditionalTest({ min: 20 })('LangChain integration (v1)', () => {
       additionalDependencies: {
         langchain: '^1.0.0',
         '@langchain/core': '^1.0.0',
-        '@langchain/anthropic': '^1.0.0',
+        // From 1.6.1 on, @langchain/anthropic depends on @anthropic-ai/sdk 1.x, which v10 does not instrument,
+        // so the direct Anthropic span this test expects would be missing.
+        '@langchain/anthropic': '>=1.0.0 <1.6.1',
       },
     },
   );

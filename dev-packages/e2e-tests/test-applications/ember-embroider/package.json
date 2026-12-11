@@ -67,6 +67,7 @@
     "edition": "octane"
   },
   "volta": {
+    "node": "22.23.4",
     "extends": "../../package.json"
   }
 }
