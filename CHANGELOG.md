@@ -4,9 +4,73 @@
 
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 
+## 11.27.0
+
+### Important Changes
+
+- **feat(browser): Listen for global errors and rejections with `addEventListener` ([#27275](https://github.com/getsentry/sentry-javascript/pull/27275))**
+
+  Sentry now listens for `error` and `unhandledrejection` events instead of patching `window.onerror`. So errors are still captured when your app or a third-party script overwrites `window.onerror` after `init()`.
+
+- **feat(mcp)!: Decide feedback hints from the error the tool threw ([#27346](https://github.com/getsentry/sentry-javascript/pull/27346), [#27345](https://github.com/getsentry/sentry-javascript/pull/27345))**
+
+  The feedback tool now decides on a hint from the error your tool threw, not from every error captured during the tool call. `errorHints` can also return a string to word the hint.
+
+  This is a breaking change in the beta `@sentry/mcp` package: `errorHints` and `shouldHintFeedback` now get `context.error` instead of `context.errors`:
+
+  ```ts
+  mcpFeedbackIntegration({
+    errorHints: context => shouldHintFeedback(context) && !(context.error instanceof CustomError),
+  });
+  ```
+
 - **feat(nextjs): Name the proxy segment after the route of the request ([#27302](https://github.com/getsentry/sentry-javascript/pull/27302))**
 
   The root middleware span is now parameterized with the route of the request, for example `middleware GET /users/[id]` instead of `middleware GET`. If you have alerts, dashboards, or sampling rules that match `middleware GET`, update them to the new names.
+
+- **feat(node): Set up Sentry and upload server source maps in Nitro apps ([#27288](https://github.com/getsentry/sentry-javascript/pull/27288), [#27289](https://github.com/getsentry/sentry-javascript/pull/27289))**
+
+  In a `nitro/vite` app, `sentryVitePlugin` from `@sentry/node/vite` now sets up Sentry on the Nitro server, so you no longer need `sentryNitro()` in your Nitro config.
+
+  With the Nitro CLI, `sentryNitro()` from `@sentry/node/nitro` now uploads server source maps. Before, it ignored upload options like `org`, `project` and `authToken`.
+
+### Other Changes
+
+- feat(bundler-plugins): Add the shared autoInstrument option ([#27238](https://github.com/getsentry/sentry-javascript/pull/27238))
+- feat(nextjs): Inject the route manifest into the server bundles ([#27329](https://github.com/getsentry/sentry-javascript/pull/27329))
+- feat(server-utils): Add `shouldHandleTaskError` to `nitroIntegration` ([#27287](https://github.com/getsentry/sentry-javascript/pull/27287))
+- feat(server-utils): Add vercelCronsIntegration for Vercel Cron Jobs ([#27023](https://github.com/getsentry/sentry-javascript/pull/27023))
+- feat(server-utils): Record the agent of `gen_ai.decide` spans ([#27325](https://github.com/getsentry/sentry-javascript/pull/27325))
+- fix(browser): Keep fetch error stack and host on errors forwarded from workers ([#27333](https://github.com/getsentry/sentry-javascript/pull/27333))
+- fix(core): Apply scope attributes before `beforeSendLog` and `beforeSendMetric` ([#27341](https://github.com/getsentry/sentry-javascript/pull/27341))
+- fix(core): Filter query params without `URLSearchParams.keys()` ([#27376](https://github.com/getsentry/sentry-javascript/pull/27376))
+- fix(core): Keep dedupe working when later processors mutate events ([#27358](https://github.com/getsentry/sentry-javascript/pull/27358))
+- fix(core): Keep line and column 0 in ANR stack frames ([#27314](https://github.com/getsentry/sentry-javascript/pull/27314))
+- fix(core): Keep the backfilled fetch stack off the original error ([#27331](https://github.com/getsentry/sentry-javascript/pull/27331))
+- fix(nextjs): Drop the tracing integrations with `excludeTracing` under Turbopack ([#27248](https://github.com/getsentry/sentry-javascript/pull/27248))
+- fix(nextjs): Set the middleware op on proxy spans and drop middleware GET from http.route ([#27328](https://github.com/getsentry/sentry-javascript/pull/27328))
+- fix(nuxt): Skip the orchestrion `externals` write on Nitro v3 ([#27298](https://github.com/getsentry/sentry-javascript/pull/27298))
+- fix(server-utils): Capture unhandled 4xx errors in Nitro and Nuxt ([#27335](https://github.com/getsentry/sentry-javascript/pull/27335))
+- fix(server-utils): Record yes/no decide answers as `noul` ([#27292](https://github.com/getsentry/sentry-javascript/pull/27292))
+- ref(core): Compare serialized fields in dedupe instead of storing the event ([#27360](https://github.com/getsentry/sentry-javascript/pull/27360))
+
+<details>
+  <summary><strong>Internal Changes</strong></summary>
+
+- chore: Remove unused TypeDoc configuration ([#27368](https://github.com/getsentry/sentry-javascript/pull/27368))
+- chore(skills): Remove CI-specific issue fixer and dormant workflow ([#27362](https://github.com/getsentry/sentry-javascript/pull/27362))
+- chore(skills): Remove Linear project skills ([#27337](https://github.com/getsentry/sentry-javascript/pull/27337))
+- chore(skills): Remove unused triage job summary helper ([#27375](https://github.com/getsentry/sentry-javascript/pull/27375))
+- ci: Align remaining local actions with Node 24 ([#27364](https://github.com/getsentry/sentry-javascript/pull/27364))
+- ci(codeql): Exclude integration test scenarios ([#27359](https://github.com/getsentry/sentry-javascript/pull/27359))
+- fix(ci): Restore Dependabot triage and resolve pnpm transitive dependencies ([#27343](https://github.com/getsentry/sentry-javascript/pull/27343))
+- test: Report untested source files in coverage ([#27313](https://github.com/getsentry/sentry-javascript/pull/27313))
+- test(cloudflare): Load Wrangler during unit-test setup ([#27371](https://github.com/getsentry/sentry-javascript/pull/27371))
+- test(e2e): Fix optional E2E apps for hono 5.0.0, Nuxt nightlies and vinext 1.4.8 ([#27301](https://github.com/getsentry/sentry-javascript/pull/27301))
+- test(e2e): Make node-openai-decisions an optional E2E test ([#27385](https://github.com/getsentry/sentry-javascript/pull/27385))
+- test(node-eve): Expect dataloader spans in eve dev mode ([#27357](https://github.com/getsentry/sentry-javascript/pull/27357))
+
+</details>
 
 ## 11.26.0
 
