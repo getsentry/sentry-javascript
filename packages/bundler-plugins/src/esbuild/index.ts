@@ -178,12 +178,6 @@ export function sentryEsbuildPlugin(userOptions: InternalOptions = {}): any {
     );
   }
 
-  if (options.reactRouterInstrumentation?.enabled) {
-    logger.warn(
-      'React Router instrumentation is not supported in esbuild. Please wrap the router with `wrapCreateBrowserRouter` from `@sentry/react` by hand.',
-    );
-  }
-
   const transformReplace = Object.keys(replacementValues).length > 0;
 
   // Track entry points wrapped for debug ID injection

@@ -31,10 +31,15 @@ describe('React Router instrumentation (vite)', () => {
     return chunk?.type === 'chunk' ? chunk.code : '';
   }
 
-  it('wraps the routers that the app creates', async () => {
+  it.each([
+    ['by default', {}],
+    ['with autoInstrument: true', { autoInstrument: true }],
+    ['with autoInstrument: {}', { autoInstrument: {} }],
+    ['with autoInstrument: { reactRouter: true }', { autoInstrument: { reactRouter: true } }],
+  ])('wraps the routers that the app creates %s', async (_name, pluginOptions: Options) => {
     root = createReactRouterProject();
 
-    const routers = runAndReadRouters(await buildApp({ reactRouterInstrumentation: { enabled: true } }));
+    const routers = runAndReadRouters(await buildApp(pluginOptions));
 
     expect(routers.browser).toEqual({
       kind: 'browser',
@@ -48,23 +53,37 @@ describe('React Router instrumentation (vite)', () => {
     });
   });
 
-  it('leaves the routers alone without the option', async () => {
+  it.each([
+    ['autoInstrument: false', { autoInstrument: false }],
+    ['autoInstrument: { reactRouter: false }', { autoInstrument: { reactRouter: false } }],
+  ])('leaves the routers alone with %s', async (_name, pluginOptions: Options) => {
     root = createReactRouterProject();
 
-    const routers = runAndReadRouters(await buildApp({}));
+    const routers = runAndReadRouters(await buildApp(pluginOptions));
 
     expect(routers.browser?.wrappedBy).toBeUndefined();
     expect(routers.memory?.wrappedBy).toBeUndefined();
   });
 
-  it('builds an app without @sentry/react and warns', async () => {
+  it('builds an app without @sentry/react and does not warn', async () => {
     root = createReactRouterProject({ withSentryReact: false });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
-    const routers = runAndReadRouters(await buildApp({ reactRouterInstrumentation: { enabled: true } }));
+    const routers = runAndReadRouters(await buildApp({}));
 
     expect(routers.browser?.wrappedBy).toBeUndefined();
-    expect(warn).toHaveBeenCalledWith(
+    expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('auto-instrument'));
+  });
+
+  it('reports an app without @sentry/react in debug mode', async () => {
+    root = createReactRouterProject({ withSentryReact: false });
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+
+    await buildApp({ debug: true });
+
+    expect(debug).toHaveBeenCalledWith(
       expect.stringContaining('Could not auto-instrument createBrowserRouter() (@sentry/react is not installed)'),
     );
   });

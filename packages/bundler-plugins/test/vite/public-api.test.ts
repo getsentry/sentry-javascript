@@ -24,7 +24,31 @@ describe('sentryVitePlugin', () => {
 
     const pluginNames = plugins.map(plugin => plugin.name);
 
-    expect(pluginNames).toEqual(['sentry-vite-plugin', 'sentry-vite-module-versions', 'sentry-vite-upload-staging']);
+    expect(pluginNames).toEqual([
+      'sentry-vite-plugin',
+      'sentry-vite-transform',
+      'sentry-vite-module-versions',
+      'sentry-vite-upload-staging',
+    ]);
+  });
+
+  it('adds no transform plugin with `autoInstrument: false`', () => {
+    const plugins = sentryVitePlugin({ telemetry: false, autoInstrument: false });
+
+    expect(plugins.map(plugin => plugin.name)).not.toContain('sentry-vite-transform');
+  });
+
+  it('only transforms script modules outside node_modules for the React Router target', () => {
+    const plugins = sentryVitePlugin({ telemetry: false });
+    const transform = plugins.find(plugin => plugin.name === 'sentry-vite-transform')?.transform as {
+      filter: { id: { include: RegExp[]; exclude: RegExp[] } };
+    };
+    const { include, exclude } = transform.filter.id;
+    const ids = ['/src/main.tsx', '/src/router.js?v=1', '/src/styles.css', '/node_modules/react-router/index.js'];
+
+    expect(
+      ids.filter(id => include.some(pattern => pattern.test(id)) && !exclude.some(pattern => pattern.test(id))),
+    ).toEqual(['/src/main.tsx', '/src/router.js?v=1']);
   });
 
   it('replaces the module versions placeholder only in its own plugin, for server environments', () => {
@@ -87,6 +111,7 @@ describe('sentryVitePlugin', () => {
   it('only transforms JSX modules for component annotation', () => {
     const plugins = sentryVitePlugin({
       telemetry: false,
+      autoInstrument: false,
       reactComponentAnnotation: { enabled: true },
       bundleSizeOptimizations: { excludeDebugStatements: true },
     }) as Array<Plugin & { enforce?: string }>;
@@ -112,11 +137,7 @@ describe('sentryVitePlugin', () => {
     const { include, exclude } = filter.id;
     expect(
       ids.filter(id => include.some(pattern => pattern.test(id)) && !exclude.some(pattern => pattern.test(id))),
-    ).toEqual([
-      '/src/app.jsx',
-      '/src/app.tsx',
-      '/src/app.tsx?v=1',
-    ]);
+    ).toEqual(['/src/app.jsx', '/src/app.tsx', '/src/app.tsx?v=1']);
   });
 
   it.each([

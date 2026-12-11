@@ -3,6 +3,11 @@ import { consoleSandbox } from '@sentry/core';
 /** Whether each auto-instrumentation target is on, by the name of the target. */
 export type AutoInstrumentTargets = Record<string, boolean>;
 
+/** The targets of the `autoInstrument` option of this plugin. */
+export type BundlerPluginAutoInstrumentTargets = {
+  reactRouter: boolean;
+};
+
 /**
  * The `autoInstrument` option of a Sentry build plugin.
  *

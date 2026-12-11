@@ -1,4 +1,5 @@
 import { getVercelEnv, warnOnConflictingSourceMapOptions } from '@sentry/core';
+import { type BundlerPluginAutoInstrumentTargets, resolveAutoInstrument } from './auto-instrument';
 import type { Logger } from './logger';
 import type {
   InternalOptions as UserOptions,
@@ -82,7 +83,7 @@ export type NormalizedOptions = {
         _experimentalInjectIntoHtml?: boolean;
       }
     | undefined;
-  reactRouterInstrumentation: { enabled?: boolean } | undefined;
+  autoInstrument: BundlerPluginAutoInstrumentTargets;
   _metaOptions: {
     telemetry: {
       metaFramework: string | undefined;
@@ -99,6 +100,10 @@ export type NormalizedOptions = {
 };
 
 export const SENTRY_SAAS_URL = 'https://sentry.io';
+
+const AUTO_INSTRUMENT_DEFAULTS: BundlerPluginAutoInstrumentTargets = {
+  reactRouter: true,
+};
 
 // oxlint-disable-next-line complexity
 export function normalizeUserOptions(userOptions: UserOptions): NormalizedOptions {
@@ -131,7 +136,7 @@ export function normalizeUserOptions(userOptions: UserOptions): NormalizedOption
     },
     bundleSizeOptimizations: userOptions.bundleSizeOptimizations,
     reactComponentAnnotation: userOptions.reactComponentAnnotation,
-    reactRouterInstrumentation: userOptions.reactRouterInstrumentation,
+    autoInstrument: resolveAutoInstrument(userOptions.autoInstrument, AUTO_INSTRUMENT_DEFAULTS),
     _metaOptions: {
       telemetry: {
         metaFramework: userOptions._metaOptions?.telemetry?.metaFramework,

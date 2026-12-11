@@ -20,15 +20,14 @@ const withSentryReact: PluginContextLike = {
 async function rewrite(
   code: string,
   { id = ID, plugin = withSentryReact }: { id?: string; plugin?: PluginContextLike } = {},
-): Promise<{ code: string | undefined; warn: ReturnType<typeof vi.fn> }> {
+): Promise<{ code: string | undefined; warn: ReturnType<typeof vi.fn>; debug: ReturnType<typeof vi.fn> }> {
   const warn = vi.fn();
-  const output = await createCallSiteRewriter([reactRouterInstrumentationRule()], { logger: { warn } }).transform(
-    code,
-    id,
-    plugin,
-  );
+  const debug = vi.fn();
+  const output = await createCallSiteRewriter([reactRouterInstrumentationRule()], {
+    logger: { warn, debug },
+  }).transform(code, id, plugin);
   if (output) expect(() => parseModule(output.code, id)).not.toThrow();
-  return { code: output?.code, warn };
+  return { code: output?.code, warn, debug };
 }
 
 describe('reactRouterInstrumentationRule', () => {
@@ -124,9 +123,10 @@ describe('reactRouterInstrumentationRule', () => {
         "import * as Sentry from '@sentry/react';\nimport { createBrowserRouter, createHashRouter } from 'react-router-dom';\nconst wrapped = Sentry.wrapCreateBrowserRouterV6(createHashRouter);\ncreateBrowserRouter(routes);",
       ],
     ])('for %s', async (_name, code) => {
-      const { code: output, warn } = await rewrite(code);
+      const { code: output, warn, debug } = await rewrite(code);
       expect(output).toBeUndefined();
       expect(warn).not.toHaveBeenCalled();
+      expect(debug).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -142,9 +142,10 @@ describe('reactRouterInstrumentationRule', () => {
       ['a member of another object', "import { other } from 'react-router';\nlib.createBrowserRouter(routes);"],
       ['a module without the function name', "import { useNavigate } from 'react-router';\nuseNavigate();"],
     ])('for %s', async (_name, code) => {
-      const { code: output, warn } = await rewrite(code);
+      const { code: output, warn, debug } = await rewrite(code);
       expect(output).toBeUndefined();
       expect(warn).not.toHaveBeenCalled();
+      expect(debug).not.toHaveBeenCalled();
     });
 
     it('for a module that the rule already rewrote', async () => {
@@ -164,12 +165,13 @@ describe('reactRouterInstrumentationRule', () => {
     });
   });
 
-  describe('reports what it cannot wrap', () => {
+  describe('reports what it cannot wrap only in debug mode', () => {
     it('a function imported from the app’s own module', async () => {
       const code = "import { createBrowserRouter } from './router';\ncreateBrowserRouter(routes);";
-      const { code: output, warn } = await rewrite(code);
+      const { code: output, warn, debug } = await rewrite(code);
       expect(output).toBeUndefined();
-      expect(warn).toHaveBeenCalledWith(
+      expect(warn).not.toHaveBeenCalled();
+      expect(debug).toHaveBeenCalledWith(
         `[Sentry] Could not auto-instrument createBrowserRouter() imported from "./router" in ${ID}.`,
       );
     });
@@ -180,31 +182,47 @@ describe('reactRouterInstrumentationRule', () => {
         'const create = createBrowserRouter;',
         'createBrowserRouter(routes);',
       ].join('\n');
-      const { code: output, warn } = await rewrite(code);
+      const { code: output, warn, debug } = await rewrite(code);
       expect(output).toContain('__sentry_INTERNAL_wrapCreateBrowserRouter(createBrowserRouter)(routes);');
       expect(output).toContain('const create = createBrowserRouter;');
-      expect(warn).toHaveBeenCalledWith(
+      expect(warn).not.toHaveBeenCalled();
+      expect(debug).toHaveBeenCalledWith(
         `[Sentry] Could not auto-instrument createBrowserRouter (not called directly) in ${ID}.`,
       );
     });
 
     it('calls when @sentry/react does not resolve', async () => {
       const code = "import { createBrowserRouter } from 'react-router-dom';\ncreateBrowserRouter(routes);";
-      const { code: output, warn } = await rewrite(code, { plugin: { resolve: async () => null } });
+      const { code: output, warn, debug } = await rewrite(code, { plugin: { resolve: async () => null } });
       expect(output).toBeUndefined();
-      expect(warn).toHaveBeenCalledWith(
+      expect(warn).not.toHaveBeenCalled();
+      expect(debug).toHaveBeenCalledWith(
         `[Sentry] Could not auto-instrument createBrowserRouter() (@sentry/react is not installed) in ${ID}.`,
       );
     });
 
     it('calls when the bundler gives no resolver', async () => {
       const code = "import { createBrowserRouter } from 'react-router-dom';\ncreateBrowserRouter(routes);";
-      const { code: output, warn } = await rewrite(code, { plugin: {} });
+      const { code: output, warn, debug } = await rewrite(code, { plugin: {} });
       expect(output).toBeUndefined();
-      expect(warn).toHaveBeenCalledWith(
+      expect(warn).not.toHaveBeenCalled();
+      expect(debug).toHaveBeenCalledWith(
         `[Sentry] Could not auto-instrument createBrowserRouter() (the bundler cannot resolve @sentry/react) in ${ID}.`,
       );
     });
+  });
+
+  it('treats a failed resolve of @sentry/react like a module that does not resolve', async () => {
+    const code = "import { createBrowserRouter } from 'react-router-dom';\ncreateBrowserRouter(routes);";
+    const resolve = async (): Promise<null> => {
+      throw new Error('resolver failed');
+    };
+    const { code: output, warn, debug } = await rewrite(code, { plugin: { resolve } });
+    expect(output).toBeUndefined();
+    expect(warn).not.toHaveBeenCalled();
+    expect(debug).toHaveBeenCalledWith(
+      `[Sentry] Could not auto-instrument createBrowserRouter() (@sentry/react is not installed) in ${ID}.`,
+    );
   });
 
   it('resolves @sentry/react from the module it rewrites', async () => {

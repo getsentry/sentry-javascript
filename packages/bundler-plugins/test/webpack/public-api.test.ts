@@ -89,7 +89,11 @@ describe('sentryWebpackPlugin', () => {
     });
     compiler.options.module = { rules: [userRule] };
 
-    sentryWebpackPlugin({ telemetry: false, reactComponentAnnotation: { enabled: true } }).apply(compiler as never);
+    sentryWebpackPlugin({
+      telemetry: false,
+      autoInstrument: false,
+      reactComponentAnnotation: { enabled: true },
+    }).apply(compiler as never);
 
     expect(compiler.options.module.rules).toEqual([
       {
@@ -107,7 +111,7 @@ describe('sentryWebpackPlugin', () => {
     ]);
   });
 
-  it('adds no loader rule without component annotation', () => {
+  it('adds a loader rule for the React Router target by default, which skips node_modules', () => {
     const compiler = createCompiler({
       DefinePlugin,
       Compilation: { PROCESS_ASSETS_STAGE_ADDITIONS: -100 },
@@ -115,6 +119,20 @@ describe('sentryWebpackPlugin', () => {
     });
 
     sentryWebpackPlugin({ telemetry: false }).apply(compiler as never);
+
+    const [rule] = (compiler.options.module as unknown as { rules: Array<{ test: RegExp[]; exclude: RegExp }> }).rules;
+    expect(rule?.test.some(pattern => pattern.test('/app/src/main.tsx'))).toBe(true);
+    expect(rule?.exclude.test('/app/node_modules/react-router/index.js')).toBe(true);
+  });
+
+  it('adds no loader rule with `autoInstrument: false` and without component annotation', () => {
+    const compiler = createCompiler({
+      DefinePlugin,
+      Compilation: { PROCESS_ASSETS_STAGE_ADDITIONS: -100 },
+      sources: { ReplaceSource },
+    });
+
+    sentryWebpackPlugin({ telemetry: false, autoInstrument: false }).apply(compiler as never);
 
     expect(compiler.options.module).toBeUndefined();
   });

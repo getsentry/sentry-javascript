@@ -34,7 +34,8 @@ const ROUTER_FUNCTION_REGEXP = /\bcreate(?:Browser|Hash|Memory)Router\b/;
  * Wraps calls of `createBrowserRouter`, `createHashRouter` and
  * `createMemoryRouter` imported from `react-router` or `react-router-dom`
  * with the `@sentry/react` router wrapper. A module that already uses a
- * Sentry router wrapper is left alone.
+ * Sentry router wrapper is left alone. The rule is on by default, so it
+ * reports the sites it cannot wrap only in debug mode.
  */
 export function reactRouterInstrumentationRule(): RewriteRule {
   return {
@@ -66,7 +67,7 @@ export function reactRouterInstrumentationRule(): RewriteRule {
       // The other module may re-export React Router, or a function that the
       // app wrapped by hand. Only that module can tell.
       for (const reference of otherReferences) {
-        state.report.skipped.push(`${label(reference)} imported from "${reference.module}"`);
+        state.report.skippedDebug.push(`${label(reference)} imported from "${reference.module}"`);
       }
       if (routerReferences.length === 0) return;
 
@@ -75,13 +76,16 @@ export function reactRouterInstrumentationRule(): RewriteRule {
         skipAll(state, routerReferences, `the bundler cannot resolve ${SENTRY_REACT}`);
         return;
       }
-      return plugin.resolve(SENTRY_REACT, id).then(resolved => {
-        if (resolved) {
-          wrapCalls(state, ast, routerReferences);
-        } else {
-          skipAll(state, routerReferences, `${SENTRY_REACT} is not installed`);
-        }
-      });
+      return plugin
+        .resolve(SENTRY_REACT, id)
+        .catch(() => null)
+        .then(resolved => {
+          if (resolved) {
+            wrapCalls(state, ast, routerReferences);
+          } else {
+            skipAll(state, routerReferences, `${SENTRY_REACT} is not installed`);
+          }
+        });
     },
   };
 }
@@ -91,13 +95,13 @@ function label(reference: ImportedReference): string {
 }
 
 function skipAll(state: RewriteState, references: ImportedReference[], reason: string): void {
-  state.report.skipped.push(...references.map(reference => `${label(reference)} (${reason})`));
+  state.report.skippedDebug.push(...references.map(reference => `${label(reference)} (${reason})`));
 }
 
 function wrapCalls(state: RewriteState, ast: ProgramBody, references: ImportedReference[]): void {
   for (const reference of references) {
     if (!reference.call) {
-      state.report.skipped.push(`${reference.name} (not called directly)`);
+      state.report.skippedDebug.push(`${reference.name} (not called directly)`);
       continue;
     }
     const wrapper = ROUTER_WRAPPERS.get(reference.name) as string;

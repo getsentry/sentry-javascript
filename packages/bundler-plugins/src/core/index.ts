@@ -101,7 +101,11 @@ export function getDebugIdSnippet(debugId: string): CodeInjection {
 }
 
 export { resolveAutoInstrument, warnOnIgnoredAutoInstrumentOption } from './auto-instrument';
-export type { AutoInstrumentOption, AutoInstrumentTargets } from './auto-instrument';
+export type {
+  AutoInstrumentOption,
+  AutoInstrumentTargets,
+  BundlerPluginAutoInstrumentTargets,
+} from './auto-instrument';
 export type { Logger } from './logger';
 export type { InternalOptions, Options, SentrySDKBuildFlags } from './types';
 export {

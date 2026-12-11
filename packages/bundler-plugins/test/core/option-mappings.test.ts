@@ -41,6 +41,7 @@ describe('normalizeUserOptions()', () => {
           metaFramework: undefined,
         },
       },
+      autoInstrument: { reactRouter: true },
       url: undefined,
     });
   });
@@ -98,6 +99,7 @@ describe('normalizeUserOptions()', () => {
           metaFramework: undefined,
         },
       },
+      autoInstrument: { reactRouter: true },
       url: undefined,
     });
   });
@@ -511,5 +513,18 @@ describe('validateOptions', () => {
       expect(validateOptions(options as unknown as NormalizedOptions, mockedLogger)).toBe(true);
       expect(mockedLogger.error).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('normalizeUserOptions() autoInstrument', () => {
+  it.each([
+    ['unset', undefined, { reactRouter: true }],
+    ['true', true, { reactRouter: true }],
+    ['{}', {}, { reactRouter: true }],
+    ['false', false, { reactRouter: false }],
+    ['{ reactRouter: false }', { reactRouter: false }, { reactRouter: false }],
+    ['the targets of an SDK only', { serverFunctions: false }, { reactRouter: true }],
+  ])('resolves the targets of the plugin when it is %s', (_name, autoInstrument, expected) => {
+    expect(normalizeUserOptions({ autoInstrument }).autoInstrument).toEqual(expected);
   });
 });

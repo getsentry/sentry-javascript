@@ -1,5 +1,5 @@
 import type { ModuleMetadata, ModuleMetadataCallback, ResolveSourceMapHook } from '@sentry/core';
-import type { AutoInstrumentOption } from './auto-instrument';
+import type { AutoInstrumentTargets, BundlerPluginAutoInstrumentTargets } from './auto-instrument';
 
 export type {
   ModuleMetadata,
@@ -479,31 +479,23 @@ export interface Options {
   };
 
   /**
-   * Options for wrapping React Router routers at build time. Disabled by default.
-   * When enabled, each call of `createBrowserRouter`, `createHashRouter` or `createMemoryRouter` imported from
-   * `react-router` or `react-router-dom` is wrapped with the router wrapper of `@sentry/react`, so the router does
-   * not need to be wrapped by hand.
-   * The React Router browser tracing integration must still be added to `Sentry.init`, which must run before the
-   * router is created. Files that already use a Sentry router wrapper are left unchanged.
-   * Not supported by the esbuild plugin.
-   */
-  reactRouterInstrumentation?: {
-    /**
-     * Whether routers are wrapped at build time.
-     */
-    enabled?: boolean;
-  };
-
-  /**
    * Turns build-time auto-instrumentation of your code on or off.
    *
    * - `false` turns all of it off.
    * - An object turns single targets on or off by name. A target that it does not name keeps its default.
    *
-   * The targets come from the Sentry SDK that uses this plugin, and the docs of that SDK list their names.
-   * This plugin has no target of its own.
+   * This plugin has one target:
+   *
+   * - `reactRouter` (default: `true`): wraps each call of `createBrowserRouter`, `createHashRouter` or
+   *   `createMemoryRouter` imported from `react-router` or `react-router-dom` with the router wrapper of
+   *   `@sentry/react`, so the router does not need to be wrapped by hand. The React Router browser tracing
+   *   integration must still be added to `Sentry.init`, which must run before the router is created. Modules that
+   *   already use a Sentry router wrapper, modules in `node_modules` and modules from which `@sentry/react` does not
+   *   resolve are left unchanged. Not supported by the esbuild plugin.
+   *
+   * A Sentry SDK that uses this plugin can add targets of its own, and the docs of that SDK list their names.
    */
-  autoInstrument?: AutoInstrumentOption;
+  autoInstrument?: boolean | (Partial<BundlerPluginAutoInstrumentTargets> & Partial<AutoInstrumentTargets>);
 
   /**
    * Metadata that should be associated with the built application.

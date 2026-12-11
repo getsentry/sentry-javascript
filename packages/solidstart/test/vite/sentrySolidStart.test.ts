@@ -61,6 +61,7 @@ describe('sentrySolidStart()', () => {
       'code-transformer',
       'sentry-solidstart-update-source-map-setting',
       'sentry-vite-plugin',
+      'sentry-vite-transform',
       'sentry-vite-module-versions',
       'sentry-vite-upload-staging',
     ]);

@@ -400,7 +400,7 @@ function createSentryWebpackPlugin(userOptions: SentryWebpackPluginInternalOptio
             }),
           ]
         : []),
-      ...(options.reactRouterInstrumentation?.enabled ? [reactRouterInstrumentationRule()] : []),
+      ...(options.autoInstrument.reactRouter ? [reactRouterInstrumentationRule()] : []),
     ],
     { logger },
   );

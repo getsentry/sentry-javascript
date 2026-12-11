@@ -146,6 +146,16 @@ describe('sentryRollupPlugin', () => {
     }) as Plugin[];
 
     expect(Array.isArray(plugins)).toBe(true);
+    expect(plugins.map(plugin => plugin.name)).toEqual([
+      'sentry-rollup-plugin',
+      'sentry-rollup-transform',
+      'sentry-rollup-upload-staging',
+    ]);
+  });
+
+  it('adds no transform plugin with `autoInstrument: false`', () => {
+    const plugins = sentryRollupPlugin({ telemetry: false, autoInstrument: false }) as Plugin[];
+
     expect(plugins.map(plugin => plugin.name)).toEqual(['sentry-rollup-plugin', 'sentry-rollup-upload-staging']);
   });
 
@@ -154,6 +164,7 @@ describe('sentryRollupPlugin', () => {
 
     expect(plugins.map(plugin => plugin.name)).toEqual([
       'sentry-rollup-plugin',
+      'sentry-rollup-transform',
       'sentry-rollup-module-versions',
       'sentry-rollup-upload-staging',
     ]);

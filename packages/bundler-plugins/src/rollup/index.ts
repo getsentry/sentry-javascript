@@ -156,7 +156,7 @@ export function _createRollupPluginInternals(
             }),
           ]
         : []),
-      ...(options.reactRouterInstrumentation?.enabled ? [reactRouterInstrumentationRule()] : []),
+      ...(options.autoInstrument.reactRouter ? [reactRouterInstrumentationRule()] : []),
       ...flagReplacement.rules,
     ],
     { logger, mapNames: !!annotation?.enabled },
