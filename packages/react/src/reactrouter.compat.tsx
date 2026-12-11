@@ -1,7 +1,7 @@
 import type { browserTracingIntegration } from '@sentry/browser';
 import type { Integration } from '@sentry/core';
 import { defineIntegration } from '@sentry/core';
-import type { ReactRouterOptions } from './reactrouter-compat-utils';
+import type { ReactRouterOptions, WrapCreateRouterOptions } from './reactrouter-compat-utils';
 import {
   createReactRouterV6CompatibleTracingIntegration,
   createV6CompatibleWithSentryReactRouterRouting,
@@ -44,13 +44,19 @@ export function wrapReactRouterRouting<P extends Record<string, any>, R extends 
  * A wrapper function that adds Sentry routing instrumentation to a React Router createBrowserRouter function.
  * This is used to automatically capture route changes as transactions when using the createBrowserRouter API.
  *
+ * Without a React Router integration, pass `{ matchRoutes }` to name the page load and navigation
+ * spans of `browserTracingIntegration()` by route.
+ *
  * Works with React Router v6+.
  */
 export function wrapCreateBrowserRouter<
   TState extends RouterState = RouterState,
   TRouter extends Router<TState> = Router<TState>,
->(createRouterFunction: CreateRouterFunction<TState, TRouter>): CreateRouterFunction<TState, TRouter> {
-  return createV6CompatibleWrapCreateBrowserRouter(createRouterFunction, '');
+>(
+  createRouterFunction: CreateRouterFunction<TState, TRouter>,
+  options?: WrapCreateRouterOptions,
+): CreateRouterFunction<TState, TRouter> {
+  return createV6CompatibleWrapCreateBrowserRouter(createRouterFunction, '', options);
 }
 
 /**
@@ -59,13 +65,19 @@ export function wrapCreateBrowserRouter<
  * The difference between createBrowserRouter and createMemoryRouter is that with createMemoryRouter,
  * optional `initialEntries` are also taken into account.
  *
+ * Without a React Router integration, pass `{ matchRoutes }` to name the page load span of
+ * `browserTracingIntegration()` by route.
+ *
  * Works with React Router v6+.
  */
 export function wrapCreateMemoryRouter<
   TState extends RouterState = RouterState,
   TRouter extends Router<TState> = Router<TState>,
->(createMemoryRouterFunction: CreateRouterFunction<TState, TRouter>): CreateRouterFunction<TState, TRouter> {
-  return createV6CompatibleWrapCreateMemoryRouter(createMemoryRouterFunction, '');
+>(
+  createMemoryRouterFunction: CreateRouterFunction<TState, TRouter>,
+  options?: WrapCreateRouterOptions,
+): CreateRouterFunction<TState, TRouter> {
+  return createV6CompatibleWrapCreateMemoryRouter(createMemoryRouterFunction, '', options);
 }
 
 /**

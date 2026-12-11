@@ -9,11 +9,15 @@ import { createTransport, getCurrentScope, setCurrentClient } from '@sentry/core
 import { SENTRY_SEGMENT_NAME_SOURCE, URL_TEMPLATE, SENTRY_OP, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { fireEvent, render } from '@testing-library/react';
 import * as React from 'react';
-import { MemoryRouter, Route, Routes, useNavigate } from 'react-router';
+import { createMemoryRouter, matchRoutes, MemoryRouter, Route, Routes, useNavigate } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrowserClient } from '../src';
 import { allRoutes } from '../src/reactrouter-compat-utils/instrumentation';
-import { reactRouterBrowserTracingIntegration, wrapReactRouterRouting } from '../src/react-router';
+import {
+  reactRouterBrowserTracingIntegration,
+  wrapCreateMemoryRouter,
+  wrapReactRouterRouting,
+} from '../src/react-router';
 
 const mockStartBrowserTracingPageLoadSpan = vi.fn();
 const mockStartBrowserTracingNavigationSpan = vi.fn();
@@ -183,6 +187,32 @@ describe('@sentry/react/react-router', () => {
         [SENTRY_ORIGIN]: 'auto.navigation.react.reactrouter',
       },
     });
+  });
+
+  it('ignores the matchRoutes given to a router wrapper when the integration is set up', async () => {
+    const client = createMockBrowserClient();
+    setCurrentClient(client);
+    client.addIntegration(reactRouterBrowserTracingIntegration());
+
+    const givenMatchRoutes = vi.fn(matchRoutes);
+    const router = wrapCreateMemoryRouter(createMemoryRouter, { matchRoutes: givenMatchRoutes })(
+      [{ path: '/' }, { path: '/users/:id' }],
+      { initialEntries: ['/'] },
+    );
+    await router.navigate('/users/5');
+
+    expect(mockStartBrowserTracingNavigationSpan).toHaveBeenCalledTimes(1);
+    expect(mockStartBrowserTracingNavigationSpan).toHaveBeenLastCalledWith(expect.any(BrowserClient), {
+      name: '/users/:id',
+      attributes: {
+        [SENTRY_SEGMENT_NAME_SOURCE]: 'route',
+        [URL_TEMPLATE]: '/users/:id',
+        [SENTRY_OP]: 'navigation',
+        [SENTRY_ORIGIN]: 'auto.navigation.react.reactrouter',
+      },
+    });
+    expect(givenMatchRoutes).not.toHaveBeenCalled();
+    router.dispose();
   });
 
   it('forwards options, e.g. `instrumentPageLoad: false`', () => {

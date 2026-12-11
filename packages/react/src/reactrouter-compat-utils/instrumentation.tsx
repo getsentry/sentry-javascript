@@ -517,6 +517,85 @@ function routerVersion(version: V6CompatibleVersion, config: ReactRouterConfig):
   return version || config.version || '';
 }
 
+export interface WrapCreateRouterOptions {
+  /**
+   * React Router's `matchRoutes`. Without a React Router integration, the
+   * wrapper uses it to name the spans of `browserTracingIntegration()`.
+   */
+  matchRoutes?: MatchRoutes;
+}
+
+// Plain browser tracing starts the page load and navigation spans. This
+// router only names them by route, so it starts no span of its own.
+function createRenamingRouter<TState extends RouterState, TRouter extends Router<TState>>(
+  createRouterFunction: CreateRouterFunction<TState, TRouter>,
+  routes: RouteObject[],
+  opts: (Record<string, unknown> & { basename?: string }) | undefined,
+  matchRoutes: MatchRoutes,
+  isMemoryRouter: boolean,
+): TRouter {
+  // The rename code reads only these fields. The hooks are for the
+  // `<Routes>` and `useRoutes` wrappers, which this mode does not serve.
+  const config = {
+    matchRoutes,
+    stripBasename: false,
+    enableAsyncRouteHandlers: false,
+    instrumentNavigation: true,
+    lazyRouteTimeout: 3000,
+    basename: opts?.basename || '',
+    version: '',
+  } as ReactRouterConfig;
+
+  addRoutesToAllRoutes(routes);
+
+  const activeRootSpan = getActiveRootSpan();
+  if (opts && typeof opts.patchRoutesOnNavigation === 'function' && activeRootSpan) {
+    addNonEnumerableProperty(activeRootSpan, '__sentry_may_have_lazy_routes__', true);
+    createDeferredLazyRoutePromise(activeRootSpan);
+  }
+
+  const router = createRouterFunction(
+    routes,
+    wrapPatchRoutesOnNavigation(opts, isMemoryRouter, activeRootSpan, config),
+  );
+
+  if (router.state.historyAction === 'POP' && activeRootSpan) {
+    updatePageloadTransaction({
+      activeRootSpan,
+      location: router.state.location,
+      routes,
+      allRoutes: Array.from(allRoutes),
+      config,
+    });
+  }
+
+  // A memory router does not change the browser history, so browser
+  // tracing starts no navigation span for it.
+  if (isMemoryRouter) {
+    return router;
+  }
+
+  // React Router updates the history before it tells subscribers that a
+  // navigation is complete, so the active root span is the navigation
+  // span that browser tracing started for this location.
+  let lastLocationKey = computeLocationKey(router.state.location);
+  router.subscribe((state: RouterState) => {
+    const locationKey = computeLocationKey(state.location);
+    if (state.navigation.state !== 'idle' || locationKey === lastLocationKey) {
+      return;
+    }
+    lastLocationKey = locationKey;
+
+    const span = getActiveRootSpan();
+    if (span && spanToJSON(span).attributes[SENTRY_OP] === NAVIGATION) {
+      updateNavigationSpan(span, state.location, Array.from(allRoutes), false, config);
+      patchSpanEnd(span, state.location, routes, 'navigation', config);
+    }
+  });
+
+  return router;
+}
+
 /**
  * Creates a wrapCreateBrowserRouter function that can be used with all React Router v6 compatible versions.
  */
@@ -526,6 +605,7 @@ export function createV6CompatibleWrapCreateBrowserRouter<
 >(
   createRouterFunction: CreateRouterFunction<TState, TRouter>,
   version: V6CompatibleVersion,
+  options?: WrapCreateRouterOptions,
 ): CreateRouterFunction<TState, TRouter> {
   if (isWrappedCreateRouter(createRouterFunction)) {
     return createRouterFunction;
@@ -536,6 +616,9 @@ export function createV6CompatibleWrapCreateBrowserRouter<
     opts?: Record<string, unknown> & { basename?: string },
   ): TRouter {
     const base = getRouterConfig(getClient());
+    if (!base && options?.matchRoutes) {
+      return createRenamingRouter(createRouterFunction, routes, opts, options.matchRoutes, false);
+    }
     if (!base) {
       DEBUG_BUILD &&
         debug.warn(
@@ -601,6 +684,7 @@ export function createV6CompatibleWrapCreateMemoryRouter<
 >(
   createRouterFunction: CreateRouterFunction<TState, TRouter>,
   version: V6CompatibleVersion,
+  options?: WrapCreateRouterOptions,
 ): CreateRouterFunction<TState, TRouter> {
   if (isWrappedCreateRouter(createRouterFunction)) {
     return createRouterFunction;
@@ -615,6 +699,9 @@ export function createV6CompatibleWrapCreateMemoryRouter<
     },
   ): TRouter {
     const base = getRouterConfig(getClient());
+    if (!base && options?.matchRoutes) {
+      return createRenamingRouter(createRouterFunction, routes, opts, options.matchRoutes, true);
+    }
     if (!base) {
       DEBUG_BUILD &&
         debug.warn(
