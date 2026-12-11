@@ -14,6 +14,7 @@ import { DB } from '@sentry/conventions/op';
 import type { IntegrationFn, Scope, SpanAttributes } from '@sentry/core';
 import { isObjectLike, bindScopeToEmitter, defineIntegration, getCurrentScope, startInactiveSpan } from '@sentry/core';
 import { getSqlQueryAttributes, getSqlSpanName } from '../utils/sql';
+import { setMysqlReturnedRows } from '../utils/returned-rows';
 import type { OrchestrionChannelContext } from '../orchestrion/types';
 import { CHANNELS } from '../orchestrion/channels';
 import { bindTracingChannelToSpan } from '../tracing-channel';
@@ -88,6 +89,13 @@ function instrumentMysql(): void {
       return startInactiveSpan({ name: getSqlSpanName(attributes, 'mysql.query'), attributes });
     },
     {
+      beforeSpanEnd(span, data) {
+        if ('error' in data) {
+          return;
+        }
+        const result = data.result;
+        setMysqlReturnedRows(span, isObjectLike(result) && hasOnMethod(result) ? getCollectedResults(result) : result);
+      },
       // No-callback `query(sql)` returns a streamable `Query` emitter as `result`; it settles on the
       // emitter's `'end'`/`'error'`, not the channel, so defer ending to those.
       deferSpanEnd({ data, end }) {
@@ -109,6 +117,17 @@ function instrumentMysql(): void {
       },
     },
   );
+}
+
+// A `Query` created with a callback, like the ones `pool.query()` passes in, collects one result per
+// statement on `_results` and passes the callback these, unwrapped for a single statement. A streamed
+// `Query` emits its rows as events and keeps none.
+function getCollectedResults(query: object): unknown {
+  const results = (query as { _results?: unknown })._results;
+  if (!Array.isArray(results)) {
+    return undefined;
+  }
+  return results.length > 1 ? results : results[0];
 }
 
 function hasOnMethod(obj: object): obj is { on: (event: string, listener: (arg?: unknown) => void) => unknown } {

@@ -21,6 +21,7 @@ export type {
   Metric,
   ExclusiveEventHintOrCaptureContext,
   CaptureContext,
+  ExhaustiveDataCollection,
 } from '@sentry/core';
 
 export type { CloudflareOptions } from './client';
