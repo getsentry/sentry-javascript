@@ -158,8 +158,8 @@ export function makeAutoInstrumentationPlugin(options: AutoInstrumentPluginOptio
   // expose environments.
   const isServerEnvironment = (name: string | undefined): boolean => (name != null ? name === 'ssr' : !!isServerBuild);
 
-  // Whether we should skip server-side load instrumentation because SvelteKit's native server
-  // tracing is enabled. If it is, adding our own wrapper on top would emit duplicate spans.
+  // Whether we should skip the server-side load and route instrumentation because SvelteKit's
+  // native server tracing is enabled. If it is, adding our own wrapper on top would emit duplicate spans.
   let onlyInstrumentClientPromise: Promise<boolean> | undefined;
   const shouldOnlyInstrumentClient = (): Promise<boolean> =>
     (onlyInstrumentClientPromise ??= getKitConfig().then(isNativeServerTracingEnabled));
@@ -206,7 +206,7 @@ export function makeAutoInstrumentationPlugin(options: AutoInstrumentPluginOptio
           }),
         ]
       : []),
-    ...(wrapServerRouteEnabled ? [serverRouteRule(debug)] : []),
+    ...(wrapServerRouteEnabled ? [serverRouteRule(debug, async () => !(await shouldOnlyInstrumentClient()))] : []),
     ...(wrapServerHooksEnabled ? [hooksRule('server', ['handle', 'handleError'])] : []),
     ...(wrapClientHooksEnabled ? [hooksRule('client', ['handleError'])] : []),
   ]);
@@ -232,7 +232,7 @@ export function makeAutoInstrumentationPlugin(options: AutoInstrumentPluginOptio
   );
 }
 
-function serverRouteRule(debug: boolean): RewriteRule {
+function serverRouteRule(debug: boolean, isEnabled: () => Promise<boolean>): RewriteRule {
   return {
     name: 'wrapServerRouteWithSentry',
     include: {
@@ -240,7 +240,10 @@ function serverRouteRule(debug: boolean): RewriteRule {
       environment: isNotClientEnvironment,
       code: /\b(?:GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD|fallback)\b/,
     },
-    apply: ctx => {
+    apply: async ctx => {
+      // Before the first read of `ctx.ast`, so that a module the rule leaves alone is not parsed.
+      if (!(await isEnabled())) return;
+
       const { ast, state } = ctx;
       if (isCommonJsModule(ast)) return;
 
