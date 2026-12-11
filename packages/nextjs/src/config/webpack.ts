@@ -16,6 +16,7 @@ import {
   sentryEnablesSourceMaps,
   setSdkDeletesSourceMaps,
 } from './sourceMapOptions';
+import { getClientRouteManifest } from './manifest/createRouteManifest';
 import type { RouteManifest } from './manifest/types';
 import type {
   BuildContext,
@@ -719,6 +720,8 @@ function addValueInjectionLoader({
     ...isomorphicValues,
     // Without `release.inject`, `env` has no release, so the server SDK reads this one.
     _sentryRelease: releaseName,
+    // Names proxy runs after the route of the request, including route handlers.
+    _sentryRouteManifest: JSON.stringify(routeManifest),
     // Make sure that if we have a windows path, the backslashes are interpreted as such (rather than as escape
     // characters)
     _sentryRewriteFramesDistDir: userNextConfig.distDir?.replace(/\\/g, '\\\\') || '.next',
@@ -741,7 +744,7 @@ function addValueInjectionLoader({
     _sentryExperimentalThirdPartyOriginStackFrames: userSentryOptions._experimental?.thirdPartyOriginStackFrames
       ? 'true'
       : undefined,
-    _sentryRouteManifest: JSON.stringify(routeManifest),
+    _sentryRouteManifest: JSON.stringify(routeManifest && getClientRouteManifest(routeManifest)),
   };
 
   if (buildContext.isServer) {
@@ -868,6 +871,20 @@ function prependOrchestrionRuntimeExternals(newConfig: WebpackConfigObjectWithMo
   } else {
     newConfig.externals = [externalizeOrchestrionRuntimePackages, existingExternals];
   }
+}
+
+/**
+ * Returns whether the build replaces `__SENTRY_TRACING__` with `false`, through `excludeTracing` or a define the user
+ * set themselves.
+ */
+export function isTracingExcludedAtBuildTime(
+  userNextConfig: NextConfigObject,
+  userSentryOptions: SentryBuildOptions = {},
+): boolean {
+  return (
+    getTreeshakeDefines(userSentryOptions).__SENTRY_TRACING__ === false ||
+    userNextConfig.compiler?.define?.__SENTRY_TRACING__ === false
+  );
 }
 
 /**

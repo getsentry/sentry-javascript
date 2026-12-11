@@ -332,7 +332,8 @@ describe('captureLogEvent', () => {
       message: 'original message',
       attributes: {
         original: true,
-        // scope attributes are not included in beforeSendLog - they're only added during serialization
+        scope_1: 'attribute_value',
+        scope_2: { value: 38, unit: 'gigabytes' },
       },
     });
 
@@ -363,6 +364,42 @@ describe('captureLogEvent', () => {
         },
       }),
     );
+  });
+
+  it('lets beforeSendLog remove scope attributes', () => {
+    const beforeSendLog = vi.fn().mockImplementation(log => {
+      const { secret: _secret, ...attributes } = log.attributes;
+      return { ...log, attributes };
+    });
+
+    const client = new TestClient(getDefaultTestClientOptions({ dsn: PUBLIC_DSN, beforeSendLog }));
+    const scope = new Scope();
+    scope.setClient(client);
+    scope.setAttribute('secret', 'hunter2');
+    scope.setAttribute('kept', 'value');
+
+    captureLogEvent({ level: 'info', message: 'test' }, scope);
+
+    expect(getLogBuffer(client)?.[0]?.attributes).toEqual({
+      kept: { value: 'value', type: 'string' },
+      'sentry.timestamp.sequence': { value: expect.any(Number), type: 'integer' },
+    });
+  });
+
+  it('drops scope attributes that cannot be serialized', () => {
+    const beforeSendLog = vi.fn(log => log);
+    const client = new TestClient(getDefaultTestClientOptions({ dsn: PUBLIC_DSN, beforeSendLog }));
+    const scope = new Scope();
+    scope.setClient(client);
+    scope.setAttribute('nested', { foo: 'bar' });
+
+    captureLogEvent({ level: 'info', message: 'test', attributes: { object: { foo: 'bar' } } }, scope);
+
+    expect(beforeSendLog.mock.calls[0]?.[0].attributes).toEqual({ object: { foo: 'bar' } });
+    expect(getLogBuffer(client)?.[0]?.attributes).toEqual({
+      object: { value: '{"foo":"bar"}', type: 'string' },
+      'sentry.timestamp.sequence': { value: expect.any(Number), type: 'integer' },
+    });
   });
 
   it('drops logs when beforeSendLog throws', () => {

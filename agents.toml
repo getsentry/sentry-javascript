@@ -27,10 +27,6 @@ name = "e2e"
 source = "path:.agents/skills/e2e"
 
 [[skills]]
-name = "fix-issue"
-source = "path:.agents/skills/fix-issue"
-
-[[skills]]
 name = "fix-security-vulnerability"
 source = "path:.agents/skills/fix-security-vulnerability"
 
@@ -45,14 +41,6 @@ source = "path:.agents/skills/triage-issue"
 [[skills]]
 name = "upgrade-dep"
 source = "path:.agents/skills/upgrade-dep"
-
-[[skills]]
-name = "bump-size-limit"
-source = "path:.agents/skills/bump-size-limit"
-
-[[skills]]
-name = "vendor-otel"
-source = "path:.agents/skills/vendor-otel"
 
 [[skills]]
 name = "skill-scanner"
@@ -71,24 +59,8 @@ name = "bump-conventions"
 source = "path:.agents/skills/bump-conventions"
 
 [[skills]]
-name = "linear-project-status"
-source = "path:.agents/skills/linear-project-status"
-
-[[skills]]
-name = "linear-project-update"
-source = "path:.agents/skills/linear-project-update"
-
-[[skills]]
-name = "track-framework-updates"
-source = "path:.agents/skills/track-framework-updates"
-
-[[skills]]
 name = "write-tests"
 source = "path:.agents/skills/write-tests"
-
-[[skills]]
-name = "port-span-names"
-source = "path:.agents/skills/port-span-names"
 
 [[skills]]
 name = "sdk-pr-review"

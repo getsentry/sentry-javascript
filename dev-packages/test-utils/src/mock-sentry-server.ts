@@ -215,7 +215,13 @@ function sendResponse(
  * releases) and writes captured request data to a JSON file and extracted bundles to a directory.
  */
 export function startMockSentryServer(options: MockSentryServerOptions = {}): MockSentryServer {
-  const { port = 3032, org = 'test-org', outputFile = '.tmp_mock_uploads.json', outputDir = '.tmp_chunks' } = options;
+  // The chunks directory is not a dot-folder: SDKs delete `.*/**/*.map` after the upload, which would empty it.
+  const {
+    port = 3032,
+    org = 'test-org',
+    outputFile = '.tmp_mock_uploads.json',
+    outputDir = 'tmp_mock_chunks',
+  } = options;
 
   // Ensure chunks directory exists
   if (fs.existsSync(outputDir)) {

@@ -3,7 +3,7 @@ import type { StackFrame } from '../types/stackframe';
 import type { StackLineParser, StackParser } from '../types/stacktrace';
 import type { VNode, VueViewModel } from '../types/vue';
 
-const STACKTRACE_FRAME_LIMIT = 50;
+export const STACKTRACE_FRAME_LIMIT = 50;
 export const UNKNOWN_FUNCTION = '?';
 // Used to sanitize webpack (error: *) wrapped stack errors
 const WEBPACK_ERROR_REGEXP = /\(error: (.*)\)/;

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node start-mock-sentry-server.mjs & vite build > .tmp_build_stdout 2> .tmp_build_stderr; BUILD_EXIT=$?; kill %1 2>/dev/null; if [ $BUILD_EXIT -ne 0 ]; then cat .tmp_build_stdout; cat .tmp_build_stderr >&2; fi; exit $BUILD_EXIT",
+    "build": "with-mock-sentry-sourcemaps-server vite build",
     "clean": "npx rimraf node_modules pnpm-lock.yaml .output",
     "test:build": "pnpm install && pnpm build",
     "test:build:no-upload": "pnpm install && E2E_NO_UPLOAD=1 pnpm build",

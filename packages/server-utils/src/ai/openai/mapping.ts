@@ -3,7 +3,7 @@
  * both the same way.
  */
 import { isObjectLike } from '@sentry/core';
-import { getEvaluationInputMessages, getEvaluationOutputMessages } from '../core/utils';
+import { getEvaluationInputMessages, getEvaluationOutputMessages } from '../core/decide';
 import type { GenAiMessage, GenAiMessagePart } from '../types';
 
 /**
@@ -101,7 +101,7 @@ function toJevQuestionFormat(question: unknown): unknown {
 
 /**
  * Lay out choice and score answers like Jev answers: probabilities keyed by option or score value, with
- * score labels in a `legend`. Predicate answers are already in the shape Sentry renders.
+ * score labels in a `legend`. Predicate answers become `noul` when serialized.
  */
 function toJevAnswerFormat(answer: unknown): unknown {
   if (

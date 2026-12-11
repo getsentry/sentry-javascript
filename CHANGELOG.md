@@ -4,6 +4,84 @@
 
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 
+- **feat(nextjs): Name the proxy segment after the route of the request ([#27302](https://github.com/getsentry/sentry-javascript/pull/27302))**
+
+  The root middleware span is now parameterized with the route of the request, for example `middleware GET /users/[id]` instead of `middleware GET`. If you have alerts, dashboards, or sampling rules that match `middleware GET`, update them to the new names.
+
+## 11.26.0
+
+### Important Changes
+
+- **feat(core): Add `ExhaustiveDataCollection` type ([#27299](https://github.com/getsentry/sentry-javascript/pull/27299))**
+
+`dataCollection` collects data by default, also for options that a later SDK version adds. To decide on each new option before it collects data, check your config with the `ExhaustiveDataCollection` type:
+
+```ts
+import * as Sentry from '@sentry/node';
+import type { ExhaustiveDataCollection } from '@sentry/node';
+
+Sentry.init({
+  dsn: '__DSN__',
+  dataCollection: {
+    userInfo: false,
+    genAI: { inputs: false, outputs: false },
+    // ...and every other option
+  } satisfies ExhaustiveDataCollection,
+});
+```
+
+The type makes every option required, including nested fields. When an SDK update adds an option, also in a minor release, your build fails until you set the new option.
+
+- **feat(mcp)!: Decide feedback hints from the errors captured during a tool call ([#27250](https://github.com/getsentry/sentry-javascript/pull/27250), [#27251](https://github.com/getsentry/sentry-javascript/pull/27251))**
+
+The `@sentry/mcp` feedback tool now decides on a hint from all errors that a tool call captured, also from errors that you capture with `captureException`. A tool that returns an error result without an error gets a hint by default. `addFeedbackTool` now wraps the server with `wrapMcpServerWithSentry`, so the server also gets MCP spans and captured tool errors.
+
+This is a breaking change in the beta `@sentry/mcp` package. The `errorHints` callback and `shouldHintFeedback` now get one context object with `toolName`, `response` and `errors`, in place of `(toolName, failure)`:
+
+```ts
+mcpFeedbackIntegration({
+  errorHints: context => shouldHintFeedback(context) && !(context.errors.at(-1) instanceof CustomError),
+});
+```
+
+- **feat(server-utils): Instrument Google GenAI `interactions.create` ([#27170](https://github.com/getsentry/sentry-javascript/pull/27170))**
+
+`client.interactions.create()` calls in `@google/genai` 1.33.0 and later now create `gen_ai.chat` spans, or `gen_ai.invoke_agent` spans when the call runs a hosted agent such as Deep Research. Streamed calls also get spans. A background call (`background: true`) gets a span for the submit request only, without output or token usage.
+
+- **feat(server-utils): Nest TanStack AI spans, skip duplicate provider spans and enable by default ([#26976](https://github.com/getsentry/sentry-javascript/pull/26976))**
+
+The TanStack AI integration is now on by default. The OpenAI, Anthropic and Google GenAI integrations no longer record a second span for a TanStack AI model call, so token usage is not counted two times. Spans that start during a model call or a tool run now show below the TanStack AI span.
+
+- **feat(server-utils): Record returned rows on more database spans ([#27172](https://github.com/getsentry/sentry-javascript/pull/27172), [#27174](https://github.com/getsentry/sentry-javascript/pull/27174), [#27171](https://github.com/getsentry/sentry-javascript/pull/27171))**
+
+Spans from postgres.js, mysql, mysql2, tedious, knex, Supabase, Cloudflare D1 and db0 now set `db.response.returned_rows`. The attribute counts only the rows that the query returned, so a write without `RETURNING` reports 0. pg and Neon spans now also report 0 for writes. Before, they reported the affected rows.
+
+### Other Changes
+
+- fix(browser): Find exact wrapper frame in third-party error filter ([#27221](https://github.com/getsentry/sentry-javascript/pull/27221))
+- fix(nextjs): Fork the isolation scope for edge requests that record no span ([#27167](https://github.com/getsentry/sentry-javascript/pull/27167))
+- fix(nuxt): Use `build:config` instead of the deprecated `rollup:before` hook on Nitro 3 ([#27296](https://github.com/getsentry/sentry-javascript/pull/27296))
+- fix(server-utils): Drop file data from Vercel AI decide state ([#27268](https://github.com/getsentry/sentry-javascript/pull/27268))
+- ref: Give browser its own span error instrumentation and drop it from Next.js Edge ([#27279](https://github.com/getsentry/sentry-javascript/pull/27279))
+- ref(browser): Stop registering span error instrumentation at CDN bundle load ([#27290](https://github.com/getsentry/sentry-javascript/pull/27290))
+
+<details>
+  <summary><strong>Internal Changes</strong></summary>
+
+- chore: Replace AGENTS.md rules with lints and tests ([#27188](https://github.com/getsentry/sentry-javascript/pull/27188))
+- chore(skills): Remove framework-update automation ([#27323](https://github.com/getsentry/sentry-javascript/pull/27323))
+- chore(skills): Remove obsolete bump-size-limit skill ([#27320](https://github.com/getsentry/sentry-javascript/pull/27320))
+- chore(skills): Remove port-span-names skill ([#27318](https://github.com/getsentry/sentry-javascript/pull/27318))
+- chore(skills): Remove vendor-otel skill ([#27319](https://github.com/getsentry/sentry-javascript/pull/27319))
+- docs(skills): Deduplicate CDN bundle instructions ([#27321](https://github.com/getsentry/sentry-javascript/pull/27321))
+- docs(skills): Deduplicate release instructions ([#27326](https://github.com/getsentry/sentry-javascript/pull/27326))
+- docs(skills): Trim AI integration guidance ([#27327](https://github.com/getsentry/sentry-javascript/pull/27327))
+- test(cloudflare): wait for Think worker HTTP readiness ([#27223](https://github.com/getsentry/sentry-javascript/pull/27223))
+- test(e2e): Run source map builds with a shared mock Sentry server CLI ([#27295](https://github.com/getsentry/sentry-javascript/pull/27295))
+- test(e2e): Run tanstackstart-react on Bun, Deno and Cloudflare ([#26916](https://github.com/getsentry/sentry-javascript/pull/26916))
+
+</details>
+
 ## 11.25.0
 
 ### Important Changes
