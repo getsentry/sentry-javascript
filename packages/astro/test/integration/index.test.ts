@@ -1,5 +1,6 @@
 import type * as FsModule from 'fs';
 import type { AstroConfig, AstroIntegrationLogger } from 'astro';
+import { warnOnIgnoredAutoInstrumentOption } from '@sentry/bundler-plugins/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { _getUpdatedSourceMapSettings, sentryAstro } from '../../src/integration';
 import type { SentryOptions } from '../../src/integration/types';
@@ -25,6 +26,7 @@ const resolveReleaseName = vi.fn((name?: string) => name);
 vi.mock('@sentry/bundler-plugins/core', async importOriginal => ({
   ...(await importOriginal<Record<string, unknown>>()),
   resolveReleaseName: (name?: string) => resolveReleaseName(name),
+  warnOnIgnoredAutoInstrumentOption: vi.fn(),
 }));
 
 // Stub the orchestrion plugin so these stay pure wiring tests (no apm code transformer pulled in).
@@ -1089,6 +1091,25 @@ describe('sentryAstro integration', () => {
 
       expect(addMiddleware).toHaveBeenCalledTimes(addsMiddleware ? 1 : 0);
     });
+
+    it('warns that `autoInstrumentation.requestHandler` is ignored with `autoInstrument`', async () => {
+      await runSetup({ autoInstrument: true, autoInstrumentation: { requestHandler: false } });
+
+      expect(warnOnIgnoredAutoInstrumentOption).toHaveBeenCalledWith(
+        'autoInstrumentation.requestHandler',
+        'autoInstrument.requestHandler',
+        expect.any(Function),
+      );
+    });
+
+    it.each<[SentryOptions]>([[{ autoInstrumentation: { requestHandler: false } }], [{ autoInstrument: false }]])(
+      'does not warn with only one of the options: %j',
+      async options => {
+        await runSetup(options);
+
+        expect(warnOnIgnoredAutoInstrumentOption).not.toHaveBeenCalled();
+      },
+    );
   });
 
   it("doesn't add middleware if the SDK is disabled", () => {

@@ -1,5 +1,9 @@
 /* oxlint-disable max-lines */
-import { getDisabledSourcemapsOptions, resolveAutoInstrument } from '@sentry/bundler-plugins/core';
+import {
+  getDisabledSourcemapsOptions,
+  resolveAutoInstrument,
+  warnOnIgnoredAutoInstrumentOption,
+} from '@sentry/bundler-plugins/core';
 import { sentryVitePlugin } from '@sentry/bundler-plugins/vite';
 import { resolveSourceMapsFeatures, warnOnConflictingSourceMapOptions, warnOnRemovedBuildOptions } from '@sentry/core';
 import { sentryOrchestrionPlugin } from '@sentry/server-utils/orchestrion/vite';
@@ -66,6 +70,13 @@ export const sentryAstro = (options: SentryOptions = {}): AstroIntegration => {
         );
         // The Sentry plugin is not added with `sourcemaps.disable: true`.
         warnOnConflictingSourceMapOptions(sourcemaps, message => logger.warn(message));
+        if (autoInstrument !== undefined && autoInstrumentation?.requestHandler !== undefined) {
+          warnOnIgnoredAutoInstrumentOption(
+            'autoInstrumentation.requestHandler',
+            'autoInstrument.requestHandler',
+            message => logger.warn(message),
+          );
+        }
 
         const sdkEnabled = {
           client: typeof enabled === 'boolean' ? enabled : (enabled?.client ?? true),
