@@ -6,7 +6,10 @@ type RuntimeFlagValues = { client: FlagValues; server: FlagValues };
 type ViteConfigEnv = { command?: string; isSsrBuild?: boolean; ssrBuild?: boolean };
 
 type FlagReplacementHooks = {
-  config?: (userConfig?: { build?: { ssr?: unknown } }, env?: ViteConfigEnv) => { define: FlagValues } | undefined;
+  config?: {
+    order: 'post';
+    handler: (userConfig?: { build?: { ssr?: unknown } }, env?: ViteConfigEnv) => { define: FlagValues } | undefined;
+  };
   configEnvironment?: (name: string, config: { consumer?: string }) => { define: FlagValues } | undefined;
 };
 
@@ -43,17 +46,21 @@ function createViteDefineHooks(
   const hooks: FlagReplacementHooks = {};
 
   if (Object.keys(replacementValues).length > 0 || (hasRuntimeFlags && !hasEnvironments)) {
-    hooks.config = (userConfig, env) => {
-      // `isSsrBuild` only reflects `--ssr` or the inline config, not `build.ssr` from the config file or other plugins.
-      const isSsrBuild = !!(env?.isSsrBuild || env?.ssrBuild || userConfig?.build?.ssr);
-      const define = {
-        ...replacementValues,
-        ...(hasEnvironments || env?.command !== 'build'
-          ? {}
-          : runtimeReplacementValues[isSsrBuild ? 'server' : 'client']),
-      };
+    // `post`, so `build.ssr` from framework plugins (SvelteKit) is already set, since Vite 4 and 5 only reflect
+    // `--ssr` or the inline config in `isSsrBuild`.
+    hooks.config = {
+      order: 'post',
+      handler: (userConfig, env) => {
+        const isSsrBuild = !!(env?.isSsrBuild || env?.ssrBuild || userConfig?.build?.ssr);
+        const define = {
+          ...replacementValues,
+          ...(hasEnvironments || env?.command !== 'build'
+            ? {}
+            : runtimeReplacementValues[isSsrBuild ? 'server' : 'client']),
+        };
 
-      return Object.keys(define).length > 0 ? { define } : undefined;
+        return Object.keys(define).length > 0 ? { define } : undefined;
+      },
     };
   }
 
