@@ -25,7 +25,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrowserClient } from '../src';
 import { allRoutes } from '../src/reactrouter-compat-utils/instrumentation';
 import {
-  _INTERNAL_wrapCreateMemoryRouter,
   reactRouterBrowserTracingIntegration,
   wrapCreateBrowserRouter,
   wrapCreateMemoryRouter,
@@ -304,40 +303,53 @@ describe('reactRouterV6BrowserTracingIntegration', () => {
   });
 
   it.each([
-    ['the v6 integration', reactRouterV6BrowserTracingIntegration, 'auto.navigation.react.reactrouter_v6'],
-    ['the unversioned integration', reactRouterBrowserTracingIntegration, 'auto.navigation.react.reactrouter'],
-  ])(
-    '_INTERNAL_wrapCreateMemoryRouter names the version of %s in the navigation origin',
-    async (_name, integration, origin) => {
-      const client = createMockBrowserClient();
-      setCurrentClient(client);
+    [
+      'the unversioned wrapper with the v6 integration',
+      wrapCreateMemoryRouter,
+      reactRouterV6BrowserTracingIntegration,
+      'auto.navigation.react.reactrouter_v6',
+    ],
+    [
+      'the unversioned wrapper with the unversioned integration',
+      wrapCreateMemoryRouter,
+      reactRouterBrowserTracingIntegration,
+      'auto.navigation.react.reactrouter',
+    ],
+    [
+      'the v6 wrapper with the unversioned integration',
+      wrapCreateMemoryRouterV6,
+      reactRouterBrowserTracingIntegration,
+      'auto.navigation.react.reactrouter_v6',
+    ],
+  ])('names the right version in the navigation origin for %s', async (_name, wrapper, integration, origin) => {
+    const client = createMockBrowserClient();
+    setCurrentClient(client);
 
-      client.addIntegration(
-        integration({
-          useEffect: React.useEffect,
-          useLocation,
-          useNavigationType,
-          createRoutesFromChildren,
-          matchRoutes,
-        }),
-      );
+    client.addIntegration(
+      integration({
+        useEffect: React.useEffect,
+        useLocation,
+        useNavigationType,
+        createRoutesFromChildren,
+        matchRoutes,
+      }),
+    );
 
-      const router = _INTERNAL_wrapCreateMemoryRouter(createMemoryRouter)(
-        [
-          { path: '/', element: <div>Home</div> },
-          { path: '/about', element: <div>About</div> },
-        ],
-        { initialEntries: ['/'] },
-      );
-      render(<RouterProvider router={router} />);
-      await router.navigate('/about');
+    const router = wrapper(createMemoryRouter)(
+      [
+        { path: '/', element: <div>Home</div> },
+        { path: '/about', element: <div>About</div> },
+      ],
+      { initialEntries: ['/'] },
+    );
+    render(<RouterProvider router={router} />);
+    await router.navigate('/about');
 
-      expect(mockStartBrowserTracingNavigationSpan).toHaveBeenCalledWith(
-        expect.any(BrowserClient),
-        expect.objectContaining({ attributes: expect.objectContaining({ [SENTRY_ORIGIN]: origin }) }),
-      );
-    },
-  );
+    expect(mockStartBrowserTracingNavigationSpan).toHaveBeenCalledWith(
+      expect.any(BrowserClient),
+      expect.objectContaining({ attributes: expect.objectContaining({ [SENTRY_ORIGIN]: origin }) }),
+    );
+  });
 
   describe('withSentryReactRouterV6Routing', () => {
     it('starts a pageload transaction', () => {

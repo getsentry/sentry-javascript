@@ -37,7 +37,5 @@ export {
   wrapReactRouterRouting,
   wrapCreateBrowserRouter,
   wrapCreateMemoryRouter,
-  _INTERNAL_wrapCreateBrowserRouter,
-  _INTERNAL_wrapCreateMemoryRouter,
   wrapUseRoutes,
 } from './reactrouter.compat';
