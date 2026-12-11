@@ -1,5 +1,5 @@
 import { debug, GLOBAL_OBJ } from '@sentry/core';
-import { DEBUG_BUILD } from '../../common/debug-build';
+import { DEBUG_BUILD } from '../debug-build';
 import type { RouteManifest } from '../../config/manifest/types';
 
 const globalWithInjectedManifest = GLOBAL_OBJ as typeof GLOBAL_OBJ & {
@@ -11,6 +11,8 @@ let cachedManifest: RouteManifest | null = null;
 let cachedManifestString: string | undefined = undefined;
 const compiledRegexCache: Map<string, RegExp> = new Map();
 const routeResultCache: Map<string, string | undefined> = new Map();
+// On the server, every distinct request path would add an entry.
+const MAX_ROUTE_RESULT_CACHE_SIZE = 1000;
 
 const globalWithInjectedBasePath = GLOBAL_OBJ as typeof GLOBAL_OBJ & {
   _sentryBasePath: string | undefined;
@@ -25,13 +27,20 @@ export function stripTrailingSlash(pathname: string): string {
 }
 
 /**
+ * Returns the configured `basePath`, if any.
+ */
+export function getBasePath(): string | undefined {
+  return process.env._sentryBasePath ?? globalWithInjectedBasePath._sentryBasePath;
+}
+
+/**
  * Removes the configured `basePath` from a pathname.
  *
  * App Router routes are generated with `basePath` baked in, but Next strips it internally for the
  * Pages Router, so `__BUILD_MANIFEST.sortedPages` holds routes without it.
  */
 export function stripBasePath(pathname: string): string {
-  const basePath = process.env._sentryBasePath ?? globalWithInjectedBasePath._sentryBasePath;
+  const basePath = getBasePath();
 
   return basePath && (pathname === basePath || pathname.startsWith(`${basePath}/`))
     ? pathname.slice(basePath.length) || '/'
@@ -250,6 +259,10 @@ export const maybeParameterizeRoute = (route: string): string | undefined => {
   // We can always do the `sort()` call, it will short-circuit when it has one array item
   const result = matches.sort(compareRouteSpecificity)[0];
 
+  if (routeResultCache.size >= MAX_ROUTE_RESULT_CACHE_SIZE) {
+    // Maps iterate in insertion order, so this evicts the oldest entry.
+    routeResultCache.delete(routeResultCache.keys().next().value as string);
+  }
   routeResultCache.set(normalizedRoute, result);
 
   return result;
