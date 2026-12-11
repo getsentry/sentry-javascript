@@ -1,4 +1,5 @@
-import type { WrappedFunction } from '@sentry/core/browser';
+import type { Client, EventHint, WrappedFunction } from '@sentry/core/browser';
+import { getCurrentScope } from '@sentry/core/browser';
 import { describe, expect, it, vi } from 'vitest';
 import { wrap } from '../src/helpers';
 
@@ -27,6 +28,33 @@ describe('internal wrap()', () => {
     const c = wrap(() => 42);
     expect(c()).toBe(42);
     expect(c.__sentry_original__).toBeInstanceOf(Function);
+  });
+
+  it('passes an error created in its catch block, so the third-party error filter can find the wrapper frame', () => {
+    let catchSiteStack: string | undefined;
+    const captureException = vi.fn((_exception: unknown, hint: EventHint) => {
+      catchSiteStack = hint.sentryWrappedCatchSite?.stack;
+    });
+    getCurrentScope().setClient({ captureException } as unknown as Client);
+    const error = new Error('boom');
+
+    try {
+      expect(
+        wrap(() => {
+          throw error;
+        }),
+      ).toThrow(error);
+    } finally {
+      getCurrentScope().setClient(undefined);
+    }
+
+    expect(captureException).toHaveBeenCalledWith(
+      error,
+      expect.objectContaining({ sentryWrappedCatchSite: expect.any(Error) }),
+      expect.anything(),
+    );
+    // The top frame must be the wrapper itself, not a callback inside it.
+    expect(catchSiteStack?.split('\n')[1]).toMatch(/^\s+at sentryWrapped /);
   });
 
   it('should preserve correct function name when accessed', () => {

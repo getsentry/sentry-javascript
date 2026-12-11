@@ -109,9 +109,6 @@ export function wrap<T extends WrappableFunction, NonFunction>(
   // Wrap the function itself
   // It is important that `sentryWrapped` is not an arrow function to preserve the context of `this`
   const sentryWrapped = function (this: unknown, ...args: unknown[]): unknown {
-    // Track depth on GLOBAL_OBJ so the thirdPartyErrorFilterIntegration (in @sentry/core) can detect
-    // that processEvent is running inside a sentryWrapped call, even with minified/bundled code.
-    GLOBAL_OBJ._sentryWrappedDepth = (GLOBAL_OBJ._sentryWrappedDepth || 0) + 1;
     try {
       // Also wrap arguments that are themselves functions
       const wrappedArguments = args.map(arg => wrap(arg, options));
@@ -122,6 +119,9 @@ export function wrap<T extends WrappableFunction, NonFunction>(
       //       is expected behavior and NOT indicative of a bug with sentry.javascript.
       return fn.apply(this, wrappedArguments);
     } catch (ex) {
+      // The third-party error filter integration compares this stack to the stack of `ex` to find this wrapper's frame.
+      // It must be created here, directly in `sentryWrapped`, so that its top frame is this wrapper.
+      const catchSite = new Error();
       ignoreNextOnError();
 
       withScope(scope => {
@@ -140,12 +140,10 @@ export function wrap<T extends WrappableFunction, NonFunction>(
         });
 
         // no need to add a mechanism here, we already add it via an event processor above
-        captureException(ex);
+        captureException(ex, { sentryWrappedCatchSite: catchSite });
       });
 
       throw ex;
-    } finally {
-      GLOBAL_OBJ._sentryWrappedDepth = (GLOBAL_OBJ._sentryWrappedDepth || 0) - 1;
     }
   } as unknown as WrappedFunction<T>;
 
