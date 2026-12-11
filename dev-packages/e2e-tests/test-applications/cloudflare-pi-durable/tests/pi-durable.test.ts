@@ -36,7 +36,7 @@ test('traces a PiHarness prompt as invoke_agent with chat, execute_tool and prov
   expect(answer.status, answer.reason).toBe('done');
 
   const spans = await spansPromise;
-  const agent = spans.find(span => span.is_segment)!;
+  const agent = spans.find(span => span.is_segment && getSpanOp(span) === GEN_AI_INVOKE_AGENT)!;
   const chats = spans.filter(span => getSpanOp(span) === GEN_AI_CHAT);
   // The manual span of the tool is the one way to pick the call that ran, should the model call twice.
   const manualSpan = spans.find(span => span.name === 'resolve-weather')!;
@@ -113,7 +113,7 @@ test('reports a throwing tool as an error on its execute_tool span', async ({ ba
   expect(error.exception?.values?.[0]?.mechanism).toEqual({ type: 'auto.ai.pi_durable', handled: false });
 });
 
-test('resumes a run in a new trace after the Durable Object resets during a tool call', async ({ baseURL }) => {
+test('resumes a run after the Durable Object resets during a tool call', async ({ baseURL }) => {
   const agentId = newAgentId('reset');
   const operationId = crypto.randomUUID();
   // The tool span of the reset object never ends, so a finished `crash_once` span can only come
@@ -136,20 +136,23 @@ test('resumes a run in a new trace after the Durable Object resets during a tool
   expect(answer.status, answer.reason).toBe('done');
 
   const spans = await spansPromise;
-  const agent = spans.find(span => span.is_segment)!;
+  const agent = spans.find(span => span.is_segment && getSpanOp(span) === GEN_AI_INVOKE_AGENT)!;
   const tool = spans.find(span => span.attributes[GEN_AI_TOOL_NAME]?.value === 'crash_once')!;
   const chats = spans.filter(span => getSpanOp(span) === GEN_AI_CHAT);
   const finalAnswer = chats.find(span => span.attributes[GEN_AI_RESPONSE_FINISH_REASONS]?.value === '["stop"]');
 
-  expect(getSpanOp(agent)).toBe(GEN_AI_INVOKE_AGENT);
   expect(tool.parent_span_id).toBe(agent.span_id);
   expect(finalAnswer?.parent_span_id).toBe(agent.span_id);
   // The restarted object reads the conversation id from storage, also when the run resumes with a tool call.
   expect(agent.attributes[GEN_AI_CONVERSATION_ID]?.value).toMatch(UUID);
   expect(tool.attributes[GEN_AI_CONVERSATION_ID]?.value).toBe(agent.attributes[GEN_AI_CONVERSATION_ID]?.value);
-  // The request that called the tool ran before the reset, so this trace starts with the rerun of the
-  // tool. A run that never reset would start with that request.
-  expect(chats.every(chat => chat.start_timestamp >= tool.start_timestamp)).toBe(true);
+  // The request that called the tool ran before the reset, so the spans of the run start with the rerun
+  // of the tool. A run that never reset would start with that request.
+  expect(
+    chats
+      .filter(chat => chat.parent_span_id === agent.span_id)
+      .every(chat => chat.start_timestamp >= tool.start_timestamp),
+  ).toBe(true);
 });
 
 test('traces a Durable Object that opens the Harness in its constructor', async ({ baseURL }) => {
@@ -169,7 +172,7 @@ test('traces a Durable Object that opens the Harness in its constructor', async 
   expect(answer.status, answer.reason).toBe('done');
 
   const spans = await spansPromise;
-  const agent = spans.find(span => span.is_segment)!;
+  const agent = spans.find(span => span.is_segment && getSpanOp(span) === GEN_AI_INVOKE_AGENT)!;
   const chats = spans.filter(span => getSpanOp(span) === GEN_AI_CHAT);
 
   expect(agent.attributes[SENTRY_ORIGIN]?.value).toBe('auto.ai.pi_durable');
