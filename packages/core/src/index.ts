@@ -432,6 +432,7 @@ export type { ExtractedNodeRequestData, HttpHeaderValue, Primitive, WorkerLocati
 export type {
   CollectBehavior,
   DataCollection,
+  ExhaustiveDataCollection,
   HttpBodyCollectionTarget,
   HttpHeadersCollection,
   ResolvedDataCollection,
