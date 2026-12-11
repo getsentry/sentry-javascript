@@ -367,6 +367,8 @@ export {
   exceptionFromError,
   parseStackFrames,
   _enhanceErrorWithSentryInfo as _INTERNAL_enhanceErrorWithSentryInfo,
+  getFetchErrorStack,
+  setFetchErrorStack,
 } from './utils/eventbuilder';
 export { LRUMap } from './utils/lru';
 export { generateTraceId, generateSpanId } from './utils/propagationContext';
