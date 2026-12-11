@@ -1,3 +1,4 @@
+import { createRequestTrace } from './request-trace';
 import { SENTRY_OP, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { expect, test } from '@playwright/test';
 import { waitForTransaction } from '@sentry-internal/test-utils';
@@ -9,11 +10,15 @@ test.describe('Cache Instrumentation', () => {
   test('instruments cachedFunction and cachedEventHandler calls and creates spans with correct attributes', async ({
     request,
   }) => {
+    const { traceId, headers } = createRequestTrace();
     const transactionPromise = waitForTransaction('nuxt-4', transactionEvent => {
-      return transactionEvent.transaction?.includes('GET /api/cache-test') ?? false;
+      return (
+        transactionEvent.contexts?.trace?.trace_id === traceId &&
+        (transactionEvent.transaction?.includes('GET /api/cache-test') ?? false)
+      );
     });
 
-    const response = await request.get('/api/cache-test');
+    const response = await request.get('/api/cache-test', { headers });
     expect(response.status()).toBe(200);
 
     const transaction = await transactionPromise;
@@ -111,15 +116,19 @@ test.describe('Cache Instrumentation', () => {
   });
 
   test('correctly tracks cache hits and misses for cachedFunction', async ({ request }) => {
+    const { traceId, headers } = createRequestTrace();
     // Use a unique key for this test to ensure fresh cache state
     const uniqueUser = `test-${Date.now()}`;
     const uniqueData = `data-${Date.now()}`;
 
     const transactionPromise = waitForTransaction('nuxt-4', transactionEvent => {
-      return transactionEvent.transaction?.includes('GET /api/cache-test') ?? false;
+      return (
+        transactionEvent.contexts?.trace?.trace_id === traceId &&
+        (transactionEvent.transaction?.includes('GET /api/cache-test') ?? false)
+      );
     });
 
-    await request.get(`/api/cache-test?user=${uniqueUser}&data=${uniqueData}`);
+    await request.get(`/api/cache-test?user=${uniqueUser}&data=${uniqueData}`, { headers });
     const transaction1 = await transactionPromise;
 
     // Get all cache-related spans

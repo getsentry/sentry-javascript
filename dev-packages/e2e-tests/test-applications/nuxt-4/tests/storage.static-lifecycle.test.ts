@@ -1,3 +1,4 @@
+import { createRequestTrace } from './request-trace';
 import { SENTRY_OP, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { expect, test } from '@playwright/test';
 import { waitForTransaction } from '@sentry-internal/test-utils';
@@ -8,11 +9,15 @@ test.describe('Storage Instrumentation', () => {
   const SEMANTIC_ATTRIBUTE_CACHE_HIT = 'cache.hit';
 
   test('instruments all storage operations and creates spans with correct attributes', async ({ request }) => {
+    const { traceId, headers } = createRequestTrace();
     const transactionPromise = waitForTransaction('nuxt-4', transactionEvent => {
-      return transactionEvent.transaction?.includes('GET /api/storage-test') ?? false;
+      return (
+        transactionEvent.contexts?.trace?.trace_id === traceId &&
+        (transactionEvent.transaction?.includes('GET /api/storage-test') ?? false)
+      );
     });
 
-    const response = await request.get('/api/storage-test');
+    const response = await request.get('/api/storage-test', { headers });
     expect(response.status()).toBe(200);
 
     const transaction = await transactionPromise;
