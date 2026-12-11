@@ -118,6 +118,21 @@ describe('Dedupe', () => {
       expect(_shouldDropEvent(eventA, eventC)).toBe(false);
       expect(_shouldDropEvent(eventB, eventC)).toBe(false);
     });
+
+    it('should not drop if fingerprints only match when joined', () => {
+      const eventA = clone(messageEvent);
+      const eventB = clone(messageEvent);
+      eventA.fingerprint = ['ab', 'c'];
+      eventB.fingerprint = ['a', 'bc'];
+      expect(_shouldDropEvent(eventA, eventB)).toBe(false);
+    });
+
+    it('should drop if messages are the same but exceptions are different', () => {
+      const eventA = clone(messageEvent);
+      const eventB = clone(messageEvent);
+      eventB.exception.values[0]!.value = 'EvilMorty';
+      expect(_shouldDropEvent(eventA, eventB)).toBe(true);
+    });
   });
 
   describe('shouldDropEvent(exceptionEvent)', () => {
@@ -176,6 +191,14 @@ describe('Dedupe', () => {
       expect(_shouldDropEvent(eventA, eventC)).toBe(false);
       expect(_shouldDropEvent(eventB, eventC)).toBe(false);
     });
+
+    it('should drop if exceptions are the same but messages are different', () => {
+      const eventA = clone(exceptionEvent);
+      const eventB = clone(exceptionEvent);
+      eventA.message = 'PickleRick';
+      eventB.message = 'EvilMorty';
+      expect(_shouldDropEvent(eventA, eventB)).toBe(true);
+    });
   });
 
   describe('processEvent', () => {
@@ -205,6 +228,14 @@ describe('Dedupe', () => {
       ).not.toBeNull();
       expect(integration.processEvent?.(clone(exceptionEvent), {}, {} as any)).toBeNull();
       expect(integration.processEvent?.(clone(exceptionEvent), {}, {} as any)).toBeNull();
+    });
+
+    it('does not drop events it cannot serialize', () => {
+      const integration = dedupeIntegration();
+      const event = { ...clone(exceptionEvent), fingerprint: [BigInt(1)] as unknown as string[] };
+
+      expect(integration.processEvent?.(event, {}, {} as any)).toBe(event);
+      expect(integration.processEvent?.(event, {}, {} as any)).toBe(event);
     });
 
     it('drops a duplicate when the previous event was mutated in place after dedupe', () => {
