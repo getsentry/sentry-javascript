@@ -1,9 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { collectStreamedSpans, getSpanOp } from '@sentry-internal/test-utils';
-import { runAgentTurn } from './utils';
+import { IS_EVE_0X, runAgentTurn } from './utils';
 
 const APP = 'node-eve';
 const useOrchestrion = process.env.USE_ORCHESTRION === '1';
+// `eve dev` (>= 1.11) runs the tool from the module it loaded through Node's loader, after `Sentry.init()`
+// registered the runtime hook, so dataloader is instrumented without the `--import` bootstrap.
+const instrumentedWithoutImport = process.env.TEST_ENV === 'development' && !IS_EVE_0X;
 
 const isDataloaderSpan = (span: { attributes?: Record<string, { value?: unknown }> }): boolean =>
   getSpanOp(span) === 'cache.get' && span.attributes?.['sentry.origin']?.value === 'auto.db.dataloader';
@@ -15,17 +18,18 @@ const isDataloaderSpan = (span: { attributes?: Record<string, { value?: unknown 
  * loader is registered at process start via
  * `NODE_OPTIONS=--import=@sentry/node/import` (the `node-eve (orchestrion)`
  * variant, `USE_ORCHESTRION=1`). Without that bootstrap no dataloader span is
- * captured, so this test is expected to fail — see `test.fail(!useOrchestrion)`.
+ * captured in production, so this test is expected to fail there.
  */
 test('captures orchestrion-instrumented dataloader spans (requires the --import bootstrap)', async ({ baseURL }) => {
-  test.fail(!useOrchestrion, 'orchestrion module instrumentation needs NODE_OPTIONS=--import=@sentry/node/import');
+  const expectSpan = useOrchestrion || instrumentedWithoutImport;
+  test.fail(!expectSpan, 'orchestrion module instrumentation needs NODE_OPTIONS=--import=@sentry/node/import');
 
-  // Accumulate the workflow trace's spans across envelopes. With orchestrion we
-  // wait for the dataloader span itself; without it that span never arrives, so
-  // anchor on the (always-present) tool-execution span and let the assertion
-  // below fail fast rather than time out.
+  // Accumulate the workflow trace's spans across envelopes. When the span is
+  // expected we wait for it; otherwise it never arrives, so anchor on the
+  // (always-present) tool-execution span and let the assertion below fail fast
+  // rather than time out.
   const spansPromise = collectStreamedSpans(APP, spansOfTrace =>
-    useOrchestrion
+    expectSpan
       ? spansOfTrace.some(isDataloaderSpan)
       : spansOfTrace.some(span => getSpanOp(span) === 'gen_ai.execute_tool'),
   );
