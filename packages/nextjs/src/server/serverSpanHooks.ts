@@ -16,6 +16,7 @@ import {
   spanToJSON,
 } from '@sentry/core';
 import { enhanceMiddlewareRootSpan } from '../common/enhanceMiddlewareRootSpan';
+import { getMiddlewareSegmentName } from '../common/utils/middlewareSegmentName';
 import { ATTR_NEXT_ROUTE, ATTR_NEXT_SPAN_NAME, ATTR_NEXT_SPAN_TYPE } from '../common/nextSpanAttributes';
 import { TRANSACTION_ATTR_SHOULD_DROP_TRANSACTION } from '../common/span-attributes-with-logic-attached';
 import { addHeadersAsAttributes } from '../common/utils/addHeadersAsAttributes';
@@ -102,8 +103,11 @@ function maybeHoistRouteToRootSpan(
   // eslint-disable-next-line typescript/no-deprecated
   const method = rootSpanAttributes?.[HTTP_REQUEST_METHOD] || rootSpanAttributes?.[HTTP_METHOD];
 
+  const rootSpanName = rootSpanAttributes?.[ATTR_NEXT_SPAN_NAME];
+  const isNamedByMiddleware = typeof rootSpanName === 'string' && rootSpanName.startsWith('middleware ');
+
   // Only hoist the http.route attribute if the transaction doesn't already have it
-  if (!method || rootSpanAttributes?.[HTTP_ROUTE] || isErrorPageBehindMiddleware) {
+  if (!method || rootSpanAttributes?.[HTTP_ROUTE] || isErrorPageBehindMiddleware || isNamedByMiddleware) {
     return;
   }
 
@@ -127,7 +131,7 @@ function maybeHoistRouteToRootSpan(
   maybeEnrichQueueConsumerSpan(rootSpan);
 }
 
-/** Names the root span after the middleware. When Next.js did not start the root span, also sets the op of the middleware span. */
+/** Names the root span after the middleware and sets the op of the middleware span. */
 function handleMiddlewareSpanStart(
   span: Span,
   spanAttributes: SpanAttributes,
@@ -135,19 +139,18 @@ function handleMiddlewareSpanStart(
   rootSpanAttributes: SpanAttributes,
 ): void {
   const middlewareName = spanAttributes?.[ATTR_NEXT_SPAN_NAME];
+  span.setAttribute(SENTRY_OP, MIDDLEWARE);
   if (rootSpanAttributes?.[ATTR_NEXT_SPAN_TYPE] === undefined) {
     // The middleware runs inside a request span that Next.js did not start, e.g. the one of `withSentry` from
     // `@sentry/cloudflare`. That span gets the middleware name until a route span hoists its route, so a request
     // that the middleware answers is named like the middleware segment on Node.js.
-    span.setAttribute(SENTRY_OP, MIDDLEWARE);
     if (typeof middlewareName === 'string' && !rootSpanAttributes?.[HTTP_ROUTE]) {
-      rootSpan.updateName(middlewareName);
+      rootSpan.updateName(getMiddlewareSegmentName(spanAttributes) ?? middlewareName);
       rootSpan.setAttribute(SENTRY_SEGMENT_NAME_SOURCE, 'route');
     }
   } else if (typeof middlewareName === 'string') {
-    rootSpan.updateName(middlewareName);
+    rootSpan.updateName(getMiddlewareSegmentName(spanAttributes) ?? middlewareName);
     rootSpan.setAttributes({
-      [HTTP_ROUTE]: middlewareName,
       [ATTR_NEXT_SPAN_NAME]: middlewareName,
       [SENTRY_SEGMENT_NAME_SOURCE]: 'route',
     });
@@ -183,6 +186,16 @@ export function handleOnSpanStart(span: Span, client: Client): void {
     createLiveRootSpanAdapter(span).setName(
       (typeof method === 'string' ? method.toUpperCase() : '') || HTTP_SPAN_NAME_FALLBACK,
     );
+  }
+
+  // Next.js reads the trace context it hands over to the render inside this span, before the middleware span starts.
+  // Named here, the dynamic sampling context of the trace carries the route.
+  if (isRootSpan && spanAttributes?.[ATTR_NEXT_SPAN_TYPE] === 'Next.request') {
+    const segmentName = getMiddlewareSegmentName(spanAttributes);
+    if (segmentName) {
+      createLiveRootSpanAdapter(span).setName(segmentName);
+      span.setAttribute(SENTRY_SEGMENT_NAME_SOURCE, 'route');
+    }
   }
 
   maybeHoistRouteToRootSpan(spanAttributes, rootSpan, rootSpanAttributes);

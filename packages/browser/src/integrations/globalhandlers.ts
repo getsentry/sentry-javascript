@@ -1,7 +1,5 @@
 import type { Client, Event, IntegrationFn, Primitive, StackParser } from '@sentry/core';
 import {
-  addGlobalErrorInstrumentationHandler,
-  addGlobalUnhandledRejectionInstrumentationHandler,
   captureEvent,
   debug,
   defineIntegration,
@@ -15,6 +13,7 @@ import type { BrowserClient } from '../client';
 import { DEBUG_BUILD } from '../debug-build';
 import { getLocationHref } from '@sentry/browser-utils';
 import { eventFromUnknownInput } from '../eventbuilder';
+import { addGlobalErrorHandler, addGlobalUnhandledRejectionHandler } from '../instrument/globalHandlers';
 import { shouldIgnoreOnError } from '../helpers';
 
 type GlobalHandlersIntegrationsOptionKeys = 'onerror' | 'onunhandledrejection';
@@ -51,7 +50,7 @@ const _globalHandlersIntegration = ((options: Partial<GlobalHandlersIntegrations
 export const globalHandlersIntegration = defineIntegration(_globalHandlersIntegration);
 
 function _installGlobalOnErrorHandler(client: Client): void {
-  addGlobalErrorInstrumentationHandler(data => {
+  addGlobalErrorHandler(data => {
     const { stackParser, attachStacktrace } = getOptions();
 
     if (getClient() !== client || shouldIgnoreOnError(data)) {
@@ -80,7 +79,7 @@ function _installGlobalOnErrorHandler(client: Client): void {
 }
 
 function _installGlobalOnUnhandledRejectionHandler(client: Client): void {
-  addGlobalUnhandledRejectionInstrumentationHandler(e => {
+  addGlobalUnhandledRejectionHandler(e => {
     const { stackParser, attachStacktrace } = getOptions();
 
     if (getClient() !== client || shouldIgnoreOnError()) {

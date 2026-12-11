@@ -8,7 +8,7 @@ import {
   USER_ID,
   USER_NAME,
 } from '@sentry/conventions/attributes';
-import { type RawAttributes, serializeAttributes } from '../attributes';
+import { addScopeAttributes, type RawAttributes, serializeAttributes } from '../attributes';
 import { getGlobalSingleton } from '../carrier';
 import type { Client } from '../client';
 import { getClient, getCurrentScope, getIsolationScope } from '../currentScopes';
@@ -106,7 +106,12 @@ export interface InternalCaptureMetricOptions {
 /**
  * Enriches metric with all contextual attributes (user, SDK metadata, replay, etc.)
  */
-function _enrichMetricAttributes(beforeMetric: Metric, client: Client, user: User): Metric {
+function _enrichMetricAttributes(
+  beforeMetric: Metric,
+  client: Client,
+  user: User,
+  scopeAttributes: RawAttributes<Record<string, unknown>>,
+): Metric {
   const { release, environment } = client.getOptions();
 
   const processedMetricAttributes = {
@@ -142,6 +147,8 @@ function _enrichMetricAttributes(beforeMetric: Metric, client: Client, user: Use
     setMetricAttribute(processedMetricAttributes, 'sentry._internal.replay_is_buffering', true);
   }
 
+  addScopeAttributes(processedMetricAttributes, scopeAttributes);
+
   return {
     ...beforeMetric,
     attributes: processedMetricAttributes,
@@ -151,12 +158,7 @@ function _enrichMetricAttributes(beforeMetric: Metric, client: Client, user: Use
 /**
  * Creates a serialized metric ready to be sent to Sentry.
  */
-function _buildSerializedMetric(
-  metric: Metric,
-  client: Client,
-  currentScope: Scope,
-  scopeAttributes: RawAttributes<Record<string, unknown>>,
-): SerializedMetric {
+function _buildSerializedMetric(metric: Metric, client: Client, currentScope: Scope): SerializedMetric {
   // Get trace context
   const [, traceContext] = _getTraceInfoFromScope(client, currentScope);
   const span = getActiveSpan(currentScope);
@@ -175,7 +177,6 @@ function _buildSerializedMetric(
     unit: metric.unit,
     value: metric.value,
     attributes: {
-      ...serializeAttributes(scopeAttributes),
       ...serializeAttributes(metric.attributes, 'skip-undefined'),
       [sequenceAttr.key]: sequenceAttr.value,
     },
@@ -204,7 +205,7 @@ export function captureMetricEvent(beforeMetric: Metric, options?: InternalCaptu
 
   // Enrich metric with contextual attributes
   const { user, attributes: scopeAttributes } = getCombinedScopeData(getIsolationScope(), currentScope);
-  const enrichedMetric = _enrichMetricAttributes(beforeMetric, client, user);
+  const enrichedMetric = _enrichMetricAttributes(beforeMetric, client, user, scopeAttributes);
 
   client.emit('processMetric', enrichedMetric);
 
@@ -227,7 +228,7 @@ export function captureMetricEvent(beforeMetric: Metric, options?: InternalCaptu
     return;
   }
 
-  const serializedMetric = _buildSerializedMetric(processedMetric, client, currentScope, scopeAttributes);
+  const serializedMetric = _buildSerializedMetric(processedMetric, client, currentScope);
 
   DEBUG_BUILD && debug.log('[Metric]', serializedMetric);
 

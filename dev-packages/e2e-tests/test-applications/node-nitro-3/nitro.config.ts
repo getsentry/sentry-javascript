@@ -32,10 +32,14 @@ export default defineConfig({
     '/api/test-param/:id': './server/api/test-param/[id].ts',
     '/api/test-static': './server/api/test-static.ts',
     '/api/test-task-error': './server/api/test-task-error.ts',
+    '/api/test-task-error-ignored': './server/api/test-task-error-ignored.ts',
   },
   // Nitro resolves task handlers from where the build runs, unlike route handlers.
   tasks: {
     'test-error': { handler: fileURLToPath(new URL('./server/tasks/test-error.ts', import.meta.url)) },
+    'test-error-ignored': {
+      handler: fileURLToPath(new URL('./server/tasks/test-error-ignored.ts', import.meta.url)),
+    },
     'test-scheduled-error': {
       handler: fileURLToPath(new URL('./server/tasks/test-scheduled-error.ts', import.meta.url)),
     },

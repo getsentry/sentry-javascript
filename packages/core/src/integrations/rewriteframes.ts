@@ -84,7 +84,9 @@ export const rewriteFramesIntegration = defineIntegration((options: RewriteFrame
   function _processStacktrace(stacktrace?: Stacktrace): Stacktrace {
     return {
       ...stacktrace,
-      frames: stacktrace?.frames?.map(f => iteratee(f)),
+      // Iteratees mutate frames in place. Copy each frame so the original event stays untouched,
+      // e.g. the event `dedupeIntegration` keeps for comparing the next one.
+      frames: stacktrace?.frames?.map(f => iteratee({ ...f })),
     };
   }
 
