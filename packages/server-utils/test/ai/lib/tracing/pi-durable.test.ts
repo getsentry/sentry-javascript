@@ -7,13 +7,16 @@ import {
   getCurrentScope,
   getMainCarrier,
   getRootSpan,
+  makeWeakRef,
   setCurrentClient,
   spanToJSON,
   spanToStaticSpanJSON,
+  spanToTraceHeader,
   startInactiveSpan,
   withScope,
 } from '@sentry/core';
 import {
+  GEN_AI_AGENT_NAME,
   GEN_AI_CONVERSATION_ID,
   GEN_AI_TOOL_CALL_ARGUMENTS,
   GEN_AI_TOOL_CALL_RESULT,
@@ -437,6 +440,43 @@ describe('instrumentPiDurableHarnessOptions', () => {
         trace_id: call.trace_id,
         parent_span_id: call.span_id,
       });
+    });
+
+    it('names the runs of the agent a framework named, but not the runs of the conversations its tools created', () => {
+      const runs = createRuns('Support');
+      const call = startInactiveSpan({ name: 'execute_tool task' });
+      runs.owners.set(2, { span: makeWeakRef(call), sentryTrace: spanToTraceHeader(call), baggage: undefined });
+
+      const root = spanToJSON(startRun(1, runs).span);
+      expect(root.name).toBe('invoke_agent Support');
+      expect(root.attributes[GEN_AI_AGENT_NAME]).toBe('Support');
+
+      const delegate = spanToJSON(startRun(2, runs).span);
+      expect(delegate.name).toBe('invoke_agent');
+      expect(delegate.attributes[GEN_AI_AGENT_NAME]).toBeUndefined();
+    });
+
+    it('uses the origin of the framework that opened the Harness for its spans and captured errors', async () => {
+      const instrumented = instrumentPiDurableHarnessOptions({}, {}, 'Support', 'auto.ai.flue');
+      instrumented.onReport!({ kind: 'extension_error', error: new Error('hook failed') });
+
+      const runs = createRuns('Support', 'auto.ai.flue');
+      const run = spanToJSON(startRun(1, runs).span);
+      const throwing: PiTool = {
+        name: 'throwing',
+        execute: async () => {
+          throw new Error('tool failed');
+        },
+      };
+      await expect(instrumentTool(throwing, runs, {}).execute({}, {}, undefined)).rejects.toThrow('tool failed');
+      await client.flush();
+
+      expect(run.attributes[SENTRY_ORIGIN]).toBe('auto.ai.flue');
+      expect(spanToJSON(endedSpans[0]!).attributes[SENTRY_ORIGIN]).toBe('auto.ai.flue');
+      expect(events.map(event => event.exception?.values?.[0]?.mechanism)).toEqual([
+        { type: 'auto.ai.flue', handled: false },
+        { type: 'auto.ai.flue', handled: false },
+      ]);
     });
 
     it('marks an aborted call as cancelled and captures nothing', async () => {
