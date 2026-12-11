@@ -1,4 +1,4 @@
-import { getDisabledSourcemapsOptions } from '@sentry/bundler-plugins/core';
+import { getDisabledSourcemapsOptions, readVercelCronsJson } from '@sentry/bundler-plugins/core';
 import { sentryVitePlugin } from '@sentry/bundler-plugins/vite';
 import { consoleSandbox, warnOnRemovedBuildOptions } from '@sentry/core';
 import { sentryOrchestrionPlugin } from '@sentry/server-utils/orchestrion/vite';
@@ -88,17 +88,22 @@ export async function sentrySvelteKit(options: SentrySvelteKitPluginOptions = {}
 
   const sentryVitePluginsOptions = generateVitePluginOptions(mergedOptions);
 
-  if (mergedOptions.autoUploadSourceMaps) {
-    // When source maps are enabled, we need to inject the output directory to get a correct
-    // stack trace, by using this SDK's `rewriteFrames` integration.
-    // This integration picks up the value.
-    // TODO: I don't think this is technically correct. Either we always or never inject the output directory.
-    // Stack traces shouldn't be different, depending on source maps config. With debugIds, we might not even
-    // need to rewrite frames anymore.
+  const vercelCronsJson = mergedOptions._experimental?.vercelCronsMonitoring
+    ? readVercelCronsJson(process.cwd())
+    : undefined;
+
+  if (mergedOptions.autoUploadSourceMaps || vercelCronsJson) {
     sentryPlugins.push(
       makeGlobalValuesInjectionPlugin({
         getKitConfig,
-        getAdapterOutputDir: getAdapterOutputDirOnce,
+        // When source maps are enabled, we need to inject the output directory to get a correct
+        // stack trace, by using this SDK's `rewriteFrames` integration.
+        // This integration picks up the value.
+        // TODO: I don't think this is technically correct. Either we always or never inject the output directory.
+        // Stack traces shouldn't be different, depending on source maps config. With debugIds, we might not even
+        // need to rewrite frames anymore.
+        getAdapterOutputDir: mergedOptions.autoUploadSourceMaps ? getAdapterOutputDirOnce : undefined,
+        vercelCronsJson,
         debug: mergedOptions.debug,
       }),
     );
