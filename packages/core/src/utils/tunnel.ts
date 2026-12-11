@@ -56,7 +56,7 @@ export function getServedTunnel(client = getClient()): ServedTunnel | undefined 
 
 /**
  * Fills in framework defaults (like the base path) for a managed tunnel on the DSN-derived path. User options win.
- * A path the user wrote, as a string or `path`, is used as written, so a tunnel served outside the app keeps working.
+ * A tunnel string or a fixed `path` gets no framework defaults, so a tunnel served outside the app keeps working.
  * The base path is normalized, and a root one is no default at all.
  */
 export function applyBrowserTunnelDefaults(
