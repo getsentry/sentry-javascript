@@ -50,6 +50,7 @@ const config = getPlaywrightConfig({
 
 export default {
   ...config,
+  fullyParallel: true,
   workers: process.env.CI ? 4 : config.workers,
   globalSetup: './global-setup.mjs',
   globalTeardown: './global-teardown.mjs',
