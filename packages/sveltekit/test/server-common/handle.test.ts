@@ -544,6 +544,33 @@ describe('sentryHandle', () => {
       expect(withIsolationScopeSpy).not.toHaveBeenCalled();
       expect(continueTraceSpy).not.toHaveBeenCalled();
     });
+
+    it('does nothing when a second `sentryHandle` handles the same request', async () => {
+      const rootSpans: Span[] = [];
+      client.on('spanEnd', span => {
+        if (span === getRootSpan(span)) {
+          rootSpans.push(span);
+        }
+      });
+      const innerResolve = vi.fn(resolve(type, isError));
+      const event = mockEvent();
+
+      try {
+        await sentryHandle()({
+          event,
+          // Kit's `sequence` passes a copy of the event to the next handle.
+          resolve: copy => sentryHandle()({ event: { ...copy }, resolve: innerResolve }),
+        });
+      } catch {
+        //
+      }
+
+      expect(innerResolve).toHaveBeenCalledTimes(1);
+      expect(innerResolve).toHaveBeenCalledWith({ ...event });
+      expect(rootSpans).toHaveLength(1);
+      expect(getSpanDescendants(rootSpans[0]!)).toHaveLength(1);
+      expect(mockCaptureException).toHaveBeenCalledTimes(isError ? 1 : 0);
+    });
   });
 });
 

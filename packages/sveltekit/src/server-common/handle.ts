@@ -72,6 +72,11 @@ export type SentryHandleOptions = {
   injectFetchProxyScript?: boolean;
 };
 
+// Kit copies the event for each handle of `sequence`, but keeps its request.
+const handledRequests = new WeakSet<Request>();
+
+let hasAppSentryHandle = false;
+
 export const FETCH_PROXY_SCRIPT = `
     const f = window.fetch;
     if(f){
@@ -340,6 +345,21 @@ async function instrumentHandle(
  * ```
  */
 export function sentryHandle(handlerOptions?: SentryHandleOptions): Handle {
+  hasAppSentryHandle = true;
+  return createSentryHandle(handlerOptions);
+}
+
+/**
+ * The handle that the Sentry Vite plugin adds to the server hooks. When the
+ * app creates its own `sentryHandle`, in any module, this one only resolves
+ * the request, so that the options of the app's handle apply.
+ */
+export function _INTERNAL_autoSentryHandle(): Handle {
+  const handle = createSentryHandle();
+  return input => (hasAppSentryHandle ? input.resolve(input.event) : handle(input));
+}
+
+function createSentryHandle(handlerOptions?: SentryHandleOptions): Handle {
   // The hooks file creates this after the `sentrySvelteKit()` base path module ran, however the SDK was started
   // (`--import`, a custom server), and later per-request clients (Cloudflare) start with it too.
   setTunnelDefaults({ basePath: getTunnelBasePath() });
@@ -351,6 +371,12 @@ export function sentryHandle(handlerOptions?: SentryHandleOptions): Handle {
   };
 
   const sentryRequestHandler: Handle = input => {
+    // A second `sentryHandle` in the chain of one request does nothing.
+    if (handledRequests.has(input.event.request)) {
+      return input.resolve(input.event);
+    }
+    handledRequests.add(input.event.request);
+
     const tunnelResponse = handleServedTunnelRequest(input.event.request);
     if (tunnelResponse) {
       return tunnelResponse;

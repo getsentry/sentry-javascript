@@ -187,4 +187,17 @@ describe('handleErrorWithSentry (client) types', () => {
     expect(withDefaultHandler).toBeTypeOf('function');
     expect(withCustomHandler).toBeTypeOf('function');
   });
+
+  it('returns a handler it already wrapped as it is', async () => {
+    mockCaptureException.mockClear();
+    const wrappedHandleError = handleErrorWithSentry(handleError);
+    const wrappedTwice = handleErrorWithSentry(wrappedHandleError);
+    const mockError = new Error('test');
+
+    const returnVal = await wrappedTwice({ error: mockError, event: navigationEvent, status: 500, message: 'Error' });
+
+    expect(wrappedTwice).toBe(wrappedHandleError);
+    expect(returnVal).toEqual({ message: 'Whoops!' });
+    expect(mockCaptureException).toHaveBeenCalledTimes(1);
+  });
 });

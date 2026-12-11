@@ -10,7 +10,7 @@
 // SvelteKit SDK exports:
 export { handleErrorWithSentry } from '../server-common/handleError';
 export { wrapLoadWithSentry, wrapServerLoadWithSentry } from '../server-common/load';
-export { sentryHandle } from '../server-common/handle';
+export { _INTERNAL_autoSentryHandle, sentryHandle } from '../server-common/handle';
 export { initCloudflareSentryHandle } from './cloudflare';
 export { wrapServerRouteWithSentry } from '../server-common/serverRoute';
 
