@@ -72,7 +72,7 @@ test('Faulty middlewares', async ({ request }, testInfo) => {
 
   request
     .get('/api/endpoint-behind-middleware', {
-      headers: { 'x-request-id': testInfo.testId, ...{ 'x-should-throw': '1' } },
+      headers: { 'x-request-id': testInfo.testId, 'x-should-throw': '1' },
     })
     .catch(() => {
       // Noop
@@ -124,7 +124,7 @@ test('Should trace outgoing fetch requests inside middleware and create breadcru
 
   request
     .get('/api/endpoint-behind-middleware', {
-      headers: { 'x-request-id': testInfo.testId, ...{ 'x-should-make-request': '1' } },
+      headers: { 'x-request-id': testInfo.testId, 'x-should-make-request': '1' },
     })
     .catch(() => {
       // Noop
