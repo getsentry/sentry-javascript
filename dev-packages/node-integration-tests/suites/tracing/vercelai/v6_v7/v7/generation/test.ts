@@ -121,6 +121,37 @@ describe('Vercel AI integration experimental_decide', () => {
 
   createEsmTests(
     join(__dirname, '../..'),
+    'scenario-decide-in-tool.mjs',
+    'instrument-decide.mjs',
+    (createRunner, test) => {
+      test("records the agent's functionId on a decide span inside a tool", async () => {
+        await createRunner()
+          .expect({
+            span: container => {
+              const invokeAgentSpan = container.items.find(
+                span => span.attributes[SENTRY_OP]?.value === GEN_AI_INVOKE_AGENT,
+              )!;
+              const toolSpan = container.items.find(span => span.attributes[SENTRY_OP]?.value === GEN_AI_EXECUTE_TOOL)!;
+              const decideSpan = container.items.find(span => span.attributes[SENTRY_OP]?.value === GEN_AI_DECIDE)!;
+              expect(invokeAgentSpan.attributes[GEN_AI_FUNCTION_ID]?.value).toBe('support');
+              expect(decideSpan.parent_span_id).toBe(toolSpan.span_id);
+              expect(toolSpan.parent_span_id).toBe(invokeAgentSpan.span_id);
+              expect(decideSpan.attributes[GEN_AI_FUNCTION_ID]?.value).toBe('support');
+            },
+          })
+          .start()
+          .completed();
+      });
+    },
+    {
+      additionalDependencies: {
+        ai: '^7.0.128',
+      },
+    },
+  );
+
+  createEsmTests(
+    join(__dirname, '../..'),
     'scenario-decide.mjs',
     'instrument-decide-no-recording.mjs',
     (createRunner, test) => {

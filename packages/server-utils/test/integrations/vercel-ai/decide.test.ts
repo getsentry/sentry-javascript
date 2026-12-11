@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { GEN_AI_FUNCTION_ID, GEN_AI_INPUT_MESSAGES, GEN_AI_OUTPUT_MESSAGES } from '@sentry/conventions/attributes';
 import { GEN_AI_DECIDE } from '@sentry/conventions/op';
-import { getMainCarrier, setCurrentClient, spanToStaticSpanJSON } from '@sentry/core';
+import { getMainCarrier, setCurrentClient, spanToStaticSpanJSON, withActiveSpan } from '@sentry/core';
 import type { Span } from '@sentry/core';
 import { createSpanFromMessage, enrichSpanOnEnd } from '../../../src/integrations/vercel-ai/vercel-ai-dc-subscriber';
 import { getDefaultTestClientOptions, TestClient } from '../../mocks/client';
@@ -61,6 +61,31 @@ describe('Vercel AI decide spans', () => {
 
   it('records the telemetry functionId as the function id', () => {
     expect(recordDecide({ functionId: 'ticket-triage' })[GEN_AI_FUNCTION_ID]).toBe('ticket-triage');
+  });
+
+  describe('inside a tool of an agent', () => {
+    function recordDecideInTool(event: Record<string, unknown>): Record<string, unknown> {
+      const options = {} as Parameters<typeof createSpanFromMessage>[1];
+      const agentSpan = createSpanFromMessage(
+        { type: 'generateText', event: { callId: 'call-1', functionId: 'support' } },
+        options,
+      )!;
+      const toolSpan = withActiveSpan(agentSpan, () =>
+        createSpanFromMessage(
+          { type: 'executeTool', event: { callId: 'call-1', toolCall: { toolName: 'triage', input: {} } } },
+          options,
+        ),
+      )!;
+      return withActiveSpan(toolSpan, () => recordDecide(event));
+    }
+
+    it("records the agent's functionId when the decide call has none", () => {
+      expect(recordDecideInTool({})[GEN_AI_FUNCTION_ID]).toBe('support');
+    });
+
+    it("keeps the decide call's own functionId", () => {
+      expect(recordDecideInTool({ functionId: 'ticket-triage' })[GEN_AI_FUNCTION_ID]).toBe('ticket-triage');
+    });
   });
 
   describe('state', () => {
