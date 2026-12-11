@@ -206,5 +206,53 @@ describe('Dedupe', () => {
       expect(integration.processEvent?.(clone(exceptionEvent), {}, {} as any)).toBeNull();
       expect(integration.processEvent?.(clone(exceptionEvent), {}, {} as any)).toBeNull();
     });
+
+    it('drops consecutive errors even when downstream integrations mutate frames or fingerprint in place', () => {
+      const integration = dedupeIntegration();
+
+      const first = {
+        exception: {
+          values: [
+            {
+              type: 'Error',
+              value: 'API GET answered 500',
+              stacktrace: {
+                frames: [{ filename: 'https://dash.example/_next/static/chunks/a.js', lineno: 39, colno: 12, function: 'G' }],
+              },
+            },
+          ],
+        },
+        fingerprint: ['custom'],
+      };
+
+      const processed = integration.processEvent?.(first, {}, {} as any);
+      expect(processed).not.toBeNull();
+
+      // Simulate downstream rewriteFrames / frame normalization mutating the returned event in place
+      if (processed?.exception?.values?.[0]?.stacktrace?.frames?.[0]) {
+        processed.exception.values[0].stacktrace.frames[0].filename = 'app:///_next/static/chunks/a.js';
+      }
+      if (processed?.exception?.values?.[0]) {
+        processed.exception.values[0].value = 'mutated';
+      }
+      processed?.fingerprint?.push('extra');
+
+      const second = {
+        exception: {
+          values: [
+            {
+              type: 'Error',
+              value: 'API GET answered 500',
+              stacktrace: {
+                frames: [{ filename: 'https://dash.example/_next/static/chunks/a.js', lineno: 39, colno: 12, function: 'G' }],
+              },
+            },
+          ],
+        },
+        fingerprint: ['custom'],
+      };
+
+      expect(integration.processEvent?.(second, {}, {} as any)).toBeNull();
+    });
   });
 });

@@ -28,10 +28,36 @@ const _dedupeIntegration = (() => {
         }
       } catch {} // eslint-disable-line no-empty
 
-      return (previousEvent = currentEvent);
+      previousEvent = _snapshotEventForDedupe(currentEvent);
+      return currentEvent;
     },
   };
 }) satisfies IntegrationFn;
+
+function _snapshotEventForDedupe(event: Event): Event {
+  return {
+    message: event.message,
+    fingerprint: event.fingerprint ? [...event.fingerprint] : undefined,
+    exception: event.exception
+      ? {
+          values: event.exception.values?.map(value => ({
+            type: value.type,
+            value: value.value,
+            stacktrace: value.stacktrace
+              ? {
+                  frames: value.stacktrace.frames?.map(frame => ({
+                    filename: frame.filename,
+                    lineno: frame.lineno,
+                    colno: frame.colno,
+                    function: frame.function,
+                  })),
+                }
+              : undefined,
+          })),
+        }
+      : undefined,
+  };
+}
 
 /**
  * Drops an error or message event if it is equal to the previous error or message event.
