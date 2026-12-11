@@ -28,7 +28,20 @@ const _dedupeIntegration = (() => {
         }
       } catch {} // eslint-disable-line no-empty
 
-      return (previousEvent = currentEvent);
+      // Later processors and `beforeSend` may mutate the event in place, so copy only the compared fields (a full deep clone is costly and may hit circular data).
+      const { message, fingerprint, exception } = currentEvent;
+      previousEvent = {
+        message,
+        fingerprint: fingerprint?.slice(),
+        exception: exception && {
+          values: exception.values?.map(value => ({
+            ...value,
+            stacktrace: value.stacktrace && { frames: value.stacktrace.frames?.map(frame => ({ ...frame })) },
+          })),
+        },
+      };
+
+      return currentEvent;
     },
   };
 }) satisfies IntegrationFn;
