@@ -488,8 +488,10 @@ export interface Options {
    *
    * - `reactRouter` (default: `true`): wraps each call of `createBrowserRouter`, `createHashRouter` or
    *   `createMemoryRouter` imported from `react-router` or `react-router-dom` with `wrapCreateBrowserRouter` or
-   *   `wrapCreateMemoryRouter` of `@sentry/react`, so the router does not need to be wrapped by hand. The React
-   *   Router browser tracing integration must still be added to `Sentry.init`, which must run before the router is
+   *   `wrapCreateMemoryRouter` of `@sentry/react`, and points the uses of `Routes` and `useRoutes` to one copy per
+   *   module wrapped with `wrapReactRouterRouting` or `wrapUseRoutes`. The wrappers get the React Router functions
+   *   they need, so with `browserTracingIntegration()` alone they name its page load and navigation spans by route.
+   *   With a React Router browser tracing integration, they follow it. `Sentry.init` must run before the router is
    *   created. Modules that already use a Sentry router wrapper, modules in `node_modules`, and modules from which
    *   `@sentry/react` 10.59.0 or later does not resolve are left unchanged. Not supported by the esbuild plugin.
    *

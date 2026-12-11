@@ -57,6 +57,16 @@ describe('React Router instrumentation (vite)', () => {
       wrappedBy: 'wrapCreateMemoryRouter',
       matchRoutesFrom: 'react-router-dom',
     });
+    expect(routers.Routes).toEqual({
+      wrappedBy: 'wrapReactRouterRouting',
+      original: 'Routes',
+      functions: ['useLocation', 'useNavigationType', 'createRoutesFromChildren', 'matchRoutes'],
+    });
+    expect(routers.useRoutes).toEqual({
+      wrappedBy: 'wrapUseRoutes',
+      original: 'useRoutes',
+      functions: ['useLocation', 'useNavigationType', 'matchRoutes'],
+    });
   });
 
   it.each([

@@ -1,3 +1,4 @@
+/* eslint-disable max-lines */
 import type {
   BaseNode,
   CallExpressionNode,
@@ -16,11 +17,14 @@ export interface ImportedReference {
   name: string;
   /**
    * The expression that reads the binding: an identifier, or a member
-   * expression on a namespace import (`ns.name`).
+   * expression on a namespace import (`ns.name`). In a JSX element name it
+   * is a `JSXIdentifier` or a `JSXMemberExpression`.
    */
   node: BaseNode;
   /** The call when `node` is its callee. */
   call?: CallExpressionNode;
+  /** Whether `node` is the local name of an `export { ... }` specifier. */
+  exported?: boolean;
 }
 
 type Wanted = (module: string, name: string) => boolean;
@@ -128,7 +132,9 @@ export function findImportedReferences(ast: ProgramBody, wanted: Wanted): Import
     key: string | undefined,
   ): void => {
     const call = parent?.type === 'CallExpression' && key === 'callee' ? (parent as CallExpressionNode) : undefined;
-    references.push(call ? { ...reference, call } : reference);
+    if (call) references.push({ ...reference, call });
+    else if (parent?.type === 'ExportSpecifier') references.push({ ...reference, exported: true });
+    else references.push(reference);
   };
 
   const visitEach = (node: AnyNode, key: string): void => {
@@ -188,6 +194,26 @@ export function findImportedReferences(ast: ProgramBody, wanted: Wanted): Import
       }
       visit(node.object, node, 'object');
       if (node.computed) visit(node.property, node, 'property');
+    },
+    // A JSX element name reads a binding when it is capitalized (`<A>`) or
+    // a member of a namespace import (`<ns.A>`).
+    JSXIdentifier: (node, parent, key) => {
+      const name = node.name as string;
+      const imported = bindings.named.get(name);
+      const isElementName =
+        (parent?.type === 'JSXOpeningElement' || parent?.type === 'JSXClosingElement') && key === 'name';
+      if (imported && isElementName && !/^[a-z]/.test(name) && !shadowed(name)) {
+        record({ ...imported, node }, parent, key);
+      }
+    },
+    JSXMemberExpression: (node, parent, key) => {
+      const object = node.object as AnyNode | undefined;
+      const objectName = object?.type === 'JSXIdentifier' ? (object.name as string) : undefined;
+      const namespace = objectName !== undefined ? bindings.namespaces.get(objectName) : undefined;
+      const name = (node.property as AnyNode | undefined)?.name as string | undefined;
+      if (namespace !== undefined && name !== undefined && !shadowed(objectName as string)) {
+        if (wanted(namespace, name)) record({ module: namespace, name, node }, parent, key);
+      }
     },
     FunctionDeclaration: visitFunction,
     FunctionExpression: visitFunction,

@@ -139,6 +139,90 @@ describe('reactRouterInstrumentationRule', () => {
     expect(output?.code).toContain('<div data-sentry-component="App"');
   });
 
+  describe('Routes and useRoutes', () => {
+    const ROUTING_IMPORTS = [
+      "import { useLocation as __sentry_useLocation } from 'react-router-dom';",
+      "import { useNavigationType as __sentry_useNavigationType } from 'react-router-dom';",
+      "import { createRoutesFromChildren as __sentry_createRoutesFromChildren } from 'react-router-dom';",
+      "import { matchRoutes as __sentry_matchRoutes } from 'react-router-dom';",
+      "import { wrapReactRouterRouting as __sentry_wrapReactRouterRouting } from '@sentry/react';",
+    ].join('\n');
+    const WRAPPED_ROUTES =
+      'const __sentry_Routes = __sentry_wrapReactRouterRouting(Routes, { useLocation: __sentry_useLocation, ' +
+      'useNavigationType: __sentry_useNavigationType, createRoutesFromChildren: __sentry_createRoutesFromChildren, ' +
+      'matchRoutes: __sentry_matchRoutes });';
+
+    it('wraps Routes once after the imports and points every JSX element to the wrapped copy', async () => {
+      const code = [
+        "import { Route, Routes } from 'react-router-dom';",
+        'export const App = () => <Routes><Route path="/a" element={<Routes><Route path="b" /></Routes>} /></Routes>;',
+      ].join('\n');
+      expect((await rewrite(code)).code).toBe(
+        [
+          ROUTING_IMPORTS,
+          "import { Route, Routes } from 'react-router-dom';",
+          WRAPPED_ROUTES,
+          '',
+          'export const App = () => <__sentry_Routes><Route path="/a" element={<__sentry_Routes><Route path="b" /></__sentry_Routes>} /></__sentry_Routes>;',
+        ].join('\n'),
+      );
+    });
+
+    it('points transformed JSX to the wrapped copy', async () => {
+      const code = [
+        "import { jsx } from 'react/jsx-runtime';",
+        "import { Route, Routes } from 'react-router-dom';",
+        'export const App = () => jsx(Routes, { children: jsx(Route, { path: "/" }) });',
+      ].join('\n');
+      const output = (await rewrite(code)).code as string;
+      expect(output).toContain(WRAPPED_ROUTES);
+      expect(output).toContain('jsx(__sentry_Routes, { children: jsx(Route, { path: "/" }) })');
+    });
+
+    it('wraps useRoutes once and points every call to the wrapped copy', async () => {
+      const code = [
+        "import { useRoutes } from 'react-router';",
+        'export function A() { return useRoutes(a); }',
+        'export function B() { return useRoutes(b); }',
+      ].join('\n');
+      const output = (await rewrite(code)).code as string;
+      expect(output).toContain(
+        'const __sentry_useRoutes = __sentry_wrapUseRoutes(useRoutes, { useLocation: __sentry_useLocation, ' +
+          'useNavigationType: __sentry_useNavigationType, matchRoutes: __sentry_matchRoutes });',
+      );
+      expect(output).toContain("import { useLocation as __sentry_useLocation } from 'react-router';");
+      expect(output.split('__sentry_useRoutes(')).toHaveLength(3);
+      expect(output.split('const __sentry_useRoutes')).toHaveLength(2);
+    });
+
+    it('wraps Routes read through a namespace import', async () => {
+      const code = "import * as RR from 'react-router';\nexport const App = () => <RR.Routes />;";
+      const output = (await rewrite(code)).code as string;
+      expect(output).toContain('const __sentry_Routes = __sentry_wrapReactRouterRouting(RR.Routes, {');
+      expect(output).toContain('export const App = () => <__sentry_Routes />;');
+    });
+
+    it('leaves a re-export as it is and says so only in debug mode', async () => {
+      const code =
+        "import { Routes } from 'react-router';\nexport { Routes };\nexport { useRoutes } from 'react-router';";
+      const { code: output, warn, debug } = await rewrite(code);
+      expect(output).toBeUndefined();
+      expect(warn).not.toHaveBeenCalled();
+      expect(debug).toHaveBeenCalledWith(`[Sentry] Could not auto-instrument Routes (exported) in ${ID}.`);
+    });
+
+    it('leaves a local binding of the same name alone', async () => {
+      const code = [
+        "import { Routes } from 'react-router';",
+        'function Local({ Routes }) { return <Routes />; }',
+        'export const App = () => <Routes />;',
+      ].join('\n');
+      const output = (await rewrite(code)).code as string;
+      expect(output).toContain('function Local({ Routes }) { return <Routes />; }');
+      expect(output).toContain('export const App = () => <__sentry_Routes />;');
+    });
+  });
+
   describe('leaves the module unchanged', () => {
     it.each([
       [
@@ -152,6 +236,14 @@ describe('reactRouterInstrumentationRule', () => {
       [
         'a hand wrap from the react-router entry of @sentry/react',
         "import { wrapCreateBrowserRouter } from '@sentry/react/react-router';\nimport { createBrowserRouter } from 'react-router';\nwrapCreateBrowserRouter(createBrowserRouter)(routes);",
+      ],
+      [
+        'a hand wrap of Routes',
+        "import * as Sentry from '@sentry/react';\nimport { Routes } from 'react-router-dom';\nconst SentryRoutes = Sentry.withSentryReactRouterV6Routing(Routes);\nexport const App = () => <SentryRoutes />;",
+      ],
+      [
+        'a hand wrap of useRoutes',
+        "import { wrapUseRoutes } from '@sentry/react';\nimport { useRoutes } from 'react-router';\nconst useSentryRoutes = wrapUseRoutes(useRoutes);",
       ],
       [
         'a hand wrap that wraps another call than the one it creates the router with',
@@ -195,11 +287,17 @@ describe('reactRouterInstrumentationRule', () => {
           'createMemoryRouter(routes);',
         ].join('\n'),
       ],
+      [
+        'Routes and useRoutes',
+        [
+          "import { Routes, useRoutes } from 'react-router';",
+          'export const App = () => <Routes />;',
+          'export const useApp = () => useRoutes(routes);',
+        ].join('\n'),
+      ],
     ])('for a module that the rule already rewrote, with %s', async (_name, code) => {
       const once = (await rewrite(code)).code as string;
-      expect(once).toContain(
-        "import { wrapCreateBrowserRouter as __sentry_wrapCreateBrowserRouter } from '@sentry/react';",
-      );
+      expect(once).toContain("from '@sentry/react';");
       const { code: twice, warn, debug } = await rewrite(once);
       expect(twice).toBeUndefined();
       expect(warn).not.toHaveBeenCalled();

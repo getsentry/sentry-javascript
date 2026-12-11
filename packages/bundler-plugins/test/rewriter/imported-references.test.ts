@@ -16,6 +16,27 @@ function references(code: string, id = 'module.tsx'): string[] {
 }
 
 describe('findImportedReferences', () => {
+  it('finds JSX element names of a capitalized import and of a namespace member', () => {
+    const want = (module: string, name: string): boolean => module === 'router' && name === 'Routes';
+    const code = [
+      "import { Routes, Routes as routes } from 'router';",
+      "import * as R from 'router';",
+      'const a = <Routes><R.Routes /></Routes>;',
+      'const b = <routes />;',
+      'const c = <div Routes="x" />;',
+    ].join('\n');
+    const found = findImportedReferences(parseModule(code, 'module.tsx'), want).map(reference =>
+      code.slice(reference.node.start, reference.node.end),
+    );
+    expect(found).toEqual(['Routes', 'R.Routes', 'Routes']);
+  });
+
+  it('marks the local name of an export specifier', () => {
+    const code = "import { create } from 'router';\nexport { create };";
+    const [reference] = findImportedReferences(parseModule(code, 'module.ts'), wantRouter);
+    expect(reference?.exported).toBe(true);
+  });
+
   it('finds a call of a named import', () => {
     expect(references("import { create } from 'router';\ncreate([]);")).toEqual(['create()']);
   });
