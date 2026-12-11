@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { filterQueryParams } from '../../../../src/utils/data-collection/filterQueryParams';
 
 describe('filterQueryParams', () => {
@@ -72,6 +72,20 @@ describe('filterQueryParams', () => {
       expect(result).toBe('to%6Ben=[Filtered]&page=1');
     });
 
+    it.each([
+      ['a lone percent sign', 'to%6Ben%=secret', 'to%6Ben%=[Filtered]'],
+      ['an invalid escape', '%74oken%zz=secret', '%74oken%zz=[Filtered]'],
+      ['an invalid UTF-8 byte', '%74oken%FF=secret', '%74oken%FF=[Filtered]'],
+    ])('filters sensitive param names containing %s', (_, query, expected) => {
+      expect(filterQueryParams(query, true)).toBe(expected);
+    });
+
+    it('decodes plus signs and multi-byte characters in param names', () => {
+      const result = filterQueryParams('my+key=a&caf%C3%A9=b&page=1', { deny: ['my key', 'café'] });
+
+      expect(result).toBe('my+key=[Filtered]&caf%C3%A9=[Filtered]&page=1');
+    });
+
     it('filters empty param names in allowlist mode', () => {
       const result = filterQueryParams('=secret&page=1', { allow: ['page'] });
 
@@ -106,6 +120,19 @@ describe('filterQueryParams', () => {
       const result = filterQueryParams('redirect=%2Fhome%3Ftab%3Done%26sort%3Dasc&token=a%26b', true);
 
       expect(result).toBe('redirect=%2Fhome%3Ftab%3Done%26sort%3Dasc&token=[Filtered]');
+    });
+  });
+
+  // React Native < 0.80 has a `URLSearchParams` without `keys()`
+  describe('with an incomplete `URLSearchParams`', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('still filters sensitive param names', () => {
+      vi.stubGlobal('URLSearchParams', class {});
+
+      expect(filterQueryParams('page=1&to%6Ben=secret', true)).toBe('page=1&to%6Ben=[Filtered]');
     });
   });
 });
