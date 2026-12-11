@@ -56,3 +56,21 @@ test('does not ship the Pages Router runtime in the App Router client bundle', (
   // Only Next.js' Pages Router runtime contains this event name.
   expect(appClientBundle).not.toContain('beforeHistoryChange');
 });
+
+// Turbopack kept `browserTracingIntegration` with `excludeTracing` (#27053). The other builds prove that the marker
+// still matches.
+test('ships browserTracingIntegration only when tracing is not excluded', () => {
+  test.skip(isDevMode, 'Only production builds are tree-shaken');
+
+  const staticDir = path.join(process.cwd(), '.next', 'static');
+  const clientBundle = fs
+    .readdirSync(staticDir, { recursive: true })
+    .filter(file => String(file).endsWith('.js'))
+    .map(file => fs.readFileSync(path.join(staticDir, String(file)), 'utf8'))
+    .join('\n');
+
+  // Control: the Sentry client is in these files.
+  expect(clientBundle).toContain('sentry.javascript.');
+
+  expect(clientBundle.includes('BrowserTracing')).toBe(process.env.E2E_EXCLUDE_TRACING !== '1');
+});

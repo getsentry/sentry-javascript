@@ -27,10 +27,6 @@ name = "e2e"
 source = "path:.agents/skills/e2e"
 
 [[skills]]
-name = "fix-issue"
-source = "path:.agents/skills/fix-issue"
-
-[[skills]]
 name = "fix-security-vulnerability"
 source = "path:.agents/skills/fix-security-vulnerability"
 
@@ -61,14 +57,6 @@ source = "path:.agents/skills/backport-pr"
 [[skills]]
 name = "bump-conventions"
 source = "path:.agents/skills/bump-conventions"
-
-[[skills]]
-name = "linear-project-status"
-source = "path:.agents/skills/linear-project-status"
-
-[[skills]]
-name = "linear-project-update"
-source = "path:.agents/skills/linear-project-update"
 
 [[skills]]
 name = "write-tests"

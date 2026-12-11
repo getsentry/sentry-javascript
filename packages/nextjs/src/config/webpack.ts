@@ -875,6 +875,20 @@ function prependOrchestrionRuntimeExternals(newConfig: WebpackConfigObjectWithMo
 }
 
 /**
+ * Returns whether the build replaces `__SENTRY_TRACING__` with `false`, through `excludeTracing` or a define the user
+ * set themselves.
+ */
+export function isTracingExcludedAtBuildTime(
+  userNextConfig: NextConfigObject,
+  userSentryOptions: SentryBuildOptions = {},
+): boolean {
+  return (
+    getTreeshakeDefines(userSentryOptions).__SENTRY_TRACING__ === false ||
+    userNextConfig.compiler?.define?.__SENTRY_TRACING__ === false
+  );
+}
+
+/**
  * Returns the tree-shaking flags to define, based on the user's configuration.
  * https://docs.sentry.io/platforms/javascript/guides/nextjs/configuration/tree-shaking/
  */
