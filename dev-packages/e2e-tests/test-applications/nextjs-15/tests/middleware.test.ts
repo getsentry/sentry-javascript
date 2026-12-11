@@ -5,7 +5,7 @@ import { getSpanOp, waitForStreamedSpan } from '@sentry-internal/test-utils';
 // is available at sampling time, so this test times out if the request data does not reach the sampler.
 test('tracesSampler receives normalizedRequest for edge middleware', async ({ request }) => {
   const middlewareSpanPromise = waitForStreamedSpan('nextjs-15', span => {
-    return span.name === 'middleware GET' && span.is_segment;
+    return span.name === 'middleware GET /api/endpoint-behind-middleware' && span.is_segment;
   });
 
   const response = await request.get('/api/endpoint-behind-middleware');
@@ -24,7 +24,7 @@ test('tracesSampler receives normalizedRequest for edge middleware', async ({ re
 test('does not leak normalizedRequest between concurrent middleware invocations', async ({ request }) => {
   const firstSpanPromise = waitForStreamedSpan('nextjs-15', span => {
     return (
-      span.name === 'middleware GET' &&
+      span.name === 'middleware GET /api/endpoint-behind-middleware' &&
       span.is_segment &&
       span.attributes['http.target']?.value === '/api/endpoint-behind-middleware'
     );
@@ -32,7 +32,7 @@ test('does not leak normalizedRequest between concurrent middleware invocations'
 
   const secondSpanPromise = waitForStreamedSpan('nextjs-15', span => {
     return (
-      span.name === 'middleware GET' &&
+      span.name === 'middleware GET /api/endpoint-behind-middleware-2' &&
       span.is_segment &&
       span.attributes['http.target']?.value === '/api/endpoint-behind-middleware-2'
     );
@@ -56,7 +56,7 @@ test('concurrent middleware invocations without inbound tracing headers get dist
 }) => {
   const firstSpanPromise = waitForStreamedSpan('nextjs-15', span => {
     return (
-      span.name === 'middleware GET' &&
+      span.name === 'middleware GET /api/endpoint-behind-middleware' &&
       span.is_segment &&
       span.attributes['http.target']?.value === '/api/endpoint-behind-middleware'
     );
@@ -64,7 +64,7 @@ test('concurrent middleware invocations without inbound tracing headers get dist
 
   const secondSpanPromise = waitForStreamedSpan('nextjs-15', span => {
     return (
-      span.name === 'middleware GET' &&
+      span.name === 'middleware GET /api/endpoint-behind-middleware-2' &&
       span.is_segment &&
       span.attributes['http.target']?.value === '/api/endpoint-behind-middleware-2'
     );

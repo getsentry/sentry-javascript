@@ -16,6 +16,7 @@ import {
   spanToJSON,
 } from '@sentry/core';
 import { enhanceMiddlewareRootSpan } from '../common/enhanceMiddlewareRootSpan';
+import { getMiddlewareSegmentName } from '../common/utils/middlewareSegmentName';
 import { ATTR_NEXT_ROUTE, ATTR_NEXT_SPAN_NAME, ATTR_NEXT_SPAN_TYPE } from '../common/nextSpanAttributes';
 import { TRANSACTION_ATTR_SHOULD_DROP_TRANSACTION } from '../common/span-attributes-with-logic-attached';
 import { addHeadersAsAttributes } from '../common/utils/addHeadersAsAttributes';
@@ -144,11 +145,11 @@ function handleMiddlewareSpanStart(
     // `@sentry/cloudflare`. That span gets the middleware name until a route span hoists its route, so a request
     // that the middleware answers is named like the middleware segment on Node.js.
     if (typeof middlewareName === 'string' && !rootSpanAttributes?.[HTTP_ROUTE]) {
-      rootSpan.updateName(middlewareName);
+      rootSpan.updateName(getMiddlewareSegmentName(spanAttributes) ?? middlewareName);
       rootSpan.setAttribute(SENTRY_SEGMENT_NAME_SOURCE, 'route');
     }
   } else if (typeof middlewareName === 'string') {
-    rootSpan.updateName(middlewareName);
+    rootSpan.updateName(getMiddlewareSegmentName(spanAttributes) ?? middlewareName);
     rootSpan.setAttributes({
       [ATTR_NEXT_SPAN_NAME]: middlewareName,
       [SENTRY_SEGMENT_NAME_SOURCE]: 'route',
@@ -185,6 +186,16 @@ export function handleOnSpanStart(span: Span, client: Client): void {
     createLiveRootSpanAdapter(span).setName(
       (typeof method === 'string' ? method.toUpperCase() : '') || HTTP_SPAN_NAME_FALLBACK,
     );
+  }
+
+  // Next.js reads the trace context it hands over to the render inside this span, before the middleware span starts.
+  // Named here, the dynamic sampling context of the trace carries the route.
+  if (isRootSpan && spanAttributes?.[ATTR_NEXT_SPAN_TYPE] === 'Next.request') {
+    const segmentName = getMiddlewareSegmentName(spanAttributes);
+    if (segmentName) {
+      createLiveRootSpanAdapter(span).setName(segmentName);
+      span.setAttribute(SENTRY_SEGMENT_NAME_SOURCE, 'route');
+    }
   }
 
   maybeHoistRouteToRootSpan(spanAttributes, rootSpan, rootSpanAttributes);
