@@ -105,6 +105,9 @@ export function safeChannelCallback<T>(fn: () => T): T | undefined {
  * tracked, and the active context is left untouched. Use it for events that ride the same channel
  * but should reuse the enclosing span instead of opening (and ending) their own — e.g. an agent
  * loop's per-step events, where ending a freshly opened span would close the parent prematurely.
+ *
+ * A throw in `getSpan` or in a lifecycle option is caught and logged, so it cannot break the traced call,
+ * and the span still ends.
  */
 export function bindTracingChannelToSpan<TData extends object>(
   channel: TracingChannel<TData, TData>,
@@ -116,16 +119,17 @@ export function bindTracingChannelToSpan<TData extends object>(
   const beforeSpanEnd = opts?.beforeSpanEnd;
   const deferSpanEnd = opts?.deferSpanEnd;
   const getErrorHint = (e: unknown): ExclusiveEventHintOrCaptureContext => {
-    if (typeof opts?.captureError === 'function') {
-      return opts.captureError(e);
-    }
+    const captureError = opts?.captureError;
+    const hint = typeof captureError === 'function' ? safeChannelCallback(() => captureError(e)) : undefined;
 
-    return {
-      mechanism: {
-        type: 'auto.diagnostic_channels.bind_span',
-        handled: false,
-      },
-    };
+    return (
+      hint ?? {
+        mechanism: {
+          type: 'auto.diagnostic_channels.bind_span',
+          handled: false,
+        },
+      }
+    );
   };
 
   // Apply Sentry error status + attributes (and capture, if configured) to a span. Shared by the
@@ -162,6 +166,11 @@ export function bindTracingChannelToSpan<TData extends object>(
     };
   };
 
+  const deferEnd = (data: TracingChannelPayloadWithSpan<TData>): boolean => {
+    const span = data._sentrySpan;
+    return !!span && !!safeChannelCallback(() => deferSpanEnd?.({ span, data, end: makeDeferredEnd(span, data) }));
+  };
+
   const subscribers: Partial<TracingChannelSubscribers<TracingChannelPayloadWithSpan<TData>>> = {
     start: NOOP,
     asyncStart: NOOP,
@@ -169,8 +178,7 @@ export function bindTracingChannelToSpan<TData extends object>(
       // The operation settled synchronously (returned or threw)
       // Presence checks because caller can return `undefined` result or throw a falsy value.
       if ('error' in data || 'result' in data) {
-        const span = data._sentrySpan;
-        if (span && deferSpanEnd?.({ span, data, end: makeDeferredEnd(span, data) })) {
+        if (deferEnd(data)) {
           return;
         }
         endBoundSpan(data, beforeSpanEnd);
@@ -187,8 +195,7 @@ export function bindTracingChannelToSpan<TData extends object>(
       annotateSpanError(span, data.error);
     },
     asyncEnd(data) {
-      const span = data._sentrySpan;
-      if (span && deferSpanEnd?.({ span, data, end: makeDeferredEnd(span, data) })) {
+      if (deferEnd(data)) {
         return;
       }
       endBoundSpan(data, beforeSpanEnd);
@@ -244,7 +251,7 @@ export function bindSpanToChannelStore<TData extends object>(
     // callback-style channels (see `_sentryCallerStore`).
     data._sentryCallerStore = asyncLocalStorage.getStore();
 
-    const span = getSpan(data);
+    const span = safeChannelCallback(() => getSpan(data));
     if (!span) {
       // Leave the active context untouched so nested operations keep parenting to the enclosing span.
       return data._sentryCallerStore as TData;
@@ -279,7 +286,7 @@ function endBoundSpan<TData extends object>(
   if (!span) {
     return;
   }
-  beforeSpanEnd?.(span, data);
+  safeChannelCallback(() => beforeSpanEnd?.(span, data));
   span.end();
 }
 
