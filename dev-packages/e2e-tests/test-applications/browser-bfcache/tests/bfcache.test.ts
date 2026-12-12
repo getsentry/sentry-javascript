@@ -16,16 +16,26 @@ function attr(metric: SerializedMetric, key: string): unknown {
   return metric.attributes?.[key]?.value;
 }
 
-function isNavigation(metric: SerializedMetric, outcome: 'hit' | 'miss'): boolean {
-  return metric.name === 'browser.bfcache.navigation' && attr(metric, 'browser.bfcache.outcome') === outcome;
+function isNavigation(metric: SerializedMetric, outcome: 'hit' | 'miss', testId: string): boolean {
+  return (
+    attr(metric, 'user.id') === testId &&
+    metric.name === 'browser.bfcache.navigation' &&
+    attr(metric, 'browser.bfcache.outcome') === outcome
+  );
 }
 
 function chromeMajorVersion(browserVersion: string): number {
   return parseInt(browserVersion.split('.')[0]!, 10);
 }
 
-test('reports a hit on a genuine back/forward-cache restore', async ({ page }) => {
-  const hitPromise = waitForMetric(PROXY_SERVER_NAME, metric => isNavigation(metric, 'hit'));
+test.beforeEach(async ({ page }, testInfo) => {
+  await page.addInitScript(testId => {
+    Object.assign(window, { __E2E_TEST_ID__: testId });
+  }, testInfo.testId);
+});
+
+test('reports a hit on a genuine back/forward-cache restore', async ({ page }, testInfo) => {
+  const hitPromise = waitForMetric(PROXY_SERVER_NAME, metric => isNavigation(metric, 'hit', testInfo.testId));
 
   await page.goto('/');
   await page.waitForFunction(() => document.title === 'BFCache E2E - Page 1');
@@ -49,18 +59,21 @@ test('reports a hit on a genuine back/forward-cache restore', async ({ page }) =
   expect(attr(hit, 'sentry.origin')).toBe(BFCACHE_ORIGIN);
 });
 
-test('reports a miss with notRestoredReasons when an unload listener blocks bfcache', async ({ page }) => {
-  const missPromise = waitForMetric(PROXY_SERVER_NAME, metric => isNavigation(metric, 'miss'));
+test('reports a miss with notRestoredReasons when an unload listener blocks bfcache', async ({ page }, testInfo) => {
+  const missPromise = waitForMetric(PROXY_SERVER_NAME, metric => isNavigation(metric, 'miss', testInfo.testId));
   // An unload listener still makes the page ineligible, but from Chromium 151 on the only reason
   // Chrome hands out for it is the privacy-masked one. It's a top-frame reason, so the integration
   // must frame it positionally (`top`) and pass the value through untouched.
   const maskedReasonPromise = waitForMetric(
     PROXY_SERVER_NAME,
-    metric => metric.name === 'browser.bfcache.not_restored' && attr(metric, 'browser.bfcache.reason') === 'masked',
+    metric =>
+      attr(metric, 'user.id') === testInfo.testId &&
+      metric.name === 'browser.bfcache.not_restored' &&
+      attr(metric, 'browser.bfcache.reason') === 'masked',
   );
   const reloadDurationPromise = waitForMetric(
     PROXY_SERVER_NAME,
-    metric => metric.name === 'browser.bfcache.reload.duration',
+    metric => attr(metric, 'user.id') === testInfo.testId && metric.name === 'browser.bfcache.reload.duration',
   );
 
   await page.goto('/?botch=unload');
@@ -95,20 +108,25 @@ test('reports a miss with notRestoredReasons when an unload listener blocks bfca
   expect(attr(reloadDuration, 'sentry.origin')).toBe(BFCACHE_ORIGIN);
 });
 
-test('reports a miss for an open WebSocket on Chrome < 149 (a hit from 149 on)', async ({ page, browser }) => {
+test('reports a miss for an open WebSocket on Chrome < 149 (a hit from 149 on)', async ({
+  page,
+  browser,
+}, testInfo) => {
   const major = chromeMajorVersion(browser.version());
   const websocketBlocks = major < 149;
 
   // Set up every waiter before navigating: the navigation and not_restored metrics flush in the same
   // envelope, and `waitForMetric` only matches metrics that arrive after it was created.
   const outcomePromise = waitForMetric(PROXY_SERVER_NAME, metric =>
-    isNavigation(metric, websocketBlocks ? 'miss' : 'hit'),
+    isNavigation(metric, websocketBlocks ? 'miss' : 'hit', testInfo.testId),
   );
   const websocketReasonPromise = websocketBlocks
     ? waitForMetric(
         PROXY_SERVER_NAME,
         metric =>
-          metric.name === 'browser.bfcache.not_restored' && attr(metric, 'browser.bfcache.reason') === 'websocket',
+          attr(metric, 'user.id') === testInfo.testId &&
+          metric.name === 'browser.bfcache.not_restored' &&
+          attr(metric, 'browser.bfcache.reason') === 'websocket',
       )
     : null;
 
@@ -132,11 +150,14 @@ test('reports a miss for an open WebSocket on Chrome < 149 (a hit from 149 on)',
   }
 });
 
-test('reports a miss with an idbversionchangeevent reason when a connection blocks an upgrade', async ({ page }) => {
-  const missPromise = waitForMetric(PROXY_SERVER_NAME, metric => isNavigation(metric, 'miss'));
+test('reports a miss with an idbversionchangeevent reason when a connection blocks an upgrade', async ({
+  page,
+}, testInfo) => {
+  const missPromise = waitForMetric(PROXY_SERVER_NAME, metric => isNavigation(metric, 'miss', testInfo.testId));
   const reasonPromise = waitForMetric(
     PROXY_SERVER_NAME,
     metric =>
+      attr(metric, 'user.id') === testInfo.testId &&
       metric.name === 'browser.bfcache.not_restored' &&
       attr(metric, 'browser.bfcache.reason') === 'idbversionchangeevent',
   );
@@ -162,11 +183,12 @@ test('reports a miss with an idbversionchangeevent reason when a connection bloc
 
 test('reports a miss with a response-cache-control-no-store reason when a CCNS page cookie changes', async ({
   page,
-}) => {
-  const missPromise = waitForMetric(PROXY_SERVER_NAME, metric => isNavigation(metric, 'miss'));
+}, testInfo) => {
+  const missPromise = waitForMetric(PROXY_SERVER_NAME, metric => isNavigation(metric, 'miss', testInfo.testId));
   const reasonPromise = waitForMetric(
     PROXY_SERVER_NAME,
     metric =>
+      attr(metric, 'user.id') === testInfo.testId &&
       metric.name === 'browser.bfcache.not_restored' &&
       attr(metric, 'browser.bfcache.reason') === 'response-cache-control-no-store',
   );
@@ -188,8 +210,8 @@ test('reports a miss with a response-cache-control-no-store reason when a CCNS p
   expect(attr(reason, 'browser.bfcache.frame')).toBe('top');
 });
 
-test('restores a page whose embedded iframe is bfcache-eligible', async ({ page }) => {
-  const hitPromise = waitForMetric(PROXY_SERVER_NAME, metric => isNavigation(metric, 'hit'));
+test('restores a page whose embedded iframe is bfcache-eligible', async ({ page }, testInfo) => {
+  const hitPromise = waitForMetric(PROXY_SERVER_NAME, metric => isNavigation(metric, 'hit', testInfo.testId));
 
   await page.goto('/?botch=iframe-clean');
   await page.waitForFunction(() => document.title === 'BFCache E2E - Page 1');
@@ -210,12 +232,13 @@ test('restores a page whose embedded iframe is bfcache-eligible', async ({ page 
   expect(hit.value).toBe(1);
 });
 
-test('reports a child-frame reason when an ineligible iframe blocks the top page', async ({ page }) => {
-  const missPromise = waitForMetric(PROXY_SERVER_NAME, metric => isNavigation(metric, 'miss'));
+test('reports a child-frame reason when an ineligible iframe blocks the top page', async ({ page }, testInfo) => {
+  const missPromise = waitForMetric(PROXY_SERVER_NAME, metric => isNavigation(metric, 'miss', testInfo.testId));
   // The blocker lives in the child frame, so the reason must be classified as a `child` frame.
   const childReasonPromise = waitForMetric(
     PROXY_SERVER_NAME,
     metric =>
+      attr(metric, 'user.id') === testInfo.testId &&
       metric.name === 'browser.bfcache.not_restored' &&
       attr(metric, 'browser.bfcache.reason') === 'idbversionchangeevent' &&
       attr(metric, 'browser.bfcache.frame') === 'child',
@@ -251,8 +274,8 @@ test('reports a child-frame reason when an ineligible iframe blocks the top page
 // A bfcache freeze keeps the JS heap intact, so the parameterized route a routing integration set before
 // navigating away is still on the scope at restore time. That's what lets the hit carry a low-cardinality
 // segment name without any span running on the restore.
-test('a hit carries the parameterized route that was on the scope before the freeze', async ({ page }) => {
-  const hitPromise = waitForMetric(PROXY_SERVER_NAME, metric => isNavigation(metric, 'hit'));
+test('a hit carries the parameterized route that was on the scope before the freeze', async ({ page }, testInfo) => {
+  const hitPromise = waitForMetric(PROXY_SERVER_NAME, metric => isNavigation(metric, 'hit', testInfo.testId));
 
   await page.goto('/');
   await page.waitForFunction(() => document.title === 'BFCache E2E - Page 1');
@@ -279,8 +302,8 @@ test('a hit carries the parameterized route that was on the scope before the fre
 
 // A registered route provider is preferred over the scope, which is what lets a framework SDK name the
 // segment even when nothing stamped a route on the scope. The scope holds a different name here to prove it.
-test('a hit carries the route resolved by a registered route provider', async ({ page }) => {
-  const hitPromise = waitForMetric(PROXY_SERVER_NAME, metric => isNavigation(metric, 'hit'));
+test('a hit carries the route resolved by a registered route provider', async ({ page }, testInfo) => {
+  const hitPromise = waitForMetric(PROXY_SERVER_NAME, metric => isNavigation(metric, 'hit', testInfo.testId));
 
   await page.goto('/');
   await page.waitForFunction(() => document.title === 'BFCache E2E - Page 1');
@@ -306,8 +329,8 @@ test('a hit carries the route resolved by a registered route provider', async ({
 
 // Without a routing integration the scope has no transaction name, so the segment name falls back to
 // `location.pathname` (page 1 is served at '/'). This matches how browserTracing names an unrouted pageload.
-test('a hit falls back to the raw pathname when no route is on the scope', async ({ page }) => {
-  const hitPromise = waitForMetric(PROXY_SERVER_NAME, metric => isNavigation(metric, 'hit'));
+test('a hit falls back to the raw pathname when no route is on the scope', async ({ page }, testInfo) => {
+  const hitPromise = waitForMetric(PROXY_SERVER_NAME, metric => isNavigation(metric, 'hit', testInfo.testId));
 
   await page.goto('/');
   await page.waitForFunction(() => document.title === 'BFCache E2E - Page 1');
@@ -327,8 +350,8 @@ test('a hit falls back to the raw pathname when no route is on the scope', async
 
 // A miss is a full reload, so `pageshow` fires with a fresh scope before any route resolves. A route set
 // before the freeze cannot survive it, so the miss falls back to the reloaded page's raw pathname ('/').
-test('a miss reload does not carry a pre-freeze route', async ({ page }) => {
-  const missPromise = waitForMetric(PROXY_SERVER_NAME, metric => isNavigation(metric, 'miss'));
+test('a miss reload does not carry a pre-freeze route', async ({ page }, testInfo) => {
+  const missPromise = waitForMetric(PROXY_SERVER_NAME, metric => isNavigation(metric, 'miss', testInfo.testId));
 
   await page.goto('/?botch=unload');
   await page.waitForFunction(() => document.title === 'BFCache E2E - Page 1');
@@ -383,10 +406,11 @@ test.describe('the navigation span for a restore', () => {
     );
   }
 
-  test('is a navigation segment marked as a bfcache restore', async ({ page }) => {
+  test('is a navigation segment marked as a bfcache restore', async ({ page }, testInfo) => {
     const restorePromise = waitForStreamedSpan(
       PROXY_SERVER_NAME,
-      span => span.is_segment && getSpanOp(span) === 'navigation',
+      span =>
+        span.attributes?.['user.id']?.value === testInfo.testId && span.is_segment && getSpanOp(span) === 'navigation',
     );
 
     await page.goto('/?tracing=1');
@@ -408,14 +432,16 @@ test.describe('the navigation span for a restore', () => {
   // document load, so a span dated from it would start before the page was frozen. The same goes for
   // the performance entries folded in when the span ends: they all predate the restore, and are only
   // kept from dragging the start timestamp back by a guard keyed on the `navigation` op.
-  test('starts at the restore, not at the original document load', async ({ page }) => {
+  test('starts at the restore, not at the original document load', async ({ page }, testInfo) => {
     const pageloadPromise = waitForStreamedSpan(
       PROXY_SERVER_NAME,
-      span => span.is_segment && getSpanOp(span) === 'pageload',
+      span =>
+        span.attributes?.['user.id']?.value === testInfo.testId && span.is_segment && getSpanOp(span) === 'pageload',
     );
     const restorePromise = waitForStreamedSpan(
       PROXY_SERVER_NAME,
-      span => span.is_segment && getSpanOp(span) === 'navigation',
+      span =>
+        span.attributes?.['user.id']?.value === testInfo.testId && span.is_segment && getSpanOp(span) === 'navigation',
     );
 
     await page.goto('/?tracing=1');
@@ -434,10 +460,11 @@ test.describe('the navigation span for a restore', () => {
   // `navigation.redirect` span rather than a root navigation, and a restore starts a navigation
   // span like any other. A soft navigation is driven by a click, which is exactly what the redirect
   // heuristic treats as proof that a navigation was user-initiated, so the two must not collide.
-  test('a soft navigation right after a restore is not treated as a redirect', async ({ page }) => {
+  test('a soft navigation right after a restore is not treated as a redirect', async ({ page }, testInfo) => {
     const spansPromise = collectStreamedSpans(PROXY_SERVER_NAME, spansOfTrace =>
       spansOfTrace.some(
         span =>
+          span.attributes?.['user.id']?.value === testInfo.testId &&
           span.is_segment &&
           getSpanOp(span) === 'navigation' &&
           span.attributes?.['sentry.origin']?.value === 'auto.navigation.browser',
@@ -466,11 +493,16 @@ test.describe('the navigation span for a restore', () => {
   });
 
   // `webVitals.bfcacheNavigations` is on by default, so the app opts into nothing for this.
-  test('carries the vitals measured on the restore', async ({ page }) => {
+  test('carries the vitals measured on the restore', async ({ page }, testInfo) => {
     const spansPromise = collectStreamedSpans(
       PROXY_SERVER_NAME,
       spansOfTrace =>
-        spansOfTrace.some(span => span.is_segment && getSpanOp(span) === 'navigation') &&
+        spansOfTrace.some(
+          span =>
+            span.attributes?.['user.id']?.value === testInfo.testId &&
+            span.is_segment &&
+            getSpanOp(span) === 'navigation',
+        ) &&
         spansOfTrace.some(span => getSpanOp(span) === 'ui.webvital.lcp') &&
         spansOfTrace.some(span => getSpanOp(span) === 'ui.webvital.cls') &&
         spansOfTrace.some(span => getSpanOp(span) === 'ui.interaction.click'),
