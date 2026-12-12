@@ -279,6 +279,38 @@ describe('LangChain integration', () => {
   // Embeddings tests
   // =========================================================================
 
+  createEsmAndCjsTests(__dirname, 'scenario-embeddings-call-site.mjs', 'instrument.mjs', (createRunner, test) => {
+    test('records where in the app each request was made', async () => {
+      await createRunner()
+        .expect({
+          span: container => {
+            const callSites = container.items
+              .filter(span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.langchain')
+              .map(span => ({
+                function: span.attributes['code.function.name']?.value,
+                file: span.attributes['code.file.path']?.value,
+                line: span.attributes['code.line.number']?.value,
+              }))
+              .sort((a, b) => String(a.function).localeCompare(String(b.function)));
+            expect(callSites).toEqual([
+              {
+                function: 'embedArticles',
+                file: expect.stringMatching(/scenario-embeddings-call-site\.[cm]js$/),
+                line: expect.any(Number),
+              },
+              {
+                function: 'embedQuestion',
+                file: expect.stringMatching(/scenario-embeddings-call-site\.[cm]js$/),
+                line: expect.any(Number),
+              },
+            ]);
+          },
+        })
+        .start()
+        .completed();
+    });
+  });
+
   createEsmAndCjsTests(__dirname, 'scenario-embeddings.mjs', 'instrument.mjs', (createRunner, test) => {
     test('creates embedding spans with genAI recording disabled', async () => {
       await createRunner()

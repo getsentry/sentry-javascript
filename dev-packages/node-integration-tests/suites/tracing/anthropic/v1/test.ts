@@ -15,6 +15,7 @@ import {
 import { GEN_AI_CHAT, GEN_AI_EXECUTE_TOOL, GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
 import { afterAll, describe, expect } from 'vitest';
 import { GEN_AI_TOOL_CALL_ID_ATTRIBUTE } from '../../../../../../packages/server-utils/src/ai/core/gen-ai-attributes';
+import { supports } from '../../../../utils';
 import { cleanupChildProcesses, createEsmAndCjsTests } from '../../../../utils/runner';
 
 type SerializedSpan = SerializedStreamedSpanContainer['items'][number];
@@ -119,6 +120,25 @@ describe('Anthropic integration (1.x)', () => {
           .completed();
       });
     }
+  });
+
+  createEsmAndCjsTests(__dirname, 'scenario-tool-runner.mjs', 'instrument.mjs', (createRunner, test) => {
+    // The runner's requests are made 26 frames below the app. Bun's stack ends before the app frame.
+    test.runIf(supports({ runtimes: ['node'] }))('records the app frame that started the tool runner', async () => {
+      await createRunner()
+        .ignore('event')
+        .expect({
+          span: container => {
+            const chatSpans = container.items.filter(span => span.attributes[SENTRY_OP]?.value === GEN_AI_CHAT);
+            expect(chatSpans.length).toBeGreaterThan(0);
+            for (const chatSpan of chatSpans) {
+              expect(chatSpan.attributes['code.file.path']?.value).toMatch(/scenario-tool-runner\.[cm]js$/);
+            }
+          },
+        })
+        .start()
+        .completed();
+    });
   });
 
   // Since 1.2, tool runners and `thread().stream()` send each turn through a thread, which parses the response itself.
