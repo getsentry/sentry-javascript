@@ -1,0 +1,32 @@
+{
+  "name": "nextjs-16-agent-hint",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "clean": "npx rimraf node_modules pnpm-lock.yaml .next",
+    "test:build": "pnpm install",
+    "test:assert": "node assert-agent-hint.mjs",
+    "test:assert-webpack": "E2E_NEXT_WEBPACK=1 node assert-agent-hint.mjs"
+  },
+  "dependencies": {
+    "@sentry/nextjs": "file:../../packed/sentry-nextjs-packed.tgz",
+    "next": "16.4.6",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "typescript": "~5.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^18.19.1",
+    "@types/react": "^19",
+    "@types/react-dom": "^19"
+  },
+  "sentryTest": {
+    "variants": [
+      {
+        "build-command": "pnpm test:build",
+        "assert-command": "pnpm test:assert-webpack",
+        "label": "nextjs-16-agent-hint (webpack)"
+      }
+    ]
+  }
+}
