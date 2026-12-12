@@ -446,6 +446,32 @@ describe('ProfilingIntegration', () => {
     });
   });
 
+  describe('native profiler', () => {
+    it.each(['manual', 'trace'] as const)(
+      'creates the profiler at init when the %s profile session is sampled',
+      profileLifecycle => {
+        const prepareSpy = vi.spyOn(CpuProfilerBindings, 'prepare');
+        const [client] = makeSpanProfilingClient({ profileLifecycle, profileSessionSampleRate: 1 });
+        Sentry.setCurrentClient(client);
+        client.init();
+
+        expect(prepareSpy).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it.each(['manual', 'trace'] as const)(
+      'does not create the profiler when the %s profile session is not sampled',
+      profileLifecycle => {
+        const prepareSpy = vi.spyOn(CpuProfilerBindings, 'prepare');
+        const [client] = makeSpanProfilingClient({ profileLifecycle, profileSessionSampleRate: 0 });
+        Sentry.setCurrentClient(client);
+        client.init();
+
+        expect(prepareSpy).not.toHaveBeenCalled();
+      },
+    );
+  });
+
   describe('chunk restart', () => {
     const lifecycles = [
       {
