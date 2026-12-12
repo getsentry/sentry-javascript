@@ -42,4 +42,15 @@ describe('reactErrorHandler', () => {
     expect(callback).toHaveBeenCalledTimes(1);
     expect(callback).toHaveBeenCalledWith(error, errorInfo, 'custom-event-id');
   });
+
+  it('accepts the error info of React DOM root options without a component stack', () => {
+    // React DOM passes `{ componentStack?: string | undefined }`, which has to type check with `exactOptionalPropertyTypes`
+    const errorInfo: { componentStack?: string | undefined } = { componentStack: undefined };
+
+    const callback = vi.fn();
+    reactErrorHandler(callback)(new Error('test error'), errorInfo);
+
+    expect(captureException).toHaveBeenCalledTimes(1);
+    expect(callback).toHaveBeenCalledWith(expect.any(Error), errorInfo, expect.any(String));
+  });
 });
