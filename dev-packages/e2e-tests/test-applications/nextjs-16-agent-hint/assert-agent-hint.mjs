@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, utimesSync } from 'node:fs';
 
+const PORT = '3030';
 const AGENT_ENV_VARS = ['AI_AGENT', 'CLAUDECODE', 'CODEX_THREAD_ID', 'CODEX_SANDBOX', 'CURSOR_AGENT', 'GEMINI_CLI'];
 const BUNDLER = process.env.E2E_NEXT_WEBPACK ? ['--webpack'] : [];
+// Only a run of the app says that no DSN is set.
 const HINT =
-  /^\[sentry\] Sentry will get errors from this app but none of its logs\. .* included in the @sentry\/nextjs package you installed: (\S+SETUP_CHECKLIST\.md) \(hide with SENTRY_AGENT_HINTS=0\)$/;
+  /^\[sentry\] (No DSN is set, so this run sends nothing to Sentry\. When one is set: )?Sentry will get errors from this app but none of its logs\. .* included in the @sentry\/nextjs package you installed: (\S+SETUP_CHECKLIST\.md) \(hide with SENTRY_AGENT_HINTS=0\)$/;
 
 /** The environment of a command that a coding agent runs. The hint never prints in CI. */
 function agentEnv() {
@@ -40,6 +42,17 @@ async function build() {
   return child.output;
 }
 
+async function untilHint(child) {
+  const deadline = Date.now() + 120_000;
+  while (!hintLines(child.output).length) {
+    assert.ok(child.exitCode === null, `The dev server stopped:\n${child.output}`);
+    assert.ok(Date.now() < deadline, `No hint from the dev server:\n${child.output}`);
+    // A request starts the server code in a dev server that compiles on demand.
+    await fetch(`http://localhost:${PORT}/`).catch(() => undefined);
+    await new Promise(resolve => setTimeout(resolve, 500));
+  }
+}
+
 // The hint is for a setup that is in progress: the app's package.json changed a short time ago.
 utimesSync('package.json', new Date(), new Date());
 
@@ -47,7 +60,18 @@ const agentBuild = await build();
 const buildHints = hintLines(agentBuild);
 assert.equal(buildHints.length, 1, agentBuild);
 assert.equal(agentBuild.trimEnd().split('\n').at(-1), buildHints[0], 'The hint is the last line of the build.');
-const checklist = HINT.exec(buildHints[0])?.[1];
-assert.ok(checklist && existsSync(checklist), buildHints[0]);
+const [, buildNote, checklist] = HINT.exec(buildHints[0]) ?? [];
+assert.ok(!buildNote && checklist && existsSync(checklist), buildHints[0]);
 
-console.log('The setup hint for coding agents prints once for a build.');
+const devServer = next(['dev', '-p', PORT]);
+try {
+  await untilHint(devServer);
+  await fetch(`http://localhost:${PORT}/`);
+  const devHints = hintLines(devServer.output);
+  assert.equal(devHints.length, 1, devServer.output);
+  assert.ok(HINT.exec(devHints[0])?.[1], devHints[0]);
+} finally {
+  process.kill(-devServer.pid, 'SIGTERM');
+}
+
+console.log('The setup hint for coding agents prints once for a build and once for a dev server.');
