@@ -88,6 +88,14 @@ export {
 export { instrumentStream as instrumentGoogleGenAIStream } from './tracing/google-genai/streaming';
 export { GOOGLE_GENAI_INTEGRATION_NAME } from './tracing/google-genai/constants';
 export type { GoogleGenAIResponse } from './tracing/google-genai/types';
+export {
+  instrumentCohereClient,
+  extractRequestAttributes as extractCohereRequestAttributes,
+  addPrivateRequestAttributes as addCohereRequestAttributes,
+  addResponseAttributes as addCohereResponseAttributes,
+} from './tracing/cohere';
+export { COHERE_INTEGRATION_NAME } from './tracing/cohere/constants';
+export type { CohereOptions, CohereResponse } from './tracing/cohere/types';
 export { createLangChainCallbackHandler, instrumentLangChainEmbeddings } from './tracing/langchain';
 export { _INTERNAL_getLangChainEmbeddingsSpanOptions } from './tracing/langchain/embeddings';
 export { _INTERNAL_mergeLangChainCallbackHandler } from './tracing/langchain/utils';
