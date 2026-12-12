@@ -1,3 +1,4 @@
+import type { SerializedCheckIn } from '@sentry/core';
 import { expect, test } from '@playwright/test';
 import { waitForEnvelopeItem } from '@sentry-internal/test-utils';
 
@@ -123,11 +124,13 @@ test('Sends cron check-in envelope with error status for failed cron job', async
 test('Does not send cron check-in envelope for regular requests without vercel-cron user agent', async ({
   request,
 }) => {
+  const traceId = crypto.randomUUID().replaceAll('-', '');
   let checkInReceived = false;
 
   waitForEnvelopeItem('nextjs-16', envelope => {
     if (
-      envelope[0].type === 'check_in' && // @ts-expect-error envelope[1] is untyped
+      envelope[0].type === 'check_in' &&
+      (envelope[1] as SerializedCheckIn).contexts?.trace?.trace_id === traceId && // @ts-expect-error envelope[1] is untyped
       envelope[1]['monitor_slug'] === '/api/cron-test'
     ) {
       checkInReceived = true;
@@ -136,7 +139,9 @@ test('Does not send cron check-in envelope for regular requests without vercel-c
     return false;
   });
 
-  const response = await request.get('/api/cron-test');
+  const response = await request.get('/api/cron-test', {
+    headers: { 'sentry-trace': `${traceId}-${traceId.slice(0, 16)}-1` },
+  });
 
   expect(response.status()).toBe(200);
   expect(await response.json()).toStrictEqual({ message: 'Cron job executed successfully' });

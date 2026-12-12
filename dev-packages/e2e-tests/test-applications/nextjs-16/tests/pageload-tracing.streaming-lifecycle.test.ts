@@ -2,12 +2,14 @@ import { expect, test } from '@playwright/test';
 import { getSpanOp, waitForStreamedSpan } from '@sentry-internal/test-utils';
 
 test('App router spans should be attached to the pageload request span', async ({ page }) => {
-  const serverSpanPromise = waitForStreamedSpan('nextjs-16', span => {
-    return span.name === 'GET /pageload-tracing' && span.is_segment;
-  });
-
   const pageloadSpanPromise = waitForStreamedSpan('nextjs-16', span => {
     return span.name === '/pageload-tracing' && getSpanOp(span) === 'pageload' && span.is_segment;
+  });
+
+  const serverSpanPromise = waitForStreamedSpan('nextjs-16', async span => {
+    return (
+      span.name === 'GET /pageload-tracing' && span.is_segment && span.trace_id === (await pageloadSpanPromise).trace_id
+    );
   });
 
   await page.goto(`/pageload-tracing`);
