@@ -249,10 +249,10 @@ describe('TanStack AI integration', () => {
             expect(attr(embedding, GEN_AI_RESPONSE_MODEL)).toBe('text-embedding-3-small');
             expect(attr(embedding, GEN_AI_USAGE_INPUT_TOKENS)).toBe(8);
             expect(attr(embedding, GEN_AI_USAGE_TOTAL_TOKENS)).toBe(8);
-            // The inline image is not recorded.
+            // The inline image is recorded without its bytes.
             expect(JSON.parse(String(attr(embedding, GEN_AI_EMBEDDINGS_INPUT)))).toEqual([
               'a red guitar',
-              { type: 'image' },
+              { type: 'blob', modality: 'image', mime_type: 'image/png' },
             ]);
             expect(failed!.name).toBe('embeddings broken-model');
             expect(failed!.status).toBe('error');

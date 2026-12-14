@@ -105,16 +105,6 @@
         "test-shards": 3
       },
       {
-        "build-command": "pnpm test:build-latest-webpack",
-        "label": "nextjs-16 (latest, webpack, production)",
-        "assert-command": "pnpm test:prod"
-      },
-      {
-        "build-command": "pnpm test:build-latest",
-        "label": "nextjs-16 (latest, turbopack, production)",
-        "assert-command": "pnpm test:prod"
-      },
-      {
         "runtime": "bun",
         "build-command": "pnpm test:build:bun",
         "assert-command": "pnpm test:prod",
@@ -144,12 +134,6 @@
         "assert-command": "pnpm test:dev",
         "label": "nextjs-16 (bun, turbopack, development)",
         "test-shards": 2
-      },
-      {
-        "runtime": "cloudflare",
-        "build-command": "pnpm test:build-latest:cloudflare",
-        "assert-command": "pnpm test:prod",
-        "label": "nextjs-16 (cloudflare, latest)"
       }
     ],
     "optionalVariants": [
@@ -163,6 +147,22 @@
         "build-command": "pnpm test:build:vinext",
         "assert-command": "pnpm test:assert:vinext",
         "label": "nextjs-16 (vinext, bun)"
+      },
+      {
+        "build-command": "pnpm test:build-latest-webpack",
+        "label": "nextjs-16 (latest, webpack, production)",
+        "assert-command": "pnpm test:prod"
+      },
+      {
+        "build-command": "pnpm test:build-latest",
+        "label": "nextjs-16 (latest, turbopack, production)",
+        "assert-command": "pnpm test:prod"
+      },
+      {
+        "runtime": "cloudflare",
+        "build-command": "pnpm test:build-latest:cloudflare",
+        "assert-command": "pnpm test:prod",
+        "label": "nextjs-16 (cloudflare, latest)"
       }
     ],
     "canaryVariants": [
