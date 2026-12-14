@@ -67,7 +67,7 @@ export type NormalizedOptions = {
   bundleSizeOptimizations:
     | {
         excludeDebugStatements?: boolean;
-        excludeTracing?: boolean | { client?: boolean; server?: boolean };
+        excludeTracing?: boolean;
         excludeChannelInjection?: boolean;
         excludeReplayCanvas?: boolean;
         excludeReplayShadowDom?: boolean;

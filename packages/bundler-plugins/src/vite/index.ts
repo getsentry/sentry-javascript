@@ -1,4 +1,6 @@
-import type { InternalOptions } from '../core';
+import type { ExcludeTracingOptions } from '@sentry/core';
+import { resolveExcludeTracing } from '@sentry/core';
+import type { InternalOptions, Options } from '../core';
 import { _createRollupPluginInternals } from '../rollup';
 import { createRequire } from 'node:module';
 import * as path from 'node:path';
@@ -8,6 +10,26 @@ interface SentryVitePlugin {
   enforce: 'pre' | 'post';
   [hook: string]: unknown;
 }
+
+type ViteOptions<T extends Options | InternalOptions> = Omit<T, 'bundleSizeOptimizations'> & {
+  bundleSizeOptimizations?: Omit<NonNullable<Options['bundleSizeOptimizations']>, 'excludeTracing'> & {
+    /**
+     * Exclude the tracing code of the Sentry SDK from the bundle.
+     *
+     * Pass an object to exclude it only from the client or only from the server build, for example `{ client: true }`.
+     *
+     * **Notice:** Do not enable this for a build that uses any performance monitoring-related SDK features.
+     *
+     * @default false
+     */
+    excludeTracing?: boolean | ExcludeTracingOptions;
+  };
+};
+
+export type SentryVitePluginOptions = ViteOptions<Options>;
+
+/** @internal For Sentry SDK packages only. See `InternalOptions`. */
+export type SentryVitePluginInternalOptions = ViteOptions<InternalOptions>;
 
 function getViteMajorVersion(): string | undefined {
   // `vite` is no dependency of this package, so with isolated installs only the project can resolve the app's Vite.
@@ -27,11 +49,18 @@ function getViteMajorVersion(): string | undefined {
   return undefined;
 }
 
-export const sentryVitePlugin = (options?: InternalOptions): SentryVitePlugin[] => {
+export const sentryVitePlugin = (options: SentryVitePluginInternalOptions = {}): SentryVitePlugin[] => {
+  const { client, server } = resolveExcludeTracing(options.bundleSizeOptimizations?.excludeTracing);
+  const excludeFromAll = client && server;
+
   const { main, transform, post, moduleVersions } = _createRollupPluginInternals(
-    options,
+    { ...options, bundleSizeOptimizations: { ...options.bundleSizeOptimizations, excludeTracing: excludeFromAll } },
     'vite',
     getViteMajorVersion(),
+    {
+      client: client && !excludeFromAll ? { __SENTRY_TRACING__: false } : {},
+      server: server && !excludeFromAll ? { __SENTRY_TRACING__: false } : {},
+    },
   );
 
   const plugins: SentryVitePlugin[] = [{ enforce: 'pre', ...main }];
@@ -50,5 +79,3 @@ export const sentryVitePlugin = (options?: InternalOptions): SentryVitePlugin[] 
 
   return plugins;
 };
-
-export type { Options as SentryVitePluginOptions, InternalOptions as SentryVitePluginInternalOptions } from '../core';

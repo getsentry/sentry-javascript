@@ -24,7 +24,7 @@ import MagicString from 'magic-string';
 import * as path from 'node:path';
 import { createRequire } from 'node:module';
 import { finalizeRolldownDebugIds, getDebugIdForChunk, hasExistingDebugID } from './debug-id-injection';
-import { createFlagReplacement } from './flag-replacement';
+import { createFlagReplacement, type RuntimeFlagValues } from './flag-replacement';
 import { stampDebugIds, type OutputBundle } from './debug-id-stamping';
 import { createSourceMapHandling, type OutputDestinationOptions } from './source-map-handling';
 import { createViteSourceMapHooks, type ViteResolvedConfig } from '../vite/source-map-hooks';
@@ -76,6 +76,7 @@ export function _createRollupPluginInternals(
   userOptions: InternalOptions = {},
   buildTool: 'rollup' | 'vite',
   buildToolMajorVersion?: string,
+  runtimeReplacementValues?: RuntimeFlagValues,
 ) {
   const sentryBuildPluginManager = createSentryBuildPluginManager(userOptions, {
     loggerPrefix: userOptions._metaOptions?.loggerPrefixOverride ?? `[sentry-${buildTool}-plugin]`,
@@ -87,7 +88,6 @@ export function _createRollupPluginInternals(
     logger,
     normalizedOptions: options,
     bundleSizeOptimizationReplacementValues: replacementValues,
-    runtimeBundleSizeOptimizationReplacementValues: runtimeReplacementValues,
     bundleMetadata,
     createDependencyOnBuildArtifacts,
   } = sentryBuildPluginManager;

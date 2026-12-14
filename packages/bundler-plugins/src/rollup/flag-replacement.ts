@@ -1,7 +1,7 @@
 import type { RewriteRule } from '../rewriter';
 
 type FlagValues = Record<string, boolean | undefined>;
-type RuntimeFlagValues = { client: FlagValues; server: FlagValues };
+export type RuntimeFlagValues = { client: FlagValues; server: FlagValues };
 
 type ViteConfigEnv = { command?: string; isSsrBuild?: boolean; ssrBuild?: boolean };
 
