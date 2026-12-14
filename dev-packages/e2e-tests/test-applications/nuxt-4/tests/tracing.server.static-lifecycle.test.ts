@@ -2,6 +2,7 @@ import { HTTP_ROUTE, SENTRY_OP, SENTRY_ORIGIN, URL_PATH } from '@sentry/conventi
 import { FUNCTION } from '@sentry/conventions/op';
 import { expect, test } from '@playwright/test';
 import { waitForError, waitForTransaction } from '@sentry-internal/test-utils';
+import { waitForHydration } from './waitForHydration';
 
 test('sends a server action transaction on pageload', async ({ page }) => {
   const transactionPromise = waitForTransaction('nuxt-4', transactionEvent => {
@@ -75,6 +76,7 @@ test('captures server API calls made with Nitro $fetch', async ({ page }) => {
   });
 
   await page.goto(`/fetch-server-routes`);
+  await waitForHydration(page);
   await page.getByText('Fetch Nitro $fetch', { exact: true }).click();
 
   const httpServerFetchSpan = await transactionPromise;

@@ -12,8 +12,9 @@ const INTEGRATION_NAME = 'McpFeedback';
 export interface McpFeedbackIntegrationOptions extends FeedbackToolOptions {
   /**
    * Whether failed calls to the server's other tools point the agent at the feedback tool.
-   * Defaults to `shouldHintFeedback`, which skips upstream HTTP 4xx and JSON-RPC client errors.
-   * Pass a function to choose per failure, or `false` to turn the hints off.
+   * Defaults to `shouldHintFeedback`, which hints unless the error the tool threw is an upstream HTTP 4xx or a
+   * JSON-RPC client error. Pass a function to choose per failure, returning a string to word the hint's condition,
+   * or `false` to turn the hints off.
    */
   errorHints?: boolean | ErrorHintFilter | undefined;
 }

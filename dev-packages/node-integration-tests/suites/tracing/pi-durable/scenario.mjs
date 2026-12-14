@@ -1,4 +1,3 @@
-import * as Sentry from '@sentry/node';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { Type } from '@earendil-works/pi-ai';
 import { createModels } from '@earendil-works/pi-ai/models';
@@ -52,12 +51,8 @@ registry.install(
   }),
 );
 
-// The Harness is opened and driven inside a request span. Its runs must still start traces of their
-// own: the scheduler runs them later, and their trace must not depend on which request woke it.
-await Sentry.startSpan({ name: 'pi-durable-request', op: 'http.server' }, async () => {
-  const harness = await Harness.open(new MemoryStorage(), { models, registry }, context);
-  const root = await harness.root(context, { agent: { model: { provider: 'faux', modelId: 'faux-model' } } });
-  await (await root.submit({ type: 'input', content: 'What is the weather in Berlin?' }, context)).wait(context);
-  await (await root.submit({ type: 'input', content: 'Thanks!' }, context)).wait(context);
-  await harness.close(context);
-});
+const harness = await Harness.open(new MemoryStorage(), { models, registry }, context);
+const root = await harness.root(context, { agent: { model: { provider: 'faux', modelId: 'faux-model' } } });
+await (await root.submit({ type: 'input', content: 'What is the weather in Berlin?' }, context)).wait(context);
+await (await root.submit({ type: 'input', content: 'Thanks!' }, context)).wait(context);
+await harness.close(context);

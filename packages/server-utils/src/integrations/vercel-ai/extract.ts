@@ -2,7 +2,8 @@
 
 import type { ExtractAnswer, ExtractRequest, ExtractSpan } from '@sentry/conventions/attributes';
 import { isObjectLike, stringify } from '@sentry/core';
-import { asNumber, mapObjectValues } from './util';
+import { BLOB_SUBSTITUTE, mapObjectValues } from '../../ai/core/utils';
+import { asNumber } from './util';
 
 /**
  * Joins the text of the AI SDK state parts into one Clairic `state` string. The gateway does this join on
@@ -10,7 +11,6 @@ import { asNumber, mapObjectValues } from './util';
  * easier to read: the answer spans stay correct with any separator, because we add each part's offset.
  */
 const EXTRACT_STATE_SEPARATOR = '\n\n';
-const BLOB_SUBSTITUTE = '[Blob substitute]';
 
 interface ExtractState {
   request: Pick<ExtractRequest, 'state' | 'images' | 'documents'>;

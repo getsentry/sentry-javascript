@@ -17,6 +17,7 @@ import type {
   TurbopackOptions,
 } from '../types';
 import { supportsNativeDebugIds, supportsTurbopackRuleCondition } from '../util';
+import { isTracingExcludedAtBuildTime } from '../webpack';
 import { getTunnelRouteInjectedValues } from '../withSentryConfig/tunnel';
 import { generateValueInjectionRules } from './generateValueInjectionRules';
 
@@ -137,6 +138,16 @@ export function constructTurbopackConfig({
         }. Your components will not be annotated.`,
       );
     }
+  }
+
+  // Turbopack keeps unused `defineIntegration(fn)` calls, and with them all the tracing code (#27053).
+  if (isTracingExcludedAtBuildTime(userNextConfig, userSentryOptions)) {
+    newConfig.rules = safelyAddTurbopackRule(newConfig.rules, {
+      matcher: '**/node_modules/**/@sentry/*/build/**/esm/**/*.js',
+      rule: {
+        loaders: [path.resolve(__dirname, '..', 'loaders', 'defineIntegrationLoader.js')],
+      },
+    });
   }
 
   newConfig.rules = maybeAddOrchestrionRule(newConfig.rules, userSentryOptions, nextJsVersion);

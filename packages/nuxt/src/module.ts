@@ -101,7 +101,7 @@ export default defineNuxtModule<ModuleOptions>({
     // Orchestrion runs on both the Node path (gated on a server config file) and the Cloudflare path
     // (which has no server config file, the SDK is set up via `withSentry` or `sentryCloudflareNitroPlugin`). The
     // Cloudflare detection happens inside, keyed off the resolved Nitro preset.
-    setupOrchestrion(nuxt, !!serverConfigFile, moduleOptions.buildTimeInstrumentation);
+    setupOrchestrion(nuxt, serverApi, !!serverConfigFile, moduleOptions.buildTimeInstrumentation);
 
     if (cloudflareOptionsFile) {
       setupCloudflareEntry(nuxt, cloudflareOptionsFile);

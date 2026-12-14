@@ -36,6 +36,8 @@ export function registerSpanErrorInstrumentation(): void {
   }
 
   errorsInstrumented = true;
+  // oxlint-disable-next-line typescript/no-deprecated
   addGlobalErrorInstrumentationHandler(errorCallback);
+  // oxlint-disable-next-line typescript/no-deprecated
   addGlobalUnhandledRejectionInstrumentationHandler(errorCallback);
 }

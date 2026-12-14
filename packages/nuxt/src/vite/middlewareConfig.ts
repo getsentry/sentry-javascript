@@ -2,6 +2,7 @@ import { addServerImports, createResolver } from '@nuxt/kit';
 import type { Nitro } from 'nitropack/types';
 import * as path from 'path';
 import type { InputPluginOption } from 'rollup';
+import { addNitroBuildPlugin } from './utils';
 
 /**
  * Adds a server import for the middleware instrumentation.
@@ -22,17 +23,7 @@ export function addMiddlewareImports(): void {
  * @param isNitroV3 Whether the app builds with Nitro v3 (Nuxt 5)
  */
 export function addMiddlewareInstrumentation(nitro: Nitro, isNitroV3: boolean): void {
-  nitro.hooks.hook('rollup:before', (nitro, rollupConfig) => {
-    if (!rollupConfig.plugins) {
-      rollupConfig.plugins = [];
-    }
-
-    if (!Array.isArray(rollupConfig.plugins)) {
-      rollupConfig.plugins = [rollupConfig.plugins];
-    }
-
-    rollupConfig.plugins.push(middlewareInstrumentationPlugin(nitro, isNitroV3));
-  });
+  addNitroBuildPlugin(nitro, () => middlewareInstrumentationPlugin(nitro, isNitroV3));
 }
 
 /**

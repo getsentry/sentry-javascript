@@ -1,6 +1,7 @@
 /* eslint-disable complexity */
 /* eslint-disable max-lines */
 
+import { resolveAutoInstrument } from '@sentry/bundler-plugins/core';
 import { debug, escapeStringForRegex, parseSemver } from '@sentry/core';
 import { loadModule } from '@sentry/core/server';
 import * as fs from 'fs';
@@ -16,6 +17,7 @@ import {
   sentryEnablesSourceMaps,
   setSdkDeletesSourceMaps,
 } from './sourceMapOptions';
+import { getClientRouteManifest } from './manifest/createRouteManifest';
 import type { RouteManifest } from './manifest/types';
 import type {
   BuildContext,
@@ -242,7 +244,25 @@ export function constructWebpackConfigFunction({
       );
     };
 
-    if (isServer && userSentryOptions.webpack?.autoInstrumentServerFunctions !== false) {
+    // TODO(v12): remove the deprecated `webpack.autoInstrument*` options
+    /* oxlint-disable typescript/no-deprecated */
+    const deprecatedServerFunctions = userSentryOptions.webpack?.autoInstrumentServerFunctions ?? true;
+    const autoInstrument =
+      userSentryOptions.autoInstrument === undefined
+        ? {
+            serverFunctions: deprecatedServerFunctions,
+            // `webpack.autoInstrumentServerFunctions: false` also turns off the middleware.
+            middleware: deprecatedServerFunctions && (userSentryOptions.webpack?.autoInstrumentMiddleware ?? true),
+            appDirectory: userSentryOptions.webpack?.autoInstrumentAppDirectory ?? true,
+          }
+        : resolveAutoInstrument(userSentryOptions.autoInstrument, {
+            serverFunctions: true,
+            middleware: true,
+            appDirectory: true,
+          });
+    /* oxlint-enable typescript/no-deprecated */
+
+    if (isServer && autoInstrument.serverFunctions) {
       // It is very important that we insert our loaders at the beginning of the array because we expect any sort of transformations/transpilations (e.g. TS -> JS) to already have happened.
 
       // Wrap pages
@@ -273,26 +293,25 @@ export function constructWebpackConfigFunction({
           },
         ],
       });
-
-      // Wrap middleware
-      const canWrapStandaloneMiddleware = userNextConfig.output !== 'standalone' || !major || major < 16;
-      if ((userSentryOptions.webpack?.autoInstrumentMiddleware ?? true) && canWrapStandaloneMiddleware) {
-        newConfig.module.rules.unshift({
-          test: isMiddlewareResource,
-          use: [
-            {
-              loader: path.resolve(__dirname, 'loaders', 'wrappingLoader.js'),
-              options: {
-                ...staticWrappingLoaderOptions,
-                wrappingTargetKind: 'middleware',
-              },
-            },
-          ],
-        });
-      }
     }
 
-    if (isServer && userSentryOptions.webpack?.autoInstrumentAppDirectory !== false) {
+    const canWrapStandaloneMiddleware = userNextConfig.output !== 'standalone' || !major || major < 16;
+    if (isServer && autoInstrument.middleware && canWrapStandaloneMiddleware) {
+      newConfig.module.rules.unshift({
+        test: isMiddlewareResource,
+        use: [
+          {
+            loader: path.resolve(__dirname, 'loaders', 'wrappingLoader.js'),
+            options: {
+              ...staticWrappingLoaderOptions,
+              wrappingTargetKind: 'middleware',
+            },
+          },
+        ],
+      });
+    }
+
+    if (isServer && autoInstrument.appDirectory) {
       // Wrap server components
       newConfig.module.rules.unshift({
         test: isServerComponentResource,
@@ -720,6 +739,8 @@ function addValueInjectionLoader({
     ...isomorphicValues,
     // Without `release.inject`, `env` has no release, so the server SDK reads this one.
     _sentryRelease: releaseName,
+    // Names proxy runs after the route of the request, including route handlers.
+    _sentryRouteManifest: JSON.stringify(routeManifest),
     // Make sure that if we have a windows path, the backslashes are interpreted as such (rather than as escape
     // characters)
     _sentryRewriteFramesDistDir: userNextConfig.distDir?.replace(/\\/g, '\\\\') || '.next',
@@ -742,7 +763,7 @@ function addValueInjectionLoader({
     _sentryExperimentalThirdPartyOriginStackFrames: userSentryOptions._experimental?.thirdPartyOriginStackFrames
       ? 'true'
       : undefined,
-    _sentryRouteManifest: JSON.stringify(routeManifest),
+    _sentryRouteManifest: JSON.stringify(routeManifest && getClientRouteManifest(routeManifest)),
   };
 
   if (buildContext.isServer) {
@@ -869,6 +890,20 @@ function prependOrchestrionRuntimeExternals(newConfig: WebpackConfigObjectWithMo
   } else {
     newConfig.externals = [externalizeOrchestrionRuntimePackages, existingExternals];
   }
+}
+
+/**
+ * Returns whether the build replaces `__SENTRY_TRACING__` with `false`, through `excludeTracing` or a define the user
+ * set themselves.
+ */
+export function isTracingExcludedAtBuildTime(
+  userNextConfig: NextConfigObject,
+  userSentryOptions: SentryBuildOptions = {},
+): boolean {
+  return (
+    getTreeshakeDefines(userSentryOptions).__SENTRY_TRACING__ === false ||
+    userNextConfig.compiler?.define?.__SENTRY_TRACING__ === false
+  );
 }
 
 /**

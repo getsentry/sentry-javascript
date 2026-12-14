@@ -11,6 +11,7 @@ Sentry.init({
       // Also keeps the default of skipping `HTTPError`s with a 4xx status.
       shouldHandleError: error =>
         !(HTTPError.isError(error) && (error.status < 500 || error.message === 'Ignored test error')),
+      shouldHandleTaskError: (_error, task) => task.name !== 'test-error-ignored',
     }),
   ],
 });

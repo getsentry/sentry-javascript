@@ -57,4 +57,14 @@ describe('nitroIntegration', () => {
     expect(withCallback.getShouldHandleError?.()).toBe(shouldHandleError);
     expect(withoutCallback.getShouldHandleError?.()).toBeUndefined();
   });
+
+  it('exposes `shouldHandleTaskError` to the task error capture', () => {
+    const shouldHandleTaskError = (): boolean => false;
+
+    const withCallback = nitroIntegration({ shouldHandleTaskError }) as NitroIntegration;
+    const withoutCallback = nitroIntegration() as NitroIntegration;
+
+    expect(withCallback.getShouldHandleTaskError?.()).toBe(shouldHandleTaskError);
+    expect(withoutCallback.getShouldHandleTaskError?.()).toBeUndefined();
+  });
 });

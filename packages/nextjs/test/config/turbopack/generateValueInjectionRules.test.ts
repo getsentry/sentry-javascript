@@ -167,6 +167,29 @@ describe('generateValueInjectionRules', () => {
     });
   });
 
+  describe('with route handlers in the routeManifest', () => {
+    it('injects route handlers into the server rule only', () => {
+      const routeManifest: RouteManifest = {
+        dynamicRoutes: [
+          { path: '/api/users/:id', regex: '^/api/users/([^/]+)$', paramNames: ['id'], isRouteHandler: true },
+        ],
+        staticRoutes: [{ path: '/' }, { path: '/api/health', isRouteHandler: true }],
+      };
+
+      const result = generateValueInjectionRules({ routeManifest });
+
+      const injectedManifest = (manifest: RouteManifest) => ({
+        loaders: [{ options: { values: { _sentryRouteManifest: JSON.stringify(manifest) } } }],
+      });
+      expect(result.find(rule => rule.matcher === '**/instrumentation-client.*')?.rule).toMatchObject(
+        injectedManifest({ dynamicRoutes: [], staticRoutes: [{ path: '/' }] }),
+      );
+      expect(result.find(rule => rule.matcher === '**/instrumentation.*')?.rule).toMatchObject(
+        injectedManifest(routeManifest),
+      );
+    });
+  });
+
   describe('with routeManifest only', () => {
     it('should generate only client rule when routeManifest is provided', () => {
       const result = generateValueInjectionRules({
@@ -200,6 +223,7 @@ describe('generateValueInjectionRules', () => {
             options: {
               values: {
                 _sentryTurbopack: true,
+                _sentryRouteManifest: JSON.stringify(mockRouteManifest),
               },
             },
           },
@@ -239,6 +263,7 @@ describe('generateValueInjectionRules', () => {
             options: {
               values: {
                 _sentryTurbopack: true,
+                _sentryRouteManifest: JSON.stringify(emptyManifest),
               },
             },
           },
@@ -287,6 +312,7 @@ describe('generateValueInjectionRules', () => {
             options: {
               values: {
                 _sentryTurbopack: true,
+                _sentryRouteManifest: JSON.stringify(complexManifest),
               },
             },
           },
@@ -331,6 +357,7 @@ describe('generateValueInjectionRules', () => {
             options: {
               values: {
                 _sentryTurbopack: true,
+                _sentryRouteManifest: JSON.stringify(mockRouteManifest),
                 _sentryNextJsVersion: '14.0.0',
               },
             },

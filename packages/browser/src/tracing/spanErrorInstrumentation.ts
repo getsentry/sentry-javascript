@@ -1,19 +1,13 @@
-import {
-  addGlobalErrorInstrumentationHandler,
-  addGlobalUnhandledRejectionInstrumentationHandler,
-  debug,
-  getActiveSpan,
-  getRootSpan,
-  SPAN_STATUS_ERROR,
-} from '@sentry/core';
+import { debug, getActiveSpan, getRootSpan, SPAN_STATUS_ERROR } from '@sentry/core';
 import { DEBUG_BUILD } from '../debug-build';
+import { addGlobalErrorHandler, addGlobalUnhandledRejectionHandler } from '../instrument/globalHandlers';
 
 /**
  * Ensure that global errors automatically set the active span status.
  */
 export function registerSpanErrorInstrumentation(): void {
-  addGlobalErrorInstrumentationHandler(setActiveRootSpanErrorStatus);
-  addGlobalUnhandledRejectionInstrumentationHandler(setActiveRootSpanErrorStatus);
+  addGlobalErrorHandler(setActiveRootSpanErrorStatus);
+  addGlobalUnhandledRejectionHandler(setActiveRootSpanErrorStatus);
 }
 
 function setActiveRootSpanErrorStatus(): void {

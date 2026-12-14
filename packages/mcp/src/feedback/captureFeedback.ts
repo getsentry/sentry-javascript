@@ -216,12 +216,21 @@ function getFeedbackTool(): RegisteredFeedbackTool | undefined {
 }
 
 /**
+ * The object `wrapMcpServerWithSentry` keeps on each request's isolation scope.
+ */
+export function getMcpRequest(): Record<string, unknown> | undefined {
+  const request = getIsolationScope().getScopeData().sdkProcessingMetadata['mcpRequest'];
+
+  return isObjectLike(request) ? request : undefined;
+}
+
+/**
  * The feedback tool registered on the server handling the current request, which `wrapMcpServerWithSentry` keeps on
  * the request's isolation scope, so each server's tool calls name its own feedback tool.
  */
 function getRequestServerFeedbackTool(): RegisteredFeedbackTool | undefined {
-  const request = getIsolationScope().getScopeData().sdkProcessingMetadata['mcpRequest'];
-  const server = isObjectLike(request) && isObjectLike(request['server']) ? request['server'] : undefined;
+  const request = getMcpRequest();
+  const server = request && isObjectLike(request['server']) ? request['server'] : undefined;
   // Private in both MCP SDKs. `wrapMcpServerWithSentry` relies on the same map.
   const tools = server?.['_registeredTools'];
   if (!isObjectLike(tools)) {

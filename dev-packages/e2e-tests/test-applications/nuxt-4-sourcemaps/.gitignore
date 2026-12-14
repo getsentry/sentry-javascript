@@ -12,7 +12,7 @@ node_modules
 
 # Mock Sentry server artifacts
 .tmp_mock_uploads.json
-.tmp_chunks
+tmp_mock_chunks
 .tmp_build_stdout
 .tmp_build_stderr
 .tmp_debug_ids_without_source_map

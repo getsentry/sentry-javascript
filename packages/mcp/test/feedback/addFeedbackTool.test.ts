@@ -1,4 +1,5 @@
 import { captureFeedback, getClient } from '@sentry/core';
+import { wrapMcpServerWithSentry } from '@sentry/core/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addFeedbackTool } from '../../src/feedback/addFeedbackTool';
 import type { FeedbackToolDefinition } from '../../src/feedback/createFeedbackTool';
@@ -8,6 +9,8 @@ vi.mock('@sentry/core', async importOriginal => {
   const actual = await importOriginal<Record<string, unknown>>();
   return { ...actual, captureFeedback: vi.fn(() => 'event-id'), getClient: vi.fn() };
 });
+
+vi.mock('@sentry/core/server', () => ({ wrapMcpServerWithSentry: vi.fn((server: object) => server) }));
 
 // Like an MCP SDK `McpServer`: `registerTool` stores the tool in `_registeredTools`.
 function createServer() {
@@ -36,6 +39,32 @@ describe('addFeedbackTool', () => {
 
   afterEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('wraps the server with wrapMcpServerWithSentry before it registers the tool', () => {
+    const server = createServer();
+    const { registerTool } = server;
+
+    addFeedbackTool(server);
+
+    expect(wrapMcpServerWithSentry).toHaveBeenCalledWith(server);
+    expect(vi.mocked(wrapMcpServerWithSentry).mock.invocationCallOrder[0]).toBeLessThan(
+      registerTool.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it('skips its tool when wrapping registered one with the same name, as mcpFeedbackIntegration does', () => {
+    const server = createServer();
+    const { registerTool } = server;
+    vi.mocked(wrapMcpServerWithSentry).mockImplementationOnce(wrapped => {
+      registerTool('submit_feedback', {}, () => ({ isError: true, content: [] }));
+
+      return wrapped;
+    });
+
+    addFeedbackTool(server, { serverName: 'Acme' });
+
+    expect(registerTool).toHaveBeenCalledOnce();
   });
 
   it('registers the tool with registerTool and sends reports', () => {

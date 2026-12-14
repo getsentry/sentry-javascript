@@ -1,4 +1,5 @@
 import { debug, isObjectLike } from '@sentry/core';
+import { wrapMcpServerWithSentry } from '@sentry/core/server';
 import type { FeedbackToolDefinition } from './createFeedbackTool';
 import { createFeedbackTool } from './createFeedbackTool';
 import { DEBUG_BUILD } from '../debug-build';
@@ -27,6 +28,8 @@ export type AddFeedbackToolOptions = McpFeedbackIntegrationOptions;
  *
  * Errors from the server's other tools also tell the agent about the feedback tool, unless `errorHints` is `false`.
  * Successful results are never modified; use `withFeedbackHint` to add the hint to those yourself.
+ * The server is wrapped with `wrapMcpServerWithSentry` if it isn't yet, which the hints need, so it also gets MCP spans and
+ * captured tool errors.
  * `serverName` defaults to the server's title or name.
  * It can be called before `Sentry.init()`: without a client, the tool returns an error and other tools' errors get no hint.
  * Does nothing when the server already has a tool with that name, such as one `mcpFeedbackIntegration` registered.
@@ -46,6 +49,9 @@ export function addFeedbackTool(mcpServer: object, options: AddFeedbackToolOptio
     DEBUG_BUILD && debug.warn('[MCP] Could not register the feedback tool: the server is not an MCP SDK `McpServer`.');
     return;
   }
+
+  // Before the name check: wrapping runs `mcpFeedbackIntegration` if it is installed, which may register the tool first.
+  wrapMcpServerWithSentry(mcpServer);
 
   const name = options.name ?? DEFAULT_FEEDBACK_TOOL_NAME;
   if (name in server._registeredTools) {

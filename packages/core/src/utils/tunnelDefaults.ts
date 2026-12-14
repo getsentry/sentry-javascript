@@ -18,7 +18,7 @@ export interface TunnelDefaults {
   forward?: TunnelForwarder;
   /**
    * The path prefix the app is served under. Applies to the DSN-derived path however the tunnel was enabled, unless
-   * `init` set its own. A fixed `path` is served as written.
+   * `init` set its own. A fixed `path` gets no default base path.
    */
   basePath?: string;
 }
@@ -65,7 +65,7 @@ export function applyServerTunnelDefaults(client: Client | undefined): void {
 
   const basePath = normalizeTunnelBasePath(tunnelDefaults?.basePath);
   const resolved =
-    tunnelOptions.basePath === undefined && !tunnelOptions.path && basePath
+    tunnelOptions.basePath === undefined && !normalizeTunnelBasePath(tunnelOptions.path) && basePath
       ? { ...tunnelOptions, basePath }
       : tunnelOptions;
   options._managedTunnel = resolved;

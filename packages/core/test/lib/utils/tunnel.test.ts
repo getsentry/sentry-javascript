@@ -204,7 +204,7 @@ describe('handleTunnelRequest call forms', () => {
     }
   });
 
-  it("answers a Node request with a 500 when Sentry's answer breaks off", async () => {
+  it("answers a Node request with a 502 when Sentry's answer breaks off", async () => {
     fetchMock.mockResolvedValue(
       new Response(
         new ReadableStream({
@@ -224,7 +224,7 @@ describe('handleTunnelRequest call forms', () => {
     try {
       const response = await realFetch(`http://localhost:${port}/tunnel`, { method: 'POST', body: envelope });
 
-      expect(response.status).toBe(500);
+      expect(response.status).toBe(502);
     } finally {
       await new Promise(resolve => server.close(resolve));
     }
@@ -574,13 +574,13 @@ describe('handleTunnelRequest', () => {
     expect(await result.text()).toBe('ok');
   });
 
-  it('returns 500 when fetch throws a network error', async () => {
+  it('returns 502 when fetch throws a network error', async () => {
     fetchMock.mockRejectedValueOnce(new Error('Network failure'));
 
     const result = await handleTunnelRequest(makeEnvelopeRequest({ dsn: TEST_DSN }), { allowedDsns: [TEST_DSN] });
 
     expect(result).toBeInstanceOf(Response);
-    expect(result.status).toBe(500);
+    expect(result.status).toBe(502);
     expect(await result.text()).toBe('Failed to forward envelope to Sentry');
   });
 
@@ -650,9 +650,15 @@ describe('getTunnelPath', () => {
     expect(path).not.toContain('sentry');
   });
 
-  // Browser and server SDKs of different versions must derive the same path, so the hash must never change.
-  it('derives a fixed path for a known DSN', () => {
-    expect(getTunnelPath(TEST_DSN)).toBe('/fdv680');
+  // Browser and server SDKs of any version or platform must derive the same path, so the hash must never change.
+  it.each([
+    ['https://public@dsn.ingest.sentry.io/1337', '/fdv680'],
+    ['https://public:secret@dsn.ingest.sentry.io/1337', '/fdv680'],
+    ['https://public@dsn.ingest.sentry.io:443/1337', '/1fbdot5'],
+    ['http://key@localhost:9000/sub/path/42', '/11v3nru'],
+    ['https://public@dsn.ingest.sentry.io/pfäd/1337', '/1fj150w'],
+  ])('derives the managed tunnel spec path for %s', (dsn, path) => {
+    expect(getTunnelPath(dsn)).toBe(path);
   });
 
   it('is stable for the same DSN and differs between DSNs', () => {
@@ -796,6 +802,15 @@ describe('getTunnelPaths', () => {
   it('ignores a root fixed path, so the tunnel does not take over POSTs to the root', () => {
     expect(resolveTunnelPaths({ path: '/' }, [TEST_DSN])).toEqual([getTunnelPath(TEST_DSN)]);
     expect(isTunnelRequestFor({ method: 'POST', url: '/' }, { path: '/', allowedDsns: [TEST_DSN] })).toBe(false);
+  });
+
+  it('normalizes a fixed path to a leading slash and no trailing slash', () => {
+    expect(resolveTunnelPaths({ path: 'monitor' }, [TEST_DSN])).toEqual(['/monitor']);
+    expect(resolveTunnelPaths({ path: './monitor/' }, [TEST_DSN])).toEqual(['/monitor']);
+    expect(resolveTunnelPaths({ path: '' }, [TEST_DSN])).toEqual([getTunnelPath(TEST_DSN)]);
+    expect(isTunnelRequestFor({ method: 'POST', url: '/monitor' }, { path: 'monitor', allowedDsns: [TEST_DSN] })).toBe(
+      true,
+    );
   });
 
   it('matches a fixed path that ends with a slash', () => {
@@ -999,15 +1014,15 @@ describe('a forward that throws right away', () => {
     getCurrentScope().setClient(undefined);
   });
 
-  it('ends a claimed `Request` in a 502 instead of handing it to the app', async () => {
+  it('ends a claimed `Request` in a 500 instead of handing it to the app', async () => {
     const response = handleServedTunnelRequest(
       makeEnvelopeRequest({ dsn: TEST_DSN }, `http://localhost${getTunnelPath(TEST_DSN)}`),
     );
 
-    expect((await response)?.status).toBe(502);
+    expect((await response)?.status).toBe(500);
   });
 
-  it('ends a claimed Node request in a 502 instead of handing it to the app', async () => {
+  it('ends a claimed Node request in a 500 instead of handing it to the app', async () => {
     const server = http.createServer((req, res) => {
       if (!handleServedNodeTunnelRequest(req, res)) {
         res.end('app');
@@ -1031,7 +1046,7 @@ describe('a forward that throws right away', () => {
         request.end(envelope);
       });
 
-      expect(status).toBe(502);
+      expect(status).toBe(500);
     } finally {
       await new Promise(resolve => server.close(resolve));
     }
@@ -1149,11 +1164,23 @@ describe('applyBrowserTunnelDefaults', () => {
       allowedDsns: [TEST_DSN],
     });
     expect(applyBrowserTunnelDefaults({ basePath: '/custom' }, { basePath: '/app' })).toEqual({ basePath: '/custom' });
+    expect(applyBrowserTunnelDefaults({ path: '/' }, { basePath: '/app' })).toEqual({ basePath: '/app', path: '/' });
   });
 
-  it('leaves a path the user wrote as written', () => {
-    expect(applyBrowserTunnelDefaults('/monitor', { basePath: '/app' })).toBe('/monitor');
+  it('leaves a tunnel string alone and gives a fixed path no default base path', () => {
+    expect(applyBrowserTunnelDefaults('/monitor', { basePath: '/app', trailingSlash: true })).toBe('/monitor');
     expect(applyBrowserTunnelDefaults({ path: '/monitor' }, { basePath: '/app' })).toEqual({ path: '/monitor' });
+  });
+
+  it("gives a fixed path the framework's trailing slash, unless the user set one", () => {
+    expect(applyBrowserTunnelDefaults({ path: '/monitor/' }, { basePath: '/app', trailingSlash: true })).toEqual({
+      path: '/monitor/',
+      trailingSlash: true,
+    });
+    expect(applyBrowserTunnelDefaults({ path: '/monitor', trailingSlash: false }, { trailingSlash: true })).toEqual({
+      path: '/monitor',
+      trailingSlash: false,
+    });
   });
 
   it('leaves a URL, an unset tunnel and empty defaults alone', () => {

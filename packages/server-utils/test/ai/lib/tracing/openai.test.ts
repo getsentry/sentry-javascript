@@ -115,7 +115,7 @@ describe('instrumentOpenAiClient span names', () => {
     expect(json.op).toBe(GEN_AI_DECIDE);
     expect(JSON.parse(json.data[GEN_AI_OUTPUT_MESSAGES] as string)).toEqual([
       // Keyed by question name, as the conventions define it.
-      { type: 'evaluation', answers: { wants_refund: { type: 'predicate', probability: 0.97 } } },
+      { type: 'evaluation', answers: { wants_refund: { type: 'noul', noul: 0.97 } } },
     ]);
   });
 

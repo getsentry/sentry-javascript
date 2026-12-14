@@ -16,7 +16,8 @@ import { isObjectLike, SPAN_STATUS_ERROR, startInactiveSpan, withActiveSpan } fr
 import type { GenAiSpanHooks } from '../core/span-hooks';
 import { runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
 import type { GenAiCallOptions } from '../core/utils';
-import { getEvaluationInputMessages, getEvaluationOutputMessages, resolveGenAiCallRecording } from '../core/utils';
+import { getEvaluationInputMessages, getEvaluationOutputMessages } from '../core/decide';
+import { resolveGenAiCallRecording } from '../core/utils';
 import { TYPESAFE_ORIGIN, TYPESAFE_PROVIDER_NAME } from './constants';
 
 /** The call that `recordInputs`/`recordOutputs` decide on, and that the span hooks get. */

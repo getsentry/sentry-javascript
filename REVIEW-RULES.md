@@ -6,9 +6,7 @@ Change a rule when the review gets it wrong two times for the same reason. Add a
 
 ## Rules in `AGENTS.md`
 
-These sections of the root `AGENTS.md` are checks: "Architecture", "Coding Standards", "Testing", and "Lazy Loading Is a Last Resort". The other sections are for authors only.
-
-- For the `stringifyForCodeInjection` rule, log messages and boolean `define` values are fine.
+These sections of the root `AGENTS.md` are checks: "Architecture", "Coding Standards", and "Lazy Loading Is a Last Resort". The other sections are for authors only.
 
 ## SDK source in `packages/`
 
@@ -38,6 +36,8 @@ These sections of the root `AGENTS.md` are checks: "Architecture", "Coding Stand
 - `sdk/require-timer-unref` catches a direct `setTimeout` or `setInterval`. Flag a timer through a stored reference or a helper that is not unref'd with `safeUnref()`, and an `oxlint-disable` for that rule whose reason does not hold. Such a timer keeps a CLI or script from exiting.
 - Flag a new package, or a new `exports` entry under `packages/`, that can load on a server runtime when its package has no entry in `CASES` or `BUILD_TIME_CASES` in `dev-packages/bundler-tests/tests/runtime-entries.test.ts`. Browser-only packages are fine.
 - Flag a new option on an incoming HTTP request integration (Node `httpIntegration`, Deno `denoHttpIntegration` and `denoServeIntegration`, Bun `bunHttpServerIntegration` and `bunServerIntegration`, Cloudflare `httpServerIntegration`) that applies to more than one runtime and is not in `ServerRequestOptions` (`packages/core/src/integrations/http/server-request-options.ts`).
+
+- Flag `JSON.stringify` output that goes into generated code (bundler plugins, loaders, virtual modules, `define` values). Use `stringifyForCodeInjection` from `@sentry/core`: it escapes `<`, `>`, U+2028 and U+2029, so the code stays safe inside a `<script>` element. Log messages and boolean `define` values are fine.
 
 **Breaking changes**
 

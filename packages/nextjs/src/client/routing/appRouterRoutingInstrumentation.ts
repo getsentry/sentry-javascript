@@ -14,7 +14,7 @@ import {
   resolveCurrentRoute,
   resolveRoute,
 } from '@sentry/react';
-import { stripTrailingSlash } from './parameterization';
+import { stripTrailingSlash } from '../../common/utils/parameterization';
 import {
   SENTRY_OP,
   SENTRY_SEGMENT_NAME_SOURCE,

@@ -12,11 +12,13 @@
   },
   "//": [
     "Nuxt v5 is only on the Nuxt nightlies, like the `nuxt-5` app.",
-    "`ofetch` is a dependency of `nuxt`, which Nuxt's virtual `fetch.server.mjs` can't resolve from the app, see `nuxt-5`."
+    "`ofetch` is a dependency of `nuxt`, which Nuxt's virtual `fetch.server.mjs` can't resolve from the app, see `nuxt-5`.",
+    "`@nuxt/nitro-server` only has `nitro` as an optional peer dependency, so the app installs it."
   ],
   "dependencies": {
     "@sentry/cloudflare": "file:../../packed/sentry-cloudflare-packed.tgz",
     "@sentry/nuxt": "file:../../packed/sentry-nuxt-packed.tgz",
+    "nitro": "latest",
     "nuxt": "npm:nuxt-nightly@5x",
     "ofetch": "^2.0.0-alpha.3",
     "vue": "^3.5.41"

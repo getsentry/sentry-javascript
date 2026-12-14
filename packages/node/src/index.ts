@@ -226,6 +226,7 @@ export type {
   FeatureFlagsIntegration,
   ExclusiveEventHintOrCaptureContext,
   CaptureContext,
+  ExhaustiveDataCollection,
 } from '@sentry/core';
 
 export {

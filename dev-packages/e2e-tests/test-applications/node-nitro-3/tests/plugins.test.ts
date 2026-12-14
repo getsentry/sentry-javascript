@@ -7,7 +7,7 @@ const ERROR_MESSAGE = 'Error while a Nitro plugin initializes';
 // Nitro passes an error thrown while a plugin initializes to the `error` hook and then rethrows it, so the server does
 // not start. The error is captured only if Sentry's plugin ran before this plugin and registered the hook.
 test('captures an error thrown while an app plugin initializes', async () => {
-  test.skip(process.env.TEST_ENV === 'development', 'Starts the production build');
+  test.skip(process.env.TEST_ENV !== 'production', 'Starts the production build');
 
   const errorPromise = waitForError('node-nitro-3', event => event.exception?.values?.[0]?.value === ERROR_MESSAGE);
 

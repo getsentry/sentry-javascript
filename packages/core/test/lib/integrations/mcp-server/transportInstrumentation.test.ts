@@ -94,6 +94,21 @@ describe('MCP Server Transport Instrumentation', () => {
       expect(freshWrappedMcpServer.connect).not.toBe(originalConnect);
     });
 
+    it('instruments the transport of a server connected before the wrap', () => {
+      const transport = createMockTransport();
+      transport.onmessage = vi.fn();
+      const server = createMockMcpServer();
+      (server.server as { transport?: unknown }).transport = transport;
+
+      wrapMcpServerWithSentry(server);
+      transport.onmessage({ jsonrpc: '2.0', method: 'tools/call', id: 'req-1', params: { name: 'get-weather' } }, {});
+
+      expect(startSpanManualSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'tools/call get-weather' }),
+        expect.any(Function),
+      );
+    });
+
     it('should intercept transport onmessage handler', async () => {
       const originalOnMessage = mockTransport.onmessage;
 
@@ -284,6 +299,22 @@ describe('MCP Server Transport Instrumentation', () => {
         }),
         expect.any(Function),
       );
+    });
+
+    it('gives each request a new mcpRequest, even inside another request', async () => {
+      const withIsolationScopeSpy = vi.spyOn(currentScopes, 'withIsolationScope');
+      const outerRequest = { server: {}, toolCall: {} };
+      currentScopes.getIsolationScope().setSDKProcessingMetadata({ mcpRequest: outerRequest });
+      await wrappedMcpServer.connect(mockTransport);
+
+      mockTransport.onmessage?.({ jsonrpc: '2.0', method: 'tools/call', id: 'req-1', params: { name: 'nested' } }, {});
+
+      const requestScope = withIsolationScopeSpy.mock.lastCall![0] as ReturnType<
+        typeof currentScopes.getIsolationScope
+      >;
+      expect(requestScope.getScopeData().sdkProcessingMetadata['mcpRequest']).toEqual({ server: wrappedMcpServer });
+      currentScopes.getIsolationScope().setSDKProcessingMetadata({ mcpRequest: undefined });
+      withIsolationScopeSpy.mockRestore();
     });
 
     it('should create spans for incoming JSON-RPC notifications', async () => {

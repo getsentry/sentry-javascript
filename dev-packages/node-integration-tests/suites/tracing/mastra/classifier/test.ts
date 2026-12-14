@@ -1,4 +1,5 @@
 import {
+  GEN_AI_AGENT_NAME,
   GEN_AI_INPUT_MESSAGES,
   GEN_AI_OPERATION_NAME,
   GEN_AI_OUTPUT_MESSAGES,
@@ -44,6 +45,7 @@ describe.runIf(supports({ min: 22 }))('Mastra integration', () => {
               expect(decideSpan.attributes[GEN_AI_USAGE_INPUT_TOKENS].value).toBe(30);
               expect(decideSpan.attributes[GEN_AI_USAGE_OUTPUT_TOKENS].value).toBe(2);
               expect(decideSpan.attributes[GEN_AI_USAGE_TOTAL_TOKENS].value).toBe(32);
+              expect(decideSpan.attributes[GEN_AI_AGENT_NAME]).toBeUndefined();
               expect(decideSpan.attributes[GEN_AI_INPUT_MESSAGES]).toBeUndefined();
               expect(decideSpan.attributes[GEN_AI_OUTPUT_MESSAGES]).toBeUndefined();
             },
@@ -71,12 +73,12 @@ describe.runIf(supports({ min: 22 }))('Mastra integration', () => {
                   type: 'evaluation',
                   state: { message: 'I was charged twice.', apiKey: '[REDACTED]' },
                   questions: {
-                    urgent: { type: 'boolean', instructions: 'Does this request need an immediate response?' },
+                    urgent: { type: 'noul', instructions: 'Does this request need an immediate response?' },
                   },
                 },
               ]);
               expect(JSON.parse(decideSpan.attributes[GEN_AI_OUTPUT_MESSAGES].value)).toEqual([
-                { type: 'evaluation', answers: { urgent: { type: 'boolean', probability: 0.9 } } },
+                { type: 'evaluation', answers: { urgent: { type: 'noul', noul: 0.9 } } },
               ]);
             },
           })
@@ -105,6 +107,35 @@ describe.runIf(supports({ min: 22 }))('Mastra integration', () => {
               expect(decideSpan.status).toBe('error');
               expect(decideSpan.attributes[GEN_AI_INPUT_MESSAGES].value).toContain('I was charged twice.');
               expect(decideSpan.attributes[GEN_AI_OUTPUT_MESSAGES]).toBeUndefined();
+            },
+          })
+          .start()
+          .completed();
+      });
+    },
+    MASTRA_CLASSIFIER_DEPENDENCIES,
+  );
+
+  createEsmAndCjsTests(
+    join(__dirname, '..'),
+    'scenario-classifier-agent.mjs',
+    'instrument.mjs',
+    (createRunner, test) => {
+      test('records the agent name only for a classifier evaluation that runs directly under the agent', async () => {
+        await createRunner()
+          .unordered()
+          .expect({
+            span: container => {
+              const spanName = (id?: string) => container.items.find(span => span.span_id === id)?.name;
+              const decideSpans = container.items.filter(span => span.name === 'decide jev-latest');
+              expect(decideSpans).toHaveLength(2);
+
+              const approvalSpan = decideSpans.find(span => spanName(span.parent_span_id) === 'chat gpt-4o-mini')!;
+              expect(approvalSpan.attributes[GEN_AI_AGENT_NAME].value).toBe('weather_agent');
+
+              // Mastra gives a classifier inside a tool the tool's entity, so the agent is unknown there.
+              const toolSpan = decideSpans.find(span => spanName(span.parent_span_id) === 'execute_tool get_weather')!;
+              expect(toolSpan.attributes[GEN_AI_AGENT_NAME]).toBeUndefined();
             },
           })
           .start()

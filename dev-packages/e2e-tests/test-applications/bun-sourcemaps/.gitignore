@@ -3,4 +3,4 @@ dist
 
 # Mock Sentry server artifacts
 .tmp_mock_uploads.json
-.tmp_chunks
+tmp_mock_chunks

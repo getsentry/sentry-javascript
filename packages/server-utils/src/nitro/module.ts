@@ -4,13 +4,26 @@ import { fileURLToPath } from 'node:url';
 import type { BuildTimeOptionsBase } from '@sentry/core';
 import { stringifyForCodeInjection } from '@sentry/core';
 import { sentryOrchestrionPlugin } from '../orchestrion/bundler/rollup';
+import type { CreateNitroBuildPluginManager } from './sourceMaps';
+import { setupNitroSourceMaps } from './sourceMaps';
 
 /**
  * Options of the Sentry Nitro module. `Sentry.init()` options go in `sentry.server.config.ts`.
  */
 export type SentryNitroOptions = Pick<
   BuildTimeOptionsBase,
-  'org' | 'project' | 'authToken' | 'release' | 'sourcemaps' | 'buildTimeInstrumentation'
+  | 'org'
+  | 'project'
+  | 'authToken'
+  | 'sentryUrl'
+  | 'headers'
+  | 'telemetry'
+  | 'silent'
+  | 'errorHandler'
+  | 'debug'
+  | 'release'
+  | 'sourcemaps'
+  | 'buildTimeInstrumentation'
 > & {
   /**
    * The file that calls `Sentry.init()` on the server, relative to Nitro's root directory. The module imports it
@@ -22,7 +35,7 @@ export type SentryNitroOptions = Pick<
   serverConfigFile?: string | false;
 };
 
-type NitroBundlerConfig = { plugins?: unknown };
+export type NitroBundlerConfig = { plugins?: unknown };
 
 type NitroBuildConfig = { builder?: string; rollup?: NitroBundlerConfig; rolldown?: NitroBundlerConfig };
 
@@ -33,17 +46,28 @@ type NitroBuildConfig = { builder?: string; rollup?: NitroBundlerConfig; rolldow
 export interface NitroLike {
   options: {
     rootDir: string;
+    dev?: boolean;
+    preset?: string;
     modules?: unknown[];
     plugins: string[];
     scanDirs: string[];
     tracingChannel?: unknown;
     virtual: Record<string, string | (() => string | Promise<string>)>;
+    // Nitro types it as `boolean`, but passes it on to the bundler, which also takes `'hidden'` and `'inline'`.
+    sourcemap?: unknown;
+    experimental?: { sourcemapMinify?: false };
+    output: { serverDir: string };
+    // The result of c12's `loadConfig`, which Nitro loads its config with: one layer per config source, such as the
+    // overrides passed to `createNitro`, `nitro.config.ts` and presets, before Nitro merges in its defaults.
+    // A narrower `config` type fails TypeScript's weak type check for the `Nitro` that `@sentry/nuxt` passes in.
+    _c12?: { layers?: Array<{ config?: object | null }> };
   };
   meta?: { version?: string };
   logger: { warn: (message: string) => void };
   hooks: {
     hook(name: 'build:config', callback: (nitro: unknown, config: NitroBuildConfig) => void): unknown;
     hook(name: 'rollup:before', callback: (nitro: unknown, config: NitroBundlerConfig) => void): unknown;
+    hook(name: 'compiled', callback: (nitro: unknown) => Promise<void>): unknown;
   };
 }
 
@@ -58,6 +82,11 @@ interface CreateSentryNitroModuleOptions {
    * Set by `sentryVitePlugin`, whose instance wins over the ones in `modules`, and which adds the transform itself.
    */
   installedBy?: 'module' | 'vite';
+  /**
+   * `createSentryBuildPluginManager` from `@sentry/bundler-plugins/core`, which the module uploads source maps with.
+   * Without it, the module leaves source maps alone, as `sentryVitePlugin` needs, because it uploads them itself.
+   */
+  createBuildPluginManager?: CreateNitroBuildPluginManager;
 }
 
 interface SentryNitroInstance {
@@ -80,7 +109,7 @@ const ORCHESTRION_PLUGIN_NAMES = ['code-transformer', 'sentry-orchestrion-disabl
  */
 export function createSentryNitroModule(
   options: SentryNitroOptions,
-  { installedBy = 'module' }: CreateSentryNitroModuleOptions = {},
+  { installedBy = 'module', createBuildPluginManager }: CreateSentryNitroModuleOptions = {},
 ): SentryNitroModule {
   const instance: SentryNitroInstance = { id: Symbol('sentry.nitro.instance'), installedBy };
 
@@ -99,6 +128,10 @@ export function createSentryNitroModule(
 
       if (installedBy === 'module' && options.buildTimeInstrumentation !== false) {
         addOrchestrionTransform(nitro);
+      }
+
+      if (createBuildPluginManager) {
+        setupNitroSourceMaps(nitro, options, createBuildPluginManager);
       }
     },
   } as SentryNitroModule;
@@ -210,26 +243,47 @@ function isNitroPlugin(nitro: NitroLike, file: string): boolean {
 /**
  * Adds the orchestrion code transform to Nitro's Rollup or Rolldown build, so instrumented dependencies publish
  * `diagnostics_channel` events from the bundle.
- *
- * Nitro 3 betas have no `build:config` hook and pass the bundler config to `rollup:before`. The release candidates
- * still call `rollup:before`, but warn that it is deprecated, so it is only used on the betas.
  */
 function addOrchestrionTransform(nitro: NitroLike): void {
-  if (/-(alpha|beta)\b/.test(nitro.meta?.version ?? '')) {
-    nitro.hooks.hook('rollup:before', (_nitro, bundlerConfig) => addOrchestrionPlugin(nitro, bundlerConfig));
+  onNitroBundlerConfig(
+    nitro,
+    bundlerConfig => addOrchestrionPlugin(nitro, bundlerConfig),
+    builder =>
+      nitro.logger.warn(
+        `[Sentry] Sentry's code transform supports only the \`rollup\` and \`rolldown\` builders, so with the \`${builder}\` builder, the dependencies bundled into the server are not instrumented.`,
+      ),
+  );
+}
+
+/**
+ * Calls `callback` with the Rollup or Rolldown config of the Nitro server build, or `onUnsupportedBuilder` with the
+ * name of any other builder.
+ *
+ * Nitro 3 release candidates pass the config to `build:config` and warn that `rollup:before` is deprecated. Nitro 2
+ * and the Nitro 3 betas have only `rollup:before`. Nightlies keep it too, because the older ones lack `build:config`.
+ */
+export function onNitroBundlerConfig(
+  nitro: NitroLike,
+  callback: (bundlerConfig: NitroBundlerConfig) => void,
+  onUnsupportedBuilder?: (builder: string) => void,
+): void {
+  if (!hasBuildConfigHook(nitro.meta?.version)) {
+    nitro.hooks.hook('rollup:before', (_nitro, bundlerConfig) => callback(bundlerConfig));
     return;
   }
 
   nitro.hooks.hook('build:config', (_nitro, buildConfig) => {
     const bundlerConfig = buildConfig.rolldown ?? buildConfig.rollup;
-    if (!bundlerConfig) {
-      nitro.logger.warn(
-        `[Sentry] Sentry's code transform supports only the \`rollup\` and \`rolldown\` builders, so with the \`${buildConfig.builder ?? 'unknown'}\` builder, the dependencies bundled into the server are not instrumented.`,
-      );
-      return;
+    if (bundlerConfig) {
+      callback(bundlerConfig);
+    } else {
+      onUnsupportedBuilder?.(buildConfig.builder ?? 'unknown');
     }
-    addOrchestrionPlugin(nitro, bundlerConfig);
   });
+}
+
+function hasBuildConfigHook(version = ''): boolean {
+  return /^3\.\d+\.\d+(?:-rc\b.*)?$/.test(version);
 }
 
 function addOrchestrionPlugin(nitro: NitroLike, bundlerConfig: NitroBundlerConfig): void {
