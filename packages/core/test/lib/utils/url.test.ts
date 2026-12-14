@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   getHttpSpanDetailsFromUrlObject,
   getSanitizedUrlString,
@@ -294,6 +294,21 @@ describe('parseStringToURLObject', () => {
     delete (URL as any).canParse;
     expect(parseStringToURLObject('https://somedomain.com')).toBeInstanceOf(URL);
     (URL as any).canParse = canParse;
+  });
+
+  it('returns undefined when URL getters throw, like in React Native < 0.80', () => {
+    class URLWithThrowingGetters extends URL {
+      get host(): string {
+        throw new Error('URL.host is not implemented');
+      }
+    }
+    vi.stubGlobal('URL', URLWithThrowingGetters);
+
+    try {
+      expect(parseStringToURLObject('https://somedomain.com/path')).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

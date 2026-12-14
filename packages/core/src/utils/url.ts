@@ -98,6 +98,10 @@ export function parseStringToURLObject(url: string, urlBase?: string | URL | und
         hash: fullUrlObject.hash,
       };
     }
+    // React Native < 0.80 ships a `URL` whose getters throw, verify it exists prior to full URL return
+    if (typeof fullUrlObject.host !== 'string') {
+      return undefined;
+    }
     return fullUrlObject;
   } catch {
     // empty body
