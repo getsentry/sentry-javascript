@@ -1,14 +1,19 @@
+import { createRequestTrace } from './request-trace';
 import { expect, test } from '@playwright/test';
 import { waitForTransaction, waitForError } from '@sentry-internal/test-utils';
 
 test.describe('Server Middleware Instrumentation', () => {
   test('should create separate spans for each server middleware', async ({ request }) => {
+    const { traceId, headers } = createRequestTrace();
     const serverTxnEventPromise = waitForTransaction('nuxt-4', txnEvent => {
-      return txnEvent.transaction?.includes('GET /api/middleware-test') ?? false;
+      return (
+        txnEvent.contexts?.trace?.trace_id === traceId &&
+        (txnEvent.transaction?.includes('GET /api/middleware-test') ?? false)
+      );
     });
 
     // Make request to the API endpoint that will trigger all server middleware
-    const response = await request.get('/api/middleware-test');
+    const response = await request.get('/api/middleware-test', { headers });
     expect(response.status()).toBe(200);
 
     const responseData = await response.json();
@@ -70,11 +75,15 @@ test.describe('Server Middleware Instrumentation', () => {
   });
 
   test('middleware spans should have proper parent-child relationship', async ({ request }) => {
+    const { traceId, headers } = createRequestTrace();
     const serverTxnEventPromise = waitForTransaction('nuxt-4', txnEvent => {
-      return txnEvent.transaction?.includes('GET /api/middleware-test') ?? false;
+      return (
+        txnEvent.contexts?.trace?.trace_id === traceId &&
+        (txnEvent.transaction?.includes('GET /api/middleware-test') ?? false)
+      );
     });
 
-    await request.get('/api/middleware-test');
+    await request.get('/api/middleware-test', { headers });
     const serverTxnEvent = await serverTxnEventPromise;
 
     const middlewareSpans = serverTxnEvent.spans?.filter(span => span.op === 'middleware') || [];
@@ -86,16 +95,23 @@ test.describe('Server Middleware Instrumentation', () => {
   });
 
   test('should capture errors thrown in middleware and associate them with the span', async ({ request }) => {
+    const { traceId, headers } = createRequestTrace();
     const serverTxnEventPromise = waitForTransaction('nuxt-4', txnEvent => {
-      return txnEvent.transaction?.includes('GET /api/middleware-test') ?? false;
+      return (
+        txnEvent.contexts?.trace?.trace_id === traceId &&
+        (txnEvent.transaction?.includes('GET /api/middleware-test') ?? false)
+      );
     });
 
     const errorEventPromise = waitForError('nuxt-4', errorEvent => {
-      return errorEvent?.exception?.values?.[0]?.value === 'Auth middleware error';
+      return (
+        errorEvent.contexts?.trace?.trace_id === traceId &&
+        errorEvent?.exception?.values?.[0]?.value === 'Auth middleware error'
+      );
     });
 
     // Make request with query param to trigger error in auth middleware
-    const response = await request.get('/api/middleware-test?throwError=true');
+    const response = await request.get('/api/middleware-test?throwError=true', { headers });
 
     // The request should fail due to the middleware error
     expect(response.status()).toBe(500);
@@ -129,12 +145,16 @@ test.describe('Server Middleware Instrumentation', () => {
   });
 
   test('should create spans for onRequest and onBeforeResponse hooks', async ({ request }) => {
+    const { traceId, headers } = createRequestTrace();
     const serverTxnEventPromise = waitForTransaction('nuxt-4', txnEvent => {
-      return txnEvent.transaction?.includes('GET /api/middleware-test') ?? false;
+      return (
+        txnEvent.contexts?.trace?.trace_id === traceId &&
+        (txnEvent.transaction?.includes('GET /api/middleware-test') ?? false)
+      );
     });
 
     // Make request to trigger middleware with hooks
-    const response = await request.get('/api/middleware-test');
+    const response = await request.get('/api/middleware-test', { headers });
     expect(response.status()).toBe(200);
 
     const serverTxnEvent = await serverTxnEventPromise;
@@ -179,12 +199,16 @@ test.describe('Server Middleware Instrumentation', () => {
   });
 
   test('should create spans with index attributes for array hooks', async ({ request }) => {
+    const { traceId, headers } = createRequestTrace();
     const serverTxnEventPromise = waitForTransaction('nuxt-4', txnEvent => {
-      return txnEvent.transaction?.includes('GET /api/middleware-test') ?? false;
+      return (
+        txnEvent.contexts?.trace?.trace_id === traceId &&
+        (txnEvent.transaction?.includes('GET /api/middleware-test') ?? false)
+      );
     });
 
     // Make request to trigger middleware with array hooks
-    const response = await request.get('/api/middleware-test');
+    const response = await request.get('/api/middleware-test', { headers });
     expect(response.status()).toBe(200);
 
     const serverTxnEvent = await serverTxnEventPromise;
@@ -235,16 +259,23 @@ test.describe('Server Middleware Instrumentation', () => {
   });
 
   test('should handle errors in onRequest hooks', async ({ request }) => {
+    const { traceId, headers } = createRequestTrace();
     const serverTxnEventPromise = waitForTransaction('nuxt-4', txnEvent => {
-      return txnEvent.transaction?.includes('GET /api/middleware-test') ?? false;
+      return (
+        txnEvent.contexts?.trace?.trace_id === traceId &&
+        (txnEvent.transaction?.includes('GET /api/middleware-test') ?? false)
+      );
     });
 
     const errorEventPromise = waitForError('nuxt-4', errorEvent => {
-      return errorEvent?.exception?.values?.[0]?.value === 'OnRequest hook error';
+      return (
+        errorEvent.contexts?.trace?.trace_id === traceId &&
+        errorEvent?.exception?.values?.[0]?.value === 'OnRequest hook error'
+      );
     });
 
     // Make request with query param to trigger error in onRequest
-    const response = await request.get('/api/middleware-test?throwOnRequestError=true');
+    const response = await request.get('/api/middleware-test?throwOnRequestError=true', { headers });
     expect(response.status()).toBe(500);
 
     const [serverTxnEvent, errorEvent] = await Promise.all([serverTxnEventPromise, errorEventPromise]);
@@ -263,16 +294,23 @@ test.describe('Server Middleware Instrumentation', () => {
   });
 
   test('should handle errors in onBeforeResponse hooks', async ({ request }) => {
+    const { traceId, headers } = createRequestTrace();
     const serverTxnEventPromise = waitForTransaction('nuxt-4', txnEvent => {
-      return txnEvent.transaction?.includes('GET /api/middleware-test') ?? false;
+      return (
+        txnEvent.contexts?.trace?.trace_id === traceId &&
+        (txnEvent.transaction?.includes('GET /api/middleware-test') ?? false)
+      );
     });
 
     const errorEventPromise = waitForError('nuxt-4', errorEvent => {
-      return errorEvent?.exception?.values?.[0]?.value === 'OnBeforeResponse hook error';
+      return (
+        errorEvent.contexts?.trace?.trace_id === traceId &&
+        errorEvent?.exception?.values?.[0]?.value === 'OnBeforeResponse hook error'
+      );
     });
 
     // Make request with query param to trigger error in onBeforeResponse
-    const response = await request.get('/api/middleware-test?throwOnBeforeResponseError=true');
+    const response = await request.get('/api/middleware-test?throwOnBeforeResponseError=true', { headers });
     expect(response.status()).toBe(500);
 
     const [serverTxnEvent, errorEvent] = await Promise.all([serverTxnEventPromise, errorEventPromise]);
@@ -291,16 +329,23 @@ test.describe('Server Middleware Instrumentation', () => {
   });
 
   test('should handle errors in array hooks with proper index attribution', async ({ request }) => {
+    const { traceId, headers } = createRequestTrace();
     const serverTxnEventPromise = waitForTransaction('nuxt-4', txnEvent => {
-      return txnEvent.transaction?.includes('GET /api/middleware-test') ?? false;
+      return (
+        txnEvent.contexts?.trace?.trace_id === traceId &&
+        (txnEvent.transaction?.includes('GET /api/middleware-test') ?? false)
+      );
     });
 
     const errorEventPromise = waitForError('nuxt-4', errorEvent => {
-      return errorEvent?.exception?.values?.[0]?.value === 'OnRequest[1] hook error';
+      return (
+        errorEvent.contexts?.trace?.trace_id === traceId &&
+        errorEvent?.exception?.values?.[0]?.value === 'OnRequest[1] hook error'
+      );
     });
 
     // Make request with query param to trigger error in second onRequest handler
-    const response = await request.get('/api/middleware-test?throwOnRequest1Error=true');
+    const response = await request.get('/api/middleware-test?throwOnRequest1Error=true', { headers });
     expect(response.status()).toBe(500);
 
     const [serverTxnEvent, errorEvent] = await Promise.all([serverTxnEventPromise, errorEventPromise]);
