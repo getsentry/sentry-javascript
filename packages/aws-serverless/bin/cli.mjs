@@ -113,7 +113,7 @@ function removeBrokenLinks(dir) {
 }
 
 function removeEmptyScopeDir(dir) {
-  if (path.basename(dir).startsWith('@') && !fs.readdirSync(dir).length) {
+  if (path.basename(dir).startsWith('@') && fs.existsSync(dir) && !fs.readdirSync(dir).length) {
     fs.rmdirSync(dir);
   }
 }

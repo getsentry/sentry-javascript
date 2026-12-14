@@ -76,4 +76,46 @@ describe('cli --prune', () => {
 
     expect(installed('@sentry/bundler-plugins')).toBe(true);
   });
+
+  it('removes the build tooling from a pnpm layout', () => {
+    const pnpmDir = path.join(projectDir, 'node_modules', '.pnpm');
+    const packages: Record<string, string[]> = {
+      '@sentry/aws-serverless': ['@sentry/node'],
+      '@sentry/node': ['@sentry/bundler-plugins'],
+      '@sentry/bundler-plugins': ['only-tooling', 'shared'],
+      'only-tooling': ['@tooling/types'],
+      '@tooling/types': [],
+      shared: [],
+    };
+    const storeDir = (name: string): string =>
+      path.join(pnpmDir, `${name.replace('/', '+')}@1.0.0`, 'node_modules', name);
+    const link = (target: string, linkPath: string): void => {
+      fs.mkdirSync(path.dirname(linkPath), { recursive: true });
+      fs.symlinkSync(target, linkPath, 'dir');
+    };
+
+    writePackage(projectDir, 'my-lambda', { '@sentry/aws-serverless': '*', shared: '*' });
+    for (const [name, dependencies] of Object.entries(packages)) {
+      writePackage(storeDir(name), name, Object.fromEntries(dependencies.map(dependency => [dependency, '*'])));
+      for (const dependency of dependencies) {
+        link(
+          storeDir(dependency),
+          path.join(storeDir(name), '..'.repeat(name.split('/').length - 1), '..', dependency),
+        );
+      }
+      link(storeDir(name), path.join(pnpmDir, 'node_modules', name));
+    }
+    link(storeDir('@sentry/aws-serverless'), path.join(projectDir, 'node_modules', '@sentry/aws-serverless'));
+    link(storeDir('shared'), path.join(projectDir, 'node_modules', 'shared'));
+
+    expect(run('--prune')).toContain('Removed 3 packages');
+
+    expect(fs.readdirSync(pnpmDir).sort()).toEqual([
+      '@sentry+aws-serverless@1.0.0',
+      '@sentry+node@1.0.0',
+      'node_modules',
+      'shared@1.0.0',
+    ]);
+    expect(fs.readdirSync(path.join(pnpmDir, 'node_modules')).sort()).toEqual(['@sentry', 'shared']);
+  });
 });
