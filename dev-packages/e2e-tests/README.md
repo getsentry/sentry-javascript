@@ -216,7 +216,9 @@ is the reference setup.
   that `npm:@sentry/deno/import` does not resolve. `nuxt-4` starts the Nitro output with no preload:
   `bun .output/server/index.mjs` and `deno run -A .output/server/index.mjs`, and `astro-6` starts the `@astrojs/node`
   output the same way. `express-5` builds CommonJS for Node, so Deno runs its TypeScript sources (`src/main.ts`), and
-  `deno.json` turns on `sloppy-imports` for the relative imports without a file extension.
+  `deno.json` turns on `sloppy-imports` for the relative imports without a file extension. `void` has a build for each
+  runtime, because the Void config selects the target: `void.bun.config.ts` and `void.deno.config.ts` replace
+  `void.config.ts`.
 - **Cloudflare**: the app has the Cloudflare dependencies installed all the time. The Cloudflare build has its own
   `vite.cloudflare.config.ts` with `@cloudflare/vite-plugin` and `sentryCloudflareVitePlugin` from
   `@sentry/cloudflare/vite`, which the runner uses in place of `vite.config.ts` (see runtime-specific files). List the

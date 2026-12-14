@@ -4,7 +4,12 @@ import { SENTRY_ENVIRONMENT, SENTRY_ORIGIN, SENTRY_SEGMENT_ID, URL_PATH } from '
 import { HTTP_SERVER, MIDDLEWARE } from '@sentry/conventions/op';
 import { APP_NAME, RUNTIME } from './constants';
 
-const HTTP_SERVER_ORIGIN = RUNTIME === 'cloudflare' ? 'auto.http.cloudflare' : 'auto.http.http_server';
+const HTTP_SERVER_ORIGIN = {
+  node: 'auto.http.http_server',
+  bun: 'auto.http.bun.serve',
+  deno: 'auto.http.deno',
+  cloudflare: 'auto.http.cloudflare',
+}[RUNTIME];
 
 test('sends a request span with middleware spans for a Void route', async ({ baseURL }) => {
   const spansPromise = collectStreamedSpansUntilSegment(
@@ -18,7 +23,8 @@ test('sends a request span with middleware spans for a Void route', async ({ bas
   const spans = await spansPromise;
   const segment = spans.find(span => span.is_segment && getSpanOp(span) === HTTP_SERVER)!;
 
-  // On Node.js, Void passes each request from an outer Hono app with only a wildcard route to the app that has the routes.
+  // On Node.js, Bun and Deno, Void passes each request from an outer Hono app with only a wildcard route to the app that
+  // has the routes.
   expect(segment.name).toBe('GET /api/users/:id');
   expect(segment.attributes[SENTRY_ORIGIN]?.value).toBe(HTTP_SERVER_ORIGIN);
   // Only the options file of the runtime (`instrument.mjs` or `instrument.server.ts`) sets this environment.
