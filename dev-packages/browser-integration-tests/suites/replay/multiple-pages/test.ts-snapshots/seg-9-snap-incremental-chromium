@@ -4,9 +4,9 @@
     "data": {
       "source": 2,
       "type": 1,
-      "id": 9,
-      "x": 43.5,
-      "y": 18.5
+      "id": 11,
+      "x": 98,
+      "y": 20
     },
     "timestamp": [timestamp]
   },
@@ -15,7 +15,7 @@
     "data": {
       "source": 2,
       "type": 5,
-      "id": 9
+      "id": 11
     },
     "timestamp": [timestamp]
   },
@@ -24,9 +24,9 @@
     "data": {
       "source": 2,
       "type": 0,
-      "id": 9,
-      "x": 43.5,
-      "y": 18.5
+      "id": 11,
+      "x": 98,
+      "y": 20
     },
     "timestamp": [timestamp]
   },
@@ -35,9 +35,9 @@
     "data": {
       "source": 2,
       "type": 2,
-      "id": 9,
-      "x": 43,
-      "y": 18,
+      "id": 11,
+      "x": 98,
+      "y": 20,
       "pointerType": 0
     },
     "timestamp": [timestamp]

@@ -30,6 +30,20 @@
                     },
                     "childNodes": [],
                     "id": 5
+                  },
+                  {
+                    "type": 2,
+                    "tagName": "style",
+                    "attributes": {},
+                    "childNodes": [
+                      {
+                        "type": 3,
+                        "textContent": "button { width: 180px; height: 24px; vertical-align: top; }h1 { line-height: 38px; margin: 20px 0px; }",
+                        "isStyle": true,
+                        "id": 7
+                      }
+                    ],
+                    "id": 6
                   }
                 ],
                 "id": 4
@@ -37,7 +51,7 @@
               {
                 "type": 3,
                 "textContent": "\n  ",
-                "id": 6
+                "id": 8
               },
               {
                 "type": 2,
@@ -47,7 +61,7 @@
                   {
                     "type": 3,
                     "textContent": "\n    ",
-                    "id": 8
+                    "id": 10
                   },
                   {
                     "type": 2,
@@ -57,15 +71,15 @@
                       {
                         "type": 3,
                         "textContent": "********* ****",
-                        "id": 10
+                        "id": 12
                       }
                     ],
-                    "id": 9
+                    "id": 11
                   },
                   {
                     "type": 3,
                     "textContent": "\n    ",
-                    "id": 11
+                    "id": 13
                   },
                   {
                     "type": 2,
@@ -77,15 +91,15 @@
                       {
                         "type": 3,
                         "textContent": "*** ***",
-                        "id": 13
+                        "id": 15
                       }
                     ],
-                    "id": 12
+                    "id": 14
                   },
                   {
                     "type": 3,
                     "textContent": "\n    ",
-                    "id": 14
+                    "id": 16
                   },
                   {
                     "type": 2,
@@ -97,20 +111,20 @@
                       {
                         "type": 3,
                         "textContent": "***** * *** **********",
-                        "id": 16
+                        "id": 18
                       }
                     ],
-                    "id": 15
-                  },
-                  {
-                    "type": 3,
-                    "textContent": "\n    ",
                     "id": 17
                   },
                   {
                     "type": 3,
                     "textContent": "\n    ",
-                    "id": 18
+                    "id": 19
+                  },
+                  {
+                    "type": 3,
+                    "textContent": "\n    ",
+                    "id": 20
                   },
                   {
                     "type": 2,
@@ -122,23 +136,23 @@
                       {
                         "type": 3,
                         "textContent": "** **** ** ***** ****",
-                        "id": 20
+                        "id": 22
                       }
                     ],
-                    "id": 19
-                  },
-                  {
-                    "type": 3,
-                    "textContent": "\n  ",
                     "id": 21
                   },
                   {
                     "type": 3,
+                    "textContent": "\n  ",
+                    "id": 23
+                  },
+                  {
+                    "type": 3,
                     "textContent": "\n\n",
-                    "id": 22
+                    "id": 24
                   }
                 ],
-                "id": 7
+                "id": 9
               }
             ],
             "id": 3
