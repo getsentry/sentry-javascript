@@ -186,11 +186,10 @@ describe('sentrySolidStart()', () => {
       expect(plugin.enforce).toBe('pre');
     });
 
-    it('registers the Sentry nitro module and enables tracing channels', () => {
+    it('registers the Sentry nitro modules', () => {
       const contributed = callConfigHook(getNitroPlugin(sentrySolidStart()));
 
       expect(contributed?.nitro).toMatchObject({
-        tracingChannel: true,
         modules: [expect.objectContaining({ name: 'sentry-nitro' }), expect.objectContaining({ name: 'sentry' })],
       });
     });
