@@ -78,6 +78,15 @@ const failingAdapter = {
   },
 };
 
+// Reports a failed request with a chunk, like the text adapters that `ChatStreamSummarizeAdapter` reads.
+const runErrorAdapter = {
+  name: 'openai',
+  model: 'run-error-model',
+  async *summarizeStream() {
+    yield { type: 'RUN_ERROR', message: 'Summary request failed' };
+  },
+};
+
 await Sentry.startSpan({ name: 'main' }, async () => {
   await embed({
     adapter: embeddingAdapter,
@@ -104,6 +113,9 @@ await Sentry.startSpan({ name: 'main' }, async () => {
     }
   } catch {
     // The span records the error.
+  }
+  for await (const _chunk of summarize({ adapter: runErrorAdapter, text: 'A long text.', stream: true })) {
+    // Read the whole stream.
   }
 });
 

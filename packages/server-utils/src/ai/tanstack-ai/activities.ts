@@ -15,12 +15,7 @@ import type { GenAiSpanResult } from '../core/span-hooks';
 import { runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
 import { getEvaluationInputMessages, getEvaluationOutputMessages } from '../core/decide';
 import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
-import {
-  getGenAiSpanOp,
-  mapObjectValues,
-  markCancelledIfAborted,
-  resolveGenAiCallRecording,
-} from '../core/utils';
+import { getGenAiSpanOp, mapObjectValues, markCancelledIfAborted, resolveGenAiCallRecording } from '../core/utils';
 import { TANSTACK_AI_ORIGIN } from './constants';
 import type { TanstackAIOptions } from './index';
 import type { TanstackAICallInfo } from './types';

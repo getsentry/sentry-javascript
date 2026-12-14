@@ -297,6 +297,8 @@ describe('TanStack AI integration', () => {
             const [summary, failedSummary] = tanstack.filter(span => attr(span, SENTRY_OP) === GEN_AI_GENERATE_CONTENT);
             expect(failedSummary!.name).toBe('generate_content broken-model');
             expect(failedSummary!.status).toBe('error');
+            const runErrorSummary = tanstack.find(span => span.name === 'generate_content run-error-model');
+            expect(runErrorSummary!.status).toBe('error');
             expect(summary!.name).toBe('generate_content summary-model');
             expect(summary!.status).toBe('ok');
             expect(attr(summary, GEN_AI_RESPONSE_STREAMING)).toBe(true);
