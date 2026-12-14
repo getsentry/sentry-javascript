@@ -1,3 +1,4 @@
+# Temporary full-CI baseline for the Next.js and Nuxt parallelism comparison.
 name: 'CI: Build & Test'
 on:
   push:
