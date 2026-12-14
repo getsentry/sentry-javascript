@@ -88,8 +88,8 @@ export function createHonoRequestMiddleware(options: CreateHonoRequestMiddleware
       await next();
       // A deduplicated middleware still reports errors from its own context — e.g. an inner
       // `.request()` whose route threw but whose failed response the outer handler swallowed, so the
-      // outer context never sees the error. Route naming and request data stay owned by the request
-      // that ran first, so only the error is captured here.
+      // outer context never sees the error. Request data stays owned by the request that ran first, and
+      // so does the route name, unless a wildcard route passed the request on (above).
       const dedupShouldHandleError =
         (scope[HONO_SHOULD_HANDLE_ERROR] as SentryHonoMiddlewareOptions['shouldHandleError']) ?? shouldHandleError;
       captureContextError(context, dedupShouldHandleError);
