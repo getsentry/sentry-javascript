@@ -79,6 +79,12 @@ export interface NitroTask {
 /** Minimal shape of the `tasks` registry that `#nitro/virtual/tasks` exports. */
 export type NitroTaskRegistry = Record<string, { resolve?: () => Promise<NitroTask> }>;
 
+/** The parts of Nitro's runtime config (`useRuntimeConfig()` from `nitro/runtime-config`) that Sentry reads. */
+export interface NitroRuntimeConfig {
+  app?: { baseURL?: string };
+  sentryTunnelBasePath?: string;
+}
+
 /** Minimal shape of the `nitroApp` that Nitro passes to a runtime plugin. */
 export interface NitroAppLike {
   hooks: {

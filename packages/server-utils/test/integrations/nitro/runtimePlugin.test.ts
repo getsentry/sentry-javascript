@@ -120,4 +120,22 @@ describe('setupSentryNitroApp', () => {
     expect(() => setupSentryNitroApp(createNitroApp(), tasks)).not.toThrow();
     expect(tasks['db:cleanup']?.resolve).toBeUndefined();
   });
+
+  describe('managed tunnel', () => {
+    it("serves the tunnel under Nitro's `baseURL`", () => {
+      const setTunnelDefaultsSpy = vi.spyOn(SentryCoreServer, 'setTunnelDefaults');
+
+      setupSentryNitroApp(createNitroApp(), {}, { app: { baseURL: '/app/' } });
+
+      expect(setTunnelDefaultsSpy).toHaveBeenCalledWith({ basePath: '/app/' });
+    });
+
+    it("serves the tunnel under a framework's `sentryTunnelBasePath`", () => {
+      const setTunnelDefaultsSpy = vi.spyOn(SentryCoreServer, 'setTunnelDefaults');
+
+      setupSentryNitroApp(createNitroApp(), {}, { app: { baseURL: '/' }, sentryTunnelBasePath: '/app' });
+
+      expect(setTunnelDefaultsSpy).toHaveBeenCalledWith({ basePath: '/app' });
+    });
+  });
 });
