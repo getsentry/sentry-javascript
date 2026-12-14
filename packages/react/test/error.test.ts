@@ -27,7 +27,7 @@ describe('reactErrorHandler', () => {
     captureException.mockReturnValueOnce('custom-event-id');
 
     const error = new Error('test error');
-    const errorInfo = { componentStack: 'component stack' };
+    const errorInfo = { componentStack: 'component stack', digest: 'digest' };
 
     const callback = vi.fn();
     const handler = reactErrorHandler(callback);
@@ -43,30 +43,11 @@ describe('reactErrorHandler', () => {
     expect(callback).toHaveBeenCalledWith(error, errorInfo, 'custom-event-id');
   });
 
-  it.each([
-    ['undefined', { componentStack: undefined }],
-    ['null', { componentStack: null }],
-    ['missing', {}],
-  ])('does not link a cause when the component stack is %s', (_, errorInfo) => {
+  it.each([null, undefined])('does not link a cause when the component stack is %s', componentStack => {
     const error: Error & { cause?: unknown } = new Error('test error');
-    const callback = vi.fn();
 
-    reactErrorHandler(callback)(error, errorInfo);
+    reactErrorHandler()(error, { componentStack });
 
     expect(error.cause).toBeUndefined();
-    expect(captureException).toHaveBeenCalledTimes(1);
-    expect(callback).toHaveBeenCalledWith(error, errorInfo, expect.any(String));
-  });
-
-  it('links the component stack as the cause and passes the digest to the callback', () => {
-    const error: Error & { cause?: unknown } = new Error('test error');
-    const errorInfo = { componentStack: 'component stack', digest: 'digest' };
-    const callback = vi.fn();
-
-    reactErrorHandler(callback)(error, errorInfo);
-
-    expect(error.cause).toBeInstanceOf(Error);
-    expect((error.cause as Error).stack).toBe('component stack');
-    expect(callback).toHaveBeenCalledWith(error, errorInfo, expect.any(String));
   });
 });

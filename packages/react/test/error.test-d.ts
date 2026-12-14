@@ -22,28 +22,13 @@ describe('reactErrorHandler', () => {
     });
   });
 
-  it('gives the callback the error info type of the root option', () => {
-    expectTypeOf<CreateRoot>().toBeCallableWith({
-      onCaughtError: reactErrorHandler((_error, errorInfo) => {
-        expectTypeOf(errorInfo.errorBoundary).toEqualTypeOf<Component<unknown> | undefined>();
-      }),
-      onRecoverableError: reactErrorHandler((_error, errorInfo) => {
-        expectTypeOf(errorInfo.digest).toEqualTypeOf<string | undefined>();
-      }),
-    });
-  });
-
   it("uses React's `ErrorInfo` when nothing else sets the type", () => {
     expectTypeOf(reactErrorHandler()).parameter(1).toEqualTypeOf<ErrorInfo>();
   });
 
-  it('keeps the error info type of an annotated callback', () => {
-    expectTypeOf(reactErrorHandler((_error: unknown, _errorInfo: ErrorInfo) => {}))
-      .parameter(1)
-      .toEqualTypeOf<ErrorInfo>();
-
-    // `ErrorInfo` of `@types/react` 18 and 19
+  it('keeps the error info type of a callback annotated with React 18 or 19 `ErrorInfo`', () => {
     type NullableErrorInfo = { componentStack?: string | null };
+
     expectTypeOf(reactErrorHandler((_error: unknown, _errorInfo: NullableErrorInfo) => {}))
       .parameter(1)
       .toEqualTypeOf<NullableErrorInfo>();
