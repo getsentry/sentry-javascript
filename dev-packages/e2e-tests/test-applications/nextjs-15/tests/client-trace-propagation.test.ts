@@ -13,13 +13,7 @@ test('Should propagate traces from server to client in pages router', async ({ p
     'Next.js version does not support clientside instrumentation',
   );
 
-  const serverSpanPromise = waitForStreamedSpan('nextjs-15', span => {
-    return (
-      span.name === 'GET /[locale]/pages-router-client-trace-propagation' &&
-      span.is_segment &&
-      span.attributes[URL_PATH]?.value === '/123/pages-router-client-trace-propagation'
-    );
-  });
+  const requestStart = Number(process.hrtime.bigint());
 
   const pageloadSpanPromise = waitForStreamedSpan('nextjs-15', span => {
     return (
@@ -32,7 +26,16 @@ test('Should propagate traces from server to client in pages router', async ({ p
 
   await page.goto(`/123/pages-router-client-trace-propagation`);
 
-  const serverSpan = await serverSpanPromise;
+  const serverTrace = await page.locator('meta[name="sentry-trace"]').first().getAttribute('content');
+  const serverTraceId = serverTrace?.split('-')[0];
+  const serverSpan = await waitForStreamedSpan(
+    'nextjs-15',
+    span =>
+      span.name === 'GET /[locale]/pages-router-client-trace-propagation' &&
+      span.is_segment &&
+      span.trace_id === serverTraceId,
+    requestStart,
+  );
   const pageloadSpan = await pageloadSpanPromise;
 
   expect(serverSpan.trace_id).toBeDefined();
