@@ -1,9 +1,15 @@
-import type { DurableObjectStorage, SyncKvStorage, SqlStorage } from '@cloudflare/workers-types';
+import type {
+  DurableObjectStorage,
+  DurableObjectTransaction,
+  SyncKvStorage,
+  SqlStorage,
+} from '@cloudflare/workers-types';
 import { SENTRY_OP, SENTRY_ORIGIN, DB_OPERATION_NAME, DB_SYSTEM_NAME } from '@sentry/conventions/attributes';
 import { DB } from '@sentry/conventions/op';
 import { getClient, isThenable, startSpan } from '@sentry/core';
 import type { CloudflareClientOptions } from '../client';
 import { getStorageKeys, targetsCloudflareInternalKey } from '../utils/internalStorageKey';
+import { hideSentryKeysFromList, hideSentryKeysFromTransaction } from '../utils/sentryStorageKeys';
 import { storeSpanContext } from '../utils/traceLinks';
 import { instrumentDurableObjectSyncKvStorage } from './instrumentDurableObjectSyncKvStorage';
 import { instrumentSqlStorage } from './instrumentSqlStorage';
@@ -24,6 +30,8 @@ type WaitUntil = (promise: Promise<unknown>) => void;
  * When setAlarm is called, it also stores the current span context so that when
  * the alarm fires later, it can link back to the trace that called setAlarm.
  *
+ * Entries that the SDK itself stores are left out of every list operation.
+ *
  * @param storage - The DurableObjectStorage instance to instrument
  * @param waitUntil - Optional waitUntil function to defer span context storage
  * @returns An instrumented DurableObjectStorage instance
@@ -39,7 +47,7 @@ export function instrumentDurableObjectStorage(
       // internal slots. Passing the proxy as receiver breaks that check,
       // causing "Illegal invocation: function called with incorrect `this`
       // reference" errors.
-      const original = Reflect.get(target, prop, target);
+      let original = Reflect.get(target, prop, target);
 
       if (prop === 'kv' && original != null && 'get' in original && 'put' in original) {
         return instrumentDurableObjectSyncKvStorage(original as SyncKvStorage);
@@ -51,6 +59,15 @@ export function instrumentDurableObjectStorage(
 
       if (typeof original !== 'function') {
         return original;
+      }
+
+      if (prop === 'transaction') {
+        return <T>(closure: (txn: DurableObjectTransaction) => Promise<T>): Promise<T> =>
+          target.transaction(txn => closure(hideSentryKeysFromTransaction(txn)));
+      }
+
+      if (prop === 'list') {
+        original = hideSentryKeysFromList(original as DurableObjectStorage['list']);
       }
 
       const methodName = prop as string;
