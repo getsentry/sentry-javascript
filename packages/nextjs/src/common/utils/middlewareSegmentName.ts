@@ -10,6 +10,16 @@ const MIDDLEWARE_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OP
 const DYNAMIC_SEGMENTS_ONLY_ROUTE_REGEX = /^(?:\/:[^/]+)+$/;
 const FILE_EXTENSION_REGEX = /\.[^./]+$/;
 
+export interface MiddlewareSegment {
+  name: string;
+  /**
+   * The route of the route manifest that the request path matches, as Next.js writes routes. The proxy runs before
+   * Next.js routes the request, so this is the route the request is expected to match, which goes in `url.template`.
+   * `http.route` stays the route the server matched.
+   */
+  route?: string;
+}
+
 /**
  * Returns the segment name of a proxy run: `middleware {METHOD} {route}` when the request path matches a route of the
  * route manifest, `middleware {METHOD}` otherwise.
@@ -19,7 +29,7 @@ const FILE_EXTENSION_REGEX = /\.[^./]+$/;
  *
  * Takes the attributes of the `Middleware.execute` span, or of the `Next.request` span that Next.js puts around it.
  */
-export function getMiddlewareSegmentName(attributes: Record<string, unknown> | undefined): string | undefined {
+export function getMiddlewareSegment(attributes: Record<string, unknown> | undefined): MiddlewareSegment | undefined {
   const method = getMiddlewareMethod(attributes);
   if (!method) {
     return undefined;
@@ -28,7 +38,7 @@ export function getMiddlewareSegmentName(attributes: Record<string, unknown> | u
   // oxlint-disable-next-line typescript/no-deprecated
   const target = attributes?.[HTTP_TARGET];
   // Next.js reports the path of a proxy run without the `basePath`.
-  return getMiddlewareSegmentNameForPath(
+  return getMiddlewareSegmentForPath(
     method,
     typeof target === 'string' ? withBasePath(stripUrlQueryAndFragment(target)) : undefined,
   );
@@ -38,15 +48,16 @@ export function getMiddlewareSegmentName(attributes: Record<string, unknown> | u
  * Returns `middleware {METHOD} {route}` when `pathname`, including the `basePath`, matches a route of the route
  * manifest, `middleware {METHOD}` otherwise.
  */
-export function getMiddlewareSegmentNameForPath(method: string, pathname: string | undefined): string {
+export function getMiddlewareSegmentForPath(method: string, pathname: string | undefined): MiddlewareSegment {
   const path = pathname ? stripUrlQueryAndFragment(pathname) : undefined;
   const matchedRoute = path ? maybeParameterizeRoute(path) : undefined;
   // The routes of the manifest include the `basePath`, the route of the render segment does not.
   const route = matchedRoute ? stripBasePath(matchedRoute) : undefined;
   if (!path || !route || isLikelyPublicFile(path, route)) {
-    return `middleware ${method}`;
+    return { name: `middleware ${method}` };
   }
-  return `middleware ${method} ${toNextRouteFormat(route)}`;
+  const nextRoute = toNextRouteFormat(route);
+  return { name: `middleware ${method} ${nextRoute}`, route: nextRoute };
 }
 
 /**
