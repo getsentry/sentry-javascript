@@ -3,7 +3,7 @@ import type { IntegrationFn } from '@sentry/core';
 import { consoleSandbox, defineIntegration, isObjectLike } from '@sentry/core';
 import type { TanstackAIOptions } from '../ai/tanstack-ai';
 import { instrumentTanstackAIChatCall } from '../ai/tanstack-ai';
-import type { TanstackAIActivityOperation } from '../ai/tanstack-ai/activities';
+import type { TanstackAIActivity } from '../ai/tanstack-ai/activities';
 import { startTanstackAIActivitySpan } from '../ai/tanstack-ai/activities';
 import { TANSTACK_AI_INTEGRATION_NAME, TANSTACK_AI_MIDDLEWARE_BRAND } from '../ai/tanstack-ai/constants';
 import { CHANNELS } from '../orchestrion/channels';
@@ -18,9 +18,14 @@ type ActivityChannelContext = OrchestrionChannelContext & {
 
 const ACTIVITY_CHANNELS = /* @__PURE__ */ (() =>
   [
-    { channel: CHANNELS.TANSTACK_AI_EMBED, operation: 'embeddings' },
-    { channel: CHANNELS.TANSTACK_AI_DECIDE, operation: 'decide' },
-  ] as const satisfies ReadonlyArray<{ channel: string; operation: TanstackAIActivityOperation }>)();
+    { channel: CHANNELS.TANSTACK_AI_EMBED, activity: 'embed' },
+    { channel: CHANNELS.TANSTACK_AI_DECIDE, activity: 'decide' },
+    { channel: CHANNELS.TANSTACK_AI_SUMMARIZE, activity: 'summarize' },
+    { channel: CHANNELS.TANSTACK_AI_GENERATE_IMAGE, activity: 'image' },
+    { channel: CHANNELS.TANSTACK_AI_GENERATE_SPEECH, activity: 'speech' },
+    { channel: CHANNELS.TANSTACK_AI_GENERATE_TRANSCRIPTION, activity: 'transcription' },
+    { channel: CHANNELS.TANSTACK_AI_GENERATE_AUDIO, activity: 'audio' },
+  ] as const satisfies ReadonlyArray<{ channel: string; activity: TanstackAIActivity }>)();
 
 const _tanstackAIIntegration = ((options: TanstackAIOptions = {}) => {
   return {
@@ -63,7 +68,7 @@ function instrumentTanstackAI(options: TanstackAIOptions): void {
 }
 
 function instrumentTanstackAIActivities(options: TanstackAIOptions): void {
-  for (const { channel, operation } of ACTIVITY_CHANNELS) {
+  for (const { channel, activity } of ACTIVITY_CHANNELS) {
     bindTracingChannelToSpan(
       diagnosticsChannel.tracingChannel<ActivityChannelContext>(channel),
       data =>
@@ -72,7 +77,7 @@ function instrumentTanstackAIActivities(options: TanstackAIOptions): void {
           if (!isObjectLike(call)) {
             return undefined;
           }
-          const [span, endSpan] = startTanstackAIActivitySpan(options, operation, call);
+          const [span, endSpan] = startTanstackAIActivitySpan(options, activity, call);
           data._sentryEndSpan = endSpan;
           return span;
         }),
