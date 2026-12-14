@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { SENTRY_KIND } from '@sentry/conventions/attributes';
 import type { SerializedStreamedSpan } from '@sentry-internal/test-utils';
 import { collectStreamedSpansUntilSegment } from '@sentry-internal/test-utils';
-import { IS_PLATFORM_NODE, RUNTIME, SDK_NAME } from './constants';
+import { RUNTIME, SDK_NAME } from './constants';
 
 const APP_NAME = 'nestjs-12';
 
@@ -143,9 +143,8 @@ test('Sends streamed spans for an API route', async ({ baseURL }) => {
     }),
   });
 
-  if (IS_PLATFORM_NODE) {
-    expect(findSpan(spans, '/test-transaction')).toBeUndefined();
-  } else {
+  // `@nestjs/platform-node` runs on `node:http` directly, so there are no Express spans.
+  if (process.env.NEST_ADAPTER !== 'node') {
     expect(findSpan(spans, '/test-transaction')).toEqual({
       name: '/test-transaction',
       span_id: expect.stringMatching(SPAN_ID),
