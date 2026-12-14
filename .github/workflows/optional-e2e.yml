@@ -40,7 +40,7 @@ env:
 jobs:
   job_optional_e2e_tests:
     name: E2E ${{ matrix.label || matrix.test-application }} Test (optional)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-large-js
     timeout-minutes: 15
     permissions:
       contents: read
@@ -130,7 +130,7 @@ jobs:
     needs: [job_optional_e2e_tests]
     # Not for a cancelled run: a new push cancels the old run, and the new run reports.
     if: ${{ !cancelled() && inputs.pr_number != '' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-large-js
     timeout-minutes: 5
     permissions:
       contents: read

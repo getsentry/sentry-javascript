@@ -7,7 +7,7 @@ const config: PlaywrightTestConfig = {
   fullyParallel: true,
   // Use 3 workers on CI, else use defaults (based on available CPU cores)
   // Note that 3 is a random number selected to work well with our CI setup
-  workers: process.env.CI ? 3 : undefined,
+  workers: process.env.CI ? 8 : undefined,
   testMatch: /test.ts/,
 
   use: {

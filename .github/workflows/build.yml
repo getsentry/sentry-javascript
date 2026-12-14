@@ -70,7 +70,7 @@ jobs:
   job_build:
     name: Build
     needs: job_plan_ci
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-24.04-large-js
     timeout-minutes: 15
     if: |
       needs.job_plan_ci.outputs.changed_any_code == 'true' ||
@@ -171,7 +171,7 @@ jobs:
     needs: [job_plan_ci, job_build]
     if: needs.job_plan_ci.outputs.is_release == 'true'
     timeout-minutes: 10
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-large-js
     steps:
       - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
@@ -207,7 +207,7 @@ jobs:
   job_check_branches:
     name: Check PR branches
     needs: job_plan_ci
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-large-js
     if: github.event_name == 'pull_request'
     permissions:
       pull-requests: write
@@ -223,7 +223,7 @@ jobs:
     name: Size Check
     needs: job_plan_ci
     timeout-minutes: 25
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-24.04-large-js
     if: >-
       needs.job_plan_ci.outputs.should_run_tests == 'true' && (github.event_name == 'pull_request' ||
       needs.job_plan_ci.outputs.is_base_branch == 'true' || needs.job_plan_ci.outputs.is_release == 'true')
@@ -251,7 +251,7 @@ jobs:
     needs: job_plan_ci
     if: needs.job_plan_ci.outputs.should_run_tests == 'true'
     timeout-minutes: 10
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-24.04-large-js
     steps:
       - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
@@ -289,7 +289,7 @@ jobs:
     needs: job_plan_ci
     # `pnpm dedupe` fetches metadata for every package from npm, so this job can take 8+ min on PRs.
     timeout-minutes: 20
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-large-js
     if: |
       needs.job_plan_ci.outputs.changed_deps == 'true' ||
       needs.job_plan_ci.outputs.is_base_branch == 'true' ||
@@ -325,7 +325,7 @@ jobs:
     name: Check file formatting
     needs: job_plan_ci
     timeout-minutes: 10
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-large-js
     steps:
       - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
@@ -344,7 +344,7 @@ jobs:
   job_artifacts:
     name: Upload Artifacts
     needs: [job_plan_ci, job_build, job_build_layer]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-large-js
     # Build artifacts are only needed for releasing workflow.
     if: needs.job_plan_ci.outputs.is_release == 'true'
     steps:
@@ -397,9 +397,7 @@ jobs:
     needs: job_plan_ci
     if: needs.job_plan_ci.outputs.should_run_tests == 'true'
     timeout-minutes: 10
-    runs-on: >-
-      ${{ contains(fromJSON(needs.job_plan_ci.outputs.large_runner_jobs), 'Browser Unit Tests') &&
-      'ubuntu-24.04-large-js' || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04-large-js
     steps:
       - name: Check out base commit (${{ github.event.pull_request.base.sha }})
         uses: actions/checkout@v7
@@ -419,10 +417,9 @@ jobs:
         env:
           UNIT_TEST_ENV: browser
         run: >-
-          pnpm exec tsx scripts/ci-unit-tests.ts --build-only ${{ github.event_name == 'pull_request' &&
-          format('--affected --base={0}', github.event.pull_request.base.sha) || '' }}
-      - name: Run affected tests
-        run: pnpm run test:pr:browser --base=${{ github.event.pull_request.base.sha }}
+          pnpm exec tsx scripts/ci-unit-tests.ts --build-only
+      - name: Run full benchmark tests
+        run: pnpm run test:ci:browser
         if: github.event_name == 'pull_request'
 
       - name: Run all tests
@@ -434,7 +431,7 @@ jobs:
     needs: job_plan_ci
     if: needs.job_plan_ci.outputs.should_run_tests == 'true'
     timeout-minutes: 10
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-large-js
     steps:
       - name: Check out base commit (${{ github.event.pull_request.base.sha }})
         uses: actions/checkout@v7
@@ -450,10 +447,8 @@ jobs:
         uses: ./.github/actions/setup-node
       - name: Restore workspace dependencies
         uses: ./.github/actions/install-dependencies
-      - name: Run affected tests
-        run:
-          UNIT_TEST_ENV=bundler pnpm exec tsx scripts/ci-unit-tests.ts --affected --base=${{
-          github.event.pull_request.base.sha }}
+      - name: Run full benchmark tests
+        run: UNIT_TEST_ENV=bundler pnpm exec tsx scripts/ci-unit-tests.ts
         if: github.event_name == 'pull_request'
 
       - name: Run all tests
@@ -467,7 +462,7 @@ jobs:
       needs.job_plan_ci.outputs.should_run_tests == 'true' && (needs.job_plan_ci.outputs.changed_bun == 'true' ||
       github.event_name != 'pull_request')
     timeout-minutes: 10
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-24.04-large-js
     strategy:
       fail-fast: false
       matrix:
@@ -497,7 +492,7 @@ jobs:
       needs.job_plan_ci.outputs.should_run_tests == 'true' && (needs.job_plan_ci.outputs.changed_deno == 'true' ||
       github.event_name != 'pull_request')
     timeout-minutes: 10
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-24.04-large-js
     steps:
       - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
@@ -520,9 +515,7 @@ jobs:
     needs: job_plan_ci
     if: needs.job_plan_ci.outputs.should_run_tests == 'true'
     timeout-minutes: 10
-    runs-on: >-
-      ${{ contains(fromJSON(needs.job_plan_ci.outputs.large_runner_jobs), format('Node ({0}) Unit Tests ({1}/2)',
-      matrix.node, matrix.shard)) && 'ubuntu-24.04-large-js' || 'ubuntu-24.04-arm' }}
+    runs-on: ubuntu-24.04-large-js
     strategy:
       fail-fast: false
       matrix:
@@ -547,8 +540,7 @@ jobs:
           UNIT_TEST_ENV: node
           UNIT_TEST_SHARD: ${{ matrix.shard }}
         run: >-
-          pnpm exec tsx scripts/ci-unit-tests.ts --build-only ${{ github.event_name == 'pull_request' &&
-          format('--affected --base={0}', github.event.pull_request.base.sha) || '' }}
+          pnpm exec tsx scripts/ci-unit-tests.ts --build-only
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
@@ -559,8 +551,8 @@ jobs:
         if: matrix.node == '^27.0.0-0'
         run: pnpm rebuild @sentry/node-cpu-profiler @sentry/node-native-stacktrace
 
-      - name: Run affected tests
-        run: pnpm run test:pr:node --base=${{ github.event.pull_request.base.sha }}
+      - name: Run full benchmark tests
+        run: pnpm run test:ci:node
         if: github.event_name == 'pull_request'
         env:
           NODE_VERSION: ${{ matrix.node }}
@@ -578,7 +570,7 @@ jobs:
     needs: job_plan_ci
     if: needs.job_plan_ci.outputs.should_run_tests == 'true'
     timeout-minutes: 10
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-24.04-large-js
     # Node 27 is an alpha: its ABI and APIs can change, so its failures must not fail the required checks.
     continue-on-error: true
     strategy:
@@ -596,11 +588,7 @@ jobs:
     if: >-
       needs.job_plan_ci.outputs.should_run_tests == 'true' && (needs.job_plan_ci.outputs.changed_browser_integration ==
       'true' || github.event_name != 'pull_request')
-    runs-on: >-
-      ${{ contains(fromJSON(needs.job_plan_ci.outputs.large_runner_jobs), format('Playwright {0}{1}{2} Tests',
-      matrix.bundle, matrix.project && matrix.project != 'chromium' && format(' {0}', matrix.project) || '',
-      matrix.shard && format(' ({0}/{1})', matrix.shard, matrix.shards) || '')) && 'ubuntu-24.04-large-js' ||
-      'ubuntu-24.04-arm' }}
+    runs-on: ubuntu-24.04-large-js
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -753,7 +741,7 @@ jobs:
         run: |
           node scripts/verify-packages-versions.js
           pnpm exec nx run-many -t build:transpile build:types build:bundle \
-            --projects="$BUILD_PROJECTS" --parallel=4
+            --projects="$BUILD_PROJECTS" --parallel=8
 
       - name: Install Playwright
         uses: ./.github/actions/install-playwright
@@ -788,7 +776,7 @@ jobs:
     if: >-
       needs.job_plan_ci.outputs.should_run_tests == 'true' && (needs.job_plan_ci.outputs.changed_browser_integration ==
       'true' || github.event_name != 'pull_request')
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-large-js
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -825,7 +813,7 @@ jobs:
         run: |
           node scripts/verify-packages-versions.js
           pnpm exec nx run-many -t build:transpile build:types build:bundle \
-            --projects="$BUILD_PROJECTS" --parallel=4
+            --projects="$BUILD_PROJECTS" --parallel=8
 
       - name: Install Playwright
         uses: ./.github/actions/install-playwright
@@ -858,7 +846,7 @@ jobs:
     if: >-
       needs.job_plan_ci.outputs.should_run_tests == 'true' && (needs.job_plan_ci.outputs.changed_browser_integration ==
       'true' || github.event_name != 'pull_request')
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-large-js
     timeout-minutes: 5
     steps:
       - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
@@ -885,9 +873,7 @@ jobs:
     if: >-
       needs.job_plan_ci.outputs.should_run_tests == 'true' && (needs.job_plan_ci.outputs.changed_node_integration ==
       'true' || github.event_name != 'pull_request')
-    runs-on: >-
-      ${{ contains(fromJSON(needs.job_plan_ci.outputs.large_runner_jobs), format('Node ({0}) Integration Tests
-      ({1}/{2})', matrix.node, matrix.shard, matrix.shards)) && 'ubuntu-24.04-large-js' || 'ubuntu-24.04-arm' }}
+    runs-on: ubuntu-24.04-large-js
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -938,7 +924,7 @@ jobs:
     if: >-
       needs.job_plan_ci.outputs.should_run_tests == 'true' && (needs.job_plan_ci.outputs.changed_node_integration ==
       'true' || github.event_name != 'pull_request')
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-24.04-large-js
     timeout-minutes: 20
     # Node 27 is an alpha: its ABI and APIs can change, so its failures must not fail the required checks.
     continue-on-error: true
@@ -957,7 +943,7 @@ jobs:
       needs.job_plan_ci.outputs.should_run_tests == 'true' && (needs.job_plan_ci.outputs.changed_node_integration ==
       'true' || needs.job_plan_ci.outputs.changed_bun_integration == 'true' ||
       needs.job_plan_ci.outputs.changed_deno_integration == 'true' || github.event_name != 'pull_request')
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-large-js
     timeout-minutes: 20
     steps:
       - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
@@ -983,7 +969,7 @@ jobs:
     if: >-
       needs.job_plan_ci.outputs.should_run_tests == 'true' && (needs.job_plan_ci.outputs.changed_cloudflare_integration
       == 'true' || github.event_name != 'pull_request')
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-24.04-large-js
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -1024,7 +1010,7 @@ jobs:
     if: >-
       needs.job_plan_ci.outputs.should_run_tests == 'true' && (needs.job_plan_ci.outputs.is_release != 'true' &&
       (needs.job_plan_ci.outputs.changed_cloudflare_integration == 'true' || github.event_name != 'pull_request'))
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-24.04-large-js
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -1040,7 +1026,7 @@ jobs:
     if: >-
       needs.job_plan_ci.outputs.should_run_tests == 'true' &&
       (needs.job_plan_ci.outputs.changed_bundler_plugin_integration == 'true' || github.event_name != 'pull_request')
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-24.04-large-js
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -1070,7 +1056,7 @@ jobs:
     if: >-
       needs.job_plan_ci.outputs.should_run_tests == 'true' &&
       (needs.job_plan_ci.outputs.changed_bundler_plugin_integration == 'true' || github.event_name != 'pull_request')
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-24.04-large-js
     timeout-minutes: 15
     # Node 27 is an alpha: its ABI and APIs can change, so its failures must not fail the required checks.
     continue-on-error: true
@@ -1086,9 +1072,7 @@ jobs:
     if: >-
       needs.job_plan_ci.outputs.should_run_tests == 'true' && (needs.job_plan_ci.outputs.changed_bun_integration ==
       'true' || github.event_name != 'pull_request')
-    runs-on: >-
-      ${{ contains(fromJSON(needs.job_plan_ci.outputs.large_runner_jobs), format('Bun ({0}) Integration Tests ({1}/8)',
-      matrix.bun, matrix.shard)) && 'ubuntu-24.04-large-js' || 'ubuntu-24.04-arm' }}
+    runs-on: ubuntu-24.04-large-js
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -1120,9 +1104,7 @@ jobs:
     if: >-
       needs.job_plan_ci.outputs.should_run_tests == 'true' && (needs.job_plan_ci.outputs.changed_deno_integration ==
       'true' || github.event_name != 'pull_request')
-    runs-on: >-
-      ${{ contains(fromJSON(needs.job_plan_ci.outputs.large_runner_jobs), format('Deno Integration Tests ({0}/6)',
-      matrix.shard)) && 'ubuntu-24.04-large-js' || 'ubuntu-24.04-arm' }}
+    runs-on: ubuntu-24.04-large-js
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -1161,9 +1143,7 @@ jobs:
       needs.job_plan_ci.outputs.should_run_tests == 'true' && (always() && needs.job_plan_ci.result == 'success' &&
       needs.job_plan_ci.outputs.e2e-matrix-1 != '{"include":[]}')
     needs: job_plan_ci
-    runs-on: >-
-      ${{ contains(fromJSON(needs.job_plan_ci.outputs.large_runner_jobs), format('E2E {0} Test', matrix.label ||
-      matrix.test-application)) && 'ubuntu-24.04-large-js' || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04-large-js
     timeout-minutes: 15
     # We just use a dummy DSN here, only send to the tunnel anyhow
     env: &e2e-env
@@ -1268,9 +1248,7 @@ jobs:
       needs.job_plan_ci.outputs.should_run_tests == 'true' && (always() && needs.job_plan_ci.result == 'success' &&
       needs.job_plan_ci.outputs.e2e-matrix-2 != '{"include":[]}')
     needs: job_plan_ci
-    runs-on: >-
-      ${{ contains(fromJSON(needs.job_plan_ci.outputs.large_runner_jobs), format('E2E {0} Test', matrix.label ||
-      matrix.test-application)) && 'ubuntu-24.04-large-js' || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04-large-js
     timeout-minutes: 15
     env: *e2e-env
     strategy:
@@ -1284,7 +1262,7 @@ jobs:
     if: >-
       needs.job_plan_ci.outputs.should_run_tests == 'true' && (always() && needs.job_plan_ci.result == 'success' &&
       needs.job_plan_ci.outputs.e2e-matrix-aws-layer != '{"include":[]}')
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-large-js
     timeout-minutes: 15
     env: *e2e-env
     strategy:
@@ -1302,9 +1280,7 @@ jobs:
       '{"include":[]}' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name ==
       github.repository) && github.actor != 'dependabot[bot]')
     needs: job_plan_ci
-    runs-on: >-
-      ${{ contains(fromJSON(needs.job_plan_ci.outputs.large_runner_jobs), format('E2E {0} Test', matrix.label ||
-      matrix.test-application)) && 'ubuntu-24.04-large-js' || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04-large-js
     timeout-minutes: 15
     permissions:
       contents: read
@@ -1343,7 +1319,7 @@ jobs:
       github.repository) && github.actor != 'dependabot[bot]')
     needs: job_plan_ci
     # This job only waits for optional-e2e.yml, which can take most of an hour.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-large-js
     timeout-minutes: 60
     permissions:
       contents: read
@@ -1375,7 +1351,7 @@ jobs:
       != '{"include":[]}' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name !=
       github.repository)
     needs: job_plan_ci
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-large-js
     timeout-minutes: 15
     permissions:
       contents: read
@@ -1418,7 +1394,7 @@ jobs:
       ]
     # Always run this, even if a dependent job failed
     if: always()
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-large-js
     permissions: {}
     steps:
       - name: Check for failures

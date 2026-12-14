@@ -4,6 +4,14 @@ description: 'Sets up the Node.js version of `devEngines.runtime` in the root pa
 runs:
   using: 'composite'
   steps:
+    - name: Verify benchmark runner resources
+      shell: bash
+      run: |
+        nproc
+        lscpu
+        free -h
+        test "$(nproc)" -ge 8
+
     - name: Resolve Node.js version
       id: node
       run: sh "$GITHUB_ACTION_PATH/resolve-node.sh"

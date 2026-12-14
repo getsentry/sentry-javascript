@@ -29,5 +29,5 @@ const config = getPlaywrightConfig({
 export default {
   ...config,
   fullyParallel: true,
-  workers: 4,
+  workers: process.env.CI ? 8 : 4,
 };
