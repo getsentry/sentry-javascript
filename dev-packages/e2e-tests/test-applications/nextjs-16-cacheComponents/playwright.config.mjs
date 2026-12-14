@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os';
 import { getPlaywrightConfig, getRuntime } from '@sentry-internal/test-utils';
 
 // The static trace lifecycle variant sets this to `static`.
@@ -37,5 +38,5 @@ const config = getPlaywrightConfig({
 
 export default {
   ...config,
-  workers: process.env.CI ? 8 : config.workers,
+  workers: process.env.CI ? Math.min(8, availableParallelism()) : config.workers,
 };

@@ -89,7 +89,7 @@ on:
 jobs:
   plan_ci:
     name: Plan CI jobs
-    runs-on: ubuntu-24.04-large-js
+    runs-on: ubuntu-24.04-arm
     env:
       CACHED_DEPENDENCY_PATHS: |
         ${{ github.workspace }}/node_modules

@@ -11,5 +11,5 @@ const config = getPlaywrightConfig({
 
 export default {
   ...config,
-  workers: process.env.CI ? 8 : config.workers,
+  workers: process.env.CI ? 4 : config.workers,
 };

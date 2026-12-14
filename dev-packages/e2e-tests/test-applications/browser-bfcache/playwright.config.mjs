@@ -5,7 +5,7 @@ const config = getPlaywrightConfig(
     startCommand: `pnpm preview`,
   },
   {
-    workers: process.env.CI ? 8 : 4,
+    workers: 4,
     fullyParallel: true,
   },
 );

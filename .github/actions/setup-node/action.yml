@@ -4,14 +4,13 @@ description: 'Sets up the Node.js version of `devEngines.runtime` in the root pa
 runs:
   using: 'composite'
   steps:
-    - name: Verify benchmark runner resources
+    - name: Inspect benchmark runner resources
       shell: bash
       run: |
         nproc
         lscpu
         free -h
         sysctl net.ipv4.ip_local_port_range
-        test "$(nproc)" -ge 8
 
     - name: Resolve Node.js version
       id: node

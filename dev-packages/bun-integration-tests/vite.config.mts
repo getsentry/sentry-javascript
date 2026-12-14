@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
@@ -51,7 +52,7 @@ export default defineConfig({
         }
       : {}),
     pool: 'threads',
-    maxWorkers: process.env.CI ? 8 : undefined,
+    maxWorkers: process.env.CI ? Math.min(8, availableParallelism()) : undefined,
     reporters: process.env.DEBUG
       ? ['default', { summary: false }]
       : process.env.GITHUB_ACTIONS

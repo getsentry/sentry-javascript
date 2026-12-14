@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os';
 import type { PlaywrightTestConfig } from '@playwright/test';
 import { devices } from '@playwright/test';
 
@@ -7,7 +8,7 @@ const config: PlaywrightTestConfig = {
   fullyParallel: true,
   // Use 3 workers on CI, else use defaults (based on available CPU cores)
   // Note that 3 is a random number selected to work well with our CI setup
-  workers: process.env.CI ? 8 : undefined,
+  workers: process.env.CI ? (availableParallelism() >= 8 ? 8 : 3) : undefined,
   testMatch: /test.ts/,
 
   use: {
