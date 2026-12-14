@@ -29,13 +29,14 @@ function isAppUse(node: BaseNode): node is CallExpressionNode {
 }
 
 /**
- * Void registers all middleware of an app in one generated module: its own middleware, and the default export of
- * each file in `middleware/`. The rule turns off the spans of Void's own middleware. It names the span of a
- * middleware file after the file, because the default export of such a file has no name.
+ * Void registers the middleware of an app in the modules that it generates: its own middleware, and the default
+ * export of each file in `middleware/`. The rule turns off the spans of Void's own middleware. It names the span of
+ * a middleware file after the file, because the default export of such a file has no name.
  */
 export const voidMiddlewareRule: RewriteRule = {
   name: 'void-middleware',
-  include: { id: /^virtual:void-routes$/ },
+  // `.void/app.ts` is the outer app of the Node.js, Bun and Deno targets. It has the env check of Void.
+  include: { id: /^virtual:void-routes$|[\\/]\.void[\\/]app\.ts$/ },
   apply({ ast, state }) {
     const fileNames = new Map<string, string>();
     for (const node of ast.body) {

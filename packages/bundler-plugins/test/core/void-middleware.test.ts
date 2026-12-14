@@ -38,6 +38,17 @@ function __sentryMiddlewareSpan(handler, span) {
 `);
   });
 
+  it('marks the env check that Void adds to the outer app of the Node.js target for no span', () => {
+    const result = createCallSiteRewriter([voidMiddlewareRule]).transform(
+      'const app = new Hono();\napp.use("*", async (c, next) => next());\n',
+      '/app/.void/app.ts',
+    );
+
+    expect((result as { code: string }).code).toContain(
+      'app.use("*", __sentryMiddlewareSpan(async (c, next) => next(), false));',
+    );
+  });
+
   it('does not change the middleware of an app that Void did not generate', () => {
     expect(createCallSiteRewriter([voidMiddlewareRule]).transform(ROUTES_MODULE, '/app/src/index.ts')).toBeNull();
   });
