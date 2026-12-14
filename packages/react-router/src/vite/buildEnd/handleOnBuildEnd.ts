@@ -67,6 +67,8 @@ export const sentryOnBuildEnd: BuildEndHook = async ({ reactRouterConfig, viteCo
     url: sentryUrl,
     project: Array.isArray(project) ? undefined : project,
     headers,
+    // The CLI otherwise refuses the org-level artifact bundle assemble request of the upload.
+    limitToTarget: false,
   };
 
   const sentry = createSentrySDK(sentryOptions);
@@ -104,6 +106,8 @@ export const sentryOnBuildEnd: BuildEndHook = async ({ reactRouterConfig, viteCo
           await client.sourcemap.upload({
             directory: reactRouterConfig.buildDirectory,
             release: release?.name || 'undefined',
+            // In CI the CLI would otherwise hold the build for up to five minutes while Sentry processes the upload.
+            noWait: true,
           });
         }
       } catch (error) {

@@ -62,6 +62,9 @@ export class SentryCliAdapter {
       project,
       url: this.#options.url,
       headers: this.#options.headers,
+      // The CLI otherwise refuses requests outside `org`/`project`, including the org-level
+      // artifact bundle assemble endpoint that every source map upload needs.
+      limitToTarget: false,
     };
 
     return createSentrySDK(options);
@@ -152,6 +155,8 @@ export class SentryCliAdapter {
           ignoreFile: target.ignoreFile,
           urlPrefix: target.urlPrefix,
           allowEmpty: true,
+          // In CI the CLI would otherwise hold the build for up to five minutes while Sentry processes the upload.
+          noWait: true,
         })) as { filesUploaded?: number } | undefined;
         if (result?.filesUploaded === 0) {
           emptyDirectories.add(target.directory);
