@@ -6,7 +6,6 @@ import { setIsNitroDevServer } from '../src/devServer';
 import { createNitroModule } from '../src/module';
 
 vi.mock('../src/instruments/instrumentServer', () => ({ instrumentServer: vi.fn() }));
-vi.mock('../src/sourceMaps', () => ({ setupSourceMaps: vi.fn() }));
 vi.mock('../src/devServer', () => ({ setIsNitroDevServer: vi.fn() }));
 
 const DSN = 'https://public@o1.ingest.sentry.io/1337';
