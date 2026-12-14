@@ -1,19 +1,17 @@
 import { setTunnelDefaults } from '@sentry/core/server';
 import type { NitroModule } from 'nitro/types';
-import type { SentryNitroOptions } from './config';
 import { setIsNitroDevServer } from './devServer';
 import { instrumentServer } from './instruments/instrumentServer';
-import { setupSourceMaps } from './sourceMaps';
 
 /**
- * Creates a Nitro module to setup the Sentry SDK.
+ * Creates the Nitro module for what only `@sentry/nitro` does next to the shared Sentry Nitro module: the managed
+ * tunnel's base path and the dev server's `http.server` spans.
  */
-export function createNitroModule(sentryOptions?: SentryNitroOptions, sentryEnabledSourcemaps?: boolean): NitroModule {
+export function createNitroModule(): NitroModule {
   return {
-    name: 'sentry',
+    name: 'sentry-nitro',
     setup: nitro => {
       instrumentServer(nitro);
-      setupSourceMaps(nitro, sentryOptions, sentryEnabledSourcemaps);
 
       // In dev, this process runs the dev server (Vite's for `vite dev`), which takes each request before Nitro handles
       // it. The SDK `--import` sets up its client, and the runtime plugin only reaches the client where Nitro runs.
