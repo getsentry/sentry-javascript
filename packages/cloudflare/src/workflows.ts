@@ -41,7 +41,7 @@ import { markAsInstrumented } from './instrument';
 import { instrumentEnv } from './instrumentations/worker/instrumentEnv';
 import { addCloudResourceContext } from './scope-utils';
 import { init } from './sdk';
-import { instrumentContext } from './utils/instrumentContext';
+import { getRuntimeContext, instrumentContext } from './utils/instrumentContext';
 import type { DefaultEnv, ResolveEnv, StrictCloudflareOptions } from './types';
 import { getInvocationState } from './utils/invocationContext';
 import { withInvocationIsolationScope } from './utils/invocationScope';
@@ -281,6 +281,7 @@ export function instrumentWorkflowWithSentry<
       const [ctx, env] = args;
       const context = instrumentContext(ctx);
       const options = _INTERNAL_captureOptionsSetByUser(optionsCallback(env) || {});
+      args[0] = getRuntimeContext(ctx);
       args[1] = instrumentEnv(env as Record<string, unknown>, options) as E;
       // The native `WorkflowEntrypoint` constructor only accepts the runtime's own `ctx`,
       // so the instrumented copy replaces `this.ctx` after construction instead.
