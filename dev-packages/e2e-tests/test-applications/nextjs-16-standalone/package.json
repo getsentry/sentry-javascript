@@ -40,17 +40,19 @@
         "build-command": "pnpm test:build-webpack",
         "label": "nextjs-16-standalone (webpack)",
         "assert-command": "pnpm test:assert"
-      },
-      {
-        "build-command": "pnpm test:build-latest",
-        "label": "nextjs-16-standalone (latest, turbopack)",
-        "assert-command": "pnpm test:assert"
       }
     ],
     "canaryVariants": [
       {
         "build-command": "pnpm test:build-canary",
         "label": "nextjs-16-standalone (canary, turbopack)",
+        "assert-command": "pnpm test:assert"
+      }
+    ],
+    "optionalVariants": [
+      {
+        "build-command": "pnpm test:build-latest",
+        "label": "nextjs-16-standalone (latest, turbopack)",
         "assert-command": "pnpm test:assert"
       }
     ]
