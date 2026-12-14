@@ -45,6 +45,7 @@
       },
       {
         "runtime": "deno",
+        "deno-version": "v2.9.0",
         "label": "void (deno)"
       }
     ]
