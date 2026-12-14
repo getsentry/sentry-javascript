@@ -8,7 +8,7 @@
     "start": "PORT=3030 node --import ./instrument.mjs dist/ssr/index.js",
     "start:cloudflare": "vite preview --port 3030 --strictPort",
     "test": "playwright test",
-    "test:build": "rm -r durable-objects routes/api/native-counter.ts && pnpm install && pnpm build",
+    "test:build": "rm -r durable-objects routes/api/native-counter.ts routes/ws && pnpm install && pnpm build",
     "test:build:cloudflare": "pnpm install && pnpm build",
     "test:assert": "pnpm test"
   },
