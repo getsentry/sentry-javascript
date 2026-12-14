@@ -743,7 +743,7 @@ describe('setupSourceMaps hooks', () => {
       [{ client: true }, false],
       [{ server: true }, true],
       [true, true],
-    ])('passes the server value of `excludeTracing: %j` to the Nitro plugin', async (excludeTracing, expected) => {
+    ])('passes `excludeTracing: %j` to Vite and its server value to Nitro', async (excludeTracing, expected) => {
       const mockNuxt = createMockNuxt({ _prepare: false, dev: false });
       const { mockAddVitePlugin } = createMockAddVitePlugin();
 
@@ -754,6 +754,9 @@ describe('setupSourceMaps hooks', () => {
         dev: false,
       });
 
+      expect(mockSentryVitePlugin).toHaveBeenCalledWith(
+        expect.objectContaining({ bundleSizeOptimizations: { excludeTracing } }),
+      );
       expect(mockSentryRollupPlugin).toHaveBeenCalledWith(
         expect.objectContaining({ bundleSizeOptimizations: { excludeTracing: expected } }),
       );
