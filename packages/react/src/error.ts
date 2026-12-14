@@ -1,20 +1,10 @@
 import { captureException } from '@sentry/browser';
 import { isError } from '@sentry/core';
-import type { ErrorInfo } from 'react';
 
-/**
- * The error info React DOM passes to the `onCaughtError`, `onUncaughtError` and `onRecoverableError` options of
- * `createRoot` and `hydrateRoot`. It is not React's `ErrorInfo` (`componentStack?: string | null`), which is only
- * used by `componentDidCatch`.
- *
- * This is not derived from `@types/react-dom`, because it is not a dependency and its types differ between versions:
- * - v18 only has `onRecoverableError`, with `ErrorInfo` (`componentStack?: string`).
- * - v19 adds `onCaughtError` and `onUncaughtError`, with an inline `componentStack?: string | undefined`.
- *
- * With `exactOptionalPropertyTypes`, `string` and `string | undefined` are not interchangeable for an optional
- * property. Taking `string | undefined` accepts the error info of all three options in both versions.
- */
-type ReactDOMErrorInfo = { componentStack?: string | undefined };
+// React DOM root options pass `componentStack?: string | undefined`, React's `ErrorInfo` (`componentDidCatch`) has
+// `string | null`. The handler must accept both under `exactOptionalPropertyTypes`. Not derived from
+// `@types/react-dom`, because it is not a dependency and its types differ between v18 and v19.
+type ReactErrorInfo = { componentStack?: string | null | undefined; digest?: string | null | undefined };
 
 /**
  * Recurse through `error.cause` chain to set cause on an error.
@@ -53,7 +43,7 @@ export function setCause(error: Error & { cause?: Error }, cause: Error): void {
 export function captureReactException(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   error: any,
-  { componentStack }: ErrorInfo,
+  { componentStack }: ReactErrorInfo,
   hint?: Parameters<typeof captureException>[1],
 ): string {
   // Create a stack trace from the componentStack param and link it to the original error
@@ -96,18 +86,15 @@ export function captureReactException(
  */
 export function reactErrorHandler(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  callback?: (error: any, errorInfo: ReactDOMErrorInfo, eventId: string) => void,
+  callback?: (error: any, errorInfo: ReactErrorInfo, eventId: string) => void,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-): (error: any, errorInfo: ReactDOMErrorInfo) => void {
+): (error: any, errorInfo: ReactErrorInfo) => void {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return (error: any, errorInfo: ReactDOMErrorInfo) => {
+  return (error: any, errorInfo: ReactErrorInfo) => {
     const hasCallback = !!callback;
-    // React's `ErrorInfo` expects a string, React DOM's `componentStack` can be `undefined`
-    const eventId = captureReactException(
-      error,
-      { componentStack: errorInfo.componentStack ?? '' },
-      { mechanism: { handled: hasCallback, type: 'auto.function.react.error_handler' } },
-    );
+    const eventId = captureReactException(error, errorInfo, {
+      mechanism: { handled: hasCallback, type: 'auto.function.react.error_handler' },
+    });
     if (hasCallback) {
       callback(error, errorInfo, eventId);
     }
