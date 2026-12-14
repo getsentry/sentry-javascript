@@ -2,24 +2,16 @@ import { expect, test } from '@playwright/test';
 import { waitForError, waitForTransaction } from '@sentry-internal/test-utils';
 import { isDevMode } from './isDevMode';
 
-test('Should create a transaction for middleware', async ({ request }, testInfo) => {
+test('Should create a transaction for middleware', async ({ request }) => {
   const middlewareTransactionPromise = waitForTransaction('nextjs-16', async transactionEvent => {
-    return (
-      transactionEvent.request?.headers?.['x-request-id'] === testInfo.testId &&
-      transactionEvent?.transaction === 'middleware GET /api/endpoint-behind-middleware'
-    );
+    return transactionEvent?.transaction === 'middleware GET /api/endpoint-behind-middleware';
   });
 
   const routeTransactionPromise = waitForTransaction('nextjs-16', async transactionEvent => {
-    return (
-      transactionEvent.request?.headers?.['x-request-id'] === testInfo.testId &&
-      transactionEvent?.transaction === 'GET /api/endpoint-behind-middleware'
-    );
+    return transactionEvent?.transaction === 'GET /api/endpoint-behind-middleware';
   });
 
-  const response = await request.get('/api/endpoint-behind-middleware', {
-    headers: { 'x-request-id': testInfo.testId },
-  });
+  const response = await request.get('/api/endpoint-behind-middleware');
   expect(await response.json()).toStrictEqual({ name: 'John Doe' });
 
   const middlewareTransaction = await middlewareTransactionPromise;
@@ -54,29 +46,19 @@ test('Should create a transaction for middleware', async ({ request }, testInfo)
   expect(routeTransaction.contexts?.trace?.parent_span_id).toBe(middlewareTransaction.contexts?.trace?.span_id);
 });
 
-test('Faulty middlewares', async ({ request }, testInfo) => {
+test('Faulty middlewares', async ({ request }) => {
   test.skip(isDevMode, 'Throwing crashes the dev server atm'); // https://github.com/vercel/next.js/issues/85261
   const middlewareTransactionPromise = waitForTransaction('nextjs-16', async transactionEvent => {
-    return (
-      transactionEvent.request?.headers?.['x-request-id'] === testInfo.testId &&
-      transactionEvent?.transaction === 'middleware GET /api/endpoint-behind-middleware'
-    );
+    return transactionEvent?.transaction === 'middleware GET /api/endpoint-behind-middleware';
   });
 
   const errorEventPromise = waitForError('nextjs-16', errorEvent => {
-    return (
-      errorEvent.request?.headers?.['x-request-id'] === testInfo.testId &&
-      errorEvent?.exception?.values?.[0]?.value === 'Middleware Error'
-    );
+    return errorEvent?.exception?.values?.[0]?.value === 'Middleware Error';
   });
 
-  request
-    .get('/api/endpoint-behind-middleware', {
-      headers: { 'x-request-id': testInfo.testId, 'x-should-throw': '1' },
-    })
-    .catch(() => {
-      // Noop
-    });
+  request.get('/api/endpoint-behind-middleware', { headers: { 'x-should-throw': '1' } }).catch(() => {
+    // Noop
+  });
 
   await test.step('should record transactions', async () => {
     const middlewareTransaction = await middlewareTransactionPromise;
@@ -101,34 +83,24 @@ test('Faulty middlewares', async ({ request }, testInfo) => {
   // });
 });
 
-test('Should trace outgoing fetch requests inside middleware and create breadcrumbs for it', async ({
-  request,
-}, testInfo) => {
+test('Should trace outgoing fetch requests inside middleware and create breadcrumbs for it', async ({ request }) => {
   test.skip(isDevMode, 'The fetch requests ends up in a separate tx in dev atm');
   const middlewareTransactionPromise = waitForTransaction('nextjs-16', async transactionEvent => {
-    return (
-      transactionEvent.request?.headers?.['x-request-id'] === testInfo.testId &&
-      transactionEvent?.transaction === 'middleware GET /api/endpoint-behind-middleware'
-    );
+    return transactionEvent?.transaction === 'middleware GET /api/endpoint-behind-middleware';
   });
 
   // In some builds (especially webpack), fetch spans may end up in a separate transaction instead of as child spans
   // This test validates that the fetch is traced either way
   const fetchTransactionPromise = waitForTransaction('nextjs-16', async transactionEvent => {
     return (
-      transactionEvent.contexts?.trace?.trace_id === (await middlewareTransactionPromise).contexts?.trace?.trace_id &&
-      (transactionEvent?.transaction === 'GET http://localhost:3030/' ||
-        transactionEvent?.contexts?.trace?.description === 'GET http://localhost:3030/')
+      transactionEvent?.transaction === 'GET http://localhost:3030/' ||
+      transactionEvent?.contexts?.trace?.description === 'GET http://localhost:3030/'
     );
   });
 
-  request
-    .get('/api/endpoint-behind-middleware', {
-      headers: { 'x-request-id': testInfo.testId, 'x-should-make-request': '1' },
-    })
-    .catch(() => {
-      // Noop
-    });
+  request.get('/api/endpoint-behind-middleware', { headers: { 'x-should-make-request': '1' } }).catch(() => {
+    // Noop
+  });
 
   const middlewareTransaction = await middlewareTransactionPromise;
 

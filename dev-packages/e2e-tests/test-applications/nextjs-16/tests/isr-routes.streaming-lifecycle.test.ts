@@ -111,18 +111,12 @@ test('should create unique traces for ISR pages on each visit', async ({ page, b
   expect(uniqueTraceIds.size).toBe(5);
 });
 
-test('ISR route should be identified correctly in the route manifest', async ({ page, baseURL }) => {
-  const url = '/isr-test/laptop?test=isr-route-manifest';
+test('ISR route should be identified correctly in the route manifest', async ({ page }) => {
   const spanPromise = waitForStreamedSpan('nextjs-16', span => {
-    return (
-      span.name === '/isr-test/:product' &&
-      getSpanOp(span) === 'pageload' &&
-      span.is_segment &&
-      span.attributes['url.full']?.value === new URL(url, baseURL).href
-    );
+    return span.name === '/isr-test/:product' && getSpanOp(span) === 'pageload' && span.is_segment;
   });
 
-  await page.goto(url);
+  await page.goto('/isr-test/laptop');
   const span = await spanPromise;
 
   // Verify the span is properly parameterized

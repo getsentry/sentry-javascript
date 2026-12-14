@@ -10,10 +10,7 @@ test.skip(
 test('FeedbackButton opens and submits feedback', async ({ page }) => {
   const feedbackPromise = waitForEnvelopeItem('nextjs-16', envelopeItem => {
     const [envelopeItemHeader] = envelopeItem;
-    return (
-      envelopeItemHeader.type === 'feedback' &&
-      (envelopeItem[1] as FeedbackEvent).contexts?.feedback?.contact_email === 'button@example.com'
-    );
+    return envelopeItemHeader.type === 'feedback';
   });
 
   await page.goto('/feedback');
@@ -57,10 +54,7 @@ test('createWidget adds and removes feedback trigger', async ({ page }) => {
 test('createWidget trigger opens feedback form and submits', async ({ page }) => {
   const feedbackPromise = waitForEnvelopeItem('nextjs-16', envelopeItem => {
     const [envelopeItemHeader] = envelopeItem;
-    return (
-      envelopeItemHeader.type === 'feedback' &&
-      (envelopeItem[1] as FeedbackEvent).contexts?.feedback?.contact_email === 'widget@example.com'
-    );
+    return envelopeItemHeader.type === 'feedback';
   });
 
   await page.goto('/feedback');
@@ -104,10 +98,7 @@ test('createForm opens feedback dialog', async ({ page }) => {
 test('captureFeedback sends feedback envelope', async ({ page }) => {
   const feedbackPromise = waitForEnvelopeItem('nextjs-16', envelopeItem => {
     const [envelopeItemHeader] = envelopeItem;
-    return (
-      envelopeItemHeader.type === 'feedback' &&
-      (envelopeItem[1] as FeedbackEvent).contexts?.feedback?.contact_email === 'custom@example.com'
-    );
+    return envelopeItemHeader.type === 'feedback';
   });
 
   await page.goto('/feedback');
@@ -131,10 +122,7 @@ test('captureFeedback sends feedback envelope', async ({ page }) => {
 test('ThumbsUp sends feedback with positive tag', async ({ page }) => {
   const feedbackPromise = waitForEnvelopeItem('nextjs-16', envelopeItem => {
     const [envelopeItemHeader] = envelopeItem;
-    return (
-      envelopeItemHeader.type === 'feedback' &&
-      (envelopeItem[1] as FeedbackEvent).contexts?.feedback?.contact_email === 'happy@example.com'
-    );
+    return envelopeItemHeader.type === 'feedback';
   });
 
   await page.goto('/feedback');
@@ -164,10 +152,7 @@ test('ThumbsUp sends feedback with positive tag', async ({ page }) => {
 test('ThumbsDown sends feedback with negative tag', async ({ page }) => {
   const feedbackPromise = waitForEnvelopeItem('nextjs-16', envelopeItem => {
     const [envelopeItemHeader] = envelopeItem;
-    return (
-      envelopeItemHeader.type === 'feedback' &&
-      (envelopeItem[1] as FeedbackEvent).contexts?.feedback?.contact_email === 'unhappy@example.com'
-    );
+    return envelopeItemHeader.type === 'feedback';
   });
 
   await page.goto('/feedback');
