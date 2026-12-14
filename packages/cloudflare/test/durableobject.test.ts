@@ -472,38 +472,74 @@ describe('instrumentDurableObjectWithSentry', () => {
     expect(obj.rpcMethod()).toBe('result');
   });
 
-  it('skips non-configurable prototype methods instead of failing construction', () => {
-    const testClass = class {
-      sealedMethod() {
-        return 'sealed-result';
-      }
-
-      rpcMethod() {
-        return 'rpc-result';
-      }
+  // The shape of the methods that Void's `defineDurableState()` makes. They cannot be replaced on the prototype.
+  describe('prototype methods that are neither writable nor configurable', () => {
+    const rpcMeta = {
+      __sentry_rpc_meta__: { 'sentry-trace': 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-1', baggage: '' },
     };
-    Object.defineProperty(testClass.prototype, 'sealedMethod', {
-      value: testClass.prototype.sealedMethod,
-      writable: false,
-      enumerable: false,
-      configurable: false,
+
+    it('instruments them, with the instance as receiver and without the trace metadata argument', () => {
+      const startSpanSpy = vi.spyOn(SentryCore, 'startSpan').mockImplementation((_, callback) => callback({} as any));
+      vi.spyOn(SentryCore, 'getClient').mockReturnValue(undefined);
+
+      class WithLockedMethod {
+        #secret = 42;
+
+        static {
+          Object.defineProperty(this.prototype, 'lockedMethod', {
+            enumerable: false,
+            value(this: WithLockedMethod, ...args: unknown[]) {
+              return [this.#secret, ...args];
+            },
+          });
+        }
+
+        rpcMethod() {
+          return 'rpc-result';
+        }
+      }
+
+      const instrumented = instrumentDurableObjectWithSentry(vi.fn().mockReturnValue({}), WithLockedMethod as any);
+      const obj = Reflect.construct(instrumented, []);
+
+      expect(obj).toBeInstanceOf(WithLockedMethod);
+      expect(obj.lockedMethod('a', rpcMeta)).toEqual([42, 'a']);
+      expect(startSpanSpy).toHaveBeenCalledTimes(1);
+      expect(getInstrumented(obj.rpcMethod)).toBeTruthy();
     });
-    const originalSealedMethod = testClass.prototype.sealedMethod;
 
-    const instrumented = instrumentDurableObjectWithSentry(vi.fn().mockReturnValue({}), testClass as any);
+    it('keeps a method that overrides one of them', () => {
+      class Base {
+        static {
+          Object.defineProperty(this.prototype, 'method', { value: () => 'base' });
+        }
+      }
+      class Sub extends Base {
+        method() {
+          return 'sub';
+        }
+      }
 
-    let obj: any;
-    expect(() => {
-      obj = Reflect.construct(instrumented, []);
-    }).not.toThrow();
+      const instrumented = instrumentDurableObjectWithSentry(vi.fn().mockReturnValue({}), Sub as any);
 
-    // The non-configurable method keeps its original (unwrapped) implementation
-    expect(testClass.prototype.sealedMethod).toBe(originalSealedMethod);
-    expect(obj.sealedMethod()).toBe('sealed-result');
+      expect(Reflect.construct(instrumented, []).method()).toBe('sub');
+    });
 
-    // Other methods on the same prototype are still wrapped
-    expect(getInstrumented(obj.rpcMethod)).toBeTruthy();
-    expect(obj.rpcMethod()).toBe('rpc-result');
+    it('does not fail construction when the instance is not extensible', () => {
+      class NotExtensible {
+        constructor() {
+          Object.preventExtensions(this);
+        }
+
+        static {
+          Object.defineProperty(this.prototype, 'lockedMethod', { value: () => 'result' });
+        }
+      }
+
+      const instrumented = instrumentDurableObjectWithSentry(vi.fn().mockReturnValue({}), NotExtensible as any);
+
+      expect(Reflect.construct(instrumented, []).lockedMethod()).toBe('result');
+    });
   });
 
   it('instruments built-in handlers installed as read-only own properties', () => {
