@@ -4,7 +4,7 @@ import { consoleSandbox, defineIntegration, isObjectLike } from '@sentry/core';
 import type { TanstackAIOptions } from '../ai/tanstack-ai';
 import { instrumentTanstackAIChatCall } from '../ai/tanstack-ai';
 import type { TanstackAIActivity } from '../ai/tanstack-ai/activities';
-import { startTanstackAIActivitySpan } from '../ai/tanstack-ai/activities';
+import { instrumentTanstackAISummarizeStreamCall, startTanstackAIActivitySpan } from '../ai/tanstack-ai/activities';
 import { TANSTACK_AI_INTEGRATION_NAME, TANSTACK_AI_MIDDLEWARE_BRAND } from '../ai/tanstack-ai/constants';
 import { CHANNELS } from '../orchestrion/channels';
 import { tanstackAiModuleNames } from '../orchestrion/config/tanstack-ai';
@@ -65,6 +65,17 @@ function instrumentTanstackAI(options: TanstackAIOptions): void {
       data.arguments[0] = instrumentTanstackAIChatCall(options, call);
     });
   });
+  diagnosticsChannel
+    .tracingChannel<OrchestrionChannelContext>(CHANNELS.TANSTACK_AI_SUMMARIZE_STREAM)
+    .start.subscribe(message => {
+      safeChannelCallback(() => {
+        const data = message as OrchestrionChannelContext;
+        const call = data.arguments[0];
+        if (isObjectLike(call)) {
+          data.arguments[0] = instrumentTanstackAISummarizeStreamCall(options, call);
+        }
+      });
+    });
 }
 
 function instrumentTanstackAIActivities(options: TanstackAIOptions): void {

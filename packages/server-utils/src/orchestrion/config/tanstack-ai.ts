@@ -20,6 +20,17 @@ export const tanstackAiConfig = [
     module: { name: '@tanstack/ai', versionRange: '>=1.0.0 <2.0.0', filePath: 'dist/esm/activities/evaluate/index.js' },
     functionQuery: { functionName: 'decide', kind: 'Async' },
   },
+  // With `stream: true`, `summarize()` reads `summarizeStream` of the adapter, when it has one, and does
+  // not call `runSummarize`. The integration wraps that method, like it does in `chat()`.
+  {
+    channelName: 'summarizeStream',
+    module: {
+      name: '@tanstack/ai',
+      versionRange: '>=1.0.0 <2.0.0',
+      filePath: 'dist/esm/activities/summarize/index.js',
+    },
+    functionQuery: { functionName: 'summarize', kind: 'Sync' },
+  },
   // The media activities and `summarize()` hand their work to an inner `run*` function, which the
   // streaming variants of the media activities also call.
   {
@@ -76,6 +87,7 @@ export const tanstackAiChannels = {
   TANSTACK_AI_EMBED: 'orchestrion:@tanstack/ai:embed',
   TANSTACK_AI_DECIDE: 'orchestrion:@tanstack/ai:decide',
   TANSTACK_AI_SUMMARIZE: 'orchestrion:@tanstack/ai:summarize',
+  TANSTACK_AI_SUMMARIZE_STREAM: 'orchestrion:@tanstack/ai:summarizeStream',
   TANSTACK_AI_GENERATE_IMAGE: 'orchestrion:@tanstack/ai:generateImage',
   TANSTACK_AI_GENERATE_SPEECH: 'orchestrion:@tanstack/ai:generateSpeech',
   TANSTACK_AI_GENERATE_TRANSCRIPTION: 'orchestrion:@tanstack/ai:generateTranscription',

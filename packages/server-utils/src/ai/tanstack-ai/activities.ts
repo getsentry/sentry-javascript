@@ -1,5 +1,5 @@
 import type { Span } from '@sentry/core';
-import { isObjectLike, startInactiveSpan, stringify } from '@sentry/core';
+import { isObjectLike, startInactiveSpan, stringify, withActiveSpan } from '@sentry/core';
 import {
   GEN_AI_EMBEDDINGS_INPUT,
   GEN_AI_INPUT_MESSAGES,
@@ -14,11 +14,18 @@ import {
 import type { GenAiSpanResult } from '../core/span-hooks';
 import { runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
 import { getEvaluationInputMessages, getEvaluationOutputMessages } from '../core/decide';
-import { getGenAiSpanOp, mapObjectValues, markCancelledIfAborted, resolveGenAiCallRecording } from '../core/utils';
+import {
+  getErrorStatus,
+  getGenAiSpanOp,
+  mapObjectValues,
+  markCancelledIfAborted,
+  resolveGenAiCallRecording,
+} from '../core/utils';
 import { TANSTACK_AI_ORIGIN } from './constants';
 import type { TanstackAIOptions } from './index';
 import type { TanstackAICallInfo } from './types';
 import { getRequestAttributes, getUsageAttributes, toGenAiPart } from './utils';
+import { bindAsyncIterable } from './wrap';
 
 /** The activities that we trace. The media activities and `summarize()` are `generate_content` spans. */
 export type TanstackAIActivity = 'embed' | 'decide' | 'summarize' | 'image' | 'speech' | 'transcription' | 'audio';
@@ -156,4 +163,68 @@ function toMediaPart(modality: string, media: unknown): Record<string, unknown> 
         ? { type: 'url', value: url, mimeType: contentType }
         : { type: 'data', mimeType: contentType },
   });
+}
+
+/**
+ * Wraps `summarizeStream` of the adapter of a `summarize({ stream: true })` call. `summarize()` reads it in
+ * place of `runSummarize` when the adapter has it. The span starts with the stream and is active while
+ * it runs, so the provider integrations skip its request. It ends at the result chunk or at an error.
+ */
+export function instrumentTanstackAISummarizeStreamCall(
+  options: TanstackAIOptions,
+  call: TanstackAICallInfo,
+): TanstackAICallInfo {
+  const adapter = call.adapter;
+  if (!call.stream || !isObjectLike(adapter) || typeof adapter.summarizeStream !== 'function') {
+    return call;
+  }
+  const wrapped = new Proxy(adapter, {
+    get(target, prop) {
+      const value: unknown = Reflect.get(target, prop);
+      if (typeof value !== 'function') {
+        return value;
+      }
+      if (prop !== 'summarizeStream') {
+        // Adapters are class instances, and their methods can use private fields.
+        return value.bind(target);
+      }
+      return (...args: unknown[]) => traceSummarizeStream(options, call, () => value.apply(target, args));
+    },
+  });
+  return { ...call, adapter: wrapped };
+}
+
+async function* traceSummarizeStream(
+  options: TanstackAIOptions,
+  call: TanstackAICallInfo,
+  getStream: () => AsyncIterable<unknown>,
+): AsyncGenerator<unknown> {
+  const [span, endSpan] = startTanstackAIActivitySpan(options, 'summarize', call);
+  let ended = false;
+  const end = (result: GenAiSpanResult<unknown>): void => {
+    if (!ended) {
+      ended = true;
+      if ('error' in result) {
+        span.setStatus(getErrorStatus(call.abortSignal as AbortSignal | undefined));
+      }
+      endSpan(result);
+      span.end();
+    }
+  };
+  try {
+    for await (const chunk of bindAsyncIterable(withActiveSpan(span, getStream), span)) {
+      if (isObjectLike(chunk) && chunk.type === 'CUSTOM' && chunk.name === 'generation:result') {
+        end({ response: chunk.value });
+      } else if (isObjectLike(chunk) && chunk.type === 'RUN_ERROR') {
+        end({ error: new Error(typeof chunk.message === 'string' ? chunk.message : 'Summarization failed') });
+      }
+      yield chunk;
+    }
+  } catch (error) {
+    end({ error });
+    throw error;
+  } finally {
+    // The stream ended with no result, or the caller stopped reading it.
+    end({ response: undefined });
+  }
 }
