@@ -263,6 +263,37 @@ describe('parseStringToURLObject', () => {
         hash: '#section',
       },
     ],
+    [
+      'relative URL with an absolute URL in its query',
+      '/login?next=https://somedomain.com/',
+      {
+        isRelative: true,
+        pathname: '/login',
+        search: '?next=https://somedomain.com/',
+        hash: '',
+      },
+    ],
+    [
+      'relative URL with an absolute URL in its hash',
+      '/login#next=https://somedomain.com/',
+      {
+        isRelative: true,
+        pathname: '/login',
+        search: '',
+        hash: '#next=https://somedomain.com/',
+      },
+    ],
+    [
+      'relative URL with an absolute URL in its path',
+      '/proxy/https://somedomain.com/image.png',
+      {
+        isRelative: true,
+        pathname: '/proxy/https://somedomain.com/image.png',
+        search: '',
+        hash: '',
+      },
+    ],
+    ['blob URL', 'blob:https://somedomain.com/uuid', expect.any(URL)],
     ['URL with port', 'https://somedomain.com:8080/path', expect.any(URL)],
     ['URL with auth', 'https://user:pass@somedomain.com', expect.any(URL)],
     ['URL with special chars', 'https://somedomain.com/path/with spaces/and/special@chars', expect.any(URL)],

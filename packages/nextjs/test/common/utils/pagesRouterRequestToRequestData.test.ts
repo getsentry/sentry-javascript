@@ -34,6 +34,16 @@ describe('pagesRouterRequestToRequestData', () => {
     });
   });
 
+  it('restores the basePath from a relative `initURL` with an absolute URL in its query', () => {
+    expect(
+      pagesRouterRequestToRequestData(
+        createRequest('/login?next=https://app.example.com/', '/base/login?next=https://app.example.com/'),
+      ),
+    ).toMatchObject({
+      url: 'http://example.com/base/login?next=https://app.example.com/',
+    });
+  });
+
   it('restores the basePath for the basePath root', () => {
     expect(pagesRouterRequestToRequestData(createRequest('/', '/base'))).toMatchObject({
       url: 'http://example.com/base',

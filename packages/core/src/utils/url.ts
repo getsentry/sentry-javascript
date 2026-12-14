@@ -77,7 +77,8 @@ export function isURLObjectRelative(url: URLObject): url is RelativeURL {
  * @returns The parsed URL object or undefined if the URL is invalid
  */
 export function parseStringToURLObject(url: string, urlBase?: string | URL | undefined): URLObject | undefined {
-  const isRelative = url.indexOf('://') <= 0 && url.indexOf('//') !== 0;
+  // A scheme cannot contain `/`, `?` or `#`. A `://` after one of them is in the path, query or fragment.
+  const isRelative = !/^[^/?#]+:\/\//.test(url) && !url.startsWith('//');
   const base = urlBase ?? (isRelative ? DEFAULT_BASE_URL : undefined);
   try {
     // Use `canParse` to short-circuit the URL constructor if it's not a valid URL
