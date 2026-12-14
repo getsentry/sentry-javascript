@@ -194,9 +194,17 @@ async function instrumentHandle(
 ): Promise<Response> {
   const requestStart = timestampInSeconds();
   const routeId = event.route?.id;
+  const kitRootSpan = event.tracing?.enabled ? event.tracing.root : undefined;
 
   if (!routeId && !options.handleUnknownRoutes) {
-    return resolve(event);
+    const res = await resolve(event);
+
+    // SvelteKit starts its root span also for a request without a route.
+    if (kitRootSpan) {
+      setHttpStatus(kitRootSpan, res.status);
+    }
+
+    return res;
   }
 
   // caching the result of the version check in `options.injectFetchProxyScript`
@@ -234,7 +242,6 @@ async function instrumentHandle(
         // https://github.com/getsentry/sentry-javascript/issues/14583
         normalizedRequest: winterCGRequestToRequestData(event.request),
       });
-      const kitRootSpan = event.tracing?.enabled ? event.tracing?.root : undefined;
 
       if (kitRootSpan) {
         // Update the root span emitted from SvelteKit to resemble a `http.server` span
@@ -281,8 +288,10 @@ async function instrumentHandle(
         }),
       });
 
-      if (sentrySpan) {
-        setHttpStatus(sentrySpan, res.status);
+      // SvelteKit sets the response status only on its `resolve` span, not on its root span.
+      const requestSpan = sentrySpan ?? kitRootSpan;
+      if (requestSpan) {
+        setHttpStatus(requestSpan, res.status);
       }
 
       return res;
