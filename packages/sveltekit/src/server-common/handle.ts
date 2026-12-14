@@ -199,7 +199,8 @@ async function instrumentHandle(
   if (!routeId && !options.handleUnknownRoutes) {
     const res = await resolve(event);
 
-    // SvelteKit starts its root span also for a request without a route.
+    // With SvelteKit's tracing, Kit has already started a root span for this request, and the SDK sends it.
+    // Without the response status, that span reports a 404 as a successful request.
     if (kitRootSpan) {
       setHttpStatus(kitRootSpan, res.status);
     }
@@ -288,7 +289,7 @@ async function instrumentHandle(
         }),
       });
 
-      // SvelteKit sets the response status only on its `resolve` span, not on its root span.
+      // Kit sets the response status on its `sveltekit.resolve` span only, so its root span gets the status here.
       const requestSpan = sentrySpan ?? kitRootSpan;
       if (requestSpan) {
         setHttpStatus(requestSpan, res.status);
