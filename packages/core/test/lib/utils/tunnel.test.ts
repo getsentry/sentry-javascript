@@ -767,10 +767,9 @@ describe('isTunnelRequest request shapes', () => {
     expect(isTunnelRequestFor(request, { allowedDsns: [TEST_DSN] })).toBe(true);
   });
 
-  it('matches an absolute URL whose host is not a valid URL host', () => {
-    // Deno and Bun build `Request.url` from the `Host` header, which a client can send malformed.
+  it('does not match an absolute URL whose host is not a valid URL host', () => {
     expect(isTunnelRequestFor({ method: 'POST', url: `http://[::bad${tunnelPath}` }, { allowedDsns: [TEST_DSN] })).toBe(
-      true,
+      false,
     );
   });
 
