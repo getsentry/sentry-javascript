@@ -77,41 +77,39 @@ function instrumentTanstackAIActivities(options: TanstackAIOptions): void {
   for (const { channel, activity } of ACTIVITY_CHANNELS) {
     bindTracingChannelToSpan(
       diagnosticsChannel.tracingChannel<ActivityChannelContext>(channel),
-      data =>
-        safeChannelCallback(() => {
-          const call = data.arguments[0];
-          if (!isObjectLike(call)) {
-            return undefined;
-          }
-          const [span, endSpan] = startTanstackAIActivitySpan(options, activity, call);
-          data._sentryEndSpan = endSpan;
-          return span;
-        }),
+      data => {
+        const call = data.arguments[0];
+        if (!isObjectLike(call)) {
+          return undefined;
+        }
+        const [span, endSpan] = startTanstackAIActivitySpan(options, activity, call);
+        data._sentryEndSpan = endSpan;
+        return span;
+      },
       { beforeSpanEnd: endActivitySpan },
     );
   }
 
   bindTracingChannelToSpan(
     diagnosticsChannel.tracingChannel<ActivityChannelContext>(CHANNELS.TANSTACK_AI_SUMMARIZE_STREAM),
-    data =>
-      safeChannelCallback(() => {
-        const call = data.arguments[0];
-        if (!isObjectLike(call) || !isNativeSummarizeStream(call)) {
-          return undefined;
-        }
-        const [span, endSpan] = startTanstackAIActivitySpan(options, 'summarize', call);
-        span.setAttribute(GEN_AI_RESPONSE_STREAMING, true);
-        data._sentryEndSpan = endSpan;
-        data.arguments[0] = wrapSummarizeStreamCall(
-          call,
-          span,
-          result => {
-            data.result = result;
-          },
-          error => data._sentryEnd?.(error),
-        );
-        return span;
-      }),
+    data => {
+      const call = data.arguments[0];
+      if (!isObjectLike(call) || !isNativeSummarizeStream(call)) {
+        return undefined;
+      }
+      const [span, endSpan] = startTanstackAIActivitySpan(options, 'summarize', call);
+      span.setAttribute(GEN_AI_RESPONSE_STREAMING, true);
+      data._sentryEndSpan = endSpan;
+      data.arguments[0] = wrapSummarizeStreamCall(
+        call,
+        span,
+        result => {
+          data.result = result;
+        },
+        error => data._sentryEnd?.(error),
+      );
+      return span;
+    },
     {
       // `summarize()` returns the stream before it runs, so the span ends with the stream.
       deferSpanEnd: ({ data, end }) => {
@@ -124,7 +122,7 @@ function instrumentTanstackAIActivities(options: TanstackAIOptions): void {
 }
 
 function endActivitySpan(_span: unknown, data: ActivityChannelContext): void {
-  safeChannelCallback(() => data._sentryEndSpan?.('error' in data ? { error: data.error } : { response: data.result }));
+  data._sentryEndSpan?.('error' in data ? { error: data.error } : { response: data.result });
 }
 
 function warnOtelMiddleware(): void {
