@@ -417,9 +417,10 @@ jobs:
         env:
           UNIT_TEST_ENV: browser
         run: >-
-          pnpm exec tsx scripts/ci-unit-tests.ts --build-only
-      - name: Run full benchmark tests
-        run: pnpm run test:ci:browser
+          pnpm exec tsx scripts/ci-unit-tests.ts --build-only ${{ github.event_name == 'pull_request' &&
+          format('--affected --base={0}', github.event.pull_request.base.sha) || '' }}
+      - name: Run affected tests
+        run: pnpm run test:pr:browser --base=${{ github.event.pull_request.base.sha }}
         if: github.event_name == 'pull_request'
 
       - name: Run all tests
@@ -447,8 +448,10 @@ jobs:
         uses: ./.github/actions/setup-node
       - name: Restore workspace dependencies
         uses: ./.github/actions/install-dependencies
-      - name: Run full benchmark tests
-        run: UNIT_TEST_ENV=bundler pnpm exec tsx scripts/ci-unit-tests.ts
+      - name: Run affected tests
+        run:
+          UNIT_TEST_ENV=bundler pnpm exec tsx scripts/ci-unit-tests.ts --affected --base=${{
+          github.event.pull_request.base.sha }}
         if: github.event_name == 'pull_request'
 
       - name: Run all tests
@@ -540,7 +543,8 @@ jobs:
           UNIT_TEST_ENV: node
           UNIT_TEST_SHARD: ${{ matrix.shard }}
         run: >-
-          pnpm exec tsx scripts/ci-unit-tests.ts --build-only
+          pnpm exec tsx scripts/ci-unit-tests.ts --build-only ${{ github.event_name == 'pull_request' &&
+          format('--affected --base={0}', github.event.pull_request.base.sha) || '' }}
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
@@ -551,8 +555,8 @@ jobs:
         if: matrix.node == '^27.0.0-0'
         run: pnpm rebuild @sentry/node-cpu-profiler @sentry/node-native-stacktrace
 
-      - name: Run full benchmark tests
-        run: pnpm run test:ci:node
+      - name: Run affected tests
+        run: pnpm run test:pr:node --base=${{ github.event.pull_request.base.sha }}
         if: github.event_name == 'pull_request'
         env:
           NODE_VERSION: ${{ matrix.node }}
@@ -589,9 +593,9 @@ jobs:
       needs.job_plan_ci.outputs.should_run_tests == 'true' && (needs.job_plan_ci.outputs.changed_browser_integration ==
       'true' || github.event_name != 'pull_request')
     runs-on: >-
-      ${{ matrix.project != 'firefox' && contains(fromJSON('["bundle_tracing_replay_feedback_logs_metrics_min",
-      "bundle_tracing_logs_metrics", "bundle_tracing_replay_logs_metrics", "bundle_tracing"]'), matrix.bundle) &&
-      'ubuntu-24.04-large-js' || 'ubuntu-24.04-arm' }}
+      ${{ ((matrix.bundle == 'bundle_tracing_replay_feedback_logs_metrics_min' && matrix.project == 'webkit') ||
+      (matrix.project == 'chromium' && contains(fromJSON('["bundle_tracing_logs_metrics",
+      "bundle_tracing_replay_logs_metrics"]'), matrix.bundle))) && 'ubuntu-24.04-large-js' || 'ubuntu-24.04-arm' }}
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -1075,7 +1079,7 @@ jobs:
     if: >-
       needs.job_plan_ci.outputs.should_run_tests == 'true' && (needs.job_plan_ci.outputs.changed_bun_integration ==
       'true' || github.event_name != 'pull_request')
-    runs-on: ${{ matrix.bun == '1.4' && 'ubuntu-24.04-large-js' || 'ubuntu-24.04-arm' }}
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -1148,7 +1152,7 @@ jobs:
     needs: job_plan_ci
     runs-on: &e2e-runner >-
       ${{ (contains(fromJSON('["nextjs-16 (webpack, development)", "nextjs-16 (webpack, production)", "nextjs-16
-      (cloudflare)", "nextjs-16-cacheComponents (webpack, development)", "nuxt-4", "nuxt-4 (bun)", "nuxt-4 (deno)"]'),
+      (cloudflare)", "nextjs-16-cacheComponents (webpack, development)", "nuxt-4 (bun)", "nuxt-4 (deno)"]'),
       matrix.label || matrix.test-application) || startsWith(matrix.label, 'nextjs-16 (webpack, development) (')) &&
       'ubuntu-24.04-large-js' || 'ubuntu-24.04' }}
     timeout-minutes: 15

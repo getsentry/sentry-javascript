@@ -39,9 +39,7 @@ runs:
       uses: ./.github/actions/install-pnpm
 
     - name: Save Node.js and pnpm
-      if:
-        steps.cache.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/develop' || (github.head_ref ||
-        github.ref_name) == 'feat/benchmark-large-js-late-jobs')
+      if: steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/develop'
       uses: actions/cache/save@v6.1.0
       with:
         path: |

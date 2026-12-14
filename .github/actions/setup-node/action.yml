@@ -4,14 +4,6 @@ description: 'Sets up the Node.js version of `devEngines.runtime` in the root pa
 runs:
   using: 'composite'
   steps:
-    - name: Inspect benchmark runner resources
-      shell: bash
-      run: |
-        nproc
-        lscpu
-        free -h
-        sysctl net.ipv4.ip_local_port_range
-
     - name: Resolve Node.js version
       id: node
       run: sh "$GITHUB_ACTION_PATH/resolve-node.sh"
@@ -32,11 +24,11 @@ runs:
       with:
         node-version: ${{ steps.node.outputs.version }}
 
-    # Let this benchmark seed its x64 tool caches as well as sharing the develop caches.
+    # Only `develop` saves, so PRs share one entry per architecture instead of each creating their own.
     - name: Save Node.js install
       if: >-
-        steps.node.outputs.installed != 'true' && steps.node-cache.outputs.cache-hit != 'true' && (github.ref ==
-        'refs/heads/develop' || (github.head_ref || github.ref_name) == 'feat/benchmark-large-js-late-jobs')
+        steps.node.outputs.installed != 'true' && steps.node-cache.outputs.cache-hit != 'true' && github.ref ==
+        'refs/heads/develop'
       uses: actions/cache/save@v6.1.0
       with:
         path: ${{ steps.node.outputs.cache-path }}

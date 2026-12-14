@@ -1,4 +1,3 @@
-import { availableParallelism } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
@@ -52,7 +51,7 @@ export default defineConfig({
         }
       : {}),
     pool: 'threads',
-    maxWorkers: process.env.CI ? Math.min(8, availableParallelism()) : undefined,
+    maxWorkers: process.env.CI ? 4 : undefined,
     reporters: process.env.DEBUG
       ? ['default', { summary: false }]
       : process.env.GITHUB_ACTIONS
@@ -83,8 +82,6 @@ export default defineConfig({
         test: {
           ...nodeSuitesTest,
           name: 'node-suites-sentry-bun',
-          // Both SDK projects use the same Docker fixtures and ports.
-          sequence: { groupOrder: 1 },
           exclude: [
             ...NODE_SUITES_EXCLUDE,
             ...SENTRY_BUN_EXCLUDE,

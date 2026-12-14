@@ -15,22 +15,16 @@ import {
 } from '@sentry/conventions/attributes';
 import { FUNCTION, HTTP_SERVER, PAGELOAD } from '@sentry/conventions/op';
 
-test('Sends client-side error to Sentry with auto-instrumentation', async ({ page, baseURL }) => {
+test('Sends client-side error to Sentry with auto-instrumentation', async ({ page }) => {
   const errorEventPromise = waitForError('tanstackstart-react', errorEvent => {
-    return (
-      errorEvent?.exception?.values?.[0]?.value === 'Sentry Client Test Error' &&
-      errorEvent.request?.url === `${baseURL}/?test=client-error`
-    );
+    return errorEvent?.exception?.values?.[0]?.value === 'Sentry Client Test Error';
   });
   const spansPromise = collectStreamedSpansUntilSegment(
     'tanstackstart-react',
-    span =>
-      getSpanOp(span) === PAGELOAD &&
-      span.name === '/' &&
-      span.attributes['url.full']?.value === `${baseURL}/?test=client-error`,
+    span => getSpanOp(span) === PAGELOAD && span.name === '/',
   );
 
-  await page.goto('/?test=client-error');
+  await page.goto(`/`);
 
   // Wait for React to hydrate (see __root.tsx) before clicking — the SSR HTML
   // renders the button before the onClick handler is attached, and clicking

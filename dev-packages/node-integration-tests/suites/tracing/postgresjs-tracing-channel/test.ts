@@ -288,8 +288,15 @@ describeWithDockerCompose('postgresjs v4 tracing channel', { workingDirectory: [
       'instrument.mjs',
       (createTestRunner, test) => {
         test('should auto-instrument `postgres` package', { timeout: 60_000 }, async () => {
+          let receivedSpans: SerializedStreamedSpanContainer['items'] = [];
           let errorEvent: Event | undefined;
-          const runner = createTestRunner()
+          await createTestRunner()
+            .expect({
+              span: container => {
+                expect(container.items.find(span => span.is_segment)?.name).toBe('Test Transaction');
+                receivedSpans = container.items;
+              },
+            })
             .expect({
               event: event => {
                 errorEvent = event;
@@ -297,11 +304,9 @@ describeWithDockerCompose('postgresjs v4 tracing channel', { workingDirectory: [
             })
             // The error event is captured via an unhandled rejection processed on a later tick than
             // the spans, so the two envelopes can reach the transport in either order.
-            .unordered();
-          const spansPromise = runner.collectStreamedSpans(spans => EXPECTED_SPANS.items.asymmetricMatch(spans));
-          await runner.start().completed();
-          const receivedSpans: SerializedStreamedSpanContainer['items'] = await spansPromise;
-          expect(receivedSpans.find(span => span.is_segment)?.name).toBe('Test Transaction');
+            .unordered()
+            .start()
+            .completed();
           expect({ items: receivedSpans }).toMatchObject(EXPECTED_SPANS);
           for (const span of receivedSpans.filter(span => span.attributes[SENTRY_OP]?.value === DB)) {
             expect(span.attributes[DB_QUERY_SUMMARY]).toEqual({ type: 'string', value: span.name });

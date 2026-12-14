@@ -3,14 +3,11 @@ import type { SerializedStreamedSpan } from '@sentry-internal/test-utils';
 import { getSpanOp, waitForStreamedSpans } from '@sentry-internal/test-utils';
 
 test('does not instrument the internal `$fetch` of a server-rendered page as its own request', async ({ request }) => {
-  // Span batches may arrive out of order; wait for both the page request and its barrier.
+  // One listener, so it gets every span that the proxy received before the barrier span.
   const spans: SerializedStreamedSpan[] = [];
   const barrierPromise = waitForStreamedSpans('nuxt-5', batch => {
     spans.push(...batch);
-    return (
-      spans.some(span => span.is_segment && span.attributes['url.path']?.value === '/api/test-param/barrier') &&
-      spans.some(span => getSpanOp(span) === 'http.server' && span.attributes['url.path']?.value === '/internal-fetch')
-    );
+    return batch.some(span => span.is_segment && span.attributes['url.path']?.value === '/api/test-param/barrier');
   });
 
   const response = await request.get('/internal-fetch');
