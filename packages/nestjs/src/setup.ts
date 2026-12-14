@@ -162,7 +162,6 @@ Injectable()(SentryTracingInterceptor);
  */
 class SentryGlobalFilter extends BaseExceptionFilter {
   // No constructor with parameters: the build emits no `design:paramtypes`, so Nest >=12.4.1 would warn on boot.
-  // `Optional()` would silence that too, but subclasses inherit it before Nest 12, which hides their missing providers.
   public readonly __SENTRY_INTERNAL__: boolean = true;
   private readonly _logger: Logger = new Logger('ExceptionsHandler');
 
