@@ -862,6 +862,17 @@ describe('WorkerEntrypoint class wrapping (structural)', () => {
     expect(result.code).toContain('export { AdminEntry as default };');
   });
 
+  it('wraps a class whose superclass Babel memoized into an assignment', () => {
+    const code = [
+      "import { WorkerEntrypoint } from 'cloudflare:workers';",
+      'var _WorkerEntrypoint;',
+      'export class AdminEntry extends (_WorkerEntrypoint = WorkerEntrypoint) {}',
+    ].join('\n');
+
+    const result = transform(code, ctx)!;
+    expect(result.code).toContain('export const AdminEntry = __SENTRY__.withSentry(');
+  });
+
   it('wraps a class extending an aliased WorkerEntrypoint import', () => {
     const code = [
       "import { WorkerEntrypoint as WE } from 'cloudflare:workers';",

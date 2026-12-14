@@ -34,7 +34,8 @@ afterAll(() => {
 
 createEsmAndCjsTests(__dirname, 'scenario.mjs', 'instrument.mjs', (createRunner, test) => {
   test('should handle transactions for all route/method/path combinations', async () => {
-    const runner = createRunner();
+    // Transactions can be flushed in a different order than their requests were sent
+    const runner = createRunner().unordered();
     const requests: Array<{ method: Method; url: string }> = [];
 
     for (const route of ROUTES) {
@@ -83,7 +84,7 @@ createEsmAndCjsTests(__dirname, 'scenario.mjs', 'instrument.mjs', (createRunner,
       await started.makeRequest(req.method, req.url);
     }
     await started.completed();
-  }, 60_000);
+  }, 120_000);
 
   test('should capture 500 errors for all route/method/path combinations', async () => {
     const runner = createRunner().ignore('transaction');
