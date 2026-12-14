@@ -168,8 +168,7 @@ test('server trace includes form action span', async ({ page }) => {
 ].forEach(({ description, path, responseStatus }) => {
   test(`sets the response status on the server span of ${description}`, async ({ request, baseURL }) => {
     const serverSpanPromise = waitForStreamedSpan('sveltekit-2-kit-tracing', span => {
-      // SvelteKit sets this attribute on its root span, also for a request without a route.
-      // eslint-disable-next-line typescript/no-deprecated
+      // A request without a route has no `url.full`, so match the `http.url` that SvelteKit sets on each root span.
       return span.is_segment && span.attributes[HTTP_URL]?.value === `${baseURL}${path}`;
     });
 
