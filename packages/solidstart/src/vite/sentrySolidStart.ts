@@ -128,7 +128,7 @@ function makeReleaseDefinePlugin(release: string): Plugin {
 // Nitro's `NitroConfig` only matches `@sentry/nitro`'s when both resolve the same `nitro` install,
 // which is not guaranteed, so the key stays opaque rather than coupling the two copies.
 type ViteConfigWithNitro = UserConfig & {
-  nitro?: Record<string, unknown>;
+  nitro?: Record<string, unknown> & { baseURL?: string; runtimeConfig?: { app?: { baseURL?: string } } };
   server?: UserConfig['server'] & { baseURL?: string };
 };
 
@@ -163,8 +163,13 @@ function makeSentryNitroPlugin(options: SentrySolidStartOptions, runtimeRelease:
             >[0],
             options,
           ) as Record<string, unknown>),
-          // `@sentry/nitro` serves the tunnel under this instead of Nitro's `baseURL`.
-          ...(tunnelBasePath && { runtimeConfig: { sentryTunnelBasePath: tunnelBasePath } }),
+          // The Nitro runtime serves the tunnel under `app.baseURL`. Nitro sets it from Vite's `base` only since
+          // `3.0.261103-rc`, and it only feeds the OpenAPI route otherwise, so the app's base path is safe to set.
+          ...(tunnelBasePath &&
+            !userNitro?.baseURL &&
+            !userNitro?.runtimeConfig?.app?.baseURL && {
+              runtimeConfig: { app: { baseURL: `${tunnelBasePath}/` } },
+            }),
           // Adds the release to the pages for the browser SDK.
           ...(runtimeRelease && {
             handlers: [{ route: '/**', middleware: true, handler: getNitroRuntimeFilePath('releaseMiddleware.js') }],

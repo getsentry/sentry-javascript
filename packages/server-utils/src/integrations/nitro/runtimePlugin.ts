@@ -19,7 +19,5 @@ export function setupSentryNitroApp(
   nitroApp.hooks.hook('error', captureNitroRequestError);
   instrumentNitroTasks(tasks);
 
-  // Nitro serves the app under `baseURL`, unless a framework serves it under another prefix: `@sentry/solidstart`
-  // sets `sentryTunnelBasePath` to Vite's `base`.
-  setTunnelDefaults({ basePath: runtimeConfig?.sentryTunnelBasePath || runtimeConfig?.app?.baseURL });
+  setTunnelDefaults({ basePath: runtimeConfig?.app?.baseURL });
 }
