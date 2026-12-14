@@ -1,10 +1,8 @@
-import * as Sentry from '@sentry/cloudflare';
 import { DurableObject } from 'cloudflare:workers';
 
 interface Env {
-  SENTRY_DSN: string;
-  SQLITE_DURABLE_OBJECT: DurableObjectNamespace<SqliteDurableObjectBase>;
-  KV_DURABLE_OBJECT: DurableObjectNamespace<KvDurableObjectBase>;
+  SQLITE_DURABLE_OBJECT: DurableObjectNamespace<SqliteDurableObject>;
+  KV_DURABLE_OBJECT: DurableObjectNamespace<KvDurableObject>;
 }
 
 const USER_ENTRIES = { A: 1, b: 2, c: 3 };
@@ -24,7 +22,7 @@ async function listAsync(storage: DurableObjectStorage): Promise<Record<string, 
   };
 }
 
-class SqliteDurableObjectBase extends DurableObject<Env> {
+export class SqliteDurableObject extends DurableObject<Env> {
   async run(): Promise<Record<string, unknown>> {
     const { storage } = this.ctx;
     const keys = (options?: SyncKvListOptions): string[] => [...storage.kv.list(options)].map(([key]) => key);
@@ -71,7 +69,7 @@ class SqliteDurableObjectBase extends DurableObject<Env> {
   async alarm(): Promise<void> {}
 }
 
-class KvDurableObjectBase extends DurableObject<Env> {
+export class KvDurableObject extends DurableObject<Env> {
   async run(): Promise<Record<string, unknown>> {
     const { storage } = this.ctx;
 
@@ -82,11 +80,6 @@ class KvDurableObjectBase extends DurableObject<Env> {
     return listAsync(storage);
   }
 }
-
-const getOptions = (env: Env): Sentry.CloudflareOptions => ({ dsn: env.SENTRY_DSN, tracesSampleRate: 1.0 });
-
-export const SqliteDurableObject = Sentry.instrumentDurableObjectWithSentry(getOptions, SqliteDurableObjectBase);
-export const KvDurableObject = Sentry.instrumentDurableObjectWithSentry(getOptions, KvDurableObjectBase);
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
