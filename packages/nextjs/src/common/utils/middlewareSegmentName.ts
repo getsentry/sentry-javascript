@@ -21,8 +21,8 @@ export interface MiddlewareSegment {
 }
 
 /**
- * Returns the segment name of a proxy run: `middleware {METHOD} {route}` when the request path matches a route of the
- * route manifest, `middleware {METHOD}` otherwise.
+ * Returns the segment of a proxy run: its name, `middleware {METHOD} {route}` when the request path matches a route of
+ * the route manifest and `middleware {METHOD}` otherwise, and the matched route.
  *
  * The proxy runs before Next.js routes the request, so no span of the proxy carries the route. Without it, a trace that
  * starts at the proxy would be named after the proxy alone.
@@ -45,8 +45,8 @@ export function getMiddlewareSegment(attributes: Record<string, unknown> | undef
 }
 
 /**
- * Returns `middleware {METHOD} {route}` when `pathname`, including the `basePath`, matches a route of the route
- * manifest, `middleware {METHOD}` otherwise.
+ * Returns the segment of a proxy run for `pathname`, including the `basePath`: its name, `middleware {METHOD} {route}`
+ * when the path matches a route of the route manifest and `middleware {METHOD}` otherwise, and the matched route.
  */
 export function getMiddlewareSegmentForPath(method: string, pathname: string | undefined): MiddlewareSegment {
   const path = pathname ? stripUrlQueryAndFragment(pathname) : undefined;
