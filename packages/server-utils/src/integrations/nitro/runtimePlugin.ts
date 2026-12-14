@@ -1,7 +1,7 @@
 import { setTunnelDefaults } from '@sentry/core/server';
 import { captureNitroRequestError } from './captureErrors';
 import { instrumentNitroTasks } from './instrumentTasks';
-import type { NitroAppLike, NitroRuntimeConfig, NitroTaskRegistry } from './nitroTypes';
+import type { NitroAppLike, NitroRuntimeConfigLike, NitroTaskRegistry } from './nitroTypes';
 
 /**
  * Captures the errors of a Nitro app: the errors that reach Nitro's `error` hook, and the errors that its tasks throw.
@@ -14,7 +14,7 @@ import type { NitroAppLike, NitroRuntimeConfig, NitroTaskRegistry } from './nitr
 export function setupSentryNitroApp(
   nitroApp: NitroAppLike,
   tasks: NitroTaskRegistry,
-  runtimeConfig?: NitroRuntimeConfig,
+  runtimeConfig?: NitroRuntimeConfigLike,
 ): void {
   nitroApp.hooks.hook('error', captureNitroRequestError);
   instrumentNitroTasks(tasks);
