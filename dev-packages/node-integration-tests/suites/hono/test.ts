@@ -38,6 +38,7 @@ const ROUTE_NAME_CASES: Array<{ method: 'get' | 'post'; path: string; name: stri
   },
   { method: 'post', path: '/any-method', name: 'POST /any-method', route: '/any-method' },
   { method: 'get', path: '/outer/self-watering-plant', name: 'GET /outer/:itemId', route: '/outer/:itemId' },
+  { method: 'get', path: '/passed/42', name: 'GET /passed/:id', route: '/passed/:id' },
 ];
 
 function segmentNamed(name: string, route: string): { span: (container: { items: StreamedSpan[] }) => void } {

@@ -2,11 +2,14 @@ import { setAsyncContextStrategy, withIsolationScope } from '@sentry/core';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 // Spy on the request/response handlers so we can assert exactly how many times they run.
-const requestHandler = vi.fn();
+let ownerRoute: string | undefined;
+const requestHandler = vi.fn(() => () => ownerRoute);
+const passedRequestHandler = vi.fn();
 const responseHandler = vi.fn();
 const captureContextError = vi.fn();
 vi.mock('../../../src/integrations/hono/middlewareHandlers', () => ({
   requestHandler: (...args: unknown[]) => requestHandler(...args),
+  passedRequestHandler: (...args: unknown[]) => passedRequestHandler(...args),
   responseHandler: (...args: unknown[]) => responseHandler(...args),
   captureContextError: (...args: unknown[]) => captureContextError(...args),
 }));
@@ -22,7 +25,9 @@ const fakeContext = (): any => ({ req: {} });
 
 describe('createHonoRequestMiddleware — duplicate registration handling', () => {
   beforeEach(() => {
+    ownerRoute = undefined;
     requestHandler.mockClear();
+    passedRequestHandler.mockClear();
     responseHandler.mockClear();
     captureContextError.mockClear();
   });
@@ -84,6 +89,31 @@ describe('createHonoRequestMiddleware — duplicate registration handling', () =
 
     expect(requestHandler).toHaveBeenCalledTimes(2);
     expect(responseHandler).toHaveBeenCalledTimes(2);
+  });
+
+  // `app.all('*', c => innerApp.fetch(c.req.raw))`: the second app has a new context in the same isolation scope.
+  it.each([
+    { title: 'names a request that a wildcard route passed on', route: '/*', sameRequest: true },
+    { title: 'does not name a different request from a wildcard route', route: '/*', sameRequest: false },
+    { title: 'does not name a request that a specific route passed on', route: '/users/:id', sameRequest: true },
+  ])('$title', async ({ route, sameRequest }) => {
+    ownerRoute = route;
+    setAsyncLocalStorageAsyncContextStrategy();
+    onTestFinished(() => setAsyncContextStrategy(undefined));
+    const middleware = createHonoRequestMiddleware({ runtime: 'node' });
+    const raw = new Request('http://localhost/users/1');
+    // oxlint-disable-next-line typescript/no-explicit-any
+    const innerContext: any = { req: { raw: sameRequest ? raw : new Request(raw.url) } };
+
+    await withIsolationScope(async () => {
+      // oxlint-disable-next-line typescript/no-explicit-any
+      await middleware({ req: { raw } } as any, async () => {
+        await middleware(innerContext, async () => {});
+      });
+    });
+
+    const namesTheRequest = route === '/*' && sameRequest;
+    expect(passedRequestHandler.mock.calls).toEqual(namesTheRequest ? [[innerContext]] : []);
   });
 
   it("uses a deduplicated middleware's shouldHandleError over the outer (auto) default", async () => {

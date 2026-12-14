@@ -35,19 +35,46 @@ import {
 } from '@sentry/conventions/attributes';
 
 /**
- * Request handler for Hono framework
+ * Request handler for Hono framework.
+ *
+ * Returns a function that gives the route that names the request at the time of the call.
  */
-export function requestHandler(context: Context, runtime: HonoRuntime): void {
+export function requestHandler(context: Context, runtime: HonoRuntime): () => string | undefined {
   const isolationScope = getCurrentIsolationScope();
   // Read now: when a route handler starts, a user span can be active.
-  const span = getActiveSpan();
+  const getRoute = nameRequestAfterRoute(context, isolationScope, getActiveSpan());
 
+  isolationScope.setSDKProcessingMetadata({
+    normalizedRequest: winterCGRequestToRequestData(hasFetchEvent(context) ? context.event.request : context.req.raw),
+  });
+
+  setConnInfoAttributes(context, runtime, isolationScope);
+
+  return getRoute;
+}
+
+/**
+ * Names a request after the route of the app that a first app passed it to
+ * (`app.all('*', c => innerApp.fetch(c.req.raw))`).
+ */
+export function passedRequestHandler(context: Context): void {
+  const activeSpan = getActiveSpan();
+  // The handler of the first app can have a span of its own around the call, so only the root span
+  // gets the name.
+  nameRequestAfterRoute(context, getCurrentIsolationScope(), activeSpan && getRootSpan(activeSpan));
+}
+
+function nameRequestAfterRoute(
+  context: Context,
+  isolationScope: Scope,
+  span: Span | undefined,
+): () => string | undefined {
   // Hono 5 removes `c.req.matchedRoutes`. Before Hono 4.8, it is the only source.
   const matchedHandlers = getMatchedHandlers(context);
   const routes = matchedHandlers?.map(([[, route]]) => route) ?? context.req.matchedRoutes ?? [];
   const middlewareFlags = getMiddlewareFlags(routes);
-  const nameSpan = (): void =>
-    updateSpanRouteName(isolationScope, span, context, resolveRouteName(context, routes, middlewareFlags));
+  const getRoute = (): string | undefined => resolveRouteName(context, routes, middlewareFlags);
+  const nameSpan = (): void => updateSpanRouteName(isolationScope, span, context, getRoute());
 
   // Name early, so that events from the handlers carry the route.
   nameSpan();
@@ -58,11 +85,7 @@ export function requestHandler(context: Context, runtime: HonoRuntime): void {
     onRouteHandlerStart(context, nameSpan);
   }
 
-  isolationScope.setSDKProcessingMetadata({
-    normalizedRequest: winterCGRequestToRequestData(hasFetchEvent(context) ? context.event.request : context.req.raw),
-  });
-
-  setConnInfoAttributes(context, runtime, isolationScope);
+  return getRoute;
 }
 
 function getCurrentIsolationScope(): Scope {
