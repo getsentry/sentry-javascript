@@ -2,14 +2,12 @@ import { expect } from '@playwright/test';
 import { sentryTest } from '../../../../utils/fixtures';
 import { shouldSkipMetricsTest } from '../../../../utils/helpers';
 
+// Only run this for npm package exports and CDN bundles with metrics
+sentryTest.skip(shouldSkipMetricsTest());
+
 sentryTest(
   'should emit afterCaptureMetric event with processed metric from beforeSendMetric',
   async ({ getLocalTestUrl, page }) => {
-    // Only run this for npm package exports and CDN bundles with metrics
-    if (shouldSkipMetricsTest()) {
-      sentryTest.skip();
-    }
-
     const url = await getLocalTestUrl({ testDir: __dirname });
     await page.goto(url);
 

@@ -331,6 +331,31 @@ describe('captureMetricEvent', () => {
     );
   });
 
+  it('passes scope attributes to beforeSendMetric so it can remove them', () => {
+    const beforeSendMetric = vi.fn().mockImplementation(metric => {
+      const { secret: _secret, ...attributes } = metric.attributes;
+      return { ...metric, attributes };
+    });
+
+    const client = new TestClient(getDefaultTestClientOptions({ dsn: PUBLIC_DSN, beforeSendMetric }));
+    const scope = new Scope();
+    scope.setClient(client);
+    scope.setAttribute('secret', 'hunter2');
+    scope.setAttribute('kept', { value: 38, unit: 'gigabyte' });
+
+    captureMetricEvent({ type: 'counter', name: 'test.metric', value: 1 }, { scope });
+
+    expect(beforeSendMetric).toHaveBeenCalledWith(
+      expect.objectContaining({
+        attributes: { secret: 'hunter2', kept: { value: 38, unit: 'gigabyte' } },
+      }),
+    );
+    expect(getMetricBuffer(client)?.[0]?.attributes).toEqual({
+      ...SEQUENCE_ATTR,
+      kept: { value: 38, unit: 'gigabyte', type: 'integer' },
+    });
+  });
+
   it('drops metrics when beforeSendMetric returns null', () => {
     const beforeSendMetric = vi.fn().mockReturnValue(null);
     const recordDroppedEventSpy = vi.spyOn(TestClient.prototype, 'recordDroppedEvent');

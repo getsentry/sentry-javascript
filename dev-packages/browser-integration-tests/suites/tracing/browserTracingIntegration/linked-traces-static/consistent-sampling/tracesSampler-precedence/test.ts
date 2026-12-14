@@ -13,6 +13,8 @@ import {
   waitForTransactionRequest,
 } from '../../../../../../utils/helpers';
 
+sentryTest.skip(shouldSkipTracingTest());
+
 /**
  * This test demonstrates that:
  * - explicit sampling decisions in `tracesSampler` has precedence over consistent sampling
@@ -20,10 +22,6 @@ import {
  */
 sentryTest.describe('When `consistentTraceSampling` is `true`', () => {
   sentryTest('explicit sampling decisions in `tracesSampler` have precedence', async ({ getLocalTestUrl, page }) => {
-    if (shouldSkipTracingTest()) {
-      sentryTest.skip();
-    }
-
     const url = await getLocalTestUrl({ testDir: __dirname });
 
     const { pageloadTraceContext } = await sentryTest.step('Initial pageload', async () => {

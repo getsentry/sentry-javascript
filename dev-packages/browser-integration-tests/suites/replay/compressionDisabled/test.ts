@@ -9,13 +9,11 @@ import {
   waitForReplayRequest,
 } from '../../../utils/replayHelpers';
 
+sentryTest.skip(shouldSkipReplayTest());
+
 sentryTest(
   'replay recording should allow to disable compression',
   async ({ getLocalTestUrl, page, forceFlushReplay }) => {
-    if (shouldSkipReplayTest()) {
-      sentryTest.skip();
-    }
-
     const reqPromise0 = waitForReplayRequest(page, 0);
 
     const url = await getLocalTestUrl({ testDir: __dirname });

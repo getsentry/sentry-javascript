@@ -3,6 +3,7 @@ import { SENTRY_SEGMENT_NAME_SOURCE } from '@sentry/conventions/attributes';
 
 import { stripUrlQueryAndFragment } from '@sentry/core';
 import { ATTR_NEXT_SPAN_NAME, ATTR_NEXT_SPAN_TYPE } from './nextSpanAttributes';
+import { getMiddlewareSegmentName } from './utils/middlewareSegmentName';
 
 export interface MutableMiddlewareRootSpan {
   attributes: Record<string, unknown>;
@@ -12,20 +13,24 @@ export interface MutableMiddlewareRootSpan {
 }
 
 /**
- * Normalizes the transaction name and op for the root span of a Next.js `Middleware.execute` request.
+ * Normalizes the transaction name and op for the root span of a Next.js proxy (middleware) run.
+ *
+ * The root span is `Middleware.execute`, or the `Next.request` span that Next.js 16.4.3+ inserts around it when it runs
+ * the proxy separately from the render without an incoming trace (e.g. on Vercel).
  *
  * On the Edge runtime, middleware always runs in a detached sandbox, so `Middleware.execute` is the root span.
  * On the Node.js runtime, this is the case since vercel/next.js#95306, where in-process
  * middleware runs in a detached OTel context instead of inside the `BaseServer.handleRequest` span.
  *
  * Older Next.js versions append the full URL to the middleware span name (e.g. `middleware GET /foo?bar=1`),
- * producing high-cardinality transaction names. We collapse the name to `middleware {METHOD}` when possible,
- * and strip query/fragment otherwise.
+ * producing high-cardinality transaction names. We collapse the name to `middleware {METHOD}` (plus the route, see
+ * `getMiddlewareSegmentName`) when possible, and strip query/fragment otherwise.
  */
 export function enhanceMiddlewareRootSpan(span: MutableMiddlewareRootSpan): void {
   const { attributes } = span;
+  const spanType = attributes[ATTR_NEXT_SPAN_TYPE];
 
-  if (attributes[ATTR_NEXT_SPAN_TYPE] !== 'Middleware.execute') {
+  if (spanType !== 'Middleware.execute' && spanType !== 'Next.request') {
     return;
   }
 
@@ -36,11 +41,11 @@ export function enhanceMiddlewareRootSpan(span: MutableMiddlewareRootSpan): void
     return;
   }
 
-  const match = spanName.match(/^middleware (GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)/);
-  if (match) {
-    span.setName(`middleware ${match[1]}`);
+  const segmentName = getMiddlewareSegmentName(attributes);
+  if (segmentName) {
+    span.setName(segmentName);
     attributes[SENTRY_SEGMENT_NAME_SOURCE] = 'route';
-  } else {
+  } else if (spanType === 'Middleware.execute') {
     span.setName(stripUrlQueryAndFragment(spanName));
   }
 }

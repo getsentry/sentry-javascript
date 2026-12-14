@@ -1,3 +1,4 @@
+// oxlint-disable-next-line typescript/no-deprecated
 export { registerSpanErrorInstrumentation } from './errors';
 export {
   setCapturedScopesOnSpan,

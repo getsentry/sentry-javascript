@@ -1,6 +1,6 @@
 import { GLOBAL_OBJ } from '@sentry/core';
-import { afterEach, describe, expect, it } from 'vitest';
-import { maybeParameterizeRoute, stripBasePath } from '../../src/client/routing/parameterization';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { maybeParameterizeRoute, stripBasePath } from '../../src/common/utils/parameterization';
 import type { RouteManifest } from '../../src/config/manifest/types';
 
 const globalWithInjectedManifest = GLOBAL_OBJ as typeof GLOBAL_OBJ & {
@@ -23,6 +23,29 @@ describe('maybeParameterizeRoute', () => {
       expect(maybeParameterizeRoute('/posts/456/comments')).toBeUndefined();
       expect(maybeParameterizeRoute('/')).toBeUndefined();
     });
+  });
+
+  it('evicts the oldest cached path once the cache holds 1000 paths', () => {
+    const manifest: RouteManifest = {
+      staticRoutes: [],
+      dynamicRoutes: [{ path: '/cache/:id', regex: '^/cache/([^/]+)$', paramNames: ['id'] }],
+    };
+    globalWithInjectedManifest._sentryRouteManifest = JSON.stringify(manifest);
+
+    for (let i = 0; i <= 1000; i++) {
+      maybeParameterizeRoute(`/cache/${i}`);
+    }
+
+    const regexTestSpy = vi.spyOn(RegExp.prototype, 'test');
+    try {
+      expect(maybeParameterizeRoute('/cache/1')).toBe('/cache/:id');
+      expect(regexTestSpy).not.toHaveBeenCalled();
+
+      expect(maybeParameterizeRoute('/cache/0')).toBe('/cache/:id');
+      expect(regexTestSpy).toHaveBeenCalled();
+    } finally {
+      regexTestSpy.mockRestore();
+    }
   });
 
   describe('when manifest has static routes', () => {

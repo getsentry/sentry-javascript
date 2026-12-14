@@ -141,7 +141,7 @@ export type NodeTunnelHandler = (request: NodeTunnelRequest, response: NodeTunne
  * when it claimed the request and answers it, `false` to hand the request to the app.
  *
  * It never throws, since it runs inside the server's `emit`, where a throw crashes the process. Until a request is
- * claimed, a failure hands it to the app. Once claimed, its body may be read already, so a failure ends in a 502.
+ * claimed, a failure hands it to the app. Once claimed, its body may be read already, so a failure ends in a 500.
  */
 export function handleServedNodeTunnelRequest(request: NodeTunnelRequest, response: NodeTunnelResponse): boolean {
   let forward: () => Promise<Response>;
@@ -159,7 +159,7 @@ export function handleServedNodeTunnelRequest(request: NodeTunnelRequest, respon
     return false;
   }
 
-  // Claimed from here on, so even a `forward` that throws right away ends in a 502.
+  // Claimed from here on, so even a `forward` that throws right away ends in a 500.
   Promise.resolve()
     .then(forward)
     .then(fetchResponse => writeNodeResponse(response, fetchResponse))
@@ -167,7 +167,7 @@ export function handleServedNodeTunnelRequest(request: NodeTunnelRequest, respon
       DEBUG_BUILD && debug.error('Sentry tunnel: failed to forward a request', error);
       try {
         if (!response.headersSent) {
-          response.writeHead(502);
+          response.writeHead(500);
         }
         response.end(new Uint8Array());
       } catch {
@@ -258,7 +258,7 @@ async function writeNodeResponse(response: NodeTunnelResponse, fetchResponse: Re
   // Read before writing, so an answer from Sentry that breaks off still ends the browser's request.
   const body = await fetchResponse.arrayBuffer().catch(() => undefined);
   if (!body) {
-    response.writeHead(500);
+    response.writeHead(502);
     response.end(new Uint8Array());
     return;
   }
@@ -327,7 +327,7 @@ async function forwardEnvelope(request: Request, allowedDsns: Array<string>): Pr
     );
   } catch (error) {
     debug.error('Sentry tunnel: failed to forward envelope', error);
-    return new Response('Failed to forward envelope to Sentry', { status: 500 });
+    return new Response('Failed to forward envelope to Sentry', { status: 502 });
   }
 }
 

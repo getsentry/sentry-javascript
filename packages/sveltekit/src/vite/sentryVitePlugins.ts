@@ -1,9 +1,10 @@
+import { getDisabledSourcemapsOptions, resolveAutoInstrument } from '@sentry/bundler-plugins/core';
+import { sentryVitePlugin } from '@sentry/bundler-plugins/vite';
 import { consoleSandbox, warnOnRemovedBuildOptions } from '@sentry/core';
 import { sentryOrchestrionPlugin } from '@sentry/server-utils/orchestrion/vite';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { Plugin } from 'vite';
-import type { AutoInstrumentSelection } from './autoInstrument';
 import { makeAutoInstrumentationPlugin } from './autoInstrument';
 import type { SupportedSvelteKitAdapters } from './detectAdapter';
 import { detectAdapter } from './detectAdapter';
@@ -16,7 +17,6 @@ import type { CustomSentryVitePluginOptions, SentrySvelteKitPluginOptions } from
 
 const DEFAULT_PLUGIN_OPTIONS: SentrySvelteKitPluginOptions = {
   autoUploadSourceMaps: true,
-  autoInstrument: true,
   debug: false,
 };
 
@@ -60,20 +60,13 @@ export async function sentrySvelteKit(options: SentrySvelteKitPluginOptions = {}
     makeTunnelBasePathPlugin(getKitConfig),
   ];
 
-  if (mergedOptions.autoInstrument) {
-    const pluginOptions: AutoInstrumentSelection = {
-      load: true,
-      serverLoad: true,
-      ...(typeof mergedOptions.autoInstrument === 'object' ? mergedOptions.autoInstrument : {}),
-    };
-
-    sentryPlugins.push(
-      makeAutoInstrumentationPlugin({
-        ...pluginOptions,
-        debug: options.debug || false,
-        getKitConfig,
-      }),
-    );
+  const autoInstrumentationPlugin = makeAutoInstrumentationPlugin({
+    ...resolveAutoInstrument(options.autoInstrument, { load: true, serverLoad: true }),
+    debug: options.debug || false,
+    getKitConfig,
+  });
+  if (autoInstrumentationPlugin) {
+    sentryPlugins.push(autoInstrumentationPlugin);
   }
 
   sentryPlugins.push(
@@ -107,6 +100,10 @@ export async function sentrySvelteKit(options: SentrySvelteKitPluginOptions = {}
       getKitConfig,
     });
     sentryPlugins.push(...sentryVitePlugins);
+  } else if (process.env.NODE_ENV !== 'development') {
+    // TODO: Revisit which features the plugin should run when source maps are off. For now it only injects module
+    // versions, so `modulesIntegration` reports them when `node_modules` is missing at runtime.
+    sentryPlugins.push(...sentryVitePlugin(getDisabledSourcemapsOptions({ debug: mergedOptions.debug })));
   }
 
   return sentryPlugins;
@@ -272,7 +269,6 @@ async function isSvelteKit3(resolve: (id: string) => Promise<{ id: string } | nu
   const svelteMajor = await readPackageMajor(resolve, 'svelte/package.json');
   const useKit3Variant = svelteMajor === undefined || svelteMajor >= 5;
   consoleSandbox(() => {
-    // eslint-disable-next-line no-console
     console.warn(
       "[@sentry/sveltekit] Couldn't read the installed `@sveltejs/kit` version to set up browser " +
         `tracing; falling back to the Svelte ${svelteMajor ?? '?'} based variant ` +
@@ -327,8 +323,6 @@ export function generateVitePluginOptions(
     const {
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       autoUploadSourceMaps: _filtered1,
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      autoInstrument: _filtered2,
       // Consumed by `sentrySvelteKit()` for adapter detection, not by the Vite plugin
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       adapter: _filtered3,

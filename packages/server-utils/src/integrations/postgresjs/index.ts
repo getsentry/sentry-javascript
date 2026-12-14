@@ -270,4 +270,4 @@ function instrumentPostgresJs(options: PostgresJsIntegrationOptions): void {
  *
  * Both paths create the same db spans.
  */
-export const postgresJsIntegration = defineIntegration(_postgresJsIntegration);
+export const postgresJsIntegration = /* @__PURE__ */ defineIntegration(_postgresJsIntegration);

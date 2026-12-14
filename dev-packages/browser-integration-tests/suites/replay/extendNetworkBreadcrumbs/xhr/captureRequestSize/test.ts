@@ -7,9 +7,11 @@ import {
   shouldSkipReplayTest,
 } from '../../../../../utils/replayHelpers';
 
+sentryTest.skip(shouldSkipReplayTest());
+
 sentryTest('captures request body size when body is sent', async ({ getLocalTestUrl, page, browserName }) => {
   // These are a bit flaky on non-chromium browsers
-  if (shouldSkipReplayTest() || browserName !== 'chromium') {
+  if (browserName !== 'chromium') {
     sentryTest.skip();
   }
 
@@ -91,7 +93,7 @@ sentryTest('captures request body size when body is sent', async ({ getLocalTest
 
 sentryTest('captures request size from non-text request body', async ({ getLocalTestUrl, page, browserName }) => {
   // These are a bit flaky on non-chromium browsers
-  if (shouldSkipReplayTest() || browserName !== 'chromium') {
+  if (browserName !== 'chromium') {
     sentryTest.skip();
   }
 

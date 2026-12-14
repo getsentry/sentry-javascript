@@ -3,6 +3,8 @@ import type { SentryVitePluginOptions as SentryVitePluginOptionsBase } from '@se
 import type { InstrumentationConfig } from '@sentry/server-utils';
 import { sentryOrchestrionPlugin } from '@sentry/server-utils/orchestrion/vite';
 import type { VitePlugin } from '@sentry/server-utils/orchestrion/vite';
+import { sentryNitroVitePlugins } from '@sentry/server-utils/nitro/vite';
+import type { SentryNitroVitePluginOptions } from '@sentry/server-utils/nitro/vite';
 
 export type SentryVitePluginOptions = SentryVitePluginOptionsBase & {
   /**
@@ -18,6 +20,11 @@ export type SentryVitePluginOptions = SentryVitePluginOptionsBase & {
    * @default true
    */
   buildTimeInstrumentation?: boolean;
+
+  /**
+   * Options for a Nitro app (`nitro/vite`). Other apps ignore them.
+   */
+  nitro?: SentryNitroVitePluginOptions;
 };
 
 /**
@@ -29,6 +36,9 @@ export type SentryVitePluginOptions = SentryVitePluginOptionsBase & {
  * It is a drop-in replacement for `@sentry/bundler-plugins/vite` and accepts the
  * same options.
  *
+ * In a Nitro app (`nitro/vite`), it also sets up Sentry on the Nitro server, so the app needs no `sentryNitro()`
+ * module in its Nitro config.
+ *
  * @example
  * ```ts
  * // vite.config.ts
@@ -38,5 +48,5 @@ export type SentryVitePluginOptions = SentryVitePluginOptionsBase & {
  */
 export function sentryVitePlugin(options?: SentryVitePluginOptions): VitePlugin[] {
   const bundlerPlugins = sentryViteBundlerPlugin(options);
-  return [...bundlerPlugins, sentryOrchestrionPlugin(options)];
+  return [...bundlerPlugins, sentryOrchestrionPlugin(options), ...sentryNitroVitePlugins(options?.nitro)];
 }

@@ -5,13 +5,11 @@ import { sentryTest } from '../../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../../utils/helpers';
 import { getSpanOp, waitForStreamedSpanAndTraceHeader } from '../../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest());
+
 sentryTest(
   "keeps the pageload's trace values in its trace envelope header when a new navigation trace starts before the pageload spans are flushed",
   async ({ getLocalTestUrl, page }) => {
-    if (shouldSkipTracingTest()) {
-      sentryTest.skip();
-    }
-
     const url = await getLocalTestUrl({ testDir: __dirname });
 
     const pageloadPromise = waitForStreamedSpanAndTraceHeader(page, span => getSpanOp(span) === PAGELOAD);

@@ -36,7 +36,7 @@ const _cronJobIntegration = ((options: CronJobIntegrationOptions = {}) => {
  * The monitor slug is the job name. Jobs without a name, one-off jobs, and jobs with a schedule Crons can't express
  * are not monitored.
  */
-export const cronJobIntegration = defineIntegration(_cronJobIntegration);
+export const cronJobIntegration = /* @__PURE__ */ defineIntegration(_cronJobIntegration);
 
 function subscribe(options: CronJobIntegrationOptions): void {
   subscribeToJobCreation(CHANNELS.CRON_JOB_CONSTRUCTOR, INTEGRATION_NAME, args => wrapJob(args, options));

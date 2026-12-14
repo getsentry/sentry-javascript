@@ -26,7 +26,6 @@ import {
   isURLObjectRelative,
   parseStringToURLObject,
   propagationContextFromHeaders,
-  registerSpanErrorInstrumentation,
   spanIsSampled,
   spanToJSON,
   timestampInSeconds,
@@ -49,6 +48,7 @@ import { getHttpRequestData, WINDOW } from '../helpers';
 import type { WebVitalsOptions } from '../integrations/webVitals';
 import { webVitalsIntegration } from '../integrations/webVitals';
 import { registerBackgroundTabDetection } from './backgroundtab';
+import { registerSpanErrorInstrumentation } from './spanErrorInstrumentation';
 import { linkedTracesIntegration } from '../integrations/linkedTraces';
 import { fetchTracingIntegration } from '../integrations/fetchTracing';
 import { xhrTracingIntegration } from '../integrations/xhrTracing';
@@ -332,7 +332,6 @@ const DEFAULT_FORWARDED_OPTIONS = {
 const browserTracingIntegrationFn = ((options: Partial<BrowserTracingOptions> = {}) => {
   if ('enableElementTiming' in options) {
     consoleSandbox(() => {
-      // oxlint-disable-next-line no-console
       console.warn(
         '[Sentry] `enableElementTiming` is deprecated and no longer has any effect. Use the standalone `elementTimingIntegration` instead.',
       );

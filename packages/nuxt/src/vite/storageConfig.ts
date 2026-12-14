@@ -4,6 +4,7 @@ import type { Nitro } from 'nitropack/types';
 import type { InputPluginOption } from 'rollup';
 import { addServerTemplate } from '../vendor/server-template';
 import { stringifyForCodeInjection } from '@sentry/core';
+import { addNitroBuildPlugin } from './utils';
 
 const NITRO_CACHE_VIRTUAL_MODULE_ID = '#nitro/virtual/cache';
 const CREATE_CACHE_STORAGE_EXPORT = 'export const createCacheStorage =';
@@ -37,17 +38,7 @@ export function addStorageInstrumentation(nuxt: Nuxt, isLegacyNitro: boolean): v
  * can't be reached at runtime, so the module's `createCacheStorage` export is wrapped while bundling.
  */
 export function addCacheStorageInstrumentation(nitro: Nitro): void {
-  nitro.hooks.hook('rollup:before', (nitro, rollupConfig) => {
-    if (!rollupConfig.plugins) {
-      rollupConfig.plugins = [];
-    }
-
-    if (!Array.isArray(rollupConfig.plugins)) {
-      rollupConfig.plugins = [rollupConfig.plugins];
-    }
-
-    rollupConfig.plugins.push(cacheStorageInstrumentationPlugin(nitro));
-  });
+  addNitroBuildPlugin(nitro, () => cacheStorageInstrumentationPlugin(nitro));
 }
 
 function cacheStorageInstrumentationPlugin(nitro: Nitro): InputPluginOption {

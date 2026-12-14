@@ -1,6 +1,8 @@
 // use prisma-next
 
-// Regenerate `contract.json` with `prisma-cli contract emit` and `init.sql` from `prisma-cli db init` (Node 22.18+).
+// Regenerate `contract.json` with `prisma contract emit` and `init.sql` from `prisma db init` (Node 22.18+), with
+// `contract.requiredCapabilities: [...postgres16, ...postgresDriver]` (from `@prisma/orm-postgres/config`) in the
+// `defineConfig` of a `prisma.config.ts`, to match the Postgres 16 image.
 // No `DateTime` column: Prisma 8 decodes timestamps into `Temporal`, global only on Node 26.
 model User {
   id    Int     @id @default(autoincrement())

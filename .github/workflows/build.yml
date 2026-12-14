@@ -427,6 +427,37 @@ jobs:
         run: pnpm run test:ci:browser
         if: github.event_name != 'pull_request'
 
+  job_bundler_tests:
+    name: Bundler Compatibility Tests
+    needs: job_plan_ci
+    if: needs.job_plan_ci.outputs.should_run_tests == 'true'
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out base commit (${{ github.event.pull_request.base.sha }})
+        uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+
+      - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.HEAD_COMMIT }}
+      - name: Set up repository-pinned Node.js for building
+        uses: ./.github/actions/setup-node
+      - name: Restore workspace dependencies
+        uses: ./.github/actions/install-dependencies
+      - name: Run affected tests
+        run:
+          UNIT_TEST_ENV=bundler pnpm exec tsx scripts/ci-unit-tests.ts --affected --base=${{
+          github.event.pull_request.base.sha }}
+        if: github.event_name == 'pull_request'
+
+      - name: Run all tests
+        run: UNIT_TEST_ENV=bundler pnpm exec tsx scripts/ci-unit-tests.ts
+        if: github.event_name != 'pull_request'
+
   job_bun_unit_tests:
     name: Bun (${{ matrix.bun }}) Unit Tests
     needs: job_plan_ci
@@ -488,14 +519,12 @@ jobs:
     if: needs.job_plan_ci.outputs.should_run_tests == 'true'
     timeout-minutes: 10
     runs-on: ubuntu-24.04-arm
-    # Node 27 is an alpha: its ABI and APIs can change, so its failures must not fail the required checks.
-    continue-on-error: ${{ matrix.node == '^27.0.0-0' }}
     strategy:
       fail-fast: false
       matrix:
-        node: [20.19, 22, 24, 26, '^27.0.0-0']
+        node: [20.19, 22, 24, 26]
         shard: [1, 2]
-    steps:
+    steps: &node_unit_tests_steps
       - name: Check out base commit (${{ github.event.pull_request.base.sha }})
         uses: actions/checkout@v7
         if: github.event_name == 'pull_request'
@@ -540,6 +569,21 @@ jobs:
           NODE_VERSION: ${{ matrix.node }}
           UNIT_TEST_SHARD: ${{ matrix.shard }}
 
+  job_optional_node_unit_tests:
+    name: Node (${{ matrix.node }}) Unit Tests (${{ matrix.shard }}/2) (optional)
+    needs: job_plan_ci
+    if: needs.job_plan_ci.outputs.should_run_tests == 'true'
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04-arm
+    # Node 27 is an alpha: its ABI and APIs can change, so its failures must not fail the required checks.
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['^27.0.0-0']
+        shard: [1, 2]
+    steps: *node_unit_tests_steps
+
   job_browser_playwright_tests:
     name:
       Playwright ${{ matrix.bundle }}${{ matrix.project && matrix.project != 'chromium' && format(' {0}',
@@ -548,7 +592,7 @@ jobs:
     if: >-
       needs.job_plan_ci.outputs.should_run_tests == 'true' && (needs.job_plan_ci.outputs.changed_browser_integration ==
       'true' || github.event_name != 'pull_request')
-    runs-on: ubuntu-24.04-large-js
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -680,17 +724,33 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
-      - name: Build SDK packages locally
-        uses: ./.github/actions/build-local-sdk
-        with:
-          package-path: dev-packages/browser-integration-tests
-          targets: build:transpile build:types build:bundle
+      - name: Set up repository-pinned Node.js for building
+        uses: ./.github/actions/setup-node
+      - name: Restore workspace dependencies
+        uses: ./.github/actions/install-dependencies
+      - name: Select SDK packages
+        id: projects
+        env:
+          INPUT_PACKAGE_PATH: dev-packages/browser-integration-tests
+        run: node .github/actions/build-local-sdk/select-projects.mjs >> "$GITHUB_OUTPUT"
+
+      # Only the shell build runs in the background, avoiding concurrent action initialization.
+      - name: Build SDK packages
+        background: true
+        env:
+          BUILD_PROJECTS: ${{ steps.projects.outputs.projects }}
+        run: |
+          node scripts/verify-packages-versions.js
+          pnpm exec nx run-many -t build:transpile build:types build:bundle \
+            --projects="$BUILD_PROJECTS" --parallel=4
 
       - name: Install Playwright
         uses: ./.github/actions/install-playwright
         with:
           browsers: ${{ matrix.project }}
           cwd: dev-packages/browser-integration-tests
+
+      - wait-all:
 
       - name: Run Playwright tests
         env:
@@ -736,17 +796,33 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
-      - name: Build SDK packages locally
-        uses: ./.github/actions/build-local-sdk
-        with:
-          package-path: packages/browser
-          targets: build:transpile build:types build:bundle
+      - name: Set up repository-pinned Node.js for building
+        uses: ./.github/actions/setup-node
+      - name: Restore workspace dependencies
+        uses: ./.github/actions/install-dependencies
+      - name: Select SDK packages
+        id: projects
+        env:
+          INPUT_PACKAGE_PATH: packages/browser
+        run: node .github/actions/build-local-sdk/select-projects.mjs >> "$GITHUB_OUTPUT"
+
+      # Only the shell build runs in the background, avoiding concurrent action initialization.
+      - name: Build SDK packages
+        background: true
+        env:
+          BUILD_PROJECTS: ${{ steps.projects.outputs.projects }}
+        run: |
+          node scripts/verify-packages-versions.js
+          pnpm exec nx run-many -t build:transpile build:types build:bundle \
+            --projects="$BUILD_PROJECTS" --parallel=4
 
       - name: Install Playwright
         uses: ./.github/actions/install-playwright
         with:
           browsers: chromium
           cwd: dev-packages/browser-integration-tests
+
+      - wait-all:
 
       - name: Run Playwright Loader tests
         env:
@@ -800,15 +876,13 @@ jobs:
       'true' || github.event_name != 'pull_request')
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
-    # Node 27 is an alpha: its ABI and APIs can change, so its failures must not fail the required checks.
-    continue-on-error: ${{ matrix.node == '^27.0.0-0' }}
     strategy:
       fail-fast: false
       matrix:
-        node: [20.19, 22, 24, 26, '^27.0.0-0']
+        node: [20.19, 22, 24, 26]
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
         shards: [8]
-    steps:
+    steps: &node_integration_tests_steps
       - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
         with:
@@ -844,6 +918,24 @@ jobs:
         working-directory: dev-packages/node-integration-tests
         # Tedious runs in the dedicated SQL Server job because its database container requires x86.
         run: pnpm run test --shard=${{ matrix.shard }}/${{ matrix.shards }} --exclude '**/tracing/tedious/**'
+
+  job_optional_node_integration_tests:
+    name: Node (${{ matrix.node }}) Integration Tests (${{ matrix.shard }}/${{ matrix.shards }}) (optional)
+    needs: job_plan_ci
+    if: >-
+      needs.job_plan_ci.outputs.should_run_tests == 'true' && (needs.job_plan_ci.outputs.changed_node_integration ==
+      'true' || github.event_name != 'pull_request')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    # Node 27 is an alpha: its ABI and APIs can change, so its failures must not fail the required checks.
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['^27.0.0-0']
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shards: [8]
+    steps: *node_integration_tests_steps
 
   job_sql_server_integration_tests:
     name: SQL Server Integration Tests (Node 24)
@@ -895,13 +987,15 @@ jobs:
         with:
           package-path: dev-packages/cloudflare-integration-tests
 
-      # The Vite plugin depends on wrangler and writes config for it, so both move together. In the hoisted layout,
-      # pnpm keeps the nested `node_modules` folders of the old versions (for example an old workerd under
-      # `node_modules/wrangler`), so the install starts from empty `node_modules` folders.
+      # `@cloudflare/vite-plugin` v1 depends on wrangler and writes config for it, so both move together. The plugin
+      # stays on v1, because v2 does not read the wrangler configs of the suites. `pnpm add` would keep the locked
+      # plugin version, as it is in the range. In the hoisted layout, pnpm keeps the nested `node_modules` folders of
+      # the old versions (for example an old workerd under `node_modules/wrangler`), so the install starts from empty
+      # `node_modules` folders.
       - name: Install the latest wrangler
         if: matrix.wrangler == 'latest'
         run: |
-          pnpm --filter @sentry-internal/cloudflare-integration-tests add --save-dev --lockfile-only wrangler@latest @cloudflare/vite-plugin@latest
+          pnpm --filter @sentry-internal/cloudflare-integration-tests update --lockfile-only wrangler@latest @cloudflare/vite-plugin@1
           find -H node_modules packages/*/node_modules dev-packages/*/node_modules -mindepth 1 -maxdepth 1 -exec rm -rf {} +
           pnpm install --frozen-lockfile --filter @sentry-internal/cloudflare-integration-tests...
 
@@ -935,13 +1029,11 @@ jobs:
       (needs.job_plan_ci.outputs.changed_bundler_plugin_integration == 'true' || github.event_name != 'pull_request')
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
-    # Node 27 is an alpha: its ABI and APIs can change, so its failures must not fail the required checks.
-    continue-on-error: ${{ matrix.node == '^27.0.0-0' }}
     strategy:
       fail-fast: false
       matrix:
-        node: [20.19, 22, 24, 26, '^27.0.0-0']
-    steps:
+        node: [20.19, 22, 24, 26]
+    steps: &bundler_plugin_integration_tests_steps
       - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
         with:
@@ -958,6 +1050,22 @@ jobs:
       - name: Run integration tests
         working-directory: dev-packages/bundler-plugin-integration-tests
         run: pnpm run test
+
+  job_optional_bundler_plugin_integration_tests:
+    name: Bundler Plugin Integration Tests (Node ${{ matrix.node }}) (optional)
+    needs: job_plan_ci
+    if: >-
+      needs.job_plan_ci.outputs.should_run_tests == 'true' &&
+      (needs.job_plan_ci.outputs.changed_bundler_plugin_integration == 'true' || github.event_name != 'pull_request')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    # Node 27 is an alpha: its ABI and APIs can change, so its failures must not fail the required checks.
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['^27.0.0-0']
+    steps: *bundler_plugin_integration_tests_steps
 
   job_bun_integration_tests:
     name: Bun (${{ matrix.bun }}) Integration Tests (${{ matrix.shard }}/8)
@@ -1060,9 +1168,23 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
+      - name: Pull E2E database images
+        background: true
+        env:
+          TEST_APPLICATION: ${{ matrix.test-application }}
+        run: |
+          compose="$GITHUB_WORKSPACE/dev-packages/e2e-tests/test-applications/$TEST_APPLICATION/docker-compose.yml"
+          if [ -f "$compose" ]; then
+            docker compose -f "$compose" pull
+          fi
+      - name: Set up build tools
+        uses: ./.github/actions/setup-build-tools
+      - name: Restore workspace dependencies
+        uses: ./.github/actions/install-dependencies
       - name: Build SDK packages locally
         uses: ./.github/actions/build-local-sdk
         with:
+          setup: 'false'
           package-path: dev-packages/e2e-tests/test-applications/${{ matrix.test-application }}
           targets: build:tarball
       - name: Prepare E2E test application
@@ -1074,6 +1196,8 @@ jobs:
           bun-version: ${{ matrix.bun-version }}
           deno-version: ${{ matrix.deno-version }}
           download-artifacts: 'false'
+
+      - wait-all:
 
       - name: Start E2E databases
         background: true
@@ -1246,6 +1370,7 @@ jobs:
         job_plan_ci,
         job_build_layer,
         job_browser_unit_tests,
+        job_bundler_tests,
         job_bun_unit_tests,
         job_deno_unit_tests,
         job_node_unit_tests,

@@ -28,6 +28,8 @@ runs:
 
     - name: Restore cached playwright binaries
       uses: actions/cache/restore@v6.1.0
+      env:
+        NODE_OPTIONS: --require ${{ github.workspace }}/scripts/disable-cache-debug.cjs
       id: playwright-cache
       if: steps.playwright-version.outputs.version != ''
       with:
@@ -139,9 +141,11 @@ runs:
     # Only store cache on develop branch
     - name: Store cached playwright binaries
       uses: actions/cache/save@v6.1.0
+      env:
+        NODE_OPTIONS: --require ${{ github.workspace }}/scripts/disable-cache-debug.cjs
       if:
-        steps.playwright-version.outputs.version != '' && github.event_name == 'push' && github.ref ==
-        'refs/heads/develop'
+        steps.playwright-version.outputs.version != '' && steps.playwright-cache.outputs.cache-hit != 'true' &&
+        github.event_name == 'push' && github.ref == 'refs/heads/develop'
       with:
         path: |
           ~/.cache/ms-playwright

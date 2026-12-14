@@ -35,7 +35,7 @@ const _nodeCronIntegration = ((options: NodeCronIntegrationOptions = {}) => {
  * The monitor slug is the task's `name` option. Tasks without a name, or with a schedule Sentry can't express, are not
  * monitored.
  */
-export const nodeCronIntegration = defineIntegration(_nodeCronIntegration);
+export const nodeCronIntegration = /* @__PURE__ */ defineIntegration(_nodeCronIntegration);
 
 function subscribe(options: NodeCronIntegrationOptions): void {
   subscribeToJobCreation(CHANNELS.NODE_CRON_CREATE_TASK, INTEGRATION_NAME, args => wrapTask(args, options));

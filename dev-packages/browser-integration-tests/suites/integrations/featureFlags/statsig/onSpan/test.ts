@@ -3,11 +3,9 @@ import { waitForStreamedSpan } from '../../../../../utils/spanUtils';
 import { sentryTest } from '../../../../../utils/fixtures';
 import { shouldSkipFeatureFlagsTest, shouldSkipTracingTest, MAX_FLAGS_PER_SPAN } from '../../../../../utils/helpers';
 
-sentryTest("Feature flags are added to active span's attributes on span end.", async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipFeatureFlagsTest() || shouldSkipTracingTest()) {
-    sentryTest.skip();
-  }
+sentryTest.skip(shouldSkipTracingTest() || shouldSkipFeatureFlagsTest());
 
+sentryTest("Feature flags are added to active span's attributes on span end.", async ({ getLocalTestUrl, page }) => {
   await page.route(/^https:\/\/dsn\.ingest\.sentry\.io\//, route => {
     return route.fulfill({
       status: 200,

@@ -3,6 +3,7 @@ import {
   DB_OPERATION_NAME,
   DB_QUERY_SUMMARY,
   DB_QUERY_TEXT,
+  DB_RESPONSE_RETURNED_ROWS,
   DB_SYSTEM_NAME,
   SENTRY_OP,
   SENTRY_ORIGIN,
@@ -66,6 +67,7 @@ describe('knex auto instrumentation', () => {
               [DB_SYSTEM_NAME]: { type: 'string', value: 'postgresql' },
               [DB_NAMESPACE]: { type: 'string', value: 'tests' },
               [DB_QUERY_TEXT]: { type: 'string', value: 'select * from "User"' },
+              [DB_RESPONSE_RETURNED_ROWS]: { type: 'integer', value: 1 },
               [SENTRY_ORIGIN]: { type: 'string', value: ORIGIN },
               [SENTRY_OP]: { type: 'string', value: DB },
               [DB_QUERY_SUMMARY]: { type: 'string', value: 'select "User"' },
@@ -98,16 +100,19 @@ describe('knex auto instrumentation', () => {
           }),
         ];
 
-        await createRunner()
-          .expect({
-            span: container => {
-              expect(container.items.find(span => span.is_segment)?.name).toBe('Test Transaction');
-              const knexSpans = container.items.filter(span => span.attributes[SENTRY_ORIGIN]?.value === ORIGIN);
-              expect(knexSpans).toEqual(EXPECTED_SPANS);
-            },
-          })
-          .start()
-          .completed();
+        const runner = createRunner();
+        const spansPromise = runner.collectStreamedSpans(
+          spans =>
+            spans.some(span => span.is_segment && span.name === 'Test Transaction') &&
+            spans.filter(span => span.attributes[SENTRY_ORIGIN]?.value === ORIGIN).length >= EXPECTED_SPANS.length,
+        );
+
+        await runner.start().completed();
+
+        const spans = await spansPromise;
+        expect(spans.find(span => span.is_segment)?.name).toBe('Test Transaction');
+        const knexSpans = spans.filter(span => span.attributes[SENTRY_ORIGIN]?.value === ORIGIN);
+        expect(knexSpans).toEqual(EXPECTED_SPANS);
       });
     });
   });

@@ -1,10 +1,8 @@
 import { expect } from '@playwright/test';
 import type * as SentrySDK from '@sentry/browser';
 import { sentryTest } from '../../../utils/fixtures';
-import { shouldSkipFeedbackTest } from '../../../utils/helpers';
 
 sentryTest.beforeEach(async ({ getLocalTestUrl, page }) => {
-  sentryTest.skip(shouldSkipFeedbackTest());
   await page.goto(await getLocalTestUrl({ testDir: __dirname, handleLazyLoadedFeedback: true }));
 });
 

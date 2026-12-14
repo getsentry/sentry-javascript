@@ -176,11 +176,11 @@ export const getExtMetadata = (
   return { attributes, name: baseName };
 };
 
-const HAPI_TYPE_TO_SPAN_OP: Record<string, string> = {
+const HAPI_TYPE_TO_SPAN_OP = /* @__PURE__ */ ((): Record<string, string> => ({
   [HapiLayerType.PLUGIN]: HANDLER,
   [HapiLayerType.ROUTER]: ROUTER,
   [HapiLayerType.EXT]: MIDDLEWARE,
-};
+}))();
 
 function startMetadataSpan(metadata: SpanMetadata, original: () => unknown): unknown {
   const hapiType = metadata.attributes[HAPI_TYPE];

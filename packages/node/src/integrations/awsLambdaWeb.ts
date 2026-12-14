@@ -73,4 +73,4 @@ const _awsLambdaWebIntegration = (() => {
 }) satisfies IntegrationFn;
 
 /** Enrich AWS Lambda Web Function spans and error contexts with platform metadata. */
-export const awsLambdaWebIntegration = defineIntegration(_awsLambdaWebIntegration);
+export const awsLambdaWebIntegration = /* @__PURE__ */ defineIntegration(_awsLambdaWebIntegration);

@@ -9,7 +9,7 @@ const INTEGRATION_NAME = 'ProcessSession' as const;
  * reported through session aggregates instead, and the process session is discarded.
  * This integration exists so that we capture some form of session health data even when the process is not serving requests.
  */
-export const processSessionIntegration = defineIntegration(() => {
+export const processSessionIntegration = /* @__PURE__ */ defineIntegration(() => {
   return {
     name: INTEGRATION_NAME,
     setup(client) {

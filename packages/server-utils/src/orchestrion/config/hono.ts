@@ -26,7 +26,7 @@ const honoInstrumentationConfig: InstrumentationConfig[] = [
 
 export const honoConfig = honoInstrumentationConfig satisfies InstrumentationConfig[];
 
-export const honoModuleNames = getModuleNames(honoConfig);
+export const honoModuleNames = /* @__PURE__ */ getModuleNames(honoConfig);
 
 export const honoChannels = {
   HONO_CONTEXT: 'orchestrion:hono:context',

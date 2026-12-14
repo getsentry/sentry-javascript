@@ -37,7 +37,7 @@ const _spotlightIntegration = ((options: Partial<SpotlightConnectionOptions> = {
  *
  * Learn more about spotlight at https://spotlightjs.com
  */
-export const spotlightIntegration = defineIntegration(_spotlightIntegration);
+export const spotlightIntegration = /* @__PURE__ */ defineIntegration(_spotlightIntegration);
 
 function connectToSpotlight(client: Client, options: Required<SpotlightConnectionOptions>): void {
   const spotlightUrl = parseSidecarUrl(options.sidecarUrl);

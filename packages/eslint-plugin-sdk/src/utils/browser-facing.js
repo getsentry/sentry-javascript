@@ -36,8 +36,17 @@ const BROWSER_FACING = {
 
 /** Resolve `<package>` and the package-relative path out of a file path. */
 function splitPackagePath(filename) {
-  const match = /(?:^|\/)packages\/([^/]+)\/(.+)$/.exec(filename.replace(/\\/g, '/'));
-  return match ? { pkg: match[1], path: match[2] } : undefined;
+  const segments = filename.replace(/\\/g, '/').split('/');
+  for (let i = 0; i < segments.length - 2; i++) {
+    if (segments[i] !== 'packages' || !segments[i + 1]) {
+      continue;
+    }
+    const path = segments.slice(i + 2).join('/');
+    if (path) {
+      return { pkg: segments[i + 1], path };
+    }
+  }
+  return undefined;
 }
 
 function isBrowserFacing(filename) {

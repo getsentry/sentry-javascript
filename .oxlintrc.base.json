@@ -77,7 +77,8 @@
       "files": ["**/src/**/*.ts", "**/src/**/*.tsx"],
       "rules": {
         "sdk/require-timer-unref": "error",
-        "sdk/no-unfiltered-url-attributes": "error"
+        "sdk/no-unfiltered-url-attributes": "error",
+        "sdk/valid-span-origin": "error"
       }
     },
     {
@@ -247,6 +248,21 @@
         "typescript/no-explicit-any": "off",
         "no-unsafe-member-access": "off",
         "no-this-alias": "off"
+      }
+    },
+    {
+      // SDK source may only call `console.*` inside `consoleSandbox()`, see `no-unsandboxed-console.js`.
+      "files": ["**/src/**"],
+      "rules": {
+        "no-console": "off",
+        "sdk/no-unsandboxed-console": "error"
+      }
+    },
+    {
+      // Vite plugins run at build time and log to the terminal, not through an instrumented `console`.
+      "files": ["**/src/vite/**"],
+      "rules": {
+        "sdk/no-unsandboxed-console": "off"
       }
     },
     {

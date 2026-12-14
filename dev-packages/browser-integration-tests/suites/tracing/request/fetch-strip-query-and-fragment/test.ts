@@ -15,11 +15,9 @@ import { sentryTest } from '../../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../../utils/helpers';
 import { getSpanOp, waitForStreamedSpan } from '../../../../utils/spanUtils';
 
-sentryTest('strips query params in fetch request spans', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipTracingTest()) {
-    sentryTest.skip();
-  }
+sentryTest.skip(shouldSkipTracingTest());
 
+sentryTest('strips query params in fetch request spans', async ({ getLocalTestUrl, page }) => {
   await page.route('http://sentry-test-site.example/*', route => route.fulfill({ body: 'ok' }));
 
   const url = await getLocalTestUrl({ testDir: __dirname });
@@ -57,10 +55,6 @@ sentryTest('strips query params in fetch request spans', async ({ getLocalTestUr
 });
 
 sentryTest('strips hash fragment in fetch request spans', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipTracingTest()) {
-    sentryTest.skip();
-  }
-
   await page.route('http://sentry-test-site.example/*', route => route.fulfill({ body: 'ok' }));
 
   const url = await getLocalTestUrl({ testDir: __dirname });
@@ -98,10 +92,6 @@ sentryTest('strips hash fragment in fetch request spans', async ({ getLocalTestU
 });
 
 sentryTest('strips hash fragment and query params in fetch request spans', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipTracingTest()) {
-    sentryTest.skip();
-  }
-
   await page.route('http://sentry-test-site.example/*', route => route.fulfill({ body: 'ok' }));
 
   const url = await getLocalTestUrl({ testDir: __dirname });
@@ -140,10 +130,6 @@ sentryTest('strips hash fragment and query params in fetch request spans', async
 sentryTest(
   'strips hash fragment and query params in same-origin fetch request spans',
   async ({ getLocalTestUrl, page }) => {
-    if (shouldSkipTracingTest()) {
-      sentryTest.skip();
-    }
-
     await page.route('**/*', route => route.fulfill({ body: 'ok' }));
 
     const url = await getLocalTestUrl({ testDir: __dirname });

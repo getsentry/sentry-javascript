@@ -6,6 +6,8 @@ import { envelopeRequestParser, shouldSkipTracingTest, waitForErrorRequest } fro
 import { getSpanOp, waitForStreamedSpanEnvelope } from '../../../utils/spanUtils';
 import { getReplaySnapshot, shouldSkipReplayTest, waitForReplayRunning } from '../../../utils/replayHelpers';
 
+sentryTest.skip(shouldSkipReplayTest());
+
 type TestWindow = Window & {
   Sentry: typeof Sentry;
   Replay: ReturnType<typeof Sentry.replayIntegration>;
@@ -15,7 +17,7 @@ sentryTest(
   'should add replay_id to dsc of streamed spans when in session mode',
   async ({ getLocalTestUrl, page, browserName }) => {
     // This is flaky on webkit, so skipping there...
-    if (shouldSkipReplayTest() || shouldSkipTracingTest() || browserName === 'webkit') {
+    if (shouldSkipTracingTest() || browserName === 'webkit') {
       sentryTest.skip();
     }
 
@@ -62,7 +64,7 @@ sentryTest(
   'should not add replay_id to dsc of streamed spans when in buffer mode',
   async ({ getLocalTestUrl, page, browserName }) => {
     // This is flaky on webkit, so skipping there...
-    if (shouldSkipReplayTest() || shouldSkipTracingTest() || browserName === 'webkit') {
+    if (shouldSkipTracingTest() || browserName === 'webkit') {
       sentryTest.skip();
     }
 
@@ -105,7 +107,7 @@ sentryTest(
   'should add replay_id to dsc of streamed spans when switching from buffer to session mode',
   async ({ getLocalTestUrl, page, browserName }) => {
     // This is flaky on webkit, so skipping there...
-    if (shouldSkipReplayTest() || shouldSkipTracingTest() || browserName === 'webkit') {
+    if (shouldSkipTracingTest() || browserName === 'webkit') {
       sentryTest.skip();
     }
 
@@ -155,7 +157,7 @@ sentryTest(
   'should not add replay_id to dsc of streamed spans if replay is not enabled',
   async ({ getLocalTestUrl, page, browserName }) => {
     // This is flaky on webkit, so skipping there...
-    if (shouldSkipReplayTest() || shouldSkipTracingTest() || browserName === 'webkit') {
+    if (shouldSkipTracingTest() || browserName === 'webkit') {
       sentryTest.skip();
     }
 
@@ -190,10 +192,6 @@ sentryTest(
 );
 
 sentryTest('should add replay_id to error DSC while replay is active', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipReplayTest()) {
-    sentryTest.skip();
-  }
-
   const hasTracing = !shouldSkipTracingTest();
 
   const url = await getLocalTestUrl({ testDir: __dirname });

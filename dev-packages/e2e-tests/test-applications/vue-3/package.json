@@ -18,7 +18,7 @@
     "test:assert-no-options-api": "VUE_OPTIONS_API=false pnpm test:assert",
     "test:install-canary": "pnpm add vue@$(git ls-remote --tags --sort='v:refname' https://github.com/vuejs/core.git | tail -n1 | awk -F'/' '{print $NF}')",
     "test:print-version": "node -p \"'Vue version: ' + require('vue/package.json').version\"",
-    "test:build-vue-router-5": "pnpm install && pnpm add vue-router@5 && pnpm build",
+    "test:build-vue-router-5": "pnpm add vue-router@5 && pnpm build",
     "test:assert-vue-router-5": "pnpm test:print-version && pnpm test:print-router-version && playwright test",
     "test:print-router-version": "node -p \"'Vue Router version: ' + require('vue-router/package.json').version\""
   },

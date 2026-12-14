@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import type { CallHandler, ExecutionContext } from '@nestjs/common';
+import { WEBSOCKET_EVENT_NAME, WEBSOCKET_NAMESPACE } from '@sentry/conventions/attributes';
 import { getDefaultIsolationScope, getIsolationScope, SPAN_STATUS_ERROR, startSpanManual } from '@sentry/core';
 import type * as SentryCore from '@sentry/core';
 import { config, of, tap, throwError } from 'rxjs';
@@ -165,7 +166,7 @@ describe('SentryTracingInterceptor', () => {
     expect(mocks.isolationScope.setTransactionName).toHaveBeenCalledWith('WS message');
     expect(startSpanManual).toHaveBeenCalledWith(
       expect.objectContaining({
-        attributes: expect.objectContaining({ 'websocket.event.name': 'message', 'websocket.namespace': undefined }),
+        attributes: expect.objectContaining({ [WEBSOCKET_EVENT_NAME]: 'message', [WEBSOCKET_NAMESPACE]: undefined }),
       }),
       expect.any(Function),
     );

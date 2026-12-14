@@ -154,4 +154,4 @@ function getServerPort(url: URL): number {
  * `command`, `exec` and `insert` methods, and emits a `db` span for each call. Requires the Sentry
  * runtime hook or bundler plugin to be active.
  */
-export const clickhouseIntegration = defineIntegration(_clickhouseIntegration);
+export const clickhouseIntegration = /* @__PURE__ */ defineIntegration(_clickhouseIntegration);

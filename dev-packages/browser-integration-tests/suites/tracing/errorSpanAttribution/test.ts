@@ -10,6 +10,8 @@ import {
   waitForTransactionRequest,
 } from '../../../utils/helpers';
 
+sentryTest.skip(shouldSkipTracingTest());
+
 // The browser SDK parents every span to the root span, so `outer` and `inner` are siblings under the
 // pageload span rather than a chain. Attribution still has to pick the span the error escaped.
 const waitForPageloadWithSpans = (page: Page) =>
@@ -23,10 +25,6 @@ sentryTest(
   async ({ getLocalTestUrl, page, browserName }) => {
     if (browserName === 'webkit') {
       // Errors thrown from `runScriptInSandbox` are Script Errors on Webkit and skipped by Sentry
-      sentryTest.skip();
-    }
-
-    if (shouldSkipTracingTest()) {
       sentryTest.skip();
     }
 
@@ -64,10 +62,6 @@ sentryTest(
 sentryTest(
   'attributes a caught error to the span it escaped, not the span it was caught in',
   async ({ getLocalTestUrl, page }) => {
-    if (shouldSkipTracingTest()) {
-      sentryTest.skip();
-    }
-
     const url = await getLocalTestUrl({ testDir: __dirname });
 
     const errorRequestPromise = waitForErrorRequest(page);

@@ -117,6 +117,17 @@ export function addRoutes(app: HonoType<{ Bindings?: { E2E_TEST_DSN: string } }>
   // Error-specific routes: onError handler, nested sub-apps, middleware HTTPException
   app.route('/test-errors', errorRoutes);
 
+  // Hono only runs the `notFound` handler of the app that serves the request, not the one of a sub-app.
+  app.notFound(c => {
+    if (c.req.path.startsWith('/test-errors/not-found-error/')) {
+      throw new Error('Error from notFound handler');
+    }
+    if (c.req.path.startsWith('/test-errors/not-found-http-exception/')) {
+      throw new HTTPException(404, { message: 'Not found from notFound handler' });
+    }
+    return c.text('404 Not Found', 404);
+  });
+
   // Multi-fetch routes: storefront sub-app calls inventoryApp via .request()
   app.route('/test-multi-fetch', multiFetchRoutes);
 

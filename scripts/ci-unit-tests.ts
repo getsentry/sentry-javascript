@@ -2,7 +2,7 @@ import * as childProcess from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 
-const UNIT_TEST_ENV = process.env.UNIT_TEST_ENV as 'node' | 'browser' | undefined;
+const UNIT_TEST_ENV = process.env.UNIT_TEST_ENV as 'node' | 'browser' | 'bundler' | undefined;
 const RUN_AFFECTED = process.argv.includes('--affected');
 const BUILD_ONLY = process.argv.includes('--build-only');
 const UNIT_TEST_SHARD = process.env.UNIT_TEST_SHARD;
@@ -49,10 +49,14 @@ function runTests(): void {
 
   const packages = getAllPackages();
 
-  if (UNIT_TEST_ENV === 'browser') {
+  if (UNIT_TEST_ENV === 'browser' || UNIT_TEST_ENV === 'bundler') {
     // Since we cannot "include" for affected mode, we instead exclude all other packages
     packages.forEach(pkg => {
-      if (!BROWSER_TEST_PACKAGES.includes(pkg)) {
+      const selected =
+        UNIT_TEST_ENV === 'bundler'
+          ? pkg === '@sentry-internal/bundler-tests'
+          : BROWSER_TEST_PACKAGES.includes(pkg) && pkg !== '@sentry-internal/bundler-tests';
+      if (!selected) {
         ignores.add(pkg);
       }
     });

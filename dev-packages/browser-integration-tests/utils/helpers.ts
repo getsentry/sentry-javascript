@@ -412,14 +412,6 @@ export function testingCdnBundle(): boolean {
 }
 
 /**
- * Today we always run feedback tests, but this can be used to guard this if we ever need to.
- */
-export function shouldSkipFeedbackTest(): boolean {
-  // We always run these, in bundles the pluggable integration is automatically added
-  return false;
-}
-
-/**
  * We only test feature flags integrations in certain bundles/packages:
  * - NPM (ESM, CJS)
  * - Not CDNs.

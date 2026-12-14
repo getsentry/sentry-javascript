@@ -100,17 +100,24 @@ export function getDebugIdSnippet(debugId: string): CodeInjection {
   );
 }
 
+export { resolveAutoInstrument, warnOnIgnoredAutoInstrumentOption } from './auto-instrument';
+export type { AutoInstrumentOption, AutoInstrumentTargets } from './auto-instrument';
 export type { Logger } from './logger';
 export type { InternalOptions, Options, SentrySDKBuildFlags } from './types';
 export {
   CodeInjection,
   replaceBooleanFlagsInCode,
+  replaceInCode,
   stringToUUID,
   generateReleaseInjectorCode,
   generateModuleMetadataInjectorCode,
   resolveReleaseName,
+  getServerModulesDefinition,
+  getServerModulesReplacement,
+  SERVER_MODULES_PLACEHOLDER,
 } from './utils';
 export { createSentryBuildPluginManager } from './build-plugin-manager';
+export { getDisabledSourcemapsOptions } from './installed-modules';
 export type { SentryBuildPluginManager, UploadResult, UploadStaging } from './build-plugin-manager';
 export { createDebugIdUploadFunction, addDebugIdToEmittedArtifacts, stampDebugId } from './debug-id-upload';
 export {
@@ -121,4 +128,5 @@ export {
 } from './sourcemap-settings';
 export type { SourceMapDecision, SourceMapKind } from './sourcemap-settings';
 export { hasSourceMapUploadCredentials } from './upload-credentials';
+export { readVercelCronsJson } from './vercel-crons';
 export type { UploadFilter } from './upload-filter';

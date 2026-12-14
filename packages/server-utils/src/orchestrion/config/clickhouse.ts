@@ -24,15 +24,16 @@ const MODULES = [
   { name: '@clickhouse/client-web', versionRange: '>=1.23.0 <2', filePath: 'dist/common/client.js' },
 ];
 
-export const clickhouseConfig: InstrumentationConfig[] = MODULES.flatMap(module =>
-  METHODS.map(methodName => ({
-    channelName: methodName,
-    module,
-    functionQuery: { className: 'ClickHouseClient', methodName, kind: 'Async' as const },
-  })),
-);
+export const clickhouseConfig = /* @__PURE__ */ ((): InstrumentationConfig[] =>
+  MODULES.flatMap(module =>
+    METHODS.map(methodName => ({
+      channelName: methodName,
+      module,
+      functionQuery: { className: 'ClickHouseClient', methodName, kind: 'Async' as const },
+    })),
+  ))();
 
-export const clickhouseModuleNames = getModuleNames(clickhouseConfig);
+export const clickhouseModuleNames = /* @__PURE__ */ getModuleNames(clickhouseConfig);
 
 export const clickhouseChannels = {
   CLICKHOUSE_QUERY: 'orchestrion:@clickhouse/client:query',

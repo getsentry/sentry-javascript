@@ -100,4 +100,4 @@ function getFirstArgObject(args: unknown[] | undefined): Record<string, unknown>
  * injected into `@langchain/langgraph`'s `StateGraph.compile` and `createReactAgent`, so it requires
  * the Sentry runtime hook or bundler plugin.
  */
-export const langGraphIntegration = defineIntegration(_langGraphIntegration);
+export const langGraphIntegration = /* @__PURE__ */ defineIntegration(_langGraphIntegration);

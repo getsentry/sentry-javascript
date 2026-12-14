@@ -2,7 +2,13 @@ import type { Client } from '../client';
 import { getClient } from '../currentScopes';
 import { URL_PATH } from '@sentry/conventions/attributes';
 import type { DsnComponents, DsnLike } from '../types/dsn';
-import type { IgnoreSpanFilter, ServerTunnelOptions, TunnelInit, TunnelOptions } from '../types/options';
+import type {
+  BrowserTunnelOptions,
+  IgnoreSpanFilter,
+  ServerTunnelOptions,
+  TunnelInit,
+  TunnelOptions,
+} from '../types/options';
 import { DEBUG_BUILD } from '../debug-build';
 import { escapeStringForRegex } from '../vendor/escapeStringForRegex';
 import { debug } from './debug-logger';
@@ -55,21 +61,22 @@ export function getServedTunnel(client = getClient()): ServedTunnel | undefined 
 }
 
 /**
- * Fills in framework defaults (like the base path) for a managed tunnel on the DSN-derived path. User options win.
- * A path the user wrote, as a string or `path`, is used as written, so a tunnel served outside the app keeps working.
- * The base path is normalized, and a root one is no default at all.
+ * Fills in framework defaults (like the base path and trailing slash) for a managed tunnel. User options win.
+ * A tunnel string gets no defaults, and a fixed `path` gets no default base path, so a tunnel served outside the app
+ * keeps working. The base path is normalized, and a root one is no default at all.
  */
 export function applyBrowserTunnelDefaults(
   tunnel: TunnelInit | undefined,
-  defaults: TunnelOptions | undefined,
+  defaults: BrowserTunnelOptions | undefined,
 ): TunnelInit | undefined {
-  if (!tunnel || typeof tunnel === 'string' || (tunnel !== true && tunnel.path)) {
+  if (!tunnel || typeof tunnel === 'string') {
     return tunnel;
   }
 
   const { basePath, ...rest } = defaults ?? {};
-  const normalizedBasePath = normalizeTunnelBasePath(basePath);
-  const resolvedDefaults: TunnelOptions = normalizedBasePath ? { ...rest, basePath: normalizedBasePath } : rest;
+  const hasFixedPath = tunnel !== true && !!normalizeTunnelBasePath(tunnel.path);
+  const normalizedBasePath = hasFixedPath ? '' : normalizeTunnelBasePath(basePath);
+  const resolvedDefaults: BrowserTunnelOptions = normalizedBasePath ? { ...rest, basePath: normalizedBasePath } : rest;
   if (!Object.keys(resolvedDefaults).length) {
     return tunnel;
   }
@@ -109,7 +116,7 @@ export function getTunnelPaths(): string[] {
  */
 export function resolveTunnelPaths(tunnelOptions: ServerTunnelOptions, allowedDsns: Array<string>): string[] {
   // A root path would take over every POST to the app's root, so it falls back to the DSN-derived ones.
-  const fixedPath = tunnelOptions.path?.replace(/\/$/, '');
+  const fixedPath = normalizeTunnelBasePath(tunnelOptions.path);
   if (fixedPath) {
     return [fixedPath];
   }
@@ -141,7 +148,7 @@ export function getTunnelIgnoreSpanFilters(tunnelOptions: TunnelOptions, paths: 
 }
 
 /**
- * Normalizes a base path to `/app`, or `''` for the root.
+ * Normalizes a base path or a fixed tunnel path to `/app`, or `''` for the root.
  */
 export function normalizeTunnelBasePath(basePath: string | undefined): string {
   const path = (basePath?.startsWith('./') ? basePath.slice(1) : (basePath ?? '')).replace(/\/$/, '');
@@ -233,7 +240,7 @@ function matchServedTunnel(request: TunnelRequestLike, client?: Client): ServedT
  * runtime and framework SDKs answer tunnel requests with it, ahead of the app.
  *
  * It never throws, since a throw here would break the app's own requests. Until a request is claimed, a failure hands
- * it to the app. Once claimed, its body may be read already, so a failure ends in a 502 instead. `client` defaults to
+ * it to the app. Once claimed, its body may be read already, so a failure ends in a 500 instead. `client` defaults to
  * the active one.
  */
 export function handleServedTunnelRequest(request: Request, client?: Client): Promise<Response> | undefined {
@@ -250,7 +257,7 @@ export function handleServedTunnelRequest(request: Request, client?: Client): Pr
     return undefined;
   }
 
-  // Claimed from here on, so even a `forward` that throws right away ends in a 502.
+  // Claimed from here on, so even a `forward` that throws right away ends in a 500.
   const { forward, allowedDsns } = servedTunnel;
 
   return Promise.resolve()
@@ -258,7 +265,7 @@ export function handleServedTunnelRequest(request: Request, client?: Client): Pr
     .catch(error => {
       DEBUG_BUILD && debug.error('Sentry tunnel: failed to forward a request', error);
 
-      return new Response(null, { status: 502 });
+      return new Response(null, { status: 500 });
     });
 }
 

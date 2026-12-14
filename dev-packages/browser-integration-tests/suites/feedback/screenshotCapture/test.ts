@@ -1,6 +1,5 @@
 import { expect } from '@playwright/test';
 import { sentryTest } from '../../../utils/fixtures';
-import { shouldSkipFeedbackTest } from '../../../utils/helpers';
 
 type CaptureWindow = Window & { framesWithoutFormAtCapture?: number };
 
@@ -9,7 +8,6 @@ type CaptureWindow = Window & { framesWithoutFormAtCapture?: number };
 sentryTest(
   'draws two frames without the feedback form before it asks for the screen capture',
   async ({ getLocalTestUrl, page, browserName }) => {
-    sentryTest.skip(shouldSkipFeedbackTest());
     sentryTest.skip(browserName !== 'chromium', 'The canvas screen-capture fixture requires Chromium.');
 
     await page.addInitScript(() => {

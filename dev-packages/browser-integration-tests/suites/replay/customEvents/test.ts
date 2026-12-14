@@ -19,12 +19,14 @@ import {
   waitForReplayRequest,
 } from '../../../utils/replayHelpers';
 
+sentryTest.skip(shouldSkipReplayTest());
+
 sentryTest(
   'replay recording should contain default performance spans',
   async ({ getLocalTestUrl, page, browserName }) => {
     // We only test this against the NPM package and replay bundles
     // and only on chromium as most performance entries are only available in chromium
-    if (shouldSkipReplayTest() || browserName !== 'chromium') {
+    if (browserName !== 'chromium') {
       sentryTest.skip();
     }
 
@@ -75,14 +77,26 @@ sentryTest(
   'replay recording should contain a click breadcrumb when a button is clicked',
   async ({ forceFlushReplay, getLocalTestUrl, page, browserName }) => {
     // TODO(replay): This is flakey on webkit where clicks are flakey
-    if (shouldSkipReplayTest() || browserName === 'webkit') {
+    if (browserName === 'webkit') {
       sentryTest.skip();
     }
 
     const reqPromise0 = waitForReplayRequest(page, 0);
-    const reqPromise1 = waitForReplayRequest(page, 1);
-    const reqPromise2 = waitForReplayRequest(page, 2);
-    const reqPromise3 = waitForReplayRequest(page, 3);
+    const reqPromise1 = waitForReplayRequest(page, (_event, response) =>
+      getCustomRecordingEvents(response).breadcrumbs.some(
+        breadcrumb => breadcrumb.category === 'ui.click' && breadcrumb.message?.includes('div#error'),
+      ),
+    );
+    const reqPromise2 = waitForReplayRequest(page, (_event, response) =>
+      getCustomRecordingEvents(response).breadcrumbs.some(
+        breadcrumb => breadcrumb.category === 'ui.click' && breadcrumb.message?.includes('button#img-button'),
+      ),
+    );
+    const reqPromise3 = waitForReplayRequest(page, (_event, response) =>
+      getCustomRecordingEvents(response).breadcrumbs.some(
+        breadcrumb => breadcrumb.category === 'ui.click' && breadcrumb.message?.includes('button.sentry-unmask'),
+      ),
+    );
 
     const url = await getLocalTestUrl({ testDir: __dirname });
 
@@ -172,7 +186,7 @@ sentryTest(
   'replay recording should contain an "options" breadcrumb for Replay SDK configuration',
   async ({ forceFlushReplay, getLocalTestUrl, page, browserName }) => {
     // TODO(replay): This is flakey on webkit where clicks are flakey
-    if (shouldSkipReplayTest() || browserName === 'webkit') {
+    if (browserName === 'webkit') {
       sentryTest.skip();
     }
 

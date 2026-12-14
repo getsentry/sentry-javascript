@@ -9,7 +9,7 @@
     "start": "next start",
     "test:prod": "TEST_ENV=production playwright test",
     "test:build": "pnpm install && pnpm build",
-    "test:build-latest": "pnpm install && pnpm add next@latest && pnpm build",
+    "test:build-latest": "pnpm add next@latest && pnpm build",
     "test:assert": "pnpm test:prod"
   },
   "dependencies": {
@@ -29,13 +29,15 @@
   "sentryTest": {
     "variants": [
       {
-        "build-command": "pnpm test:build-latest",
-        "label": "nextjs-16-trailing-slash (latest, turbopack)"
-      },
-      {
         "build-command": "NEXT_PUBLIC_E2E_TEST_TRACE_LIFECYCLE=static pnpm test:build",
         "assert-command": "E2E_TEST_TRACE_LIFECYCLE=static pnpm test:assert",
         "label": "nextjs-16-trailing-slash (static trace lifecycle)"
+      }
+    ],
+    "optionalVariants": [
+      {
+        "build-command": "pnpm test:build-latest",
+        "label": "nextjs-16-trailing-slash (latest, turbopack)"
       }
     ]
   }

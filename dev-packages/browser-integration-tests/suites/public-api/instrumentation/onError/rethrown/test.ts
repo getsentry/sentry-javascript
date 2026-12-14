@@ -27,8 +27,10 @@ sentryTest(
           throw e; // intentionally re-throw
         }
       } catch (e) {
-        // simulate window.onerror without generating a Script error
-        window.onerror('error', 'file.js', 1, 1, e);
+        // simulate an uncaught error without generating a Script error
+        window.dispatchEvent(
+          new ErrorEvent('error', { message: 'error', filename: 'file.js', lineno: 1, colno: 1, error: e }),
+        );
       }
 
       Sentry.captureException(new Error('error 2'));

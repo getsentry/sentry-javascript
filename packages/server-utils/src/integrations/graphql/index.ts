@@ -78,4 +78,4 @@ function setupNativeGraphQLInstrumentation(options: GraphQLOptions) {
  * Instrument the graphql library.
  * This works for graphql v14-v17.
  */
-export const graphqlIntegration = defineIntegration(_graphqlIntegration);
+export const graphqlIntegration = /* @__PURE__ */ defineIntegration(_graphqlIntegration);

@@ -1,6 +1,7 @@
 /* eslint-disable complexity */
 /* eslint-disable max-lines */
 
+import { resolveAutoInstrument } from '@sentry/bundler-plugins/core';
 import { debug, escapeStringForRegex, parseSemver } from '@sentry/core';
 import { loadModule } from '@sentry/core/server';
 import * as fs from 'fs';
@@ -10,7 +11,13 @@ import type { VercelCronsConfig } from '../common/types';
 import { getBuildLogger } from './buildLogger';
 import { externalizeOrchestrionRuntimePackages } from './diagnosticsChannelInjection';
 import { getBuildPluginOptions, normalizePathForGlob } from './getBuildPluginOptions';
-import { getDeleteSourceMapsOption, sentryEnablesSourceMaps } from './sourceMapOptions';
+import {
+  getDeleteSourceMapsOption,
+  SDK_DELETES_SOURCE_MAPS_MESSAGE,
+  sentryEnablesSourceMaps,
+  setSdkDeletesSourceMaps,
+} from './sourceMapOptions';
+import { getClientRouteManifest } from './manifest/createRouteManifest';
 import type { RouteManifest } from './manifest/types';
 import type {
   BuildContext,
@@ -25,7 +32,7 @@ import type {
   WebpackPluginInstance,
 } from './types';
 import { sentryOrchestrionWebpackPlugin } from '@sentry/server-utils/orchestrion/webpack';
-import { DEFAULT_PAGE_EXTENSIONS, getNextjsVersion, getPackageModules } from './util';
+import { DEFAULT_PAGE_EXTENSIONS, getNextjsVersion } from './util';
 import type { VercelCronsConfigResult } from './withSentryConfig/getFinalConfigObjectUtils';
 import { shouldInjectReleaseIntoClient } from './withSentryConfig/release';
 import { getTunnelRouteInjectedValues } from './withSentryConfig/tunnel';
@@ -53,6 +60,7 @@ export function constructWebpackConfigFunction({
   routeManifest,
   nextJsVersion,
   useRunAfterProductionCompileHook,
+  sourceMapUploadStepRuns,
   vercelCronsConfigResult,
 }: {
   userNextConfig: NextConfigObject;
@@ -61,6 +69,8 @@ export function constructWebpackConfigFunction({
   routeManifest: RouteManifest | undefined;
   nextJsVersion: string | undefined;
   useRunAfterProductionCompileHook: boolean | undefined;
+  /** Whether a build step uploads and deletes the source maps. Without one, Sentry turns none on. */
+  sourceMapUploadStepRuns: boolean;
   vercelCronsConfigResult: VercelCronsConfigResult;
 }): WebpackConfigFunction {
   // Will be called by nextjs and passed its default webpack configuration and context data about the build (whether
@@ -234,7 +244,25 @@ export function constructWebpackConfigFunction({
       );
     };
 
-    if (isServer && userSentryOptions.webpack?.autoInstrumentServerFunctions !== false) {
+    // TODO(v12): remove the deprecated `webpack.autoInstrument*` options
+    /* oxlint-disable typescript/no-deprecated */
+    const deprecatedServerFunctions = userSentryOptions.webpack?.autoInstrumentServerFunctions ?? true;
+    const autoInstrument =
+      userSentryOptions.autoInstrument === undefined
+        ? {
+            serverFunctions: deprecatedServerFunctions,
+            // `webpack.autoInstrumentServerFunctions: false` also turns off the middleware.
+            middleware: deprecatedServerFunctions && (userSentryOptions.webpack?.autoInstrumentMiddleware ?? true),
+            appDirectory: userSentryOptions.webpack?.autoInstrumentAppDirectory ?? true,
+          }
+        : resolveAutoInstrument(userSentryOptions.autoInstrument, {
+            serverFunctions: true,
+            middleware: true,
+            appDirectory: true,
+          });
+    /* oxlint-enable typescript/no-deprecated */
+
+    if (isServer && autoInstrument.serverFunctions) {
       // It is very important that we insert our loaders at the beginning of the array because we expect any sort of transformations/transpilations (e.g. TS -> JS) to already have happened.
 
       // Wrap pages
@@ -265,26 +293,25 @@ export function constructWebpackConfigFunction({
           },
         ],
       });
-
-      // Wrap middleware
-      const canWrapStandaloneMiddleware = userNextConfig.output !== 'standalone' || !major || major < 16;
-      if ((userSentryOptions.webpack?.autoInstrumentMiddleware ?? true) && canWrapStandaloneMiddleware) {
-        newConfig.module.rules.unshift({
-          test: isMiddlewareResource,
-          use: [
-            {
-              loader: path.resolve(__dirname, 'loaders', 'wrappingLoader.js'),
-              options: {
-                ...staticWrappingLoaderOptions,
-                wrappingTargetKind: 'middleware',
-              },
-            },
-          ],
-        });
-      }
     }
 
-    if (isServer && userSentryOptions.webpack?.autoInstrumentAppDirectory !== false) {
+    const canWrapStandaloneMiddleware = userNextConfig.output !== 'standalone' || !major || major < 16;
+    if (isServer && autoInstrument.middleware && canWrapStandaloneMiddleware) {
+      newConfig.module.rules.unshift({
+        test: isMiddlewareResource,
+        use: [
+          {
+            loader: path.resolve(__dirname, 'loaders', 'wrappingLoader.js'),
+            options: {
+              ...staticWrappingLoaderOptions,
+              wrappingTargetKind: 'middleware',
+            },
+          },
+        ],
+      });
+    }
+
+    if (isServer && autoInstrument.appDirectory) {
       // Wrap server components
       newConfig.module.rules.unshift({
         test: isServerComponentResource,
@@ -362,7 +389,7 @@ export function constructWebpackConfigFunction({
         loadModule<{ sentryWebpackPlugin: any }>('@sentry/bundler-plugins/webpack', module) ?? {};
 
       if (sentryWebpackPlugin) {
-        if (sentryEnablesSourceMaps(userSentryOptions)) {
+        if (sentryEnablesSourceMaps(userSentryOptions, sourceMapUploadStepRuns)) {
           // Source maps can be configured in 3 ways:
           // 1. (next config): productionBrowserSourceMaps
           // 2. (next config): experimental.serverSourceMaps
@@ -385,14 +412,9 @@ export function constructWebpackConfigFunction({
           }
 
           // enable source map deletion if not explicitly disabled
-          if (!isServer && getDeleteSourceMapsOption(userSentryOptions.sourcemaps) === undefined) {
-            debug.warn(
-              '[@sentry/nextjs] Source maps will be automatically deleted after being uploaded to Sentry. If you want to keep the source maps, set the `sourcemaps.deleteSourcemapsAfterUpload` option to false in `withSentryConfig()`. If you do not want to generate and upload sourcemaps at all, set the `sourcemaps.disable` option to true.',
-            );
-            userSentryOptions.sourcemaps = {
-              ...userSentryOptions.sourcemaps,
-              deleteSourcemapsAfterUpload: true,
-            };
+          if (!isServer && getDeleteSourceMapsOption(userSentryOptions) === undefined) {
+            debug.warn(SDK_DELETES_SOURCE_MAPS_MESSAGE);
+            setSdkDeletesSourceMaps(userSentryOptions);
           }
         }
 
@@ -421,16 +443,9 @@ export function constructWebpackConfigFunction({
 
     setupTreeshakingFromConfig(userSentryOptions, newConfig, buildContext);
 
-    // We inject a map of dependencies that the nextjs app has, as we cannot reliably extract them at runtime, sadly
-    newConfig.plugins = newConfig.plugins || [];
-    newConfig.plugins.push(
-      new buildContext.webpack.DefinePlugin({
-        __SENTRY_SERVER_MODULES__: JSON.stringify(getPackageModules(projectDir)),
-      }),
-    );
-
     // Orchestrion code-transform loader — Node server runtime only, never the edge compilation
     if (runtime === 'server' && userSentryOptions.buildTimeInstrumentation !== false) {
+      newConfig.plugins = newConfig.plugins || [];
       newConfig.plugins.push(sentryOrchestrionWebpackPlugin() as unknown as WebpackPluginInstance);
       prependOrchestrionRuntimeExternals(newConfig);
     }
@@ -724,6 +739,8 @@ function addValueInjectionLoader({
     ...isomorphicValues,
     // Without `release.inject`, `env` has no release, so the server SDK reads this one.
     _sentryRelease: releaseName,
+    // Names proxy runs after the route of the request, including route handlers.
+    _sentryRouteManifest: JSON.stringify(routeManifest),
     // Make sure that if we have a windows path, the backslashes are interpreted as such (rather than as escape
     // characters)
     _sentryRewriteFramesDistDir: userNextConfig.distDir?.replace(/\\/g, '\\\\') || '.next',
@@ -746,7 +763,7 @@ function addValueInjectionLoader({
     _sentryExperimentalThirdPartyOriginStackFrames: userSentryOptions._experimental?.thirdPartyOriginStackFrames
       ? 'true'
       : undefined,
-    _sentryRouteManifest: JSON.stringify(routeManifest),
+    _sentryRouteManifest: JSON.stringify(routeManifest && getClientRouteManifest(routeManifest)),
   };
 
   if (buildContext.isServer) {
@@ -873,6 +890,20 @@ function prependOrchestrionRuntimeExternals(newConfig: WebpackConfigObjectWithMo
   } else {
     newConfig.externals = [externalizeOrchestrionRuntimePackages, existingExternals];
   }
+}
+
+/**
+ * Returns whether the build replaces `__SENTRY_TRACING__` with `false`, through `excludeTracing` or a define the user
+ * set themselves.
+ */
+export function isTracingExcludedAtBuildTime(
+  userNextConfig: NextConfigObject,
+  userSentryOptions: SentryBuildOptions = {},
+): boolean {
+  return (
+    getTreeshakeDefines(userSentryOptions).__SENTRY_TRACING__ === false ||
+    userNextConfig.compiler?.define?.__SENTRY_TRACING__ === false
+  );
 }
 
 /**

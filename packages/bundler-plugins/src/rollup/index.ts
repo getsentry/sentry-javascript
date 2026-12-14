@@ -1,29 +1,33 @@
-import type { ChunkGraphNode, InternalOptions, Options } from '../core';
+/* oxlint-disable max-lines */
+import type { ChunkGraphNode, InternalOptions, Options, SentryBuildPluginManager } from '../core';
 import {
   createSentryBuildPluginManager,
   generateReleaseInjectorCode,
   generateModuleMetadataInjectorCode,
   isJsFile,
   isInitialChunk,
+  SERVER_MODULES_PLACEHOLDER,
   shouldSkipCodeInjection,
   getDebugIdSnippet,
   createDebugIdUploadFunction,
   globFiles,
-  createComponentNameAnnotateHooks,
-  replaceBooleanFlagsInCode,
+  getServerModulesReplacement,
+  replaceInCode,
   CodeInjection,
   getCodeInjectionPosition,
   getSourceMapFeatures,
 } from '../core';
-import type { ComponentAnnotationTransformMeta } from '../core/component-annotation-oxc';
+import { componentAnnotationRule } from '../core/component-annotation-oxc';
+import { createTransformPlugin } from '../rewriter';
 import type { SourceMap } from 'magic-string';
 import MagicString from 'magic-string';
 import * as path from 'node:path';
 import { createRequire } from 'node:module';
 import { finalizeRolldownDebugIds, getDebugIdForChunk, hasExistingDebugID } from './debug-id-injection';
+import { createFlagReplacement } from './flag-replacement';
 import { stampDebugIds, type OutputBundle } from './debug-id-stamping';
 import { createSourceMapHandling, type OutputDestinationOptions } from './source-map-handling';
-import { createViteSourceMapHooks } from '../vite/source-map-hooks';
+import { createViteSourceMapHooks, type ViteResolvedConfig } from '../vite/source-map-hooks';
 import {
   createViteReleaseHtmlInjection,
   type BuildInputOptions,
@@ -34,14 +38,6 @@ import {
 // hook actually returns. Defined locally instead of imported from `rollup`
 // because `rollup` is an optional dependency.
 type TransformResult = { code: string; map?: SourceMap | string | { mappings: string } | null } | null | undefined;
-
-type ViteModule = {
-  parseAstAsync?: (code: string, options: { lang: 'jsx' | 'tsx' }) => Promise<unknown>;
-};
-
-type ViteParseAstAsync = NonNullable<ViteModule['parseAstAsync']>;
-
-let viteParseAstAsyncPromise: Promise<ViteParseAstAsync | null> | undefined;
 
 // Rolldown sets `meta.rolldownVersion` on the plugin context.
 type PluginContext = ViteHookContext & { meta?: { rolldownVersion?: string } };
@@ -62,36 +58,16 @@ function getRollupMajorVersion(): string | undefined {
   return undefined;
 }
 
-function getViteParseAstAsync(): Promise<ViteParseAstAsync | null> {
-  if (!viteParseAstAsyncPromise) {
-    viteParseAstAsyncPromise = Promise.resolve()
-      .then(async () => {
-        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-        // @ts-ignore - Vite is an optional runtime peer for this package
-        const viteModule = createRequire(import.meta.url)('vite') as ViteModule;
-
-        if (typeof viteModule.parseAstAsync !== 'function') {
-          return null;
-        }
-
-        try {
-          await viteModule.parseAstAsync('const x = <div />;', { lang: 'tsx' });
-        } catch {
-          return null;
-        }
-
-        return viteModule.parseAstAsync;
-      })
-      .catch(() => null);
-  }
-
-  return viteParseAstAsyncPromise;
+// Plain Rollup builds get no module versions unless the user opts in, see `injectModuleVersions`.
+function mayInjectModuleVersions(injectModuleVersions: boolean | undefined, buildTool: 'rollup' | 'vite'): boolean {
+  return injectModuleVersions === true || (buildTool === 'vite' && injectModuleVersions !== false);
 }
 
 /**
  * @ignore - internal plugin factory shared by the Rollup and Vite plugins.
  *
- * `main` carries injection, release creation and the upload. `post` runs last in `generateBundle`,
+ * `main` carries injection, release creation and the upload. `transform` changes modules, and is
+ * only there when an option needs it. `post` runs last in `generateBundle`,
  * copies chunks and their source maps into the upload staging folder and drops the map assets
  * from the bundle, so the bundler never writes them.
  */
@@ -120,6 +96,7 @@ export function _createRollupPluginInternals(
       main: {
         name: 'sentry-noop-plugin',
       },
+      transform: undefined,
       post: undefined,
     };
   }
@@ -165,20 +142,23 @@ export function _createRollupPluginInternals(
     );
   }
 
-  const transformAnnotations = options.reactComponentAnnotation?.enabled
-    ? createComponentNameAnnotateHooks(
-        options.reactComponentAnnotation?.ignoredComponents || [],
-        !!options.reactComponentAnnotation?._experimentalInjectIntoHtml,
-        {
-          // Vite 8 already loads an oxc-based parser, so reuse it.
-          getParseAstAsync: buildTool === 'vite' && buildToolMajorVersion === '8' ? getViteParseAstAsync : undefined,
-          logger,
-        },
-      )
-    : undefined;
-
-  const transformReplace = Object.keys(replacementValues).length > 0;
-  const shouldTransform = transformAnnotations || transformReplace;
+  const flagReplacement = createFlagReplacement(buildTool, replacementValues);
+  const annotation = options.reactComponentAnnotation;
+  const transformPlugin = createTransformPlugin(
+    buildTool,
+    [
+      ...(annotation?.enabled
+        ? [
+            componentAnnotationRule({
+              ignoredComponents: annotation.ignoredComponents,
+              injectIntoHtml: annotation._experimentalInjectIntoHtml,
+            }),
+          ]
+        : []),
+      ...flagReplacement.rules,
+    ],
+    { logger, mapNames: !!annotation?.enabled },
+  );
 
   function buildStart(this: ViteHookContext | undefined, inputOptions?: BuildInputOptions): void {
     releaseHtmlInjection?.buildStart(this, inputOptions);
@@ -186,27 +166,6 @@ export function _createRollupPluginInternals(
     void sentryBuildPluginManager.telemetry.emitBundlerPluginExecutionSignal().catch(() => {
       // Telemetry failures are acceptable
     });
-  }
-
-  async function transform(
-    code: string,
-    id: string,
-    meta?: ComponentAnnotationTransformMeta,
-  ): Promise<TransformResult> {
-    // Component annotations are only in user code and boolean flag replacements are
-    // only in Sentry code. If we successfully add annotations, we can return early.
-    if (transformAnnotations) {
-      const result = await transformAnnotations.transform(code, id, meta);
-      if (result) {
-        return result;
-      }
-    }
-
-    if (transformReplace) {
-      return replaceBooleanFlagsInCode(code, replacementValues);
-    }
-
-    return null;
   }
 
   function renderChunk(
@@ -326,14 +285,6 @@ export function _createRollupPluginInternals(
   }
 
   const name = `sentry-${buildTool}-plugin`;
-  const transformHook =
-    buildTool === 'vite'
-      ? {
-          filter: { id: JS_MODULE_ID_FILTER },
-          handler: transform,
-        }
-      : transform;
-
   // Vite warns about `rollupOptions.output.sourcemap`, so the Vite plugin
   // decides in a `config` hook instead.
   const viteSourceMapHooks =
@@ -342,7 +293,7 @@ export function _createRollupPluginInternals(
   const main = {
     name,
     buildStart,
-    ...(shouldTransform ? { transform: transformHook } : {}),
+    ...flagReplacement.hooks,
     ...(viteSourceMapHooks
       ? { configResolved: viteSourceMapHooks.configResolved, outputOptions: viteSourceMapHooks.outputOptions }
       : { outputOptions: sourceMapHandling.outputOptions }),
@@ -372,7 +323,61 @@ export function _createRollupPluginInternals(
     },
   };
 
-  return { main, post };
+  const moduleVersions = mayInjectModuleVersions(options.injectModuleVersions, buildTool)
+    ? createModuleVersionsPlugin(sentryBuildPluginManager, buildTool, options.injectModuleVersions === true)
+    : undefined;
+
+  return { main, transform: transformPlugin, post, moduleVersions };
+}
+
+/**
+ * Replaces the module versions placeholder in its own plugin, so builds that cannot contain it register no
+ * `transform` hook, and the hook filter keeps every other module from reaching the handler.
+ */
+// eslint-disable-next-line @typescript-eslint/explicit-function-return-type
+function createModuleVersionsPlugin(
+  sentryBuildPluginManager: SentryBuildPluginManager,
+  buildTool: 'rollup' | 'vite',
+  forced: boolean,
+) {
+  let root: string | undefined;
+  // Vite before 6 has no environments and runs an SSR build with its own config.
+  let viteSsrBuild = false;
+
+  return {
+    name: `sentry-${buildTool}-module-versions`,
+    ...(buildTool === 'vite'
+      ? {
+          configResolved(config: ViteResolvedConfig): void {
+            root = config.root;
+            viteSsrBuild = !!config.build.ssr;
+          },
+          ...(forced ? {} : { applyToEnvironment: isServerEnvironment }),
+        }
+      : {}),
+    transform: {
+      filter: { id: JS_MODULE_ID_FILTER, code: SERVER_MODULES_PLACEHOLDER },
+      handler(this: ViteHookContext | undefined, code: string): TransformResult {
+        // Rollup before 4.38 and Vite before 6.3 ignore the filter.
+        if (!code.includes(SERVER_MODULES_PLACEHOLDER)) {
+          return null;
+        }
+
+        const environment = this?.environment;
+        const serverModules = sentryBuildPluginManager.getModuleVersions({
+          root,
+          isServerBuild: environment ? isServerEnvironment(environment) : viteSsrBuild,
+        });
+        return serverModules ? replaceInCode(code, getServerModulesReplacement(serverModules)) : null;
+      },
+    },
+  };
+}
+
+type ViteEnvironment = NonNullable<ViteHookContext['environment']>;
+
+function isServerEnvironment(environment: ViteEnvironment): boolean {
+  return environment.config?.consumer === 'server';
 }
 
 /**
@@ -389,10 +394,10 @@ export function _rollupPluginInternal(
 
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type, @typescript-eslint/no-explicit-any
 export function sentryRollupPlugin(userOptions: Options = {}): any {
-  const { main, post } = _createRollupPluginInternals(userOptions, 'rollup');
+  const { main, transform, post, moduleVersions } = _createRollupPluginInternals(userOptions, 'rollup');
   // We return an array here so we don't break backwards compatibility with what
   // unplugin used to return
-  return post ? [main, post] : [main];
+  return [main, transform, moduleVersions, post].filter(plugin => plugin !== undefined);
 }
 
 export type { Options as SentryRollupPluginOptions } from '../core';

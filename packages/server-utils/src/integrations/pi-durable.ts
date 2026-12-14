@@ -63,5 +63,8 @@ function instrumentPiDurable(options: PiDurableOptions): void {
  * Traces one `gen_ai.invoke_agent` span per run, with its tool calls as `gen_ai.execute_tool`
  * children. Its model requests become `gen_ai.chat` children through `piAiIntegration`, since
  * pi-durable sends them through pi-ai.
+ *
+ * With pi-durable 1.4.0 and later, a run continues the trace of the span that was active when its
+ * input was submitted, unless the app passes its own `telemetry` to `Harness.open()`.
  */
-export const piDurableIntegration = defineIntegration(_piDurableIntegration);
+export const piDurableIntegration = /* @__PURE__ */ defineIntegration(_piDurableIntegration);

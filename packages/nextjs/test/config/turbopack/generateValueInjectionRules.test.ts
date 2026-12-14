@@ -34,7 +34,6 @@ describe('generateValueInjectionRules', () => {
                 loader: '/mocked/path/to/valueInjectionLoader.js',
                 options: {
                   values: {
-                    __SENTRY_SERVER_MODULES__: expect.any(Object),
                     _sentryTurbopack: true,
                   },
                 },
@@ -60,7 +59,6 @@ describe('generateValueInjectionRules', () => {
                 loader: '/mocked/path/to/valueInjectionLoader.js',
                 options: {
                   values: {
-                    __SENTRY_SERVER_MODULES__: expect.any(Object),
                     _sentryTurbopack: true,
                   },
                 },
@@ -88,7 +86,6 @@ describe('generateValueInjectionRules', () => {
                 loader: '/mocked/path/to/valueInjectionLoader.js',
                 options: {
                   values: {
-                    __SENTRY_SERVER_MODULES__: expect.any(Object),
                     _sentryTurbopack: true,
                     _sentryRelease: 'my-app@1.2.3',
                     _sentryRewriteFramesDistDir: 'build',
@@ -115,7 +112,6 @@ describe('generateValueInjectionRules', () => {
                 loader: '/mocked/path/to/valueInjectionLoader.js',
                 options: {
                   values: {
-                    __SENTRY_SERVER_MODULES__: expect.any(Object),
                     _sentryTurbopack: true,
                     _sentryDeterministicPrerenders: 'true',
                   },
@@ -161,7 +157,6 @@ describe('generateValueInjectionRules', () => {
             loader: '/mocked/path/to/valueInjectionLoader.js',
             options: {
               values: {
-                __SENTRY_SERVER_MODULES__: expect.any(Object),
                 _sentryTurbopack: true,
                 _sentryNextJsVersion: '14.0.0',
               },
@@ -169,6 +164,29 @@ describe('generateValueInjectionRules', () => {
           },
         ],
       });
+    });
+  });
+
+  describe('with route handlers in the routeManifest', () => {
+    it('injects route handlers into the server rule only', () => {
+      const routeManifest: RouteManifest = {
+        dynamicRoutes: [
+          { path: '/api/users/:id', regex: '^/api/users/([^/]+)$', paramNames: ['id'], isRouteHandler: true },
+        ],
+        staticRoutes: [{ path: '/' }, { path: '/api/health', isRouteHandler: true }],
+      };
+
+      const result = generateValueInjectionRules({ routeManifest });
+
+      const injectedManifest = (manifest: RouteManifest) => ({
+        loaders: [{ options: { values: { _sentryRouteManifest: JSON.stringify(manifest) } } }],
+      });
+      expect(result.find(rule => rule.matcher === '**/instrumentation-client.*')?.rule).toMatchObject(
+        injectedManifest({ dynamicRoutes: [], staticRoutes: [{ path: '/' }] }),
+      );
+      expect(result.find(rule => rule.matcher === '**/instrumentation.*')?.rule).toMatchObject(
+        injectedManifest(routeManifest),
+      );
     });
   });
 
@@ -196,7 +214,6 @@ describe('generateValueInjectionRules', () => {
         ],
       });
 
-      // Server rule should exist with __SENTRY_SERVER_MODULES__
       const serverRule = result.find(rule => rule.matcher === '**/instrumentation.*');
       expect(serverRule).toBeDefined();
       expect(serverRule?.rule).toEqual({
@@ -205,8 +222,8 @@ describe('generateValueInjectionRules', () => {
             loader: '/mocked/path/to/valueInjectionLoader.js',
             options: {
               values: {
-                __SENTRY_SERVER_MODULES__: expect.any(Object),
                 _sentryTurbopack: true,
+                _sentryRouteManifest: JSON.stringify(mockRouteManifest),
               },
             },
           },
@@ -245,8 +262,8 @@ describe('generateValueInjectionRules', () => {
           {
             options: {
               values: {
-                __SENTRY_SERVER_MODULES__: expect.any(Object),
                 _sentryTurbopack: true,
+                _sentryRouteManifest: JSON.stringify(emptyManifest),
               },
             },
           },
@@ -294,8 +311,8 @@ describe('generateValueInjectionRules', () => {
           {
             options: {
               values: {
-                __SENTRY_SERVER_MODULES__: expect.any(Object),
                 _sentryTurbopack: true,
+                _sentryRouteManifest: JSON.stringify(complexManifest),
               },
             },
           },
@@ -330,7 +347,7 @@ describe('generateValueInjectionRules', () => {
         ],
       });
 
-      // Server rule should have __SENTRY_SERVER_MODULES__ and nextJsVersion
+      // Server rule should have nextJsVersion
       const serverRule = result.find(rule => rule.matcher === '**/instrumentation.*');
       expect(serverRule).toBeDefined();
       expect(serverRule?.rule).toEqual({
@@ -339,8 +356,8 @@ describe('generateValueInjectionRules', () => {
             loader: '/mocked/path/to/valueInjectionLoader.js',
             options: {
               values: {
-                __SENTRY_SERVER_MODULES__: expect.any(Object),
                 _sentryTurbopack: true,
+                _sentryRouteManifest: JSON.stringify(mockRouteManifest),
                 _sentryNextJsVersion: '14.0.0',
               },
             },
@@ -385,7 +402,6 @@ describe('generateValueInjectionRules', () => {
           {
             _sentryTunnelRoute: '/monitoring',
             _sentryTurbopack: true,
-            __SENTRY_SERVER_MODULES__: expect.any(Object),
           },
         ],
       ]);
@@ -402,10 +418,7 @@ describe('generateValueInjectionRules', () => {
       ]);
       expect(injectedValues).toEqual([
         ['**/instrumentation-client.*', { _sentryBasePath: '/docs' }],
-        [
-          '**/instrumentation.*',
-          { _sentryBasePath: '/docs', _sentryTurbopack: true, __SENTRY_SERVER_MODULES__: expect.any(Object) },
-        ],
+        ['**/instrumentation.*', { _sentryBasePath: '/docs', _sentryTurbopack: true }],
       ]);
     });
   });
@@ -505,7 +518,6 @@ describe('generateValueInjectionRules', () => {
               loader: expect.any(String),
               options: {
                 values: {
-                  __SENTRY_SERVER_MODULES__: expect.any(Object),
                   _sentryTurbopack: true,
                 },
               },

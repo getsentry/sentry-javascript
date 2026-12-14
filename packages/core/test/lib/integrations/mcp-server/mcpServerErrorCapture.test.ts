@@ -197,6 +197,46 @@ describe('MCP Server Error Capture', () => {
       });
     });
 
+    it("records on the request's mcpRequest that the tool ran and what it threw", async () => {
+      const toolError = new Error('Tool execution failed');
+      wrappedMcpServer.tool('failing-tool', vi.fn().mockRejectedValue(toolError));
+      // The default async context strategy does not fork the isolation scope, so this sets the request on the current one.
+      const isolationScope = currentScopes.getIsolationScope();
+      isolationScope.setSDKProcessingMetadata({ mcpRequest: {} });
+
+      await expect(registeredHandler()).rejects.toBe(toolError);
+
+      expect(isolationScope.getScopeData().sdkProcessingMetadata['mcpRequest']).toEqual({
+        toolCall: { thrown: toolError },
+      });
+      isolationScope.setSDKProcessingMetadata({ mcpRequest: undefined });
+    });
+
+    it('captures errors of a tool callback set with update()', () => {
+      const toolError = new Error('Updated tool failed');
+      const update = vi.fn();
+      const tool = { update };
+      const mockMcpServer = createMockMcpServer();
+      mockMcpServer.tool.mockReturnValue(tool);
+      wrapMcpServerWithSentry(mockMcpServer).tool('updated-tool', vi.fn());
+
+      (tool.update as (updates: unknown) => void)({
+        callback: () => {
+          throw toolError;
+        },
+      });
+      const { callback } = update.mock.lastCall![0] as { callback: () => unknown };
+
+      expect(() => callback()).toThrow(toolError);
+      expect(captureExceptionSpy).toHaveBeenCalledExactlyOnceWith(toolError, {
+        mechanism: {
+          type: 'auto.ai.mcp_server',
+          handled: false,
+          data: { error_type: 'tool_execution', tool_name: 'updated-tool' },
+        },
+      });
+    });
+
     it('should not retry a failing handler when Sentry capture also throws', () => {
       captureExceptionSpy.mockImplementation(() => {
         throw new Error('Sentry error');

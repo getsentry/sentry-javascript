@@ -9,7 +9,7 @@
     "start": "NODE_OPTIONS='--import=@sentry/node/import' PORT=3030 node dist/server.mjs",
     "clean": "npx rimraf node_modules dist pnpm-lock.yaml",
     "test:build": "pnpm install && pnpm build",
-    "test:build-latest": "pnpm install && pnpm add @flue/runtime@latest @flue/vite@latest @flue/cli@latest && pnpm build",
+    "test:build-latest": "pnpm add @flue/runtime@latest @flue/vite@latest @flue/cli@latest && pnpm build",
     "test:assert": "pnpm test:prod && pnpm test:dev",
     "test:prod": "OPENROUTER_API_KEY=$E2E_OPENROUTER_API_KEY TEST_ENV=production playwright test",
     "test:dev": "OPENROUTER_API_KEY=$E2E_OPENROUTER_API_KEY TEST_ENV=development playwright test"
@@ -35,6 +35,17 @@
   },
   "sentryTest": {
     "needsSecrets": true,
+    "baseVariant": {
+      "label": "node-flue (production)",
+      "assert-command": "pnpm test:prod"
+    },
+    "variants": [
+      {
+        "label": "node-flue (development)",
+        "build-command": "pnpm install",
+        "assert-command": "pnpm test:dev"
+      }
+    ],
     "optionalVariants": [
       {
         "build-command": "pnpm test:build-latest",

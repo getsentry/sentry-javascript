@@ -30,6 +30,33 @@ test('Sends an error event to Sentry', async ({ request }) => {
   ]);
 });
 
+test('Sends a thrown error with a 4xx status to Sentry', async ({ request }) => {
+  const errorEventPromise = waitForError('nitro-3', event => {
+    return !!event.exception?.values?.some(v => v.value === 'Upstream 401 test error');
+  });
+
+  const response = await request.get('/api/test-error-upstream-401');
+  // Nitro answers 500 for an unhandled error, but the error that reaches the Sentry hook keeps the 401
+  expect(response.status()).toBe(500);
+
+  const errorEvent = await errorEventPromise;
+
+  expect(errorEvent.exception?.values).toEqual([
+    expect.objectContaining({
+      type: 'Error',
+      value: 'Upstream 401 test error',
+    }),
+    expect.objectContaining({
+      type: 'HTTPError',
+      value: 'Upstream 401 test error',
+      mechanism: expect.objectContaining({
+        handled: false,
+        type: 'auto.function.nitro.captureErrorHook',
+      }),
+    }),
+  ]);
+});
+
 test('Does not send an explicitly thrown 400 error to Sentry', async ({ request }) => {
   let errorReceived = false;
 

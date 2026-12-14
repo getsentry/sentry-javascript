@@ -20,7 +20,7 @@ export const koaConfig = [
   },
 ] satisfies InstrumentationConfig[];
 
-export const koaModuleNames = getModuleNames(koaConfig);
+export const koaModuleNames = /* @__PURE__ */ getModuleNames(koaConfig);
 
 export const koaChannels = {
   KOA_USE: 'orchestrion:koa:use',

@@ -39,6 +39,7 @@ import { nitroConfig } from './nitro';
 import { nodeCronConfig } from './node-cron';
 import { nodeScheduleConfig } from './node-schedule';
 import { openaiConfig } from './openai';
+import { orpcConfig } from './orpc';
 import { pgConfig } from './pg';
 import { postgresJsConfig } from './postgres';
 import { prismaConfig } from './prisma';
@@ -66,7 +67,7 @@ import { vercelAiConfig } from './vercel-ai';
  * `node_modules` at runtime. Two identical, side-effect-free arrays are harmless;
  * any module-level mutable state here would silently diverge between those copies.
  */
-export const SENTRY_INSTRUMENTATIONS: InstrumentationConfig[] = [
+export const SENTRY_INSTRUMENTATIONS = /* @__PURE__ */ ((): InstrumentationConfig[] => [
   ...amqplibConfig,
   ...anthropicAiConfig,
   ...awsSdkConfig,
@@ -102,6 +103,7 @@ export const SENTRY_INSTRUMENTATIONS: InstrumentationConfig[] = [
   ...nodeCronConfig,
   ...nodeScheduleConfig,
   ...openaiConfig,
+  ...orpcConfig,
   ...pgConfig,
   ...piAiConfig,
   ...piDurableConfig,
@@ -115,7 +117,7 @@ export const SENTRY_INSTRUMENTATIONS: InstrumentationConfig[] = [
   ...togetherAiConfig,
   ...typesafeConfig,
   ...vercelAiConfig,
-];
+])();
 
 /**
  * The subset of {@link SENTRY_INSTRUMENTATIONS} the RUNTIME loader
@@ -145,9 +147,8 @@ export const SENTRY_INSTRUMENTATIONS: InstrumentationConfig[] = [
  * instantiate its integration factory. `@sentry/node` registers its
  * integrations statically, so it does not need it.
  */
-export const SENTRY_RUNTIME_INSTRUMENTATIONS: InstrumentationConfig[] = SENTRY_INSTRUMENTATIONS.filter(
-  config => !config.transform,
-);
+export const SENTRY_RUNTIME_INSTRUMENTATIONS = /* @__PURE__ */ ((): InstrumentationConfig[] =>
+  SENTRY_INSTRUMENTATIONS.filter(config => !config.transform))();
 
 /**
  * The unique set of package names instrumented by `SENTRY_INSTRUMENTATIONS`
@@ -170,7 +171,7 @@ export function instrumentedModuleNames(instrumentations: InstrumentationConfig[
 }
 
 /** The instrumented module names from the default Sentry config, with no custom additions. */
-export const INSTRUMENTED_MODULE_NAMES: string[] = instrumentedModuleNames();
+export const INSTRUMENTED_MODULE_NAMES: string[] = /* @__PURE__ */ instrumentedModuleNames();
 
 /**
  * The package names the SDK instruments through the orchestrion module transform (its

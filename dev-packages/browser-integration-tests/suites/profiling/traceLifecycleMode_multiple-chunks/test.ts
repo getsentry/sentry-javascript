@@ -11,10 +11,12 @@ import {
 } from '../../../utils/helpers';
 import { validateProfile, validateProfilePayloadMetadata } from '../test-utils';
 
+sentryTest.skip(shouldSkipTracingTest());
+
 sentryTest(
   'does not send profile envelope when document-policy is not set',
   async ({ page, getLocalTestUrl, browserName }) => {
-    if (shouldSkipTracingTest() || browserName !== 'chromium') {
+    if (browserName !== 'chromium') {
       // Profiling only works when tracing is enabled
       sentryTest.skip();
     }
@@ -30,7 +32,7 @@ sentryTest(
 sentryTest(
   'sends profile_chunk envelopes in trace mode (multiple chunks)',
   async ({ page, getLocalTestUrl, browserName }) => {
-    if (shouldSkipTracingTest() || browserName !== 'chromium') {
+    if (browserName !== 'chromium') {
       // Profiling only works when tracing is enabled
       sentryTest.skip();
     }
@@ -104,7 +106,7 @@ sentryTest(
 sentryTest(
   'attaches profiler_id and thread data to transaction events (trace mode)',
   async ({ page, getLocalTestUrl, browserName }) => {
-    if (shouldSkipTracingTest() || browserName !== 'chromium') {
+    if (browserName !== 'chromium') {
       sentryTest.skip();
     }
 

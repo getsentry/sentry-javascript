@@ -8,7 +8,7 @@ import type {
 } from '@nestjs/common';
 import { Catch, Global, HttpException, Injectable, Logger, Module } from '@nestjs/common';
 import { APP_INTERCEPTOR, BaseExceptionFilter } from '@nestjs/core';
-import { SENTRY_OP, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
+import { SENTRY_OP, SENTRY_ORIGIN, WEBSOCKET_EVENT_NAME, WEBSOCKET_NAMESPACE } from '@sentry/conventions/attributes';
 import { WEBSOCKET } from '@sentry/conventions/op';
 import {
   captureException,
@@ -28,10 +28,6 @@ import { instrumentObservable } from './observable';
 
 // `@nestjs/websockets`' metadata key for the `@WebSocketGateway()` options.
 const GATEWAY_OPTIONS = 'websockets:gateway_options';
-
-// TODO: Import these from `@sentry/conventions` once getsentry/sentry-conventions#836 is released.
-const WEBSOCKET_EVENT_NAME = 'websocket.event.name';
-const WEBSOCKET_NAMESPACE = 'websocket.namespace';
 
 /**
  * Socket.IO resolves regex and function namespaces to the concrete child namespace (e.g. `/tenant-42`),

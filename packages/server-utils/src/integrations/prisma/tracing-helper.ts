@@ -31,7 +31,7 @@ import { getSqlQueryAttributes, getSqlSpanName, type SqlDialect, toSqlDialect } 
 
 // Reading `process.env` can throw in runtimes that gate env access (e.g. Deno without `--allow-env`)
 // and `process` may be absent altogether (edge runtimes), so this degrades to `false` in those cases.
-const showAllTraces = ((): boolean => {
+const showAllTraces = /* @__PURE__ */ ((): boolean => {
   try {
     return process.env.PRISMA_SHOW_ALL_TRACES === 'true';
   } catch {
@@ -76,7 +76,7 @@ type V5EngineSpan = {
 // can't be used to find it. `prismaSpanRegistry` maps span ids to their Sentry span, and an engine
 // span whose parent isn't registered yet waits in `pendingEngineSpans` until a later batch registers it.
 const MAX_TRACKED_PRISMA_SPANS = 1000;
-const prismaSpanRegistry = new LRUMap<string, Span>(MAX_TRACKED_PRISMA_SPANS);
+const prismaSpanRegistry = /* @__PURE__ */ new LRUMap<string, Span>(MAX_TRACKED_PRISMA_SPANS);
 const pendingEngineSpans: V5EngineSpan[] = [];
 
 /** Register a span so v5 engine spans can later resolve it as a parent by the id Prisma reports it under. */

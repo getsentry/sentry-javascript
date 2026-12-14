@@ -4,11 +4,9 @@ import { sentryTest } from '../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../utils/helpers';
 import { collectStreamedSpans, waitForStreamedSpan } from '../../../utils/spanUtils';
 
-sentryTest('should link spans with addLinks() in trace context', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipTracingTest()) {
-    sentryTest.skip();
-  }
+sentryTest.skip(shouldSkipTracingTest());
 
+sentryTest('should link spans with addLinks() in trace context', async ({ getLocalTestUrl, page }) => {
   const rootSpan1Promise = waitForStreamedSpan(page, event => event.name === 'rootSpan1');
   const rootSpan2Promise = waitForStreamedSpan(page, event => event.name === 'rootSpan2');
   const rootSpan3Promise = waitForStreamedSpan(page, event => event.name === 'rootSpan3');
@@ -53,10 +51,6 @@ sentryTest('should link spans with addLinks() in trace context', async ({ getLoc
 });
 
 sentryTest('should link spans with addLinks() in nested startSpan() calls', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipTracingTest()) {
-    sentryTest.skip();
-  }
-
   const rootSpan2Promise = waitForStreamedSpan(page, event => event.name === 'rootSpan2');
   const rootSpan4Promise = waitForStreamedSpan(page, event => event.name === 'rootSpan4');
 

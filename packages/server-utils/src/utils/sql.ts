@@ -18,34 +18,38 @@ const IDENTIFIER = '(?:"[^"]*"|\'[^\']*\'|`[^`]*`|[^\\s(,;).\'"`]+)';
 // A table reference can be schema-qualified (`"public"."User"`, `db.schema.table`), with each part
 // quoted independently. The whole qualified name is the summary target, since the schema is what
 // distinguishes two same-named tables.
-const TABLE_NAME = `${IDENTIFIER}(?:\\.${IDENTIFIER})*`;
+const TABLE_NAME = /* @__PURE__ */ (() => `${IDENTIFIER}(?:\\.${IDENTIFIER})*`)();
 
-const DDL_RE = new RegExp(
-  `^\\s*(?<operation>(?:CREATE|DROP)\\s+(?:TABLE|INDEX)|ALTER\\s+TABLE)(?:\\s+IF\\s+(?:NOT\\s+)?EXISTS)?\\s+(?<table>${TABLE_NAME})`,
-  'i',
-);
+const DDL_RE = /* @__PURE__ */ (() =>
+  new RegExp(
+    `^\\s*(?<operation>(?:CREATE|DROP)\\s+(?:TABLE|INDEX)|ALTER\\s+TABLE)(?:\\s+IF\\s+(?:NOT\\s+)?EXISTS)?\\s+(?<table>${TABLE_NAME})`,
+    'i',
+  ))();
 
 // SQLite upserts insert an optional conflict clause between operation and INTO
 // (`INSERT OR REPLACE INTO`, https://sqlite.org/lang_insert.html), with `REPLACE INTO` as the
 // standalone shorthand. The clause is filler like INTO — stripping it keeps upserts on the same
 // low-cardinality summary as plain inserts.
-const INSERT_RE = new RegExp(
-  `^\\s*(?<operation>INSERT|REPLACE)(?:\\s+OR\\s+(?:ROLLBACK|ABORT|FAIL|IGNORE|REPLACE))?\\s+INTO(?:\\s+TABLE)?\\s+(?<table>${TABLE_NAME})`,
-  'i',
-);
-const UPDATE_RE = new RegExp(
-  `^\\s*(?<operation>UPDATE)(?:\\s+OR\\s+(?:ROLLBACK|ABORT|FAIL|IGNORE|REPLACE))?\\s+(?<table>${TABLE_NAME})`,
-  'i',
-);
-const DELETE_RE = new RegExp(`^\\s*(?<operation>DELETE)\\s+FROM\\s+(?<table>${TABLE_NAME})`, 'i');
+const INSERT_RE = /* @__PURE__ */ (() =>
+  new RegExp(
+    `^\\s*(?<operation>INSERT|REPLACE)(?:\\s+OR\\s+(?:ROLLBACK|ABORT|FAIL|IGNORE|REPLACE))?\\s+INTO(?:\\s+TABLE)?\\s+(?<table>${TABLE_NAME})`,
+    'i',
+  ))();
+const UPDATE_RE = /* @__PURE__ */ (() =>
+  new RegExp(
+    `^\\s*(?<operation>UPDATE)(?:\\s+OR\\s+(?:ROLLBACK|ABORT|FAIL|IGNORE|REPLACE))?\\s+(?<table>${TABLE_NAME})`,
+    'i',
+  ))();
+const DELETE_RE = /* @__PURE__ */ (() =>
+  new RegExp(`^\\s*(?<operation>DELETE)\\s+FROM\\s+(?<table>${TABLE_NAME})`, 'i'))();
 
 const SELECT_RE = /^\s*(?:\(\s*)?(?<operation>SELECT)\b/i;
 
 const PRAGMA_RE = /^\s*(?<operation>PRAGMA)\s+(?<command>\S+)/i;
 
 const TOKEN_RE = /\b(?:FROM|JOIN)\s+|\(\s*(SELECT)\b|\b(?:UNION|INTERSECT|EXCEPT|MINUS)\s+(?:ALL\s+)?(SELECT)\b/gi;
-const TABLE_REF_RE = new RegExp(`^${TABLE_NAME}`);
-const COMMA_TABLE_RE = new RegExp(`^\\s*,\\s*(${TABLE_NAME})`);
+const TABLE_REF_RE = /* @__PURE__ */ (() => new RegExp(`^${TABLE_NAME}`))();
+const COMMA_TABLE_RE = /* @__PURE__ */ (() => new RegExp(`^\\s*,\\s*(${TABLE_NAME})`))();
 const SUBQUERY_SELECT_RE = /^\(\s*(SELECT)\b/i;
 
 /**

@@ -7,9 +7,9 @@ import {
   shouldSkipLogsTest,
 } from '../../../../utils/helpers';
 
-sentryTest('captures logs with scope attributes', async ({ getLocalTestUrl, page }) => {
-  sentryTest.skip(shouldSkipLogsTest());
+sentryTest.skip(shouldSkipLogsTest());
 
+sentryTest('captures logs with scope attributes', async ({ getLocalTestUrl, page }) => {
   const url = await getLocalTestUrl({ testDir: __dirname });
 
   const event = await getFirstSentryEnvelopeRequest<LogEnvelope>(page, url, properFullEnvelopeRequestParser);

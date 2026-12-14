@@ -262,6 +262,8 @@ function addEvaluationAttributes(attributes: SpanAttributes, span: MastraExporte
 
   attributes[GEN_AI_REQUEST_MODEL] = attrs.modelId;
   attributes[GEN_AI_PROVIDER_NAME] = attrs.provider;
+  // A classifier inherits the entity of its parent span, which is often a tool, processor or workflow.
+  attributes[GEN_AI_AGENT_NAME] = span.entityType === 'agent' ? (span.entityName ?? span.entityId) : undefined;
   Object.assign(attributes, getUsageAttributes(attrs.usage));
 }
 

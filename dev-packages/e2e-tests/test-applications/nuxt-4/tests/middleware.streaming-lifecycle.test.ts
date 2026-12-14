@@ -1,3 +1,4 @@
+import { createRequestTrace } from './request-trace';
 import { MIDDLEWARE as MIDDLEWARE_OP } from '@sentry/conventions/op';
 import { expect, test } from '@playwright/test';
 import { collectStreamedSpansUntilSegment, getSpanOp, waitForError } from '@sentry-internal/test-utils';
@@ -29,10 +30,10 @@ const MIDDLEWARE = {
   },
 } as const;
 
-async function collectRequestSpans(path = '/api/middleware-test') {
+async function collectRequestSpans(traceId: string, path = '/api/middleware-test') {
   const spans = await collectStreamedSpansUntilSegment(
     'nuxt-4',
-    span => span.attributes['url.path']?.value === path,
+    span => span.trace_id === traceId && span.attributes['url.path']?.value === path,
     span => getSpanOp(span) === 'middleware',
   );
   const rootSpan = spans.find(span => span.is_segment && span.attributes['url.path']?.value === path);
@@ -48,9 +49,10 @@ IMPORT_SURFACES.forEach(({ name, apiPrefix }) => {
 
   test.describe(`Server Middleware Instrumentation (${name})`, () => {
     test('should create separate spans for each server middleware', async ({ request }) => {
-      const spansPromise = collectRequestSpans(path);
+      const { traceId, headers } = createRequestTrace();
+      const spansPromise = collectRequestSpans(traceId, path);
 
-      const response = await request.get(path);
+      const response = await request.get(path, { headers });
       expect(response.status()).toBe(200);
 
       const responseData = await response.json();
@@ -95,9 +97,10 @@ IMPORT_SURFACES.forEach(({ name, apiPrefix }) => {
     });
 
     test('middleware spans should have proper parent-child relationship', async ({ request }) => {
-      const spansPromise = collectRequestSpans(path);
+      const { traceId, headers } = createRequestTrace();
+      const spansPromise = collectRequestSpans(traceId, path);
 
-      await request.get(path);
+      await request.get(path, { headers });
       const spans = await spansPromise;
 
       const segmentSpan = spans.find(span => span.is_segment && span.attributes['url.path']?.value === path);
@@ -110,13 +113,17 @@ IMPORT_SURFACES.forEach(({ name, apiPrefix }) => {
     });
 
     test('should capture errors thrown in middleware and associate them with the span', async ({ request }) => {
-      const spansPromise = collectRequestSpans(path);
+      const { traceId, headers } = createRequestTrace();
+      const spansPromise = collectRequestSpans(traceId, path);
 
       const errorEventPromise = waitForError('nuxt-4', errorEvent => {
-        return errorEvent?.exception?.values?.[0]?.value === middleware.authErrorMessage;
+        return (
+          errorEvent.contexts?.trace?.trace_id === traceId &&
+          errorEvent?.exception?.values?.[0]?.value === middleware.authErrorMessage
+        );
       });
 
-      const response = await request.get(`${path}?${middleware.authErrorQuery}`);
+      const response = await request.get(`${path}?${middleware.authErrorQuery}`, { headers });
 
       expect(response.status()).toBe(500);
 
@@ -149,10 +156,11 @@ IMPORT_SURFACES.forEach(({ name, apiPrefix }) => {
 // `nuxt/server` has no object syntax for middleware hooks, so these only run on the classic surface.
 test.describe('Server Middleware Instrumentation (#imports hooks)', () => {
   test('should create spans for onRequest and onBeforeResponse hooks', async ({ request }) => {
-    const spansPromise = collectRequestSpans();
+    const { traceId, headers } = createRequestTrace();
+    const spansPromise = collectRequestSpans(traceId);
 
     // Make request to trigger middleware with hooks
-    const response = await request.get('/api/middleware-test');
+    const response = await request.get('/api/middleware-test', { headers });
     expect(response.status()).toBe(200);
 
     const spans = await spansPromise;
@@ -198,10 +206,11 @@ test.describe('Server Middleware Instrumentation (#imports hooks)', () => {
   });
 
   test('should create spans with index attributes for array hooks', async ({ request }) => {
-    const spansPromise = collectRequestSpans();
+    const { traceId, headers } = createRequestTrace();
+    const spansPromise = collectRequestSpans(traceId);
 
     // Make request to trigger middleware with array hooks
-    const response = await request.get('/api/middleware-test');
+    const response = await request.get('/api/middleware-test', { headers });
     expect(response.status()).toBe(200);
 
     const spans = await spansPromise;
@@ -260,14 +269,18 @@ test.describe('Server Middleware Instrumentation (#imports hooks)', () => {
   });
 
   test('should handle errors in onRequest hooks', async ({ request }) => {
-    const spansPromise = collectRequestSpans();
+    const { traceId, headers } = createRequestTrace();
+    const spansPromise = collectRequestSpans(traceId);
 
     const errorEventPromise = waitForError('nuxt-4', errorEvent => {
-      return errorEvent?.exception?.values?.[0]?.value === 'OnRequest hook error';
+      return (
+        errorEvent.contexts?.trace?.trace_id === traceId &&
+        errorEvent?.exception?.values?.[0]?.value === 'OnRequest hook error'
+      );
     });
 
     // Make request with query param to trigger error in onRequest
-    const response = await request.get('/api/middleware-test?throwOnRequestError=true');
+    const response = await request.get('/api/middleware-test?throwOnRequestError=true', { headers });
     expect(response.status()).toBe(500);
 
     const [spans, errorEvent] = await Promise.all([spansPromise, errorEventPromise]);
@@ -286,14 +299,18 @@ test.describe('Server Middleware Instrumentation (#imports hooks)', () => {
   });
 
   test('should handle errors in onBeforeResponse hooks', async ({ request }) => {
-    const spansPromise = collectRequestSpans();
+    const { traceId, headers } = createRequestTrace();
+    const spansPromise = collectRequestSpans(traceId);
 
     const errorEventPromise = waitForError('nuxt-4', errorEvent => {
-      return errorEvent?.exception?.values?.[0]?.value === 'OnBeforeResponse hook error';
+      return (
+        errorEvent.contexts?.trace?.trace_id === traceId &&
+        errorEvent?.exception?.values?.[0]?.value === 'OnBeforeResponse hook error'
+      );
     });
 
     // Make request with query param to trigger error in onBeforeResponse
-    const response = await request.get('/api/middleware-test?throwOnBeforeResponseError=true');
+    const response = await request.get('/api/middleware-test?throwOnBeforeResponseError=true', { headers });
     expect(response.status()).toBe(500);
 
     const [spans, errorEvent] = await Promise.all([spansPromise, errorEventPromise]);
@@ -312,14 +329,18 @@ test.describe('Server Middleware Instrumentation (#imports hooks)', () => {
   });
 
   test('should handle errors in array hooks with proper index attribution', async ({ request }) => {
-    const spansPromise = collectRequestSpans();
+    const { traceId, headers } = createRequestTrace();
+    const spansPromise = collectRequestSpans(traceId);
 
     const errorEventPromise = waitForError('nuxt-4', errorEvent => {
-      return errorEvent?.exception?.values?.[0]?.value === 'OnRequest[1] hook error';
+      return (
+        errorEvent.contexts?.trace?.trace_id === traceId &&
+        errorEvent?.exception?.values?.[0]?.value === 'OnRequest[1] hook error'
+      );
     });
 
     // Make request with query param to trigger error in second onRequest handler
-    const response = await request.get('/api/middleware-test?throwOnRequest1Error=true');
+    const response = await request.get('/api/middleware-test?throwOnRequest1Error=true', { headers });
     expect(response.status()).toBe(500);
 
     const [spans, errorEvent] = await Promise.all([spansPromise, errorEventPromise]);
@@ -349,9 +370,10 @@ test.describe('Server Middleware Instrumentation (#imports hooks)', () => {
 });
 
 test('creates exactly one span for each server middleware handler of a request', async ({ request }) => {
-  const spansPromise = collectRequestSpans();
+  const { traceId, headers } = createRequestTrace();
+  const spansPromise = collectRequestSpans(traceId);
 
-  await request.get('/api/middleware-test');
+  await request.get('/api/middleware-test', { headers });
 
   // No filter on the middleware name, so a `middleware` span from any other source fails the count.
   const middlewareSpans = (await spansPromise).filter(span => getSpanOp(span) === MIDDLEWARE_OP);

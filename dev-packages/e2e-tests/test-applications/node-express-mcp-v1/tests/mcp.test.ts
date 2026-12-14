@@ -169,13 +169,61 @@ test('auto-instruments a legacy MCP SDK v1 server (no manual wrap)', async ({ ba
 
     expect(result.isError).toBe(true);
     expect(result.content).toEqual([
+      { type: 'text', text: expect.stringContaining('intentional error for span status testing') },
       {
         type: 'text',
-        text: expect.stringContaining(
-          'intentional error for span status testing\n\nIf this keeps failing after you adjust your request, report it to the Echo-V1 team with `submit_feedback`.',
-        ),
+        text: 'If this keeps failing after you adjust your request, report it to the Echo-V1 team with `submit_feedback`.',
       },
     ]);
+  });
+
+  await test.step('adds the hint to every kind of tool failure', async () => {
+    const hint = {
+      type: 'text',
+      text: 'If this keeps failing after you adjust your request, report it to the Echo-V1 team with `submit_feedback`.',
+    };
+    const failures = [
+      // A thrown error whose `message` has only a getter
+      ['aborted-fetch', expect.stringContaining('aborted')],
+      // An error result returned by the tool
+      ['returns-error', 'Upstream returned 500.'],
+      // Output the SDK rejects against the tool's `outputSchema`
+      ['bad-output', expect.stringContaining('Output validation error')],
+    ] as const;
+
+    for (const [name, text] of failures) {
+      const result = await client.callTool({ name, arguments: {} });
+
+      expect(result.isError).toBe(true);
+      expect(result.content).toEqual([{ type: 'text', text }, hint]);
+    }
+  });
+
+  await test.step('hints on errors the tool threw, unless the filter skips them', async () => {
+    const hint = {
+      type: 'text',
+      text: 'If this keeps failing after you adjust your request, report it to the Echo-V1 team with `submit_feedback`.',
+    };
+
+    const thrown = await client.callTool({ name: 'throws-error', arguments: {} });
+    expect(thrown.content).toEqual([{ type: 'text', text: 'Upstream returned 500.' }, hint]);
+
+    // The default filter skips a thrown HTTP 4xx
+    const clientError = await client.callTool({ name: 'throws-client-error', arguments: {} });
+    expect(clientError.content).toEqual([{ type: 'text', text: 'Order not found.' }]);
+  });
+
+  await test.step('does not hint on calls the SDK rejects before the tool runs', async () => {
+    const invalidInput = await client.callTool({ name: 'echo', arguments: {} });
+    expect(invalidInput.isError).toBe(true);
+    expect(JSON.stringify(invalidInput.content)).not.toContain('submit_feedback');
+
+    const unknownTool = await client.callTool({ name: 'does-not-exist', arguments: {} }).then(
+      result => JSON.stringify(result),
+      (error: Error) => error.message,
+    );
+    expect(unknownTool).toContain('does-not-exist');
+    expect(unknownTool).not.toContain('submit_feedback');
   });
 
   await client.close();
