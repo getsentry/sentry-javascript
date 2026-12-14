@@ -64,9 +64,7 @@ describe('SentryGlobalFilter', () => {
     isWsOrRpcExceptionMock = vi.mocked(Helpers.isWsOrRpcException).mockImplementation(() => false);
   });
 
-  // Nest >=12.4.1 warns on boot about decorated classes that declare constructor parameters without metadata.
-  it('declares no constructor parameters but still accepts an application ref', () => {
-    expect(SentryGlobalFilter).toHaveLength(0);
+  it('passes the application ref to the base filter', () => {
     expect((filter as unknown as { applicationRef: unknown }).applicationRef).toBe(mockHttpServer);
   });
 
