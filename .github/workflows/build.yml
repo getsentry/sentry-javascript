@@ -1147,9 +1147,10 @@ jobs:
       needs.job_plan_ci.outputs.e2e-matrix-1 != '{"include":[]}')
     needs: job_plan_ci
     runs-on: &e2e-runner >-
-      ${{ contains(fromJSON('["nextjs-16 (webpack, development)", "nextjs-16 (webpack, production)", "nextjs-16
+      ${{ (contains(fromJSON('["nextjs-16 (webpack, development)", "nextjs-16 (webpack, production)", "nextjs-16
       (cloudflare)", "nextjs-16-cacheComponents (webpack, development)", "nuxt-4", "nuxt-4 (bun)", "nuxt-4 (deno)"]'),
-      matrix.label || matrix.test-application) && 'ubuntu-24.04-large-js' || 'ubuntu-24.04' }}
+      matrix.label || matrix.test-application) || startsWith(matrix.label, 'nextjs-16 (webpack, development) (')) &&
+      'ubuntu-24.04-large-js' || 'ubuntu-24.04' }}
     timeout-minutes: 15
     # We just use a dummy DSN here, only send to the tunnel anyhow
     env: &e2e-env
