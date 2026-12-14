@@ -4,6 +4,24 @@
 
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 
+## 10.78.1
+
+- fix(v10/browser): Find exact wrapper frame in third-party error filter ([#27380](https://github.com/getsentry/sentry-javascript/pull/27380))
+- fix(v10/core): Apply capture mechanism to originally captured exception ([#26087](https://github.com/getsentry/sentry-javascript/pull/26087))
+- fix(v10/core): Call native toString without page-replaceable lookups in FunctionToString ([#25922](https://github.com/getsentry/sentry-javascript/pull/25922))
+- fix(v10/core): Filter query params without `URLSearchParams.keys()` ([#27378](https://github.com/getsentry/sentry-javascript/pull/27378))
+- fix(v10/core): Ignore the fetch instrumentation frame in `thirdPartyErrorFilterIntegration` ([#27365](https://github.com/getsentry/sentry-javascript/pull/27365))
+- fix(v10/node-core): Register the Vercel SIGTERM listener once ([#25826](https://github.com/getsentry/sentry-javascript/pull/25826))
+
+<details>
+  <summary> <strong>Internal Changes</strong> </summary>
+
+- test(nextjs): Allow more time for Webpack tunnel cold compilation ([#25880](https://github.com/getsentry/sentry-javascript/pull/25880))
+- test(v10): Fix failing CI on v10 ([#27372](https://github.com/getsentry/sentry-javascript/pull/27372))
+- v10/ci: Include v10 in base-branch metadata ([#25978](https://github.com/getsentry/sentry-javascript/pull/25978))
+
+</details>
+
 ## 10.78.0
 
 - feat(v10/deno): Re-export portable helpers that Cloudflare exposes ([#25708](https://github.com/getsentry/sentry-javascript/pull/25708))
