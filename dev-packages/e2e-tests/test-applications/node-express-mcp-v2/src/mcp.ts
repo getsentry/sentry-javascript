@@ -99,6 +99,7 @@ server.registerTool('bad-output', { outputSchema: z.object({ count: z.number() }
 // Registered by hand, unlike the v1 app, to get the handle that turns the tool off.
 const feedbackTool = createFeedbackTool({
   serverName: 'Echo-V2',
+  title: 'Submit Feedback to Echo Team',
   server,
   errorHints: context => shouldHintFeedback(context) && !(context.error instanceof QuotaError),
 });

@@ -26,6 +26,11 @@ export interface FeedbackToolOptions {
    */
   name?: string | undefined;
   /**
+   * Title clients show for the tool, such as in tool lists and approval prompts. Defaults to
+   * `Submit Feedback to {serverName}`, or `Submit Feedback` without `serverName`.
+   */
+  title?: string | undefined;
+  /**
    * Replaces the default tool description.
    */
   description?: string | undefined;
@@ -141,7 +146,7 @@ export function createFeedbackTool(options: CreateFeedbackToolOptions = {}): Fee
   return {
     name,
     config: {
-      title: 'Submit Feedback',
+      title: options.title ?? (options.serverName ? `Submit Feedback to ${options.serverName}` : 'Submit Feedback'),
       description: options.description ?? getFeedbackToolDescription(options),
       inputSchema: feedbackInputSchema,
       outputSchema: feedbackOutputSchema,

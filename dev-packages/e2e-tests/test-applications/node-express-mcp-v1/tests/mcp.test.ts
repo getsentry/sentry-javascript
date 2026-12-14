@@ -108,6 +108,7 @@ test('auto-instruments a legacy MCP SDK v1 server (no manual wrap)', async ({ ba
     const { tools } = await client.listTools();
     const feedbackTool = tools.find(tool => tool.name === 'submit_feedback');
 
+    expect(feedbackTool?.title).toBe('Submit Feedback to Echo-V1');
     expect(feedbackTool?.description).toContain('Report friction with the Echo-V1 server');
     expect(feedbackTool?.inputSchema).toMatchObject({
       type: 'object',
