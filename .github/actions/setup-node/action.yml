@@ -10,6 +10,7 @@ runs:
         nproc
         lscpu
         free -h
+        sysctl net.ipv4.ip_local_port_range
         test "$(nproc)" -ge 8
 
     - name: Resolve Node.js version
@@ -32,11 +33,11 @@ runs:
       with:
         node-version: ${{ steps.node.outputs.version }}
 
-    # Only `develop` saves, so PRs share one entry per architecture instead of each creating their own.
+    # Let this benchmark seed its x64 tool caches as well as sharing the develop caches.
     - name: Save Node.js install
       if: >-
-        steps.node.outputs.installed != 'true' && steps.node-cache.outputs.cache-hit != 'true' && github.ref ==
-        'refs/heads/develop'
+        steps.node.outputs.installed != 'true' && steps.node-cache.outputs.cache-hit != 'true' && (github.ref ==
+        'refs/heads/develop' || (github.head_ref || github.ref_name) == 'feat/benchmark-large-js-late-jobs')
       uses: actions/cache/save@v6.1.0
       with:
         path: ${{ steps.node.outputs.cache-path }}

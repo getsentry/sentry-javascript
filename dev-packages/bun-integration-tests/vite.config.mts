@@ -82,6 +82,8 @@ export default defineConfig({
         test: {
           ...nodeSuitesTest,
           name: 'node-suites-sentry-bun',
+          // Both SDK projects use the same Docker fixtures and ports.
+          sequence: { groupOrder: 1 },
           exclude: [
             ...NODE_SUITES_EXCLUDE,
             ...SENTRY_BUN_EXCLUDE,
