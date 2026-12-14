@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { HTTP_ROUTE, SENTRY_SEGMENT_NAME_SOURCE } from '@sentry/conventions/attributes';
 import {
   collectStreamedSpansUntilSegment,
   getSpanOp,
@@ -26,6 +27,19 @@ test('Names the request span after the parameterized route', async ({ baseURL })
     'sentry.segment.name.source': { type: 'string', value: 'route' },
     'http.route': { type: 'string', value: '/test-param/:param' },
     'url.path': { type: 'string', value: '/test-param/123' },
+  });
+});
+
+test('Names the request span after the parameterized route if a guard rejects the request', async ({ baseURL }) => {
+  const spansPromise = collectStreamedSpansUntilSegment(APP_NAME, 'GET /test-guard-rejection/:id');
+
+  const response = await fetch(`${baseURL}/test-guard-rejection/123`);
+  expect(response.status).toBe(403);
+
+  const segmentSpan = (await spansPromise).find(span => span.is_segment)!;
+  expect(segmentSpan.attributes).toMatchObject({
+    [SENTRY_SEGMENT_NAME_SOURCE]: { type: 'string', value: 'route' },
+    [HTTP_ROUTE]: { type: 'string', value: '/test-guard-rejection/:id' },
   });
 });
 

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { SENTRY_KIND } from '@sentry/conventions/attributes';
 import type { SerializedStreamedSpan } from '@sentry-internal/test-utils';
 import { collectStreamedSpansUntilSegment } from '@sentry-internal/test-utils';
-import { RUNTIME, SDK_NAME } from './constants';
+import { IS_PLATFORM_NODE, RUNTIME, SDK_NAME } from './constants';
 
 const APP_NAME = 'nestjs-12';
 
@@ -143,24 +143,28 @@ test('Sends streamed spans for an API route', async ({ baseURL }) => {
     }),
   });
 
-  expect(findSpan(spans, '/test-transaction')).toEqual({
-    name: '/test-transaction',
-    span_id: expect.stringMatching(SPAN_ID),
-    trace_id: segmentSpan.trace_id,
-    parent_span_id: segmentSpan.span_id,
-    start_timestamp: expect.any(Number),
-    end_timestamp: expect.any(Number),
-    is_segment: false,
-    status: 'ok',
-    attributes: {
-      ...commonAttributes(segmentSpan),
-      'sentry.op': { type: 'string', value: 'handler' },
-      'sentry.origin': { type: 'string', value: 'auto.http.express' },
-      'express.name': { type: 'string', value: '/test-transaction' },
-      'express.type': { type: 'string', value: 'request_handler' },
-      'http.route': { type: 'string', value: '/test-transaction' },
-    },
-  });
+  if (IS_PLATFORM_NODE) {
+    expect(findSpan(spans, '/test-transaction')).toBeUndefined();
+  } else {
+    expect(findSpan(spans, '/test-transaction')).toEqual({
+      name: '/test-transaction',
+      span_id: expect.stringMatching(SPAN_ID),
+      trace_id: segmentSpan.trace_id,
+      parent_span_id: segmentSpan.span_id,
+      start_timestamp: expect.any(Number),
+      end_timestamp: expect.any(Number),
+      is_segment: false,
+      status: 'ok',
+      attributes: {
+        ...commonAttributes(segmentSpan),
+        'sentry.op': { type: 'string', value: 'handler' },
+        'sentry.origin': { type: 'string', value: 'auto.http.express' },
+        'express.name': { type: 'string', value: '/test-transaction' },
+        'express.type': { type: 'string', value: 'request_handler' },
+        'http.route': { type: 'string', value: '/test-transaction' },
+      },
+    });
+  }
 
   // The Nest handler span carries the callback name as an attribute rather than in its name, which
   // stays low cardinality under span streaming.
