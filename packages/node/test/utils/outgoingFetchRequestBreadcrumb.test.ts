@@ -85,7 +85,7 @@ describe('addFetchRequestBreadcrumb', () => {
     expect(addBreadcrumb).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          url: 'https://%filtered%:%filtered%@example.com/api',
+          url: 'https://[filtered]:[filtered]@example.com/api',
           'url.query': 'page=1',
           'url.fragment': 'top',
         }),

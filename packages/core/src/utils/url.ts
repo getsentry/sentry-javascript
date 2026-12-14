@@ -126,14 +126,25 @@ export function getSanitizedUrlStringFromUrlObject(url: URLObject): string {
   if (['80', '443'].includes(newUrl.port)) {
     newUrl.port = '';
   }
-  if (newUrl.password) {
-    newUrl.password = '%filtered%';
-  }
-  if (newUrl.username) {
-    newUrl.username = '%filtered%';
+
+  return stringifyUrlWithFilteredCredentials(newUrl);
+}
+
+/**
+ * Stringifies a URL with any credentials replaced by `[filtered]:[filtered]@`.
+ * `URL` objects would percent-encode the brackets, so manually replace
+ * the strings.
+ */
+function stringifyUrlWithFilteredCredentials(url: URL): string {
+  if (!url.username && !url.password) {
+    return url.toString();
   }
 
-  return newUrl.toString();
+  const urlWithoutCredentials = new URL(url);
+  urlWithoutCredentials.username = '';
+  urlWithoutCredentials.password = '';
+
+  return urlWithoutCredentials.toString().replace('://', '://[filtered]:[filtered]@');
 }
 
 /**

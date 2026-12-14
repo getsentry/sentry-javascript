@@ -108,7 +108,7 @@ describe('instrumentUndici', () => {
     channel('undici:request:create').publish({ request });
 
     expect(startInactiveSpan).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'GET https://%filtered%:%filtered%@api.example.com/resources' }),
+      expect.objectContaining({ name: 'GET https://[filtered]:[filtered]@api.example.com/resources' }),
     );
   });
 

@@ -243,7 +243,7 @@ describe('createFetchIntegration', () => {
     expect(addBreadcrumbSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          url: 'http://%filtered%:%filtered%@my-website.com/path',
+          url: 'http://[filtered]:[filtered]@my-website.com/path',
           'url.query': 'q=hello&token=[Filtered]',
           'url.fragment': 'frag',
         }),

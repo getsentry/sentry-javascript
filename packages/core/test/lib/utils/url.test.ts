@@ -431,8 +431,9 @@ describe('getSanitizedUrlStringFromUrlObject', () => {
     [
       'url with authorization',
       'https://username:password@somedomain.com',
-      'https://%filtered%:%filtered%@somedomain.com/',
+      'https://[filtered]:[filtered]@somedomain.com/',
     ],
+    ['url with only a username', 'https://username@somedomain.com', 'https://[filtered]:[filtered]@somedomain.com/'],
     ['same-origin url', '/api/v4/users?id=123', '/api/v4/users'],
     ['url with port 8080', 'http://172.31.12.144:8080/test', 'http://172.31.12.144:8080/test'],
     ['url with port 4433', 'http://172.31.12.144:4433/test', 'http://172.31.12.144:4433/test'],
@@ -478,7 +479,7 @@ describe('getSanitizedUrlStringFromUrlObject', () => {
     [
       'URL with all components',
       'https://user:pass@sub.somedomain.com:8080/path/file.html?q=1#section',
-      'https://%filtered%:%filtered%@sub.somedomain.com:8080/path/file.html',
+      'https://[filtered]:[filtered]@sub.somedomain.com:8080/path/file.html',
     ],
   ])('returns a sanitized URL for a %s', (_, rawUrl: string, sanitizedURL: string) => {
     const urlObject = parseStringToURLObject(rawUrl);
