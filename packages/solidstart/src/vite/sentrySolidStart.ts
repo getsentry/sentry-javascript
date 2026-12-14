@@ -149,9 +149,10 @@ function makeSentryNitroPlugin(options: SentrySolidStartOptions, runtimeRelease:
     enforce: 'pre',
     config(userConfig: ViteConfigWithNitro) {
       const userNitro = userConfig.nitro;
-      // SolidStart serves the app under Vite's `base` (or `server.baseURL`), not Nitro's `baseURL`, so the browser
-      // and the server both serve the managed tunnel under it.
-      const tunnelBasePath = normalizeTunnelBasePath(userConfig.server?.baseURL || userConfig.base);
+      const userNitroBaseURL = userNitro?.runtimeConfig?.app?.baseURL || userNitro?.baseURL;
+      // The Nitro runtime serves the managed tunnel under `app.baseURL`, so the browser takes the same base path: the
+      // user's Nitro base path when they set one, otherwise the one SolidStart serves the app under.
+      const tunnelBasePath = normalizeTunnelBasePath(userNitroBaseURL || userConfig.server?.baseURL || userConfig.base);
 
       return {
         define: { __SENTRY_SOLIDSTART_TUNNEL_BASE_PATH__: stringifyForCodeInjection(tunnelBasePath) },
@@ -166,8 +167,7 @@ function makeSentryNitroPlugin(options: SentrySolidStartOptions, runtimeRelease:
           // The Nitro runtime serves the tunnel under `app.baseURL`. Nitro sets it from Vite's `base` only since
           // `3.0.261103-rc`, and it only feeds the OpenAPI route otherwise, so the app's base path is safe to set.
           ...(tunnelBasePath &&
-            !userNitro?.baseURL &&
-            !userNitro?.runtimeConfig?.app?.baseURL && {
+            !userNitroBaseURL && {
               runtimeConfig: { app: { baseURL: `${tunnelBasePath}/` } },
             }),
           // Adds the release to the pages for the browser SDK.
