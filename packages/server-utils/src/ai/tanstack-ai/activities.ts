@@ -14,8 +14,8 @@ import {
 import type { GenAiSpanResult } from '../core/span-hooks';
 import { runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
 import { getEvaluationInputMessages, getEvaluationOutputMessages } from '../core/decide';
+import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
 import {
-  getErrorStatus,
   getGenAiSpanOp,
   mapObjectValues,
   markCancelledIfAborted,
@@ -165,20 +165,23 @@ function toMediaPart(modality: string, media: unknown): Record<string, unknown> 
   });
 }
 
+/** Whether a `summarize()` call reads `summarizeStream` of its adapter, in place of calling `runSummarize`. */
+export function isNativeSummarizeStream(call: TanstackAICallInfo): boolean {
+  return !!call.stream && isObjectLike(call.adapter) && typeof call.adapter.summarizeStream === 'function';
+}
+
 /**
- * Wraps `summarizeStream` of the adapter of a `summarize({ stream: true })` call. `summarize()` reads it in
- * place of `runSummarize` when the adapter has it. The span starts with the stream and is active while
- * it runs, so the provider integrations skip its request. It ends at the result chunk or at an error.
+ * Returns a copy of a `summarize({ stream: true })` call whose adapter makes `span` active while
+ * `summarizeStream` runs, so the provider integrations skip its request. `onResult` gets the result chunk
+ * of the stream. `end` runs when the stream fails or ends.
  */
-export function instrumentTanstackAISummarizeStreamCall(
-  options: TanstackAIOptions,
+export function wrapSummarizeStreamCall(
   call: TanstackAICallInfo,
+  span: Span,
+  onResult: (result: unknown) => void,
+  end: (error?: unknown) => void,
 ): TanstackAICallInfo {
-  const adapter = call.adapter;
-  if (!call.stream || !isObjectLike(adapter) || typeof adapter.summarizeStream !== 'function') {
-    return call;
-  }
-  const wrapped = new Proxy(adapter, {
+  const adapter = new Proxy(call.adapter as object, {
     get(target, prop) {
       const value: unknown = Reflect.get(target, prop);
       if (typeof value !== 'function') {
@@ -188,43 +191,40 @@ export function instrumentTanstackAISummarizeStreamCall(
         // Adapters are class instances, and their methods can use private fields.
         return value.bind(target);
       }
-      return (...args: unknown[]) => traceSummarizeStream(options, call, () => value.apply(target, args));
+      return (...args: unknown[]) =>
+        readSummarizeStream(
+          withActiveSpan(span, () => value.apply(target, args)),
+          span,
+          onResult,
+          end,
+        );
     },
   });
-  return { ...call, adapter: wrapped };
+  return { ...call, adapter };
 }
 
-async function* traceSummarizeStream(
-  options: TanstackAIOptions,
-  call: TanstackAICallInfo,
-  getStream: () => AsyncIterable<unknown>,
+async function* readSummarizeStream(
+  stream: AsyncIterable<unknown>,
+  span: Span,
+  onResult: (result: unknown) => void,
+  end: (error?: unknown) => void,
 ): AsyncGenerator<unknown> {
-  const [span, endSpan] = startTanstackAIActivitySpan(options, 'summarize', call);
-  let ended = false;
-  const end = (result: GenAiSpanResult<unknown>): void => {
-    if (!ended) {
-      ended = true;
-      if ('error' in result) {
-        span.setStatus(getErrorStatus(call.abortSignal as AbortSignal | undefined));
-      }
-      endSpan(result);
-      span.end();
-    }
-  };
   try {
-    for await (const chunk of bindAsyncIterable(withActiveSpan(span, getStream), span)) {
+    for await (const chunk of bindAsyncIterable(stream, span)) {
+      recordTimeToFirstChunk(span);
       if (isObjectLike(chunk) && chunk.type === 'CUSTOM' && chunk.name === 'generation:result') {
-        end({ response: chunk.value });
+        onResult(chunk.value);
+        end();
       } else if (isObjectLike(chunk) && chunk.type === 'RUN_ERROR') {
-        end({ error: new Error(typeof chunk.message === 'string' ? chunk.message : 'Summarization failed') });
+        end(new Error(typeof chunk.message === 'string' ? chunk.message : 'Summarization failed'));
       }
       yield chunk;
     }
   } catch (error) {
-    end({ error });
+    end(error);
     throw error;
   } finally {
     // The stream ended with no result, or the caller stopped reading it.
-    end({ response: undefined });
+    end();
   }
 }

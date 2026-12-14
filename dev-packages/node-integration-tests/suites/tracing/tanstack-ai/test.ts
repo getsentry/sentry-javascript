@@ -299,6 +299,8 @@ describe('TanStack AI integration', () => {
             expect(failedSummary!.status).toBe('error');
             expect(summary!.name).toBe('generate_content summary-model');
             expect(summary!.status).toBe('ok');
+            expect(attr(summary, GEN_AI_RESPONSE_STREAMING)).toBe(true);
+            expect(attr(summary, GEN_AI_RESPONSE_TIME_TO_FIRST_CHUNK)).toBeGreaterThan(0);
             expect(attr(summary, GEN_AI_USAGE_OUTPUT_TOKENS)).toBe(5);
             expect(JSON.parse(String(attr(summary, GEN_AI_OUTPUT_MESSAGES)))).toEqual([
               { role: 'assistant', parts: [{ type: 'text', content: 'A short text.' }] },
