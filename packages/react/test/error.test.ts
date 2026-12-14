@@ -43,14 +43,30 @@ describe('reactErrorHandler', () => {
     expect(callback).toHaveBeenCalledWith(error, errorInfo, 'custom-event-id');
   });
 
-  it('accepts the error info of React DOM root options without a component stack', () => {
-    // React DOM passes `{ componentStack?: string | undefined }`, which has to type check with `exactOptionalPropertyTypes`
-    const errorInfo: { componentStack?: string | undefined } = { componentStack: undefined };
-
+  it.each([
+    ['undefined', { componentStack: undefined }],
+    ['null', { componentStack: null }],
+    ['missing', {}],
+  ])('does not link a cause when the component stack is %s', (_, errorInfo) => {
+    const error: Error & { cause?: unknown } = new Error('test error');
     const callback = vi.fn();
-    reactErrorHandler(callback)(new Error('test error'), errorInfo);
 
+    reactErrorHandler(callback)(error, errorInfo);
+
+    expect(error.cause).toBeUndefined();
     expect(captureException).toHaveBeenCalledTimes(1);
-    expect(callback).toHaveBeenCalledWith(expect.any(Error), errorInfo, expect.any(String));
+    expect(callback).toHaveBeenCalledWith(error, errorInfo, expect.any(String));
+  });
+
+  it('links the component stack as the cause and passes the digest to the callback', () => {
+    const error: Error & { cause?: unknown } = new Error('test error');
+    const errorInfo = { componentStack: 'component stack', digest: 'digest' };
+    const callback = vi.fn();
+
+    reactErrorHandler(callback)(error, errorInfo);
+
+    expect(error.cause).toBeInstanceOf(Error);
+    expect((error.cause as Error).stack).toBe('component stack');
+    expect(callback).toHaveBeenCalledWith(error, errorInfo, expect.any(String));
   });
 });
