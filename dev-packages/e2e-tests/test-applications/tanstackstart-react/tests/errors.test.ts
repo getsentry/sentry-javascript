@@ -17,7 +17,10 @@ import { FUNCTION, HTTP_SERVER, PAGELOAD } from '@sentry/conventions/op';
 
 test('Sends client-side error to Sentry with auto-instrumentation', async ({ page, baseURL }) => {
   const errorEventPromise = waitForError('tanstackstart-react', errorEvent => {
-    return errorEvent?.exception?.values?.[0]?.value === 'Sentry Client Test Error';
+    return (
+      errorEvent?.exception?.values?.[0]?.value === 'Sentry Client Test Error' &&
+      errorEvent.request?.url === `${baseURL}/?test=client-error`
+    );
   });
   const spansPromise = collectStreamedSpansUntilSegment(
     'tanstackstart-react',

@@ -5,12 +5,15 @@ import { waitForError } from '@sentry-internal/test-utils';
 // into the page, as the build injects the release into no client chunk.
 const RELEASE = 'test-release';
 
-test('Sends client-side errors with the release of the build', async ({ page }) => {
+test('Sends client-side errors with the release of the build', async ({ page, baseURL }) => {
   const errorEventPromise = waitForError('tanstackstart-react', errorEvent => {
-    return errorEvent?.exception?.values?.[0]?.value === 'Sentry Client Test Error';
+    return (
+      errorEvent?.exception?.values?.[0]?.value === 'Sentry Client Test Error' &&
+      errorEvent.request?.url === `${baseURL}/?test=client-release`
+    );
   });
 
-  await page.goto('/');
+  await page.goto('/?test=client-release');
   await page.locator('html[data-hydrated="true"]').waitFor();
   await page.locator('button').filter({ hasText: 'Break the client' }).click();
 
