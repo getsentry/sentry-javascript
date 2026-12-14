@@ -2,6 +2,7 @@ import { Controller, Get, Param, ParseIntPipe, UseFilters, UseGuards, UseInterce
 import * as Sentry from '@sentry/nestjs';
 import { AppService } from './app.service.js';
 import { AsyncInterceptor } from './async-example.interceptor.js';
+import { bootWarnings } from './boot-logger.js';
 import { ExampleInterceptor1 } from './example-1.interceptor.js';
 import { ExampleInterceptor2 } from './example-2.interceptor.js';
 import { ExampleExceptionGlobalFilter } from './example-global-filter.exception.js';
@@ -15,6 +16,11 @@ import { ThrowingGuard } from './throwing.guard.js';
 @UseFilters(ExampleLocalFilter)
 export class AppController {
   constructor(private readonly appService: AppService) {}
+
+  @Get('boot-warnings')
+  getBootWarnings() {
+    return bootWarnings;
+  }
 
   @Get('test-transaction')
   testTransaction() {
