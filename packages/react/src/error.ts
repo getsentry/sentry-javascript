@@ -1,10 +1,11 @@
 import { captureException } from '@sentry/browser';
 import { isError } from '@sentry/core';
+import type { ErrorInfo } from 'react';
 
-// React DOM root options pass `componentStack?: string | undefined`, React's `ErrorInfo` (`componentDidCatch`) has
-// `string | null`. The handler must accept both under `exactOptionalPropertyTypes`. Not derived from
-// `@types/react-dom`, because it is not a dependency and its types differ between v18 and v19.
-type ReactErrorInfo = { componentStack?: string | null | undefined; digest?: string | null | undefined };
+// React types `componentStack` in three ways: `string | null` in `ErrorInfo` (`componentDidCatch`), `string` or
+// `string | undefined` in the root options of `@types/react-dom`. All of them must be accepted, also with
+// `exactOptionalPropertyTypes`. `@types/react-dom` is not a dependency, so its types cannot be imported.
+type ReactErrorInfo = { componentStack?: string | null | undefined };
 
 /**
  * Recurse through `error.cause` chain to set cause on an error.
@@ -73,6 +74,9 @@ export function captureReactException(
  * @param callback An optional callback that will be called after the error is captured.
  * Use this to add custom handling for errors.
  *
+ * The type of `errorInfo` comes from the place where the handler is used. Thus the callback gets the error info
+ * type of the root option, for example with `errorBoundary` in `onCaughtError`.
+ *
  * @example
  *
  * ```JavaScript
@@ -84,13 +88,13 @@ export function captureReactException(
  * });
  * ```
  */
-export function reactErrorHandler(
+export function reactErrorHandler<T extends ReactErrorInfo = ErrorInfo>(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  callback?: (error: any, errorInfo: ReactErrorInfo, eventId: string) => void,
+  callback?: (error: any, errorInfo: T, eventId: string) => void,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-): (error: any, errorInfo: ReactErrorInfo) => void {
+): (error: any, errorInfo: T) => void {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return (error: any, errorInfo: ReactErrorInfo) => {
+  return (error: any, errorInfo: T) => {
     const hasCallback = !!callback;
     const eventId = captureReactException(error, errorInfo, {
       mechanism: { handled: hasCallback, type: 'auto.function.react.error_handler' },
