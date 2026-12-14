@@ -16,8 +16,8 @@ function run(cmd: string, options?: childProcess.ExecSyncOptions): string {
 
 /**
  * Build the AWS lambda layer by first installing the local package into `build/aws/dist-serverless/nodejs`.
- * Then, prune the node_modules directory to remove unused files by first getting all necessary files with
- * `@vercel/nft` and then deleting all other files inside `node_modules`.
+ * Then, prune the node_modules directory: run the `--prune` command of the SDK, get all necessary files with
+ * `@vercel/nft` and delete all other files inside `node_modules`.
  * Finally, create a zip file of the layer.
  */
 async function buildLambdaLayer(): Promise<void> {
@@ -105,6 +105,14 @@ async function pruneNodeModules(): Promise<void> {
     // So we need to set `mixedModules` to `true` to ensure that all modules are tracked.
     mixedModules: true,
   });
+
+  // The layer runs the command that users run on their own deployments. The trace is the reference for what the SDK
+  // loads at runtime, so the command must not remove a traced file.
+  run(`"${process.execPath}" "${path.resolve('bin/cli.mjs')}" --prune`, { cwd: './build/aws/dist-serverless/nodejs' });
+  const missingFiles = [...fileList].filter(file => !fs.existsSync(file));
+  if (missingFiles.length) {
+    throw new Error(`\`--prune\` removed files that the SDK loads at runtime:\n${missingFiles.join('\n')}`);
+  }
 
   const allFiles = getAllFiles('./build/aws/dist-serverless/nodejs/node_modules');
 
