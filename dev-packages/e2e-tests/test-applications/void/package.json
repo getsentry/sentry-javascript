@@ -20,6 +20,7 @@
     "@sentry/cloudflare": "file:../../packed/sentry-cloudflare-packed.tgz",
     "@sentry/deno": "file:../../packed/sentry-deno-packed.tgz",
     "@sentry/node": "file:../../packed/sentry-node-packed.tgz",
+    "hono": "^4.13.26",
     "void": "^1.12.2"
   },
   "devDependencies": {
