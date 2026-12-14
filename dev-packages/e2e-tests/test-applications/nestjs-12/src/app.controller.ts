@@ -8,6 +8,8 @@ import { ExampleExceptionGlobalFilter } from './example-global-filter.exception.
 import { ExampleExceptionLocalFilter } from './example-local-filter.exception.js';
 import { ExampleLocalFilter } from './example-local.filter.js';
 import { ExampleGuard } from './example.guard.js';
+import { RejectingGuard } from './rejecting.guard.js';
+import { ThrowingGuard } from './throwing.guard.js';
 
 @Controller()
 @UseFilters(ExampleLocalFilter)
@@ -27,6 +29,18 @@ export class AppController {
   @Get('test-guard-instrumentation')
   @UseGuards(ExampleGuard)
   testGuardInstrumentation() {
+    return {};
+  }
+
+  @Get('test-guard-rejection/:id')
+  @UseGuards(RejectingGuard)
+  testGuardRejection() {
+    return {};
+  }
+
+  @Get('test-guard-exception/:id')
+  @UseGuards(ThrowingGuard)
+  testGuardException() {
     return {};
   }
 
