@@ -727,9 +727,6 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
-      - name: Use x86 replay coordinates
-        if: runner.arch == 'X64'
-        run: git apply .github/benchmarks/replay-x86-coordinates.patch
       - name: Set up repository-pinned Node.js for building
         uses: ./.github/actions/setup-node
       - name: Restore workspace dependencies
