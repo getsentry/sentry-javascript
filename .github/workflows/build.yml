@@ -709,15 +709,19 @@ jobs:
           - bundle: bundle_tracing_replay_logs_metrics
             project: chromium
             shard: 1
-            shards: 3
+            shards: 4
           - bundle: bundle_tracing_replay_logs_metrics
             project: chromium
             shard: 2
-            shards: 3
+            shards: 4
           - bundle: bundle_tracing_replay_logs_metrics
             project: chromium
             shard: 3
-            shards: 3
+            shards: 4
+          - bundle: bundle_tracing_replay_logs_metrics
+            project: chromium
+            shard: 4
+            shards: 4
 
     steps:
       - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
