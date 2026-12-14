@@ -27,11 +27,6 @@ export function setupSentryNitroModule(
 }
 
 function addSentryNitroModules(config: NitroConfig, options: SentryNitroOptions): NitroConfig {
-  // Set before Nitro resolves its config, so Nitro adds its tracing plugin itself.
-  if (!config.tracingChannel) {
-    config.tracingChannel = true;
-  }
-
   config.modules = [
     ...(config.modules || []),
     createNitroModule(),

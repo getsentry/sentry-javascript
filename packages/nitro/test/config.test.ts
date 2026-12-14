@@ -36,7 +36,7 @@ function installModules(config: NitroConfig) {
       plugins: [] as string[],
       scanDirs: [],
       virtual: {} as Record<string, () => string>,
-      tracingChannel: config.tracingChannel,
+      tracingChannel: config.tracingChannel as unknown,
       output: { serverDir: join(rootDir, '.output/server') },
       _c12: { layers: [{ config }] },
     },
@@ -61,19 +61,25 @@ function installModules(config: NitroConfig) {
 }
 
 describe('withSentryConfig', () => {
-  it('turns on the tracing channels and adds the Sentry modules after the existing ones', () => {
+  it('adds the Sentry modules after the existing ones', () => {
     const userModule = { name: 'user-module', setup: () => {} };
 
     const config = withSentryConfig({ modules: [userModule] });
 
-    expect(config.tracingChannel).toBe(true);
     expect((config.modules as Module[]).map(mod => mod.name)).toEqual(['user-module', 'sentry-nitro', 'sentry']);
   });
 
-  it('keeps the tracing channels the user set', () => {
-    const tracingChannel = { h3: true };
+  it('turns on the tracing channels when they are unset', () => {
+    const { nitro } = installModules(withSentryConfig({}));
 
-    expect(withSentryConfig({ tracingChannel } as NitroConfig).tracingChannel).toBe(tracingChannel);
+    expect(nitro.options.tracingChannel).toEqual({ srvx: true, h3: true, unstorage: true, db0: true });
+    expect(nitro.options.plugins).toContain('#nitro/virtual/tracing');
+  });
+
+  it('keeps the tracing channels the user turned off', () => {
+    const { nitro } = installModules(withSentryConfig({ tracingChannel: false } as NitroConfig));
+
+    expect(nitro.options.tracingChannel).toBe(false);
   });
 
   it('sets up the shared Sentry Nitro module with the code transform and the server config', () => {
