@@ -36,6 +36,17 @@ test('Sends exception to Sentry', async ({ baseURL }) => {
   });
 });
 
+test('Uses the parameterized route as transaction of an exception thrown in a guard', async ({ baseURL }) => {
+  const errorEventPromise = waitForError(APP_NAME, event => {
+    return !event.type && event.exception?.values?.[0]?.value === 'This is an exception in a guard with id 123';
+  });
+
+  const response = await fetch(`${baseURL}/test-guard-exception/123`);
+  expect(response.status).toBe(500);
+
+  expect((await errorEventPromise).transaction).toBe('GET /test-guard-exception/:id');
+});
+
 test('Does not send HttpExceptions to Sentry', async ({ baseURL }) => {
   let errorEventOccurred = false;
 

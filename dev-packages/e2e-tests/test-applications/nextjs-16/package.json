@@ -102,7 +102,7 @@
         "build-command": "pnpm install",
         "label": "nextjs-16 (webpack, development)",
         "assert-command": "pnpm test:dev-webpack",
-        "test-shards": 3
+        "test-shards": 4
       },
       {
         "runtime": "bun",

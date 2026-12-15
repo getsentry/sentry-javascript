@@ -30,6 +30,9 @@ const NEXTJS_CLOUDFLARE_MODULE = '@sentry/nextjs/cloudflare';
 // `@cloudflare/vite-plugin` loads the Worker from this module. `resolveId` prefixes it with `\0`.
 const CLOUDFLARE_WORKER_ENTRY_ID = 'virtual:cloudflare/worker-entry';
 
+// The wrangler config that Void generates in the root of a native Void app.
+const VOID_WRANGLER_CONFIG = '.void-wrangler.jsonc';
+
 /**
  * Whether `@sentry/nextjs/cloudflare` resolves from `importer`. Vite throws instead of returning `null` when
  * `@sentry/nextjs` is installed in a version without that entry.
@@ -291,6 +294,9 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
       // A native Void app. `void:routing` writes the Worker entry, and Void gives it to
       // `@cloudflare/vite-plugin` in code, so a config file is optional and its entry is not used.
       if (config.plugins?.some(plugin => plugin.name === 'void:routing')) {
+        // `voidPlugin()` writes the bindings of the app to this file when it is called, for example
+        // the Durable Objects of `durable-objects/`.
+        result ??= await resolveWranglerConfig(config.root, VOID_WRANGLER_CONFIG);
         workerConfig = result?.config ?? {
           durableObjects: [],
           workflows: [],

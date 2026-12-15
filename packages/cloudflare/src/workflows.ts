@@ -281,9 +281,16 @@ export function instrumentWorkflowWithSentry<
       const [ctx, env] = args;
       const context = instrumentContext(ctx);
       const options = _INTERNAL_captureOptionsSetByUser(optionsCallback(env) || {});
-      args[0] = context;
       args[1] = instrumentEnv(env as Record<string, unknown>, options) as E;
+      // The native `WorkflowEntrypoint` constructor only accepts the runtime's own `ctx`,
+      // so the instrumented copy replaces `this.ctx` after construction instead.
       const instance = Reflect.construct(target, args, newTarget) as T;
+      Object.defineProperty(instance, 'ctx', {
+        value: context,
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
       return new Proxy(instance, {
         get(obj, prop, receiver) {
           if (prop === 'run') {
