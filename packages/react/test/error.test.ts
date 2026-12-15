@@ -42,4 +42,25 @@ describe('reactErrorHandler', () => {
     expect(callback).toHaveBeenCalledTimes(1);
     expect(callback).toHaveBeenCalledWith(error, errorInfo, 'custom-event-id');
   });
+
+  it('passes the error info of React to the callback without dropping fields', () => {
+    const error = new Error('test error');
+    const callback = vi.fn();
+
+    reactErrorHandler(callback)(error, { componentStack: 'component stack', digest: '2338785109' });
+
+    expect(callback).toHaveBeenCalledWith(
+      error,
+      { componentStack: 'component stack', digest: '2338785109' },
+      expect.any(String),
+    );
+  });
+
+  it.each([null, undefined])('does not link a cause when the component stack is %s', componentStack => {
+    const error: Error & { cause?: unknown } = new Error('test error');
+
+    reactErrorHandler()(error, { componentStack });
+
+    expect(error.cause).toBeUndefined();
+  });
 });

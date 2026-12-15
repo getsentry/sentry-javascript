@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { collectStreamedSpansUntilSegment } from '@sentry-internal/test-utils';
+import { HTTP_RESPONSE_STATUS_CODE, HTTP_URL } from '@sentry/conventions/attributes';
+import { collectStreamedSpansUntilSegment, waitForStreamedSpan } from '@sentry-internal/test-utils';
 import { getSegmentChildSpans } from './utils';
 
 test('server pageload request span has nested request span for sub request', async ({ page }) => {
@@ -18,6 +19,7 @@ test('server pageload request span has nested request span for sub request', asy
     'http.method': { value: 'GET', type: 'string' },
     'http.request.method': { value: 'GET', type: 'string' },
     'http.route': { value: '/server-load-fetch', type: 'string' },
+    [HTTP_RESPONSE_STATUS_CODE]: { value: 200, type: 'integer' },
     'sveltekit.tracing.original_name': { value: 'sveltekit.handle.root', type: 'string' },
     'url.full': { value: 'http://localhost:3030/server-load-fetch', type: 'string' },
     'http.request.header.accept': { value: [expect.any(String)], type: 'array' },
@@ -158,4 +160,23 @@ test('server trace includes form action span', async ({ page }) => {
       }),
     ]),
   );
+});
+
+[
+  { description: 'a server route that throws', path: '/server-route-error', responseStatus: 500 },
+  { description: 'a request without a route', path: '/route-that-does-not-exist', responseStatus: 404 },
+].forEach(({ description, path, responseStatus }) => {
+  test(`sets the response status on the server span of ${description}`, async ({ request, baseURL }) => {
+    const serverSpanPromise = waitForStreamedSpan('sveltekit-2-kit-tracing', span => {
+      // A request without a route has no `url.full`, so match the `http.url` that SvelteKit sets on each root span.
+      return span.is_segment && span.attributes[HTTP_URL]?.value === `${baseURL}${path}`;
+    });
+
+    const response = await request.get(path);
+    expect(response.status()).toBe(responseStatus);
+
+    const serverSpan = await serverSpanPromise;
+    expect(serverSpan.status).toBe('error');
+    expect(serverSpan.attributes[HTTP_RESPONSE_STATUS_CODE]).toEqual({ value: responseStatus, type: 'integer' });
+  });
 });

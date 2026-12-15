@@ -1,4 +1,4 @@
-import { stringify } from '@sentry/core';
+import { isObjectLike, stringify } from '@sentry/core';
 import {
   GEN_AI_INPUT_MESSAGES,
   GEN_AI_REQUEST_MAX_TOKENS,
@@ -100,9 +100,24 @@ function toGenAiMessage(message: TanstackAIModelMessage): Record<string, unknown
   return { role: message.role, parts };
 }
 
-/** Media parts carry inline data or provider handles, so they keep only their type. */
-export function toGenAiPart(part: { type?: unknown; content?: unknown }): Record<string, unknown> {
-  return part.type === 'text' ? { type: 'text', content: part.content } : { type: part.type };
+/**
+ * A TanStack content part as a gen_ai message part. A media part keeps its kind and MIME type, and the URL or file
+ * handle that points to it, but never its bytes.
+ */
+export function toGenAiPart(part: { type?: unknown; content?: unknown; source?: unknown }): Record<string, unknown> {
+  if (part.type === 'text') {
+    return { type: 'text', content: part.content };
+  }
+  const source = isObjectLike(part.source) ? part.source : {};
+  const value = typeof source.value === 'string' ? source.value : undefined;
+  const media = { modality: part.type, mime_type: source.mimeType };
+  if (source.type === 'file') {
+    return { type: 'file', ...media, file_id: value };
+  }
+  if (source.type === 'url' && !value?.startsWith('data:')) {
+    return { type: 'uri', ...media, uri: value };
+  }
+  return { type: 'blob', ...media, mime_type: source.mimeType ?? /^data:([^;,]+)/.exec(value ?? '')?.[1] };
 }
 
 /** The error of a `RUN_ERROR` chunk. */

@@ -1,5 +1,5 @@
 import type { EventEnvelopeHeaders, Span } from '@sentry/core';
-import { SENTRY_SEGMENT_NAME_SOURCE, HTTP_ROUTE } from '@sentry/conventions/attributes';
+import { SENTRY_SEGMENT_NAME_SOURCE, HTTP_RESPONSE_STATUS_CODE, HTTP_ROUTE } from '@sentry/conventions/attributes';
 import { getCapturedScopesOnSpan, getRootSpan, getSpanDescendants, spanIsSampled, spanToJSON } from '@sentry/core';
 import * as SentryCore from '@sentry/core';
 import { NodeClient, serveTunnelIntegration, setCurrentClient } from '@sentry/node';
@@ -544,6 +544,43 @@ describe('sentryHandle', () => {
       expect(withIsolationScopeSpy).not.toHaveBeenCalled();
       expect(continueTraceSpy).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('sentryHandle response status', () => {
+  it.each([
+    { request: 'a failed request with a route', routeId: '/users/[id]', responseStatus: 500, spanStatus: 'error' },
+    { request: 'a request without a route', routeId: null, responseStatus: 404, spanStatus: 'error' },
+    { request: 'a redirect', routeId: '/users/[id]', responseStatus: 303, spanStatus: 'ok' },
+  ])(
+    'sets the response status of $request on the sveltekit root span',
+    async ({ routeId, responseStatus, spanStatus }) => {
+      const kitRootSpan = SentryCore.startInactiveSpan({ name: 'sveltekit.handle.root' });
+
+      await sentryHandle()({
+        event: mockEvent({ route: { id: routeId }, tracing: { enabled: true, root: kitRootSpan } }),
+        resolve: () => Promise.resolve(new Response(null, { status: responseStatus })),
+      });
+      kitRootSpan.end();
+
+      expect(spanToJSON(kitRootSpan).status).toEqual(spanStatus);
+      expect(spanToJSON(kitRootSpan).attributes[HTTP_RESPONSE_STATUS_CODE]).toEqual(responseStatus);
+    },
+  );
+
+  it('sets the response status on the request span of sentryHandle when sveltekit tracing is off', async () => {
+    let requestSpan: Span | undefined;
+    client.on('spanEnd', span => {
+      requestSpan = span;
+    });
+
+    await sentryHandle()({
+      event: mockEvent(),
+      resolve: () => Promise.resolve(new Response(null, { status: 500 })),
+    });
+
+    expect(spanToJSON(requestSpan!).status).toEqual('error');
+    expect(spanToJSON(requestSpan!).attributes[HTTP_RESPONSE_STATUS_CODE]).toEqual(500);
   });
 });
 
