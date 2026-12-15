@@ -27,7 +27,7 @@ test('sends a request span with middleware spans for a Void route', async ({ bas
   // has the routes.
   expect(segment.name).toBe('GET /api/users/:id');
   expect(segment.attributes[SENTRY_ORIGIN]?.value).toBe(HTTP_SERVER_ORIGIN);
-  // Only the options file of the runtime (`instrument.mjs` or `instrument.server.ts`) sets this environment.
+  // Only the options file of the runtime (`instrument.*`) sets this environment.
   expect(segment.attributes[SENTRY_ENVIRONMENT]?.value).toBe('qa');
 
   expect(
