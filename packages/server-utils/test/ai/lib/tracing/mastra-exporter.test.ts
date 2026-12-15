@@ -327,6 +327,7 @@ describe('SentryMastraExporter', () => {
     expect(toolJson).toBeDefined();
     expect(chatJson).toBeDefined();
     expect(toolJson!.data[SENTRY_OP]).toBe(GEN_AI_EXECUTE_TOOL);
+    expect(toolJson!.data[GEN_AI_AGENT_NAME]).toBe('agent');
     expect(toolJson!.data[GEN_AI_TOOL_NAME]).toBe('get_weather');
     expect(toolJson!.data[GEN_AI_TOOL_CALL_ARGUMENTS]).toBe('{"city":"Berlin"}');
     expect(toolJson!.parent_span_id).toBe(chatJson!.span_id);

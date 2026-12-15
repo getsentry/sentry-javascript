@@ -10,6 +10,7 @@ import {
   timestampInSeconds,
 } from '@sentry/core';
 import {
+  GEN_AI_AGENT_NAME,
   GEN_AI_CONVERSATION_ID,
   GEN_AI_RESPONSE_MODEL,
   SENTRY_OP,
@@ -37,6 +38,7 @@ import {
   MASTRA_ORIGIN,
   MAX_TRACKED_MASTRA_SPANS,
   MODEL_SPAN_TYPES,
+  TOOL_SPAN_TYPES,
 } from './constants';
 import type { ClassifierEvaluationCall } from './classifier-evaluation';
 import { takeStartingClassifierEvaluation } from './classifier-evaluation';
@@ -69,6 +71,7 @@ interface TrackedSpan {
   span: Span;
   call: MastraCallInfo;
   spanType: MastraSpanType;
+  agentName?: string;
   usage: SpanAttributes;
   recordingOptions: AttributeRecordingOptions;
   evaluation?: ClassifierEvaluationCall;
@@ -176,16 +179,18 @@ export class SentryMastraExporter implements MastraObservabilityExporter {
     const call: MastraCallInfo = { span };
     const recordingOptions = resolveGenAiCallRecording(this._options, call);
     const parentId = this._resolveParentId(span.parentSpanId);
-    const parentSpan = parentId ? this._spans.get(parentId)?.span : undefined;
+    const parent = parentId ? this._spans.get(parentId) : undefined;
+    const agentName = span.type === 'agent_run' ? (span.entityName ?? span.entityId) : parent?.agentName;
     const activeSpan = getActiveSpan();
 
     const sentrySpan = startInactiveSpan({
       name: getSpanName(span),
       startTime: span.startTime,
       // Prefer the Mastra parent so the tree stays together; else the active request span.
-      parentSpan: parentSpan ?? activeSpan,
+      parentSpan: parent?.span ?? activeSpan,
       attributes: {
         ...getSpanAttributes(span, recordingOptions),
+        ...(TOOL_SPAN_TYPES.has(span.type) && agentName ? { [GEN_AI_AGENT_NAME]: agentName } : {}),
         // Only on start, so the id from `Sentry.setConversationId()`, applied on `spanStart`, is kept.
         [GEN_AI_CONVERSATION_ID]: span.attributes?.conversationId ?? span.metadata?.threadId,
         [SENTRY_OP]: getOperation(span.type)?.op,
@@ -205,7 +210,15 @@ export class SentryMastraExporter implements MastraObservabilityExporter {
       });
     }
 
-    this._trackSpan(span.id, { span: sentrySpan, call, spanType: span.type, usage: {}, recordingOptions, evaluation });
+    this._trackSpan(span.id, {
+      span: sentrySpan,
+      call,
+      spanType: span.type,
+      agentName,
+      usage: {},
+      recordingOptions,
+      evaluation,
+    });
   }
 
   /** Track a started span, ending any Sentry span that would otherwise be dropped without `end()`. */
