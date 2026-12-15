@@ -33,10 +33,10 @@ function startMockApi() {
   return startMockServer(app);
 }
 
-async function run() {
+export async function run(name = 'main') {
   const server = await startMockApi();
 
-  await Sentry.startSpan({ op: 'function', name: 'main' }, async () => {
+  await Sentry.startSpan({ op: 'function', name }, async () => {
     const client = new Mistral({
       apiKey: 'mock-api-key',
       serverURL: server.url,
@@ -76,4 +76,6 @@ async function run() {
   server.close();
 }
 
-run();
+if (!process.env.MISTRAL_SCENARIOS) {
+  run();
+}

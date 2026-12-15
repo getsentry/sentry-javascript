@@ -27,6 +27,16 @@ import {
 import { afterAll, describe, expect } from 'vitest';
 import { cleanupChildProcesses, createEsmTests } from '../../../utils/runner';
 
+const SHARED_SCENARIO_OPTIONS = {
+  copyPaths: [
+    'scenario-chat.mjs',
+    'scenario-embeddings.mjs',
+    'scenario-agents.mjs',
+    'scenario-parse.mjs',
+    'scenario-tools.mjs',
+  ],
+};
+
 const PROVIDER = 'mistralai';
 const ORIGIN = 'auto.ai.mistralai';
 // Not exported from `@sentry/conventions` yet; the SDK defines it in `ai/core/gen-ai-attributes`.
@@ -40,202 +50,216 @@ describe('Mistral integration', () => {
     cleanupChildProcesses();
   });
 
-  createEsmTests(__dirname, 'scenario-batched.mjs', 'instrument.mjs', (createRunner, test) => {
-    let scenario: ReturnType<typeof runScenario> | undefined;
-    async function runScenario() {
-      const runner = createRunner().withEnv({ MISTRAL_SCENARIOS: 'chat,embeddings,agents,parse' });
-      const containers = new Map<string, SerializedStreamedSpanContainer>();
-      for (const name of ['chat', 'embeddings', 'agents', 'parse']) {
-        runner.expect({
-          span: container => {
-            containers.set(name, container);
-          },
-        });
+  createEsmTests(
+    __dirname,
+    'scenario.mjs',
+    'instrument.mjs',
+    (createRunner, test) => {
+      let scenario: ReturnType<typeof runScenario> | undefined;
+      async function runScenario() {
+        const runner = createRunner().withEnv({ MISTRAL_SCENARIOS: 'chat,embeddings,agents,parse' });
+        const containers = new Map<string, SerializedStreamedSpanContainer>();
+        for (const name of ['chat', 'embeddings', 'agents', 'parse']) {
+          runner.expect({
+            span: container => {
+              containers.set(name, container);
+            },
+          });
+        }
+        await runner.start().completed();
+        return containers;
       }
-      await runner.start().completed();
-      return containers;
-    }
-    async function getScenario(name: string) {
-      scenario ??= runScenario();
-      return (await scenario).get(name)!;
-    }
-    test('creates chat spans with genAI recording disabled', async () => {
-      const container = await getScenario('chat');
-
-      const chatSpan = container.items.find(s => s.attributes[GEN_AI_RESPONSE_ID]?.value === 'chatcmpl-mock123');
-      expect(chatSpan).toBeDefined();
-      expect(chatSpan!.name).toBe('chat mistral-small-latest');
-      expect(chatSpan!.status).toBe('ok');
-      expect(chatSpan!.attributes[GEN_AI_OPERATION_NAME]?.value).toBe('chat');
-      expect(chatSpan!.attributes[SENTRY_OP]?.value).toBe('gen_ai.chat');
-      expect(chatSpan!.attributes[SENTRY_ORIGIN]?.value).toBe(ORIGIN);
-      expect(chatSpan!.attributes[GEN_AI_PROVIDER_NAME]?.value).toBe(PROVIDER);
-      expect(chatSpan!.attributes[GEN_AI_REQUEST_MODEL]?.value).toBe('mistral-small-latest');
-      expect(chatSpan!.attributes[GEN_AI_REQUEST_TEMPERATURE]?.value).toBe(0.7);
-      expect(chatSpan!.attributes[GEN_AI_REQUEST_MAX_TOKENS]?.value).toBe(100);
-      expect(chatSpan!.attributes[GEN_AI_RESPONSE_MODEL]?.value).toBe('mistral-small-latest');
-      expect(chatSpan!.attributes[GEN_AI_RESPONSE_FINISH_REASONS]?.value).toBe('["stop"]');
-      expect(chatSpan!.attributes[GEN_AI_USAGE_INPUT_TOKENS]?.value).toBe(10);
-      expect(chatSpan!.attributes[GEN_AI_USAGE_OUTPUT_TOKENS]?.value).toBe(15);
-      expect(chatSpan!.attributes[GEN_AI_USAGE_TOTAL_TOKENS]?.value).toBe(25);
-      // recording disabled → no prompt/response content
-      expect(chatSpan!.attributes[GEN_AI_INPUT_MESSAGES]).toBeUndefined();
-      expect(chatSpan!.attributes[GEN_AI_RESPONSE_TEXT]).toBeUndefined();
-
-      const streamSpan = container.items.find(s => s.attributes[GEN_AI_RESPONSE_ID]?.value === 'chatcmpl-stream-123');
-      expect(streamSpan).toBeDefined();
-      expect(streamSpan!.name).toBe('chat mistral-large-latest');
-      expect(streamSpan!.attributes[GEN_AI_OPERATION_NAME]?.value).toBe('chat');
-      expect(streamSpan!.attributes[GEN_AI_RESPONSE_STREAMING]?.value).toBe(true);
-      expect(streamSpan!.attributes[GEN_AI_RESPONSE_TIME_TO_FIRST_CHUNK]?.value).toEqual(expect.any(Number));
-      expect(streamSpan!.attributes[GEN_AI_USAGE_TOTAL_TOKENS]?.value).toBe(30);
-
-      // `chat.stream()` takes no `stream` request field, so the flag has to come from the method.
-      expect(streamSpan!.attributes[GEN_AI_REQUEST_STREAM]?.value).toBe(true);
-      expect(chatSpan!.attributes[GEN_AI_REQUEST_STREAM]?.value).toBe(false);
-
-      const errorSpan = container.items.find(s => s.attributes[GEN_AI_REQUEST_MODEL]?.value === 'error-model');
-      expect(errorSpan).toBeDefined();
-      // `bindTracingChannelToSpan` derives the status message from the thrown error.
-      expect(errorSpan!.status).toBe('error');
-    });
-
-    test('creates embeddings spans', async () => {
-      const container = await getScenario('embeddings');
-
-      const embeddingsSpan = container.items.find(s => s.attributes[GEN_AI_RESPONSE_ID]?.value === 'embd-mock123');
-      expect(embeddingsSpan).toBeDefined();
-      expect(embeddingsSpan!.name).toBe('embeddings mistral-embed');
-      expect(embeddingsSpan!.status).toBe('ok');
-      expect(embeddingsSpan!.attributes[GEN_AI_OPERATION_NAME]?.value).toBe('embeddings');
-      expect(embeddingsSpan!.attributes[SENTRY_OP]?.value).toBe('gen_ai.embeddings');
-      expect(embeddingsSpan!.attributes[SENTRY_ORIGIN]?.value).toBe(ORIGIN);
-      expect(embeddingsSpan!.attributes[GEN_AI_PROVIDER_NAME]?.value).toBe(PROVIDER);
-      expect(embeddingsSpan!.attributes[GEN_AI_REQUEST_MODEL]?.value).toBe('mistral-embed');
-      expect(embeddingsSpan!.attributes[GEN_AI_USAGE_INPUT_TOKENS]?.value).toBe(8);
-      expect(embeddingsSpan!.attributes[GEN_AI_USAGE_TOTAL_TOKENS]?.value).toBe(8);
-      expect(embeddingsSpan!.attributes[GEN_AI_EMBEDDINGS_INPUT]).toBeUndefined();
-    });
-
-    test('creates invoke_agent spans', async () => {
-      const container = await getScenario('agents');
-
-      const agentSpan = container.items.find(s => s.attributes[GEN_AI_RESPONSE_ID]?.value === 'agentcmpl-mock123');
-      expect(agentSpan).toBeDefined();
-      expect(agentSpan!.name).toBe('invoke_agent');
-      expect(agentSpan!.status).toBe('ok');
-      expect(agentSpan!.attributes[GEN_AI_OPERATION_NAME]?.value).toBe('invoke_agent');
-      expect(agentSpan!.attributes[SENTRY_OP]?.value).toBe('gen_ai.invoke_agent');
-      expect(agentSpan!.attributes[SENTRY_ORIGIN]?.value).toBe(ORIGIN);
-      expect(agentSpan!.attributes[GEN_AI_PROVIDER_NAME]?.value).toBe(PROVIDER);
-      expect(agentSpan!.attributes[GEN_AI_AGENT_NAME]?.value).toBe('ag-mock-123');
-      expect(agentSpan!.attributes[GEN_AI_USAGE_INPUT_TOKENS]?.value).toBe(10);
-      expect(agentSpan!.attributes[GEN_AI_USAGE_TOTAL_TOKENS]?.value).toBe(25);
-
-      const agentStreamSpan = container.items.find(
-        s => s.attributes[GEN_AI_RESPONSE_ID]?.value === 'agentcmpl-stream-123',
-      );
-      expect(agentStreamSpan).toBeDefined();
-      expect(agentStreamSpan!.attributes[GEN_AI_RESPONSE_STREAMING]?.value).toBe(true);
-    });
-
-    test('creates chat spans for the structured-output entry points', async () => {
-      const container = await getScenario('parse');
-
-      // `parse` bypasses `chat.complete`, so this span can only come from its own
-      // orchestrion entry — and there must be exactly one, not one per underlying call.
-      const parseSpans = container.items.filter(s => s.attributes[GEN_AI_RESPONSE_ID]?.value === 'chatcmpl-parse-123');
-      expect(parseSpans).toHaveLength(1);
-      expect(parseSpans[0]!.name).toBe('chat mistral-small-latest');
-      expect(parseSpans[0]!.status).toBe('ok');
-      expect(parseSpans[0]!.attributes[GEN_AI_OPERATION_NAME]?.value).toBe('chat');
-      expect(parseSpans[0]!.attributes[SENTRY_ORIGIN]?.value).toBe(ORIGIN);
-      expect(parseSpans[0]!.attributes[GEN_AI_REQUEST_STREAM]?.value).toBe(false);
-      expect(parseSpans[0]!.attributes[GEN_AI_USAGE_TOTAL_TOKENS]?.value).toBe(12);
-
-      const parseStreamSpan = container.items.find(
-        s => s.attributes[GEN_AI_RESPONSE_ID]?.value === 'chatcmpl-parse-stream-123',
-      );
-      expect(parseStreamSpan).toBeDefined();
-      expect(parseStreamSpan!.attributes[GEN_AI_REQUEST_STREAM]?.value).toBe(true);
-      expect(parseStreamSpan!.attributes[GEN_AI_RESPONSE_STREAMING]?.value).toBe(true);
-    });
-  });
-
-  createEsmTests(__dirname, 'scenario-batched.mjs', 'instrument-with-pii.mjs', (createRunner, test) => {
-    let scenario: ReturnType<typeof runScenario> | undefined;
-    async function runScenario() {
-      const runner = createRunner().withEnv({ MISTRAL_SCENARIOS: 'chat,embeddings,agents,tools' });
-      const containers = new Map<string, SerializedStreamedSpanContainer>();
-      for (const name of ['chat', 'embeddings', 'agents', 'tools']) {
-        runner.expect({
-          span: container => {
-            containers.set(name, container);
-          },
-        });
+      async function getScenario(name: string) {
+        scenario ??= runScenario();
+        return (await scenario).get(name)!;
       }
-      await runner.start().completed();
-      return containers;
-    }
-    async function getScenario(name: string) {
-      scenario ??= runScenario();
-      return (await scenario).get(name)!;
-    }
-    test('records chat inputs and outputs with PII enabled', async () => {
-      const container = await getScenario('chat');
+      test('creates chat spans with genAI recording disabled', async () => {
+        const container = await getScenario('chat');
 
-      const chatSpan = container.items.find(s => s.attributes[GEN_AI_RESPONSE_ID]?.value === 'chatcmpl-mock123');
-      expect(chatSpan).toBeDefined();
-      // The system message is split out into gen_ai.system_instructions.
-      expect(chatSpan!.attributes[GEN_AI_SYSTEM_INSTRUCTIONS]?.value).toContain('You are a helpful assistant.');
-      expect(chatSpan!.attributes[GEN_AI_INPUT_MESSAGES]?.value).toBe(
-        '[{"role":"user","content":"What is the capital of France?"}]',
-      );
-      expect(chatSpan!.attributes[GEN_AI_RESPONSE_TEXT]?.value).toBe('["Hello from Mistral mock!"]');
-      expect(chatSpan!.attributes[GEN_AI_OUTPUT_MESSAGES]?.value).toBe(
-        '[{"role":"assistant","parts":[{"type":"text","content":"Hello from Mistral mock!"}],"finish_reason":"stop"}]',
-      );
-    });
+        const chatSpan = container.items.find(s => s.attributes[GEN_AI_RESPONSE_ID]?.value === 'chatcmpl-mock123');
+        expect(chatSpan).toBeDefined();
+        expect(chatSpan!.name).toBe('chat mistral-small-latest');
+        expect(chatSpan!.status).toBe('ok');
+        expect(chatSpan!.attributes[GEN_AI_OPERATION_NAME]?.value).toBe('chat');
+        expect(chatSpan!.attributes[SENTRY_OP]?.value).toBe('gen_ai.chat');
+        expect(chatSpan!.attributes[SENTRY_ORIGIN]?.value).toBe(ORIGIN);
+        expect(chatSpan!.attributes[GEN_AI_PROVIDER_NAME]?.value).toBe(PROVIDER);
+        expect(chatSpan!.attributes[GEN_AI_REQUEST_MODEL]?.value).toBe('mistral-small-latest');
+        expect(chatSpan!.attributes[GEN_AI_REQUEST_TEMPERATURE]?.value).toBe(0.7);
+        expect(chatSpan!.attributes[GEN_AI_REQUEST_MAX_TOKENS]?.value).toBe(100);
+        expect(chatSpan!.attributes[GEN_AI_RESPONSE_MODEL]?.value).toBe('mistral-small-latest');
+        expect(chatSpan!.attributes[GEN_AI_RESPONSE_FINISH_REASONS]?.value).toBe('["stop"]');
+        expect(chatSpan!.attributes[GEN_AI_USAGE_INPUT_TOKENS]?.value).toBe(10);
+        expect(chatSpan!.attributes[GEN_AI_USAGE_OUTPUT_TOKENS]?.value).toBe(15);
+        expect(chatSpan!.attributes[GEN_AI_USAGE_TOTAL_TOKENS]?.value).toBe(25);
+        // recording disabled → no prompt/response content
+        expect(chatSpan!.attributes[GEN_AI_INPUT_MESSAGES]).toBeUndefined();
+        expect(chatSpan!.attributes[GEN_AI_RESPONSE_TEXT]).toBeUndefined();
 
-    test('records embeddings input with PII enabled', async () => {
-      const container = await getScenario('embeddings');
+        const streamSpan = container.items.find(s => s.attributes[GEN_AI_RESPONSE_ID]?.value === 'chatcmpl-stream-123');
+        expect(streamSpan).toBeDefined();
+        expect(streamSpan!.name).toBe('chat mistral-large-latest');
+        expect(streamSpan!.attributes[GEN_AI_OPERATION_NAME]?.value).toBe('chat');
+        expect(streamSpan!.attributes[GEN_AI_RESPONSE_STREAMING]?.value).toBe(true);
+        expect(streamSpan!.attributes[GEN_AI_RESPONSE_TIME_TO_FIRST_CHUNK]?.value).toEqual(expect.any(Number));
+        expect(streamSpan!.attributes[GEN_AI_USAGE_TOTAL_TOKENS]?.value).toBe(30);
 
-      const embeddingsSpan = container.items.find(s => s.attributes[GEN_AI_RESPONSE_ID]?.value === 'embd-mock123');
-      expect(embeddingsSpan).toBeDefined();
-      expect(embeddingsSpan!.attributes[GEN_AI_EMBEDDINGS_INPUT]?.value).toContain('Embedding test!');
-    });
+        // `chat.stream()` takes no `stream` request field, so the flag has to come from the method.
+        expect(streamSpan!.attributes[GEN_AI_REQUEST_STREAM]?.value).toBe(true);
+        expect(chatSpan!.attributes[GEN_AI_REQUEST_STREAM]?.value).toBe(false);
 
-    test('records agent inputs and outputs with PII enabled', async () => {
-      const container = await getScenario('agents');
+        const errorSpan = container.items.find(s => s.attributes[GEN_AI_REQUEST_MODEL]?.value === 'error-model');
+        expect(errorSpan).toBeDefined();
+        // `bindTracingChannelToSpan` derives the status message from the thrown error.
+        expect(errorSpan!.status).toBe('error');
+      });
 
-      const agentSpan = container.items.find(s => s.attributes[GEN_AI_RESPONSE_ID]?.value === 'agentcmpl-mock123');
-      expect(agentSpan).toBeDefined();
-      expect(agentSpan!.attributes[GEN_AI_INPUT_MESSAGES]?.value).toContain('Who is the best French painter?');
-      expect(agentSpan!.attributes[GEN_AI_RESPONSE_TEXT]?.value).toBe('["Hello from Mistral agent!"]');
-    });
+      test('creates embeddings spans', async () => {
+        const container = await getScenario('embeddings');
 
-    test('records tool definitions and tool calls (streaming + non-streaming)', async () => {
-      const container = await getScenario('tools');
+        const embeddingsSpan = container.items.find(s => s.attributes[GEN_AI_RESPONSE_ID]?.value === 'embd-mock123');
+        expect(embeddingsSpan).toBeDefined();
+        expect(embeddingsSpan!.name).toBe('embeddings mistral-embed');
+        expect(embeddingsSpan!.status).toBe('ok');
+        expect(embeddingsSpan!.attributes[GEN_AI_OPERATION_NAME]?.value).toBe('embeddings');
+        expect(embeddingsSpan!.attributes[SENTRY_OP]?.value).toBe('gen_ai.embeddings');
+        expect(embeddingsSpan!.attributes[SENTRY_ORIGIN]?.value).toBe(ORIGIN);
+        expect(embeddingsSpan!.attributes[GEN_AI_PROVIDER_NAME]?.value).toBe(PROVIDER);
+        expect(embeddingsSpan!.attributes[GEN_AI_REQUEST_MODEL]?.value).toBe('mistral-embed');
+        expect(embeddingsSpan!.attributes[GEN_AI_USAGE_INPUT_TOKENS]?.value).toBe(8);
+        expect(embeddingsSpan!.attributes[GEN_AI_USAGE_TOTAL_TOKENS]?.value).toBe(8);
+        expect(embeddingsSpan!.attributes[GEN_AI_EMBEDDINGS_INPUT]).toBeUndefined();
+      });
 
-      const toolSpan = container.items.find(s => s.attributes[GEN_AI_RESPONSE_ID]?.value === 'chatcmpl-tools-123');
-      expect(toolSpan).toBeDefined();
-      expect(toolSpan!.attributes[GEN_AI_TOOL_DEFINITIONS]?.value).toContain('get_weather');
-      expect(toolSpan!.attributes[GEN_AI_RESPONSE_TOOL_CALLS]?.value).toContain('get_weather');
-      expect(toolSpan!.attributes[GEN_AI_RESPONSE_FINISH_REASONS]?.value).toBe('["tool_calls"]');
+      test('creates invoke_agent spans', async () => {
+        const container = await getScenario('agents');
 
-      const streamSpan = container.items.find(
-        s => s.attributes[GEN_AI_RESPONSE_ID]?.value === 'chatcmpl-tools-stream-123',
-      );
-      expect(streamSpan).toBeDefined();
-      expect(streamSpan!.attributes[GEN_AI_TOOL_DEFINITIONS]?.value).toContain('get_weather');
-      // The fragmented argument string ('{"city":' + '"Paris"}') is accumulated across chunks —
-      // both fragments present proves the join (quotes are backslash-escaped in the JSON string).
-      const streamedToolCalls = streamSpan!.attributes[GEN_AI_RESPONSE_TOOL_CALLS]?.value;
-      expect(streamedToolCalls).toContain('get_weather');
-      expect(streamedToolCalls).toContain('city');
-      expect(streamedToolCalls).toContain('Paris');
-    });
-  });
+        const agentSpan = container.items.find(s => s.attributes[GEN_AI_RESPONSE_ID]?.value === 'agentcmpl-mock123');
+        expect(agentSpan).toBeDefined();
+        expect(agentSpan!.name).toBe('invoke_agent');
+        expect(agentSpan!.status).toBe('ok');
+        expect(agentSpan!.attributes[GEN_AI_OPERATION_NAME]?.value).toBe('invoke_agent');
+        expect(agentSpan!.attributes[SENTRY_OP]?.value).toBe('gen_ai.invoke_agent');
+        expect(agentSpan!.attributes[SENTRY_ORIGIN]?.value).toBe(ORIGIN);
+        expect(agentSpan!.attributes[GEN_AI_PROVIDER_NAME]?.value).toBe(PROVIDER);
+        expect(agentSpan!.attributes[GEN_AI_AGENT_NAME]?.value).toBe('ag-mock-123');
+        expect(agentSpan!.attributes[GEN_AI_USAGE_INPUT_TOKENS]?.value).toBe(10);
+        expect(agentSpan!.attributes[GEN_AI_USAGE_TOTAL_TOKENS]?.value).toBe(25);
+
+        const agentStreamSpan = container.items.find(
+          s => s.attributes[GEN_AI_RESPONSE_ID]?.value === 'agentcmpl-stream-123',
+        );
+        expect(agentStreamSpan).toBeDefined();
+        expect(agentStreamSpan!.attributes[GEN_AI_RESPONSE_STREAMING]?.value).toBe(true);
+      });
+
+      test('creates chat spans for the structured-output entry points', async () => {
+        const container = await getScenario('parse');
+
+        // `parse` bypasses `chat.complete`, so this span can only come from its own
+        // orchestrion entry — and there must be exactly one, not one per underlying call.
+        const parseSpans = container.items.filter(
+          s => s.attributes[GEN_AI_RESPONSE_ID]?.value === 'chatcmpl-parse-123',
+        );
+        expect(parseSpans).toHaveLength(1);
+        expect(parseSpans[0]!.name).toBe('chat mistral-small-latest');
+        expect(parseSpans[0]!.status).toBe('ok');
+        expect(parseSpans[0]!.attributes[GEN_AI_OPERATION_NAME]?.value).toBe('chat');
+        expect(parseSpans[0]!.attributes[SENTRY_ORIGIN]?.value).toBe(ORIGIN);
+        expect(parseSpans[0]!.attributes[GEN_AI_REQUEST_STREAM]?.value).toBe(false);
+        expect(parseSpans[0]!.attributes[GEN_AI_USAGE_TOTAL_TOKENS]?.value).toBe(12);
+
+        const parseStreamSpan = container.items.find(
+          s => s.attributes[GEN_AI_RESPONSE_ID]?.value === 'chatcmpl-parse-stream-123',
+        );
+        expect(parseStreamSpan).toBeDefined();
+        expect(parseStreamSpan!.attributes[GEN_AI_REQUEST_STREAM]?.value).toBe(true);
+        expect(parseStreamSpan!.attributes[GEN_AI_RESPONSE_STREAMING]?.value).toBe(true);
+      });
+    },
+    SHARED_SCENARIO_OPTIONS,
+  );
+
+  createEsmTests(
+    __dirname,
+    'scenario.mjs',
+    'instrument-with-pii.mjs',
+    (createRunner, test) => {
+      let scenario: ReturnType<typeof runScenario> | undefined;
+      async function runScenario() {
+        const runner = createRunner().withEnv({ MISTRAL_SCENARIOS: 'chat,embeddings,agents,tools' });
+        const containers = new Map<string, SerializedStreamedSpanContainer>();
+        for (const name of ['chat', 'embeddings', 'agents', 'tools']) {
+          runner.expect({
+            span: container => {
+              containers.set(name, container);
+            },
+          });
+        }
+        await runner.start().completed();
+        return containers;
+      }
+      async function getScenario(name: string) {
+        scenario ??= runScenario();
+        return (await scenario).get(name)!;
+      }
+      test('records chat inputs and outputs with PII enabled', async () => {
+        const container = await getScenario('chat');
+
+        const chatSpan = container.items.find(s => s.attributes[GEN_AI_RESPONSE_ID]?.value === 'chatcmpl-mock123');
+        expect(chatSpan).toBeDefined();
+        // The system message is split out into gen_ai.system_instructions.
+        expect(chatSpan!.attributes[GEN_AI_SYSTEM_INSTRUCTIONS]?.value).toContain('You are a helpful assistant.');
+        expect(chatSpan!.attributes[GEN_AI_INPUT_MESSAGES]?.value).toBe(
+          '[{"role":"user","content":"What is the capital of France?"}]',
+        );
+        expect(chatSpan!.attributes[GEN_AI_RESPONSE_TEXT]?.value).toBe('["Hello from Mistral mock!"]');
+        expect(chatSpan!.attributes[GEN_AI_OUTPUT_MESSAGES]?.value).toBe(
+          '[{"role":"assistant","parts":[{"type":"text","content":"Hello from Mistral mock!"}],"finish_reason":"stop"}]',
+        );
+      });
+
+      test('records embeddings input with PII enabled', async () => {
+        const container = await getScenario('embeddings');
+
+        const embeddingsSpan = container.items.find(s => s.attributes[GEN_AI_RESPONSE_ID]?.value === 'embd-mock123');
+        expect(embeddingsSpan).toBeDefined();
+        expect(embeddingsSpan!.attributes[GEN_AI_EMBEDDINGS_INPUT]?.value).toContain('Embedding test!');
+      });
+
+      test('records agent inputs and outputs with PII enabled', async () => {
+        const container = await getScenario('agents');
+
+        const agentSpan = container.items.find(s => s.attributes[GEN_AI_RESPONSE_ID]?.value === 'agentcmpl-mock123');
+        expect(agentSpan).toBeDefined();
+        expect(agentSpan!.attributes[GEN_AI_INPUT_MESSAGES]?.value).toContain('Who is the best French painter?');
+        expect(agentSpan!.attributes[GEN_AI_RESPONSE_TEXT]?.value).toBe('["Hello from Mistral agent!"]');
+      });
+
+      test('records tool definitions and tool calls (streaming + non-streaming)', async () => {
+        const container = await getScenario('tools');
+
+        const toolSpan = container.items.find(s => s.attributes[GEN_AI_RESPONSE_ID]?.value === 'chatcmpl-tools-123');
+        expect(toolSpan).toBeDefined();
+        expect(toolSpan!.attributes[GEN_AI_TOOL_DEFINITIONS]?.value).toContain('get_weather');
+        expect(toolSpan!.attributes[GEN_AI_RESPONSE_TOOL_CALLS]?.value).toContain('get_weather');
+        expect(toolSpan!.attributes[GEN_AI_RESPONSE_FINISH_REASONS]?.value).toBe('["tool_calls"]');
+
+        const streamSpan = container.items.find(
+          s => s.attributes[GEN_AI_RESPONSE_ID]?.value === 'chatcmpl-tools-stream-123',
+        );
+        expect(streamSpan).toBeDefined();
+        expect(streamSpan!.attributes[GEN_AI_TOOL_DEFINITIONS]?.value).toContain('get_weather');
+        // The fragmented argument string ('{"city":' + '"Paris"}') is accumulated across chunks —
+        // both fragments present proves the join (quotes are backslash-escaped in the JSON string).
+        const streamedToolCalls = streamSpan!.attributes[GEN_AI_RESPONSE_TOOL_CALLS]?.value;
+        expect(streamedToolCalls).toContain('get_weather');
+        expect(streamedToolCalls).toContain('city');
+        expect(streamedToolCalls).toContain('Paris');
+      });
+    },
+    SHARED_SCENARIO_OPTIONS,
+  );
 
   createEsmTests(__dirname, 'scenario-chat.mjs', 'instrument-with-options.mjs', (createRunner, test) => {
     test('records chat inputs and outputs with explicit integration options', async () => {
