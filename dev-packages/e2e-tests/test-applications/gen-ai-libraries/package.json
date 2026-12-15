@@ -36,9 +36,9 @@
     "@sentry/conventions": "0.38.0",
     "@types/express": "^4.17.21",
     "@types/node": "^18.19.1",
-    "tsx": "4.23.15",
+    "tsx": "4.23.16",
     "typescript": "^5.5.2",
-    "vite": "8.4.1",
+    "vite": "8.4.3",
     "wrangler": "^4.86.0"
   },
   "sentryTest": {
