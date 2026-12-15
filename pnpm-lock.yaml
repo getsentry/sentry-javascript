@@ -191,6 +191,9 @@ snapshots:
 			"@angular-devkit/build-angular>minimatch": "5.1.9",
 			"nitropack>rollup-plugin-visualizer": "^6.0.3",
 		},
+		"patchedDependencies": {
+			"nx@24.0.3": "65e326379c3daf9de2fe500e197040bb535fb550bfcdf32a6f579c5ca8320d2e",
+		},
 		"packageExtensionsChecksum": "sha256-fhlie0ez1IGoAMNlEjx0m7qxdvOSi+Hp7amur8v5jaY=",
 	},
 

@@ -148,3 +148,5 @@ minimumReleaseAgeExclude:
   - '@rolldown/binding-win32-arm64-msvc@1.5.0'
   - '@rolldown/binding-win32-x64-msvc@1.5.0'
   - rolldown@1.5.0
+patchedDependencies:
+  nx@24.0.3: patches/nx@24.0.3.patch

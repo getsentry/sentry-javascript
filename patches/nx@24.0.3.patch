@@ -1,0 +1,88 @@
+diff --git a/dist/src/plugins/js/lock-file/utils/pnpm-normalizer.js b/dist/src/plugins/js/lock-file/utils/pnpm-normalizer.js
+index 0f1b217685a6b640027ed0e2623d474ac371661f..8d131119e38722e779e59aaa2efb9e6f8be1dff5 100644
+--- a/dist/src/plugins/js/lock-file/utils/pnpm-normalizer.js
++++ b/dist/src/plugins/js/lock-file/utils/pnpm-normalizer.js
+@@ -13,6 +13,7 @@ exports.extractEnvLockfileDocument = extractEnvLockfileDocument;
+ exports.joinPnpmLockfileDocuments = joinPnpmLockfileDocuments;
+ exports.stringifyToPnpmYaml = stringifyToPnpmYaml;
+ const node_fs_1 = require("node:fs");
++const node_path_1 = require("node:path");
+ const semver_1 = require("semver");
+ const workspace_root_1 = require("../../../../utils/workspace-root");
+ const file_hasher_1 = require("../../../../hasher/file-hasher");
+@@ -257,6 +258,9 @@ function convertFromLockfileFileMutable(lockfileFile) {
+ }
+ // https://github.com/pnpm/pnpm/blob/cca56c0c6c956d036883003092ca1d11bbb700f6/lockfile/lockfile-file/src/lockfileFormatConverters.ts#L187
+ function convertToLockfileObject(lockfile) {
++    if (Number(lockfile.lockfileVersion) === 13) {
++        return convertLockfileV13ToLockfileObject(lockfile);
++    }
+     if (lockfile.snapshots) {
+         return convertLockfileV9ToLockfileObject(lockfile);
+     }
+@@ -268,6 +272,62 @@ function convertToLockfileObject(lockfile) {
+     };
+     return newLockfile;
+ }
++function convertLockfileV13ToLockfileObject(lockfile) {
++    const workspacePackages = new Map();
++    for (const project of Object.keys(lockfile.projects ?? {})) {
++        const manifest = JSON.parse((0, node_fs_1.readFileSync)((0, node_path_1.join)(workspace_root_1.workspaceRoot, project, 'package.json'), 'utf8'));
++        workspacePackages.set(manifest.name, project);
++    }
++    function resolveRef(name, ref, project) {
++        let version = typeof ref === 'string' ? ref : ref.version;
++        if (version?.startsWith('workspace:')) {
++            const target = workspacePackages.get(name);
++            if (target === undefined) {
++                throw new Error(`Cannot resolve workspace dependency ${name} in ${project}`);
++            }
++            version = `link:${(0, node_path_1.relative)(project, target).split(node_path_1.sep).join('/') || '.'}`;
++        }
++        return version?.replace(/^npm:/, '');
++    }
++    const importers = mapValues(lockfile.projects ?? {}, (project, projectPath) => {
++        const specifiers = {};
++        const importer = {};
++        for (const field of DEPENDENCIES_FIELDS) {
++            if (!project[field]) continue;
++            importer[field] = mapValues(project[field], (ref, name) => {
++                specifiers[name] = typeof ref === 'string' ? ref : ref.specifier;
++                return resolveRef(name, ref, projectPath);
++            });
++        }
++        return { ...importer, specifiers };
++    });
++    const packages = {};
++    for (const [key, pkg] of Object.entries(lockfile.packages ?? {})) {
++        const { integrity, snapshots, peerDependencies, ...metadata } = pkg;
++        for (const [index, snapshot] of (snapshots ?? [{}]).entries()) {
++            const dependencies = mapValues(pkg.dependencies ?? {}, (ref, name) => resolveRef(name, ref));
++            const peers = {};
++            const peerMeta = {};
++            for (const [name, peer] of Object.entries({ ...peerDependencies, ...snapshot.peerDependencies })) {
++                if (peer.specifier) peers[name] = peer.specifier;
++                if (peer.optional) peerMeta[name] = { optional: true };
++                const version = resolveRef(name, peer);
++                if (version !== undefined) dependencies[name] = version;
++            }
++            // Nx merges peer contexts into one node per package version; retain every context's edges.
++            const snapshotKey = index === 0 ? key : `${key}(nx_snapshot_${index})`;
++            packages[snapshotKey] = {
++                ...metadata,
++                resolution: { integrity },
++                dependencies,
++                optionalDependencies: mapValues(pkg.optionalDependencies ?? {}, (ref, name) => resolveRef(name, ref)),
++                peerDependencies: peers,
++                peerDependenciesMeta: peerMeta,
++            };
++        }
++    }
++    return { lockfileVersion: lockfile.lockfileVersion, importers, packages };
++}
+ // https://github.com/pnpm/pnpm/blob/cca56c0c6c956d036883003092ca1d11bbb700f6/lockfile/lockfile-file/src/lockfileFormatConverters.ts#L201
+ function convertPkgIds(lockfile) {
+     const oldIdToNewId = {};
+diff --git a/readme-template.md b/readme-template.md
+deleted file mode 100644
+index 8ecc43fa4f383931d0e995d9c16998906aaa5da1..0000000000000000000000000000000000000000
