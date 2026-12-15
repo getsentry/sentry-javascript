@@ -193,7 +193,7 @@ overrides:
   '@angular-devkit/build-angular>minimatch': 5.1.9
   nitropack>rollup-plugin-visualizer: ^6.0.3
 
-packageExtensionsChecksum: sha256-fhlie0ez1IGoAMNlEjx0m7qxdvOSi+Hp7amur8v5jaY=
+packageExtensionsChecksum: sha256-+RM8gFxqZxx8Ymc14IJa/VOdH0mghicnmkkC7/xhUFE=
 
 importers:
 
@@ -1717,7 +1717,7 @@ importers:
         version: 2.2.0
       next:
         specifier: 15.5.29
-        version: 15.5.29(@babel/core@7.29.7(supports-color@10.0.0))(@opentelemetry/api@1.10.0)(@playwright/test@1.64.1)(@types/node@20.19.43)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(sass@1.72.0)
+        version: 15.5.29(@babel/core@7.29.7(supports-color@10.0.0))(@opentelemetry/api@1.10.0)(@playwright/test@1.64.1)(@types/node@20.19.43)(@types/react@17.0.3)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(sass@1.72.0)
       react:
         specifier: ^18.3.1
         version: 18.3.1
@@ -14198,6 +14198,7 @@ packages:
     peerDependencies:
       '@opentelemetry/api': ^1.1.0
       '@playwright/test': ^1.51.1
+      '@types/react': '*'
       babel-plugin-react-compiler: '*'
       react: ^18.2.0 || 19.0.0-rc-de68d2f4-20241204 || ^19.0.0
       react-dom: ^18.2.0 || 19.0.0-rc-de68d2f4-20241204 || ^19.0.0
@@ -14206,6 +14207,8 @@ packages:
       '@opentelemetry/api':
         optional: true
       '@playwright/test':
+        optional: true
+      '@types/react':
         optional: true
       babel-plugin-react-compiler:
         optional: true
@@ -33621,7 +33624,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  next@15.5.29(@babel/core@7.29.7(supports-color@10.0.0))(@opentelemetry/api@1.10.0)(@playwright/test@1.64.1)(@types/node@20.19.43)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(sass@1.72.0):
+  next@15.5.29(@babel/core@7.29.7(supports-color@10.0.0))(@opentelemetry/api@1.10.0)(@playwright/test@1.64.1)(@types/node@20.19.43)(@types/react@17.0.3)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(sass@1.72.0):
     dependencies:
       '@next/env': 15.5.29
       '@swc/helpers': 0.5.15
@@ -33641,6 +33644,7 @@ snapshots:
       '@next/swc-win32-x64-msvc': 15.5.29
       '@opentelemetry/api': 1.10.0
       '@playwright/test': 1.64.1
+      '@types/react': 17.0.3
       sass: 1.72.0
       sharp: 0.35.5(@types/node@20.19.43)
     transitivePeerDependencies:

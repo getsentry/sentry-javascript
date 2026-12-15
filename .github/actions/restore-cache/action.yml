@@ -16,8 +16,13 @@ runs:
       id: dep-cache
       uses: actions/cache/restore@v6.1.0
       with:
-        path: ${{ env.CACHED_DEPENDENCY_PATHS }}
-        key: ${{ inputs.dependency_cache_key }}-${{ runner.arch }}
+        path: |
+          ${{ env.CACHED_DEPENDENCY_PATHS }}
+          ${{ github.workspace }}/.pnpm-store
+        key:
+          dependencies-gvs-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.SENTRY_CI_PNPM_VERSION }}-${{
+          inputs.dependency_cache_key }}
+        restore-keys: dependencies-gvs-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.SENTRY_CI_PNPM_VERSION }}-
 
     - name: Restore build artifacts
       uses: actions/download-artifact@v7

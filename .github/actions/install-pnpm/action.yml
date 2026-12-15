@@ -37,6 +37,10 @@ runs:
         echo "$pnpm_home" >> "$GITHUB_PATH"
         echo "$pnpm_home/bin" >> "$GITHUB_PATH"
 
+    - name: Configure CI package store
+      shell: bash
+      run: echo "pnpm_config_store_dir=$GITHUB_WORKSPACE/.pnpm-store" >> "$GITHUB_ENV"
+
     - name: Remember installed pnpm version
       shell: bash
       env:
