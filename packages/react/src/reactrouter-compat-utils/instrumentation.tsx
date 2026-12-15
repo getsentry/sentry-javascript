@@ -64,22 +64,26 @@ function getRouterConfig(client: Client | undefined): ReactRouterConfig | undefi
 // SSR, where `useLayoutEffect` warns and effects don't run anyway.
 const useIsomorphicLayoutEffect = WINDOW?.document ? React.useLayoutEffect : React.useEffect;
 
-type ReportedLocation = { current: string | undefined };
+type PendingLocationChange = { current: boolean };
 
-/** The location key last reported by the outermost wrapped `<Routes>`, shared with all its descendants. */
-const ReportedLocationContext = /* @__PURE__ */ React.createContext<ReportedLocation | undefined>(undefined);
+/** Whether the outermost wrapped `<Routes>` is about to report a location change, shared with its descendants. */
+const PendingLocationChangeContext = /* @__PURE__ */ React.createContext<PendingLocationChange | undefined>(undefined);
 
 /**
- * Whether a `<Routes>` is mounting as part of a navigation its outermost ancestor has yet to report.
+ * Flags a location change from the moment it commits until this component's layout effects handled it.
  *
- * Layout effects run child-first, so the active root span still belongs to the previous location then, and the
- * ancestors' routes may be missing from `allRoutes`. The ancestor handles the navigation right after.
+ * Layout effects run child-first, so when a descendant `<Routes>` mounts as part of a navigation, the active root
+ * span still belongs to the previous location, and the ancestors' routes may be missing from `allRoutes`. React runs
+ * all layout effect cleanups before any new layout effect, so the cleanup can tell descendants to leave that span alone.
  */
-function isMountingBeforeAncestorNavigation(
-  ancestorLocation: ReportedLocation | undefined,
-  location: Location,
-): boolean {
-  return ancestorLocation?.current !== undefined && ancestorLocation.current !== computeLocationKey(location);
+function useFlagPendingLocationChange(pendingChangeRef: PendingLocationChange, location: Location): void {
+  useIsomorphicLayoutEffect(() => {
+    pendingChangeRef.current = false;
+
+    return () => {
+      pendingChangeRef.current = true;
+    };
+  }, [computeLocationKey(location)]);
 }
 
 // Prevents duplicate spans when router.subscribe fires multiple times
@@ -803,10 +807,10 @@ export function createV6CompatibleWrapUseRoutes(origUseRoutes: UseRoutes, versio
     config: ReactRouterConfig;
     routes: RouteObject[];
     locationArg?: Partial<Location> | string;
-    ownLocation: ReportedLocation;
-  }> = ({ config, routes, locationArg, ownLocation }) => {
+    ownPendingChangeRef: PendingLocationChange;
+  }> = ({ config, routes, locationArg, ownPendingChangeRef }) => {
     const isMountRenderPass = React.useRef(true);
-    const ancestorLocation = React.useContext(ReportedLocationContext);
+    const ancestorPendingChangeRef = React.useContext(PendingLocationChangeContext);
 
     const location = config.useLocation();
     const navigationType = config.useNavigationType();
@@ -824,12 +828,14 @@ export function createV6CompatibleWrapUseRoutes(origUseRoutes: UseRoutes, versio
       return () => removeRoutesFromAllRoutes(added);
     });
 
-    useIsomorphicLayoutEffect(() => {
-      const normalizedLocation =
-        typeof stableLocationParam === 'string' ? { pathname: stableLocationParam } : stableLocationParam;
+    const normalizedLocation =
+      typeof stableLocationParam === 'string' ? { pathname: stableLocationParam } : stableLocationParam;
 
+    useFlagPendingLocationChange(ownPendingChangeRef, normalizedLocation);
+
+    useIsomorphicLayoutEffect(() => {
       if (isMountRenderPass.current) {
-        if (!isMountingBeforeAncestorNavigation(ancestorLocation, normalizedLocation)) {
+        if (!ancestorPendingChangeRef?.current) {
           updatePageloadTransaction({
             activeRootSpan: getActiveRootSpan(),
             location: normalizedLocation,
@@ -852,7 +858,6 @@ export function createV6CompatibleWrapUseRoutes(origUseRoutes: UseRoutes, versio
           config,
         });
       }
-      ownLocation.current = computeLocationKey(normalizedLocation);
     }, [navigationType, stableLocationParam]);
 
     return null;
@@ -868,18 +873,23 @@ export function createV6CompatibleWrapUseRoutes(origUseRoutes: UseRoutes, versio
     locationArg,
   }) => {
     const config = getRouterConfig(getClient());
-    const ownLocation = React.useRef<string | undefined>(undefined);
-    const ancestorLocation = React.useContext(ReportedLocationContext);
+    const ownPendingChangeRef = React.useRef(false);
+    const ancestorPendingChangeRef = React.useContext(PendingLocationChangeContext);
     const routesElement = origUseRoutes(routes, locationArg);
     return (
       <>
-        <ReportedLocationContext.Provider value={ancestorLocation || ownLocation}>
+        <PendingLocationChangeContext.Provider value={ancestorPendingChangeRef || ownPendingChangeRef}>
           {routesElement}
-        </ReportedLocationContext.Provider>
+        </PendingLocationChangeContext.Provider>
         {/* Rendered after the routes so the reporter's layout effects run *after* the (descendant) route
             subtree has registered into `allRoutes`, matching the pre-refactor parent-after-child order. */}
         {config ? (
-          <RouteReporter config={config} routes={routes} locationArg={locationArg} ownLocation={ownLocation} />
+          <RouteReporter
+            config={config}
+            routes={routes}
+            locationArg={locationArg}
+            ownPendingChangeRef={ownPendingChangeRef}
+          />
         ) : null}
       </>
     );
@@ -1463,10 +1473,10 @@ export function createV6CompatibleWithSentryReactRouterRouting<P extends Record<
   const RouteReporter: React.FC<{
     config: ReactRouterConfig;
     routeChildren: React.ReactNode;
-    ownLocation: ReportedLocation;
-  }> = ({ config, routeChildren, ownLocation }) => {
+    ownPendingChangeRef: PendingLocationChange;
+  }> = ({ config, routeChildren, ownPendingChangeRef }) => {
     const isMountRenderPass = React.useRef(true);
-    const ancestorLocation = React.useContext(ReportedLocationContext);
+    const ancestorPendingChangeRef = React.useContext(PendingLocationChangeContext);
 
     const location = config.useLocation();
     const navigationType = config.useNavigationType();
@@ -1484,10 +1494,12 @@ export function createV6CompatibleWithSentryReactRouterRouting<P extends Record<
       return () => removeRoutesFromAllRoutes(added);
     });
 
+    useFlagPendingLocationChange(ownPendingChangeRef, location);
+
     useIsomorphicLayoutEffect(
       () => {
         if (isMountRenderPass.current) {
-          if (!isMountingBeforeAncestorNavigation(ancestorLocation, location)) {
+          if (!ancestorPendingChangeRef?.current) {
             updatePageloadTransaction({
               activeRootSpan: getActiveRootSpan(),
               location,
@@ -1510,7 +1522,6 @@ export function createV6CompatibleWithSentryReactRouterRouting<P extends Record<
             config,
           });
         }
-        ownLocation.current = computeLocationKey(location);
       },
       // Re-run only on location/navigation changes, not children changes
       [location, navigationType],
@@ -1525,20 +1536,22 @@ export function createV6CompatibleWithSentryReactRouterRouting<P extends Record<
   // paint toggles a null-rendering sibling instead of swapping the routes' type and remounting them.
   const SentryRoutes: React.FC<P> = (props: P) => {
     const config = getRouterConfig(getClient());
-    const ownLocation = React.useRef<string | undefined>(undefined);
-    const ancestorLocation = React.useContext(ReportedLocationContext);
+    const ownPendingChangeRef = React.useRef(false);
+    const ancestorPendingChangeRef = React.useContext(PendingLocationChangeContext);
     return (
       <>
-        <ReportedLocationContext.Provider value={ancestorLocation || ownLocation}>
+        <PendingLocationChangeContext.Provider value={ancestorPendingChangeRef || ownPendingChangeRef}>
           {
             // @ts-expect-error Setting more specific React Component typing for `R` generic above
             // will break advanced type inference done by react router params
             <Routes {...props} />
           }
-        </ReportedLocationContext.Provider>
+        </PendingLocationChangeContext.Provider>
         {/* Rendered after the routes so the reporter's layout effects run *after* the (descendant) route
             subtree has registered into `allRoutes`, matching the pre-refactor parent-after-child order. */}
-        {config ? <RouteReporter config={config} routeChildren={props.children} ownLocation={ownLocation} /> : null}
+        {config ? (
+          <RouteReporter config={config} routeChildren={props.children} ownPendingChangeRef={ownPendingChangeRef} />
+        ) : null}
       </>
     );
   };

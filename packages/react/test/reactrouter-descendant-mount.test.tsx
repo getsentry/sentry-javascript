@@ -189,32 +189,50 @@ describe('descendant `<Routes>` mounting', () => {
     });
   });
 
-  it('still names the open span when descendant routes mount late at the same location', () => {
-    setup();
-
+  describe('descendant routes mounting late at the same location', () => {
     let showDescendant: () => void = () => undefined;
-    function LateDescendant(): React.ReactElement | null {
+
+    function Late({ children }: { children: React.ReactElement }): React.ReactElement | null {
       const [isLoaded, setIsLoaded] = React.useState(false);
       React.useEffect(() => {
         showDescendant = () => setIsLoaded(true);
       }, []);
-      return isLoaded ? (
-        <SentryRoutes>
-          <Route path=":id/settings" element={<div>Settings</div>} />
-        </SentryRoutes>
-      ) : null;
+      return isLoaded ? children : null;
     }
 
-    renderAt(
-      '/users/1/settings',
-      <SentryRoutes>
-        <Route path="/users/*" element={<LateDescendant />} />
-      </SentryRoutes>,
-    );
-    expect(getRootSpans()).not.toEqual([['pageload', '/users/:id/settings', '/users/:id/settings', 'route']]);
+    function OuterWithLocationOverride({ children }: { children: React.ReactNode }): React.ReactElement {
+      return <SentryRoutes location={useLocation().pathname}>{children}</SentryRoutes>;
+    }
 
-    act(() => showDescendant());
-    expect(getRootSpans()).toEqual([['pageload', '/users/:id/settings', '/users/:id/settings', 'route']]);
+    function InnerWithLocationOverride(): React.ReactElement | null {
+      return useSentryRoutes(userRoutes, { pathname: useLocation().pathname });
+    }
+
+    const innerRoutes = (
+      <SentryRoutes>
+        <Route path=":id/settings" element={<div>Settings</div>} />
+      </SentryRoutes>
+    );
+
+    const innerRoutesWithOverride = <InnerWithLocationOverride />;
+
+    it.each([
+      ['without a location override', SentryRoutes, innerRoutes],
+      ['when the outer location override drops the query', OuterWithLocationOverride, innerRoutes],
+      ['when the inner location override drops the query', SentryRoutes, innerRoutesWithOverride],
+    ])('still names the open span %s', (_, Outer, inner) => {
+      setup();
+      renderAt(
+        '/users/1/settings?tab=a',
+        <Outer>
+          <Route path="/users/*" element={<Late>{inner}</Late>} />
+        </Outer>,
+      );
+      expect(getRootSpans()).not.toEqual([['pageload', '/users/:id/settings', '/users/:id/settings', 'route']]);
+
+      act(() => showDescendant());
+      expect(getRootSpans()).toEqual([['pageload', '/users/:id/settings', '/users/:id/settings', 'route']]);
+    });
   });
 
   it('does not rename the open span on a replacing navigation, which starts no span of its own', () => {
