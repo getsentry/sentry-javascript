@@ -64,6 +64,24 @@ function getRouterConfig(client: Client | undefined): ReactRouterConfig | undefi
 // SSR, where `useLayoutEffect` warns and effects don't run anyway.
 const useIsomorphicLayoutEffect = WINDOW?.document ? React.useLayoutEffect : React.useEffect;
 
+type ReportedLocation = { current: string | undefined };
+
+/** The location key last reported by the outermost wrapped `<Routes>`, shared with all its descendants. */
+const ReportedLocationContext = /* @__PURE__ */ React.createContext<ReportedLocation | undefined>(undefined);
+
+/**
+ * Whether a `<Routes>` is mounting as part of a navigation its outermost ancestor has yet to report.
+ *
+ * Layout effects run child-first, so the active root span still belongs to the previous location then, and the
+ * ancestors' routes may be missing from `allRoutes`. The ancestor handles the navigation right after.
+ */
+function isMountingBeforeAncestorNavigation(
+  ancestorLocation: ReportedLocation | undefined,
+  location: Location,
+): boolean {
+  return ancestorLocation?.current !== undefined && ancestorLocation.current !== computeLocationKey(location);
+}
+
 // Prevents duplicate spans when router.subscribe fires multiple times
 const activeNavigationSpans = new WeakMap<
   Client,
@@ -785,8 +803,10 @@ export function createV6CompatibleWrapUseRoutes(origUseRoutes: UseRoutes, versio
     config: ReactRouterConfig;
     routes: RouteObject[];
     locationArg?: Partial<Location> | string;
-  }> = ({ config, routes, locationArg }) => {
+    ownLocation: ReportedLocation;
+  }> = ({ config, routes, locationArg, ownLocation }) => {
     const isMountRenderPass = React.useRef(true);
+    const ancestorLocation = React.useContext(ReportedLocationContext);
 
     const location = config.useLocation();
     const navigationType = config.useNavigationType();
@@ -809,13 +829,15 @@ export function createV6CompatibleWrapUseRoutes(origUseRoutes: UseRoutes, versio
         typeof stableLocationParam === 'string' ? { pathname: stableLocationParam } : stableLocationParam;
 
       if (isMountRenderPass.current) {
-        updatePageloadTransaction({
-          activeRootSpan: getActiveRootSpan(),
-          location: normalizedLocation,
-          routes,
-          allRoutes: Array.from(allRoutes),
-          config,
-        });
+        if (!isMountingBeforeAncestorNavigation(ancestorLocation, normalizedLocation)) {
+          updatePageloadTransaction({
+            activeRootSpan: getActiveRootSpan(),
+            location: normalizedLocation,
+            routes,
+            allRoutes: Array.from(allRoutes),
+            config,
+          });
+        }
         isMountRenderPass.current = false;
       } else {
         // Note: Component-based routes don't support lazy route tracking via lazyRouteTimeout
@@ -830,6 +852,7 @@ export function createV6CompatibleWrapUseRoutes(origUseRoutes: UseRoutes, versio
           config,
         });
       }
+      ownLocation.current = computeLocationKey(normalizedLocation);
     }, [navigationType, stableLocationParam]);
 
     return null;
@@ -845,13 +868,19 @@ export function createV6CompatibleWrapUseRoutes(origUseRoutes: UseRoutes, versio
     locationArg,
   }) => {
     const config = getRouterConfig(getClient());
+    const ownLocation = React.useRef<string | undefined>(undefined);
+    const ancestorLocation = React.useContext(ReportedLocationContext);
     const routesElement = origUseRoutes(routes, locationArg);
     return (
       <>
-        {routesElement}
+        <ReportedLocationContext.Provider value={ancestorLocation || ownLocation}>
+          {routesElement}
+        </ReportedLocationContext.Provider>
         {/* Rendered after the routes so the reporter's layout effects run *after* the (descendant) route
             subtree has registered into `allRoutes`, matching the pre-refactor parent-after-child order. */}
-        {config ? <RouteReporter config={config} routes={routes} locationArg={locationArg} /> : null}
+        {config ? (
+          <RouteReporter config={config} routes={routes} locationArg={locationArg} ownLocation={ownLocation} />
+        ) : null}
       </>
     );
   };
@@ -1431,11 +1460,13 @@ export function createV6CompatibleWithSentryReactRouterRouting<P extends Record<
   // the same component type across the `Sentry.init()` transition and is never remounted - remounting
   // would wipe form state and in-flight work in the host app. As a freshly mounted component, its own hook
   // sequence stays self-consistent for its whole lifetime, so this is Rules-of-Hooks safe.
-  const RouteReporter: React.FC<{ config: ReactRouterConfig; routeChildren: React.ReactNode }> = ({
-    config,
-    routeChildren,
-  }) => {
+  const RouteReporter: React.FC<{
+    config: ReactRouterConfig;
+    routeChildren: React.ReactNode;
+    ownLocation: ReportedLocation;
+  }> = ({ config, routeChildren, ownLocation }) => {
     const isMountRenderPass = React.useRef(true);
+    const ancestorLocation = React.useContext(ReportedLocationContext);
 
     const location = config.useLocation();
     const navigationType = config.useNavigationType();
@@ -1456,13 +1487,15 @@ export function createV6CompatibleWithSentryReactRouterRouting<P extends Record<
     useIsomorphicLayoutEffect(
       () => {
         if (isMountRenderPass.current) {
-          updatePageloadTransaction({
-            activeRootSpan: getActiveRootSpan(),
-            location,
-            routes,
-            allRoutes: Array.from(allRoutes),
-            config,
-          });
+          if (!isMountingBeforeAncestorNavigation(ancestorLocation, location)) {
+            updatePageloadTransaction({
+              activeRootSpan: getActiveRootSpan(),
+              location,
+              routes,
+              allRoutes: Array.from(allRoutes),
+              config,
+            });
+          }
           isMountRenderPass.current = false;
         } else {
           // Note: Component-based routes don't support lazy route tracking via lazyRouteTimeout
@@ -1477,6 +1510,7 @@ export function createV6CompatibleWithSentryReactRouterRouting<P extends Record<
             config,
           });
         }
+        ownLocation.current = computeLocationKey(location);
       },
       // Re-run only on location/navigation changes, not children changes
       [location, navigationType],
@@ -1491,16 +1525,20 @@ export function createV6CompatibleWithSentryReactRouterRouting<P extends Record<
   // paint toggles a null-rendering sibling instead of swapping the routes' type and remounting them.
   const SentryRoutes: React.FC<P> = (props: P) => {
     const config = getRouterConfig(getClient());
+    const ownLocation = React.useRef<string | undefined>(undefined);
+    const ancestorLocation = React.useContext(ReportedLocationContext);
     return (
       <>
-        {
-          // @ts-expect-error Setting more specific React Component typing for `R` generic above
-          // will break advanced type inference done by react router params
-          <Routes {...props} />
-        }
+        <ReportedLocationContext.Provider value={ancestorLocation || ownLocation}>
+          {
+            // @ts-expect-error Setting more specific React Component typing for `R` generic above
+            // will break advanced type inference done by react router params
+            <Routes {...props} />
+          }
+        </ReportedLocationContext.Provider>
         {/* Rendered after the routes so the reporter's layout effects run *after* the (descendant) route
             subtree has registered into `allRoutes`, matching the pre-refactor parent-after-child order. */}
-        {config ? <RouteReporter config={config} routeChildren={props.children} /> : null}
+        {config ? <RouteReporter config={config} routeChildren={props.children} ownLocation={ownLocation} /> : null}
       </>
     );
   };
