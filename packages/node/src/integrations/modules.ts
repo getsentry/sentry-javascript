@@ -1,7 +1,8 @@
 import { existsSync, readFile, readFileSync } from 'node:fs';
 import { Module } from 'node:module';
-import { defineIntegration, type Event, type IntegrationFn, suppressTracing } from '@sentry/core';
+import { debug, defineIntegration, type Event, type IntegrationFn, suppressTracing } from '@sentry/core';
 import { _INTERNAL_safeUnref, collectInstalledModules, collectInstalledModulesAsync } from '@sentry/core/server';
+import { DEBUG_BUILD } from '../debug-build';
 
 type ModuleInfo = Record<string, string>;
 
@@ -114,7 +115,14 @@ function loadModules(): Promise<ModuleInfo | undefined> {
       collectInstalledModulesAsync({ readFile: readFileIfExistsAsync, ...getCollectOptions() }),
     ).then(modules => (moduleCache = modules));
     const timeLimit = new Promise<undefined>(resolve => {
-      _INTERNAL_safeUnref(setTimeout(() => resolve(undefined), MAX_WAIT_MS));
+      _INTERNAL_safeUnref(
+        setTimeout(() => {
+          DEBUG_BUILD &&
+            !moduleCache &&
+            debug.log(`[Modules] Still reading module versions after ${MAX_WAIT_MS} ms, sending events without them.`);
+          resolve(undefined);
+        }, MAX_WAIT_MS),
+      );
     });
     pendingModules = Promise.race([reads, timeLimit]);
   }
