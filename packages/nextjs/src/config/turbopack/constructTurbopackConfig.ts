@@ -178,9 +178,9 @@ function maybeAddExcludeClientTracingRule(
 
   if (!nextJsVersion || !supportsTurbopackRuleCondition(nextJsVersion)) {
     getBuildLogger(userSentryOptions?.silent).warn(
-      `[@sentry/nextjs] \`bundleSizeOptimizations.excludeTracing\` only removes all tracing code from the client bundle on Turbopack builds from Next.js 16 on${
+      `[@sentry/nextjs] \`bundleSizeOptimizations.excludeTracing\` only removes the tracing code from the client bundle on Turbopack builds from Next.js 16 on${
         nextJsVersion ? ` (detected ${nextJsVersion})` : ''
-      }. The client still won't add \`browserTracingIntegration\`.`,
+      }. On this version, the code stays in the bundle, but the client SDK still turns tracing off.`,
     );
     return rules;
   }
