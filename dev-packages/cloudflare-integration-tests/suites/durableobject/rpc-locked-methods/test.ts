@@ -1,3 +1,4 @@
+import { HTTP_SERVER, RPC } from '@sentry/conventions/op';
 import { expect, it } from 'vitest';
 import { createRunner } from '../../../runner';
 import { getSpanOp } from '../../../spanUtils';
@@ -17,8 +18,8 @@ it('instruments an RPC method that is neither writable nor configurable', async 
   expect(response).toEqual({ calls: 1, args: ['a'] });
 
   const segmentSpans = (await spansPromise).filter(span => span.is_segment);
-  const workerSpan = segmentSpans.find(span => getSpanOp(span) === 'http.server');
-  const rpcSpan = segmentSpans.find(span => getSpanOp(span) === 'rpc');
+  const workerSpan = segmentSpans.find(span => getSpanOp(span) === HTTP_SERVER);
+  const rpcSpan = segmentSpans.find(span => getSpanOp(span) === RPC);
 
   expect(rpcSpan?.name).toBe('echo');
   expect(rpcSpan?.parent_span_id).toBe(workerSpan?.span_id);
