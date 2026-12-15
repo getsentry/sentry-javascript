@@ -1,5 +1,4 @@
 import type { SpanAttributeValue } from '@sentry/core';
-import { stringify } from '@sentry/core';
 import {
   ERROR_TYPE,
   GEN_AI_AGENT_NAME,
@@ -37,6 +36,7 @@ import {
   GEN_AI_USAGE_TOTAL_TOKENS,
 } from '@sentry/conventions/attributes';
 import { AGENT_SPAN_TYPES, MODEL_SPAN_TYPES, SPAN_TYPE_OPS, TOOL_SPAN_TYPES } from './constants';
+import { inputMessages, outputMessages, serialize } from './messages';
 import type { MastraExportedSpan, MastraSpanType, MastraUsageStats } from './types';
 
 export interface AttributeRecordingOptions {
@@ -74,13 +74,6 @@ function getSpanIdentifier(span: MastraExportedSpan): string | undefined {
     return span.attributes?.model;
   }
   return span.entityName ?? span.entityId;
-}
-
-function serialize(value: unknown): string | undefined {
-  if (value === undefined || value === null) {
-    return undefined;
-  }
-  return typeof value === 'string' ? value : stringify(value);
 }
 
 function positive(value: number | undefined): number | undefined {
@@ -189,10 +182,10 @@ function addAgentAttributes(
   if (options.recordInputs) {
     // `prompt` is Mastra's legacy alias for the system prompt.
     attributes[GEN_AI_SYSTEM_INSTRUCTIONS] = attrs.instructions ?? attrs.prompt;
-    attributes[GEN_AI_INPUT_MESSAGES] = serialize(span.input);
+    attributes[GEN_AI_INPUT_MESSAGES] = inputMessages(span.input);
   }
   if (options.recordOutputs) {
-    attributes[GEN_AI_OUTPUT_MESSAGES] = serialize(span.output);
+    attributes[GEN_AI_OUTPUT_MESSAGES] = outputMessages(span.output);
     // oxlint-disable-next-line typescript/no-deprecated -- still emitted by the other AI integrations
     attributes[GEN_AI_RESPONSE_TEXT] = responseText(span.output);
   }
@@ -229,10 +222,10 @@ function addModelAttributes(
   Object.assign(attributes, getUsageAttributes(attrs.usage));
 
   if (options.recordInputs) {
-    attributes[GEN_AI_INPUT_MESSAGES] = serialize(span.input);
+    attributes[GEN_AI_INPUT_MESSAGES] = inputMessages(span.input);
   }
   if (options.recordOutputs) {
-    attributes[GEN_AI_OUTPUT_MESSAGES] = serialize(span.output);
+    attributes[GEN_AI_OUTPUT_MESSAGES] = outputMessages(span.output);
     // oxlint-disable-next-line typescript/no-deprecated -- still emitted by the other AI integrations
     attributes[GEN_AI_RESPONSE_TEXT] = responseText(span.output);
   }

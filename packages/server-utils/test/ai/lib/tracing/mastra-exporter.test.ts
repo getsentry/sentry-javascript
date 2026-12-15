@@ -225,16 +225,42 @@ describe('SentryMastraExporter', () => {
     const span = makeSpan({
       entityName: 'agent',
       input: [{ role: 'user', content: 'hi' }],
-      output: { text: 'hello' },
+      output: {
+        text: 'hello',
+        reasoning: [{ type: 'reasoning', text: 'use the weather tool' }],
+        toolCalls: [{ toolCallId: 'call-1', toolName: 'weather', args: { city: 'Paris' } }],
+      },
       attributes: { instructions: 'be brief' },
     });
     await run(started(span), ended(span));
 
     const json = spanToStaticSpanJSON(endedSpans[0]!);
-    expect(json.data[GEN_AI_INPUT_MESSAGES]).toBe('[{"role":"user","content":"hi"}]');
-    expect(json.data[GEN_AI_OUTPUT_MESSAGES]).toBe('{"text":"hello"}');
+    expect(JSON.parse(String(json.data[GEN_AI_INPUT_MESSAGES]))).toEqual([
+      { role: 'user', parts: [{ type: 'text', content: 'hi' }] },
+    ]);
+    expect(JSON.parse(String(json.data[GEN_AI_OUTPUT_MESSAGES]))).toEqual([
+      {
+        role: 'assistant',
+        parts: [
+          { type: 'reasoning', content: 'use the weather tool' },
+          { type: 'tool_call', name: 'weather', arguments: { city: 'Paris' } },
+          { type: 'text', content: 'hello' },
+        ],
+      },
+    ]);
     expect(json.data[GEN_AI_RESPONSE_TEXT]).toBe('hello');
     expect(json.data[GEN_AI_SYSTEM_INSTRUCTIONS]).toBe('be brief');
+  });
+
+  it('keeps structured content when text alone would lose part of the response', async () => {
+    const output = { text: 'forecast', object: { temperature: 22 }, files: [{ name: 'forecast.csv' }] };
+    const input = { messages: [{ role: 'user', content: 'hi' }], files: [{ name: 'readings.csv' }] };
+    const span = makeSpan({ input, output });
+    await run(started(span), ended(span));
+
+    const json = spanToStaticSpanJSON(endedSpans[0]!);
+    expect(JSON.parse(String(json.data[GEN_AI_INPUT_MESSAGES]))).toEqual(input);
+    expect(JSON.parse(String(json.data[GEN_AI_OUTPUT_MESSAGES]))).toEqual(output);
   });
 
   it.each([
