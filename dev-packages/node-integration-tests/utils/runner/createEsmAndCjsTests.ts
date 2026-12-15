@@ -29,6 +29,8 @@ interface CommonTestOptions {
    * A command to run once in the tmp dir after `additionalDependencies` are installed.
    */
   afterSetupCommand?: string;
+  /** Shared scenario modules to copy and convert alongside the entry point, preserving ESM/CJS coverage. */
+  additionalScenarios?: string[];
   /** Copy these files/dirs into the tmp dir. */
   copyPaths?: string[];
 }
@@ -232,8 +234,20 @@ function prepareTmpDir(
     await writeFile(esmScenarioPathForRun, await readFile(mjsScenarioPath, 'utf8'));
     await writeFile(esmInstrumentPathForRun, await readFile(mjsInstrumentPath, 'utf8'));
 
+    const scenarioModules = new Map(
+      (options?.additionalScenarios ?? []).map(path => [
+        `./${basename(path)}`,
+        `./${basename(path).replace('.mjs', '.cjs')}`,
+      ]),
+    );
+    for (const path of options?.additionalScenarios ?? []) {
+      const target = join(tmpDirPath, basename(path));
+      await writeFile(target, await readFile(join(cwd, path), 'utf8'));
+      await convertEsmFileToCjs(target, target.replace(/\.mjs$/, '.cjs'), scenarioModules);
+    }
+
     // Pre-create CJS converted files inside tmp dir
-    await convertEsmFileToCjs(esmScenarioPathForRun, cjsScenarioPath);
+    await convertEsmFileToCjs(esmScenarioPathForRun, cjsScenarioPath, scenarioModules);
     await convertEsmFileToCjs(esmInstrumentPathForRun, cjsInstrumentPath);
 
     // Copy any additional files/dirs into tmp dir
@@ -285,9 +299,13 @@ function prepareTmpDir(
   return [tmpDirPath, createTmpDir, paths];
 }
 
-async function convertEsmFileToCjs(inputPath: string, outputPath: string): Promise<void> {
+async function convertEsmFileToCjs(
+  inputPath: string,
+  outputPath: string,
+  scenarioModules: ReadonlyMap<string, string> = new Map(),
+): Promise<void> {
   const cjsFileContent = await readFile(inputPath, 'utf8');
-  const cjsFileContentConverted = convertEsmToCjs(cjsFileContent);
+  const cjsFileContentConverted = convertEsmToCjs(cjsFileContent, scenarioModules);
   return writeFile(outputPath, cjsFileContentConverted);
 }
 
@@ -296,7 +314,7 @@ async function convertEsmFileToCjs(inputPath: string, outputPath: string): Promi
  * @param content The content of an ESM file
  * @returns The content with require statements instead of imports
  */
-function convertEsmToCjs(content: string): string {
+function convertEsmToCjs(content: string, scenarioModules: ReadonlyMap<string, string> = new Map()): string {
   let newContent = content;
 
   // Handle default imports: import x from 'y' -> const x = require('y')
@@ -305,12 +323,13 @@ function convertEsmToCjs(content: string): string {
     // eslint-disable-next-line regexp/optimal-quantifier-concatenation, regexp/no-super-linear-backtracking
     /import\s+([\w*{}\s,]+)\s+from\s+['"]([^'"]+)['"](?:\s+with\s*\{[^}]*\})?/g,
     (_, imports: string, module: string) => {
+      module = scenarioModules.get(module) ?? module;
       if (imports.includes('* as')) {
         // Handle namespace imports: import * as x from 'y' -> const x = require('y')
         return `const ${imports.replace('* as', '').trim()} = require('${module}')`;
       } else if (imports.includes('{')) {
         // Handle named imports: import {x, y} from 'z' -> const {x, y} = require('z')
-        return `const ${imports} = require('${module}')`;
+        return `const ${imports.replace(/\s+as\s+/g, ': ')} = require('${module}')`;
       } else {
         // Handle default imports: import x from 'y' -> const x = require('y')
         return `const ${imports} = require('${module}')`;
@@ -323,7 +342,15 @@ function convertEsmToCjs(content: string): string {
     return `require('${module}')`;
   });
 
-  return newContent;
+  const exportedFunctions: string[] = [];
+  newContent = newContent.replace(
+    /^export (async )?function (\w+)/gm,
+    (_, asyncKeyword: string | undefined, name: string) => {
+      exportedFunctions.push(name);
+      return `${asyncKeyword ?? ''}function ${name}`;
+    },
+  );
+  return newContent + exportedFunctions.map(name => `\nexports.${name} = ${name};`).join('');
 }
 
 // Wrap the test API so it prepends the test name with the mode

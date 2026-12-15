@@ -31,7 +31,7 @@ describe('LangChain integration (v1)', () => {
 
   createEsmAndCjsTests(
     join(__dirname, '..'),
-    'scenario-batched.mjs',
+    'scenario-tracing.mjs',
     'instrument.mjs',
     (createRunner, test) => {
       let scenario: ReturnType<typeof runScenario> | undefined;
@@ -135,6 +135,7 @@ describe('LangChain integration (v1)', () => {
         '@langchain/core': '^1.0.0',
         '@langchain/anthropic': '^1.0.0',
       },
+      additionalScenarios: ['../scenario.mjs', '../scenario-tools.mjs', 'scenario-conversation-id.mjs'],
     },
   );
 

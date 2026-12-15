@@ -32,11 +32,11 @@ function startMockAnthropicServer() {
   return startMockServer(app);
 }
 
-async function run() {
+export async function run(name = 'main') {
   const server = await startMockAnthropicServer();
   const baseUrl = server.url;
 
-  await Sentry.startSpan({ op: 'function', name: 'main' }, async () => {
+  await Sentry.startSpan({ op: 'function', name }, async () => {
     const model = new ChatAnthropic({
       model: 'claude-3-5-sonnet-20241022',
       temperature: 0.7,
@@ -72,4 +72,6 @@ async function run() {
   server.close();
 }
 
-run();
+if (!process.env.LANGCHAIN_SCENARIOS) {
+  run();
+}
