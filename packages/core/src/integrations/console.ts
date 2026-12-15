@@ -40,28 +40,30 @@ const INTEGRATION_NAME = 'Console' as const;
  * });
  * ```
  */
-export const consoleIntegration = defineIntegration((options: Partial<ConsoleIntegrationOptions> = {}) => {
-  const levels = new Set(options.levels || CONSOLE_LEVELS);
+export const consoleIntegration = /* @__PURE__ */ defineIntegration(
+  (options: Partial<ConsoleIntegrationOptions> = {}) => {
+    const levels = new Set(options.levels || CONSOLE_LEVELS);
 
-  return {
-    name: INTEGRATION_NAME,
-    setup(client) {
-      const unsubscribe = addConsoleInstrumentationHandler(({ args, level }) => {
-        if (getClient() !== client || !levels.has(level)) {
-          return;
-        }
+    return {
+      name: INTEGRATION_NAME,
+      setup(client) {
+        const unsubscribe = addConsoleInstrumentationHandler(({ args, level }) => {
+          if (getClient() !== client || !levels.has(level)) {
+            return;
+          }
 
-        addConsoleBreadcrumb(level, args);
-      });
-      client.registerCleanup(unsubscribe);
-
-      if (options.filter) {
-        const unsubscribe = addConsoleInstrumentationFilter(options.filter);
+          addConsoleBreadcrumb(level, args);
+        });
         client.registerCleanup(unsubscribe);
-      }
-    },
-  };
-});
+
+        if (options.filter) {
+          const unsubscribe = addConsoleInstrumentationFilter(options.filter);
+          client.registerCleanup(unsubscribe);
+        }
+      },
+    };
+  },
+);
 
 /**
  * Capture a console breadcrumb.

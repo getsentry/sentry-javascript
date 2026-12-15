@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { describe, expect, test } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
@@ -8,8 +9,7 @@ import { fileURLToPath } from 'node:url';
  * Node resolves, reads and evaluates each published file on its own, so
  * the number of files that `@sentry/node` loads sets most of its startup
  * cost. Node loads flat builds: one file per entry, with a few shared
- * chunks. Browser bundlers resolve the per-module ESM build through the
- * `module` condition. A count is stable in CI, where a timing is not.
+ * chunks. A count is stable in CI, where a timing is not.
  */
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -92,13 +92,12 @@ describe('@sentry/node startup', () => {
         builds.add(build);
       }
     }
-    expect([...builds]).toEqual(['esm-flat']);
+    expect([...builds]).toEqual(['esm']);
   });
 
-  test('the flat ESM build exposes the same exports as the per-module one', async () => {
-    const flatUrl = import.meta.resolve('@sentry/node');
-    expect(flatUrl).toContain('/build/esm-flat/');
-    const [flat, perModule] = await Promise.all([import(flatUrl), import(flatUrl.replace('/esm-flat/', '/esm/'))]);
-    expect(Object.keys(flat).sort()).toEqual(Object.keys(perModule).sort());
+  test('ESM and CommonJS expose the same named exports', async () => {
+    const esm = await import('@sentry/node');
+    const cjs = createRequire(import.meta.url)('@sentry/node');
+    expect(Object.keys(esm).sort()).toEqual(Object.keys(cjs).sort());
   });
 });

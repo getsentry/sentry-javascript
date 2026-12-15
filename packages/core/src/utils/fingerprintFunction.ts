@@ -4,11 +4,12 @@ import { fnv1a32 } from './hash';
  * Keywords minifiers never rename and that change what a function does.
  * Contextual words (`async`, `of`, `get`, `set`, `static`) are left out on purpose: minifiers may use them as names.
  */
-const KEYWORDS = new Set(
-  'break catch const continue default delete else finally for function if instanceof let new switch throw try var while await return typeof void in case this null true false undefined'.split(
-    ' ',
-  ),
-);
+const KEYWORDS = /* @__PURE__ */ (() =>
+  new Set(
+    'break catch const continue default delete else finally for function if instanceof let new switch throw try var while await return typeof void in case this null true false undefined'.split(
+      ' ',
+    ),
+  ))();
 
 /**
  * One alternative per kind of token: whitespace and comments, quoted string, backtick, spread, increment, a name (with

@@ -108,4 +108,4 @@ const _consoleLoggingIntegration = ((options: Partial<CaptureConsoleOptions> = {
  * });
  * ```
  */
-export const consoleLoggingIntegration = defineIntegration(_consoleLoggingIntegration);
+export const consoleLoggingIntegration = /* @__PURE__ */ defineIntegration(_consoleLoggingIntegration);

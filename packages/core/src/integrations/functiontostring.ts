@@ -67,4 +67,4 @@ const _functionToStringIntegration = (() => {
  * });
  * ```
  */
-export const functionToStringIntegration = defineIntegration(_functionToStringIntegration);
+export const functionToStringIntegration = /* @__PURE__ */ defineIntegration(_functionToStringIntegration);

@@ -1,18 +1,10 @@
 import type { RequestInfo } from '@cloudflare/workers-types';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { getAsyncContextStrategy, getMainCarrier, setAsyncContextStrategy } from '@sentry/core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { instrumentFetcher } from '../../src/instrumentations/worker/instrumentFetcher';
+import { initTestClient, resetSdk } from '../testUtils';
 
-const { getTraceDataMock } = vi.hoisted(() => ({
-  getTraceDataMock: vi.fn(),
-}));
-
-/**
- * `_INTERNAL_getTracingHeadersForFetchRequest` imports `getTraceData` from this module, not from the
- * `@sentry/core` barrel — spying on `SentryCore.getTraceData` does not affect it.
- */
-vi.mock('../../../core/build/esm/utils/traceData.js', () => ({
-  getTraceData: getTraceDataMock,
-}));
+const getTraceDataMock = vi.fn();
 
 /** Vitest's `Request` is not typed identically to Workers `RequestInfo`. */
 function workerRequest(r: Request): RequestInfo {
@@ -22,7 +14,12 @@ function workerRequest(r: Request): RequestInfo {
 describe('instrumentFetcher', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    initTestClient();
+    getTraceDataMock.mockReturnValue({});
+    setAsyncContextStrategy({ ...getAsyncContextStrategy(getMainCarrier()), getTraceData: getTraceDataMock });
   });
+
+  afterEach(resetSdk);
 
   it('calls the original fetch with the input and init', async () => {
     getTraceDataMock.mockReturnValue({});

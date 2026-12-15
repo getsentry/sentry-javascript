@@ -36,7 +36,7 @@ export interface FeatureFlagsIntegration extends Integration {
  * Sentry.captureException(Exception('broke')); // 'my-flag' should be captured to this Sentry event.
  * ```
  */
-export const featureFlagsIntegration = defineIntegration(() => {
+export const featureFlagsIntegration = /* @__PURE__ */ defineIntegration(() => {
   return {
     name: 'FeatureFlags',
 

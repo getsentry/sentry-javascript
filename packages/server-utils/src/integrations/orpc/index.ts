@@ -33,4 +33,4 @@ const _orpcIntegration = ((options: ORPCIntegrationOptions = {}) => {
  *
  * Requires the Sentry runtime hook or bundler plugin, which instrument `@orpc/server`.
  */
-export const orpcIntegration = defineIntegration(_orpcIntegration);
+export const orpcIntegration = /* @__PURE__ */ defineIntegration(_orpcIntegration);

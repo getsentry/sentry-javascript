@@ -21,13 +21,7 @@
     ".": {
       "import": {
         "types": "./build/types/index.d.ts",
-        "workerd": "./build/esm/index.js",
-        "worker": "./build/esm/index.js",
-        "edge-light": "./build/esm/index.js",
-        "node": "./build/esm-flat/index.js",
-        "browser": "./build/esm/index.js",
-        "module": "./build/esm/index.js",
-        "default": "./build/esm-flat/index.js"
+        "default": "./build/esm/index.js"
       },
       "require": {
         "types": "./build/types/index.d.ts",
@@ -42,13 +36,7 @@
     "./vite": {
       "import": {
         "types": "./build/types/bundler-plugin/vite.d.ts",
-        "workerd": "./build/esm/bundler-plugin/vite.js",
-        "worker": "./build/esm/bundler-plugin/vite.js",
-        "edge-light": "./build/esm/bundler-plugin/vite.js",
-        "node": "./build/esm-flat/bundler-plugin/vite.js",
-        "browser": "./build/esm/bundler-plugin/vite.js",
-        "module": "./build/esm/bundler-plugin/vite.js",
-        "default": "./build/esm-flat/bundler-plugin/vite.js"
+        "default": "./build/esm/bundler-plugin/vite.js"
       },
       "require": {
         "types": "./build/types/bundler-plugin/vite.d.ts",
@@ -58,13 +46,7 @@
     "./rollup": {
       "import": {
         "types": "./build/types/bundler-plugin/rollup.d.ts",
-        "workerd": "./build/esm/bundler-plugin/rollup.js",
-        "worker": "./build/esm/bundler-plugin/rollup.js",
-        "edge-light": "./build/esm/bundler-plugin/rollup.js",
-        "node": "./build/esm-flat/bundler-plugin/rollup.js",
-        "browser": "./build/esm/bundler-plugin/rollup.js",
-        "module": "./build/esm/bundler-plugin/rollup.js",
-        "default": "./build/esm-flat/bundler-plugin/rollup.js"
+        "default": "./build/esm/bundler-plugin/rollup.js"
       },
       "require": {
         "types": "./build/types/bundler-plugin/rollup.d.ts",
@@ -74,13 +56,7 @@
     "./webpack": {
       "import": {
         "types": "./build/types/bundler-plugin/webpack.d.ts",
-        "workerd": "./build/esm/bundler-plugin/webpack.js",
-        "worker": "./build/esm/bundler-plugin/webpack.js",
-        "edge-light": "./build/esm/bundler-plugin/webpack.js",
-        "node": "./build/esm-flat/bundler-plugin/webpack.js",
-        "browser": "./build/esm/bundler-plugin/webpack.js",
-        "module": "./build/esm/bundler-plugin/webpack.js",
-        "default": "./build/esm-flat/bundler-plugin/webpack.js"
+        "default": "./build/esm/bundler-plugin/webpack.js"
       },
       "require": {
         "types": "./build/types/bundler-plugin/webpack.d.ts",
@@ -90,13 +66,7 @@
     "./esbuild": {
       "import": {
         "types": "./build/types/bundler-plugin/esbuild.d.ts",
-        "workerd": "./build/esm/bundler-plugin/esbuild.js",
-        "worker": "./build/esm/bundler-plugin/esbuild.js",
-        "edge-light": "./build/esm/bundler-plugin/esbuild.js",
-        "node": "./build/esm-flat/bundler-plugin/esbuild.js",
-        "browser": "./build/esm/bundler-plugin/esbuild.js",
-        "module": "./build/esm/bundler-plugin/esbuild.js",
-        "default": "./build/esm-flat/bundler-plugin/esbuild.js"
+        "default": "./build/esm/bundler-plugin/esbuild.js"
       },
       "require": {
         "types": "./build/types/bundler-plugin/esbuild.d.ts",
@@ -106,13 +76,7 @@
     "./nitro": {
       "import": {
         "types": "./build/types/nitro.d.ts",
-        "workerd": "./build/esm/nitro.js",
-        "worker": "./build/esm/nitro.js",
-        "edge-light": "./build/esm/nitro.js",
-        "node": "./build/esm-flat/nitro.js",
-        "browser": "./build/esm/nitro.js",
-        "module": "./build/esm/nitro.js",
-        "default": "./build/esm-flat/nitro.js"
+        "default": "./build/esm/nitro.js"
       }
     }
   },
@@ -154,7 +118,6 @@
       "build:transpile": {
         "outputs": [
           "{projectRoot}/build/esm",
-          "{projectRoot}/build/esm-flat",
           "{projectRoot}/build/cjs",
           "{projectRoot}/build/npm/esm",
           "{projectRoot}/build/npm/cjs",

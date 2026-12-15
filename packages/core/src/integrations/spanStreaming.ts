@@ -21,7 +21,7 @@ interface SpanStreamingOptions {
   flushOnSegmentEnd?: boolean;
 }
 
-export const spanStreamingIntegration = defineIntegration((options: SpanStreamingOptions = {}) => {
+export const spanStreamingIntegration = /* @__PURE__ */ defineIntegration((options: SpanStreamingOptions = {}) => {
   const flushOnSegmentEnd = options.flushOnSegmentEnd ?? true;
 
   return {

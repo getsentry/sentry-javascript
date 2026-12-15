@@ -223,4 +223,4 @@ const _zodErrorsIntegration = ((options: ZodErrorsOptions = {}) => {
 /**
  * Sentry integration to process Zod errors, making them easier to work with in Sentry.
  */
-export const zodErrorsIntegration = defineIntegration(_zodErrorsIntegration);
+export const zodErrorsIntegration = /* @__PURE__ */ defineIntegration(_zodErrorsIntegration);

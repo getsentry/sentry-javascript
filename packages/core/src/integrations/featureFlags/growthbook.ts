@@ -36,7 +36,7 @@ export type GrowthBookClassLike = new (...args: any[]) => GrowthBookLike;
  * });
  * ```
  */
-export const growthbookIntegration: IntegrationFn = defineIntegration(
+export const growthbookIntegration: IntegrationFn = /* @__PURE__ */ defineIntegration(
   ({ growthbookClass }: { growthbookClass: GrowthBookClassLike }) => {
     return {
       name: 'GrowthBook' as const,

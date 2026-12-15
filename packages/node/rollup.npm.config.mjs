@@ -1,7 +1,6 @@
 import {
   makeBaseNPMConfig,
-  makeCjsVariantsFlat,
-  makeEsmVariantsFlat,
+  FLAT_OUTPUT_OPTIONS,
   makeNPMConfigVariants,
   makeOrchestrionLoader,
   plugins,
@@ -42,40 +41,36 @@ export default [
   // The workers need to be built first since their output is copied into the main bundle.
   anrWorkerConfig,
   localVariablesWorkerConfig,
-  ...makeEsmVariantsFlat(
-    makeCjsVariantsFlat(
-      makeNPMConfigVariants(
-        makeBaseNPMConfig({
-          entrypoints: {
-            index: 'src/index.ts',
-            // Combined Sentry bundler plugins + orchestrion code transform, exposed
-            // via the `@sentry/node/{vite,rollup,webpack,esbuild}` subpath exports.
-            'bundler-plugin/vite': 'src/bundler-plugin/vite.ts',
-            'bundler-plugin/rollup': 'src/bundler-plugin/rollup.ts',
-            'bundler-plugin/webpack': 'src/bundler-plugin/webpack.ts',
-            'bundler-plugin/esbuild': 'src/bundler-plugin/esbuild.ts',
-            nitro: 'src/nitro.ts',
-          },
-          packageSpecificConfig: {
-            external: [/^@sentry\/opentelemetry/],
-            output: {
-              // set exports to 'named' or 'auto' so that rollup doesn't warn
-              exports: 'named',
-              preserveModules: true,
+  ...makeNPMConfigVariants(
+    makeBaseNPMConfig({
+      entrypoints: {
+        index: 'src/index.ts',
+        // Combined Sentry bundler plugins + orchestrion code transform, exposed
+        // via the `@sentry/node/{vite,rollup,webpack,esbuild}` subpath exports.
+        'bundler-plugin/vite': 'src/bundler-plugin/vite.ts',
+        'bundler-plugin/rollup': 'src/bundler-plugin/rollup.ts',
+        'bundler-plugin/webpack': 'src/bundler-plugin/webpack.ts',
+        'bundler-plugin/esbuild': 'src/bundler-plugin/esbuild.ts',
+        nitro: 'src/nitro.ts',
+      },
+      packageSpecificConfig: {
+        external: [/^@sentry\/opentelemetry/],
+        output: {
+          // set exports to 'named' or 'auto' so that rollup doesn't warn
+          exports: 'named',
+          ...FLAT_OUTPUT_OPTIONS,
+        },
+        plugins: [
+          plugins.makeOmitSourcesContentPlugin(),
+          makeLazyReplacePlugin(
+            {
+              AnrWorkerScript: getAnrBase64Code,
+              LocalVariablesWorkerScript: getLocalVariablesBase64Code,
             },
-            plugins: [
-              plugins.makeOmitSourcesContentPlugin(),
-              makeLazyReplacePlugin(
-                {
-                  AnrWorkerScript: getAnrBase64Code,
-                  LocalVariablesWorkerScript: getLocalVariablesBase64Code,
-                },
-                { delimiters: ['###', '###'] },
-              ),
-            ],
-          },
-        }),
-      ),
-    ),
+            { delimiters: ['###', '###'] },
+          ),
+        ],
+      },
+    }),
   ),
 ];

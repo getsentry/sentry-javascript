@@ -2,13 +2,7 @@ import { builtinModules } from 'node:module';
 import * as path from 'node:path';
 import license from 'rollup-plugin-license';
 import { defineConfig } from 'rolldown';
-import {
-  makeBaseNPMConfig,
-  makeCjsVariantsFlat,
-  makeEsmVariantsFlat,
-  makeNPMConfigVariants,
-  plugins,
-} from '@sentry-internal/rollup-utils';
+import { makeBaseNPMConfig, FLAT_OUTPUT_OPTIONS, makeNPMConfigVariants, plugins } from '@sentry-internal/rollup-utils';
 
 // The orchestrion runtime dependency chain (`@apm-js-collab/tracing-hooks` →
 // `@apm-js-collab/code-transformer` → meriyah/esquery/astring/…) is bundled into this package's
@@ -71,15 +65,6 @@ const guardTracingDump = {
   },
 };
 
-// Bundling files from the repo-root `node_modules` moves the common source ancestor up to the
-// repo root, so `preserveModules` names our own files `packages/server-runtime-injection/src/...` —
-// strip that prefix to keep the `build/cjs/register.js` layout the `exports` map points at. A vendored
-// dependency is named by its path after the last `node_modules/`, because pnpm installs some of them
-// in nested or `.pnpm` folders. And npm never packs `node_modules` directories, so the vendored
-// dependencies are emitted under `vendored/`.
-const sanitizedFileNames = info =>
-  `${info.name.replace(/^packages\/server-runtime-injection\/src\//, '').replace(/^.*node_modules\//, 'vendored/')}.js`;
-
 // The vendored dependencies (see above) are third-party code redistributed inside this package's
 // published `build/`, so their licenses require us to carry each one's copyright/permission notice
 // (and, for Apache-2.0 deps like `@apm-js-collab/*`, the upstream NOTICE). Bundling strips per-file
@@ -117,7 +102,7 @@ const VENDORED_CHUNKS = {
 
 function withVendoredChunks(configs) {
   return configs.map(config =>
-    config.output.format === 'esm' && config.output.dir.includes('esm-flat')
+    config.output.format === 'esm'
       ? {
           ...config,
           // The split matches chunks by the names of the CJS initializers they export.
@@ -142,36 +127,31 @@ const orchestrionRuntimeHooks = [
 export default [
   ...orchestrionRuntimeHooks,
   ...withVendoredChunks(
-    makeEsmVariantsFlat(
-      makeCjsVariantsFlat(
-        makeNPMConfigVariants(
-          makeBaseNPMConfig({
-            // `register.ts` backs `./register` (the Node SDK `require`s it synchronously from
-            // `Sentry.init()`); `hook.mjs` is the async `Module.register()` target, loaded on Node's
-            // loader thread. Each build registers its own copy, which shares that build's vendored chunks.
-            // `bun.ts` backs `./bun`, which only `@sentry/bun` loads, so Node bundles leave the Bun hook out.
-            entrypoints: ['src/register.ts', 'src/hook.mjs', 'src/bun.ts'],
-            packageSpecificConfig: {
-              plugins: [
-                debugShim,
-                guardTracingDump,
-                plugins.makeEsqueryCjsAliasPlugin(),
-                thirdPartyLicensePlugin,
-                plugins.makeBuiltinRequireShimPlugin(),
-                plugins.makeCjsExportsSplitPlugin(SPLITTABLE_VENDORED),
-              ],
-              output: {
-                exports: 'named',
-                preserveModules: true,
-                entryFileNames: sanitizedFileNames,
-                // The vendored dependencies import builtins unprefixed (`import … from 'tty'`), which Deno
-                // rejects and vite-node (Node 26) misresolves as a relative path. Emit them `node:`-prefixed.
-                paths: Object.fromEntries(builtinModules.map(m => [m, `node:${m}`])),
-              },
-            },
-          }),
-        ),
-      ),
+    makeNPMConfigVariants(
+      makeBaseNPMConfig({
+        // `register.ts` backs `./register` (the Node SDK `require`s it synchronously from
+        // `Sentry.init()`); `hook.mjs` is the async `Module.register()` target, loaded on Node's
+        // loader thread. Each build registers its own copy, which shares that build's vendored chunks.
+        // `bun.ts` backs `./bun`, which only `@sentry/bun` loads, so Node bundles leave the Bun hook out.
+        entrypoints: ['src/register.ts', 'src/hook.mjs', 'src/bun.ts'],
+        packageSpecificConfig: {
+          plugins: [
+            debugShim,
+            guardTracingDump,
+            plugins.makeEsqueryCjsAliasPlugin(),
+            thirdPartyLicensePlugin,
+            plugins.makeBuiltinRequireShimPlugin(),
+            plugins.makeCjsExportsSplitPlugin(SPLITTABLE_VENDORED),
+          ],
+          output: {
+            exports: 'named',
+            ...FLAT_OUTPUT_OPTIONS,
+            // The vendored dependencies import builtins unprefixed (`import … from 'tty'`), which Deno
+            // rejects and vite-node (Node 26) misresolves as a relative path. Emit them `node:`-prefixed.
+            paths: Object.fromEntries(builtinModules.map(m => [m, `node:${m}`])),
+          },
+        },
+      }),
     ),
   ),
 ];

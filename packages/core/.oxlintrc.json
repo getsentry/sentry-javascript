@@ -8,6 +8,7 @@
     }
   ],
   "rules": {
+    "sdk/no-impure-module-scope": "error",
     "sdk/no-unsafe-random-apis": "error"
   },
   "overrides": [
