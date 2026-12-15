@@ -71,8 +71,9 @@ export { isReadableStream } from '../../ai/core/utils';
  * Wrap a streamed model call's `ReadableStream` so its chunks are observed as the SDK consumes them,
  * without altering what the SDK sees. Returns a replacement stream to swap onto `result.stream`.
  *
- * `onFinal` runs exactly once when the stream drains cleanly; `onError` runs exactly once if it errors
- * or is cancelled. Reading one source chunk per `pull` preserves the SDK's backpressure. The
+ * Exactly one of `onFinal` and `onError` runs once the stream settles. `onError` runs if reading fails
+ * or the stream carried an `error` chunk; otherwise `onFinal` runs when the stream drains or is
+ * cancelled. Reading one source chunk per `pull` preserves the SDK's backpressure. The
  * `try/catch` around every read guarantees the owning span is always ended — a leaked open span on a
  * mid-stream failure would be worse than a slightly-less-enriched one.
  */
@@ -86,8 +87,13 @@ export function tapModelCallStream(
   const state: StreamedModelCallResult = { toolCalls: [] };
   let text = '';
   let settled = false;
+  let streamError: { error: unknown } | undefined;
 
   const finalize = (): void => {
+    if (streamError) {
+      fail(streamError.error);
+      return;
+    }
     if (settled) {
       return;
     }
@@ -116,6 +122,9 @@ export function tapModelCallStream(
 
           return;
         }
+        if (isObjectLike(value) && value.type === 'error') {
+          streamError ??= { error: value.error };
+        }
         if (hasOutput(value)) {
           recordTimeToFirstChunk(span);
         }
@@ -128,7 +137,8 @@ export function tapModelCallStream(
     },
     cancel(reason) {
       // Consumer stopped reading early (e.g. a `break` out of `for await`); close out the span with
-      // whatever we have rather than leave it open. A non-error reason is a deliberate stop, not a failure.
+      // whatever we have rather than leave it open. `ai` >= 7.1.5 also cancels an attempt that streamed
+      // a retryable `error` chunk before retrying it, and `finalize` fails the span for that chunk.
       finalize();
 
       return reader.cancel(reason);
