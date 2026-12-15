@@ -1,3 +1,4 @@
+import type { SerializedStreamedSpanContainer } from '@sentry/core';
 import {
   GEN_AI_AGENT_NAME,
   GEN_AI_EMBEDDINGS_INPUT,
@@ -43,13 +44,16 @@ describe('Mistral integration', () => {
     let scenario: ReturnType<typeof runScenario> | undefined;
     async function runScenario() {
       const runner = createRunner().withEnv({ MISTRAL_SCENARIOS: 'chat,embeddings,agents,parse' });
-      const collectors = ['chat', 'embeddings', 'agents', 'parse'].map(
-        name => [name, runner.collectStreamedSpansUntilSegment(name)] as const,
-      );
+      const containers = new Map<string, SerializedStreamedSpanContainer>();
+      for (const name of ['chat', 'embeddings', 'agents', 'parse']) {
+        runner.expect({
+          span: container => {
+            containers.set(name, container);
+          },
+        });
+      }
       await runner.start().completed();
-      return new Map(
-        await Promise.all(collectors.map(async ([name, spans]) => [name, { items: await spans }] as const)),
-      );
+      return containers;
     }
     async function getScenario(name: string) {
       scenario ??= runScenario();
@@ -162,13 +166,16 @@ describe('Mistral integration', () => {
     let scenario: ReturnType<typeof runScenario> | undefined;
     async function runScenario() {
       const runner = createRunner().withEnv({ MISTRAL_SCENARIOS: 'chat,embeddings,agents,tools' });
-      const collectors = ['chat', 'embeddings', 'agents', 'tools'].map(
-        name => [name, runner.collectStreamedSpansUntilSegment(name)] as const,
-      );
+      const containers = new Map<string, SerializedStreamedSpanContainer>();
+      for (const name of ['chat', 'embeddings', 'agents', 'tools']) {
+        runner.expect({
+          span: container => {
+            containers.set(name, container);
+          },
+        });
+      }
       await runner.start().completed();
-      return new Map(
-        await Promise.all(collectors.map(async ([name, spans]) => [name, { items: await spans }] as const)),
-      );
+      return containers;
     }
     async function getScenario(name: string) {
       scenario ??= runScenario();
