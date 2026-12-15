@@ -36,7 +36,7 @@ const _cronJobIntegration = ((options: CronJobIntegrationOptions = {}) => {
  * The monitor slug is the job name. Jobs without a name, one-off jobs, and jobs with a schedule Crons can't express
  * are not monitored.
  */
-export const cronJobIntegration = defineIntegration(_cronJobIntegration);
+export const cronJobIntegration = /* @__PURE__ */ defineIntegration(_cronJobIntegration);
 
 function subscribe(options: CronJobIntegrationOptions): void {
   subscribeToJobCreation(CHANNELS.CRON_JOB_CONSTRUCTOR, INTEGRATION_NAME, args => wrapJob(args, options));
@@ -52,7 +52,9 @@ export function onSetTime({ arguments: [cronTime], self }: ScheduleChange): void
   }
   const { source, timeZone, utcOffset } = cronTime as { source?: unknown; timeZone?: unknown; utcOffset?: unknown };
   const monitorConfig: MonitorConfig | undefined =
-    typeof source === 'string' && utcOffset == null ? cronExpressionToMonitorConfig(source, timeZone, 'or') : undefined;
+    typeof source === 'string' && utcOffset == null
+      ? cronExpressionToMonitorConfig(source, timeZone, 'cron')
+      : undefined;
   for (const callback of job._callbacks || []) {
     updateMonitorConfig(callback, monitorConfig);
   }
@@ -66,6 +68,6 @@ function wrapJob(args: unknown[], options: CronJobIntegrationOptions): void {
   if (typeof cronTime !== 'string' || !shouldMonitorJob(name, onTick, options.excludeJobs)) {
     return;
   }
-  const monitorConfig = utcOffset == null ? cronExpressionToMonitorConfig(cronTime, timeZone, 'or') : undefined;
+  const monitorConfig = utcOffset == null ? cronExpressionToMonitorConfig(cronTime, timeZone, 'cron') : undefined;
   args[1] = wrapScheduledJob(onTick as AnyFn, name, monitorConfig, 'auto.function.cron');
 }

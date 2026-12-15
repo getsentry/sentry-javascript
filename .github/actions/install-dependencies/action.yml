@@ -20,6 +20,8 @@ runs:
     - name: Check dependency cache
       uses: actions/cache@v6.1.0
       id: cache_dependencies
+      env:
+        NODE_OPTIONS: --require ${{ github.workspace }}/scripts/disable-cache-debug.cjs
       with:
         path: ${{ env.CACHED_DEPENDENCY_PATHS }}
         key: ${{ steps.compute_lockfile_hash.outputs.hash }}-${{ runner.arch }}

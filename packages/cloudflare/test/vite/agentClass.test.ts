@@ -1,10 +1,14 @@
-import { parse } from 'acorn';
-import { describe, expect, it } from 'vitest';
+import { loadParser, parseModule } from '@sentry/bundler-plugins/rewriter';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { collectAgentCandidates, detectAgentClasses, type ModuleResolver } from '../../src/vite/agentClass';
 
 function parseJS(code: string) {
-  return parse(code, { ecmaVersion: 'latest', sourceType: 'module' }) as unknown as { body: any[] };
+  return parseModule(code, 'module.js') as unknown as { body: any[] };
 }
+
+beforeAll(async () => {
+  await loadParser();
+});
 
 const ENTRY = '/app/src/index.js';
 
@@ -16,7 +20,6 @@ function createResolver(modules: Record<string, string>): ModuleResolver & { loa
   const loaded: string[] = [];
   return {
     loaded,
-    parse: (code: string) => parseJS(code),
     async resolve(source: string, _importer: string) {
       if (source.startsWith('.')) {
         const id = `/app/src/${source.replace(/^\.\//, '')}.js`;
@@ -79,6 +82,20 @@ describe('detectAgentClasses', () => {
       'export class Leaf extends Middle {}',
     ].join('\n');
     expect(await detect(code)).toContain('Leaf');
+  });
+
+  it('detects a class whose superclass Babel memoized into an assignment', async () => {
+    const code = [
+      "import { Agent } from 'agents';",
+      "import { MyBase } from './base';",
+      'var _Agent, _MyBase;',
+      'export class MyAgent extends (_Agent = Agent) {}',
+      'export class DerivedAgent extends (_MyBase = MyBase) {}',
+    ].join('\n');
+    const modules = {
+      '/app/src/base.js': ["import { Agent } from 'agents';", 'export class MyBase extends Agent {}'].join('\n'),
+    };
+    expect(await detect(code, modules)).toEqual(new Set(['MyAgent', 'DerivedAgent']));
   });
 
   it('resolves a base class imported from another module', async () => {
@@ -260,7 +277,7 @@ describe('detectAgentClasses', () => {
   });
 
   it('works without resolve/readFile (entry-local chains only)', async () => {
-    const resolver: ModuleResolver = { parse: (c: string) => parseJS(c) };
+    const resolver: ModuleResolver = {};
     const local = ["import { Agent } from 'agents';", 'export class MyAgent extends Agent {}'].join('\n');
     expect(await detect(local, {}, resolver)).toEqual(new Set(['MyAgent']));
 

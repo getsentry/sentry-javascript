@@ -1,6 +1,6 @@
 {
   "name": "@sentry/aws-serverless",
-  "version": "11.12.0",
+  "version": "11.27.0",
   "description": "Official Sentry SDK for AWS Lambda and AWS Serverless Environments",
   "repository": "git://github.com/getsentry/sentry-javascript.git",
   "homepage": "https://github.com/getsentry/sentry-javascript/tree/master/packages/aws-serverless",
@@ -10,10 +10,14 @@
     "node": ">=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0"
   },
   "files": [
+    "/bin",
     "/build/npm",
     "/build/import-hook.mjs",
     "/build/lambda-extension"
   ],
+  "bin": {
+    "sentry-aws-serverless": "bin/cli.mjs"
+  },
   "main": "build/npm/cjs/index.js",
   "module": "build/npm/esm/index.js",
   "types": "build/npm/types/index.d.ts",
@@ -66,35 +70,32 @@
     "access": "public"
   },
   "dependencies": {
-    "@sentry/conventions": "^0.32.0",
-    "@sentry/core": "11.12.0",
-    "@sentry/node": "11.12.0",
-    "@sentry/server-runtime-injection": "11.12.0",
-    "@sentry/server-utils": "11.12.0",
+    "@sentry/conventions": "^0.38.0",
+    "@sentry/core": "11.27.0",
+    "@sentry/node": "11.27.0",
+    "@sentry/server-runtime-injection": "11.27.0",
+    "@sentry/server-utils": "11.27.0",
     "@types/aws-lambda": "^8.10.164"
   },
   "devDependencies": {
-    "@sentry-internal/rollup-utils": "11.12.0",
+    "@sentry-internal/rollup-utils": "11.27.0",
     "@types/node": "^20.19.0",
-    "@vercel/nft": "^1.11.0"
+    "@vercel/nft": "^1.11.16"
   },
   "scripts": {
-    "build": "run-p build:transpile build:types",
+    "build": "pnpm run \"/^build:(transpile|types)$/\"",
     "build:extension": "rolldown -c rollup.lambda-extension.config.mjs && pnpm exec tsx scripts/buildLambdaExtension.ts",
     "build:layer": "node ../../scripts/rm.mjs build/aws && pnpm exec tsx scripts/buildLambdaLayer.ts",
-    "build:dev": "run-p build:transpile build:types",
-    "build:transpile": "run-s build:transpile:npm build:extension",
+    "build:dev": "pnpm run \"/^build:(transpile|types)$/\"",
+    "build:transpile": "pnpm run build:transpile:npm && pnpm run build:extension",
     "build:transpile:npm": "rolldown -c rollup.npm.config.mjs",
     "build:types": "tsc -p tsconfig.types.json",
-    "build:watch": "run-p build:transpile:watch",
-    "build:dev:watch": "pnpm run build:watch",
-    "build:transpile:watch": "rolldown -c rollup.npm.config.mjs --watch",
     "build:tarball": "pnpm pack",
     "clean": "node ../../scripts/rm.mjs build dist-awslambda-layer coverage sentry-serverless-*.tgz",
     "lint:fix": "oxlint . --fix --type-aware",
     "lint": "oxlint . --type-aware",
     "lint:types": "oxlint src --type-aware --type-check",
-    "lint:es-compatibility": "es-check es2022 ./build/npm/cjs/*.js && es-check es2022 ./build/npm/esm/*.js --module",
+    "lint:es-compatibility": "node ../../scripts/es-check.mjs es2022",
     "test": "vitest run",
     "test:watch": "vitest --watch",
     "yalc:publish": "pnpm dlx yalc publish --push --sig"

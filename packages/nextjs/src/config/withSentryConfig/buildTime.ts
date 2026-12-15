@@ -2,7 +2,9 @@ import * as childProcess from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { NextConfigObject, SentryBuildOptions } from '../types';
+import { isTracingExcludedAtBuildTime } from '../webpack';
 import { hasOnlyAppRouterPages } from './pagesRouterDetection';
+import { shouldInjectReleaseIntoClient } from './release';
 import { getTunnelRouteInjectedValues } from './tunnel';
 
 /**
@@ -61,13 +63,23 @@ export function setUpBuildTimeVariables(
     buildTimeVariables._experimentalThirdPartyOriginStackFrames = 'true';
   }
 
-  if (releaseName) {
+  // `env` is inlined into the client bundles too. The server SDK also reads the injected global.
+  if (releaseName && shouldInjectReleaseIntoClient(userNextConfig, userSentryOptions)) {
     buildTimeVariables._sentryRelease = releaseName;
   }
 
   // The client only waits for a late trace meta tag when a document can resume a prerendered shell.
   if (userNextConfig.cacheComponents) {
     buildTimeVariables._sentryCacheComponents = 'true';
+  }
+
+  if (userSentryOptions.deterministicPrerenders) {
+    buildTimeVariables._sentryDeterministicPrerenders = 'true';
+  }
+
+  // See `getDefaultIntegrations` in `client/index.ts`.
+  if (isTracingExcludedAtBuildTime(userNextConfig, userSentryOptions)) {
+    buildTimeVariables._sentryTracing = 'false';
   }
 
   // See `client/routing/nextRoutingInstrumentation.ts`.

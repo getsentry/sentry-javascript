@@ -1,3 +1,4 @@
+import type { AutoInstrumentOption } from '@sentry/bundler-plugins/core';
 import type { BuildTimeOptionsBase } from '@sentry/core';
 import type { SentryVitePluginOptions } from '@sentry/bundler-plugins/vite';
 import type { AutoInstrumentSelection } from './autoInstrument';
@@ -18,7 +19,7 @@ export type SentrySvelteKitPluginOptions = BuildTimeOptionsBase & {
    *
    * @default true (meaning, the plugin will instrument all of the above)
    */
-  autoInstrument?: boolean | AutoInstrumentSelection;
+  autoInstrument?: AutoInstrumentOption<AutoInstrumentSelection>;
 
   /**
    * Specify which SvelteKit adapter you're using.

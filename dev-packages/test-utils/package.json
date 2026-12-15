@@ -1,12 +1,15 @@
 {
   "private": true,
-  "version": "11.12.0",
+  "version": "11.27.0",
   "name": "@sentry-internal/test-utils",
   "author": "Sentry",
   "license": "MIT",
   "main": "build/cjs/index.js",
   "module": "build/esm/index.js",
   "types": "build/types/index.d.ts",
+  "bin": {
+    "with-mock-sentry-sourcemaps-server": "build/cjs/with-mock-sentry-sourcemaps-server.js"
+  },
   "files": [
     "/build"
   ],
@@ -41,6 +44,16 @@
         "types": "./build/types/cloudflare.d.ts",
         "default": "./build/cjs/cloudflare.js"
       }
+    },
+    "./tunnel-suite": {
+      "import": {
+        "types": "./build/types/tunnel-suite.d.ts",
+        "default": "./build/esm/tunnel-suite.js"
+      },
+      "require": {
+        "types": "./build/types/tunnel-suite.d.ts",
+        "default": "./build/cjs/tunnel-suite.js"
+      }
     }
   },
   "sideEffects": false,
@@ -50,7 +63,7 @@
   "scripts": {
     "lint:fix": "oxlint . --fix --type-aware",
     "lint": "oxlint . --type-aware",
-    "build": "run-s build:transpile build:types",
+    "build": "pnpm run build:transpile && pnpm run build:types",
     "build:tarball": "pnpm pack",
     "build:dev": "pnpm run build",
     "build:transpile": "rolldown -c rollup.npm.config.mjs",
@@ -61,13 +74,14 @@
     "@playwright/test": "1.64.1"
   },
   "dependencies": {
+    "@sentry/conventions": "^0.38.0",
     "express": "^4.22.3",
-    "ws": "^8.20.1"
+    "ws": "^8.23.0"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",
-    "@sentry-internal/rollup-utils": "11.12.0",
-    "@sentry/core": "11.12.0",
+    "@sentry-internal/rollup-utils": "11.27.0",
+    "@sentry/core": "11.27.0",
     "@types/express": "^4.17.21",
     "@types/ws": "^8.18.1"
   }

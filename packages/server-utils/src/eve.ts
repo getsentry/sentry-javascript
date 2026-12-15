@@ -65,7 +65,7 @@ export function eveConversationHook(options: EveConversationHookOptions = {}): {
 /**
  * Integration that handles tracing instrumentation of [eve](https://eve.dev) apps.
  */
-export const eveIntegration = defineIntegration(() => {
+export const eveIntegration = /* @__PURE__ */ defineIntegration(() => {
   return {
     name: 'Eve' as const,
     setup(client) {
@@ -73,3 +73,15 @@ export const eveIntegration = defineIntegration(() => {
     },
   };
 });
+
+/**
+ * The eve `tracePolicy` for Sentry's instrumentation file. It always asks for full results, and Sentry filters content
+ * when it builds spans, like the other AI integrations do.
+ *
+ * On eve 1.0.0-rc.10 to 1.13 this also sets the AI SDK's `recordInputs`/`recordOutputs` flags, which `ai` >= 7.0.163
+ * enforces. They apply to every AI SDK telemetry integration in the app, so those filter content with their own
+ * settings, as eve documents. On eve >= 1.14 only the app's `otel({ tracePolicy })` sets these flags.
+ */
+export function eveTracePolicy(): { emit: true; recordInputs: true; recordOutputs: true } {
+  return { emit: true, recordInputs: true, recordOutputs: true };
+}

@@ -15,6 +15,12 @@ import type {
 } from '@sentry/core';
 import { parseEnvelope } from '@sentry/core';
 
+/**
+ * Mirror the feature flag limits in `@sentry/core`.
+ */
+export const FLAG_BUFFER_SIZE = 100;
+export const MAX_FLAGS_PER_SPAN = 10;
+
 export const envelopeUrlRegex = /\.sentry\.io\/api\/\d+\/envelope\//;
 
 export const envelopeParser = (request: Request | null): unknown[] => {
@@ -403,14 +409,6 @@ export function shouldSkipLogsTest(): boolean {
 export function testingCdnBundle(): boolean {
   const bundle = process.env.PW_BUNDLE;
   return bundle != null && (bundle.startsWith('bundle') || bundle.startsWith('loader'));
-}
-
-/**
- * Today we always run feedback tests, but this can be used to guard this if we ever need to.
- */
-export function shouldSkipFeedbackTest(): boolean {
-  // We always run these, in bundles the pluggable integration is automatically added
-  return false;
 }
 
 /**

@@ -1,6 +1,8 @@
 /** Shared, state-free helpers for the Vercel AI (`ai`) channel subscribers, plus the streamed model-call tap. */
 
-import { isObjectLike } from '@sentry/core';
+import type { Span } from '@sentry/core';
+import { isObjectLike, SPAN_STATUS_ERROR } from '@sentry/core';
+import { recordTimeToFirstChunk } from '../../ai/core/time-to-first-chunk';
 
 /** Narrow to a string, or `undefined` for anything else. */
 export function asString(value: unknown): string | undefined {
@@ -69,12 +71,14 @@ export { isReadableStream } from '../../ai/core/utils';
  * Wrap a streamed model call's `ReadableStream` so its chunks are observed as the SDK consumes them,
  * without altering what the SDK sees. Returns a replacement stream to swap onto `result.stream`.
  *
- * `onFinal` runs exactly once when the stream drains cleanly; `onError` runs exactly once if it errors
- * or is cancelled. Reading one source chunk per `pull` preserves the SDK's backpressure. The
+ * Exactly one of `onFinal` and `onError` runs once the stream settles. `onError` runs if reading fails
+ * or the stream carried an `error` chunk and then was cancelled or ended without a `finish` chunk;
+ * otherwise `onFinal` runs. Reading one source chunk per `pull` preserves the SDK's backpressure. The
  * `try/catch` around every read guarantees the owning span is always ended — a leaked open span on a
  * mid-stream failure would be worse than a slightly-less-enriched one.
  */
 export function tapModelCallStream(
+  span: Span,
   stream: ReadableStream<unknown>,
   onFinal: (result: StreamedModelCallResult) => void,
   onError: (error: unknown) => void,
@@ -83,6 +87,7 @@ export function tapModelCallStream(
   const state: StreamedModelCallResult = { toolCalls: [] };
   let text = '';
   let settled = false;
+  let streamError: { error: unknown } | undefined;
 
   const finalize = (): void => {
     if (settled) {
@@ -108,10 +113,25 @@ export function tapModelCallStream(
       try {
         const { done, value } = await reader.read();
         if (done) {
-          finalize();
+          // We read ahead of the consumer, so a source that closes right after a retryable `error`
+          // chunk can drain before `ai` cancels it. Only a `finish` chunk proves the call completed.
+          if (streamError && state.finishReason === undefined) {
+            fail(streamError.error);
+          } else {
+            if (isErrorFinishReason(state.finishReason)) {
+              span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
+            }
+            finalize();
+          }
           controller.close();
 
           return;
+        }
+        if (isObjectLike(value) && value.type === 'error') {
+          streamError ??= { error: value.error };
+        }
+        if (hasOutput(value)) {
+          recordTimeToFirstChunk(span);
         }
         text += accumulateChunk(state, value) ?? '';
         controller.enqueue(value);
@@ -121,13 +141,52 @@ export function tapModelCallStream(
       }
     },
     cancel(reason) {
-      // Consumer stopped reading early (e.g. a `break` out of `for await`); close out the span with
-      // whatever we have rather than leave it open. A non-error reason is a deliberate stop, not a failure.
-      finalize();
+      // `ai` >= 7.1.5 cancels an attempt that streamed a retryable `error` chunk before retrying it.
+      // Without one, the consumer stopped reading early (e.g. a `break` out of `for await`), so close
+      // out the span with whatever we have rather than leave it open.
+      if (streamError) {
+        fail(streamError.error);
+      } else {
+        finalize();
+      }
 
       return reader.cancel(reason);
     },
   });
+}
+
+/** v4/v5 finish chunks carry the finish reason as a string; v6+ as `{ unified, raw }`. */
+function isErrorFinishReason(finishReason: unknown): boolean {
+  return finishReason === 'error' || (isObjectLike(finishReason) && finishReason.unified === 'error');
+}
+
+/**
+ * Whether a chunk carries new model output, which is what `gen_ai.response.time_to_first_chunk` measures.
+ * `stream-start`, `response-metadata`, empty `*-start` and `finish` chunks do not.
+ */
+function hasOutput(chunk: unknown): boolean {
+  if (!isObjectLike(chunk)) {
+    return false;
+  }
+  const { type, delta, textDelta, argsTextDelta } = chunk as StreamChunk & { argsTextDelta?: unknown };
+  switch (type) {
+    case 'text-delta':
+    case 'reasoning-delta':
+    case 'tool-input-delta':
+      return !!(delta ?? textDelta);
+    // v4 streams reasoning on `textDelta` and tool arguments on `argsTextDelta`.
+    case 'reasoning':
+      return !!textDelta;
+    case 'tool-call-delta':
+      return !!argsTextDelta;
+    // These carry a tool name, a whole tool call or a generated file.
+    case 'tool-input-start':
+    case 'tool-call':
+    case 'file':
+      return true;
+    default:
+      return false;
+  }
 }
 
 /**

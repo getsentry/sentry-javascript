@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { SENTRY_KIND } from '@sentry/conventions/attributes';
 import type { SerializedStreamedSpan } from '@sentry-internal/test-utils';
 import { collectStreamedSpansUntilSegment, getRuntime } from '@sentry-internal/test-utils';
 
@@ -123,8 +124,9 @@ test('Sends streamed spans for an API route', async ({ baseURL }) => {
       'server.address': { type: 'string', value: 'localhost' },
       'user_agent.original': { type: 'string', value: 'node' },
       'url.scheme': { type: 'string', value: 'http' },
+      [SENTRY_KIND]: { type: 'string', value: 'server' },
       // On Cloudflare, `withSentry` creates the `http.server` span from the worker's `Request`, not from `node:http`.
-      // Known defect: the span has no `sentry.kind` or `http.response.status_text`.
+      // Known defect: the span has no `http.response.status_text`.
       ...(getRuntime() === 'cloudflare'
         ? {
             'sentry.origin': { type: 'string', value: 'auto.http.cloudflare' },
@@ -132,7 +134,6 @@ test('Sends streamed spans for an API route', async ({ baseURL }) => {
           }
         : {
             'sentry.origin': { type: 'string', value: 'auto.http.http_server' },
-            'sentry.kind': { type: 'string', value: 'server' },
             'server.port': { type: 'integer', value: 3030 },
             // Known defect: Bun's `node:http` leaves `statusMessage` unset when the app does not set it, and the SDK
             // does not fall back to the standard reason phrase.
@@ -141,24 +142,27 @@ test('Sends streamed spans for an API route', async ({ baseURL }) => {
     }),
   });
 
-  expect(findSpan(spans, '/test-transaction')).toEqual({
-    name: '/test-transaction',
-    span_id: expect.stringMatching(SPAN_ID),
-    trace_id: segmentSpan.trace_id,
-    parent_span_id: segmentSpan.span_id,
-    start_timestamp: expect.any(Number),
-    end_timestamp: expect.any(Number),
-    is_segment: false,
-    status: 'ok',
-    attributes: {
-      ...commonAttributes(segmentSpan),
-      'sentry.op': { type: 'string', value: 'handler' },
-      'sentry.origin': { type: 'string', value: 'auto.http.express' },
-      'express.name': { type: 'string', value: '/test-transaction' },
-      'express.type': { type: 'string', value: 'request_handler' },
-      'http.route': { type: 'string', value: '/test-transaction' },
-    },
-  });
+  // `@nestjs/platform-node` runs on `node:http` directly, so there are no Express spans.
+  if (process.env.NEST_ADAPTER !== 'node') {
+    expect(findSpan(spans, '/test-transaction')).toEqual({
+      name: '/test-transaction',
+      span_id: expect.stringMatching(SPAN_ID),
+      trace_id: segmentSpan.trace_id,
+      parent_span_id: segmentSpan.span_id,
+      start_timestamp: expect.any(Number),
+      end_timestamp: expect.any(Number),
+      is_segment: false,
+      status: 'ok',
+      attributes: {
+        ...commonAttributes(segmentSpan),
+        'sentry.op': { type: 'string', value: 'handler' },
+        'sentry.origin': { type: 'string', value: 'auto.http.express' },
+        'express.name': { type: 'string', value: '/test-transaction' },
+        'express.type': { type: 'string', value: 'request_handler' },
+        'http.route': { type: 'string', value: '/test-transaction' },
+      },
+    });
+  }
 
   // The Nest handler span carries the callback name as an attribute rather than in its name, which
   // stays low cardinality under span streaming.

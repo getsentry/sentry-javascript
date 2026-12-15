@@ -26,6 +26,7 @@ import {
 } from '@sentry/conventions/attributes';
 import { GEN_AI_REQUEST_STREAM_ATTRIBUTE, GEN_AI_RESPONSE_STOP_REASON_ATTRIBUTE } from '../core/gen-ai-attributes';
 import { extractSystemInstructions, getTokenUsageAttributes } from '../core/utils';
+import type { GenAiOptions } from '../core/utils';
 import { LANGCHAIN_ORIGIN, ROLE_MAP } from './constants';
 import type { LangChainLLMResult, LangChainMessage, LangChainSerialized } from './types';
 
@@ -443,17 +444,14 @@ export function extractLlmResponseAttributes(
   if (Array.isArray(llmResult.generations)) {
     const finishReasons = llmResult.generations
       .flat()
-      .map(g => {
-        // v1 uses generationInfo.finish_reason
-        if (g.generationInfo?.finish_reason) {
-          return g.generationInfo.finish_reason;
-        }
-        // v0.3+ uses generation_info.finish_reason
-        if (g.generation_info?.finish_reason) {
-          return g.generation_info.finish_reason;
-        }
-        return null;
-      })
+      .map(
+        g =>
+          // v1 uses generationInfo, v0.3+ uses generation_info. The OpenAI Responses API sets neither and only
+          // reports it on the message.
+          g.generationInfo?.finish_reason ||
+          g.generation_info?.finish_reason ||
+          g.message?.response_metadata?.finish_reason,
+      )
       .filter((r): r is string => typeof r === 'string');
 
     if (finishReasons.length > 0) {
@@ -528,6 +526,15 @@ function findConversationIdEntry(source?: Record<string, unknown>): [string, str
     }
   }
   return undefined;
+}
+
+/**
+ * The recording decision of the LangGraph graph run that `metadata` belongs to. The graph's `invoke()`/`stream()`
+ * call decides once, and child runs inherit the decision through their metadata.
+ */
+export function getLangGraphRunRecording(metadata?: Record<string, unknown>): Required<GenAiOptions> | undefined {
+  const recording = metadata?.__sentry_langgraph__;
+  return isObjectLike(recording) ? (recording as Required<GenAiOptions>) : undefined;
 }
 
 /**

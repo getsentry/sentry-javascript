@@ -1,6 +1,7 @@
 import type { Span } from '@sentry/core';
-import { SPAN_STATUS_ERROR } from '@sentry/core';
-import { endStreamSpan, setOutputMessagesAttribute } from '../core/utils';
+import type { GenAiSpanResult } from '../core/span-hooks';
+import { endStreamSpan, getErrorStatus, setOutputMessagesAttribute } from '../core/utils';
+import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
 import type { MistralCompletionChunk, MistralToolCall } from './types';
 import { contentToString } from './utils';
 
@@ -104,10 +105,21 @@ function processChunk(chunk: MistralCompletionChunk, state: StreamingState, reco
   }
 }
 
+/**
+ * Whether a chunk carries new model output, which is what `gen_ai.response.time_to_first_chunk` measures.
+ * Role-only, usage-only and finish chunks do not.
+ */
+function hasOutput(chunk: MistralCompletionChunk): boolean {
+  return (chunk.choices ?? []).some(({ delta }) => !!(contentToString(delta?.content) || delta?.toolCalls?.length));
+}
+
 /** Mistral yields `CompletionEvent` objects that wrap the chunk under `data`. */
-function processEvent(event: unknown, state: StreamingState, recordOutputs: boolean): void {
+function processEvent(event: unknown, state: StreamingState, recordOutputs: boolean, span: Span): void {
   const chunk = (event as { data?: MistralCompletionChunk } | undefined)?.data;
   if (chunk && typeof chunk === 'object') {
+    if (hasOutput(chunk)) {
+      recordTimeToFirstChunk(span);
+    }
     processChunk(chunk, state, recordOutputs);
   }
 }
@@ -116,13 +128,14 @@ async function* instrumentIterator(
   iterate: () => AsyncIterator<unknown>,
   state: StreamingState,
   recordOutputs: boolean,
+  span: Span,
   claim: (consumer: StreamConsumer) => boolean,
   settle: (error?: unknown) => void,
 ): AsyncGenerator<unknown, void, unknown> {
   try {
     for await (const event of { [Symbol.asyncIterator]: iterate }) {
       if (claim('iterator')) {
-        processEvent(event, state, recordOutputs);
+        processEvent(event, state, recordOutputs, span);
       }
       yield event;
     }
@@ -138,6 +151,7 @@ function wrapReader(
   reader: StreamReaderLike,
   state: StreamingState,
   recordOutputs: boolean,
+  span: Span,
   claim: (consumer: StreamConsumer) => boolean,
   settle: (error?: unknown) => void,
   markCancelled: () => void,
@@ -160,7 +174,7 @@ function wrapReader(
             if (result.done) {
               settle();
             } else if (claim('reader')) {
-              processEvent(result.value, state, recordOutputs);
+              processEvent(result.value, state, recordOutputs, span);
             }
             return result;
           } catch (error) {
@@ -202,6 +216,7 @@ function wrapReader(
  */
 function instrumentedSource(readable: ReadableStreamLike): ReadableStream<unknown> {
   // The patched `getReader`, so reads are accumulated and the span is ended by the shared logic.
+  // oxlint-disable-next-line typescript/no-non-null-assertion -- only called when `getReader` is a function
   const reader = readable.getReader!();
 
   return new ReadableStream({
@@ -234,7 +249,13 @@ function instrumentedSource(readable: ReadableStreamLike): ReadableStream<unknow
  *
  * Returns `false` for a value that is not a stream, leaving it untouched.
  */
-export function instrumentEventStream(stream: unknown, span: Span, recordOutputs: boolean): boolean {
+export function instrumentEventStream(
+  stream: unknown,
+  span: Span,
+  recordOutputs: boolean,
+  abortSignal?: AbortSignal,
+  beforeSpanEnd?: (result: GenAiSpanResult<never>) => void,
+): boolean {
   if (!isAsyncIterable(stream)) {
     return false;
   }
@@ -262,7 +283,7 @@ export function instrumentEventStream(stream: unknown, span: Span, recordOutputs
     }
     settled = true;
     if (error !== undefined && !cancelled) {
-      span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
+      span.setStatus(getErrorStatus(abortSignal));
     }
 
     const toolCalls = Object.values(state.toolCalls);
@@ -278,11 +299,13 @@ export function instrumentEventStream(stream: unknown, span: Span, recordOutputs
       });
     }
 
-    endStreamSpan(span, { ...state, toolCalls }, recordOutputs);
+    endStreamSpan(span, { ...state, toolCalls }, recordOutputs, () =>
+      beforeSpanEnd?.(error !== undefined && !cancelled ? { error } : {}),
+    );
   };
 
   const iterate = stream[Symbol.asyncIterator].bind(stream);
-  const instrumented = instrumentIterator(iterate, state, recordOutputs, claim, settle);
+  const instrumented = instrumentIterator(iterate, state, recordOutputs, span, claim, settle);
   stream[Symbol.asyncIterator] = () => instrumented;
 
   const readable = stream as ReadableStreamLike;
@@ -290,7 +313,7 @@ export function instrumentEventStream(stream: unknown, span: Span, recordOutputs
   if (typeof readable.getReader === 'function') {
     const getReader = readable.getReader.bind(readable);
     readable.getReader = (...args: unknown[]) =>
-      wrapReader(getReader(...args), state, recordOutputs, claim, settle, markCancelled);
+      wrapReader(getReader(...args), state, recordOutputs, span, claim, settle, markCancelled);
   }
 
   if (typeof readable.cancel === 'function') {

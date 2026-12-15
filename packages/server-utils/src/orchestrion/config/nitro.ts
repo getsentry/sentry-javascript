@@ -17,6 +17,7 @@ import { registrationOnly } from './registration-only';
  * across patch tuples — so `>=2.0.0-0` matches `2.0.1-rc.*`. (Plain node-semver would not: it drops
  * prereleases of a higher patch tuple.)
  */
-export const nitroConfig = [
-  registrationOnly({ name: 'h3', versionRange: '>=2.0.0-0', filePath: 'dist/h3.mjs' }),
-] satisfies InstrumentationConfig[];
+export const nitroConfig = /* @__PURE__ */ (() =>
+  [
+    registrationOnly({ name: 'h3', versionRange: '>=2.0.0-0', filePath: 'dist/h3.mjs' }),
+  ] satisfies InstrumentationConfig[])();

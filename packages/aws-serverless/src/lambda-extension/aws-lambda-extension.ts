@@ -1,5 +1,7 @@
 import * as http from 'node:http';
+import * as https from 'node:https';
 import { buffer } from 'node:stream/consumers';
+import { constants, gunzipSync } from 'node:zlib';
 import {
   consoleSandbox,
   debug,
@@ -8,6 +10,7 @@ import {
   getEnvelopeEndpointWithUrlEncodedAuth,
   makeDsn,
 } from '@sentry/core';
+import { getHttpAgent } from '@sentry/node';
 import { DEBUG_BUILD } from './debug-build';
 
 /**
@@ -116,12 +119,11 @@ export class AwsLambdaExtension {
   /**
    * Starts the Sentry tunnel.
    */
-  public startSentryTunnel(): void {
+  public startSentryTunnel(port = 9000): http.Server {
     const allowedDsnComponents = getSentryDSNFromEnv();
 
     if (!allowedDsnComponents) {
       consoleSandbox(() => {
-        // eslint-disable-next-line no-console
         console.warn(
           'Sentry Lambda extension: SENTRY_DSN is not set or is invalid. The /envelope tunnel will forward ' +
             'any DSN in the envelope header without allowlist validation. Set SENTRY_DSN to the same DSN as ' +
@@ -134,10 +136,9 @@ export class AwsLambdaExtension {
       if (req.method === 'POST' && req.url?.startsWith('/envelope')) {
         try {
           const buf = await buffer(req);
-          // Extract the actual bytes from the Buffer by slicing its underlying ArrayBuffer
-          // This ensures we get only the data portion without any padding or offset
-          const envelopeBytes = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
-          const envelope = new TextDecoder().decode(envelopeBytes);
+          const contentEncoding = req.headers['content-encoding'];
+          // The Node transport gzips envelopes above 32 KB.
+          const envelope = contentEncoding === 'gzip' ? gunzipEnvelopeStart(buf) : buf.toString('utf8');
           const piece = envelope.split('\n')[0];
           const header = JSON.parse(piece || '{}') as { dsn?: string };
           const envelopeDsn = header.dsn;
@@ -165,14 +166,7 @@ export class AwsLambdaExtension {
             res.end(JSON.stringify({ error: 'Invalid DSN' }));
             return;
           }
-          const upstreamSentryUrl = getEnvelopeEndpointWithUrlEncodedAuth(dsn);
-
-          fetch(upstreamSentryUrl, {
-            method: 'POST',
-            body: envelopeBytes as BodyInit,
-          }).catch(err => {
-            DEBUG_BUILD && debug.error('Error sending envelope to Sentry', err);
-          });
+          forwardEnvelope(new URL(getEnvelopeEndpointWithUrlEncodedAuth(dsn)), buf, contentEncoding);
 
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({}));
@@ -187,15 +181,50 @@ export class AwsLambdaExtension {
       }
     });
 
-    server.listen(9000, () => {
-      DEBUG_BUILD && debug.log('Sentry proxy listening on port 9000');
+    server.listen(port, () => {
+      DEBUG_BUILD && debug.log(`Sentry proxy listening on port ${port}`);
     });
 
     server.on('error', err => {
       DEBUG_BUILD && debug.error('Error starting Sentry proxy', err);
       process.exit(1);
     });
+
+    return server;
   }
+}
+
+/**
+ * Decompresses the part of a gzipped envelope that holds its first line, the header with the DSN.
+ */
+function gunzipEnvelopeStart(body: Buffer): string {
+  // The tunnel only reads the header and forwards the body as it is. So it decompresses the first 4 KB only,
+  // which holds a header of the usual few hundred bytes, and not a body that can be many MB.
+  // `Z_SYNC_FLUSH` makes zlib accept the cut-off input.
+  const start = gunzipSync(body.subarray(0, 4096), { finishFlush: constants.Z_SYNC_FLUSH }).toString('utf8');
+
+  // The header ends at the first line break. Without one, the header is longer than this part and got cut,
+  // so it would not parse as JSON. Only then the full body is decompressed.
+  return start.includes('\n') ? start : gunzipSync(body).toString('utf8');
+}
+
+function forwardEnvelope(url: URL, body: Buffer, contentEncoding: string | undefined): void {
+  const req = (url.protocol === 'https:' ? https : http).request(
+    url,
+    {
+      method: 'POST',
+      // Without a retry on ECONNRESET, a keep-alive socket left stale by a freeze would drop the envelope.
+      agent: getHttpAgent(url, { keepAlive: false }),
+      headers: contentEncoding ? { 'content-encoding': contentEncoding } : {},
+    },
+    res => {
+      res.resume();
+    },
+  );
+  req.on('error', err => {
+    DEBUG_BUILD && debug.error('Error sending envelope to Sentry', err);
+  });
+  req.end(body);
 }
 
 /**

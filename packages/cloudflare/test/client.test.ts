@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setAsyncLocalStorageAsyncContextStrategy } from '@sentry/server-utils/no-diagnostic-channels';
 import { CloudflareClient, type CloudflareClientOptions } from '../src/client';
 import { makeFlushLock } from '../src/flush';
@@ -222,6 +222,40 @@ describe('CloudflareClient', () => {
         client.emit('spanStart', {} as any);
         client.emit('spanEnd', {} as any);
       }).not.toThrow();
+    });
+  });
+
+  describe('worker info stored by the Vite plugin', () => {
+    const globalWithWorkerInfo = globalThis as {
+      __SENTRY_CLOUDFLARE_WORKER__?: { name?: string; compatibilityDate?: string };
+    };
+
+    afterEach(() => {
+      delete globalWithWorkerInfo.__SENTRY_CLOUDFLARE_WORKER__;
+    });
+
+    it('uses the worker name as serverName and the compatibility date as runtime version', () => {
+      globalWithWorkerInfo.__SENTRY_CLOUDFLARE_WORKER__ = { name: 'my-worker', compatibilityDate: '2025-06-17' };
+
+      const client = new CloudflareClient(MOCK_CLIENT_OPTIONS);
+
+      expect(client.getOptions().serverName).toBe('my-worker');
+      expect(client.getOptions().runtime).toEqual({ name: 'cloudflare', version: '2025-06-17' });
+    });
+
+    it('prefers the serverName option over the worker name', () => {
+      globalWithWorkerInfo.__SENTRY_CLOUDFLARE_WORKER__ = { name: 'my-worker' };
+
+      const client = new CloudflareClient({ ...MOCK_CLIENT_OPTIONS, serverName: 'user-server' });
+
+      expect(client.getOptions().serverName).toBe('user-server');
+    });
+
+    it('has no serverName and no runtime version without stored worker info', () => {
+      const client = new CloudflareClient(MOCK_CLIENT_OPTIONS);
+
+      expect(client.getOptions().serverName).toBeUndefined();
+      expect(client.getOptions().runtime).toEqual({ name: 'cloudflare' });
     });
   });
 
@@ -603,6 +637,30 @@ describe('CloudflareClient', () => {
         expect(flushMock).toHaveBeenCalledTimes(2);
         expect(ctx.waitUntil).toHaveBeenCalledTimes(1);
       }, ctx as never);
+    });
+
+    it('drains again for an envelope another invocation sends while the boundary flush is sending', async () => {
+      let finishBoundaryDrain: (value: boolean) => void = () => undefined;
+      const flushMock = vi
+        .fn()
+        .mockImplementationOnce(() => new Promise<boolean>(resolve => (finishBoundaryDrain = resolve)))
+        .mockResolvedValue(true);
+      const client = makeEagerFlushClient(flushMock);
+      const ctxA = { waitUntil: vi.fn(), passThroughOnException: vi.fn() };
+      const ctxB = { waitUntil: vi.fn(), passThroughOnException: vi.fn() };
+
+      const flushPromise = withInvocationIsolationScope(() => client.flush(10), ctxA as never);
+      await vi.waitFor(() => expect(flushMock).toHaveBeenCalledTimes(1));
+
+      withInvocationIsolationScope(() => {
+        reachFlushPoint();
+        client.emit('afterEnvelope', {});
+      }, ctxB as never);
+
+      finishBoundaryDrain(true);
+      await flushPromise;
+
+      expect(flushMock).toHaveBeenCalledTimes(2);
     });
 
     it('does not flush eagerly per envelope when cacheClient is disabled', () => {

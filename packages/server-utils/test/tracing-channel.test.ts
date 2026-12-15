@@ -19,6 +19,7 @@ import {
 } from '@sentry/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bindTracingChannelToSpan } from '../src/tracing-channel';
+import { getDefaultTestClientOptions, init } from './mocks/client';
 
 interface TestStore {
   scope: Scope;
@@ -168,6 +169,24 @@ describe('bindTracingChannelToSpan', () => {
     );
 
     expect(childParentSpanId).toBe(parent.spanContext().spanId);
+  });
+
+  it('parents child spans to the enclosing span when the bound span is an ignored child', () => {
+    installTestAsyncContextStrategy();
+    init(getDefaultTestClientOptions({ tracesSampleRate: 1, traceLifecycle: 'stream', ignoreSpans: ['ignored-span'] }));
+
+    startSpan({ name: 'parent-span' }, parent => {
+      const ignoredSpan = startInactiveSpan({ name: 'ignored-span' });
+      const { channel } = bindTracingChannelToSpan(
+        tracingChannel<{ operation: string }>('test:bind-span:ignored-child'),
+        () => ignoredSpan,
+      );
+
+      const child = channel.traceSync(() => startInactiveSpan({ name: 'child-span' }), { operation: 'read' });
+
+      expect(child.isRecording()).toBe(true);
+      expect(spanToJSON(child).parent_span_id).toBe(parent.spanContext().spanId);
+    });
   });
 
   it('restores the caller context in a callback dispatched from a detached context (asyncStart rebind)', async () => {
@@ -727,6 +746,25 @@ describe('bindTracingChannelToSpan', () => {
       expect(openWhenCalled).toBe(true);
       expect(spanToJSON(span).end_timestamp).toBeDefined();
       expect(spanToJSON(span).attributes.enriched).toBe(true);
+    });
+
+    it('still ends the span when it throws', () => {
+      installTestAsyncContextStrategy();
+      initTestClient();
+
+      const span = startInactiveSpan({ name: 'channel-span' });
+      const { channel } = bindTracingChannelToSpan(
+        tracingChannel<{ operation: string }>('test:beforeSpanEnd:throws'),
+        () => span,
+        {
+          beforeSpanEnd() {
+            throw new Error('boom');
+          },
+        },
+      );
+
+      expect(channel.traceSync(() => 'ok', { operation: 'read' })).toBe('ok');
+      expect(spanToJSON(span).end_timestamp).toBeDefined();
     });
 
     it('runs before the span is ended on async completion', async () => {

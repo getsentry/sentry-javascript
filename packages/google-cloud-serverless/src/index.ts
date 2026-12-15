@@ -38,6 +38,7 @@ export {
   withScope,
   withIsolationScope,
   makeNodeTransport,
+  getHttpAgent,
   NodeClient,
   defaultStackParser,
   lastEventId,
@@ -63,6 +64,7 @@ export {
   mistralAIIntegration,
   openAIIntegration,
   groqIntegration,
+  tanstackAIIntegration,
   togetherAIIntegration,
   typesafeIntegration,
   langChainIntegration,
@@ -115,6 +117,7 @@ export {
   honoIntegration,
   honoMiddleware,
   koaIntegration,
+  orpcIntegration,
   // oxlint-disable-next-line typescript/no-deprecated
   setupKoaErrorHandler,
   fastifyIntegration,
@@ -138,6 +141,7 @@ export {
   postgresIntegration,
   postgresJsIntegration,
   neonIntegration,
+  clickhouseIntegration,
   prismaIntegration,
   openTelemetryIntegration,
   getOtlpTracesEndpoint,
@@ -204,7 +208,12 @@ export {
   eveIntegration,
   getInstrumentedModuleNames,
 } from '@sentry/node';
-export type { HandleTunnelRequestOptions, ServerTunnelOptions, TunnelRequestLike } from '@sentry/node';
+export type {
+  ExhaustiveDataCollection,
+  HandleTunnelRequestOptions,
+  ServerTunnelOptions,
+  TunnelRequestLike,
+} from '@sentry/node';
 
 export {
   captureConsoleIntegration,

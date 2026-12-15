@@ -21,6 +21,7 @@ export type {
   Metric,
   ExclusiveEventHintOrCaptureContext,
   CaptureContext,
+  ExhaustiveDataCollection,
 } from '@sentry/core';
 
 export {
@@ -63,6 +64,7 @@ export {
   withScope,
   withIsolationScope,
   makeNodeTransport,
+  getHttpAgent,
   NodeClient,
   defaultStackParser,
   lastEventId,
@@ -87,6 +89,7 @@ export {
   mistralAIIntegration,
   openAIIntegration,
   groqIntegration,
+  tanstackAIIntegration,
   togetherAIIntegration,
   typesafeIntegration,
   langChainIntegration,
@@ -141,6 +144,7 @@ export {
   honoIntegration,
   honoMiddleware,
   koaIntegration,
+  orpcIntegration,
   // oxlint-disable-next-line typescript/no-deprecated
   setupKoaErrorHandler,
   genericPoolIntegration,
@@ -161,6 +165,7 @@ export {
   postgresIntegration,
   postgresJsIntegration,
   neonIntegration,
+  clickhouseIntegration,
   prismaIntegration,
   openTelemetryIntegration,
   getOtlpTracesEndpoint,

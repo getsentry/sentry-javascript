@@ -1,5 +1,5 @@
 import { sentryVitePlugin } from '@sentry/bundler-plugins/vite';
-import { warnOnRemovedBuildOptions } from '@sentry/core';
+import { resolveSourceMapsFeatures, warnOnConflictingSourceMapOptions, warnOnRemovedBuildOptions } from '@sentry/core';
 import { type Plugin } from 'vite';
 import type { SentryReactRouterBuildOptions } from './types';
 
@@ -8,6 +8,8 @@ import type { SentryReactRouterBuildOptions } from './types';
  */
 export async function makeCustomSentryVitePlugins(options: SentryReactRouterBuildOptions): Promise<Plugin[]> {
   warnOnRemovedBuildOptions(options, ['unstable_sentryVitePluginOptions']);
+  // The Vite plugin does not get the user's source map options.
+  warnOnConflictingSourceMapOptions(options.sourcemaps);
 
   const {
     debug,
@@ -37,11 +39,13 @@ export async function makeCustomSentryVitePlugins(options: SentryReactRouterBuil
     org: org ?? process.env.SENTRY_ORG,
     project: project ?? process.env.SENTRY_PROJECT,
     reactComponentAnnotation,
-    release,
+    // A release in the chunks changes their hashes on every release. `makeClientReleasePlugin` gives the server build
+    // the release itself and has the server pass it to the browser SDK in the page.
+    release: { ...release, inject: false },
     silent,
     telemetry: telemetry ?? true,
-    // Release creation runs in the plugin's `writeBundle` even with `sourcemaps.disable` set below,
-    // so the plugin needs its own URL rather than relying on the `sentryOnBuildEnd` CLI instance.
+    // Release creation runs in the plugin's `writeBundle` even with the source map handling switched
+    // off below, so the plugin needs its own URL rather than relying on the `sentryOnBuildEnd` CLI instance.
     url: sentryUrl,
     _metaOptions: {
       telemetry: {
@@ -49,12 +53,15 @@ export async function makeCustomSentryVitePlugins(options: SentryReactRouterBuil
       },
     },
     sourcemaps: {
-      // Debug ID injection and upload are handled by the `sentryOnBuildEnd` hook, so the Vite plugin
-      // must never do it as well - that would inject a second debug ID per chunk and break source
-      // map resolution.
-      disable: true,
-      // The plugin deletes these in a `finally` block that runs regardless of `disable`, which would
-      // remove the maps before `sentryOnBuildEnd` gets to upload them. Deletion happens there instead.
+      // React Router hashes the client files for Subresource Integrity before `sentryOnBuildEnd`
+      // runs, so the debug IDs must be in the files by then. `sentryOnBuildEnd` uploads, and its
+      // CLI inject step leaves files that already carry a debug ID unchanged.
+      upload: false,
+      injectDebugIds: resolveSourceMapsFeatures(options.sourcemaps).injectDebugIds,
+      // `makeEnableSourceMapsPlugin` decides whether there are source maps, and `sentryOnBuildEnd`
+      // deletes them after the upload, so the plugin must neither turn them on nor remove them.
+      sdkDeleteSourceMaps: false,
+      // oxlint-disable-next-line typescript/no-deprecated
       filesToDeleteAfterUpload: undefined,
     },
   }) as Plugin[];

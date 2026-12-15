@@ -18,6 +18,7 @@ import type { TracingChannelLifeCycleOptions } from '../../tracing-channel';
 import { bindTracingChannelToSpan, safeChannelCallback } from '../../tracing-channel';
 import { AWS_SDK_ORIGIN_INTEGRATION_NAME } from './constants';
 import { ServicesExtensions } from './services';
+import type { BedrockRuntimeOptions } from './services/bedrock-runtime';
 import type { NormalizedRequest, NormalizedResponse, RequestMetadata } from './types';
 import { extractAttributesFromNormalizedRequest, normalizeV3Request, removeSuffixFromStringIfExists } from './utils';
 
@@ -63,8 +64,11 @@ function setMetadataAttributes(span: Span, metadata: Record<string, any> | undef
   }
 }
 
-const _awsIntegration = (() => {
-  const servicesExtensions = new ServicesExtensions();
+// `recordInputs` and `recordOutputs` apply to Bedrock Runtime calls, the only AWS calls that carry prompts and responses.
+export type AwsIntegrationOptions = BedrockRuntimeOptions;
+
+const _awsIntegration = ((options?: AwsIntegrationOptions) => {
+  const servicesExtensions = new ServicesExtensions(options);
 
   return {
     name: INTEGRATION_NAME,
@@ -194,6 +198,7 @@ function instrumentAwsSdk(servicesExtensions: ServicesExtensions): void {
             httpStatusCode: errMetadata?.httpStatusCode,
             extendedRequestId: err?.extendedRequestId ?? errMetadata?.extendedRequestId,
           });
+          servicesExtensions.errorHook(normalizedRequest, data.error, span);
           return;
         }
 
@@ -250,4 +255,4 @@ function instrumentAwsSdk(servicesExtensions: ServicesExtensions): void {
  * spans identical to the OTel `@opentelemetry/instrumentation-aws-sdk` integration. Requires the
  * Sentry runtime hook or bundler plugin.
  */
-export const awsIntegration = defineIntegration(_awsIntegration);
+export const awsIntegration = /* @__PURE__ */ defineIntegration(_awsIntegration);

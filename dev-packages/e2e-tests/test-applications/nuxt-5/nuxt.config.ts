@@ -1,5 +1,15 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
-const tunnelVariant = !!process.env.E2E_TEST_TUNNEL;
+// The runtime variants set `RUNTIME` for the build, see dev-packages/e2e-tests/README.md.
+const runtime = process.env.RUNTIME || 'node';
+const cloudflare = runtime === 'cloudflare';
+
+// `node:sqlite` is not available on Bun, which has its own SQLite module, and on Cloudflare, which has D1.
+function database(name: string, binding: string) {
+  if (cloudflare) {
+    return { connector: 'cloudflare-d1', options: { bindingName: binding } } as const;
+  }
+  return { connector: runtime === 'bun' ? 'bun-sqlite' : 'sqlite', options: { name } } as const;
+}
 
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
@@ -14,39 +24,32 @@ export default defineNuxtConfig({
     '/rendering-modes/pre-rendered-page': { prerender: true },
   },
 
-  // The base-path variant serves the app, and so the tunnel, under `/app`.
-  ...(process.env.E2E_TEST_BASE_PATH && { app: { baseURL: `${process.env.E2E_TEST_BASE_PATH}/` } }),
-
   modules: ['@pinia/nuxt', '@sentry/nuxt/module'],
   runtimeConfig: {
     public: {
       sentry: {
-        // The tunnel variant forwards to the test proxy, so the DSN has to point there.
-        dsn: tunnelVariant ? 'http://public@localhost:3031/1337' : 'https://public@dsn.ingest.sentry.io/1337',
+        dsn: 'https://public@dsn.ingest.sentry.io/1337',
       },
-      e2eTunnel: tunnelVariant,
     },
   },
   nitro: {
-    // Nitro v3 only routes `defineCachedFunction`/`defineCachedHandler` through KV storage (which the SDK
-    // instruments) with the `kv` cache driver. The default `memory` driver bypasses KV storage entirely.
-    cache: { driver: 'kv' },
+    ...(cloudflare && {
+      // The Sentry module sets up the SDK from `sentry.cloudflare.config.ts`, because the Nitro preset does not use
+      // `sentry.server.config.ts`.
+      preset: 'cloudflare_module',
+      cloudflare: { nodeCompat: true, deployConfig: false },
+    }),
+    // Files for one runtime replace their counterpart in the copy of the app for that runtime, see
+    // dev-packages/e2e-tests/README.md, and are no routes of their own.
+    ignore: ['**/*.cloudflare.ts'],
+    ...(process.env.E2E_TEST_CACHE_DRIVER && { cache: { driver: process.env.E2E_TEST_CACHE_DRIVER } }),
     experimental: {
       database: true,
     },
     database: {
-      default: {
-        connector: 'sqlite',
-        options: { name: 'db' },
-      },
-      users: {
-        connector: 'sqlite',
-        options: { name: 'users_db' },
-      },
-      analytics: {
-        connector: 'sqlite',
-        options: { name: 'analytics_db' },
-      },
+      default: database('db', 'DB'),
+      users: database('users_db', 'USERS_DB'),
+      analytics: database('analytics_db', 'ANALYTICS_DB'),
     },
     storage: {
       'test-storage': {

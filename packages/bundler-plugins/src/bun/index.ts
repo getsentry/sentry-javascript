@@ -1,4 +1,4 @@
-import type { Options } from '../core';
+import type { Options, SourceMapDecision, SourceMapKind } from '../core';
 import {
   createSentryBuildPluginManager,
   generateReleaseInjectorCode,
@@ -6,6 +6,9 @@ import {
   getDebugIdSnippet,
   createDebugIdUploadFunction,
   CodeInjection,
+  getSourceMapFeatures,
+  getServerModulesDefinition,
+  isJsFile,
 } from '../core';
 import * as fs from 'node:fs';
 
@@ -14,11 +17,15 @@ interface BunBuildArtifact {
   kind: string;
 }
 
+type BunSourceMapSetting = 'none' | 'linked' | 'inline' | 'external' | boolean;
+
 interface BunBuildConfig {
   banner?: string;
-  sourcemap?: 'none' | 'linked' | 'inline' | 'external' | boolean;
+  sourcemap?: BunSourceMapSetting;
   outdir?: string;
   define?: Record<string, string>;
+  target?: 'browser' | 'bun' | 'node';
+  format?: 'esm' | 'cjs' | 'iife';
 }
 
 interface BunPluginBuilder {
@@ -41,6 +48,22 @@ const DEBUG_ID_PLACEHOLDER = 'sentry-bun-debug-id-placeholder-0000';
 // Bun writes `//# sourceMappingURL=` after this comment for linked and
 // inline source maps, so match the last debug ID line, not the file end.
 const BUN_DEBUG_ID_REGEX = /^\/\/# debugId=([0-9a-fA-F]{32})$(?![\s\S]*^\/\/# debugId=)/m;
+
+function sourceMapKindFromBunSetting(setting: BunSourceMapSetting | undefined): SourceMapKind {
+  switch (setting) {
+    case undefined:
+      return 'unset';
+    case false:
+    case 'none':
+      return 'off';
+    case 'external':
+      return 'hidden';
+    case 'inline':
+      return 'inline';
+    default:
+      return 'visible';
+  }
+}
 
 function bunDebugIdToUuid(bunDebugId: string): string {
   const hex = bunDebugId.toLowerCase();
@@ -66,7 +89,15 @@ export function sentryBunPlugin(userOptions: Options = {}): BunPlugin {
     return { name: 'sentry-bun-noop-plugin', setup: () => undefined };
   }
 
+  const sourceMapFeatures = getSourceMapFeatures(options);
+
   const staticInjectionCode = new CodeInjection();
+
+  if (options.release.inject === 'html') {
+    logger.warn(
+      "`release.inject: 'html'` is not supported by the Bun plugin. Injecting the release into the startup chunks instead.",
+    );
+  }
 
   if (!options.release.inject) {
     logger.debug('Release injection disabled via `release.inject` option. Will not inject release.');
@@ -114,10 +145,17 @@ export function sentryBunPlugin(userOptions: Options = {}): BunPlugin {
         return;
       }
 
-      // Without `outdir`, Bun writes no files that the placeholder can be
-      // replaced in.
+      // Without `outdir`, Bun keeps the output in memory, so there are no
+      // files to stamp, upload or delete.
+      const sourceMapDecision: SourceMapDecision = config.outdir
+        ? sentryBuildPluginManager.sourceMaps.decide(sourceMapKindFromBunSetting(config.sourcemap))
+        : { enableHidden: false, deleteAfterUpload: false };
+      if (sourceMapDecision.enableHidden) {
+        config.sourcemap = 'external';
+      }
+
       const injectDebugIds =
-        options.sourcemaps?.disable !== true && !!config.outdir && !!config.sourcemap && config.sourcemap !== 'none';
+        sourceMapFeatures.injectDebugIds && !!config.outdir && !!config.sourcemap && config.sourcemap !== 'none';
 
       const injectionCode = new CodeInjection();
       injectionCode.append(staticInjectionCode);
@@ -138,13 +176,26 @@ export function sentryBunPlugin(userOptions: Options = {}): BunPlugin {
         config.define = { ...config.define, ...replacementStringValues };
       }
 
+      const serverModules = sentryBuildPluginManager.getModuleVersions({
+        // Without a `target`, Bun builds `format: 'cjs'` for Node.
+        isServerBuild:
+          config.target === 'bun' || config.target === 'node' || (!config.target && config.format === 'cjs'),
+      });
+      if (serverModules) {
+        config.define = { ...config.define, ...getServerModulesDefinition(serverModules) };
+      }
+
       const freeGlobalDependencyOnBuildArtifacts = createDependencyOnBuildArtifacts();
       const upload = createDebugIdUploadFunction({ sentryBuildPluginManager });
 
       build.onEnd(async result => {
+        const { sourceMaps } = sentryBuildPluginManager;
+        const allMaps = result.outputs.filter(output => output.kind === 'sourcemap').map(output => output.path);
+
         try {
           await sentryBuildPluginManager.createRelease();
 
+          const deleteWithoutUpload = sourceMapDecision.deleteAfterUpload && !sourceMaps.uploadPossible;
           if (injectDebugIds) {
             const bundlePaths = result.outputs
               .filter(output => output.kind === 'entry-point' || output.kind === 'chunk')
@@ -152,10 +203,40 @@ export function sentryBunPlugin(userOptions: Options = {}): BunPlugin {
 
             await Promise.all(bundlePaths.map(replaceDebugIdPlaceholder));
 
-            if (options.sourcemaps?.disable !== 'disable-upload') {
-              await upload(bundlePaths);
+            if (sourceMapFeatures.upload) {
+              const { uploaded, uploadedSourceMapPaths } = await upload(bundlePaths);
+
+              // Bun writes before `onEnd` runs, so the maps are deleted from
+              // disk. A map the plugin turned on never stays in the output. A
+              // map the user turned on is only deleted once it was uploaded,
+              // unless `sourcemaps.delete` asks for it.
+              if (sourceMapDecision.deleteAfterUpload && !deleteWithoutUpload) {
+                const mapsToDelete = sourceMapDecision.removeAllSourceMaps ? allMaps : uploadedSourceMapPaths;
+
+                if (uploaded || options.sourcemaps?.delete === true) {
+                  await sourceMaps.deleteFromOutput(mapsToDelete);
+                } else if (mapsToDelete.length > 0) {
+                  logger.error('The source maps were not uploaded, so they stay in the build output.');
+                }
+              }
             }
           }
+
+          if (deleteWithoutUpload) {
+            const bundleOf = (map: string): string => map.slice(0, -'.map'.length);
+            const isUploaded = (map: string): boolean =>
+              isJsFile(bundleOf(map)) && sourceMaps.shouldUpload(bundleOf(map));
+            await sourceMaps.deleteFromOutput(
+              sourceMapDecision.removeAllSourceMaps ? allMaps : allMaps.filter(isUploaded),
+            );
+          }
+        } catch (error) {
+          // Bun already wrote the maps, and `sourcemaps.delete: true` also
+          // applies when the release or upload step fails.
+          if (options.sourcemaps?.delete === true && sourceMapDecision.deleteAfterUpload) {
+            await sourceMaps.deleteFromOutput(allMaps);
+          }
+          throw error;
         } finally {
           freeGlobalDependencyOnBuildArtifacts();
           await sentryBuildPluginManager.deleteArtifacts();

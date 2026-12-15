@@ -1,3 +1,4 @@
+import type { AutoInstrumentOption } from '@sentry/bundler-plugins/core';
 import type {
   BuildTimeOptionsBase,
   GLOBAL_OBJ,
@@ -13,6 +14,12 @@ export type ExportedNextConfig = NextConfigObject | NextConfigFunction;
 type NextRewrite = {
   source: string;
   destination: string;
+};
+
+type NextHeader = {
+  source: string;
+  headers: { key: string; value: string }[];
+  locale?: false;
 };
 
 export interface WebpackPluginInstance {
@@ -48,6 +55,8 @@ export type NextConfigObject = {
         fallback?: NextRewrite[];
       }
   >;
+  // Response headers to set on matching paths
+  headers?: () => Promise<NextHeader[]>;
   cacheComponents?: boolean;
   // Packages that Next.js compiles, also in `node_modules`
   transpilePackages?: string[];
@@ -66,6 +75,7 @@ export type NextConfigObject = {
   turbopack?: TurbopackOptions;
   compiler?: {
     define?: Record<string, string | boolean>;
+    defineServer?: Record<string, string | boolean>;
     runAfterProductionCompile?: (context: { distDir: string; projectDir: string }) => Promise<void> | void;
   };
 };
@@ -74,18 +84,24 @@ export type SentryBuildWebpackOptions = {
   /**
    * Automatically instrument Next.js data fetching methods and Next.js API routes with error and performance monitoring.
    * Defaults to `true`.
+   *
+   * @deprecated Use `autoInstrument` instead, e.g. `autoInstrument: { serverFunctions: false }`.
    */
-  autoInstrumentServerFunctions?: boolean;
+  autoInstrumentServerFunctions?: boolean; // TODO(v12): remove this option
 
   /**
    * Automatically instrument Next.js middleware with error and performance monitoring. Defaults to `true`.
+   *
+   * @deprecated Use `autoInstrument` instead, e.g. `autoInstrument: { middleware: false }`.
    */
-  autoInstrumentMiddleware?: boolean;
+  autoInstrumentMiddleware?: boolean; // TODO(v12): remove this option
 
   /**
    * Automatically instrument components in the `app` directory with error monitoring. Defaults to `true`.
+   *
+   * @deprecated Use `autoInstrument` instead, e.g. `autoInstrument: { appDirectory: false }`.
    */
-  autoInstrumentAppDirectory?: boolean;
+  autoInstrumentAppDirectory?: boolean; // TODO(v12): remove this option
 
   /**
    * Automatically create cron monitors in Sentry for your Vercel Cron Jobs if configured via `vercel.json`.
@@ -200,12 +216,28 @@ export type SentryBuildOptions = Omit<
   /**
    * Options related to managing the Sentry releases for a build.
    *
-   * Note that `release.inject` is not configurable. The Next.js SDK always injects the release value
-   * itself, because the bundler plugin's own release injection breaks the `app` directory.
-   *
    * More info: https://docs.sentry.io/product/releases/
    */
-  release?: Omit<NonNullable<BuildTimeOptionsBase['release']>, 'inject'>;
+  release?: Omit<NonNullable<BuildTimeOptionsBase['release']>, 'inject'> & {
+    /**
+     * Whether to inject the release into the client bundles.
+     *
+     * The release name usually changes on every commit, so the chunks that contain it get new content hashes, and
+     * new file names, on every release, and returning visitors download them again.
+     *
+     * Set this to `false` to keep the release out of the client bundles. The SDK then adds a `Server-Timing` header
+     * with the release to every page response, and the browser SDK reads it from there. This needs a page served
+     * over HTTPS (or from `localhost`) to a browser that exposes `Server-Timing` to scripts (Safari 16.4 or later),
+     * and a host that applies the `headers` of `next.config.js`. Events from other browsers have no release, unless
+     * you pass `release` to `Sentry.init`. With `output: 'export'` there is no server to send the header, so the SDK
+     * injects the release anyway.
+     *
+     * The server and edge SDKs get the release either way.
+     *
+     * @default true
+     */
+    inject?: boolean;
+  };
 
   /**
    * Automatic instrumentation of server-side dependencies at build time.
@@ -217,6 +249,22 @@ export type SentryBuildOptions = Omit<
    * @default true
    */
   buildTimeInstrumentation?: boolean;
+
+  /**
+   * Automatic instrumentation of your app code at build time, by target.
+   *
+   * Turbopack builds do not use these targets yet.
+   *
+   * - `serverFunctions`: pages, data fetching methods and API routes in the `pages` directory
+   * - `middleware`: the middleware
+   * - `appDirectory`: server components and route handlers in the `app` directory
+   *
+   * Set to `false` to turn off all targets, or pass an object to turn single targets on or off.
+   * The targets that the object does not name stay on.
+   *
+   * @default true
+   */
+  autoInstrument?: AutoInstrumentOption<{ serverFunctions: boolean; middleware: boolean; appDirectory: boolean }>;
 
   /**
    * A key that is used to identify the application in the Sentry bundler plugins.
@@ -309,9 +357,12 @@ export type SentryBuildOptions = Omit<
   /**
    * Options for the route manifest injection feature.
    *
-   * The route manifest is a build-time generated mapping of your Next.js App Router
+   * The route manifest is a build-time generated mapping of your Next.js App Router and Pages Router
    * routes that enables Sentry to group transactions by parameterized route names
    * (e.g., `/users/:id` instead of `/users/123`, `/users/456`, etc.).
+   *
+   * The server also names proxy runs after the route of the request with it. Only the server gets route handlers
+   * (`route.ts`); the client bundle holds pages only.
    *
    * Set to `false` to disable route manifest injection entirely.
    *
@@ -384,6 +435,21 @@ export type SentryBuildOptions = Omit<
   useRunAfterProductionCompileHook?: boolean;
 
   /**
+   * Keeps everything Sentry writes into a prerendered page identical between regenerations. Use this if your
+   * platform only bills an ISR write when the output changed, such as Vercel. Without it, Sentry makes every
+   * regeneration of a sampled prerender differ, even if your content did not change.
+   *
+   * With this option, the pageload of a prerendered page no longer links to the trace of the prerender, so you
+   * cannot open that trace from the pageload in Sentry. The pageload also does not report
+   * `page.server_rendering.age`. It is still marked with `page.server_rendering.type`.
+   *
+   * This only covers what Sentry adds. The page still changes when your own content does.
+   *
+   * @default false
+   */
+  deterministicPrerenders?: boolean;
+
+  /**
    * Contains a set of experimental flags that might change in future releases. These flags enable
    * features that are still in development and may be modified, renamed, or removed without notice.
    * Use with caution in production environments.
@@ -429,7 +495,7 @@ export type SentryBuildOptions = Omit<
 
 type SentryBuildSourceMapsOptions = Omit<
   NonNullable<BuildTimeOptionsBase['sourcemaps']>,
-  'ignore' | 'filesToDeleteAfterUpload'
+  'ignore' | 'filesToDeleteAfterUpload' | 'delete'
 > & {
   /**
    * A glob or an array of globs that specifies which build artifacts should not be uploaded to Sentry.
@@ -443,36 +509,38 @@ type SentryBuildSourceMapsOptions = Omit<
    */
   ignore?: string | string[];
 
+  // TODO(v12): Remove.
   /**
-   * A glob or an array of globs that specifies which source map files should be deleted after being uploaded to Sentry.
+   * @deprecated Use `sourcemaps.delete` instead. `delete: true` removes all client source maps. To delete other
+   * files, run a script after the build.
    *
-   * When set, this overrides the default deletion behavior of `deleteSourcemapsAfterUpload`.
-   *
-   * Use this option when you need fine-grained control over which source maps are deleted.
-   *
-   * @example
-   * ```javascript
-   * withSentryConfig(nextConfig, {
-   *   sourcemaps: {
-   *     filesToDeleteAfterUpload: ['.next/static/**\/*.map'],
-   *   },
-   * });
-   * ```
+   * A glob or an array of globs that specifies the files to delete after the upload to Sentry. When set, it replaces
+   * the files that Sentry deletes by default.
    */
   filesToDeleteAfterUpload?: string | string[];
 
+  // TODO(v12): Remove.
   /**
-   * Toggle whether generated source maps within your Next.js build folder should be automatically deleted after being
-   * uploaded to Sentry.
+   * @deprecated Use `sourcemaps.delete` instead.
    *
-   * Only applies to source maps the SDK generated itself. Setting `disable` to `true` or `"disable-upload"` leaves
-   * source map generation entirely to your Next.js config, so nothing is auto-deleted either.
-   *
-   * Defaults to `true`.
+   * Whether the client source maps within your Next.js build folder are deleted after the upload to Sentry. Server
+   * source maps are kept. `true` deletes all client source maps.
    */
-  // TODO(v12): Collapse into `filesToDeleteAfterUpload`, which already overrides this and is part of the shared
-  // build-time options. Two ways to express the same thing is one too many for a public API.
   deleteSourcemapsAfterUpload?: boolean;
+
+  /**
+   * Whether the client source maps are removed from your Next.js build folder. Server source maps are kept.
+   *
+   * - `true`: Sentry removes every client source map, also the ones you turned on yourself (for example with
+   *   `productionBrowserSourceMaps`) and the ones that were not uploaded.
+   * - `false`: Sentry removes no source map. When the source map setting is not set, Sentry turns source maps on
+   *   and they stay in the build output.
+   *
+   * Defaults to `true` for webpack builds and for Turbopack builds in which the SDK turns on the client source maps.
+   * Without an upload (`upload: false` or `injectDebugIds: false`), nothing is removed unless you set this option
+   * to `true`.
+   */
+  delete?: boolean;
 };
 
 export type NextConfigFunction = (

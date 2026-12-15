@@ -21,6 +21,7 @@ export type {
   Metric,
   ExclusiveEventHintOrCaptureContext,
   CaptureContext,
+  ExhaustiveDataCollection,
 } from '@sentry/core';
 
 export type { CloudflareOptions } from './client';
@@ -134,6 +135,7 @@ export { _INTERNAL_wrapRequestHandler, getDefaultIntegrations, init as _INTERNAL
 export { getFinalOptions as _INTERNAL_getFinalOptions } from './options';
 
 export { httpServerIntegration } from './integrations/httpServer';
+export { addServerTimingTraceHeader } from '@sentry/server-utils/request-handler';
 export { fetchIntegration } from './integrations/fetch';
 export type { FetchIntegrationOptions } from '@sentry/core';
 export { spotlightIntegration } from './integrations/spotlight';
@@ -192,8 +194,10 @@ export {
   mysql2Integration,
   mysqlIntegration,
   neonIntegration,
+  clickhouseIntegration,
   nitroIntegration,
   openAIIntegration,
+  orpcIntegration,
   piAiIntegration,
   piDurableIntegration,
   postgresIntegration,
@@ -201,6 +205,7 @@ export {
   redisIntegration,
   SentryMastraExporter,
   tediousIntegration,
+  tanstackAIIntegration,
   togetherAIIntegration,
   typesafeIntegration,
 } from '@sentry/server-utils';

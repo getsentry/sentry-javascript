@@ -18,8 +18,9 @@ export interface FlueErrorInfo {
 }
 
 /**
- * One event from Flue's observation stream. Only the fields we read are declared; Flue emits more
- * event types than are handled here, and unknown types are ignored.
+ * One event from Flue's observation stream. Only the fields we read are declared, and none of these
+ * types carry an index signature, because Flue's own types have none and would not be assignable.
+ * Flue emits more event types than are handled here, and unknown types are ignored.
  */
 export interface FlueObservation {
   type: string;
@@ -64,7 +65,7 @@ export interface FlueExecutionContext {
 }
 
 export interface FlueEventContext {
-  agentName?: string;
+  agentName?: string | undefined;
 }
 
 /** The object `instrument()` accepts. */
@@ -74,3 +75,19 @@ export interface FlueInstrumentation {
   interceptor: <T>(operation: FlueExecutionOperation, ctx: FlueExecutionContext, next: () => Promise<T>) => Promise<T>;
   dispose: () => void;
 }
+
+/** The call that `recordInputs`/`recordOutputs` decide on. */
+export type FlueCallInfo =
+  | {
+      /** A model call, which pi-ai reports as a `gen_ai.chat` span. */
+      operation: 'chat';
+      /** The model operation and its context, as Flue hands them to the interceptor. */
+      execution: FlueExecutionOperation;
+      context: FlueExecutionContext;
+    }
+  | {
+      operation: 'execute_tool';
+      /** The `tool_start` observation and its context, as Flue hands them to `observe`. */
+      observation: FlueObservation;
+      context: FlueEventContext;
+    };

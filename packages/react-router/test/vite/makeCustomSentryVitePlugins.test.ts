@@ -13,19 +13,17 @@ describe('makeCustomSentryVitePlugins', () => {
     vi.clearAllMocks();
   });
 
-  it('should pass release configuration to sentryVitePlugin', async () => {
-    const options = {
-      release: {
-        name: 'test-release',
-      },
-    };
+  // The release reaches the server build and the browser through `makeClientReleasePlugin`, so it stays out of the
+  // content-hashed chunks.
+  it('should pass release configuration to sentryVitePlugin with injection turned off', async () => {
+    await makeCustomSentryVitePlugins({ release: { name: 'test-release', inject: true } });
 
-    await makeCustomSentryVitePlugins(options);
-
+    expect(sentryVitePlugin).toHaveBeenCalledTimes(1);
     expect(sentryVitePlugin).toHaveBeenCalledWith(
       expect.objectContaining({
         release: {
           name: 'test-release',
+          inject: false,
         },
       }),
     );
@@ -49,28 +47,44 @@ describe('makeCustomSentryVitePlugins', () => {
     expect(plugins?.[0]?.name).toBe('sentry-vite-plugin');
   });
 
-  it('should disable sourcemap upload by default', async () => {
+  // React Router hashes the client files for Subresource Integrity before `sentryOnBuildEnd` runs,
+  // so the plugin injects the debug IDs during the build.
+  it('should inject debug IDs without uploading by default', async () => {
     await makeCustomSentryVitePlugins({});
 
     expect(sentryVitePlugin).toHaveBeenCalledWith(
       expect.objectContaining({
         sourcemaps: expect.objectContaining({
-          disable: true,
+          upload: false,
+          injectDebugIds: true,
         }),
       }),
     );
   });
 
-  // Regression test for https://github.com/getsentry/sentry-javascript/issues/22929.
-  // `sentryOnBuildEnd` is the only place that injects debug IDs and uploads, so the Vite plugin must
-  // stay disabled - otherwise every chunk gets a second debug ID with no artifact bundle behind it.
-  // It must also never delete the maps, because its `writeBundle` deletes in a `finally` block that
-  // runs even when `disable` is set, which would remove them before `sentryOnBuildEnd` uploads.
-  // Neither may be changed by any user option.
-  it('should keep sourcemaps disabled and filesToDeleteAfterUpload unset whatever the user configures', async () => {
+  it.each([[{ injectDebugIds: false }], [{ disable: true }]])(
+    'should not inject debug IDs when the user turns injection off (%j)',
+    async sourcemaps => {
+      await makeCustomSentryVitePlugins({ sourcemaps });
+
+      expect(sentryVitePlugin).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sourcemaps: expect.objectContaining({ injectDebugIds: false }),
+        }),
+      );
+    },
+  );
+
+  // `makeEnableSourceMapsPlugin` turns the maps on and `sentryOnBuildEnd` uploads and deletes them.
+  // The plugin must not turn maps on that the SDK left off, nor delete them before the upload.
+  // No user option may change this.
+  it('should never upload or manage the source maps in the plugin whatever the user configures', async () => {
     await makeCustomSentryVitePlugins({
       sourcemaps: {
         disable: false,
+        upload: true,
+        injectDebugIds: true,
+        delete: true,
         assets: ['dist/**'],
         filesToDeleteAfterUpload: ['./build/**/*.map'],
       },
@@ -79,7 +93,9 @@ describe('makeCustomSentryVitePlugins', () => {
     expect(sentryVitePlugin).toHaveBeenCalledWith(
       expect.objectContaining({
         sourcemaps: {
-          disable: true,
+          upload: false,
+          injectDebugIds: true,
+          sdkDeleteSourceMaps: false,
           filesToDeleteAfterUpload: undefined,
         },
       }),
@@ -148,6 +164,19 @@ describe('makeCustomSentryVitePlugins', () => {
     await makeCustomSentryVitePlugins({ unstable_sentryVitePluginOptions: { org: 'other-org' } });
 
     expect(consoleWarnSpy).toHaveBeenCalledWith(expect.stringContaining('unstable_sentryVitePluginOptions'));
+
+    consoleWarnSpy.mockRestore();
+  });
+
+  // The Vite plugin gets none of the user's source map options, so it cannot warn itself.
+  it('warns about conflicting source map options', async () => {
+    const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await makeCustomSentryVitePlugins({ sourcemaps: { delete: false, filesToDeleteAfterUpload: ['build/**/*.map'] } });
+
+    expect(consoleWarnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('`sourcemaps.filesToDeleteAfterUpload` still deletes the files'),
+    );
 
     consoleWarnSpy.mockRestore();
   });

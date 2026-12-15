@@ -322,6 +322,13 @@ function unlessBfcacheDisabled(callback: (metric: Metric) => void): (metric: Met
 }
 
 function instrumentCls(): StopListening {
+  // web-vitals' CLS code calls `Array.prototype.at`, which Chromium only ships from 92. Chromium 80-91
+  // still emits layout shifts, so web-vitals would throw an uncaught TypeError on every one of them.
+  // TODO(v12): Remove this check if the minimum supported Chromium version is raised to 92 or higher.
+  if (!('at' in Array.prototype)) {
+    return;
+  }
+
   return onCLS(
     unlessBfcacheDisabled(metric => {
       triggerHandlers('cls', {
@@ -401,7 +408,13 @@ function addMetricObserver(
     // synchronous, so every `enable*Reporting()` call has landed by the time this runs, and the
     // observers are buffered so no entries are missed in the meantime.
     void Promise.resolve().then(() => {
-      stopListeners[type] = instrumentFn();
+      // web-vitals can throw while setting a metric up, e.g. `WeakMap keys must be objects` on iOS
+      // Safari (#27390). Uncaught, that is an unhandled rejection reported to the user's own project.
+      try {
+        stopListeners[type] = instrumentFn();
+      } catch (e) {
+        DEBUG_BUILD && debug.error(`Failed to start the ${type} web vital observer:`, e);
+      }
     });
   }
 

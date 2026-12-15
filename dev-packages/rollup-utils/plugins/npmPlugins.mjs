@@ -241,7 +241,7 @@ export function makeEsqueryCjsAliasPlugin() {
 //
 // The exports live in a mutable container rather than being merged into an object, because a CJS
 // module's exports can be any value (esquery's is a function).
-const CJS_INIT = /^var (require_[A-Za-z0-9_$]+) = \/\* @__PURE__ \*\/ __commonJSMin\(/m;
+const CJS_EXPORT = /^export \{ (require_[A-Za-z0-9_$]+) \};$/m;
 
 /**
  * @param splittable Matches the output file names of the CJS modules to split. Only modules whose loss a consumer can
@@ -256,13 +256,14 @@ export function makeCjsExportsSplitPlugin(splittable) {
       const chunks = Object.values(bundle).filter(c => c.type === 'chunk');
       const split = new Map();
 
-      // Pass 1: every chunk that defines and exports a single CJS initializer gets a container.
+      // Pass 1: every chunk that defines and exports a single CJS initializer gets a container. The
+      // chunk may define more initializers, for the modules that only it uses.
       for (const chunk of chunks) {
         if (!splittable.test(chunk.fileName)) continue;
-        const match = CJS_INIT.exec(chunk.code);
+        const match = CJS_EXPORT.exec(chunk.code);
         if (!match) continue;
         const name = match[1];
-        if (!chunk.code.includes(`export { ${name} };`)) continue;
+        if (!chunk.code.includes(`var ${name} = /* @__PURE__ */ __commonJSMin(`)) continue;
         split.set(name, { body: chunk, container: `_virtual/_cjs/${name}.js` });
       }
       if (!split.size) return;

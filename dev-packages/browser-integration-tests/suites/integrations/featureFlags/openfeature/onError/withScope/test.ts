@@ -7,11 +7,9 @@ import {
   waitForErrorRequest,
 } from '../../../../../../utils/helpers';
 
-sentryTest('Flag evaluations in forked scopes are stored separately.', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipFeatureFlagsTest()) {
-    sentryTest.skip();
-  }
+sentryTest.skip(shouldSkipFeatureFlagsTest());
 
+sentryTest('Flag evaluations in forked scopes are stored separately.', async ({ getLocalTestUrl, page }) => {
   await page.route(/^https:\/\/dsn\.ingest\.sentry\.io\//, route => {
     return route.fulfill({
       status: 200,

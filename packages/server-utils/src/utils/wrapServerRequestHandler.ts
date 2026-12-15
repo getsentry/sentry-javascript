@@ -3,6 +3,7 @@ import {
   CLIENT_PORT,
   HTTP_REQUEST_BODY_SIZE,
   NETWORK_PROTOCOL_NAME,
+  SENTRY_KIND,
   SENTRY_OP,
   SENTRY_SEGMENT_NAME_SOURCE,
   USER_AGENT_ORIGINAL,
@@ -31,7 +32,7 @@ import {
 } from '@sentry/core';
 import type { ServerRequestOptions } from '@sentry/core/server';
 import {
-  _INTERNAL_isServedTunnelRequest as isServedTunnelRequest,
+  isServedTunnelRequest,
   classifyResponseStreaming,
   getClientIPAddress,
   isStaticAssetRequest,
@@ -39,6 +40,7 @@ import {
 } from '@sentry/core/server';
 import { DEBUG_BUILD } from '../debug-build';
 import { monitorStream } from './monitorStream';
+import { withServerTimingTraceHeader } from './serverTimingTraceHeader';
 
 export interface ServerRequestHandlerConfig {
   request: Request;
@@ -57,6 +59,11 @@ export interface ServerRequestHandlerConfig {
   routeName?: string;
   /** Span attributes that only the runtime knows, e.g. the route parameters. */
   attributes?: SpanAttributes;
+  /**
+   * Called in the scope of the continued trace, before the span starts. Lets the runtime continue
+   * its own trace, e.g. the trace that Cloudflare exports for the invocation.
+   */
+  onTraceContinued?: () => void;
   /** Whether the response streams. Return `undefined` to use the default classification. */
   isStreamingResponse?: (response: Response) => boolean | undefined;
   /**
@@ -174,10 +181,12 @@ export async function wrapServerRequestHandler<R extends Response | undefined = 
       baggage: request.headers.get('baggage'),
     },
     async () => {
+      config.onTraceContinued?.();
+
       if (!createSpan) {
         let response: R;
         try {
-          response = await handler();
+          response = withServerTimingTraceHeader(client, await handler());
         } catch (e) {
           captureError(e);
           finish(undefined);
@@ -240,6 +249,7 @@ export async function wrapServerRequestHandler<R extends Response | undefined = 
       Object.assign(attributes, httpHeadersToSpanAttributes(headers, dataCollection));
       Object.assign(attributes, config.attributes);
       attributes[SENTRY_OP] = HTTP_SERVER;
+      attributes[SENTRY_KIND] = 'server';
 
       return startSpanManual({ name, attributes }, async span => {
         const { onSpanCreated, onSpanEnd } = options ?? {};
@@ -253,7 +263,7 @@ export async function wrapServerRequestHandler<R extends Response | undefined = 
 
         let response: R;
         try {
-          response = await handler();
+          response = withServerTimingTraceHeader(client, await handler());
         } catch (e) {
           span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
           span.end();

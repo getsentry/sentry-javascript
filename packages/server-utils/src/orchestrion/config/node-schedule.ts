@@ -11,18 +11,19 @@ const schedule = {
   functionQuery: { methodName: 'schedule', kind: 'Sync' },
 } as const;
 
-export const nodeScheduleConfig = [
-  {
-    ...schedule,
-    module: { name: 'node-schedule', versionRange: '>=1.3.0 <2', filePath: 'lib/schedule.js' },
-  },
-  {
-    ...schedule,
-    module: { name: 'node-schedule', versionRange: '>=2.0.0 <3', filePath: 'lib/Job.js' },
-  },
-] satisfies InstrumentationConfig[];
+export const nodeScheduleConfig = /* @__PURE__ */ (() =>
+  [
+    {
+      ...schedule,
+      module: { name: 'node-schedule', versionRange: '>=1.3.0 <2', filePath: 'lib/schedule.js' },
+    },
+    {
+      ...schedule,
+      module: { name: 'node-schedule', versionRange: '>=2.0.0 <3', filePath: 'lib/Job.js' },
+    },
+  ] satisfies InstrumentationConfig[])();
 
-export const nodeScheduleModuleNames = getModuleNames(nodeScheduleConfig);
+export const nodeScheduleModuleNames = /* @__PURE__ */ getModuleNames(nodeScheduleConfig);
 
 export const nodeScheduleChannels = {
   NODE_SCHEDULE_SCHEDULE: 'orchestrion:node-schedule:schedule',

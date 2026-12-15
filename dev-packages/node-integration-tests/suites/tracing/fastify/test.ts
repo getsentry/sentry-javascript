@@ -1,5 +1,21 @@
+import { URL_PATH } from '@sentry/conventions/attributes';
+import type { SerializedStreamedSpan } from '@sentry/core';
 import { afterAll, describe, expect } from 'vitest';
 import { cleanupChildProcesses, createEsmAndCjsTests } from '../../../utils/runner';
+
+// Lists each span with its parent, as `span < parent`. Fastify spans carry their `fastify.type`.
+function spanTree(items: SerializedStreamedSpan[]): string[] {
+  const label = (span: SerializedStreamedSpan | undefined): string => {
+    const type = span?.attributes['fastify.type']?.value;
+    return type ? `${span?.name} (${type})` : `${span?.name}`;
+  };
+  const byId = new Map(items.map(item => [item.span_id, item]));
+
+  return items
+    .filter(item => !item.is_segment)
+    .map(item => `${label(item)} < ${label(byId.get(item.parent_span_id ?? ''))}`)
+    .sort();
+}
 
 describe('fastify v5 auto-instrumentation', () => {
   afterAll(() => {
@@ -7,62 +23,89 @@ describe('fastify v5 auto-instrumentation', () => {
   });
 
   createEsmAndCjsTests(__dirname, 'scenario.mjs', 'instrument.mjs', (createRunner, test) => {
+    let scenario: ReturnType<typeof runScenario> | undefined;
+    async function runScenario() {
+      const requests: Array<{ method: 'get' | 'post' | 'put'; path: string; expectError?: boolean }> = [
+        { method: 'get', path: '/test-transaction' },
+        { method: 'get', path: '/test-outgoing-fetch/123' },
+      ];
+      const runner = createRunner();
+      const collectors = requests.map(({ path }) => {
+        const key = path;
+        return [
+          key,
+          runner.collectStreamedSpansUntilSegment(span => span.attributes[URL_PATH]?.value === key),
+        ] as const;
+      });
+      const responses = new Map<string, { headers: Record<string, string> } | undefined>();
+      const started = runner.start();
+      for (const { method, path, expectError } of requests) {
+        responses.set(
+          path,
+          await started.makeRequest<{ headers: Record<string, string> }>(method, path, { expectError }),
+        );
+      }
+      await started.completed();
+      return new Map(
+        await Promise.all(
+          collectors.map(async ([key, spans]) => [key, { items: await spans, response: responses.get(key) }] as const),
+        ),
+      );
+    }
+    async function getScenario(key: string) {
+      scenario ??= runScenario();
+      return (await scenario).get(key)!;
+    }
+
     test('creates segment span with fastify hook, request-handler and manual spans', async () => {
-      const runner = createRunner()
-        .expect({
-          span: container => {
-            expect(container.items.find(item => item.is_segment)?.name).toBe('GET /test-transaction');
+      const container = await getScenario('/test-transaction');
+      expect(container.items.find(item => item.is_segment)?.name).toBe('GET /test-transaction');
 
-            expect(container.items).toContainEqual(
-              expect.objectContaining({
-                attributes: expect.objectContaining({
-                  'fastify.type': { type: 'string', value: 'hook' },
-                  'sentry.op': { type: 'string', value: 'middleware' },
-                  'sentry.origin': { type: 'string', value: 'auto.http.fastify' },
-                }),
-              }),
-            );
+      expect(container.items).toContainEqual(
+        expect.objectContaining({
+          attributes: expect.objectContaining({
+            'fastify.type': { type: 'string', value: 'hook' },
+            'sentry.op': { type: 'string', value: 'middleware' },
+            'sentry.origin': { type: 'string', value: 'auto.http.fastify' },
+          }),
+        }),
+      );
 
-            // Route-level hooks have no `op`, so the span name falls back to `${hook} - ${handler}`
-            // using the original hook identifier (not the prefixed `hook.name` attribute).
-            expect(container.items).toContainEqual(
-              expect.objectContaining({
-                name: 'preHandler - routePreHandler',
-                attributes: expect.objectContaining({
-                  'fastify.type': { type: 'string', value: 'route-hook' },
-                  'hook.callback.name': { type: 'string', value: 'routePreHandler' },
-                  'sentry.origin': { type: 'string', value: 'auto.http.fastify' },
-                }),
-              }),
-            );
+      // Route-level hooks have no `op`, so the span name falls back to `${hook} - ${handler}`
+      // using the original hook identifier (not the prefixed `hook.name` attribute).
+      expect(container.items).toContainEqual(
+        expect.objectContaining({
+          name: 'preHandler - routePreHandler',
+          attributes: expect.objectContaining({
+            'fastify.type': { type: 'string', value: 'route-hook' },
+            'hook.callback.name': { type: 'string', value: 'routePreHandler' },
+            'sentry.origin': { type: 'string', value: 'auto.http.fastify' },
+          }),
+        }),
+      );
 
-            // The request span and the route handler span are both named after the route.
-            const handlerSpans = container.items.filter(item => item.attributes['sentry.op']?.value === 'handler');
-            expect(handlerSpans).toHaveLength(2);
-            for (const span of handlerSpans) {
-              expect(span.name).toBe('/test-transaction');
-              // The name has to stay in step with the attribute it comes from.
-              expect(span.attributes['http.route']?.value).toBe('/test-transaction');
-              expect(span.attributes['sentry.origin']?.value).toBe('auto.http.fastify');
-            }
+      // The request span and the route handler span are both named after the route.
+      const handlerSpans = container.items.filter(item => item.attributes['sentry.op']?.value === 'handler');
+      expect(handlerSpans).toHaveLength(2);
+      for (const span of handlerSpans) {
+        expect(span.name).toBe('/test-transaction');
+        // The name has to stay in step with the attribute it comes from.
+        expect(span.attributes['http.route']?.value).toBe('/test-transaction');
+        expect(span.attributes['sentry.origin']?.value).toBe('auto.http.fastify');
+      }
 
-            expect(container.items).toContainEqual(
-              expect.objectContaining({
-                name: 'test-span',
-                attributes: expect.objectContaining({ 'sentry.origin': { type: 'string', value: 'manual' } }),
-              }),
-            );
-            expect(container.items).toContainEqual(
-              expect.objectContaining({
-                name: 'child-span',
-                attributes: expect.objectContaining({ 'sentry.origin': { type: 'string', value: 'manual' } }),
-              }),
-            );
-          },
-        })
-        .start();
-      runner.makeRequest('get', '/test-transaction');
-      await runner.completed();
+      expect(container.items).toContainEqual(
+        expect.objectContaining({
+          name: 'test-span',
+          attributes: expect.objectContaining({ 'sentry.origin': { type: 'string', value: 'manual' } }),
+        }),
+      );
+      expect(container.items).toContainEqual(
+        expect.objectContaining({
+          name: 'child-span',
+          attributes: expect.objectContaining({ 'sentry.origin': { type: 'string', value: 'manual' } }),
+        }),
+      );
     });
 
     test('captures errors thrown in route handlers', async () => {
@@ -100,8 +143,7 @@ describe('fastify v5 auto-instrumentation', () => {
     });
 
     test('propagates trace data to outgoing requests within a request handler', async () => {
-      const runner = createRunner().start();
-      const response = await runner.makeRequest<{ headers: Record<string, string> }>('get', '/test-outgoing-fetch/123');
+      const { response } = await getScenario('/test-outgoing-fetch/123');
 
       expect(response?.headers?.['sentry-trace']).toMatch(/^[a-f0-9]{32}-[a-f0-9]{16}-1$/);
       expect(response?.headers?.['baggage']).toEqual(expect.any(String));
@@ -150,6 +192,49 @@ describe('fastify v5 auto-instrumentation', () => {
       });
     },
   );
+
+  createEsmAndCjsTests(__dirname, 'scenario-hooks.mjs', 'instrument-no-hook-spans.mjs', (createRunner, test) => {
+    test('creates no hook spans with `instrumentHooks: false`', async () => {
+      const paths = ['/orders', '/health', '/invoices', '/missing'];
+      const runner = createRunner();
+      const collectors = paths.map(path =>
+        runner.collectStreamedSpansUntilSegment(span => span.attributes[URL_PATH]?.value === path),
+      );
+      const started = runner.start();
+      for (const path of paths) {
+        await started.makeRequest('get', path, { expectError: path === '/missing' });
+      }
+      await started.completed();
+      const [orders, health, invoices, missing] = await Promise.all(collectors);
+
+      expect(spanTree(orders!)).toEqual([
+        '/orders (request-handler) < /orders',
+        '/orders < GET /orders',
+        'sign-response < /orders',
+        'verify-session < /orders',
+      ]);
+      // The handler calls `reply.send()` itself, so the `onSend` hook runs inside the handler span.
+      expect(spanTree(health!)).toEqual([
+        '/health (request-handler) < /health',
+        '/health < GET /health',
+        'sign-response < /health (request-handler)',
+        'verify-session < /health',
+      ]);
+      expect(spanTree(invoices!)).toEqual([
+        '/invoices (request-handler) < /invoices',
+        '/invoices < GET /invoices',
+        'sign-response < /invoices',
+        'verify-session < /invoices',
+      ]);
+      // The not-found handler keeps its span. Its `preHandler` hook gets none.
+      expect(spanTree(missing!)).toEqual([
+        'Request handler < GET',
+        'fastify - not-found-handler (hook) < Request handler',
+        'sign-response < fastify - not-found-handler (hook)',
+        'verify-session < Request handler',
+      ]);
+    });
+  });
 
   createEsmAndCjsTests(__dirname, 'scenario.mjs', 'instrument-no-tracing.mjs', (createRunner, test) => {
     test('captures errors thrown in route handlers without tracing', async () => {

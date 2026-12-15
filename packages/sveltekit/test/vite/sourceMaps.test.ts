@@ -1,8 +1,11 @@
 import { sentryVitePlugin } from '@sentry/bundler-plugins/vite';
 import * as childProcess from 'child_process';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import type { Plugin } from 'vite';
 import * as vite from 'vite';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ViteUserConfig } from 'vitest/config';
 import { _getUpdatedSourceMapSettings, makeCustomSentryVitePlugins } from '../../src/vite/sourceMaps';
 
@@ -44,6 +47,8 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+const CREDENTIALS = { authToken: 'token', org: 'org', project: 'project' };
+
 async function getSentryViteSubPlugin(name: string): Promise<Plugin | undefined> {
   const plugins = await makeCustomSentryVitePlugins(
     {
@@ -51,7 +56,7 @@ async function getSentryViteSubPlugin(name: string): Promise<Plugin | undefined>
       org: 'org',
       project: 'project',
     },
-    { getAdapterOutputDir: async () => '.svelte-kit/output' },
+    { getAdapterOutputDir: async () => '.svelte-kit/output', getKitConfig: async () => ({}) },
   );
 
   return plugins.find(plugin => plugin.name === name);
@@ -264,6 +269,47 @@ describe('makeCustomSentryVitePlugins()', () => {
     });
   });
 
+  describe('release injection', () => {
+    async function getPlugins(release?: { name?: string; inject?: boolean }): Promise<Plugin[]> {
+      return makeCustomSentryVitePlugins(
+        { authToken: 'token', org: 'org', project: 'project', release },
+        { getAdapterOutputDir: async () => '.svelte-kit/output', getKitConfig: async () => ({}) },
+      );
+    }
+
+    it('turns off build-time injection and injects the release itself', async () => {
+      const plugins = await getPlugins({ name: '1.0.0' });
+
+      expect(sentryVitePlugin).toHaveBeenCalledWith(
+        expect.objectContaining({ release: { name: '1.0.0', inject: false } }),
+      );
+      expect(plugins.map(plugin => plugin.name)).toContain('sentry-sveltekit-release-injection-plugin');
+    });
+
+    it('injects no release if the user turned injection off', async () => {
+      const plugins = await getPlugins({ name: '1.0.0', inject: false });
+
+      expect(sentryVitePlugin).toHaveBeenCalledWith(
+        expect.objectContaining({ release: { name: '1.0.0', inject: false } }),
+      );
+      expect(plugins.map(plugin => plugin.name)).not.toContain('sentry-sveltekit-release-injection-plugin');
+    });
+  });
+
+  // The bundler plugin does not get `sourcemaps.delete`.
+  it('warns about conflicting source map options', async () => {
+    const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    await makeCustomSentryVitePlugins(
+      { sourcemaps: { delete: false, filesToDeleteAfterUpload: ['./build/**/*.map'] } },
+      { getAdapterOutputDir: async () => '.svelte-kit/output', getKitConfig: async () => ({}) },
+    );
+
+    expect(consoleWarnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('`sourcemaps.filesToDeleteAfterUpload` still deletes the files'),
+    );
+  });
+
   it('catches errors while uploading source maps', async () => {
     mockedMainPlugin.writeBundle.mockImplementationOnce(() => {
       throw new Error('test error');
@@ -339,7 +385,10 @@ describe('_getUpdatedSourceMapSettings', () => {
     it.each([[undefined], ['invalid'], ['something'], [null]])(
       'should set sourcemap to hidden when value is %s',
       input => {
-        const result = _getUpdatedSourceMapSettings({ build: { sourcemap: input as any } }, { debug: true });
+        const result = _getUpdatedSourceMapSettings(
+          { build: { sourcemap: input as any } },
+          { ...CREDENTIALS, debug: true },
+        );
 
         expect(result).toBe('hidden');
         // eslint-disable-next-line no-console
@@ -352,7 +401,7 @@ describe('_getUpdatedSourceMapSettings', () => {
     );
 
     it('should set sourcemap to hidden when build config is empty', () => {
-      const result = _getUpdatedSourceMapSettings({}, { debug: true });
+      const result = _getUpdatedSourceMapSettings({}, { ...CREDENTIALS, debug: true });
 
       expect(result).toBe('hidden');
       // eslint-disable-next-line no-console
@@ -363,6 +412,177 @@ describe('_getUpdatedSourceMapSettings', () => {
       );
     });
   });
+});
+
+describe('_getUpdatedSourceMapSettings with the source map options', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    [{ upload: false }, undefined],
+    [{ injectDebugIds: false }, undefined],
+    [{ upload: false, delete: false }, 'hidden'],
+    [{ injectDebugIds: false, delete: false }, undefined],
+    [{ delete: false }, 'hidden'],
+    [{ delete: true }, 'hidden'],
+    [{ disable: true }, undefined],
+    [{ disable: 'disable-upload' }, 'hidden'],
+  ] as const)('with an unset setting and %j it returns %s', (sourcemaps, expected) => {
+    expect(_getUpdatedSourceMapSettings({}, { ...CREDENTIALS, sourcemaps })).toBe(expected);
+  });
+
+  it.each([
+    [{}, undefined],
+    [{ disable: 'disable-upload' }, 'hidden'],
+    [{ delete: false }, 'hidden'],
+  ] as const)('without upload credentials, with an unset setting and %j it returns %s', (sourcemaps, expected) => {
+    vi.stubEnv('SENTRY_AUTH_TOKEN', '');
+
+    expect(_getUpdatedSourceMapSettings({}, { sourcemaps })).toBe(expected);
+  });
+
+  it.each([
+    [true, { delete: true }, 'hidden'],
+    ['hidden', { delete: true }, 'hidden'],
+    ['inline', { delete: true }, 'inline'],
+    [true, { delete: false }, true],
+    [true, { upload: false }, true],
+    [false, { delete: true }, false],
+  ] as const)('with the setting %s and %j it returns %s', (sourcemap, sourcemaps, expected) => {
+    expect(_getUpdatedSourceMapSettings({ build: { sourcemap } }, { sourcemaps })).toBe(expected);
+  });
+});
+
+describe('source map deletion with `sourcemaps.delete`', () => {
+  const DEFAULT_GLOBS = ['./.*/**/*.map', './.svelte-kit/output/**/*.map'];
+
+  async function getFilesToDelete(
+    sourcemaps: NonNullable<Parameters<typeof makeCustomSentryVitePlugins>[0]>['sourcemaps'],
+    sourcemap?: boolean | 'hidden',
+  ): Promise<unknown> {
+    vi.mocked(sentryVitePlugin).mockReturnValueOnce([{ ...mockedMainPlugin }] as any);
+    const plugins = await makeCustomSentryVitePlugins(
+      { authToken: 'token', org: 'org', project: 'project', sourcemaps },
+      { getAdapterOutputDir: async () => '.svelte-kit/output' },
+    );
+    const mergedOptions = vi.mocked(sentryVitePlugin).mock.lastCall![0]!;
+
+    const settingPlugin = plugins.find(p => p.name === 'sentry-sveltekit-update-source-map-setting-plugin')!;
+    // @ts-expect-error this function exists!
+    await settingPlugin.config({ build: { sourcemap } });
+
+    const deletionPlugin = plugins.find(
+      p => p.name === 'sentry-sveltekit-files-to-delete-after-upload-setting-plugin',
+    )!;
+    // @ts-expect-error this function exists!
+    await deletionPlugin.configResolved();
+
+    expect(mergedOptions.sourcemaps).toMatchObject({
+      deleteSourcemapsAfterUpload: undefined,
+      sdkDeleteSourceMaps: false,
+      delete: undefined,
+      filesToDeleteAfterUpload: undefined,
+    });
+    return mergedOptions.sourcemaps?.sdkFilesToDeleteAfterUpload;
+  }
+
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+
+  it.each([undefined, true, 'hidden'] as const)(
+    'deletes every source map with `true` (setting: %s)',
+    async sourcemap => {
+      await expect(getFilesToDelete({ delete: true }, sourcemap)).resolves.toEqual(DEFAULT_GLOBS);
+    },
+  );
+
+  it('adds the user globs with `true`', async () => {
+    await expect(getFilesToDelete({ delete: true, filesToDeleteAfterUpload: 'extra/*.txt' })).resolves.toEqual([
+      ...DEFAULT_GLOBS,
+      'extra/*.txt',
+    ]);
+  });
+
+  it('deletes with `true` when nothing is uploaded', async () => {
+    await expect(getFilesToDelete({ delete: true, upload: false }, true)).resolves.toEqual(DEFAULT_GLOBS);
+  });
+
+  it.each([undefined, true] as const)('deletes nothing with `false` (setting: %s)', async sourcemap => {
+    await expect(getFilesToDelete({ delete: false }, sourcemap)).resolves.toBeUndefined();
+  });
+
+  it('only runs the user globs with `false`', async () => {
+    await expect(getFilesToDelete({ delete: false, filesToDeleteAfterUpload: ['extra/*.txt'] })).resolves.toEqual([
+      'extra/*.txt',
+    ]);
+  });
+
+  it.each([{ disable: true }, { upload: false }, { injectDebugIds: false }] as const)(
+    'deletes nothing when the SDK turned no source maps on (%j)',
+    async sourcemaps => {
+      await expect(getFilesToDelete(sourcemaps)).resolves.toBeUndefined();
+    },
+  );
+
+  it('still deletes the source maps the SDK turned on with `disable: "disable-upload"`', async () => {
+    await expect(getFilesToDelete({ disable: 'disable-upload' })).resolves.toEqual(DEFAULT_GLOBS);
+  });
+});
+
+describe('debug IDs without an upload', () => {
+  const DEBUG_ID = 'e3ee452d-c255-448c-aa62-da0fd4c49e46';
+  let outDir: string;
+
+  beforeEach(() => {
+    outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sentry-sveltekit-stamp-'));
+    fs.writeFileSync(
+      path.join(outDir, 'entry.js'),
+      `globalThis._sentryDebugIdIdentifier="sentry-dbid-${DEBUG_ID}";\n//# sourceMappingURL=entry.js.map\n`,
+    );
+    // What the flattening step leaves behind: a map without the debug ID fields.
+    fs.writeFileSync(
+      path.join(outDir, 'entry.js.map'),
+      JSON.stringify({ version: 3, sources: [], names: [], mappings: '' }),
+    );
+
+    return () => fs.rmSync(outDir, { recursive: true, force: true });
+  });
+
+  async function runUpload(sourcemaps: NonNullable<Parameters<typeof makeCustomSentryVitePlugins>[0]>['sourcemaps']) {
+    vi.mocked(sentryVitePlugin).mockReturnValueOnce([{ ...mockedMainPlugin }] as any);
+    const plugins = await makeCustomSentryVitePlugins(
+      { authToken: 'token', org: 'org', project: 'project', sourcemaps },
+      { getAdapterOutputDir: async () => outDir },
+    );
+    const plugin = plugins.find(p => p.name === 'sentry-sveltekit-debug-id-upload-plugin')!;
+    // @ts-expect-error this function exists!
+    plugin.configResolved({ build: { ssr: true } });
+    // @ts-expect-error this function exists!
+    await plugin.closeBundle();
+    return JSON.parse(fs.readFileSync(path.join(outDir, 'entry.js.map'), 'utf8'));
+  }
+
+  it.each([{ upload: false }, { disable: 'disable-upload' }] as const)(
+    'writes the debug IDs back into the flattened source maps with %j',
+    async sourcemaps => {
+      expect(await runUpload(sourcemaps)).toMatchObject({ debug_id: DEBUG_ID });
+      expect(fs.readFileSync(path.join(outDir, 'entry.js'), 'utf8')).toContain(`//# debugId=${DEBUG_ID}`);
+    },
+  );
+
+  it.each([undefined, { injectDebugIds: false }, { disable: true }] as const)(
+    'leaves the source maps alone with %j',
+    async sourcemaps => {
+      expect(await runUpload(sourcemaps)).not.toHaveProperty('debug_id');
+    },
+  );
 });
 
 describe('deleteFilesAfterUpload', () => {
@@ -384,7 +604,7 @@ describe('deleteFilesAfterUpload', () => {
         org: 'org',
         project: 'project',
       },
-      { getAdapterOutputDir: async () => '.svelte-kit/output' },
+      { getAdapterOutputDir: async () => '.svelte-kit/output', getKitConfig: async () => ({}) },
     );
 
     // @ts-expect-error this function exists!
@@ -401,10 +621,11 @@ describe('deleteFilesAfterUpload', () => {
       project: 'project',
       release: {
         name: expect.any(String),
+        inject: false,
       },
       sourcemaps: {
-        filesToDeleteAfterUpload: expect.any(Promise),
-        deleteSourcemapsAfterUpload: false,
+        sdkFilesToDeleteAfterUpload: expect.any(Promise),
+        sdkDeleteSourceMaps: false,
       },
     });
 
@@ -423,7 +644,7 @@ describe('deleteFilesAfterUpload', () => {
     // @ts-expect-error this function exists!
     await filesToDeleteAfterUploadSettingPlugin.configResolved();
 
-    await expect(mergedOptions.sourcemaps.filesToDeleteAfterUpload).resolves.toEqual([
+    await expect(mergedOptions.sourcemaps.sdkFilesToDeleteAfterUpload).resolves.toEqual([
       './.*/**/*.map',
       './.svelte-kit/output/**/*.map',
     ]);
@@ -463,7 +684,7 @@ describe('deleteFilesAfterUpload', () => {
             filesToDeleteAfterUpload,
           },
         },
-        { getAdapterOutputDir: async () => '.svelte-kit/output' },
+        { getAdapterOutputDir: async () => '.svelte-kit/output', getKitConfig: async () => ({}) },
       );
 
       // @ts-expect-error this function exists!
@@ -480,10 +701,11 @@ describe('deleteFilesAfterUpload', () => {
         project: 'project',
         release: {
           name: expect.any(String),
+          inject: false,
         },
         sourcemaps: {
-          filesToDeleteAfterUpload: expect.any(Promise),
-          deleteSourcemapsAfterUpload: false,
+          sdkFilesToDeleteAfterUpload: expect.any(Promise),
+          sdkDeleteSourceMaps: false,
         },
       });
 
@@ -502,7 +724,7 @@ describe('deleteFilesAfterUpload', () => {
       // @ts-expect-error this function exists!
       await filesToDeleteAfterUploadSettingPlugin.configResolved();
 
-      await expect(mergedOptions.sourcemaps.filesToDeleteAfterUpload).resolves.toEqual(
+      await expect(mergedOptions.sourcemaps.sdkFilesToDeleteAfterUpload).resolves.toEqual(
         filesToDeleteAfterUploadExpected,
       );
     },

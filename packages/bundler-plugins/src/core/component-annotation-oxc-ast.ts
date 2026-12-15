@@ -1,5 +1,4 @@
 import { isObjectLike } from '@sentry/core';
-import type { SourceMap } from 'magic-string';
 
 import type { ComponentAnnotationAttribute } from '../babel-plugin/component-annotation';
 
@@ -41,28 +40,6 @@ export type AttributeInsertion = {
   offset: number;
   attributes: ComponentAnnotationAttribute[];
 };
-
-export type ParseAstAsync = (code: string, options: { lang: 'jsx' | 'tsx' }) => Promise<unknown>;
-
-export type MagicStringLike = {
-  appendLeft(offset: number, content: string): void;
-  toString(): string;
-  generateMap?(options: {
-    file?: string;
-    source?: string;
-    includeContent?: boolean;
-    hires?: boolean | 'boundary';
-  }): SourceMap | string;
-};
-
-export type ComponentAnnotationTransformMeta = {
-  magicString?: MagicStringLike;
-};
-
-export type ComponentAnnotationTransformResult = {
-  code: string;
-  map?: SourceMap | string;
-} | null;
 
 export function isAstNode(value: unknown): value is AstNode {
   return isObjectLike(value) && typeof value.type === 'string';

@@ -16,7 +16,6 @@ const _piniaIntegration = ((
     setup() {
       if (!pinia || (typeof pinia === 'object' && !('use' in pinia))) {
         consoleSandbox(() => {
-          // eslint-disable-next-line no-console
           console.warn(
             '[Sentry] The Pinia integration was added, but the passed parameter `pinia` has the wrong value. Make sure to enable Pinia by adding `"@pinia/nuxt"` to the Nuxt modules array and pass pinia to Sentry with `piniaIntegration(usePinia())`. Current value of `pinia`:',
             pinia,
@@ -29,9 +28,17 @@ const _piniaIntegration = ((
   };
 }) satisfies IntegrationFn;
 
+const definedPiniaIntegration = defineIntegration(_piniaIntegration);
+
 /**
  * Monitor an existing Pinia store.
  *
  * This only works if "@pinia/nuxt" is added to the `modules` array.
  */
-export const piniaIntegration = defineIntegration(_piniaIntegration);
+export const piniaIntegration: typeof definedPiniaIntegration = (pinia, options = {}) => {
+  const integration = definedPiniaIntegration(pinia, options);
+  // The first argument is the Pinia instance, so `defineIntegration` records that instead of the options.
+  integration._options = options;
+
+  return integration;
+};

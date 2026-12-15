@@ -13,19 +13,24 @@ import {
   setHttpStatus,
   spanToJSON,
   startSpan,
+  timestampInSeconds,
   updateSpanName,
   winterCGHeadersToDict,
   winterCGRequestToRequestData,
   withIsolationScope,
   filterCollectedUrl,
+  GLOBAL_OBJ,
 } from '@sentry/core';
 import {
   flushIfServerless,
-  _INTERNAL_handleServedTunnelRequest as handleServedTunnelRequest,
-  _INTERNAL_setTunnelDefaults as setTunnelDefaults,
+  _INTERNAL_getCacheOriginMetaTags,
+  _INTERNAL_getReleaseMetaTag as renderReleaseMetaTag,
+  _INTERNAL_getRootSpanSentryTrace,
+  handleServedTunnelRequest,
+  setTunnelDefaults,
 } from '@sentry/core/server';
 import { getTunnelBasePath } from '../common/tunnel';
-import { CACHE_ORIGIN_META_TAG_NAME } from '../common/traceMetaTags';
+import type { GlobalWithSentryValues } from '../vite/injectGlobalValues';
 import type { Handle, ResolveOptions } from './handleTypes';
 import { DEBUG_BUILD } from '../common/debug-build';
 import { getTracePropagationData, sendErrorToSentry } from './utils';
@@ -82,9 +87,12 @@ export const FETCH_PROXY_SCRIPT = `
  */
 export function addSentryCodeToPage(options: {
   injectFetchProxyScript: boolean;
+  isVercelIsrRender?: boolean;
+  /** When the request started, in seconds. Kit calls `transformPageChunk` only after the whole render. */
+  requestStart: number;
 }): NonNullable<ResolveOptions['transformPageChunk']> {
   return ({ html }) => {
-    const metaTags = getPageMetaTags(html);
+    const metaTags = getReleaseMetaTag() + getPageMetaTags(html, !!options.isVercelIsrRender, options.requestStart);
     const headWithMetaTags = metaTags ? `<head>\n${metaTags}` : '<head>';
 
     const headWithFetchScript = options.injectFetchProxyScript ? `\n<script>${FETCH_PROXY_SCRIPT}</script>` : '';
@@ -95,15 +103,40 @@ export function addSentryCodeToPage(options: {
   };
 }
 
-/** Trace meta tags written during the build would put one trace into the HTML of every visitor. */
-function getPageMetaTags(html: string): string {
-  if (!isSvelteKitBuilding()) {
-    return getTraceMetaTags();
-  }
-  return isServerRenderedPage(html) ? `<meta name="${CACHE_ORIGIN_META_TAG_NAME}" content=""/>` : '';
+/**
+ * The release the build gave us. Unlike the trace meta tags, it's the same for every visitor, so prerendered and
+ * fallback pages get it too.
+ */
+function getReleaseMetaTag(): string {
+  const release = (GLOBAL_OBJ as GlobalWithSentryValues).__sentry_sveltekit_release;
+  return release ? renderReleaseMetaTag(release) : '';
 }
 
-/** Kit writes `node_ids` only for server-rendered pages, not for shells (`ssr = false`, SPA fallback). */
+/**
+ * Returns the meta tags for the pageload. A page rendered for this request gets the trace meta tags. A page
+ * that many visitors get, such as a prerendered or ISR page, gets `sentry-cache-origin` instead, so each
+ * pageload starts its own trace.
+ */
+function getPageMetaTags(html: string, isVercelIsrRender: boolean, requestStart: number): string {
+  if (!isVercelIsrRender && !isSvelteKitBuilding()) {
+    return getTraceMetaTags();
+  }
+
+  // An `ssr = false` page has no server-rendered content, so `page.server_rendering.type` does not apply.
+  // Many visitors get the same HTML, so it gets no trace tags either.
+  if (!isServerRenderedPage(html)) {
+    return '';
+  }
+
+  // The build does not reliably send spans, so a prerendered page has no trace to link.
+  // The empty tag still marks the pageload as static.
+  return _INTERNAL_getCacheOriginMetaTags(
+    isVercelIsrRender ? _INTERNAL_getRootSpanSentryTrace() : undefined,
+    requestStart,
+  );
+}
+
+/** Kit writes `node_ids` only if the server rendered content, not for `ssr = false` or the SPA fallback. */
 function isServerRenderedPage(html: string): boolean {
   return html.includes('node_ids:');
 }
@@ -159,10 +192,20 @@ async function instrumentHandle(
   },
   options: SentryHandleOptions,
 ): Promise<Response> {
+  const requestStart = timestampInSeconds();
   const routeId = event.route?.id;
+  const kitRootSpan = event.tracing?.enabled ? event.tracing.root : undefined;
 
   if (!routeId && !options.handleUnknownRoutes) {
-    return resolve(event);
+    const res = await resolve(event);
+
+    // With SvelteKit's tracing, Kit has already started a root span for this request, and the SDK sends it.
+    // Without the response status, that span reports a 404 as a successful request.
+    if (kitRootSpan) {
+      setHttpStatus(kitRootSpan, res.status);
+    }
+
+    return res;
   }
 
   // caching the result of the version check in `options.injectFetchProxyScript`
@@ -200,7 +243,6 @@ async function instrumentHandle(
         // https://github.com/getsentry/sentry-javascript/issues/14583
         normalizedRequest: winterCGRequestToRequestData(event.request),
       });
-      const kitRootSpan = event.tracing?.enabled ? event.tracing?.root : undefined;
 
       if (kitRootSpan) {
         // Update the root span emitted from SvelteKit to resemble a `http.server` span
@@ -240,11 +282,17 @@ async function instrumentHandle(
       const res = await resolve(event, {
         transformPageChunk: addSentryCodeToPage({
           injectFetchProxyScript: options.injectFetchProxyScript ?? true,
+          // Vercel sets this on every ISR invocation, also on revalidation.
+          // A client that sends it changes only its own response.
+          isVercelIsrRender: event.request.headers.has('x-vercel-isr'),
+          requestStart,
         }),
       });
 
-      if (sentrySpan) {
-        setHttpStatus(sentrySpan, res.status);
+      // Kit sets the response status on its `sveltekit.resolve` span only, so its root span gets the status here.
+      const requestSpan = sentrySpan ?? kitRootSpan;
+      if (requestSpan) {
+        setHttpStatus(requestSpan, res.status);
       }
 
       return res;

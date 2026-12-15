@@ -13,6 +13,7 @@ import {
   addExceptionTypeValue,
   extractExceptionKeysForMessage,
   getClient,
+  getFetchErrorStack,
   isDOMError,
   isDOMException,
   isError,
@@ -115,12 +116,15 @@ function parseStackFrames(
   // else to it because Opera is not very good at providing it
   // reliably in other circumstances.
   const stacktrace = ex.stacktrace || ex.stack || '';
+  // Set by the fetch instrumentation, to enhance the event without modifying the error
+  const fetchStack = stacktrace ? undefined : getFetchErrorStack(ex);
 
   const skipLines = getSkipFirstStackStringLines(ex);
-  const framesToPop = getPopFirstTopFrames(ex);
+  // The top frame of the stored fetch stack is the fetch instrumentation itself
+  const framesToPop = fetchStack ? 1 : getPopFirstTopFrames(ex);
 
   try {
-    return stackParser(stacktrace, skipLines, framesToPop);
+    return stackParser(fetchStack || stacktrace, skipLines, framesToPop);
   } catch {
     // no-empty
   }

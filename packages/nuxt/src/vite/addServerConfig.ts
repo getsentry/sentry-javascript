@@ -3,12 +3,14 @@ import { basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { addNitroPlugin, addTemplate, createResolver } from '@nuxt/kit';
 import type { Nuxt } from '@nuxt/schema';
-import { consoleSandbox, debug } from '@sentry/core';
+import { consoleSandbox, debug, stringifyForCodeInjection } from '@sentry/core';
 import * as fs from 'fs';
 import type { Nitro } from 'nitropack';
 import type { InputPluginOption } from 'rollup';
 import type { SentryNuxtModuleOptions } from '../common/types';
+import { getNitroPublicFilePaths } from './publicFiles';
 import {
+  addNitroBuildPlugin,
   addRuntimeFlagsTemplate,
   constructFunctionReExport,
   constructWrappedFunctionExportQuery,
@@ -43,16 +45,7 @@ export function addServerConfigToBuild(
   nitro: Nitro,
   serverConfigFile: string,
 ): void {
-  nitro.hooks.hook('rollup:before', (nitro, rollupConfig) => {
-    if (rollupConfig?.plugins === null || rollupConfig?.plugins === undefined) {
-      rollupConfig.plugins = [];
-    } else if (!Array.isArray(rollupConfig.plugins)) {
-      // `rollupConfig.plugins` can be a single plugin, so we want to put it into an array so that we can push our own plugin
-      rollupConfig.plugins = [rollupConfig.plugins];
-    }
-
-    rollupConfig.plugins.push(injectServerConfigPlugin(nitro, serverConfigFile, moduleOptions.debug));
-  });
+  addNitroBuildPlugin(nitro, () => injectServerConfigPlugin(nitro, serverConfigFile, moduleOptions.debug));
 }
 
 /**
@@ -85,7 +78,6 @@ export function addSentryTopImport(moduleOptions: SentryNuxtModuleOptions, nitro
 
         fs.writeFile(entryFilePath, updatedContent, 'utf8', () => {
           if (moduleOptions.debug) {
-            // eslint-disable-next-line no-console
             console.log(
               `[Sentry] Successfully added the Sentry import to the server entry file "\`${entryFilePath}\`"`,
             );
@@ -94,7 +86,6 @@ export function addSentryTopImport(moduleOptions: SentryNuxtModuleOptions, nitro
       });
     } catch (err) {
       if (moduleOptions.debug) {
-        // eslint-disable-next-line no-console
         console.warn(
           `[Sentry] An error occurred when trying to add the Sentry import to the server entry file "\`${entryFilePath}\`":`,
           err,
@@ -107,16 +98,30 @@ export function addSentryTopImport(moduleOptions: SentryNuxtModuleOptions, nitro
 /**
  * Registers a Nitro plugin that statically imports the Sentry server config, so the SDK initializes
  * at server startup without a `node --import` preload.
+ *
+ * On a Cloudflare preset, it removes the plugin again. It warns then only when the app has no
+ * `sentry.cloudflare.config` file (`hasCloudflareOptionsFile`), because an app with both files can build for Node and
+ * for Cloudflare.
  */
-export function addServerConfigPlugin(nuxt: Nuxt, serverConfigFile: string, isLegacyNitro: boolean): void {
+export function addServerConfigPlugin(
+  nuxt: Nuxt,
+  serverConfigFile: string,
+  isLegacyNitro: boolean,
+  hasCloudflareOptionsFile: boolean,
+): void {
   const configPath = createResolver(nuxt.options.rootDir).resolve(serverConfigFile);
-  const runtimeFlagsTemplate = addRuntimeFlagsTemplate();
+  let publicFilePaths: string[] = [];
+  // Nitro starts before Nuxt generates the templates.
+  nuxt.hook('nitro:init', nitro => {
+    publicFilePaths = getNitroPublicFilePaths(nitro, nuxt);
+  });
+  const runtimeFlagsTemplate = addRuntimeFlagsTemplate(() => publicFilePaths);
 
   const configPluginTemplate = addTemplate({
     filename: 'sentry-server-config-plugin.mjs',
     write: true,
     getContents: () =>
-      `import ${JSON.stringify(runtimeFlagsTemplate.dst)};\nimport ${JSON.stringify(configPath)};\nexport default () => {};\n`,
+      `import ${stringifyForCodeInjection(runtimeFlagsTemplate.dst)};\nimport ${stringifyForCodeInjection(configPath)};\nexport default () => {};\n`,
   });
 
   addNitroPlugin(configPluginTemplate.dst);
@@ -156,7 +161,7 @@ export function addServerConfigPlugin(nuxt: Nuxt, serverConfigFile: string, isLe
     }
   });
 
-  // On Cloudflare the SDK is set up through `sentryCloudflareNitroPlugin`; the Node SDK config
+  // On Cloudflare `withSentry` sets up the SDK with the options of `sentry.cloudflare.config.ts`; the Node SDK config
   // must not end up in the worker bundle. `nitro.options.preset` is resolved here.
   nuxt.hook('nitro:init', nitro => {
     if (nuxt.options._prepare || !isCloudflarePreset(nitro.options.preset)) {
@@ -164,10 +169,12 @@ export function addServerConfigPlugin(nuxt: Nuxt, serverConfigFile: string, isLe
     }
 
     nitro.options.plugins = (nitro.options.plugins ?? []).filter(plugin => plugin !== configPluginTemplate.dst);
+    if (hasCloudflareOptionsFile) {
+      return;
+    }
     consoleSandbox(() => {
-      // eslint-disable-next-line no-console
       console.warn(
-        `[Sentry] Found \`${basename(configPath)}\`, but the Nitro preset targets Cloudflare, where this file is not used. Set up the SDK with \`sentryCloudflareNitroPlugin\` instead: https://docs.sentry.io/platforms/javascript/guides/nuxt/install/cloudflare-workers/`,
+        `[Sentry] Found \`${basename(configPath)}\`, but the Nitro preset targets Cloudflare, where this file is not used. Set up the SDK in \`sentry.cloudflare.config.ts\` instead: https://docs.sentry.io/platforms/javascript/guides/nuxt/install/cloudflare-workers/`,
       );
     });
   });
@@ -197,7 +204,6 @@ export function addServerConfigShimWithWarning(nitro: Nitro): void {
     } catch (error) {
       // A missing shim breaks `node --import` start commands, so always warn (`debug` is off at build time).
       consoleSandbox(() => {
-        // eslint-disable-next-line no-console
         console.warn(`[Sentry] Could not write the \`--import\` compatibility shim to ${shimPath}`, error);
       });
     }
@@ -368,10 +374,10 @@ export function wrapEntryWithDynamicImport({
 
         return (
           // Regular `import` of the Sentry config
-          `import ${JSON.stringify(configUrl)};\n` +
+          `import ${stringifyForCodeInjection(configUrl)};\n` +
           // Dynamic `import()` for the previous, actual entry point.
           // `import()` can be used for any code that should be run after the hooks are registered (https://nodejs.org/api/module.html#enabling)
-          `import(${JSON.stringify(entryIdUrl)});\n` +
+          `import(${stringifyForCodeInjection(entryIdUrl)});\n` +
           `${reExportedFunctions}\n`
         );
       }

@@ -32,25 +32,27 @@ const INTEGRATION_NAME = 'OnUncaughtException' as const;
 /**
  * Add a global exception handler.
  */
-export const onUncaughtExceptionIntegration = defineIntegration((options: Partial<OnUncaughtExceptionOptions> = {}) => {
-  const optionsWithDefaults = {
-    exitEvenIfOtherHandlersAreRegistered: false,
-    ...options,
-  };
+export const onUncaughtExceptionIntegration = /* @__PURE__ */ defineIntegration(
+  (options: Partial<OnUncaughtExceptionOptions> = {}) => {
+    const optionsWithDefaults = {
+      exitEvenIfOtherHandlersAreRegistered: false,
+      ...options,
+    };
 
-  return {
-    name: INTEGRATION_NAME,
-    setup(client: NodeClient) {
-      // errors in worker threads are already handled by the childProcessIntegration
-      // also we don't want to exit the Node process on worker thread errors
-      if (!isMainThread) {
-        return;
-      }
+    return {
+      name: INTEGRATION_NAME,
+      setup(client: NodeClient) {
+        // errors in worker threads are already handled by the childProcessIntegration
+        // also we don't want to exit the Node process on worker thread errors
+        if (!isMainThread) {
+          return;
+        }
 
-      global.process.on('uncaughtException', makeErrorHandler(client, optionsWithDefaults));
-    },
-  };
-});
+        global.process.on('uncaughtException', makeErrorHandler(client, optionsWithDefaults));
+      },
+    };
+  },
+);
 
 type ErrorHandler = { _errorHandler: boolean } & ((error: Error) => void);
 
@@ -141,6 +143,7 @@ export function makeErrorHandler(client: NodeClient, options: OnUncaughtExceptio
             // note that after hitting this branch, we might catch more errors where (caughtSecondError && !calledFatalError)
             //   we ignore them - they don't matter to us, we're just waiting for the second error timeout to finish
             caughtSecondError = true;
+            // oxlint-disable-next-line sdk/require-timer-unref -- has to fire so `onFatalError` runs before the process exits
             setTimeout(() => {
               if (!calledFatalError) {
                 // it was probably case 1, let's treat err as the sendErr and call onFatalError

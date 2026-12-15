@@ -63,7 +63,7 @@ function createStartingMcpServer() {
 
 describe('MCP Server Transport Instrumentation', () => {
   const startSpanSpy = vi.spyOn(tracingModule, 'startSpan');
-  const startInactiveSpanSpy = vi.spyOn(tracingModule, 'startInactiveSpan');
+  const startSpanManualSpy = vi.spyOn(tracingModule, 'startSpanManual');
   const getClientSpy = vi.spyOn(currentScopes, 'getClient');
 
   beforeEach(() => {
@@ -92,6 +92,21 @@ describe('MCP Server Transport Instrumentation', () => {
       const freshWrappedMcpServer = wrapMcpServerWithSentry(freshMockMcpServer);
 
       expect(freshWrappedMcpServer.connect).not.toBe(originalConnect);
+    });
+
+    it('instruments the transport of a server connected before the wrap', () => {
+      const transport = createMockTransport();
+      transport.onmessage = vi.fn();
+      const server = createMockMcpServer();
+      (server.server as { transport?: unknown }).transport = transport;
+
+      wrapMcpServerWithSentry(server);
+      transport.onmessage({ jsonrpc: '2.0', method: 'tools/call', id: 'req-1', params: { name: 'get-weather' } }, {});
+
+      expect(startSpanManualSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'tools/call get-weather' }),
+        expect.any(Function),
+      );
     });
 
     it('should intercept transport onmessage handler', async () => {
@@ -141,24 +156,27 @@ describe('MCP Server Transport Instrumentation', () => {
 
       await wrapMcpServerWithSentry(createStartingMcpServer()).connect(transport);
 
-      expect(startInactiveSpanSpy).toHaveBeenCalledOnce();
-      expect(startInactiveSpanSpy).toHaveBeenCalledWith({
-        name: 'tools/call get-weather',
-        forceTransaction: true,
-        attributes: {
-          'mcp.method.name': 'tools/call',
-          'mcp.tool.name': 'get-weather',
-          'mcp.request.id': 'queued-request',
-          'mcp.transport': 'InMemoryTransport',
-          'network.transport': 'unknown',
-          'network.protocol.version': '2.0',
-          'sentry.op': 'mcp.server',
-          'sentry.origin': 'auto.function.mcp_server',
-          'sentry.segment.name.source': 'route',
+      expect(startSpanManualSpy).toHaveBeenCalledOnce();
+      expect(startSpanManualSpy).toHaveBeenCalledWith(
+        {
+          name: 'tools/call get-weather',
+          forceTransaction: true,
+          attributes: {
+            'mcp.method.name': 'tools/call',
+            'mcp.tool.name': 'get-weather',
+            'mcp.request.id': 'queued-request',
+            'mcp.transport': 'InMemoryTransport',
+            'network.transport': 'unknown',
+            'network.protocol.version': '2.0',
+            'sentry.op': 'mcp.server',
+            'sentry.origin': 'auto.function.mcp_server',
+            'sentry.segment.name.source': 'route',
+          },
         },
-      });
+        expect.any(Function),
+      );
 
-      startInactiveSpanSpy.mockClear();
+      startSpanManualSpy.mockClear();
       transport.onmessage?.({
         jsonrpc: '2.0',
         method: 'tools/call',
@@ -166,7 +184,7 @@ describe('MCP Server Transport Instrumentation', () => {
         params: { name: 'get-weather' },
       });
 
-      expect(startInactiveSpanSpy).toHaveBeenCalledOnce();
+      expect(startSpanManualSpy).toHaveBeenCalledOnce();
     });
 
     it('preserves the start receiver and Promise and restores the inherited method before calling it', async () => {
@@ -258,7 +276,7 @@ describe('MCP Server Transport Instrumentation', () => {
       });
 
       expect(originalStart).toHaveBeenCalledOnce();
-      expect(startInactiveSpanSpy).toHaveBeenCalledOnce();
+      expect(startSpanManualSpy).toHaveBeenCalledOnce();
     });
 
     it('should create spans for incoming JSON-RPC requests', async () => {
@@ -274,12 +292,29 @@ describe('MCP Server Transport Instrumentation', () => {
       // Simulate incoming message
       mockTransport.onmessage?.(jsonRpcRequest, {});
 
-      expect(startInactiveSpanSpy).toHaveBeenCalledWith(
+      expect(startSpanManualSpy).toHaveBeenCalledWith(
         expect.objectContaining({
           name: 'tools/call get-weather',
           forceTransaction: true,
         }),
+        expect.any(Function),
       );
+    });
+
+    it('gives each request a new mcpRequest, even inside another request', async () => {
+      const withIsolationScopeSpy = vi.spyOn(currentScopes, 'withIsolationScope');
+      const outerRequest = { server: {}, toolCall: {} };
+      currentScopes.getIsolationScope().setSDKProcessingMetadata({ mcpRequest: outerRequest });
+      await wrappedMcpServer.connect(mockTransport);
+
+      mockTransport.onmessage?.({ jsonrpc: '2.0', method: 'tools/call', id: 'req-1', params: { name: 'nested' } }, {});
+
+      const requestScope = withIsolationScopeSpy.mock.lastCall![0] as ReturnType<
+        typeof currentScopes.getIsolationScope
+      >;
+      expect(requestScope.getScopeData().sdkProcessingMetadata['mcpRequest']).toEqual({ server: wrappedMcpServer });
+      currentScopes.getIsolationScope().setSDKProcessingMetadata({ mcpRequest: undefined });
+      withIsolationScopeSpy.mockRestore();
     });
 
     it('should create spans for incoming JSON-RPC notifications', async () => {
@@ -343,12 +378,13 @@ describe('MCP Server Transport Instrumentation', () => {
 
     it('should set span status to error when JSON-RPC error response is sent', async () => {
       const mockSpan = {
+        setAttribute: vi.fn(),
         setAttributes: vi.fn(),
         setStatus: vi.fn(),
         end: vi.fn(),
         isRecording: vi.fn().mockReturnValue(true),
       };
-      startInactiveSpanSpy.mockReturnValue(mockSpan as any);
+      startSpanManualSpy.mockImplementation((_options, callback) => callback(mockSpan as any, () => {}));
 
       await wrappedMcpServer.connect(mockTransport);
 
@@ -375,12 +411,13 @@ describe('MCP Server Transport Instrumentation', () => {
 
     it('should not set error span status for successful JSON-RPC responses', async () => {
       const mockSpan = {
+        setAttribute: vi.fn(),
         setAttributes: vi.fn(),
         setStatus: vi.fn(),
         end: vi.fn(),
         isRecording: vi.fn().mockReturnValue(true),
       };
-      startInactiveSpanSpy.mockReturnValue(mockSpan as any);
+      startSpanManualSpy.mockImplementation((_options, callback) => callback(mockSpan as any, () => {}));
 
       await wrappedMcpServer.connect(mockTransport);
 
@@ -428,23 +465,26 @@ describe('MCP Server Transport Instrumentation', () => {
 
       mockStdioTransport.onmessage?.(jsonRpcRequest, {});
 
-      expect(startInactiveSpanSpy).toHaveBeenCalledWith({
-        name: 'tools/call process-file',
-        forceTransaction: true,
-        attributes: {
-          'mcp.method.name': 'tools/call',
-          'mcp.tool.name': 'process-file',
-          'mcp.request.id': 'req-stdio-1',
-          'mcp.session.id': 'stdio-session-456',
-          'mcp.transport': 'StdioServerTransport',
-          'network.transport': 'pipe', // Should be pipe, not tcp
-          'network.protocol.version': '2.0',
-          'mcp.request.argument.path': '"/tmp/data.txt"',
-          'sentry.op': 'mcp.server',
-          'sentry.origin': 'auto.function.mcp_server',
-          'sentry.segment.name.source': 'route',
+      expect(startSpanManualSpy).toHaveBeenCalledWith(
+        {
+          name: 'tools/call process-file',
+          forceTransaction: true,
+          attributes: {
+            'mcp.method.name': 'tools/call',
+            'mcp.tool.name': 'process-file',
+            'mcp.request.id': 'req-stdio-1',
+            'mcp.session.id': 'stdio-session-456',
+            'mcp.transport': 'StdioServerTransport',
+            'network.transport': 'pipe', // Should be pipe, not tcp
+            'network.protocol.version': '2.0',
+            'mcp.request.argument.path': '"/tmp/data.txt"',
+            'sentry.op': 'mcp.server',
+            'sentry.origin': 'auto.function.mcp_server',
+            'sentry.segment.name.source': 'route',
+          },
         },
-      });
+        expect.any(Function),
+      );
     });
 
     it('should handle stdio transport notifications correctly', async () => {
@@ -502,7 +542,7 @@ describe('MCP Server Transport Instrumentation', () => {
 
       mockSseTransport.onmessage?.(jsonRpcRequest, {});
 
-      expect(startInactiveSpanSpy).toHaveBeenCalledWith(
+      expect(startSpanManualSpy).toHaveBeenCalledWith(
         expect.objectContaining({
           name: 'resources/read https://api.example.com/data',
           attributes: expect.objectContaining({
@@ -513,6 +553,7 @@ describe('MCP Server Transport Instrumentation', () => {
             'mcp.session.id': 'sse-session-789',
           }),
         }),
+        expect.any(Function),
       );
     });
   });
@@ -874,8 +915,8 @@ describe('MCP Server Transport Instrumentation', () => {
 
       await wrappedMcpServer.connect(transport);
 
-      const mockSpan = { setAttributes: vi.fn(), end: vi.fn() };
-      startInactiveSpanSpy.mockReturnValue(mockSpan);
+      const mockSpan = { setAttribute: vi.fn(), setAttributes: vi.fn(), end: vi.fn() };
+      startSpanManualSpy.mockImplementation((_options, callback) => callback(mockSpan as any, () => {}));
 
       transport.onmessage?.(
         {
@@ -887,13 +928,17 @@ describe('MCP Server Transport Instrumentation', () => {
         {},
       );
 
-      expect(mockSpan.setAttributes).toHaveBeenCalledWith(
+      expect(startSpanManualSpy).toHaveBeenCalledWith(
         expect.objectContaining({
-          'mcp.client.name': 'test-client',
-          'mcp.client.version': '1.0.0',
-          'mcp.protocol.version': '2025-06-18',
+          attributes: expect.objectContaining({
+            'mcp.client.name': 'test-client',
+            'mcp.client.version': '1.0.0',
+            'mcp.protocol.version': '2025-06-18',
+          }),
         }),
+        expect.any(Function),
       );
+      expect(mockSpan.setAttributes).not.toHaveBeenCalled();
     });
 
     it('should add server info to initialize span on response', async () => {
@@ -903,8 +948,8 @@ describe('MCP Server Transport Instrumentation', () => {
 
       await wrappedMcpServer.connect(transport);
 
-      const mockSpan = { setAttributes: vi.fn(), end: vi.fn() };
-      startInactiveSpanSpy.mockReturnValue(mockSpan as any);
+      const mockSpan = { setAttribute: vi.fn(), setAttributes: vi.fn(), end: vi.fn() };
+      startSpanManualSpy.mockImplementation((_options, callback) => callback(mockSpan as any, () => {}));
 
       transport.onmessage?.(
         {
@@ -959,7 +1004,7 @@ describe('MCP Server Transport Instrumentation', () => {
         { classification: { era: 'modern', revision: '2026-07-28' } },
       );
 
-      expect(startInactiveSpanSpy).toHaveBeenCalledWith(
+      expect(startSpanManualSpy).toHaveBeenCalledWith(
         expect.objectContaining({
           attributes: expect.objectContaining({
             'mcp.client.name': 'modern-client',
@@ -967,6 +1012,7 @@ describe('MCP Server Transport Instrumentation', () => {
             'mcp.protocol.version': '2026-07-28',
           }),
         }),
+        expect.any(Function),
       );
     });
 
@@ -975,8 +1021,8 @@ describe('MCP Server Transport Instrumentation', () => {
       const wrappedMcpServer = wrapMcpServerWithSentry(mockMcpServer);
       const transport = createMockTransport();
       transport.sessionId = '';
-      const mockSpan = { setAttributes: vi.fn(), end: vi.fn() };
-      startInactiveSpanSpy.mockReturnValue(mockSpan as any);
+      const mockSpan = { setAttribute: vi.fn(), setAttributes: vi.fn(), end: vi.fn() };
+      startSpanManualSpy.mockImplementation((_options, callback) => callback(mockSpan as any, () => {}));
 
       await wrappedMcpServer.connect(transport);
 
@@ -1002,7 +1048,10 @@ describe('MCP Server Transport Instrumentation', () => {
       });
 
       expect(getSessionDataForTransport(transport)).toBeUndefined();
-      expect(mockSpan.setAttributes).not.toHaveBeenCalled();
+      expect(mockSpan.setAttributes).not.toHaveBeenCalledWith(
+        expect.objectContaining({ 'mcp.server.name': 'application-server' }),
+      );
+      expect(mockSpan.setAttribute).not.toHaveBeenCalled();
       expect(mockSpan.end).toHaveBeenCalledOnce();
     });
 
@@ -1054,8 +1103,8 @@ describe('MCP Server Transport Instrumentation', () => {
       const wrappedMcpServer = wrapMcpServerWithSentry(mockMcpServer);
       const transport = createMockTransport();
       transport.sessionId = '';
-      const mockSpan = { setAttributes: vi.fn(), end: vi.fn() };
-      startInactiveSpanSpy.mockReturnValue(mockSpan as any);
+      const mockSpan = { setAttribute: vi.fn(), setAttributes: vi.fn(), end: vi.fn() };
+      startSpanManualSpy.mockImplementation((_options, callback) => callback(mockSpan as any, () => {}));
 
       await wrappedMcpServer.connect(transport);
 
@@ -1114,12 +1163,13 @@ describe('MCP Server Transport Instrumentation', () => {
         {},
       );
 
-      expect(startInactiveSpanSpy).toHaveBeenCalledWith(
+      expect(startSpanManualSpy).toHaveBeenCalledWith(
         expect.objectContaining({
           attributes: expect.not.objectContaining({
             'mcp.request.argument.location': expect.anything(),
           }),
         }),
+        expect.any(Function),
       );
     });
 
@@ -1142,12 +1192,13 @@ describe('MCP Server Transport Instrumentation', () => {
         {},
       );
 
-      expect(startInactiveSpanSpy).toHaveBeenCalledWith(
+      expect(startSpanManualSpy).toHaveBeenCalledWith(
         expect.objectContaining({
           attributes: expect.objectContaining({
             'mcp.request.argument.location': '"London"',
           }),
         }),
+        expect.any(Function),
       );
     });
 
@@ -1170,12 +1221,13 @@ describe('MCP Server Transport Instrumentation', () => {
         {},
       );
 
-      expect(startInactiveSpanSpy).toHaveBeenCalledWith(
+      expect(startSpanManualSpy).toHaveBeenCalledWith(
         expect.objectContaining({
           attributes: expect.not.objectContaining({
             'mcp.request.argument.location': expect.anything(),
           }),
         }),
+        expect.any(Function),
       );
     });
   });
@@ -1202,8 +1254,8 @@ describe('MCP Server Transport Instrumentation', () => {
       // Connect using the wrapper transport (what users do)
       await wrappedMcpServer.connect(wrapper);
 
-      const mockSpan = { setAttributes: vi.fn(), end: vi.fn() };
-      startInactiveSpanSpy.mockReturnValue(mockSpan as any);
+      const mockSpan = { setAttribute: vi.fn(), setAttributes: vi.fn(), end: vi.fn() };
+      startSpanManualSpy.mockImplementation((_options, callback) => callback(mockSpan as any, () => {}));
 
       // Simulate incoming request - due to getter/setter, onmessage runs on inner transport
       // but we call it via the wrapper's property access
@@ -1217,10 +1269,11 @@ describe('MCP Server Transport Instrumentation', () => {
         {},
       );
 
-      expect(startInactiveSpanSpy).toHaveBeenCalledWith(
+      expect(startSpanManualSpy).toHaveBeenCalledWith(
         expect.objectContaining({
           name: 'tools/call test-tool',
         }),
+        expect.any(Function),
       );
 
       // Simulate outgoing response - send is called on wrapper, but the bug was that
@@ -1244,8 +1297,8 @@ describe('MCP Server Transport Instrumentation', () => {
 
       await wrappedMcpServer.connect(wrapper);
 
-      const mockSpan = { setAttributes: vi.fn(), end: vi.fn() };
-      startInactiveSpanSpy.mockReturnValue(mockSpan as any);
+      const mockSpan = { setAttribute: vi.fn(), setAttributes: vi.fn(), end: vi.fn() };
+      startSpanManualSpy.mockImplementation((_options, callback) => callback(mockSpan as any, () => {}));
 
       inner.onmessage?.call(
         inner,
@@ -1311,7 +1364,7 @@ describe('MCP Server Transport Instrumentation', () => {
         {},
       );
 
-      expect(startInactiveSpanSpy).toHaveBeenCalledWith(
+      expect(startSpanManualSpy).toHaveBeenCalledWith(
         expect.objectContaining({
           attributes: expect.objectContaining({
             'mcp.client.name': 'test-client',
@@ -1321,6 +1374,7 @@ describe('MCP Server Transport Instrumentation', () => {
             'mcp.server.version': '2.0.0',
           }),
         }),
+        expect.any(Function),
       );
     });
 
@@ -1331,8 +1385,8 @@ describe('MCP Server Transport Instrumentation', () => {
 
       await wrappedMcpServer.connect(wrapper);
 
-      const mockSpan = { setAttributes: vi.fn(), end: vi.fn() };
-      startInactiveSpanSpy.mockReturnValue(mockSpan as any);
+      const mockSpan = { setAttribute: vi.fn(), setAttributes: vi.fn(), end: vi.fn() };
+      startSpanManualSpy.mockImplementation((_options, callback) => callback(mockSpan as any, () => {}));
 
       // Initialize request
       wrapper.onmessage?.(
@@ -1360,11 +1414,14 @@ describe('MCP Server Transport Instrumentation', () => {
       });
 
       // Span should have client and server info attributes
-      expect(mockSpan.setAttributes).toHaveBeenCalledWith(
+      expect(startSpanManualSpy).toHaveBeenCalledWith(
         expect.objectContaining({
-          'mcp.client.name': 'test-client',
-          'mcp.client.version': '1.0.0',
+          attributes: expect.objectContaining({
+            'mcp.client.name': 'test-client',
+            'mcp.client.version': '1.0.0',
+          }),
         }),
+        expect.any(Function),
       );
       expect(mockSpan.setAttributes).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1382,8 +1439,8 @@ describe('MCP Server Transport Instrumentation', () => {
 
       await wrappedMcpServer.connect(wrapper);
 
-      const mockSpan = { setAttributes: vi.fn(), end: vi.fn(), setStatus: vi.fn() };
-      startInactiveSpanSpy.mockReturnValue(mockSpan as any);
+      const mockSpan = { setAttribute: vi.fn(), setAttributes: vi.fn(), end: vi.fn(), setStatus: vi.fn() };
+      startSpanManualSpy.mockImplementation((_options, callback) => callback(mockSpan as any, () => {}));
 
       // Start a request but don't complete it
       wrapper.onmessage?.(

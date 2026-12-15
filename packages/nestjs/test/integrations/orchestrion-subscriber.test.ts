@@ -1,5 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { tracingChannel } from 'node:diagnostics_channel';
+import { HTTP_REQUEST_METHOD, HTTP_ROUTE, SENTRY_OP, SENTRY_SEGMENT_NAME_SOURCE } from '@sentry/conventions/attributes';
+import { HTTP_SERVER } from '@sentry/conventions/op';
 import type { Scope, Span } from '@sentry/core';
 import * as SentryCore from '@sentry/core';
 import {
@@ -13,6 +15,8 @@ import {
   resolvedSyncPromise,
   setAsyncContextStrategy,
   spanToJSON,
+  startSpan,
+  withIsolationScope,
 } from '@sentry/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OrchestrionChannelContext } from '@sentry/server-utils';
@@ -315,6 +319,196 @@ describe('NestJS orchestrion subscriber: request_context / request_handler', () 
 
     expect(contextSpanId).toBeDefined();
     expect(handlerParentSpanId).toBe(contextSpanId);
+  });
+
+  describe('root span name', () => {
+    class CatsController {}
+
+    // Runs each request through the wrapped per-request handler, inside of `rootSpanOptions`.
+    function handleRequestInRootSpan(
+      rootSpanOptions: Parameters<typeof startSpan>[0],
+      requests: object | object[],
+      perRequest: AnyFn = () => 'ok',
+    ): ReturnType<typeof spanToJSON> {
+      installTestAsyncContextStrategy();
+      initTestClient();
+      subscribeToNestChannels();
+
+      const { effectiveHandler } = driveCreate(
+        new CatsController(),
+        () => 'cats',
+        '12.5.1',
+        () => perRequest,
+      );
+
+      let rootSpan: Span | undefined;
+      try {
+        startSpan(rootSpanOptions, span => {
+          rootSpan = span;
+          for (const request of [requests].flat()) {
+            effectiveHandler.call(undefined, request);
+          }
+        });
+      } catch {
+        // the root span is asserted on, not the error
+      }
+      return spanToJSON(rootSpan!);
+    }
+
+    const HTTP_SERVER_SPAN = {
+      name: 'POST',
+      attributes: {
+        [SENTRY_OP]: HTTP_SERVER,
+        [SENTRY_SEGMENT_NAME_SOURCE]: 'url' as const,
+        [HTTP_REQUEST_METHOD]: 'POST',
+      },
+    };
+
+    it('names the http.server root span after the route if no framework integration did', () => {
+      const rootSpan = handleRequestInRootSpan(HTTP_SERVER_SPAN, { method: 'POST', route: { path: '/cats/:id' } });
+
+      expect(rootSpan.name).toBe('POST /cats/:id');
+      expect(rootSpan.attributes).toMatchObject({
+        [HTTP_ROUTE]: '/cats/:id',
+        [SENTRY_SEGMENT_NAME_SOURCE]: 'route',
+      });
+    });
+
+    it('names the http.server root span if the request is rejected before it reaches the controller', () => {
+      const rootSpan = handleRequestInRootSpan(
+        HTTP_SERVER_SPAN,
+        { method: 'POST', route: { path: '/cats/:id' } },
+        () => {
+          throw new Error('Forbidden resource');
+        },
+      );
+
+      expect(rootSpan.name).toBe('POST /cats/:id');
+    });
+
+    it('keeps the route that a framework integration set', () => {
+      // E.g. for a catch-all route, where the Express integration and Nest report different routes.
+      const request = { method: 'POST', baseUrl: '', route: { path: '/*' } };
+      const rootSpan = handleRequestInRootSpan(
+        {
+          name: 'POST /',
+          attributes: {
+            ...HTTP_SERVER_SPAN.attributes,
+            [SENTRY_SEGMENT_NAME_SOURCE]: 'route',
+            [HTTP_ROUTE]: '/',
+          },
+        },
+        // Twice, as if the first handler called `next()`
+        [request, request],
+      );
+
+      expect(rootSpan.name).toBe('POST /');
+      expect(rootSpan.attributes[HTTP_ROUTE]).toBe('/');
+    });
+
+    it('does not use the route if the Nest app is mounted on another app', () => {
+      const rootSpan = handleRequestInRootSpan(HTTP_SERVER_SPAN, {
+        method: 'POST',
+        baseUrl: '/api',
+        route: { path: '/cats/:id' },
+      });
+
+      expect(rootSpan.name).toBe('POST');
+      expect(rootSpan.attributes[HTTP_ROUTE]).toBeUndefined();
+    });
+
+    it('uses the last matched route if a handler passes the request on with `next()`', () => {
+      const rootSpan = handleRequestInRootSpan(HTTP_SERVER_SPAN, [
+        { method: 'POST', route: { path: '/cats/:any' } },
+        { method: 'POST', route: { path: '/cats/:id' } },
+      ]);
+
+      expect(rootSpan.name).toBe('POST /cats/:id');
+      expect(rootSpan.attributes[HTTP_ROUTE]).toBe('/cats/:id');
+    });
+
+    it('does not rename the root span if the request has no route', () => {
+      const rootSpan = handleRequestInRootSpan(HTTP_SERVER_SPAN, { method: 'POST' });
+
+      expect(rootSpan.name).toBe('POST');
+      expect(rootSpan.attributes[HTTP_ROUTE]).toBeUndefined();
+      expect(rootSpan.attributes[SENTRY_SEGMENT_NAME_SOURCE]).toBe('url');
+    });
+
+    it('does not rename a root span that is not an http.server span', () => {
+      const rootSpan = handleRequestInRootSpan(
+        { name: 'custom root', attributes: { [SENTRY_OP]: 'task' } },
+        { method: 'POST', route: { path: '/cats/:id' } },
+      );
+
+      expect(rootSpan.name).toBe('custom root');
+      expect(rootSpan.attributes[HTTP_ROUTE]).toBeUndefined();
+    });
+  });
+
+  describe('transaction name of error events', () => {
+    class CatsController {}
+
+    // Returns the transaction name that an error thrown in a guard gets.
+    function getTransactionNameInHandler(request: object): string | undefined {
+      installTestAsyncContextStrategy();
+      initTestClient();
+      subscribeToNestChannels();
+
+      let transactionName: string | undefined;
+      const { effectiveHandler } = driveCreate(
+        new CatsController(),
+        () => 'cats',
+        '12.5.1',
+        () => () => {
+          transactionName = SentryCore.getIsolationScope().getScopeData().transactionName;
+        },
+      );
+
+      withIsolationScope(isolationScope => {
+        isolationScope.setTransactionName('set before Nest');
+        effectiveHandler.call(undefined, request);
+      });
+      return transactionName;
+    }
+
+    it('is the route before guards run', () => {
+      expect(getTransactionNameInHandler({ method: 'post', baseUrl: '', route: { path: '/cats/:id' } })).toBe(
+        'POST /cats/:id',
+      );
+    });
+
+    it('is kept if the Nest app is mounted on another app', () => {
+      expect(getTransactionNameInHandler({ method: 'POST', baseUrl: '/api', route: { path: '/cats/:id' } })).toBe(
+        'set before Nest',
+      );
+    });
+
+    it('is kept on Fastify, where the Fastify integration sets it', () => {
+      expect(getTransactionNameInHandler({ method: 'POST', routeOptions: { url: '/cats/:id' } })).toBe(
+        'set before Nest',
+      );
+    });
+
+    it('is kept if the request has no route', () => {
+      expect(getTransactionNameInHandler({ method: 'POST' })).toBe('set before Nest');
+    });
+
+    it('is not set on the default isolation scope', () => {
+      installTestAsyncContextStrategy();
+      initTestClient();
+      subscribeToNestChannels();
+
+      const { effectiveHandler } = driveCreate(
+        new CatsController(),
+        () => 'cats',
+        '12.5.1',
+        () => () => undefined,
+      );
+      effectiveHandler.call(undefined, { method: 'POST', route: { path: '/cats/:id' } });
+
+      expect(getDefaultIsolationScope().getScopeData().transactionName).toBeUndefined();
+    });
   });
 });
 

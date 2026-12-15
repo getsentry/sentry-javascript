@@ -3,7 +3,8 @@
 /* eslint-disable import/export */
 import type { BrowserTunnelOptions, Client, EventProcessor, Integration } from '@sentry/core';
 import {
-  _INTERNAL_applyBrowserTunnelDefaults as applyBrowserTunnelDefaults,
+  applyBrowserTunnelDefaults,
+  _INTERNAL_captureOptionsSetByUser,
   applySdkMetadata,
   consoleSandbox,
   getGlobalScope,
@@ -18,6 +19,7 @@ import { isRedirectNavigationError } from '../common/nextNavigationErrorUtils';
 import { getInjectedBasePath } from '../common/utils/basePath';
 import { browserTracingIntegration } from './browserTracingIntegration';
 import { nextjsClientStackFrameNormalizationIntegration } from './clientNormalizationIntegration';
+import { getServerTimingRelease } from './release';
 import { createNextRouteProvider } from './routing/routeProvider';
 import { applyTunnelRouteOption } from './tunnelRoute';
 
@@ -32,6 +34,7 @@ const globalWithInjectedValues = GLOBAL_OBJ as typeof GLOBAL_OBJ & {
   _sentryRewriteFramesAssetPrefixPath: string;
   _sentryAssetPrefix?: string;
   _sentryRelease?: string;
+  _sentryNextJsVersion?: string;
   _experimentalThirdPartyOriginStackFrames?: string;
 };
 
@@ -39,11 +42,12 @@ const globalWithInjectedValues = GLOBAL_OBJ as typeof GLOBAL_OBJ & {
 declare const __SENTRY_TRACING__: boolean;
 
 /** Inits the Sentry NextJS SDK on the browser with the React SDK. */
-export function init(options: BrowserOptions): Client | undefined {
+export function init(userOptions: BrowserOptions): Client | undefined {
+  const options = _INTERNAL_captureOptionsSetByUser(userOptions);
+
   if (!DEBUG_BUILD && options.debug) {
     consoleSandbox(() => {
       // TODO(v12): Remove the `webpack.treeshake` mention together with that option
-      // eslint-disable-next-line no-console
       console.warn(
         '[@sentry/nextjs] You have enabled `debug: true`, but Sentry debug logging was removed from your bundle (likely via `bundleSizeOptimizations.excludeDebugStatements: true` or `webpack.treeshake.removeDebugLogging: true`). Set that option to `false` to see Sentry debug output.',
       );
@@ -53,7 +57,7 @@ export function init(options: BrowserOptions): Client | undefined {
   const opts = {
     environment: options.environment || process.env.SENTRY_ENVIRONMENT || getClientVercelEnv() || process.env.NODE_ENV,
     defaultIntegrations: getDefaultIntegrations(options),
-    release: process.env._sentryRelease || globalWithInjectedValues._sentryRelease,
+    release: process.env._sentryRelease || globalWithInjectedValues._sentryRelease || getServerTimingRelease(),
     // Both route manifests are injected at build time, so route parameterization works from `init` on,
     // including for the pageload span and with tracing disabled.
     routeProvider: createNextRouteProvider(),
@@ -69,6 +73,13 @@ export function init(options: BrowserOptions): Client | undefined {
   }
   opts.tunnel = applyBrowserTunnelDefaults(opts.tunnel, tunnelDefaults);
   applySdkMetadata(opts, 'nextjs', ['nextjs', 'react']);
+  const nextJsVersion = globalWithInjectedValues._sentryNextJsVersion;
+  if (nextJsVersion) {
+    opts._metadata = {
+      ...opts._metadata,
+      frameworks: { ...opts._metadata?.frameworks, next: nextJsVersion },
+    };
+  }
 
   opts.ignoreSpans = [
     ...(opts.ignoreSpans || []),
@@ -105,8 +116,10 @@ export function init(options: BrowserOptions): Client | undefined {
 function getDefaultIntegrations(options: BrowserOptions): Integration[] {
   const customDefaultIntegrations = getReactDefaultIntegrations(options);
   // This evaluates to true unless __SENTRY_TRACING__ is text-replaced with "false",
-  // in which case everything inside will get tree-shaken away
-  if (typeof __SENTRY_TRACING__ === 'undefined' || __SENTRY_TRACING__) {
+  // in which case everything inside will get tree-shaken away.
+  // Turbopack only folds the `typeof` check while minifying, too late to also drop the integrations
+  // `browserTracingIntegration` adds, such as fetch tracing and span streaming. It folds `_sentryTracing` earlier.
+  if (process.env._sentryTracing !== 'false' && (typeof __SENTRY_TRACING__ === 'undefined' || __SENTRY_TRACING__)) {
     customDefaultIntegrations.push(browserTracingIntegration());
   }
 

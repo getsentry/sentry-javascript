@@ -27,6 +27,16 @@ export interface PiTool {
 
 export interface PiAgent {
   tools?: readonly PiTool[];
+  /** The tools that other tools can call with `api.executeTool()`, in pi-durable 1.2.0 and later. */
+  callable?: readonly PiTool[];
+}
+
+/** The input of a `pi.tool` task. `nested` is a call that a tool made with `api.executeTool()`. */
+export interface PiToolTaskInput {
+  kind?: string;
+  /** The task of the calling tool. */
+  parent?: unknown;
+  parentCallId?: string;
 }
 
 /** The tool result the model receives, as pi-durable commits it in a `pi.tool-result` entry. */
@@ -67,7 +77,7 @@ export interface PiTaskRuntime {
   readonly conversationId: unknown;
   readonly signal?: AbortSignal;
   agent(context: unknown): Promise<PiAgent>;
-  commit(change: PiCommitChange, context: unknown): Promise<void>;
+  commit(change: PiCommitChange, context: unknown, ...rest: unknown[]): Promise<void>;
   snapshot?(token: PiDocToken, ownerId: unknown, ...rest: unknown[]): Promise<unknown>;
 }
 
@@ -93,12 +103,53 @@ export interface PiRegistryReader {
   subscribe(listener: () => void): () => void;
 }
 
+/** What a telemetry adapter stores with a submission or a task, in pi-durable 1.4.0 and later. */
+export type PiTelemetryCarrier = Record<string, string>;
+
+export interface PiTelemetryPropagation {
+  inject(context: PiTelemetryContext): PiTelemetryCarrier | undefined;
+  extract(carrier: PiTelemetryCarrier | undefined): PiTelemetryContext;
+}
+
+/** The `TelemetryContext` of `@earendil-works/pi-telemetry`. */
+export interface PiTelemetryContext {
+  readonly propagation?: PiTelemetryPropagation;
+  startSpan<T>(options: { name: string }, callback: (span: PiTelemetrySpan) => T | Promise<T>): Promise<T>;
+}
+
+export interface PiTelemetrySpan extends PiTelemetryContext {
+  addLink(link: unknown): void;
+  addEvent(name: string, attributes?: unknown): void;
+  setAttributes(attributes: unknown): void;
+  setStatus(status: unknown): void;
+}
+
 export interface PiHarnessOptions {
   registry?: PiRegistryReader;
   onReport?: (error: unknown) => void;
+  /** Read by pi-durable 1.4.0 and later. */
+  telemetry?: PiTelemetryContext;
 }
 
 export interface PiHarness {
   /** Calls `listener` when `close()` begins. */
   subscribeClose?(listener: () => void): () => void;
 }
+
+/** The call that `recordInputs`/`recordOutputs` decide on. */
+export type PiDurableCallInfo =
+  | {
+      /** A model request of a task phase, which pi-ai reports as a `gen_ai.chat` span. */
+      operation: 'chat';
+      /** The runtime and context pi-durable hands to the phase. */
+      runtime: PiTaskRuntime;
+      context: unknown;
+    }
+  | {
+      operation: 'execute_tool';
+      tool: PiTool;
+      /** The arguments of `tool.execute()`. */
+      args: unknown;
+      api: PiToolExecutionApi;
+      context: unknown;
+    };

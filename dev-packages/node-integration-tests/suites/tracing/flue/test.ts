@@ -217,4 +217,70 @@ describe.runIf(supports({ min: 22 }))('Flue integration', () => {
         .completed();
     });
   });
+
+  createEsmTests(__dirname, 'scenario-tool-span.mjs', 'instrument-ignore-execute-tool.mjs', (createRunner, test) => {
+    test('parents spans started in a tool to the agent span when execute_tool spans are ignored', async () => {
+      await createRunner()
+        .unordered()
+        .expect({
+          span: container => {
+            const spans = container.items;
+            expect(spans.filter(span => span.attributes[SENTRY_OP]?.value === GEN_AI_EXECUTE_TOOL)).toEqual([]);
+
+            const agent = spans.find(span => span.name === 'invoke_agent Hello')!;
+            const lookups = spans.filter(span => span.name === 'weather lookup');
+            expect(lookups).toHaveLength(1);
+            expect(lookups[0]!.parent_span_id).toBe(agent.span_id);
+          },
+        })
+        .start()
+        .completed();
+    });
+  });
+
+  createEsmTests(__dirname, 'scenario-recording-functions.mjs', 'instrument-with-pii.mjs', (createRunner, test) => {
+    test('decides content recording per call when the options are functions', async () => {
+      await createRunner()
+        .expect({
+          span: container => {
+            const recorded = container.items
+              .filter(span => /^(chat|execute_tool) /.test(span.name))
+              .sort((a, b) => a.start_timestamp - b.start_timestamp)
+              .map(({ name, attributes }) => [
+                name,
+                GEN_AI_INPUT_MESSAGES in attributes || GEN_AI_TOOL_CALL_ARGUMENTS in attributes,
+                GEN_AI_OUTPUT_MESSAGES in attributes || GEN_AI_TOOL_CALL_RESULT in attributes,
+              ]);
+            expect(recorded).toEqual([
+              ['chat faux-model', true, false],
+              ['execute_tool get_weather', true, false],
+              ['chat faux-model', true, true],
+            ]);
+          },
+        })
+        .start()
+        .completed();
+    });
+  });
+
+  createEsmTests(__dirname, 'scenario-recording-functions.mjs', 'instrument-with-pii.mjs', (createRunner, test) => {
+    test('runs the span hooks of the model and tool calls', async () => {
+      await createRunner()
+        .expect({
+          span: container => {
+            const hooks = container.items
+              .filter(span => /^(chat|execute_tool) /.test(span.name))
+              .sort((a, b) => a.start_timestamp - b.start_timestamp)
+              .map(({ attributes }) => [attributes['test.start']?.value, attributes['test.end']?.value]);
+            expect(hooks).toEqual([
+              ['chat:private', 'toolUse'],
+              ['execute_tool:private', 'tool'],
+              ['chat:public', 'stop'],
+            ]);
+          },
+        })
+        .start()
+        .completed();
+    });
+  });
 });

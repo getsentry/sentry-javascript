@@ -37,6 +37,7 @@ const EXPECTED_FUNCTION_EXPORTS = [
   // ./sdk
   'initWithoutDefaultIntegrations',
   'getDefaultIntegrationsWithoutPerformance',
+  'modulesIntegration',
 ];
 
 for (const name of EXPECTED_FUNCTION_EXPORTS) {
@@ -44,6 +45,19 @@ for (const name of EXPECTED_FUNCTION_EXPORTS) {
     assertEquals(typeof (Sentry as Record<string, unknown>)[name], 'function');
   });
 }
+
+// Shared with `@sentry/node`, for libraries that run on Deno through npm.
+for (const name of ['pinoIntegration', 'createSentryWinstonTransport', 'BullMQTelemetry']) {
+  Deno.test(`exports ${name}`, () => {
+    assertEquals(typeof (Sentry as Record<string, unknown>)[name], 'function');
+  });
+}
+
+Deno.test('exports the cron instrumentation', () => {
+  assertEquals(typeof Sentry.cron.instrumentCron, 'function');
+  assertEquals(typeof Sentry.cron.instrumentNodeCron, 'function');
+  assertEquals(typeof Sentry.cron.instrumentNodeSchedule, 'function');
+});
 
 Deno.test('exports the FlueOptions type', () => {
   const options: FlueOptions = {};

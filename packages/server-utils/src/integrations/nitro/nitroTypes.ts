@@ -51,3 +51,45 @@ export interface UnstorageTraceContext {
   base?: string;
   driver?: { name?: string };
 }
+
+/** Minimal shape of Nitro's `CapturedErrorContext`, passed to the `error` hook. */
+export interface NitroCapturedErrorContext {
+  event?: { req: { method: string; url: string } };
+  tags?: string[];
+}
+
+/** Decides whether an error that reaches Nitro's `error` hook is sent to Sentry. `false` sends none of them. */
+export type NitroShouldHandleError = ((error: unknown, context: NitroCapturedErrorContext) => boolean) | false;
+
+/** Minimal shape of Nitro's `TaskEvent`, passed to a task's `run`. */
+export interface NitroTaskEvent {
+  name: string;
+  payload: Record<string, unknown>;
+  context: Record<string, unknown>;
+}
+
+/** Decides whether an error thrown by a Nitro task is sent to Sentry. `false` sends none of them. */
+export type NitroShouldHandleTaskError = ((error: unknown, task: NitroTaskEvent) => boolean) | false;
+
+/** Minimal shape of a Nitro task (`nitro/types`' `Task`). */
+export interface NitroTask {
+  run: (event: NitroTaskEvent) => unknown;
+}
+
+/** Minimal shape of the `tasks` registry that `#nitro/virtual/tasks` exports. */
+export type NitroTaskRegistry = Record<string, { resolve?: () => Promise<NitroTask> }>;
+
+/**
+ * The parts of Nitro's runtime config (`useRuntimeConfig()` from `nitro/runtime-config`) that Sentry reads. Nitro
+ * fills `app.baseURL` from its `baseURL` option, unless the app's config sets it.
+ */
+export interface NitroRuntimeConfigLike {
+  app?: { baseURL?: string };
+}
+
+/** Minimal shape of the `nitroApp` that Nitro passes to a runtime plugin. */
+export interface NitroAppLike {
+  hooks: {
+    hook: (name: 'error', callback: (error: unknown, context: NitroCapturedErrorContext) => unknown) => unknown;
+  };
+}

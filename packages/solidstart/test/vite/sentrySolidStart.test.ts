@@ -6,6 +6,12 @@ import { mergeConfig } from 'vite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sentrySolidStart } from '../../src/vite/sentrySolidStart';
 
+// Without a configured name, the real function falls back to the git SHA of this repository.
+vi.mock('@sentry/bundler-plugins/core', async importOriginal => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  resolveReleaseName: (name?: string) => name,
+}));
+
 vi.spyOn(console, 'log').mockImplementation(() => {
   /* noop */
 });
@@ -53,10 +59,10 @@ describe('sentrySolidStart()', () => {
       'sentry-solidstart-server-entry',
       // `sentryOrchestrionPlugin` spreads the upstream code-transformer plugin, which brings its name.
       'code-transformer',
-      'sentry-solidstart-files-to-delete-after-upload',
-      'sentry-vite-plugin',
-      'sentry-vite-upload-staging',
       'sentry-solidstart-update-source-map-setting',
+      'sentry-vite-plugin',
+      'sentry-vite-module-versions',
+      'sentry-vite-upload-staging',
     ]);
   });
 
@@ -67,10 +73,23 @@ describe('sentrySolidStart()', () => {
     expect(names).not.toContain('code-transformer');
   });
 
-  it('omits the source maps plugins when source maps are disabled', () => {
+  it.each([{ upload: false }, { injectDebugIds: false }])('keeps the source maps plugins with %j', sourcemaps => {
+    const names = sentrySolidStart({ sourcemaps }).map(plugin => plugin.name);
+
+    expect(names).toContain('sentry-solidstart-update-source-map-setting');
+  });
+
+  it('only adds the bundler plugin for module versions when source maps are disabled', () => {
     const names = sentrySolidStart({ sourcemaps: { disable: true } }).map(plugin => plugin.name);
 
-    expect(names).toEqual(['sentry-solidstart-nitro', 'sentry-solidstart-server-entry', 'code-transformer']);
+    expect(names).toEqual([
+      'sentry-solidstart-nitro',
+      'sentry-solidstart-server-entry',
+      'code-transformer',
+      'sentry-vite-plugin',
+      'sentry-vite-module-versions',
+      'sentry-vite-upload-staging',
+    ]);
   });
 
   // `'disable-upload'` still injects debug IDs, so the plugins have to run; the bundler plugin
@@ -88,6 +107,41 @@ describe('sentrySolidStart()', () => {
     const names = sentrySolidStart({ org: 'org', project: 'project' }).map(plugin => plugin.name);
 
     expect(names).toEqual(['sentry-solidstart-nitro', 'sentry-solidstart-server-entry']);
+  });
+
+  describe('the release', () => {
+    function callReleaseDefineHook(name: string, consumer: 'client' | 'server'): EnvironmentOptions | undefined {
+      const plugin = sentrySolidStart({ release: { name: 'my-release' } }).find(
+        p => p.name === 'sentry-solidstart-release',
+      );
+      const hook = plugin?.configEnvironment;
+      const handler = typeof hook === 'function' ? hook : hook?.handler;
+      return handler?.call({} as never, name, { consumer }, { command: 'build', mode: 'production' } as never) as
+        | EnvironmentOptions
+        | undefined;
+    }
+
+    it('registers the Nitro middleware that adds the release to the pages', () => {
+      const nitro = callConfigHook(getNitroPlugin(sentrySolidStart({ release: { name: 'my-release' } })))?.nitro;
+
+      expect(nitro?.handlers).toEqual([
+        { route: '/**', middleware: true, handler: expect.stringMatching(/\/nitro\/releaseMiddleware\.[jt]s$/) },
+      ]);
+    });
+
+    it('defines the release for the server environments, but not the client', () => {
+      expect(callReleaseDefineHook('nitro', 'server')).toEqual({
+        define: { __SENTRY_SOLIDSTART_RELEASE__: '"my-release"' },
+      });
+      expect(callReleaseDefineHook('client', 'client')).toBeUndefined();
+    });
+
+    it('does not add the release to the pages when `release.inject` is false', () => {
+      const plugins = sentrySolidStart({ release: { name: 'my-release', inject: false } });
+
+      expect(plugins.map(plugin => plugin.name)).not.toContain('sentry-solidstart-release');
+      expect(callConfigHook(getNitroPlugin(plugins))?.nitro?.handlers).toBeUndefined();
+    });
   });
 
   describe('the server entry plugin', () => {
@@ -145,7 +199,17 @@ describe('sentrySolidStart()', () => {
       const contributed = callConfigHook(getNitroPlugin(sentrySolidStart()), { base: '/app/' });
 
       expect(contributed?.define).toEqual({ __SENTRY_SOLIDSTART_TUNNEL_BASE_PATH__: '"/app"' });
-      expect(contributed?.nitro?.runtimeConfig).toEqual({ sentryTunnelBasePath: '/app' });
+      expect(contributed?.nitro?.runtimeConfig).toEqual({ app: { baseURL: '/app/' } });
+    });
+
+    it.each([
+      ['Nitro `baseURL`', { baseURL: '/nitro/' }],
+      ['runtime config `app.baseURL`', { runtimeConfig: { app: { baseURL: '/nitro/' } } }],
+    ])("keeps the user's %s and gives it to the browser SDK", (_name, nitro) => {
+      const contributed = callConfigHook(getNitroPlugin(sentrySolidStart()), { base: '/app/', nitro });
+
+      expect(contributed?.nitro?.runtimeConfig).toBeUndefined();
+      expect(contributed?.define).toEqual({ __SENTRY_SOLIDSTART_TUNNEL_BASE_PATH__: '"/nitro"' });
     });
 
     it("leaves the server on Nitro's `baseURL` when the app has no base path", () => {

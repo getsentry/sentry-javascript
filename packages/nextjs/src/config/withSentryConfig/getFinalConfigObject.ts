@@ -7,6 +7,7 @@ import {
   getBundlerInfo,
   getServerExternalPackagesPatch,
   getTurbopackPatch,
+  getTurbopackServerModulesPatch,
   getWebpackPatch,
   maybeConstructTurbopackConfig,
   maybeEnableTurbopackSourcemaps,
@@ -31,11 +32,12 @@ import {
   warnIfMissingInstrumentationFile,
   warnIfMissingOnRouterTransitionStartHook,
 } from './getFinalConfigObjectUtils';
+import { maybeAddReleaseServerTimingHeader } from './release';
 
 /**
  * Materializes the final Next.js config object with Sentry's build-time integrations applied.
  *
- * Note: this mutates both `incomingUserNextConfigObject` and `userSentryOptions` (to apply defaults).
+ * Note: this mutates `incomingUserNextConfigObject` (to apply defaults).
  */
 export function getFinalConfigObject(
   incomingUserNextConfigObject: NextConfigObject,
@@ -52,6 +54,7 @@ export function getFinalConfigObject(
   const routeManifest = maybeCreateRouteManifest(incomingUserNextConfigObject, userSentryOptions);
   const vercelCronsConfigResult = maybeGetVercelCronsConfig(userSentryOptions);
   setUpBuildTimeVariables(incomingUserNextConfigObject, userSentryOptions, releaseName);
+  maybeAddReleaseServerTimingHeader(incomingUserNextConfigObject, userSentryOptions, releaseName);
 
   const nextJsVersion = getNextjsVersion();
   const nextMajor = getNextMajor(nextJsVersion);
@@ -88,7 +91,7 @@ export function getFinalConfigObject(
     bundlerInfo,
   );
 
-  maybeSetUpRunAfterProductionCompileHook({
+  const runAfterProductionCompileHookIsSetUp = maybeSetUpRunAfterProductionCompileHook({
     incomingUserNextConfigObject,
     userSentryOptions,
     releaseName,
@@ -98,7 +101,12 @@ export function getFinalConfigObject(
     shouldUseRunAfterProductionCompileHook,
   });
 
-  maybeEnableTurbopackSourcemaps(incomingUserNextConfigObject, userSentryOptions, bundlerInfo);
+  maybeEnableTurbopackSourcemaps(
+    incomingUserNextConfigObject,
+    userSentryOptions,
+    bundlerInfo,
+    runAfterProductionCompileHookIsSetUp,
+  );
   maybeSetTurbopackTreeshakeDefines(incomingUserNextConfigObject, userSentryOptions, bundlerInfo);
 
   const buildTimeInstrumentation = resolveBuildTimeInstrumentationOption(userSentryOptions, bundlerInfo, nextJsVersion);
@@ -113,10 +121,12 @@ export function getFinalConfigObject(
       routeManifest,
       nextJsVersion,
       shouldUseRunAfterProductionCompileHook,
+      hookIsSetUp: runAfterProductionCompileHookIsSetUp,
       bundlerInfo,
       vercelCronsConfigResult,
     }),
     ...getTurbopackPatch(bundlerInfo, turboPackConfig),
+    ...getTurbopackServerModulesPatch(incomingUserNextConfigObject, bundlerInfo),
   };
 }
 

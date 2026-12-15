@@ -49,7 +49,7 @@ const remixInstrumentationConfig = (dir: string): InstrumentationConfig[] => [
   },
 ];
 
-export const remixConfig = ['dist', 'dist/esm'].flatMap(remixInstrumentationConfig);
+export const remixConfig = /* @__PURE__ */ (() => ['dist', 'dist/esm'].flatMap(remixInstrumentationConfig))();
 
 export const remixChannels = {
   REMIX_REQUEST_HANDLER: 'orchestrion:@remix-run/server-runtime:requestHandler',

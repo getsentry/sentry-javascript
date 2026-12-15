@@ -3,11 +3,9 @@ import {
   debug,
   getActiveSpan,
   getClient,
-  getRootSpan,
   hasSpanStreamingEnabled,
   LRUMap,
   SPAN_STATUS_ERROR,
-  spanIsIgnored,
   spanToJSON,
   startInactiveSpan,
   stringify,
@@ -28,7 +26,11 @@ import {
 } from '@sentry/conventions/attributes';
 import { GEN_AI_CHAT, GEN_AI_EXECUTE_TOOL, GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
 import { DEBUG_BUILD } from '../../debug-build';
-import { resolveAIRecordingOptions } from '../core/utils';
+import { runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
+import type { GenAiSpanResult } from '../core/span-hooks';
+import { resolveGenAiCallRecording } from '../core/utils';
+import type { GenAiOptions } from '../core/utils';
+import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
 import { LANGCHAIN_ORIGIN, MAX_TRACKED_LANGCHAIN_RUNS } from './constants';
 import {
   addTypeSafeClassifierResponseAttributes,
@@ -37,6 +39,7 @@ import {
 } from './typesafe-classifier';
 import type {
   LangChainCallbackHandler,
+  LangChainCallInfo,
   LangChainLLMResult,
   LangChainMessage,
   LangChainOptions,
@@ -50,15 +53,29 @@ import {
   getAgentNameFromMetadata,
   getConversationIdFromMetadata,
   getInvocationParams,
+  getLangGraphRunRecording,
 } from './utils';
+
+type LangChainRunCallInfo = Exclude<LangChainCallInfo, { operation: 'embeddings' }>;
 
 interface LangChainRun {
   span: Span;
-  parentRunId?: string;
+  call: LangChainRunCallInfo;
   // The span active when the run started, to tell whether a span was opened inside the run since.
   activeSpan?: Span;
   conversationId?: string;
   decide?: boolean;
+  recordOutputs: boolean;
+}
+
+/**
+ * Whether a streamed token carries new model output, which is what `gen_ai.response.time_to_first_chunk` measures.
+ * Chat models report tool-call chunks with an empty token.
+ */
+function hasOutput(token: string, fields: unknown): boolean {
+  const toolCallChunks = (fields as { chunk?: { message?: { tool_call_chunks?: unknown[] } } } | undefined)?.chunk
+    ?.message?.tool_call_chunks;
+  return !!(token || toolCallChunks?.length);
 }
 
 /**
@@ -68,7 +85,8 @@ interface LangChainRun {
  * This is a stateful handler that tracks spans across multiple LangChain executions.
  */
 export function createLangChainCallbackHandler(options: LangChainOptions = {}): LangChainCallbackHandler {
-  const { recordInputs, recordOutputs } = resolveAIRecordingOptions(options);
+  const resolveRecording = (call: LangChainRunCallInfo): Required<GenAiOptions> =>
+    getLangGraphRunRecording(call.metadata) ?? resolveGenAiCallRecording(options, call);
 
   // Internal state - single instance tracks all spans
   const runs = new LRUMap<string, LangChainRun>(MAX_TRACKED_LANGCHAIN_RUNS);
@@ -77,10 +95,11 @@ export function createLangChainCallbackHandler(options: LangChainOptions = {}): 
   /**
    * Exit a span and clean up
    */
-  const exitSpan = (runId: string): void => {
-    const span = runs.remove(runId)?.span;
-    if (span?.isRecording()) {
-      span.end();
+  const exitSpan = (runId: string, result: GenAiSpanResult<unknown> = {}): void => {
+    const run = runs.remove(runId);
+    if (run?.span.isRecording()) {
+      runGenAiSpanEnd(options, run.span, run.call, result);
+      run.span.end();
     }
   };
 
@@ -107,28 +126,21 @@ export function createLangChainCallbackHandler(options: LangChainOptions = {}): 
   // its subtree is busy.
   const getAncestors = (parentRunId: string | undefined): LangChainRun[] => {
     const ancestors: LangChainRun[] = [];
-    for (let run = getRun(parentRunId); run; run = getRun(run.parentRunId)) {
+    for (let run = getRun(parentRunId); run; run = getRun(run.call.parentRunId)) {
       ancestors.push(run);
     }
     return ancestors;
   };
 
-  // LangChain never makes our run spans active, so a run starts under its nearest ancestor run span. Like core,
-  // an ignored span only parents when it is a root, which drops its subtree. The active span stays the parent
-  // if the ancestor run has no span, or if another span was opened since that run started.
+  // LangChain never makes our run spans active, so a run starts under its nearest ancestor run span. The active
+  // span stays the parent if there is no ancestor run, or if another span was opened since that run started.
   const getParentRunSpan = (ancestors: LangChainRun[], activeSpan: Span | undefined): Span | undefined => {
-    for (const run of ancestors) {
-      if (run.activeSpan !== activeSpan) {
-        return undefined;
-      }
-      if (!spanIsIgnored(run.span) || getRootSpan(run.span) === run.span) {
-        return run.span;
-      }
-    }
-    return undefined;
+    const [run] = ancestors;
+    return run && run.activeSpan === activeSpan ? run.span : undefined;
   };
 
-  const startRunSpan = (runId: string, parentRunId: string | undefined, start: () => Span): LangChainRun => {
+  const startRunSpan = (call: LangChainRunCallInfo, recordOutputs: boolean, start: () => Span): LangChainRun => {
+    const { runId, parentRunId } = call;
     const ancestors = getAncestors(parentRunId);
     const activeSpan = getActiveSpan();
     const parentSpan = getParentRunSpan(ancestors, activeSpan);
@@ -143,7 +155,7 @@ export function createLangChainCallbackHandler(options: LangChainOptions = {}): 
       span.setAttribute(GEN_AI_CONVERSATION_ID, conversationId);
     }
 
-    const run: LangChainRun = { span, parentRunId, activeSpan, conversationId };
+    const run: LangChainRun = { span, call, activeSpan, conversationId, recordOutputs };
     trackRun(runId, run);
     if (conversationId) {
       for (const ancestor of ancestors) {
@@ -154,6 +166,7 @@ export function createLangChainCallbackHandler(options: LangChainOptions = {}): 
         ancestor.span.setAttribute(GEN_AI_CONVERSATION_ID, conversationId);
       }
     }
+    runGenAiSpanStart(options, span, call);
     return run;
   };
 
@@ -187,25 +200,31 @@ export function createLangChainCallbackHandler(options: LangChainOptions = {}): 
       prompts: string[],
       runId: string,
       parentRunId?: string,
-      _extraParams?: Record<string, unknown>,
+      extraParams?: Record<string, unknown>,
       tags?: string[],
       metadata?: Record<string, unknown>,
       _runName?: string,
     ) {
-      const invocationParams = getInvocationParams(tags);
-      const attributes = extractLLMRequestAttributes(
-        llm as LangChainSerialized,
+      const serialized = llm as LangChainSerialized;
+      const call: LangChainRunCallInfo = {
+        operation: 'chat',
+        serialized,
         prompts,
-        recordInputs,
-        invocationParams,
+        runId,
+        parentRunId,
+        extraParams,
+        tags,
         metadata,
-      );
+      };
+      const { recordInputs, recordOutputs } = resolveRecording(call);
+      const invocationParams = getInvocationParams(tags);
+      const attributes = extractLLMRequestAttributes(serialized, prompts, recordInputs, invocationParams, metadata);
       const modelName = attributes[GEN_AI_REQUEST_MODEL] || 'unknown';
       const operationName =
         typeof attributes[GEN_AI_OPERATION_NAME] === 'string' ? attributes[GEN_AI_OPERATION_NAME] : 'unknown';
       const client = getClient();
 
-      startRunSpan(runId, parentRunId, () =>
+      startRunSpan(call, recordOutputs, () =>
         startInactiveSpan({
           // With span streaming, omit the `'unknown'` model sentinel so the name stays low-cardinality.
           name:
@@ -233,10 +252,23 @@ export function createLangChainCallbackHandler(options: LangChainOptions = {}): 
       metadata?: Record<string, unknown>,
       _runName?: string,
     ) {
+      const serialized = llm as LangChainSerialized;
+      const chatMessages = messages as LangChainMessage[][];
+      const call: LangChainRunCallInfo = {
+        operation: 'chat',
+        serialized,
+        messages: chatMessages,
+        runId,
+        parentRunId,
+        extraParams,
+        tags,
+        metadata,
+      };
+      const { recordInputs, recordOutputs } = resolveRecording(call);
       const invocationParams = getInvocationParams(tags);
       const attributes = extractChatModelRequestAttributes(
-        llm as LangChainSerialized,
-        messages as LangChainMessage[][],
+        serialized,
+        chatMessages,
         recordInputs,
         invocationParams,
         metadata,
@@ -252,7 +284,7 @@ export function createLangChainCallbackHandler(options: LangChainOptions = {}): 
         typeof attributes[GEN_AI_OPERATION_NAME] === 'string' ? attributes[GEN_AI_OPERATION_NAME] : 'unknown';
       const client = getClient();
 
-      startRunSpan(runId, parentRunId, () =>
+      startRunSpan(call, recordOutputs, () =>
         startInactiveSpan({
           // With span streaming, omit the `'unknown'` model sentinel so the name stays low-cardinality.
           name:
@@ -269,6 +301,21 @@ export function createLangChainCallbackHandler(options: LangChainOptions = {}): 
       );
     },
 
+    // Called for each streamed chunk.
+    handleLLMNewToken(
+      token: string,
+      _idx: unknown,
+      runId: string,
+      _parentRunId?: string,
+      _tags?: string[],
+      fields?: unknown,
+    ) {
+      const span = runs.get(runId)?.span;
+      if (span && hasOutput(token, fields)) {
+        recordTimeToFirstChunk(span);
+      }
+    },
+
     // LLM End Handler - note: handleLLMEnd with capital LLM (used by both LLMs and chat models!)
     handleLLMEnd(
       output: unknown,
@@ -277,25 +324,26 @@ export function createLangChainCallbackHandler(options: LangChainOptions = {}): 
       _tags?: string[],
       _extraParams?: Record<string, unknown>,
     ) {
-      const span = runs.get(runId)?.span;
-      if (span?.isRecording()) {
-        const attributes = extractLlmResponseAttributes(output as LangChainLLMResult, recordOutputs);
+      const run = runs.get(runId);
+      const span = run?.span;
+      if (run && span?.isRecording()) {
+        const attributes = extractLlmResponseAttributes(output as LangChainLLMResult, run.recordOutputs);
         if (attributes) {
           span.setAttributes(attributes);
         }
       }
-      exitSpan(runId);
+      exitSpan(runId, { response: output });
     },
 
     // LLM Error Handler - note: handleLLMError with capital LLM
-    handleLLMError(_error: Error, runId: string) {
+    handleLLMError(error: Error, runId: string) {
       // The error is surfaced to the caller (invoke() rejects), so we only mark the span failed and
       // do not record it.
       const span = runs.get(runId)?.span;
       if (span?.isRecording()) {
         span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
       }
-      exitSpan(runId);
+      exitSpan(runId, { error });
     },
 
     // Chain Start Handler
@@ -304,14 +352,24 @@ export function createLangChainCallbackHandler(options: LangChainOptions = {}): 
       inputs: Record<string, unknown>,
       runId: string,
       parentRunId?: string,
-      _tags?: string[],
+      tags?: string[],
       metadata?: Record<string, unknown>,
       _runType?: string,
       runName?: string,
     ) {
       // A Jev call is a real model call, so it is recorded inside an agent too.
       if (isTypeSafeClassifier(chain)) {
-        startRunSpan(runId, parentRunId, () =>
+        const call: LangChainRunCallInfo = {
+          operation: 'decide',
+          serialized: chain,
+          inputs,
+          runId,
+          parentRunId,
+          tags,
+          metadata,
+        };
+        const { recordInputs, recordOutputs } = resolveRecording(call);
+        startRunSpan(call, recordOutputs, () =>
           startTypeSafeClassifierSpan(chain, inputs, metadata, recordInputs),
         ).decide = true;
         return;
@@ -324,6 +382,16 @@ export function createLangChainCallbackHandler(options: LangChainOptions = {}): 
         return;
       }
 
+      const call: LangChainRunCallInfo = {
+        operation: 'invoke_agent',
+        serialized: chain,
+        inputs,
+        runId,
+        parentRunId,
+        tags,
+        metadata,
+      };
+      const { recordInputs, recordOutputs } = resolveRecording(call);
       const chainName = runName || chain.name;
       const attributes: Record<string, SpanAttributeValue> = {
         ...getConversationIdFromMetadata(metadata),
@@ -341,7 +409,7 @@ export function createLangChainCallbackHandler(options: LangChainOptions = {}): 
 
       const client = getClient();
 
-      startRunSpan(runId, parentRunId, () =>
+      startRunSpan(call, recordOutputs, () =>
         startInactiveSpan({
           // With span streaming, the name leads with the operation per the agent templates. The
           // chain name is bounded, so it stays; the `'unknown_chain'` sentinel is dropped instead.
@@ -362,27 +430,27 @@ export function createLangChainCallbackHandler(options: LangChainOptions = {}): 
     handleChainEnd(outputs: unknown, runId: string) {
       const run = runs.get(runId);
       const span = run?.span;
-      if (span?.isRecording()) {
-        if (run?.decide) {
-          addTypeSafeClassifierResponseAttributes(span, outputs, recordOutputs);
-        } else if (recordOutputs) {
+      if (run && span?.isRecording()) {
+        if (run.decide) {
+          addTypeSafeClassifierResponseAttributes(span, outputs, run.recordOutputs);
+        } else if (run.recordOutputs) {
           span.setAttributes({
             'langchain.chain.outputs': JSON.stringify(outputs),
           });
         }
       }
-      exitSpan(runId);
+      exitSpan(runId, { response: outputs });
     },
 
     // Chain Error Handler
-    handleChainError(_error: Error, runId: string) {
+    handleChainError(error: Error, runId: string) {
       // The error is surfaced to the caller (invoke() rejects), so we only mark the span failed and
       // do not record it.
       const span = runs.get(runId)?.span;
       if (span?.isRecording()) {
         span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
       }
-      exitSpan(runId);
+      exitSpan(runId, { error });
     },
 
     // Tool Start Handler
@@ -391,7 +459,7 @@ export function createLangChainCallbackHandler(options: LangChainOptions = {}): 
       input: string,
       runId: string,
       parentRunId?: string,
-      _tags?: string[],
+      tags?: string[],
       metadata?: Record<string, unknown>,
       runName?: string,
     ) {
@@ -401,6 +469,16 @@ export function createLangChainCallbackHandler(options: LangChainOptions = {}): 
         return;
       }
 
+      const call: LangChainRunCallInfo = {
+        operation: 'execute_tool',
+        serialized: tool,
+        input,
+        runId,
+        parentRunId,
+        tags,
+        metadata,
+      };
+      const { recordInputs, recordOutputs } = resolveRecording(call);
       // runName is set to tool.name by LangChain's StructuredTool.call()
       const toolName = runName || tool.name || 'unknown_tool';
       const attributes: Record<string, SpanAttributeValue> = {
@@ -415,7 +493,7 @@ export function createLangChainCallbackHandler(options: LangChainOptions = {}): 
         attributes[GEN_AI_TOOL_CALL_ARGUMENTS] = input;
       }
 
-      startRunSpan(runId, parentRunId, () =>
+      startRunSpan(call, recordOutputs, () =>
         startInactiveSpan({
           name: `execute_tool ${toolName}`,
           attributes: {
@@ -428,9 +506,10 @@ export function createLangChainCallbackHandler(options: LangChainOptions = {}): 
 
     // Tool End Handler
     handleToolEnd(output: unknown, runId: string) {
-      const span = runs.get(runId)?.span;
-      if (span?.isRecording()) {
-        if (recordOutputs) {
+      const run = runs.get(runId);
+      const span = run?.span;
+      if (run && span?.isRecording()) {
+        if (run.recordOutputs) {
           // LangChain tools may return ToolMessage objects — extract the content
           const outputObj = output as Record<string, unknown> | undefined;
           const content =
@@ -440,18 +519,18 @@ export function createLangChainCallbackHandler(options: LangChainOptions = {}): 
           });
         }
       }
-      exitSpan(runId);
+      exitSpan(runId, { response: output });
     },
 
     // Tool Error Handler
-    handleToolError(_error: Error, runId: string) {
+    handleToolError(error: Error, runId: string) {
       // The error is surfaced to the caller (invoke() rejects), so we only mark the span failed and
       // do not record it.
       const span = runs.get(runId)?.span;
       if (span?.isRecording()) {
         span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
       }
-      exitSpan(runId);
+      exitSpan(runId, { error });
     },
 
     // LangChain BaseCallbackHandler required methods

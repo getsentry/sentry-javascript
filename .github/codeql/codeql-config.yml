@@ -2,3 +2,11 @@ paths-ignore:
   # Our tsconfig files contain comments, which CodeQL complains about
   - '**/tsconfig.json'
   - '**/tsconfig.*.json'
+  - 'dev-packages/e2e-tests/test-applications/**'
+  - 'dev-packages/node-integration-tests/suites/**'
+  - 'dev-packages/cloudflare-integration-tests/suites/**'
+  - 'dev-packages/deno-integration-tests/suites/**'
+  - 'dev-packages/bun-integration-tests/suites/**'
+  - 'dev-packages/browser-integration-tests/suites/**'
+  - 'dev-packages/browser-integration-tests/loader-suites/**'
+  - 'dev-packages/browser-integration-tests/fixtures/**'

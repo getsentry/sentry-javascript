@@ -28,7 +28,7 @@ export const awsSdkConfig = [
   },
 ] satisfies InstrumentationConfig[];
 
-export const awsSdkModuleNames = getModuleNames(awsSdkConfig);
+export const awsSdkModuleNames = /* @__PURE__ */ getModuleNames(awsSdkConfig);
 
 export const awsSdkChannels = {
   AWS_SMITHY_CORE_SEND: 'orchestrion:@smithy/core:send',

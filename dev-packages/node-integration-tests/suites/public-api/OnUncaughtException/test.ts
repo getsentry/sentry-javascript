@@ -108,7 +108,9 @@ describe('OnUncaughtException integration', () => {
                 type: 'Error',
                 value: 'foo',
                 mechanism: {
-                  type: 'auto.node.onuncaughtexception',
+                  type: supports({ runtimes: ['deno'] })
+                    ? 'auto.deno.global_handlers.error'
+                    : 'auto.node.onuncaughtexception',
                   handled: false,
                 },
                 stacktrace: {

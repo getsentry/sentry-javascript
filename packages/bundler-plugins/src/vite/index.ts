@@ -1,4 +1,4 @@
-import type { SentryRollupPluginOptions } from '../rollup';
+import type { InternalOptions } from '../core';
 import { _createRollupPluginInternals } from '../rollup';
 import { createRequire } from 'node:module';
 
@@ -22,10 +22,22 @@ function getViteMajorVersion(): string | undefined {
   return undefined;
 }
 
-export const sentryVitePlugin = (options?: SentryRollupPluginOptions): SentryVitePlugin[] => {
-  const { main, post } = _createRollupPluginInternals(options, 'vite', getViteMajorVersion());
+export const sentryVitePlugin = (options?: InternalOptions): SentryVitePlugin[] => {
+  const { main, transform, post, moduleVersions } = _createRollupPluginInternals(
+    options,
+    'vite',
+    getViteMajorVersion(),
+  );
 
   const plugins: SentryVitePlugin[] = [{ enforce: 'pre', ...main }];
+
+  if (transform) {
+    plugins.push({ enforce: 'pre', ...transform });
+  }
+
+  if (moduleVersions) {
+    plugins.push({ enforce: 'pre', ...moduleVersions });
+  }
 
   if (post) {
     plugins.push({ enforce: 'post', ...post });
@@ -34,4 +46,4 @@ export const sentryVitePlugin = (options?: SentryRollupPluginOptions): SentryVit
   return plugins;
 };
 
-export type { Options as SentryVitePluginOptions } from '../core';
+export type { Options as SentryVitePluginOptions, InternalOptions as SentryVitePluginInternalOptions } from '../core';

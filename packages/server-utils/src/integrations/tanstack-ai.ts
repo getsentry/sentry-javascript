@@ -1,0 +1,120 @@
+import * as diagnosticsChannel from '../utils/diagnosticsChannel';
+import type { IntegrationFn } from '@sentry/core';
+import { consoleSandbox, defineIntegration, isObjectLike } from '@sentry/core';
+import type { TanstackAIOptions } from '../ai/tanstack-ai';
+import { instrumentTanstackAIChatCall } from '../ai/tanstack-ai';
+import type { TanstackAIActivityOperation } from '../ai/tanstack-ai/activities';
+import { startTanstackAIActivitySpan } from '../ai/tanstack-ai/activities';
+import { TANSTACK_AI_INTEGRATION_NAME, TANSTACK_AI_MIDDLEWARE_BRAND } from '../ai/tanstack-ai/constants';
+import { CHANNELS } from '../orchestrion/channels';
+import { tanstackAiModuleNames } from '../orchestrion/config/tanstack-ai';
+import { invokeOrchestrionInstrumentation } from '../orchestrion/instrumentation';
+import type { OrchestrionChannelContext } from '../orchestrion/types';
+import { bindTracingChannelToSpan, safeChannelCallback } from '../tracing-channel';
+
+type ActivityChannelContext = OrchestrionChannelContext & {
+  _sentryEndSpan?: ReturnType<typeof startTanstackAIActivitySpan>[1];
+};
+
+const ACTIVITY_CHANNELS = /* @__PURE__ */ (() =>
+  [
+    { channel: CHANNELS.TANSTACK_AI_EMBED, operation: 'embeddings' },
+    { channel: CHANNELS.TANSTACK_AI_DECIDE, operation: 'decide' },
+  ] as const satisfies ReadonlyArray<{ channel: string; operation: TanstackAIActivityOperation }>)();
+
+const _tanstackAIIntegration = ((options: TanstackAIOptions = {}) => {
+  return {
+    name: TANSTACK_AI_INTEGRATION_NAME,
+    setup(client) {
+      // The spans are made active by wrapping the adapter and the tools, not by the channel.
+      invokeOrchestrionInstrumentation(client, tanstackAiModuleNames, instrumentTanstackAI, [options], {
+        requiresTracingChannelBinding: false,
+      });
+      // These spans cover the whole call, so the channel makes them active.
+      invokeOrchestrionInstrumentation(client, tanstackAiModuleNames, instrumentTanstackAIActivities, [options]);
+    },
+  };
+}) satisfies IntegrationFn;
+
+let warnedOtelMiddleware = false;
+
+function instrumentTanstackAI(options: TanstackAIOptions): void {
+  diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.TANSTACK_AI_CHAT).start.subscribe(message => {
+    safeChannelCallback(() => {
+      const data = message as OrchestrionChannelContext;
+      const call = data.arguments[0];
+      if (!isObjectLike(call)) {
+        return;
+      }
+      const existing = call.middleware;
+      // `chat()` throws for middleware that is not an array. Leave that error to it.
+      if (existing !== undefined && !Array.isArray(existing)) {
+        return;
+      }
+      if (existing?.some(entry => isObjectLike(entry) && entry[TANSTACK_AI_MIDDLEWARE_BRAND])) {
+        return;
+      }
+      if (existing?.some(entry => isObjectLike(entry) && entry.name === 'otel')) {
+        warnOtelMiddleware();
+      }
+      data.arguments[0] = instrumentTanstackAIChatCall(options, call);
+    });
+  });
+}
+
+function instrumentTanstackAIActivities(options: TanstackAIOptions): void {
+  for (const { channel, operation } of ACTIVITY_CHANNELS) {
+    bindTracingChannelToSpan(
+      diagnosticsChannel.tracingChannel<ActivityChannelContext>(channel),
+      data =>
+        safeChannelCallback(() => {
+          const call = data.arguments[0];
+          if (!isObjectLike(call)) {
+            return undefined;
+          }
+          const [span, endSpan] = startTanstackAIActivitySpan(options, operation, call);
+          data._sentryEndSpan = endSpan;
+          return span;
+        }),
+      {
+        beforeSpanEnd: (_span, data) => {
+          safeChannelCallback(() =>
+            data._sentryEndSpan?.('error' in data ? { error: data.error } : { response: data.result }),
+          );
+        },
+      },
+    );
+  }
+}
+
+function warnOtelMiddleware(): void {
+  if (warnedOtelMiddleware) {
+    return;
+  }
+  warnedOtelMiddleware = true;
+  consoleSandbox(() => {
+    // eslint-disable-next-line no-console
+    console.warn(
+      "[Sentry] `tanstackAIIntegration` is active and a `chat()` call also uses TanStack's otelMiddleware, so each run is recorded twice. Remove otelMiddleware to avoid duplicate spans.",
+    );
+  });
+}
+
+/**
+ * Traces the `chat()`, `embed()` and `decide()` calls of TanStack AI (`@tanstack/ai` >= 1.0.0 < 2),
+ * through the `orchestrion:@tanstack/ai:chat`, `orchestrion:@tanstack/ai:embed` and
+ * `orchestrion:@tanstack/ai:decide` channels. Each `chat()` call gets a `gen_ai.invoke_agent` span,
+ * with a `gen_ai.chat` span for each model call and a `gen_ai.execute_tool` span for each tool run.
+ * Each `embed()` call gets a `gen_ai.embeddings` span, and each `decide()` call a `gen_ai.decide` span.
+ * The provider integrations (OpenAI, Anthropic, Google GenAI, ...) skip the model calls of TanStack AI.
+ * Enabled by default.
+ * Needs the Sentry runtime hook (`--import`) or bundler plugin.
+ *
+ * @example
+ * ```javascript
+ * Sentry.init({
+ *   integrations: [Sentry.tanstackAIIntegration({ recordInputs: true, recordOutputs: true })],
+ * });
+ * ```
+ */
+export const tanstackAIIntegration = /* @__PURE__ */ defineIntegration(_tanstackAIIntegration);

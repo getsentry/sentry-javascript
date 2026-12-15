@@ -25,7 +25,7 @@ describe('the cjs build', () => {
     const traced = await traceFrom(`${buildDir}/cjs/register.js`);
 
     expect(traced).toContain(`${buildDir}/cjs/hook.js`);
-    expect(traced).toContain(`${buildDir}/cjs/vendored/@apm-js-collab/tracing-hooks/hook.js`);
+    expect(traced).toContain(`${buildDir}/cjs/chunks/hook.js`);
   });
 });
 
@@ -39,5 +39,15 @@ describe('the esm build', () => {
     // The hook re-exports the vendored chain, so its presence alone would not prove the tracer
     // followed the hook's own imports rather than copying it as an opaque asset.
     expect(traced).toContain(`${buildDir}/esm/vendored/@apm-js-collab/tracing-hooks/hook.js`);
+  });
+});
+
+describe('the flat esm build', () => {
+  it('traces the flat ESM loader hook and the chunks it imports', { timeout: 60_000 }, async () => {
+    const traced = await traceFrom(`${buildDir}/esm-flat/register.js`);
+
+    expect(traced).toContain(`${buildDir}/esm-flat/hook.js`);
+    expect(traced).toContain(`${buildDir}/esm-flat/package.json`);
+    expect(traced).toContain(`${buildDir}/esm-flat/chunks/hook.js`);
   });
 });

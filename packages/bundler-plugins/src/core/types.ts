@@ -1,4 +1,5 @@
 import type { ModuleMetadata, ModuleMetadataCallback, ResolveSourceMapHook } from '@sentry/core';
+import type { AutoInstrumentOption } from './auto-instrument';
 
 export type {
   ModuleMetadata,
@@ -112,6 +113,52 @@ export interface Options {
    */
   sourcemaps?: {
     /**
+     * Whether the plugin uploads source maps to Sentry.
+     *
+     * With `false` the plugin uploads nothing, but it still injects debug IDs: the bundles get the debug ID snippet and
+     * a `//# debugId=` comment, and the emitted source maps get the matching `debug_id` field. Use this to upload the
+     * source maps yourself later, for example with `sentry sourcemap upload`. No `inject` step is needed.
+     *
+     * With `false` the plugin only turns source maps on when `sourcemaps.delete` is `false`.
+     *
+     * @default true
+     */
+    upload?: boolean;
+
+    /**
+     * Whether the plugin injects debug IDs into the bundles and their source maps.
+     *
+     * With `false` the plugin adds no debug IDs and uploads no source maps, because the upload matches files by debug
+     * ID. Use this when another tool injects the debug IDs and uploads the source maps, for example the Sentry CLI.
+     *
+     * @default true
+     */
+    injectDebugIds?: boolean;
+
+    /**
+     * Whether source maps are removed from the build output.
+     *
+     * - Unset: the plugin removes the source maps it turned on itself, that is, when the bundler's source map setting
+     *   was not set. Source maps you turned on stay.
+     * - `true`: the plugin removes every source map of the build, also the ones you turned on, and also those of
+     *   chunks that `sourcemaps.assets` or `sourcemaps.ignore` keep out of the upload. Visible source maps are
+     *   switched to hidden ones, so that no `sourceMappingURL` comment points to a removed file.
+     * - `false`: the plugin removes no source map. When the bundler's source map setting is not set, the plugin turns
+     *   hidden source maps on and they stay in the build output.
+     *
+     * `true` and `false` do not depend on an upload. They also apply when the upload is switched off, when it cannot
+     * run (for example without an auth token) and when it fails.
+     *
+     * With Rollup, Vite and webpack the removed source maps are never written to the output directory. With esbuild
+     * they are deleted after the build.
+     */
+    delete?: boolean;
+
+    // TODO(v12): Remove `disable`. `upload` and `injectDebugIds` replace it.
+    /**
+     * @deprecated Use `sourcemaps.upload` and `sourcemaps.injectDebugIds` instead. `upload: false` replaces
+     * `"disable-upload"`, and `injectDebugIds: false` replaces `true`.
+     *
      * Disables all functionality related to sourcemaps if set to `true`.
      *
      * If set to `"disable-upload"`, the plugin will not upload sourcemaps to Sentry, but will still inject debug IDs
@@ -180,35 +227,24 @@ export interface Options {
      */
     resolveSourceMap?: ResolveSourceMapHook;
 
+    // TODO(v12): Remove.
     /**
-     * A glob or an array of globs that specifies the build artifacts that should be deleted after the artifact upload to Sentry has been completed.
+     * @deprecated Use `sourcemaps.delete` instead. When it is unset, Sentry already removes the source maps it
+     * turned on, and `delete: true` removes all of them. To delete other files, run a script after the build.
      *
-     * Note: If you pass in a Promise that resolves to a string or array, the plugin will await the Promise and use
-     * the resolved value globs. This is useful if you need to dynamically determine the files to delete. Some
-     * higher-level Sentry SDKs or options use this feature (e.g., SvelteKit).
-     *
-     * The globbing patterns must follow the implementation of the `glob` package: https://www.npmjs.com/package/glob#glob-primer
-     *
-     * Use the `debug` option to print information about which files end up being deleted.
+     * A glob or an array of globs, or a promise of them, that specifies the build artifacts to delete after the
+     * upload to Sentry. The globbing patterns must follow the implementation of the `glob` package.
      */
     filesToDeleteAfterUpload?: string | string[] | Promise<string | string[] | undefined>;
 
+    // TODO(v12): Remove.
     /**
-     * Whether source maps are removed from the build output after they are uploaded to Sentry.
+     * @deprecated Use `sourcemaps.delete` instead. For source maps you turned on, `delete: true` removes every
+     * source map of the build, also those of chunks that were not uploaded, and also when nothing is uploaded.
      *
-     * When unset, the plugin removes only the source maps it turned on itself, that is, when the bundler's source map
-     * setting was not set. `true` also removes source maps you enabled yourself. `false` never removes them; the plugin
-     * still turns on hidden source maps when the setting is not set, so they can be uploaded.
-     *
-     * When the plugin turned source maps on, none of them reach the build output, not even those of chunks that
-     * `sourcemaps.assets` or `sourcemaps.ignore` keep out of the upload. Source maps you enabled yourself are only
-     * removed for the JavaScript chunks that were uploaded; excluded chunks keep theirs.
-     *
-     * With webpack's array form of `devtool`, `true` replaces the array with one hidden source map setting for
-     * all asset types, because webpack hides the array from plugins.
-     *
-     * With Rollup, Vite and webpack the removed source maps are never written to the output directory. With esbuild
-     * they are deleted after the upload.
+     * Whether source maps are removed from the build output after they are uploaded to Sentry. When unset, the
+     * plugin removes only the source maps it turned on itself. `true` also removes the source maps you turned on
+     * for the JavaScript chunks that were uploaded. `false` never removes them.
      */
     deleteSourcemapsAfterUpload?: boolean;
   };
@@ -235,9 +271,23 @@ export interface Options {
     /**
      * Whether the plugin should inject release information into the build for the SDK to pick it up when sending events. (recommended)
      *
+     * The plugin injects the release into the chunks that load at startup. The release name usually changes on every
+     * commit, so these chunks get new content hashes, and new file names, on every release, even when their code did not
+     * change. The chunks that import them get new file names too, so returning visitors download all of them again.
+     *
+     * To keep these file names stable, set this to `'html'`. The plugin then adds the release to the `<head>` of each
+     * emitted HTML page, in an inline `<script>`, and not to any chunk. The Vite plugin supports this for builds with
+     * HTML entry points, and the webpack plugin for builds that generate their HTML with `html-webpack-plugin`. A
+     * Content Security Policy must allow the inline script, for example with Vite's `html.cspNonce` or a hash of the
+     * script. Where the plugin cannot add the release to HTML, it warns and injects it into the startup chunks.
+     *
+     * You can also set this to `false` and pass `release` to `Sentry.init` at runtime, from a value that is not part of
+     * your bundled code. A release written into bundled code, for example with `define`, changes the content hashes in
+     * the same way.
+     *
      * Defaults to `true`.
      */
-    inject?: boolean;
+    inject?: boolean | 'html';
 
     /**
      * Whether the plugin should create a release on Sentry during the build.
@@ -297,6 +347,22 @@ export interface Options {
      *
      * The modern version of doing source maps upload is more robust and way easier to get working but has to inject a very small snippet of JavaScript into your output bundles.
      * In situations where this leads to problems (e.g subresource integrity) you can use this option as a fallback.
+     *
+     * @deprecated This option will be removed in v12.
+     *
+     * Most builds no longer need it. The default debug ID upload (see the
+     * `sourcemaps` options) now works with subresource integrity, which
+     * was the main reason to use this option. Remove the option first and
+     * check your build.
+     *
+     * If you need an upload that does not change your build output, run
+     * the Sentry CLI after the build:
+     * `sentry sourcemap upload <directory> --release <name> --url-prefix <prefix> --no-rewrite`
+     *
+     * If you need this option for a reason that the other plugin options
+     * do not cover, please open an issue so that we can consider adding
+     * support for it:
+     * https://github.com/getsentry/sentry-javascript/issues
      */
     uploadLegacySourcemaps?: string | IncludeEntry | Array<string | IncludeEntry>;
   };
@@ -413,6 +479,17 @@ export interface Options {
   };
 
   /**
+   * Turns build-time auto-instrumentation of your code on or off.
+   *
+   * - `false` turns all of it off.
+   * - An object turns single targets on or off by name. A target that it does not name keeps its default.
+   *
+   * The targets come from the Sentry SDK that uses this plugin, and the docs of that SDK list their names.
+   * This plugin has no target of its own.
+   */
+  autoInstrument?: AutoInstrumentOption;
+
+  /**
    * Metadata that should be associated with the built application.
    *
    * The metadata is serialized and can be looked up at runtime from within the SDK (for example in the `beforeSend`,
@@ -433,6 +510,15 @@ export interface Options {
    * rules, for example using the `thirdPartyErrorFilterIntegration`.
    */
   applicationKey?: string;
+
+  /**
+   * Injects the installed versions of the app's dependencies for the Node SDK's `modulesIntegration`, which
+   * otherwise reads them from `node_modules` at runtime. Only takes effect when the SDK is bundled.
+   *
+   * Defaults to server builds only (Vite SSR, webpack `node` targets, esbuild `platform: 'node'`, Bun); plain Rollup
+   * needs `true`, and `false` disables it. Avoid `true` for browser builds, as it ships the list to users.
+   */
+  injectModuleVersions?: boolean;
 
   /**
    * Options that are considered experimental and subject to change.
@@ -460,6 +546,12 @@ export interface Options {
      * Example value: `[sentry-webpack-plugin (client)]`
      */
     loggerPrefixOverride?: string;
+
+    /**
+     * The directory of the app's `package.json`, which `injectModuleVersions` reads the dependencies from. Defaults to
+     * the bundler's root, or the current working directory where the bundler has none, such as Rollup.
+     */
+    projectRoot?: string;
 
     /**
      * Arbitrary telemetry items.
@@ -606,6 +698,9 @@ type AutoSetCommitsOptions = {
    * Automatically sets `commit` and `previousCommit`. Sets `commit` to `HEAD`
    * and `previousCommit` as described in the option's documentation.
    *
+   * The commits are linked through the repository integration in Sentry. When no
+   * integration matches the repository, the commits are read from the local git history.
+   *
    * If you set this to `true`, manually specified `commit` and `previousCommit`
    * options will be overridden. It is best to not specify them at all if you
    * set this option to `true`.
@@ -668,3 +763,33 @@ type DeployOptions = {
 };
 
 export type HandleRecoverableErrorFn = (error: unknown, throwByDefault: boolean) => void;
+
+/**
+ * @internal For Sentry SDK packages only. It can change in any release.
+ *
+ * Like `Options`, but with the SDK's own source map deletion decision in
+ * `sourcemaps.sdkDeleteSourceMaps` and the SDK's own files to delete in
+ * `sourcemaps.sdkFilesToDeleteAfterUpload`. The plugin calls the function form of `sdkDeleteSourceMaps`
+ * when it decides how to treat the bundler's source map setting, so an SDK can give a value that it
+ * only knows after it created the plugin. Vite passes the name of an environment with its own
+ * `build.sourcemap`, and `undefined` for the top-level `build.sourcemap`.
+ */
+export type InternalOptions = Omit<Options, 'sourcemaps'> & {
+  sourcemaps?: NonNullable<Options['sourcemaps']> & {
+    /**
+     * - `true`: the SDK turned the source maps on, so the plugin removes every source map, also those of
+     *   CSS and of chunks that the upload leaves out.
+     * - `false`: the plugin keeps the source maps.
+     * - `undefined`: the plugin's own rules apply.
+     *
+     * The user's `sourcemaps.delete` replaces it. The user's `sourcemaps.deleteSourcemapsAfterUpload`
+     * decides whether source maps are removed, and `true` here still makes that all of them.
+     */
+    sdkDeleteSourceMaps?: boolean | ((environment?: string) => boolean | undefined);
+    /**
+     * The SDK's own files to delete after the upload. The plugin deletes them next to the files of
+     * the user's `sourcemaps.filesToDeleteAfterUpload`.
+     */
+    sdkFilesToDeleteAfterUpload?: string | string[] | Promise<string | string[] | undefined>;
+  };
+};

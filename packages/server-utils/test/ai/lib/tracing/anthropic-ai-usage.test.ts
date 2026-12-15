@@ -12,7 +12,7 @@ import { EventEmitter } from 'node:events';
 import { describe, expect, it, vi } from 'vitest';
 import type { Span } from '@sentry/core';
 import { SPAN_STATUS_ERROR } from '@sentry/core';
-import { addResponseAttributes } from '../../../../src/ai/anthropic-ai';
+import { addResponseAttributes } from '../../../../src/ai/anthropic-ai/utils';
 import { instrumentAsyncIterableStream, instrumentMessageStream } from '../../../../src/ai/anthropic-ai/streaming';
 import type { AnthropicAiStreamingEvent } from '../../../../src/ai/anthropic-ai/types';
 
@@ -21,6 +21,7 @@ function createMockSpan(): { span: Span; attributes: Record<string, unknown> } {
   let ended = false;
   const span = {
     isRecording: () => !ended,
+    spanContext: () => ({ traceId: '0', spanId: '0', traceFlags: 0 }),
     setAttribute: (key: string, value: unknown) => {
       attributes[key] = value;
     },
@@ -310,6 +311,25 @@ describe('instrumentMessageStream', () => {
       [GEN_AI_USAGE_INPUT_TOKENS]: 42,
       [GEN_AI_USAGE_TOTAL_TOKENS]: 42,
     });
+  });
+
+  it.each([
+    { reason: 'the caller aborts its signal', signal: AbortSignal.abort(), status: 'cancelled' },
+    {
+      reason: "the caller's AbortSignal.timeout() fired",
+      signal: AbortSignal.abort(new DOMException('The operation timed out', 'TimeoutError')),
+      status: 'internal_error',
+    },
+  ])('ends an aborted stream as $status when $reason', ({ signal, status }) => {
+    const { span } = createMockSpan();
+    const setStatus = vi.fn();
+    Object.assign(span, { setStatus });
+    const stream = instrumentMessageStream(Object.assign(new EventEmitter(), { aborted: true }), span, false, signal);
+
+    stream.emit('end');
+
+    expect(setStatus).toHaveBeenCalledTimes(1);
+    expect(setStatus).toHaveBeenCalledWith({ code: SPAN_STATUS_ERROR, message: status });
   });
 
   it('leaves the status alone when the body closes early without an abort', () => {

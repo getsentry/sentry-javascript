@@ -3,24 +3,19 @@
 /* eslint-disable import/export */
 import type { Scope } from '@sentry/core';
 import {
-  _INTERNAL_getActiveClient,
+  _INTERNAL_captureOptionsSetByUser,
   applySdkMetadata,
   debug,
+  getClient,
   getGlobalScope,
   getVercelEnv,
   GLOBAL_OBJ,
+  isClientClosed,
 } from '@sentry/core';
 import type { NodeClient, NodeOptions } from '@sentry/node';
-import {
-  _INTERNAL_installTunnelHooks as installTunnelHooks,
-  getDefaultIntegrations,
-  httpIntegration,
-  init as nodeInit,
-} from '@sentry/node';
-import {
-  _INTERNAL_forwardTunnelRequest as forwardTunnelRequest,
-  _INTERNAL_setTunnelDefaults as setTunnelDefaults,
-} from '@sentry/core/server';
+import { addServerTimingTraceHeader, getDefaultIntegrations, httpIntegration, init as nodeInit } from '@sentry/node';
+import { forwardTunnelRequest, setTunnelDefaults } from '@sentry/core/server';
+import { instrumentTunnelServers } from '@sentry/server-utils';
 import { DEBUG_BUILD } from '../common/debug-build';
 import { getInjectedBasePath } from '../common/utils/basePath';
 import { devErrorSymbolicationEventProcessor } from '../common/devErrorSymbolicationEventProcessor';
@@ -44,6 +39,7 @@ export * from '@sentry/node';
 
 // Explicitly re-export so these are statically detectable by turbopack
 export { pinoIntegration, vercelAIIntegration } from '@sentry/node';
+export { serveTunnelIntegration } from './serveTunnel';
 
 export { captureUnderscoreErrorException } from '../common/pages-router-instrumentation/_error';
 
@@ -115,15 +111,17 @@ function getCloudflareRuntimeConfig(): { runtime: { name: string } } | undefined
 
 /** Inits the Sentry NextJS SDK on node. */
 // eslint-disable-next-line complexity
-export function init(options: NodeOptions): NodeClient | undefined {
+export function init(userOptions: NodeOptions): NodeClient | undefined {
   prepareSafeIdGeneratorContext();
   if (isBuild()) {
     return;
   }
 
+  const options = _INTERNAL_captureOptionsSetByUser(userOptions);
+
   if (!DEBUG_BUILD && options.debug) {
     // TODO(v12): Remove the `webpack.treeshake` mention together with that option
-    // eslint-disable-next-line no-console
+    // oxlint-disable-next-line sdk/no-unsandboxed-console -- runs before `init()` instruments the console
     console.warn(
       '[@sentry/nextjs] You have enabled `debug: true`, but Sentry debug logging was removed from your bundle (likely via `bundleSizeOptimizations.excludeDebugStatements: true` or `webpack.treeshake.removeDebugLogging: true`). Set that option to `false` to see Sentry debug output.',
     );
@@ -174,8 +172,11 @@ export function init(options: NodeOptions): NodeClient | undefined {
   // Before `init`, which applies it to the managed tunnel of `serveTunnelIntegration` or `tunnelRoute`.
   const tunnelRoute = getTunnelRouteServerOptions();
   setTunnelDefaults({ basePath: getInjectedBasePath(), tunnel: tunnelRoute, forward: forwardTunnelRequest });
-  if (tunnelRoute) {
-    installTunnelHooks();
+  // On a Vercel deployment the generated tunnel route serves these requests. A hook that answers before Next.js runs
+  // keeps the function invocation open until it times out. `vercel dev` gets no generated route, so it keeps the hook.
+  const isServedByVercelTunnelRoute = !!process.env.VERCEL && process.env.VERCEL_ENV !== 'development';
+  if (tunnelRoute && !isServedByVercelTunnelRoute) {
+    instrumentTunnelServers();
   }
 
   if (DEBUG_BUILD && opts.debug) {
@@ -187,8 +188,8 @@ export function init(options: NodeOptions): NodeClient | undefined {
   // The client of `withSentry` from `@sentry/cloudflare` handles this request, so `init` creates none. The global
   // parts below still apply.
   const isOwnedByCloudflare = isAsyncContextOwnedByCloudflare();
-  const existingClient = _INTERNAL_getActiveClient<NodeClient>();
-  if (existingClient && !isOwnedByCloudflare) {
+  const existingClient = getClient<NodeClient>();
+  if (existingClient && !isClientClosed(existingClient) && !isOwnedByCloudflare) {
     DEBUG_BUILD && debug.log('SDK already initialized');
     return existingClient;
   }
@@ -200,6 +201,7 @@ export function init(options: NodeOptions): NodeClient | undefined {
 
   if (client) {
     addNextjsServerSpanHooks(client);
+    addServerTimingTraceHeader(client);
     const clientOptions = client.getOptions();
     clientOptions.ignoreSpans = [...(clientOptions.ignoreSpans || []), ...getTunnelRouteIgnoreSpans(client)];
   } else if (isOwnedByCloudflare) {

@@ -1,6 +1,6 @@
 import type { Integration, Options } from '@sentry/core';
 import {
-  _INTERNAL_warnIfClientIsActive,
+  _INTERNAL_captureOptionsSetByUser,
   applySdkMetadata,
   consoleSandbox,
   conversationIdIntegration,
@@ -16,6 +16,7 @@ import {
   propagationContextFromHeaders,
   requestDataIntegration,
   stackParserFromStackParserOptions,
+  warnIfClientIsActive,
 } from '@sentry/core';
 import { isMainThread, parentPort } from 'node:worker_threads';
 import { detectOrchestrionSetup, getErrorIntegrations, getTracingIntegrations } from '@sentry/server-utils';
@@ -112,7 +113,7 @@ export function initWithoutDefaultIntegrations(options: NodeOptions | undefined 
  * Internal initialization function.
  */
 function _init(
-  options: NodeOptions | undefined = {},
+  userOptions: NodeOptions | undefined = {},
   getDefaultIntegrationsImpl: (options: Options) => Integration[],
 ): NodeClient | undefined {
   // Node re-runs `--require` preloads (though not `--import` ones) on the module loader thread it
@@ -126,13 +127,13 @@ function _init(
 
   if (getEntryPointType() === 'require') {
     consoleSandbox(() => {
-      // eslint-disable-next-line no-console
       console.warn(
         '[Sentry] Initializing the SDK via the Node `--require` flag is no longer supported, because Node re-runs `--require` preloads on its module loader thread. Use `--import` instead: `node --import ./instrument.js app.js`',
       );
     });
   }
 
+  const options = _INTERNAL_captureOptionsSetByUser(userOptions);
   applySdkMetadata(options, 'node');
 
   // Enable debug logging before the client is created, so failure modes during setup (e.g. the
@@ -145,7 +146,6 @@ function _init(
     } else {
       // use `console.warn` rather than `debug.warn` since non-debug bundles have all `debug.x` statements stripped
       consoleSandbox(() => {
-        // eslint-disable-next-line no-console
         console.warn('[Sentry] Cannot initialize SDK with `debug` option using a non-debug bundle.');
       });
     }
@@ -165,7 +165,7 @@ function _init(
 
   const clientOptions = getClientOptions({ ...options, defaultIntegrations }, getDefaultIntegrationsImpl);
 
-  _INTERNAL_warnIfClientIsActive();
+  warnIfClientIsActive();
 
   const scope = getCurrentScope();
   scope.update(clientOptions.initialScope);

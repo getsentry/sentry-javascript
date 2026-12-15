@@ -1,4 +1,9 @@
+import { availableParallelism } from 'node:os';
 import { getPlaywrightConfig, getRuntime } from '@sentry-internal/test-utils';
+
+// The static trace lifecycle variant sets this to `static`.
+process.env.E2E_TEST_TRACE_LIFECYCLE ??= 'stream';
+
 const testEnv = process.env.TEST_ENV;
 
 if (!testEnv) {
@@ -24,6 +29,11 @@ const getStartCommand = () => {
   }
 
   if (testEnv === 'development') {
+    if (getRuntime() === 'bun') {
+      // Use the bin name, not its path: then Bun puts its `node` shim in PATH, which the Turbopack loader processes use.
+      return 'bun --bun next dev -p 3030 2>&1 | tee .tmp_dev_server_logs';
+    }
+
     return 'pnpm next dev -p 3030 2>&1 | tee .tmp_dev_server_logs';
   }
 
@@ -36,11 +46,12 @@ const getStartCommand = () => {
 
 const config = getPlaywrightConfig({
   startCommand: getStartCommand(),
-  port: 3030,
+  url: 'http://localhost:3030',
 });
 
 export default {
   ...config,
+  workers: process.env.CI ? Math.min(8, availableParallelism()) : config.workers,
   globalSetup: './global-setup.mjs',
   globalTeardown: './global-teardown.mjs',
 };

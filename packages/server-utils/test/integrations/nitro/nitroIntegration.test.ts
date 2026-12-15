@@ -3,6 +3,7 @@ import { captureStorageEvents } from '../../../src/integrations/nitro/captureSto
 import { captureTracingEvents } from '../../../src/integrations/nitro/captureTracingEvents';
 import { captureServerTimingHeaders } from '../../../src/integrations/nitro/setServerTimingHeaders';
 import { nitroIntegration } from '../../../src/integrations/nitro';
+import type { NitroIntegration } from '../../../src/integrations/nitro/captureErrors';
 
 vi.mock('../../../src/integrations/nitro/captureStorageEvents', () => ({ captureStorageEvents: vi.fn() }));
 vi.mock('../../../src/integrations/nitro/captureTracingEvents', () => ({ captureTracingEvents: vi.fn() }));
@@ -17,6 +18,16 @@ describe('nitroIntegration', () => {
     nitroIntegration().setupOnce!();
 
     expect(captureTracingEvents).toHaveBeenCalledTimes(1);
+    expect(captureTracingEvents).toHaveBeenCalledWith({ middleware: true });
+    expect(captureStorageEvents).toHaveBeenCalledTimes(1);
+    expect(captureServerTimingHeaders).toHaveBeenCalledTimes(1);
+  });
+
+  it('turns off h3 middleware spans when `middleware` is disabled', () => {
+    nitroIntegration({ middleware: false }).setupOnce!();
+
+    expect(captureTracingEvents).toHaveBeenCalledTimes(1);
+    expect(captureTracingEvents).toHaveBeenCalledWith({ middleware: false });
     expect(captureStorageEvents).toHaveBeenCalledTimes(1);
     expect(captureServerTimingHeaders).toHaveBeenCalledTimes(1);
   });
@@ -35,5 +46,25 @@ describe('nitroIntegration', () => {
     expect(captureTracingEvents).toHaveBeenCalledTimes(1);
     expect(captureStorageEvents).not.toHaveBeenCalled();
     expect(captureServerTimingHeaders).toHaveBeenCalledTimes(1);
+  });
+
+  it('exposes `shouldHandleError` to the error capture', () => {
+    const shouldHandleError = (): boolean => false;
+
+    const withCallback = nitroIntegration({ shouldHandleError }) as NitroIntegration;
+    const withoutCallback = nitroIntegration() as NitroIntegration;
+
+    expect(withCallback.getShouldHandleError?.()).toBe(shouldHandleError);
+    expect(withoutCallback.getShouldHandleError?.()).toBeUndefined();
+  });
+
+  it('exposes `shouldHandleTaskError` to the task error capture', () => {
+    const shouldHandleTaskError = (): boolean => false;
+
+    const withCallback = nitroIntegration({ shouldHandleTaskError }) as NitroIntegration;
+    const withoutCallback = nitroIntegration() as NitroIntegration;
+
+    expect(withCallback.getShouldHandleTaskError?.()).toBe(shouldHandleTaskError);
+    expect(withoutCallback.getShouldHandleTaskError?.()).toBeUndefined();
   });
 });

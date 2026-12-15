@@ -38,20 +38,22 @@ import {
 } from '@sentry/core/server';
 import {
   debug,
+  defineIntegration,
   safeCallback,
   getSpanStatusFromHttpCode,
   httpHeadersToSpanAttributes,
   getContentLengthFromHeaders,
+  getHostFromHeaders,
   parseStringToURLObject,
   SPAN_STATUS_ERROR,
   stripUrlQueryAndFragment,
   isTracingSuppressed,
   bindScopeToEmitter,
-  startInactiveSpan,
-  withActiveSpan,
+  startSpanManual,
   getUrlFragment,
   getUrlQuery,
   filterCollectedUrl,
+  filterCollectedUrlFragment,
   filterCollectedUrlQuery,
   hasSpanStreamingEnabled,
   HTTP_SPAN_NAME_FALLBACK,
@@ -153,7 +155,7 @@ const _httpServerSpansIntegration = ((options: HttpServerSpansIntegrationOptions
           const headers = request.headers;
           const userAgent = headers['user-agent'];
           const httpVersion = request.httpVersion;
-          const host = headers.host as string | undefined;
+          const host = getHostFromHeaders(headers);
           const hostname = host?.replace(/^(.*)(:[0-9]{1,5})/, '$1') || 'localhost';
 
           const scheme = fullUrl.startsWith('https') ? 'https' : 'http';
@@ -166,85 +168,86 @@ const _httpServerSpansIntegration = ((options: HttpServerSpansIntegrationOptions
           const query = getUrlQuery(urlObj?.search);
           const fragment = getUrlFragment(urlObj?.hash);
 
-          const span = startInactiveSpan({
-            // With span streaming, span names have to be low cardinality, so we can't fall back to the URL path.
-            // Route instrumentations rename the span to `${method} ${route}` once a route is known.
-            name: hasSpanStreamingEnabled(client)
-              ? requestMethod || HTTP_SPAN_NAME_FALLBACK
-              : bestEffortTransactionName,
-            attributes: {
-              // Sentry specific attributes
-              [SENTRY_KIND]: 'server',
-              [SENTRY_OP]: HTTP_SERVER,
-              [SENTRY_SEGMENT_NAME_SOURCE]: 'url',
-              [SENTRY_ORIGIN]: 'auto.http.http_server',
-              [SENTRY_HTTP_PREFETCH]: isKnownPrefetchRequest(request) || undefined,
-              [URL_FULL]: filterCollectedUrl(fullUrl, client),
-              [URL_PATH]: urlObj?.pathname ?? httpTargetWithoutQueryFragment,
-              [URL_QUERY]: filterCollectedUrlQuery(query, client),
-              [URL_FRAGMENT]: fragment,
-              [HTTP_REQUEST_METHOD]: normalizedRequest.method,
-              [USER_AGENT_ORIGINAL]: userAgent,
-              [URL_SCHEME]: scheme,
-              [SERVER_ADDRESS]: hostname,
-              [NETWORK_PROTOCOL_NAME]: 'http',
-              [NETWORK_PROTOCOL_VERSION]: httpVersion,
-              [NETWORK_TRANSPORT]: httpVersion?.toUpperCase() === 'QUIC' ? 'udp' : 'tcp',
-              [HTTP_REQUEST_BODY_SIZE]: getContentLengthFromHeaders(request.headers),
-              ...httpHeadersToSpanAttributes(normalizedRequest.headers || {}, client.getDataCollectionOptions()),
+          return startSpanManual(
+            {
+              // With span streaming, span names have to be low cardinality, so we can't fall back to the URL path.
+              // Route instrumentations rename the span to `${method} ${route}` once a route is known.
+              name: hasSpanStreamingEnabled(client)
+                ? requestMethod || HTTP_SPAN_NAME_FALLBACK
+                : bestEffortTransactionName,
+              attributes: {
+                // Sentry specific attributes
+                [SENTRY_KIND]: 'server',
+                [SENTRY_OP]: HTTP_SERVER,
+                [SENTRY_SEGMENT_NAME_SOURCE]: 'url',
+                [SENTRY_ORIGIN]: 'auto.http.http_server',
+                [SENTRY_HTTP_PREFETCH]: isKnownPrefetchRequest(request) || undefined,
+                [URL_FULL]: filterCollectedUrl(fullUrl, client),
+                [URL_PATH]: urlObj?.pathname ?? httpTargetWithoutQueryFragment,
+                [URL_QUERY]: filterCollectedUrlQuery(query, client),
+                [URL_FRAGMENT]: filterCollectedUrlFragment(fragment, client),
+                [HTTP_REQUEST_METHOD]: normalizedRequest.method,
+                [USER_AGENT_ORIGINAL]: userAgent,
+                [URL_SCHEME]: scheme,
+                [SERVER_ADDRESS]: hostname,
+                [NETWORK_PROTOCOL_NAME]: 'http',
+                [NETWORK_PROTOCOL_VERSION]: httpVersion,
+                [NETWORK_TRANSPORT]: httpVersion?.toUpperCase() === 'QUIC' ? 'udp' : 'tcp',
+                [HTTP_REQUEST_BODY_SIZE]: getContentLengthFromHeaders(request.headers),
+                ...httpHeadersToSpanAttributes(normalizedRequest.headers || {}, client.getDataCollectionOptions()),
+              },
             },
-          });
-
-          safeCallback(
-            DEBUG_BUILD ? 'The `onSpanCreated` callback threw an error:' : '',
-            () => onSpanCreated?.(span, request, response),
-            () => undefined,
-          );
-
-          return withActiveSpan(span, () => {
-            bindScopeToEmitter(request);
-            bindScopeToEmitter(response);
-
-            // Ensure we only end the span once
-            // E.g. error can be emitted before close is emitted
-            let isEnded = false;
-            function endSpan(status: SpanStatus): void {
-              if (isEnded) {
-                return;
-              }
-
-              isEnded = true;
-
-              const newAttributes = getIncomingRequestAttributesOnResponse(
-                request,
-                response,
-                client.getDataCollectionOptions().userInfo,
+            span => {
+              safeCallback(
+                DEBUG_BUILD ? 'The `onSpanCreated` callback threw an error:' : '',
+                () => onSpanCreated?.(span, request, response),
+                () => undefined,
               );
-              span.setAttributes(newAttributes);
-              span.setStatus(status);
-              if (onSpanEnd) {
-                // A hook that throws must not skip `span.end()` or crash the process from the
-                // response's event listener.
-                safeCallback(
-                  DEBUG_BUILD ? 'The `onSpanEnd` callback threw an error:' : '',
-                  () => onSpanEnd(span, request, response),
-                  () => undefined,
+
+              bindScopeToEmitter(request);
+              bindScopeToEmitter(response);
+
+              // Ensure we only end the span once
+              // E.g. error can be emitted before close is emitted
+              let isEnded = false;
+              function endSpan(status: SpanStatus): void {
+                if (isEnded) {
+                  return;
+                }
+
+                isEnded = true;
+
+                const newAttributes = getIncomingRequestAttributesOnResponse(
+                  request,
+                  response,
+                  client.getDataCollectionOptions().userInfo,
                 );
+                span.setAttributes(newAttributes);
+                span.setStatus(status);
+                if (onSpanEnd) {
+                  // A hook that throws must not skip `span.end()` or crash the process from the
+                  // response's event listener.
+                  safeCallback(
+                    DEBUG_BUILD ? 'The `onSpanEnd` callback threw an error:' : '',
+                    () => onSpanEnd(span, request, response),
+                    () => undefined,
+                  );
+                }
+                span.end();
               }
-              span.end();
-            }
 
-            response.on('close', () => {
-              endSpan(getSpanStatusFromHttpCode(response.statusCode));
-            });
-            response.on(errorMonitor, () => {
-              const httpStatus = getSpanStatusFromHttpCode(response.statusCode);
-              // Ensure we def. have an error status here
-              endSpan(httpStatus.code === SPAN_STATUS_ERROR ? httpStatus : { code: SPAN_STATUS_ERROR });
-            });
+              response.on('close', () => {
+                endSpan(getSpanStatusFromHttpCode(response.statusCode));
+              });
+              response.on(errorMonitor, () => {
+                const httpStatus = getSpanStatusFromHttpCode(response.statusCode);
+                // Ensure we def. have an error status here
+                endSpan(httpStatus.code === SPAN_STATUS_ERROR ? httpStatus : { code: SPAN_STATUS_ERROR });
+              });
 
-            return next();
-          });
+              return next();
+            },
+          );
         };
 
         addStartSpanCallback(request, startSpan);
@@ -277,7 +280,7 @@ const _httpServerSpansIntegration = ((options: HttpServerSpansIntegrationOptions
  * This integration emits spans for incoming requests handled via the node `http` module.
  * It requires the `httpServerIntegration` to be present.
  */
-export const httpServerSpansIntegration = _httpServerSpansIntegration as (
+export const httpServerSpansIntegration = /* @__PURE__ */ defineIntegration(_httpServerSpansIntegration) as (
   options?: HttpServerSpansIntegrationOptions,
 ) => Integration & {
   name: 'Http.ServerSpans';
@@ -360,11 +363,12 @@ function getIncomingRequestAttributesOnResponse(
   // take socket from the request,
   // since it may be detached from the response object in keep-alive mode
   const { socket } = request;
-  const { statusCode, statusMessage } = response;
+  const { statusCode } = response;
 
   const newAttributes: SpanAttributes = {
     [HTTP_RESPONSE_STATUS_CODE]: statusCode,
-    [HTTP_RESPONSE_STATUS_TEXT]: statusMessage?.toUpperCase(),
+    // HTTP/2 has no status text, and reading it emits a process warning.
+    [HTTP_RESPONSE_STATUS_TEXT]: request.httpVersion === '2.0' ? undefined : response.statusMessage?.toUpperCase(),
   };
 
   // `client.address` is the originating client, so a forwarding header wins over the socket, which

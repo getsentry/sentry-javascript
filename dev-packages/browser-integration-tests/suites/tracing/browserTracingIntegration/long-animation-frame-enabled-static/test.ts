@@ -10,13 +10,20 @@ import {
 import type { Route } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { sentryTest } from '../../../../utils/fixtures';
-import { envelopeRequestParser, shouldSkipTracingTest, waitForTransactionRequest } from '../../../../utils/helpers';
+import {
+  envelopeRequestParser,
+  shouldSkipTracingTest,
+  waitForNextFrame,
+  waitForTransactionRequest,
+} from '../../../../utils/helpers';
+
+sentryTest.skip(shouldSkipTracingTest());
 
 sentryTest(
   'should capture long animation frame for top-level script.',
   async ({ browserName, getLocalTestUrl, page }) => {
     // Long animation frames only work on chrome
-    if (shouldSkipTracingTest() || browserName !== 'chromium') {
+    if (browserName !== 'chromium') {
       sentryTest.skip();
     }
 
@@ -67,7 +74,7 @@ sentryTest(
   'should capture long animation frame for event listener.',
   async ({ browserName, getLocalTestUrl, page }) => {
     // Long animation frames only work on chrome
-    if (shouldSkipTracingTest() || browserName !== 'chromium') {
+    if (browserName !== 'chromium') {
       sentryTest.skip();
     }
 
@@ -81,8 +88,11 @@ sentryTest(
 
     await page.goto(url);
 
-    // trigger long animation frame function
-    await page.getByRole('button').click();
+    // Separate mousedown and click into different frames so LoAF reports the click handler.
+    await page.getByRole('button').hover();
+    await page.mouse.down();
+    await waitForNextFrame(page);
+    await page.mouse.up();
 
     const eventData = envelopeRequestParser(await promise);
 

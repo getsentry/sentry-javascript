@@ -18,7 +18,7 @@ export {
   subscribe as subscribeDiagnosticsChannel,
   tracingChannel as diagnosticsTracingChannel,
 } from './utils/diagnosticsChannel';
-export { eveConversationHook, eveIntegration } from './eve';
+export { eveConversationHook, eveIntegration, eveTracePolicy } from './eve';
 export { getInstrumentedModuleNames } from './orchestrion/config';
 export {
   fastifyIntegration,
@@ -44,12 +44,21 @@ export { nodeCronIntegration } from './integrations/node-cron';
 export type { NodeCronIntegrationOptions } from './integrations/node-cron';
 export { nodeScheduleIntegration } from './integrations/node-schedule';
 export type { NodeScheduleIntegrationOptions } from './integrations/node-schedule';
+export { cronExpressionToMonitorConfig as _INTERNAL_cronExpressionToMonitorConfig } from './utils/cronMonitoring';
+export { cron } from './cron';
+export { BullMQTelemetry } from './integrations/bullmq';
 export { googleGenAIIntegration } from './integrations/google-genai';
 export { graphqlIntegration } from './integrations/graphql';
-export { hapiIntegration } from './integrations/hapi';
+export {
+  hapiIntegration,
+  // oxlint-disable-next-line typescript/no-deprecated
+  setupHapiErrorHandler,
+} from './integrations/hapi';
 export { honoIntegration, honoMiddleware } from './integrations/hono';
 export type { HonoIntegrationOptions } from './integrations/hono';
 export { koaIntegration } from './integrations/koa';
+export { orpcIntegration } from './integrations/orpc';
+export type { ORPCIntegrationOptions } from './integrations/orpc';
 export { redisIntegration } from './integrations/redis';
 export { kafkaIntegration } from './integrations/kafkajs';
 export { knexIntegration } from './integrations/knex';
@@ -59,14 +68,14 @@ export { createFlueInstrumentation } from './ai/flue';
 export { flueIntegration } from './integrations/flue';
 export { piAiIntegration } from './integrations/pi-ai';
 export { piDurableIntegration } from './integrations/pi-durable';
+export { tanstackAIIntegration } from './integrations/tanstack-ai';
+export type { TanstackAIOptions } from './ai/tanstack-ai';
 export type { FlueOptions } from './ai/flue';
 export { mastraIntegration } from './integrations/mastra';
 export { mcpServerIntegration } from './integrations/mcp-server';
-export {
-  instrumentTunnelServers as _INTERNAL_instrumentTunnelServers,
-  makeServeTunnelIntegration,
-} from './integrations/serveTunnel';
-export { instrumentTunnelServer as _INTERNAL_instrumentTunnelServer } from './utils/tunnelServer';
+export { instrumentTunnelServers, makeServeTunnelIntegration } from './integrations/serveTunnel';
+export { instrumentTunnelServer } from './utils/tunnelServer';
+export { createGetModuleFromFilename } from './utils/module';
 export { SentryMastraExporter } from './ai/mastra';
 export { lruMemoizerIntegration } from './integrations/lru-memoizer';
 export { mongoIntegration } from './integrations/mongodb';
@@ -77,10 +86,13 @@ export { togetherAIIntegration } from './integrations/together-ai';
 export { typesafeIntegration } from './integrations/typesafe';
 export { mysqlIntegration } from './integrations/mysql';
 export { mysql2Integration } from './integrations/mysql2';
+export { pinoIntegration } from './integrations/pino';
+export { createSentryWinstonTransport } from './integrations/winston';
 export { openAIIntegration } from './integrations/openai';
 export { postgresIntegration } from './integrations/pg';
 export { postgresJsIntegration } from './integrations/postgresjs';
 export { neonIntegration } from './integrations/neon';
+export { clickhouseIntegration } from './integrations/clickhouse';
 export { tediousIntegration } from './integrations/tedious';
 export { vercelAIIntegration } from './integrations/vercel-ai';
 export { expressIntegration } from './integrations/express';
@@ -91,5 +103,7 @@ export { expressErrorHandler, setupExpressErrorHandler } from './integrations/ex
 export { firebaseIntegration } from './integrations/firebase';
 export { nitroIntegration } from './integrations/nitro';
 export type { NitroIntegrationOptions } from './integrations/nitro';
+export { captureNitroRequestError } from './integrations/nitro/captureErrors';
+export { instrumentNitroTasks } from './integrations/nitro/instrumentTasks';
 
 export { getTracingIntegrations, getErrorIntegrations } from './integrations';

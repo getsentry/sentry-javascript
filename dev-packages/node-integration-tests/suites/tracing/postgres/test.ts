@@ -4,6 +4,7 @@ import {
   DB_OPERATION_NAME,
   DB_QUERY_SUMMARY,
   DB_QUERY_TEXT,
+  DB_RESPONSE_RETURNED_ROWS,
   DB_SYSTEM_NAME,
   DB_USER,
   SENTRY_ENVIRONMENT,
@@ -89,6 +90,7 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
             [SENTRY_OP]: { type: 'string', value: DB },
             [DB_QUERY_SUMMARY]: { type: 'string', value: 'INSERT "User"' },
             [DB_OPERATION_NAME]: { type: 'string', value: 'INSERT' },
+            [DB_RESPONSE_RETURNED_ROWS]: { type: 'integer', value: 0 },
           },
           name: 'INSERT "User"',
           status: 'ok',
@@ -104,6 +106,7 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
             [SENTRY_OP]: { type: 'string', value: DB },
             [DB_QUERY_SUMMARY]: { type: 'string', value: 'SELECT "User"' },
             [DB_OPERATION_NAME]: { type: 'string', value: 'SELECT' },
+            [DB_RESPONSE_RETURNED_ROWS]: { type: 'integer', value: 1 },
           },
           name: 'SELECT "User"',
           status: 'ok',
@@ -150,6 +153,7 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
             },
             [DB_QUERY_SUMMARY]: { type: 'string', value: 'CREATE TABLE "User"' },
             [DB_OPERATION_NAME]: { type: 'string', value: 'CREATE' },
+            [DB_RESPONSE_RETURNED_ROWS]: { type: 'integer', value: 0 },
           },
         },
         {
@@ -163,6 +167,7 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
             [DB_QUERY_TEXT]: { type: 'string', value: 'DROP TABLE "User"' },
             [DB_QUERY_SUMMARY]: { type: 'string', value: 'DROP TABLE "User"' },
             [DB_OPERATION_NAME]: { type: 'string', value: 'DROP' },
+            [DB_RESPONSE_RETURNED_ROWS]: { type: 'integer', value: 0 },
           },
         },
       ]),
@@ -226,6 +231,7 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
                       [SENTRY_OP]: { type: 'string', value: DB },
                       [DB_QUERY_SUMMARY]: { type: 'string', value: 'INSERT "User"' },
                       [DB_OPERATION_NAME]: { type: 'string', value: 'INSERT' },
+                      [DB_RESPONSE_RETURNED_ROWS]: { type: 'integer', value: 0 },
                     },
                     name: 'INSERT "User"',
                     status: 'ok',
@@ -241,6 +247,7 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
                       [SENTRY_OP]: { type: 'string', value: DB },
                       [DB_QUERY_SUMMARY]: { type: 'string', value: 'SELECT "User"' },
                       [DB_OPERATION_NAME]: { type: 'string', value: 'SELECT' },
+                      [DB_RESPONSE_RETURNED_ROWS]: { type: 'integer', value: 1 },
                     },
                     name: 'SELECT "User"',
                     status: 'ok',
@@ -260,6 +267,7 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
                       },
                       [DB_QUERY_SUMMARY]: { type: 'string', value: 'CREATE TABLE "User"' },
                       [DB_OPERATION_NAME]: { type: 'string', value: 'CREATE' },
+                      [DB_RESPONSE_RETURNED_ROWS]: { type: 'integer', value: 0 },
                     },
                   },
                   {
@@ -273,6 +281,7 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
                       [DB_QUERY_TEXT]: { type: 'string', value: 'DROP TABLE "User"' },
                       [DB_QUERY_SUMMARY]: { type: 'string', value: 'DROP TABLE "User"' },
                       [DB_OPERATION_NAME]: { type: 'string', value: 'DROP' },
+                      [DB_RESPONSE_RETURNED_ROWS]: { type: 'integer', value: 0 },
                     },
                   },
                 ]),
@@ -427,6 +436,42 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
 
   // Deno: with a module load hook installed, Deno compiles a native addon (`libpq`) as JavaScript.
   // Bun: the `libpq` addon needs the Node symbol `node::EmitAsyncInit`, which Bun does not provide.
+  describe('returned rows', () => {
+    const querySpanWithRows = (alias: string, rows: number): unknown =>
+      expect.objectContaining({
+        attributes: expect.objectContaining({
+          [DB_QUERY_TEXT]: { type: 'string', value: expect.stringContaining(`AS ${alias}`) },
+          [DB_RESPONSE_RETURNED_ROWS]: { type: 'integer', value: rows },
+        }),
+        status: 'ok',
+      });
+
+    createEsmAndCjsTests(__dirname, 'scenario-returned-rows.mjs', 'instrument.mjs', (createTestRunner, test) => {
+      test(
+        'records `db.response.returned_rows` for promise, multi-statement, callback, streamed, and write queries',
+        { timeout: 90_000 },
+        async () => {
+          await createTestRunner()
+            .expect({
+              span: {
+                items: expect.arrayContaining([
+                  querySpanWithRows('single', 3),
+                  querySpanWithRows('multi', 3),
+                  querySpanWithRows('callback', 4),
+                  querySpanWithRows('streamed', 5),
+                  querySpanWithRows('row_listener', 6),
+                  querySpanWithRows('write_no_returning', 0),
+                  querySpanWithRows('write_returning', 2),
+                ]),
+              },
+            })
+            .start()
+            .completed();
+        },
+      );
+    });
+  });
+
   describe.runIf(supports({ max: 25, runtimes: ['node'] }))('pg-native', () => {
     const EXPECTED_SPANS = {
       items: expect.arrayContaining([
@@ -459,6 +504,7 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
             [SENTRY_OP]: { type: 'string', value: DB },
             [DB_QUERY_SUMMARY]: { type: 'string', value: 'INSERT "NativeUser"' },
             [DB_OPERATION_NAME]: { type: 'string', value: 'INSERT' },
+            [DB_RESPONSE_RETURNED_ROWS]: { type: 'integer', value: 0 },
             [SERVER_ADDRESS]: { type: 'string', value: '127.0.0.1' },
             [DB_CONNECTION_STRING]: {
               type: 'string',
@@ -479,6 +525,7 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
             [SENTRY_OP]: { type: 'string', value: DB },
             [DB_QUERY_SUMMARY]: { type: 'string', value: 'SELECT "NativeUser"' },
             [DB_OPERATION_NAME]: { type: 'string', value: 'SELECT' },
+            [DB_RESPONSE_RETURNED_ROWS]: { type: 'integer', value: 1 },
             [SERVER_ADDRESS]: { type: 'string', value: '127.0.0.1' },
             [DB_CONNECTION_STRING]: {
               type: 'string',
@@ -507,6 +554,7 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
             },
             [DB_QUERY_SUMMARY]: { type: 'string', value: 'CREATE TABLE "NativeUser"' },
             [DB_OPERATION_NAME]: { type: 'string', value: 'CREATE' },
+            [DB_RESPONSE_RETURNED_ROWS]: { type: 'integer', value: 0 },
           },
         },
         {
@@ -524,6 +572,7 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
             [DB_QUERY_TEXT]: { type: 'string', value: 'DROP TABLE "NativeUser"' },
             [DB_QUERY_SUMMARY]: { type: 'string', value: 'DROP TABLE "NativeUser"' },
             [DB_OPERATION_NAME]: { type: 'string', value: 'DROP' },
+            [DB_RESPONSE_RETURNED_ROWS]: { type: 'integer', value: 0 },
           },
         },
       ]),

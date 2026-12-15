@@ -62,50 +62,36 @@ Uses **Git Flow** (see `docs/gitflow.md`).
 - Use `.github/PULL_REQUEST_TEMPLATE.md` for the body (`gh pr create --body` skips it). Ideally 1-2 sentences per field, no AI walkthrough.
 - Always open PRs as draft.
 - Never apply the `Accept Bundlesize Increase` label.
+- When you review, do not ask for a regression test on a `fix(deps)` PR that only bumps a first-party package (`sentry`,
+  `@sentry/*`) to a version with the fix, or on an early PR of a stack when a later PR of the stack adds the tests.
+- Junior (`sentry-junior[bot]`), on a PR that you opened: a comment that only asks `@sentry-junior` for a review starts
+  a separate review run, and that run posts the review. Do not review, post a review, or push in answer to that comment.
+  Act on all other comments as usual, for example a reply that asks you to fix a finding.
 - **Keep PR descriptions condensed** — usually a few sentences. Explain the _reasoning_: why the change is needed, and any non-obvious decisions or tradeoffs made along the way. Do **not** walk through the implementation or describe what changed file-by-file — the diff already shows that. Only go longer when the decisions genuinely warrant it.
 
 ## Architecture
 
-- Types live in `packages/core/`. The `@sentry/types` package is gone.
-- An AI provider integration spans two places, both in
-  `packages/server-utils/`: the gen-AI instrumentation logic in
-  `src/ai/{provider}/`, and the integration that wires it up in
-  `src/integrations/{provider}.ts`, registered in `getTracingIntegrations()`.
-  Runtime packages (`node`, `cloudflare`, ...) re-export from
-  `@sentry/server-utils` rather than defining their own.
-
 - `Sentry.init()` follows one rule for repeated calls: the first call wins. See
   `docs/repeated-init.md` before you add or change an `init()`.
 
-- Span origins must follow the [trace origin spec](https://develop.sentry.dev/sdk/telemetry/traces/trace-origin/):
-  `<type>.<category>.<integration_name>.<integration_part>`, at most four parts, no skipped
-  parts, only `[a-zA-Z0-9_]` within a part. `category` is the span op category
-  (`auto.queue.kafkajs.producer`, not `auto.kafkajs.producer`). Don't encode tooling like
-  `otel` or `orchestrion` in the origin.
+- Span origins are `<type>.<category>.<integration_name>.<integration_part>`, and the category
+  is the span op category (`auto.queue.kafkajs.producer`, not `auto.kafkajs.producer`).
+  `sdk/valid-span-origin` checks the rest.
+
+- Prefer the call-site rewriter in `@sentry/bundler-plugins/rewriter`
+  (`packages/bundler-plugins/src/rewriter/`) for build-time code that rewrites, wraps or injects
+  into a module. Write a `RewriteRule` and run it with `createTransformPlugin` (Vite, Rollup) or
+  `createTransformLoader` (webpack, Turbopack). Do not add another parser, a regex or string
+  rewrite, or your own source map code. If the rewriter cannot do what you need, extend it.
 
 ## Linting & Formatting
 
-- This project uses **Oxlint** and **Oxfmt** — NOT ESLint or Prettier
-- Never run `eslint`, `npx eslint`, or any ESLint CLI — use `pnpm run lint` (Oxlint) instead
-- Never run `prettier` — use `pnpm run format` (Oxfmt) instead
-- ESLint packages in the repo are legacy/e2e test app dependencies — ignore them
-- Do not create, modify, or suggest `.eslintrc`, `eslint.config.*`, or `.prettierrc` files
+Use `pnpm run lint` (Oxlint) and `pnpm run format` (Oxfmt). Never run ESLint or Prettier, and never add their config
+files. ESLint packages in the repo belong to legacy and E2E test apps.
 
 ## Coding Standards
 
-- Follow existing conventions — check neighboring files
-- Reach for existing utils before writing a new one. Most shared helpers live in `@sentry/core` (`packages/core/src/utils/`), with browser helpers in `packages/browser-utils/`. Search first (LSP `workspaceSymbol` or grep) for common needs (type guards in `is.ts`, object/array helpers, `normalize`, `dsn`, `merge`, string/url helpers). Reuse or extend the existing util rather than adding a near-duplicate; only introduce a new util when nothing fits.
-- Only use libraries already in the codebase
-- Never expose secrets or keys
-- When modifying files, cover all occurrences (including `src/` and `test/`)
 - **Write few comments; default to none.** Comments explain **why**, never **what** — never add a comment that restates what the code does or narrates the change being made. Only add one when the reasoning isn't clear from the code itself, or to flag a tradeoff or something that would otherwise look surprising to a reader. When in doubt, leave it out.
-- Do not use `expect(someSpy.mock.calls[0]?.[0])` or similar constructs to check what a spy was called with.
-  Instead use `expect(someSpy).toHaveBeenCalledWith(...)` or derivatives for a more readable and less brittle test assertion.
-
-## Testing
-
-- **Do not set `traceLifecycle` in new tests** (node-integration-tests, e2e). Leave it unset so the test exercises the default — span streaming (`stream`). Many existing suites pin `traceLifecycle: 'static'` (or toggle it via `process.env.STREAMED`); do not copy that into new tests.
-- Under span streaming there is no `transaction` envelope with nested `spans`. Assert the transaction via the streamed span container: `.expect({ span: (container) => { ... } })`, finding the root with `container.items.find(i => i.is_segment)` and child spans with `container.items.filter(...)`. Add `.unordered()` so the span container and error events can arrive in any order and unrelated envelopes (client reports, etc.) are ignored. Errors are still separate `event` envelopes (`.expect({ event })`). A streamed span's error status is `'error'`, not the classic transaction's `'internal_error'`.
 
 ## Lazy Loading Is a Last Resort
 
@@ -121,8 +107,3 @@ Before even proposing lazy loading:
 
 - [Span Attributes](https://develop.sentry.dev/sdk/telemetry/attributes.md)
 - [Scopes (global, isolation, current)](https://develop.sentry.dev/sdk/telemetry/scopes.md)
-
-## Skills
-
-Task-specific instructions live in `.claude/skills/`. Each skill lists its
-own trigger, so consult that directory rather than this file.

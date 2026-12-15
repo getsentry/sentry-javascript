@@ -7,7 +7,7 @@ import type { JsonRpcResponse } from '../../../../src/integrations/mcp-server/ty
 import { SentrySpan } from '../../../../src/tracing/sentrySpan';
 import { SPAN_STATUS_ERROR } from '../../../../src/tracing/spanstatus';
 import * as tracing from '../../../../src/tracing/trace';
-import { spanToJSON } from '../../../../src/utils/spanUtils';
+import { getActiveSpan, spanToJSON } from '../../../../src/utils/spanUtils';
 import { createMockClient, createMockMcpServer, createMockTransport } from './testUtils';
 
 describe('MCP server response error classification', () => {
@@ -22,7 +22,7 @@ describe('MCP server response error classification', () => {
 
   async function createRequest(method: string) {
     const span = new SentrySpan({ name: method });
-    vi.spyOn(tracing, 'startInactiveSpan').mockReturnValue(span);
+    vi.spyOn(tracing, 'startSpanManual').mockImplementation((_options, callback) => callback(span, () => {}));
     const server = wrapMcpServerWithSentry(createMockMcpServer(), { recordOutputs: false });
     const transport = createMockTransport();
     const send = transport.send;
@@ -88,6 +88,20 @@ describe('MCP server response error classification', () => {
     },
   );
 
+  it('captures a server error response with the request span active', async () => {
+    const { span, transport } = await createRequest('resources/read');
+    let activeSpanAtCapture: unknown;
+    vi.mocked(exports.captureException).mockImplementation(() => {
+      activeSpanAtCapture = getActiveSpan();
+      return 'event-id';
+    });
+
+    await transport.send({ jsonrpc: '2.0', id: 'request-1', error: { code: -32603, message: 'Internal error' } });
+
+    expect(exports.captureException).toHaveBeenCalledTimes(1);
+    expect(activeSpanAtCapture).toBe(span);
+  });
+
   it('preserves a previously recorded failure when the response is a caller error', async () => {
     const { span, transport } = await createRequest('resources/list');
     span.setStatus({ code: SPAN_STATUS_ERROR, message: 'A separate failure' });
@@ -146,7 +160,7 @@ describe('MCP server response error classification', () => {
     const { transport } = await createRequest('resources/list');
     await transport.send({ jsonrpc: '2.0', id: 'request-1', error: { code: -32601, message: 'Method not found' } });
     const span = new SentrySpan({ name: 'tools/call' });
-    vi.mocked(tracing.startInactiveSpan).mockReturnValue(span);
+    vi.mocked(tracing.startSpanManual).mockImplementation((_options, callback) => callback(span, () => {}));
     transport.onmessage({ jsonrpc: '2.0', id: 'request-2', method: 'tools/call' }, {});
 
     await transport.send({ jsonrpc: '2.0', id: 'request-2', result: { isError: false, content: [] } });

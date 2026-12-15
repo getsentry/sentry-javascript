@@ -174,4 +174,4 @@ const _honoIntegration = ((options: HonoIntegrationOptions = {}) => {
  * Registering `@sentry/hono`'s `sentry()` middleware manually alongside it is safe — request handling
  * is deduplicated per request.
  */
-export const honoIntegration = defineIntegration(_honoIntegration);
+export const honoIntegration = /* @__PURE__ */ defineIntegration(_honoIntegration);

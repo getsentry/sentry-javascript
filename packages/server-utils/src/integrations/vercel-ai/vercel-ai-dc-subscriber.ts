@@ -1,6 +1,7 @@
 /* eslint-disable max-lines */
 import {
   GEN_AI_CONVERSATION_ID,
+  GEN_AI_COST_TOTAL_TOKENS,
   GEN_AI_EMBEDDINGS_INPUT,
   GEN_AI_FUNCTION_ID,
   GEN_AI_INPUT_MESSAGES,
@@ -33,6 +34,7 @@ import {
   GEN_AI_DECIDE,
   GEN_AI_EMBEDDINGS,
   GEN_AI_EXECUTE_TOOL,
+  GEN_AI_EXTRACT,
   GEN_AI_GENERATE_CONTENT,
   GEN_AI_INVOKE_AGENT,
   GEN_AI_RERANK,
@@ -44,6 +46,7 @@ import {
   getActiveSpan,
   getClient,
   isObjectLike,
+  isPlainObject,
   SPAN_STATUS_ERROR,
   spanToJSON,
   spanToTraceContext,
@@ -52,12 +55,26 @@ import {
   withScope,
 } from '@sentry/core';
 import type { TracingChannel } from 'node:diagnostics_channel';
+import { getEvaluationInputMessages, getEvaluationOutputMessages } from '../../ai/core/decide';
 import { GEN_AI_TOOL_CALL_ID_ATTRIBUTE } from '../../ai/core/gen-ai-attributes';
+import {
+  type GenAiSpanHooks,
+  type GenAiSpanResult,
+  runGenAiSpanEnd,
+  runGenAiSpanStart,
+} from '../../ai/core/span-hooks';
 import { isEveGenAiRecordingDefault } from './gen-ai-recording-mode';
-import { getEvaluationOutputMessages, type GenAiOptions } from '../../ai/core/utils';
-import { getProviderMetadataAttributes, LAST_STEP_ONLY_USAGE_KEYS } from '../../ai/vercel-ai';
+import {
+  BLOB_SUBSTITUTE,
+  type GenAiCallOptions,
+  type GenAiOptions,
+  mapObjectValues,
+  resolveRecordingOption,
+} from '../../ai/core/utils';
+import { getProviderMetadataAttributes } from '../../ai/vercel-ai';
 import { WORKERS_AI_INTEGRATION_NAME } from '../../ai/workers-ai/constants';
 import { bindTracingChannelToSpan } from '../../tracing-channel';
+import { toExtractAnswers, toExtractFields, toExtractState } from './extract';
 import { asNumber, asString, isReadableStream, type StreamedModelCallResult, sum, tapModelCallStream } from './util';
 
 /**
@@ -77,6 +94,7 @@ const GEN_AI_OPERATION_SPAN_OPS = {
   // oxlint-disable-next-line typescript/no-deprecated
   rerank: GEN_AI_RERANK,
   decide: GEN_AI_DECIDE,
+  extract: GEN_AI_EXTRACT,
   invoke_agent: GEN_AI_INVOKE_AGENT,
   execute_tool: GEN_AI_EXECUTE_TOOL,
   // The model-call op matches the Vercel AI OTel integration (`gen_ai.generate_content`) rather than
@@ -117,15 +135,30 @@ const invokeAgentSpanByCallId = new Map<string, Span>();
 // resulting attributes from here. Cleared with the operation.
 const runtimeContextAttributesByCallId = new Map<string, SpanAttributes>();
 
+// The `functionId` of the enclosing `generateText`/`streamText`, kept on its `invoke_agent` and tool spans so a
+// decide call inside a tool's `execute` can record the agent it runs under.
+const agentFunctionIdBySpan = new WeakMap<Span, string>();
+
 // Only top-level operations own the `callId` → operationId mapping; `step`/`languageModelCall`/
 // `executeTool` share the parent's `callId`, so they must not clear it.
 const ROOT_OPERATION_TYPES = new Set<ChannelEventType>([
   'generateText',
   'streamText',
+  'streamObject',
   'generateObject',
   'embed',
   'embedMany',
   'rerank',
+]);
+
+// Operations whose `providerMetadata` cost covers only one of their provider calls: the last step of a
+// text or object operation, whose cost the `generate_content` spans carry, or one `embedMany` chunk.
+const PARTIAL_COST_OPERATION_TYPES = new Set<ChannelEventType>([
+  'generateText',
+  'streamText',
+  'streamObject',
+  'generateObject',
+  'embedMany',
 ]);
 
 /** Drop the per-operation `callId` maps once the owning top-level operation settles (success or error). */
@@ -141,9 +174,10 @@ export function clearOperationId(data: VercelAiChannelMessage): void {
 
 /**
  * Drop the per-operation `callId` maps for a single id. The v6 orchestrion adapter uses this to clear a
- * `streamText` operation only after its lazily-run model call settles — the operation's own span ends
- * synchronously (when `streamText` returns) but the model call runs later as the stream is consumed, and
- * it still needs the operation's `operationId`/`isStream` entry to name itself `ai.streamText.doStream`.
+ * `streamText`/`streamObject` operation only after its lazily-run model call settles — the operation's own
+ * span ends synchronously (when the call returns) but the model call runs later as the stream is consumed,
+ * and it still needs the operation's `operationId`/`isStream` entry to name itself `ai.streamText.doStream`
+ * (or `ai.streamObject.doStream`).
  */
 export function clearOperationCallId(callId: string): void {
   operationIdByCallId.delete(callId);
@@ -177,27 +211,26 @@ function getActiveSpanConversationId(): string | undefined {
   return active ? asString(spanToJSON(active).attributes[GEN_AI_CONVERSATION_ID]) : undefined;
 }
 
+function getActiveSpanAgentFunctionId(): string | undefined {
+  const active = getActiveSpan();
+  return active ? agentFunctionIdBySpan.get(active) : undefined;
+}
+
 /**
- * `providerMetadata` is last-step only; drop derived usage on spans that report an aggregate.
- *
- * Reasoning goes only when it accompanies a recomputed output (Google), because dropping that
- * output leaves the span's own count reasoning-exclusive and the documented subset relationship
- * would not hold. A provider that reports reasoning against an already-inclusive output (OpenAI)
- * keeps it.
+ * The `providerMetadata` attributes other than token counts. A partial-cost operation's cost covers
+ * only its last provider call, so it stays on the `generate_content` spans.
  */
-function dropLastStepOnlyUsage(providerAttributes: Record<string, number | string>, type: ChannelEventType): void {
-  if (!ROOT_OPERATION_TYPES.has(type)) {
-    return;
-  }
-  const hasRecomputedOutput = GEN_AI_USAGE_OUTPUT_TOKENS in providerAttributes;
-  for (const key of LAST_STEP_ONLY_USAGE_KEYS) {
+function getProviderOnlyAttributes(providerMetadata: unknown, type: ChannelEventType): Record<string, number | string> {
+  const attributes = getProviderMetadataAttributes(providerMetadata);
+  for (const key of Object.values(TOKEN_ATTRIBUTES)) {
     // oxlint-disable-next-line typescript/no-dynamic-delete
-    delete providerAttributes[key];
+    delete attributes[key];
   }
-  if (hasRecomputedOutput) {
+  if (PARTIAL_COST_OPERATION_TYPES.has(type)) {
     // oxlint-disable-next-line typescript/no-dynamic-delete
-    delete providerAttributes[GEN_AI_USAGE_REASONING_OUTPUT_TOKENS];
+    delete attributes[GEN_AI_COST_TOTAL_TOKENS];
   }
+  return attributes;
 }
 
 /** Record tool name → description from an event's `tools`, so tool spans can backfill the description. */
@@ -244,6 +277,7 @@ function resolveToolDescription(callId: string | undefined, toolName: string, to
 export type ChannelEventType =
   | 'generateText'
   | 'streamText'
+  | 'streamObject'
   | 'generateObject'
   | 'step'
   | 'languageModelCall'
@@ -252,7 +286,8 @@ export type ChannelEventType =
   | 'embedMany'
   | 'rerank'
   | 'experimental_evaluate'
-  | 'experimental_decide';
+  | 'experimental_decide'
+  | 'experimental_extract';
 
 /**
  * The context object the AI SDK passes through one tracing-channel call. It is the same object
@@ -278,8 +313,38 @@ export interface VercelAiChannelMessage {
  */
 export type VercelAiTracingChannelFactory = <T extends object>(name: string) => TracingChannel<T, T>;
 
-/** Integration-level recording options, pinned at subscribe time so we never look the integration up per event. */
-export type VercelAiChannelOptions = GenAiOptions;
+/**
+ * The call that `recordInputs`/`recordOutputs` decide on, and that the span hooks get: one span, with the AI SDK
+ * telemetry event as published.
+ */
+export interface VercelAiCallInfo {
+  /** The channel event type, such as `generateText`, `languageModelCall` or `executeTool`. */
+  type: ChannelEventType;
+  /** The AI SDK telemetry event of the call. */
+  event: Record<string, unknown>;
+}
+
+/**
+ * Integration options, pinned at subscribe time so we never look the integration up per event. `onSpanEnd` gets the
+ * AI SDK result of the call as `response`; for streams it is `undefined`.
+ */
+export type VercelAiChannelOptions = GenAiCallOptions<VercelAiCallInfo> & GenAiSpanHooks<VercelAiCallInfo>;
+
+// The integration-level decision of each span, made at span start in the caller's async context. The rest of the
+// precedence (eve mode, the per-call flags, `dataCollection.genAI`) is applied when it is needed, because whether
+// `ai` withheld the result is only known at span end.
+const integrationRecordingBySpan = new WeakMap<Span, GenAiOptions>();
+
+// `ai` >= 7.0.163 publishes no channel `result` for calls with `recordInputs`/`recordOutputs: false`. These stay
+// here rather than on the shared channel message, which other subscribers can read.
+export const fallbackChannelResults = new WeakMap<Span, unknown>();
+
+const spanEndHooks = new WeakMap<Span, (result: GenAiSpanResult<unknown>) => void>();
+
+/** Runs the `onSpanEnd` hook of a span that `createSpanFromMessage` started. Call it right before the span ends. */
+export function runVercelAiSpanEnd(span: Span, result: GenAiSpanResult<unknown>): void {
+  spanEndHooks.get(span)?.(result);
+}
 
 /**
  * Subscribe Sentry span handlers to the `ai` SDK's native telemetry tracing channel (`ai:telemetry`,
@@ -304,14 +369,25 @@ export function subscribeVercelAiTracingChannel(
       // The helper ends the span; we enrich it from the settled result first (tokens, output messages,
       // finish reasons, response model/id, provider metadata) and drop the per-operation `callId` maps.
       beforeSpanEnd: (span, data) => {
-        enrichSpanOnEnd(span, data, options);
+        enrichSpanOnEnd(span, data);
+        runVercelAiSpanEnd(
+          span,
+          'error' in data ? { error: data.error } : { response: getNonStreamResult(span, data) },
+        );
+        // The result can hold the provider request and response bodies, and spans outlive the call.
+        fallbackChannelResults.delete(span);
         clearOperationId(data);
       },
       // A streamed model call resolves before its stream is drained, so we tap the stream, keep the
       // span open, and end it (via `end`) once the final usage/finish/output chunks arrive.
-      deferSpanEnd: ({ data, end }) => deferStreamedModelCallEnd(data, options, end),
+      deferSpanEnd: ({ span, data, end }) => deferStreamedModelCallEnd(span, data, end),
     },
   );
+}
+
+function getNonStreamResult(span: Span, data: VercelAiChannelMessage): unknown {
+  const result = fallbackChannelResults.get(span) ?? data.result;
+  return isObjectLike(result) && isReadableStream(result.stream) ? undefined : result;
 }
 
 /**
@@ -320,31 +396,35 @@ export function subscribeVercelAiTracingChannel(
  * enrich and end the span once the stream settles. Returns `false` for anything that isn't a streamed
  * model call so the helper ends the span as usual.
  */
-function deferStreamedModelCallEnd(
-  data: VercelAiChannelMessage,
-  options: VercelAiChannelOptions,
-  end: (error?: unknown) => void,
-): boolean {
-  if (data.type !== 'languageModelCall' || !isObjectLike(data.result)) {
+function deferStreamedModelCallEnd(span: Span, data: VercelAiChannelMessage, end: (error?: unknown) => void): boolean {
+  const result = fallbackChannelResults.get(span) ?? data.result;
+  if (data.type !== 'languageModelCall' || !isObjectLike(result)) {
     return false;
   }
-  const result = data.result;
   const stream = result.stream;
   if (!isReadableStream(stream)) {
     return false;
   }
 
   const callId = asString(data.event.callId);
-  const { recordOutputs } = getRecordingOptions(data.event, options);
+  const invokeAgentSpan = callId ? invokeAgentSpanByCallId.get(callId) : undefined;
+  const { recordOutputs } = getRecordingOptions(
+    data.event,
+    invokeAgentSpan && integrationRecordingBySpan.get(invokeAgentSpan),
+    data.result === undefined,
+  );
   result.stream = tapModelCallStream(
+    span,
     stream,
     final => {
       // Reshape the aggregate into the result `enrichSpanOnEnd` expects, then let `end` run it (it calls
       // `beforeSpanEnd`). Enriching the model-call span and the parent from the same aggregate keeps
       // streamed and non-streamed spans identical.
-      data.result = { ...result, ...streamedResultToChannelResult(final) };
+      fallbackChannelResults.set(span, { ...result, ...streamedResultToChannelResult(final) });
       end();
-      enrichInvokeAgentFromStream(callId, final, recordOutputs);
+      if (invokeAgentSpan) {
+        enrichInvokeAgentFromStream(invokeAgentSpan, final, recordOutputs);
+      }
     },
     error => end(error),
   );
@@ -383,26 +463,10 @@ export function streamedResultToChannelResult(final: StreamedModelCallResult): R
  * the enclosing `invoke_agent` span, which has no channel result of its own. Runs before that span ends
  * because the operation's completion promise settles only after every model-call stream has drained.
  */
-function enrichInvokeAgentFromStream(
-  callId: string | undefined,
-  final: StreamedModelCallResult,
-  recordOutputs: boolean,
-): void {
-  const span = callId ? invokeAgentSpanByCallId.get(callId) : undefined;
-  if (!span) {
-    return;
-  }
-
-  const usage = isObjectLike(final.usage) ? final.usage : undefined;
-  if (usage) {
-    const input = tokenCount(usage.inputTokens) ?? tokenCount(usage.promptTokens) ?? tokenCount(usage.tokens);
-    const output = tokenCount(usage.outputTokens) ?? tokenCount(usage.completionTokens);
-    addTokensToSpan(span, GEN_AI_USAGE_INPUT_TOKENS, input);
-    addTokensToSpan(span, GEN_AI_USAGE_OUTPUT_TOKENS, output);
-    addTokensToSpan(span, GEN_AI_USAGE_TOTAL_TOKENS, tokenCount(usage.totalTokens) ?? sum(input, output));
-    const { cacheRead, cacheWrite } = cacheTokens(usage);
-    addTokensToSpan(span, GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS, cacheRead);
-    addTokensToSpan(span, GEN_AI_USAGE_CACHE_CREATION_INPUT_TOKENS, cacheWrite);
+function enrichInvokeAgentFromStream(span: Span, final: StreamedModelCallResult, recordOutputs: boolean): void {
+  const usage = modelCallUsage(final.usage, final.providerMetadata);
+  for (const key of TOKEN_KEYS) {
+    addTokensToSpan(span, TOKEN_ATTRIBUTES[key], usage[key]);
   }
 
   if (recordOutputs) {
@@ -441,7 +505,25 @@ export function createSpanFromMessage(
     return undefined;
   }
 
-  const { recordInputs } = getRecordingOptions(event, channelOptions);
+  const call: VercelAiCallInfo = { type, event };
+  const integrationRecording: GenAiOptions = {
+    recordInputs: resolveRecordingOption(channelOptions.recordInputs, call),
+    recordOutputs: resolveRecordingOption(channelOptions.recordOutputs, call),
+  };
+  const span = startSpanFromEvent(type, event, getRecordingOptions(event, integrationRecording).recordInputs);
+  if (span) {
+    integrationRecordingBySpan.set(span, integrationRecording);
+    runGenAiSpanStart(channelOptions, span, call);
+    spanEndHooks.set(span, result => runGenAiSpanEnd(channelOptions, span, call, result));
+  }
+  return span;
+}
+
+function startSpanFromEvent(
+  type: ChannelEventType,
+  event: Record<string, unknown>,
+  recordInputs: boolean,
+): Span | undefined {
   const provider = asString(event.provider);
   const modelId = asString(event.modelId);
   const callId = asString(event.callId);
@@ -482,10 +564,16 @@ export function createSpanFromMessage(
     case 'generateText':
     case 'streamText':
     case 'generateObject':
-      // `generateObject` builds the same `invoke_agent` span as `generateText` (non-streaming); its
-      // distinct `ai.generateObject` operationId rides on `event.operationId`. The JSON-schema attribute
-      // the OTel path derives from the SDK's Zod schema is not reconstructed on the channel path.
-      return buildInvokeAgentSpan(event, baseAttributes, recordInputs, callId, type === 'streamText');
+    case 'streamObject':
+      // The object variants' operationId rides on `event.operationId`. The JSON-schema attribute the OTel
+      // path derives from the SDK's Zod schema is not reconstructed on the channel path.
+      return buildInvokeAgentSpan(
+        event,
+        baseAttributes,
+        recordInputs,
+        callId,
+        type === 'streamText' || type === 'streamObject',
+      );
     case 'languageModelCall':
       _INTERNAL_skipAiProviderWrapping([WORKERS_AI_INTEGRATION_NAME]);
 
@@ -498,7 +586,7 @@ export function createSpanFromMessage(
       const input = type === 'embedMany' ? event.values : event.value;
       return startGenAiSpan('embeddings', modelId, {
         ...baseAttributes,
-        ...(recordInputs && input !== undefined ? { [GEN_AI_EMBEDDINGS_INPUT]: stringify(input) } : {}),
+        ...(recordInputs && !isStrippedInput(input) ? { [GEN_AI_EMBEDDINGS_INPUT]: stringify(input) } : {}),
       });
     }
     case 'rerank':
@@ -508,10 +596,27 @@ export function createSpanFromMessage(
     case 'experimental_decide':
       return startGenAiSpan('decide', modelId, {
         ...baseAttributes,
-        ...(recordInputs
+        [GEN_AI_FUNCTION_ID]: asString(event.functionId) ?? getActiveSpanAgentFunctionId(),
+        ...(recordInputs && !(isStrippedInput(event.state) && isStrippedInput(event.questions))
+          ? {
+              [GEN_AI_INPUT_MESSAGES]: getEvaluationInputMessages({
+                state: toDecideState(event.state),
+                questions: event.questions,
+              }),
+            }
+          : {}),
+      });
+    case 'experimental_extract':
+      return startGenAiSpan('extract', modelId, {
+        ...baseAttributes,
+        ...(recordInputs && !(isStrippedInput(event.state) && isStrippedInput(event.fields))
           ? {
               [GEN_AI_INPUT_MESSAGES]: stringify([
-                { type: 'evaluation', state: event.state, questions: event.questions },
+                {
+                  ...toExtractState(event.state).request,
+                  fields: toExtractFields(event.fields),
+                  reference_date: event.referenceDate,
+                },
               ]),
             }
           : {}),
@@ -592,6 +697,9 @@ function buildInvokeAgentSpan(
   if (isStream && callId) {
     invokeAgentSpanByCallId.set(callId, span);
   }
+  if (functionId) {
+    agentFunctionIdBySpan.set(span, functionId);
+  }
 
   return span;
 }
@@ -629,7 +737,7 @@ function buildToolSpan(
   // Gated on `recordInputs` to match the OTel path (descriptions come from the recorded tools list).
   const description =
     recordInputs && toolName ? resolveToolDescription(asString(event.callId), toolName, event.tools) : undefined;
-  return startGenAiSpan('execute_tool', toolName, {
+  const span = startGenAiSpan('execute_tool', toolName, {
     [SENTRY_ORIGIN]: ORIGIN,
     ...runtimeContextAttributes,
     ...contextAttributes(event, event.toolContext, VERCEL_AI_TOOL_CALL_CONTEXT_KEY_BASE),
@@ -639,6 +747,11 @@ function buildToolSpan(
     ...(recordInputs && toolInput !== undefined ? { [GEN_AI_TOOL_CALL_ARGUMENTS]: stringify(toolInput) } : {}),
     [GEN_AI_CONVERSATION_ID]: conversationId,
   });
+  const agentFunctionId = getActiveSpanAgentFunctionId();
+  if (agentFunctionId) {
+    agentFunctionIdBySpan.set(span, agentFunctionId);
+  }
+  return span;
 }
 
 /**
@@ -646,50 +759,41 @@ function buildToolSpan(
  * Everything here is guarded: when a field is missing or the shape differs across `ai` versions,
  * we simply don't set the attribute rather than emit a malformed span.
  */
-export function enrichSpanOnEnd(
-  span: Span,
-  data: VercelAiChannelMessage,
-  channelOptions: VercelAiChannelOptions,
-): void {
-  const { type, result } = data;
+export function enrichSpanOnEnd(span: Span, data: VercelAiChannelMessage): void {
+  const { type } = data;
+  const result = fallbackChannelResults.get(span) ?? data.result;
   if (!isObjectLike(result)) {
     return;
   }
 
-  const { recordOutputs } = getRecordingOptions(data.event, channelOptions);
+  const { recordOutputs } = getRecordingOptions(
+    data.event,
+    integrationRecordingBySpan.get(span),
+    data.result === undefined,
+  );
 
   if (type === 'executeTool') {
-    if (recordOutputs) {
-      span.setAttribute(GEN_AI_TOOL_CALL_RESULT, stringify(result.output ?? result));
-    }
     // From V5 on, tool errors are not rejected (so the `error` channel verb never fires) — they
     // surface as `tool-error` content on the resolved result. Mirror the OTel path by marking the
-    // span and capturing the error.
+    // span and capturing the error, which carry the failure instead of the result attribute.
     const output = isObjectLike(result.output) ? result.output : undefined;
     if (output?.type === 'tool-error') {
       captureToolError(span, data, output.error);
+    } else if (recordOutputs) {
+      span.setAttribute(GEN_AI_TOOL_CALL_RESULT, stringify(result.output ?? result));
     }
     return;
   }
 
-  // `languageModelCall` results report usage as `{ total }` objects; top-level/step results report
-  // flat numbers. `tokenCount` handles both. v4 names tokens `promptTokens`/`completionTokens`
-  // (v5+ uses `inputTokens`/`outputTokens`); the fallbacks are `undefined`-inert on v5+.
-  const usage = isObjectLike(result.usage) ? result.usage : undefined;
-  if (usage) {
-    const inputTokens = tokenCount(usage.inputTokens) ?? tokenCount(usage.promptTokens) ?? tokenCount(usage.tokens);
-    const outputTokens = tokenCount(usage.outputTokens) ?? tokenCount(usage.completionTokens);
-    const totalTokens = tokenCount(usage.totalTokens) ?? sum(inputTokens, outputTokens);
-    if (inputTokens !== undefined) {
-      span.setAttribute(GEN_AI_USAGE_INPUT_TOKENS, inputTokens);
+  const providerMetadata = result.providerMetadata;
+  const usage = ROOT_OPERATION_TYPES.has(type)
+    ? operationUsage(result, providerMetadata)
+    : modelCallUsage(result.usage, providerMetadata);
+  for (const key of TOKEN_KEYS) {
+    const value = usage[key];
+    if (value !== undefined) {
+      span.setAttribute(TOKEN_ATTRIBUTES[key], value);
     }
-    if (outputTokens !== undefined) {
-      span.setAttribute(GEN_AI_USAGE_OUTPUT_TOKENS, outputTokens);
-    }
-    if (totalTokens !== undefined) {
-      span.setAttribute(GEN_AI_USAGE_TOTAL_TOKENS, totalTokens);
-    }
-    setCacheTokens(span, usage);
   }
 
   // Match the OTel integration: finish reasons live on the model-call (`generate_content`) span, not
@@ -709,16 +813,10 @@ export function enrichSpanOnEnd(
     span.setAttribute(GEN_AI_RESPONSE_MODEL, responseModel);
   }
 
-  // Provider-specific cache/reasoning/prediction token breakdowns. The channel exposes `providerMetadata`
-  // as an object (the OTel path parses it from a string); both share `getProviderMetadataAttributes` so
-  // the emitted shape is identical.
-  const providerMetadata = (result as { providerMetadata?: unknown }).providerMetadata;
-  const providerAttributes = getProviderMetadataAttributes(providerMetadata);
-  dropLastStepOnlyUsage(providerAttributes, type);
-  span.setAttributes(providerAttributes);
+  span.setAttributes(getProviderOnlyAttributes(providerMetadata, type));
 
   if (recordOutputs) {
-    const outputMessages = getOutputMessages(type, result, finishReason);
+    const outputMessages = getOutputMessages(type, result, finishReason, data.event);
     if (outputMessages) {
       span.setAttribute(GEN_AI_OUTPUT_MESSAGES, outputMessages);
     }
@@ -729,9 +827,15 @@ function getOutputMessages(
   type: ChannelEventType,
   result: Record<string, unknown>,
   finishReason: string | undefined,
+  event: Record<string, unknown>,
 ): string | undefined {
   if (type === 'experimental_evaluate' || type === 'experimental_decide') {
     return getEvaluationOutputMessages(withProviderAnswerFields(result));
+  }
+  if (type === 'experimental_extract') {
+    return isObjectLike(result.answers)
+      ? stringify([{ answers: toExtractAnswers(result.answers, toExtractState(event.state).parts) }])
+      : undefined;
   }
   // `languageModelCall` exposes the response as a `content` parts array; top-level results expose
   // `text` + `toolCalls`. Both normalize into the OTel `gen_ai.output.messages` assistant message.
@@ -740,6 +844,28 @@ function getOutputMessages(
       ? partsFromContent(result.content)
       : partsFromTextAndToolCalls(result.text, result.toolCalls);
   return buildOutputMessages(parts, finishReason);
+}
+
+/** `state` can hold file parts, which keep their place without their bytes. */
+function toDecideState(state: unknown): unknown {
+  return Array.isArray(state)
+    ? state.map(part =>
+        isObjectLike(part) && part.type === 'file' && isInlineFileData(part.data)
+          ? { ...part, data: BLOB_SUBSTITUTE }
+          : part,
+      )
+    : state;
+}
+
+/**
+ * Bytes or base64, as opposed to a URL, a provider reference or inline text. Like the AI SDK, an `http(s)`
+ * string counts as a URL.
+ */
+function isInlineFileData(data: unknown): boolean {
+  if (typeof data === 'string') {
+    return !/^https?:\/\//i.test(data);
+  }
+  return data instanceof Uint8Array || data instanceof ArrayBuffer || (isObjectLike(data) && data.type === 'data');
 }
 
 /**
@@ -760,20 +886,15 @@ function withProviderAnswerFields(result: Record<string, unknown>): unknown {
     return answers;
   }
 
-  return Object.fromEntries(
-    Object.entries(answers).map(([id, answer]) => {
-      if (!isObjectLike(answer)) {
-        return [id, answer];
-      }
-      const openrouterAnswer = openrouterById?.[id];
-      const fields = isObjectLike(openrouterAnswer) ? openrouterAnswer : {};
-      const {
-        confidence = asNumber(confidenceById?.[id]) ?? asNumber(fields.confidence),
-        legend = isObjectLike(fields.legend) ? fields.legend : undefined,
-      } = answer;
-      return [id, { ...answer, confidence, legend }];
-    }),
-  );
+  return mapObjectValues(answers, (answer, id) => {
+    const openrouterAnswer = openrouterById?.[id];
+    const fields = isObjectLike(openrouterAnswer) ? openrouterAnswer : {};
+    const {
+      confidence = asNumber(confidenceById?.[id]) ?? asNumber(fields.confidence),
+      legend = isObjectLike(fields.legend) ? fields.legend : undefined,
+    } = answer;
+    return { ...answer, confidence, legend };
+  });
 }
 
 /** Maps a Vercel AI finish reason to the OTel `gen_ai.output.messages` form (`tool-calls` → `tool_call`). */
@@ -796,19 +917,86 @@ function tokenCount(value: unknown): number | undefined {
 }
 
 /**
+ * Reasoning from the SDK's usage: v6+ for every provider, v5 only for OpenAI, whose output includes it.
+ * Other v5 providers don't say whether their output does, and Google's comes from `providerMetadata`.
+ */
+function reasoningTokens(usage: Record<string, unknown>, providerMetadata: unknown): number | undefined {
+  const outputTokens = isObjectLike(usage.outputTokens) ? usage.outputTokens : undefined;
+  const outputTokenDetails = isObjectLike(usage.outputTokenDetails) ? usage.outputTokenDetails : undefined;
+  const reasoning = asNumber(outputTokens?.reasoning) ?? asNumber(outputTokenDetails?.reasoningTokens);
+  if (reasoning !== undefined) {
+    return reasoning;
+  }
+  const metadata = isObjectLike(providerMetadata) ? providerMetadata : undefined;
+  return metadata?.openai || metadata?.azure ? asNumber(usage.reasoningTokens) : undefined;
+}
+
+interface TokenUsage {
+  input?: number;
+  output?: number;
+  total?: number;
+  cacheRead?: number;
+  cacheWrite?: number;
+  reasoning?: number;
+}
+
+const TOKEN_ATTRIBUTES: Record<keyof TokenUsage, string> = {
+  input: GEN_AI_USAGE_INPUT_TOKENS,
+  output: GEN_AI_USAGE_OUTPUT_TOKENS,
+  total: GEN_AI_USAGE_TOTAL_TOKENS,
+  cacheRead: GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS,
+  cacheWrite: GEN_AI_USAGE_CACHE_CREATION_INPUT_TOKENS,
+  reasoning: GEN_AI_USAGE_REASONING_OUTPUT_TOKENS,
+};
+
+const TOKEN_KEYS = /* @__PURE__ */ Object.keys(TOKEN_ATTRIBUTES) as Array<keyof TokenUsage>;
+
+/**
+ * One model call's final token counts: its usage (flat or `{ total }`, v4 `promptTokens`/`completionTokens`)
+ * corrected by its own `providerMetadata`.
+ */
+function modelCallUsage(usage: unknown, providerMetadata: unknown): TokenUsage {
+  const derived = getProviderMetadataAttributes(providerMetadata);
+  const counts = isObjectLike(usage) ? usage : {};
+  const input = tokenCount(counts.inputTokens) ?? tokenCount(counts.promptTokens) ?? tokenCount(counts.tokens);
+  const output =
+    asNumber(derived[GEN_AI_USAGE_OUTPUT_TOKENS]) ??
+    tokenCount(counts.outputTokens) ??
+    tokenCount(counts.completionTokens);
+  const { cacheRead, cacheWrite } = cacheTokens(counts);
+  return {
+    input,
+    output,
+    total: asNumber(derived[GEN_AI_USAGE_TOTAL_TOKENS]) ?? tokenCount(counts.totalTokens) ?? sum(input, output),
+    cacheRead: asNumber(derived[GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS]) ?? cacheRead,
+    cacheWrite: asNumber(derived[GEN_AI_USAGE_CACHE_CREATION_INPUT_TOKENS]) ?? cacheWrite,
+    reasoning: reasoningTokens(counts, providerMetadata) ?? asNumber(derived[GEN_AI_USAGE_REASONING_OUTPUT_TOKENS]),
+  };
+}
+
+/**
+ * An operation's token counts, summed over its steps, which can use different providers. Every text
+ * operation from v4 on has `steps`; the others are a single model call.
+ */
+function operationUsage(result: Record<string, unknown>, providerMetadata: unknown): TokenUsage {
+  const steps = Array.isArray(result.steps) ? result.steps.filter(isObjectLike) : [];
+  if (!steps.length) {
+    return modelCallUsage(result.usage, providerMetadata);
+  }
+  const total: TokenUsage = {};
+  for (const step of steps) {
+    const stepUsage = modelCallUsage(step.usage, step.providerMetadata);
+    for (const key of TOKEN_KEYS) {
+      total[key] = sum(total[key], stepUsage[key]);
+    }
+  }
+  return total;
+}
+
+/**
  * Cache token counts as the AI SDK normalizes them: v5 `cachedInputTokens`, v6 `inputTokenDetails`,
  * v7 `inputTokens.{cacheRead,cacheWrite}`.
  */
-function setCacheTokens(span: Span, usage: Record<string, unknown>): void {
-  const { cacheRead, cacheWrite } = cacheTokens(usage);
-  if (cacheRead !== undefined) {
-    span.setAttribute(GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS, cacheRead);
-  }
-  if (cacheWrite !== undefined) {
-    span.setAttribute(GEN_AI_USAGE_CACHE_CREATION_INPUT_TOKENS, cacheWrite);
-  }
-}
-
 function cacheTokens(usage: Record<string, unknown>): { cacheRead?: number; cacheWrite?: number } {
   const inputTokens = isObjectLike(usage.inputTokens) ? usage.inputTokens : undefined;
   const inputTokenDetails = isObjectLike(usage.inputTokenDetails) ? usage.inputTokenDetails : undefined;
@@ -901,18 +1089,21 @@ export function captureToolError(span: Span, data: VercelAiChannelMessage, error
 
 function getRecordingOptions(
   event: Record<string, unknown>,
-  channelOptions: VercelAiChannelOptions,
+  integrationRecording: GenAiOptions = {},
+  channelWithheldResult = false,
 ): {
   recordInputs: boolean;
   recordOutputs: boolean;
 } {
   const client = getClient();
   const genAI = client?.getDataCollectionOptions().genAI;
-  const eveMode = client ? isEveGenAiRecordingDefault(client) : false;
+  // `ai` withheld the result because of the per-call flag, which eve >= 1.0.0-rc.10 sets from trace policies, so
+  // the flag is a content decision there rather than eve's blanket default.
+  const eveMode = client && !channelWithheldResult ? isEveGenAiRecordingDefault(client) : false;
 
   return {
-    recordInputs: resolveRecording(channelOptions.recordInputs, event.recordInputs, genAI?.inputs, eveMode),
-    recordOutputs: resolveRecording(channelOptions.recordOutputs, event.recordOutputs, genAI?.outputs, eveMode),
+    recordInputs: resolveRecording(integrationRecording.recordInputs, event.recordInputs, genAI?.inputs, eveMode),
+    recordOutputs: resolveRecording(integrationRecording.recordOutputs, event.recordOutputs, genAI?.outputs, eveMode),
   };
 }
 
@@ -948,6 +1139,16 @@ function resolveRecording(
   return globalDefault === true;
 }
 
+/** `ai` >= 7.0.163 replaces inputs with empty values when `recordInputs` is false. */
+function isStrippedInput(input: unknown): boolean {
+  return (
+    input === undefined ||
+    input === '' ||
+    (Array.isArray(input) && !input.length) ||
+    (isPlainObject(input) && !Object.keys(input).length)
+  );
+}
+
 /** The `ai` SDK accepts the system prompt as `string | SystemModelMessage | SystemModelMessage[]`. */
 function getSystemInstructionParts(instructions: unknown): { type: 'text'; content: string }[] {
   const messages = Array.isArray(instructions) ? instructions : [instructions];
@@ -971,7 +1172,7 @@ function buildInputMessageAttributes(event: Record<string, unknown>): Record<str
   // The AI SDK start events extend `StandardizedPrompt`; messages live on `messages`, otherwise the
   // simpler `prompt` field is used.
   const messages = event.messages ?? event.prompt;
-  if (messages !== undefined) {
+  if (!isStrippedInput(messages)) {
     attributes[GEN_AI_INPUT_MESSAGES] = stringify(messages);
   }
 
