@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Kafka } from 'kafkajs';
 
 async function run() {
@@ -17,7 +18,7 @@ async function run() {
   });
 
   const consumer = kafka.consumer({
-    groupId: 'test-group',
+    groupId: `test-group-${randomUUID()}`,
   });
 
   await consumer.connect();
