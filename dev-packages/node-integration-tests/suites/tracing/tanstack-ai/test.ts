@@ -27,6 +27,7 @@ import {
   GEN_AI_DECIDE,
   GEN_AI_EMBEDDINGS,
   GEN_AI_EXECUTE_TOOL,
+  GEN_AI_GENERATE_CONTENT,
   GEN_AI_INVOKE_AGENT,
 } from '@sentry/conventions/op';
 import { afterAll, describe, expect } from 'vitest';
@@ -293,6 +294,95 @@ describe('TanStack AI integration', () => {
             ]);
 
             expect(spans.filter(span => attr(span, SENTRY_ORIGIN) === 'auto.ai.openai')).toEqual([]);
+          },
+        })
+        .start()
+        .completed();
+    });
+  });
+  createEsmTests(__dirname, 'scenario-media.mjs', 'instrument-default.mjs', (createRunner, test) => {
+    test('records summarize() and the media activities as generate_content spans', async () => {
+      await createRunner()
+        .unordered()
+        .expect({
+          span: container => {
+            const spans = container.items.filter(span => attr(span, SENTRY_ORIGIN) === 'auto.ai.tanstack_ai');
+            const byModel = (model: string): (typeof spans)[number] =>
+              spans.find(span => attr(span, GEN_AI_REQUEST_MODEL) === model)!;
+            const messages = (span: (typeof spans)[number], key: string): unknown =>
+              JSON.parse(String(attr(span, key)));
+
+            expect(spans.map(span => [span.name, attr(span, SENTRY_OP)])).toEqual(
+              expect.arrayContaining([
+                ['generate_content summary-model', GEN_AI_GENERATE_CONTENT],
+                ['generate_content image-model', GEN_AI_GENERATE_CONTENT],
+                ['generate_content speech-model', GEN_AI_GENERATE_CONTENT],
+                ['generate_content transcription-model', GEN_AI_GENERATE_CONTENT],
+                ['generate_content audio-model', GEN_AI_GENERATE_CONTENT],
+              ]),
+            );
+
+            const summary = byModel('summary-model');
+            expect(attr(summary, GEN_AI_RESPONSE_MODEL)).toBe('summary-model-1');
+            expect(attr(summary, GEN_AI_USAGE_OUTPUT_TOKENS)).toBe(5);
+            expect(messages(summary, GEN_AI_INPUT_MESSAGES)).toEqual([
+              { role: 'user', parts: [{ type: 'text', content: 'A long text.' }] },
+            ]);
+            expect(messages(summary, GEN_AI_OUTPUT_MESSAGES)).toEqual([
+              { role: 'assistant', parts: [{ type: 'text', content: 'A short text.' }] },
+            ]);
+
+            const image = byModel('image-model');
+            expect(messages(image, GEN_AI_INPUT_MESSAGES)).toEqual([
+              {
+                role: 'user',
+                parts: [
+                  { type: 'text', content: 'Paint this guitar red.' },
+                  { type: 'uri', modality: 'image', mime_type: 'image/png', uri: 'https://example.com/in.png' },
+                ],
+              },
+            ]);
+            // The bytes of a base64 image are not recorded.
+            expect(messages(image, GEN_AI_OUTPUT_MESSAGES)).toEqual([
+              {
+                role: 'assistant',
+                parts: [
+                  { type: 'uri', modality: 'image', uri: 'https://example.com/out.png' },
+                  { type: 'blob', modality: 'image' },
+                ],
+              },
+            ]);
+
+            const speech = byModel('speech-model');
+            expect(messages(speech, GEN_AI_INPUT_MESSAGES)).toEqual([
+              { role: 'user', parts: [{ type: 'text', content: 'Hello there.' }] },
+            ]);
+            expect(messages(speech, GEN_AI_OUTPUT_MESSAGES)).toEqual([
+              { role: 'assistant', parts: [{ type: 'blob', modality: 'audio', mime_type: 'audio/mpeg' }] },
+            ]);
+
+            const transcription = byModel('transcription-model');
+            expect(messages(transcription, GEN_AI_INPUT_MESSAGES)).toEqual([
+              {
+                role: 'user',
+                parts: [
+                  { type: 'blob', modality: 'audio', mime_type: 'audio/wav' },
+                  { type: 'text', content: 'A greeting.' },
+                ],
+              },
+            ]);
+            expect(messages(transcription, GEN_AI_OUTPUT_MESSAGES)).toEqual([
+              { role: 'assistant', parts: [{ type: 'text', content: 'Hello there.' }] },
+            ]);
+
+            expect(messages(byModel('audio-model'), GEN_AI_OUTPUT_MESSAGES)).toEqual([
+              {
+                role: 'assistant',
+                parts: [
+                  { type: 'uri', modality: 'audio', mime_type: 'audio/mpeg', uri: 'https://example.com/out.mp3' },
+                ],
+              },
+            ]);
           },
         })
         .start()

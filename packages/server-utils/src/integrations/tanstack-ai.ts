@@ -3,7 +3,7 @@ import type { IntegrationFn } from '@sentry/core';
 import { consoleSandbox, defineIntegration, isObjectLike } from '@sentry/core';
 import type { TanstackAIOptions } from '../ai/tanstack-ai';
 import { instrumentTanstackAIChatCall } from '../ai/tanstack-ai';
-import type { TanstackAIActivityOperation } from '../ai/tanstack-ai/activities';
+import type { TanstackAIActivity } from '../ai/tanstack-ai/activities';
 import { startTanstackAIActivitySpan } from '../ai/tanstack-ai/activities';
 import { TANSTACK_AI_INTEGRATION_NAME, TANSTACK_AI_MIDDLEWARE_BRAND } from '../ai/tanstack-ai/constants';
 import { CHANNELS } from '../orchestrion/channels';
@@ -18,9 +18,14 @@ type ActivityChannelContext = OrchestrionChannelContext & {
 
 const ACTIVITY_CHANNELS = /* @__PURE__ */ (() =>
   [
-    { channel: CHANNELS.TANSTACK_AI_EMBED, operation: 'embeddings' },
-    { channel: CHANNELS.TANSTACK_AI_DECIDE, operation: 'decide' },
-  ] as const satisfies ReadonlyArray<{ channel: string; operation: TanstackAIActivityOperation }>)();
+    { channel: CHANNELS.TANSTACK_AI_EMBED, activity: 'embed' },
+    { channel: CHANNELS.TANSTACK_AI_DECIDE, activity: 'decide' },
+    { channel: CHANNELS.TANSTACK_AI_SUMMARIZE, activity: 'summarize' },
+    { channel: CHANNELS.TANSTACK_AI_GENERATE_IMAGE, activity: 'image' },
+    { channel: CHANNELS.TANSTACK_AI_GENERATE_SPEECH, activity: 'speech' },
+    { channel: CHANNELS.TANSTACK_AI_GENERATE_TRANSCRIPTION, activity: 'transcription' },
+    { channel: CHANNELS.TANSTACK_AI_GENERATE_AUDIO, activity: 'audio' },
+  ] as const satisfies ReadonlyArray<{ channel: string; activity: TanstackAIActivity }>)();
 
 const _tanstackAIIntegration = ((options: TanstackAIOptions = {}) => {
   return {
@@ -63,7 +68,7 @@ function instrumentTanstackAI(options: TanstackAIOptions): void {
 }
 
 function instrumentTanstackAIActivities(options: TanstackAIOptions): void {
-  for (const { channel, operation } of ACTIVITY_CHANNELS) {
+  for (const { channel, activity } of ACTIVITY_CHANNELS) {
     bindTracingChannelToSpan(
       diagnosticsChannel.tracingChannel<ActivityChannelContext>(channel),
       data =>
@@ -72,7 +77,7 @@ function instrumentTanstackAIActivities(options: TanstackAIOptions): void {
           if (!isObjectLike(call)) {
             return undefined;
           }
-          const [span, endSpan] = startTanstackAIActivitySpan(options, operation, call);
+          const [span, endSpan] = startTanstackAIActivitySpan(options, activity, call);
           data._sentryEndSpan = endSpan;
           return span;
         }),
@@ -101,11 +106,12 @@ function warnOtelMiddleware(): void {
 }
 
 /**
- * Traces the `chat()`, `embed()` and `decide()` calls of TanStack AI (`@tanstack/ai` >= 1.0.0 < 2),
- * through the `orchestrion:@tanstack/ai:chat`, `orchestrion:@tanstack/ai:embed` and
- * `orchestrion:@tanstack/ai:decide` channels. Each `chat()` call gets a `gen_ai.invoke_agent` span,
+ * Traces the `chat()`, `embed()`, `decide()`, `summarize()`, `generateImage()`, `generateSpeech()`,
+ * `generateTranscription()` and `generateAudio()` calls of TanStack AI (`@tanstack/ai` >= 1.0.0 < 2),
+ * through the `orchestrion:@tanstack/ai:*` channels. Each `chat()` call gets a `gen_ai.invoke_agent` span,
  * with a `gen_ai.chat` span for each model call and a `gen_ai.execute_tool` span for each tool run.
- * Each `embed()` call gets a `gen_ai.embeddings` span, and each `decide()` call a `gen_ai.decide` span.
+ * Each `embed()` call gets a `gen_ai.embeddings` span, each `decide()` call a `gen_ai.decide` span,
+ * and each call of the other activities a `gen_ai.generate_content` span.
  * The provider integrations (OpenAI, Anthropic, Google GenAI, ...) skip the model calls of TanStack AI.
  * Enabled by default.
  * Needs the Sentry runtime hook (`--import`) or bundler plugin.
