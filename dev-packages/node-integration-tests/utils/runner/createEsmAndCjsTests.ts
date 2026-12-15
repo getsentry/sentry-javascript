@@ -323,16 +323,16 @@ function convertEsmToCjs(content: string, scenarioModules: ReadonlyMap<string, s
     // eslint-disable-next-line regexp/optimal-quantifier-concatenation, regexp/no-super-linear-backtracking
     /import\s+([\w*{}\s,]+)\s+from\s+['"]([^'"]+)['"](?:\s+with\s*\{[^}]*\})?/g,
     (_, imports: string, module: string) => {
-      module = scenarioModules.get(module) ?? module;
+      const modulePath = scenarioModules.get(module) ?? module;
       if (imports.includes('* as')) {
         // Handle namespace imports: import * as x from 'y' -> const x = require('y')
-        return `const ${imports.replace('* as', '').trim()} = require('${module}')`;
+        return `const ${imports.replace('* as', '').trim()} = require('${modulePath}')`;
       } else if (imports.includes('{')) {
         // Handle named imports: import {x, y} from 'z' -> const {x, y} = require('z')
-        return `const ${imports.replace(/\s+as\s+/g, ': ')} = require('${module}')`;
+        return `const ${imports.replace(/\s+as\s+/g, ': ')} = require('${modulePath}')`;
       } else {
         // Handle default imports: import x from 'y' -> const x = require('y')
-        return `const ${imports} = require('${module}')`;
+        return `const ${imports} = require('${modulePath}')`;
       }
     },
   );
