@@ -1,7 +1,7 @@
 /** Shared, state-free helpers for the Vercel AI (`ai`) channel subscribers, plus the streamed model-call tap. */
 
 import type { Span } from '@sentry/core';
-import { isObjectLike } from '@sentry/core';
+import { isObjectLike, SPAN_STATUS_ERROR } from '@sentry/core';
 import { recordTimeToFirstChunk } from '../../ai/core/time-to-first-chunk';
 
 /** Narrow to a string, or `undefined` for anything else. */
@@ -72,8 +72,8 @@ export { isReadableStream } from '../../ai/core/utils';
  * without altering what the SDK sees. Returns a replacement stream to swap onto `result.stream`.
  *
  * Exactly one of `onFinal` and `onError` runs once the stream settles. `onError` runs if reading fails
- * or the stream carried an `error` chunk; otherwise `onFinal` runs when the stream drains or is
- * cancelled. Reading one source chunk per `pull` preserves the SDK's backpressure. The
+ * or the stream carried an `error` chunk and then was cancelled or ended without a `finish` chunk;
+ * otherwise `onFinal` runs. Reading one source chunk per `pull` preserves the SDK's backpressure. The
  * `try/catch` around every read guarantees the owning span is always ended — a leaked open span on a
  * mid-stream failure would be worse than a slightly-less-enriched one.
  */
@@ -90,10 +90,6 @@ export function tapModelCallStream(
   let streamError: { error: unknown } | undefined;
 
   const finalize = (): void => {
-    if (streamError) {
-      fail(streamError.error);
-      return;
-    }
     if (settled) {
       return;
     }
@@ -117,7 +113,16 @@ export function tapModelCallStream(
       try {
         const { done, value } = await reader.read();
         if (done) {
-          finalize();
+          // We read ahead of the consumer, so a source that closes right after a retryable `error`
+          // chunk can drain before `ai` cancels it. Only a `finish` chunk proves the call completed.
+          if (streamError && state.finishReason === undefined) {
+            fail(streamError.error);
+          } else {
+            if (isErrorFinishReason(state.finishReason)) {
+              span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
+            }
+            finalize();
+          }
           controller.close();
 
           return;
@@ -136,14 +141,23 @@ export function tapModelCallStream(
       }
     },
     cancel(reason) {
-      // Consumer stopped reading early (e.g. a `break` out of `for await`); close out the span with
-      // whatever we have rather than leave it open. `ai` >= 7.1.5 also cancels an attempt that streamed
-      // a retryable `error` chunk before retrying it, and `finalize` fails the span for that chunk.
-      finalize();
+      // `ai` >= 7.1.5 cancels an attempt that streamed a retryable `error` chunk before retrying it.
+      // Without one, the consumer stopped reading early (e.g. a `break` out of `for await`), so close
+      // out the span with whatever we have rather than leave it open.
+      if (streamError) {
+        fail(streamError.error);
+      } else {
+        finalize();
+      }
 
       return reader.cancel(reason);
     },
   });
+}
+
+/** v4/v5 finish chunks carry the finish reason as a string; v6+ as `{ unified, raw }`. */
+function isErrorFinishReason(finishReason: unknown): boolean {
+  return finishReason === 'error' || (isObjectLike(finishReason) && finishReason.unified === 'error');
 }
 
 /**
