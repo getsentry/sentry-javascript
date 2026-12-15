@@ -22,7 +22,8 @@ async function run() {
   });
 
   await consumer.connect();
-  await consumer.subscribe({ topic: 'test-topic', fromBeginning: true });
+  // Only consume the message this scenario publishes after its group has joined.
+  await consumer.subscribe({ topic: 'test-topic', fromBeginning: false });
 
   // Resolve once the consumer has actually joined its group. A fixed sleep
   // here was racy on slow CI runners: if the producer sent before the
