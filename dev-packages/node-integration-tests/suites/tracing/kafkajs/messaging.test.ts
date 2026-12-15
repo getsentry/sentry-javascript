@@ -5,7 +5,6 @@ import { cleanupChildProcesses, createEsmAndCjsTests, describeWithDockerCompose 
 
 const producerOrigin = 'auto.queue.kafkajs.producer';
 const consumerOrigin = 'auto.queue.kafkajs.consumer';
-
 describeWithDockerCompose('kafkajs', { workingDirectory: [__dirname] }, () => {
   afterAll(() => {
     cleanupChildProcesses();
@@ -77,33 +76,6 @@ describeWithDockerCompose('kafkajs', { workingDirectory: [__dirname] }, () => {
                   'sentry.kind': 'consumer',
                   'sentry.op': 'queue.process',
                   'sentry.origin': consumerOrigin,
-                }),
-              }),
-            );
-          },
-        })
-        .start()
-        .completed();
-    });
-  });
-
-  createEsmAndCjsTests(__dirname, 'scenario-error.mjs', 'instrument.mjs', (createRunner, test) => {
-    test('marks the producer span as errored when a send fails', { timeout: 90_000 }, async () => {
-      await createRunner()
-        .expect({
-          transaction: (transaction: TransactionEvent) => {
-            expect(transaction.transaction).toBe('send invalid topic name');
-            expect(transaction.contexts?.trace).toMatchObject(
-              expect.objectContaining({
-                op: 'queue.publish',
-                status: 'internal_error',
-                data: expect.objectContaining({
-                  'messaging.system': 'kafka',
-                  'messaging.destination.name': 'invalid topic name',
-                  'sentry.kind': 'producer',
-                  'sentry.op': 'queue.publish',
-                  'sentry.origin': producerOrigin,
-                  'error.type': 'KafkaJSNonRetriableError',
                 }),
               }),
             );

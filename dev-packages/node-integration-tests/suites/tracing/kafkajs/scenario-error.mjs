@@ -3,7 +3,7 @@ import { Kafka } from 'kafkajs';
 async function run() {
   const kafka = new Kafka({
     clientId: 'my-app',
-    brokers: ['localhost:9092'],
+    brokers: [`localhost:${process.env.KAFKA_PORT ?? 9092}`],
     // The invalid-topic error is non-retriable, but disable retries anyway so the failing
     // `send` rejects promptly and produces exactly one errored producer span.
     retry: { retries: 0 },
