@@ -32,3 +32,9 @@ A [recent cold-cache browser-unit job](https://github.com/getsentry/sentry-javas
 - Overall pipeline: jobs run in parallel, so per-job savings cannot be added together as wall time. Only improvements on the critical path shorten completion time.
 
 The independent draft is an experiment, not a claim that CI is already faster. Its first run must create the new cache namespace before warm restores can be evaluated.
+
+## First CI run of the independent draft
+
+[Formatting on X64](https://github.com/getsentry/sentry-javascript/actions/runs/49520781304/job/152459619096) passed with a cold dependency cache: installation took 29.16 seconds and publishing the resulting store/dependency cache took 20.21 seconds. [Lint on ARM64](https://github.com/getsentry/sentry-javascript/actions/runs/49520781304/job/152459619227) also passed; its cold installation took 30.26 seconds. These include real install scripts and registry access, unlike the local microbenchmark.
+
+Local validation passed formatting, development build, lint, frozen installation, deduplication check, and 87 script tests. The five unit targets that timed out under concurrency passed when retried sequentially with two workers. Deno was excluded locally because its executable is unavailable.
