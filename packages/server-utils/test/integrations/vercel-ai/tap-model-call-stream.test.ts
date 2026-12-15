@@ -28,7 +28,7 @@ describe('tapModelCallStream', () => {
 
     await reader.read();
     await reader.read();
-    await reader.cancel(error);
+    await reader.cancel(new Error('Wrapped by the retry'));
 
     expect(onError).toHaveBeenCalledExactlyOnceWith(error);
     expect(onFinal).not.toHaveBeenCalled();
@@ -50,11 +50,14 @@ describe('tapModelCallStream', () => {
     expect(onFinal).not.toHaveBeenCalled();
   });
 
-  it('finalizes with the partial output when the consumer stops reading early', async () => {
+  it.each([
+    ['without a reason', undefined],
+    ['with an Error reason', new Error('Client disconnected.')],
+  ])('finalizes with the partial output when the consumer cancels %s', async (_, reason) => {
     const { reader, onFinal, onError } = tap([{ type: 'text-delta', id: '0', delta: 'Hel' }], { close: false });
 
     await reader.read();
-    await reader.cancel();
+    await reader.cancel(reason);
 
     expect(onFinal).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: 'Hel' }));
     expect(onError).not.toHaveBeenCalled();

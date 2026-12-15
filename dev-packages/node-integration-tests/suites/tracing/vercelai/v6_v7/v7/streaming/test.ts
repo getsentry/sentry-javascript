@@ -5,7 +5,7 @@ import {
   GEN_AI_USAGE_OUTPUT_TOKENS,
   SENTRY_OP,
 } from '@sentry/conventions/attributes';
-import { GEN_AI_EXECUTE_TOOL, GEN_AI_GENERATE_CONTENT } from '@sentry/conventions/op';
+import { GEN_AI_EXECUTE_TOOL, GEN_AI_GENERATE_CONTENT, GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
 import { cleanupChildProcesses, createEsmTests } from '../../../../../../utils/runner';
 import { registerVercelAiStreamingTests } from '../../suite';
 import { join } from 'node:path';
@@ -91,7 +91,7 @@ describe('Vercel AI streamText with an in-stream retry (v7)', () => {
     'scenario-stream-text-retry.mjs',
     'instrument.mjs',
     (createRunner, test) => {
-      test('marks the retried attempt as failed and the retry as ok', async () => {
+      test('marks the retried attempt as failed and the retry and operation as ok', async () => {
         await createRunner()
           .expect({
             span: container => {
@@ -105,6 +105,12 @@ describe('Vercel AI streamText with an in-stream retry (v7)', () => {
 
               expect(retry?.status).toBe('ok');
               expect(retry?.attributes[GEN_AI_USAGE_OUTPUT_TOKENS]?.value).toBe(20);
+
+              const invokeAgent = container.items.find(
+                span => span.attributes[SENTRY_OP]?.value === GEN_AI_INVOKE_AGENT,
+              );
+              expect(invokeAgent?.status).toBe('ok');
+              expect(invokeAgent?.attributes[GEN_AI_USAGE_OUTPUT_TOKENS]?.value).toBe(20);
             },
           })
           .start()
