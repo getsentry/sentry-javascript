@@ -6,8 +6,6 @@ import type { NitroConfig } from 'nitro/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setupSentryNitroModule, withSentryConfig } from '../src/config';
 
-vi.mock('../src/instruments/instrumentServer', () => ({ instrumentServer: vi.fn() }));
-
 const RUNTIME_PLUGIN_ID = '#sentry/nitro-plugin';
 
 type Module = { name: string; setup: (nitro: unknown) => void };
