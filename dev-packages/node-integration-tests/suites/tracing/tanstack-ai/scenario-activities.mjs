@@ -87,6 +87,15 @@ const runErrorAdapter = {
   },
 };
 
+// Throws when it is called, before it returns a stream.
+const throwingAdapter = {
+  name: 'openai',
+  model: 'throwing-model',
+  summarizeStream() {
+    throw new Error('Invalid summarize options');
+  },
+};
+
 await Sentry.startSpan({ name: 'main' }, async () => {
   await embed({
     adapter: embeddingAdapter,
@@ -116,6 +125,13 @@ await Sentry.startSpan({ name: 'main' }, async () => {
   }
   for await (const _chunk of summarize({ adapter: runErrorAdapter, text: 'A long text.', stream: true })) {
     // Read the whole stream.
+  }
+  try {
+    for await (const _chunk of summarize({ adapter: throwingAdapter, text: 'A long text.', stream: true })) {
+      // Read the whole stream.
+    }
+  } catch {
+    // The span records the error.
   }
 });
 

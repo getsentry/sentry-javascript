@@ -186,13 +186,16 @@ export function wrapSummarizeStreamCall(
         // Adapters are class instances, and their methods can use private fields.
         return value.bind(target);
       }
-      return (...args: unknown[]) =>
-        readSummarizeStream(
-          withActiveSpan(span, () => value.apply(target, args)),
-          span,
-          onResult,
-          end,
-        );
+      return (...args: unknown[]) => {
+        let stream: AsyncIterable<unknown>;
+        try {
+          stream = withActiveSpan(span, () => value.apply(target, args));
+        } catch (error) {
+          end(error);
+          throw error;
+        }
+        return readSummarizeStream(stream, span, onResult, end);
+      };
     },
   });
   return { ...call, adapter };
