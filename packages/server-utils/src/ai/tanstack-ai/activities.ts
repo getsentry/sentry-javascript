@@ -16,7 +16,7 @@ import { runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
 import { getEvaluationInputMessages, getEvaluationOutputMessages } from '../core/decide';
 import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
 import { getGenAiSpanOp, mapObjectValues, markCancelledIfAborted, resolveGenAiCallRecording } from '../core/utils';
-import { TANSTACK_AI_ORIGIN } from './constants';
+import { OUTPUT_CHUNK_TYPES, TANSTACK_AI_ORIGIN } from './constants';
 import type { TanstackAIOptions } from './index';
 import type { TanstackAICallInfo } from './types';
 import { getRequestAttributes, getUsageAttributes, toGenAiPart } from './utils';
@@ -207,14 +207,20 @@ async function* readSummarizeStream(
   onResult: (result: unknown) => void,
   end: (error?: unknown) => void,
 ): AsyncGenerator<unknown> {
+  // A failed request comes as a `RUN_ERROR` chunk, not as a thrown error.
+  let failure: Error | undefined;
   try {
     for await (const chunk of bindAsyncIterable(stream, span)) {
-      recordTimeToFirstChunk(span);
-      if (isObjectLike(chunk) && chunk.type === 'CUSTOM' && chunk.name === 'generation:result') {
+      if (!isObjectLike(chunk)) {
+        yield chunk;
+        continue;
+      }
+      if (OUTPUT_CHUNK_TYPES.has(chunk.type)) {
+        recordTimeToFirstChunk(span);
+      } else if (chunk.type === 'CUSTOM' && chunk.name === 'generation:result') {
         onResult(chunk.value);
-        end();
-      } else if (isObjectLike(chunk) && chunk.type === 'RUN_ERROR') {
-        end(new Error(typeof chunk.message === 'string' ? chunk.message : 'Summarization failed'));
+      } else if (chunk.type === 'RUN_ERROR') {
+        failure = new Error(typeof chunk.message === 'string' ? chunk.message : 'Summarization failed');
       }
       yield chunk;
     }
@@ -222,7 +228,7 @@ async function* readSummarizeStream(
     end(error);
     throw error;
   } finally {
-    // The stream ended with no result, or the caller stopped reading it.
-    end();
+    // Also when the caller stops reading the stream early.
+    end(failure);
   }
 }
