@@ -124,7 +124,7 @@ function maybeHoistRouteToRootSpan(
   // (e.g. captureMessage, captureException) also get the parameterized route.
   getIsolationScope().setTransactionName(name);
 
-  // Check if this is a Vercel cron request and start a check-in
+  // Covers cron requests whose URL does not match the cron path, e.g. after a rewrite. Only works for sampled requests.
   maybeStartCronCheckIn(rootSpan, route);
 
   // Enrich queue consumer spans (Vercel Queue push delivery via CloudEvent)
@@ -213,6 +213,12 @@ export function handleOnSpanStart(span: Span, client: Client): void {
   if (isRootSpan) {
     const headers = getIsolationScope().getScopeData().sdkProcessingMetadata?.normalizedRequest?.headers;
     addHeadersAsAttributes(headers, rootSpan);
+
+    // The spans that carry `next.route` have no attributes when the request is not sampled, so the check-in has to start
+    // with the root span. A proxy run on Vercel has another root span type and must not count as a cron run.
+    if (spanAttributes?.[ATTR_NEXT_SPAN_TYPE] === 'BaseServer.handleRequest') {
+      maybeStartCronCheckIn(rootSpan);
+    }
   }
 
   maybeForkIsolationScopeForRootSpan(span, spanAttributes);
