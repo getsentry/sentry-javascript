@@ -382,7 +382,7 @@ async function runScenarios() {
     tools: run_tools,
   };
   for (const name of process.env.MISTRAL_SCENARIOS.split(',')) {
-    await scenarios[name]();
+    await Sentry.startNewTrace(() => scenarios[name]());
   }
 }
 runScenarios();
