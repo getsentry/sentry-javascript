@@ -102,7 +102,7 @@ describeWithDockerCompose(
               attributes: expect.objectContaining({
                 [DB_SYSTEM_NAME]: { type: 'string', value: 'postgresql' },
                 [DB_NAMESPACE]: { type: 'string', value: 'tests' },
-                [DB_CONNECTION_STRING]: { type: 'string', value: 'postgresql://localhost:5494/tests' },
+                [DB_CONNECTION_STRING]: { type: 'string', value: 'postgresql://localhost:5548/tests' },
                 [SENTRY_OP]: { type: 'string', value: DB },
                 [SENTRY_ORIGIN]: { type: 'string', value: 'manual' },
               }),

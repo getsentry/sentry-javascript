@@ -128,7 +128,7 @@ export const NO_AUTO_INSTRUMENTATION = [
   'suites/tracing/orpc/test.ts',
   'suites/tracing/pi-ai/test.ts',
   'suites/tracing/pi-durable/**',
-  'suites/tracing/postgres/test.ts',
+  'suites/tracing/postgres/**',
   'suites/tracing/postgresjs/test.ts',
   'suites/tracing/prisma-orm-v5/test.ts',
   'suites/tracing/prisma-orm-v6/test.ts',
