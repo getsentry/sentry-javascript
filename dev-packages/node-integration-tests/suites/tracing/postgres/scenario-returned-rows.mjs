@@ -4,7 +4,12 @@ import pg from 'pg';
 
 const { Client, Query } = pg;
 
-const connectionConfig = { port: 5494, user: 'test', password: 'test', database: 'tests' };
+const connectionConfig = {
+  port: Number(process.env.POSTGRES_PORT ?? 5494),
+  user: 'test',
+  password: 'test',
+  database: 'tests',
+};
 const client = new Client(connectionConfig);
 
 async function run() {

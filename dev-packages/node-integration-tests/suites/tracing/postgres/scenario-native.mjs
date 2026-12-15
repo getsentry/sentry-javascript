@@ -9,7 +9,13 @@ const { Client } = native;
 // `pg-native` uses libpq, which resolves `localhost` to IPv6 (`::1`) first and does not
 // fall back to IPv4. Docker Desktop only forwards the mapped port over IPv4, so we connect
 // to the IPv4 loopback explicitly to avoid an `ECONNREFUSED` on `::1`.
-const connectionConfig = { host: '127.0.0.1', port: 5494, user: 'test', password: 'test', database: 'tests' };
+const connectionConfig = {
+  host: '127.0.0.1',
+  port: Number(process.env.POSTGRES_PORT ?? 5494),
+  user: 'test',
+  password: 'test',
+  database: 'tests',
+};
 const client = new Client(connectionConfig);
 
 async function run() {

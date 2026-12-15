@@ -6,7 +6,7 @@ const { Client, Pool } = pg;
 
 // The connection string carries credentials so we can assert they are masked
 // out of the `db.connection_string` span attribute.
-const connectionString = 'postgresql://test:test@localhost:5494/tests';
+const connectionString = `postgresql://test:test@localhost:${process.env.POSTGRES_PORT ?? 5494}/tests`;
 const pool = new Pool({ connectionString });
 
 async function run() {

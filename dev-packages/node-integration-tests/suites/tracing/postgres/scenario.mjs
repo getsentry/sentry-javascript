@@ -3,7 +3,12 @@ import { uuid4 } from '@sentry/core';
 import { waitForConnection } from '@sentry-internal/node-integration-tests';
 import { Client } from 'pg';
 
-const connectionConfig = { port: 5494, user: 'test', password: 'test', database: 'tests' };
+const connectionConfig = {
+  port: Number(process.env.POSTGRES_PORT ?? 5494),
+  user: 'test',
+  password: 'test',
+  database: 'tests',
+};
 const client = new Client(connectionConfig);
 
 async function run() {
