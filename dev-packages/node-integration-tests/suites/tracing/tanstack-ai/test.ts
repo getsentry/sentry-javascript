@@ -231,7 +231,7 @@ describe('TanStack AI integration', () => {
     });
   });
   createEsmTests(__dirname, 'scenario-activities.mjs', 'instrument-default.mjs', (createRunner, test) => {
-    test('records embed() and decide() calls and skips the provider spans of their requests', async () => {
+    test('records embed(), decide() and streamed summarize() calls and skips the provider spans of their requests', async () => {
       await createRunner()
         .unordered()
         .expect({
@@ -291,6 +291,23 @@ describe('TanStack AI integration', () => {
                   },
                 },
               },
+            ]);
+
+            // The adapter streams the summary itself, so `runSummarize` does not run.
+            const [summary, failedSummary] = tanstack.filter(span => attr(span, SENTRY_OP) === GEN_AI_GENERATE_CONTENT);
+            expect(failedSummary!.name).toBe('generate_content broken-model');
+            expect(failedSummary!.status).toBe('error');
+            const runErrorSummary = tanstack.find(span => span.name === 'generate_content run-error-model');
+            expect(runErrorSummary!.status).toBe('error');
+            const throwingSummary = tanstack.find(span => span.name === 'generate_content throwing-model');
+            expect(throwingSummary!.status).toBe('error');
+            expect(summary!.name).toBe('generate_content summary-model');
+            expect(summary!.status).toBe('ok');
+            expect(attr(summary, GEN_AI_RESPONSE_STREAMING)).toBe(true);
+            expect(attr(summary, GEN_AI_RESPONSE_TIME_TO_FIRST_CHUNK)).toBeGreaterThan(0);
+            expect(attr(summary, GEN_AI_USAGE_OUTPUT_TOKENS)).toBe(5);
+            expect(JSON.parse(String(attr(summary, GEN_AI_OUTPUT_MESSAGES)))).toEqual([
+              { role: 'assistant', parts: [{ type: 'text', content: 'A short text.' }] },
             ]);
 
             expect(spans.filter(span => attr(span, SENTRY_ORIGIN) === 'auto.ai.openai')).toEqual([]);

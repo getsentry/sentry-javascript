@@ -31,7 +31,7 @@ import { runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
 import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
 import type { GenAiCallOptions } from '../core/utils';
 import { getErrorStatus, getGenAiSpanOp, resolveGenAiCallRecording, setOutputMessagesAttribute } from '../core/utils';
-import { TANSTACK_AI_MIDDLEWARE_BRAND, TANSTACK_AI_ORIGIN } from './constants';
+import { OUTPUT_CHUNK_TYPES, TANSTACK_AI_MIDDLEWARE_BRAND, TANSTACK_AI_ORIGIN } from './constants';
 import type {
   TanstackAICallInfo,
   TanstackAIChatMiddleware,
@@ -48,9 +48,6 @@ import { getInputAttributes, getProviderName, getRequestAttributes, getRunError,
  * async context than the call. `onSpanEnd` gets the `error` of a failed call, run or tool.
  */
 export type TanstackAIOptions = GenAiCallOptions<TanstackAICallInfo> & GenAiSpanHooks<TanstackAICallInfo>;
-
-// The chunks that carry model output. The adapters send `RUN_STARTED` before the provider answers.
-const OUTPUT_CHUNK_TYPES = new Set(['TEXT_MESSAGE_CONTENT', 'TOOL_CALL_START', 'REASONING_MESSAGE_CONTENT']);
 
 /**
  * Instruments one `chat()` call and returns the options to call it with. Call it when `chat()` is

@@ -1,10 +1,15 @@
 import * as diagnosticsChannel from '../utils/diagnosticsChannel';
 import type { IntegrationFn } from '@sentry/core';
+import { GEN_AI_RESPONSE_STREAMING } from '@sentry/conventions/attributes';
 import { consoleSandbox, defineIntegration, isObjectLike } from '@sentry/core';
 import type { TanstackAIOptions } from '../ai/tanstack-ai';
 import { instrumentTanstackAIChatCall } from '../ai/tanstack-ai';
 import type { TanstackAIActivity } from '../ai/tanstack-ai/activities';
-import { startTanstackAIActivitySpan } from '../ai/tanstack-ai/activities';
+import {
+  isNativeSummarizeStream,
+  startTanstackAIActivitySpan,
+  wrapSummarizeStreamCall,
+} from '../ai/tanstack-ai/activities';
 import { TANSTACK_AI_INTEGRATION_NAME, TANSTACK_AI_MIDDLEWARE_BRAND } from '../ai/tanstack-ai/constants';
 import { CHANNELS } from '../orchestrion/channels';
 import { tanstackAiModuleNames } from '../orchestrion/config/tanstack-ai';
@@ -14,6 +19,7 @@ import { bindTracingChannelToSpan, safeChannelCallback } from '../tracing-channe
 
 type ActivityChannelContext = OrchestrionChannelContext & {
   _sentryEndSpan?: ReturnType<typeof startTanstackAIActivitySpan>[1];
+  _sentryEnd?: (error?: unknown) => void;
 };
 
 const ACTIVITY_CHANNELS = /* @__PURE__ */ (() =>
@@ -71,25 +77,52 @@ function instrumentTanstackAIActivities(options: TanstackAIOptions): void {
   for (const { channel, activity } of ACTIVITY_CHANNELS) {
     bindTracingChannelToSpan(
       diagnosticsChannel.tracingChannel<ActivityChannelContext>(channel),
-      data =>
-        safeChannelCallback(() => {
-          const call = data.arguments[0];
-          if (!isObjectLike(call)) {
-            return undefined;
-          }
-          const [span, endSpan] = startTanstackAIActivitySpan(options, activity, call);
-          data._sentryEndSpan = endSpan;
-          return span;
-        }),
-      {
-        beforeSpanEnd: (_span, data) => {
-          safeChannelCallback(() =>
-            data._sentryEndSpan?.('error' in data ? { error: data.error } : { response: data.result }),
-          );
-        },
+      data => {
+        const call = data.arguments[0];
+        if (!isObjectLike(call)) {
+          return undefined;
+        }
+        const [span, endSpan] = startTanstackAIActivitySpan(options, activity, call);
+        data._sentryEndSpan = endSpan;
+        return span;
       },
+      { beforeSpanEnd: endActivitySpan },
     );
   }
+
+  bindTracingChannelToSpan(
+    diagnosticsChannel.tracingChannel<ActivityChannelContext>(CHANNELS.TANSTACK_AI_SUMMARIZE_STREAM),
+    data => {
+      const call = data.arguments[0];
+      if (!isObjectLike(call) || !isNativeSummarizeStream(call)) {
+        return undefined;
+      }
+      const [span, endSpan] = startTanstackAIActivitySpan(options, 'summarize', call);
+      span.setAttribute(GEN_AI_RESPONSE_STREAMING, true);
+      data._sentryEndSpan = endSpan;
+      data.arguments[0] = wrapSummarizeStreamCall(
+        call,
+        span,
+        result => {
+          data.result = result;
+        },
+        error => data._sentryEnd?.(error),
+      );
+      return span;
+    },
+    {
+      // `summarize()` returns the stream before it runs, so the span ends with the stream.
+      deferSpanEnd: ({ data, end }) => {
+        data._sentryEnd = end;
+        return true;
+      },
+      beforeSpanEnd: endActivitySpan,
+    },
+  );
+}
+
+function endActivitySpan(_span: unknown, data: ActivityChannelContext): void {
+  data._sentryEndSpan?.('error' in data ? { error: data.error } : { response: data.result });
 }
 
 function warnOtelMiddleware(): void {
