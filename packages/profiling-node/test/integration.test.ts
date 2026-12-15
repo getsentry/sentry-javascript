@@ -447,29 +447,32 @@ describe('ProfilingIntegration', () => {
   });
 
   describe('native profiler', () => {
-    it.each(['manual', 'trace'] as const)(
-      'creates the profiler at init when the %s profile session is sampled',
-      profileLifecycle => {
-        const prepareSpy = vi.spyOn(CpuProfilerBindings, 'prepare');
-        const [client] = makeSpanProfilingClient({ profileLifecycle, profileSessionSampleRate: 1 });
-        Sentry.setCurrentClient(client);
-        client.init();
+    it('creates the profiler at init when the trace profile session is sampled', () => {
+      const prepareSpy = vi.spyOn(CpuProfilerBindings, 'prepare');
+      const [client] = makeSpanProfilingClient({ profileLifecycle: 'trace', profileSessionSampleRate: 1 });
+      Sentry.setCurrentClient(client);
+      client.init();
 
-        expect(prepareSpy).toHaveBeenCalledTimes(1);
-      },
-    );
+      expect(prepareSpy).toHaveBeenCalledTimes(1);
+    });
 
-    it.each(['manual', 'trace'] as const)(
-      'does not create the profiler when the %s profile session is not sampled',
-      profileLifecycle => {
-        const prepareSpy = vi.spyOn(CpuProfilerBindings, 'prepare');
-        const [client] = makeSpanProfilingClient({ profileLifecycle, profileSessionSampleRate: 0 });
-        Sentry.setCurrentClient(client);
-        client.init();
+    it('does not create the profiler at init in manual mode', () => {
+      const prepareSpy = vi.spyOn(CpuProfilerBindings, 'prepare');
+      const [client] = makeSpanProfilingClient({ profileLifecycle: 'manual', profileSessionSampleRate: 1 });
+      Sentry.setCurrentClient(client);
+      client.init();
 
-        expect(prepareSpy).not.toHaveBeenCalled();
-      },
-    );
+      expect(prepareSpy).not.toHaveBeenCalled();
+    });
+
+    it('does not create the profiler at init when the trace profile session is not sampled', () => {
+      const prepareSpy = vi.spyOn(CpuProfilerBindings, 'prepare');
+      const [client] = makeSpanProfilingClient({ profileLifecycle: 'trace', profileSessionSampleRate: 0 });
+      Sentry.setCurrentClient(client);
+      client.init();
+
+      expect(prepareSpy).not.toHaveBeenCalled();
+    });
   });
 
   describe('chunk restart', () => {
