@@ -234,6 +234,8 @@ is the reference setup.
   the adapter, so `instrument.server.ts` sits next to `wrangler.jsonc`. `void` also replaces `void.config.ts`, because
   the Void config selects the target. On Cloudflare, Void generates the Worker entry and the wrangler config, so the
   app has no `wrangler.jsonc`, `instrument.server.ts` sits in the app root, and the start command is `vite preview`.
+  Void accepts `durable-objects/` and WebSocket routes (`*.ws.ts`) only on Cloudflare, so the build command for the
+  other runtimes deletes them and the route that uses the Durable Object.
 - **Cloudflare in `vite dev`**: to run the Worker in `vite dev` (for example the dev tests of the `hono-4` Cloudflare
   variant), start it with `CLOUDFLARE_INCLUDE_PROCESS_ENV=true vite dev`. The runner gives `E2E_TEST_DSN` to the app
   only as a process env var. `wrangler dev` adds it to the Worker `env` with `--var "E2E_TEST_DSN:$E2E_TEST_DSN"`, but
