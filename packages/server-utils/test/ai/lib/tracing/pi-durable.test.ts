@@ -14,6 +14,7 @@ import {
   withScope,
 } from '@sentry/core';
 import {
+  ERROR_TYPE,
   GEN_AI_CONVERSATION_ID,
   GEN_AI_TOOL_CALL_ARGUMENTS,
   GEN_AI_TOOL_CALL_RESULT,
@@ -372,27 +373,30 @@ describe('instrumentPiDurableHarnessOptions', () => {
       const throwing: PiTool = {
         name: 'throwing',
         execute: async () => {
-          throw new Error('tool failed');
+          throw new TypeError('tool failed');
         },
       };
       const builtIn: PiTool = {
         name: 'bash',
         execute: async () => {
-          throw new Error('Command exited with code 1');
+          throw new Error('Command timed out after 3 seconds');
         },
       };
       markBuiltInTool(builtIn);
 
       await instrumentTool(erroring, runs, {}).execute({}, {}, undefined);
       await expect(instrumentTool(throwing, runs, {}).execute({}, {}, undefined)).rejects.toThrow('tool failed');
-      await expect(instrumentTool(builtIn, runs, {}).execute({}, {}, undefined)).rejects.toThrow('code 1');
+      await expect(instrumentTool(builtIn, runs, {}).execute({}, {}, undefined)).rejects.toThrow('timed out');
       await client.flush();
 
       const [errored, thrown, bash] = endedSpans.map(span => spanToJSON(span));
       expect(errored!.attributes[SENTRY_STATUS_MESSAGE]).toBe('internal_error');
+      expect(errored!.attributes[ERROR_TYPE]).toBe('tool_error');
       expect(errored!.attributes[GEN_AI_TOOL_CALL_RESULT]).toBe('not found');
       expect(thrown!.attributes[SENTRY_STATUS_MESSAGE]).toBe('internal_error');
+      expect(thrown!.attributes[ERROR_TYPE]).toBe('TypeError');
       expect(bash!.attributes[SENTRY_STATUS_MESSAGE]).toBe('internal_error');
+      expect(bash!.attributes[ERROR_TYPE]).toBe('Error');
       expect(events.map(event => event.exception?.values?.[0]?.value)).toEqual(['tool failed']);
       expect(events[0]?.exception?.values?.[0]?.mechanism).toEqual({ type: 'auto.ai.pi_durable', handled: false });
     });
@@ -447,6 +451,7 @@ describe('instrumentPiDurableHarnessOptions', () => {
       await client.flush();
 
       expect(spanToStaticSpanJSON(endedSpans[0]!).status).toBe('cancelled');
+      expect(spanToJSON(endedSpans[0]!).attributes[ERROR_TYPE]).toBeUndefined();
       expect(events).toHaveLength(0);
     });
 

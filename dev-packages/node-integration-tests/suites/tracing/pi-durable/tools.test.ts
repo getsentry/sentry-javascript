@@ -1,4 +1,4 @@
-import { GEN_AI_TOOL_CALL_RESULT } from '@sentry/conventions/attributes';
+import { ERROR_TYPE, GEN_AI_TOOL_CALL_RESULT } from '@sentry/conventions/attributes';
 
 import { afterAll, describe, expect } from 'vitest';
 
@@ -72,6 +72,7 @@ describe.runIf(supports({ min: 22 }))('pi-durable integration', () => {
 
             const bash = spans.find(span => span.name === 'execute_tool bash')!;
             expect(bash.status).toBe('error');
+            expect(bash.attributes[ERROR_TYPE]?.value).toBe('tool_error');
             expect(bash.attributes[GEN_AI_TOOL_CALL_RESULT]?.value).toMatch(/Command exited with code \d+/);
 
             const read = spans.find(span => span.name === 'execute_tool read')!;
@@ -81,6 +82,7 @@ describe.runIf(supports({ min: 22 }))('pi-durable integration', () => {
             // The streamed output becomes the result, since the tool returns no content.
             const streamer = spans.find(span => span.name === 'execute_tool streamer')!;
             expect(streamer.status).toBe('ok');
+            expect(streamer.attributes[ERROR_TYPE]).toBeUndefined();
             expect(streamer.attributes[GEN_AI_TOOL_CALL_RESULT]?.value).toBe('line 1\nline 2\n');
 
             const secret = spans.find(span => span.name === 'execute_tool secret')!;

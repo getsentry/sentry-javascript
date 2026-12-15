@@ -22,7 +22,7 @@ const context = BACKGROUND_CONTEXT;
 
 // One tool round, run one call at a time so the order of the error events is fixed:
 // - `bash` is the built-in tool, registered by the app's own extension through its factory; it runs
-//   a command that exits non-zero, which it reports by throwing;
+//   a command that exits non-zero and returns an error result;
 // - `read` is an app tool that replaces the built-in `read` by name, and throws;
 // - `streamer` returns nothing, so its streamed output becomes the result;
 // - `secret` returns a value an `afterTool` hook redacts before the model sees it;
