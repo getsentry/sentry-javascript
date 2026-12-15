@@ -95,6 +95,8 @@ jobs:
       - name: Install Dependencies
         uses: ./.github/actions/install-dependencies
         id: install_dependencies
+        with:
+          save_store: ${{ github.ref == 'refs/heads/develop' }}
 
       - name: Seed planner cache
         if: github.ref == 'refs/heads/develop'

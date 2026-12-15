@@ -2,9 +2,16 @@
 
 This experiment stays on pnpm 12.11.2 and Nx 24.0.3. It is independent of the pnpm 13 draft (#27460) and needs no Nx patch.
 
+## Current cache layout
+
+- Exact hits restore installed dependencies plus `.pnpm-store/*/links`, containing the assembled runtime directories. The extra content-addressable package files and index are omitted, and installation is skipped.
+- Only an exact miss restores the fuller store snapshot, with a fallback to an older compatible snapshot, and runs the frozen installer.
+- The build job refreshes full fallback snapshots on `develop` when needed. PRs publish their smaller runtime snapshot without uploading another full store.
+- This separates the normal-hit payload from the miss-acceleration payload. Cache storage, fallback restore time, and occasional store publication still cost resources; this is not a zero-cost optimization.
+
 ## Change size
 
-The functional change touches five configuration/lockfile files: enable the global virtual store, put the CI store inside the checkout, cache that store alongside installed dependencies, and allow restores from earlier dependency snapshots with the same OS, architecture, and pnpm version. Exact cache hits still skip installation; fallback hits run the frozen installer to reconcile changes. Next.js also needs an optional React-types peer declaration because its type declarations otherwise rely on the project-local hoisting layout. No package versions change.
+The functional change touches six configuration/lockfile files: enable the global virtual store, put the CI store inside the checkout, cache that store alongside installed dependencies, and restore earlier store snapshots only on exact-cache misses, matching OS, architecture, and pnpm version. Exact cache hits still skip installation; fallback hits run the frozen installer to reconcile changes. Next.js also needs an optional React-types peer declaration because its type declarations otherwise rely on the project-local hoisting layout. No package versions change.
 
 ## What the local benchmark measures
 
@@ -38,3 +45,9 @@ The independent draft is an experiment, not a claim that CI is already faster. I
 [Formatting on X64](https://github.com/getsentry/sentry-javascript/actions/runs/49520781304/job/152459619096) passed with a cold dependency cache: installation took 29.16 seconds and publishing the resulting store/dependency cache took 20.21 seconds. [Lint on ARM64](https://github.com/getsentry/sentry-javascript/actions/runs/49520781304/job/152459619227) also passed; its cold installation took 30.26 seconds. These include real install scripts and registry access, unlike the local microbenchmark.
 
 Local validation passed formatting, development build, lint, frozen installation, deduplication check, and 87 script tests. The five unit targets that timed out under concurrency passed when retried sequentially with two workers. Deno was excluded locally because its executable is unavailable.
+
+## Why the first cache design changed
+
+[The initial full-store warm cache](https://github.com/getsentry/sentry-javascript/actions/runs/49521339646/job/152463351532) took 21.50 seconds to restore on X64, versus 16.00 seconds for the existing pnpm 12 baseline. Both skipped installation. Its archive grew from 583 MiB to 778 MiB. That design added about 5.5 seconds to the measured normal-hit job instead of saving time.
+
+The current layout removes the extra package-file store from normal hits and retrieves it only when installation is required. An isolated offline proof successfully ran `pnpm run`, `pnpm exec`, and `pnpm rebuild esbuild` after omitting all store contents except `links`. Build, lint, and all 87 repository script tests pass after the cache-flow change. The revised archive size and wall time still need CI measurement; the original local benchmark alone does not establish a pipeline saving.

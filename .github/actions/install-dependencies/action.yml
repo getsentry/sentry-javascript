@@ -1,6 +1,11 @@
 name: 'Install pnpm dependencies'
 description: 'Installs pnpm dependencies and caches them.'
 
+inputs:
+  save_store:
+    description: 'Save the full package store for future dependency changes.'
+    default: 'false'
+
 outputs:
   cache_key:
     description: 'The dependency cache key'
@@ -25,6 +30,18 @@ runs:
       with:
         path: |
           ${{ env.CACHED_DEPENDENCY_PATHS }}
+          ${{ github.workspace }}/.pnpm-store/*/links
+        key:
+          dependencies-gvs-runtime-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.SENTRY_CI_PNPM_VERSION }}-${{
+          steps.compute_lockfile_hash.outputs.hash }}
+
+    - name: Restore package store on dependency cache miss
+      if: steps.cache_dependencies.outputs.cache-hit != 'true'
+      id: store
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: |
+          ${{ env.CACHED_DEPENDENCY_PATHS }}
           ${{ github.workspace }}/.pnpm-store
         key:
           dependencies-gvs-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.SENTRY_CI_PNPM_VERSION }}-${{
@@ -35,3 +52,16 @@ runs:
       if: steps.cache_dependencies.outputs.cache-hit != 'true'
       run: pnpm install --frozen-lockfile
       shell: bash
+
+    - name: Save package store
+      if: >-
+        inputs.save_store == 'true' && steps.cache_dependencies.outputs.cache-hit != 'true' &&
+        steps.store.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6.1.0
+      with:
+        path: |
+          ${{ env.CACHED_DEPENDENCY_PATHS }}
+          ${{ github.workspace }}/.pnpm-store
+        key:
+          dependencies-gvs-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.SENTRY_CI_PNPM_VERSION }}-${{
+          steps.compute_lockfile_hash.outputs.hash }}

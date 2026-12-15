@@ -18,6 +18,17 @@ runs:
       with:
         path: |
           ${{ env.CACHED_DEPENDENCY_PATHS }}
+          ${{ github.workspace }}/.pnpm-store/*/links
+        key:
+          dependencies-gvs-runtime-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.SENTRY_CI_PNPM_VERSION }}-${{
+          inputs.dependency_cache_key }}
+
+    - name: Restore package store on dependency cache miss
+      if: steps.dep-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: |
+          ${{ env.CACHED_DEPENDENCY_PATHS }}
           ${{ github.workspace }}/.pnpm-store
         key:
           dependencies-gvs-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.SENTRY_CI_PNPM_VERSION }}-${{
