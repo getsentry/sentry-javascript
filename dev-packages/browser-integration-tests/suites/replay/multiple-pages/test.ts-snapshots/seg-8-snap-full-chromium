@@ -30,20 +30,6 @@
                     },
                     "childNodes": [],
                     "id": 5
-                  },
-                  {
-                    "type": 2,
-                    "tagName": "style",
-                    "attributes": {},
-                    "childNodes": [
-                      {
-                        "type": 3,
-                        "textContent": "button { width: 180px; height: 24px; vertical-align: top; }h1 { line-height: 38px; margin: 20px 0px; }",
-                        "isStyle": true,
-                        "id": 7
-                      }
-                    ],
-                    "id": 6
                   }
                 ],
                 "id": 4
@@ -51,7 +37,7 @@
               {
                 "type": 3,
                 "textContent": "\n  ",
-                "id": 8
+                "id": 6
               },
               {
                 "type": 2,
@@ -61,27 +47,28 @@
                   {
                     "type": 3,
                     "textContent": "\n    ",
-                    "id": 10
+                    "id": 8
                   },
                   {
                     "type": 2,
                     "tagName": "button",
                     "attributes": {
+                      "style": "display: block; width: 180px; height: 24px",
                       "id": "go-background"
                     },
                     "childNodes": [
                       {
                         "type": 3,
                         "textContent": "*** ***",
-                        "id": 12
+                        "id": 10
                       }
                     ],
-                    "id": 11
+                    "id": 9
                   },
                   {
                     "type": 3,
                     "textContent": "\n    ",
-                    "id": 13
+                    "id": 11
                   },
                   {
                     "type": 2,
@@ -93,23 +80,23 @@
                       {
                         "type": 3,
                         "textContent": "** ** *** ****",
-                        "id": 15
+                        "id": 13
                       }
                     ],
-                    "id": 14
+                    "id": 12
                   },
                   {
                     "type": 3,
                     "textContent": "\n  ",
-                    "id": 16
+                    "id": 14
                   },
                   {
                     "type": 3,
                     "textContent": "\n\n",
-                    "id": 17
+                    "id": 15
                   }
                 ],
-                "id": 9
+                "id": 7
               }
             ],
             "id": 3

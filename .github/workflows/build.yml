@@ -817,7 +817,7 @@ jobs:
         run: |
           node scripts/verify-packages-versions.js
           pnpm exec nx run-many -t build:transpile build:types build:bundle \
-            --projects="$BUILD_PROJECTS" --parallel="$(nproc)"
+            --projects="$BUILD_PROJECTS" --parallel=4
 
       - name: Install Playwright
         uses: ./.github/actions/install-playwright
@@ -1270,7 +1270,7 @@ jobs:
     if: >-
       needs.job_plan_ci.outputs.should_run_tests == 'true' && (always() && needs.job_plan_ci.result == 'success' &&
       needs.job_plan_ci.outputs.e2e-matrix-aws-layer != '{"include":[]}')
-    runs-on: *e2e-runner
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env: *e2e-env
     strategy:
