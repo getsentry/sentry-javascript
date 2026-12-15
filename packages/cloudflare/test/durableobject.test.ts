@@ -508,6 +508,24 @@ describe('instrumentDurableObjectWithSentry', () => {
       expect(getInstrumented(obj.rpcMethod)).toBeTruthy();
     });
 
+    // The wrappers are made one time for each class, so the second instance must not define them again.
+    it('instruments them for each instance of a class', () => {
+      const startSpanSpy = vi.spyOn(SentryCore, 'startSpan').mockImplementation((_, callback) => callback({} as any));
+      vi.spyOn(SentryCore, 'getClient').mockReturnValue(undefined);
+
+      class WithLockedMethod {
+        static {
+          Object.defineProperty(this.prototype, 'lockedMethod', { value: () => 'result' });
+        }
+      }
+
+      const instrumented = instrumentDurableObjectWithSentry(vi.fn().mockReturnValue({}), WithLockedMethod as any);
+      const instances = [Reflect.construct(instrumented, []), Reflect.construct(instrumented, [])];
+
+      expect(instances.map(obj => obj.lockedMethod(rpcMeta))).toEqual(['result', 'result']);
+      expect(startSpanSpy).toHaveBeenCalledTimes(2);
+    });
+
     it('keeps a method that overrides one of them', () => {
       class Base {
         static {
