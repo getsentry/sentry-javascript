@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Kafka } from 'kafkajs';
 
 async function run() {
+  const topic = process.env.KAFKA_TOPIC;
   const kafka = new Kafka({
     clientId: 'my-app',
     brokers: ['localhost:9092'],
@@ -14,7 +15,7 @@ async function run() {
   await producer.connect();
 
   await admin.createTopics({
-    topics: [{ topic: 'test-topic' }],
+    topics: [{ topic }],
   });
 
   const consumer = kafka.consumer({
@@ -22,8 +23,7 @@ async function run() {
   });
 
   await consumer.connect();
-  // Only consume the message this scenario publishes after its group has joined.
-  await consumer.subscribe({ topic: 'test-topic', fromBeginning: false });
+  await consumer.subscribe({ topic, fromBeginning: true });
 
   // Resolve once the consumer has actually joined its group. A fixed sleep
   // here was racy on slow CI runners: if the producer sent before the
@@ -44,7 +44,7 @@ async function run() {
   await groupJoined;
 
   await producer.send({
-    topic: 'test-topic',
+    topic,
     messages: [
       {
         value: 'TEST_MESSAGE',
