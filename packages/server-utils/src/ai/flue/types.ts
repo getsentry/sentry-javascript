@@ -28,6 +28,7 @@ export interface FlueObservation {
   conversationId?: string;
   session?: string;
   taskId?: string;
+  agent?: string;
   submissionId?: string;
   operationId?: string;
   toolName?: string;

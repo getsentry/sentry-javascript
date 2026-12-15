@@ -128,8 +128,9 @@ export function createFlueInstrumentation(options: FlueOptions = {}): FlueInstru
   // concurrent runs apart and gives a delegated subagent its own span: Flue nests a second `agent`
   // operation inside the parent's for `task` delegation, and the nesting is not bounded at two.
   // A plain map: the entry is removed in a `finally`, so it is bounded by concurrent agent runs.
-  const agentSpans = new Map<string, Span>();
+  const agentSpans = new Map<string, { span: Span; delegate?: string }>();
   // Capped, unlike the above: these are keyed off ids that only a matching end observation removes.
+  const taskAgents = new LRUMap<string, string>(MAX_TRACKED_FLUE_SPANS);
   const toolSpans: SpanTracker = new LRUMap(MAX_TRACKED_FLUE_SPANS);
   // Capped: a submission admitted here but run by another process never settles here.
   const admissions = new LRUMap<string, Admission>(MAX_TRACKED_FLUE_SPANS);
@@ -174,20 +175,22 @@ export function createFlueInstrumentation(options: FlueOptions = {}): FlueInstru
         return next();
       }
 
+      const delegate = ctx.taskId ? taskAgents.get(ctx.taskId) : undefined;
+      const agentName = delegate ?? ctx.agentName;
       const openAgentSpan = () =>
         startSpan(
           {
-            name: `invoke_agent ${ctx.agentName ?? 'agent'}`,
+            name: `invoke_agent ${agentName ?? 'agent'}`,
             op: getGenAiSpanOp('invoke_agent'),
             attributes: {
               [SENTRY_ORIGIN]: FLUE_ORIGIN,
               [GEN_AI_OPERATION_NAME]: 'invoke_agent',
-              [GEN_AI_AGENT_NAME]: ctx.agentName,
+              [GEN_AI_AGENT_NAME]: agentName,
               [GEN_AI_CONVERSATION_ID]: ctx.conversationId,
             },
           },
           async (span: Span) => {
-            agentSpans.set(operationId, span);
+            agentSpans.set(operationId, { span, delegate });
             try {
               return await next();
             } finally {
@@ -217,12 +220,14 @@ export function createFlueInstrumentation(options: FlueOptions = {}): FlueInstru
       // The agent operation that gets the span is the one the observations reference, and it knows
       // neither the agent's name nor the conversation: the submission wrapper carries the name, the
       // re-entry carries the conversation, and neither opens a span. Both arrive here instead.
-      const agentSpan = observation.operationId ? agentSpans.get(observation.operationId) : undefined;
-      if (agentSpan) {
+      const active = observation.operationId ? agentSpans.get(observation.operationId) : undefined;
+      if (active) {
+        const agentSpan = active.span;
         if (observation.conversationId) {
           agentSpan.setAttribute(GEN_AI_CONVERSATION_ID, observation.conversationId);
         }
-        if (observation.agentName) {
+        // Flue reports the root name even on observations for a delegated task.
+        if (observation.agentName && !active.delegate) {
           agentSpan.setAttribute(GEN_AI_AGENT_NAME, observation.agentName);
           agentSpan.updateName(`invoke_agent ${observation.agentName}`);
         }
@@ -241,6 +246,16 @@ export function createFlueInstrumentation(options: FlueOptions = {}): FlueInstru
         case 'submission_settled':
           if (observation.submissionId) {
             admissions.remove(observation.submissionId);
+          }
+          return;
+        case 'task_start':
+          if (observation.taskId && observation.agent) {
+            taskAgents.set(observation.taskId, observation.agent);
+          }
+          return;
+        case 'task':
+          if (observation.taskId) {
+            taskAgents.remove(observation.taskId);
           }
           return;
         case 'tool_start':
@@ -262,6 +277,7 @@ export function createFlueInstrumentation(options: FlueOptions = {}): FlueInstru
       for (const span of toolSpans.values()) {
         span.end();
       }
+      taskAgents.clear();
       agentSpans.clear();
       admissions.clear();
       toolSpans.clear();

@@ -300,16 +300,36 @@ describe('createFlueInstrumentation', () => {
       expect(agentSpans()).toHaveLength(2);
     });
 
-    // Asserted on conversation rather than agent name: the observation stream reports the root
-    // agent's name for both operations, so the delegate's own name never reaches us.
-    it('keeps each invocation on its own conversation', async () => {
-      await runNested('op_parent', {}, async () => {
+    it('keeps each invocation on its own conversation and names the delegated agent', async () => {
+      await runNested('op_parent', { agentName: 'lead' }, async () => {
         instrumentation.observe({ type: 'agent_start', operationId: 'op_parent', conversationId: 'conv_parent' }, {});
-        return runNested('op_child', {}, async () => {
-          instrumentation.observe({ type: 'agent_start', operationId: 'op_child', conversationId: 'conv_child' }, {});
+        instrumentation.observe(
+          {
+            type: 'task_start',
+            operationId: 'op_parent',
+            agent: 'reviewer',
+            taskId: 'task_1',
+            agentName: 'lead',
+          },
+          {},
+        );
+        await runNested('op_child', { agentName: 'lead', taskId: 'task_1' }, async () => {
+          instrumentation.observe(
+            {
+              type: 'agent_start',
+              operationId: 'op_child',
+              conversationId: 'conv_child',
+              taskId: 'task_1',
+              agentName: 'lead',
+            },
+            {},
+          );
         });
+        instrumentation.observe({ type: 'task', operationId: 'op_parent', taskId: 'task_1', agentName: 'lead' }, {});
       });
 
+      expect(agentSpans().map(json => json.description)).toEqual(['invoke_agent reviewer', 'invoke_agent lead']);
+      expect(agentSpans().map(json => json.data['gen_ai.agent.name'])).toEqual(['reviewer', 'lead']);
       // The delegate ends first, so order is inner-to-outer.
       expect(agentSpans().map(json => json.data['gen_ai.conversation.id'])).toEqual(['conv_child', 'conv_parent']);
     });
