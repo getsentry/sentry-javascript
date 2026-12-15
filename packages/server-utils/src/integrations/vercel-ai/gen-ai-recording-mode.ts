@@ -141,9 +141,12 @@ export function waitForEveToolOutput(
 }
 
 export function takeEveToolInput(toolCallId: string | undefined): unknown {
-  const calls = toolCallId ? getEveToolCalls(getActiveSpan()) : undefined;
-  const input = calls?.inputs.get(toolCallId!);
-  calls?.inputs.delete(toolCallId!);
+  if (!toolCallId) {
+    return undefined;
+  }
+  const calls = getEveToolCalls(getActiveSpan());
+  const input = calls?.inputs.get(toolCallId);
+  calls?.inputs.delete(toolCallId);
   return input;
 }
 
