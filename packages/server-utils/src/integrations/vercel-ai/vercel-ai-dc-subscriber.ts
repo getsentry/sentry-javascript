@@ -724,7 +724,7 @@ function buildModelCallSpan(
   const invokeAgentSpan = getActiveSpan();
   const eveInput =
     recordInputs && isStrippedInput(event.messages ?? event.prompt) ? getEveModelInput(invokeAgentSpan) : undefined;
-  const input = eveInput ? { ...event, ...eveInput } : event;
+  const input = eveInput ? { ...event, ...definedFields(eveInput) } : event;
   const inputMessageAttributes = recordInputs ? buildInputMessageAttributes(input) : {};
   const span = startGenAiSpan('generate_content', modelId, {
     ...baseAttributes,
@@ -1166,6 +1166,10 @@ function resolveRecording(
     return perCallOption;
   }
   return globalDefault === true;
+}
+
+function definedFields(object: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined));
 }
 
 /** `ai` >= 7.0.163 replaces inputs with empty values when `recordInputs` is false. */

@@ -1,6 +1,6 @@
 import { SENTRY_OP } from '@sentry/conventions/attributes';
 import { GEN_AI_GENERATE_CONTENT } from '@sentry/conventions/op';
-import { getActiveSpan, handleCallbackErrors, spanToJSON } from '@sentry/core';
+import { getActiveSpan, handleCallbackErrors, type Span, spanToJSON } from '@sentry/core';
 import { GEN_AI_TOOL_CALL_ID_ATTRIBUTE } from '../../ai/core/gen-ai-attributes';
 import * as dc from '../../utils/diagnosticsChannel';
 import { waitForEveToolOutput } from './gen-ai-recording-mode';
@@ -26,7 +26,13 @@ interface TelemetryIntegration {
   onToolExecutionEnd?(event: { toolOutput: ToolOutput }): void;
 }
 
-const openToolCalls = new Map<string, { message: VercelAiChannelMessage; error?: unknown }>();
+interface OpenToolCall {
+  message: VercelAiChannelMessage;
+  error?: unknown;
+  parentSpan?: Span;
+}
+
+const openToolCalls = new Map<string, OpenToolCall>();
 
 // `ai` >= 7.0.163 publishes no channel `result` for these calls.
 function isRecordingOff(event: Record<string, unknown>): boolean {
@@ -66,7 +72,10 @@ export function registerVercelAiToolTelemetry(): void {
       }
 
       // Also reached from `ai`'s own tool loop when its span is unsampled or ignored, where `toolOutput` is filtered.
-      const call: { message: VercelAiChannelMessage; error?: unknown } = { message: { type: 'executeTool', event } };
+      const call: OpenToolCall = {
+        message: { type: 'executeTool', event },
+        parentSpan: activeSpan,
+      };
       const { message } = call;
       openToolCalls.set(event.toolCallId, call);
       try {
@@ -88,7 +97,7 @@ export function registerVercelAiToolTelemetry(): void {
         return;
       }
       openToolCalls.delete(toolOutput.toolCallId);
-      const { message, error } = call;
+      const { message, error, parentSpan } = call;
 
       // Same result shape as `ai`'s own `executeTool` events, so the subscriber records the output or captures the error.
       // `ai` >= 7.0.163 replaces `toolOutput.error` with a generic error when recording is off.
@@ -102,7 +111,10 @@ export function registerVercelAiToolTelemetry(): void {
         channel.asyncEnd.publish(message);
       };
       // `ai` >= 7.0.163 strips the output; eve sends it right after this.
-      if (message.event.recordOutputs !== false || !waitForEveToolOutput(toolOutput.toolCallId, end)) {
+      const waiting =
+        message.event.recordOutputs === false &&
+        waitForEveToolOutput(parentSpan, toolOutput.toolCallId, output => end(output ?? toolOutput.output));
+      if (!waiting) {
         end(toolOutput.output);
       }
     },

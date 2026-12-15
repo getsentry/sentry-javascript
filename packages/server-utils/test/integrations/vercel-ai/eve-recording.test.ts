@@ -13,6 +13,7 @@ import {
   setCurrentClient,
   type Span,
   spanToStaticSpanJSON,
+  startSpan,
   withActiveSpan,
 } from '@sentry/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -220,6 +221,17 @@ describe('Vercel AI content from eve events', () => {
     );
   });
 
+  it('keeps channel fields eve left undefined', () => {
+    setupEveClient();
+    const channelTools = [{ type: 'function', name: 'get_weather', inputSchema: { type: 'object' } }];
+
+    const modelCall = startModelCall(startInvokeAgent({ messages: eveInput.messages, tools: undefined }), {
+      tools: channelTools,
+    });
+
+    expect(attributes(modelCall)[GEN_AI_TOOL_DEFINITIONS]).toBe(JSON.stringify(channelTools));
+  });
+
   it('records no eve input with dataCollection.genAI.inputs off', () => {
     setupEveClient({ genAI: { inputs: false } });
     const invokeAgent = startInvokeAgent(eveInput);
@@ -252,6 +264,17 @@ describe('Vercel AI content from eve events', () => {
   });
 
   describe('tool calls', () => {
+    const key = 'action:wrun_1:turn_0:call_weather_1';
+
+    // eve runs a turn's tool calls in one request, under one root span.
+    function inRequest<T>(callback: () => T): T {
+      return startSpan({ name: 'POST /.well-known/workflow/v1/flow' }, callback);
+    }
+
+    function requestTool(callId = 'call_weather_1', input: unknown = { city: 'Paris' }): void {
+      eveContentEvents['call.requested']({ callId, idempotencyKey: `action:wrun_1:turn_0:${callId}`, input });
+    }
+
     function startTool(toolCallId: string): Span {
       return createSpanFromMessage(
         {
@@ -262,41 +285,47 @@ describe('Vercel AI content from eve events', () => {
       )!;
     }
 
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
     it('records the arguments eve sent for the tool call', () => {
       setupEveClient();
-      eveContentEvents['call.requested']({
-        callId: 'call_weather_1',
-        idempotencyKey: 'action:wrun_1:turn_0:call_weather_1',
-        input: { city: 'Paris' },
-      });
 
-      const tool = startTool('call_weather_1');
+      const tool = inRequest(() => {
+        requestTool();
+        return startTool('call_weather_1');
+      });
 
       expect(attributes(tool)[GEN_AI_TOOL_CALL_ARGUMENTS]).toBe('{"city":"Paris"}');
     });
 
     it('does not reuse the arguments of another tool call', () => {
       setupEveClient();
-      eveContentEvents['call.requested']({
-        callId: 'call_weather_1',
-        idempotencyKey: 'action:wrun_1:turn_0:call_weather_1',
-        input: { city: 'Paris' },
-      });
 
-      const tool = startTool('call_weather_2');
+      const tool = inRequest(() => {
+        requestTool();
+        return startTool('call_weather_2');
+      });
 
       expect(attributes(tool)[GEN_AI_TOOL_CALL_ARGUMENTS]).toBeUndefined();
     });
 
-    // eve runs tools outside `ai`'s tool loop and sends their output only after the span ended.
+    it('does not use the arguments of a tool call with the same id in another request', () => {
+      setupEveClient();
+      inRequest(() => requestTool('call_0', { city: 'Paris' }));
+
+      const tool = inRequest(() => startTool('call_0'));
+
+      expect(attributes(tool)[GEN_AI_TOOL_CALL_ARGUMENTS]).toBeUndefined();
+    });
+
     it('records no result when ai stripped the output', () => {
       setupEveClient();
-      eveContentEvents['call.requested']({
-        callId: 'call_weather_1',
-        idempotencyKey: 'action:wrun_1:turn_0:call_weather_1',
-        input: { city: 'Paris' },
+      const tool = inRequest(() => {
+        requestTool();
+        return startTool('call_weather_1');
       });
-      const tool = startTool('call_weather_1');
 
       enrichSpanOnEnd(tool, {
         type: 'executeTool',
@@ -310,58 +339,79 @@ describe('Vercel AI content from eve events', () => {
 
       expect(attributes(tool)[GEN_AI_TOOL_CALL_RESULT]).toBeUndefined();
     });
-  });
-});
 
-// eve sends a tool's output in `call.settled`, keyed like `call.requested` and just after `ai` would end the span.
-describe('tool output from call.settled', () => {
-  const key = 'action:wrun_1:turn_0:call_weather_1';
+    describe('waiting for call.settled', () => {
+      it('hands over the output when call.settled arrives after the span would end', () => {
+        setupEveClient();
+        const done = vi.fn();
 
-  afterEach(() => {
-    vi.useRealTimers();
-  });
+        const waiting = inRequest(root => {
+          requestTool();
+          const result = waitForEveToolOutput(root, 'call_weather_1', done);
+          eveContentEvents['call.settled']({ idempotencyKey: key, output: { condition: 'Sunny' } });
+          return result;
+        });
 
-  it('hands over the output when call.settled arrives after the span would end', () => {
-    const done = vi.fn();
-    eveContentEvents['call.requested']({ callId: 'call_weather_1', idempotencyKey: key, input: { city: 'Paris' } });
+        expect(waiting).toBe(true);
+        expect(done).toHaveBeenCalledTimes(1);
+        expect(done).toHaveBeenCalledWith({ condition: 'Sunny' });
+      });
 
-    const waiting = waitForEveToolOutput('call_weather_1', done);
-    eveContentEvents['call.settled']({ idempotencyKey: key, output: { condition: 'Sunny' } });
+      it('hands over the output when call.settled arrived first', () => {
+        setupEveClient();
+        const done = vi.fn();
 
-    expect(waiting).toBe(true);
-    expect(done).toHaveBeenCalledTimes(1);
-    expect(done).toHaveBeenCalledWith({ condition: 'Sunny' });
-  });
+        const waiting = inRequest(root => {
+          requestTool();
+          eveContentEvents['call.settled']({ idempotencyKey: key, output: { condition: 'Sunny' } });
+          return waitForEveToolOutput(root, 'call_weather_1', done);
+        });
 
-  it('hands over the output when call.settled arrived first', () => {
-    const done = vi.fn();
-    eveContentEvents['call.requested']({ callId: 'call_weather_1', idempotencyKey: key, input: { city: 'Paris' } });
-    eveContentEvents['call.settled']({ idempotencyKey: key, output: { condition: 'Sunny' } });
+        expect(waiting).toBe(true);
+        expect(done).toHaveBeenCalledWith({ condition: 'Sunny' });
+      });
 
-    const waiting = waitForEveToolOutput('call_weather_1', done);
+      it('stops waiting right away when the tool settles without an output', () => {
+        vi.useFakeTimers();
+        setupEveClient();
+        const done = vi.fn();
 
-    expect(waiting).toBe(true);
-    expect(done).toHaveBeenCalledWith({ condition: 'Sunny' });
-  });
+        inRequest(root => {
+          requestTool();
+          waitForEveToolOutput(root, 'call_weather_1', done);
+          eveContentEvents['call.settled']({ idempotencyKey: key });
+        });
 
-  it('does not wait for a tool call eve did not request', () => {
-    const done = vi.fn();
+        expect(done).toHaveBeenCalledTimes(1);
+        expect(done).toHaveBeenCalledWith(undefined);
+      });
 
-    expect(waitForEveToolOutput('call_unknown', done)).toBe(false);
-    expect(done).not.toHaveBeenCalled();
-  });
+      it('does not wait for a tool call eve did not request', () => {
+        setupEveClient();
+        const done = vi.fn();
 
-  it('gives up without an output when call.settled never arrives', () => {
-    vi.useFakeTimers();
-    const done = vi.fn();
-    eveContentEvents['call.requested']({ callId: 'call_weather_1', idempotencyKey: key, input: { city: 'Paris' } });
-    waitForEveToolOutput('call_weather_1', done);
+        const waiting = inRequest(root => waitForEveToolOutput(root, 'call_unknown', done));
 
-    vi.advanceTimersByTime(999);
-    expect(done).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(1);
+        expect(waiting).toBe(false);
+        expect(done).not.toHaveBeenCalled();
+      });
 
-    expect(done).toHaveBeenCalledTimes(1);
-    expect(done).toHaveBeenCalledWith(undefined);
+      it('gives up without an output when call.settled never arrives', () => {
+        vi.useFakeTimers();
+        setupEveClient();
+        const done = vi.fn();
+        inRequest(root => {
+          requestTool();
+          waitForEveToolOutput(root, 'call_weather_1', done);
+        });
+
+        vi.advanceTimersByTime(999);
+        expect(done).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(1);
+
+        expect(done).toHaveBeenCalledTimes(1);
+        expect(done).toHaveBeenCalledWith(undefined);
+      });
+    });
   });
 });

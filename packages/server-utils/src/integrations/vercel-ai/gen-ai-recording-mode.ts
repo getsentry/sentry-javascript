@@ -1,4 +1,4 @@
-import { type Client, getActiveSpan, LRUMap, type Span } from '@sentry/core';
+import { type Client, getActiveSpan, getRootSpan, type Span } from '@sentry/core';
 import { _INTERNAL_safeUnref } from '@sentry/core/server';
 
 const eveRecordingClients = new WeakSet<Client>();
@@ -14,12 +14,18 @@ export type EveModelInput = {
 // `Sentry.eveInstrumentation()`'s handlers. A model call's input arrives while its `invoke_agent` span is active,
 // and a tool's arguments arrive before its `execute_tool` span starts.
 const eveModelInputBySpan = new WeakMap<Span, EveModelInput>();
-const eveToolInputByCallId = new LRUMap<string, unknown>(1000);
+
 // A tool's output arrives in `call.settled` just after `ai` would end its `execute_tool` span, so the span waits for it.
-// `call.settled` has no call id, only the idempotency key `call.requested` shares.
-const eveToolCallIdByKey = new LRUMap<string, string>(1000);
-const eveToolOutputByCallId = new LRUMap<string, unknown>(1000);
-const eveToolOutputWaiters = new Map<string, (output: unknown) => void>();
+interface EveToolCalls {
+  inputs: Map<string, unknown>;
+  // `call.settled` has no call id, only the idempotency key `call.requested` shares.
+  callIdByKey: Map<string, string>;
+  pending: Set<string>;
+  outputs: Map<string, unknown>;
+  waiters: Map<string, (output: unknown) => void>;
+}
+// Per request: providers may reuse tool call ids across responses, and the data is dropped with the request.
+const eveToolCallsByRootSpan = new WeakMap<Span, EveToolCalls>();
 const EVE_TOOL_OUTPUT_TIMEOUT_MS = 1000;
 // Spans eve sent content for, so outputs `ai` withheld may be recorded from the raw result.
 const eveContentSpans = new WeakSet<Span>();
@@ -61,51 +67,84 @@ export function getEveModelInput(invokeAgentSpan: Span | undefined): EveModelInp
   return invokeAgentSpan && eveModelInputBySpan.get(invokeAgentSpan);
 }
 
+function getEveToolCalls(span: Span | undefined, create = false): EveToolCalls | undefined {
+  if (!span) {
+    return undefined;
+  }
+  const rootSpan = getRootSpan(span);
+  let calls = eveToolCallsByRootSpan.get(rootSpan);
+  if (!calls && create) {
+    calls = { inputs: new Map(), callIdByKey: new Map(), pending: new Set(), outputs: new Map(), waiters: new Map() };
+    eveToolCallsByRootSpan.set(rootSpan, calls);
+  }
+  return calls;
+}
+
 export function setEveToolCall(toolCallId: string, idempotencyKey: string, input: unknown): void {
-  eveToolCallIdByKey.set(idempotencyKey, toolCallId);
+  const calls = getEveToolCalls(getActiveSpan(), true);
+  if (!calls) {
+    return;
+  }
+  calls.callIdByKey.set(idempotencyKey, toolCallId);
+  calls.pending.add(toolCallId);
   if (input !== undefined) {
-    eveToolInputByCallId.set(toolCallId, input);
+    calls.inputs.set(toolCallId, input);
   }
 }
 
 export function settleEveToolCall(idempotencyKey: string, output: unknown): void {
-  const toolCallId = eveToolCallIdByKey.remove(idempotencyKey);
-  if (!toolCallId || output === undefined) {
+  const calls = getEveToolCalls(getActiveSpan());
+  const toolCallId = calls?.callIdByKey.get(idempotencyKey);
+  if (!calls || !toolCallId) {
     return;
   }
-  const waiter = eveToolOutputWaiters.get(toolCallId);
+  calls.callIdByKey.delete(idempotencyKey);
+  calls.pending.delete(toolCallId);
+  const waiter = calls.waiters.get(toolCallId);
   if (waiter) {
     waiter(output);
-  } else {
-    eveToolOutputByCallId.set(toolCallId, output);
+  } else if (output !== undefined) {
+    calls.outputs.set(toolCallId, output);
   }
 }
 
 /**
- * Hand `done` the output eve sends for this tool call, now or once it arrives. Returns `false`, without calling `done`,
- * when eve sent nothing for the call.
+ * Hand `done` the output eve sends for this tool call, now or once it arrives (`undefined` if it never does). Returns
+ * `false`, without calling `done`, when eve is not going to send one.
  */
-export function waitForEveToolOutput(toolCallId: string, done: (output: unknown) => void): boolean {
-  const output = eveToolOutputByCallId.remove(toolCallId);
-  if (output !== undefined) {
+export function waitForEveToolOutput(
+  span: Span | undefined,
+  toolCallId: string,
+  done: (output: unknown) => void,
+): boolean {
+  const calls = getEveToolCalls(span);
+  if (!calls) {
+    return false;
+  }
+  if (calls.outputs.has(toolCallId)) {
+    const output = calls.outputs.get(toolCallId);
+    calls.outputs.delete(toolCallId);
     done(output);
     return true;
   }
-  if (!eveToolCallIdByKey.values().includes(toolCallId)) {
+  if (!calls.pending.has(toolCallId)) {
     return false;
   }
-  const finish = (eveOutput: unknown): void => {
+  const finish = (output: unknown): void => {
     clearTimeout(timer);
-    eveToolOutputWaiters.delete(toolCallId);
-    done(eveOutput);
+    calls.waiters.delete(toolCallId);
+    done(output);
   };
   const timer = _INTERNAL_safeUnref(setTimeout(() => finish(undefined), EVE_TOOL_OUTPUT_TIMEOUT_MS));
-  eveToolOutputWaiters.set(toolCallId, finish);
+  calls.waiters.set(toolCallId, finish);
   return true;
 }
 
 export function takeEveToolInput(toolCallId: string | undefined): unknown {
-  return toolCallId ? eveToolInputByCallId.remove(toolCallId) : undefined;
+  const calls = toolCallId ? getEveToolCalls(getActiveSpan()) : undefined;
+  const input = calls?.inputs.get(toolCallId!);
+  calls?.inputs.delete(toolCallId!);
+  return input;
 }
 
 export function markEveContent(span: Span): void {
