@@ -69,6 +69,8 @@ packages:
 # Yarn 1 did not install peer dependencies, and some packages break with the versions that pnpm would add.
 autoInstallPeers: false
 strictPeerDependencies: false
+# CI caches node_modules across jobs; keep its dependency links inside the checkout.
+virtualStoreType: project
 # The packages depend on each other by exact version, not with `workspace:`.
 # This links them from the workspace instead of installing them from npm.
 linkWorkspacePackages: true
