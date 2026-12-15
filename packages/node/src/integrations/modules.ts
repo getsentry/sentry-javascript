@@ -1,12 +1,18 @@
 import { existsSync, readFile, readFileSync } from 'node:fs';
 import { Module } from 'node:module';
 import { defineIntegration, type Event, type IntegrationFn, suppressTracing } from '@sentry/core';
-import { collectInstalledModules, collectInstalledModulesAsync } from '@sentry/core/server';
+import { _INTERNAL_safeUnref, collectInstalledModules, collectInstalledModulesAsync } from '@sentry/core/server';
 
 type ModuleInfo = Record<string, string>;
 
 let moduleCache: ModuleInfo | undefined;
-let pendingModules: Promise<ModuleInfo> | undefined;
+let pendingModules: Promise<ModuleInfo | undefined> | undefined;
+
+/**
+ * How long events wait for the reads. Waiting events take up space in the client's event buffer, which drops events when
+ * it is full, and use up the timeout of `flush()`. So on a slow disk, it is better to send them without modules.
+ */
+const MAX_WAIT_MS = 200;
 
 const INTEGRATION_NAME = 'Modules' as const;
 
@@ -50,8 +56,10 @@ const _modulesIntegration = (() => {
  */
 export const modulesIntegration = /* @__PURE__ */ defineIntegration(_modulesIntegration);
 
-function addModules(event: Event, modules: ModuleInfo): Event {
-  event.modules = { ...event.modules, ...modules };
+function addModules(event: Event, modules: ModuleInfo | undefined): Event {
+  if (modules) {
+    event.modules = { ...event.modules, ...modules };
+  }
   return event;
 }
 
@@ -95,13 +103,20 @@ function getAvailableModules(): ModuleInfo | undefined {
   return moduleCache;
 }
 
-/** Reads the modules once, without blocking the event loop. Events captured in the meantime share the reads. */
-function loadModules(): Promise<ModuleInfo> {
+/**
+ * Reads the modules once, without blocking the event loop. All events share the reads and the time limit. After the
+ * limit, events get no modules until the reads are done.
+ */
+function loadModules(): Promise<ModuleInfo | undefined> {
   if (!pendingModules) {
     // The reads run in the context of the captured event, so the fs integration would add their spans to its trace.
-    pendingModules = suppressTracing(() =>
+    const reads = suppressTracing(() =>
       collectInstalledModulesAsync({ readFile: readFileIfExistsAsync, ...getCollectOptions() }),
     ).then(modules => (moduleCache = modules));
+    const timeLimit = new Promise<undefined>(resolve => {
+      _INTERNAL_safeUnref(setTimeout(() => resolve(undefined), MAX_WAIT_MS));
+    });
+    pendingModules = Promise.race([reads, timeLimit]);
   }
   return pendingModules;
 }

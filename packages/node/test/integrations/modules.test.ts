@@ -60,6 +60,27 @@ describe('modulesIntegration', () => {
     expect(fs.readFileSync).not.toHaveBeenCalled();
   });
 
+  it('sends events without modules when the reads are slow, and adds them once the reads are done', async () => {
+    const { readFile } = await vi.importActual<typeof fs>('node:fs');
+    const heldReads: Array<() => void> = [];
+    let holdReads = true;
+    vi.mocked(fs.readFile).mockImplementation(((...args: Parameters<typeof readFile>) => {
+      const read = (): void => readFile(...args);
+      holdReads ? heldReads.push(read) : read();
+    }) as typeof fs.readFile);
+    const { modulesIntegration } = await import('../../src/integrations/modules');
+    const integration = modulesIntegration();
+    const processEvent = (event: Event) => integration.processEvent?.(event, {}, {} as Client);
+
+    expect(await processEvent({ message: 'first' })).toEqual({ message: 'first' });
+
+    holdReads = false;
+    heldReads.forEach(read => read());
+    await vi.waitFor(async () => {
+      expect((await processEvent({}))?.modules).toMatchObject({ '@sentry/core': expect.any(String) });
+    });
+  });
+
   it('adds injected modules synchronously and without file reads', async () => {
     (globalThis as GlobalWithModules).__SENTRY_SERVER_MODULES__ = { '@sentry/build-injected': '1.2.3' };
     const { modulesIntegration } = await import('../../src/integrations/modules');
