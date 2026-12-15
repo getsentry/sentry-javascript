@@ -137,6 +137,19 @@ describe('Vercel crons monitoring', () => {
     );
   });
 
+  it('matches a cron path that a dynamic route handles', () => {
+    const captureCheckIn = setUpClient(1);
+
+    handleRequest({ route: '/api/cron/[job]' });
+
+    expect(captureCheckIn).toHaveBeenCalledTimes(2);
+    expect(captureCheckIn).toHaveBeenLastCalledWith(
+      expect.objectContaining({ monitorSlug: CRON_PATH, status: 'ok' }),
+      MONITOR_CONFIG,
+      expect.anything(),
+    );
+  });
+
   it('matches the route of a sampled request when its URL is not the cron path', () => {
     const captureCheckIn = setUpClient(1);
 
