@@ -78,7 +78,7 @@ describe('sentryVitePlugin', () => {
     expect(plugin?.transform).toBeUndefined();
   });
 
-  it('defines `__SENTRY_TRACING__` only for the environments it is excluded from', () => {
+  it('defines `__SENTRY_TRACING__` for each environment, as `false` only where it is excluded', () => {
     type DefineHooks = {
       config?: { order: string; handler: () => unknown };
       configEnvironment: (name: string, config: { consumer?: string }) => unknown;
@@ -90,7 +90,7 @@ describe('sentryVitePlugin', () => {
 
     expect(plugin?.config?.handler()).toEqual({ define: { __SENTRY_DEBUG__: false } });
     expect(plugin?.configEnvironment('client', {})).toEqual({ define: { __SENTRY_TRACING__: false } });
-    expect(plugin?.configEnvironment('ssr', {})).toBeUndefined();
+    expect(plugin?.configEnvironment('ssr', {})).toEqual({ define: { __SENTRY_TRACING__: true } });
     expect(plugin?.configEnvironment('browser', { consumer: 'client' })).toEqual({
       define: { __SENTRY_TRACING__: false },
     });
@@ -100,8 +100,8 @@ describe('sentryVitePlugin', () => {
       bundleSizeOptimizations: { excludeTracing: { server: true } },
     }) as unknown as DefineHooks[];
 
-    expect(serverPlugin?.config).toBeUndefined();
-    expect(serverPlugin?.configEnvironment('client', {})).toBeUndefined();
+    expect(serverPlugin?.config?.handler()).toBeUndefined();
+    expect(serverPlugin?.configEnvironment('client', {})).toEqual({ define: { __SENTRY_TRACING__: true } });
     expect(serverPlugin?.configEnvironment('ssr', {})).toEqual({ define: { __SENTRY_TRACING__: false } });
   });
 

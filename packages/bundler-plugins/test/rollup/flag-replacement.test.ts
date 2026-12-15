@@ -4,10 +4,9 @@ import { createFlagReplacement } from '../../src/rollup/flag-replacement';
 describe('createFlagReplacement', () => {
   const runtimeValues = { client: { __SENTRY_TRACING__: false }, server: {} };
 
-  it('sets the runtime flags of the build in `config` on Vite 5', () => {
-    const { hooks } = createFlagReplacement('vite', { __SENTRY_DEBUG__: false }, runtimeValues, '5');
+  it('sets the runtime flags of the build in `config`, for Vite 4 and 5', () => {
+    const { hooks } = createFlagReplacement('vite', { __SENTRY_DEBUG__: false }, runtimeValues);
 
-    expect(hooks.configEnvironment).toBeUndefined();
     // After framework plugins such as SvelteKit's, which set `build.ssr` in their own `config` hook.
     expect(hooks.config?.order).toBe('post');
     expect(hooks.config?.handler({}, { command: 'build' })).toEqual({
@@ -26,18 +25,26 @@ describe('createFlagReplacement', () => {
     );
   });
 
-  it('leaves the runtime flags out of the Vite 5 dev server, which serves the client and SSR with one config', () => {
-    const { hooks } = createFlagReplacement('vite', {}, runtimeValues, '5');
+  it('leaves the runtime flags out of `config` for the dev server, which serves the client and SSR with one config', () => {
+    const { hooks } = createFlagReplacement('vite', {}, runtimeValues);
 
     expect(hooks.config?.handler({}, { command: 'serve' })).toBeUndefined();
   });
 
-  it('sets the runtime flags for each environment from Vite 6 on', () => {
-    const { hooks } = createFlagReplacement('vite', {}, runtimeValues, '6');
+  it('sets every runtime flag for each environment, so the server keeps tracing when one config builds both', () => {
+    const { hooks } = createFlagReplacement('vite', {}, runtimeValues);
 
-    expect(hooks.config).toBeUndefined();
     expect(hooks.configEnvironment?.('client', {})).toEqual({ define: { __SENTRY_TRACING__: false } });
-    expect(hooks.configEnvironment?.('ssr', {})).toBeUndefined();
+    expect(hooks.configEnvironment?.('ssr', {})).toEqual({ define: { __SENTRY_TRACING__: true } });
+    expect(hooks.configEnvironment?.('edge', { consumer: 'client' })).toEqual({
+      define: { __SENTRY_TRACING__: false },
+    });
+  });
+
+  it('adds no `configEnvironment` hook without runtime flags', () => {
+    const { hooks } = createFlagReplacement('vite', { __SENTRY_DEBUG__: false });
+
+    expect(hooks.configEnvironment).toBeUndefined();
   });
 
   it('ignores the runtime flags in Rollup builds', () => {

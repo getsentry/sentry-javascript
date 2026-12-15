@@ -143,12 +143,7 @@ export function _createRollupPluginInternals(
     );
   }
 
-  const flagReplacement = createFlagReplacement(
-    buildTool,
-    replacementValues,
-    runtimeReplacementValues,
-    buildToolMajorVersion,
-  );
+  const flagReplacement = createFlagReplacement(buildTool, replacementValues, runtimeReplacementValues);
   const annotation = options.reactComponentAnnotation;
   const transformPlugin = createTransformPlugin(
     buildTool,
