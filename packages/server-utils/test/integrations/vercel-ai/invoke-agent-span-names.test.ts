@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { GEN_AI_FUNCTION_ID } from '@sentry/conventions/attributes';
-import { getMainCarrier, setCurrentClient, spanToStaticSpanJSON } from '@sentry/core';
+import { getMainCarrier, setCurrentClient, spanToStaticSpanJSON, withActiveSpan } from '@sentry/core';
 import type { Span } from '@sentry/core';
 import { createSpanFromMessage } from '../../../src/integrations/vercel-ai/vercel-ai-dc-subscriber';
 import { getDefaultTestClientOptions, TestClient } from '../../mocks/client';
@@ -40,6 +40,27 @@ describe('Vercel AI invoke_agent span names', () => {
     );
     span?.end();
   }
+
+  it('keeps the function ID on the model and tool spans of the same call', () => {
+    const endedSpans = setupClient('stream');
+    const options = {} as Parameters<typeof createSpanFromMessage>[1];
+    const event = { functionId: 'shop', callId: 'order' };
+    const agent = createSpanFromMessage({ type: 'generateText', event }, options)!;
+    withActiveSpan(agent, () => {
+      createSpanFromMessage({ type: 'languageModelCall', event }, options)?.end();
+      createSpanFromMessage(
+        { type: 'executeTool', event: { ...event, toolCall: { toolName: 'refund', input: {} } } },
+        options,
+      )?.end();
+    });
+    agent.end();
+
+    expect(endedSpans.map(span => spanToStaticSpanJSON(span).data?.[GEN_AI_FUNCTION_ID])).toEqual([
+      'shop',
+      'shop',
+      'shop',
+    ]);
+  });
 
   // `functionId` is a developer-supplied label, so it is bounded and stays in the name in both
   // lifecycles, the same way a tool name does on `gen_ai.execute_tool` spans.
