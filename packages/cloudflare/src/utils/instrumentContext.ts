@@ -12,7 +12,7 @@ const runtimeContexts = new WeakMap<object, object>();
  * Native constructors can reject a copy.
  */
 export function getRuntimeContext<T extends ContextType>(ctx: T): T {
-  return ((ctx && runtimeContexts.get(ctx)) as T | undefined) ?? ctx;
+  return (runtimeContexts.get(ctx) as T | undefined) ?? ctx;
 }
 
 /**
