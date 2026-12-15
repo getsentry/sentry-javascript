@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import type { TransactionEvent } from '@sentry/core';
 import { afterAll, expect } from 'vitest';
 import { cleanupChildProcesses, createEsmAndCjsTests, describeWithDockerCompose } from '../../../utils/runner';
@@ -11,12 +10,12 @@ describeWithDockerCompose('kafkajs', { workingDirectory: [__dirname] }, () => {
     cleanupChildProcesses();
   });
 
-  createEsmAndCjsTests(__dirname, 'scenario.mjs', 'instrument.mjs', (createRunner, test) => {
+  createEsmAndCjsTests(__dirname, 'scenario.mjs', 'instrument.mjs', (createRunner, test, mode) => {
     test('traces producers and consumers', { timeout: 90_000 }, async () => {
       // The producer and consumer transactions can arrive in any order,
       // so we collect them and assert after both have been received.
       const receivedTransactions: TransactionEvent[] = [];
-      const topic = `test-topic-${randomUUID()}`;
+      const topic = `test-topic-${mode}`;
 
       await createRunner()
         .withEnv({ KAFKA_TOPIC: topic })
