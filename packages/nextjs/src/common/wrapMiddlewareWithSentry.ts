@@ -4,7 +4,7 @@ import {
   getCurrentScope,
   getRootSpan,
   handleCallbackErrors,
-  parseUrl,
+  parseStringToURLObject,
   setCapturedScopesOnSpan,
   winterCGRequestToRequestData,
   withIsolationScope,
@@ -37,7 +37,9 @@ export function wrapMiddlewareWithSentry<H extends EdgeRouteHandler>(
           isolationScope.setSDKProcessingMetadata({
             normalizedRequest: winterCGRequestToRequestData(req),
           });
-          currentScope.setTransactionName(getMiddlewareSegmentNameForPath(req.method, parseUrl(req.url).path));
+          currentScope.setTransactionName(
+            getMiddlewareSegmentNameForPath(req.method, parseStringToURLObject(req.url)?.pathname),
+          );
         } else {
           currentScope.setTransactionName('middleware');
         }

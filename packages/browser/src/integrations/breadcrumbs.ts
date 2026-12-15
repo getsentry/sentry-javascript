@@ -18,7 +18,8 @@ import {
   getBreadcrumbLogLevelFromHttpStatusCode,
   getClient,
   getEventDescription,
-  parseUrl,
+  isURLObjectRelative,
+  parseStringToURLObject,
 } from '@sentry/core';
 import type { FetchHint, HandlerDataDom, HandlerDataHistory, HandlerDataXhr } from '@sentry/browser-utils';
 import {
@@ -285,6 +286,21 @@ function _getFetchBreadcrumbHandler(client: Client): (handlerData: HandlerDataFe
   };
 }
 
+type URLObject = ReturnType<typeof parseStringToURLObject>;
+
+function _getPathIfSameOrigin(url: URLObject, location: URLObject): string | undefined {
+  if (
+    url &&
+    location &&
+    !isURLObjectRelative(url) &&
+    !isURLObjectRelative(location) &&
+    url.origin === location.origin
+  ) {
+    return `${url.pathname}${url.search}${url.hash}`;
+  }
+  return undefined;
+}
+
 /**
  * Creates breadcrumbs from history API calls
  */
@@ -294,25 +310,14 @@ function _getHistoryBreadcrumbHandler(client: Client): (handlerData: HandlerData
       return;
     }
 
-    let from: string | undefined = handlerData.from;
-    let to: string | undefined = handlerData.to;
-    const parsedLoc = parseUrl(WINDOW.location.href);
-    let parsedFrom = from ? parseUrl(from) : undefined;
-    const parsedTo = parseUrl(to);
-
+    const parsedTo = parseStringToURLObject(WINDOW.location.href);
     // Initial pushState doesn't provide `from` information
-    if (!parsedFrom?.path) {
-      parsedFrom = parsedLoc;
-    }
+    const parsedFrom = (handlerData.from && parseStringToURLObject(handlerData.from)) || parsedTo;
 
     // Use only the path component of the URL if the URL matches the current
     // document (almost all the time when using pushState)
-    if (parsedLoc.protocol === parsedTo.protocol && parsedLoc.host === parsedTo.host) {
-      to = parsedTo.relative;
-    }
-    if (parsedLoc.protocol === parsedFrom.protocol && parsedLoc.host === parsedFrom.host) {
-      from = parsedFrom.relative;
-    }
+    const to = _getPathIfSameOrigin(parseStringToURLObject(handlerData.to), parsedTo) ?? handlerData.to;
+    const from = _getPathIfSameOrigin(parsedFrom, parsedTo) ?? handlerData.from;
 
     addBreadcrumb({
       category: 'navigation',

@@ -3,7 +3,6 @@ import type { Span, SpanAttributes } from '@sentry/core';
 import {
   BROWSER_NAVIGATION_TIMING_SPAN_NAMES,
   getActiveSpan,
-  parseUrl,
   _INTERNAL_performanceTimeToSeconds,
   RESOURCE_SPAN_NAME_FALLBACK,
   setMeasurement,
@@ -498,22 +497,22 @@ export function _addResourceSpans(
     [SENTRY_ORIGIN]: 'auto.resource.browser.metrics',
   };
 
-  const parsedUrl = parseUrl(resourceUrl);
-
-  if (parsedUrl.protocol) {
-    attributes[URL_SCHEME] = parsedUrl.protocol.split(':').pop(); // the protocol returned by parseUrl includes a :, but OTEL spec does not, so we remove it.
+  let parsedUrl: URL | undefined;
+  try {
+    parsedUrl = new URL(resourceUrl);
+  } catch {
+    // Not an absolute URL, so there is no scheme or host to report.
   }
 
-  // `host` is the URL authority, so it can carry userinfo, which doesn't belong on either attribute.
-  const host = parsedUrl.host?.replace(/^.*@/, '');
+  // Unlike `server.address` (`host`), `url.domain` (`hostname`) excludes the port.
+  const domain = parsedUrl?.hostname || undefined;
 
-  if (host) {
-    attributes[SERVER_ADDRESS] = host;
+  if (parsedUrl) {
+    attributes[URL_SCHEME] = parsedUrl.protocol.replace(/:$/, '');
   }
-
-  // Unlike `server.address`, `url.domain` excludes the port.
-  const domain = host?.replace(/:\d+$/, '');
-
+  if (parsedUrl?.host) {
+    attributes[SERVER_ADDRESS] = parsedUrl.host;
+  }
   if (domain) {
     attributes[URL_DOMAIN] = domain;
   }

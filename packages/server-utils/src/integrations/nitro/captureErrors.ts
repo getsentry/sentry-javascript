@@ -1,5 +1,5 @@
 import type { Integration } from '@sentry/core';
-import { captureException, debug, getClient, isAlreadyCaptured, parseUrl } from '@sentry/core';
+import { captureException, debug, getClient, isAlreadyCaptured, parseStringToURLObject } from '@sentry/core';
 import { flushIfServerless } from '@sentry/core/server';
 import { DEBUG_BUILD } from '../../debug-build';
 import type {
@@ -25,7 +25,7 @@ function extractErrorContext(errorContext: NitroCapturedErrorContext | undefined
 
   if (errorContext.event) {
     ctx.method = errorContext.event.req.method;
-    ctx.path = parseUrl(errorContext.event.req.url).path;
+    ctx.path = parseStringToURLObject(errorContext.event.req.url)?.pathname;
   }
 
   if (Array.isArray(errorContext.tags)) {
