@@ -106,11 +106,12 @@ function warnOtelMiddleware(): void {
 }
 
 /**
- * Traces the `chat()`, `embed()` and `decide()` calls of TanStack AI (`@tanstack/ai` >= 1.0.0 < 2),
- * through the `orchestrion:@tanstack/ai:chat`, `orchestrion:@tanstack/ai:embed` and
- * `orchestrion:@tanstack/ai:decide` channels. Each `chat()` call gets a `gen_ai.invoke_agent` span,
+ * Traces the `chat()`, `embed()`, `decide()`, `summarize()`, `generateImage()`, `generateSpeech()`,
+ * `generateTranscription()` and `generateAudio()` calls of TanStack AI (`@tanstack/ai` >= 1.0.0 < 2),
+ * through the `orchestrion:@tanstack/ai:*` channels. Each `chat()` call gets a `gen_ai.invoke_agent` span,
  * with a `gen_ai.chat` span for each model call and a `gen_ai.execute_tool` span for each tool run.
- * Each `embed()` call gets a `gen_ai.embeddings` span, and each `decide()` call a `gen_ai.decide` span.
+ * Each `embed()` call gets a `gen_ai.embeddings` span, each `decide()` call a `gen_ai.decide` span,
+ * and each call of the other activities a `gen_ai.generate_content` span.
  * The provider integrations (OpenAI, Anthropic, Google GenAI, ...) skip the model calls of TanStack AI.
  * Enabled by default.
  * Needs the Sentry runtime hook (`--import`) or bundler plugin.
