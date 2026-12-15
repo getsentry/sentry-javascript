@@ -112,8 +112,11 @@ describe('createHonoRequestMiddleware — duplicate registration handling', () =
       });
     });
 
-    const namesTheRequest = route === '/*' && sameRequest;
-    expect(passedRequestHandler.mock.calls).toEqual(namesTheRequest ? [[innerContext]] : []);
+    if (route === '/*' && sameRequest) {
+      expect(passedRequestHandler).toHaveBeenCalledWith(innerContext);
+    } else {
+      expect(passedRequestHandler).not.toHaveBeenCalled();
+    }
   });
 
   it("uses a deduplicated middleware's shouldHandleError over the outer (auto) default", async () => {
