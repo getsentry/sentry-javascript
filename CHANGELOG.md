@@ -4,6 +4,19 @@
 
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 
+- **feat(nestjs): Load the Bun, Deno or Cloudflare SDK when Nest runs on those runtimes ([#26298](https://github.com/getsentry/sentry-javascript/pull/26298))**
+
+  On Bun, Deno and Cloudflare Workers, `import * as Sentry from '@sentry/nestjs'` now resolves to an entry that wraps `@sentry/bun`, `@sentry/deno` or `@sentry/cloudflare` instead of `@sentry/node`, with the `bun`, `deno`, `workerd` and `worker` export conditions. `init()` on Bun and Deno adds `nestIntegration()` to the default integrations, so you no longer add it by hand. Install the runtime SDK next to `@sentry/nestjs`. On Cloudflare, define the options with `defineCloudflareOptions` from `@sentry/nestjs/cloudflare`:
+
+  ```ts
+  // instrument.server.ts, picked up by `sentryCloudflareVitePlugin()`
+  import { defineCloudflareOptions } from '@sentry/nestjs/cloudflare';
+
+  export default defineCloudflareOptions(env => ({ dsn: env.SENTRY_DSN }));
+  ```
+
+  Deno applies the `deno` condition to `require()` only with `--conditions=deno`.
+
 ## 11.27.0
 
 ### Important Changes

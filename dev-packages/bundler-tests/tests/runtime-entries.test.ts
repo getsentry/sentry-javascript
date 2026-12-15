@@ -97,8 +97,9 @@ const CASES: Case[] = [
 
   { specifier: '@sentry/nestjs', conditions: NODE, formats: BOTH },
   { specifier: '@sentry/nestjs/setup', conditions: NODE, formats: BOTH },
-  { specifier: '@sentry/nestjs/bun', conditions: ['bun', 'node'], formats: BOTH },
-  { specifier: '@sentry/nestjs/deno', conditions: ['deno', 'node'], formats: ESM },
+  { specifier: '@sentry/nestjs', conditions: ['bun', 'node'], formats: BOTH },
+  { specifier: '@sentry/nestjs', conditions: ['deno', 'node'], formats: ESM },
+  { specifier: '@sentry/nestjs', conditions: WORKERD, formats: BOTH },
   { specifier: '@sentry/nestjs/cloudflare', conditions: WORKERD, formats: BOTH },
 
   { specifier: '@sentry/sveltekit', conditions: NODE, formats: BOTH },

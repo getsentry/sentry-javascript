@@ -1,4 +1,4 @@
-import * as Sentry from '@sentry/nestjs/bun';
+import * as Sentry from '@sentry/nestjs';
 
 Sentry.init({
   environment: 'qa', // dynamic sampling bias to keep transactions
