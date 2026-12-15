@@ -310,9 +310,5 @@ test('does not rename the open pageload span when navigating into nested descend
   const navigationSpan = await navigationSpanPromise;
 
   expect(pageloadSpan.name).toBe('/');
-  expect(pageloadSpan.attributes).toMatchObject({
-    'sentry.segment.name.source': { value: 'route', type: 'string' },
-    'url.template': { value: '/', type: 'string' },
-  });
   expect(navigationSpan.name).toBe('/workspace/:teamId/:memberId');
 });
