@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import type { Client, Span } from '@sentry/core';
 import type * as SentryCore from '@sentry/core';
-import { getActiveSpan } from '@sentry/core';
+import { getActiveSpan, SentryNonRecordingSpan, SentrySpan } from '@sentry/core';
 import type * as SentryServerUtils from '@sentry/server-utils';
 import { subscribeDiagnosticsChannel } from '@sentry/server-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -30,8 +30,7 @@ function createClient() {
   };
 }
 
-function setActiveRootSpan(): Span {
-  const span = { isRecording: () => true } as unknown as Span;
+function setActiveRootSpan(span: Span = new SentrySpan({ name: 'GET /api/cron/example', sampled: true })): Span {
   vi.mocked(getActiveSpan).mockReturnValue(span);
   return span;
 }
@@ -111,6 +110,42 @@ describe('setupVercelKeepAlive', () => {
 
     client.endSpan(rootSpan);
     await task;
+
+    expect(client.flush).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for an unsampled root span to end, which can send a cron check-in', async () => {
+    const client = createClient();
+    setupVercelKeepAlive(client as unknown as Client);
+    const rootSpan = setActiveRootSpan(new SentrySpan({ name: 'GET /api/cron/example', sampled: false }));
+
+    const response = finishResponse();
+    const task = waitUntil.mock.calls[0]![0] as Promise<unknown>;
+
+    response.emit('close');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.flush).not.toHaveBeenCalled();
+
+    client.endSpan(rootSpan);
+    await task;
+
+    expect(client.flush).toHaveBeenCalledTimes(1);
+  });
+
+  const endedSpan = new SentrySpan({ name: 'GET /api/cron/example', sampled: false });
+  endedSpan.end();
+
+  it.each([
+    ['has already ended', endedSpan],
+    ['never reports its end', new SentryNonRecordingSpan()],
+  ])('does not wait for a root span that %s', async (_, rootSpan) => {
+    const client = createClient();
+    setupVercelKeepAlive(client as unknown as Client);
+    setActiveRootSpan(rootSpan);
+
+    const response = finishResponse();
+    response.emit('close');
+    await vi.advanceTimersByTimeAsync(0);
 
     expect(client.flush).toHaveBeenCalledTimes(1);
   });
