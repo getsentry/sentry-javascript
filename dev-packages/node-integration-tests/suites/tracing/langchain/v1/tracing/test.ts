@@ -31,16 +31,24 @@ describe('LangChain integration (v1)', () => {
 
   createEsmAndCjsTests(
     join(__dirname, '..'),
-    '../scenario.mjs',
+    'scenario-batched.mjs',
     'instrument.mjs',
     (createRunner, test) => {
-      test('creates langchain related spans with genAI recording disabled', async () => {
-        const runner = createRunner().ignore('event');
-        const spansPromise = runner.collectStreamedSpansUntilSegment('main');
-
+      let scenario: ReturnType<typeof runScenario> | undefined;
+      async function runScenario() {
+        const runner = createRunner().withEnv({ LANGCHAIN_SCENARIOS: 'chat,tools,conversation' }).ignore('event');
+        const collectors = ['chat', 'tools', 'conversation'].map(
+          name => [name, runner.collectStreamedSpansUntilSegment(name)] as const,
+        );
         await runner.start().completed();
-
-        const spans = (await spansPromise).filter(
+        return new Map(await Promise.all(collectors.map(async ([name, spans]) => [name, await spans] as const)));
+      }
+      async function getScenario(name: string) {
+        scenario ??= runScenario();
+        return (await scenario).get(name)!;
+      }
+      test('creates langchain related spans with genAI recording disabled', async () => {
+        const spans = (await getScenario('chat')).filter(
           span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.langchain',
         );
         expect(spans).toHaveLength(3);
@@ -85,6 +93,40 @@ describe('LangChain integration (v1)', () => {
         expect(errorSpan!.attributes[SENTRY_ORIGIN].value).toBe('auto.ai.langchain');
         expect(errorSpan!.attributes[GEN_AI_PROVIDER_NAME].value).toBe('anthropic');
         expect(errorSpan!.attributes[GEN_AI_REQUEST_MODEL].value).toBe('error-model');
+      });
+
+      test('creates langchain spans with tool calls', async () => {
+        const spans = (await getScenario('tools')).filter(
+          span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.langchain',
+        );
+        expect(spans).toHaveLength(1);
+        const [firstSpan] = spans;
+
+        // [0] chat with tool_use stop reason
+        expect(firstSpan!.name).toBe('chat claude-3-5-sonnet-20241022');
+        expect(firstSpan!.status).toBe('ok');
+        expect(firstSpan!.attributes[SENTRY_OP].value).toBe('gen_ai.chat');
+        expect(firstSpan!.attributes[SENTRY_ORIGIN].value).toBe('auto.ai.langchain');
+        expect(firstSpan!.attributes[GEN_AI_PROVIDER_NAME].value).toBe('anthropic');
+        expect(firstSpan!.attributes[GEN_AI_REQUEST_MODEL].value).toBe('claude-3-5-sonnet-20241022');
+        expect(firstSpan!.attributes[GEN_AI_REQUEST_TEMPERATURE].value).toBe(0.7);
+        expect(firstSpan!.attributes[GEN_AI_REQUEST_MAX_TOKENS].value).toBe(150);
+        expect(firstSpan!.attributes[GEN_AI_USAGE_INPUT_TOKENS].value).toBe(20);
+        expect(firstSpan!.attributes[GEN_AI_USAGE_OUTPUT_TOKENS].value).toBe(30);
+        expect(firstSpan!.attributes[GEN_AI_USAGE_TOTAL_TOKENS].value).toBe(50);
+        expect(firstSpan!.attributes[GEN_AI_RESPONSE_STOP_REASON_ATTRIBUTE].value).toBe('tool_use');
+        expect(firstSpan!.attributes[GEN_AI_RESPONSE_TOOL_CALLS]).toBeDefined();
+      });
+
+      test('derives gen_ai.conversation.id from the invoke config and lets a scope id win', async () => {
+        const spans = (await getScenario('conversation')).filter(
+          span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.langchain',
+        );
+        expect(spans).toHaveLength(4);
+        const ids = spans
+          .sort((a, b) => a.start_timestamp - b.start_timestamp)
+          .map(span => span.attributes[GEN_AI_CONVERSATION_ID]?.value);
+        expect(ids).toEqual(['thread_from_config', 'session_from_config', 'conversation_from_scope', undefined]);
       });
     },
     {
@@ -152,78 +194,6 @@ describe('LangChain integration (v1)', () => {
         expect(errorSpan!.attributes[GEN_AI_PROVIDER_NAME].value).toBe('anthropic');
         expect(errorSpan!.attributes[GEN_AI_REQUEST_MODEL].value).toBe('error-model');
         expect(errorSpan!.attributes[GEN_AI_INPUT_MESSAGES]).toBeDefined();
-      });
-    },
-    {
-      additionalDependencies: {
-        langchain: '^1.0.0',
-        '@langchain/core': '^1.0.0',
-        '@langchain/anthropic': '^1.0.0',
-      },
-    },
-  );
-
-  createEsmAndCjsTests(
-    join(__dirname, '..'),
-    '../scenario-tools.mjs',
-    'instrument.mjs',
-    (createRunner, test) => {
-      test('creates langchain spans with tool calls', async () => {
-        const runner = createRunner().ignore('event');
-        const spansPromise = runner.collectStreamedSpansUntilSegment('main');
-
-        await runner.start().completed();
-
-        const spans = (await spansPromise).filter(
-          span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.langchain',
-        );
-        expect(spans).toHaveLength(1);
-        const [firstSpan] = spans;
-
-        // [0] chat with tool_use stop reason
-        expect(firstSpan!.name).toBe('chat claude-3-5-sonnet-20241022');
-        expect(firstSpan!.status).toBe('ok');
-        expect(firstSpan!.attributes[SENTRY_OP].value).toBe('gen_ai.chat');
-        expect(firstSpan!.attributes[SENTRY_ORIGIN].value).toBe('auto.ai.langchain');
-        expect(firstSpan!.attributes[GEN_AI_PROVIDER_NAME].value).toBe('anthropic');
-        expect(firstSpan!.attributes[GEN_AI_REQUEST_MODEL].value).toBe('claude-3-5-sonnet-20241022');
-        expect(firstSpan!.attributes[GEN_AI_REQUEST_TEMPERATURE].value).toBe(0.7);
-        expect(firstSpan!.attributes[GEN_AI_REQUEST_MAX_TOKENS].value).toBe(150);
-        expect(firstSpan!.attributes[GEN_AI_USAGE_INPUT_TOKENS].value).toBe(20);
-        expect(firstSpan!.attributes[GEN_AI_USAGE_OUTPUT_TOKENS].value).toBe(30);
-        expect(firstSpan!.attributes[GEN_AI_USAGE_TOTAL_TOKENS].value).toBe(50);
-        expect(firstSpan!.attributes[GEN_AI_RESPONSE_STOP_REASON_ATTRIBUTE].value).toBe('tool_use');
-        expect(firstSpan!.attributes[GEN_AI_RESPONSE_TOOL_CALLS]).toBeDefined();
-      });
-    },
-    {
-      additionalDependencies: {
-        langchain: '^1.0.0',
-        '@langchain/core': '^1.0.0',
-        '@langchain/anthropic': '^1.0.0',
-      },
-    },
-  );
-
-  createEsmAndCjsTests(
-    join(__dirname, '..'),
-    'scenario-conversation-id.mjs',
-    'instrument.mjs',
-    (createRunner, test) => {
-      test('derives gen_ai.conversation.id from the invoke config and lets a scope id win', async () => {
-        const runner = createRunner().ignore('event');
-        const spansPromise = runner.collectStreamedSpansUntilSegment('main');
-
-        await runner.start().completed();
-
-        const spans = (await spansPromise).filter(
-          span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.langchain',
-        );
-        expect(spans).toHaveLength(4);
-        const ids = spans
-          .sort((a, b) => a.start_timestamp - b.start_timestamp)
-          .map(span => span.attributes[GEN_AI_CONVERSATION_ID]?.value);
-        expect(ids).toEqual(['thread_from_config', 'session_from_config', 'conversation_from_scope', undefined]);
       });
     },
     {
