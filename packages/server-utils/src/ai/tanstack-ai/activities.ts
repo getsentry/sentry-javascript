@@ -15,6 +15,7 @@ import type { GenAiSpanResult } from '../core/span-hooks';
 import { runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
 import { getEvaluationInputMessages, getEvaluationOutputMessages } from '../core/decide';
 import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
+import { traceStream } from '../core/trace-stream';
 import { getGenAiSpanOp, mapObjectValues, markCancelledIfAborted, resolveGenAiCallRecording } from '../core/utils';
 import { OUTPUT_CHUNK_TYPES, TANSTACK_AI_ORIGIN } from './constants';
 import type { TanstackAIOptions } from './index';
@@ -201,7 +202,7 @@ export function wrapSummarizeStreamCall(
   return { ...call, adapter };
 }
 
-async function* readSummarizeStream(
+function readSummarizeStream(
   stream: AsyncIterable<unknown>,
   span: Span,
   onResult: (result: unknown) => void,
@@ -209,11 +210,11 @@ async function* readSummarizeStream(
 ): AsyncGenerator<unknown> {
   // A failed request comes as a `RUN_ERROR` chunk, not as a thrown error.
   let failure: Error | undefined;
-  try {
-    for await (const chunk of bindAsyncIterable(stream, span)) {
+  return traceStream(
+    bindAsyncIterable(stream, span),
+    chunk => {
       if (!isObjectLike(chunk)) {
-        yield chunk;
-        continue;
+        return;
       }
       if (OUTPUT_CHUNK_TYPES.has(chunk.type)) {
         recordTimeToFirstChunk(span);
@@ -222,13 +223,7 @@ async function* readSummarizeStream(
       } else if (chunk.type === 'RUN_ERROR') {
         failure = new Error(typeof chunk.message === 'string' ? chunk.message : 'Summarization failed');
       }
-      yield chunk;
-    }
-  } catch (error) {
-    end(error);
-    throw error;
-  } finally {
-    // Also when the caller stops reading the stream early.
-    end(failure);
-  }
+    },
+    result => end('error' in result ? result.error : failure),
+  );
 }
