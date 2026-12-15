@@ -9,23 +9,27 @@ beforeAll(async () => {
 
 // The shape of the module that Void generates.
 const ROUTES_MODULE = `import middleware0 from "/app/middleware/01.auth.ts";
+import middleware1 from "/app/middleware/admin/index.ts";
 const app = new Hono();
 app.use(__routingRuntime.contextMiddleware);
 app.use("*", __routingRuntime.headerMiddleware(__headerRules));
 app.use(middleware0);
+app.use(middleware1);
 app.get("/api/hello", __createHttpRouteHandler(_load_api_hello_ts, "GET"));
 export default app;
 `;
 
 describe('voidMiddlewareRule', () => {
-  it('marks the middleware of Void for no span and names a middleware file after the file', () => {
+  it('marks the middleware of Void for no span and names a middleware file after its path', () => {
     const result = createCallSiteRewriter([voidMiddlewareRule]).transform(ROUTES_MODULE, 'virtual:void-routes');
 
     expect((result as { code: string }).code).toBe(`import middleware0 from "/app/middleware/01.auth.ts";
+import middleware1 from "/app/middleware/admin/index.ts";
 const app = new Hono();
 app.use(__sentryMiddlewareSpan(__routingRuntime.contextMiddleware, false));
 app.use("*", __sentryMiddlewareSpan(__routingRuntime.headerMiddleware(__headerRules), false));
 app.use(__sentryMiddlewareSpan(middleware0, "01.auth"));
+app.use(__sentryMiddlewareSpan(middleware1, "admin/index"));
 app.get("/api/hello", __createHttpRouteHandler(_load_api_hello_ts, "GET"));
 export default app;
 

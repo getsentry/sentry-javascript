@@ -1,4 +1,4 @@
-import { parse } from 'node:path';
+import { posix } from 'node:path';
 
 import type {
   BaseNode,
@@ -22,6 +22,19 @@ function ${MARK_FUNCTION}(handler, span) {
 }
 `;
 
+const MIDDLEWARE_DIR = '/middleware/';
+
+/**
+ * The path of a middleware file in `middleware/`, without the extension. Void also reads the directories
+ * in `middleware/`, so the directory is necessary to tell `admin/index.ts` and `api/index.ts` apart.
+ */
+function getFileName(source: string): string {
+  const path = source.replace(/\\/g, '/');
+  const start = path.lastIndexOf(MIDDLEWARE_DIR);
+  const { dir, name } = posix.parse(start === -1 ? posix.basename(path) : path.slice(start + MIDDLEWARE_DIR.length));
+  return dir ? `${dir}/${name}` : name;
+}
+
 function isAppUse(node: BaseNode): node is CallExpressionNode {
   if (node.type !== 'CallExpression') return false;
   const callee = (node as CallExpressionNode).callee as MemberExpressionNode | undefined;
@@ -43,7 +56,7 @@ export const voidMiddlewareRule: RewriteRule = {
       if (node.type !== 'ImportDeclaration') continue;
       const { source, specifiers = [] } = node as ImportDeclarationNode;
       const local = specifiers.find(specifier => specifier.type === 'ImportDefaultSpecifier')?.local?.name;
-      if (local && typeof source?.value === 'string') fileNames.set(local, parse(source.value).name);
+      if (local && typeof source?.value === 'string') fileNames.set(local, getFileName(source.value));
     }
 
     let marked = false;
