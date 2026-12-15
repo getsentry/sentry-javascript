@@ -63,7 +63,13 @@ import {
   runGenAiSpanEnd,
   runGenAiSpanStart,
 } from '../../ai/core/span-hooks';
-import { isEveGenAiRecordingDefault } from './gen-ai-recording-mode';
+import {
+  getEveModelInput,
+  hasEveContent,
+  isEveGenAiRecordingDefault,
+  markEveContent,
+  takeEveToolInput,
+} from './gen-ai-recording-mode';
 import {
   BLOB_SUBSTITUTE,
   type GenAiCallOptions,
@@ -411,7 +417,7 @@ function deferStreamedModelCallEnd(span: Span, data: VercelAiChannelMessage, end
   const { recordOutputs } = getRecordingOptions(
     data.event,
     invokeAgentSpan && integrationRecordingBySpan.get(invokeAgentSpan),
-    data.result === undefined,
+    data.result === undefined && !hasEveContent(span),
   );
   result.stream = tapModelCallStream(
     span,
@@ -715,12 +721,28 @@ function buildModelCallSpan(
   const operationId = parent
     ? `${parent.operationId}.${parent.isStream ? 'doStream' : 'doGenerate'}`
     : 'ai.generateText.doGenerate';
-  return startGenAiSpan('generate_content', modelId, {
+  const invokeAgentSpan = getActiveSpan();
+  const eveInput =
+    recordInputs && isStrippedInput(event.messages ?? event.prompt) ? getEveModelInput(invokeAgentSpan) : undefined;
+  const input = eveInput ? { ...event, ...eveInput } : event;
+  const inputMessageAttributes = recordInputs ? buildInputMessageAttributes(input) : {};
+  const span = startGenAiSpan('generate_content', modelId, {
     ...baseAttributes,
     [VERCEL_AI_OPERATION_ID_ATTRIBUTE]: operationId,
-    ...(recordInputs ? buildInputMessageAttributes(event) : {}),
-    ...(recordInputs && Array.isArray(event.tools) ? { [GEN_AI_TOOL_DEFINITIONS]: stringify(event.tools) } : {}),
+    ...inputMessageAttributes,
+    ...(recordInputs && Array.isArray(input.tools) ? { [GEN_AI_TOOL_DEFINITIONS]: stringify(input.tools) } : {}),
   });
+  if (eveInput && invokeAgentSpan) {
+    markEveContent(span);
+    if (!hasEveContent(invokeAgentSpan)) {
+      markEveContent(invokeAgentSpan);
+      const invokeAgentAttributes = spanToJSON(invokeAgentSpan).attributes;
+      if (invokeAgentAttributes[SENTRY_OP] === GEN_AI_INVOKE_AGENT && !invokeAgentAttributes[GEN_AI_INPUT_MESSAGES]) {
+        invokeAgentSpan.setAttributes(inputMessageAttributes);
+      }
+    }
+  }
+  return span;
 }
 
 function buildToolSpan(
@@ -732,7 +754,9 @@ function buildToolSpan(
   const toolCall = isObjectLike(event.toolCall) ? event.toolCall : {};
   const toolName = asString(toolCall.toolName);
   const toolCallId = asString(event.toolCallId) ?? asString(toolCall.toolCallId);
-  const toolInput = toolCall.input ?? toolCall.args;
+  const channelToolInput = toolCall.input ?? toolCall.args;
+  const eveToolInput = takeEveToolInput(toolCallId);
+  const toolInput = isStrippedInput(channelToolInput) && eveToolInput !== undefined ? eveToolInput : channelToolInput;
   // The `executeTool` event has no description; backfill it from the operation's recorded tools.
   // Gated on `recordInputs` to match the OTel path (descriptions come from the recorded tools list).
   const description =
@@ -766,10 +790,15 @@ export function enrichSpanOnEnd(span: Span, data: VercelAiChannelMessage): void 
     return;
   }
 
+  // For tools `ai` >= 7.0.163 publishes a result with the output stripped instead of withholding it.
+  const channelWithheldResult =
+    (data.result === undefined ||
+      (type === 'executeTool' && data.event.recordOutputs === false && isStrippedInput(result.output))) &&
+    !hasEveContent(span);
   const { recordOutputs } = getRecordingOptions(
     data.event,
     integrationRecordingBySpan.get(span),
-    data.result === undefined,
+    channelWithheldResult,
   );
 
   if (type === 'executeTool') {

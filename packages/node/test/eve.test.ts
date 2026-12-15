@@ -7,11 +7,18 @@ describe('eveInstrumentation', () => {
     vi.restoreAllMocks();
   });
 
-  test('exposes a setup and turn.started / step.attempt.started / model.started events', () => {
+  test('exposes a setup, the conversation id events and the eve content events', () => {
     const provider = eveInstrumentation();
 
     expect(typeof provider.setup).toBe('function');
-    expect(Object.keys(provider.events).sort()).toEqual(['model.started', 'step.attempt.started', 'turn.started']);
+    expect(Object.keys(provider.events).sort()).toEqual([
+      'call.requested',
+      'call.settled',
+      'model.call.started',
+      'model.started',
+      'step.attempt.started',
+      'turn.started',
+    ]);
   });
 
   test('sets the session id as the conversation id from turn.started (event.sessionId)', () => {

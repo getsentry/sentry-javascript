@@ -1,34 +1,60 @@
-import { GEN_AI_EMBEDDINGS_INPUT, GEN_AI_INPUT_MESSAGES, GEN_AI_OUTPUT_MESSAGES } from '@sentry/conventions/attributes';
-import { getClient, getMainCarrier, setCurrentClient, spanToStaticSpanJSON } from '@sentry/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { markEveGenAiRecordingDefault } from '../../../src/integrations/vercel-ai/gen-ai-recording-mode';
-import { createSpanFromMessage, enrichSpanOnEnd } from '../../../src/integrations/vercel-ai/vercel-ai-dc-subscriber';
+import {
+  GEN_AI_EMBEDDINGS_INPUT,
+  GEN_AI_INPUT_MESSAGES,
+  GEN_AI_OUTPUT_MESSAGES,
+  GEN_AI_SYSTEM_INSTRUCTIONS,
+  GEN_AI_TOOL_CALL_ARGUMENTS,
+  GEN_AI_TOOL_CALL_RESULT,
+  GEN_AI_TOOL_DEFINITIONS,
+} from '@sentry/conventions/attributes';
+import {
+  getClient,
+  getMainCarrier,
+  setCurrentClient,
+  type Span,
+  spanToStaticSpanJSON,
+  withActiveSpan,
+} from '@sentry/core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { eveContentEvents } from '../../../src/eve';
+import {
+  type EveModelInput,
+  markEveGenAiRecordingDefault,
+  waitForEveToolOutput,
+} from '../../../src/integrations/vercel-ai/gen-ai-recording-mode';
+import {
+  createSpanFromMessage,
+  enrichSpanOnEnd,
+  fallbackChannelResults,
+} from '../../../src/integrations/vercel-ai/vercel-ai-dc-subscriber';
 import { getDefaultTestClientOptions, TestClient } from '../../mocks/client';
 
 // eve stamps every AI SDK call with `recordInputs: false`, which the channel subscriber otherwise
 // honors over the global default. `eveIntegration()` (via `markEveGenAiRecordingDefault`) flips that so
 // content is recorded by default under eve, while explicit settings still win.
+type Message = Parameters<typeof createSpanFromMessage>[0];
+
+function setupClient(dataCollection: { genAI?: { inputs?: boolean; outputs?: boolean } } = {}): void {
+  const client = new TestClient(
+    getDefaultTestClientOptions({
+      dsn: 'https://public@dsn.ingest.sentry.io/1337',
+      tracesSampleRate: 1,
+      dataCollection,
+    }),
+  );
+  setCurrentClient(client);
+  client.init();
+}
+
+beforeEach(() => {
+  getMainCarrier().__SENTRY__ = undefined;
+});
+
+afterEach(() => {
+  getMainCarrier().__SENTRY__ = undefined;
+});
+
 describe('Vercel AI recording under eve', () => {
-  beforeEach(() => {
-    getMainCarrier().__SENTRY__ = undefined;
-  });
-
-  afterEach(() => {
-    getMainCarrier().__SENTRY__ = undefined;
-  });
-
-  function setupClient(dataCollection: { genAI?: { inputs?: boolean } } = {}): void {
-    const client = new TestClient(
-      getDefaultTestClientOptions({
-        dsn: 'https://public@dsn.ingest.sentry.io/1337',
-        tracesSampleRate: 1,
-        dataCollection,
-      }),
-    );
-    setCurrentClient(client);
-    client.init();
-  }
-
   // A `generateText` operation carrying input messages and eve's per-call `recordInputs: false`.
   function recordedInputMessages(
     messages: unknown[] = [{ role: 'user', content: 'What is the weather in Paris?' }],
@@ -39,7 +65,7 @@ describe('Vercel AI recording under eve', () => {
         messages,
         recordInputs: false,
       },
-    } as Parameters<typeof createSpanFromMessage>[0];
+    } as Message;
     const span = createSpanFromMessage(message, {});
     return (spanToStaticSpanJSON(span!).data ?? {})[GEN_AI_INPUT_MESSAGES];
   }
@@ -72,7 +98,7 @@ describe('Vercel AI recording under eve', () => {
     setupClient();
     markEveGenAiRecordingDefault(getClient()!);
 
-    const message = { type, event: { ...event, recordInputs: false } } as Parameters<typeof createSpanFromMessage>[0];
+    const message = { type, event: { ...event, recordInputs: false } } as Message;
     const span = createSpanFromMessage(message, {});
 
     expect(spanToStaticSpanJSON(span!).data?.[attribute]).toBeUndefined();
@@ -97,10 +123,245 @@ describe('Vercel AI recording under eve', () => {
         content: [{ type: 'text', text: 'It is sunny in Paris.' }],
         finishReason: { unified: 'stop', raw: 'stop' },
       },
-    } as Parameters<typeof createSpanFromMessage>[0];
+    } as Message;
     const span = createSpanFromMessage(message, {})!;
     enrichSpanOnEnd(span, message);
 
     expect(spanToStaticSpanJSON(span).data?.[GEN_AI_OUTPUT_MESSAGES]).toContain('It is sunny in Paris.');
+  });
+});
+
+// eve >= 1.14 strips content from `ai` without an `otel()` policy, but sends it to `Sentry.eveInstrumentation()`.
+describe('Vercel AI content from eve events', () => {
+  const eveInput = {
+    instructions: { content: 'Answer weather questions with get_weather.' },
+    messages: [{ role: 'user', content: 'What is the weather in Paris?' }],
+    tools: [{ type: 'function', name: 'get_weather', inputSchema: { type: 'object' } }],
+  };
+
+  function setupEveClient(dataCollection: { genAI?: { inputs?: boolean } } = {}): void {
+    setupClient(dataCollection);
+    markEveGenAiRecordingDefault(getClient()!);
+  }
+
+  function startInvokeAgent(input?: EveModelInput): Span {
+    const span = createSpanFromMessage(
+      { type: 'streamText', event: { callId: 'call-1', messages: [], recordInputs: false } } as Message,
+      {},
+    )!;
+    if (input) {
+      withActiveSpan(span, () => eveContentEvents['model.call.started']({ input }));
+    }
+    return span;
+  }
+
+  function startModelCall(invokeAgent: Span, event: Record<string, unknown> = {}): Span {
+    return withActiveSpan(invokeAgent, () =>
+      createSpanFromMessage(
+        {
+          type: 'languageModelCall',
+          event: { callId: 'call-1', messages: [], recordInputs: false, recordOutputs: false, ...event },
+        } as Message,
+        {},
+      ),
+    )!;
+  }
+
+  function attributes(span: Span): Record<string, unknown> {
+    return spanToStaticSpanJSON(span).data ?? {};
+  }
+
+  // A model call whose result `ai` withheld but the telemetry wrapper kept.
+  function recordedModelCall(input?: EveModelInput): Record<string, unknown> {
+    const modelCall = startModelCall(startInvokeAgent(input));
+    fallbackChannelResults.set(modelCall, {
+      content: [{ type: 'text', text: 'It is sunny in Paris.' }],
+      finishReason: { unified: 'stop', raw: 'stop' },
+    });
+
+    enrichSpanOnEnd(modelCall, {
+      type: 'languageModelCall',
+      event: { callId: 'call-1', recordOutputs: false },
+    } as Message);
+
+    return attributes(modelCall);
+  }
+
+  it('records the input eve sent on the model call span when ai stripped it', () => {
+    setupEveClient();
+
+    const modelCall = startModelCall(startInvokeAgent(eveInput));
+
+    expect(attributes(modelCall)[GEN_AI_INPUT_MESSAGES]).toBe(JSON.stringify(eveInput.messages));
+    expect(attributes(modelCall)[GEN_AI_SYSTEM_INSTRUCTIONS]).toBe(
+      JSON.stringify([{ type: 'text', content: 'Answer weather questions with get_weather.' }]),
+    );
+    expect(attributes(modelCall)[GEN_AI_TOOL_DEFINITIONS]).toBe(JSON.stringify(eveInput.tools));
+  });
+
+  it('records the input eve sent on the enclosing invoke_agent span', () => {
+    setupEveClient();
+    const invokeAgent = startInvokeAgent(eveInput);
+
+    startModelCall(invokeAgent);
+
+    expect(attributes(invokeAgent)[GEN_AI_INPUT_MESSAGES]).toBe(JSON.stringify(eveInput.messages));
+  });
+
+  it('keeps the input ai published over the one eve sent', () => {
+    setupEveClient();
+
+    const modelCall = startModelCall(startInvokeAgent(eveInput), {
+      messages: [{ role: 'user', content: 'From the channel' }],
+    });
+
+    expect(attributes(modelCall)[GEN_AI_INPUT_MESSAGES]).toBe(
+      JSON.stringify([{ role: 'user', content: 'From the channel' }]),
+    );
+  });
+
+  it('records no eve input with dataCollection.genAI.inputs off', () => {
+    setupEveClient({ genAI: { inputs: false } });
+    const invokeAgent = startInvokeAgent(eveInput);
+
+    const modelCall = startModelCall(invokeAgent);
+
+    expect(attributes(modelCall)[GEN_AI_INPUT_MESSAGES]).toBeUndefined();
+    expect(attributes(invokeAgent)[GEN_AI_INPUT_MESSAGES]).toBeUndefined();
+  });
+
+  it('records outputs ai withheld when eve sent the call content', () => {
+    setupEveClient();
+
+    expect(recordedModelCall(eveInput)[GEN_AI_OUTPUT_MESSAGES]).toContain('It is sunny in Paris.');
+  });
+
+  it('honors the per-call recordOutputs:false when eve sent nothing', () => {
+    setupEveClient();
+
+    expect(recordedModelCall()[GEN_AI_OUTPUT_MESSAGES]).toBeUndefined();
+  });
+
+  it('records no input or output when eve withheld the content from Sentry too', () => {
+    setupEveClient();
+
+    const recorded = recordedModelCall({ messages: [] });
+
+    expect(recorded[GEN_AI_INPUT_MESSAGES]).toBeUndefined();
+    expect(recorded[GEN_AI_OUTPUT_MESSAGES]).toBeUndefined();
+  });
+
+  describe('tool calls', () => {
+    function startTool(toolCallId: string): Span {
+      return createSpanFromMessage(
+        {
+          type: 'executeTool',
+          event: { toolCallId, toolCall: { toolName: 'get_weather', toolCallId }, recordInputs: false },
+        } as Message,
+        {},
+      )!;
+    }
+
+    it('records the arguments eve sent for the tool call', () => {
+      setupEveClient();
+      eveContentEvents['call.requested']({
+        callId: 'call_weather_1',
+        idempotencyKey: 'action:wrun_1:turn_0:call_weather_1',
+        input: { city: 'Paris' },
+      });
+
+      const tool = startTool('call_weather_1');
+
+      expect(attributes(tool)[GEN_AI_TOOL_CALL_ARGUMENTS]).toBe('{"city":"Paris"}');
+    });
+
+    it('does not reuse the arguments of another tool call', () => {
+      setupEveClient();
+      eveContentEvents['call.requested']({
+        callId: 'call_weather_1',
+        idempotencyKey: 'action:wrun_1:turn_0:call_weather_1',
+        input: { city: 'Paris' },
+      });
+
+      const tool = startTool('call_weather_2');
+
+      expect(attributes(tool)[GEN_AI_TOOL_CALL_ARGUMENTS]).toBeUndefined();
+    });
+
+    // eve runs tools outside `ai`'s tool loop and sends their output only after the span ended.
+    it('records no result when ai stripped the output', () => {
+      setupEveClient();
+      eveContentEvents['call.requested']({
+        callId: 'call_weather_1',
+        idempotencyKey: 'action:wrun_1:turn_0:call_weather_1',
+        input: { city: 'Paris' },
+      });
+      const tool = startTool('call_weather_1');
+
+      enrichSpanOnEnd(tool, {
+        type: 'executeTool',
+        event: {
+          toolCallId: 'call_weather_1',
+          toolCall: { toolName: 'get_weather', toolCallId: 'call_weather_1' },
+          recordOutputs: false,
+        },
+        result: { output: undefined },
+      } as Message);
+
+      expect(attributes(tool)[GEN_AI_TOOL_CALL_RESULT]).toBeUndefined();
+    });
+  });
+});
+
+// eve sends a tool's output in `call.settled`, keyed like `call.requested` and just after `ai` would end the span.
+describe('tool output from call.settled', () => {
+  const key = 'action:wrun_1:turn_0:call_weather_1';
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('hands over the output when call.settled arrives after the span would end', () => {
+    const done = vi.fn();
+    eveContentEvents['call.requested']({ callId: 'call_weather_1', idempotencyKey: key, input: { city: 'Paris' } });
+
+    const waiting = waitForEveToolOutput('call_weather_1', done);
+    eveContentEvents['call.settled']({ idempotencyKey: key, output: { condition: 'Sunny' } });
+
+    expect(waiting).toBe(true);
+    expect(done).toHaveBeenCalledTimes(1);
+    expect(done).toHaveBeenCalledWith({ condition: 'Sunny' });
+  });
+
+  it('hands over the output when call.settled arrived first', () => {
+    const done = vi.fn();
+    eveContentEvents['call.requested']({ callId: 'call_weather_1', idempotencyKey: key, input: { city: 'Paris' } });
+    eveContentEvents['call.settled']({ idempotencyKey: key, output: { condition: 'Sunny' } });
+
+    const waiting = waitForEveToolOutput('call_weather_1', done);
+
+    expect(waiting).toBe(true);
+    expect(done).toHaveBeenCalledWith({ condition: 'Sunny' });
+  });
+
+  it('does not wait for a tool call eve did not request', () => {
+    const done = vi.fn();
+
+    expect(waitForEveToolOutput('call_unknown', done)).toBe(false);
+    expect(done).not.toHaveBeenCalled();
+  });
+
+  it('gives up without an output when call.settled never arrives', () => {
+    vi.useFakeTimers();
+    const done = vi.fn();
+    eveContentEvents['call.requested']({ callId: 'call_weather_1', idempotencyKey: key, input: { city: 'Paris' } });
+    waitForEveToolOutput('call_weather_1', done);
+
+    vi.advanceTimersByTime(999);
+    expect(done).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+
+    expect(done).toHaveBeenCalledTimes(1);
+    expect(done).toHaveBeenCalledWith(undefined);
   });
 });

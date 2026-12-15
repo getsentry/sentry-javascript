@@ -3,6 +3,7 @@ import { GEN_AI_GENERATE_CONTENT } from '@sentry/conventions/op';
 import { getActiveSpan, handleCallbackErrors, spanToJSON } from '@sentry/core';
 import { GEN_AI_TOOL_CALL_ID_ATTRIBUTE } from '../../ai/core/gen-ai-attributes';
 import * as dc from '../../utils/diagnosticsChannel';
+import { waitForEveToolOutput } from './gen-ai-recording-mode';
 import {
   AI_SDK_TELEMETRY_TRACING_CHANNEL,
   fallbackChannelResults,
@@ -91,11 +92,19 @@ export function registerVercelAiToolTelemetry(): void {
 
       // Same result shape as `ai`'s own `executeTool` events, so the subscriber records the output or captures the error.
       // `ai` >= 7.0.163 replaces `toolOutput.error` with a generic error when recording is off.
-      message.result = {
-        output:
-          toolOutput.type === 'tool-error' ? { ...toolOutput, error: error ?? toolOutput.error } : toolOutput.output,
+      if (toolOutput.type === 'tool-error') {
+        message.result = { output: { ...toolOutput, error: error ?? toolOutput.error } };
+        channel.asyncEnd.publish(message);
+        return;
+      }
+      const end = (output: unknown): void => {
+        message.result = { output };
+        channel.asyncEnd.publish(message);
       };
-      channel.asyncEnd.publish(message);
+      // `ai` >= 7.0.163 strips the output; eve sends it right after this.
+      if (message.event.recordOutputs !== false || !waitForEveToolOutput(toolOutput.toolCallId, end)) {
+        end(toolOutput.output);
+      }
     },
   });
 }

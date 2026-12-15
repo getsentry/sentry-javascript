@@ -5,14 +5,21 @@ import {
   GEN_AI_OPERATION_NAME,
   GEN_AI_OUTPUT_MESSAGES,
   GEN_AI_REQUEST_MODEL,
+  GEN_AI_SYSTEM_INSTRUCTIONS,
   GEN_AI_TOOL_CALL_ARGUMENTS,
   GEN_AI_TOOL_CALL_RESULT,
+  GEN_AI_TOOL_DEFINITIONS,
   GEN_AI_TOOL_NAME,
   GEN_AI_USAGE_INPUT_TOKENS,
   GEN_AI_USAGE_OUTPUT_TOKENS,
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
-import { GEN_AI_DECIDE, GEN_AI_EXECUTE_TOOL, GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
+import {
+  GEN_AI_DECIDE,
+  GEN_AI_EXECUTE_TOOL,
+  GEN_AI_GENERATE_CONTENT,
+  GEN_AI_INVOKE_AGENT,
+} from '@sentry/conventions/op';
 import { collectStreamedSpans, getSpanOp, waitForError } from '@sentry-internal/test-utils';
 import { IS_EVE_0X, runAgentTurn } from './utils';
 
@@ -110,7 +117,7 @@ test('captures Vercel AI agent spans (invoke_agent, generate_content, execute_to
   }
 });
 
-// The trace policy in `agent/instrumentation/otel.ts` lets content reach `ai`'s channel, so only
+// Without an `otel()` policy, eve >= 1.14 strips content from `ai`'s channel but sends it to Sentry's provider, so only
 // Sentry's `dataCollection.genAI` (`SENTRY_GENAI_CONTENT=off`) turns it off. eve 0.x ignores the trace policy and
 // withholds content in production.
 const genAIContentOff = process.env.SENTRY_GENAI_CONTENT === 'off';
@@ -119,13 +126,16 @@ const expectNoContent = genAIContentOff || (IS_EVE_0X && process.env.TEST_ENV ==
 
 async function runWeatherTurn(baseURL: string) {
   const traceSpansPromise = collectStreamedSpans(APP, spansOfTrace =>
-    [GEN_AI_INVOKE_AGENT, GEN_AI_EXECUTE_TOOL].every(op => spansOfTrace.some(span => getSpanOp(span) === op)),
+    [GEN_AI_INVOKE_AGENT, GEN_AI_GENERATE_CONTENT, GEN_AI_EXECUTE_TOOL].every(op =>
+      spansOfTrace.some(span => getSpanOp(span) === op),
+    ),
   );
   await runAgentTurn(baseURL, 'What is the weather in Paris?');
   const traceSpans = await traceSpansPromise;
 
   return {
     invokeAgent: traceSpans.find(span => getSpanOp(span) === GEN_AI_INVOKE_AGENT),
+    generateContent: traceSpans.find(span => getSpanOp(span) === GEN_AI_GENERATE_CONTENT),
     executeTool: traceSpans.find(span => getSpanOp(span) === GEN_AI_EXECUTE_TOOL),
   };
 }
@@ -133,10 +143,14 @@ async function runWeatherTurn(baseURL: string) {
 test('records input and output messages and tool data when content is allowed', async ({ baseURL }) => {
   test.skip(!expectContent, 'needs gen_ai content');
 
-  const { invokeAgent, executeTool } = await runWeatherTurn(baseURL!);
+  const { invokeAgent, generateContent, executeTool } = await runWeatherTurn(baseURL!);
 
   expect(invokeAgent?.attributes?.[GEN_AI_INPUT_MESSAGES]?.value).toContain('What is the weather in Paris?');
   expect(String(invokeAgent?.attributes?.[GEN_AI_OUTPUT_MESSAGES]?.value ?? '')).not.toBe('');
+  expect(generateContent?.attributes?.[GEN_AI_INPUT_MESSAGES]?.value).toContain('What is the weather in Paris?');
+  expect(generateContent?.attributes?.[GEN_AI_SYSTEM_INSTRUCTIONS]?.value).toContain('get_weather');
+  expect(generateContent?.attributes?.[GEN_AI_TOOL_DEFINITIONS]?.value).toContain('get_weather');
+  expect(String(generateContent?.attributes?.[GEN_AI_OUTPUT_MESSAGES]?.value ?? '')).not.toBe('');
   expect(executeTool?.attributes?.[GEN_AI_TOOL_CALL_ARGUMENTS]?.value).toContain('Paris');
   // The tool returns `{ city, condition: 'Sunny', temperatureC: 22 }`.
   expect(executeTool?.attributes?.[GEN_AI_TOOL_CALL_RESULT]?.value).toContain('Sunny');

@@ -1,5 +1,11 @@
 import { defineIntegration, setConversationId } from '@sentry/core';
-import { markEveGenAiRecordingDefault } from './integrations/vercel-ai/gen-ai-recording-mode';
+import {
+  type EveModelInput,
+  markEveGenAiRecordingDefault,
+  setEveModelInput,
+  setEveToolCall,
+  settleEveToolCall,
+} from './integrations/vercel-ai/gen-ai-recording-mode';
 
 /**
  * The subset of eve's hook context (`HookContext` from `eve/hooks`) this helper reads. Typed
@@ -75,12 +81,31 @@ export const eveIntegration = /* @__PURE__ */ defineIntegration(() => {
 });
 
 /**
+ * eve provider handlers that keep the model input and tool data eve sends Sentry's instrumentation file. eve >= 1.14
+ * strips them from AI SDK calls unless the app has an `otel()` policy, so the Vercel AI spans fall back to these.
+ */
+export const eveContentEvents = {
+  'model.call.started': (event: { input?: EveModelInput }): void => {
+    if (event.input) {
+      setEveModelInput(event.input);
+    }
+  },
+  'call.requested': (event: { callId: string; idempotencyKey: string; input?: unknown }): void => {
+    setEveToolCall(event.callId, event.idempotencyKey, event.input);
+  },
+  'call.settled': (event: { idempotencyKey: string; output?: unknown }): void => {
+    settleEveToolCall(event.idempotencyKey, event.output);
+  },
+};
+
+/**
  * The eve `tracePolicy` for Sentry's instrumentation file. It always asks for full results, and Sentry filters content
  * when it builds spans, like the other AI integrations do.
  *
  * On eve 1.0.0-rc.10 to 1.13 this also sets the AI SDK's `recordInputs`/`recordOutputs` flags, which `ai` >= 7.0.163
  * enforces. They apply to every AI SDK telemetry integration in the app, so those filter content with their own
- * settings, as eve documents. On eve >= 1.14 only the app's `otel({ tracePolicy })` sets these flags.
+ * settings, as eve documents. On eve >= 1.14 only the app's `otel({ tracePolicy })` sets these flags, and this policy
+ * decides what eve sends {@link eveContentEvents}.
  */
 export function eveTracePolicy(): { emit: true; recordInputs: true; recordOutputs: true } {
   return { emit: true, recordInputs: true, recordOutputs: true };
