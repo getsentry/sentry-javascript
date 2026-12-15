@@ -199,7 +199,17 @@ describe('sentrySolidStart()', () => {
       const contributed = callConfigHook(getNitroPlugin(sentrySolidStart()), { base: '/app/' });
 
       expect(contributed?.define).toEqual({ __SENTRY_SOLIDSTART_TUNNEL_BASE_PATH__: '"/app"' });
-      expect(contributed?.nitro?.runtimeConfig).toEqual({ sentryTunnelBasePath: '/app' });
+      expect(contributed?.nitro?.runtimeConfig).toEqual({ app: { baseURL: '/app/' } });
+    });
+
+    it.each([
+      ['Nitro `baseURL`', { baseURL: '/nitro/' }],
+      ['runtime config `app.baseURL`', { runtimeConfig: { app: { baseURL: '/nitro/' } } }],
+    ])("keeps the user's %s and gives it to the browser SDK", (_name, nitro) => {
+      const contributed = callConfigHook(getNitroPlugin(sentrySolidStart()), { base: '/app/', nitro });
+
+      expect(contributed?.nitro?.runtimeConfig).toBeUndefined();
+      expect(contributed?.define).toEqual({ __SENTRY_SOLIDSTART_TUNNEL_BASE_PATH__: '"/nitro"' });
     });
 
     it("leaves the server on Nitro's `baseURL` when the app has no base path", () => {

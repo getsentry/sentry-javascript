@@ -30,5 +30,5 @@ runs:
         BUILD_PROJECTS: ${{ steps.projects.outputs.projects }}
       run: |
         node scripts/verify-packages-versions.js
-        pnpm exec nx run-many -t ${{ inputs.targets }} --projects="$BUILD_PROJECTS" --parallel=4
+        pnpm exec nx run-many -t ${{ inputs.targets }} --projects="$BUILD_PROJECTS" --parallel="$(nproc)"
       shell: bash

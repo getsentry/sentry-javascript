@@ -18,21 +18,22 @@ test('Sends a span for a request to app router with URL', async ({ page }) => {
   test.skip(isTurbopackDevMode, 'Turbopack intermittently returns 404 for nested dynamic routes in dev mode');
   test.skip(getRuntime() === 'cloudflare', 'On Workers the segment is the request span of `withSentry`');
 
+  // Trace-continuation tests use a different URL and send incoming tracing headers.
   const spansPromise = collectStreamedSpansUntilSegment(
     'nextjs-16',
     span =>
       span.name === 'GET /parameterized/[one]/beep/[two]' &&
-      String(span.attributes['http.target']?.value).startsWith('/parameterized/1337/beep/42'),
+      String(span.attributes['http.target']?.value).startsWith('/parameterized/1337/beep/server-components'),
   );
 
-  await page.goto('/parameterized/1337/beep/42');
+  await page.goto('/parameterized/1337/beep/server-components');
 
   const spans = await spansPromise;
   const segmentSpan = spans.find(
     span =>
       span.name === 'GET /parameterized/[one]/beep/[two]' &&
       span.is_segment &&
-      String(span.attributes['http.target']?.value).startsWith('/parameterized/1337/beep/42'),
+      String(span.attributes['http.target']?.value).startsWith('/parameterized/1337/beep/server-components'),
   )!;
 
   expect(segmentSpan.span_id).toEqual(expect.stringMatching(/[a-f0-9]{16}/));
@@ -47,7 +48,7 @@ test('Sends a span for a request to app router with URL', async ({ page }) => {
     'http.response.status_code': { value: 200, type: 'integer' },
     'http.route': { value: '/parameterized/[one]/beep/[two]', type: 'string' },
     'http.status_code': { value: 200, type: 'integer' },
-    'http.target': { value: '/parameterized/1337/beep/42', type: 'string' },
+    'http.target': { value: '/parameterized/1337/beep/server-components', type: 'string' },
     'sentry.kind': { value: 'server', type: 'string' },
     'next.route': { value: '/parameterized/[one]/beep/[two]', type: 'string' },
   });
@@ -66,17 +67,17 @@ test('Sends the request span of the Worker for a request to app router with URL'
     'nextjs-16',
     span =>
       span.name === 'GET /parameterized/[one]/beep/[two]' &&
-      span.attributes['url.path']?.value === '/parameterized/1337/beep/42',
+      span.attributes['url.path']?.value === '/parameterized/1337/beep/server-components',
   );
 
-  await page.goto('/parameterized/1337/beep/42');
+  await page.goto('/parameterized/1337/beep/server-components');
 
   const spans = await spansPromise;
   const segmentSpan = spans.find(
     span =>
       span.name === 'GET /parameterized/[one]/beep/[two]' &&
       span.is_segment &&
-      span.attributes['url.path']?.value === '/parameterized/1337/beep/42',
+      span.attributes['url.path']?.value === '/parameterized/1337/beep/server-components',
   )!;
 
   expect(segmentSpan.span_id).toEqual(expect.stringMatching(/[a-f0-9]{16}/));
@@ -90,7 +91,7 @@ test('Sends the request span of the Worker for a request to app router with URL'
     'http.request.method': { value: 'GET', type: 'string' },
     'http.response.status_code': { value: 200, type: 'integer' },
     'http.route': { value: '/parameterized/[one]/beep/[two]', type: 'string' },
-    'url.path': { value: '/parameterized/1337/beep/42', type: 'string' },
+    'url.path': { value: '/parameterized/1337/beep/server-components', type: 'string' },
     [SENTRY_KIND]: { value: 'server', type: 'string' },
     'next.route': { value: '/parameterized/[one]/beep/[two]', type: 'string' },
   });

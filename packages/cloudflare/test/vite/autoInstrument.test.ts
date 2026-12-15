@@ -903,6 +903,30 @@ describe('native Void app', () => {
     expect(await tx(join(dir, 'src/index.ts'))).toBeNull();
     expect((await tx(join(dir, '.void/entry.ts'))).code).toContain('"name":"void-app"');
   });
+
+  it('wraps the Durable Objects of the wrangler config that Void generates', async () => {
+    const dir = writeTempDir({
+      '.void-wrangler.jsonc': JSON.stringify({
+        durable_objects: { bindings: [{ name: 'COUNTER', class_name: 'CounterDurableObject' }] },
+      }),
+    });
+    const warn = vi.fn();
+    const plugin = sentryCloudflareAutoInstrumentPlugin();
+    await plugin.configResolved({ root: dir, plugins: [{ name: 'void:routing' }] });
+
+    const result = await callTransform(
+      plugin,
+      { parse: (c: string) => parseJS(c), warn },
+      `export const CounterDurableObject = __voidDurableObject0.class;\n${entryCode}`,
+      join(dir, '.void/entry.ts'),
+    );
+
+    expect(warn).not.toHaveBeenCalled();
+    expect(result.code).toContain('rpcTracePropagationBindings: ["COUNTER",');
+    expect(result.code).toContain(
+      '__SENTRY__._INTERNAL_wrapUnlessInstrumented(__SENTRY__.instrumentDurableObjectWithSentry, __SENTRY_OPTIONS__, CounterDurableObject)',
+    );
+  });
 });
 
 describe('package specifier as wrangler `main`', () => {
