@@ -54,14 +54,16 @@ export function requestHandler(context: Context, runtime: HonoRuntime): () => st
 }
 
 /**
- * Names a request after the route of the app that a first app passed it to
+ * Names a request after the route of the app that another app passed it to
  * (`app.all('*', c => innerApp.fetch(c.req.raw))`).
+ *
+ * Returns a function that gives the route that names the request at the time of the call.
  */
-export function passedRequestHandler(context: Context): void {
+export function passedRequestHandler(context: Context): () => string | undefined {
   const activeSpan = getActiveSpan();
-  // The handler of the first app can have a span of its own around the call, so only the root span
+  // The handler of the other app can have a span of its own around the call, so only the root span
   // gets the name.
-  nameRequestAfterRoute(context, getCurrentIsolationScope(), activeSpan && getRootSpan(activeSpan));
+  return nameRequestAfterRoute(context, getCurrentIsolationScope(), activeSpan && getRootSpan(activeSpan));
 }
 
 function nameRequestAfterRoute(

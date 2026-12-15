@@ -151,6 +151,12 @@ app.get('/early/*', c => c.text('never reached'));
 // each request to the app that has the routes. The request must get the route of that second app.
 const passedApp = new Hono();
 passedApp.get('/passed/:id', c => c.text(`passed ${c.req.param('id')}`));
+// A third app: only a wildcard route of the second app passes the name on. A specific route keeps it.
+const thirdApp = new Hono();
+thirdApp.get('/passed/chain/:id', c => c.text(`chain ${c.req.param('id')}`));
+thirdApp.all('*', c => c.text('third catch-all'));
+passedApp.get('/passed/specific/:id', c => thirdApp.fetch(c.req.raw));
+passedApp.all('*', c => thirdApp.fetch(c.req.raw));
 const gatewayApp = new Hono();
 gatewayApp.all('*', c => passedApp.fetch(c.req.raw));
 

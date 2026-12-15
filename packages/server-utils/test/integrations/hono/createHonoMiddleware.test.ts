@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 // Spy on the request/response handlers so we can assert exactly how many times they run.
 let ownerRoute: string | undefined;
 const requestHandler = vi.fn(() => () => ownerRoute);
-const passedRequestHandler = vi.fn();
+const passedRequestHandler = vi.fn(() => () => '/users/:id');
 const responseHandler = vi.fn();
 const captureContextError = vi.fn();
 vi.mock('../../../src/integrations/hono/middlewareHandlers', () => ({
@@ -117,6 +117,27 @@ describe('createHonoRequestMiddleware — duplicate registration handling', () =
     } else {
       expect(passedRequestHandler).not.toHaveBeenCalled();
     }
+  });
+
+  // A wildcard route that passes the request to one app and, after a 404, to a second app.
+  it('names a request again when the wildcard route passes it to a second app', async () => {
+    ownerRoute = '/*';
+    setAsyncLocalStorageAsyncContextStrategy();
+    onTestFinished(() => setAsyncContextStrategy(undefined));
+    const middleware = createHonoRequestMiddleware({ runtime: 'node' });
+    const raw = new Request('http://localhost/users/1');
+
+    await withIsolationScope(async () => {
+      // oxlint-disable-next-line typescript/no-explicit-any
+      await middleware({ req: { raw } } as any, async () => {
+        // oxlint-disable-next-line typescript/no-explicit-any
+        await middleware({ req: { raw } } as any, async () => {});
+        // oxlint-disable-next-line typescript/no-explicit-any
+        await middleware({ req: { raw } } as any, async () => {});
+      });
+    });
+
+    expect(passedRequestHandler).toHaveBeenCalledTimes(2);
   });
 
   it("uses a deduplicated middleware's shouldHandleError over the outer (auto) default", async () => {
