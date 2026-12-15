@@ -218,7 +218,7 @@ async function run_conversation() {
 async function runScenarios() {
   const scenarios = { chat: run_chat, tools: run_tools, conversation: run_conversation };
   for (const name of process.env.LANGCHAIN_SCENARIOS.split(',')) {
-    await scenarios[name]();
+    await Sentry.startNewTrace(() => scenarios[name]());
   }
 }
 runScenarios();
