@@ -5,9 +5,9 @@ Measured on 2026-12-15 against pnpm 12.11.2 and 13.0.0-alpha.0. These measuremen
 ## Method
 
 - Same machine: macOS 26.6.2, arm64, 10 logical CPUs; Node 24.15.0 for every case.
-- Same 67-project workspace manifests and pinned dependency versions. The temporary fixtures omit the Nx patch in both versions to measure the installer itself.
+- Same 67-project workspace manifests and pinned dependency versions. The temporary fixtures omit the Nx patch in both versions to measure the installer itself. Installed inventories match across all four cases (3,072 external package versions).
 - The v9 benchmark lockfiles remove the same 14 package versions and six optional-peer links that pnpm 13 removes during conversion. Every removed incoming link was verified as an optional peer. The committed repository lockfile was not changed for this adjustment.
-- One shared, fully populated content-addressable store. Each case received an untimed warm-up, including warming the global virtual store.
+- One shared, fully populated content-addressable store, with a separate global virtual store per pnpm version. Each case received an untimed warm-up. The global cases were rerun with new virtual stores after inventory validation detected stale optional-peer links in a pre-existing store.
 - Five sequential measured rounds per case, rotating and reversing case order. No builds or tests ran alongside the timings.
 - Each fresh installation starts without any workspace `node_modules`. Old directories are renamed outside the timer; deletion is deferred until after measurement. Each unchanged installation immediately follows its fresh installation.
 - Network, lifecycle scripts, and supply-chain policy checks are excluded equally. Filesystem caches remain warm. Every command must succeed and leave its lockfile byte-for-byte unchanged.
@@ -27,11 +27,11 @@ Seconds of wall time; median of five runs, with minimum–maximum in parentheses
 | Version | Layout  | Fresh node_modules, warm store |   Unchanged install |
 | ------- | ------- | -----------------------------: | ------------------: |
 | 12      | project |         11.079 (10.467–12.134) | 0.155 (0.137–0.159) |
-| 12      | global  |            1.262 (1.131–1.768) | 0.631 (0.606–0.743) |
+| 12      | global  |            0.833 (0.682–2.224) | 0.604 (0.589–0.846) |
 | 13      | project |          10.003 (9.111–10.342) | 0.388 (0.382–0.397) |
-| 13      | global  |            1.298 (0.856–1.361) | 0.457 (0.413–0.475) |
+| 13      | global  |            0.604 (0.553–0.794) | 0.447 (0.404–0.624) |
 
-The project-local layout is 9.7% faster with pnpm 13 by median, about 1.1 seconds saved. The global layout is much faster than the project-local layout with either pnpm version; its pnpm 12 and 13 medians are effectively similar in this sample. pnpm 13 takes about 0.23 seconds longer on unchanged project-local installs.
+The project-local layout is 9.7% faster with pnpm 13 by median, about 1.1 seconds saved. The global layout is much faster than the project-local layout with either pnpm version: 0.833 seconds on pnpm 12 and 0.604 seconds on pnpm 13 by median. The latter saves another 0.23 seconds, but the main gain comes from reusing a warm global virtual store. pnpm 13 takes about 0.23 seconds longer on unchanged project-local installs.
 
 The large warm-store improvement is available without adopting pnpm 13. These results do not establish an end-to-end CI speedup: they exclude registry traffic, install scripts, policy checks, cache compression/restoration, and SDK builds. CI currently restores checkout-local dependencies, so the draft keeps `virtualStoreType: project`.
 
@@ -41,12 +41,12 @@ The large warm-store improvement is available without adopting pnpm 13. These re
 | ---------- | ----- | -------------------------------------- |
 | 12-project | fresh | 10.467, 11.574, 10.580, 12.134, 11.079 |
 | 12-project | noop  | 0.155, 0.159, 0.155, 0.137, 0.137      |
-| 12-global  | fresh | 1.417, 1.768, 1.176, 1.131, 1.262      |
-| 12-global  | noop  | 0.631, 0.606, 0.675, 0.743, 0.618      |
+| 12-global  | fresh | 2.224, 0.963, 0.682, 0.833, 0.727      |
+| 12-global  | noop  | 0.846, 0.634, 0.590, 0.604, 0.589      |
 | 13-project | fresh | 9.111, 10.107, 9.667, 10.342, 10.003   |
 | 13-project | noop  | 0.388, 0.382, 0.395, 0.397, 0.387      |
-| 13-global  | fresh | 1.298, 1.361, 1.321, 0.856, 1.208      |
-| 13-global  | noop  | 0.457, 0.475, 0.425, 0.413, 0.466      |
+| 13-global  | fresh | 0.794, 0.553, 0.560, 0.651, 0.604      |
+| 13-global  | noop  | 0.624, 0.404, 0.407, 0.447, 0.502      |
 
 ## Temporary Nx compatibility patch
 
