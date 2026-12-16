@@ -98,7 +98,10 @@ describe('@sentry/node startup', () => {
   test('the flat ESM build exposes the same exports as the per-module one', async () => {
     const flatUrl = import.meta.resolve('@sentry/node');
     expect(flatUrl).toContain('/build/esm-flat/');
-    const [flat, perModule] = await Promise.all([import(flatUrl), import(flatUrl.replace('/esm-flat/', '/esm/'))]);
+    const [flat, perModule] = await Promise.all([
+      import(flatUrl),
+      import(flatUrl.replace('/esm-flat/runtime/', '/esm/')),
+    ]);
     expect(Object.keys(flat).sort()).toEqual(Object.keys(perModule).sort());
   });
 });
