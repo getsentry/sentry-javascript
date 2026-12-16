@@ -455,7 +455,7 @@ function deferStreamedModelCallEnd(span: Span, data: VercelAiChannelMessage, end
       fallbackChannelResults.set(span, { ...result, ...streamedResultToChannelResult(final) });
       end();
       if (invokeAgentSpan) {
-        // Read once the stream is done: eve says whether it sent the output just before that.
+        // Read once the stream is done, so a `model.call.settled` that withheld the output usually counts.
         const { recordOutputs } = getRecordingOptions(
           data.event,
           integrationRecordingBySpan.get(invokeAgentSpan),

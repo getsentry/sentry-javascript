@@ -65,11 +65,13 @@ export function withEveModelInput(
   return { ...event, ...definedFields(input) };
 }
 
-/** Track a model call built from eve's input, and give its `invoke_agent` span the first input it saw. */
+/** Mark a model call built from eve's input, and give its `invoke_agent` span the first input it saw. */
 export function markEveModelCall(span: Span, invokeAgentSpan: Span | undefined, inputAttributes: SpanAttributes): void {
+  eveContentSpans.add(span);
   if (!invokeAgentSpan) {
     return;
   }
+  eveContentSpans.add(invokeAgentSpan);
   eveModelCallByInvokeAgentSpan.set(invokeAgentSpan, span);
   const attributes = spanToJSON(invokeAgentSpan).attributes;
   if (attributes[SENTRY_OP] === GEN_AI_INVOKE_AGENT && !attributes[GEN_AI_INPUT_MESSAGES]) {
@@ -77,7 +79,10 @@ export function markEveModelCall(span: Span, invokeAgentSpan: Span | undefined, 
   }
 }
 
-/** `model.call.settled`, which arrives just before the model call span ends. */
+/**
+ * `model.call.settled`. It is not ordered with the end of a streamed model call, so it can only take back the mark
+ * when eve withheld the output, and is too late to do so if it arrives after the span ended.
+ */
 export function settleEveModelCall(outputSent: boolean): void {
   const invokeAgentSpan = getActiveSpan();
   const span = invokeAgentSpan && eveModelCallByInvokeAgentSpan.get(invokeAgentSpan);
@@ -86,9 +91,9 @@ export function settleEveModelCall(outputSent: boolean): void {
   }
   eveModelCallByInvokeAgentSpan.delete(invokeAgentSpan);
   // eve can send the input but withhold the output.
-  if (outputSent) {
-    eveContentSpans.add(span);
-    eveContentSpans.add(invokeAgentSpan);
+  if (!outputSent) {
+    eveContentSpans.delete(span);
+    eveContentSpans.delete(invokeAgentSpan);
   }
 }
 
