@@ -10,8 +10,7 @@ import {
 } from '@sentry/conventions/attributes';
 
 /**
- * Collects information about HTTP request headers and
- * attaches them to the event.
+ * Adds the page URL, user agent and referrer to events.
  */
 export const httpContextIntegration = defineIntegration(() => {
   return {
