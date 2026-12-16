@@ -69,6 +69,10 @@ type BuilderOptions =
       getScreenshotIntegration?: never;
     };
 
+/**
+ * Builds a user feedback integration from your own form and screenshot integrations. Most apps use
+ * `feedbackIntegration` instead.
+ */
 export const buildFeedbackIntegration = ({
   lazyLoadIntegration,
   getModalIntegration,

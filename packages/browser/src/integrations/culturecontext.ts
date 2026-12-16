@@ -33,7 +33,7 @@ const _cultureContextIntegration = (() => {
 }) satisfies IntegrationFn;
 
 /**
- * Captures culture context from the browser.
+ * Adds the user's locale, timezone and calendar to events.
  *
  * Enabled by default.
  *

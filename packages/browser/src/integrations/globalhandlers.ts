@@ -47,6 +47,9 @@ const _globalHandlersIntegration = ((options: Partial<GlobalHandlersIntegrations
   };
 }) satisfies IntegrationFn;
 
+/**
+ * Captures uncaught errors and unhandled promise rejections. Enabled by default.
+ */
 export const globalHandlersIntegration = defineIntegration(_globalHandlersIntegration);
 
 function _installGlobalOnErrorHandler(client: Client): void {

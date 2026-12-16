@@ -35,6 +35,7 @@ const _linkedErrorsIntegration = ((options: LinkedErrorsOptions = {}) => {
 }) satisfies IntegrationFn;
 
 /**
- * Aggregrate linked errors in an event.
+ * Captures the `cause` chain of an error, so the error and the errors that caused it show up together in one event.
+ * Enabled by default.
  */
 export const linkedErrorsIntegration = defineIntegration(_linkedErrorsIntegration);
