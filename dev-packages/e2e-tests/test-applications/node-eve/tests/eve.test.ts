@@ -187,9 +187,11 @@ test('captures a gen_ai.decide span for a Jev call inside an eve tool', async ({
   // `ai` keeps no usage or input on decide spans for calls with recording off.
   test.skip(genAIContentOff, 'needs gen_ai content');
 
-  const traceSpansPromise = collectStreamedSpans(APP, spansOfTrace =>
-    [GEN_AI_EXECUTE_TOOL, GEN_AI_DECIDE].every(op => spansOfTrace.some(span => getSpanOp(span) === op)),
-  );
+  // The model may split the ticket across several `classify_ticket` calls, so look for the one about the refund.
+  const isRefundDecide = (span: Parameters<typeof getSpanOp>[0]): boolean =>
+    getSpanOp(span) === GEN_AI_DECIDE &&
+    String(span.attributes?.[GEN_AI_INPUT_MESSAGES]?.value ?? '').includes('refund for last month');
+  const traceSpansPromise = collectStreamedSpans(APP, spansOfTrace => spansOfTrace.some(isRefundDecide));
 
   const sessionId = await runAgentTurn(
     baseURL!,
@@ -198,8 +200,8 @@ test('captures a gen_ai.decide span for a Jev call inside an eve tool', async ({
 
   const traceSpans = await traceSpansPromise;
 
-  const executeTool = traceSpans.find(span => getSpanOp(span) === GEN_AI_EXECUTE_TOOL);
-  const decide = traceSpans.find(span => getSpanOp(span) === GEN_AI_DECIDE);
+  const decide = traceSpans.find(isRefundDecide);
+  const executeTool = traceSpans.find(span => span.span_id === decide?.parent_span_id);
 
   expect(executeTool?.attributes?.[GEN_AI_TOOL_NAME]?.value).toBe('classify_ticket');
 
