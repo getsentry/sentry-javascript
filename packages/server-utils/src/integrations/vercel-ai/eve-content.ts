@@ -32,8 +32,9 @@ interface EveRequest {
   decisionKeysByParentSpan: WeakMap<Span, string[]>;
 }
 
-// The settle event arrives just after `ai` would end the span, so the span waits up to this long for it.
-const EVE_SETTLED_TIMEOUT_MS = 1000;
+// The settle event arrives just after `ai` would end the span. eve gives each provider up to 5s per event, and runs
+// providers listed before Sentry's first, so the span waits as long.
+const EVE_SETTLED_TIMEOUT_MS = 5000;
 
 // A model call's input and its settle event arrive while its `invoke_agent` span is active.
 const eveModelInputBySpan = new WeakMap<Span, EveModelInput>();
@@ -66,7 +67,11 @@ export function withEveModelInput(
 }
 
 /** Mark a model call built from eve's input, and give its `invoke_agent` span the first input it saw. */
-export function markEveModelCall(span: Span, invokeAgentSpan: Span | undefined, inputAttributes: SpanAttributes): void {
+export function markEveModelCall(
+  span: Span,
+  invokeAgentSpan: Span | undefined,
+  inputAttributes: SpanAttributes | undefined,
+): void {
   eveContentSpans.add(span);
   if (!invokeAgentSpan) {
     return;
@@ -74,7 +79,7 @@ export function markEveModelCall(span: Span, invokeAgentSpan: Span | undefined, 
   eveContentSpans.add(invokeAgentSpan);
   eveModelCallByInvokeAgentSpan.set(invokeAgentSpan, span);
   const attributes = spanToJSON(invokeAgentSpan).attributes;
-  if (attributes[SENTRY_OP] === GEN_AI_INVOKE_AGENT && !attributes[GEN_AI_INPUT_MESSAGES]) {
+  if (inputAttributes && attributes[SENTRY_OP] === GEN_AI_INVOKE_AGENT && !attributes[GEN_AI_INPUT_MESSAGES]) {
     invokeAgentSpan.setAttributes(inputAttributes);
   }
 }
@@ -119,6 +124,10 @@ export function startEveCall(idempotencyKey: string, input: unknown, toolCallId?
   const parentSpan = getActiveSpan();
   const request = getEveRequest(parentSpan, true);
   if (!parentSpan || !request) {
+    return;
+  }
+  // A redelivered start event must not replace a call a span already claimed.
+  if (request.calls.has(idempotencyKey)) {
     return;
   }
   request.calls.set(idempotencyKey, { idempotencyKey, toolCallId, input });
@@ -219,7 +228,6 @@ export function waitForEveCall(span: Span, done: (result: unknown) => void): boo
   return true;
 }
 
-/** A span that ended without waiting no longer needs its call. */
 export function releaseEveCall(span: Span): void {
   const call = eveCallBySpan.get(span);
   if (call) {

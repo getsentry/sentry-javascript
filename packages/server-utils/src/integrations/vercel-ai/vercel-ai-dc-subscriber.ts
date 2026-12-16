@@ -349,6 +349,8 @@ const integrationRecordingBySpan = new WeakMap<Span, GenAiOptions>();
 // here rather than on the shared channel message, which other subscribers can read.
 export const fallbackChannelResults = new WeakMap<Span, unknown>();
 
+const invokeAgentSpansRecordingInputs = new WeakSet<Span>();
+
 const spanEndHooks = new WeakMap<Span, (result: GenAiSpanResult<unknown>) => void>();
 
 /** Runs the `onSpanEnd` hook of a span that `createSpanFromMessage` started. Call it right before the span ends. */
@@ -406,15 +408,11 @@ function deferEveSpanEnd(span: Span, data: VercelAiChannelMessage, end: () => vo
   if (data.type !== 'executeTool' && data.type !== 'experimental_decide' && data.type !== 'experimental_evaluate') {
     return false;
   }
-  if (!span.isRecording()) {
-    releaseEveCall(span);
-    return false;
-  }
   const withheld =
     data.type === 'executeTool'
       ? isObjectLike(data.result) && isStrippedInput(data.result.output)
       : data.result === undefined;
-  if ('error' in data || !withheld) {
+  if (!span.isRecording() || 'error' in data || !withheld) {
     releaseEveCall(span);
     return false;
   }
@@ -724,6 +722,9 @@ function buildInvokeAgentSpan(
   if (isStream && callId) {
     invokeAgentSpanByCallId.set(callId, span);
   }
+  if (recordInputs) {
+    invokeAgentSpansRecordingInputs.add(span);
+  }
   if (functionId) {
     agentFunctionIdBySpan.set(span, functionId);
   }
@@ -755,7 +756,12 @@ function buildModelCallSpan(
     ...(recordInputs && Array.isArray(input.tools) ? { [GEN_AI_TOOL_DEFINITIONS]: stringify(input.tools) } : {}),
   });
   if (eveInput) {
-    markEveModelCall(span, invokeAgentSpan, inputMessageAttributes);
+    // The `invoke_agent` span gets the input only if its own recording settings allow it.
+    markEveModelCall(
+      span,
+      invokeAgentSpan,
+      invokeAgentSpan && invokeAgentSpansRecordingInputs.has(invokeAgentSpan) ? inputMessageAttributes : undefined,
+    );
     // `ai` drops the `tools` it would harvest descriptions from.
     if (recordInputs) {
       recordToolDescriptions(callId, input.tools);
@@ -801,7 +807,8 @@ function buildToolSpan(
   const toolCallId = asString(event.toolCallId) ?? asString(toolCall.toolCallId);
   const channelToolInput = toolCall.input ?? toolCall.args;
   const eveCall = isStrippedInput(channelToolInput) ? claimEveToolCall(toolCallId) : undefined;
-  const toolInput = eveCall?.input ?? channelToolInput;
+  // `ai` stripped the input, so without eve's there is nothing to record.
+  const toolInput = eveCall ? eveCall.input : channelToolInput;
   // The `executeTool` event has no description; backfill it from the operation's recorded tools.
   // Gated on `recordInputs` to match the OTel path (descriptions come from the recorded tools list).
   const description =

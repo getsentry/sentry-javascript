@@ -109,7 +109,7 @@ export const eveContentEvents = {
     idempotencyKey: string;
     outcome?: string;
     output?: { answers?: unknown };
-    usage?: unknown;
+    usage?: Record<string, unknown> & { costUsd?: number };
     responseId?: string;
     responseModelId?: string;
   }): void => {
@@ -121,6 +121,9 @@ export const eveContentEvents = {
             answers: event.output?.answers,
             usage: event.usage,
             response: { id: event.responseId, modelId: event.responseModelId },
+            ...(event.usage?.costUsd !== undefined && {
+              providerMetadata: { gateway: { cost: event.usage.costUsd } },
+            }),
           }
         : undefined,
       event.output?.answers !== undefined,
