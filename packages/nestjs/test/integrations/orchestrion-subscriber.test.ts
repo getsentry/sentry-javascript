@@ -9,6 +9,7 @@ import {
   Client,
   createTransport,
   getActiveSpan,
+  getClient,
   getDefaultCurrentScope,
   getDefaultIsolationScope,
   initAndBind,
@@ -97,6 +98,15 @@ function installTestAsyncContextStrategy(): void {
       },
     }),
   });
+}
+
+function collectSpans(): Array<{ name: string; spanId: string; parentSpanId: string | undefined }> {
+  const spans: ReturnType<typeof collectSpans> = [];
+  getClient()!.on('spanEnd', (span: Span) => {
+    const { name, span_id, parent_span_id } = spanToJSON(span);
+    spans.push({ name, spanId: span_id, parentSpanId: parent_span_id });
+  });
+  return spans;
 }
 
 describe('NestJS orchestrion subscriber: app_creation', () => {
@@ -815,6 +825,197 @@ describe('NestJS orchestrion subscriber: @Injectable (middleware/guard/pipe/inte
     // Not patched: the prototype method is untouched.
     expect(InternalGuard.prototype.canActivate).toBe(original);
   });
+
+  describe('inheritance', () => {
+    function setup(): { spans: ReturnType<typeof collectSpans> } {
+      installTestAsyncContextStrategy();
+      initTestClient();
+      subscribeToNestChannels();
+      return { spans: collectSpans() };
+    }
+
+    it('guard: opens a span for a child that overrides `canActivate`', () => {
+      const { spans } = setup();
+      class ParentGuard {
+        public canActivate(_ctx: unknown): boolean {
+          return true;
+        }
+      }
+      class ChildGuard extends ParentGuard {
+        public override canActivate(_ctx: unknown): boolean {
+          return false;
+        }
+      }
+      applyInjectable(ParentGuard);
+      applyInjectable(ChildGuard);
+
+      expect(new ChildGuard().canActivate({})).toBe(false);
+      expect(spans.map(span => span.name)).toEqual(['ChildGuard']);
+    });
+
+    it('guard: nests the parent span in the child span if the child calls `super.canActivate`', () => {
+      const { spans } = setup();
+      class ParentGuard {
+        public canActivate(_ctx: unknown): boolean {
+          return true;
+        }
+      }
+      class ChildGuard extends ParentGuard {
+        public override canActivate(ctx: unknown): boolean {
+          return super.canActivate(ctx);
+        }
+      }
+      applyInjectable(ParentGuard);
+      applyInjectable(ChildGuard);
+
+      expect(new ChildGuard().canActivate({})).toBe(true);
+      expect(spans.map(span => span.name)).toEqual(['ParentGuard', 'ChildGuard']);
+      expect(spans[0]!.parentSpanId).toBe(spans[1]!.spanId);
+    });
+
+    it('guard: opens a span for a child of a plain service', () => {
+      const { spans } = setup();
+      class UserService {
+        public isAdmin(user: string): boolean {
+          return user === 'admin';
+        }
+      }
+      class AdminGuard extends UserService {
+        public canActivate(context: { user: string }): boolean {
+          return this.isAdmin(context.user);
+        }
+      }
+      applyInjectable(UserService);
+      applyInjectable(AdminGuard);
+
+      expect(new AdminGuard().canActivate({ user: 'admin' })).toBe(true);
+      expect(spans.map(span => span.name)).toEqual(['AdminGuard']);
+    });
+
+    it('guard: opens a span for each child that inherits `canActivate` from a parent without `@Injectable`', () => {
+      const { spans } = setup();
+      class UndecoratedGuard {
+        public canActivate(_ctx: unknown): boolean {
+          return true;
+        }
+      }
+      class FirstGuard extends UndecoratedGuard {}
+      class SecondGuard extends UndecoratedGuard {}
+      applyInjectable(FirstGuard);
+      applyInjectable(SecondGuard);
+
+      new FirstGuard().canActivate({});
+      new SecondGuard().canActivate({});
+
+      expect(spans.map(span => span.name)).toEqual(['FirstGuard', 'SecondGuard']);
+    });
+
+    it('pipe: opens a span for a child that overrides `transform`', () => {
+      const { spans } = setup();
+      class ParentPipe {
+        public transform(_value: unknown, _metadata: unknown): unknown {
+          return 'parent';
+        }
+      }
+      class ChildPipe extends ParentPipe {
+        public override transform(_value: unknown, _metadata: unknown): unknown {
+          return 'child';
+        }
+      }
+      applyInjectable(ParentPipe);
+      applyInjectable(ChildPipe);
+
+      expect(new ChildPipe().transform('value', {})).toBe('child');
+      expect(spans.map(span => span.name)).toEqual(['ChildPipe']);
+    });
+
+    it('middleware: nests the parent span in the child span if the child calls `super.use`', () => {
+      const { spans } = setup();
+      class ParentMiddleware {
+        public use(_req: unknown, _res: unknown, next: () => void): void {
+          next();
+        }
+      }
+      class ChildMiddleware extends ParentMiddleware {
+        public override use(req: unknown, res: unknown, next: () => void): void {
+          super.use(req, res, next);
+        }
+      }
+      applyInjectable(ParentMiddleware);
+      applyInjectable(ChildMiddleware);
+
+      const next = vi.fn();
+      new ChildMiddleware().use({}, {}, next);
+
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(spans.map(span => span.name)).toEqual(['ParentMiddleware', 'ChildMiddleware']);
+      expect(spans[0]!.parentSpanId).toBe(spans[1]!.spanId);
+    });
+
+    it('interceptor: nests the parent span and opens a single after-span if the child calls `super.intercept`', () => {
+      const { spans } = setup();
+      const teardowns: Array<() => void> = [];
+      const observable = {
+        subscribe(): { add: (fn: () => void) => void } {
+          return { add: (fn: () => void) => void teardowns.push(fn) };
+        },
+      };
+      class ParentInterceptor {
+        public intercept(_context: unknown, next: { handle: () => unknown }): unknown {
+          return next.handle();
+        }
+      }
+      class ChildInterceptor extends ParentInterceptor {
+        public override intercept(context: unknown, next: { handle: () => unknown }): unknown {
+          return super.intercept(context, next);
+        }
+      }
+      applyInjectable(ParentInterceptor);
+      applyInjectable(ChildInterceptor);
+
+      const returned = new ChildInterceptor().intercept({}, { handle: () => observable }) as typeof observable;
+      returned.subscribe();
+      teardowns.forEach(teardown => teardown());
+
+      expect(spans.map(span => span.name)).toEqual([
+        'ParentInterceptor',
+        'ChildInterceptor',
+        'Interceptors - After Route',
+      ]);
+      expect(spans[0]!.parentSpanId).toBe(spans[1]!.spanId);
+    });
+
+    it.each([
+      ['guard', 'canActivate', [{}]],
+      ['pipe', 'transform', ['value', {}]],
+      ['middleware', 'use', [{}, {}, () => undefined]],
+      ['interceptor', 'intercept', [{}, { handle: () => ({}) }]],
+    ] as const)('%s: opens only the parent span for a child that inherits `%s`', (_component, method, args) => {
+      const { spans } = setup();
+      class Parent {
+        public canActivate(_ctx: unknown): boolean {
+          return true;
+        }
+        public transform(value: unknown, _metadata: unknown): unknown {
+          return value;
+        }
+        public use(_req: unknown, _res: unknown, next: () => void): void {
+          next();
+        }
+        public intercept(_context: unknown, next: { handle: () => unknown }): unknown {
+          return next.handle();
+        }
+      }
+      class Child extends Parent {}
+      applyInjectable(Parent);
+      applyInjectable(Child);
+
+      const child = new Child();
+      Reflect.apply(child[method], child, args);
+
+      expect(spans.map(span => span.name)).toEqual(['Parent']);
+    });
+  });
 });
 
 describe('NestJS orchestrion subscriber: @Catch (exception filter)', () => {
@@ -850,6 +1051,48 @@ describe('NestJS orchestrion subscriber: @Catch (exception filter)', () => {
     expect(json.name).toBe('HttpExceptionFilter');
     expect(json.attributes['sentry.op']).toBe('middleware');
     expect(json.attributes['sentry.origin']).toBe('auto.middleware.nestjs.exception_filter');
+  });
+
+  it('opens a span for a child that overrides `catch`', () => {
+    installTestAsyncContextStrategy();
+    initTestClient();
+    subscribeToNestChannels();
+    const spans = collectSpans();
+
+    class ParentFilter {
+      public catch(_exception: unknown, _host: unknown): string {
+        return 'parent';
+      }
+    }
+    class ChildFilter extends ParentFilter {
+      public override catch(_exception: unknown, _host: unknown): string {
+        return 'child';
+      }
+    }
+    applyCatch(ParentFilter);
+    applyCatch(ChildFilter);
+
+    expect(new ChildFilter().catch(new Error('test'), {})).toBe('child');
+    expect(spans.map(span => span.name)).toEqual(['ChildFilter']);
+  });
+
+  it('opens only the parent span for a child that inherits `catch`', () => {
+    installTestAsyncContextStrategy();
+    initTestClient();
+    subscribeToNestChannels();
+    const spans = collectSpans();
+
+    class ParentFilter {
+      public catch(_exception: unknown, _host: unknown): string {
+        return 'parent';
+      }
+    }
+    class ChildFilter extends ParentFilter {}
+    applyCatch(ParentFilter);
+    applyCatch(ChildFilter);
+
+    expect(new ChildFilter().catch(new Error('test'), {})).toBe('parent');
+    expect(spans.map(span => span.name)).toEqual(['ParentFilter']);
   });
 
   it('does not open a span when exception or host is absent', () => {

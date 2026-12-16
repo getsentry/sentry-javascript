@@ -118,9 +118,11 @@ export function copyReflectMetadata(from: object, to: object): void {
 /**
  * Mark a target class as patched (for the given pass) so it's instrumented
  * only once, and to stay idempotent across repeated subscriptions/decoration.
+ *
+ * NOTE: Due to inheritance, we cannot read target directly otherwise we can receive the value from the parent.
  */
 export function isTargetPatched(target: object, flag: 'sentryPatchedInjectable' | 'sentryPatchedCatch'): boolean {
-  if ((target as Record<string, unknown>)[flag]) {
+  if (Object.prototype.hasOwnProperty.call(target, flag)) {
     return true;
   }
   addNonEnumerableProperty(target, flag, true);

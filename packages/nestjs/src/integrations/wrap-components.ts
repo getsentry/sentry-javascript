@@ -12,12 +12,29 @@ import type { CallHandler, CatchTarget, InjectableTarget, MinimalNestJsExecution
  * Used by the orchestrion channel subscriber.
  */
 
+const methodProxies = new WeakSet<object>();
+
+function createMethodProxy(method: AnyFn, handler: ProxyHandler<AnyFn>): AnyFn {
+  const proxy = new Proxy(method, handler);
+  methodProxies.add(proxy);
+  return proxy;
+}
+
+/**
+ * `false` when a method from a class is already patched from an inherited class.
+ * `true` when a method is needed to be patched either because has not been seen
+ * or overwrites its parent and not recorded.
+ */
+function shouldWrapMethod(method: unknown): method is AnyFn {
+  return typeof method === 'function' && !methodProxies.has(method);
+}
+
 function patchInterceptor(
   target: InjectableTarget,
   intercept: AnyFn,
   seenContexts: WeakSet<MinimalNestJsExecutionContext>,
 ): AnyFn {
-  return new Proxy(intercept, {
+  return createMethodProxy(intercept, {
     apply: (originalIntercept, thisArg, argsIntercept) => {
       const context = argsIntercept[0] as MinimalNestJsExecutionContext | undefined;
       const next = argsIntercept[1] as CallHandler | undefined;
@@ -123,8 +140,8 @@ export function patchInjectableTarget(
   }
 
   // middleware
-  if (typeof proto.use === 'function') {
-    proto.use = new Proxy(proto.use, {
+  if (shouldWrapMethod(proto.use)) {
+    proto.use = createMethodProxy(proto.use, {
       apply: (originalUse, thisArgUse, argsUse) => {
         const [req, res, next] = argsUse as unknown[];
         if (!req || !res || !next || typeof next !== 'function') {
@@ -134,15 +151,15 @@ export function patchInjectableTarget(
         return startSpanManual(getMiddlewareSpanOptions(target), (span: Span) => {
           const nextProxy = getNextProxy(next as AnyFn, span, prevSpan);
           const rest = (argsUse as unknown[]).slice(3);
-          return (originalUse as AnyFn).apply(thisArgUse, [req, res, nextProxy, ...rest]);
+          return originalUse.apply(thisArgUse, [req, res, nextProxy, ...rest]);
         });
       },
     }) as InjectableTarget['prototype']['use'];
   }
 
   // guards
-  if (typeof proto.canActivate === 'function') {
-    proto.canActivate = new Proxy(proto.canActivate, {
+  if (shouldWrapMethod(proto.canActivate)) {
+    proto.canActivate = createMethodProxy(proto.canActivate, {
       apply: (originalCanActivate, thisArg, args) => {
         if (!args[0]) {
           return originalCanActivate.apply(thisArg, args);
@@ -155,8 +172,8 @@ export function patchInjectableTarget(
   }
 
   // pipes
-  if (typeof proto.transform === 'function') {
-    proto.transform = new Proxy(proto.transform, {
+  if (shouldWrapMethod(proto.transform)) {
+    proto.transform = createMethodProxy(proto.transform, {
       apply: (originalTransform, thisArg, args) => {
         if (!args[0] || !args[1]) {
           return originalTransform.apply(thisArg, args);
@@ -169,7 +186,7 @@ export function patchInjectableTarget(
   }
 
   // interceptors
-  if (typeof proto.intercept === 'function') {
+  if (shouldWrapMethod(proto.intercept)) {
     proto.intercept = patchInterceptor(
       target,
       proto.intercept as AnyFn,
@@ -187,13 +204,13 @@ export function patchCatchTarget(target: CatchTarget): void {
   const proto = target?.prototype;
   if (
     !proto ||
-    typeof proto.catch !== 'function' ||
+    !shouldWrapMethod(proto.catch) ||
     target.__SENTRY_INTERNAL__ ||
     isTargetPatched(target, 'sentryPatchedCatch')
   ) {
     return;
   }
-  proto.catch = new Proxy(proto.catch, {
+  proto.catch = createMethodProxy(proto.catch, {
     apply: (originalCatch, thisArg, args) => {
       const [exception, host] = args as unknown[];
       if (!exception || !host) {

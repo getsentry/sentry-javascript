@@ -24,6 +24,13 @@ describe('Nest', () => {
       expect(isTargetPatched(target, 'sentryPatchedInjectable')).toBe(false);
       expect(target.sentryPatchedInjectable).toBe(true);
     });
+
+    it('should return false if only the parent class is patched', () => {
+      class Parent {}
+      class Child extends Parent {}
+      expect(isTargetPatched(Parent, 'sentryPatchedInjectable')).toBe(false);
+      expect(isTargetPatched(Child, 'sentryPatchedInjectable')).toBe(false);
+    });
   });
 
   describe('SDK metadata', () => {
