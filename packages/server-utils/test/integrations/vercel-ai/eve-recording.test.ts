@@ -156,7 +156,7 @@ describe('Vercel AI content from eve events', () => {
       options,
     )!;
     if (input) {
-      withActiveSpan(span, () => eveContentEvents['model.call.started']({ input }));
+      withActiveSpan(span, () => eveContentEvents['model.call.started']({ idempotencyKey: 'model:1', input }));
     }
     return span;
   }
@@ -183,7 +183,10 @@ describe('Vercel AI content from eve events', () => {
     const invokeAgent = startInvokeAgent(input);
     const modelCall = startModelCall(invokeAgent);
     withActiveSpan(invokeAgent, () =>
-      eveContentEvents['model.call.settled']({ content: outputSent ? [{ type: 'text', text: 'Sunny.' }] : undefined }),
+      eveContentEvents['model.call.settled']({
+        idempotencyKey: 'model:1',
+        content: outputSent ? [{ type: 'text', text: 'Sunny.' }] : undefined,
+      }),
     );
     fallbackChannelResults.set(modelCall, {
       content: [{ type: 'text', text: 'It is sunny in Paris.' }],
@@ -276,7 +279,9 @@ describe('Vercel AI content from eve events', () => {
   it('drops the input eve sent for a model call that settled without using it', () => {
     setupEveClient();
     const invokeAgent = startInvokeAgent(eveInput);
-    withActiveSpan(invokeAgent, () => eveContentEvents['model.call.settled']({ content: [] }));
+    withActiveSpan(invokeAgent, () =>
+      eveContentEvents['model.call.settled']({ idempotencyKey: 'model:1', content: [] }),
+    );
 
     const modelCall = startModelCall(invokeAgent);
 

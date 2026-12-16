@@ -87,12 +87,12 @@ export const eveIntegration = /* @__PURE__ */ defineIntegration(() => {
  * back to these. eve sends `decide()` events from 1.15.
  */
 export const eveContentEvents = {
-  'model.call.started': (event: { input?: EveModelInput }): void => {
+  'model.call.started': (event: { idempotencyKey: string; input?: EveModelInput }): void => {
     if (event.input) {
       setEveModelInput(event.input);
     }
   },
-  'model.call.settled': (event: { content?: unknown }): void => {
+  'model.call.settled': (event: { idempotencyKey: string; content?: unknown }): void => {
     settleEveModelCall(event.content !== undefined);
   },
   'call.requested': (event: { callId: string; idempotencyKey: string; input?: unknown }): void => {
@@ -108,25 +108,25 @@ export const eveContentEvents = {
   'decision.settled': (event: {
     idempotencyKey: string;
     outcome?: string;
-    output?: { answers?: unknown };
-    usage?: Record<string, unknown> & { costUsd?: number };
+    output?: unknown;
+    usage?: unknown;
     responseId?: string;
     responseModelId?: string;
   }): void => {
+    const answers = isObjectLike(event.output) ? event.output.answers : undefined;
+    const cost = isObjectLike(event.usage) ? event.usage.costUsd : undefined;
     // Usage and the response id are not content, so they come even when eve withholds the answers.
     settleEveCall(
       event.idempotencyKey,
       event.outcome === 'completed'
         ? {
-            answers: event.output?.answers,
+            answers,
             usage: event.usage,
             response: { id: event.responseId, modelId: event.responseModelId },
-            ...(event.usage?.costUsd !== undefined && {
-              providerMetadata: { gateway: { cost: event.usage.costUsd } },
-            }),
+            ...(typeof cost === 'number' && { providerMetadata: { gateway: { cost } } }),
           }
         : undefined,
-      event.output?.answers !== undefined,
+      answers !== undefined,
     );
   },
 };
