@@ -101,9 +101,14 @@ describe.runIf(supports({ min: 22 }))('pi-ai integration', () => {
             const namesFrom = (origin: string): (string | undefined)[] =>
               spans.filter(span => span.attributes[SENTRY_ORIGIN]?.value === origin).map(span => span.name);
 
-            expect(namesFrom('auto.ai.pi_ai')).toEqual(['chat pi-model', 'chat pi-model', 'chat pi-model']);
+            expect(namesFrom('auto.ai.pi_ai')).toEqual([
+              'chat pi-model',
+              'chat pi-model',
+              'chat pi-model',
+              'chat pi-model',
+            ]);
             expect(namesFrom('auto.ai.openai')).toEqual(['chat direct-model', 'chat direct-model']);
-            expect(spans).toHaveLength(5);
+            expect(spans).toHaveLength(6);
           },
         })
         .start()

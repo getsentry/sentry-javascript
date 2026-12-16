@@ -1,6 +1,6 @@
 import * as Sentry from '@sentry/node';
 import { createServer } from 'node:http';
-import { streamSimple } from '@earendil-works/pi-ai/api/openai-completions';
+import { stream, streamSimple } from '@earendil-works/pi-ai/api/openai-completions';
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy';
 import { createModels, createProvider } from '@earendil-works/pi-ai/models';
 import OpenAI from 'openai';
@@ -74,6 +74,7 @@ await Sentry.startSpan({ name: 'pi-ai-provider-test' }, async () => {
   await Promise.all([sendWithPiAi(models.stream(model, context).result()), callOpenAi()]);
   // An API module called directly, without `Models` or the standalone functions.
   await sendWithPiAi(streamSimple(model, context, { apiKey: 'mock-api-key' }).result());
+  await sendWithPiAi(stream(model, context, { apiKey: 'mock-api-key' }).result());
 });
 
 server.close();
