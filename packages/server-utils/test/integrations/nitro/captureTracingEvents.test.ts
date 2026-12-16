@@ -11,6 +11,7 @@ import {
   setAsyncContextStrategy,
   spanToJSON,
   startSpan,
+  withIsolationScope,
 } from '@sentry/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setAsyncLocalStorageAsyncContextStrategy } from '../../../src/async-context';
@@ -20,23 +21,26 @@ import { TestClient } from '../../mocks/client';
 
 const h3RequestChannel = tracingChannel<H3TracingRequestEvent>('h3.request');
 
-function createH3Event(): H3TracingRequestEvent['event'] {
+function createH3Event(route = '/api/users/:id'): H3TracingRequestEvent['event'] {
   return {
     url: new URL('https://shop.example.com/api/users/42?include=profile'),
     req: { method: 'GET' },
-    context: { matchedRoute: { route: '/api/users/:id' }, params: { id: '42' } },
+    context: { matchedRoute: { route }, params: { id: '42' } },
   };
 }
 
 /** Publishes an `h3.request` event like h3's `tracingPlugin`, and returns the span that is active inside it. */
-function traceH3Request(type: H3TracingRequestEvent['type']): Promise<StreamedSpanJSON | undefined> {
+function traceH3Request(
+  type: H3TracingRequestEvent['type'],
+  event = createH3Event(),
+): Promise<StreamedSpanJSON | undefined> {
   return startSpan({ name: 'GET /api/users/42', op: HTTP_SERVER }, () =>
     h3RequestChannel.tracePromise(
       async () => {
         const activeSpan = getActiveSpan();
         return activeSpan && spanToJSON(activeSpan);
       },
-      { type, event: createH3Event() },
+      { type, event },
     ),
   );
 }
@@ -76,5 +80,24 @@ describe('captureTracingEvents with `middleware: false`', () => {
     expect(activeSpan?.name).toBe('GET /api/users/:id');
     expect(activeSpan?.attributes[SENTRY_OP]).toBe(HANDLER);
     expect(activeSpan?.attributes[SENTRY_ORIGIN]).toBe('auto.http.nitro.h3');
+  });
+
+  it('names the errors of the request after the h3 route', async () => {
+    const transactionName = await withIsolationScope(async isolationScope => {
+      await traceH3Request('route');
+      return isolationScope.getScopeData().transactionName;
+    });
+
+    expect(transactionName).toBe('GET /api/users/:id');
+  });
+
+  it('keeps the name of the errors of the request for a catch-all route', async () => {
+    const transactionName = await withIsolationScope(async isolationScope => {
+      isolationScope.setTransactionName('GET /api/users/42');
+      await traceH3Request('route', createH3Event('/**'));
+      return isolationScope.getScopeData().transactionName;
+    });
+
+    expect(transactionName).toBe('GET /api/users/42');
   });
 });
