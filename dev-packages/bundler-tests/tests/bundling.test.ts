@@ -1,4 +1,4 @@
-import { describe, expect, beforeAll, test } from 'vitest';
+import { describe, expect, beforeAll, test, vi } from 'vitest';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -109,16 +109,16 @@ async function bundleWithVite(mode: BundleMode): Promise<string> {
   rimraf(outDir);
 
   // In Vitest, NODE_ENV is always 'test', so we need to override it here
-  const prev = process.env.NODE_ENV;
-  process.env.NODE_ENV = mode;
-
-  await viteBuild({
-    mode,
-    root: path.dirname(fixtureEntry('basic')),
-    build: { outDir, minify: mode === 'production' },
-  });
-
-  process.env.NODE_ENV = prev;
+  vi.stubEnv('NODE_ENV', mode);
+  try {
+    await viteBuild({
+      mode,
+      root: path.dirname(fixtureEntry('basic')),
+      build: { outDir, minify: mode === 'production' },
+    });
+  } finally {
+    vi.unstubAllEnvs();
+  }
 
   return readAllJs(outDir);
 }
@@ -232,12 +232,12 @@ async function bundleWithEsbuild(entrySource: string, options: esbuild.BuildOpti
   const result = await esbuild.build({
     stdin: { contents: entrySource, resolveDir: path.join(__dirname, '..'), loader: 'js' },
     bundle: true,
-    write: false,
     format: 'esm',
     minify: true,
     logLevel: 'silent',
     platform: 'node',
     ...options,
+    write: false,
   });
   return result.outputFiles[0]!.text;
 }
@@ -253,12 +253,13 @@ describe('flat esm tree-shaking', () => {
     expect(Buffer.byteLength(code)).toBeLessThan(15_000);
   });
 
-  test('esbuild drops unused oRPC instrumentation from Cloudflare workers', async () => {
+  test('esbuild drops unused oRPC and Vercel Cron integrations from Cloudflare workers', async () => {
     const code = await bundleWithEsbuild(
       `import { withSentry } from '@sentry/cloudflare'; export default withSentry(() => ({}), { fetch: () => new Response('') });`,
       { platform: 'browser', conditions: ['workerd', 'worker', 'browser'], external: ['node:*'], keepNames: true },
     );
     expect(code).not.toContain('RPCHandlerCodec');
+    expect(code).not.toContain('VercelCrons');
   });
 
   test('esbuild drops the vendored transformer libraries from init()', async () => {

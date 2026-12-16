@@ -25,7 +25,7 @@ export const orpcConfig = [
   },
 ] satisfies InstrumentationConfig[];
 
-export const orpcModuleNames = getModuleNames(orpcConfig);
+export const orpcModuleNames = /* @__PURE__ */ getModuleNames(orpcConfig);
 
 export const orpcChannels = {
   ORPC_EXECUTE_PROCEDURE: 'orchestrion:@orpc/server:executeProcedure',
