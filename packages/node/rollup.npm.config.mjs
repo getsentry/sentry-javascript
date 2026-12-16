@@ -35,6 +35,22 @@ function makeLazyReplacePlugin(replacements, { delimiters: [delimiterStart, deli
   };
 }
 
+// Turbopack takes the `new Worker()` calls in the runtime entry for unknown
+// paths, and traces every file in and below its directory. The flat builds would put it next to the
+// bundler plugins, so it gets a directory of its own.
+function isolateRuntimeEntry(config) {
+  if (config.output.preserveModules) {
+    return config;
+  }
+  return {
+    ...config,
+    output: {
+      ...config.output,
+      entryFileNames: chunk => (chunk.name === 'index' ? 'runtime/index.js' : '[name].js'),
+    },
+  };
+}
+
 export default [
   // The `@sentry/node/import` entry (`node --import @sentry/node/import app.js`), which registers
   // the orchestrion diagnostics-channel injection before the app loads.
@@ -77,5 +93,5 @@ export default [
         }),
       ),
     ),
-  ),
+  ).map(isolateRuntimeEntry),
 ];

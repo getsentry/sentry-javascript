@@ -9,7 +9,7 @@ import {
   winterCGRequestToRequestData,
   withIsolationScope,
 } from '@sentry/core';
-import { getMiddlewareSegmentNameForPath } from './utils/middlewareSegmentName';
+import { getMiddlewareSegmentForPath } from './utils/middlewareSegmentName';
 import { flushSafelyWithTimeout, waitUntil } from './utils/responseEnd';
 import type { EdgeRouteHandler } from '../edge/types';
 
@@ -38,7 +38,7 @@ export function wrapMiddlewareWithSentry<H extends EdgeRouteHandler>(
             normalizedRequest: winterCGRequestToRequestData(req),
           });
           currentScope.setTransactionName(
-            getMiddlewareSegmentNameForPath(req.method, parseStringToURLObject(req.url)?.pathname),
+            getMiddlewareSegmentForPath(req.method, parseStringToURLObject(req.url)?.pathname).name,
           );
         } else {
           currentScope.setTransactionName('middleware');

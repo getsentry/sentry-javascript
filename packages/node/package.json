@@ -13,7 +13,7 @@
     "/build",
     "/src/**/*.ts"
   ],
-  "main": "build/cjs/index.js",
+  "main": "build/cjs/runtime/index.js",
   "module": "build/esm/index.js",
   "types": "build/types/index.d.ts",
   "exports": {
@@ -24,14 +24,14 @@
         "workerd": "./build/esm/index.js",
         "worker": "./build/esm/index.js",
         "edge-light": "./build/esm/index.js",
-        "node": "./build/esm-flat/index.js",
+        "node": "./build/esm-flat/runtime/index.js",
         "browser": "./build/esm/index.js",
         "module": "./build/esm/index.js",
-        "default": "./build/esm-flat/index.js"
+        "default": "./build/esm-flat/runtime/index.js"
       },
       "require": {
         "types": "./build/types/index.d.ts",
-        "default": "./build/cjs/index.js"
+        "default": "./build/cjs/runtime/index.js"
       }
     },
     "./import": {

@@ -7,10 +7,11 @@ import {
   SENTRY_ORIGIN,
   SENTRY_SEGMENT_NAME_SOURCE,
   URL_PATH,
+  URL_TEMPLATE,
 } from '@sentry/conventions/attributes';
 import { HTTP_SERVER, MIDDLEWARE } from '@sentry/conventions/op';
 import { stripUrlQueryAndFragment } from '@sentry/core';
-import { getMiddlewareSegmentNameForPath, MIDDLEWARE_SPAN_NAME_REGEX } from '../common/utils/middlewareSegmentName';
+import { getMiddlewareSegmentForPath, MIDDLEWARE_SPAN_NAME_REGEX } from '../common/utils/middlewareSegmentName';
 import { ATTR_NEXT_ROUTE, ATTR_NEXT_SPAN_NAME, ATTR_NEXT_SPAN_TYPE } from '../common/nextSpanAttributes';
 import { TRANSACTION_ATTR_SENTRY_ROUTE_BACKFILL } from '../common/span-attributes-with-logic-attached';
 import { backfillHttpResponseStatusCode } from '../common/utils/backfillHttpResponseStatusCode';
@@ -84,9 +85,13 @@ export function enhanceHandleRequestRootSpan(span: MutableRootSpan): void {
 
   if (middlewareMethod) {
     // Unlike the path of the proxy, the path of the request span of next-server includes the `basePath`.
-    span.setName(getMiddlewareSegmentNameForPath(middlewareMethod, typeof target === 'string' ? target : undefined));
+    const segment = getMiddlewareSegmentForPath(middlewareMethod, typeof target === 'string' ? target : undefined);
+    span.setName(segment.name);
     span.setOp(MIDDLEWARE);
     attributes[SENTRY_SEGMENT_NAME_SOURCE] = 'route';
+    if (segment.route) {
+      attributes[URL_TEMPLATE] = segment.route;
+    }
   }
 
   // Next.js overrides transaction names for page loads that throw an error

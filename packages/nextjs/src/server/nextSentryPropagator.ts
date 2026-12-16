@@ -6,6 +6,7 @@ import {
   HTTP_TARGET,
   SENTRY_SEGMENT_NAME_SOURCE,
   URL_PATH,
+  URL_TEMPLATE,
 } from '@sentry/conventions/attributes';
 import type { Span } from '@sentry/core';
 import {
@@ -21,7 +22,7 @@ import { _INTERNAL_getRenderStart } from '@sentry/core/server';
 import { SentryPropagator } from '@sentry/opentelemetry';
 import { ATTR_NEXT_SPAN_TYPE } from '../common/nextSpanAttributes';
 import { createLiveRootSpanAdapter } from '../common/utils/liveRootSpanAdapter';
-import { getMiddlewareSegmentNameForPath } from '../common/utils/middlewareSegmentName';
+import { getMiddlewareSegmentForPath } from '../common/utils/middlewareSegmentName';
 import {
   createTraceHandOff,
   extractTraceHandOff,
@@ -136,10 +137,9 @@ function nameProxyRootSpan(span: Span): void {
   }
 
   // Unlike the path of the proxy, the path of the request span of next-server includes the `basePath`.
-  createLiveRootSpanAdapter(rootSpan).setName(
-    getMiddlewareSegmentNameForPath(method.toUpperCase(), typeof target === 'string' ? target : undefined),
-  );
-  rootSpan.setAttribute(SENTRY_SEGMENT_NAME_SOURCE, 'route');
+  const segment = getMiddlewareSegmentForPath(method.toUpperCase(), typeof target === 'string' ? target : undefined);
+  createLiveRootSpanAdapter(rootSpan).setName(segment.name);
+  rootSpan.setAttributes({ [SENTRY_SEGMENT_NAME_SOURCE]: 'route', [URL_TEMPLATE]: segment.route });
 }
 
 /**

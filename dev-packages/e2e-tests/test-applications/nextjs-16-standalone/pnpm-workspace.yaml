@@ -1,3 +1,4 @@
 allowBuilds:
+  '@sentry/node-native-stacktrace': true
   unrs-resolver: true
 minimumReleaseAge: 0

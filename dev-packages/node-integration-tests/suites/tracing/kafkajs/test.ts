@@ -10,13 +10,15 @@ describeWithDockerCompose('kafkajs', { workingDirectory: [__dirname] }, () => {
     cleanupChildProcesses();
   });
 
-  createEsmAndCjsTests(__dirname, 'scenario.mjs', 'instrument.mjs', (createRunner, test) => {
+  createEsmAndCjsTests(__dirname, 'scenario.mjs', 'instrument.mjs', (createRunner, test, mode) => {
     test('traces producers and consumers', { timeout: 90_000 }, async () => {
       // The producer and consumer transactions can arrive in any order,
       // so we collect them and assert after both have been received.
       const receivedTransactions: TransactionEvent[] = [];
+      const topic = `test-topic-${mode}`;
 
       await createRunner()
+        .withEnv({ KAFKA_TOPIC: topic })
         .expect({
           transaction: (transaction: TransactionEvent) => {
             receivedTransactions.push(transaction);
@@ -47,8 +49,8 @@ describeWithDockerCompose('kafkajs', { workingDirectory: [__dirname] }, () => {
               });
             }
 
-            expect(producer!.transaction).toBe('send test-topic');
-            expect(consumer!.transaction).toBe('process test-topic');
+            expect(producer!.transaction).toBe(`send ${topic}`);
+            expect(consumer!.transaction).toBe(`process ${topic}`);
 
             expect(producer!.contexts?.trace).toMatchObject(
               expect.objectContaining({
@@ -56,7 +58,7 @@ describeWithDockerCompose('kafkajs', { workingDirectory: [__dirname] }, () => {
                 status: 'ok',
                 data: expect.objectContaining({
                   'messaging.system': 'kafka',
-                  'messaging.destination.name': 'test-topic',
+                  'messaging.destination.name': topic,
                   'sentry.kind': 'producer',
                   'sentry.op': 'queue.publish',
                   'sentry.origin': producerOrigin,
@@ -70,7 +72,7 @@ describeWithDockerCompose('kafkajs', { workingDirectory: [__dirname] }, () => {
                 status: 'ok',
                 data: expect.objectContaining({
                   'messaging.system': 'kafka',
-                  'messaging.destination.name': 'test-topic',
+                  'messaging.destination.name': topic,
                   'sentry.kind': 'consumer',
                   'sentry.op': 'queue.process',
                   'sentry.origin': consumerOrigin,
