@@ -57,7 +57,8 @@ const _functionToStringIntegration = (() => {
 }) satisfies IntegrationFn;
 
 /**
- * Patch toString calls to return proper name for wrapped functions.
+ * Makes `toString()` of functions wrapped by Sentry return the source of the original function, so code that
+ * inspects functions keeps working. Enabled by default.
  *
  * ```js
  * Sentry.init({

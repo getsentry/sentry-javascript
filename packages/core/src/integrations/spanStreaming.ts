@@ -21,6 +21,10 @@ interface SpanStreamingOptions {
   flushOnSegmentEnd?: boolean;
 }
 
+/**
+ * Sends spans to Sentry as they finish, instead of waiting for the whole transaction. The SDK adds it for you when
+ * `traceLifecycle: 'stream'` is set, so you only need to add it to change its options.
+ */
 export const spanStreamingIntegration = defineIntegration((options: SpanStreamingOptions = {}) => {
   const flushOnSegmentEnd = options.flushOnSegmentEnd ?? true;
 

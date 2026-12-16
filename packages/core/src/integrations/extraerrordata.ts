@@ -40,6 +40,9 @@ const _extraErrorDataIntegration = ((options: Partial<ExtraErrorDataOptions> = {
   };
 }) satisfies IntegrationFn;
 
+/**
+ * Adds the custom properties of error objects (anything besides `name`, `message` and `stack`) to the event.
+ */
 export const extraErrorDataIntegration = defineIntegration(_extraErrorDataIntegration);
 
 function _enhanceEventWithErrorData(
