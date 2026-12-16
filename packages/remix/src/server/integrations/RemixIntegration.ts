@@ -15,6 +15,6 @@ const _remixIntegration = (() => {
 }) satisfies IntegrationFn;
 
 /**
- * Adds tracing for server-side Remix v2 requests, loaders and actions.
+ * Adds tracing for server-side Remix 2 requests, loaders and actions.
  */
 export const remixIntegration = defineIntegration(_remixIntegration);
