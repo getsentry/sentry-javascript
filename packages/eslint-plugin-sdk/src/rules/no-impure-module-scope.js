@@ -17,6 +17,7 @@
  * annotated function call.
  */
 
+const { posix: path } = require('node:path');
 const { splitPackagePath } = require('../utils/browser-facing');
 const { unwrap, isConstantExpression, isPureBuiltin } = require('../utils/pure-expressions');
 const { KNOWN_GLOBALS } = require('../utils/known-globals');
@@ -32,8 +33,7 @@ const ENTRY_SCRIPTS = [
 
 const PURE_COMMENT = /^\s*[@#]__PURE__\s*$/;
 
-function isInScope(filename) {
-  const location = splitPackagePath(filename);
+function isInScope(location) {
   return (
     !!location &&
     IN_SCOPE_PACKAGES.has(location.pkg) &&
@@ -65,13 +65,21 @@ module.exports = {
   },
 
   create(context) {
-    if (!isInScope(context.filename)) {
+    const location = splitPackagePath(context.filename);
+    if (!isInScope(location)) {
       return {};
     }
 
     const sourceCode = context.sourceCode;
 
-    function hasPureComment(node) {
+    const integrationFactories = new Set();
+
+    function isPureCall(node) {
+      const callee = unwrap(node.callee);
+      if (node.type === 'CallExpression' && callee.type === 'Identifier' && integrationFactories.has(callee.name)) {
+        return true;
+      }
+
       return sourceCode.getCommentsBefore(node).some(comment => PURE_COMMENT.test(comment.value));
     }
 
@@ -163,7 +171,7 @@ module.exports = {
 
         case 'CallExpression':
         case 'NewExpression':
-          if (hasPureComment(node) || isPureBuiltin(node, checkExpression)) {
+          if (isPureCall(node) || isPureBuiltin(node, checkExpression)) {
             return node.arguments.every(arg =>
               // Report the spread, not the call: the call already has its annotation.
               arg.type === 'SpreadElement' ? fail('spread', arg) : checkExpression(arg, shouldReport),
@@ -307,8 +315,17 @@ module.exports = {
         const conventions = ['@sentry/conventions/op', '@sentry/conventions/attributes'].includes(
           declaration.source.value,
         );
+        // Only core's own build sees the __NO_SIDE_EFFECTS__ annotation on defineIntegration.
+        const source = declaration.source.value;
+        const coreIntegration =
+          location.pkg === 'core' &&
+          source.startsWith('.') &&
+          path.join(path.dirname(location.path), source) === 'src/integration';
         for (const specifier of declaration.specifiers) {
           moduleNames.add(specifier.local.name);
+          if (coreIntegration && specifier.imported?.name === 'defineIntegration') {
+            integrationFactories.add(specifier.local.name);
+          }
           if (conventions && specifier.type === 'ImportSpecifier') {
             conventionKeys.add(specifier.local.name);
           }

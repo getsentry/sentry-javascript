@@ -657,6 +657,6 @@ const _supabaseIntegration = ((supabaseClient: unknown, options: { sendOperation
   };
 }) satisfies IntegrationFn;
 
-export const supabaseIntegration = /* @__PURE__ */ defineIntegration((options: SupabaseIntegrationOptions) => {
+export const supabaseIntegration = defineIntegration((options: SupabaseIntegrationOptions) => {
   return _supabaseIntegration(options.supabaseClient, { sendOperationData: options.sendOperationData });
 }) satisfies IntegrationFn;

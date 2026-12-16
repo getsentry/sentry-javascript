@@ -27,4 +27,4 @@ const _linkedErrorsIntegration = ((options: LinkedErrorsOptions = {}) => {
   };
 }) satisfies IntegrationFn;
 
-export const linkedErrorsIntegration = /* @__PURE__ */ defineIntegration(_linkedErrorsIntegration);
+export const linkedErrorsIntegration = defineIntegration(_linkedErrorsIntegration);

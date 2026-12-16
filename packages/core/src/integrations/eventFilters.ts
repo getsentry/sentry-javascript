@@ -49,25 +49,23 @@ const INTEGRATION_NAME = 'EventFilters' as const;
  *
  * Events filtered by this integration will not be sent to Sentry.
  */
-export const eventFiltersIntegration = /* @__PURE__ */ defineIntegration(
-  (options: Partial<EventFiltersOptions> = {}) => {
-    let mergedOptions: Partial<EventFiltersOptions> | undefined;
-    return {
-      name: INTEGRATION_NAME,
-      setup(client) {
+export const eventFiltersIntegration = defineIntegration((options: Partial<EventFiltersOptions> = {}) => {
+  let mergedOptions: Partial<EventFiltersOptions> | undefined;
+  return {
+    name: INTEGRATION_NAME,
+    setup(client) {
+      const clientOptions = client.getOptions();
+      mergedOptions = _mergeOptions(options, clientOptions);
+    },
+    processEvent(event, _hint, client) {
+      if (!mergedOptions) {
         const clientOptions = client.getOptions();
         mergedOptions = _mergeOptions(options, clientOptions);
-      },
-      processEvent(event, _hint, client) {
-        if (!mergedOptions) {
-          const clientOptions = client.getOptions();
-          mergedOptions = _mergeOptions(options, clientOptions);
-        }
-        return _shouldDropEvent(event, mergedOptions) ? null : event;
-      },
-    };
-  },
-);
+      }
+      return _shouldDropEvent(event, mergedOptions) ? null : event;
+    },
+  };
+});
 
 function _mergeOptions(
   internalOptions: Partial<EventFiltersOptions> = {},

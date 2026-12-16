@@ -40,7 +40,7 @@ const _extraErrorDataIntegration = ((options: Partial<ExtraErrorDataOptions> = {
   };
 }) satisfies IntegrationFn;
 
-export const extraErrorDataIntegration = /* @__PURE__ */ defineIntegration(_extraErrorDataIntegration);
+export const extraErrorDataIntegration = defineIntegration(_extraErrorDataIntegration);
 
 function _enhanceEventWithErrorData(
   event: Event,

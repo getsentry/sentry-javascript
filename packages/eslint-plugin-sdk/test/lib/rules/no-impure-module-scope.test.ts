@@ -29,6 +29,14 @@ describe('no-impure-module-scope', () => {
           filename: FILE,
           code: "import { defineIntegration } from '@sentry/core'; const _foo = () => ({ name: 'Foo' }); export const fooIntegration = /* @__PURE__ */ defineIntegration(_foo);",
         },
+        {
+          filename: CORE_FILE,
+          code: "import { defineIntegration } from '../integration'; const x = defineIntegration(() => ({}));",
+        },
+        {
+          filename: '/repo/packages/core/src/integrations/featureFlags/example.ts',
+          code: "import { defineIntegration as define } from '../../integration'; const x = define(() => ({}));",
+        },
         // Reads of imports, module-scope names and known globals, and operators that do not convert.
         {
           filename: FILE,
@@ -99,6 +107,38 @@ describe('no-impure-module-scope', () => {
               type: 'NewExpression',
               suggestions: [
                 { messageId: 'addPure', output: "const keys = /* @__PURE__ */ new Set('a b'.split(' '));" },
+              ],
+            },
+          ],
+        },
+        {
+          filename: CORE_FILE,
+          code: "import { defineIntegration } from './integration'; const x = defineIntegration(fn);",
+          errors: [
+            {
+              messageId: 'annotate',
+              suggestions: [
+                {
+                  messageId: 'addPure',
+                  output:
+                    "import { defineIntegration } from './integration'; const x = /* @__PURE__ */ defineIntegration(fn);",
+                },
+              ],
+            },
+          ],
+        },
+        {
+          filename: CORE_FILE,
+          code: "import { defineIntegration } from '../integration'; const x = defineIntegration(make());",
+          errors: [
+            {
+              messageId: 'annotate',
+              suggestions: [
+                {
+                  messageId: 'addPure',
+                  output:
+                    "import { defineIntegration } from '../integration'; const x = defineIntegration(/* @__PURE__ */ make());",
+                },
               ],
             },
           ],

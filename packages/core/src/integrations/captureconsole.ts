@@ -49,7 +49,7 @@ const _captureConsoleIntegration = ((options: CaptureConsoleOptions = {}) => {
 /**
  * Send Console API calls as Sentry Events.
  */
-export const captureConsoleIntegration = /* @__PURE__ */ defineIntegration(_captureConsoleIntegration);
+export const captureConsoleIntegration = defineIntegration(_captureConsoleIntegration);
 
 function consoleHandler(args: unknown[], level: string, handled: boolean): void {
   const severityLevel = severityLevelFromString(level);

@@ -47,7 +47,7 @@ interface Options {
 /**
  * This integration allows you to filter out, or tag error events that do not come from user code marked with a bundle key via the Sentry bundler plugins.
  */
-export const thirdPartyErrorFilterIntegration = /* @__PURE__ */ defineIntegration((options: Options) => {
+export const thirdPartyErrorFilterIntegration = defineIntegration((options: Options) => {
   const ignoreSentryInternalFrames = options.ignoreSentryInternalFrames ?? false;
 
   return {

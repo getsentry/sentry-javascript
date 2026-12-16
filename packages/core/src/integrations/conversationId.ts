@@ -43,4 +43,4 @@ const _conversationIdIntegration = (() => {
  * and applies it to spans when they start. This ensures the conversation ID is
  * available for all AI-related operations.
  */
-export const conversationIdIntegration = /* @__PURE__ */ defineIntegration(_conversationIdIntegration);
+export const conversationIdIntegration = defineIntegration(_conversationIdIntegration);

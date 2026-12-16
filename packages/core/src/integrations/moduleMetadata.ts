@@ -12,7 +12,7 @@ import { forEachEnvelopeItem } from '../utils/envelope';
  * under the `module_metadata` property. This can be used to help in tagging or routing of events from different teams
  * our sources
  */
-export const moduleMetadataIntegration = /* @__PURE__ */ defineIntegration(() => {
+export const moduleMetadataIntegration = defineIntegration(() => {
   return {
     name: 'ModuleMetadata' as const,
     setup(client) {

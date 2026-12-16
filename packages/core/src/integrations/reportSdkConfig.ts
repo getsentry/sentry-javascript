@@ -50,9 +50,7 @@ const _experimentalReportSdkConfigIntegration = (() => ({
  *
  * @experimental This integration may change or be removed without notice.
  */
-export const experimentalReportSdkConfigIntegration = /* @__PURE__ */ defineIntegration(
-  _experimentalReportSdkConfigIntegration,
-);
+export const experimentalReportSdkConfigIntegration = defineIntegration(_experimentalReportSdkConfigIntegration);
 
 // Sort object keys recursively, preserving array order. Replace functions
 // and unsupported values with fingerprints before hashing the config.

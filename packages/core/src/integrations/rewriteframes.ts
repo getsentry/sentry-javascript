@@ -52,7 +52,7 @@ interface RewriteFramesOptions {
 /**
  * Rewrite event frames paths.
  */
-export const rewriteFramesIntegration = /* @__PURE__ */ defineIntegration((options: RewriteFramesOptions = {}) => {
+export const rewriteFramesIntegration = defineIntegration((options: RewriteFramesOptions = {}) => {
   const root = options.root;
   const prefix = options.prefix || 'app:///';
 

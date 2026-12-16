@@ -39,4 +39,4 @@ const _serveTunnelIntegration = ((options: ServerTunnelOptions = {}) => {
  * });
  * ```
  */
-export const serveTunnelIntegration = /* @__PURE__ */ defineIntegration(_serveTunnelIntegration);
+export const serveTunnelIntegration = defineIntegration(_serveTunnelIntegration);
