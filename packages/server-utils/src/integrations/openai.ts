@@ -147,7 +147,7 @@ function wrapStreamResult(span: Span, data: OpenAiChannelContext): boolean {
 }
 
 /**
- * Adds tracing for calls made with the OpenAI SDK (`openai` v4–v7), including chat completions, responses and
+ * Adds tracing for calls made with the OpenAI SDK (`openai` >=4 <8), including chat completions, responses and
  * embeddings. Requires the Sentry runtime hook (`--import`) or a Sentry bundler plugin.
  */
 export const openAIIntegration = /* @__PURE__ */ defineIntegration(_openAIIntegration);

@@ -8,8 +8,8 @@ import { createOpenAiCompatibleIntegration } from './openai-compatible';
 export const GROQ_INTEGRATION_NAME = 'Groq' as const;
 
 /**
- * Adds tracing for chat completions and embeddings made with `groq-sdk` (>=0.3.0 <2). Requires the Sentry runtime
- * hook (`--import`) or a Sentry bundler plugin.
+ * Adds tracing for chat completions and embeddings made with the Groq SDK (`groq-sdk` >=0.3.0 <2). Requires the Sentry
+ * runtime hook (`--import`) or a Sentry bundler plugin.
  */
 export const groqIntegration = /* @__PURE__ */ (() =>
   defineIntegration(

@@ -172,7 +172,7 @@ function getQueryText(data: NeonQueryData | undefined): string | undefined {
 }
 
 /**
- * Adds tracing for queries made with `@neondatabase/serverless` v1, over both the WebSocket and the HTTP driver.
- * Requires the Sentry runtime hook (`--import`) or a Sentry bundler plugin.
+ * Adds tracing for queries made with Neon (`@neondatabase/serverless` >=1 <2), over both the WebSocket and the HTTP
+ * driver. Requires the Sentry runtime hook (`--import`) or a Sentry bundler plugin.
  */
 export const neonIntegration = /* @__PURE__ */ defineIntegration(_neonIntegration);

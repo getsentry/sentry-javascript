@@ -324,10 +324,9 @@ function instrumentNodeRedis(options: RedisIntegrationOptions): void {
 }
 
 /**
- * Adds tracing for commands sent with [redis](https://www.npmjs.com/package/redis) (v2.6–v5) and
- * [ioredis](https://www.npmjs.com/package/ioredis) (v2+), including multi/pipeline batches. Set `cachePrefixes` to
- * also record cache hits and misses. `redis` before 5.12 and `ioredis` before 5.11 require the Sentry runtime hook
- * (`--import`) or a Sentry bundler plugin.
+ * Adds tracing for commands sent with Redis clients (`redis` >=2.6 <6, `ioredis` >=2), including multi/pipeline
+ * batches. Set `cachePrefixes` to also record cache hits and misses. `redis` before 5.12 and `ioredis` before 5.11
+ * require the Sentry runtime hook (`--import`) or a Sentry bundler plugin.
  *
  * @example
  * ```javascript

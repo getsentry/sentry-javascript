@@ -23,8 +23,8 @@ const _expressIntegration = ((options: ExpressIntegrationOptions = {}) => {
 }) satisfies IntegrationFn;
 
 /**
- * Adds tracing for Express v4 and v5, so middleware and route handlers show up in traces and transactions are named
- * after the matched route. Use `setupExpressErrorHandler` to capture errors. Requires the Sentry runtime hook
+ * Adds tracing for Express (`express` >=4 <6), so middleware and route handlers show up in traces and transactions are
+ * named after the matched route. Use `setupExpressErrorHandler` to capture errors. Requires the Sentry runtime hook
  * (`--import`) or a Sentry bundler plugin.
  */
 export const expressIntegration = /* @__PURE__ */ defineIntegration(_expressIntegration);

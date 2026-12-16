@@ -55,7 +55,7 @@ function instrumentPiDurable(options: PiDurableOptions): void {
 }
 
 /**
- * Adds tracing for pi-durable (`@earendil-works/pi-durable` v1, experimental API) agent runs and their tool calls.
+ * Adds tracing for pi-durable (`@earendil-works/pi-durable` >=1 <2, experimental API) agent runs and their tool calls.
  * Model calls are traced by `piAiIntegration`. Requires the Sentry runtime hook (`--import`) or a Sentry bundler
  * plugin.
  */

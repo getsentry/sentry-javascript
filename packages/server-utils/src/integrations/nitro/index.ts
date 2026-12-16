@@ -114,7 +114,7 @@ const _nitroIntegration = ((options: NitroIntegrationOptions = {}) => {
 }) satisfies IntegrationFn;
 
 /**
- * Adds tracing for Nitro apps on h3 v2, covering requests, middleware and cache operations, and continues server
+ * Adds tracing for Nitro apps (`h3` >=2.0.0), covering requests, middleware and cache operations, and continues server
  * traces in the browser. Errors are captured by the Nitro plugin of `@sentry/nitro` or `@sentry/nuxt`.
  */
 export const nitroIntegration = /* @__PURE__ */ defineIntegration(_nitroIntegration);

@@ -174,7 +174,7 @@ function getJDBCString(host: string | undefined, port: number | undefined, datab
 }
 
 /**
- * Adds tracing for queries made with `mysql` v2. Requires the Sentry runtime hook (`--import`) or a Sentry bundler
- * plugin.
+ * Adds tracing for queries made with MySQL (`mysql` >=2 <3). Requires the Sentry runtime hook (`--import`) or a Sentry
+ * bundler plugin.
  */
 export const mysqlIntegration = /* @__PURE__ */ defineIntegration(_mysqlIntegration);

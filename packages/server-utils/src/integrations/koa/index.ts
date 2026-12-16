@@ -261,7 +261,7 @@ function getMiddlewareMetadata(
 }
 
 /**
- * Adds tracing for Koa v2–v3 middleware and routes. Requires the Sentry runtime hook (`--import`) or a Sentry
+ * Adds tracing for Koa (`koa` >=2 <4) middleware and routes. Requires the Sentry runtime hook (`--import`) or a Sentry
  * bundler plugin.
  */
 export const koaIntegration = /* @__PURE__ */ defineIntegration(_koaIntegration);

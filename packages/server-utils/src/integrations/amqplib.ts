@@ -668,7 +668,7 @@ function getHeaderAsString(headers: Record<string, unknown> | undefined, key: st
 }
 
 /**
- * Adds tracing for messages published and consumed with `amqplib` (RabbitMQ), versions >=0.5.5 <3. Requires the
- * Sentry runtime hook (`--import`) or a Sentry bundler plugin.
+ * Adds tracing for messages published and consumed with RabbitMQ (`amqplib` >=0.5.5 <3). Requires the Sentry runtime
+ * hook (`--import`) or a Sentry bundler plugin.
  */
 export const amqplibIntegration = /* @__PURE__ */ defineIntegration(_amqplibIntegration);

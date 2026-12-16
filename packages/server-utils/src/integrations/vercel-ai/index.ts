@@ -32,8 +32,8 @@ const _vercelAIIntegration = ((options: VercelAiOptions = {}) => {
 }) satisfies IntegrationFn;
 
 /**
- * Adds tracing for the Vercel AI SDK (`ai` v4–v7). v4–v6 require the Sentry runtime hook (`--import`) or a Sentry
- * bundler plugin.
+ * Adds tracing for the Vercel AI SDK (`ai` >=4 <8). Versions before 7 require the Sentry runtime hook (`--import`) or a
+ * Sentry bundler plugin.
  */
 export const vercelAIIntegration = /* @__PURE__ */ defineIntegration(_vercelAIIntegration);
 

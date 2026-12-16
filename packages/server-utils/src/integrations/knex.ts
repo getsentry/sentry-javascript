@@ -297,7 +297,7 @@ function extractPortFromConnectionString(connectionString: string | undefined): 
 }
 
 /**
- * Adds tracing for queries run with `knex` (>=0.10.0 <4). Requires the Sentry runtime hook (`--import`) or a Sentry
- * bundler plugin.
+ * Adds tracing for queries run with Knex (`knex` >=0.10.0 <4). Requires the Sentry runtime hook (`--import`) or a
+ * Sentry bundler plugin.
  */
 export const knexIntegration = /* @__PURE__ */ defineIntegration(_knexIntegration);

@@ -303,7 +303,7 @@ function getConnectionString(params: PgConnectionParams): string {
 }
 
 /**
- * Adds tracing for queries made with `pg` (node-postgres) v8, including connections from `pg-pool`. Requires the
- * Sentry runtime hook (`--import`) or a Sentry bundler plugin.
+ * Adds tracing for queries made with node-postgres (`pg` >=8.0.3 <9), including connections from `pg-pool`. Requires
+ * the Sentry runtime hook (`--import`) or a Sentry bundler plugin.
  */
 export const postgresIntegration = /* @__PURE__ */ defineIntegration(_postgresIntegration);

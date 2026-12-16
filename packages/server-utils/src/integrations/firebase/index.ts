@@ -16,7 +16,7 @@ const _firebaseIntegration = (() => {
 }) satisfies IntegrationFn;
 
 /**
- * Adds tracing for Firestore operations (`@firebase/firestore` v3–v4) and Cloud Functions for Firebase
- * (`firebase-functions` v6). Requires the Sentry runtime hook (`--import`) or a Sentry bundler plugin.
+ * Adds tracing for Firestore operations (`@firebase/firestore` >=3 <5) and Cloud Functions for Firebase
+ * (`firebase-functions` >=6 <7). Requires the Sentry runtime hook (`--import`) or a Sentry bundler plugin.
  */
 export const firebaseIntegration = /* @__PURE__ */ defineIntegration(_firebaseIntegration);

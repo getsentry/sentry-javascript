@@ -148,7 +148,7 @@ function getServerPort(url: URL): number {
 }
 
 /**
- * Adds tracing for queries made with `@clickhouse/client` and `@clickhouse/client-web` (>=1.1.0 <2). Requires the
- * Sentry runtime hook (`--import`) or a Sentry bundler plugin.
+ * Adds tracing for queries made with ClickHouse (`@clickhouse/client` and `@clickhouse/client-web` >=1.1.0 <2).
+ * Requires the Sentry runtime hook (`--import`) or a Sentry bundler plugin.
  */
 export const clickhouseIntegration = /* @__PURE__ */ defineIntegration(_clickhouseIntegration);

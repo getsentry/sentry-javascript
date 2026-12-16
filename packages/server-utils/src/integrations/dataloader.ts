@@ -202,7 +202,7 @@ function startInactiveSpanFor(loader: DataLoaderInstance | undefined, operation:
 }
 
 /**
- * Adds tracing for loads and batches of `dataloader` v2. Requires the Sentry runtime hook (`--import`) or a Sentry
- * bundler plugin.
+ * Adds tracing for loads and batches of DataLoader (`dataloader` >=2 <3). Requires the Sentry runtime hook (`--import`)
+ * or a Sentry bundler plugin.
  */
 export const dataloaderIntegration = /* @__PURE__ */ defineIntegration(_dataloaderIntegration);

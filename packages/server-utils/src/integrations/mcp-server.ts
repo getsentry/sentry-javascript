@@ -42,8 +42,8 @@ function subscribe(): void {
 }
 
 /**
- * Adds tracing for MCP servers built with `@modelcontextprotocol/sdk` (>=1.9.0 <2) or `@modelcontextprotocol/server`
- * v2, without wrapping them in `wrapMcpServerWithSentry`. Requires the Sentry runtime hook (`--import`) or a Sentry
- * bundler plugin.
+ * Adds tracing for MCP servers built with the MCP SDK (`@modelcontextprotocol/sdk` >=1.9.0 <2,
+ * `@modelcontextprotocol/server` >=2 <3), without wrapping them in `wrapMcpServerWithSentry`. Requires the Sentry
+ * runtime hook (`--import`) or a Sentry bundler plugin.
  */
 export const mcpServerIntegration = /* @__PURE__ */ defineIntegration(_mcpServerIntegration);

@@ -288,7 +288,7 @@ function instrumentTedious(): void {
 }
 
 /**
- * Adds tracing for SQL Server queries made with `tedious` (>=1.11.0 <21). Requires the Sentry runtime hook
+ * Adds tracing for SQL Server queries made with Tedious (`tedious` >=1.11.0 <21). Requires the Sentry runtime hook
  * (`--import`) or a Sentry bundler plugin.
  */
 export const tediousIntegration = /* @__PURE__ */ defineIntegration(_tediousIntegration);

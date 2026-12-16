@@ -96,7 +96,7 @@ function instrumentKafkajs(): void {
 }
 
 /**
- * Adds tracing for messages produced and consumed with `kafkajs` v2. Sends inside a Kafka transaction are traced,
- * but the transaction itself isn't. Requires the Sentry runtime hook (`--import`) or a Sentry bundler plugin.
+ * Adds tracing for messages produced and consumed with KafkaJS (`kafkajs` >=2 <3). Sends inside a Kafka transaction are
+ * traced, but the transaction itself isn't. Requires the Sentry runtime hook (`--import`) or a Sentry bundler plugin.
  */
 export const kafkaIntegration = /* @__PURE__ */ defineIntegration(_kafkaIntegration);
