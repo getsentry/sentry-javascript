@@ -27,7 +27,7 @@ describe('channel integration definitions', () => {
     expect(subscriberExportForModule('pg-pool')).toBe('postgresIntegration');
     expect(subscriberExportForModule('@redis/client')).toBe('redisIntegration');
     expect(subscriberExportForModule('ioredis')).toBe('redisIntegration');
-    expect(subscriberExportForModule('@modelcontextprotocol/sdk')).toBe('mcpIntegration');
+    expect(subscriberExportForModule('@modelcontextprotocol/sdk')).toBe('mcpServerAndClientIntegration');
     expect(subscriberExportForModule('not-a-package')).toBeUndefined();
   });
 

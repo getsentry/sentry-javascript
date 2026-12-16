@@ -2,7 +2,7 @@ import { tracingChannel } from 'node:diagnostics_channel';
 import { GLOBAL_OBJ } from '@sentry/core';
 import * as SentryCoreServer from '@sentry/core/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mcpIntegration } from '../../src/integrations/mcp';
+import { mcpServerAndClientIntegration } from '../../src/integrations/mcp-server-and-client';
 import { mcpClientIntegration } from '../../src/integrations/mcp-client';
 import { mcpServerIntegration } from '../../src/integrations/mcp-server';
 import { CHANNELS } from '../../src/orchestrion/channels';
@@ -14,7 +14,7 @@ vi.mock('@sentry/core/server', async importOriginal => ({
   wrapMcpClientWithSentry: vi.fn(),
 }));
 
-describe('mcpIntegration', () => {
+describe('mcpServerAndClientIntegration', () => {
   afterEach(() => {
     delete GLOBAL_OBJ.__SENTRY_ORCHESTRION__;
   });
@@ -23,7 +23,7 @@ describe('mcpIntegration', () => {
     GLOBAL_OBJ.__SENTRY_ORCHESTRION__ = { bundler: new Set(['@modelcontextprotocol/sdk']) };
     const client = new TestClient(getDefaultTestClientOptions());
 
-    for (const integration of [mcpIntegration(), mcpServerIntegration(), mcpClientIntegration()]) {
+    for (const integration of [mcpServerAndClientIntegration(), mcpServerIntegration(), mcpClientIntegration()]) {
       integration.setup?.(client);
     }
 
@@ -32,7 +32,7 @@ describe('mcpIntegration', () => {
     tracingChannel(CHANNELS.MCP_SERVER_V1_CONSTRUCTOR).end.publish({ self: server });
     tracingChannel(CHANNELS.MCP_CLIENT_V1_CONSTRUCTOR).end.publish({ self: mcpClient });
 
-    expect(mcpIntegration().name).toBe('Mcp');
+    expect(mcpServerAndClientIntegration().name).toBe('McpServerAndClient');
     expect(vi.mocked(SentryCoreServer.wrapMcpServerWithSentry).mock.calls).toEqual([[server]]);
     expect(vi.mocked(SentryCoreServer.wrapMcpClientWithSentry).mock.calls).toEqual([[mcpClient]]);
   });

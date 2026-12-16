@@ -74,7 +74,7 @@ export type { FlueOptions } from './ai/flue';
 export { mastraIntegration } from './integrations/mastra';
 export { mcpServerIntegration } from './integrations/mcp-server';
 export { mcpClientIntegration } from './integrations/mcp-client';
-export { mcpIntegration } from './integrations/mcp';
+export { mcpServerAndClientIntegration } from './integrations/mcp-server-and-client';
 export { instrumentTunnelServers, makeServeTunnelIntegration } from './integrations/serveTunnel';
 export { instrumentTunnelServer } from './utils/tunnelServer';
 export { createGetModuleFromFilename } from './utils/module';
