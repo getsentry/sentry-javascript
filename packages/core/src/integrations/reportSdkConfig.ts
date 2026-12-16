@@ -46,7 +46,7 @@ const _experimentalReportSdkConfigIntegration = (() => ({
 })) satisfies IntegrationFn;
 
 /**
- * Sends the options you passed to `init()` to Sentry, so you can see how the SDK is configured.
+ * Reports the options you passed to `init()`, so you can see how the SDK is configured.
  *
  * @experimental This integration may change or be removed without notice.
  */
