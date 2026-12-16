@@ -52,6 +52,7 @@ import {
   spanToTraceContext,
   startInactiveSpan,
   stringify,
+  timestampInSeconds,
   withScope,
 } from '@sentry/core';
 import type { TracingChannel } from 'node:diagnostics_channel';
@@ -82,7 +83,7 @@ import {
 } from '../../ai/core/utils';
 import { getProviderMetadataAttributes } from '../../ai/vercel-ai';
 import { WORKERS_AI_INTEGRATION_NAME } from '../../ai/workers-ai/constants';
-import { bindTracingChannelToSpan } from '../../tracing-channel';
+import { bindTracingChannelToSpan, type TracingChannelPayloadWithSpan } from '../../tracing-channel';
 import { toExtractAnswers, toExtractFields, toExtractState } from './extract';
 import { asNumber, asString, isReadableStream, type StreamedModelCallResult, sum, tapModelCallStream } from './util';
 
@@ -401,16 +402,23 @@ function getNonStreamResult(span: Span, data: VercelAiChannelMessage): unknown {
 }
 
 /** `ai` withholds the result of an eve `decide()` call, so the span waits for the one eve sends. */
-function deferEveDecisionEnd(span: Span, data: VercelAiChannelMessage, end: () => void): boolean {
-  return (
-    (data.type === 'experimental_decide' || data.type === 'experimental_evaluate') &&
-    !('error' in data) &&
-    data.result === undefined &&
-    waitForEveDecision(span, result => {
-      fallbackChannelResults.set(span, result);
-      end();
-    })
-  );
+function deferEveDecisionEnd(
+  span: Span,
+  data: TracingChannelPayloadWithSpan<VercelAiChannelMessage>,
+  end: () => void,
+): boolean {
+  if (
+    (data.type !== 'experimental_decide' && data.type !== 'experimental_evaluate') ||
+    'error' in data ||
+    data.result !== undefined
+  ) {
+    return false;
+  }
+  data._sentryEndTimestamp = timestampInSeconds();
+  return waitForEveDecision(span, result => {
+    fallbackChannelResults.set(span, result);
+    end();
+  });
 }
 
 /**

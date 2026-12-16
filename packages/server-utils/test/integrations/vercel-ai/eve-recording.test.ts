@@ -562,6 +562,20 @@ describe('Vercel AI content from eve events', () => {
         expect(attributes(decide!)[GEN_AI_USAGE_INPUT_TOKENS]).toBe(11);
       });
 
+      it('ends the span when ai settled, not when decision.settled arrived', async () => {
+        vi.useFakeTimers();
+
+        await inTool(async () => {
+          startDecision();
+          await channel.tracePromise(async () => undefined, { type: 'experimental_decide', event: decideEvent });
+          vi.advanceTimersByTime(1000);
+        });
+
+        const decide = spanToStaticSpanJSON(endedSpans[0]!);
+        expect(decide.op).toBe('gen_ai.decide');
+        expect(decide.timestamp! - decide.start_timestamp).toBeLessThan(0.5);
+      });
+
       it('does not wait for decision.settled when the decide call failed', async () => {
         await inTool(async () => {
           startDecision();

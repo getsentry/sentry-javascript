@@ -1,7 +1,8 @@
 import { SENTRY_OP } from '@sentry/conventions/attributes';
 import { GEN_AI_GENERATE_CONTENT } from '@sentry/conventions/op';
-import { getActiveSpan, handleCallbackErrors, type Span, spanToJSON } from '@sentry/core';
+import { getActiveSpan, handleCallbackErrors, type Span, spanToJSON, timestampInSeconds } from '@sentry/core';
 import { GEN_AI_TOOL_CALL_ID_ATTRIBUTE } from '../../ai/core/gen-ai-attributes';
+import type { TracingChannelPayloadWithSpan } from '../../tracing-channel';
 import * as dc from '../../utils/diagnosticsChannel';
 import { waitForEveToolOutput } from './gen-ai-recording-mode';
 import {
@@ -27,7 +28,7 @@ interface TelemetryIntegration {
 }
 
 interface OpenToolCall {
-  message: VercelAiChannelMessage;
+  message: TracingChannelPayloadWithSpan<VercelAiChannelMessage>;
   error?: unknown;
   parentSpan?: Span;
 }
@@ -106,6 +107,7 @@ export function registerVercelAiToolTelemetry(): void {
         channel.asyncEnd.publish(message);
         return;
       }
+      message._sentryEndTimestamp = timestampInSeconds();
       const end = (output: unknown): void => {
         message.result = { output };
         channel.asyncEnd.publish(message);
