@@ -141,6 +141,7 @@ export {
   withIsolationScope,
   withMonitor,
   withScope,
+  graphqlClientIntegration,
   supabaseIntegration,
   instrumentSupabaseClient,
   zodErrorsIntegration,

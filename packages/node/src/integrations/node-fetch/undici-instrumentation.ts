@@ -18,7 +18,7 @@
 
 import { URL } from 'url';
 
-import type { Span, SpanAttributes } from '@sentry/core';
+import type { GraphQLClientIntegration, Span, SpanAttributes } from '@sentry/core';
 import {
   debug,
   getClient,
@@ -40,6 +40,9 @@ import {
   filterCollectedUrlFragment,
   filterCollectedUrlQuery,
   httpHeadersToSpanAttributes,
+  MAX_BODY_BYTE_LENGTH,
+  spanToJSON,
+  stringMatchesSomePattern,
 } from '@sentry/core';
 import { subscribeDiagnosticsChannel } from '@sentry/server-utils';
 import { addFetchRequestBreadcrumb, addTracePropagationHeadersToFetchRequest } from '../../utils/outgoingFetchRequest';
@@ -66,6 +69,7 @@ import { DEBUG_BUILD } from '../../debug-build';
 import type {
   NodeFetchOptions,
   UndiciRequest,
+  RequestBodyChunkSentMessage,
   RequestErrorMessage,
   RequestHeadersMessage,
   RequestMessage,
@@ -82,6 +86,9 @@ const spanFromReq = new WeakMap<UndiciRequest, Span>();
 // We evaluate this at request-creation time because the active context is no longer correct by the
 // time the response-headers event fires.
 const ignoreRequestMap = new WeakMap<UndiciRequest, boolean>();
+// Request body chunks of requests to a `graphqlClientIntegration` endpoint, collected as undici sends
+// them, because the body handed to undici is a stream that we can't read without consuming it.
+const graphqlRequestBodies = new WeakMap<UndiciRequest, { chunks: Uint8Array[]; size: number }>();
 // Caches trace-propagation decisions per URL so we don't recompute the `tracePropagationTargets` regexes per request.
 const propagationDecisionMap = /* @__PURE__ */ new LRUMap<string, boolean>(100);
 
@@ -110,6 +117,11 @@ export function instrumentUndici(config: NodeFetchOptions = {}): void {
   subscribeToChannel('undici:client:sendHeaders', message =>
     onRequestHeaders(config, message as RequestHeadersMessage),
   );
+  // Only published by undici >= 7.11 (Node.js >= 24.4)
+  subscribeToChannel('undici:request:bodyChunkSent', message =>
+    onBodyChunkSent(message as RequestBodyChunkSentMessage),
+  );
+  subscribeToChannel('undici:request:bodySent', message => onBodySent(message as RequestMessage));
   subscribeToChannel('undici:request:headers', message => onResponseHeaders(config, message as ResponseHeadersMessage));
   subscribeToChannel('undici:request:trailers', message => onDone(message as RequestTrailersMessage));
   subscribeToChannel('undici:request:error', message => onError(message as RequestErrorMessage));
@@ -298,6 +310,46 @@ function onRequestCreated(config: NodeFetchOptions, { request }: RequestMessage)
   addTracePropagationHeadersToFetchRequest(request, propagationDecisionMap, span);
 
   spanFromReq.set(request, span);
+
+  const graphqlEndpoints = client?.getIntegrationByName<GraphQLClientIntegration>('GraphQLClient')?.endpoints;
+  if (graphqlEndpoints && span.isRecording() && stringMatchesSomePattern(url, graphqlEndpoints)) {
+    graphqlRequestBodies.set(request, { chunks: [], size: 0 });
+  }
+}
+
+function onBodyChunkSent({ request, chunk }: RequestBodyChunkSentMessage): void {
+  const body = graphqlRequestBodies.get(request);
+  if (!body) {
+    return;
+  }
+
+  const bytes = typeof chunk === 'string' ? Buffer.from(chunk) : chunk;
+  body.size += bytes.byteLength;
+  if (body.size > MAX_BODY_BYTE_LENGTH) {
+    graphqlRequestBodies.delete(request);
+    return;
+  }
+  body.chunks.push(bytes);
+}
+
+function onBodySent({ request }: RequestMessage): void {
+  const body = graphqlRequestBodies.get(request);
+  const span = spanFromReq.get(request);
+  graphqlRequestBodies.delete(request);
+  const client = getClient();
+
+  if (!body?.chunks.length || !span || !client) {
+    return;
+  }
+
+  // The graphqlClientIntegration reads the request body from fetch arguments.
+  client.emit('beforeOutgoingRequestSpan', span, {
+    input: [
+      getAbsoluteUrl(request.origin, request.path),
+      { method: request.method, body: Buffer.concat(body.chunks).toString('utf8') },
+    ],
+    startTimestamp: spanToJSON(span).start_timestamp * 1000,
+  });
 }
 
 // This is the 2nd message we receive for each request. It is fired when connection with

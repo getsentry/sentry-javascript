@@ -456,7 +456,7 @@ function xhrCallback(
   }
 
   if (client) {
-    client.emit('beforeOutgoingRequestSpan', span, handlerData as XhrHint);
+    client.emit('beforeOutgoingRequestSpan', span, { ...handlerData, input: sentryXhrData.body } as XhrHint);
   }
 
   return span;

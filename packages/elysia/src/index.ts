@@ -156,6 +156,7 @@ export {
   handleTunnelRequestIfMatched,
   isTunnelRequest,
   updateSpanName,
+  graphqlClientIntegration,
   supabaseIntegration,
   instrumentSupabaseClient,
   instrumentMistralAiClient,
