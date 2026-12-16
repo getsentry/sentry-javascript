@@ -188,7 +188,7 @@ export {
   lruMemoizerIntegration,
   mastraIntegration,
   mcpClientIntegration,
-  mcpIntegration,
+  mcpServerAndClientIntegration,
   mcpServerIntegration,
   mistralAIIntegration,
   mongoIntegration,
