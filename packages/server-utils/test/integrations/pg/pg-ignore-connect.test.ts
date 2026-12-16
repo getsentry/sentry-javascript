@@ -17,9 +17,9 @@ interface TestStore {
   isolationScope: Scope;
 }
 
-// `setupOnce` only subscribes when there is an
-// async-context strategy exposing `getTracingChannelBinding`. Install a
-// minimal one so the subscriptions actually register here.
+// `bindTracingChannelToSpan` only subscribes when an async-context strategy exposes a
+// `getTracingChannelBinding`. Install a minimal one so the channel subscriptions
+// actually register in this unit-test context (no SDK `init`).
 function installTestAsyncContextStrategy(): void {
   const asyncStorage = new AsyncLocalStorage<TestStore>();
 
