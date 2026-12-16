@@ -416,7 +416,10 @@ function deferEveSpanEnd(
   }
   data._sentryEndTimestamp = timestampInSeconds();
   return waitForEveCall(span, result => {
-    fallbackChannelResults.set(span, result);
+    // Keep a fallback the telemetry integration stored, such as a tool error, when eve sends nothing.
+    if (result !== undefined) {
+      fallbackChannelResults.set(span, result);
+    }
     end();
   });
 }
@@ -736,10 +739,9 @@ function buildModelCallSpan(
     ? `${parent.operationId}.${parent.isStream ? 'doStream' : 'doGenerate'}`
     : 'ai.generateText.doGenerate';
   const invokeAgentSpan = getActiveSpan();
-  const eveInput =
-    recordInputs && isStrippedInput(event.messages ?? event.prompt)
-      ? withEveModelInput(event, invokeAgentSpan)
-      : undefined;
+  const eveInput = isStrippedInput(event.messages ?? event.prompt)
+    ? withEveModelInput(event, invokeAgentSpan)
+    : undefined;
   const input = eveInput ?? event;
   const inputMessageAttributes = recordInputs ? buildInputMessageAttributes(input) : {};
   const span = startGenAiSpan('generate_content', modelId, {
@@ -775,7 +777,7 @@ function buildDecideSpan(
       : {}),
   });
   if (eveCall) {
-    bindEveCall(span, eveCall, true);
+    bindEveCall(span, eveCall);
   }
   return span;
 }

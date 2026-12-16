@@ -16,6 +16,7 @@ export type EveModelInput = {
 /** A tool call or `decide()` call, from eve's start event to its settle event. */
 interface EveCall {
   idempotencyKey: string;
+  toolCallId?: string;
   input: unknown;
   span?: Span;
   settled?: boolean;
@@ -95,8 +96,8 @@ export function startEveCall(idempotencyKey: string, input: unknown, toolCallId?
   if (!parentSpan || !request) {
     return;
   }
-  request.calls.set(idempotencyKey, { idempotencyKey, input });
-  if (toolCallId) {
+  request.calls.set(idempotencyKey, { idempotencyKey, toolCallId, input });
+  if (toolCallId !== undefined) {
     request.keyByToolCallId.set(toolCallId, idempotencyKey);
     return;
   }
@@ -117,12 +118,16 @@ export function settleEveCall(idempotencyKey: string, result: unknown): void {
   }
   if (call.waiter) {
     call.waiter(result);
-  } else if (call.span) {
+  } else if (call.span?.isRecording()) {
+    // A tool can settle before its span ends.
     call.settled = true;
     call.result = result;
   } else {
-    // Settled before `ai` started a span for it, so no span will claim it.
+    // No span claimed it, or its span already ended without waiting.
     request.calls.delete(idempotencyKey);
+    if (call.toolCallId !== undefined) {
+      request.keyByToolCallId.delete(call.toolCallId);
+    }
   }
 }
 
@@ -150,13 +155,9 @@ export function claimEveDecision(): EveCall | undefined {
   return undefined;
 }
 
-/** Tie an `ai` span to its eve call; `content` marks it as built from eve's input. */
-export function bindEveCall(span: Span, call: EveCall, content = false): void {
+export function bindEveCall(span: Span, call: EveCall): void {
   call.span = span;
   eveCallBySpan.set(span, call);
-  if (content) {
-    eveContentSpans.add(span);
-  }
 }
 
 /**
@@ -170,17 +171,21 @@ export function waitForEveCall(span: Span, done: (result: unknown) => void): boo
     return false;
   }
   eveCallBySpan.delete(span);
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const finish = (result: unknown): void => {
     clearTimeout(timer);
     request.calls.delete(call.idempotencyKey);
+    // eve sent the output, so it is recorded even where `ai` would have stripped it, e.g. an empty tool result.
+    if (result !== undefined) {
+      eveContentSpans.add(span);
+    }
     done(result);
   };
   if (call.settled) {
-    request.calls.delete(call.idempotencyKey);
-    done(call.result);
+    finish(call.result);
     return true;
   }
-  const timer = _INTERNAL_safeUnref(setTimeout(() => finish(undefined), EVE_SETTLED_TIMEOUT_MS));
+  timer = _INTERNAL_safeUnref(setTimeout(() => finish(undefined), EVE_SETTLED_TIMEOUT_MS));
   call.waiter = finish;
   return true;
 }

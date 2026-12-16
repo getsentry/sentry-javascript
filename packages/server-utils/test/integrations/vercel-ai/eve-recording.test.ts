@@ -23,6 +23,7 @@ import { setAsyncLocalStorageAsyncContextStrategy } from '../../../src/async-con
 import { eveContentEvents } from '../../../src/eve';
 import { type EveModelInput, waitForEveCall } from '../../../src/integrations/vercel-ai/eve-content';
 import { markEveGenAiRecordingDefault } from '../../../src/integrations/vercel-ai/gen-ai-recording-mode';
+import { registerVercelAiToolTelemetry } from '../../../src/integrations/vercel-ai/vercel-ai-tool-telemetry';
 import {
   AI_SDK_TELEMETRY_TRACING_CHANNEL,
   createSpanFromMessage,
@@ -244,6 +245,17 @@ describe('Vercel AI content from eve events', () => {
     expect(attributes(invokeAgent)[GEN_AI_INPUT_MESSAGES]).toBeUndefined();
   });
 
+  it('records outputs with dataCollection.genAI.inputs off when eve sent the call content', () => {
+    setupEveClient({ genAI: { inputs: false } });
+
+    const recorded = recordedModelCall(eveInput);
+
+    expect(recorded[GEN_AI_INPUT_MESSAGES]).toBeUndefined();
+    expect(recorded[GEN_AI_OUTPUT_MESSAGES]).toBe(
+      '[{"role":"assistant","parts":[{"type":"text","content":"It is sunny in Paris."}],"finish_reason":"stop"}]',
+    );
+  });
+
   it('records outputs ai withheld when eve sent the call content', () => {
     setupEveClient();
 
@@ -340,6 +352,36 @@ describe('Vercel AI content from eve events', () => {
       } as Message);
 
       expect(attributes(tool)[GEN_AI_TOOL_CALL_RESULT]).toBeUndefined();
+    });
+
+    it('records the output call.settled sends for a tool eve runs through the telemetry integration', async () => {
+      setAsyncLocalStorageAsyncContextStrategy();
+      setupEveClient();
+      subscribeVercelAiTracingChannel(tracingChannel);
+      registerVercelAiToolTelemetry();
+      const telemetry = (
+        globalThis as { AI_SDK_TELEMETRY_INTEGRATIONS?: Record<string, Function>[] }
+      ).AI_SDK_TELEMETRY_INTEGRATIONS!.at(-1)!;
+      const endedSpans: Span[] = [];
+      getClient()!.on('spanEnd', span => endedSpans.push(span));
+
+      // eve runs the tool itself: `execute` resolves to nothing and `ai` strips the output it reports.
+      await inRequest(async () => {
+        requestTool();
+        await telemetry.executeTool!({
+          toolCallId: 'call_weather_1',
+          toolCall: { toolName: 'get_weather', toolCallId: 'call_weather_1' },
+          recordInputs: false,
+          recordOutputs: false,
+          execute: async () => undefined,
+        });
+        telemetry.onToolExecutionEnd!({ toolOutput: { type: 'tool-result', toolCallId: 'call_weather_1' } });
+        eveContentEvents['call.settled']({ idempotencyKey: key, output: { condition: 'Sunny' } });
+      });
+
+      const tool = endedSpans.find(span => spanToStaticSpanJSON(span).description === 'execute_tool get_weather');
+      expect(attributes(tool!)[GEN_AI_TOOL_CALL_ARGUMENTS]).toBe('{"city":"Paris"}');
+      expect(attributes(tool!)[GEN_AI_TOOL_CALL_RESULT]).toBe('{"condition":"Sunny"}');
     });
 
     describe('waiting for call.settled', () => {
@@ -508,25 +550,6 @@ describe('Vercel AI content from eve events', () => {
       expect(attributes(decide)[GEN_AI_INPUT_MESSAGES]).toBeUndefined();
     });
 
-    it('records the answers and usage eve sent', () => {
-      setupEveClient();
-      const decide = inTool(() => {
-        startDecision();
-        return startDecide();
-      });
-      fallbackChannelResults.set(decide, result);
-
-      enrichSpanOnEnd(decide, {
-        type: 'experimental_decide',
-        event: { modelId: 'mock-decider', recordOutputs: false },
-      } as Message);
-
-      expect(attributes(decide)[GEN_AI_OUTPUT_MESSAGES]).toBe(
-        '[{"type":"evaluation","answers":{"urgent":{"type":"noul","noul":0.82}}}]',
-      );
-      expect(attributes(decide)[GEN_AI_USAGE_INPUT_TOKENS]).toBe(11);
-    });
-
     describe('through the ai:telemetry channel', () => {
       let endedSpans: Span[];
       let channel: TracingChannel<object, object>;
@@ -598,6 +621,43 @@ describe('Vercel AI content from eve events', () => {
         const tool = endedSpans.find(span => spanToStaticSpanJSON(span).description === 'execute_tool get_weather');
         expect(attributes(tool!)[GEN_AI_TOOL_CALL_ARGUMENTS]).toBe('{"city":"Paris"}');
         expect(attributes(tool!)[GEN_AI_TOOL_CALL_RESULT]).toBe('{"condition":"Sunny"}');
+      });
+
+      it('records an empty tool output eve sent', async () => {
+        await inTool(async () => {
+          eveContentEvents['call.requested']({
+            callId: 'call_search_1',
+            idempotencyKey: 'action:wrun_1:turn_0:call_search_1',
+            input: { query: 'flights' },
+          });
+          await channel.tracePromise(async () => ({ output: {} }), {
+            type: 'executeTool',
+            event: {
+              toolCallId: 'call_search_1',
+              toolCall: { toolName: 'search', toolCallId: 'call_search_1' },
+              recordInputs: false,
+              recordOutputs: false,
+            },
+          });
+          eveContentEvents['call.settled']({ idempotencyKey: 'action:wrun_1:turn_0:call_search_1', output: [] });
+        });
+
+        const tool = endedSpans.find(span => spanToStaticSpanJSON(span).description === 'execute_tool search');
+        expect(attributes(tool!)[GEN_AI_TOOL_CALL_RESULT]).toBe('[]');
+      });
+
+      it('records the answers eve sent for a decision whose input it withheld', async () => {
+        await inTool(async () => {
+          eveContentEvents['decision.started']({ idempotencyKey: key });
+          await channel.tracePromise(async () => undefined, { type: 'experimental_decide', event: decideEvent });
+          settleDecision();
+        });
+
+        const decide = spanToStaticSpanJSON(endedSpans[0]!);
+        expect(decide.data?.[GEN_AI_INPUT_MESSAGES]).toBeUndefined();
+        expect(decide.data?.[GEN_AI_OUTPUT_MESSAGES]).toBe(
+          '[{"type":"evaluation","answers":{"urgent":{"type":"noul","noul":0.82}}}]',
+        );
       });
 
       it('does not wait for decision.settled when the decide call failed', async () => {

@@ -98,9 +98,8 @@ export const eveContentEvents = {
     settleEveCall(event.idempotencyKey, event.output === undefined ? undefined : { output: event.output });
   },
   'decision.started': (event: { idempotencyKey: string; input?: unknown }): void => {
-    if (isObjectLike(event.input)) {
-      startEveCall(event.idempotencyKey, event.input);
-    }
+    // Without input when eve withholds it, so the outputs eve still sends reach the span.
+    startEveCall(event.idempotencyKey, isObjectLike(event.input) ? event.input : undefined);
   },
   'decision.settled': (event: {
     idempotencyKey: string;
