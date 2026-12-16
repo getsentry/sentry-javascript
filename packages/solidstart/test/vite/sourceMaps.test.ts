@@ -1,7 +1,7 @@
-import type { SentryVitePluginInternalOptions } from '@sentry/bundler-plugins/vite';
+import type { SentryVitePluginApi, SentryVitePluginInternalOptions } from '@sentry/bundler-plugins/vite';
 import { escapeStringForRegex } from '@sentry/core';
 import type { Plugin, UserConfig } from 'vite';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sentrySolidStart } from '../../src/vite/sentrySolidStart';
 import { sentrySolidStartVite } from '../../src/vite/sentrySolidStartVite';
 import type { SourceMapState } from '../../src/vite/sourceMaps';
@@ -220,10 +220,6 @@ describe('release injection when the server adds the release to the page', () =>
     return (plugin.apply as (config: UserConfig, env: unknown) => boolean)(config, { command: 'build' });
   }
 
-  function appliesToEnvironment(plugin: Plugin, consumer: 'client' | 'server'): boolean {
-    return plugin.applyToEnvironment?.({ config: { consumer } } as never) as boolean;
-  }
-
   it('injects the release into the SolidStart 1 server builds only', () => {
     const [clientPlugin, serverPlugin] = makeAddSentryVitePlugin(
       { release: { name: 'my-release' } },
@@ -241,32 +237,62 @@ describe('release injection when the server adds the release to the page', () =>
     expect(applies(serverPlugin!, { router: { target: 'browser' } } as UserConfig)).toBe(false);
   });
 
-  it('injects the release into the SolidStart 2 server environments only', () => {
-    const [clientPlugin, serverPlugin] = makeAddSentryVitePluginSolidStart2(
-      {},
-      { sdkEnabledSourceMaps: false },
-      'my-release',
-    );
+  describe('SolidStart 2', () => {
+    type Environment = { name: string; config: { consumer: 'client' | 'server'; environments: object } };
+    const environments = { client: {}, ssr: {}, nitro: {} };
+    const client: Environment = { name: 'client', config: { consumer: 'client', environments } };
+    const ssr: Environment = { name: 'ssr', config: { consumer: 'server', environments } };
+    const nitro: Environment = { name: 'nitro', config: { consumer: 'server', environments } };
 
-    expect(sentryVitePluginSpy).toHaveBeenCalledWith(expect.objectContaining({ release: { inject: false } }));
-    expect(appliesToEnvironment(clientPlugin!, 'client')).toBe(true);
-    expect(appliesToEnvironment(clientPlugin!, 'server')).toBe(false);
-    expect(appliesToEnvironment(serverPlugin!, 'server')).toBe(true);
-    expect(appliesToEnvironment(serverPlugin!, 'client')).toBe(false);
-  });
+    /** The real plugins, after a plugin skipped `ssr` like the Nitro Vite plugin does for Nitro services. */
+    async function createPlugins(): Promise<Plugin[]> {
+      const { sentryVitePlugin } = (await vi.importActual('@sentry/bundler-plugins/vite')) as {
+        sentryVitePlugin: (options: SentryVitePluginInternalOptions) => Plugin[];
+      };
+      sentryVitePluginSpy.mockImplementation(options => sentryVitePlugin({ ...options, telemetry: false }));
 
-  // The Sentry Vite plugin keeps itself out of Nitro services, see `@sentry/bundler-plugins/vite`.
-  it("keeps the Sentry Vite plugin's own environment check in SolidStart 2", () => {
-    const plugin: Plugin = {
-      name: 'sentry-vite-plugin',
-      applyToEnvironment: environment => environment.name !== 'ssr',
-    };
-    sentryVitePluginSpy.mockImplementationOnce(() => [plugin]).mockImplementationOnce(() => [plugin]);
+      const plugins = makeAddSentryVitePluginSolidStart2({}, { sdkEnabledSourceMaps: false }, 'my-release');
+      for (const plugin of plugins) {
+        (plugin.api as SentryVitePluginApi | undefined)?.skipEnvironment(environment => environment.name === 'ssr');
+      }
+      return plugins;
+    }
 
-    const [, serverPlugin] = makeAddSentryVitePluginSolidStart2({}, { sdkEnabledSourceMaps: false }, 'my-release');
+    function appliedPlugins(plugins: Plugin[], environment: Environment): string[] {
+      return plugins
+        .filter(plugin => !plugin.applyToEnvironment || plugin.applyToEnvironment(environment as never))
+        .map(plugin => plugin.name);
+    }
 
-    expect(serverPlugin!.applyToEnvironment?.({ name: 'nitro', config: { consumer: 'server' } } as never)).toBe(true);
-    expect(serverPlugin!.applyToEnvironment?.({ name: 'ssr', config: { consumer: 'server' } } as never)).toBe(false);
+    afterEach(() => {
+      sentryVitePluginSpy.mockReset();
+    });
+
+    it('injects the release into the server environments only', async () => {
+      const plugins = await createPlugins();
+
+      expect(sentryVitePluginSpy).toHaveBeenCalledWith(expect.objectContaining({ release: { inject: false } }));
+      expect(sentryVitePluginSpy).toHaveBeenCalledWith(expect.not.objectContaining({ release: expect.anything() }));
+
+      const [clientSentryPlugin, ...rest] = plugins;
+      const serverSentryPlugin = rest.find(plugin => plugin.name === 'sentry-vite-plugin');
+      expect(clientSentryPlugin!.applyToEnvironment!(client as never)).toBe(true);
+      expect(clientSentryPlugin!.applyToEnvironment!(nitro as never)).toBe(false);
+      expect(serverSentryPlugin!.applyToEnvironment!(client as never)).toBe(false);
+      expect(serverSentryPlugin!.applyToEnvironment!(nitro as never)).toBe(true);
+    });
+
+    it('runs each Sentry plugin once per environment, and keeps environments that another plugin skips', async () => {
+      const plugins = await createPlugins();
+
+      expect(appliedPlugins(plugins, client)).toEqual(['sentry-vite-plugin', 'sentry-vite-upload-staging']);
+      expect(appliedPlugins(plugins, nitro)).toEqual([
+        'sentry-vite-plugin',
+        'sentry-vite-module-versions',
+        'sentry-vite-upload-staging',
+      ]);
+      expect(appliedPlugins(plugins, ssr)).toEqual(['sentry-vite-module-versions']);
+    });
   });
 
   it('keeps one plugin for all builds when the server adds no release', () => {

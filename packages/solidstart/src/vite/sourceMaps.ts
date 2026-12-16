@@ -180,38 +180,29 @@ export function makeAddSentryVitePluginSolidStart2(
     return sentryVitePlugin(pluginOptions) as Plugin[];
   }
 
-  return [
-    ...scopePlugins(sentryVitePlugin(withoutReleaseInjection(pluginOptions)), {
-      applyToEnvironment: environment => environment.config.consumer === 'client',
-    }),
-    ...scopePlugins(sentryVitePlugin(pluginOptions), {
-      applyToEnvironment: environment => environment.config.consumer !== 'client',
-    }),
-  ];
+  const clientPlugins = sentryVitePlugin(withoutReleaseInjection(pluginOptions));
+  const serverPlugins = sentryVitePlugin(pluginOptions);
+  for (const plugin of clientPlugins) {
+    plugin.api?.skipEnvironment(environment => environment.config.consumer !== 'client');
+  }
+  for (const plugin of serverPlugins) {
+    plugin.api?.skipEnvironment(environment => environment.config.consumer === 'client');
+  }
+
+  // Only the release injection differs, and only the plugins that `skipEnvironment` scopes inject. The code
+  // transforms of the server set run in every environment, so the client set needs none.
+  return [...clientPlugins.filter(plugin => SKIPPABLE_PLUGINS.has(plugin.name)), ...serverPlugins] as Plugin[];
 }
+
+/** The plugins of `sentryVitePlugin` that `api.skipEnvironment` keeps out of an environment. */
+const SKIPPABLE_PLUGINS = new Set(['sentry-vite-plugin', 'sentry-vite-upload-staging']);
 
 function withoutReleaseInjection(options: SentryVitePluginInternalOptions): SentryVitePluginInternalOptions {
   return { ...options, release: { ...options.release, inject: false } };
 }
 
-function scopePlugins(
-  plugins: ReturnType<typeof sentryVitePlugin>,
-  scope: Pick<Plugin, 'apply' | 'applyToEnvironment'>,
-): Plugin[] {
-  return plugins.map(plugin => {
-    const scopeApplies = scope.applyToEnvironment;
-    const pluginApplies = (plugin as Plugin).applyToEnvironment;
-    if (!scopeApplies || !pluginApplies) {
-      return { ...plugin, ...scope } as Plugin;
-    }
-
-    // The plugin's own check stays, for example the one that keeps it out of Nitro services.
-    return {
-      ...plugin,
-      ...scope,
-      applyToEnvironment: environment => scopeApplies(environment) && pluginApplies(environment),
-    } as Plugin;
-  });
+function scopePlugins(plugins: ReturnType<typeof sentryVitePlugin>, scope: Pick<Plugin, 'apply'>): Plugin[] {
+  return plugins.map(plugin => ({ ...plugin, ...scope }) as Plugin);
 }
 
 /**
