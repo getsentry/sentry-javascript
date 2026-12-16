@@ -82,7 +82,13 @@ describe('instrumentUndici', () => {
 
   it.each([true, false])('falls back to `HTTP` for an unknown method (span streaming: %s)', streaming => {
     getClient.mockReturnValue(
-      streaming ? { getOptions: () => ({ traceLifecycle: 'stream' }), getDsn: () => undefined } : undefined,
+      streaming
+        ? {
+            getOptions: () => ({ traceLifecycle: 'stream' }),
+            getDsn: () => undefined,
+            getIntegrationByName: () => undefined,
+          }
+        : undefined,
     );
 
     const request = {
@@ -113,7 +119,11 @@ describe('instrumentUndici', () => {
   });
 
   it('drops the URL path but keeps the domain with span streaming enabled', () => {
-    getClient.mockReturnValue({ getOptions: () => ({ traceLifecycle: 'stream' }), getDsn: () => undefined });
+    getClient.mockReturnValue({
+      getOptions: () => ({ traceLifecycle: 'stream' }),
+      getDsn: () => undefined,
+      getIntegrationByName: () => undefined,
+    });
 
     const request = {
       method: 'QUERY',
