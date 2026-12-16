@@ -29,6 +29,7 @@ const getAsset = (assetDir: string, asset: string): string => {
 
 export type TestFixtures = {
   _autoSnapshotSuffix: void;
+  _benchmarkTiming: void;
   testDir: string;
   getLocalTestUrl: (options: {
     testDir: string;
@@ -49,7 +50,41 @@ export type TestFixtures = {
   ) => unknown;
 };
 
+const fixtureTimings = new Map<string, { compilationMs: number; builds: number }>();
+
 const sentryTest = base.extend<TestFixtures>({
+  _benchmarkTiming: [
+    async ({}, use, testInfo) => {
+      if (process.env.PW_BUNDLE !== 'esm') {
+        await use();
+        return;
+      }
+
+      const timing = { compilationMs: 0, builds: 0 };
+      fixtureTimings.set(testInfo.testId, timing);
+      const started = performance.now();
+      try {
+        await use();
+      } finally {
+        const totalMs = Math.round(performance.now() - started);
+        fixtureTimings.delete(testInfo.testId);
+        // oxlint-disable-next-line no-console
+        console.log(
+          'BROWSER_FIXTURE_TIMING',
+          JSON.stringify({
+            testId: testInfo.testId,
+            file: path.relative(process.cwd(), testInfo.file),
+            title: testInfo.title,
+            worker: testInfo.workerIndex,
+            totalMs,
+            compilationMs: Math.round(timing.compilationMs),
+            builds: timing.builds,
+          }),
+        );
+      }
+    },
+    { auto: true },
+  ],
   _autoSnapshotSuffix: [
     async ({}, use, testInfo) => {
       testInfo.snapshotSuffix = '';
@@ -58,7 +93,7 @@ const sentryTest = base.extend<TestFixtures>({
     { auto: true },
   ],
 
-  getLocalTestUrl: ({ page }, use) => {
+  getLocalTestUrl: ({ page }, use, testInfo) => {
     return use(
       async ({
         testDir,
@@ -71,7 +106,13 @@ const sentryTest = base.extend<TestFixtures>({
 
         const tmpDir = path.join(testDir, 'dist', crypto.randomUUID());
 
+        const started = performance.now();
         await build(testDir, tmpDir);
+        const timing = fixtureTimings.get(testInfo.testId);
+        if (timing) {
+          timing.compilationMs += performance.now() - started;
+          timing.builds++;
+        }
 
         // If skipping route handlers we return the tmp dir instead of adding the handler
         // This way, this can be handled by the caller manually
