@@ -19,14 +19,7 @@
 
 - **feat(node): Add `bullmqJobSchedulerIntegration` to monitor BullMQ job schedulers ([#25472](https://github.com/getsentry/sentry-javascript/pull/25472))**
 
-  Add `Sentry.bullmqJobSchedulerIntegration()` to send check-ins for every job a BullMQ worker (5.16.0 to 6.x) runs from a job scheduler, with `<queue>-<scheduler id>` as the monitor slug and the scheduler's `pattern` or `every` as the schedule. Each monitored scheduler creates a monitor in Sentry, and monitors are billed. Use `excludeJobs` to skip schedulers by id. A retried job keeps one check-in.
-
-  ```js
-  Sentry.init({
-    dsn: '__DSN__',
-    integrations: [Sentry.bullmqJobSchedulerIntegration({ excludeJobs: ['cache-warmup'] })],
-  });
-  ```
+  Add `Sentry.bullmqJobSchedulerIntegration()` to `integrations` to send check-ins for the jobs BullMQ (5.16+) workers run from job schedulers, with `<queue>-<scheduler id>` as the monitor slug. It's off by default. Each monitored scheduler creates a monitor in Sentry, and monitors are billed. Use `excludeJobs` to skip schedulers by id.
 
 Work in this release was contributed by @okxint. Thank you for your contribution!
 
