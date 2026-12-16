@@ -74,6 +74,7 @@ export interface Options {
   /**
    * When an error occurs during release creation or sourcemaps upload, the plugin will call this function.
    * This includes chunks that cannot be prepared for the upload and whose source map is removed from the build output.
+   * Without an `errorHandler`, these are only logged and do not stop the build.
    *
    * By default, the plugin will simply throw an error, thereby stopping the bundling process.
    * If an `errorHandler` callback is provided, compilation will continue, unless an error is
