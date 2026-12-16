@@ -1512,16 +1512,20 @@ describe('browserTracingIntegration', () => {
 
       // Span is correct
       expect(spanToJSON(idleSpan).attributes['sentry.op']).toBe('pageload');
-      expect(spanToJSON(idleSpan).trace_id).toEqual('12312012123120121231201212312012');
-      expect(spanToJSON(idleSpan).parent_span_id).toEqual('1121201211212012');
+      expect(spanToJSON(idleSpan).trace_id).not.toEqual('12312012123120121231201212312012');
+      expect(spanToJSON(idleSpan).parent_span_id).toBeUndefined();
       expect(spanIsSampled(idleSpan)).toBe(false);
 
       expect(dynamicSamplingContext).toBeDefined();
-      expect(dynamicSamplingContext).toStrictEqual({ release: '2.1.14', sample_rand: '0.123' });
+      expect(dynamicSamplingContext).toStrictEqual({
+        release: '2.1.14',
+        sample_rand: '0.123',
+        trace_id: spanToJSON(idleSpan).trace_id,
+      });
 
-      // Propagation context keeps the meta tag trace data for later events on the same route to add them to the trace
-      expect(propagationContext.traceId).toEqual('12312012123120121231201212312012');
-      expect(propagationContext.parentSpanId).toEqual('1121201211212012');
+      // The pageload starts a new trace and only links to the server trace
+      expect(propagationContext.traceId).toEqual(spanToJSON(idleSpan).trace_id);
+      expect(propagationContext.parentSpanId).toBeUndefined();
       expect(propagationContext.sampleRand).toBe(0.123);
     });
 
@@ -1550,8 +1554,8 @@ describe('browserTracingIntegration', () => {
 
       // Span is correct
       expect(spanToJSON(idleSpan).attributes['sentry.op']).toBe('pageload');
-      expect(spanToJSON(idleSpan).trace_id).toEqual('12312012123120121231201212312012');
-      expect(spanToJSON(idleSpan).parent_span_id).toEqual('1121201211212012');
+      expect(spanToJSON(idleSpan).trace_id).not.toEqual('12312012123120121231201212312012');
+      expect(spanToJSON(idleSpan).parent_span_id).toBeUndefined();
       expect(spanIsSampled(idleSpan)).toBe(false);
 
       // Continuing a trace without an incoming Sentry DSC creates the DSC from the pageload span, with
@@ -1561,15 +1565,15 @@ describe('browserTracingIntegration', () => {
         release: undefined,
         public_key: expect.any(String),
         org_id: undefined,
-        trace_id: '12312012123120121231201212312012',
+        trace_id: spanToJSON(idleSpan).trace_id,
         sampled: 'false',
         sample_rate: '0',
         sample_rand: propagationContext.sampleRand.toString(),
       });
 
-      // Propagation context keeps the meta tag trace data for later events on the same route to add them to the trace
-      expect(propagationContext.traceId).toEqual('12312012123120121231201212312012');
-      expect(propagationContext.parentSpanId).toEqual('1121201211212012');
+      // The pageload starts a new trace and only links to the server trace
+      expect(propagationContext.traceId).toEqual(spanToJSON(idleSpan).trace_id);
+      expect(propagationContext.parentSpanId).toBeUndefined();
     });
 
     it('ignores the meta tag data for navigation spans', () => {
@@ -1659,16 +1663,20 @@ describe('browserTracingIntegration', () => {
 
       // Span is correct
       expect(spanToJSON(idleSpan).attributes['sentry.op']).toBe('pageload');
-      expect(spanToJSON(idleSpan).trace_id).toEqual('12312012123120121231201212312011');
-      expect(spanToJSON(idleSpan).parent_span_id).toEqual('1121201211212011');
+      expect(spanToJSON(idleSpan).trace_id).not.toEqual('12312012123120121231201212312011');
+      expect(spanToJSON(idleSpan).parent_span_id).toBeUndefined();
       expect(spanIsSampled(idleSpan)).toBe(true);
 
       expect(dynamicSamplingContext).toBeDefined();
-      expect(dynamicSamplingContext).toStrictEqual({ release: '2.2.14', sample_rand: '0.123' });
+      expect(dynamicSamplingContext).toStrictEqual({
+        release: '2.2.14',
+        sample_rand: '0.123',
+        trace_id: spanToJSON(idleSpan).trace_id,
+      });
 
       // Propagation context keeps the custom trace data for later events on the same route to add them to the trace
-      expect(propagationContext.traceId).toEqual('12312012123120121231201212312011');
-      expect(propagationContext.parentSpanId).toEqual('1121201211212011');
+      expect(propagationContext.traceId).toEqual(spanToJSON(idleSpan).trace_id);
+      expect(propagationContext.parentSpanId).toBeUndefined();
       expect(propagationContext.sampleRand).toEqual(0.123);
     });
   });
@@ -1768,16 +1776,20 @@ describe('browserTracingIntegration', () => {
 
       // Span is correct
       expect(spanToJSON(idleSpan).attributes['sentry.op']).toBe('pageload');
-      expect(spanToJSON(idleSpan).trace_id).toEqual('12312012123120121231201212312012');
-      expect(spanToJSON(idleSpan).parent_span_id).toEqual('1121201211212012');
+      expect(spanToJSON(idleSpan).trace_id).not.toEqual('12312012123120121231201212312012');
+      expect(spanToJSON(idleSpan).parent_span_id).toBeUndefined();
       expect(spanIsSampled(idleSpan)).toBe(false);
 
       expect(dynamicSamplingContext).toBeDefined();
-      expect(dynamicSamplingContext).toStrictEqual({ release: '2.1.14', sample_rand: '0.123' });
+      expect(dynamicSamplingContext).toStrictEqual({
+        release: '2.1.14',
+        sample_rand: '0.123',
+        trace_id: spanToJSON(idleSpan).trace_id,
+      });
 
       // Propagation context keeps the Server-Timing trace data for later events on the same route to add them to the trace
-      expect(propagationContext.traceId).toEqual('12312012123120121231201212312012');
-      expect(propagationContext.parentSpanId).toEqual('1121201211212012');
+      expect(propagationContext.traceId).toEqual(spanToJSON(idleSpan).trace_id);
+      expect(propagationContext.parentSpanId).toBeUndefined();
       expect(propagationContext.sampleRand).toBe(0.123);
     });
 
@@ -1815,14 +1827,18 @@ describe('browserTracingIntegration', () => {
       const propagationContext = getCurrentScope().getPropagationContext();
 
       // Span should use meta tag data, not Server-Timing data
-      expect(spanToJSON(idleSpan).trace_id).toEqual('11111111111111111111111111111111');
-      expect(spanToJSON(idleSpan).parent_span_id).toEqual('2222222222222222');
+      expect(spanToJSON(idleSpan).trace_id).not.toEqual('11111111111111111111111111111111');
+      expect(spanToJSON(idleSpan).parent_span_id).toBeUndefined();
       expect(spanIsSampled(idleSpan)).toBe(true);
 
-      expect(dynamicSamplingContext).toStrictEqual({ release: '3.0.0', sample_rand: '0.999' });
+      expect(dynamicSamplingContext).toStrictEqual({
+        release: '3.0.0',
+        sample_rand: '0.999',
+        trace_id: spanToJSON(idleSpan).trace_id,
+      });
 
-      expect(propagationContext.traceId).toEqual('11111111111111111111111111111111');
-      expect(propagationContext.parentSpanId).toEqual('2222222222222222');
+      expect(propagationContext.traceId).toEqual(spanToJSON(idleSpan).trace_id);
+      expect(propagationContext.parentSpanId).toBeUndefined();
       expect(propagationContext.sampleRand).toBe(0.999);
     });
 
@@ -1867,14 +1883,18 @@ describe('browserTracingIntegration', () => {
       const propagationContext = getCurrentScope().getPropagationContext();
 
       // Span should use passed-in data, not Server-Timing data
-      expect(spanToJSON(idleSpan).trace_id).toEqual('99999999999999999999999999999999');
-      expect(spanToJSON(idleSpan).parent_span_id).toEqual('8888888888888888');
+      expect(spanToJSON(idleSpan).trace_id).not.toEqual('99999999999999999999999999999999');
+      expect(spanToJSON(idleSpan).parent_span_id).toBeUndefined();
       expect(spanIsSampled(idleSpan)).toBe(true);
 
-      expect(dynamicSamplingContext).toStrictEqual({ release: '4.0.0', sample_rand: '0.777' });
+      expect(dynamicSamplingContext).toStrictEqual({
+        release: '4.0.0',
+        sample_rand: '0.777',
+        trace_id: spanToJSON(idleSpan).trace_id,
+      });
 
-      expect(propagationContext.traceId).toEqual('99999999999999999999999999999999');
-      expect(propagationContext.parentSpanId).toEqual('8888888888888888');
+      expect(propagationContext.traceId).toEqual(spanToJSON(idleSpan).trace_id);
+      expect(propagationContext.parentSpanId).toBeUndefined();
       expect(propagationContext.sampleRand).toBe(0.777);
     });
   });

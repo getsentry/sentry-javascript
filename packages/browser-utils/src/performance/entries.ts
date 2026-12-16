@@ -27,6 +27,7 @@ import {
   URL_FULL,
   URL_SCHEME,
   SENTRY_ORIGIN,
+  SENTRY_LINK_TYPE,
   BROWSER_SCRIPT_INVOKER,
   BROWSER_SCRIPT_INVOKER_TYPE,
   BROWSER_SCRIPT_SOURCE_CHAR_POSITION,
@@ -215,6 +216,11 @@ interface AddPerformanceEntriesOptions {
    * Whether span streaming is enabled.
    */
   spanStreamingEnabled?: boolean;
+
+  /**
+   * Span context of the server trace that rendered the page. Only passed for pageloads.
+   */
+  serverTrace?: { traceId: string; spanId: string; sampled: boolean | undefined };
 }
 
 interface AddResourceSpansOptions extends AddPerformanceEntriesOptions {
@@ -228,12 +234,12 @@ interface AddResourceSpansOptions extends AddPerformanceEntriesOptions {
 
 /** Add performance related spans to a transaction */
 export function addPerformanceEntries(span: Span, options: AddPerformanceEntriesOptions): void {
-  const { spanStreamingEnabled } = options;
+  const { spanStreamingEnabled, serverTrace } = options;
 
   const cursor = forEachPerformanceEntry(span, _performanceCursor, (entry, startTimestamp, duration) => {
     switch (entry.entryType) {
       case 'navigation': {
-        _addNavigationSpans(span, entry as PerformanceNavigationTiming, spanStreamingEnabled);
+        _addNavigationSpans(span, entry as PerformanceNavigationTiming, spanStreamingEnabled, serverTrace);
         break;
       }
       case 'paint': {
@@ -344,6 +350,7 @@ export function _addNavigationSpans(
   span: Span,
   entry: PerformanceNavigationTiming,
   spanStreamingEnabled?: boolean,
+  serverTrace?: AddPerformanceEntriesOptions['serverTrace'],
 ): void {
   _addPerformanceNavigationTiming(span, entry, 'unloadEvent', spanStreamingEnabled);
   _addPerformanceNavigationTiming(span, entry, 'redirect', spanStreamingEnabled);
@@ -354,7 +361,7 @@ export function _addNavigationSpans(
   _addPerformanceNavigationTiming(span, entry, 'fetch', spanStreamingEnabled);
   _addPerformanceNavigationTiming(span, entry, 'domainLookup', spanStreamingEnabled);
 
-  _addRequest(span, entry, spanStreamingEnabled);
+  _addRequest(span, entry, spanStreamingEnabled, serverTrace);
 }
 
 /**
@@ -435,7 +442,12 @@ function _getEndPropertyNameForNavigationTiming(event: StartEventName): EndEvent
 }
 
 /** Create request and response related spans */
-function _addRequest(span: Span, entry: PerformanceNavigationTiming, spanStreamingEnabled: boolean | undefined): void {
+function _addRequest(
+  span: Span,
+  entry: PerformanceNavigationTiming,
+  spanStreamingEnabled: boolean | undefined,
+  serverTrace?: AddPerformanceEntriesOptions['serverTrace'],
+): void {
   const requestStartTimestamp = _navigationTimeToSeconds(entry, entry.requestStart);
   const responseEndTimestamp = _navigationTimeToSeconds(entry, entry.responseEnd);
   const responseStartTimestamp = _navigationTimeToSeconds(entry, entry.responseStart);
@@ -455,7 +467,21 @@ function _addRequest(span: Span, entry: PerformanceNavigationTiming, spanStreami
         [SENTRY_OP]: BROWSER_REQUEST,
         [SENTRY_ORIGIN]: 'auto.ui.browser.metrics',
         [URL_FULL]: filteredUrl,
+        // TODO: Remove once EAP can filter span links by type, mirrors `sentry.previous_trace`.
+        ...(serverTrace && {
+          'sentry.server_trace': `${serverTrace.traceId}-${serverTrace.spanId}-${serverTrace.sampled ? 1 : 0}`,
+        }),
       },
+      links: serverTrace && [
+        {
+          context: {
+            traceId: serverTrace.traceId,
+            spanId: serverTrace.spanId,
+            traceFlags: serverTrace.sampled ? 1 : 0,
+          },
+          attributes: { [SENTRY_LINK_TYPE]: 'server_trace' },
+        },
+      ],
     });
 
     startAndEndSpan(span, responseStartTimestamp, responseEndTimestamp, {

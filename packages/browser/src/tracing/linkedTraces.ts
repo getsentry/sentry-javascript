@@ -10,6 +10,7 @@ import {
 import { DEBUG_BUILD } from '../debug-build';
 import { WINDOW } from '../exports';
 import { SENTRY_LINK_TYPE, SENTRY_OP } from '@sentry/conventions/attributes';
+import { getServerTraceLink } from './serverTraceLink';
 
 export interface PreviousTraceInfo {
   /**
@@ -99,7 +100,7 @@ export function linkTraces(
       // users hard-navigate between pages. In this case, the sampling decision of a potentially
       // started trace on the server takes precedence.
       // Why? We want to prioritize inter-trace consistency over intra-trace consistency.
-      if (isFirstTraceOnPageload && currentPropagationContext.parentSpanId) {
+      if (isFirstTraceOnPageload && (currentPropagationContext.parentSpanId || getServerTraceLink(client))) {
         isFirstTraceOnPageload = false;
         return;
       }

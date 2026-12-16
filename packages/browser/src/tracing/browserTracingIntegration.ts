@@ -42,6 +42,7 @@ import {
   isBotUserAgent,
 } from '@sentry/browser-utils';
 import { BROWSER_NAVIGATION_TYPE } from '@sentry/conventions/attributes';
+import { getServerTraceLink, setServerTraceLink } from './serverTraceLink';
 import { DEBUG_BUILD } from '../debug-build';
 import { filterCollectedUrl } from '@sentry/core';
 import { getHttpRequestData, WINDOW } from '../helpers';
@@ -560,7 +561,10 @@ function _browserTracingIntegration(
           return;
         }
 
-        addPerformanceEntries(span, { spanStreamingEnabled: hasSpanStreamingEnabled(client) });
+        addPerformanceEntries(span, {
+          spanStreamingEnabled: hasSpanStreamingEnabled(client),
+          serverTrace: spanToJSON(span).attributes[SENTRY_OP] === PAGELOAD ? getServerTraceLink(client) : undefined,
+        });
         setActiveIdleSpan(client, undefined);
 
         // A trace should stay consistent over the entire timespan of one route - even after the pageload/navigation ended.
@@ -608,6 +612,7 @@ function _browserTracingIntegration(
         lastInteractionTimestamp = undefined;
 
         maybeEndActiveSpan();
+        setServerTraceLink(client, undefined);
 
         const scope = getCurrentScope();
         scope.setPropagationContext({
@@ -645,10 +650,29 @@ function _browserTracingIntegration(
           traceOptions.sentryTrace || getMetaContent('sentry-trace') || getServerTiming('sentry-trace');
         const baggage = traceOptions.baggage || getMetaContent('baggage') || getServerTiming('baggage');
 
-        const propagationContext = propagationContextFromHeaders(sentryTrace, baggage);
+        const serverPropagationContext = propagationContextFromHeaders(sentryTrace, baggage);
 
         const scope = getCurrentScope();
-        scope.setPropagationContext(propagationContext);
+        if (serverPropagationContext.parentSpanId) {
+          // Instead of continuing the server trace, the pageload starts its own trace and links to the
+          // server span. The server's sampling decision is still applied to keep sampling consistent.
+          setServerTraceLink(client, {
+            traceId: serverPropagationContext.traceId,
+            spanId: serverPropagationContext.parentSpanId,
+            sampled: serverPropagationContext.sampled,
+          });
+          const traceId = generateTraceId();
+          const { transaction: _transaction, ...serverDsc } = serverPropagationContext.dsc || {};
+          scope.setPropagationContext({
+            traceId,
+            sampled: serverPropagationContext.sampled,
+            sampleRand: serverPropagationContext.sampleRand,
+            dsc: serverPropagationContext.dsc ? { ...serverDsc, trace_id: traceId } : undefined,
+          });
+        } else {
+          setServerTraceLink(client, undefined);
+          scope.setPropagationContext(serverPropagationContext);
+        }
         if (!hasSpansEnabled()) {
           // for browser, we wanna keep the spanIds consistent during the entire lifetime of the trace
           // this works by setting the propagationSpanId to a random spanId so that we have a consistent
