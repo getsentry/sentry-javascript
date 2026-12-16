@@ -3,15 +3,11 @@ import { defineIntegration, extendIntegration } from '@sentry/core';
 import { mcpClientIntegration } from './mcp-client';
 import { mcpServerIntegration } from './mcp-server';
 
-const INTEGRATION_NAME = 'Mcp';
+const INTEGRATION_NAME = 'McpServerAndClient';
 
-const _mcpIntegration = (() => {
-  const client = mcpClientIntegration();
-  return extendIntegration(mcpServerIntegration(), {
+const _mcpServerAndClientIntegration = (() => {
+  return extendIntegration(extendIntegration(mcpServerIntegration(), { ...mcpClientIntegration() }), {
     name: INTEGRATION_NAME,
-    setup(sentryClient) {
-      client.setup?.(sentryClient);
-    },
   });
 }) satisfies IntegrationFn;
 
@@ -21,4 +17,4 @@ const _mcpIntegration = (() => {
  * Bundler-only SDKs such as `@sentry/cloudflare` install the one subscriber registered for each
  * instrumented module, and `@modelcontextprotocol/sdk` ships both the MCP server and client.
  */
-export const mcpIntegration = /* @__PURE__ */ defineIntegration(_mcpIntegration);
+export const mcpServerAndClientIntegration = /* @__PURE__ */ defineIntegration(_mcpServerAndClientIntegration);
