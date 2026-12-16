@@ -164,14 +164,9 @@ const _honoIntegration = ((options: HonoIntegrationOptions = {}) => {
 }) satisfies IntegrationFn;
 
 /**
- * Automatically instruments Hono applications for Sentry tracing.
+ * Adds tracing and error capture for Hono v4–v5 apps, without extra middleware. Enabled by default in the Node, Bun,
+ * Deno and Cloudflare SDKs. Requires the Sentry runtime hook (`--import`) or a Sentry bundler plugin.
  *
- * Hooks Hono's per-request internals (the `Context` constructor and `app.request`) via the
- * orchestrion diagnostics channel — so instrumentation happens per request, never at module scope,
- * which is what lets it work on Cloudflare Workers with no manual middleware. Enabled by default in
- * the Node, Bun, Deno and Cloudflare SDKs; requires the Sentry runtime hook or bundler plugin.
- *
- * Registering `@sentry/hono`'s `sentry()` middleware manually alongside it is safe — request handling
- * is deduplicated per request.
+ * It's safe to also register `@sentry/hono`'s `sentry()` middleware: each request is only handled once.
  */
 export const honoIntegration = /* @__PURE__ */ defineIntegration(_honoIntegration);

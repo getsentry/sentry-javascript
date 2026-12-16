@@ -148,10 +148,7 @@ function getServerPort(url: URL): number {
 }
 
 /**
- * Diagnostics-channel-based `@clickhouse/client` and `@clickhouse/client-web` integration.
- *
- * Subscribes to the channels Sentry's code transform injects into `ClickHouseClient`'s `query`,
- * `command`, `exec` and `insert` methods, and emits a `db` span for each call. Requires the Sentry
- * runtime hook or bundler plugin to be active.
+ * Adds tracing for queries made with `@clickhouse/client` and `@clickhouse/client-web` (>=1.1.0 <2). Requires the
+ * Sentry runtime hook (`--import`) or a Sentry bundler plugin.
  */
 export const clickhouseIntegration = /* @__PURE__ */ defineIntegration(_clickhouseIntegration);

@@ -22,13 +22,7 @@ interface ConsoleIntegrationOptions {
 }
 
 /**
- * Node-specific console integration that captures breadcrumbs and handles
- * the AWS Lambda runtime replacing console methods after our patch.
- *
- * In Lambda, console methods are patched via `Object.defineProperty` so that
- * external replacements (by the Lambda runtime) are absorbed as the delegate
- * while our wrapper stays in place. Outside Lambda, this delegates entirely
- * to the core `consoleIntegration` which uses the simpler `fill`-based patch.
+ * Captures calls to the `console` API as breadcrumbs, also in AWS Lambda. Enabled by default.
  */
 export const consoleIntegration = /* @__PURE__ */ defineIntegration(
   (options: Partial<ConsoleIntegrationOptions> = {}) => {

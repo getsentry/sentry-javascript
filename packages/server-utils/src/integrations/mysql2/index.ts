@@ -140,16 +140,8 @@ const _mysql2Integration = (() => {
 }) satisfies IntegrationFn;
 
 /**
- * Diagnostics-channel-based mysql2 integration.
- *
- * Adds Sentry tracing instrumentation for the
- * [mysql2](https://www.npmjs.com/package/mysql2) library via diagnostics-channel
- * injection. See {@link instrumentMysql2} for how the two mysql2 version ranges
- * are covered.
- *
- * Known limitation vs. older OTel integration it replaced: the callback-less
- * streaming form (`connection.query(sql).on('result', ...)`) is not traced.
- * See the `mysql2` transform config for why. The callback and promise forms
- * (the common case) are fully instrumented.
+ * Adds tracing for queries made with `mysql2` (>=1.4.2). Queries run with the streaming form
+ * (`connection.query(sql).on('result', …)`) aren't traced. Requires the Sentry runtime hook (`--import`) or a Sentry
+ * bundler plugin.
  */
 export const mysql2Integration = /* @__PURE__ */ defineIntegration(_mysql2Integration);

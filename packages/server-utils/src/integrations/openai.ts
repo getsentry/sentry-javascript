@@ -147,8 +147,7 @@ function wrapStreamResult(span: Span, data: OpenAiChannelContext): boolean {
 }
 
 /**
- * Diagnostics-channel-based OpenAI integration. Subscribes to the `orchestrion:openai:*`
- * diagnostics_channels injected into `openai`'s `create` methods (chat completions, responses, embeddings,
- * conversations, decisions), so it requires the Sentry runtime hook or bundler plugin.
+ * Adds tracing for calls made with the OpenAI SDK (`openai` v4–v7), including chat completions, responses and
+ * embeddings. Requires the Sentry runtime hook (`--import`) or a Sentry bundler plugin.
  */
 export const openAIIntegration = /* @__PURE__ */ defineIntegration(_openAIIntegration);

@@ -178,14 +178,7 @@ function stashParentSpan(self: object | undefined): void {
 }
 
 /**
- * Diagnostics-channel-based mongoose integration.
- *
- * Reproduces the vendored `@opentelemetry/instrumentation-mongoose` span
- * shape (legacy db/net semantic conventions, `mongoose.<Model>.<op>` names,
- * build-time span parenting) via the `orchestrion:mongoose:*`
- * diagnostics_channels injected into mongoose `< 9.7` by Sentry's
- * code transform. For mongoose `>= 9.7` it also drives the native
- * diagnostics_channel subscription, so this single integration covers every
- * supported version once it replaces the OTel one.
+ * Adds tracing for Mongoose (>=5.9.7) model and query operations. Versions before 9.7 require the Sentry runtime
+ * hook (`--import`) or a Sentry bundler plugin.
  */
 export const mongooseIntegration = /* @__PURE__ */ defineIntegration(_mongooseIntegration);

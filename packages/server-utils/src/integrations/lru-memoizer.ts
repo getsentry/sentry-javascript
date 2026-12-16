@@ -29,9 +29,8 @@ function instrumentLruMemoizer(): void {
 }
 
 /**
- * Diagnostics-channel-based lru-memoizer integration. Subscribes to
- * `orchestrion:lru-memoizer:load` (injected into `lru-memoizer/lib/async.js`'s
- * `memoizedFunction`). Creates no spans; only re-runs the memoized callback with the
- * caller's scope. Requires the Sentry runtime hook or bundler plugin.
+ * Keeps the right Sentry context in callbacks of `lru-memoizer` (>=2.1.0 <4), so errors and spans are linked to the
+ * request that caused them. Doesn't create spans. Requires the Sentry runtime hook (`--import`) or a Sentry bundler
+ * plugin.
  */
 export const lruMemoizerIntegration = /* @__PURE__ */ defineIntegration(_lruMemoizerIntegration);

@@ -63,8 +63,7 @@ function instrumentTypeSafe(options: TypeSafeOptions): void {
 }
 
 /**
- * Diagnostics-channel-based integration for the TypeSafe SDK (`@typesafe-ai/sdk` >= 0.5.0 < 1).
- * Subscribes to the `orchestrion:@typesafe-ai/sdk:system-one` channel injected into
- * `TypeSafeClient.systemOne`, so it requires the Sentry runtime hook or bundler plugin.
+ * Adds tracing for calls made with the TypeSafe SDK (`@typesafe-ai/sdk` >=0.5.0 <1). Requires the Sentry runtime
+ * hook (`--import`) or a Sentry bundler plugin.
  */
 export const typesafeIntegration = /* @__PURE__ */ defineIntegration(_typesafeIntegration);

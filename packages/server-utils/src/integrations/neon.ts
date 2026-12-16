@@ -172,11 +172,7 @@ function getQueryText(data: NeonQueryData | undefined): string | undefined {
 }
 
 /**
- * Diagnostics-channel-based `@neondatabase/serverless` integration.
- *
- * Subscribes to the channels Sentry's code transform injects into the package's bundled pg
- * `Client.prototype.query` (WebSocket driver) and into the HTTP executor behind `neon()`, so both
- * drivers emit `db` spans with the same shape as the `pg` integration. Requires the Sentry runtime
- * hook or bundler plugin to be active.
+ * Adds tracing for queries made with `@neondatabase/serverless` v1, over both the WebSocket and the HTTP driver.
+ * Requires the Sentry runtime hook (`--import`) or a Sentry bundler plugin.
  */
 export const neonIntegration = /* @__PURE__ */ defineIntegration(_neonIntegration);

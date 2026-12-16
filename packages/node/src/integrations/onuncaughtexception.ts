@@ -30,7 +30,7 @@ interface OnUncaughtExceptionOptions {
 const INTEGRATION_NAME = 'OnUncaughtException' as const;
 
 /**
- * Add a global exception handler.
+ * Captures uncaught exceptions and, by default, exits the process afterwards like Node.js does. Enabled by default.
  */
 export const onUncaughtExceptionIntegration = /* @__PURE__ */ defineIntegration(
   (options: Partial<OnUncaughtExceptionOptions> = {}) => {

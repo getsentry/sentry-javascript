@@ -104,7 +104,7 @@ const _normalizePathsIntegration = (() => {
 }) satisfies IntegrationFn;
 
 /**
- * Normalises paths to the app root directory.
+ * Makes stack frame paths relative to your app's root directory, so they match your uploaded source maps.
  *
  * Enabled by default in the Deno SDK.
  *

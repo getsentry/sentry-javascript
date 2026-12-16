@@ -668,10 +668,7 @@ function getHeaderAsString(headers: Record<string, unknown> | undefined, key: st
 }
 
 /**
- * Diagnostics-channel-based `amqplib` integration.
- *
- * Subscribes to the `orchestrion:amqplib:*` diagnostics_channels that Sentry's code transform
- * injects into `amqplib`'s channel/connection methods. Requires the Sentry runtime hook or
- * bundler plugin to be active.
+ * Adds tracing for messages published and consumed with `amqplib` (RabbitMQ), versions >=0.5.5 <3. Requires the
+ * Sentry runtime hook (`--import`) or a Sentry bundler plugin.
  */
 export const amqplibIntegration = /* @__PURE__ */ defineIntegration(_amqplibIntegration);

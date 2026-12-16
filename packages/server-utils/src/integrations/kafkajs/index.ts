@@ -96,15 +96,7 @@ function instrumentKafkajs(): void {
 }
 
 /**
- * Diagnostics-channel-based kafkajs integration.
- *
- * Subscribes to the `orchestrion:kafkajs:*` diagnostics_channels that Sentry's code transform
- * injects into `kafkajs`'s `producer/messageProducer.js` (`sendBatch`) and `consumer/index.js` (`run`).
- * Requires the Sentry runtime hook or bundler plugin to be active.
- *
- * Known limitation vs. the OTel integration it replaces: the wrapping producer-`transaction` span is
- * not emitted (the transformer can't replace `transaction()`'s return value to patch commit/abort).
- * Transactional `send`/`sendBatch` calls still produce producer spans, since they route through the
- * same instrumented `sendBatch`.
+ * Adds tracing for messages produced and consumed with `kafkajs` v2. Sends inside a Kafka transaction are traced,
+ * but the transaction itself isn't. Requires the Sentry runtime hook (`--import`) or a Sentry bundler plugin.
  */
 export const kafkaIntegration = /* @__PURE__ */ defineIntegration(_kafkaIntegration);

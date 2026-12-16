@@ -16,11 +16,7 @@ const _firebaseIntegration = (() => {
 }) satisfies IntegrationFn;
 
 /**
- * Diagnostics-channel-based firebase integration.
- *
- * Subscribes to the `orchestrion:@firebase/firestore:*` and `orchestrion:firebase-functions:*`
- * diagnostics_channels Sentry's code transform injects into firestore's `addDoc`/`getDocs`/
- * `setDoc`/`deleteDoc` and firebase-functions' `onX` registration functions, emitting spans identical
- * to the OTel integration. Requires the Sentry runtime hook or bundler plugin.
+ * Adds tracing for Firestore operations (`@firebase/firestore` v3–v4) and Cloud Functions for Firebase
+ * (`firebase-functions` v6). Requires the Sentry runtime hook (`--import`) or a Sentry bundler plugin.
  */
 export const firebaseIntegration = /* @__PURE__ */ defineIntegration(_firebaseIntegration);

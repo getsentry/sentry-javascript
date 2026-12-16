@@ -158,11 +158,7 @@ function bindV3(channelName: string, extract: (args: unknown[]) => V3CallInfo | 
 }
 
 /**
- * Diagnostics-channel-based mongodb integration.
- *
- * Reproduces the vendored `@opentelemetry/instrumentation-mongodb` span shape
- * (legacy db/net semantic conventions, `mongodb.<op>` names, scrubbed
- * `db.statement`) via the `orchestrion:mongodb:*` diagnostics_channels
- * injected by Sentry's code transform.
+ * Adds tracing for operations run with the `mongodb` driver (>=3.3.0 <8). Query values are scrubbed. Requires the
+ * Sentry runtime hook (`--import`) or a Sentry bundler plugin.
  */
 export const mongoIntegration = /* @__PURE__ */ defineIntegration(_mongoIntegration);

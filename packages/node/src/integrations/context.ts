@@ -144,7 +144,7 @@ const _nodeContextIntegration = ((options: ContextOptions = {}) => {
 }) satisfies IntegrationFn;
 
 /**
- * Capture context about the environment and the device that the client is running on, to events.
+ * Adds context about the runtime, OS, device and app to events. Enabled by default.
  */
 export const nodeContextIntegration = /* @__PURE__ */ defineIntegration(_nodeContextIntegration);
 

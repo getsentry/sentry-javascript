@@ -116,9 +116,8 @@ function instrumentHapi(shouldHandleError?: HapiShouldHandleError): void {
 }
 
 /**
- * Diagnostics-channel-based hapi integration. Subscribes to the
- * `orchestrion:@hapi/hapi:route` / `:ext` channels injected into `@hapi/hapi`'s
- * `lib/server.js`. Requires the Sentry runtime hook or bundler plugin.
+ * Adds tracing for hapi (`@hapi/hapi` v17–v21) routes and server extensions. Use `setupHapiErrorHandler` to capture
+ * errors. Requires the Sentry runtime hook (`--import`) or a Sentry bundler plugin.
  */
 export const hapiIntegration = /* @__PURE__ */ defineIntegration(_hapiIntegration);
 

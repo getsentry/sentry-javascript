@@ -49,6 +49,10 @@ const _onUnhandledRejectionIntegration = ((options: Partial<OnUnhandledRejection
   };
 }) satisfies IntegrationFn;
 
+/**
+ * Captures unhandled promise rejections. Use `mode` to choose between only reporting them (`'warn'`, the default),
+ * also exiting the process (`'strict'`), or neither (`'none'`).
+ */
 export const onUnhandledRejectionIntegration = /* @__PURE__ */ defineIntegration(_onUnhandledRejectionIntegration);
 
 /** Extract error info safely */

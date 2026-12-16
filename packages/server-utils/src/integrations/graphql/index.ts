@@ -75,7 +75,7 @@ function setupNativeGraphQLInstrumentation(options: GraphQLOptions) {
 }
 
 /**
- * Instrument the graphql library.
- * This works for graphql v14-v17.
+ * Adds tracing for GraphQL operations run with `graphql` v14–v17, including parsing, validation and execution.
+ * v14–v16 require the Sentry runtime hook (`--import`) or a Sentry bundler plugin.
  */
 export const graphqlIntegration = /* @__PURE__ */ defineIntegration(_graphqlIntegration);

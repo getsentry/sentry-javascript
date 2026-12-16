@@ -23,15 +23,8 @@ const _expressIntegration = ((options: ExpressIntegrationOptions = {}) => {
 }) satisfies IntegrationFn;
 
 /**
- * Diagnostics-channel-based Express integration.
- *
- * Subscribes to the `orchestrion:express:handle` (Express v4) and
- * `orchestrion:router:handle` (Express v5, via the `router` package)
- * diagnostics_channels that Sentry's code transform injects into the
- * routing layer's request handler (`Layer.prototype.handle_request` /
- * `handleRequest`). One span is opened per layer invocation — producing the
- * same spans as the OTel Express instrumentation.
- *
- * Requires the Sentry runtime hook or bundler plugin to be active.
+ * Adds tracing for Express v4 and v5, so middleware and route handlers show up in traces and transactions are named
+ * after the matched route. Use `setupExpressErrorHandler` to capture errors. Requires the Sentry runtime hook
+ * (`--import`) or a Sentry bundler plugin.
  */
 export const expressIntegration = /* @__PURE__ */ defineIntegration(_expressIntegration);

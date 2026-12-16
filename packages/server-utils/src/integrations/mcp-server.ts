@@ -42,9 +42,8 @@ function subscribe(): void {
 }
 
 /**
- * Auto-instruments `@modelcontextprotocol/server` (v2) and `@modelcontextprotocol/sdk` (v1)
- * `McpServer` instances, so users no longer have to wrap them with `wrapMcpServerWithSentry`
- * by hand. Enabled by default. Requires the runtime hook or a bundler plugin (orchestrion) to
- * inject the constructor channel.
+ * Adds tracing for MCP servers built with `@modelcontextprotocol/sdk` (>=1.9.0 <2) or `@modelcontextprotocol/server`
+ * v2, without wrapping them in `wrapMcpServerWithSentry`. Enabled by default. Requires the Sentry runtime hook
+ * (`--import`) or a Sentry bundler plugin.
  */
 export const mcpServerIntegration = /* @__PURE__ */ defineIntegration(_mcpServerIntegration);

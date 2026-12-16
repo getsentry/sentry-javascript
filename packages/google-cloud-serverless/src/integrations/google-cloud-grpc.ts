@@ -59,7 +59,7 @@ const _googleCloudGrpcIntegration = ((options: { optional?: boolean } = {}) => {
 }) satisfies IntegrationFn;
 
 /**
- * Google Cloud Platform service requests tracking for GRPC APIs.
+ * Adds tracing for requests to Google Cloud services made with gRPC-based Google Cloud client libraries.
  */
 export const googleCloudGrpcIntegration = defineIntegration(_googleCloudGrpcIntegration);
 

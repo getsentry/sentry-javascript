@@ -174,11 +174,7 @@ function getJDBCString(host: string | undefined, port: number | undefined, datab
 }
 
 /**
- * Diagnostics-channel-based mysql integration.
- *
- * Subscribes to the `orchestrion:mysql:query` diagnostics_channel that
- * Sentry's code transform injects into `mysql/lib/Connection.js`'s
- * `Connection.prototype.query`. Requires the Sentry runtime hook or
- * bundler plugin to be active.
+ * Adds tracing for queries made with `mysql` v2. Requires the Sentry runtime hook (`--import`) or a Sentry bundler
+ * plugin.
  */
 export const mysqlIntegration = /* @__PURE__ */ defineIntegration(_mysqlIntegration);

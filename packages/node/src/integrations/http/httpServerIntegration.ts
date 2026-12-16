@@ -159,12 +159,8 @@ const _httpServerIntegration = ((options: HttpServerIntegrationOptions = {}) => 
 }) satisfies IntegrationFn;
 
 /**
- * This integration handles request isolation, trace continuation and other core Sentry functionality around incoming http requests
- * handled via the node `http` module, or via the compat API of the `http2` module.
- *
- * This version uses OpenTelemetry for context propagation and span management.
- *
- * @see {@link ../../light/integrations/httpServerIntegration.ts} for the lightweight version without OpenTelemetry
+ * Keeps each incoming request to a `node:http` server (or the compat API of `node:http2`) in its own scope, and
+ * continues traces from incoming headers. Enabled by default. `httpServerSpansIntegration` adds the spans.
  */
 export const httpServerIntegration = /* @__PURE__ */ defineIntegration(_httpServerIntegration) as (
   options?: HttpServerIntegrationOptions,

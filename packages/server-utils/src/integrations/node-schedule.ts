@@ -33,7 +33,7 @@ const _nodeScheduleIntegration = ((options: NodeScheduleIntegrationOptions = {})
 /**
  * Sends Crons check-ins for every named `node-schedule` job, whether it's created with `scheduleJob` or `new Job()`.
  * The monitor slug is the job name. Jobs without a name, one-off jobs, and jobs with a schedule Crons can't express
- * are not monitored.
+ * are not monitored. Supports `node-schedule` >=1.3.0 <3.
  */
 export const nodeScheduleIntegration = /* @__PURE__ */ defineIntegration(_nodeScheduleIntegration);
 

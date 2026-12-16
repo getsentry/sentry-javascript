@@ -416,6 +416,6 @@ export const _contextLinesIntegration = ((options: ContextLinesOptions = {}) => 
 }) satisfies IntegrationFn;
 
 /**
- * Capture the lines before and after the frame's context.
+ * Adds the source code around each stack frame line to events. Enabled by default.
  */
 export const contextLinesIntegration = /* @__PURE__ */ defineIntegration(_contextLinesIntegration);

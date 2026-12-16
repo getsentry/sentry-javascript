@@ -288,10 +288,7 @@ function instrumentTedious(): void {
 }
 
 /**
- * Diagnostics-channel-based tedious integration.
- *
- * Subscribes to the `orchestrion:tedious:*` diagnostics_channels that Sentry's code transform
- * injects into tedious's `Connection` request methods (each traced as one db span) and `Connection.connect`
- * (active-database bookkeeping). Requires the Sentry runtime hook or bundler plugin to be active.
+ * Adds tracing for SQL Server queries made with `tedious` (>=1.11.0 <21). Requires the Sentry runtime hook
+ * (`--import`) or a Sentry bundler plugin.
  */
 export const tediousIntegration = /* @__PURE__ */ defineIntegration(_tediousIntegration);

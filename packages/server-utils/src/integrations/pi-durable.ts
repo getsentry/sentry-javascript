@@ -55,16 +55,8 @@ function instrumentPiDurable(options: PiDurableOptions): void {
 }
 
 /**
- * Diagnostics-channel-based integration for pi-durable (`@earendil-works/pi-durable` >= 1.0.0 < 2,
- * whose API is experimental). Subscribes to the `orchestrion:@earendil-works/pi-durable:harnessOpen`
- * channel injected into `Harness.open()` and to the `codingTool` channel injected into the built-in
- * tool factories, so it requires the Sentry runtime hook or bundler plugin.
- *
- * Traces one `gen_ai.invoke_agent` span per run, with its tool calls as `gen_ai.execute_tool`
- * children. Its model requests become `gen_ai.chat` children through `piAiIntegration`, since
- * pi-durable sends them through pi-ai.
- *
- * With pi-durable 1.4.0 and later, a run continues the trace of the span that was active when its
- * input was submitted, unless the app passes its own `telemetry` to `Harness.open()`.
+ * Adds tracing for pi-durable (`@earendil-works/pi-durable` v1, experimental API) agent runs and their tool calls.
+ * Model calls are traced by `piAiIntegration`. Requires the Sentry runtime hook (`--import`) or a Sentry bundler
+ * plugin.
  */
 export const piDurableIntegration = /* @__PURE__ */ defineIntegration(_piDurableIntegration);

@@ -23,10 +23,8 @@ const _genericPoolIntegration = (() => {
 }) satisfies IntegrationFn;
 
 /**
- * Diagnostics-channel-based generic-pool integration. Subscribes to
- * `orchestrion:generic-pool:acquire` (injected into `generic-pool/lib/Pool.js`'s
- * `Pool.prototype.acquire`). Creates a `generic-pool.acquire` span for each
- * acquisition. Requires the Sentry runtime hook or bundler plugin.
+ * Adds tracing for acquiring resources from a `generic-pool` pool (>=2.4.0 <4). Requires the Sentry runtime hook
+ * (`--import`) or a Sentry bundler plugin.
  */
 export const genericPoolIntegration = /* @__PURE__ */ defineIntegration(_genericPoolIntegration);
 

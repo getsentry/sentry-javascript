@@ -3,11 +3,8 @@ import { closeSession, defineIntegration, endSession, getIsolationScope, startSe
 const INTEGRATION_NAME = 'ProcessSession' as const;
 
 /**
- * Records a Session for the current process to track release health.
- *
- * Once the process starts serving requests that are tracked as request sessions, release health is
- * reported through session aggregates instead, and the process session is discarded.
- * This integration exists so that we capture some form of session health data even when the process is not serving requests.
+ * Records a session for the process to track release health, until request-based sessions take over. Enabled by
+ * default.
  */
 export const processSessionIntegration = /* @__PURE__ */ defineIntegration(() => {
   return {

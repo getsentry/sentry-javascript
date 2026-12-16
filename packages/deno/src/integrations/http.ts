@@ -204,14 +204,9 @@ const _denoHttpIntegration = ((options: DenoHttpIntegrationOptions = {}) => {
 }) satisfies IntegrationFn;
 
 /**
- * Instruments incoming and outgoing HTTP requests handled via the `node:http` module in Deno.
+ * Traces incoming and outgoing HTTP requests made with `node:http` in Deno, and propagates traces between them.
  *
- * Listens on Deno's `node:diagnostics_channel` for `http.server.request.start` and
- * `http.client.request.created`, then routes them through Sentry core's portable subscription
- * helpers (`getHttpServerSubscriptions`, `getHttpClientSubscriptions`) to create root server
- * spans, instrument client requests, and propagate distributed trace headers.
- *
- * For Deno-native `Deno.serve(...)` instrumentation, see {@link denoServeIntegration}.
+ * For `Deno.serve(...)`, see {@link denoServeIntegration}.
  */
 export const denoHttpIntegration = defineIntegration(_denoHttpIntegration) as (
   options?: DenoHttpIntegrationOptions,

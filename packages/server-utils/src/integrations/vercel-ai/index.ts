@@ -32,9 +32,8 @@ const _vercelAIIntegration = ((options: VercelAiOptions = {}) => {
 }) satisfies IntegrationFn;
 
 /**
- * Auto-instrument the `ai` SDK. Supported are:
- * - v7 via native `ai:telemetry` tracing channel
- * - v4, v5 & v6 via the injected `orchestrion:ai:*` channels
+ * Adds tracing for the Vercel AI SDK (`ai` v4–v7). v4–v6 require the Sentry runtime hook (`--import`) or a Sentry
+ * bundler plugin.
  */
 export const vercelAIIntegration = /* @__PURE__ */ defineIntegration(_vercelAIIntegration);
 
