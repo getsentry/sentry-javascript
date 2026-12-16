@@ -6,6 +6,11 @@ const { version: eveVersion } = createRequire(import.meta.url)('eve/package.json
 /** The `node-eve (0.x)` variant installs eve 0.x, which ignores the trace policy. */
 export const IS_EVE_0X = eveVersion.startsWith('0.');
 
+const [eveMajor = 0, eveMinor = 0] = eveVersion.split('.').map(part => parseInt(part, 10));
+
+/** eve >= 1.14 is traced from its instrumentation events, older versions through the Vercel AI integration. */
+export const HAS_EVE_EVENT_SPANS = eveMajor > 1 || (eveMajor === 1 && eveMinor >= 14);
+
 /**
  * Drive one agent turn through eve's default HTTP channel and wait for it to
  * settle, so the agent has finished and its spans have been flushed before we

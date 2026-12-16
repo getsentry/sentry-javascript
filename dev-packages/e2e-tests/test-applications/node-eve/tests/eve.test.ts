@@ -14,7 +14,9 @@ import {
 } from '@sentry/conventions/attributes';
 import { GEN_AI_DECIDE, GEN_AI_EXECUTE_TOOL, GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
 import { collectStreamedSpans, getSpanOp, waitForError } from '@sentry-internal/test-utils';
-import { IS_EVE_0X, runAgentTurn } from './utils';
+import { HAS_EVE_EVENT_SPANS, IS_EVE_0X, runAgentTurn } from './utils';
+
+const EVE_SPANS_ORIGIN = HAS_EVE_EVENT_SPANS ? 'auto.ai.eve' : 'auto.ai.vercelai';
 
 const APP = 'node-eve';
 
@@ -56,7 +58,7 @@ test('captures Vercel AI agent spans (invoke_agent, generate_content, execute_to
   const generateContent = traceSpans.find(span => getSpanOp(span) === 'gen_ai.generate_content');
   const executeTool = traceSpans.find(span => getSpanOp(span) === 'gen_ai.execute_tool');
 
-  expect(invokeAgent?.attributes?.['sentry.origin']?.value).toBe('auto.ai.vercelai');
+  expect(invokeAgent?.attributes?.['sentry.origin']?.value).toBe(EVE_SPANS_ORIGIN);
   expect(invokeAgent?.attributes?.['gen_ai.operation.name']?.value).toBe('invoke_agent');
   expect(invokeAgent?.attributes?.['gen_ai.request.model']?.value).toBe('openai/gpt-4o-mini');
   expect(invokeAgent?.attributes?.['gen_ai.provider.name']?.value).toBe('openrouter');
@@ -110,9 +112,8 @@ test('captures Vercel AI agent spans (invoke_agent, generate_content, execute_to
   }
 });
 
-// The trace policy in `agent/instrumentation/otel.ts` lets content reach `ai`'s channel, so only
-// Sentry's `dataCollection.genAI` (`SENTRY_GENAI_CONTENT=off`) turns it off. eve 0.x ignores the trace policy and
-// withholds content in production.
+// eve >= 1.14 sends content to `Sentry.eveInstrumentation()`'s events, so only Sentry's `dataCollection.genAI`
+// (`SENTRY_GENAI_CONTENT=off`) turns it off. eve 0.x withholds content in production.
 const genAIContentOff = process.env.SENTRY_GENAI_CONTENT === 'off';
 const expectContent = !genAIContentOff && !IS_EVE_0X;
 const expectNoContent = genAIContentOff || (IS_EVE_0X && process.env.TEST_ENV === 'production');
@@ -170,7 +171,7 @@ test('captures errors thrown inside an eve tool', async ({ baseURL }) => {
           type: 'Error',
           value: expect.stringContaining('Intentional eve tool failure'),
           mechanism: {
-            type: 'auto.ai.vercelai',
+            type: EVE_SPANS_ORIGIN,
             handled: false,
           },
         },
