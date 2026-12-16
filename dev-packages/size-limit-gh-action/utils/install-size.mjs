@@ -10,7 +10,7 @@ const MAX_LISTED_PACKAGES = 3;
 
 const DESCRIPTION =
   'Total file size after `npm install` on Linux x64, with all dependencies. ' +
-  'Third-party releases can change it too. This never fails the check.';
+  'Third-party releases can change it too. This never fails the CI check.';
 
 /**
  * `base` and `current` are undefined when their measurement failed.
