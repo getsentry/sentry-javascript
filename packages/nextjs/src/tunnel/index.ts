@@ -44,6 +44,9 @@ export function createSentryTunnelRoute(options: CreateSentryTunnelRouteOptions 
  * It accepts envelopes for the DSN of the server SDK, and the DSNs `serveTunnelIntegration` allows. Your own
  * `app/sentry-tunnel/route.ts` with it is used instead of the generated one.
  *
+ * Don't add this file to an app that only uses the Pages Router: with an `app` directory, Next.js no longer serves your
+ * `pages/404`. There, `withSentryConfig` writes an API route to `pages/api/sentry-tunnel.js` instead.
+ *
  * @example
  * ```ts
  * // app/sentry-tunnel/route.ts
