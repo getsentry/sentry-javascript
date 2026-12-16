@@ -18,6 +18,7 @@
     "@sentry/bun": "11.27.0",
     "@sentry/cloudflare": "11.27.0",
     "@sentry/deno": "11.27.0",
+    "@sentry/nestjs": "11.27.0",
     "@sentry/nextjs": "11.27.0",
     "@sentry/nitro": "11.27.0",
     "@sentry/node": "11.27.0",
