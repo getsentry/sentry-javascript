@@ -106,6 +106,9 @@ type HttpServerRequestOptions = {
 /**
  * Traces incoming and outgoing HTTP requests made with `node:http` and `node:https`, records breadcrumbs for
  * outgoing requests, and keeps each incoming request in its own scope.
+ *
+ * This is central to using the SDK on the server: without it, request context isolation does not work as expected,
+ * and data from concurrent requests can end up on the wrong events.
  */
 export const httpIntegration = /* @__PURE__ */ defineIntegration((options: HttpOptions = {}) => {
   const spans = options.spans ?? true;

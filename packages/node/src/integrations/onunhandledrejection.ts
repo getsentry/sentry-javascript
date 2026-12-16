@@ -52,6 +52,8 @@ const _onUnhandledRejectionIntegration = ((options: Partial<OnUnhandledRejection
 /**
  * Captures unhandled promise rejections. Use `mode` to choose between only reporting them (`'warn'`, the default),
  * also exiting the process (`'strict'`), or neither (`'none'`).
+ *
+ * Without this integration, unhandled promise rejections are not captured, so only remove it if you really need to.
  */
 export const onUnhandledRejectionIntegration = /* @__PURE__ */ defineIntegration(_onUnhandledRejectionIntegration);
 

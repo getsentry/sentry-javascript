@@ -31,6 +31,8 @@ const INTEGRATION_NAME = 'OnUncaughtException' as const;
 
 /**
  * Captures uncaught exceptions and, by default, exits the process afterwards like Node.js does.
+ *
+ * Without this integration, uncaught exceptions are not captured, so only remove it if you really need to.
  */
 export const onUncaughtExceptionIntegration = /* @__PURE__ */ defineIntegration(
   (options: Partial<OnUncaughtExceptionOptions> = {}) => {
