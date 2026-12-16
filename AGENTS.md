@@ -95,10 +95,10 @@ files. ESLint packages in the repo belong to legacy and E2E test apps.
   and their options, and integrations. Users and agents read it to decide whether and how to use the API. Say at a high
   level what it does for them and when to use it, for example "Adds tracing for queries made with node-postgres
   (`pg` >=8 <9)". Name the supported version range when it depends on another package, in that `(package range)` form.
-  Keep it short: usually one or two sentences, plus an `@example` when it helps. Leave out how it works (orchestrion,
-  diagnostics channels, patched files or methods, internal helpers, the exact spans it creates), comparisons to an older
-  implementation, and behavior that differs between SDKs and goes out of date, such as whether an SDK adds an
-  integration by default.
+  Keep it as compact as it can be. It can run longer when the extra content helps users, and an `@example` often does.
+  Leave out how it works (orchestrion, diagnostics channels, patched files or methods, internal helpers, the exact spans
+  it creates), comparisons to an older implementation, and behavior that differs between SDKs and goes out of date, such
+  as whether an SDK adds an integration by default.
 - **Write few comments; default to none.** Comments explain **why**, never **what** — never add a comment that restates what the code does or narrates the change being made. Only add one when the reasoning isn't clear from the code itself, or to flag a tradeoff or something that would otherwise look surprising to a reader. When in doubt, leave it out.
 
 ## Lazy Loading Is a Last Resort
