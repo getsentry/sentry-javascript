@@ -690,27 +690,35 @@ jobs:
           - bundle: esm
             project: chromium
             shard: 1
-            shards: 6
+            shards: 8
           - bundle: esm
             project: chromium
             shard: 2
-            shards: 6
+            shards: 8
           - bundle: esm
             project: chromium
             shard: 3
-            shards: 6
+            shards: 8
           - bundle: esm
             project: chromium
             shard: 4
-            shards: 6
+            shards: 8
           - bundle: esm
             project: chromium
             shard: 5
-            shards: 6
+            shards: 8
           - bundle: esm
             project: chromium
             shard: 6
-            shards: 6
+            shards: 8
+          - bundle: esm
+            project: chromium
+            shard: 7
+            shards: 8
+          - bundle: esm
+            project: chromium
+            shard: 8
+            shards: 8
           - bundle: bundle_tracing_replay_feedback
             project: chromium
             shard: 1
