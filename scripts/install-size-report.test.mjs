@@ -53,7 +53,7 @@ describe('formatInstallSizeReport', () => {
   it('tells a missing baseline apart from a newly measured package', () => {
     const withoutBaseline = formatInstallSizeReport(undefined, base);
 
-    expect(withoutBaseline[1]).toContain('Nothing to compare with yet');
+    expect(withoutBaseline[1]).toContain('the base run has no install size');
     expect(getCells(withoutBaseline)).toEqual(['6 MiB', '-', '-', '10']);
     expect(getCells(formatInstallSizeReport({}, base))).toEqual(['6 MiB', 'added', 'added', '10']);
   });

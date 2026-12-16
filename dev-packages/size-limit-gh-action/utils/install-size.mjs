@@ -8,12 +8,20 @@ export const INSTALL_SIZES_FILE_PATH = path.resolve(import.meta.dirname, '../ins
 const WARNING_THRESHOLD_BYTES = 1024 * 1024;
 const MAX_LISTED_PACKAGES = 3;
 
-const DESCRIPTION =
-  'Total file size after `npm install` on Linux x64, with all dependencies. ' +
-  'Third-party releases can change it too. This never fails the CI check.';
+const DESCRIPTION = `This is about how much \`npm install\` adds to a Docker image or an AWS Lambda function. It never fails the CI check.
+
+<details>
+<summary>How is this number computed?</summary>
+
+- **We add up all file sizes** after a full \`npm install\`: the package and its dependencies, also types and source maps. If you bundle your code, you ship much less.
+- **The size is uncompressed.** This is what counts for the 250 MB limit of AWS Lambda. A Docker image download is compressed, so it grows by only about a quarter of this.
+- **We install for Linux x64 (glibc).** Alpine and arm64 are almost the same.
+- **Our packages come from this PR, all others from npm.** New third-party releases can change the size without a change in this PR.
+
+</details>`;
 
 /**
- * `base` and `current` are undefined when their measurement failed.
+ * `base` and `current` are undefined when their run has no install size, for example because the measurement failed.
  */
 export function formatInstallSizeReport(base, current) {
   const heading = '### Install size';
@@ -23,7 +31,7 @@ export function formatInstallSizeReport(base, current) {
 
   return [
     heading,
-    ...(base ? getWarnings(base, current) : ['Nothing to compare with yet.']),
+    ...(base ? getWarnings(base, current) : ['Nothing to compare with: the base run has no install size.']),
     markdownTable([
       ['Package', 'Size', '% Change', 'Change', 'Files'],
       ...Object.values(current).map(({ name, size, files }) => [
