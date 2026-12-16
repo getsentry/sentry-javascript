@@ -12,6 +12,10 @@ export const middlewareB: MiddlewareHandler = async function middlewareB(_c, nex
   await next();
 };
 
+let failingMiddlewareCount = 0;
 export const failingMiddleware: MiddlewareHandler = async function failingMiddleware(_c, _next) {
-  throw new Error('Middleware error');
+  // Each throw gets a unique suffix so the Dedupe integration doesn't collapse the identical errors
+  // that several tests (and their retries) trigger through this shared middleware. Tests match on the
+  // stable `Middleware error` prefix.
+  throw new Error(`Middleware error #${(failingMiddlewareCount += 1)}`);
 };

@@ -206,5 +206,19 @@ describe('Dedupe', () => {
       expect(integration.processEvent?.(clone(exceptionEvent), {}, {} as any)).toBeNull();
       expect(integration.processEvent?.(clone(exceptionEvent), {}, {} as any)).toBeNull();
     });
+
+    it('drops a duplicate when the previous event was mutated in place after dedupe', () => {
+      const integration = dedupeIntegration();
+      const first = clone(messageEvent);
+
+      expect(integration.processEvent?.(first, {}, {} as any)).toBe(first);
+
+      first.message = 'mutated';
+      first.fingerprint!.push('mutated');
+      first.exception.values[0]!.value = 'mutated';
+      first.exception.values[0]!.stacktrace.frames[0]!.filename = 'app:///mutated.js';
+
+      expect(integration.processEvent?.(clone(messageEvent), {}, {} as any)).toBeNull();
+    });
   });
 });
