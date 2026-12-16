@@ -54,7 +54,13 @@ export function sentryNitroServiceSourceMapsVitePlugin(): VitePlugin {
     apply: 'build',
     applyToEnvironment: environment => environment.name === NITRO_ENVIRONMENT,
     async load(id) {
-      const serviceOutDirs = getNitroServiceOutDirs(this.environment.config);
+      // Vite before 6 ignores `applyToEnvironment` and has no environments, so there is no Nitro service either.
+      const config = this.environment?.config;
+      if (!config) {
+        return null;
+      }
+
+      const serviceOutDirs = getNitroServiceOutDirs(config);
       if (!serviceOutDirs.some(outDir => isInDirectory(id, outDir))) {
         return null;
       }

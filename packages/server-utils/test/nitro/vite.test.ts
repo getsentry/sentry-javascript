@@ -165,6 +165,14 @@ describe('sentryNitroVitePlugins', () => {
       await expect(load(chunk)).resolves.toBeNull();
     });
 
+    it('leaves every module to Vite before 6, which has no environments', async () => {
+      const chunk = writeFile(`${SSR_OUT_DIR}/assets/index-BKeMB_FB.js`, 'export const handler = () => {};');
+      writeFile(`${SSR_OUT_DIR}/assets/index-BKeMB_FB.js.map`, '{"version":3,"sources":[],"mappings":""}');
+      const load = getServicePlugin().load as unknown as (this: object, id: string) => Promise<unknown>;
+
+      await expect(load.call({}, chunk)).resolves.toBeNull();
+    });
+
     it('leaves modules outside the service output to Nitro', async () => {
       fs.mkdirSync(path.join(rootDir, 'src'), { recursive: true });
       const module = writeFile('src/server.ts', 'export default {};');
