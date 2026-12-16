@@ -55,6 +55,26 @@ describe('isRateLimited()', () => {
     expect(isRateLimited({ all: 10 }, 'error', 42)).toEqual(false);
     expect(isRateLimited({ all: 50 }, 'error', 42)).toEqual(true);
   });
+
+  test.each(['60::key,10:error:key', '10::key,60:error:key'])(
+    'enforces the longer global or category limit for %s',
+    header => {
+      const limits = updateRateLimits(
+        {},
+        {
+          headers: {
+            'x-sentry-rate-limits': header,
+            'retry-after': null,
+          },
+        },
+        0,
+      );
+
+      expect(isRateLimited(limits, 'error', 10_000)).toEqual(true);
+      expect(isRateLimited(limits, 'error', 59_999)).toEqual(true);
+      expect(isRateLimited(limits, 'error', 60_000)).toEqual(false);
+    },
+  );
 });
 
 describe('updateRateLimits()', () => {
