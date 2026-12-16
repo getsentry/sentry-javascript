@@ -28,6 +28,8 @@ async function run() {
     ['legacy', 1],
     ['legacy-key', 1],
     ['excluded', 1],
+    ['limited', 1],
+    ['ending', 1],
     ['every', 2],
     ['failing', 1],
     ['flaky', 1],
@@ -73,6 +75,12 @@ async function run() {
   await queue.add('legacy-key', {}, { repeat: { every: 300_000, key: 'custom-key', immediately: true } });
   await queue.upsertJobScheduler('excluded-scheduler', { every: 300_000 }, { name: 'excluded' });
   await queue.upsertJobScheduler('every-scheduler', { every: 300_000 }, { name: 'every' });
+  await queue.upsertJobScheduler('limited-scheduler', { every: 300_000, limit: 5 }, { name: 'limited' });
+  await queue.upsertJobScheduler(
+    'ending-scheduler',
+    { every: 300_000, endDate: Date.now() + 86_400_000 },
+    { name: 'ending' },
+  );
   await queue.upsertJobScheduler(
     'pattern-scheduler',
     { pattern: '0 0 9 * * 1-5', tz: 'Europe/Vienna', immediately: true },

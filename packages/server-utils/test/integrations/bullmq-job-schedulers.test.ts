@@ -258,6 +258,13 @@ describe('bullmqJobSchedulerIntegration', () => {
     expectSkipped({ every: 60_000, ...end });
   });
 
+  // Its jobs only run from the start date, and the monitor is created by the first check-in.
+  test('monitors a scheduler with a start date', () => {
+    expect(sentConfig({ every: 60_000, startDate: Date.now() + 86_400_000 })).toEqual({
+      schedule: { type: 'interval', value: 1, unit: 'minute' },
+    });
+  });
+
   test.each([
     ['a job that is not from a scheduler', { name: 'job', opts: {} }],
     [
