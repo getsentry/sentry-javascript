@@ -5,7 +5,6 @@ import {
   getActiveSpan,
   getClient,
   getRootSpan,
-  LRUMap,
   SPAN_STATUS_ERROR,
   startInactiveSpan,
   withActiveSpan,
@@ -38,8 +37,8 @@ export interface EveSpan {
   toolInputs?: Map<string, unknown>;
 }
 
-// A full map ends the span it drops: its terminal event never came.
-const spans = new LRUMap<string, EveSpan>(MAX_TRACKED_EVE_SPANS, (_key, open) => finishEveSpan(open, {}));
+// Bounded, because a span's terminal event may never come. A full map ends its oldest span to make room.
+const spans = new Map<string, EveSpan>();
 // eve calls `ai` with its agent name, or the `functionId` of an `otel()` file, as `functionId`.
 const eveFunctionIds = new Set<string>();
 // eve sends `model.call.started` right before the `ai` model call, in the same request.
@@ -95,6 +94,12 @@ export function startEveSpan(
     attributes: { [SENTRY_ORIGIN]: EVE_ORIGIN, [GEN_AI_OPERATION_NAME]: operation, ...options.attributes },
   });
   runGenAiSpanStart(getVercelAiOptions(getClient()), span, options.call);
+  if (spans.size >= MAX_TRACKED_EVE_SPANS) {
+    const oldest = spans.keys().next();
+    if (!oldest.done) {
+      endEveSpan(oldest.value);
+    }
+  }
   spans.set(key, { span, call: options.call, recording: options.recording });
   return span;
 }
@@ -148,7 +153,8 @@ export function endPendingEveSpans(): void {
 
 export function endEveSpan(key: string, options: EndOptions = {}): void {
   pendingSpans.delete(key);
-  const open = spans.remove(key);
+  const open = spans.get(key);
+  spans.delete(key);
   if (open) {
     finishEveSpan(open, options);
   }

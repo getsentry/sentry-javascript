@@ -61,7 +61,7 @@ import {
   runGenAiSpanEnd,
   runGenAiSpanStart,
 } from '../../ai/core/span-hooks';
-import { isEveAiSdkCall } from '../../ai/eve';
+import { getEveAiSdkHooks } from './eve-hooks';
 import { isEveGenAiRecordingDefault } from './gen-ai-recording-mode';
 import { type GenAiCallOptions, type GenAiOptions, mapObjectValues, resolveRecordingOption } from '../../ai/core/utils';
 import { getProviderMetadataAttributes } from '../../ai/vercel-ai';
@@ -501,7 +501,7 @@ export function createSpanFromMessage(
   const { type, event } = data;
 
   // eve's own calls are recorded from its instrumentation events instead.
-  if (type === 'step' || !event || typeof event !== 'object' || isEveAiSdkCall(type, event)) {
+  if (type === 'step' || !event || typeof event !== 'object' || getEveAiSdkHooks()?.isEveAiSdkCall(type, event)) {
     // Opt out: returning `undefined` leaves the enclosing `invoke_agent` span as the active context
     // (model-call and tool-call events nest under it) without opening — or ending — a span of its own.
     return undefined;

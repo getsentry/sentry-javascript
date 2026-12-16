@@ -20,7 +20,7 @@ import { runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
 import type { GenAiCallOptions } from '../core/utils';
 import { getGenAiSpanOp, resolveGenAiCallRecording } from '../core/utils';
 import { piAiContentToString } from '../pi-ai/messages';
-import { FLUE_ORIGIN } from './constants';
+import { FLUE_ORIGIN, MAX_TRACKED_FLUE_SPANS } from './constants';
 import type { FlueCallInfo, FlueErrorInfo, FlueEventContext, FlueObservation } from './types';
 
 /**
@@ -31,6 +31,22 @@ export type SpanTracker = LRUMap<string, Span>;
 
 const TOOL_SPANS_RECORDING_OUTPUTS = new WeakSet<Span>();
 const TOOL_SPAN_END_HOOKS = new WeakMap<Span, (observation: FlueObservation) => void>();
+
+/**
+ * Store a span under `key`. Callers only reach this with a key the tracker does not hold, so the
+ * one span at risk of being dropped without `end()` is the oldest entry, which `LRUMap.set` silently
+ * evicts once the tracker is full.
+ */
+function trackSpan(tracker: SpanTracker, key: string, span: Span): void {
+  if (tracker.size >= MAX_TRACKED_FLUE_SPANS) {
+    const oldestKey = tracker.keys()[0];
+    if (oldestKey !== undefined) {
+      tracker.remove(oldestKey)?.end();
+    }
+  }
+
+  tracker.set(key, span);
+}
 
 /**
  * Report a failed tool as an error event.
@@ -106,7 +122,7 @@ export function startToolSpan(
   TOOL_SPAN_END_HOOKS.set(span, end =>
     runGenAiSpanEnd(options, span, call, end.isError ? { response: end, error: end.errorInfo } : { response: end }),
   );
-  toolSpans.set(toolCallId, span);
+  trackSpan(toolSpans, toolCallId, span);
 }
 
 export function endToolSpan(observation: FlueObservation, toolSpans: SpanTracker): void {

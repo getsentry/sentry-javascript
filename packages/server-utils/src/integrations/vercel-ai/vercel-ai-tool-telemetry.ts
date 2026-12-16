@@ -2,7 +2,7 @@ import { SENTRY_OP } from '@sentry/conventions/attributes';
 import { GEN_AI_GENERATE_CONTENT } from '@sentry/conventions/op';
 import { getActiveSpan, handleCallbackErrors, spanToJSON } from '@sentry/core';
 import { GEN_AI_TOOL_CALL_ID_ATTRIBUTE } from '../../ai/core/gen-ai-attributes';
-import { runInEveModelCallSpan, runInEveToolSpan } from '../../ai/eve';
+import { getEveAiSdkHooks } from './eve-hooks';
 import * as dc from '../../utils/diagnosticsChannel';
 import {
   AI_SDK_TELEMETRY_TRACING_CHANNEL,
@@ -46,7 +46,7 @@ export function registerVercelAiToolTelemetry(): void {
   (carrier.AI_SDK_TELEMETRY_INTEGRATIONS ??= []).push({
     // Runs inside the `languageModelCall` channel span, unless that span was ignored.
     async executeLanguageModelCall({ execute, ...event }) {
-      const eveModelCall = runInEveModelCallSpan(event, execute);
+      const eveModelCall = getEveAiSdkHooks()?.runInEveModelCallSpan(event, execute);
       if (eveModelCall) {
         return eveModelCall;
       }
@@ -59,7 +59,7 @@ export function registerVercelAiToolTelemetry(): void {
     },
 
     executeTool({ execute, ...event }) {
-      const eveTool = runInEveToolSpan(event, execute);
+      const eveTool = getEveAiSdkHooks()?.runInEveToolSpan(event, execute);
       if (eveTool) {
         return eveTool;
       }

@@ -53,9 +53,9 @@ const SETTLE_TIMEOUT_MS = 5000;
 const CANCELLATION_REASONS = new Set(['turn-cancelled', 'task-cancelled']);
 
 // Filled by `call.requested` and read where the tool runs: the same process, unless the tool waited for approval.
-const requestedToolCalls = new LRUMap<string, RequestedToolCall>(MAX_TRACKED_EVE_SPANS);
+const requestedToolCalls = /* @__PURE__ */ new LRUMap<string, RequestedToolCall>(MAX_TRACKED_EVE_SPANS);
 // Calls that got their span where they ran, so a `call.settled` after that span ended opens no second one.
-const ranToolCalls = new LRUMap<string, true>(MAX_TRACKED_EVE_SPANS);
+const ranToolCalls = /* @__PURE__ */ new LRUMap<string, true>(MAX_TRACKED_EVE_SPANS);
 
 function toolKey(callId: string): string {
   return `tool:${callId}`;
