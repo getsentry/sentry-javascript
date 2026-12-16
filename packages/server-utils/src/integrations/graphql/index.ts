@@ -1,6 +1,6 @@
 import * as diagnosticsChannel from '../../utils/diagnosticsChannel';
 import type { IntegrationFn } from '@sentry/core';
-import { defineIntegration, waitForTracingChannelBinding } from '@sentry/core';
+import { defineIntegration, hasTracingChannelBinding } from '@sentry/core';
 import { subscribeGraphqlDiagnosticChannels, type GraphQLOptions } from './graphql-dc-subscriber';
 import type { OrchestrionChannelContext } from '../../orchestrion/types';
 import { CHANNELS } from '../../orchestrion/channels';
@@ -69,9 +69,9 @@ function setupNativeGraphQLInstrumentation(options: GraphQLOptions) {
 
   // Subscribe to graphql's native tracing channels (graphql >= 17).
   // This is a no-op on versions that don't publish to the channels, so it is always safe to call.
-  waitForTracingChannelBinding(() => {
+  if (hasTracingChannelBinding()) {
     subscribeGraphqlDiagnosticChannels(diagnosticsChannel.tracingChannel, options);
-  });
+  }
 }
 
 /**

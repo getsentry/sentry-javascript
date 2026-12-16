@@ -18,7 +18,7 @@ import {
   hasSpanStreamingEnabled,
   startInactiveSpan,
   startSpan,
-  waitForTracingChannelBinding,
+  hasTracingChannelBinding,
 } from '@sentry/core';
 import { DEBUG_BUILD } from '../debug-build';
 import type { OrchestrionChannelContext } from '../orchestrion/types';
@@ -128,14 +128,14 @@ const _dataloaderIntegration = (() => {
 
       DEBUG_BUILD && debug.log('[instrumentation:dataloader] subscribing to dataloader tracing channels');
 
-      waitForTracingChannelBinding(() => {
+      if (hasTracingChannelBinding()) {
         subscribeConstruct();
         subscribeLoad();
         subscribeSimpleOperation(CHANNELS.DATALOADER_LOAD_MANY, 'loadMany');
         subscribeSimpleOperation(CHANNELS.DATALOADER_PRIME, 'prime');
         subscribeSimpleOperation(CHANNELS.DATALOADER_CLEAR, 'clear');
         subscribeSimpleOperation(CHANNELS.DATALOADER_CLEAR_ALL, 'clearAll');
-      });
+      }
     },
   };
 }) satisfies IntegrationFn;

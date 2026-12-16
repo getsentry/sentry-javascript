@@ -17,7 +17,7 @@ interface TestStore {
   isolationScope: Scope;
 }
 
-// `setupOnce` only subscribes once `waitForTracingChannelBinding` sees an
+// `setupOnce` only subscribes when there is an
 // async-context strategy exposing `getTracingChannelBinding`. Install a
 // minimal one so the subscriptions actually register here.
 function installTestAsyncContextStrategy(): void {

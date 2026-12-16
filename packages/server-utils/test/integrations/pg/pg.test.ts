@@ -21,8 +21,7 @@ interface TestStore {
   isolationScope: Scope;
 }
 
-// `bindTracingChannelToSpan` only binds (and `setupOnce` only subscribes via
-// `waitForTracingChannelBinding`) when an async-context strategy exposes a
+// `bindTracingChannelToSpan` only binds (and `setupOnce` only subscribes) when an async-context strategy exposes a
 // `getTracingChannelBinding`. Install a minimal one so the channel
 // subscriptions actually register in this unit-test context (no SDK `init`).
 function installTestAsyncContextStrategy(): void {
@@ -76,7 +75,7 @@ describe('postgresIntegration', () => {
 
   // Subscribe once for the whole file so a single subscriber handles each
   // publish (avoids accumulating duplicate subscriptions across tests). The
-  // strategy must be installed first so `setup`'s `waitForTracingChannelBinding` fires synchronously.
+  // strategy must be installed first so `setup` sees the binding and subscribes.
   // Mark `pg` injected so the integration's lazy `setup` subscribes right away
   // (its normal gate — subscribe only once the module is loaded).
   beforeAll(() => {

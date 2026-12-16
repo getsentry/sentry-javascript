@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invokeOrchestrionInstrumentation } from '../../src/orchestrion/instrumentation';
 
 // Minimal async-context strategy exposing a truthy tracing-channel binding, so
-// `waitForTracingChannelBinding` inside the helper runs the callback synchronously.
+// the helper subscribes.
 function installBinding(): void {
   setAsyncContextStrategy({
     getTracingChannelBinding: () => ({
@@ -64,17 +64,15 @@ describe('invokeOrchestrionInstrumentation', () => {
     expect(client.listenerCount()).toBe(0);
   });
 
-  it('does not mark the callback when the binding never becomes available, so a later attempt recovers', async () => {
+  it('does not mark the callback when the binding is missing, so a later attempt recovers', () => {
     GLOBAL_OBJ.__SENTRY_ORCHESTRION__ = { runtime: ['mysql'] };
-    // No async-context strategy, so `waitForTracingChannelBinding` finds no binding and gives up.
+    // No async-context strategy, so there is no binding and the helper bails.
     setAsyncContextStrategy(undefined);
     const client = makeClient();
     const callback = vi.fn();
 
     invokeOrchestrionInstrumentation(client as never, ['mysql'], callback, []);
 
-    // Wait past `waitForTracingChannelBinding`'s single ~1ms retry; it bails without subscribing.
-    await new Promise(resolve => setTimeout(resolve, 10));
     expect(callback).not.toHaveBeenCalled();
 
     // The callback must NOT have been marked as instrumented — once the binding exists, a later

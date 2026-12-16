@@ -9,7 +9,7 @@ import {
 } from '@sentry/conventions/attributes';
 import { DB } from '@sentry/conventions/op';
 import type { IntegrationFn, Span, SpanAttributes } from '@sentry/core';
-import { debug, defineIntegration, startInactiveSpan, waitForTracingChannelBinding } from '@sentry/core';
+import { debug, defineIntegration, startInactiveSpan, hasTracingChannelBinding } from '@sentry/core';
 import { DEBUG_BUILD } from '../../debug-build';
 import { getSqlQueryAttributes, getSqlSpanName } from '../../utils/sql';
 import {
@@ -140,9 +140,9 @@ const _postgresJsIntegration = ((options: PostgresJsIntegrationOptions = {}) => 
       if (!diagnosticsChannel.tracingChannel) {
         return;
       }
-      waitForTracingChannelBinding(() => {
+      if (hasTracingChannelBinding()) {
         subscribePostgresJsDiagnosticChannels(diagnosticsChannel.tracingChannel, options);
-      });
+      }
     },
     setup(client) {
       // postgres 3.x is covered by the orchestrion-injected channels, subscribed lazily.

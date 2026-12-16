@@ -19,7 +19,7 @@ import {
   SPAN_STATUS_ERROR,
   startInactiveSpan,
   withActiveSpan,
-  waitForTracingChannelBinding,
+  hasTracingChannelBinding,
 } from '@sentry/core';
 import type { OrchestrionChannelContext } from '../../orchestrion/types';
 import { CHANNELS } from '../../orchestrion/channels';
@@ -301,9 +301,9 @@ const _redisIntegration = ((options: RedisIntegrationOptions = {}) => {
         return;
       }
 
-      waitForTracingChannelBinding(() => {
+      if (hasTracingChannelBinding()) {
         subscribeRedisDiagnosticChannels(diagnosticsChannel.tracingChannel, options);
-      });
+      }
     },
   };
 }) satisfies IntegrationFn;

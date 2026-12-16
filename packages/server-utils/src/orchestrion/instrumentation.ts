@@ -1,6 +1,6 @@
 import * as diagnosticsChannel from '../utils/diagnosticsChannel';
 import type { Client } from '@sentry/core';
-import { addNonEnumerableProperty, debug, GLOBAL_OBJ, waitForTracingChannelBinding } from '@sentry/core';
+import { addNonEnumerableProperty, debug, GLOBAL_OBJ, hasTracingChannelBinding } from '@sentry/core';
 import { DEBUG_BUILD } from '../debug-build';
 import { isBun, isCloudflareWorkers, isDeno } from '../utils/runtime';
 import { getOrchestrionInjectedModules } from './detect';
@@ -36,8 +36,8 @@ const warnedMissingCloudflarePlugin = new Set<string>();
  * Bun and Deno have no such channel limit and no reliable per-module injection
  * tracking, so there we just subscribe immediately.
  *
- * `waitForTracingChannelBinding` still wraps the callback: the async-context
- * binding the subscription needs for span parenting may not exist yet.
+ * Integrations that need the async-context binding for span parenting do not
+ * subscribe when the active strategy has none.
  *
  * Note: it is possible to register extra event listeners, if the same callback
  * is registered multiple times. However, this is (a) not something that happens
@@ -73,32 +73,17 @@ export function invokeOrchestrionInstrumentation<Callback extends Instrumentatio
   // cleanup function is passed in so that we only remove the listener
   // once the callback is actually instrumented and called.
   const run = (cleanup?: () => void): void => {
-    const subscribe = (): void => {
-      if (hasBeenInstrumented(callback)) {
-        return;
-      }
-      markInstrumented(callback);
-      cleanup?.();
-      DEBUG_BUILD && debug.log(`[instrumentation:${label}] subscribing to channels`);
-      callback(...args);
-    };
-
-    if (!requiresTracingChannelBinding) {
-      subscribe();
+    if (hasBeenInstrumented(callback)) {
       return;
     }
-
-    // Mark as instrumented only if the channel binding actually lands.
-    // Avoids a very narrow case where the binding never arrives within the
-    // retry window. So, don't mark until we know we're actually calling.
-    waitForTracingChannelBinding(subscribe);
-
-    // `waitForTracingChannelBinding` retries once on a timer and then gives up
-    // silently. Not being subscribed by now means we took that path, so say so:
-    // without this, an integration that never subscribes leaves no trace at all.
-    if (DEBUG_BUILD && !hasBeenInstrumented(callback)) {
-      debug.log(`[instrumentation:${label}] async-context binding not ready, retrying before subscribing`);
+    if (requiresTracingChannelBinding && !hasTracingChannelBinding()) {
+      DEBUG_BUILD && debug.log(`[instrumentation:${label}] no async-context binding, not subscribing`);
+      return;
     }
+    markInstrumented(callback);
+    cleanup?.();
+    DEBUG_BUILD && debug.log(`[instrumentation:${label}] subscribing to channels`);
+    callback(...args);
   };
 
   if (isBun() || isDeno()) {

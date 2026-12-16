@@ -11,7 +11,7 @@ import {
   SPAN_STATUS_ERROR,
   startInactiveSpan,
   truncate,
-  waitForTracingChannelBinding,
+  hasTracingChannelBinding,
 } from '@sentry/core';
 import {
   DB_NAMESPACE,
@@ -104,12 +104,12 @@ const _knexIntegration = (() => {
 
       DEBUG_BUILD && debug.log(`[instrumentation:knex] subscribing to channel "${CHANNELS.KNEX_QUERY}"`);
 
-      waitForTracingChannelBinding(() => {
+      if (hasTracingChannelBinding()) {
         subscribeBuilder(CHANNELS.KNEX_QUERY_BUILDER);
         subscribeBuilder(CHANNELS.KNEX_SCHEMA_BUILDER);
         subscribeBuilder(CHANNELS.KNEX_RAW);
         subscribeQuery();
-      });
+      }
     },
   };
 }) satisfies IntegrationFn;

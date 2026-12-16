@@ -1,6 +1,6 @@
 import * as diagnosticsChannel from '../../utils/diagnosticsChannel';
 import type { IntegrationFn, Span } from '@sentry/core';
-import { defineIntegration, getActiveSpan, waitForTracingChannelBinding } from '@sentry/core';
+import { defineIntegration, getActiveSpan, hasTracingChannelBinding } from '@sentry/core';
 import { subscribeMongooseDiagnosticChannels } from './mongoose-dc-subscriber';
 import type { MongooseLegacyCollection } from './mongoose-legacy-span';
 import { startMongooseLegacySpan } from './mongoose-legacy-span';
@@ -62,9 +62,9 @@ const _mongooseIntegration = (() => {
       if (!diagnosticsChannel.tracingChannel) {
         return;
       }
-      waitForTracingChannelBinding(() => {
+      if (hasTracingChannelBinding()) {
         subscribeMongooseDiagnosticChannels(diagnosticsChannel.tracingChannel);
-      });
+      }
     },
     setup(client) {
       // mongoose < 9.7 is covered by the orchestrion-injected channels, so this
