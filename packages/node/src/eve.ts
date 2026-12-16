@@ -57,7 +57,8 @@ interface EveInstrumentationProvider {
  *   handlers, which read it from their context.
  *
  * eve 1.14 sends no events for its own `decide()` calls, so their content and usage need eve 1.15 or an
- * `agent/instrumentation/otel.ts` file that allows content.
+ * `agent/instrumentation/otel.ts` file that allows content. That file also applies to other telemetry destinations,
+ * AI Gateway transcripts and eve's workflow data retention.
  */
 export function eveInstrumentation(options: EveInstrumentationOptions = {}): EveInstrumentationProvider {
   const { getConversationId, ...initOptions } = options;

@@ -8,6 +8,7 @@ import {
   GEN_AI_TOOL_DEFINITIONS,
   GEN_AI_USAGE_INPUT_TOKENS,
 } from '@sentry/conventions/attributes';
+import { type TracingChannel, tracingChannel } from 'node:diagnostics_channel';
 import {
   getClient,
   getMainCarrier,
@@ -18,6 +19,7 @@ import {
   withActiveSpan,
 } from '@sentry/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setAsyncLocalStorageAsyncContextStrategy } from '../../../src/async-context';
 import { eveContentEvents } from '../../../src/eve';
 import {
   type EveModelInput,
@@ -26,9 +28,11 @@ import {
   waitForEveToolOutput,
 } from '../../../src/integrations/vercel-ai/gen-ai-recording-mode';
 import {
+  AI_SDK_TELEMETRY_TRACING_CHANNEL,
   createSpanFromMessage,
   enrichSpanOnEnd,
   fallbackChannelResults,
+  subscribeVercelAiTracingChannel,
 } from '../../../src/integrations/vercel-ai/vercel-ai-dc-subscriber';
 import { getDefaultTestClientOptions, TestClient } from '../../mocks/client';
 
@@ -269,7 +273,7 @@ describe('Vercel AI content from eve events', () => {
     const key = 'action:wrun_1:turn_0:call_weather_1';
 
     // eve runs a turn's tool calls in one request, under one root span.
-    function inRequest<T>(callback: () => T): T {
+    function inRequest<T>(callback: (root: Span) => T): T {
       return startSpan({ name: 'POST /.well-known/workflow/v1/flow' }, callback);
     }
 
@@ -511,6 +515,58 @@ describe('Vercel AI content from eve events', () => {
         '[{"type":"evaluation","answers":{"urgent":{"type":"noul","noul":0.82}}}]',
       );
       expect(attributes(decide)[GEN_AI_USAGE_INPUT_TOKENS]).toBe(11);
+    });
+
+    describe('through the ai:telemetry channel', () => {
+      let endedSpans: Span[];
+      let channel: TracingChannel<object, object>;
+      let channelCount = 0;
+
+      // The binding attaches to the async context strategy, which every test replaces, so each test gets a new channel.
+      beforeEach(() => {
+        setAsyncLocalStorageAsyncContextStrategy();
+        setupEveClient();
+        channel = tracingChannel(`${AI_SDK_TELEMETRY_TRACING_CHANNEL}:${++channelCount}`);
+        subscribeVercelAiTracingChannel(() => channel as never);
+        endedSpans = [];
+        getClient()!.on('spanEnd', span => endedSpans.push(span));
+      });
+
+      it('ends the span with the result decision.settled sends after ai withheld it', async () => {
+        await inTool(async () => {
+          eveContentEvents['decision.started']({ idempotencyKey: key, input });
+          await channel.tracePromise(async () => undefined, {
+            type: 'experimental_decide',
+            event: { modelId: 'mock-decider', state: '', questions: {}, recordInputs: false, recordOutputs: false },
+          });
+          settleDecision();
+        });
+
+        const decide = endedSpans.find(span => spanToStaticSpanJSON(span).op === 'gen_ai.decide');
+        expect(attributes(decide!)[GEN_AI_OUTPUT_MESSAGES]).toBe(
+          '[{"type":"evaluation","answers":{"urgent":{"type":"noul","noul":0.82}}}]',
+        );
+        expect(attributes(decide!)[GEN_AI_USAGE_INPUT_TOKENS]).toBe(11);
+      });
+
+      it('does not wait for decision.settled when the decide call failed', async () => {
+        await inTool(async () => {
+          eveContentEvents['decision.started']({ idempotencyKey: key, input });
+          await channel
+            .tracePromise(
+              async () => {
+                throw new Error('Decision model unavailable');
+              },
+              {
+                type: 'experimental_decide',
+                event: { modelId: 'mock-decider', state: '', questions: {}, recordInputs: false, recordOutputs: false },
+              },
+            )
+            .catch(() => undefined);
+        });
+
+        expect(endedSpans.map(span => spanToStaticSpanJSON(span).op)).toEqual(['gen_ai.decide', undefined]);
+      });
     });
 
     describe('waiting for decision.settled', () => {

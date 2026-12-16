@@ -403,6 +403,7 @@ function getNonStreamResult(span: Span, data: VercelAiChannelMessage): unknown {
 /** `ai` withholds the result of an eve `decide()` call, so the span waits for the one eve sends. */
 function deferEveDecisionEnd(span: Span, data: VercelAiChannelMessage, end: () => void): boolean {
   return (
+    !('error' in data) &&
     data.result === undefined &&
     waitForEveDecision(span, result => {
       if (result !== undefined) {
