@@ -41,8 +41,8 @@ These sections of the root `AGENTS.md` are checks: "Architecture", "Coding Stand
 
 **Public API docs**
 
-- Flag a new or changed public export (an integration, or a function, class, or option that users call or set) that has no JSDoc, or whose JSDoc describes the implementation instead of what it does for the user: orchestrion, diagnostics channels, patched files or methods, the spans or span ops it creates, or a comparison to the implementation it replaced. Users read it on hover to decide whether to use the export. Ask for a high-level description with the supported version range of the instrumented package, for example "Adds tracing for queries made with `pg` v8".
-- Flag a claim in that JSDoc that an integration is enabled or added by default. It differs between SDKs and goes out of date.
+- Flag a new or changed public API (any public export: a function, class, type or option, or an integration) that has no JSDoc, or whose JSDoc describes the implementation instead of what it does for the user: orchestrion, diagnostics channels, patched files or methods, internal helpers, the exact spans it creates, or a comparison to an older implementation. Users read it on hover to decide whether and how to use the API. Ask for a high-level description, with the supported version range when the API depends on another package, for example "Adds tracing for queries made with `pg` v8".
+- Flag a claim in that JSDoc about behavior that differs between SDKs, such as whether an SDK adds an integration by default. It goes out of date. A documented default value of an option (`@default`) is fine.
 - Flag an `@example` in that JSDoc that does not work as written: a name that is not exported, a wrong option, or code that is not JavaScript.
 
 **Breaking changes**
