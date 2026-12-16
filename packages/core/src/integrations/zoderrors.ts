@@ -221,6 +221,6 @@ const _zodErrorsIntegration = ((options: ZodErrorsOptions = {}) => {
 }) satisfies IntegrationFn;
 
 /**
- * Sentry integration to process Zod errors, making them easier to work with in Sentry.
+ * Adds the validation issues of Zod errors to events, so you can see which fields failed. Supports Zod 3 and 4.
  */
 export const zodErrorsIntegration = defineIntegration(_zodErrorsIntegration);

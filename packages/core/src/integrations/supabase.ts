@@ -657,6 +657,10 @@ const _supabaseIntegration = ((supabaseClient: unknown, options: { sendOperation
   };
 }) satisfies IntegrationFn;
 
+/**
+ * Adds tracing and breadcrumbs for database queries and auth calls made with a Supabase client
+ * (`@supabase/supabase-js`). Pass your client as `supabaseClient`.
+ */
 export const supabaseIntegration = defineIntegration((options: SupabaseIntegrationOptions) => {
   return _supabaseIntegration(options.supabaseClient, { sendOperationData: options.sendOperationData });
 }) satisfies IntegrationFn;
