@@ -11,12 +11,13 @@ import {
 } from '../../src/orchestrion/config/channel-integration-definitions';
 import { moduleInjectedTransforms } from '../../src/orchestrion/bundler/moduleInjectedTransform';
 import { orchestrionTransformOptions } from '../../src/orchestrion/bundler/options';
+import type * as ChannelIntegrationDefinitions from '../../src/orchestrion/config/channel-integration-definitions';
 
 // No instrumented module has several subscribers yet, so tests add extra ones here.
 const extraSubscriberExports = vi.hoisted(() => new Map<string, string[]>());
 
 vi.mock('../../src/orchestrion/config/channel-integration-definitions', async importOriginal => {
-  const actual = await importOriginal<typeof import('../../src/orchestrion/config/channel-integration-definitions')>();
+  const actual = await importOriginal<typeof ChannelIntegrationDefinitions>();
   return {
     ...actual,
     subscriberExportsForModule: (moduleName: string) => [
