@@ -4,6 +4,10 @@
 
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 
+## 10.78.2
+
+- fix(v10/core): Keep dedupe working when later processors mutate events ([#27533](https://github.com/getsentry/sentry-javascript/pull/27533))
+
 ## 10.78.1
 
 - fix(v10/browser): Find exact wrapper frame in third-party error filter ([#27380](https://github.com/getsentry/sentry-javascript/pull/27380))
