@@ -187,18 +187,55 @@ describe('bullmqJobSchedulerIntegration', () => {
     }
 
     expect(logSpy).toHaveBeenCalledTimes(1);
-    expect(logSpy).toHaveBeenCalledWith('[BullMQJobScheduler] Not monitoring reports-limited: it sets a limit.');
+    expect(logSpy).toHaveBeenCalledWith(
+      '[BullMQJobScheduler] Not monitoring reports-limited: it sets a limit, so it stops after a number of runs.',
+    );
   });
 
-  test('remembers only the last 100 schedulers it logged', () => {
+  test.each([
+    [{ every: 60_000, limit: 3 }, 'it sets a limit, so it stops after a number of runs'],
+    [{ every: 60_000, endDate: Date.now() + 60_000 }, 'it sets an endDate, so it stops'],
+    [{ every: 30_000 }, 'its every is not a whole number of minutes'],
+    [{ every: 90_000 }, 'its every is not a whole number of minutes'],
+    [{}, 'it has no pattern or every'],
+    [{ pattern: '*/10 * * * * *', tz: 'UTC' }, 'Sentry can\'t express its pattern "*/10 * * * * *"'],
+    [{ pattern: '0 9 * * *', nthDayOfWeek: 2, tz: 'UTC' }, "Sentry can't express its nthDayOfWeek"],
+    [{ pattern: '0 * * * *', tz: 'UTC+5' }, 'its tz "UTC+5" is not an IANA time zone name'],
+    [{ pattern: '0 * * * *', tz: 'Not/AZone' }, 'its tz "Not/AZone" is not an IANA time zone name'],
+  ])('logs why %j is not monitored', (repeat, reason) => {
+    const logSpy = vi.spyOn(SentryCore.debug, 'log').mockImplementation(() => undefined);
+    const id = `reason-${JSON.stringify(repeat)}`;
+    runJob(schedulerJob(id, repeat));
+
+    expect(captureCheckInSpy).not.toHaveBeenCalled();
+    expect(logSpy).toHaveBeenCalledWith(`[BullMQJobScheduler] Not monitoring reports-${id}: ${reason}.`);
+  });
+
+  test('logs why a pattern is not monitored with a custom repeat strategy', () => {
+    const logSpy = vi.spyOn(SentryCore.debug, 'log').mockImplementation(() => undefined);
+    runJob(
+      schedulerJob('custom-strategy', { pattern: '0 * * * *', tz: 'UTC' }),
+      'completed',
+      createWorker({ settings: { repeatStrategy: () => Date.now() } }),
+    );
+
+    expect(logSpy).toHaveBeenCalledWith(
+      '[BullMQJobScheduler] Not monitoring reports-custom-strategy: the worker has a custom repeatStrategy.',
+    );
+  });
+
+  test('logs each reason for a scheduler once', () => {
     const logSpy = vi.spyOn(SentryCore.debug, 'log').mockImplementation(() => undefined);
     const worker = createWorker();
     instrumentWorker(worker, {}, 5);
-    for (const id of ['first', ...Array.from({ length: 100 }, (_, i) => `other-${i}`), 'first']) {
-      worker.emit('completed', schedulerJob(id, { every: 60_000, limit: 3 }), 'result', 'active');
+    for (const repeat of [{ every: 30_000 }, { every: 60_000, limit: 3 }, { every: 30_000 }]) {
+      worker.emit('completed', schedulerJob('changing', repeat), 'result', 'active');
     }
 
-    expect(logSpy.mock.calls.filter(([message]) => String(message).includes('reports-first:'))).toHaveLength(2);
+    expect(logSpy.mock.calls.map(([message]) => message)).toEqual([
+      '[BullMQJobScheduler] Not monitoring reports-changing: its every is not a whole number of minutes.',
+      '[BullMQJobScheduler] Not monitoring reports-changing: it sets a limit, so it stops after a number of runs.',
+    ]);
   });
 
   test('skips a fixed UTC offset', () => {
@@ -275,7 +312,7 @@ describe('bullmqJobSchedulerIntegration', () => {
     expect(captureCheckInSpy).not.toHaveBeenCalled();
     expect(logSpy).toHaveBeenCalledTimes(1);
     expect(logSpy).toHaveBeenCalledWith(
-      `[BullMQJobScheduler] Not monitoring reports-${id}: it is a repeatable job added with queue.add, not a job scheduler.`,
+      `[BullMQJobScheduler] Not monitoring reports-${id}: it's a repeatable job added with queue.add, not a job scheduler.`,
     );
   });
 
@@ -384,5 +421,20 @@ describe('bullmqJobSchedulerIntegration', () => {
     });
 
     expect(() => runJob(schedulerJob('my-scheduler', { every: 60_000 }))).not.toThrow();
+  });
+
+  // Keep last: it fills the set of logged skips, which lives for the whole file.
+  test('logs at most 100 skipped schedulers', () => {
+    const logSpy = vi.spyOn(SentryCore.debug, 'log').mockImplementation(() => undefined);
+    const worker = createWorker();
+    instrumentWorker(worker, {}, 5);
+    for (let i = 0; i < 150; i++) {
+      worker.emit('completed', schedulerJob(`capped-${i}`, { every: 30_000 }), 'result', 'active');
+    }
+
+    expect(
+      logSpy.mock.calls.filter(([message]) => String(message).includes('reports-capped-')).length,
+    ).toBeLessThanOrEqual(100);
+    expect(logSpy).not.toHaveBeenCalledWith(expect.stringContaining('reports-capped-149:'));
   });
 });

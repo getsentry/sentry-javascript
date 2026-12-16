@@ -102,8 +102,8 @@ interface WorkerSettings {
 }
 
 const instrumentedWorkers = new WeakSet<object>();
-const loggedSchedulers = new Set<string>();
-const MAX_LOGGED_SCHEDULERS = 100;
+const loggedSkips = new Set<string>();
+const MAX_LOGGED_SKIPS = 100;
 
 // `captureCheckIn` keeps a given `checkInId` for `in_progress` check-ins too.
 type InProgressCheckInWithId = InProgressCheckIn & { checkInId: string };
@@ -198,19 +198,23 @@ function getMonitor(job: BullMQJob | undefined, queueName: string, settings: Wor
   // Scheduler ids are only unique within a queue.
   const monitorSlug = `${queueName}-${schedulerId}`;
   const config = isLegacyRepeatableJob(job, schedulerId, settings.repeatKeyHashAlgorithm)
-    ? 'it is a repeatable job added with queue.add, not a job scheduler'
+    ? "it's a repeatable job added with queue.add, not a job scheduler"
     : getMonitorConfig(job.opts?.repeat, settings);
   if (typeof config === 'string') {
-    if (DEBUG_BUILD && !loggedSchedulers.has(monitorSlug)) {
-      if (loggedSchedulers.size >= MAX_LOGGED_SCHEDULERS) {
-        loggedSchedulers.clear();
-      }
-      loggedSchedulers.add(monitorSlug);
-      debug.log(`[${INTEGRATION_NAME}] Not monitoring ${monitorSlug}: ${config}.`);
-    }
+    DEBUG_BUILD && logSkip(monitorSlug, config);
     return undefined;
   }
   return { monitorSlug, checkInId: getCheckInId(job), config };
+}
+
+// Logs each reason once per slug. Once the set is full, new ones aren't logged.
+function logSkip(monitorSlug: string, reason: string): void {
+  const key = `${monitorSlug}\n${reason}`;
+  if (loggedSkips.has(key) || loggedSkips.size >= MAX_LOGGED_SKIPS) {
+    return;
+  }
+  loggedSkips.add(key);
+  debug.log(`[${INTEGRATION_NAME}] Not monitoring ${monitorSlug}: ${reason}.`);
 }
 
 // Check-in ids are global in Sentry, so mix in the DSN and environment, not just the job.
@@ -255,18 +259,18 @@ function isLegacyRepeatableJob(job: BullMQJob, id: string, hashAlgorithm: string
 
 /** The monitor config for a job scheduler's repeat options, or why it isn't monitored. */
 function getMonitorConfig(repeat: BullMQRepeatOptions | undefined, settings: WorkerSettings): MonitorConfig | string {
-  // A scheduler that stops would show up as missed.
+  // Sentry's monitor has no end, so it would report every run after the last one as missed.
   if (repeat?.limit != null) {
-    return 'it sets a limit';
+    return 'it sets a limit, so it stops after a number of runs';
   }
   if (repeat?.endDate != null) {
-    return 'it sets an endDate';
+    return 'it sets an endDate, so it stops';
   }
 
   if (typeof repeat?.every === 'number') {
     const minutes = repeat.every / 60_000;
     if (!Number.isInteger(minutes) || minutes <= 0) {
-      return "Crons can't express its schedule";
+      return 'its every is not a whole number of minutes';
     }
     if (minutes % 1440 === 0) {
       return { schedule: { type: 'interval', value: minutes / 1440, unit: 'day' } };
@@ -278,7 +282,7 @@ function getMonitorConfig(repeat: BullMQRepeatOptions | undefined, settings: Wor
   }
 
   if (typeof repeat?.pattern !== 'string') {
-    return "Crons can't express its schedule";
+    return 'it has no pattern or every';
   }
   if (settings.hasCustomRepeatStrategy) {
     return 'the worker has a custom repeatStrategy';
@@ -286,10 +290,19 @@ function getMonitorConfig(repeat: BullMQRepeatOptions | undefined, settings: Wor
   // BullMQ 6's cron-parser ignores `utc` and `nthDayOfWeek`.
   const pattern = settings.major === 6 ? repeat.pattern : withNthDayOfWeek(repeat.pattern, repeat.nthDayOfWeek);
   if (!pattern) {
-    return "Crons can't express its nthDayOfWeek";
+    return "Sentry can't express its nthDayOfWeek";
   }
   const timezone = settings.major === 5 && repeat.utc ? 'UTC' : repeat.tz;
-  return cronExpressionToMonitorConfig(pattern, timezone, 'cron-parser') || "Crons can't express its schedule";
+  const config = cronExpressionToMonitorConfig(pattern, timezone, 'cron-parser');
+  if (config) {
+    return config;
+  }
+  if (!cronExpressionToMonitorConfig(pattern, 'UTC', 'cron-parser')) {
+    return `Sentry can't express its pattern ${JSON.stringify(repeat.pattern)}`;
+  }
+  return timezone
+    ? `its tz ${JSON.stringify(timezone)} is not an IANA time zone name`
+    : "Sentry can't tell the server's time zone";
 }
 
 // cron-parser 4 reads `{ pattern: '0 9 * * 1', nthDayOfWeek: 2 }` like `0 9 * * 1#2`, and applies `nthDayOfWeek` to
