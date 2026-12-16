@@ -1,0 +1,6 @@
+version: 1               # format version
+target: claude/code_review  # what the set tests
+reps: 3                  # reviews per case
+review:                  # passed to the reviewer
+  level: high            # effort: medium, high, xhigh or max
+  max_findings: default  # a number, all, or default for that level

@@ -1,0 +1,43 @@
+cases:
+  - name: pr-26739
+    base: f3de4d61f419c67b697f87af766afa0bbb0588fe
+    head: a0df3cb274b735ec859fc7a7800d68bc0835511b
+    expected_findings:
+      - file: packages/cloudflare/src/instrumentations/worker/instrumentEnv.ts
+        line: 141
+        severity: important
+        summary: Calling an entrypoint on ctx.exports now returns a Proxy instead of the real stub. The Workers runtime rejects a Proxy as an RPC argument and where a native API needs a Fetcher.
+        failure_scenario: "A Worker wrapped with withSentry passes ctx.exports.Mailer({ props: {} }) to another entrypoint's RPC method. The request fails with a DataCloneError."
+    source: "issue 27091, fixed in PR 27092"
+  - name: pr-24454
+    base: 5dc21658b3ff94adf1d3a96ed42e7585ef93d658
+    head: 23fe2c25ec5883f0abf5cb2ffb06ed6d4d992b49
+    expected_findings:
+      - file: packages/server-utils/src/orchestrion/config/openai-compatible.ts
+        line: 19
+        severity: important
+        summary: "kind 'Auto' calls .then() on the Groq and Together client's lazy APIPromise. That parses the response body, so a caller who uses .asResponse() can get a body that is already read."
+        failure_scenario: "An app calls await groq.chat.completions.create(body).asResponse(), then response.json(). The call throws because the instrumentation already read the body."
+    source: fixed in PR 24906
+  - name: pr-22264
+    base: fa0e44fadbdc23b2c4b89a9e4ad4e9c7030f6f82
+    head: 483816f338e69f6c2301c96731792683e23e2aea
+    expected_findings:
+      - file: packages/sveltekit/src/client/navigationState.svelte.ts
+        line: 36
+        severity: important
+        summary: The SvelteKit 3 fetch wrapper reads the reactive navigating state without untrack. An $effect that calls fetch synchronously then depends on navigation and runs again on each navigation.
+        failure_scenario: "A page loads its data with fetch inside an $effect. The user clicks a link, the effect runs again, and the page sends the same request again as it leaves."
+    source: "issue 26129, fixed in PR 26136"
+  - name: pr-26250
+    base: 92481191306228b666cc393cd95863298e2fdba7
+    head: 9f5933693d81db0d9ebf416af8bdfc3c63af089b
+    expected_findings: []
+  - name: pr-23463
+    base: a28b3547e04af4210e77d648899199358c82e7c1
+    head: 683f1908aa7a2bfcb88fca7ee486d6299908bfdb
+    expected_findings: []
+  - name: pr-23551
+    base: cc2bde7b89ccd3d4bb9352ad5832f55c6b92276f
+    head: 116ee682b8404a22989bc049acea110208d2c1b9
+    expected_findings: []
