@@ -114,6 +114,7 @@ export const NO_AUTO_INSTRUMENTATION = [
   'suites/tracing/langgraph/**',
   'suites/tracing/lru-memoizer/test.ts',
   'suites/tracing/mastra/**',
+  'suites/tracing/mcp-client/test.ts',
   'suites/tracing/mcp-handler-exact-once/test.ts',
   'suites/tracing/mcp-server/**',
   'suites/tracing/mistral-v2/test.ts',

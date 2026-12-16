@@ -73,6 +73,12 @@ export const MESSAGING_SPAN_NAME_FALLBACK = 'Messaging';
 export const MCP_SERVER_SPAN_NAME_FALLBACK = 'MCP server operation';
 
 /**
+ * Fallback name for mcp client spans when no better-suited span name is available.
+ * @see https://conventions.sentry.dev/names/#mcp-client
+ */
+export const MCP_CLIENT_SPAN_NAME_FALLBACK = 'MCP client operation';
+
+/**
  * Fallback name for mcp notification spans when no better-suited span name is available.
  * @see https://conventions.sentry.dev/names/#mcp-notification
  */
