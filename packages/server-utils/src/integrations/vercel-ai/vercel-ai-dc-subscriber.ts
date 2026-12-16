@@ -371,15 +371,17 @@ export function subscribeVercelAiTracingChannel(
       // finish reasons, response model/id, provider metadata) and drop the per-operation `callId` maps.
       beforeSpanEnd: (span, data) => {
         enrichSpanOnEnd(span, data);
-        const callId = asString(data.event.callId);
-        const invokeAgentSpan = callId ? invokeAgentSpanByCallId.get(callId) : undefined;
-        if (data.type === 'languageModelCall' && invokeAgentSpan) {
-          copyModelCallStatus(span, invokeAgentSpan);
-        }
         runVercelAiSpanEnd(
           span,
           'error' in data ? { error: data.error } : { response: getNonStreamResult(span, data) },
         );
+        if (data.type === 'languageModelCall') {
+          const callId = asString(data.event.callId);
+          const invokeAgentSpan = callId ? invokeAgentSpanByCallId.get(callId) : undefined;
+          if (invokeAgentSpan) {
+            copyModelCallStatus(span, invokeAgentSpan);
+          }
+        }
         // The result can hold the provider request and response bodies, and spans outlive the call.
         fallbackChannelResults.delete(span);
         clearOperationId(data);
