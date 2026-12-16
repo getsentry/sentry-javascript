@@ -93,9 +93,9 @@ files. ESLint packages in the repo belong to legacy and E2E test apps.
 
 - **JSDoc of public APIs is written for users and agents.** This covers every public export: functions, classes, types
   and their options, and integrations. Users and agents read it to decide whether and how to use the API. Say at a high
-  level what it does for them and when to use it, for example "Adds tracing for queries made with node-postgres (`pg`
-  >=8 <9)". Name the supported version range when it depends on another package, in that `(package range)` form. Keep it
-  short: usually one or two sentences, plus an `@example` when it helps. Leave out how it works (orchestrion,
+  level what it does for them and when to use it, for example "Adds tracing for queries made with node-postgres
+  (`pg` >=8 <9)". Name the supported version range when it depends on another package, in that `(package range)` form.
+  Keep it short: usually one or two sentences, plus an `@example` when it helps. Leave out how it works (orchestrion,
   diagnostics channels, patched files or methods, internal helpers, the exact spans it creates), comparisons to an older
   implementation, and behavior that differs between SDKs and goes out of date, such as whether an SDK adds an
   integration by default.
