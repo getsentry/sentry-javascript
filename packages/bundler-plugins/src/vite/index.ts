@@ -49,6 +49,27 @@ function getViteMajorVersion(): string | undefined {
   return undefined;
 }
 
+type ViteEnvironment = { name: string; config: { consumer?: string; environments?: Record<string, unknown> } };
+
+const NITRO_ENVIRONMENT = 'nitro';
+
+/**
+ * `nitro/vite` builds the server in its `nitro` environment and bundles the output of every other server environment
+ * there again, such as a framework's `ssr` environment. A debug ID injected into that output would end up in Nitro's
+ * output too, with the service's source map uploaded for it, so injection and upload only run in Nitro's build.
+ */
+function isNitroService(environment: ViteEnvironment): boolean {
+  return (
+    environment.name !== NITRO_ENVIRONMENT &&
+    environment.config.consumer === 'server' &&
+    NITRO_ENVIRONMENT in (environment.config.environments ?? {})
+  );
+}
+
+function skipNitroServices<T extends object>(plugin: T): T {
+  return { ...plugin, applyToEnvironment: (environment: ViteEnvironment) => !isNitroService(environment) };
+}
+
 export const sentryVitePlugin = (options: SentryVitePluginInternalOptions = {}): SentryVitePlugin[] => {
   const { client, server } = resolveExcludeTracing(options.bundleSizeOptimizations?.excludeTracing);
   const excludeFromAll = client && server;
@@ -63,7 +84,7 @@ export const sentryVitePlugin = (options: SentryVitePluginInternalOptions = {}):
     },
   );
 
-  const plugins: SentryVitePlugin[] = [{ enforce: 'pre', ...main }];
+  const plugins: SentryVitePlugin[] = [{ enforce: 'pre', ...skipNitroServices(main) }];
 
   if (transform) {
     plugins.push({ enforce: 'pre', ...transform });
@@ -74,7 +95,7 @@ export const sentryVitePlugin = (options: SentryVitePluginInternalOptions = {}):
   }
 
   if (post) {
-    plugins.push({ enforce: 'post', ...post });
+    plugins.push({ enforce: 'post', ...skipNitroServices(post) });
   }
 
   return plugins;

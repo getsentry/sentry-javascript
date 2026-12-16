@@ -1,11 +1,10 @@
 import { type AutoInstrumentOption, warnOnIgnoredAutoInstrumentOption } from '@sentry/bundler-plugins/core';
 import type { BuildTimeOptionsBase, ReactComponentAnnotationOptions } from '@sentry/core';
 import { resolveSourceMapsFeatures, warnOnConflictingSourceMapOptions } from '@sentry/core';
-import { sentryNitroServiceSourceMapsVitePlugin } from '@sentry/server-utils/nitro/vite';
 import { sentryOrchestrionPlugin } from '@sentry/server-utils/orchestrion/vite';
 import type { Plugin } from 'vite';
 import { makeTransformPlugin } from './autoInstrumentMiddleware';
-import { makeEnableNitroSourceMapsPlugin } from './nitroSourceMaps';
+import { makeComposeNitroServiceSourceMapsPlugin, makeEnableNitroSourceMapsPlugin } from './nitroSourceMaps';
 import { getRuntimeRelease } from './release';
 import { makeRoutePatternPlugin } from './routePatterns';
 import { makeServerInstrumentationPlugin } from './serverInstrumentation';
@@ -167,7 +166,7 @@ export function sentryTanstackStart(options: SentryTanstackStartOptions = {}): P
     : options;
   plugins.push(
     ...makeAddSentryVitePlugin(bundlerPluginOptions, sourceMapState),
-    sentryNitroServiceSourceMapsVitePlugin(),
+    makeComposeNitroServiceSourceMapsPlugin(),
   );
 
   if (transformPlugin) {

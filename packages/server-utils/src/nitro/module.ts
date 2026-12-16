@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
-import { dirname, join, resolve, sep } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { BuildTimeOptionsBase } from '@sentry/core';
 import { stringifyForCodeInjection } from '@sentry/core';
@@ -46,6 +47,8 @@ type NitroBuildConfig = { builder?: string; rollup?: NitroBundlerConfig; rolldow
 export interface NitroLike {
   options: {
     rootDir: string;
+    buildDir?: string;
+    builder?: string;
     dev?: boolean;
     preset?: string;
     modules?: unknown[];
@@ -129,6 +132,8 @@ export function createSentryNitroModule(
       if (installedBy === 'module' && options.buildTimeInstrumentation !== false) {
         addOrchestrionTransform(nitro);
       }
+
+      composeViteServiceSourceMaps(nitro);
 
       if (createBuildPluginManager) {
         setupNitroSourceMaps(nitro, options, createBuildPluginManager);
@@ -281,6 +286,42 @@ export function onNitroBundlerConfig(
     } else {
       onUnsupportedBuilder?.(buildConfig.builder ?? 'unknown');
     }
+  });
+}
+
+/**
+ * `nitro/vite` builds services, such as the `ssr` environment of a framework, before Nitro, and Nitro bundles their
+ * output again as plain code, so the source maps of the server would end at that output. Loading each service chunk
+ * together with its source map lets the bundler compose both maps down to the original source.
+ */
+function composeViteServiceSourceMaps(nitro: NitroLike): void {
+  const { builder, buildDir, dev } = nitro.options;
+  if (builder !== 'vite' || !buildDir || dev) {
+    return;
+  }
+
+  const servicesDir = join(buildDir, 'vite', 'services');
+  onNitroBundlerConfig(nitro, bundlerConfig => {
+    bundlerConfig.plugins = [
+      ...flattenPlugins(bundlerConfig.plugins),
+      {
+        name: 'sentry-nitro-service-source-maps',
+        async load(id: string) {
+          const relativePath = relative(servicesDir, id);
+          if (!relativePath || relativePath.startsWith('..') || isAbsolute(relativePath)) {
+            return null;
+          }
+
+          try {
+            const [code, map] = await Promise.all([readFile(id, 'utf8'), readFile(`${id}.map`, 'utf8')]);
+            return { code, map };
+          } catch {
+            // A chunk without a source map: let Nitro load the code as usual.
+            return null;
+          }
+        },
+      },
+    ];
   });
 }
 

@@ -1,6 +1,5 @@
 import { type SentryVitePluginInternalOptions, sentryVitePlugin } from '@sentry/bundler-plugins/vite';
 import { resolveSourceMapsFeatures } from '@sentry/core';
-import { isNitroService, skipNitroServices } from '@sentry/server-utils/nitro/vite';
 import type { Plugin, UserConfig } from 'vite';
 import type { SentrySolidStartOptions } from './sentrySolidStart';
 import type { SentrySolidStartPluginOptions } from './types';
@@ -178,7 +177,7 @@ export function makeAddSentryVitePluginSolidStart2(
   };
 
   if (!runtimeRelease) {
-    return skipNitroServices(sentryVitePlugin(pluginOptions) as Plugin[]);
+    return sentryVitePlugin(pluginOptions) as Plugin[];
   }
 
   return [
@@ -186,7 +185,7 @@ export function makeAddSentryVitePluginSolidStart2(
       applyToEnvironment: environment => environment.config.consumer === 'client',
     }),
     ...scopePlugins(sentryVitePlugin(pluginOptions), {
-      applyToEnvironment: environment => environment.config.consumer !== 'client' && !isNitroService(environment),
+      applyToEnvironment: environment => environment.config.consumer !== 'client',
     }),
   ];
 }
@@ -199,7 +198,20 @@ function scopePlugins(
   plugins: ReturnType<typeof sentryVitePlugin>,
   scope: Pick<Plugin, 'apply' | 'applyToEnvironment'>,
 ): Plugin[] {
-  return plugins.map(plugin => ({ ...plugin, ...scope }) as Plugin);
+  return plugins.map(plugin => {
+    const scopeApplies = scope.applyToEnvironment;
+    const pluginApplies = (plugin as Plugin).applyToEnvironment;
+    if (!scopeApplies || !pluginApplies) {
+      return { ...plugin, ...scope } as Plugin;
+    }
+
+    // The plugin's own check stays, for example the one that keeps it out of Nitro services.
+    return {
+      ...plugin,
+      ...scope,
+      applyToEnvironment: environment => scopeApplies(environment) && pluginApplies(environment),
+    } as Plugin;
+  });
 }
 
 /**

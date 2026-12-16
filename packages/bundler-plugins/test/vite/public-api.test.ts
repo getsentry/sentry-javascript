@@ -41,6 +41,29 @@ describe('sentryVitePlugin', () => {
     expect(moduleVersions.applyToEnvironment({ config: { consumer: 'client' } })).toBe(false);
   });
 
+  // Nitro bundles the output of its services again, so their debug IDs would end up in Nitro's output.
+  it('injects debug IDs and uploads only in the `nitro` environment of a Nitro build, not in its services', () => {
+    const plugins = sentryVitePlugin({ telemetry: false, reactComponentAnnotation: { enabled: true } });
+    const environments = { client: {}, ssr: {}, nitro: {} };
+    const appliesTo = (name: string, environment: { name: string; config: object }) =>
+      (
+        plugins.find(plugin => plugin.name === name) as unknown as {
+          applyToEnvironment: (environment: { name: string; config: object }) => boolean;
+        }
+      ).applyToEnvironment(environment);
+
+    for (const name of ['sentry-vite-plugin', 'sentry-vite-upload-staging']) {
+      expect(appliesTo(name, { name: 'ssr', config: { consumer: 'server', environments } })).toBe(false);
+      expect(appliesTo(name, { name: 'nitro', config: { consumer: 'server', environments } })).toBe(true);
+      expect(appliesTo(name, { name: 'client', config: { consumer: 'client', environments } })).toBe(true);
+      expect(
+        appliesTo(name, { name: 'ssr', config: { consumer: 'server', environments: { client: {}, ssr: {} } } }),
+      ).toBe(true);
+    }
+    // Nitro bundles the service's output as plain code, so the code transforms still run on the service.
+    expect(plugins.find(plugin => plugin.name === 'sentry-vite-transform')).not.toHaveProperty('applyToEnvironment');
+  });
+
   it('applies the module versions plugin to every environment with `injectModuleVersions: true`', () => {
     const plugins = sentryVitePlugin({ telemetry: false, injectModuleVersions: true });
 

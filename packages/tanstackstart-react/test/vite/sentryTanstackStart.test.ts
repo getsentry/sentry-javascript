@@ -20,7 +20,7 @@ const mockEnableSourceMapsPlugin: Plugin = {
 };
 
 const mockComposeNitroServiceSourceMapsPlugin: Plugin = {
-  name: 'sentry-nitro-service-source-maps',
+  name: 'sentry-tanstackstart-nitro-service-source-maps',
   apply: 'build',
   load: vi.fn(),
 };
@@ -85,11 +85,8 @@ vi.mock('../../src/vite/sourceMaps', () => ({
 }));
 
 vi.mock('../../src/vite/nitroSourceMaps', () => ({
+  makeComposeNitroServiceSourceMapsPlugin: vi.fn(() => mockComposeNitroServiceSourceMapsPlugin),
   makeEnableNitroSourceMapsPlugin: vi.fn(() => mockEnableNitroSourceMapsPlugin),
-}));
-
-vi.mock('@sentry/server-utils/nitro/vite', () => ({
-  sentryNitroServiceSourceMapsVitePlugin: vi.fn(() => mockComposeNitroServiceSourceMapsPlugin),
 }));
 
 vi.mock('../../src/vite/serverInstrumentation', () => ({

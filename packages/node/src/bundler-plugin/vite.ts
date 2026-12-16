@@ -4,7 +4,7 @@ import type { SentryVitePluginOptions as SentryVitePluginOptionsBase } from '@se
 import type { InstrumentationConfig } from '@sentry/server-utils';
 import { sentryOrchestrionPlugin } from '@sentry/server-utils/orchestrion/vite';
 import type { VitePlugin } from '@sentry/server-utils/orchestrion/vite';
-import { sentryNitroVitePlugins, skipNitroServices } from '@sentry/server-utils/nitro/vite';
+import { sentryNitroVitePlugins } from '@sentry/server-utils/nitro/vite';
 import type { SentryNitroVitePluginOptions } from '@sentry/server-utils/nitro/vite';
 
 export type SentryVitePluginOptions = SentryVitePluginOptionsBase & {
@@ -50,7 +50,7 @@ export type SentryVitePluginOptions = SentryVitePluginOptionsBase & {
 export function sentryVitePlugin(options?: SentryVitePluginOptions): VitePlugin[] {
   const bundlerPlugins = sentryViteBundlerPlugin(options);
   return [
-    ...skipNitroServices(bundlerPlugins),
+    ...bundlerPlugins,
     sentryOrchestrionPlugin(options),
     createTransformPlugin('vite', [voidMiddlewareRule]) as VitePlugin,
     ...sentryNitroVitePlugins(options?.nitro),

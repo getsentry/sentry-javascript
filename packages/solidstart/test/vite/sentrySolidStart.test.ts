@@ -58,7 +58,6 @@ describe('sentrySolidStart()', () => {
       'sentry-solidstart-nitro',
       'sentry-nitro',
       'sentry-nitro-source-maps',
-      'sentry-nitro-service-source-maps',
       'sentry-solidstart-server-entry',
       // `sentryOrchestrionPlugin` spreads the upstream code-transformer plugin, which brings its name.
       'code-transformer',
@@ -89,7 +88,6 @@ describe('sentrySolidStart()', () => {
       'sentry-solidstart-nitro',
       'sentry-nitro',
       'sentry-nitro-source-maps',
-      'sentry-nitro-service-source-maps',
       'sentry-solidstart-server-entry',
       'code-transformer',
       'sentry-vite-plugin',
@@ -116,7 +114,6 @@ describe('sentrySolidStart()', () => {
       'sentry-solidstart-nitro',
       'sentry-nitro',
       'sentry-nitro-source-maps',
-      'sentry-nitro-service-source-maps',
       'sentry-solidstart-server-entry',
     ]);
   });
