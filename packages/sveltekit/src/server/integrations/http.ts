@@ -32,8 +32,5 @@ const _httpIntegration = ((options: HttpOptions = {}) => {
 
 /**
  * Traces outgoing HTTP requests and records breadcrumbs for them.
- *
- * Incoming requests are traced by SvelteKit's own spans. If you need Sentry's spans for incoming requests as well,
- * set the `disableIncomingRequestSpans` option to `false`. (You likely don't need this!)
  */
 export const httpIntegration: typeof _httpIntegration = defineIntegration(_httpIntegration);
