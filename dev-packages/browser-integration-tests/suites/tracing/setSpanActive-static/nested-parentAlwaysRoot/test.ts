@@ -2,13 +2,11 @@ import { expect } from '@playwright/test';
 import { sentryTest } from '../../../../utils/fixtures';
 import { envelopeRequestParser, shouldSkipTracingTest, waitForTransactionRequest } from '../../../../utils/helpers';
 
+sentryTest.skip(shouldSkipTracingTest());
+
 sentryTest(
   'nested calls to setActiveSpanInBrowser with parentSpanIsAlwaysRootSpan=false result in correct parenting',
   async ({ getLocalTestUrl, page }) => {
-    if (shouldSkipTracingTest()) {
-      sentryTest.skip();
-    }
-
     const req = waitForTransactionRequest(page, e => e.transaction === 'checkout-flow');
     const postCheckoutReq = waitForTransactionRequest(page, e => e.transaction === 'post-checkout');
 

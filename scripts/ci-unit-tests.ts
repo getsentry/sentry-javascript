@@ -2,8 +2,10 @@ import * as childProcess from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 
-const UNIT_TEST_ENV = process.env.UNIT_TEST_ENV as 'node' | 'browser' | undefined;
+const UNIT_TEST_ENV = process.env.UNIT_TEST_ENV as 'node' | 'browser' | 'bundler' | undefined;
 const RUN_AFFECTED = process.argv.includes('--affected');
+const BUILD_ONLY = process.argv.includes('--build-only');
+const UNIT_TEST_SHARD = process.env.UNIT_TEST_SHARD;
 
 // These packages are tested separately in CI, so no need to run them here
 const DEFAULT_SKIP_PACKAGES = ['@sentry/bun', '@sentry/deno'];
@@ -47,15 +49,34 @@ function runTests(): void {
 
   const packages = getAllPackages();
 
-  if (UNIT_TEST_ENV === 'browser') {
+  if (UNIT_TEST_ENV === 'browser' || UNIT_TEST_ENV === 'bundler') {
     // Since we cannot "include" for affected mode, we instead exclude all other packages
     packages.forEach(pkg => {
-      if (!BROWSER_TEST_PACKAGES.includes(pkg)) {
+      const selected =
+        UNIT_TEST_ENV === 'bundler'
+          ? pkg === '@sentry-internal/bundler-tests'
+          : BROWSER_TEST_PACKAGES.includes(pkg) && pkg !== '@sentry-internal/bundler-tests';
+      if (!selected) {
         ignores.add(pkg);
       }
     });
   } else if (UNIT_TEST_ENV === 'node') {
     BROWSER_TEST_PACKAGES.forEach(pkg => ignores.add(pkg));
+  }
+
+  if (UNIT_TEST_SHARD) {
+    if (UNIT_TEST_SHARD !== '1' && UNIT_TEST_SHARD !== '2') {
+      throw new Error(`Invalid unit-test shard: ${UNIT_TEST_SHARD}`);
+    }
+
+    packages
+      .filter(pkg => !ignores.has(pkg))
+      .sort()
+      .forEach((pkg, index) => {
+        if (index % 2 !== Number(UNIT_TEST_SHARD) - 1) {
+          ignores.add(pkg);
+        }
+      });
   }
 
   if (RUN_AFFECTED) {
@@ -81,7 +102,11 @@ function runAllTests(ignorePackages: Set<string>): void {
     .map(dep => `--exclude="${dep}"`)
     .join(' ');
 
-  run(`pnpm run test ${excludeFlags}`);
+  run(
+    BUILD_ONLY
+      ? `pnpm exec nx run-many -t build:transpile build:types ${excludeFlags}`
+      : `pnpm run test ${excludeFlags}`,
+  );
 }
 
 /**
@@ -90,14 +115,18 @@ function runAllTests(ignorePackages: Set<string>): void {
 function runAffectedTests(ignorePackages: Set<string>): void {
   const additionalArgs = process.argv
     .slice(2)
-    .filter(arg => arg !== '--affected')
+    .filter(arg => arg !== '--affected' && arg !== '--build-only')
     .join(' ');
 
   const excludeFlags = Array.from(ignorePackages)
     .map(dep => `--exclude="${dep}"`)
     .join(' ');
 
-  run(`pnpm run test:pr ${excludeFlags} ${additionalArgs}`);
+  run(
+    BUILD_ONLY
+      ? `pnpm exec nx affected -t build:transpile build:types ${excludeFlags} ${additionalArgs}`
+      : `pnpm run test:pr ${excludeFlags} ${additionalArgs}`,
+  );
 }
 
 runTests();

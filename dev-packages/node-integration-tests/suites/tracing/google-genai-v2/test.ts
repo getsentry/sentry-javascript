@@ -13,14 +13,15 @@ import {
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
 import { cleanupChildProcesses, createEsmAndCjsTests } from '../../../utils/runner';
+import { expectInteractionSpans } from '../google-genai/interactions-assertions';
 
 const EXPECTED_ORIGIN = 'auto.ai.google_genai';
 
 // `@google/genai` v2 restructured the `Models` class so `embedContent` is a constructor-assigned arrow
-// property rather than a class method (v1 shape). The orchestrion config caps at `<3`, so the code
-// transformer only injects the diagnostics channels for v2 when the range includes it — this suite pins
-// `^2` and re-runs the core auto-instrumentation assertions to guard that path. The v1 suite lives in
-// `../google-genai`; the scenario files are byte-identical because v2 kept the public API surface.
+// property rather than a class method (v1 shape). The code transformer only injects the diagnostics
+// channels for v2 when the orchestrion range includes it, so this suite pins `^2` and re-runs the core
+// auto-instrumentation assertions to guard that path. The v1 suite lives in `../google-genai`; the
+// scenario files are byte-identical because v2 kept the public API surface.
 describe('Google GenAI integration (v2)', () => {
   afterAll(() => {
     cleanupChildProcesses();
@@ -28,7 +29,7 @@ describe('Google GenAI integration (v2)', () => {
 
   createEsmAndCjsTests(
     __dirname,
-    'scenario.mjs',
+    '../google-genai/scenario.mjs',
     'instrument.mjs',
     (createRunner, test) => {
       test('auto-instruments chat and generateContent on @google/genai v2', async () => {
@@ -84,7 +85,7 @@ describe('Google GenAI integration (v2)', () => {
 
   createEsmAndCjsTests(
     __dirname,
-    'scenario-embeddings.mjs',
+    '../google-genai/scenario-embeddings.mjs',
     'instrument.mjs',
     (createRunner, test) => {
       // `embedContent` is the member that changed shape in v2; asserting its span proves the
@@ -124,5 +125,23 @@ describe('Google GenAI integration (v2)', () => {
       });
     },
     { additionalDependencies: { '@google/genai': '^2' } },
+  );
+
+  createEsmAndCjsTests(
+    __dirname,
+    '../google-genai/scenario-interactions.mjs',
+    '../google-genai/instrument-with-pii.mjs',
+    (createRunner, test) => {
+      test('instruments interactions.create on @google/genai v2', async () => {
+        const runner = createRunner().ignore('event');
+        const spansPromise = runner.collectStreamedSpansUntilSegment('main');
+
+        await runner.start().completed();
+
+        expectInteractionSpans(await spansPromise);
+      });
+    },
+    // Unlike later versions, 2.21 returns each stream wrapped in a Proxy.
+    { additionalDependencies: { '@google/genai': '2.21.0' } },
   );
 });

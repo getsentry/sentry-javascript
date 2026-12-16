@@ -1,3 +1,4 @@
+import { HTTP_REQUEST_METHOD } from '@sentry/conventions/attributes';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as breadcrumbsModule from '../../../src/breadcrumbs';
 import * as currentScopesModule from '../../../src/currentScopes';
@@ -211,6 +212,7 @@ describe('createFetchIntegration', () => {
         category: 'fetch',
         data: {
           method: 'POST',
+          [HTTP_REQUEST_METHOD]: 'POST',
           url: 'http://my-website.com/',
           request_body_size: 10,
           response_body_size: 20,
@@ -271,6 +273,25 @@ describe('createFetchIntegration', () => {
     expect(addBreadcrumbSpy.mock.lastCall?.[0].data?.['url.query']).toBeUndefined();
   });
 
+  it('strips the content of a data URL in the breadcrumb', () => {
+    const handler = setupIntegration(fetchIntegration(), client);
+
+    handler({
+      fetchData: { url: 'data:text/plain;base64,SGVsbG8gV29ybGQhIQ==', method: 'GET' },
+      args: ['data:text/plain;base64,SGVsbG8gV29ybGQhIQ=='],
+      startTimestamp: Date.now(),
+      endTimestamp: Date.now() + 100,
+      response: { status: 200 } as Response,
+    });
+
+    expect(addBreadcrumbSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ url: 'data:text/plain,base64,SGVsbG8gV2... [truncated]' }),
+      }),
+      expect.anything(),
+    );
+  });
+
   it('records an empty breadcrumb URL rather than the string "undefined"', () => {
     const handler = setupIntegration(fetchIntegration(), client);
 
@@ -283,7 +304,7 @@ describe('createFetchIntegration', () => {
     });
 
     expect(addBreadcrumbSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { method: 'GET', url: '' } }),
+      expect.objectContaining({ data: { method: 'GET', [HTTP_REQUEST_METHOD]: 'GET', url: '' } }),
       expect.anything(),
     );
   });
@@ -306,7 +327,7 @@ describe('createFetchIntegration', () => {
     expect(addBreadcrumbSpy).toHaveBeenCalledWith(
       {
         category: 'fetch',
-        data: { method: 'POST', url: 'http://my-website.com/' },
+        data: { method: 'POST', [HTTP_REQUEST_METHOD]: 'POST', url: 'http://my-website.com/' },
         level: 'error',
         type: 'http',
       },

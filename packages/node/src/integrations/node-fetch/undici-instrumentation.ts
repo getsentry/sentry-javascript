@@ -23,13 +23,12 @@ import {
   debug,
   getClient,
   isSentryRequestUrl,
-  getSanitizedUrlString,
+  getSanitizedUrlStringFromUrlObject,
   getSpanStatusFromHttpCode,
   hasSpanStreamingEnabled,
   HTTP_SPAN_NAME_FALLBACK,
   isTracingSuppressed,
   LRUMap,
-  parseUrl,
   safeCallback,
   SEMANTIC_ATTRIBUTE_SENTRY_CUSTOM_SPAN_NAME,
   SPAN_STATUS_ERROR,
@@ -38,6 +37,7 @@ import {
   getUrlFragment,
   getUrlQuery,
   filterCollectedUrl,
+  filterCollectedUrlFragment,
   filterCollectedUrlQuery,
   httpHeadersToSpanAttributes,
 } from '@sentry/core';
@@ -83,7 +83,7 @@ const spanFromReq = new WeakMap<UndiciRequest, Span>();
 // time the response-headers event fires.
 const ignoreRequestMap = new WeakMap<UndiciRequest, boolean>();
 // Caches trace-propagation decisions per URL so we don't recompute the `tracePropagationTargets` regexes per request.
-const propagationDecisionMap = new LRUMap<string, boolean>(100);
+const propagationDecisionMap = /* @__PURE__ */ new LRUMap<string, boolean>(100);
 
 /**
  * Instrument outgoing HTTP requests made through `undici` or the global `fetch` API: emit `http.client`
@@ -223,7 +223,7 @@ function onRequestCreated(config: NodeFetchOptions, { request }: RequestMessage)
     [URL_DOMAIN]: requestUrl.hostname || undefined,
     [URL_PATH]: requestUrl.pathname,
     [URL_QUERY]: filterCollectedUrlQuery(getUrlQuery(requestUrl.search)),
-    [URL_FRAGMENT]: getUrlFragment(requestUrl.hash),
+    [URL_FRAGMENT]: filterCollectedUrlFragment(getUrlFragment(requestUrl.hash)),
     [URL_SCHEME]: urlScheme,
     [SENTRY_ORIGIN]: 'auto.http.node_fetch',
   };
@@ -275,7 +275,7 @@ function onRequestCreated(config: NodeFetchOptions, { request }: RequestMessage)
   } else if (isDataUrl) {
     spanName = `${request.method || 'GET'} ${stripDataUrlContent(url)}`;
   } else {
-    spanName = `${requestMethod} ${getSanitizedUrlString(parseUrl(requestUrl.toString()))}`;
+    spanName = `${requestMethod} ${getSanitizedUrlStringFromUrlObject(requestUrl)}`;
   }
 
   const span = startInactiveSpan({

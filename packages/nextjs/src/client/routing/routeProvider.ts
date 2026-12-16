@@ -1,6 +1,6 @@
 import type { RouteProvider } from '@sentry/react';
 import { createUrlRouteProvider } from '@sentry/react';
-import { maybeParameterizeRoute, stripBasePath, stripTrailingSlash } from './parameterization';
+import { maybeParameterizeRoute, stripBasePath, stripTrailingSlash } from '../../common/utils/parameterization';
 import { getNextRouteFromPathname } from './pagesRouterRoutingInstrumentation';
 
 /**

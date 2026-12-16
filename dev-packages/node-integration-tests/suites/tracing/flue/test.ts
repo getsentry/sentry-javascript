@@ -40,9 +40,11 @@ describe.runIf(supports({ min: 22 }))('Flue integration', () => {
             expect(root.is_segment).toBe(true);
 
             // Counted rather than looked up: the interceptor skips the submission wrapper
-            // operation, so one dispatch opens exactly one agent span, and each turn and tool call
-            // is spanned once. `find` passes just as happily on a duplicate.
-            expect(spans.filter(span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.flue')).toHaveLength(4);
+            // operation, so one dispatch opens exactly one agent span, and each tool call is spanned
+            // once. Each turn is spanned once by the pi-ai integration: a provider SDK reporting the
+            // same request would add a span. `find` passes just as happily on a duplicate.
+            expect(spans.filter(span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.flue')).toHaveLength(2);
+            expect(spans.filter(span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.pi_ai')).toHaveLength(2);
 
             const agents = spans.filter(span => span.name === 'invoke_agent Hello');
             const chats = spans.filter(span => span.name === 'chat faux-model');
@@ -62,17 +64,17 @@ describe.runIf(supports({ min: 22 }))('Flue integration', () => {
             expect(conversationId).toEqual(expect.any(String));
 
             // Both turns, not just the first: they leave the provider by different paths (a tool
-            // call, then a final answer) and resolve their parent through separate tracker lookups.
+            // call, then a final answer).
             for (const chat of chats) {
               expect(chat.attributes[SENTRY_OP]?.value).toBe(GEN_AI_CHAT);
-              expect(chat.attributes[SENTRY_ORIGIN]?.value).toBe('auto.ai.flue');
+              expect(chat.attributes[SENTRY_ORIGIN]?.value).toBe('auto.ai.pi_ai');
               expect(chat.attributes[GEN_AI_OPERATION_NAME]?.value).toBe('chat');
               expect(chat.attributes[GEN_AI_CONVERSATION_ID]?.value).toBe(conversationId);
               expect(chat.parent_span_id).toBe(agent.span_id);
               expect(chat.attributes[GEN_AI_USAGE_INPUT_TOKENS]?.value).toBeGreaterThan(0);
               expect(chat.attributes[GEN_AI_USAGE_OUTPUT_TOKENS]?.value).toBeGreaterThan(0);
               expect(chat.attributes[GEN_AI_USAGE_TOTAL_TOKENS]?.value).toBeGreaterThan(0);
-              // Flue computes cost itself; no provider SDK reports it. The faux provider prices
+              // pi-ai computes cost itself; no provider SDK reports it. The faux provider prices
               // every model at zero, so this only proves the attribute is mapped.
               expect(chat.attributes[GEN_AI_COST_TOTAL_TOKENS]?.value).toEqual(expect.any(Number));
             }
@@ -94,6 +96,55 @@ describe.runIf(supports({ min: 22 }))('Flue integration', () => {
             // Tool spans are siblings of `chat` under the agent invocation, matching how Flue's
             // own OpenTelemetry adapter projects them.
             expect(tool.parent_span_id).toBe(agent.span_id);
+          },
+        })
+        .start()
+        .completed();
+    });
+  });
+
+  // `instrument-with-pii.mjs` turns recording on and `instrument.mjs` off, so the options of the Flue
+  // instrumentation decide here.
+  createEsmTests(__dirname, 'scenario.mjs', 'instrument-with-pii.mjs', (createRunner, test) => {
+    test('keeps message content off chat and tool spans when the Flue options turn recording off', async () => {
+      await createRunner()
+        .withEnv({ FLUE_RECORDING: 'off' })
+        .expect({
+          span: container => {
+            const chats = container.items.filter(span => span.name === 'chat faux-model');
+            const tools = container.items.filter(span => span.name === 'execute_tool get_weather');
+            expect(chats).toHaveLength(2);
+            expect(tools).toHaveLength(1);
+            for (const span of [...chats, ...tools]) {
+              for (const attribute of [
+                GEN_AI_INPUT_MESSAGES,
+                GEN_AI_OUTPUT_MESSAGES,
+                GEN_AI_SYSTEM_INSTRUCTIONS,
+                GEN_AI_TOOL_CALL_ARGUMENTS,
+                GEN_AI_TOOL_CALL_RESULT,
+              ]) {
+                expect(span.attributes[attribute]).toBeUndefined();
+              }
+            }
+          },
+        })
+        .start()
+        .completed();
+    });
+  });
+
+  createEsmTests(__dirname, 'scenario.mjs', 'instrument.mjs', (createRunner, test) => {
+    test('records message content on chat spans when the Flue options turn recording on', async () => {
+      await createRunner()
+        .withEnv({ FLUE_RECORDING: 'on' })
+        .expect({
+          span: container => {
+            const chats = container.items.filter(span => span.name === 'chat faux-model');
+            expect(chats).toHaveLength(2);
+            for (const chat of chats) {
+              expect(chat.attributes[GEN_AI_INPUT_MESSAGES]?.value).toEqual(expect.any(String));
+              expect(chat.attributes[GEN_AI_OUTPUT_MESSAGES]?.value).toEqual(expect.any(String));
+            }
           },
         })
         .start()
@@ -162,6 +213,72 @@ describe.runIf(supports({ min: 22 }))('Flue integration', () => {
         .unordered()
         .expect(expectAgentUnder('request-a'))
         .expect(expectAgentUnder('request-b'))
+        .start()
+        .completed();
+    });
+  });
+
+  createEsmTests(__dirname, 'scenario-tool-span.mjs', 'instrument-ignore-execute-tool.mjs', (createRunner, test) => {
+    test('parents spans started in a tool to the agent span when execute_tool spans are ignored', async () => {
+      await createRunner()
+        .unordered()
+        .expect({
+          span: container => {
+            const spans = container.items;
+            expect(spans.filter(span => span.attributes[SENTRY_OP]?.value === GEN_AI_EXECUTE_TOOL)).toEqual([]);
+
+            const agent = spans.find(span => span.name === 'invoke_agent Hello')!;
+            const lookups = spans.filter(span => span.name === 'weather lookup');
+            expect(lookups).toHaveLength(1);
+            expect(lookups[0]!.parent_span_id).toBe(agent.span_id);
+          },
+        })
+        .start()
+        .completed();
+    });
+  });
+
+  createEsmTests(__dirname, 'scenario-recording-functions.mjs', 'instrument-with-pii.mjs', (createRunner, test) => {
+    test('decides content recording per call when the options are functions', async () => {
+      await createRunner()
+        .expect({
+          span: container => {
+            const recorded = container.items
+              .filter(span => /^(chat|execute_tool) /.test(span.name))
+              .sort((a, b) => a.start_timestamp - b.start_timestamp)
+              .map(({ name, attributes }) => [
+                name,
+                GEN_AI_INPUT_MESSAGES in attributes || GEN_AI_TOOL_CALL_ARGUMENTS in attributes,
+                GEN_AI_OUTPUT_MESSAGES in attributes || GEN_AI_TOOL_CALL_RESULT in attributes,
+              ]);
+            expect(recorded).toEqual([
+              ['chat faux-model', true, false],
+              ['execute_tool get_weather', true, false],
+              ['chat faux-model', true, true],
+            ]);
+          },
+        })
+        .start()
+        .completed();
+    });
+  });
+
+  createEsmTests(__dirname, 'scenario-recording-functions.mjs', 'instrument-with-pii.mjs', (createRunner, test) => {
+    test('runs the span hooks of the model and tool calls', async () => {
+      await createRunner()
+        .expect({
+          span: container => {
+            const hooks = container.items
+              .filter(span => /^(chat|execute_tool) /.test(span.name))
+              .sort((a, b) => a.start_timestamp - b.start_timestamp)
+              .map(({ attributes }) => [attributes['test.start']?.value, attributes['test.end']?.value]);
+            expect(hooks).toEqual([
+              ['chat:private', 'toolUse'],
+              ['execute_tool:private', 'tool'],
+              ['chat:public', 'stop'],
+            ]);
+          },
+        })
         .start()
         .completed();
     });

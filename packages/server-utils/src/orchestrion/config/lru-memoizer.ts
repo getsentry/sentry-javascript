@@ -11,7 +11,7 @@ export const lruMemoizerConfig = [
   },
 ] satisfies InstrumentationConfig[];
 
-export const lruMemoizerModuleNames = getModuleNames(lruMemoizerConfig);
+export const lruMemoizerModuleNames = /* @__PURE__ */ getModuleNames(lruMemoizerConfig);
 
 export const lruMemoizerChannels = {
   LRU_MEMOIZER_LOAD: 'orchestrion:lru-memoizer:load',

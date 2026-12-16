@@ -15,17 +15,19 @@
     "test:dev-webpack": "TEST_ENV=development-webpack playwright test",
     "test:build": "pnpm install && pnpm build",
     "test:build-webpack": "pnpm install && pnpm build-webpack",
-    "test:build-canary": "pnpm install && pnpm add next@canary && pnpm build",
-    "test:build-latest": "pnpm install && pnpm add next@latest && pnpm build",
-    "test:build-latest-webpack": "pnpm install && pnpm add next@latest && pnpm build-webpack",
-    "test:build-canary-webpack": "pnpm install && pnpm add next@canary && pnpm build-webpack",
+    "test:build-canary": "pnpm add next@canary && pnpm build",
+    "test:build-latest": "pnpm add next@latest && pnpm build",
+    "test:build-latest-webpack": "pnpm add next@latest && pnpm build-webpack",
+    "test:build-canary-webpack": "pnpm add next@canary && pnpm build-webpack",
     "test:assert": "pnpm test:prod && pnpm test:dev",
     "test:assert-webpack": "pnpm test:prod && pnpm test:dev-webpack",
     "test:build:cloudflare": "pnpm install && opennextjs-cloudflare build --config wrangler.opennext.jsonc",
-    "test:build-latest:cloudflare": "pnpm install && pnpm add next@latest && opennextjs-cloudflare build --config wrangler.opennext.jsonc",
+    "test:build-latest:cloudflare": "pnpm add next@latest && opennextjs-cloudflare build --config wrangler.opennext.jsonc",
     "start:cloudflare": "opennextjs-cloudflare preview --config wrangler.opennext.jsonc --var \"E2E_TEST_DSN:$E2E_TEST_DSN\"",
-    "test:build:vinext": "pnpm install && pnpm add react@19.3.1 react-dom@19.3.1 && npm pkg set type=module && vinext build",
-    "test:assert:vinext": "VINEXT=1 pnpm test:prod"
+    "test:build:vinext": "pnpm add react@19.3.1 react-dom@19.3.1 && npm pkg set type=module && vinext build",
+    "test:assert:vinext": "VINEXT=1 pnpm test:prod",
+    "test:build:bun": "pnpm install && bun --bun ./node_modules/next/dist/bin/next build",
+    "test:build:deno": "pnpm install && deno run -A ./node_modules/next/dist/bin/next build"
   },
   "//": "Pin `ioredis` to 5.10.1: it's the last version before the driver publishes its own native diagnostics channels; orchestrion's config covers `ioredis <5.11.0`.",
   "dependencies": {
@@ -37,7 +39,7 @@
     "@vercel/queue": "^0.1.3",
     "ai": "^3.0.0",
     "ioredis": "5.10.1",
-    "next": "16.4.2",
+    "next": "16.5.1",
     "openai": "5.18.1",
     "pg": "^8.13.1",
     "react": "19.1.0",
@@ -48,6 +50,7 @@
   "devDependencies": {
     "@playwright/test": "1.64.1",
     "@sentry-internal/test-utils": "file:../../packed/sentry-internal-test-utils-packed.tgz",
+    "@sentry/conventions": "0.38.0",
     "@types/node": "^20",
     "@types/pg": "^8.11.10",
     "@types/react": "^19",
@@ -67,7 +70,8 @@
       {
         "build-command": "pnpm install",
         "label": "nextjs-16 (turbopack, development)",
-        "assert-command": "pnpm test:dev"
+        "assert-command": "pnpm test:dev",
+        "test-shards": 2
       },
       {
         "build-command": "NEXT_PUBLIC_EXCLUDE_APPLICATION_KEY_DEPENDENCIES=1 pnpm test:build",
@@ -75,9 +79,19 @@
         "assert-command": "NEXT_PUBLIC_EXCLUDE_APPLICATION_KEY_DEPENDENCIES=1 pnpm test:prod"
       },
       {
-        "build-command": "pnpm install",
-        "label": "nextjs-16 (exclude application key dependencies, development)",
-        "assert-command": "NEXT_PUBLIC_EXCLUDE_APPLICATION_KEY_DEPENDENCIES=1 pnpm test:dev"
+        "build-command": "NEXT_PUBLIC_E2E_FEEDBACK=1 pnpm test:build",
+        "label": "nextjs-16 (feedback, production)",
+        "assert-command": "NEXT_PUBLIC_E2E_FEEDBACK=1 pnpm test:prod tests/feedback.test.ts"
+      },
+      {
+        "build-command": "E2E_RELEASE_NOT_INJECTED=1 pnpm test:build",
+        "label": "nextjs-16 (turbopack, release not injected, production)",
+        "assert-command": "E2E_RELEASE_NOT_INJECTED=1 pnpm test:prod tests/release-injection.test.ts"
+      },
+      {
+        "build-command": "E2E_EXCLUDE_TRACING=1 pnpm test:build",
+        "label": "nextjs-16 (turbopack, exclude tracing, production)",
+        "assert-command": "E2E_EXCLUDE_TRACING=1 pnpm test:prod tests/exclude-tracing.test.ts tests/build-output.test.ts --grep \"browserTracingIntegration|with tracing excluded\""
       },
       {
         "build-command": "pnpm test:build-webpack",
@@ -87,30 +101,12 @@
       {
         "build-command": "pnpm install",
         "label": "nextjs-16 (webpack, development)",
-        "assert-command": "pnpm test:dev-webpack"
-      },
-      {
-        "build-command": "pnpm test:build-latest-webpack",
-        "label": "nextjs-16 (latest, webpack, production)",
-        "assert-command": "pnpm test:prod"
-      },
-      {
-        "build-command": "pnpm install && pnpm add next@latest",
-        "label": "nextjs-16 (latest, webpack, development)",
-        "assert-command": "pnpm test:dev-webpack"
-      },
-      {
-        "build-command": "pnpm test:build-latest",
-        "label": "nextjs-16 (latest, turbopack, production)",
-        "assert-command": "pnpm test:prod"
-      },
-      {
-        "build-command": "pnpm install && pnpm add next@latest",
-        "label": "nextjs-16 (latest, turbopack, development)",
-        "assert-command": "pnpm test:dev"
+        "assert-command": "pnpm test:dev-webpack",
+        "test-shards": 4
       },
       {
         "runtime": "bun",
+        "build-command": "pnpm test:build:bun",
         "assert-command": "pnpm test:prod",
         "label": "nextjs-16 (bun)"
       },
@@ -119,21 +115,28 @@
         "build-command": "pnpm test:build:cloudflare",
         "assert-command": "pnpm test:prod",
         "label": "nextjs-16 (cloudflare)"
-      }
-    ],
-    "optionalVariants": [
-      {
-        "runtime": "cloudflare",
-        "build-command": "pnpm test:build-latest:cloudflare",
-        "assert-command": "pnpm test:prod",
-        "label": "nextjs-16 (cloudflare, latest)"
       },
       {
         "runtime": "deno",
+        "build-command": "pnpm test:build:deno",
         "assert-command": "pnpm test:prod",
         "deno-version": "v2.9.0",
         "label": "nextjs-16 (deno)"
       },
+      {
+        "build-command": "NEXT_PUBLIC_E2E_TEST_TRACE_LIFECYCLE=static pnpm test:build",
+        "assert-command": "E2E_TEST_TRACE_LIFECYCLE=static pnpm test:prod",
+        "label": "nextjs-16 (turbopack, production, static trace lifecycle)"
+      },
+      {
+        "runtime": "bun",
+        "build-command": "pnpm install",
+        "assert-command": "pnpm test:dev",
+        "label": "nextjs-16 (bun, turbopack, development)",
+        "test-shards": 2
+      }
+    ],
+    "optionalVariants": [
       {
         "build-command": "pnpm test:build:vinext",
         "assert-command": "pnpm test:assert:vinext",
@@ -144,6 +147,22 @@
         "build-command": "pnpm test:build:vinext",
         "assert-command": "pnpm test:assert:vinext",
         "label": "nextjs-16 (vinext, bun)"
+      },
+      {
+        "build-command": "pnpm test:build-latest-webpack",
+        "label": "nextjs-16 (latest, webpack, production)",
+        "assert-command": "pnpm test:prod"
+      },
+      {
+        "build-command": "pnpm test:build-latest",
+        "label": "nextjs-16 (latest, turbopack, production)",
+        "assert-command": "pnpm test:prod"
+      },
+      {
+        "runtime": "cloudflare",
+        "build-command": "pnpm test:build-latest:cloudflare",
+        "assert-command": "pnpm test:prod",
+        "label": "nextjs-16 (cloudflare, latest)"
       }
     ],
     "canaryVariants": [
@@ -155,7 +174,8 @@
       {
         "build-command": "pnpm test:build-canary-webpack",
         "label": "nextjs-16 (canary, webpack)",
-        "assert-command": "pnpm test:assert-webpack"
+        "assert-command": "pnpm test:assert-webpack",
+        "test-shards": 3
       }
     ],
     "baseVariant": {

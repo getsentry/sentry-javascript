@@ -29,6 +29,9 @@ test('flushes buffered events when SIGTERM is received on Vercel', async () => {
   };
 
   await waitForReady();
+  // On Deno, a SIGTERM sent right after `READY` sometimes still hits the default handler and kills the process,
+  // even though the listeners were registered before `READY` was printed.
+  await new Promise<void>(resolve => setTimeout(resolve, 200));
 
   runner.sendSignal('SIGTERM');
 

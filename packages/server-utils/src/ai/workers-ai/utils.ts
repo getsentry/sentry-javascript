@@ -12,6 +12,8 @@ import {
   GEN_AI_REQUEST_TEMPERATURE,
   GEN_AI_REQUEST_TOP_K,
   GEN_AI_REQUEST_TOP_P,
+  GEN_AI_RESPONSE_FINISH_REASONS,
+  GEN_AI_RESPONSE_ID,
   GEN_AI_RESPONSE_MODEL,
   GEN_AI_RESPONSE_TEXT,
   GEN_AI_RESPONSE_TOOL_CALLS,
@@ -21,10 +23,11 @@ import {
 import { GEN_AI_CHAT, GEN_AI_EMBEDDINGS, GEN_AI_DECIDE, GEN_AI_EXTRACT } from '@sentry/conventions/op';
 import { isObjectLike, stringify } from '@sentry/core';
 import type { Span, SpanAttributeValue } from '@sentry/core';
+import { getEvaluationInputMessages } from '../core/decide';
 import { GEN_AI_REQUEST_STREAM_ATTRIBUTE } from '../core/gen-ai-attributes';
 import {
+  BLOB_SUBSTITUTE,
   extractSystemInstructions,
-  getEvaluationInputMessages,
   getTokenUsageAttributes,
   setOutputMessagesAttribute,
 } from '../core/utils';
@@ -32,7 +35,7 @@ import { addResponseAttributes as addDecideResponseAttributes } from '../typesaf
 // Re-exported so `workers-ai/streaming.ts` keeps importing it from this module.
 export { setOutputMessagesAttribute };
 import { WORKERS_AI_ORIGIN, WORKERS_AI_PROVIDER_NAME } from './constants';
-import type { WorkersAiInput, WorkersAiOutput } from './types';
+import type { WorkersAiChoice, WorkersAiInput, WorkersAiOutput } from './types';
 
 export type WorkersAiOperationName = 'chat' | 'embeddings' | 'decide' | 'extract';
 
@@ -52,8 +55,6 @@ const DECIDE_MODEL_PREFIXES = ['typesafe/jev', '@cf/cloudflare/clef'];
  * Model ID prefixes of the field extraction models (Cloudflare Clairic), traced as `extract` spans.
  */
 const EXTRACT_MODEL_PREFIXES = ['@cf/cloudflare/clairic'];
-
-const BLOB_SUBSTITUTE = '[Blob substitute]';
 
 /**
  * Determine the gen_ai operation name from the model and inputs passed to `AI.run`.
@@ -137,10 +138,13 @@ export function addRequestAttributes(span: Span, inputs: unknown, operationName:
   }
 
   if (operationName === 'extract') {
-    // Record the request body as passed, but never the image data.
+    // Record the request body as passed, but never the image or document data.
     const { model: _model, ...request } = inputs as Record<string, unknown>;
-    if (Array.isArray(request.images)) {
-      request.images = request.images.map(() => BLOB_SUBSTITUTE);
+    for (const key of ['images', 'documents']) {
+      const blobs = request[key];
+      if (Array.isArray(blobs)) {
+        request[key] = blobs.map(() => BLOB_SUBSTITUTE);
+      }
     }
     span.setAttribute(GEN_AI_INPUT_MESSAGES, stringify([request]));
     return;
@@ -209,6 +213,17 @@ export function addResponseAttributes(
     span.setAttributes(getTokenUsageAttributes(response.usage.prompt_tokens, response.usage.completion_tokens));
   }
 
+  if (Array.isArray(response.choices)) {
+    if (typeof response.id === 'string') {
+      span.setAttribute(GEN_AI_RESPONSE_ID, response.id);
+    }
+    if (typeof response.model === 'string') {
+      span.setAttribute(GEN_AI_RESPONSE_MODEL, response.model);
+    }
+    addChoicesResponseAttributes(span, response.choices, recordOutputs);
+    return;
+  }
+
   if (recordOutputs) {
     let responseText: string | undefined;
     if (typeof response.response === 'string') {
@@ -227,6 +242,27 @@ export function addResponseAttributes(
 
     setOutputMessagesAttribute(span, { responseText, toolCalls });
   }
+}
+
+function addChoicesResponseAttributes(span: Span, choices: WorkersAiChoice[], recordOutputs: boolean): void {
+  const finishReasons = choices
+    .map(choice => choice.finish_reason)
+    .filter((reason): reason is string => typeof reason === 'string');
+  if (finishReasons.length > 0) {
+    span.setAttribute(GEN_AI_RESPONSE_FINISH_REASONS, JSON.stringify(finishReasons));
+  }
+
+  if (!recordOutputs) {
+    return;
+  }
+
+  const messages = choices.map(({ message, finish_reason }) => ({
+    responseText: typeof message?.content === 'string' ? message.content : undefined,
+    toolCalls: message?.tool_calls,
+    finishReason: typeof finish_reason === 'string' ? finish_reason : undefined,
+  }));
+
+  setOutputMessagesAttribute(span, messages);
 }
 
 function addExtractResponseAttributes(span: Span, body: unknown, recordOutputs: boolean): void {

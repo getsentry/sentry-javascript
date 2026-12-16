@@ -1,5 +1,5 @@
 import type { RequestEventData } from '@sentry/core';
-import { httpRequestToRequestData, parseUrl } from '@sentry/core';
+import { httpRequestToRequestData, parseStringToURLObject } from '@sentry/core';
 import type { IncomingMessage } from 'http';
 
 const NEXT_REQUEST_META = Symbol.for('NextInternalRequestMeta');
@@ -19,8 +19,11 @@ export function pagesRouterRequestToRequestData(req: RequestWithNextMeta): Reque
 
   const initUrl = req[NEXT_REQUEST_META]?.initURL;
   // `initURL` can be absolute, but its origin is built from the Next.js server's own hostname and port rather than the
-  // request headers, so we only keep path and query and let the headers decide the origin like everywhere else.
-  const originalUrl = typeof initUrl === 'string' ? parseUrl(initUrl).relative : undefined;
+  // request headers, so we keep everything but the origin and let the headers decide the origin like everywhere else.
+  const initUrlObject = typeof initUrl === 'string' ? parseStringToURLObject(initUrl) : undefined;
+  const originalUrl = initUrlObject
+    ? `${initUrlObject.pathname}${initUrlObject.search}${initUrlObject.hash}`
+    : undefined;
   if (!originalUrl || originalUrl === req.url) {
     return requestData;
   }

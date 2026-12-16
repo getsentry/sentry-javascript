@@ -1,6 +1,9 @@
 import { captureException, SPAN_STATUS_ERROR } from '@sentry/core';
 import type { Span } from '@sentry/core';
-import { endStreamSpan } from '../core/utils';
+import type { GenAiSpanResult } from '../core/span-hooks';
+import { endStreamSpan, getErrorStatus } from '../core/utils';
+import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
+import { traceStream } from '../core/trace-stream';
 import type { AnthropicAiStreamingEvent } from './types';
 import { mapAnthropicErrorToStatusMessage } from './utils';
 
@@ -187,6 +190,21 @@ function handleContentBlockStop(event: AnthropicAiStreamingEvent, state: Streami
 }
 
 /**
+ * Whether an event carries new model output, which is what `gen_ai.response.time_to_first_chunk` measures.
+ * `message_start`, `ping`, empty block starts, signatures and stop events do not.
+ */
+function hasOutput(event: AnthropicAiStreamingEvent): boolean {
+  if (event.type === 'content_block_start') {
+    // A tool call's name and redacted thinking arrive on the event that opens the block.
+    return !!(event.content_block?.name || event.content_block?.type === 'redacted_thinking');
+  }
+  if (event.type === 'content_block_delta') {
+    return !!(event.delta?.text || event.delta?.partial_json || event.delta?.thinking);
+  }
+  return false;
+}
+
+/**
  * Processes an event
  * @param event - The event to process
  * @param state - The state of the streaming process
@@ -206,6 +224,10 @@ function processEvent(
   const isError = isErrorEvent(event, span);
   if (isError) return;
 
+  if (hasOutput(event)) {
+    recordTimeToFirstChunk(span);
+  }
+
   handleMessageMetadata(event, state);
 
   // Tool call events are sent via 3 separate events:
@@ -223,10 +245,11 @@ function processEvent(
  * streaming attributes and (optionally) the aggregated output text, and yields
  * each event from the input stream unchanged.
  */
-export async function* instrumentAsyncIterableStream(
+export function instrumentAsyncIterableStream(
   stream: AsyncIterable<AnthropicAiStreamingEvent>,
   span: Span,
   recordOutputs: boolean,
+  beforeSpanEnd?: (result: GenAiSpanResult<never>) => void,
 ): AsyncGenerator<AnthropicAiStreamingEvent, void, unknown> {
   const state: StreamingState = {
     responseTexts: [],
@@ -241,18 +264,16 @@ export async function* instrumentAsyncIterableStream(
     toolCalls: [],
     activeToolBlocks: {},
   };
-
-  try {
-    for await (const event of stream) {
-      processEvent(event, state, recordOutputs, span);
-      yield event;
-    }
-  } catch (error) {
-    span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
-    throw error;
-  } finally {
-    endStreamSpan(span, state, recordOutputs);
-  }
+  return traceStream(
+    stream,
+    event => processEvent(event, state, recordOutputs, span),
+    result => {
+      if ('error' in result) {
+        span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
+      }
+      endStreamSpan(span, state, recordOutputs, () => beforeSpanEnd?.(result));
+    },
+  );
 }
 
 /**
@@ -262,6 +283,8 @@ export function instrumentMessageStream<R extends { on: (...args: unknown[]) => 
   stream: R,
   span: Span,
   recordOutputs: boolean,
+  abortSignal?: AbortSignal,
+  beforeSpanEnd?: (result: GenAiSpanResult<never>) => void,
 ): R {
   const state: StreamingState = {
     responseTexts: [],
@@ -284,16 +307,19 @@ export function instrumentMessageStream<R extends { on: (...args: unknown[]) => 
   // The event fired when a message is done being streamed by the API. Corresponds to the message_stop SSE event.
   // @see https://github.com/anthropics/anthropic-sdk-typescript/blob/d3be31f5a4e6ebb4c0a2f65dbb8f381ae73a9166/helpers.md?plain=1#L42-L44
   stream.on('message', () => {
-    endStreamSpan(span, state, recordOutputs);
+    endStreamSpan(span, state, recordOutputs, () => beforeSpanEnd?.({}));
   });
 
   // Fires last on every stream, so a stream that stops without 'message' (aborted, or the body closed early) still
   // ends its span. An 'abort' listener would also stop the SDK from raising an unobserved abort as a rejection.
   stream.on('end', () => {
-    if (span.isRecording() && (stream as { aborted?: boolean }).aborted) {
-      span.setStatus({ code: SPAN_STATUS_ERROR, message: 'cancelled' });
+    if (span.isRecording() && stream.aborted) {
+      // `aborted` is also set when the caller's `AbortSignal.timeout()` fires, which is a timeout, not a cancellation.
+      span.setStatus(
+        abortSignal?.aborted ? getErrorStatus(abortSignal) : { code: SPAN_STATUS_ERROR, message: 'cancelled' },
+      );
     }
-    endStreamSpan(span, state, recordOutputs);
+    endStreamSpan(span, state, recordOutputs, () => beforeSpanEnd?.({}));
   });
 
   stream.on('error', (error: unknown) => {
@@ -308,17 +334,8 @@ export function instrumentMessageStream<R extends { on: (...args: unknown[]) => 
 
     if (span.isRecording()) {
       span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
-      endStreamSpan(span, state, recordOutputs);
+      endStreamSpan(span, state, recordOutputs, () => beforeSpanEnd?.({ error }));
     }
-  });
-
-  // An aborted stream emits only `abort` and `end`. We don't listen for `abort`: doing so would stop the SDK from
-  // raising an unhandled rejection when the caller never awaits the aborted stream.
-  stream.on('end', () => {
-    if (stream.aborted && span.isRecording()) {
-      span.setStatus({ code: SPAN_STATUS_ERROR, message: 'cancelled' });
-    }
-    endStreamSpan(span, state, recordOutputs);
   });
 
   return stream;

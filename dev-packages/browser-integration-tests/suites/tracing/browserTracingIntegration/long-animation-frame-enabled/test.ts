@@ -9,14 +9,16 @@ import {
 import type { Route } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { sentryTest } from '../../../../utils/fixtures';
-import { shouldSkipTracingTest } from '../../../../utils/helpers';
+import { shouldSkipTracingTest, waitForNextFrame } from '../../../../utils/helpers';
 import { collectStreamedSpans, getSpanOp, waitForStreamedSpan } from '../../../../utils/spanUtils';
+
+sentryTest.skip(shouldSkipTracingTest());
 
 sentryTest(
   'captures long animation frame span for top-level script.',
   async ({ browserName, getLocalTestUrl, page }) => {
     // Long animation frames only work on chrome
-    sentryTest.skip(shouldSkipTracingTest() || browserName !== 'chromium');
+    sentryTest.skip(browserName !== 'chromium');
 
     await page.route('**/path/to/script.js', (route: Route) =>
       route.fulfill({ path: `${__dirname}/assets/script.js` }),
@@ -70,7 +72,7 @@ sentryTest(
 
 sentryTest('captures long animation frame span for event listener.', async ({ browserName, getLocalTestUrl, page }) => {
   // Long animation frames only work on chrome
-  sentryTest.skip(shouldSkipTracingTest() || browserName !== 'chromium');
+  sentryTest.skip(browserName !== 'chromium');
 
   await page.route('**/path/to/script.js', (route: Route) => route.fulfill({ path: `${__dirname}/assets/script.js` }));
 
@@ -81,8 +83,11 @@ sentryTest('captures long animation frame span for event listener.', async ({ br
 
   await page.goto(url);
 
-  // trigger long animation frame function
-  await page.getByRole('button').click();
+  // Separate mousedown and click into different frames so LoAF reports the click handler.
+  await page.getByRole('button').hover();
+  await page.mouse.down();
+  await waitForNextFrame(page);
+  await page.mouse.up();
 
   const pageloadSpan = await pageloadSpanPromise;
   await page.evaluate(() => (window as any).Sentry.flush());

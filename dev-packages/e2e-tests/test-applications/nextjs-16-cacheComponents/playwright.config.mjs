@@ -1,4 +1,9 @@
+import { availableParallelism } from 'node:os';
 import { getPlaywrightConfig, getRuntime } from '@sentry-internal/test-utils';
+
+// The static trace lifecycle variant sets this to `static`.
+process.env.E2E_TEST_TRACE_LIFECYCLE ??= 'stream';
+
 const testEnv = process.env.TEST_ENV;
 
 if (!testEnv) {
@@ -28,7 +33,10 @@ const getStartCommand = () => {
 
 const config = getPlaywrightConfig({
   startCommand: getStartCommand(),
-  port: 3030,
+  url: 'http://localhost:3030',
 });
 
-export default config;
+export default {
+  ...config,
+  workers: process.env.CI ? Math.min(8, availableParallelism()) : config.workers,
+};

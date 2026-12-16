@@ -2,6 +2,7 @@ import { amqplibChannels } from './config/amqplib';
 import { anthropicAiChannels } from './config/anthropic-ai';
 import { awsSdkChannels } from './config/aws-sdk';
 import { bullmqChannels } from './config/bullmq';
+import { clickhouseChannels } from './config/clickhouse';
 import { cronChannels } from './config/cron';
 import { dataloaderChannels } from './config/dataloader';
 import { expressChannels } from './config/express';
@@ -31,12 +32,15 @@ import { nestjsChannels } from './config/nestjs';
 import { nodeCronChannels } from './config/node-cron';
 import { nodeScheduleChannels } from './config/node-schedule';
 import { openaiChannels } from './config/openai';
+import { orpcChannels } from './config/orpc';
 import { pgChannels } from './config/pg';
+import { piAiChannels } from './config/pi-ai';
 import { piDurableChannels } from './config/pi-durable';
 import { postgresJsChannels } from './config/postgres';
 import { prismaChannels } from './config/prisma';
 import { redisChannels } from './config/redis';
 import { remixChannels } from './config/remix';
+import { tanstackAiChannels } from './config/tanstack-ai';
 import { tediousChannels } from './config/tedious';
 import { togetherAiChannels } from './config/together-ai';
 import { typesafeChannels } from './config/typesafe';
@@ -58,50 +62,55 @@ import { vercelAiChannels } from './config/vercel-ai';
  * Kept sorted alphabetically by module so concurrent additions insert at different
  * points rather than all appending to the end (fewer merge conflicts).
  */
-export const CHANNELS = {
-  ...amqplibChannels,
-  ...anthropicAiChannels,
-  ...awsSdkChannels,
-  ...bullmqChannels,
-  ...cronChannels,
-  ...dataloaderChannels,
-  ...expressChannels,
-  ...firebaseChannels,
-  ...genericPoolChannels,
-  ...googleGenAiChannels,
-  ...graphqlChannels,
-  ...groqChannels,
-  ...hapiChannels,
-  ...honoChannels,
-  ...ioredisChannels,
-  ...kafkajsChannels,
-  ...knexChannels,
-  ...koaChannels,
-  ...langchainChannels,
-  ...langgraphChannels,
-  ...lruMemoizerChannels,
-  ...mastraChannels,
-  ...mcpServerChannels,
-  ...mistralChannels,
-  ...mongodbChannels,
-  ...mongooseChannels,
-  ...mysql2Channels,
-  ...mysqlChannels,
-  ...neonChannels,
-  ...nestjsChannels,
-  ...nodeCronChannels,
-  ...nodeScheduleChannels,
-  ...openaiChannels,
-  ...pgChannels,
-  ...piDurableChannels,
-  ...postgresJsChannels,
-  ...prismaChannels,
-  ...redisChannels,
-  ...remixChannels,
-  ...tediousChannels,
-  ...togetherAiChannels,
-  ...typesafeChannels,
-  ...vercelAiChannels,
-} as const;
+export const CHANNELS = /* @__PURE__ */ (() =>
+  ({
+    ...amqplibChannels,
+    ...anthropicAiChannels,
+    ...awsSdkChannels,
+    ...bullmqChannels,
+    ...clickhouseChannels,
+    ...cronChannels,
+    ...dataloaderChannels,
+    ...expressChannels,
+    ...firebaseChannels,
+    ...genericPoolChannels,
+    ...googleGenAiChannels,
+    ...graphqlChannels,
+    ...groqChannels,
+    ...hapiChannels,
+    ...honoChannels,
+    ...ioredisChannels,
+    ...kafkajsChannels,
+    ...knexChannels,
+    ...koaChannels,
+    ...langchainChannels,
+    ...langgraphChannels,
+    ...lruMemoizerChannels,
+    ...mastraChannels,
+    ...mcpServerChannels,
+    ...mistralChannels,
+    ...mongodbChannels,
+    ...mongooseChannels,
+    ...mysql2Channels,
+    ...mysqlChannels,
+    ...neonChannels,
+    ...nestjsChannels,
+    ...nodeCronChannels,
+    ...nodeScheduleChannels,
+    ...openaiChannels,
+    ...orpcChannels,
+    ...pgChannels,
+    ...piAiChannels,
+    ...piDurableChannels,
+    ...postgresJsChannels,
+    ...prismaChannels,
+    ...redisChannels,
+    ...remixChannels,
+    ...tanstackAiChannels,
+    ...tediousChannels,
+    ...togetherAiChannels,
+    ...typesafeChannels,
+    ...vercelAiChannels,
+  }) as const)();
 
 export type ChannelName = (typeof CHANNELS)[keyof typeof CHANNELS];

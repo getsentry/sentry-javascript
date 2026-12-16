@@ -1,6 +1,10 @@
 import { captureException, SPAN_STATUS_ERROR } from '@sentry/core';
 import type { Span } from '@sentry/core';
+import { getToolCallKey } from '../core/streaming-tool-calls';
+import type { GenAiSpanResult } from '../core/span-hooks';
 import { endStreamSpan } from '../core/utils';
+import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
+import { traceStream } from '../core/trace-stream';
 import { RESPONSE_EVENT_TYPES } from './constants';
 import type {
   ChatCompletionChunk,
@@ -9,7 +13,7 @@ import type {
   ResponseFunctionCall,
   ResponseStreamingEvent,
 } from './types';
-import { isChatCompletionChunk, isResponsesApiStreamEvent } from './utils';
+import { isChatCompletionChunk, isResponseFunctionCall, isResponsesApiStreamEvent } from './utils';
 
 /**
  * State object used to accumulate information from a stream of OpenAI events/chunks.
@@ -46,7 +50,7 @@ interface StreamingState {
    * Accumulated function calls from Responses API streaming.
    * @see https://platform.openai.com/docs/guides/function-calling?api-mode=responses#streaming
    */
-  responsesApiToolCalls: Array<ResponseFunctionCall | unknown>;
+  responsesApiToolCalls: ResponseFunctionCall[];
 }
 
 /**
@@ -61,7 +65,11 @@ interface StreamingState {
 function processChatCompletionToolCalls(toolCalls: ChatCompletionToolCall[], state: StreamingState): void {
   for (const toolCall of toolCalls) {
     if (!toolCall.function) continue;
-    const index = getToolCallKey(toolCall, state);
+    const index = getToolCallKey(toolCall, toolCall.function.name, {
+      calls: state.chatCompletionToolCalls,
+      keyByIndex: (state.chatCompletionToolCallKeyByIndex ??= new Map()),
+      lastKey: state.lastChatCompletionToolCallKey,
+    });
 
     // Initialize tool call if this is the first chunk for this index
     const existingToolCall = state.chatCompletionToolCalls.get(index);
@@ -81,45 +89,6 @@ function processChatCompletionToolCalls(toolCalls: ChatCompletionToolCall[], sta
     }
     state.lastChatCompletionToolCallKey = index;
   }
-}
-
-/**
- * OpenAI-compatible providers such as Gemini's OpenAI endpoint send tool calls without an `index`
- * (or with `null`), or reuse the same `index` for every call. A call without a usable `index` is
- * matched by a known `id`; a new `id` or a function name opens a new call, and anything else
- * continues the latest call. A different non-empty `id` on an `index` that is already taken also
- * opens a new call.
- */
-function getToolCallKey(toolCall: ChatCompletionToolCall, state: StreamingState): string {
-  const calls = state.chatCompletionToolCalls;
-  const findById = (id: string): string | undefined => {
-    for (const [key, call] of calls) {
-      if (call.id === id) return key;
-    }
-    return undefined;
-  };
-
-  if (typeof toolCall.index === 'number') {
-    const keyByIndex = (state.chatCompletionToolCallKeyByIndex ??= new Map());
-    const key = keyByIndex.get(toolCall.index) ?? `index-${toolCall.index}`;
-    const existingId = calls.get(key)?.id;
-    if (existingId && toolCall.id && existingId !== toolCall.id) {
-      const next = findById(toolCall.id) ?? `index-${toolCall.index}-${calls.size}`;
-      keyByIndex.set(toolCall.index, next);
-      return next;
-    }
-    return key;
-  }
-  if (toolCall.id) {
-    const known = findById(toolCall.id);
-    if (known !== undefined) {
-      return known;
-    }
-  }
-  if (toolCall.id || toolCall.function?.name || state.lastChatCompletionToolCallKey === undefined) {
-    return `no-index-${calls.size}`;
-  }
-  return state.lastChatCompletionToolCallKey;
 }
 
 /**
@@ -204,7 +173,7 @@ function processResponsesApiEvent(
   // Handle output text delta
   if (recordOutputs) {
     // Handle tool call events for Responses API
-    if (event.type === 'response.output_item.done' && 'item' in event) {
+    if (event.type === 'response.output_item.done' && 'item' in event && isResponseFunctionCall(event.item)) {
       state.responsesApiToolCalls.push(event.item);
     }
 
@@ -244,6 +213,27 @@ function processResponsesApiEvent(
 }
 
 /**
+ * Whether an event carries new model output, which is what `gen_ai.response.time_to_first_chunk` measures.
+ * Role-only, usage-only, finish and lifecycle (`response.created`, ...) events do not.
+ */
+function hasOutput(event: unknown): boolean {
+  if (isChatCompletionChunk(event)) {
+    return (event.choices ?? []).some(
+      ({ delta }) => !!(delta?.content || delta?.refusal || delta?.tool_calls?.length || delta?.function_call),
+    );
+  }
+  if (isResponsesApiStreamEvent(event)) {
+    const { type } = event as { type: string };
+    if (type.endsWith('.delta')) {
+      return !!(event as { delta?: unknown }).delta;
+    }
+    // A function call's name arrives on the event that opens its output item.
+    return type === 'response.output_item.added' && isResponseFunctionCall((event as { item?: unknown }).item);
+  }
+  return false;
+}
+
+/**
  * Instruments a stream of OpenAI events, updating the provided span with relevant attributes and
  * optionally recording output text. This function yields each event from the input stream as it is processed.
  *
@@ -251,12 +241,14 @@ function processResponsesApiEvent(
  * @param stream - The async iterable stream of events to instrument.
  * @param span - The span to add attributes to and to finish at the end of the stream.
  * @param recordOutputs - Whether to record output text fragments in the span.
+ * @param beforeSpanEnd - Runs right before the span ends, with the error when the stream failed.
  * @returns An async generator yielding each event from the input stream.
  */
-export async function* instrumentStream<T>(
+export function instrumentStream<T>(
   stream: AsyncIterable<T>,
   span: Span,
   recordOutputs: boolean,
+  beforeSpanEnd?: (result: GenAiSpanResult<never>) => void,
 ): AsyncGenerator<T, void, unknown> {
   const state: StreamingState = {
     eventTypes: [],
@@ -273,20 +265,24 @@ export async function* instrumentStream<T>(
     responsesApiToolCalls: [],
   };
 
-  try {
-    for await (const event of stream) {
+  return traceStream(
+    stream,
+    event => {
+      if (hasOutput(event)) {
+        recordTimeToFirstChunk(span);
+      }
       if (isChatCompletionChunk(event)) {
         processChatCompletionChunk(event, state, recordOutputs);
       } else if (isResponsesApiStreamEvent(event)) {
         processResponsesApiEvent(event, state, recordOutputs, span);
       }
-      yield event;
-    }
-  } catch (error) {
-    span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
-    throw error;
-  } finally {
-    const allToolCalls = [...state.chatCompletionToolCalls.values(), ...state.responsesApiToolCalls];
-    endStreamSpan(span, { ...state, toolCalls: allToolCalls }, recordOutputs);
-  }
+    },
+    result => {
+      if ('error' in result) {
+        span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
+      }
+      const allToolCalls = [...state.chatCompletionToolCalls.values(), ...state.responsesApiToolCalls];
+      endStreamSpan(span, { ...state, toolCalls: allToolCalls }, recordOutputs, () => beforeSpanEnd?.(result));
+    },
+  );
 }

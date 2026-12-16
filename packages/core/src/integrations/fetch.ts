@@ -1,4 +1,4 @@
-import { URL_FRAGMENT, URL_QUERY } from '@sentry/conventions/attributes';
+import { HTTP_REQUEST_METHOD, URL_FRAGMENT, URL_QUERY } from '@sentry/conventions/attributes';
 import { addBreadcrumb } from '../breadcrumbs';
 import type { Client } from '../client';
 import { getClient } from '../currentScopes';
@@ -11,11 +11,17 @@ import type { HandlerDataFetch } from '../types/instrument';
 import type { Integration, IntegrationFn } from '../types/integration';
 import type { Span, SpanOrigin } from '../types/span';
 import { getBreadcrumbLogLevelFromHttpStatusCode } from '../utils/breadcrumb-log-level';
-import { filterCollectedUrlQuery } from '../utils/data-collection/filterCollectedUrl';
+import { filterCollectedUrlFragment, filterCollectedUrlQuery } from '../utils/data-collection/filterCollectedUrl';
 import { isSentryRequestUrl } from '../utils/isSentryRequestUrl';
 import { LRUMap } from '../utils/lru';
 import { shouldPropagateTraceForUrl } from '../utils/tracePropagationTargets';
-import { getSanitizedUrlString, getUrlFragment, getUrlQuery, parseUrl } from '../utils/url';
+import {
+  getSanitizedUrlStringFromUrlObject,
+  getUrlFragment,
+  getUrlQuery,
+  parseStringToURLObject,
+  stripDataUrlContent,
+} from '../utils/url';
 
 export interface FetchIntegrationOptions {
   /**
@@ -160,13 +166,16 @@ function createBreadcrumb(handlerData: HandlerDataFetch, client: Client): void {
     return;
   }
 
-  const parsedUrl = parseUrl(handlerData.fetchData.url);
+  const url = handlerData.fetchData.url;
+  const isDataUrl = url.startsWith('data:');
+  const parsedUrl = url && !isDataUrl ? parseStringToURLObject(url) : undefined;
 
   const breadcrumbData: FetchBreadcrumbData = {
     method: handlerData.fetchData.method,
-    url: getSanitizedUrlString(parsedUrl),
-    [URL_QUERY]: filterCollectedUrlQuery(getUrlQuery(parsedUrl.search), client),
-    [URL_FRAGMENT]: getUrlFragment(parsedUrl.hash),
+    [HTTP_REQUEST_METHOD]: handlerData.fetchData.method,
+    url: isDataUrl ? stripDataUrlContent(url) : parsedUrl ? getSanitizedUrlStringFromUrlObject(parsedUrl) : '',
+    [URL_QUERY]: filterCollectedUrlQuery(getUrlQuery(parsedUrl?.search), client),
+    [URL_FRAGMENT]: filterCollectedUrlFragment(getUrlFragment(parsedUrl?.hash), client),
   };
 
   if (handlerData.error) {

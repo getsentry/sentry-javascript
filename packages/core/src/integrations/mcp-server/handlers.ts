@@ -5,8 +5,9 @@
  * and prompt handlers.
  */
 
+import { getIsolationScope } from '../../currentScopes';
 import { isObjectLike } from '../../utils/is';
-import { fill } from '../../utils/object';
+import { fill, markFunctionWrapped } from '../../utils/object';
 import { captureError } from './errorCapture';
 import type { MCPHandler, MCPServerInstance } from './types';
 
@@ -26,7 +27,17 @@ function wrapMethodHandler(serverInstance: MCPServerInstance, methodName: keyof 
       }
 
       const wrappedHandler = createWrappedHandler(handler as MCPHandler, methodName, name);
-      return (originalMethod as (...args: unknown[]) => unknown).call(this, name, ...args.slice(0, -1), wrappedHandler);
+      const registered = (originalMethod as (...args: unknown[]) => unknown).call(
+        this,
+        name,
+        ...args.slice(0, -1),
+        wrappedHandler,
+      );
+      if (methodName === 'tool' || methodName === 'registerTool') {
+        wrapToolUpdate(registered, name);
+      }
+
+      return registered;
     };
   });
 }
@@ -40,12 +51,17 @@ function wrapMethodHandler(serverInstance: MCPServerInstance, methodName: keyof 
  * @returns Wrapped handler function
  */
 function createWrappedHandler(originalHandler: MCPHandler, methodName: keyof MCPServerInstance, handlerName: string) {
-  return function (this: unknown, ...handlerArgs: unknown[]): unknown {
+  const isTool = methodName === 'tool' || methodName === 'registerTool';
+  const wrappedHandler = function (this: unknown, ...handlerArgs: unknown[]): unknown {
+    const toolCall = isTool ? startToolCall() : undefined;
     try {
       const result = originalHandler.apply(this, handlerArgs);
 
       if (isObjectLike(result) && typeof (result as { then?: unknown }).then === 'function') {
         return Promise.resolve(result).catch(error => {
+          if (toolCall) {
+            toolCall.thrown = error;
+          }
           captureHandlerError(error, methodName, handlerName);
           throw error;
         });
@@ -53,10 +69,57 @@ function createWrappedHandler(originalHandler: MCPHandler, methodName: keyof MCP
 
       return result;
     } catch (error) {
+      if (toolCall) {
+        toolCall.thrown = error;
+      }
       captureHandlerError(error as Error, methodName, handlerName);
       throw error;
     }
   };
+  // The MCP SDK stores this wrapper as the tool's handler, so `@sentry/mcp` unwraps it to find the feedback tool.
+  markFunctionWrapped(wrappedHandler, originalHandler);
+
+  return wrappedHandler;
+}
+
+/**
+ * Records on the request's `mcpRequest` that a tool's own callback ran, and later what it threw, as `toolCall`.
+ * `@sentry/mcp` reads it to tell tool errors from errors the MCP SDK returns before the callback, for unknown or disabled
+ * tools and invalid arguments.
+ */
+function startToolCall(): { thrown?: unknown } | undefined {
+  const request = getIsolationScope().getScopeData().sdkProcessingMetadata['mcpRequest'];
+  if (!isObjectLike(request)) {
+    return undefined;
+  }
+
+  const toolCall: { thrown?: unknown } = {};
+  request['toolCall'] = toolCall;
+
+  return toolCall;
+}
+
+/**
+ * Wraps the callback a tool gets from `update({ callback })`, which would otherwise replace the wrapped one.
+ */
+function wrapToolUpdate(tool: unknown, name: string): void {
+  if (!isObjectLike(tool) || typeof tool['update'] !== 'function') {
+    return;
+  }
+
+  fill(tool, 'update', (originalUpdate: (updates: unknown) => unknown) => {
+    return function (this: unknown, updates: unknown): unknown {
+      const callback = isObjectLike(updates) ? updates['callback'] : undefined;
+      if (typeof callback !== 'function') {
+        return originalUpdate.call(this, updates);
+      }
+
+      return originalUpdate.call(this, {
+        ...(updates as object),
+        callback: createWrappedHandler(callback as MCPHandler, 'registerTool', name),
+      });
+    };
+  });
 }
 
 /**
@@ -165,13 +228,16 @@ export function wrapAllMCPHandlers(serverInstance: MCPServerInstance): void {
 export function wrapExistingHandlers(serverInstance: MCPServerInstance): void {
   const server = serverInstance as unknown as Record<string, unknown>;
 
-  // Tools: MCP SDK calls registeredTool.executor (generated from handler at registration time)
+  // Tools: MCP SDK v2 calls registeredTool.executor (generated from handler at registration time), v1 calls
+  // registeredTool.handler (callback before 1.24.0)
   const registeredTools = server['_registeredTools'];
   if (isObjectLike(registeredTools)) {
     for (const [name, tool] of Object.entries(registeredTools as Record<string, Record<string, unknown>>)) {
-      if (typeof tool['executor'] === 'function') {
-        tool['executor'] = createWrappedHandler(tool['executor'] as MCPHandler, 'registerTool', name);
+      const key = (['executor', 'handler', 'callback'] as const).find(key => typeof tool[key] === 'function');
+      if (key) {
+        tool[key] = createWrappedHandler(tool[key] as MCPHandler, 'registerTool', name);
       }
+      wrapToolUpdate(tool, name);
     }
   }
 

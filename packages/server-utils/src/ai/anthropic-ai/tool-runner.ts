@@ -10,11 +10,10 @@ import {
   getOriginalFunction,
   handleCallbackErrors,
   SPAN_STATUS_ERROR,
-  startInactiveSpan,
   startNewTrace,
   startSpan,
+  startSpanManual,
   stringify,
-  withActiveSpan,
   withScope,
 } from '@sentry/core';
 import {
@@ -29,10 +28,11 @@ import {
 } from '@sentry/conventions/attributes';
 import { GEN_AI_EXECUTE_TOOL, GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
 import { GEN_AI_TOOL_CALL_ID_ATTRIBUTE } from '../core/gen-ai-attributes';
-import { resolveAIRecordingOptions } from '../core/utils';
+import { runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
+import { getErrorStatus, resolveGenAiCallRecording } from '../core/utils';
 import { withCleanScopes } from '../../utils/withCleanScopes';
 import { ANTHROPIC_AI_ORIGIN } from './constants';
-import type { AnthropicAiOptions } from './types';
+import type { AnthropicAiCallInfo, AnthropicAiOptions } from './types';
 
 type AnyFunction = (...args: unknown[]) => unknown;
 type RunnableTool = { name: string; description?: unknown };
@@ -129,18 +129,21 @@ function startSession(
         scope.setConversationId(sessionId);
       }
 
-      const span = startInactiveSpan({
-        name: 'invoke_agent',
-        op: GEN_AI_INVOKE_AGENT,
-        attributes: {
-          [SENTRY_ORIGIN]: ANTHROPIC_AI_ORIGIN,
-          [GEN_AI_OPERATION_NAME]: 'invoke_agent',
-          [GEN_AI_PROVIDER_NAME]: 'anthropic',
-          ...(sessionId ? { [GEN_AI_CONVERSATION_ID]: sessionId } : {}),
-        },
-      });
       // `async`, so a `next()` that throws rejects `firstResult` and still ends the span.
-      return { span, firstResult: withActiveSpan(span, async () => sdkIterator.next()) };
+      const next = async (): Promise<IteratorResult<unknown>> => sdkIterator.next();
+      return startSpanManual(
+        {
+          name: 'invoke_agent',
+          op: GEN_AI_INVOKE_AGENT,
+          attributes: {
+            [SENTRY_ORIGIN]: ANTHROPIC_AI_ORIGIN,
+            [GEN_AI_OPERATION_NAME]: 'invoke_agent',
+            [GEN_AI_PROVIDER_NAME]: 'anthropic',
+            ...(sessionId ? { [GEN_AI_CONVERSATION_ID]: sessionId } : {}),
+          },
+        },
+        span => ({ span, firstResult: next() }),
+      );
     });
 
   // At top level all sessions would share the process's trace, so each gets its own; anywhere else it stays in the
@@ -188,8 +191,9 @@ function runWithSpan(
   args: unknown[],
   options: AnthropicAiOptions,
 ): unknown {
-  const { recordInputs, recordOutputs } = resolveAIRecordingOptions(options);
   const [input, context] = args as [unknown, RunContext];
+  const call: AnthropicAiCallInfo = { operation: 'execute_tool', tool, input };
+  const { recordInputs, recordOutputs } = resolveGenAiCallRecording(options, call);
   // SDK versions before `toolUse` existed pass only `toolUseBlock`.
   const callId = (context?.toolUse ?? context?.toolUseBlock)?.id;
 
@@ -206,23 +210,32 @@ function runWithSpan(
         ...(recordInputs ? { [GEN_AI_TOOL_CALL_ARGUMENTS]: stringify(input) } : {}),
       },
     },
-    span =>
-      handleCallbackErrors(
+    span => {
+      runGenAiSpanStart(options, span, call);
+      return handleCallbackErrors(
         () => run.apply(thisArg, args),
-        error => handleToolError(span, error, context),
+        error => {
+          handleToolError(span, error, context);
+          runGenAiSpanEnd(options, span, call, { error });
+        },
         undefined,
-        result => recordOutputs && span.setAttribute(GEN_AI_TOOL_CALL_RESULT, stringify(result)),
-      ),
+        result => {
+          if (recordOutputs) {
+            span.setAttribute(GEN_AI_TOOL_CALL_RESULT, stringify(result));
+          }
+          runGenAiSpanEnd(options, span, call, { response: result });
+        },
+      );
+    },
   );
 }
 
 function handleToolError(span: Span, error: unknown, context: RunContext): void {
+  span.setStatus(getErrorStatus(context?.signal));
+  // An aborted tool, caller abort or timeout, throws because the run stopped, not because the tool failed.
   if (context?.signal?.aborted) {
-    span.setStatus({ code: SPAN_STATUS_ERROR, message: 'cancelled' });
     return;
   }
-
-  span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
 
   // Only a runner passes `toolUse`/`toolUseBlock` (SDK 0.85+), and it hands the throw to the model as a result.
   // A direct call rethrows to its caller, and a `ToolError` is sent on purpose, so neither is captured.

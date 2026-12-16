@@ -1,10 +1,11 @@
 import type { Attachment, FeedbackScreenshotIntegration, IntegrationFn } from '@sentry/core';
+import { defineIntegration } from '@sentry/core';
 import type { h as hType } from 'preact';
 import type * as Hooks from 'preact/hooks';
 import { DOCUMENT } from '../constants';
 import { ScreenshotEditorFactory } from './components/ScreenshotEditor';
 
-export const feedbackScreenshotIntegration = ((): FeedbackScreenshotIntegration => {
+const _feedbackScreenshotIntegration = ((): FeedbackScreenshotIntegration => {
   return {
     name: 'FeedbackScreenshot' as const,
     setupOnce() {},
@@ -40,3 +41,11 @@ export const feedbackScreenshotIntegration = ((): FeedbackScreenshotIntegration 
     },
   };
 }) satisfies IntegrationFn;
+
+/**
+ * Lets users attach and annotate a screenshot in the user feedback widget. `feedbackIntegration` loads it for you
+ * unless `enableScreenshot` is `false`.
+ */
+export const feedbackScreenshotIntegration = defineIntegration(
+  _feedbackScreenshotIntegration,
+) as typeof _feedbackScreenshotIntegration;

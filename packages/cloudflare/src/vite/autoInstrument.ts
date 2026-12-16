@@ -1,9 +1,17 @@
-import { basename, dirname, isAbsolute } from 'node:path';
+import { basename, dirname, isAbsolute, resolve } from 'node:path';
+import {
+  createTransformPlugin,
+  type PluginContextLike,
+  type RewriteRule,
+  type RuleContext,
+  type TransformPlugin,
+} from '@sentry/bundler-plugins/rewriter';
 import { createIdResolver, type ResolvedConfig } from 'vite';
-import { collectAgentCandidates, detectAgentClasses, type ModuleResolver } from './agentClass';
+import { collectAgentCandidates, detectAgentClasses } from './agentClass';
 import { buildOptionsImport, ENV_FALLBACK_OPTIONS_FN, resolveInstrumentFile } from './instrumentFile';
 import { applyAutoInstrumentTransforms, type BaseNode, type ClassWrapperKind, type ProgramBody } from './transform';
-import { resolveWranglerConfig, type WranglerConfig } from './wranglerConfig';
+import { resolveCloudflareConfig } from './cloudflareConfig';
+import { type ResolvedWorkerConfig, resolveWranglerConfig, type WorkerConfig } from './wranglerConfig';
 
 // Vite normalizes module IDs to posix separators even on Windows, while
 // `path.resolve` yields backslashes there — normalize before comparing.
@@ -19,16 +27,49 @@ const JS_EXTENSION_REGEX = /\.[cm]?[jt]sx?$/;
 // Re-exports everything the generated code uses, and adds the Next.js span handling and OpenTelemetry context.
 const NEXTJS_CLOUDFLARE_MODULE = '@sentry/nextjs/cloudflare';
 
+// `@cloudflare/vite-plugin` loads the Worker from this module. `resolveId` prefixes it with `\0`.
+const CLOUDFLARE_WORKER_ENTRY_ID = 'virtual:cloudflare/worker-entry';
+
+// The wrangler config that Void generates in the root of a native Void app.
+const VOID_WRANGLER_CONFIG = '.void-wrangler.jsonc';
+
 /**
  * Whether `@sentry/nextjs/cloudflare` resolves from `importer`. Vite throws instead of returning `null` when
  * `@sentry/nextjs` is installed in a version without that entry.
  */
-async function resolvesNextjsCloudflare(resolver: ModuleResolver, importer: string): Promise<boolean> {
+async function resolvesNextjsCloudflare(plugin: PluginContextLike | undefined, importer: string): Promise<boolean> {
   try {
-    return !!(await resolver.resolve?.(NEXTJS_CLOUDFLARE_MODULE, importer));
+    return !!(await plugin?.resolve?.(NEXTJS_CLOUDFLARE_MODULE, importer));
   } catch {
     return false;
   }
+}
+
+function isCloudflareWorkerEntry(id: string): boolean {
+  const bare = (id.charCodeAt(0) === 0 ? id.slice(1) : id).replace(/[?#].*$/, '');
+  return bare === CLOUDFLARE_WORKER_ENTRY_ID;
+}
+
+/**
+ * Exported names of the `export { A, B } from "..."` statements other plugins append to the
+ * worker-entry facade, such as vinext's Workers Cache response stages. `default` is the user entry,
+ * which the entry transform wraps.
+ */
+function appendedNamedReexports(ast: ProgramBody): string[] {
+  const names: string[] = [];
+  for (const node of ast.body) {
+    if (node.type !== 'ExportNamedDeclaration') continue;
+    const { source, specifiers } = node as BaseNode & {
+      source?: { value?: unknown } | null;
+      specifiers?: Array<{ exported?: { name?: string } }>;
+    };
+    if (typeof source?.value !== 'string') continue;
+    for (const specifier of specifiers ?? []) {
+      const exported = specifier.exported?.name;
+      if (exported && exported !== 'default') names.push(exported);
+    }
+  }
+  return names;
 }
 
 /**
@@ -45,59 +86,229 @@ function reexportsAllFromSameFile(ast: ProgramBody, normalizedId: string): boole
   });
 }
 
-type TransformContext = ModuleResolver & {
-  warn?(msg: string): void;
+type PluginContext = PluginContextLike & {
   environment?: Parameters<ReturnType<typeof createIdResolver>>[0];
 };
 
 export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPath?: string } = {}) {
-  let wranglerConfig: WranglerConfig | undefined;
+  let workerConfig: WorkerConfig | undefined;
   let entryFilePath: string | undefined;
   // A `main` that is not a file path (a package export or virtual module).
   let entrySpecifier: string | undefined;
-  let wranglerConfigPath: string | undefined;
+  let configPath: string | undefined;
   let resolveId: ReturnType<typeof createIdResolver> | undefined;
   // Each environment resolves with its own conditions, so the entry may differ between them.
   const resolvedEntries = new Map<string, Promise<string | undefined>>();
+  // Per environment, the ID of a virtual module another plugin serves as `main`.
+  const virtualEntries = new Map<string, string>();
 
   let instrumentFilePath: string | undefined;
   let isVinext = false;
 
-  function resolveEntrySpecifier(ctx: TransformContext, specifier: string): Promise<string | undefined> {
-    const environment = ctx.environment;
+  function resolveEntrySpecifier(plugin: PluginContext | undefined, specifier: string): Promise<string | undefined> {
+    const environment = plugin?.environment;
     if (!environment || !resolveId) return Promise.resolve(undefined);
 
     let entry = resolvedEntries.get(environment.name);
     if (!entry) {
-      // Resolved from the wrangler config, as wrangler does. Without an importer, Vite's resolver
+      // Resolved from the config file, as wrangler does. Without an importer, Vite's resolver
       // tries the specifier as a path below the root first.
-      entry = resolveId(environment, specifier, wranglerConfigPath)
+      entry = resolveId(environment, specifier, configPath)
         .catch(() => undefined)
-        .then(id => {
-          if (!id) {
-            ctx.warn?.(
-              `[sentry] Could not resolve the wrangler \`main\` "${specifier}". Auto-instrumentation disabled.`,
-            );
-            return undefined;
-          }
-          return normalizePath(id.replace(/[?#].*$/, ''));
-        });
+        .then(id => (id ? normalizePath(id.replace(/[?#].*$/, '')) : undefined));
       resolvedEntries.set(environment.name, entry);
     }
     return entry;
   }
 
-  return {
-    name: 'sentry-cloudflare-auto-instrument',
+  async function instrumentFacadeEntrypoints({ ast, code, state, plugin }: RuleContext): Promise<void> {
+    const names = appendedNamedReexports(ast);
+    if (names.length === 0) return;
 
-    configResolved(config: {
+    // A virtual module has no directory. Resolve options and `@sentry/nextjs/cloudflare` from a real file.
+    const importer = entryFilePath ?? configPath;
+    if (!importer) return;
+
+    const sentryModule =
+      isVinext && (await resolvesNextjsCloudflare(plugin, importer)) ? NEXTJS_CLOUDFLARE_MODULE : undefined;
+    const { optionsFn, importStmt: optionsImport } = instrumentFilePath
+      ? buildOptionsImport(importer, instrumentFilePath, { absolute: true })
+      : { optionsFn: ENV_FALLBACK_OPTIONS_FN, importStmt: undefined };
+
+    // Adapters build some entrypoints with a factory, which no static check can see. `withSentry`
+    // checks at run time whether the value extends `WorkerEntrypoint`, and returns any other value,
+    // such as a Durable Object, unchanged.
+    const classWrappers = new Map<string, ClassWrapperKind>(names.map(name => [name, 'workerEntrypoint']));
+    applyAutoInstrumentTransforms(
+      code,
+      ast,
+      { classWrappers, optionsFn, optionsImport, sentryModule, wrapDefault: false },
+      state,
+    );
+  }
+
+  async function instrumentEntry(ctx: RuleContext, config: WorkerConfig): Promise<void> {
+    const { code, id, state } = ctx;
+    const plugin = ctx.plugin as PluginContext | undefined;
+
+    const virtualEntry = plugin?.environment && virtualEntries.get(plugin.environment.name);
+    const entryPath =
+      virtualEntry ?? (entrySpecifier ? await resolveEntrySpecifier(plugin, entrySpecifier) : entryFilePath);
+    if (!entryPath) return;
+
+    // Vite may append query/hash params to the module ID.
+    const normalizedId = normalizePath(id.replace(/[?#].*$/, ''));
+
+    if (normalizedId !== entryPath) {
+      // Tolerate a differing JS-flavored extension (e.g. `.js` vs `.ts`).
+      if (!JS_EXTENSION_REGEX.test(normalizedId) || !JS_EXTENSION_REGEX.test(entryPath)) return;
+      if (normalizedId.replace(JS_EXTENSION_REGEX, '') !== entryPath.replace(JS_EXTENSION_REGEX, '')) return;
+    }
+
+    // Read only now, so that no other module is parsed.
+    const ast = ctx.ast;
+
+    const classWrappers = new Map<string, ClassWrapperKind>();
+    for (const { className } of config.durableObjects) {
+      classWrappers.set(className, 'durableObject');
+    }
+    for (const { className } of config.workflows) {
+      classWrappers.set(className, 'workflow');
+    }
+    for (const className of config.workerEntrypoints) {
+      classWrappers.set(className, 'workerEntrypoint');
+    }
+
+    // An `agents` Agent is a Durable Object, so wrangler lists it among the DO bindings and only
+    // its base-class chain tells the two apart. Detection walks the module graph (base classes
+    // usually live in their own file), so it is limited to the configured DO classes.
+    //
+    // Only `resolve` is handed over — never `load`: awaiting `load()` from inside a transform
+    // hook deadlocks the build, since the module can't finish loading while this transform is
+    // still pending. `agentClass` reads sibling modules off disk instead.
+    const agentCandidates = collectAgentCandidates(
+      ast,
+      [...classWrappers].filter(([, kind]) => kind === 'durableObject').map(([name]) => name),
+    );
+    const agentClasses =
+      agentCandidates.size > 0
+        ? await detectAgentClasses(ast, normalizedId, agentCandidates, { resolve: plugin?.resolve?.bind(plugin) })
+        : undefined;
+
+    // A vinext app with `@sentry/nextjs` installed gets `withSentry` of `@sentry/nextjs/cloudflare`.
+    const sentryModule =
+      isVinext && (await resolvesNextjsCloudflare(plugin, normalizedId)) ? NEXTJS_CLOUDFLARE_MODULE : undefined;
+
+    const { optionsFn, importStmt: optionsImport } = instrumentFilePath
+      ? // A virtual module has no directory to import from relatively.
+        buildOptionsImport(entryPath, instrumentFilePath, { absolute: !!virtualEntry })
+      : { optionsFn: ENV_FALLBACK_OPTIONS_FN, importStmt: undefined };
+
+    // The TanStack Start server entry shim with a release wraps the default export of the entry it re-exports
+    // (`export default addReleaseMetaTag(serverEntry, release)`). That entry is wrapped already, and a second
+    // `withSentry` would start a second trace for each request.
+    const reexportsEntry = reexportsAllFromSameFile(ast, normalizedId);
+
+    // No registration import is injected here: the orchestrion plugin's
+    // subscribe-injection makes each bundled package self-register its channel
+    // subscriber on the global marker, so wrapping the entry with `withSentry`
+    // is all this plugin needs to do.
+    const result = applyAutoInstrumentTransforms(
+      code,
+      ast,
+      {
+        classWrappers,
+        agentClasses,
+        optionsFn,
+        optionsImport,
+        sameWorkerBindings: config.sameWorkerBindings,
+        sentryModule,
+        workerInfo: { name: config.name, compatibilityDate: config.compatibilityDate },
+        wrapDefault: !reexportsEntry,
+      },
+      state,
+    );
+
+    const wrappedClasses = result?.wrappedClasses ?? new Set<string>();
+    const missing = [...classWrappers.keys()].filter(name => !wrappedClasses.has(name));
+    if (missing.length > 0 && !reexportsEntry) {
+      plugin?.warn?.(
+        `[sentry] Could not auto-instrument ${missing.join(', ')}. ` +
+          'The worker entry has no export matching them. ' +
+          'Star re-exports (`export * from "./do"`) are not matched. ' +
+          'Export them by name or wrap them manually with corresponding `instrument*WithSentry` helpers.',
+      );
+    }
+  }
+
+  const rule: RewriteRule = {
+    name: 'cloudflare-worker-entry',
+    include: {
+      // The worker entry never belongs to the client (browser) environment.
+      // Skipping it keeps a same-basename sibling (e.g. a `src/index.tsx`
+      // client entry next to a `src/index.ts` worker) out of the browser bundle.
+      environment: name => name !== 'client',
+    },
+    apply: async ctx => {
+      if (!workerConfig || (!entryFilePath && !entrySpecifier)) return;
+
+      // Named entrypoints appended to this facade are invoked through `ctx.exports` and never run
+      // the wrapped default export, so `Sentry.init` does not run in that invocation.
+      return isCloudflareWorkerEntry(ctx.id) ? instrumentFacadeEntrypoints(ctx) : instrumentEntry(ctx, workerConfig);
+    },
+  };
+
+  return {
+    ...(createTransformPlugin('vite', [rule]) as TransformPlugin),
+    name: 'sentry-cloudflare-auto-instrument',
+    // vinext appends its Workers Cache entrypoints to the worker-entry module in a normal transform.
+    // Running after all normal plugins makes them visible here in any plugin order.
+    enforce: 'post' as const,
+    // Without it, `vite dev` calls `buildStart` only for the client environment, which this plugin skips.
+    perEnvironmentStartEndDuringDev: true,
+
+    async configResolved(config: {
       root: string;
+      mode?: string;
       plugins?: readonly { name?: string }[];
       logger?: { warn(msg: string): void };
-    }): void {
+    }): Promise<void> {
       isVinext = config.plugins?.some(plugin => plugin.name?.startsWith('vinext:')) ?? false;
 
-      const result = resolveWranglerConfig(config.root, options.wranglerConfigPath);
+      let result: ResolvedWorkerConfig | undefined;
+      // `@cloudflare/vite-plugin` v2 reads only `cloudflare.config.ts`. An explicit wrangler config path wins.
+      if (!options.wranglerConfigPath) {
+        try {
+          result = await resolveCloudflareConfig(config.root, config.mode);
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : String(error);
+          config.logger?.warn(
+            `[sentry] Could not load \`cloudflare.config.ts\`, auto-instrumentation disabled: ${reason}`,
+          );
+          return;
+        }
+      }
+
+      result ??= await resolveWranglerConfig(config.root, options.wranglerConfigPath);
+
+      // A native Void app. `void:routing` writes the Worker entry, and Void gives it to
+      // `@cloudflare/vite-plugin` in code, so a config file is optional and its entry is not used.
+      if (config.plugins?.some(plugin => plugin.name === 'void:routing')) {
+        // `voidPlugin()` writes the bindings of the app to this file when it is called, for example
+        // the Durable Objects of `durable-objects/`.
+        result ??= await resolveWranglerConfig(config.root, VOID_WRANGLER_CONFIG);
+        workerConfig = result?.config ?? {
+          durableObjects: [],
+          workflows: [],
+          workerEntrypoints: [],
+          sameWorkerBindings: [],
+        };
+        entryFilePath = normalizePath(resolve(config.root, '.void/entry.ts'));
+        // `.void` is a generated directory that is not in version control.
+        instrumentFilePath = resolveInstrumentFile(config.root);
+        return;
+      }
+
       if (!result) {
         // An explicit path that fails is a misconfiguration worth naming;
         // without one, hint at the option so custom-named configs (e.g. a
@@ -106,21 +317,21 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
           options.wranglerConfigPath
             ? `[sentry] Could not find or parse the wrangler config "${basename(options.wranglerConfigPath)}" ` +
                 '(resolved against the Vite root) — auto-instrumentation disabled.'
-            : '[sentry] No parseable wrangler config found — auto-instrumentation disabled. ' +
-                'Set `wranglerConfigPath` if your config uses a custom name.',
+            : '[sentry] Found no `cloudflare.config.ts` and no parseable wrangler config, auto-instrumentation ' +
+                'disabled. Set `wranglerConfigPath` if your wrangler config uses a custom name.',
         );
         return;
       }
 
-      wranglerConfig = result.config;
-      const main = wranglerConfig.main;
+      workerConfig = result.config;
+      const main = workerConfig.main;
       if (main && isAbsolute(main)) {
         // Normalize separators so the entry-module comparison holds on Windows.
         entryFilePath = normalizePath(main);
         instrumentFilePath = resolveInstrumentFile(dirname(main));
       } else if (main) {
         entrySpecifier = main;
-        wranglerConfigPath = result.configPath;
+        configPath = result.configPath;
         // Not `this.resolve()`: Rollup's commonjs resolver loads the module it resolves, so a
         // resolve of the entry from the entry's own `transform` never finishes.
         resolveId = createIdResolver(config as ResolvedConfig);
@@ -129,103 +340,22 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
       }
     },
 
-    async transform(
-      this: TransformContext,
-      code: string,
-      id: string,
-    ): Promise<{ code: string; map: unknown } | undefined> {
-      if (!wranglerConfig || (!entryFilePath && !entrySpecifier)) return undefined;
+    async buildStart(this: PluginContext): Promise<void> {
+      const environment = this.environment;
+      if (!entrySpecifier || !environment || environment.name === 'client') return;
 
-      // The worker entry never belongs to the client (browser) environment.
-      // Skipping it keeps a same-basename sibling (e.g. a `src/index.tsx`
-      // client entry next to a `src/index.ts` worker) out of the browser bundle.
-      if (this.environment?.name === 'client') return undefined;
+      if (await resolveEntrySpecifier(this, entrySpecifier)) return;
 
-      const entryPath = entrySpecifier ? await resolveEntrySpecifier(this, entrySpecifier) : entryFilePath;
-      if (!entryPath) return undefined;
-
-      // Vite may append query/hash params to the module ID.
-      const normalizedId = normalizePath(id.replace(/[?#].*$/, ''));
-      if (normalizedId !== entryPath) {
-        // Tolerate a differing JS-flavored extension (e.g. `.js` vs `.ts`).
-        if (!JS_EXTENSION_REGEX.test(normalizedId) || !JS_EXTENSION_REGEX.test(entryPath)) return undefined;
-        if (normalizedId.replace(JS_EXTENSION_REGEX, '') !== entryPath.replace(JS_EXTENSION_REGEX, '')) {
-          return undefined;
-        }
+      // Vite's own resolver does not see virtual modules other plugins serve, such as Solid's
+      // `virtual:solid-ssr-handler`. The plugin pipeline does, and here, unlike in `transform`, it can't wait
+      // on the entry's own transform.
+      const resolved = await this.resolve?.(entrySpecifier, configPath ?? '').catch(() => undefined);
+      if (resolved) {
+        virtualEntries.set(environment.name, normalizePath(resolved.id.replace(/[?#].*$/, '')));
+        return;
       }
 
-      let ast: ProgramBody;
-      try {
-        ast = this.parse(code);
-      } catch {
-        // Raw TypeScript or syntax error — esbuild hasn't run yet (unlikely)
-        // or the file is genuinely broken.  Either way, skip silently.
-        return undefined;
-      }
-
-      const classWrappers = new Map<string, ClassWrapperKind>();
-      for (const { className } of wranglerConfig.durableObjects) {
-        classWrappers.set(className, 'durableObject');
-      }
-      for (const { className } of wranglerConfig.workflows) {
-        classWrappers.set(className, 'workflow');
-      }
-      for (const className of wranglerConfig.workerEntrypoints) {
-        classWrappers.set(className, 'workerEntrypoint');
-      }
-
-      // An `agents` Agent is a Durable Object, so wrangler lists it among the DO bindings and only
-      // its base-class chain tells the two apart. Detection walks the module graph (base classes
-      // usually live in their own file), so it is limited to the configured DO classes.
-      //
-      // Only `resolve` is handed over — never `load`: awaiting `load()` from inside a transform
-      // hook deadlocks the build, since the module can't finish loading while this transform is
-      // still pending. `agentClass` reads sibling modules off disk instead.
-      const agentCandidates = collectAgentCandidates(
-        ast,
-        [...classWrappers].filter(([, kind]) => kind === 'durableObject').map(([name]) => name),
-      );
-      const agentClasses =
-        agentCandidates.size > 0
-          ? await detectAgentClasses(ast, normalizedId, agentCandidates, {
-              parse: code => this.parse(code),
-              resolve: this.resolve ? (source, importer) => this.resolve!(source, importer) : undefined,
-            })
-          : undefined;
-
-      // A vinext app with `@sentry/nextjs` installed gets `withSentry` of `@sentry/nextjs/cloudflare`.
-      const sentryModule =
-        isVinext && (await resolvesNextjsCloudflare(this, normalizedId)) ? NEXTJS_CLOUDFLARE_MODULE : undefined;
-
-      const { optionsFn, importStmt: optionsImport } = instrumentFilePath
-        ? buildOptionsImport(entryPath, instrumentFilePath)
-        : { optionsFn: ENV_FALLBACK_OPTIONS_FN, importStmt: undefined };
-
-      // No registration import is injected here: the orchestrion plugin's
-      // subscribe-injection makes each bundled package self-register its channel
-      // subscriber on the global marker, so wrapping the entry with `withSentry`
-      // is all this plugin needs to do.
-      const result = applyAutoInstrumentTransforms(code, ast, {
-        classWrappers,
-        agentClasses,
-        optionsFn,
-        optionsImport,
-        sameWorkerBindings: wranglerConfig.sameWorkerBindings,
-        sentryModule,
-      });
-
-      const wrappedClasses = result?.wrappedClasses ?? new Set<string>();
-      const missing = [...classWrappers.keys()].filter(name => !wrappedClasses.has(name));
-      if (missing.length > 0 && !reexportsAllFromSameFile(ast, normalizedId)) {
-        this.warn?.(
-          `[sentry] Could not auto-instrument ${missing.join(', ')}. ` +
-            'The worker entry has no export matching them. ' +
-            'Star re-exports (`export * from "./do"`) are not matched. ' +
-            'Export them by name or wrap them manually with corresponding `instrument*WithSentry` helpers.',
-        );
-      }
-
-      return result ?? undefined;
+      this.warn?.(`[sentry] Could not resolve the Worker entry "${entrySpecifier}". Auto-instrumentation disabled.`);
     },
   };
 }

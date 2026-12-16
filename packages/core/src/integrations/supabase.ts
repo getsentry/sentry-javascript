@@ -3,7 +3,13 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable max-lines */
-import { DB_OPERATION_NAME, DB_SYSTEM_NAME, SENTRY_OP, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
+import {
+  DB_OPERATION_NAME,
+  DB_RESPONSE_RETURNED_ROWS,
+  DB_SYSTEM_NAME,
+  SENTRY_OP,
+  SENTRY_ORIGIN,
+} from '@sentry/conventions/attributes';
 import { DB } from '@sentry/conventions/op';
 import { addBreadcrumb } from '../breadcrumbs';
 import { getClient } from '../currentScopes';
@@ -104,6 +110,7 @@ export interface PostgRESTFilterBuilder {
 
 export interface SupabaseResponse {
   status?: number;
+  data?: unknown;
   error?: {
     message: string;
     code?: string;
@@ -489,7 +496,16 @@ function instrumentPostgRESTFilterBuilder(
                 (res: SupabaseResponse) => {
                   if (span) {
                     if (res && typeof res === 'object' && 'status' in res) {
-                      setHttpStatus(span, res.status || 500);
+                      setHttpStatus(span, res.status ?? 500);
+                    }
+                    // `data` is the rows, or the one row of `single()`/`maybeSingle()`. `count` would be the total
+                    // match count. `null` is no row from `maybeSingle()`, but also a write without `select()`.
+                    // An rpc call can return any JSON, and `geojson()` returns one FeatureCollection.
+                    const isRowsResponse =
+                      !typedThis.url.pathname.includes('/rpc/') &&
+                      !getHeader(typedThis.headers, 'Accept')?.includes('geo+json');
+                    if (isRowsResponse && !res?.error && (Array.isArray(res?.data) || isPlainObject(res?.data))) {
+                      span.setAttribute(DB_RESPONSE_RETURNED_ROWS, Array.isArray(res.data) ? res.data.length : 1);
                     }
                     span.end();
                   }
@@ -511,6 +527,7 @@ function instrumentPostgRESTFilterBuilder(
                       supabaseContext.body = bodyPayload;
                     }
 
+                    // oxlint-disable-next-line sdk/require-exception-mechanism -- mechanism is set by the event processor below
                     captureException(err, scope => {
                       scope.addEventProcessor(e => {
                         addExceptionMechanism(e, {
@@ -640,6 +657,10 @@ const _supabaseIntegration = ((supabaseClient: unknown, options: { sendOperation
   };
 }) satisfies IntegrationFn;
 
+/**
+ * Adds tracing and breadcrumbs for database queries and auth calls made with a Supabase client
+ * (`@supabase/supabase-js`). Pass your client as `supabaseClient`.
+ */
 export const supabaseIntegration = defineIntegration((options: SupabaseIntegrationOptions) => {
   return _supabaseIntegration(options.supabaseClient, { sendOperationData: options.sendOperationData });
 }) satisfies IntegrationFn;

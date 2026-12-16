@@ -5,6 +5,7 @@ import {
   HTTP_ROUTE,
   SENTRY_OP,
   SENTRY_ORIGIN,
+  URL_TEMPLATE,
 } from '@sentry/conventions/attributes';
 import { MIDDLEWARE } from '@sentry/conventions/op';
 import type { Client, Options, Span } from '@sentry/core';
@@ -16,6 +17,7 @@ import {
   spanToJSON,
 } from '@sentry/core';
 import { enhanceMiddlewareRootSpan } from '../common/enhanceMiddlewareRootSpan';
+import { getMiddlewareSegment } from '../common/utils/middlewareSegmentName';
 import { ATTR_NEXT_ROUTE, ATTR_NEXT_SPAN_NAME, ATTR_NEXT_SPAN_TYPE } from '../common/nextSpanAttributes';
 import { TRANSACTION_ATTR_SHOULD_DROP_TRANSACTION } from '../common/span-attributes-with-logic-attached';
 import { addHeadersAsAttributes } from '../common/utils/addHeadersAsAttributes';
@@ -102,8 +104,11 @@ function maybeHoistRouteToRootSpan(
   // eslint-disable-next-line typescript/no-deprecated
   const method = rootSpanAttributes?.[HTTP_REQUEST_METHOD] || rootSpanAttributes?.[HTTP_METHOD];
 
+  const rootSpanName = rootSpanAttributes?.[ATTR_NEXT_SPAN_NAME];
+  const isNamedByMiddleware = typeof rootSpanName === 'string' && rootSpanName.startsWith('middleware ');
+
   // Only hoist the http.route attribute if the transaction doesn't already have it
-  if (!method || rootSpanAttributes?.[HTTP_ROUTE] || isErrorPageBehindMiddleware) {
+  if (!method || rootSpanAttributes?.[HTTP_ROUTE] || isErrorPageBehindMiddleware || isNamedByMiddleware) {
     return;
   }
 
@@ -120,14 +125,14 @@ function maybeHoistRouteToRootSpan(
   // (e.g. captureMessage, captureException) also get the parameterized route.
   getIsolationScope().setTransactionName(name);
 
-  // Check if this is a Vercel cron request and start a check-in
+  // Covers cron requests whose URL does not match the cron path, e.g. after a rewrite. Only works for sampled requests.
   maybeStartCronCheckIn(rootSpan, route);
 
   // Enrich queue consumer spans (Vercel Queue push delivery via CloudEvent)
   maybeEnrichQueueConsumerSpan(rootSpan);
 }
 
-/** Names the root span after the middleware. When Next.js did not start the root span, also sets the op of the middleware span. */
+/** Names the root span after the middleware and sets the op of the middleware span. */
 function handleMiddlewareSpanStart(
   span: Span,
   spanAttributes: SpanAttributes,
@@ -135,21 +140,22 @@ function handleMiddlewareSpanStart(
   rootSpanAttributes: SpanAttributes,
 ): void {
   const middlewareName = spanAttributes?.[ATTR_NEXT_SPAN_NAME];
+  span.setAttribute(SENTRY_OP, MIDDLEWARE);
   if (rootSpanAttributes?.[ATTR_NEXT_SPAN_TYPE] === undefined) {
     // The middleware runs inside a request span that Next.js did not start, e.g. the one of `withSentry` from
     // `@sentry/cloudflare`. That span gets the middleware name until a route span hoists its route, so a request
     // that the middleware answers is named like the middleware segment on Node.js.
-    span.setAttribute(SENTRY_OP, MIDDLEWARE);
     if (typeof middlewareName === 'string' && !rootSpanAttributes?.[HTTP_ROUTE]) {
-      rootSpan.updateName(middlewareName);
+      rootSpan.updateName(getMiddlewareSegment(spanAttributes)?.name ?? middlewareName);
       rootSpan.setAttribute(SENTRY_SEGMENT_NAME_SOURCE, 'route');
     }
   } else if (typeof middlewareName === 'string') {
-    rootSpan.updateName(middlewareName);
+    const segment = getMiddlewareSegment(spanAttributes);
+    rootSpan.updateName(segment?.name ?? middlewareName);
     rootSpan.setAttributes({
-      [HTTP_ROUTE]: middlewareName,
       [ATTR_NEXT_SPAN_NAME]: middlewareName,
       [SENTRY_SEGMENT_NAME_SOURCE]: 'route',
+      [URL_TEMPLATE]: segment?.route,
     });
   }
   span.setAttribute(SENTRY_ORIGIN, 'auto');
@@ -185,6 +191,16 @@ export function handleOnSpanStart(span: Span, client: Client): void {
     );
   }
 
+  // Next.js reads the trace context it hands over to the render inside this span, before the middleware span starts.
+  // Named here, the dynamic sampling context of the trace carries the route.
+  if (isRootSpan && spanAttributes?.[ATTR_NEXT_SPAN_TYPE] === 'Next.request') {
+    const segment = getMiddlewareSegment(spanAttributes);
+    if (segment) {
+      createLiveRootSpanAdapter(span).setName(segment.name);
+      span.setAttributes({ [SENTRY_SEGMENT_NAME_SOURCE]: 'route', [URL_TEMPLATE]: segment.route });
+    }
+  }
+
   maybeHoistRouteToRootSpan(spanAttributes, rootSpan, rootSpanAttributes);
 
   if (spanAttributes?.[ATTR_NEXT_SPAN_TYPE] === 'Middleware.execute') {
@@ -200,6 +216,12 @@ export function handleOnSpanStart(span: Span, client: Client): void {
   if (isRootSpan) {
     const headers = getIsolationScope().getScopeData().sdkProcessingMetadata?.normalizedRequest?.headers;
     addHeadersAsAttributes(headers, rootSpan);
+
+    // The spans that carry `next.route` have no attributes when the request is not sampled, so the check-in has to start
+    // with the root span. A proxy run on Vercel has another root span type and must not count as a cron run.
+    if (spanAttributes?.[ATTR_NEXT_SPAN_TYPE] === 'BaseServer.handleRequest') {
+      maybeStartCronCheckIn(rootSpan);
+    }
   }
 
   maybeForkIsolationScopeForRootSpan(span, spanAttributes);

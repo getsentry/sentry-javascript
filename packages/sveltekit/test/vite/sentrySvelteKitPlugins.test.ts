@@ -3,6 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type { Plugin } from 'vite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as bundlerPluginsVite from '@sentry/bundler-plugins/vite';
 import * as autoInstrument from '../../src/vite/autoInstrument';
 import { generateVitePluginOptions, sentrySvelteKit } from '../../src/vite/sentryVitePlugins';
 import * as sourceMaps from '../../src/vite/sourceMaps';
@@ -70,8 +71,8 @@ describe('sentrySvelteKit()', () => {
     // 1 kit config resolver + 1 browser-tracing variant resolver + 1 OpenTelemetry API resolver
     // + 1 tunnel base path plugin + 1 auto instrument plugin
     // + 1 orchestrion plugin + 1 build flag plugin + 1 global values injection plugin + 1 modified main plugin
-    // + 1 debug ID plugin + 3 custom plugins
-    expect(plugins).toHaveLength(13);
+    // + 1 module versions plugin + 1 debug ID plugin + 1 release injection plugin + 3 custom plugins
+    expect(plugins).toHaveLength(15);
   });
 
   it('returns the custom sentry source maps upload plugin, unmodified sourcemaps plugins and the auto-instrument plugin by default', async () => {
@@ -96,7 +97,10 @@ describe('sentrySvelteKit()', () => {
       'sentry-sveltekit-global-values-injection-plugin',
       // modified main plugin (writeBundle deferred to closeBundle):
       'sentry-vite-plugin',
+      'sentry-vite-module-versions',
       'sentry-vite-upload-staging',
+      // release injection plugin (replaces the bundler plugin's build-time injection):
+      'sentry-sveltekit-release-injection-plugin',
       'sentry-sveltekit-update-source-map-setting-plugin',
       'sentry-sveltekit-files-to-delete-after-upload-setting-plugin',
       // custom source maps plugin (sorcery flattening + deferred upload):
@@ -104,9 +108,39 @@ describe('sentrySvelteKit()', () => {
     ]);
   });
 
-  it("doesn't return the sentry source maps plugins if autoUploadSourcemaps is `false`", async () => {
+  it('only adds the bundler plugin for module versions if autoUploadSourceMaps is `false`', async () => {
+    const makePluginSpy = vi.spyOn(sourceMaps, 'makeCustomSentryVitePlugins');
+    makePluginSpy.mockClear();
+
     const plugins = await getSentrySvelteKitPlugins({ autoUploadSourceMaps: false });
-    expect(plugins).toHaveLength(7); // kit config resolver + browser-tracing variant resolver + OpenTelemetry API resolver + tunnel base path + auto instrument + orchestrion + build flag
+
+    expect(makePluginSpy).not.toHaveBeenCalled();
+    expect(plugins.map(plugin => plugin.name)).toEqual([
+      'sentry-sveltekit-kit-config-resolver',
+      'sentry-sveltekit-browser-tracing-variant',
+      'sentry-sveltekit-opentelemetry-api',
+      'sentry-sveltekit-tunnel-base-path',
+      'sentry-auto-instrumentation',
+      'sentry-orchestrion-vite',
+      'sentry-sveltekit-build-flag',
+      'sentry-vite-plugin',
+      'sentry-vite-module-versions',
+      'sentry-vite-upload-staging',
+    ]);
+  });
+
+  it('turns off everything but module versions in the bundler plugin if autoUploadSourceMaps is `false`', async () => {
+    const sentryVitePluginSpy = vi.spyOn(bundlerPluginsVite, 'sentryVitePlugin');
+    sentryVitePluginSpy.mockClear();
+
+    await getSentrySvelteKitPlugins({ autoUploadSourceMaps: false, debug: true });
+
+    expect(sentryVitePluginSpy).toHaveBeenCalledWith({
+      debug: true,
+      telemetry: false,
+      sourcemaps: { upload: false, injectDebugIds: false },
+      release: { inject: false, create: false, finalize: false, setCommits: false, deploy: false },
+    });
   });
 
   it("doesn't return the sentry source maps plugins if `NODE_ENV` is development", async () => {
@@ -125,7 +159,7 @@ describe('sentrySvelteKit()', () => {
   it("doesn't return the auto instrument plugin if autoInstrument is `false`", async () => {
     const plugins = await getSentrySvelteKitPlugins({ autoInstrument: false });
     const pluginNames = plugins.map(plugin => plugin.name);
-    expect(plugins).toHaveLength(12); // kit config resolver + browser-tracing variant resolver + OpenTelemetry API resolver + tunnel base path + orchestrion + build flag + global values injection + 1 modified main plugin + 1 debug ID plugin + 3 custom plugins
+    expect(plugins).toHaveLength(14); // kit config resolver + browser-tracing variant resolver + OpenTelemetry API resolver + tunnel base path + orchestrion + build flag + global values injection + 1 modified main plugin + 1 module versions plugin + 1 debug ID plugin + 1 release injection plugin + 3 custom plugins
     expect(pluginNames).not.toContain('sentry-auto-instrumentation');
   });
 
@@ -169,6 +203,7 @@ describe('sentrySvelteKit()', () => {
 
     expect(makePluginSpy).toHaveBeenCalledWith(
       {
+        autoInstrument: false,
         debug: true,
         sourcemaps: {
           assets: ['foo/*.js'],
@@ -176,7 +211,7 @@ describe('sentrySvelteKit()', () => {
           filesToDeleteAfterUpload: ['baz/*.js'],
         },
       },
-      { getAdapterOutputDir: expect.any(Function) },
+      { getAdapterOutputDir: expect.any(Function), getKitConfig: expect.any(Function) },
     );
   });
 
@@ -205,6 +240,7 @@ describe('sentrySvelteKit()', () => {
 
     expect(makePluginSpy).toHaveBeenCalledWith(
       {
+        autoInstrument: false,
         debug: true,
         org: 'my-org',
         sourcemaps: {
@@ -222,7 +258,7 @@ describe('sentrySvelteKit()', () => {
           'X-My-Header': 'foo',
         },
       },
-      { getAdapterOutputDir: expect.any(Function) },
+      { getAdapterOutputDir: expect.any(Function), getKitConfig: expect.any(Function) },
     );
   });
 
@@ -247,16 +283,42 @@ describe('sentrySvelteKit()', () => {
       getKitConfig: expect.any(Function),
     });
   });
+
+  it('keeps the default of the auto instrument targets that the option does not name', async () => {
+    const makePluginSpy = vi.spyOn(autoInstrument, 'makeAutoInstrumentationPlugin');
+    await getSentrySvelteKitPlugins({ autoInstrument: { serverLoad: false }, autoUploadSourceMaps: false });
+
+    expect(makePluginSpy).toHaveBeenCalledWith({
+      debug: false,
+      load: true,
+      serverLoad: false,
+      getKitConfig: expect.any(Function),
+    });
+  });
 });
 
 describe('OpenTelemetry API resolver plugin', () => {
-  async function getResolver(kitVersion: string) {
+  // Kit's own SSR config: `@opentelemetry/api` is external.
+  async function getResolver(
+    kitVersion: string,
+    resolveConfig: { noExternal: string[] | true; external: string[] | true } = {
+      noExternal: [],
+      external: ['@opentelemetry/api'],
+    },
+  ) {
     const plugins = await getSentrySvelteKitPlugins({ autoUploadSourceMaps: false });
     const plugin = plugins.find(p => p.name === 'sentry-sveltekit-opentelemetry-api')!;
 
     const kitPackageJson = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sentry-kit-')), 'package.json');
     fs.writeFileSync(kitPackageJson, JSON.stringify({ version: kitVersion }));
-    const context = { resolve: vi.fn().mockResolvedValue({ id: kitPackageJson }) };
+    const context = {
+      resolve: vi.fn(async (id: string) =>
+        id === '@sentry/sveltekit/opentelemetry-api'
+          ? { id: '/app/node_modules/@sentry/sveltekit/build/esm/opentelemetryApi.js' }
+          : { id: kitPackageJson },
+      ),
+      environment: { config: { resolve: resolveConfig } },
+    };
 
     const resolveId = (id: string, importer: string | undefined, ssr = true) =>
       // @ts-expect-error - minimal plugin context
@@ -272,6 +334,23 @@ describe('OpenTelemetry API resolver plugin', () => {
 
   it('redirects `@opentelemetry/api` to the external re-export on SvelteKit 3', async () => {
     const { resolveId } = await getResolver('3.0.0-next.28');
+
+    await expect(resolveId('@opentelemetry/api', '/app/node_modules/@sveltejs/kit/src/instance.js')).resolves.toEqual({
+      id: '@sentry/sveltekit/opentelemetry-api',
+      external: true,
+    });
+  });
+
+  it('bundles the re-export when the environment bundles everything (adapter-cloudflare 9)', async () => {
+    const { resolveId } = await getResolver('3.0.0', { noExternal: true, external: [] });
+
+    await expect(resolveId('@opentelemetry/api', '/app/node_modules/@sveltejs/kit/src/instance.js')).resolves.toEqual({
+      id: '/app/node_modules/@sentry/sveltekit/build/esm/opentelemetryApi.js',
+    });
+  });
+
+  it('keeps the re-export external when Kit still externalizes `@opentelemetry/api` (adapter-cloudflare 8)', async () => {
+    const { resolveId } = await getResolver('3.0.0', { noExternal: true, external: ['@opentelemetry/api'] });
 
     await expect(resolveId('@opentelemetry/api', '/app/node_modules/@sveltejs/kit/src/instance.js')).resolves.toEqual({
       id: '@sentry/sveltekit/opentelemetry-api',
@@ -413,6 +492,7 @@ describe('generateVitePluginOptions', () => {
 
     const options: SentrySvelteKitPluginOptions = { autoUploadSourceMaps: true, autoInstrument: true, debug: false };
     const expected: CustomSentryVitePluginOptions = {
+      autoInstrument: true,
       debug: false,
     };
     const result = generateVitePluginOptions(options);
@@ -499,6 +579,21 @@ describe('generateVitePluginOptions', () => {
 
     process.env.NODE_ENV = originalEnv;
   });
+
+  it.each([{ autoUploadSourceMaps: false }, {}])(
+    'switches the source map handling off when only bundleSizeOptimizations add the plugin (%j)',
+    options => {
+      const result = generateVitePluginOptions({
+        ...options,
+        bundleSizeOptimizations: { excludeDebugStatements: true },
+      });
+
+      expect(result).toEqual({
+        bundleSizeOptimizations: { excludeDebugStatements: true },
+        sourcemaps: { upload: false, injectDebugIds: false },
+      });
+    },
+  );
 
   it('applies bundleSizeOptimizations AND source maps options when both are set', () => {
     const originalEnv = process.env.NODE_ENV;

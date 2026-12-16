@@ -4,13 +4,11 @@ import { sentryTest } from '../../../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../../../utils/helpers';
 import { collectStreamedSpans, getSpanOp, waitForStreamedSpan } from '../../../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest());
+
 sentryTest(
   'creates a navigation root span if a keypress happened within the last 1.5s',
   async ({ getLocalTestUrl, page }) => {
-    if (shouldSkipTracingTest()) {
-      sentryTest.skip();
-    }
-
     const allSpans = collectStreamedSpans(page);
     const url = await getLocalTestUrl({ testDir: __dirname });
 
@@ -32,7 +30,7 @@ sentryTest(
     await page.focus('#btn1');
     await page.keyboard.press('Enter');
 
-    await page.waitForTimeout(500);
+    await page.waitForURL('**/sub-page-redirect');
 
     await page.focus('#btn2');
     await page.keyboard.press('Enter');

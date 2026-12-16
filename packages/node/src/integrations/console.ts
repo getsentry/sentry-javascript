@@ -30,27 +30,29 @@ interface ConsoleIntegrationOptions {
  * while our wrapper stays in place. Outside Lambda, this delegates entirely
  * to the core `consoleIntegration` which uses the simpler `fill`-based patch.
  */
-export const consoleIntegration = defineIntegration((options: Partial<ConsoleIntegrationOptions> = {}) => {
-  return {
-    name: 'Console' as const,
-    setup(client) {
-      if (process.env.LAMBDA_TASK_ROOT) {
-        maybeInstrument('console', instrumentConsoleLambda);
-      }
+export const consoleIntegration = /* @__PURE__ */ defineIntegration(
+  (options: Partial<ConsoleIntegrationOptions> = {}) => {
+    return {
+      name: 'Console' as const,
+      setup(client) {
+        if (process.env.LAMBDA_TASK_ROOT) {
+          maybeInstrument('console', instrumentConsoleLambda);
+        }
 
-      // Delegate breadcrumb handling to the core console integration.
-      const core = coreConsoleIntegration({
-        ...options,
-        filter: [
-          ...(options.filter || []),
-          // Deprecation on Node 26 for module.require(), which is used by IITM
-          '[DEP0205] DeprecationWarning',
-        ],
-      });
-      core.setup?.(client);
-    },
-  };
-});
+        // Delegate breadcrumb handling to the core console integration.
+        const core = coreConsoleIntegration({
+          ...options,
+          filter: [
+            ...(options.filter || []),
+            // Deprecation on Node 26 for module.require(), which is used by IITM
+            '[DEP0205] DeprecationWarning',
+          ],
+        });
+        core.setup?.(client);
+      },
+    };
+  },
+);
 
 /**
  * NOTE: This currently ignores the filter option.

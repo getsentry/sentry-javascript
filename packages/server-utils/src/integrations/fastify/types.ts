@@ -39,6 +39,21 @@ export interface FastifyRequest {
   routerPath?: string;
 }
 
+/** A Fastify lifecycle hook that the integration can create a span for. Keep in sync with `FASTIFY_HOOKS`. */
+export type FastifyHookName =
+  | 'onRequest'
+  | 'preParsing'
+  | 'preValidation'
+  | 'preHandler'
+  | 'preSerialization'
+  | 'onSend'
+  | 'onResponse'
+  | 'onError';
+
+export interface FastifyInstrumentationOptions {
+  instrumentHooks?: boolean | FastifyHookName[];
+}
+
 export interface FastifyIntegration extends Integration {
   getShouldHandleError: () => (error: Error, request: FastifyRequest, reply: FastifyReply) => boolean;
 }

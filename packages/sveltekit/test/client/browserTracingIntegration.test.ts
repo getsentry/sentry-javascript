@@ -9,7 +9,7 @@ import { writable } from 'svelte/store';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { navigating, page } from '$app/stores';
 import { browserTracingIntegration } from '../../src/client';
-import { CACHE_ORIGIN_META_TAG_NAME } from '../../src/common/traceMetaTags';
+import { _INTERNAL_CACHE_ORIGIN_META_TAG_NAME } from '@sentry/core';
 import {
   PAGE_SERVER_RENDERING_TYPE,
   SENTRY_SEGMENT_NAME_SOURCE,
@@ -17,6 +17,7 @@ import {
   URL_TEMPLATE,
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
+import { PAGELOAD } from '@sentry/conventions/op';
 
 // we have to overwrite the global mock from `vitest.setup.ts` here to reset the
 // `navigating` store for each test.
@@ -111,6 +112,12 @@ describe('browserTracingIntegration', () => {
     });
   });
 
+  it('records the options the user passed, not the ones it forces on the original integration', () => {
+    const integration = browserTracingIntegration({ instrumentNavigation: true, idleTimeout: 2000 });
+
+    expect(integration._options).toEqual({ instrumentNavigation: true, idleTimeout: 2000 });
+  });
+
   it("starts a pageload span when it's called with default params", async () => {
     const integration = browserTracingIntegration();
     // @ts-expect-error - the fakeClient doesn't satisfy Client but that's fine
@@ -181,7 +188,7 @@ describe('browserTracingIntegration', () => {
 
   it('marks the pageload of a prerendered page as statically rendered, without a link', async () => {
     const marker = document.createElement('meta');
-    marker.name = CACHE_ORIGIN_META_TAG_NAME;
+    marker.name = _INTERNAL_CACHE_ORIGIN_META_TAG_NAME;
     marker.content = '';
     document.head.appendChild(marker);
 
@@ -193,7 +200,7 @@ describe('browserTracingIntegration', () => {
     expect(startBrowserTracingPageLoadSpanSpy).toHaveBeenCalledWith(fakeClient, {
       name: '/',
       attributes: {
-        [SENTRY_OP]: 'pageload',
+        [SENTRY_OP]: PAGELOAD,
         [SENTRY_ORIGIN]: 'auto.pageload.sveltekit',
         [SENTRY_SEGMENT_NAME_SOURCE]: 'url',
         [PAGE_SERVER_RENDERING_TYPE]: 'static',

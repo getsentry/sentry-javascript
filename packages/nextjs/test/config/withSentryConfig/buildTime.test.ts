@@ -58,6 +58,85 @@ describe('setUpBuildTimeVariables', () => {
     });
   });
 
+  describe('_sentryTracing', () => {
+    it('is set to "false" with `excludeTracing`', () => {
+      const nextConfig = {};
+
+      setUpBuildTimeVariables(
+        nextConfig,
+        { bundleSizeOptimizations: { excludeTracing: true } },
+        undefined,
+        makeProject(['app/page.tsx']),
+      );
+
+      expect(nextConfig).toEqual({ env: expect.objectContaining({ _sentryTracing: 'false' }) });
+    });
+
+    it('is set to "false" when the user defines `__SENTRY_TRACING__` as `false` themselves', () => {
+      const nextConfig = { compiler: { define: { __SENTRY_TRACING__: false } } };
+
+      setUpBuildTimeVariables(nextConfig, {}, undefined, makeProject(['app/page.tsx']));
+
+      expect(nextConfig).toEqual(
+        expect.objectContaining({ env: expect.objectContaining({ _sentryTracing: 'false' }) }),
+      );
+    });
+
+    it('is left unset by default', () => {
+      const nextConfig = {};
+
+      setUpBuildTimeVariables(nextConfig, {}, undefined, makeProject(['app/page.tsx']));
+
+      expect(nextConfig).toEqual({ env: expect.not.objectContaining({ _sentryTracing: expect.anything() }) });
+    });
+  });
+
+  describe('_sentryDeterministicPrerenders', () => {
+    it('is set to "true" with `deterministicPrerenders`', () => {
+      const nextConfig = {};
+
+      setUpBuildTimeVariables(nextConfig, { deterministicPrerenders: true }, undefined, makeProject(['app/page.tsx']));
+
+      expect(nextConfig).toEqual({ env: expect.objectContaining({ _sentryDeterministicPrerenders: 'true' }) });
+    });
+
+    it('is left unset by default', () => {
+      const nextConfig = {};
+
+      setUpBuildTimeVariables(nextConfig, {}, undefined, makeProject(['app/page.tsx']));
+
+      expect(nextConfig).toEqual({
+        env: expect.not.objectContaining({ _sentryDeterministicPrerenders: expect.anything() }),
+      });
+    });
+  });
+
+  describe('_sentryRelease', () => {
+    it('is set by default', () => {
+      const nextConfig = {};
+
+      setUpBuildTimeVariables(nextConfig, {}, 'my-release', makeProject(['app/page.tsx']));
+
+      expect(nextConfig).toEqual({ env: expect.objectContaining({ _sentryRelease: 'my-release' }) });
+    });
+
+    it('is left out of the client bundles with `release.inject: false`', () => {
+      const nextConfig = {};
+
+      setUpBuildTimeVariables(nextConfig, { release: { inject: false } }, 'my-release', makeProject(['app/page.tsx']));
+
+      expect(nextConfig).toEqual({ env: expect.not.objectContaining({ _sentryRelease: expect.anything() }) });
+    });
+
+    it('is set for a static export even with `release.inject: false`', () => {
+      const nextConfig = { output: 'export' };
+
+      setUpBuildTimeVariables(nextConfig, { release: { inject: false } }, 'my-release', makeProject(['app/page.tsx']));
+
+      expect(nextConfig).toEqual({ output: 'export', env: expect.objectContaining({ _sentryRelease: 'my-release' }) });
+    });
+  });
+
   describe('tunnel route', () => {
     it('adds the tunnel path with the base path', () => {
       const nextConfig = { basePath: '/docs' };

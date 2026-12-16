@@ -43,7 +43,7 @@ export const nodeCronConfig = [
   },
 ] satisfies InstrumentationConfig[];
 
-export const nodeCronModuleNames = getModuleNames(nodeCronConfig);
+export const nodeCronModuleNames = /* @__PURE__ */ getModuleNames(nodeCronConfig);
 
 export const nodeCronChannels = {
   NODE_CRON_CREATE_TASK: 'orchestrion:node-cron:createTask',

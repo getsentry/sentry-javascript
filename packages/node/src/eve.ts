@@ -1,5 +1,5 @@
 import { type Integration, setConversationId } from '@sentry/core';
-import { eveIntegration } from '@sentry/server-utils';
+import { eveIntegration, eveTracePolicy } from '@sentry/server-utils';
 import { init } from './sdk';
 import type { NodeOptions } from './types';
 
@@ -23,6 +23,7 @@ export interface EveInstrumentationOptions extends NodeOptions {
  */
 interface EveInstrumentationProvider {
   setup: () => void;
+  tracePolicy: () => { emit: true; recordInputs: boolean; recordOutputs: boolean };
   events: {
     'turn.started': (event: { sessionId: string }) => void;
     'step.attempt.started': (event: { scope: { sessionId: string } }) => void;
@@ -44,13 +45,28 @@ interface EveInstrumentationProvider {
  * ```
  *
  * It:
- * - runs `Sentry.init` with the given options at server startup (`setup`), adding
- *   {@link eveIntegration} so gen_ai inputs/outputs are recorded by default (eve stamps every AI SDK
- *   call with `recordInputs`/`recordOutputs: false`);
+ * - runs `Sentry.init` with the given options at server startup (`setup`), adding {@link eveIntegration};
+ * - asks eve for full gen_ai results ({@link eveTracePolicy}); Sentry filters content by `dataCollection.genAI`
+ *   when it builds spans. On eve 1.0.0-rc.10 to 1.13 this also sets the AI SDK's `recordInputs`/`recordOutputs` flags,
+ *   which apply to every AI SDK telemetry integration in the app. eve >= 1.14 needs an `otel()` policy, see below;
  * - tags each turn's AI spans with a Sentry conversation id via `turn.started` and `step.attempt.started`
  *   (eve < 0.84) / `model.started` (eve >= 0.84) events — the instrumentation-provider equivalent of `eveConversationHook`. Provider event handlers
  *   receive the session id on the event (`event.sessionId` / `event.scope.sessionId`), unlike hook
  *   handlers, which read it from their context.
+ *
+ * eve >= 1.14 withholds message and tool content from non-public sessions outside development, unless the app allows
+ * it for the whole process:
+ *
+ * ```ts
+ * // agent/instrumentation/otel.ts
+ * import { otel } from 'eve/instrumentation/otel';
+ *
+ * export default otel({
+ *   tracePolicy: () => ({ emit: true, recordInputs: true, recordOutputs: true }),
+ * });
+ * ```
+ *
+ * This policy also applies to other telemetry destinations, AI Gateway transcripts and eve's workflow data retention.
  */
 export function eveInstrumentation(options: EveInstrumentationOptions = {}): EveInstrumentationProvider {
   const { getConversationId, ...initOptions } = options;
@@ -63,6 +79,7 @@ export function eveInstrumentation(options: EveInstrumentationOptions = {}): Eve
     setup() {
       init({ ...initOptions, integrations: withEveIntegration(initOptions.integrations) });
     },
+    tracePolicy: eveTracePolicy,
     events: {
       'turn.started': event => setConversationIdFromSession(event.sessionId),
       'step.attempt.started': event => setConversationIdFromSession(event.scope.sessionId),

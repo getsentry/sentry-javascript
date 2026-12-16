@@ -2,14 +2,18 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parse } from 'acorn';
-import { describe, expect, it } from 'vitest';
+import { loadParser, parseModule } from '@sentry/bundler-plugins/rewriter';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { applyAutoInstrumentTransforms, type ClassWrapperKind, type TransformContext } from '../../src/vite/transform';
 import { DEFAULT_EXPORT } from '../../src/vite/wranglerConfig';
 
 function parseJS(code: string) {
-  return parse(code, { ecmaVersion: 'latest', sourceType: 'module' }) as unknown as { body: any[] };
+  return parseModule(code, 'module.js') as unknown as { body: any[] };
 }
+
+beforeAll(async () => {
+  await loadParser();
+});
 
 /** Build a `classWrappers` map with every given class name marked as a DO. */
 function doWrappers(...names: string[]): Map<string, ClassWrapperKind> {
@@ -545,9 +549,23 @@ describe('Durable Object class wrapping', () => {
     expect(transform(code, ctx)).toBeUndefined();
   });
 
-  it('ignores non-class named exports', () => {
-    const code = 'export const MyDurableObject = 42;';
-    expect(transform(code, ctx)).toBeUndefined();
+  // The form of the entry that Void generates. The class comes from an expression the transform cannot follow,
+  // so it may already be wrapped where it is defined.
+  it('wraps a DO class assigned to an exported binding', () => {
+    const code = ["import definition from './do';", 'export const MyDurableObject = definition.class;'].join('\n');
+
+    const result = transform(code, ctx)!;
+    expect(result.code).toBe(
+      [
+        "import * as __SENTRY__ from '@sentry/cloudflare';",
+        "import definition from './do';",
+        'export { __SENTRY_WRAPPED_MyDurableObject__ as MyDurableObject };',
+        'const MyDurableObject = definition.class;',
+        'const __SENTRY_WRAPPED_MyDurableObject__ = __SENTRY__._INTERNAL_wrapUnlessInstrumented(__SENTRY__.instrumentDurableObjectWithSentry, (env) => ({}), MyDurableObject);',
+        '',
+      ].join('\n'),
+    );
+    expect(result.wrappedClasses).toEqual(new Set(['MyDurableObject']));
   });
 
   it('wraps a DO class exported via a specifier list', () => {
@@ -857,6 +875,18 @@ describe('WorkerEntrypoint class wrapping (structural)', () => {
     expect(result.code).toContain('export { __SENTRY_WRAPPED_AdminEntry__ as AdminEntry };');
   });
 
+  it('wraps a class whose superclass Babel memoized into an assignment', () => {
+    const code = [
+      "import { WorkerEntrypoint } from 'cloudflare:workers';",
+      'var _WorkerEntrypoint;',
+      'export class AdminEntry extends (_WorkerEntrypoint = WorkerEntrypoint) {}',
+    ].join('\n');
+
+    const result = transform(code, ctx)!;
+    expect(result.code).toContain('const __SENTRY_WRAPPED_AdminEntry__ = __SENTRY__.withSentry(');
+    expect(result.code).toContain('export { __SENTRY_WRAPPED_AdminEntry__ as AdminEntry };');
+  });
+
   it('wraps a class extending an aliased WorkerEntrypoint import', () => {
     const code = [
       "import { WorkerEntrypoint as WE } from 'cloudflare:workers';",
@@ -1062,17 +1092,17 @@ describe('agent class wrapping', () => {
         "import { Agent } from 'agents';",
         "import { AIChatAgent } from '@cloudflare/ai-chat';",
         "import { DurableObject } from 'cloudflare:workers';",
+        'export { __SENTRY_WRAPPED_MyAgent__ as MyAgent };',
         'class MyAgent extends Agent {}',
         'const __SENTRY_WRAPPED_MyAgent__ = __SENTRY__.instrumentAgentWithSentry((env) => ({ dsn: env.SENTRY_DSN }), MyAgent);',
-        'export { __SENTRY_WRAPPED_MyAgent__ as MyAgent };',
         '',
+        'export { __SENTRY_WRAPPED_MyChat__ as MyChat };',
         'class MyChat extends AIChatAgent {}',
         'const __SENTRY_WRAPPED_MyChat__ = __SENTRY__.instrumentAgentWithSentry((env) => ({ dsn: env.SENTRY_DSN }), MyChat);',
-        'export { __SENTRY_WRAPPED_MyChat__ as MyChat };',
         '',
+        'export { __SENTRY_WRAPPED_MyDO__ as MyDO };',
         'class MyDO extends DurableObject {}',
         'const __SENTRY_WRAPPED_MyDO__ = __SENTRY__.instrumentDurableObjectWithSentry((env) => ({ dsn: env.SENTRY_DSN }), MyDO);',
-        'export { __SENTRY_WRAPPED_MyDO__ as MyDO };',
         '',
         'var __SENTRY_DEFAULT_EXPORT__ = { fetch() {} };',
         'export { __SENTRY_DEFAULT_EXPORT__ as default };',

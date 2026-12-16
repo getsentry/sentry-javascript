@@ -1,3 +1,4 @@
+import childProcess from 'child_process';
 import type { Options } from '../../src/core';
 import type { NormalizedOptions } from '../../src/core/options-mapping';
 import { normalizeUserOptions, validateOptions } from '../../src/core/options-mapping';
@@ -209,6 +210,78 @@ describe('normalizeUserOptions()', () => {
       vi.restoreAllMocks();
     });
 
+    test.each(['preview', 'development', 'staging'])(
+      'should skip commit association on %s Vercel builds without a git remote',
+      targetEnv => {
+        vi.spyOn(childProcess, 'execFileSync').mockImplementation(() => {
+          throw new Error('fatal: not a git repository');
+        });
+        // Only Vercel's variables, so CI variables from the machine running the tests don't leak in.
+        process.env = {
+          VERCEL: '1',
+          VERCEL_TARGET_ENV: targetEnv,
+          VERCEL_GIT_COMMIT_SHA: 'abc123',
+          VERCEL_GIT_REPO_OWNER: 'my-owner',
+          VERCEL_GIT_REPO_SLUG: 'my-repo',
+        };
+
+        const normalizedOptions = normalizeUserOptions({ release: { name: 'my-release' } });
+
+        expect(normalizedOptions.release.setCommits).toBe(false);
+        vi.restoreAllMocks();
+      },
+    );
+
+    test('should keep automatic commit association on preview Vercel builds that have a git remote', () => {
+      const execFileSyncSpy = vi
+        .spyOn(childProcess, 'execFileSync')
+        .mockReturnValue(Buffer.from('https://github.com/my-owner/my-repo.git'));
+      // Only Vercel's variables, so the git remote is what keeps `auto: true`, not CI variables from the test machine.
+      process.env = {
+        VERCEL: '1',
+        VERCEL_TARGET_ENV: 'preview',
+        VERCEL_GIT_COMMIT_SHA: 'abc123',
+        VERCEL_GIT_REPO_OWNER: 'my-owner',
+        VERCEL_GIT_REPO_SLUG: 'my-repo',
+      };
+
+      const normalizedOptions = normalizeUserOptions({ release: { name: 'my-release' } });
+
+      expect(execFileSyncSpy).toHaveBeenCalledWith('git', ['remote', 'get-url', 'origin'], expect.anything());
+      expect(normalizedOptions.release.setCommits).toEqual(expect.objectContaining({ auto: true }));
+      expect(normalizedOptions.release.setCommits).not.toHaveProperty('commit');
+      vi.restoreAllMocks();
+    });
+
+    test('should keep automatic commit association on preview Vercel builds in another CI without a git remote', () => {
+      vi.spyOn(childProcess, 'execFileSync').mockImplementation(() => {
+        throw new Error('fatal: not a git repository');
+      });
+      process.env['VERCEL'] = '1';
+      process.env['VERCEL_TARGET_ENV'] = 'preview';
+      process.env['GITHUB_REPOSITORY'] = 'my-owner/my-repo';
+
+      const normalizedOptions = normalizeUserOptions({ release: { name: 'my-release' } });
+
+      expect(normalizedOptions.release.setCommits).toEqual(expect.objectContaining({ auto: true }));
+      vi.restoreAllMocks();
+    });
+
+    test('should associate commits from Vercel env vars when only VERCEL_ENV is production', () => {
+      process.env['VERCEL'] = '1';
+      delete process.env['VERCEL_TARGET_ENV'];
+      process.env['VERCEL_ENV'] = 'production';
+      process.env['VERCEL_GIT_COMMIT_SHA'] = 'abc123';
+      process.env['VERCEL_GIT_REPO_OWNER'] = 'my-owner';
+      process.env['VERCEL_GIT_REPO_SLUG'] = 'my-repo';
+
+      const normalizedOptions = normalizeUserOptions({ release: { name: 'my-release' } });
+
+      expect(normalizedOptions.release.setCommits).toEqual(
+        expect.objectContaining({ commit: 'abc123', repo: 'my-owner/my-repo' }),
+      );
+    });
+
     test('should not create deploy config when Vercel env vars are missing', () => {
       const userOptions: Options = {
         org: 'my-org',
@@ -315,6 +388,26 @@ describe('validateOptions', () => {
     );
   });
 
+  it('should return `true` but warn if `uploadLegacySourcemaps` is set', () => {
+    const options = { release: { uploadLegacySourcemaps: './dist' } };
+
+    expect(validateOptions(options as unknown as NormalizedOptions, mockedLogger)).toBe(true);
+    expect(mockedLogger.warn).toHaveBeenCalledWith(
+      expect.stringMatching(/uploadLegacySourcemaps.*deprecated.*v12/),
+      expect.stringMatching(/default debug ID upload.*subresource integrity/),
+      expect.stringMatching(/Sentry CLI/),
+      expect.stringMatching(/sentry sourcemap upload.*--no-rewrite/),
+      expect.stringMatching(/open an issue/),
+    );
+  });
+
+  it('should not warn about `uploadLegacySourcemaps` if it is not set', () => {
+    const options = { release: {} };
+
+    expect(validateOptions(options as unknown as NormalizedOptions, mockedLogger)).toBe(true);
+    expect(mockedLogger.warn).not.toHaveBeenCalled();
+  });
+
   it('should return `true` but warn if `setCommits` is set and both auto nor manual options are set', () => {
     const options = { release: { setCommits: { auto: true, repo: 'myRepo', commit: 'myCommit' } } };
 
@@ -351,24 +444,15 @@ describe('validateOptions', () => {
     expect(mockedLogger.error).not.toHaveBeenCalled();
   });
 
-  it('warns when `deleteSourcemapsAfterUpload` is set together with `sourcemaps.disable`', () => {
-    const options = normalizeUserOptions({
-      sourcemaps: { disable: 'disable-upload', deleteSourcemapsAfterUpload: true },
-    });
+  it.each([undefined, 'disable-upload'] as const)(
+    'does not warn about a conflict when `deleteSourcemapsAfterUpload` is set and `sourcemaps.disable` is `%s`',
+    disable => {
+      const options = normalizeUserOptions({ sourcemaps: { disable, deleteSourcemapsAfterUpload: true } });
 
-    expect(validateOptions(options, mockedLogger)).toBe(true);
-    expect(mockedLogger.warn).toHaveBeenCalledWith(
-      expect.stringContaining('deleteSourcemapsAfterUpload'),
-      expect.any(String),
-    );
-  });
-
-  it('does not warn when `deleteSourcemapsAfterUpload` is set and uploads are enabled', () => {
-    const options = normalizeUserOptions({ sourcemaps: { deleteSourcemapsAfterUpload: true } });
-
-    expect(validateOptions(options, mockedLogger)).toBe(true);
-    expect(mockedLogger.warn).not.toHaveBeenCalled();
-  });
+      expect(validateOptions(options, mockedLogger)).toBe(true);
+      expect(mockedLogger.warn).not.toHaveBeenCalledWith(expect.stringMatching(/ is ignored | still | is set, but /));
+    },
+  );
 
   it('should return `true` for options without special cases', () => {
     const options = {
@@ -381,6 +465,16 @@ describe('validateOptions', () => {
 
     expect(validateOptions(options as unknown as NormalizedOptions, mockedLogger)).toBe(true);
     expect(mockedLogger.error).not.toHaveBeenCalled();
+  });
+
+  describe('source map options', () => {
+    it('warns about conflicting options through the plugin logger', () => {
+      const options = { sourcemaps: { upload: true, injectDebugIds: false } } as Partial<NormalizedOptions>;
+
+      expect(validateOptions(options as unknown as NormalizedOptions, mockedLogger)).toBe(true);
+      expect(mockedLogger.warn).toHaveBeenCalledTimes(1);
+      expect(mockedLogger.warn).toHaveBeenCalledWith(expect.stringMatching(/`sourcemaps\.injectDebugIds` is `false`/));
+    });
   });
 
   describe('multi-project validation', () => {

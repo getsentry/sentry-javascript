@@ -2,6 +2,7 @@
 // can be removed once following issue is fixed: https://github.com/import-js/eslint-plugin-import/issues/703
 /* eslint-disable import/export */
 import {
+  _INTERNAL_captureOptionsSetByUser,
   applySdkMetadata,
   debug,
   getGlobalScope,
@@ -10,15 +11,11 @@ import {
   GLOBAL_OBJ,
   hasSpanStreamingEnabled,
   HTTP_SPAN_NAME_FALLBACK,
-  registerSpanErrorInstrumentation,
   spanToJSON,
 } from '@sentry/core';
-import type { VercelEdgeOptions } from '@sentry/vercel-edge';
+import type { VercelEdgeClient, VercelEdgeOptions } from '@sentry/vercel-edge';
 import { getDefaultIntegrations, init as vercelEdgeInit } from '@sentry/vercel-edge';
-import {
-  _INTERNAL_forwardTunnelRequest as forwardTunnelRequest,
-  _INTERNAL_setTunnelDefaults as setTunnelDefaults,
-} from '@sentry/core/server';
+import { forwardTunnelRequest, setTunnelDefaults } from '@sentry/core/server';
 import { DEBUG_BUILD } from '../common/debug-build';
 import { getInjectedBasePath } from '../common/utils/basePath';
 import { ATTR_NEXT_SPAN_NAME, ATTR_NEXT_SPAN_TYPE } from '../common/nextSpanAttributes';
@@ -45,7 +42,9 @@ import {
 import { setUrlProcessingMetadata } from '../common/utils/setUrlProcessingMetadata';
 import { distDirRewriteFramesIntegration } from './distDirRewriteFramesIntegration';
 import { enhanceMiddlewareRootSpan } from '../common/enhanceMiddlewareRootSpan';
+import { getMiddlewareSegment } from '../common/utils/middlewareSegmentName';
 import { enhanceRunHandlerRootSpan } from './enhanceRunHandlerRootSpan';
+import { isolateRequestsOnTracerProvider, isRequestIsolated } from './isolateRequestsOnTracerProvider';
 import {
   HTTP_METHOD,
   HTTP_REQUEST_METHOD,
@@ -53,6 +52,7 @@ import {
   SENTRY_OP,
   SENTRY_SEGMENT_NAME_SOURCE,
   SENTRY_ORIGIN,
+  URL_TEMPLATE,
 } from '@sentry/conventions/attributes';
 import { HTTP_SERVER, MIDDLEWARE } from '@sentry/conventions/op';
 
@@ -76,15 +76,13 @@ const globalWithInjectedValues = GLOBAL_OBJ as typeof GLOBAL_OBJ & {
 
 /** Inits the Sentry NextJS SDK on the Edge Runtime. */
 export function init(options: VercelEdgeOptions = {}): void {
-  registerSpanErrorInstrumentation();
-
   if (isBuild()) {
     return;
   }
 
   if (!DEBUG_BUILD && options.debug) {
     // TODO(v12): Remove the `webpack.treeshake` mention together with that option
-    // eslint-disable-next-line no-console
+    // oxlint-disable-next-line sdk/no-unsandboxed-console -- runs before `init()` instruments the console
     console.warn(
       '[@sentry/nextjs] You have enabled `debug: true`, but Sentry debug logging was removed from your bundle (likely via `bundleSizeOptimizations.excludeDebugStatements: true` or `webpack.treeshake.removeDebugLogging: true`). Set that option to `false` to see Sentry debug output.',
     );
@@ -107,7 +105,7 @@ export function init(options: VercelEdgeOptions = {}): void {
     defaultIntegrations: customDefaultIntegrations,
     environment: options.environment || process.env.SENTRY_ENVIRONMENT,
     release: process.env._sentryRelease || globalWithInjectedValues._sentryRelease,
-    ...options,
+    ..._INTERNAL_captureOptionsSetByUser(options),
     // Override runtime to 'cloudflare' when running on OpenNext/Cloudflare
     ...(isRunningOnCloudflare && { runtime: { name: 'cloudflare' } }),
   };
@@ -154,6 +152,10 @@ export function init(options: VercelEdgeOptions = {}): void {
   }
 
   const client = vercelEdgeInit(opts);
+  const traceProvider = (client as VercelEdgeClient).traceProvider;
+  if (traceProvider) {
+    isolateRequestsOnTracerProvider(traceProvider);
+  }
   const clientOptions = client.getOptions();
   clientOptions.ignoreSpans = [...(clientOptions.ignoreSpans || []), ...getTunnelRouteIgnoreSpans(client)];
 
@@ -211,6 +213,17 @@ export function init(options: VercelEdgeOptions = {}): void {
       span.setAttribute(SENTRY_SEGMENT_NAME_SOURCE, 'url');
     }
 
+    // Next.js reads the trace context it hands over to the render while the middleware runs. Named here, the dynamic
+    // sampling context of the trace carries the route.
+    const spanType = spanAttributes?.[ATTR_NEXT_SPAN_TYPE];
+    if (isRootSpan && (spanType === 'Middleware.execute' || spanType === 'Next.request')) {
+      const segment = getMiddlewareSegment(spanAttributes);
+      if (segment) {
+        createLiveRootSpanAdapter(span).setName(segment.name);
+        span.setAttributes({ [SENTRY_SEGMENT_NAME_SOURCE]: 'route', [URL_TEMPLATE]: segment.route });
+      }
+    }
+
     // Backfill op and source for pages-router API routes: we no longer create this span in the wrapper,
     // so we rely on the Next.js `Node.runHandler` span becoming the transaction.
     if (
@@ -227,8 +240,10 @@ export function init(options: VercelEdgeOptions = {}): void {
       span.setAttribute(SENTRY_OP, HTTP_SERVER);
     }
 
-    // We want to fork the isolation scope for incoming requests
-    maybeForkIsolationScopeForRootSpan(span, spanAttributes);
+    // We want to fork the isolation scope for incoming requests, unless the tracer wrapper already did.
+    if (!isRequestIsolated()) {
+      maybeForkIsolationScopeForRootSpan(span, spanAttributes);
+    }
 
     if (isRootSpan) {
       // todo: check if we can set request headers for edge on sdkProcessingMetadata

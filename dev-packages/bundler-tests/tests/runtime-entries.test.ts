@@ -17,14 +17,34 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.join(__dirname, '../../..');
 const FIXTURE_DIR = path.join(__dirname, '..', 'dist', 'runtime-entries');
 
-const BUILD_TIME_PATTERNS: RegExp[] = [
-  /(^|\/)packages\/bundler-plugins\//,
-  /(^|\/)node_modules\/@sentry\/bundler-plugins(\/|$)/,
-  /(^|\/)packages\/server-utils\/build\/[^/]+\/orchestrion\/bundler\//,
+/** Third-party build tools. No Sentry code is reachable through them. */
+const BUILD_TOOL_PATTERNS: RegExp[] = [
   /(^|\/)node_modules\/(vite|webpack|rollup|esbuild|oxc-parser)\//,
   /(^|\/)node_modules\/@(babel|rollup|oxc-parser)\//,
   /\.wasm$/,
 ];
+
+const BUILD_TIME_PATTERNS: RegExp[] = [
+  /(^|\/)packages\/bundler-plugins\//,
+  /(^|\/)node_modules\/@sentry\/bundler-plugins(\/|$)/,
+  /(^|\/)packages\/server-utils\/build\/[^/]+\/orchestrion\/bundler\//,
+  ...BUILD_TOOL_PATTERNS,
+];
+
+const RUNTIME_INJECTION_PATTERNS: RegExp[] = [
+  /(^|\/)packages\/server-runtime-injection\//,
+  /(^|\/)node_modules\/@sentry\/server-runtime-injection(\/|$)/,
+];
+
+// These config entries import the `@sentry/node` root, which installs
+// runtime injection when a client is made.
+const KNOWN_RUNTIME_INJECTION_VIOLATIONS = new Set([
+  // `getSentryRelease`
+  '@sentry/nextjs/config',
+  '@sentry/sveltekit/vite',
+  // `setupSentryNitroModule`, through the `@sentry/nitro` root
+  '@sentry/solidstart/vite',
+]);
 
 type Format = 'esm' | 'cjs';
 
@@ -43,8 +63,12 @@ const ESM: Format[] = ['esm'];
 
 const CASES: Case[] = [
   { specifier: '@sentry/node', conditions: NODE, formats: BOTH },
+  // The per-module ESM build, which tools that resolve with `module` and without `node` get. The
+  // `exports` maps list `node` first, so adding `node` here would trace the flat build again.
+  { specifier: '@sentry/node', conditions: ['module'], formats: ESM },
   { specifier: '@sentry/node/import', conditions: NODE, formats: ESM },
   { specifier: '@sentry/bun', conditions: ['bun', 'node'], formats: BOTH },
+  { specifier: '@sentry/bun/import', conditions: ['bun', 'node'], formats: ESM },
   { specifier: '@sentry/deno', conditions: ['deno', 'node'], formats: ESM },
   { specifier: '@sentry/vercel-edge', conditions: ['edge-light'], formats: BOTH },
   { specifier: '@sentry/cloudflare', conditions: WORKERD, formats: BOTH },
@@ -63,6 +87,10 @@ const CASES: Case[] = [
   { specifier: '@sentry/nextjs/async-storage-shim', conditions: NODE, formats: BOTH },
   { specifier: '@sentry/nextjs/orchestrion-runtime/index', conditions: NODE, formats: BOTH },
   { specifier: '@sentry/nextjs/orchestrion-runtime/register', conditions: NODE, formats: BOTH },
+
+  // The root entry also exports config-time code (`withSentryConfig`).
+  { specifier: '@sentry/nitro', conditions: NODE, formats: ESM, knownViolation: true },
+  { specifier: '@sentry/nitro/import', conditions: NODE, formats: ESM },
 
   { specifier: '@sentry/nuxt', conditions: NODE, formats: BOTH },
   { specifier: '@sentry/nuxt/module/plugins', conditions: NODE, formats: ESM },
@@ -97,6 +125,10 @@ const CASES: Case[] = [
   // backwards compatibility.
   { specifier: '@sentry/solidstart', conditions: NODE, formats: BOTH, knownViolation: true },
 
+  { specifier: '@sentry/solid/solid2', conditions: NODE, formats: BOTH },
+  { specifier: '@sentry/solid/solid2', conditions: WORKERD, formats: BOTH },
+  { specifier: '@sentry/solid/solid2/cloudflare', conditions: WORKERD, formats: BOTH },
+
   { specifier: '@sentry/tanstackstart-react', conditions: NODE, formats: BOTH },
   { specifier: '@sentry/tanstackstart-react/import', conditions: NODE, formats: ESM },
 ];
@@ -110,6 +142,7 @@ const BUILD_TIME_CASES: Case[] = [
   { specifier: '@sentry/node/rollup', conditions: NODE, formats: BOTH },
   { specifier: '@sentry/node/webpack', conditions: NODE, formats: BOTH },
   { specifier: '@sentry/node/esbuild', conditions: NODE, formats: BOTH },
+  { specifier: '@sentry/node/nitro', conditions: NODE, formats: ESM },
   { specifier: '@sentry/bun/plugin', conditions: NODE, formats: BOTH },
   { specifier: '@sentry/cloudflare/vite', conditions: NODE, formats: BOTH },
   { specifier: '@sentry/nextjs/config', conditions: NODE, formats: BOTH },
@@ -127,6 +160,10 @@ const CLIENT_ENTRIES = new Set([
   '@sentry/sveltekit/browser-tracing-variant',
   '@sentry/remix/v3/client',
   '@sentry/solidstart/solidrouter',
+  '@sentry/solid',
+  '@sentry/solid/solidrouter',
+  '@sentry/solid/tanstackrouter',
+  '@sentry/solid/solid2/solidrouter',
 ]);
 
 function writeFixture(specifier: string, conditions: string[], format: Format): string {
@@ -137,8 +174,8 @@ function writeFixture(specifier: string, conditions: string[], format: Format): 
   return file;
 }
 
-function isBuildTime(file: string): boolean {
-  return BUILD_TIME_PATTERNS.some(pattern => pattern.test(file));
+function matches(file: string, patterns: RegExp[]): boolean {
+  return patterns.some(pattern => pattern.test(file));
 }
 
 type Reasons = Awaited<ReturnType<typeof nodeFileTrace>>['reasons'];
@@ -172,10 +209,10 @@ function importChain(reasons: Reasons, entry: string, file: string): string[] {
 }
 
 /**
- * Each place where a runtime module imports a build-time module, as the
- * import chain from the entry.
+ * Each place where a module imports a module that matches `targets`, as
+ * the import chain from the entry.
  */
-async function findBuildTimeImports(fixture: string, conditions: string[]): Promise<string[]> {
+async function findImports(fixture: string, conditions: string[], targets: RegExp[]): Promise<string[]> {
   const imports: [importer: string, file: string][] = [];
 
   const { fileList, reasons } = await nodeFileTrace([fixture], {
@@ -185,14 +222,14 @@ async function findBuildTimeImports(fixture: string, conditions: string[]): Prom
     // A dynamic `fs` path in config code makes nft glob the whole repo.
     // That is slow and finds user files, not package code.
     analysis: { emitGlobs: false },
-    // Stop at the first build-time module, instead of tracing all of Vite
-    // or Babel. `.wasm` files are assets, so they stay in the trace with
-    // their importer.
-    ignore: file => isBuildTime(file) && !file.endsWith('.wasm'),
+    // Stop at the first target, and do not trace all of Vite or Babel.
+    // `.wasm` files are assets, so they stay in the trace with their
+    // importer.
+    ignore: file => matches(file, [...targets, ...BUILD_TOOL_PATTERNS]) && !file.endsWith('.wasm'),
     async resolve(id, parent, job, cjsResolve) {
       const resolved = await resolve(id, parent, job, cjsResolve);
       for (const file of [resolved].flat()) {
-        if (isBuildTime(file)) {
+        if (matches(file, targets)) {
           imports.push([path.relative(ROOT_DIR, parent), path.relative(ROOT_DIR, file)]);
         }
       }
@@ -201,7 +238,7 @@ async function findBuildTimeImports(fixture: string, conditions: string[]): Prom
   });
 
   for (const file of fileList) {
-    if (file.endsWith('.wasm')) {
+    if (file.endsWith('.wasm') && matches(file, targets)) {
       for (const parent of reasons.get(file)?.parents ?? []) {
         imports.push([parent, file]);
       }
@@ -222,12 +259,20 @@ describe('server runtime entries do not reach build-time tooling', () => {
 
       if (knownViolation) {
         test(`${name} is a known violation`, async () => {
-          const violations = await findBuildTimeImports(writeFixture(specifier, conditions, format), conditions);
+          const violations = await findImports(
+            writeFixture(specifier, conditions, format),
+            conditions,
+            BUILD_TIME_PATTERNS,
+          );
           expect(violations).not.toEqual([]);
         });
       } else {
         test(name, async () => {
-          const violations = await findBuildTimeImports(writeFixture(specifier, conditions, format), conditions);
+          const violations = await findImports(
+            writeFixture(specifier, conditions, format),
+            conditions,
+            BUILD_TIME_PATTERNS,
+          );
           expect(violations).toEqual([]);
         });
       }
@@ -235,13 +280,61 @@ describe('server runtime entries do not reach build-time tooling', () => {
   }
 });
 
+// Turbopack takes the `new Worker()` calls in the `@sentry/node` entry for unknown paths, and traces
+// every file in and below the directory of the entry. `@vercel/nft` does not, so the tests above
+// cannot see it. See https://github.com/getsentry/sentry-javascript/issues/27517.
+describe('the directory of the @sentry/node entry has no build-time tooling', () => {
+  for (const format of BOTH) {
+    test(format, () => {
+      const { exports } = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'packages/node/package.json'), 'utf8'));
+      const entry = format === 'esm' ? exports['.'].import.node : exports['.'].require.default;
+      const dir = path.dirname(path.join(ROOT_DIR, 'packages/node', entry));
+
+      const files = fs.readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter(file => file.endsWith('.js'));
+      expect(files).toContain('index.js');
+
+      const buildTimeFiles = files.filter(file =>
+        /['"]@sentry\/(bundler-plugins|server-utils\/(orchestrion|nitro))[/'"]/.test(
+          fs.readFileSync(path.join(dir, file), 'utf8'),
+        ),
+      );
+      expect(buildTimeFiles).toEqual([]);
+    });
+  }
+});
+
 describe('build-time entries reach build-time tooling', () => {
   for (const { specifier, conditions, formats } of BUILD_TIME_CASES) {
     for (const format of formats) {
       test(`${specifier} (${format}, conditions: ${conditions.join(', ')})`, async () => {
-        const violations = await findBuildTimeImports(writeFixture(specifier, conditions, format), conditions);
+        const violations = await findImports(
+          writeFixture(specifier, conditions, format),
+          conditions,
+          BUILD_TIME_PATTERNS,
+        );
         expect(violations).not.toEqual([]);
       });
+    }
+  }
+});
+
+describe('build-time entries do not reach runtime injection', () => {
+  for (const { specifier, conditions, formats } of BUILD_TIME_CASES) {
+    for (const format of formats) {
+      const name = `${specifier} (${format}, conditions: ${conditions.join(', ')})`;
+      const find = (): Promise<string[]> =>
+        findImports(writeFixture(specifier, conditions, format), conditions, RUNTIME_INJECTION_PATTERNS);
+
+      if (KNOWN_RUNTIME_INJECTION_VIOLATIONS.has(specifier)) {
+        test(`${name} is a known violation`, async () => {
+          // Remove the entry from KNOWN_RUNTIME_INJECTION_VIOLATIONS when this fails.
+          expect(await find()).not.toEqual([]);
+        });
+      } else {
+        test(name, async () => {
+          expect(await find()).toEqual([]);
+        });
+      }
     }
   }
 });

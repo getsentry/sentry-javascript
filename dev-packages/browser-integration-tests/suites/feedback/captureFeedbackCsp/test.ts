@@ -1,12 +1,8 @@
 import { expect } from '@playwright/test';
 import { sentryTest, TEST_HOST } from '../../../utils/fixtures';
-import { envelopeRequestParser, getEnvelopeType, shouldSkipFeedbackTest } from '../../../utils/helpers';
+import { envelopeRequestParser, getEnvelopeType } from '../../../utils/helpers';
 
 sentryTest('should capture feedback', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipFeedbackTest()) {
-    sentryTest.skip();
-  }
-
   const feedbackRequestPromise = page.waitForResponse(res => {
     const req = res.request();
 

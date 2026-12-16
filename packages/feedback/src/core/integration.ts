@@ -10,7 +10,7 @@ import type {
   IntegrationFn,
   SendFeedback,
 } from '@sentry/core';
-import { addIntegration, debug, isBrowser } from '@sentry/core';
+import { defineIntegration, addIntegration, debug, isBrowser } from '@sentry/core';
 import {
   ADD_SCREENSHOT_LABEL,
   CANCEL_BUTTON_LABEL,
@@ -69,6 +69,10 @@ type BuilderOptions =
       getScreenshotIntegration?: never;
     };
 
+/**
+ * Builds a user feedback integration from your own form and screenshot integrations. Most apps use
+ * `feedbackIntegration` instead.
+ */
 export const buildFeedbackIntegration = ({
   lazyLoadIntegration,
   getModalIntegration,
@@ -411,5 +415,5 @@ export const buildFeedbackIntegration = ({
     };
   }) satisfies IntegrationFn;
 
-  return feedbackIntegration;
+  return defineIntegration(feedbackIntegration) as typeof feedbackIntegration;
 };

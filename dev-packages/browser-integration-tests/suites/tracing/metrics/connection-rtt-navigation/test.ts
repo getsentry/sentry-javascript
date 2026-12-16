@@ -8,10 +8,12 @@ import {
   NETWORK_CONNECTION_RTT,
 } from '@sentry/conventions/attributes';
 
+sentryTest.skip(shouldSkipTracingTest());
+
 sentryTest(
   'records connection RTT on pageload and navigation spans',
   async ({ getLocalTestUrl, page, browserName }) => {
-    sentryTest.skip(shouldSkipTracingTest() || browserName !== 'chromium');
+    sentryTest.skip(browserName !== 'chromium');
     const url = await getLocalTestUrl({ testDir: __dirname });
     const [pageload] = await waitForStreamedSpanAndTraceHeaderOnUrl(page, url);
     const [navigation] = await waitForStreamedSpanAndTraceHeaderOnUrl(page, `${url}#foo`);

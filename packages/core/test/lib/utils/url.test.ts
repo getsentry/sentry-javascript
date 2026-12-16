@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   getHttpSpanDetailsFromUrlObject,
   getSanitizedUrlString,
@@ -263,6 +263,37 @@ describe('parseStringToURLObject', () => {
         hash: '#section',
       },
     ],
+    [
+      'relative URL with an absolute URL in its query',
+      '/login?next=https://somedomain.com/',
+      {
+        isRelative: true,
+        pathname: '/login',
+        search: '?next=https://somedomain.com/',
+        hash: '',
+      },
+    ],
+    [
+      'relative URL with an absolute URL in its hash',
+      '/login#next=https://somedomain.com/',
+      {
+        isRelative: true,
+        pathname: '/login',
+        search: '',
+        hash: '#next=https://somedomain.com/',
+      },
+    ],
+    [
+      'relative URL with an absolute URL in its path',
+      '/proxy/https://somedomain.com/image.png',
+      {
+        isRelative: true,
+        pathname: '/proxy/https://somedomain.com/image.png',
+        search: '',
+        hash: '',
+      },
+    ],
+    ['blob URL', 'blob:https://somedomain.com/uuid', expect.any(URL)],
     ['URL with port', 'https://somedomain.com:8080/path', expect.any(URL)],
     ['URL with auth', 'https://user:pass@somedomain.com', expect.any(URL)],
     ['URL with special chars', 'https://somedomain.com/path/with spaces/and/special@chars', expect.any(URL)],
@@ -294,6 +325,21 @@ describe('parseStringToURLObject', () => {
     delete (URL as any).canParse;
     expect(parseStringToURLObject('https://somedomain.com')).toBeInstanceOf(URL);
     (URL as any).canParse = canParse;
+  });
+
+  it('returns undefined when URL getters throw, like in React Native < 0.80', () => {
+    class URLWithThrowingGetters extends URL {
+      get host(): string {
+        throw new Error('URL.host is not implemented');
+      }
+    }
+    vi.stubGlobal('URL', URLWithThrowingGetters);
+
+    try {
+      expect(parseStringToURLObject('https://somedomain.com/path')).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 
@@ -385,8 +431,9 @@ describe('getSanitizedUrlStringFromUrlObject', () => {
     [
       'url with authorization',
       'https://username:password@somedomain.com',
-      'https://%filtered%:%filtered%@somedomain.com/',
+      'https://[filtered]:[filtered]@somedomain.com/',
     ],
+    ['url with only a username', 'https://username@somedomain.com', 'https://[filtered]:[filtered]@somedomain.com/'],
     ['same-origin url', '/api/v4/users?id=123', '/api/v4/users'],
     ['url with port 8080', 'http://172.31.12.144:8080/test', 'http://172.31.12.144:8080/test'],
     ['url with port 4433', 'http://172.31.12.144:4433/test', 'http://172.31.12.144:4433/test'],
@@ -432,7 +479,7 @@ describe('getSanitizedUrlStringFromUrlObject', () => {
     [
       'URL with all components',
       'https://user:pass@sub.somedomain.com:8080/path/file.html?q=1#section',
-      'https://%filtered%:%filtered%@sub.somedomain.com:8080/path/file.html',
+      'https://[filtered]:[filtered]@sub.somedomain.com:8080/path/file.html',
     ],
   ])('returns a sanitized URL for a %s', (_, rawUrl: string, sanitizedURL: string) => {
     const urlObject = parseStringToURLObject(rawUrl);
@@ -487,7 +534,7 @@ describe('getHttpSpanDetailsFromUrlObject', () => {
       'url.fragment': 'section',
       'url.full': 'https://example.com/api/users?q=test#section',
       'server.address': 'example.com',
-      'url.scheme': 'https:',
+      'url.scheme': 'https',
     });
   });
 
@@ -501,7 +548,7 @@ describe('getHttpSpanDetailsFromUrlObject', () => {
       'url.path': '/api/users',
       'url.full': 'https://example.com/api/users',
       'server.address': 'example.com',
-      'url.scheme': 'https:',
+      'url.scheme': 'https',
       'http.request.method': 'POST',
     });
   });
@@ -522,7 +569,7 @@ describe('getHttpSpanDetailsFromUrlObject', () => {
       'url.path': '/api/users',
       'url.full': 'https://example.com/api/users',
       'server.address': 'example.com',
-      'url.scheme': 'https:',
+      'url.scheme': 'https',
       'http.route': '/api/users/:id',
     });
   });
@@ -537,7 +584,7 @@ describe('getHttpSpanDetailsFromUrlObject', () => {
       'url.path': '/',
       'url.full': 'https://example.com/',
       'server.address': 'example.com',
-      'url.scheme': 'https:',
+      'url.scheme': 'https',
     });
   });
 
@@ -551,8 +598,8 @@ describe('getHttpSpanDetailsFromUrlObject', () => {
       'url.path': '/api/users',
       'url.full': 'https://example.com:8080/api/users',
       'server.address': 'example.com',
-      'url.scheme': 'https:',
-      'url.port': '8080',
+      'url.scheme': 'https',
+      'url.port': 8080,
     });
   });
 
@@ -566,8 +613,8 @@ describe('getHttpSpanDetailsFromUrlObject', () => {
       'url.path': '/api/users',
       'url.full': 'https://example.com:3000/api/users',
       'server.address': 'example.com',
-      'url.scheme': 'https:',
-      'url.port': '3000',
+      'url.scheme': 'https',
+      'url.port': 3000,
       'http.request.method': 'PUT',
     });
   });
@@ -588,7 +635,7 @@ describe('getHttpSpanDetailsFromUrlObject', () => {
       'url.path': '/api/users/123',
       'url.full': 'https://example.com/api/users/123',
       'server.address': 'example.com',
-      'url.scheme': 'https:',
+      'url.scheme': 'https',
       'http.route': '/api/users/:id',
       'http.request.method': 'PATCH',
     });
@@ -611,7 +658,7 @@ describe('getHttpSpanDetailsFromUrlObject', () => {
       'url.query': 'q=test&page=1',
       'url.full': 'https://example.com/api/search?q=test&page=1',
       'server.address': 'example.com',
-      'url.scheme': 'https:',
+      'url.scheme': 'https',
       'http.route': '/api/search',
     });
   });
@@ -633,7 +680,7 @@ describe('getHttpSpanDetailsFromUrlObject', () => {
       'url.fragment': 'section-1',
       'url.full': 'https://example.com/api/docs#section-1',
       'server.address': 'example.com',
-      'url.scheme': 'https:',
+      'url.scheme': 'https',
       'http.route': '/api/docs',
     });
   });
@@ -648,7 +695,7 @@ describe('getHttpSpanDetailsFromUrlObject', () => {
       'url.path': '/api/users',
       'url.full': 'https://user:pass@example.com/api/users',
       'server.address': 'example.com',
-      'url.scheme': 'https:',
+      'url.scheme': 'https',
     });
   });
 
@@ -662,8 +709,8 @@ describe('getHttpSpanDetailsFromUrlObject', () => {
       'url.path': '/api/users',
       'url.full': 'https://192.168.1.1:8080/api/users',
       'server.address': '192.168.1.1',
-      'url.scheme': 'https:',
-      'url.port': '8080',
+      'url.scheme': 'https',
+      'url.port': 8080,
     });
   });
 
@@ -677,8 +724,8 @@ describe('getHttpSpanDetailsFromUrlObject', () => {
       'url.path': '/api/users',
       'url.full': 'https://[2001:db8::1]:8080/api/users',
       'server.address': '[2001:db8::1]',
-      'url.scheme': 'https:',
-      'url.port': '8080',
+      'url.scheme': 'https',
+      'url.port': 8080,
     });
   });
 
@@ -692,7 +739,7 @@ describe('getHttpSpanDetailsFromUrlObject', () => {
       'url.path': '/users',
       'url.full': 'https://api.example.com/users',
       'server.address': 'api.example.com',
-      'url.scheme': 'https:',
+      'url.scheme': 'https',
     });
   });
 });

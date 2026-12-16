@@ -12,12 +12,14 @@ import { DEBUG_BUILD } from '../../debug-build';
 import type { OrchestrionChannelContext } from '../../orchestrion/types';
 import { CHANNELS } from '../../orchestrion/channels';
 import { bindTracingChannelToSpan, type TracingChannelPayloadWithSpan } from '../../tracing-channel';
+import type { GenAiSpanResult } from '../../ai/core/span-hooks';
 import {
   captureToolError,
   clearOperationCallId,
   clearOperationId,
   createSpanFromMessage,
   enrichSpanOnEnd,
+  runVercelAiSpanEnd,
   streamedResultToChannelResult,
   type VercelAiChannelMessage,
   type VercelAiChannelOptions,
@@ -41,8 +43,8 @@ import { asString, isReadableStream, tapModelCallStream } from './util';
  *
  * The model call (`languageModelCall` / `generate_content` span) has no
  * injectable definition in `ai`. On v5/v6 we wrap `resolveLanguageModel` (the
- * single chokepoint every model call flows through) and monkey-patch
- * `doGenerate`/`doStream` on the returned model. v4 has no `resolveLanguageModel`
+ * single chokepoint every model call flows through) and return a wrapper whose
+ * `doGenerate`/`doStream` emit the span. v4 has no `resolveLanguageModel`
  * — the passed `LanguageModelV1` (`specificationVersion: 'v1'`) is called directly —
  * so we patch its `doGenerate`/`doStream` at the operation start instead (see
  * `buildOperationSpan`), gated on `'v1'` so it never touches v5/v6 models.
@@ -68,11 +70,7 @@ interface ResolvedModel {
   doStream?: (...args: unknown[]) => Promise<unknown>;
 }
 
-const PATCHED = Symbol('SentryVercelAiModelPatched');
 const TOOL_PATCHED = Symbol('SentryVercelAiToolPatched');
-
-/** A resolved model with our patch bookkeeping (idempotency flag). */
-type PatchableModel = ResolvedModel & { [PATCHED]?: boolean };
 
 /** A tool definition off an operation's `tools`, with our patch bookkeeping. */
 type PatchableTool = { execute?: (...args: unknown[]) => unknown; [TOOL_PATCHED]?: boolean };
@@ -95,6 +93,8 @@ const operationSpans = new WeakSet<Span>();
 // therefore the active parent), so a resolved parent in this set means v6 already spanned the call.
 const toolCallSpans = new WeakSet<Span>();
 const callIdBySpan = new WeakMap<Span, string>();
+// v5/v6 wrappers and v4 models patched in place, so none is instrumented twice (ai 6 re-resolves per step).
+const instrumentedModels = new WeakSet<object>();
 // The operation's per-call recording flags (`experimental_telemetry.recordInputs/recordOutputs`), keyed by
 // its span. A model call carries no telemetry of its own, so it inherits the enclosing operation's flags —
 // otherwise a per-call `recordInputs: true` would record inputs on the `invoke_agent` span but not on the
@@ -149,6 +149,7 @@ export function subscribeVercelAiOrchestrionChannels(
   try {
     bindOperation(tracingChannel, CHANNELS.VERCEL_AI_GENERATE_TEXT, buildTextMessage('generateText'), options);
     bindOperation(tracingChannel, CHANNELS.VERCEL_AI_STREAM_TEXT, buildTextMessage('streamText'), options);
+    bindOperation(tracingChannel, CHANNELS.VERCEL_AI_STREAM_OBJECT, buildTextMessage('streamObject'), options);
     bindOperation(tracingChannel, CHANNELS.VERCEL_AI_GENERATE_OBJECT, buildTextMessage('generateObject'), options);
     bindOperation(
       tracingChannel,
@@ -268,13 +269,10 @@ function bindOperation(
       if (isObjectLike(callOptions.tools)) {
         patchOperationTools(callOptions.tools, options);
       }
-      // v4 has no `resolveLanguageModel` chokepoint — the passed `LanguageModelV1` is called directly — so
-      // patch its `doGenerate`/`doStream` here, at the operation start, instead. v5/v6 models are patched via
-      // `resolveLanguageModel`, so restricting to v4 keeps this strictly additive and avoids double-patching.
-      // Embedding models are also `'v1'` but expose no `doGenerate`/`doStream`, so the patch is a no-op for
-      // `embed`/`embedMany`.
+      // v4 has no `resolveLanguageModel`, so patch the passed model here. Embedding `'v1'` models have no
+      // `doGenerate`/`doStream`, so this is a no-op for `embed`/`embedMany`.
       if (isV4) {
-        patchModelMethods(callOptions.model as PatchableModel, options);
+        patchModelMethods(callOptions.model as ResolvedModel, options);
       }
     }
     return span;
@@ -303,50 +301,88 @@ function bindOperation(
           // v6's `executeToolCall` returns the tool result/error object directly, whereas the shared core
           // (matching v7) expects it nested under `output`; wrap it so tool-error detection works.
           message.result = message.type === 'executeTool' ? { output: data.result } : data.result;
-          enrichSpanOnEnd(span, message, options);
+          enrichSpanOnEnd(span, message);
         }
-        // A `streamText` model call runs after this (synchronously-returning) operation's span has
-        // already ended, so its `callId` entry must outlive the operation — it's cleared once the model
-        // call settles (see `patchModelMethod`). Every other operation can clear here.
-        if (message.type !== 'streamText') {
+        const isStream = message.type === 'streamText' || message.type === 'streamObject';
+        runVercelAiSpanEnd(
+          span,
+          'error' in data ? { error: data.error } : { response: isStream ? undefined : message.result },
+        );
+        // A `streamText`/`streamObject` model call runs after this (synchronously-returning) operation's
+        // span has already ended, so its `callId` entry must outlive the operation — it's cleared once the
+        // model call settles (see `wrapModelMethod`). Every other operation can clear here.
+        if (!isStream) {
           clearOperationId(message);
         }
         messages.delete(data);
       },
-      // `streamText` returns synchronously, so its operation span would otherwise end before the stream
-      // drains — losing the aggregate usage/output. Defer the end and await the result's completion
-      // promises (`totalUsage`/`text`/…, which resolve on drain), mirroring how v7's channel defers the
-      // operation span on the SDK's total-usage promise.
-      deferSpanEnd: ({ data, end }) => deferStreamTextOperationEnd(data, end),
+      // `streamText`/`streamObject` return synchronously, so their operation span would otherwise end
+      // before the stream drains — losing the aggregate usage/output. Defer the end and await the result's
+      // completion promises (`steps`/`text`/…, which resolve on drain), mirroring how v7's channel
+      // defers the operation span on the SDK's total-usage promise.
+      deferSpanEnd: ({ span, data, end }) => deferStreamTextOperationEnd(span, data, end),
     },
   );
 }
 
 /**
- * Keep a streamed `streamText` operation span open until the stream drains, then enrich it from the
- * `StreamTextResult`'s completion promises (usage/output/finish reason) and end it. Returns `false` for
- * anything that isn't a streamed `streamText` result, so the helper ends the span as usual.
+ * Keep a streamed `streamText`/`streamObject` operation span open until the stream drains, then enrich it
+ * from the result's completion promises (usage/output/finish reason) and end it. `streamObject` resolves
+ * `object` rather than `text`; `getOutputMessages` reads `text`, so a resolved object is stringified into
+ * that field. Returns `false` for anything that isn't a streamed result, so the helper ends the span as usual.
+ *
+ * `streamObject`'s `object` rejects when the output fails schema validation, even though the model call
+ * succeeded and `usage` resolved. It's awaited separately so that case still records the token usage on
+ * the span before ending it as an error.
  */
 function deferStreamTextOperationEnd(
+  span: Span,
   data: TracingChannelPayloadWithSpan<OrchestrionChannelContext>,
   end: (error?: unknown) => void,
 ): boolean {
-  if (messages.get(data)?.type !== 'streamText' || 'error' in data || !isStreamingResult(data.result)) {
+  const message = messages.get(data);
+  const type = message?.type;
+  if (
+    !message ||
+    (type !== 'streamText' && type !== 'streamObject') ||
+    'error' in data ||
+    !isStreamingResult(data.result)
+  ) {
     return false;
   }
 
   const streamResult = data.result;
   void (async () => {
     try {
-      const [usage, text, toolCalls, finishReason, response] = await Promise.all([
-        streamResult.totalUsage ?? streamResult.usage,
-        streamResult.text,
-        streamResult.toolCalls,
-        streamResult.finishReason,
-        streamResult.response,
-      ]);
+      const [usage, text, objectOutcome, toolCalls, finishReason, response, steps, providerMetadata] =
+        await Promise.all([
+          streamResult.usage,
+          streamResult.text,
+          // Settle `object` into an outcome so a validation failure can't short-circuit the usage read.
+          type === 'streamObject'
+            ? Promise.resolve(streamResult.object).then(
+                value => ({ value }),
+                (error: unknown) => ({ value: undefined, error }),
+              )
+            : { value: undefined },
+          streamResult.toolCalls,
+          streamResult.finishReason,
+          streamResult.response,
+          streamResult.steps,
+          streamResult.providerMetadata,
+        ]);
+      const result = { usage, toolCalls, finishReason, response, steps, providerMetadata };
+      if ('error' in objectOutcome) {
+        // The model call itself succeeded, so keep its usage on the span; `beforeSpanEnd` skips
+        // enrichment once `end(error)` marks the payload as errored.
+        message.result = result;
+        enrichSpanOnEnd(span, message);
+        end(objectOutcome.error);
+        return;
+      }
+      const object = objectOutcome.value;
       // Feed the resolved values back through the shared enrichment: `beforeSpanEnd` reads `data.result`.
-      data.result = { usage, text, toolCalls, finishReason, response };
+      data.result = { ...result, text: text ?? (isObjectLike(object) ? JSON.stringify(object) : object) };
       end();
     } catch (error) {
       end(error);
@@ -356,9 +392,12 @@ function deferStreamTextOperationEnd(
   return true;
 }
 
-/** A `StreamTextResult` exposes its aggregates as promises (`totalUsage`/`usage`); a settled result does not. */
+/**
+ * A streamed result exposes its aggregates as promises; a settled result does not. Reading `totalUsage`
+ * would create a promise that rejects unobserved when the stream aborts.
+ */
 function isStreamingResult(result: unknown): result is Record<string, PromiseLike<unknown> | undefined> {
-  return isObjectLike(result) && (isThenable(result.totalUsage) || isThenable(result.usage));
+  return isObjectLike(result) && (isThenable(result.steps) || isThenable(result.usage));
 }
 
 function isThenable(value: unknown): boolean {
@@ -390,7 +429,7 @@ function suppressNativeTelemetry(callOptions: Record<string, unknown>, telemetry
 
 /**
  * `resolveLanguageModel` returns the model every call flows through. We don't span it — on `end` we
- * monkey-patch `doGenerate`/`doStream` on the returned model so each invocation produces a
+ * swap the returned model for a wrapper whose `doGenerate`/`doStream` each produce a
  * `languageModelCall` span parented to the enclosing invoke_agent span.
  */
 function subscribeResolveLanguageModel(
@@ -404,10 +443,11 @@ function subscribeResolveLanguageModel(
       if (!isObjectLike(ctx.result)) {
         return;
       }
-      // Patch the model's `doGenerate`/`doStream` once. The model call recovers its parent from the
-      // active async context at call time (the operation span `bindTracingChannelToSpan` bound), which
-      // propagates into the model call for `streamText` too, so there is nothing to capture on the model here.
-      patchModelMethods(ctx.result, options);
+      // Return a wrapper instead of assigning onto the model: ai 6 hands back a get-only `Proxy` for v2
+      // models, so an assignment lands on its target and the wrapper ends up calling itself.
+      if (!instrumentedModels.has(ctx.result)) {
+        ctx.result = wrapResolvedModel(ctx.result, options);
+      }
     },
     start() {
       /* no-op */
@@ -446,30 +486,48 @@ function resolveModelCallParent(): Span | undefined {
   return active && operationSpans.has(active) ? active : undefined;
 }
 
-/**
- * Idempotently patch a resolved model's `doGenerate`/`doStream` so each invocation emits a
- * `languageModelCall` span. Shared by the v5/v6 `resolveLanguageModel` path and the v4 path (which
- * patches the passed model at the operation start, as v4 has no `resolveLanguageModel`).
- */
-function patchModelMethods(model: PatchableModel, options: VercelAiChannelOptions): void {
-  if (model[PATCHED]) {
-    return;
-  }
-  model[PATCHED] = true;
-  patchModelMethod(model, 'doGenerate', options);
-  patchModelMethod(model, 'doStream', options);
+/** Wrap a v5/v6 resolved model so its `doGenerate`/`doStream` emit `languageModelCall` spans. */
+function wrapResolvedModel(model: ResolvedModel, options: VercelAiChannelOptions): ResolvedModel {
+  const wrapped = new Proxy(model, {
+    get(target, prop) {
+      // No receiver, so getters run against the real model.
+      const value: unknown = Reflect.get(target, prop);
+      if ((prop !== 'doGenerate' && prop !== 'doStream') || typeof value !== 'function') {
+        return value;
+      }
+      // A Proxy must return a read-only, non-configurable data property unchanged.
+      const descriptor = Reflect.getOwnPropertyDescriptor(target, prop);
+      if (descriptor && !descriptor.configurable && !descriptor.writable) {
+        return value;
+      }
+      return wrapModelMethod(target, prop, value.bind(target), options);
+    },
+  });
+  instrumentedModels.add(wrapped);
+  return wrapped;
 }
 
-function patchModelMethod(
-  model: PatchableModel,
-  method: 'doGenerate' | 'doStream',
-  options: VercelAiChannelOptions,
-): void {
-  const original = model[method];
-  if (typeof original !== 'function') {
+/** Idempotently patch a v4 model's `doGenerate`/`doStream` in place (v4 has no `resolveLanguageModel`). */
+function patchModelMethods(model: ResolvedModel, options: VercelAiChannelOptions): void {
+  if (instrumentedModels.has(model)) {
     return;
   }
-  model[method] = function (this: unknown, ...args: unknown[]): Promise<unknown> {
+  instrumentedModels.add(model);
+  for (const method of ['doGenerate', 'doStream'] as const) {
+    const original = model[method];
+    if (typeof original === 'function') {
+      model[method] = wrapModelMethod(model, method, original, options);
+    }
+  }
+}
+
+function wrapModelMethod(
+  model: ResolvedModel,
+  method: 'doGenerate' | 'doStream',
+  original: (...args: unknown[]) => Promise<unknown>,
+  options: VercelAiChannelOptions,
+): (...args: unknown[]) => Promise<unknown> {
+  return function (this: unknown, ...args: unknown[]): Promise<unknown> {
     const parent = resolveModelCallParent();
     // No enclosing operation span (e.g. telemetry disabled for the call) → don't open a model-call span.
     if (!parent) {
@@ -514,7 +572,7 @@ function patchModelMethod(
     // error status (an `async` `doGenerate`/`doStream` that throws rejects rather than throwing here).
     const failSpan = (error: unknown): never => {
       span.setStatus({ code: SPAN_STATUS_ERROR, message: error instanceof Error ? error.message : 'unknown_error' });
-      span.end();
+      endSpan(span, { error });
       clearStreamCallId();
       throw error;
     };
@@ -528,11 +586,12 @@ function patchModelMethod(
         // separately by `deferStreamTextOperationEnd`, which awaits the operation's own result promises.
         if (method === 'doStream' && isObjectLike(value) && isReadableStream(value.stream)) {
           value.stream = tapModelCallStream(
+            span,
             value.stream,
             final => {
               message.result = { ...value, ...streamedResultToChannelResult(final) };
-              enrichSpanOnEnd(span, message, options);
-              span.end();
+              enrichSpanOnEnd(span, message);
+              endSpan(span, {});
               clearStreamCallId();
             },
             error => {
@@ -540,7 +599,7 @@ function patchModelMethod(
                 code: SPAN_STATUS_ERROR,
                 message: error instanceof Error ? error.message : 'unknown_error',
               });
-              span.end();
+              endSpan(span, { error });
               clearStreamCallId();
             },
           );
@@ -550,8 +609,8 @@ function patchModelMethod(
         // `doGenerate` (and any non-stream result) settles with the full result; end here, start/end
         // bracket the call to match the channel timing.
         message.result = value;
-        enrichSpanOnEnd(span, message, options);
-        span.end();
+        enrichSpanOnEnd(span, message);
+        endSpan(span, { response: value });
         clearStreamCallId();
 
         return value;
@@ -635,7 +694,7 @@ function patchToolExecute(
       } else {
         captureToolError(span, message, error);
       }
-      span.end();
+      endSpan(span, { error });
       throw error;
     };
 
@@ -644,8 +703,8 @@ function patchToolExecute(
       return result.then(value => {
         // The shared core (matching v6/v7) expects the tool result nested under `output`.
         message.result = { output: value };
-        enrichSpanOnEnd(span, message, options);
-        span.end();
+        enrichSpanOnEnd(span, message);
+        endSpan(span, { response: message.result });
         return value;
       }, failSpan);
     } catch (error) {
@@ -654,7 +713,12 @@ function patchToolExecute(
   };
 }
 
-function buildTextMessage(type: 'generateText' | 'streamText' | 'generateObject'): MessageBuilder {
+function endSpan(span: Span, result: GenAiSpanResult<unknown>): void {
+  runVercelAiSpanEnd(span, result);
+  span.end();
+}
+
+function buildTextMessage(type: 'generateText' | 'streamText' | 'streamObject' | 'generateObject'): MessageBuilder {
   return (options, telemetry) => ({
     type,
     event: {

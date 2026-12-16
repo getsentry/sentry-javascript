@@ -1,7 +1,7 @@
-import { getVercelEnv } from '@sentry/core';
+import { getVercelEnv, warnOnConflictingSourceMapOptions } from '@sentry/core';
 import type { Logger } from './logger';
 import type {
-  Options as UserOptions,
+  InternalOptions as UserOptions,
   SetCommitsOptions,
   RewriteSourcesHook,
   ResolveSourceMapHook,
@@ -9,7 +9,8 @@ import type {
   ModuleMetadata,
   ModuleMetadataCallback,
 } from './types';
-import { determineReleaseName, readCommitEnvVar } from './utils';
+import { parseProjectEnvVar } from './upload-credentials';
+import { canAutoDetectRepository, readCommitEnvVar, resolveReleaseName } from './utils';
 
 export type NormalizedOptions = {
   org: string | undefined;
@@ -25,17 +26,22 @@ export type NormalizedOptions = {
   sourcemaps:
     | {
         disable?: boolean | 'disable-upload';
+        upload?: boolean;
+        injectDebugIds?: boolean;
+        delete?: boolean;
         assets?: string | string[];
         ignore?: string | string[];
         rewriteSources?: RewriteSourcesHook;
         resolveSourceMap?: ResolveSourceMapHook;
         filesToDeleteAfterUpload?: string | string[] | Promise<string | string[] | undefined>;
         deleteSourcemapsAfterUpload?: boolean;
+        sdkDeleteSourceMaps?: boolean | ((environment?: string) => boolean | undefined);
+        sdkFilesToDeleteAfterUpload?: string | string[] | Promise<string | string[] | undefined>;
       }
     | undefined;
   release: {
     name: string | undefined;
-    inject: boolean;
+    inject: boolean | 'html';
     create: boolean;
     finalize: boolean;
     vcsRemote: string;
@@ -81,9 +87,11 @@ export type NormalizedOptions = {
       metaFramework: string | undefined;
       bundlerMajorVersion: string | undefined;
     };
+    projectRoot: string | undefined;
   };
   applicationKey: string | undefined;
   moduleMetadata: ModuleMetadata | ModuleMetadataCallback | undefined;
+  injectModuleVersions: boolean | undefined;
   _experiments: {
     injectBuildInformation?: boolean;
   } & Record<string, unknown>;
@@ -95,11 +103,7 @@ export const SENTRY_SAAS_URL = 'https://sentry.io';
 export function normalizeUserOptions(userOptions: UserOptions): NormalizedOptions {
   const options = {
     org: userOptions.org ?? process.env['SENTRY_ORG'],
-    project:
-      userOptions.project ??
-      (process.env['SENTRY_PROJECT']?.includes(',')
-        ? process.env['SENTRY_PROJECT'].split(',').map(p => p.trim())
-        : process.env['SENTRY_PROJECT']),
+    project: userOptions.project ?? parseProjectEnvVar(process.env['SENTRY_PROJECT']),
     authToken: userOptions.authToken ?? process.env['SENTRY_AUTH_TOKEN'],
     // No sentry.io default: the CLI then uses the server an `sntrys_` org token was issued for, and
     // sentry.io otherwise. A default here would send self-hosted tokens to sentry.io.
@@ -113,7 +117,7 @@ export function normalizeUserOptions(userOptions: UserOptions): NormalizedOption
     sourcemaps: userOptions.sourcemaps,
     release: {
       ...userOptions.release,
-      name: userOptions.release?.name ?? process.env['SENTRY_RELEASE'] ?? determineReleaseName(),
+      name: resolveReleaseName(userOptions.release?.name),
       inject: userOptions.release?.inject ?? true,
       create: userOptions.release?.create ?? true,
       finalize: userOptions.release?.finalize ?? true,
@@ -131,11 +135,15 @@ export function normalizeUserOptions(userOptions: UserOptions): NormalizedOption
         metaFramework: userOptions._metaOptions?.telemetry?.metaFramework,
         bundlerMajorVersion: userOptions._metaOptions?.telemetry?.bundlerMajorVersion,
       },
+      projectRoot: userOptions._metaOptions?.projectRoot,
     },
     applicationKey: userOptions.applicationKey,
     moduleMetadata: userOptions.moduleMetadata,
+    injectModuleVersions: userOptions.injectModuleVersions,
     _experiments: userOptions._experiments ?? {},
   };
+
+  const vercelEnv = getVercelEnv();
 
   if (options.release.setCommits === undefined) {
     const vercelCommitSha = readCommitEnvVar('VERCEL_GIT_COMMIT_SHA');
@@ -147,7 +155,7 @@ export function normalizeUserOptions(userOptions: UserOptions): NormalizedOption
       // We only want to set commits for the production env because Sentry becomes extremely noisy (eg on slack) for
       // preview environments because the previous commit is always the "stem" commit of the preview/PR causing Sentry
       // to notify you for other people creating PRs.
-      process.env['VERCEL_TARGET_ENV'] === 'production'
+      vercelEnv === 'production'
     ) {
       options.release.setCommits = {
         shouldNotThrowOnFailure: true,
@@ -157,6 +165,14 @@ export function normalizeUserOptions(userOptions: UserOptions): NormalizedOption
         ignoreEmpty: true,
         ignoreMissing: true,
       };
+    } else if (
+      process.env['VERCEL'] &&
+      vercelEnv !== 'production' &&
+      !canAutoDetectRepository(options.release.vcsRemote)
+    ) {
+      // Vercel's own builders have no git remote and no other CI variables, so commit association can only fail there.
+      // Builds that have either, such as `vercel build` in GitHub Actions, keep `auto: true` below.
+      options.release.setCommits = false;
     } else {
       options.release.setCommits = {
         shouldNotThrowOnFailure: true,
@@ -167,7 +183,6 @@ export function normalizeUserOptions(userOptions: UserOptions): NormalizedOption
     }
   }
 
-  const vercelEnv = getVercelEnv();
   if (options.release.deploy === undefined && process.env['VERCEL'] && vercelEnv) {
     options.release.deploy = {
       env: vercelEnv,
@@ -209,19 +224,24 @@ export function validateOptions(options: NormalizedOptions, logger: Logger): boo
     }
   }
 
+  warnOnConflictingSourceMapOptions(options.sourcemaps, message => logger.warn(message));
+
+  if (options.release?.uploadLegacySourcemaps) {
+    logger.warn(
+      'The `release.uploadLegacySourcemaps` option is deprecated and will be removed in v12.',
+      'Most builds no longer need it: the default debug ID upload now works with subresource integrity. Remove the option to use the default upload.',
+      'If you need an upload that does not change your build output, run the Sentry CLI after the build:',
+      '`sentry sourcemap upload <directory> --release <name> --url-prefix <prefix> --no-rewrite`',
+      'If neither works for your build, please open an issue so that we can consider adding support for it: https://github.com/getsentry/sentry-javascript/issues',
+    );
+  }
+
   if (options.release?.deploy && typeof options.release.deploy === 'object' && !options.release.deploy.env) {
     logger.error(
       'The `deploy` option was specified but is missing the required `env` property.',
       'Please set the `env` property.',
     );
     return false;
-  }
-
-  if (options.sourcemaps?.deleteSourcemapsAfterUpload && options.sourcemaps.disable) {
-    logger.warn(
-      'The `sourcemaps.deleteSourcemapsAfterUpload` option is set but source map upload is disabled via `sourcemaps.disable`.',
-      'Source maps will not be deleted.',
-    );
   }
 
   if (options.project && Array.isArray(options.project)) {

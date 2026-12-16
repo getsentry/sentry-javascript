@@ -4,11 +4,9 @@ import { sentryTest } from '../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../utils/helpers';
 import { waitForStreamedSpanAndTraceHeaderOnUrl } from '../../../utils/spanUtils';
 
-sentryTest('parses a string sample rate', async ({ getLocalTestUrl, page }) => {
-  if (shouldSkipTracingTest()) {
-    sentryTest.skip();
-  }
+sentryTest.skip(shouldSkipTracingTest());
 
+sentryTest('parses a string sample rate', async ({ getLocalTestUrl, page }) => {
   const url = await getLocalTestUrl({ testDir: __dirname });
 
   const [span] = await waitForStreamedSpanAndTraceHeaderOnUrl(page, url);

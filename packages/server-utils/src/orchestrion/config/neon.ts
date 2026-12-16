@@ -42,7 +42,7 @@ export const neonConfig = [
   },
 ] satisfies InstrumentationConfig[];
 
-export const neonModuleNames = getModuleNames(neonConfig);
+export const neonModuleNames = /* @__PURE__ */ getModuleNames(neonConfig);
 
 export const neonChannels = {
   NEON_QUERY: 'orchestrion:@neondatabase/serverless:query',

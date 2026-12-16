@@ -50,7 +50,8 @@ interface RewriteFramesOptions {
 }
 
 /**
- * Rewrite event frames paths.
+ * Rewrites the file paths in stack frames, for example to strip a build directory, so they match the source maps you
+ * upload.
  */
 export const rewriteFramesIntegration = defineIntegration((options: RewriteFramesOptions = {}) => {
   const root = options.root;
@@ -84,7 +85,9 @@ export const rewriteFramesIntegration = defineIntegration((options: RewriteFrame
   function _processStacktrace(stacktrace?: Stacktrace): Stacktrace {
     return {
       ...stacktrace,
-      frames: stacktrace?.frames?.map(f => iteratee(f)),
+      // Iteratees mutate frames in place. Copy each frame so the original event stays untouched,
+      // e.g. the event `dedupeIntegration` keeps for comparing the next one.
+      frames: stacktrace?.frames?.map(f => iteratee({ ...f })),
     };
   }
 

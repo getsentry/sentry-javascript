@@ -3,6 +3,7 @@ import {
   DB_OPERATION_NAME,
   DB_QUERY_SUMMARY,
   DB_QUERY_TEXT,
+  DB_RESPONSE_RETURNED_ROWS,
   DB_SYSTEM_NAME,
   DB_USER,
   SENTRY_ENVIRONMENT,
@@ -22,6 +23,7 @@ import {
 import { DB } from '@sentry/conventions/op';
 import type { AddressInfo, Server } from 'node:net';
 import { afterAll, beforeAll, describe, expect } from 'vitest';
+import { EXPECTED_SDK_NAME, supports } from '../../../utils';
 import { cleanupChildProcesses, createEsmAndCjsTests } from '../../../utils/runner';
 import { startMysqlTestServer } from './mysql-test-server';
 
@@ -47,7 +49,7 @@ describe('mysql auto instrumentation', () => {
   function expectedSpans(
     port: number,
     origin: string | undefined,
-    override: Record<string, unknown> | undefined,
+    override: { spans?: unknown[]; returnedRows?: number } | undefined,
   ): unknown {
     const COMMON_ATTRIBUTES = {
       // These spans belong to a script with no incoming request, so there is nothing to judge.
@@ -94,7 +96,7 @@ describe('mysql auto instrumentation', () => {
       },
       [SENTRY_SDK_NAME]: {
         type: 'string',
-        value: 'sentry.javascript.node',
+        value: EXPECTED_SDK_NAME,
       },
       [SENTRY_SDK_VERSION]: {
         type: 'string',
@@ -131,6 +133,9 @@ describe('mysql auto instrumentation', () => {
         [DB_QUERY_TEXT]: { type: 'string', value: queryText },
         [DB_QUERY_SUMMARY]: { type: 'string', value: 'SELECT' },
         [DB_OPERATION_NAME]: { type: 'string', value: 'SELECT' },
+        ...(override?.returnedRows !== undefined && {
+          [DB_RESPONSE_RETURNED_ROWS]: { type: 'integer', value: override.returnedRows },
+        }),
       },
       ...COMMON_SPAN_PROPS,
     });
@@ -161,11 +166,13 @@ describe('mysql auto instrumentation', () => {
     },
   ] as const;
 
+  // The test server answers every query with an OK packet, which the client reads as 0 rows. A streamed
+  // query (without callback) keeps no rows, so it gets no count.
   const SCENARIOS = [
-    ['scenario-withConnect.mjs', 'using connection.connect()'],
+    ['scenario-withConnect.mjs', 'using connection.connect()', { returnedRows: 0 }],
     ['scenario-withoutCallback.mjs', 'using query without callback'],
-    ['scenario-withoutConnect.mjs', 'without connection.connect()'],
-    ['scenario-withPool.mjs', 'using createPool()'],
+    ['scenario-withoutConnect.mjs', 'without connection.connect()', { returnedRows: 0 }],
+    ['scenario-withPool.mjs', 'using createPool()', { returnedRows: 0 }],
     [
       'scenario-streamError.mjs',
       'streamed query error',
@@ -191,6 +198,8 @@ describe('mysql auto instrumentation', () => {
   for (const { label, env, flags, origin, failsOnEsm } of CASES) {
     describe(label, () => {
       for (const [scenario, description, spanOverride] of SCENARIOS) {
+        // Deno: the query spans of a pool connection are not parented to the active span.
+        const failsOnDeno = scenario === 'scenario-withPool.mjs' && !supports({ runtimes: ['node', 'bun'] });
         createEsmAndCjsTests(
           __dirname,
           scenario,
@@ -212,7 +221,8 @@ describe('mysql auto instrumentation', () => {
             });
           },
           {
-            failsOnEsm,
+            failsOnEsm: failsOnEsm || failsOnDeno,
+            failsOnCjs: failsOnDeno,
           },
         );
       }

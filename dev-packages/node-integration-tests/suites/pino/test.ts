@@ -1,5 +1,9 @@
 import { afterAll, describe, expect } from 'vitest';
+import { EXPECTED_SDK_NAME } from '../../utils';
 import { cleanupChildProcesses, createEsmTests } from '../../utils/runner';
+
+// Node names an anonymous top-level frame `?`, and Bun names it `<anonymous>`.
+const ANONYMOUS_FUNCTION = expect.stringMatching(/^(\?|<anonymous>)$/);
 
 describe('Pino integration', () => {
   afterAll(() => {
@@ -41,7 +45,7 @@ describe('Pino integration', () => {
                   stacktrace: {
                     frames: expect.arrayContaining([
                       expect.objectContaining({
-                        function: '?',
+                        function: ANONYMOUS_FUNCTION,
                         in_app: true,
                         module: 'scenario',
                       }),
@@ -78,7 +82,7 @@ describe('Pino integration', () => {
                   },
                   'sentry.origin': { value: 'auto.log.pino', type: 'string' },
                   'sentry.release': { value: '1.0', type: 'string' },
-                  'sentry.sdk.name': { value: 'sentry.javascript.node', type: 'string' },
+                  'sentry.sdk.name': { value: EXPECTED_SDK_NAME, type: 'string' },
                 },
               },
               {
@@ -95,7 +99,7 @@ describe('Pino integration', () => {
                   'pino.logger.level': { value: 50, type: 'integer' },
                   'sentry.origin': { value: 'auto.log.pino', type: 'string' },
                   'sentry.release': { value: '1.0', type: 'string' },
-                  'sentry.sdk.name': { value: 'sentry.javascript.node', type: 'string' },
+                  'sentry.sdk.name': { value: EXPECTED_SDK_NAME, type: 'string' },
                 },
               },
             ],
@@ -125,7 +129,7 @@ describe('Pino integration', () => {
                   stacktrace: {
                     frames: expect.arrayContaining([
                       expect.objectContaining({
-                        function: '?',
+                        function: ANONYMOUS_FUNCTION,
                         in_app: true,
                         module: 'scenario-next',
                         context_line: "      logger.error(new Error('oh no'));",
@@ -162,7 +166,7 @@ describe('Pino integration', () => {
                   },
                   'sentry.origin': { value: 'auto.log.pino', type: 'string' },
                   'sentry.release': { value: '1.0', type: 'string' },
-                  'sentry.sdk.name': { value: 'sentry.javascript.node', type: 'string' },
+                  'sentry.sdk.name': { value: EXPECTED_SDK_NAME, type: 'string' },
                 },
               },
               {
@@ -178,7 +182,7 @@ describe('Pino integration', () => {
                   'pino.logger.level': { value: 50, type: 'integer' },
                   'sentry.origin': { value: 'auto.log.pino', type: 'string' },
                   'sentry.release': { value: '1.0', type: 'string' },
-                  'sentry.sdk.name': { value: 'sentry.javascript.node', type: 'string' },
+                  'sentry.sdk.name': { value: EXPECTED_SDK_NAME, type: 'string' },
                 },
               },
             ],
@@ -214,7 +218,7 @@ describe('Pino integration', () => {
                   msg: { value: 'hello world', type: 'string' },
                   'sentry.origin': { value: 'auto.log.pino', type: 'string' },
                   'sentry.release': { value: '1.0', type: 'string' },
-                  'sentry.sdk.name': { value: 'sentry.javascript.node', type: 'string' },
+                  'sentry.sdk.name': { value: EXPECTED_SDK_NAME, type: 'string' },
                 },
               },
               {
@@ -231,7 +235,7 @@ describe('Pino integration', () => {
                   'pino.logger.level': { value: 50, type: 'integer' },
                   'sentry.origin': { value: 'auto.log.pino', type: 'string' },
                   'sentry.release': { value: '1.0', type: 'string' },
-                  'sentry.sdk.name': { value: 'sentry.javascript.node', type: 'string' },
+                  'sentry.sdk.name': { value: EXPECTED_SDK_NAME, type: 'string' },
                 },
               },
             ],
@@ -262,7 +266,7 @@ describe('Pino integration', () => {
                   msg: { value: 'test-msg', type: 'string' },
                   'sentry.origin': { value: 'auto.log.pino', type: 'string' },
                   'sentry.release': { value: '1.0', type: 'string' },
-                  'sentry.sdk.name': { value: 'sentry.javascript.node', type: 'string' },
+                  'sentry.sdk.name': { value: EXPECTED_SDK_NAME, type: 'string' },
                 },
               },
               {
@@ -279,7 +283,7 @@ describe('Pino integration', () => {
                   action: { value: 'login', type: 'string' },
                   'sentry.origin': { value: 'auto.log.pino', type: 'string' },
                   'sentry.release': { value: '1.0', type: 'string' },
-                  'sentry.sdk.name': { value: 'sentry.javascript.node', type: 'string' },
+                  'sentry.sdk.name': { value: EXPECTED_SDK_NAME, type: 'string' },
                 },
               },
               {
@@ -293,7 +297,7 @@ describe('Pino integration', () => {
                   'pino.logger.level': { value: 30, type: 'integer' },
                   'sentry.origin': { value: 'auto.log.pino', type: 'string' },
                   'sentry.release': { value: '1.0', type: 'string' },
-                  'sentry.sdk.name': { value: 'sentry.javascript.node', type: 'string' },
+                  'sentry.sdk.name': { value: EXPECTED_SDK_NAME, type: 'string' },
                 },
               },
             ],
@@ -308,6 +312,7 @@ describe('Pino integration', () => {
     test('attaches log message and fields to captured error events', async () => {
       await createRunner()
         .withMockSentryServer()
+        .unordered()
         .ignore('span')
         .ignore('log')
         .expect({
@@ -338,11 +343,54 @@ describe('Pino integration', () => {
           event: {
             message: 'Something went wrong',
             level: 'error',
+            exception: {
+              values: [
+                {
+                  stacktrace: {
+                    frames: expect.arrayContaining([
+                      expect.objectContaining({
+                        function: 'firstProblem',
+                        module: 'scenario-error-context',
+                        in_app: true,
+                      }),
+                    ]),
+                  },
+                },
+              ],
+            },
             contexts: {
               pino: {
                 name: 'myapp',
                 requestId: 'def-456',
                 msg: 'Something went wrong',
+              },
+            },
+          },
+        })
+        .expect({
+          event: {
+            message: 'Something else went wrong',
+            level: 'error',
+            exception: {
+              values: [
+                {
+                  stacktrace: {
+                    frames: expect.arrayContaining([
+                      expect.objectContaining({
+                        function: 'secondProblem',
+                        module: 'scenario-error-context',
+                        in_app: true,
+                      }),
+                    ]),
+                  },
+                },
+              ],
+            },
+            contexts: {
+              pino: {
+                name: 'myapp',
+                requestId: 'ghi-789',
+                msg: 'Something else went wrong',
               },
             },
           },
@@ -371,7 +419,7 @@ describe('Pino integration', () => {
                   stacktrace: {
                     frames: expect.arrayContaining([
                       expect.objectContaining({
-                        function: '?',
+                        function: ANONYMOUS_FUNCTION,
                         in_app: true,
                         module: 'scenario-custom-keys',
                       }),
@@ -405,7 +453,7 @@ describe('Pino integration', () => {
                   message: { value: 'Custom message key', type: 'string' },
                   'sentry.origin': { value: 'auto.log.pino', type: 'string' },
                   'sentry.release': { value: '1.0', type: 'string' },
-                  'sentry.sdk.name': { value: 'sentry.javascript.node', type: 'string' },
+                  'sentry.sdk.name': { value: EXPECTED_SDK_NAME, type: 'string' },
                 },
               },
               {
@@ -421,7 +469,7 @@ describe('Pino integration', () => {
                   error: { value: expect.any(String), type: 'string' },
                   'sentry.origin': { value: 'auto.log.pino', type: 'string' },
                   'sentry.release': { value: '1.0', type: 'string' },
-                  'sentry.sdk.name': { value: 'sentry.javascript.node', type: 'string' },
+                  'sentry.sdk.name': { value: EXPECTED_SDK_NAME, type: 'string' },
                 },
               },
             ],

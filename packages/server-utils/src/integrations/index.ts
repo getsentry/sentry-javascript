@@ -15,8 +15,10 @@ import { mongooseIntegration } from './mongoose';
 import { lruMemoizerIntegration } from './lru-memoizer';
 import { langChainIntegration } from './langchain';
 import { langGraphIntegration } from './langgraph';
+import { piAiIntegration } from './pi-ai';
 import { piDurableIntegration } from './pi-durable';
 import { mastraIntegration } from './mastra';
+import { tanstackAIIntegration } from './tanstack-ai';
 import { mcpServerIntegration } from './mcp-server';
 import { vercelAIIntegration } from './vercel-ai';
 import { openAIIntegration } from './openai';
@@ -28,6 +30,7 @@ import { togetherAIIntegration } from './together-ai';
 import { typesafeIntegration } from './typesafe';
 import { postgresJsIntegration } from './postgresjs';
 import { neonIntegration } from './neon';
+import { clickhouseIntegration } from './clickhouse';
 import { firebaseIntegration } from './firebase';
 import { expressIntegration } from './express';
 import { fastifyIntegration } from './fastify';
@@ -35,6 +38,7 @@ import { nitroIntegration } from './nitro';
 import { hapiIntegration } from './hapi';
 import { honoIntegration } from './hono';
 import { koaIntegration } from './koa';
+import { orpcIntegration } from './orpc';
 import type { Integration } from '@sentry/core';
 import { awsIntegration } from './aws-sdk';
 
@@ -62,7 +66,9 @@ export function getTracingIntegrations(): Integration[] {
     langChainIntegration(),
     langGraphIntegration(),
     mastraIntegration(),
+    piAiIntegration(),
     piDurableIntegration(),
+    tanstackAIIntegration(),
     vercelAIIntegration(),
     openAIIntegration(),
     anthropicAIIntegration(),
@@ -73,8 +79,8 @@ export function getTracingIntegrations(): Integration[] {
     typesafeIntegration(),
     postgresJsIntegration(),
     neonIntegration(),
+    clickhouseIntegration(),
     firebaseIntegration(),
-    mcpServerIntegration(),
   ];
 }
 
@@ -91,5 +97,7 @@ export function getErrorIntegrations(): Integration[] {
     honoIntegration(),
     koaIntegration(),
     nitroIntegration(),
+    mcpServerIntegration(),
+    orpcIntegration(),
   ];
 }

@@ -1,6 +1,7 @@
 import { runInNewContext } from 'node:vm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseFetchArgs } from '../../../src/instrument/fetch';
+import { getFetchErrorStack } from '../../../src/utils/eventbuilder';
 import { GLOBAL_OBJ } from '../../../src/utils/worldwide';
 
 describe('instrument > parseFetchArgs', () => {
@@ -122,6 +123,22 @@ describe('instrument > addFetchInstrumentationHandler', () => {
     expect(error.message).toBe('Failed to fetch (example.com)');
   });
 
+  // `is-network-error` (and `p-retry`, which uses it) only treats Safari's "Load failed" as a
+  // network error when the error has no stack.
+  it('does not add a stack to a fetch error without its own stack', async () => {
+    const error = new TypeError('Load failed');
+    Reflect.deleteProperty(error, 'stack');
+
+    globalThis.fetch = vi.fn<typeof fetch>().mockRejectedValue(error);
+    addFetchInstrumentationHandler(() => undefined);
+
+    await expect(globalThis.fetch('https://example.com/path')).rejects.toBe(error);
+
+    expect(error.stack).toBeUndefined();
+    expect(Object.keys(error)).toEqual([]);
+    expect(getFetchErrorStack(error)).toContain('fetch.test.ts');
+  });
+
   describe('relative URLs', () => {
     const globalWithLocation = GLOBAL_OBJ as typeof GLOBAL_OBJ & { location?: { href: string } };
 
@@ -162,5 +179,44 @@ describe('instrument > addFetchInstrumentationHandler', () => {
 
       expect((await failWith(target)).message).toBe(expected);
     });
+  });
+});
+
+describe('instrument > addFetchEndInstrumentationHandler', () => {
+  const globalWithFetch = GLOBAL_OBJ as typeof GLOBAL_OBJ & { fetch?: (...args: unknown[]) => unknown };
+  const originalFetchDescriptor = Object.getOwnPropertyDescriptor(globalWithFetch, 'fetch');
+
+  afterEach(() => {
+    if (originalFetchDescriptor) {
+      Object.defineProperty(globalWithFetch, 'fetch', originalFetchDescriptor);
+    } else {
+      Reflect.deleteProperty(globalWithFetch, 'fetch');
+    }
+
+    vi.restoreAllMocks();
+  });
+
+  it('unrefs the body-read timeout timers so they cannot keep a Node process alive', async () => {
+    vi.resetModules();
+    const isBrowserModule = await import('../../../src/utils/isBrowser');
+    vi.spyOn(isBrowserModule, 'isBrowser').mockReturnValue(false);
+    const timerModule = await import('../../../src/utils/timer');
+    const safeUnrefSpy = vi.spyOn(timerModule, 'safeUnref');
+    const { addFetchEndInstrumentationHandler } = await import('../../../src/instrument/fetch');
+
+    globalWithFetch.fetch = vi.fn(() => Promise.resolve(new Response('body')));
+    const bodyResolved = new Promise<void>(resolve => {
+      addFetchEndInstrumentationHandler(() => resolve());
+    });
+
+    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+    await globalWithFetch.fetch('https://example.com');
+    await bodyResolved;
+
+    expect(setTimeoutSpy).toHaveBeenCalledWith(expect.any(Function), 90_000);
+    expect(setTimeoutSpy).toHaveBeenCalledWith(expect.any(Function), 5000);
+    for (const { value: timer } of setTimeoutSpy.mock.results) {
+      expect(safeUnrefSpy).toHaveBeenCalledWith(timer);
+    }
   });
 });

@@ -19,6 +19,7 @@ export type {
   Stacktrace,
   Thread,
   User,
+  ExhaustiveDataCollection,
 } from '@sentry/core';
 
 export type { DenoOptions } from './types';
@@ -150,6 +151,7 @@ export type { DenoServeIntegrationOptions } from './integrations/deno-serve';
 export { fetchIntegration } from './integrations/fetch';
 export type { FetchIntegrationOptions } from '@sentry/core';
 export { denoHttpIntegration } from './integrations/http';
+export { modulesIntegration } from './integrations/modules';
 export type { DenoHttpIntegrationOptions } from './integrations/http';
 
 // The orchestrion channel integrations, re-exported from `@sentry/server-utils`.
@@ -160,6 +162,9 @@ export {
   amqplibIntegration,
   anthropicAIIntegration,
   awsIntegration,
+  BullMQTelemetry,
+  createSentryWinstonTransport,
+  cron,
   dataloaderIntegration,
   redisIntegration,
   expressIntegration,
@@ -177,6 +182,7 @@ export {
   langChainIntegration,
   langGraphIntegration,
   mastraIntegration,
+  piAiIntegration,
   piDurableIntegration,
   mcpServerIntegration,
   SentryMastraExporter,
@@ -188,14 +194,18 @@ export {
   mysql2Integration,
   nitroIntegration,
   mistralAIIntegration,
+  orpcIntegration,
   openAIIntegration,
+  pinoIntegration,
   groqIntegration,
+  tanstackAIIntegration,
   togetherAIIntegration,
   typesafeIntegration,
   postgresIntegration,
   postgresJsIntegration,
   neonIntegration,
   bullmqJobSchedulerIntegration,
+  clickhouseIntegration,
   cronJobIntegration,
   nodeCronIntegration,
   nodeScheduleIntegration,
@@ -203,6 +213,14 @@ export {
   eveConversationHook,
   eveIntegration,
   getInstrumentedModuleNames,
+} from '@sentry/server-utils';
+export {
+  // oxlint-disable-next-line typescript/no-deprecated
+  expressErrorHandler,
+  // oxlint-disable-next-line typescript/no-deprecated
+  setupExpressErrorHandler,
+  // oxlint-disable-next-line typescript/no-deprecated
+  setupHapiErrorHandler,
 } from '@sentry/server-utils';
 export { openTelemetryIntegration, getOtlpTracesEndpoint } from '@sentry/server-utils/no-diagnostic-channels';
 // Deprecated aliases kept for back-compat. Each forwards to the shared

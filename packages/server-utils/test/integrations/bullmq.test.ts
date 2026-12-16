@@ -1,388 +1,720 @@
-import { createHash } from 'node:crypto';
-import { EventEmitter } from 'node:events';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  MESSAGING_BULLMQ_JOBS_COMPLETED,
+  MESSAGING_BULLMQ_JOBS_FAILED,
+  MESSAGING_BULLMQ_QUEUE_JOBS,
+  MESSAGING_PROCESS_DURATION,
+} from '@sentry/conventions/metrics';
 import * as SentryCore from '@sentry/core';
-import { afterEach, beforeEach, describe, expect, type MockInstance, test, vi } from 'vitest';
-import { instrumentWorker } from '../../src/integrations/bullmq';
+import { BullMQTelemetry } from '../../src/integrations/bullmq';
 
-function schedulerJob(id: string, repeat: Record<string, unknown>, attempt: Record<string, unknown> = {}): object {
+vi.mock('@sentry/core', async importOriginal => {
+  const actual = await importOriginal<typeof SentryCore>();
   return {
-    id: `repeat:${id}:1767225600000`,
-    queueQualifiedName: 'bull:reports',
-    timestamp: 1767225500000,
-    name: 'job',
-    repeatJobKey: id,
-    attemptsStarted: 1,
-    attemptsMade: 0,
-    opts: { repeat: { count: 1, ...repeat } },
-    ...attempt,
+    ...actual,
+    startInactiveSpan: vi.fn(() => mockOtelSpan()),
+    getActiveSpan: vi.fn(() => undefined),
+    getCurrentScope: vi.fn(() => mockScope()),
+    withActiveSpan: vi.fn((_span, fn) => fn()),
+    startNewTrace: vi.fn(fn => fn()),
+    withIsolationScope: vi.fn(fn => fn()),
+    spanToTraceHeader: vi.fn(() => '00-traceid-spanid-01'),
+    captureException: vi.fn(),
+    metrics: {
+      count: vi.fn(),
+      distribution: vi.fn(),
+      gauge: vi.fn(),
+    },
+  };
+});
+
+function mockOtelSpan() {
+  return {
+    setAttribute: vi.fn(),
+    setAttributes: vi.fn(),
+    addEvent: vi.fn(),
+    addLink: vi.fn(),
+    recordException: vi.fn(),
+    setStatus: vi.fn(),
+    end: vi.fn(),
+    spanContext: () => ({ spanId: 'abc123', traceId: 'def456', traceFlags: 1 }),
   };
 }
 
-// BullMQ sets `finishedOn` when a job fails for the last time.
-function finalFailure(job: object): object {
-  return Object.assign(job, { finishedOn: Date.now() });
+function mockScope() {
+  return {
+    setTag: vi.fn(),
+    setContext: vi.fn(),
+  };
 }
 
-describe('bullmqJobSchedulerIntegration', () => {
-  let captureCheckInSpy: MockInstance;
+beforeEach(() => {
+  vi.clearAllMocks();
+});
 
-  beforeEach(() => {
-    captureCheckInSpy = vi.spyOn(SentryCore, 'captureCheckIn').mockReturnValue('check-in-id');
+describe('BullMQTelemetry', () => {
+  it('does not create a meter by default', () => {
+    const telemetry = new BullMQTelemetry();
+
+    expect(telemetry.meter).toBeUndefined();
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
+  it('creates a meter when enableMetrics is true', () => {
+    const telemetry = new BullMQTelemetry({ enableMetrics: true });
 
-  function createWorker(
-    opts: object = {},
-  ): EventEmitter & { processFn: (job: object, ...args: unknown[]) => unknown; opts: object } {
-    return Object.assign(new EventEmitter(), {
-      name: 'reports',
-      processFn: vi.fn((_job: object, ..._args: unknown[]) => 'result'),
-      opts,
+    expect(telemetry.meter).toBeDefined();
+  });
+});
+
+describe('SentryBullMQTracer', () => {
+  describe('startSpan', () => {
+    it.each([
+      { name: 'add myQueue', expectedOp: 'queue.publish', expectedOrigin: 'auto.queue.bullmq.producer' },
+      { name: 'addBulk myQueue', expectedOp: 'queue.publish', expectedOrigin: 'auto.queue.bullmq.producer' },
+      { name: 'addFlow myQueue', expectedOp: 'queue.publish', expectedOrigin: 'auto.queue.bullmq.producer' },
+      { name: 'addBulkFlows myQueue', expectedOp: 'queue.publish', expectedOrigin: 'auto.queue.bullmq.producer' },
+      { name: 'pause myQueue', expectedOp: 'queue', expectedOrigin: 'auto.queue.bullmq' },
+      { name: 'close myQueue', expectedOp: 'queue', expectedOrigin: 'auto.queue.bullmq' },
+      { name: 'drain myQueue', expectedOp: 'queue', expectedOrigin: 'auto.queue.bullmq' },
+      { name: 'getNextJob myQueue', expectedOp: 'queue', expectedOrigin: 'auto.queue.bullmq' },
+      { name: 'moveStalledJobsToWait myQueue', expectedOp: 'queue', expectedOrigin: 'auto.queue.bullmq' },
+    ])('maps "$name" to op=$expectedOp and origin=$expectedOrigin', ({ name, expectedOp, expectedOrigin }) => {
+      const telemetry = new BullMQTelemetry();
+
+      telemetry.tracer.startSpan(name);
+
+      expect(SentryCore.startInactiveSpan).toHaveBeenCalledWith({
+        name,
+        attributes: {
+          'sentry.op': expectedOp,
+          'sentry.origin': expectedOrigin,
+          'messaging.system': 'bullmq',
+        },
+        onlyIfParent: expectedOp === 'queue',
+      });
+      expect(SentryCore.startNewTrace).not.toHaveBeenCalled();
     });
+
+    it('maps "process myQueue" to op=queue.process and origin=auto.queue.bullmq.consumer', () => {
+      const telemetry = new BullMQTelemetry();
+
+      telemetry.tracer.startSpan('process myQueue');
+
+      expect(SentryCore.startInactiveSpan).toHaveBeenCalledWith({
+        name: 'process myQueue',
+        attributes: {
+          'sentry.op': 'queue.process',
+          'sentry.origin': 'auto.queue.bullmq.consumer',
+          'messaging.system': 'bullmq',
+        },
+      });
+    });
+
+    it('merges attributes from SpanOptions and gives them messaging keys', () => {
+      const telemetry = new BullMQTelemetry();
+
+      telemetry.tracer.startSpan('add emails', {
+        attributes: { 'bullmq.queue.name': 'emails', 'bullmq.job.name': 'welcome-email' },
+      });
+
+      expect(SentryCore.startInactiveSpan).toHaveBeenCalledWith({
+        name: 'add emails',
+        attributes: {
+          'sentry.op': 'queue.publish',
+          'sentry.origin': 'auto.queue.bullmq.producer',
+          'messaging.system': 'bullmq',
+          'messaging.destination.name': 'emails',
+          'messaging.bullmq.job.name': 'welcome-email',
+        },
+        onlyIfParent: false,
+      });
+    });
+
+    it('starts each queue.process span in a new trace', () => {
+      const telemetry = new BullMQTelemetry();
+
+      telemetry.tracer.startSpan('process notifications');
+
+      expect(SentryCore.startNewTrace).toHaveBeenCalledOnce();
+    });
+
+    it('adds span link to producer when context has producerSpanContext', () => {
+      const telemetry = new BullMQTelemetry();
+      const otelSpan = mockOtelSpan();
+      vi.mocked(SentryCore.startInactiveSpan).mockReturnValueOnce(otelSpan as any);
+
+      telemetry.tracer.startSpan('process myQueue', undefined, {
+        span: undefined,
+        scope: mockScope() as any,
+        producerSpanContext: {
+          traceId: 'aabbccddaabbccddaabbccddaabbccdd',
+          spanId: '1122334455667788',
+          sampled: true,
+        },
+      });
+
+      expect(otelSpan.addLink).toHaveBeenCalledWith({
+        context: {
+          traceId: 'aabbccddaabbccddaabbccddaabbccdd',
+          spanId: '1122334455667788',
+          traceFlags: 1,
+        },
+        attributes: {
+          'sentry.link.type': 'message_origin',
+        },
+      });
+    });
+
+    it('adds the span link with traceFlags 0 when the producer span was not sampled', () => {
+      const telemetry = new BullMQTelemetry();
+      const otelSpan = mockOtelSpan();
+      vi.mocked(SentryCore.startInactiveSpan).mockReturnValueOnce(otelSpan as any);
+
+      telemetry.tracer.startSpan('process myQueue', undefined, {
+        span: undefined,
+        scope: mockScope() as any,
+        producerSpanContext: {
+          traceId: 'aabbccddaabbccddaabbccddaabbccdd',
+          spanId: '1122334455667788',
+          sampled: false,
+        },
+      });
+
+      expect(otelSpan.addLink).toHaveBeenCalledWith({
+        context: {
+          traceId: 'aabbccddaabbccddaabbccddaabbccdd',
+          spanId: '1122334455667788',
+          traceFlags: 0,
+        },
+        attributes: {
+          'sentry.link.type': 'message_origin',
+        },
+      });
+    });
+
+    it('does not add span link when context has no producerSpanContext', () => {
+      const telemetry = new BullMQTelemetry();
+      const otelSpan = mockOtelSpan();
+      vi.mocked(SentryCore.startInactiveSpan).mockReturnValueOnce(otelSpan as any);
+
+      telemetry.tracer.startSpan('process myQueue', undefined, {
+        span: undefined,
+        scope: mockScope() as any,
+      });
+
+      expect(otelSpan.addLink).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe('SentryBullMQSpan', () => {
+  function createSpan() {
+    const telemetry = new BullMQTelemetry();
+    const otelSpan = mockOtelSpan();
+    const scope = mockScope();
+    vi.mocked(SentryCore.startInactiveSpan).mockReturnValueOnce(otelSpan as any);
+    vi.mocked(SentryCore.getCurrentScope).mockReturnValueOnce(scope as any);
+    const span = telemetry.tracer.startSpan('process emails');
+    return { span, otelSpan, scope };
   }
 
-  function runJob(
-    job: object,
-    outcome: 'completed' | 'failed' = 'completed',
-    worker = createWorker(),
-    major: 5 | 6 = 5,
-  ): void {
-    instrumentWorker(worker, {}, major);
-    worker.processFn(job);
-    if (outcome === 'failed') {
-      worker.emit('failed', finalFailure(job), new Error('boom'), 'active');
-    } else {
-      worker.emit('completed', job, 'result', 'active');
-    }
-  }
+  it('replaces the BullMQ attributes that have a messaging convention and prefixes the others', () => {
+    const { span, otelSpan } = createSpan();
 
-  function sentConfig(repeat: Record<string, unknown>, major: 5 | 6 = 5): unknown {
-    runJob(schedulerJob('my-scheduler', repeat), 'completed', createWorker(), major);
-    return captureCheckInSpy.mock.calls[0]?.[1];
-  }
+    span.setAttributes({
+      'bullmq.queue.name': 'emails',
+      'bullmq.queue.operation': 'process',
+      'bullmq.job.id': '42',
+      'bullmq.job.attempts.made': 3,
+      'bullmq.job.bulk.count': 5,
+      'bullmq.worker.id': '03327d57-05cc-4528-9d24-c59bf6520039',
+      'bullmq.job.name': 'welcome-email',
+      'bullmq.worker.name': 'mailer',
+    });
 
-  function expectSkipped(repeat: Record<string, unknown>, major: 5 | 6 = 5): void {
-    runJob(schedulerJob('my-scheduler', repeat), 'failed', createWorker(), major);
-    const worker = createWorker();
-    instrumentWorker(worker, {}, major);
-    worker.emit('failed', finalFailure(schedulerJob('my-scheduler', repeat)), new Error('stalled'), 'active');
-    expect(captureCheckInSpy).not.toHaveBeenCalled();
-  }
-
-  test('sends in_progress and ok check-ins with the scheduler id as slug', () => {
-    runJob(schedulerJob('daily-report', { pattern: '0 9 * * 1-5', tz: 'Europe/Vienna' }));
-
-    const config = { schedule: { type: 'crontab', value: '0 9 * * 1-5' }, timezone: 'Europe/Vienna' };
-    expect(captureCheckInSpy).toHaveBeenNthCalledWith(
-      1,
-      { monitorSlug: 'reports-daily-report', status: 'in_progress', checkInId: expect.stringMatching(/^[\da-f]{32}$/) },
-      config,
-    );
-    const checkInId = captureCheckInSpy.mock.calls[0]?.[0].checkInId;
-    expect(captureCheckInSpy).toHaveBeenNthCalledWith(
-      2,
-      { monitorSlug: 'reports-daily-report', status: 'ok', checkInId, duration: expect.any(Number) },
-      config,
-    );
-  });
-
-  test('sends an error check-in when the job fails', () => {
-    runJob(schedulerJob('daily-report', { every: 60_000 }), 'failed');
-
-    expect(captureCheckInSpy).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'error' }), expect.anything());
-  });
-
-  test.each([
-    ['0 0 9 * * *', '0 9 * * *'],
-    ['*/15 9-17 * * mon-fri', '*/15 9-17 * * 1-5'],
-    ['0 0 1 JAN *', '0 0 1 1 *'],
-    ['0 0 L * *', '0 0 L * *'],
-    ['0 0 * * 5L', '0 0 * * 5L'],
-    ['0 0 * * 1#2', '0 0 * * 1#2'],
-    ['0 0 1 * 1', '0 0 1 * 1'],
-    ['0 0 1 * 0-6', '0 0 1 * 0-6'],
-    ['@daily', '0 0 * * *'],
-  ])('converts pattern %j to crontab %j', (pattern, crontab) => {
-    expect(sentConfig({ pattern, tz: 'UTC' })).toEqual({
-      schedule: { type: 'crontab', value: crontab },
-      timezone: 'UTC',
+    expect(otelSpan.setAttributes).toHaveBeenCalledWith({
+      'messaging.bullmq.job.name': 'welcome-email',
+      'messaging.bullmq.worker.name': 'mailer',
+      'messaging.destination.name': 'emails',
+      'messaging.operation.name': 'process',
+      'messaging.message.id': '42',
+      'messaging.message.retry.count': 2,
+      'messaging.batch.message_count': 5,
+      'messaging.client.id': '03327d57-05cc-4528-9d24-c59bf6520039',
     });
   });
 
-  test.each([
-    '*/10 * * * * *',
-    '0 0 ? * 1',
-    '0 0 15W * *',
-    '0 0 */2 * 1',
-    '0 0 1 * */2',
-    '0 0 1-31 * 1',
-    '0 0 * * * * 2026',
-  ])('skips pattern %j', pattern => {
-    expectSkipped({ pattern, tz: 'UTC' });
-  });
+  it('replaces the queue name when BullMQ sets it with setAttribute', () => {
+    const { span, otelSpan } = createSpan();
 
-  test('uses the local time zone without tz', () => {
-    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    expect(sentConfig({ pattern: '0 * * * *' })).toEqual({
-      schedule: { type: 'crontab', value: '0 * * * *' },
-      timezone,
+    span.setAttribute('bullmq.queue.name', 'emails');
+
+    expect(otelSpan.setAttributes).toHaveBeenCalledWith({
+      'messaging.destination.name': 'emails',
     });
   });
 
-  test.each([true, 1])('uses UTC with utc: %j', utc => {
-    expect(sentConfig({ pattern: '0 * * * *', tz: 'Europe/Vienna', utc })).toEqual({
-      schedule: { type: 'crontab', value: '0 * * * *' },
-      timezone: 'UTC',
+  it('sets a retry count of 0 for the first attempt', () => {
+    const { span, otelSpan } = createSpan();
+
+    span.setAttributes({ 'bullmq.job.attempts.made': 1 });
+
+    expect(otelSpan.setAttributes).toHaveBeenCalledWith({
+      'messaging.message.retry.count': 0,
     });
   });
 
-  test('ignores utc on BullMQ 6', () => {
-    expect(sentConfig({ pattern: '0 * * * *', tz: 'Europe/Vienna', utc: true }, 6)).toEqual({
-      schedule: { type: 'crontab', value: '0 * * * *' },
-      timezone: 'Europe/Vienna',
+  it('leaves out the BullMQ attributes that hold JSON strings', () => {
+    const { span, otelSpan } = createSpan();
+
+    span.setAttributes({
+      'bullmq.job.id': '42',
+      'bullmq.job.options': '{"removeChildren":true}',
+      'bullmq.job.progress': '{"percentage":50}',
+      'bullmq.queue.options': '{"count":10}',
+      'bullmq.worker.options': '{"block":false}',
+    });
+
+    expect(otelSpan.setAttributes).toHaveBeenCalledWith({
+      'messaging.message.id': '42',
     });
   });
 
-  test.each([
-    ['0 9 * * 1', '0 9 * * 1#2'],
-    ['0 0 9 * * mon', '0 9 * * 1#2'],
-  ])('reads nthDayOfWeek with %j as %j', (pattern, crontab) => {
-    expect(sentConfig({ pattern, nthDayOfWeek: 2, tz: 'UTC' })).toEqual({
-      schedule: { type: 'crontab', value: crontab },
-      timezone: 'UTC',
+  it('uses snake_case for the words of multi-word BullMQ keys', () => {
+    const { span, otelSpan } = createSpan();
+
+    span.setAttributes({
+      'bullmq.job.processed.timestamp': 1,
+      'bullmq.queue.event.max.length': 2,
+      'bullmq.queue.rate.limit': 3,
+      'bullmq.worker.do.not.wait.active': 4,
+      'bullmq.worker.force.close': 5,
+      'bullmq.worker.jobs.to.extend.locks': 6,
+      'bullmq.worker.rate.limit': 7,
+      'bullmq.worker.stalled.jobs': 8,
+    });
+
+    expect(otelSpan.setAttributes).toHaveBeenCalledWith({
+      'messaging.bullmq.job.processed_timestamp': 1,
+      'messaging.bullmq.queue.event.max_length': 2,
+      'messaging.bullmq.queue.rate_limit': 3,
+      'messaging.bullmq.worker.do_not_wait_active': 4,
+      'messaging.bullmq.worker.force_close': 5,
+      'messaging.bullmq.worker.jobs_to_extend_locks': 6,
+      'messaging.bullmq.worker.rate_limit': 7,
+      'messaging.bullmq.worker.stalled_jobs': 8,
     });
   });
 
-  test.each([
-    ['0 9 * * *', 2],
-    ['0 9 * * 1-5', 2],
-    ['0 9 * * 1,3', 2],
-    ['0 9 * * 5L', 2],
-    ['0 9 * * 1#3', 2],
-    ['0 9 1 * 1', 2],
-    ['0 9 * * 1', 6],
-    ['0 9 * * 1', '2'],
-  ])('skips %j with nthDayOfWeek %j', (pattern, nthDayOfWeek) => {
-    expectSkipped({ pattern, nthDayOfWeek, tz: 'UTC' });
-  });
+  it('leaves out the deprecated bullmq.job.finished.timestamp', () => {
+    const { span, otelSpan } = createSpan();
 
-  test('ignores nthDayOfWeek on BullMQ 6', () => {
-    expect(sentConfig({ pattern: '0 9 * * 1', nthDayOfWeek: 2, tz: 'UTC' }, 6)).toEqual({
-      schedule: { type: 'crontab', value: '0 9 * * 1' },
-      timezone: 'UTC',
+    span.setAttributes({
+      'bullmq.job.finished.timestamp': 1791184722000,
+      'bullmq.job.attempt_finished_timestamp': 1791184722000,
+    });
+
+    expect(otelSpan.setAttributes).toHaveBeenCalledWith({
+      'messaging.bullmq.job.attempt_finished_timestamp': 1791184722000,
     });
   });
 
-  test('logs why a scheduler is not monitored once', () => {
-    const logSpy = vi.spyOn(SentryCore.debug, 'log').mockImplementation(() => undefined);
-    const worker = createWorker();
-    instrumentWorker(worker, {}, 5);
-    for (let run = 0; run < 2; run++) {
-      const job = schedulerJob('limited', { every: 60_000, limit: 3 });
-      worker.processFn(job);
-      worker.emit('completed', job, 'result', 'active');
-    }
+  it('sends bullmq.job.status as messaging.bullmq.job.state', () => {
+    const { span, otelSpan } = createSpan();
 
-    expect(logSpy).toHaveBeenCalledTimes(1);
-    expect(logSpy).toHaveBeenCalledWith('[BullMQJobScheduler] Not monitoring reports-limited: it sets a limit.');
+    span.setAttributes({ 'bullmq.job.status': 'completed' });
+
+    expect(otelSpan.setAttributes).toHaveBeenCalledWith({
+      'messaging.bullmq.job.state': 'completed',
+    });
   });
 
-  test('remembers only the last 100 schedulers it logged', () => {
-    const logSpy = vi.spyOn(SentryCore.debug, 'log').mockImplementation(() => undefined);
-    const worker = createWorker();
-    instrumentWorker(worker, {}, 5);
-    for (const id of ['first', ...Array.from({ length: 100 }, (_, i) => `other-${i}`), 'first']) {
-      worker.emit('completed', schedulerJob(id, { every: 60_000, limit: 3 }), 'result', 'active');
-    }
+  it('prefers bullmq.job.state when BullMQ sets it together with bullmq.job.status', () => {
+    const { span, otelSpan } = createSpan();
 
-    expect(logSpy.mock.calls.filter(([message]) => String(message).includes('reports-first:'))).toHaveLength(2);
+    span.setAttributes({ 'bullmq.job.state': 'failed', 'bullmq.job.status': 'completed' });
+
+    expect(otelSpan.setAttributes).toHaveBeenCalledWith({
+      'messaging.bullmq.job.state': 'failed',
+    });
   });
 
-  test('skips a fixed UTC offset', () => {
-    expectSkipped({ pattern: '0 * * * *', tz: 'UTC+5' });
+  it('passes events to the OTel span without renaming their attributes', () => {
+    const { span, otelSpan } = createSpan();
+
+    span.addEvent('job completed', { 'bullmq.job.result': '{"sent":true}' });
+
+    expect(otelSpan.addEvent).toHaveBeenCalledWith('job completed', { 'bullmq.job.result': '{"sent":true}' });
   });
 
-  test.each([
-    [300_000, { type: 'interval', value: 5, unit: 'minute' }],
-    [7_200_000, { type: 'interval', value: 2, unit: 'hour' }],
-    [86_400_000, { type: 'interval', value: 1, unit: 'day' }],
-  ])('converts every %j ms to an interval', (every, schedule) => {
-    expect(sentConfig({ every })).toEqual({ schedule });
-  });
+  describe('recordException', () => {
+    it('records Error instances on the OTel span without capturing them', () => {
+      const { span, otelSpan } = createSpan();
+      const error = new Error('Redis connection refused');
 
-  test.each([30_000, 90_000])('skips every %j ms', every => {
-    expectSkipped({ every });
-  });
+      span.recordException(error);
 
-  test.each([{ limit: 3 }, { endDate: Date.now() + 60_000 }])('skips a scheduler that ends: %j', end => {
-    expectSkipped({ every: 60_000, ...end });
-  });
-
-  test.each([
-    ['a job that is not from a scheduler', { name: 'job', opts: {} }],
-    [
-      'a legacy repeatable job',
-      schedulerJob(createHash('md5').update('job::::60000').digest('hex'), { every: 60_000, offset: 1000 }),
-    ],
-    [
-      'a legacy repeatable job with a jobId and tz',
-      schedulerJob(createHash('md5').update('job:my-id::UTC:0 * * * *').digest('hex'), {
-        pattern: '0 * * * *',
-        tz: 'UTC',
-        jobId: 'my-id',
-      }),
-    ],
-    [
-      'a legacy repeatable job from a queue that hashes keys with sha1',
-      schedulerJob(createHash('sha1').update('job::::60000').digest('hex'), { every: 60_000 }),
-    ],
-    ['a legacy repeatable job with an unhashed key', schedulerJob('job::::60000', { every: 60_000 })],
-    ['a legacy repeatable job with a custom key', schedulerJob('custom-key', { every: 60_000, key: 'custom-key' })],
-    ['an excluded scheduler', schedulerJob('cache-warmup', { every: 60_000 })],
-    ['a scheduler matching an excluded pattern', schedulerJob('tmp-cleanup', { every: 60_000 })],
-  ])('ignores %s', (_, job) => {
-    const worker = createWorker();
-    instrumentWorker(worker, { excludeJobSchedulers: ['cache-warmup', /^tmp-/] }, 5);
-    worker.processFn(job);
-    worker.emit('failed', finalFailure(job));
-
-    expect(captureCheckInSpy).not.toHaveBeenCalled();
-  });
-
-  test("ignores a legacy repeatable job hashed with the worker's repeatKeyHashAlgorithm", () => {
-    const worker = createWorker({ settings: { repeatKeyHashAlgorithm: 'sha384' } });
-    const job = schedulerJob(createHash('sha384').update('job::::60000').digest('hex'), { every: 60_000 });
-    runJob(job, 'completed', worker);
-
-    expect(captureCheckInSpy).not.toHaveBeenCalled();
-  });
-
-  test('logs that a legacy repeatable job with an endDate is not monitored once', () => {
-    const logSpy = vi.spyOn(SentryCore.debug, 'log').mockImplementation(() => undefined);
-    const endDate = Date.UTC(2030, 0, 1);
-    const id = createHash('md5').update(`job::${endDate}::60000`).digest('hex');
-    const worker = createWorker();
-    instrumentWorker(worker, {}, 5);
-    for (let run = 0; run < 2; run++) {
-      const job = schedulerJob(id, { every: 60_000, endDate: new Date(endDate).toISOString() });
-      worker.processFn(job);
-      worker.emit('completed', job, 'result', 'active');
-    }
-
-    expect(captureCheckInSpy).not.toHaveBeenCalled();
-    expect(logSpy).toHaveBeenCalledTimes(1);
-    expect(logSpy).toHaveBeenCalledWith(
-      `[BullMQJobScheduler] Not monitoring reports-${id}: it is a repeatable job added with queue.add, not a job scheduler.`,
-    );
-  });
-
-  test.each(['0123456789abcdef0123456789abcdef', 'a:b:c:d:e'])('monitors a scheduler with the id %j', id => {
-    runJob(schedulerJob(id, { every: 60_000 }));
-
-    expect(captureCheckInSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ monitorSlug: `reports-${id}`, status: 'ok' }),
-      expect.anything(),
-    );
-  });
-
-  test('calls the processor with the worker and its arguments', () => {
-    const worker = createWorker();
-    const processor = worker.processFn;
-    instrumentWorker(worker, {}, 5);
-    const job = schedulerJob('my-scheduler', { every: 60_000 });
-
-    expect(worker.processFn.call(worker, job, 'token')).toBe('result');
-    expect(processor).toHaveBeenCalledWith(job, 'token');
-    expect(vi.mocked(processor).mock.contexts[0]).toBe(worker);
-  });
-
-  test('sends an error check-in for a job that fails without running the processor', () => {
-    const worker = createWorker();
-    instrumentWorker(worker, {}, 5);
-    const job = finalFailure(schedulerJob('my-scheduler', { every: 60_000 }, { attemptsStarted: 3 }));
-    worker.emit('failed', job, new Error('job started more than allowable limit'), 'active');
-
-    expect(captureCheckInSpy).toHaveBeenCalledTimes(1);
-    expect(captureCheckInSpy).toHaveBeenCalledWith(
-      { monitorSlug: 'reports-my-scheduler', status: 'error', checkInId: expect.any(String) },
-      { schedule: { type: 'interval', value: 1, unit: 'minute' } },
-    );
-  });
-
-  test('keeps one check-in open across retries, on any worker', () => {
-    const repeat = { every: 60_000 };
-    const firstWorker = createWorker();
-    instrumentWorker(firstWorker, {}, 5);
-    const firstAttempt = schedulerJob('my-scheduler', repeat);
-    firstWorker.processFn(firstAttempt);
-    firstWorker.emit('failed', Object.assign(firstAttempt, { attemptsMade: 1 }), new Error('boom'), 'active');
-
-    const secondWorker = createWorker();
-    instrumentWorker(secondWorker, {}, 5);
-    const retry = schedulerJob('my-scheduler', repeat, { attemptsStarted: 2, attemptsMade: 1 });
-    secondWorker.processFn(retry);
-    secondWorker.emit('completed', retry, 'result', 'active');
-
-    const checkIns = captureCheckInSpy.mock.calls.map(([checkIn]) => checkIn);
-    const checkInId = checkIns[0].checkInId;
-    // Without a duration, Sentry measures from the first attempt's `in_progress` check-in.
-    expect(checkIns).toEqual([
-      { monitorSlug: 'reports-my-scheduler', status: 'in_progress', checkInId },
-      { monitorSlug: 'reports-my-scheduler', status: 'in_progress', checkInId },
-      { monitorSlug: 'reports-my-scheduler', status: 'ok', checkInId },
-    ]);
-  });
-
-  test('uses a different check-in id for each run', () => {
-    runJob(schedulerJob('my-scheduler', { every: 60_000 }));
-    runJob(schedulerJob('my-scheduler', { every: 60_000 }, { id: 'repeat:my-scheduler:1767225660000' }));
-
-    const [first, , second] = captureCheckInSpy.mock.calls.map(([checkIn]) => checkIn.checkInId);
-    expect(first).not.toBe(second);
-  });
-
-  test('sends an ok check-in for a job that completes without running the processor', () => {
-    const worker = createWorker();
-    instrumentWorker(worker, {}, 5);
-    worker.emit('completed', schedulerJob('my-scheduler', { every: 60_000 }), 'result', 'active');
-
-    expect(captureCheckInSpy).toHaveBeenCalledWith(
-      { monitorSlug: 'reports-my-scheduler', status: 'ok', checkInId: expect.any(String) },
-      { schedule: { type: 'interval', value: 1, unit: 'minute' } },
-    );
-  });
-
-  test('skips patterns with a custom repeat strategy', () => {
-    const worker = createWorker({ settings: { repeatStrategy: () => Date.now() } });
-    instrumentWorker(worker, {}, 5);
-    for (const repeat of [{ pattern: '0 * * * *', tz: 'UTC' }, { every: 60_000 }]) {
-      const job = schedulerJob('my-scheduler', repeat);
-      worker.processFn(job);
-      worker.emit('completed', job, 'result', 'active');
-    }
-
-    expect(captureCheckInSpy.mock.calls.map(([, config]) => config)).toEqual([
-      { schedule: { type: 'interval', value: 1, unit: 'minute' } },
-      { schedule: { type: 'interval', value: 1, unit: 'minute' } },
-    ]);
-  });
-
-  test('instruments a worker only once', () => {
-    const worker = createWorker();
-    instrumentWorker(worker, {}, 5);
-    runJob(schedulerJob('my-scheduler', { every: 60_000 }), 'completed', worker);
-
-    expect(captureCheckInSpy).toHaveBeenCalledTimes(2);
-  });
-
-  test('does not throw into the worker when sending a check-in fails', () => {
-    captureCheckInSpy.mockImplementation(() => {
-      throw new Error('sentry failed');
+      expect(otelSpan.recordException).toHaveBeenCalledWith(error);
+      expect(SentryCore.captureException).not.toHaveBeenCalled();
     });
 
-    expect(() => runJob(schedulerJob('my-scheduler', { every: 60_000 }))).not.toThrow();
+    it('wraps non-Error exception objects in an Error', () => {
+      const { span, otelSpan } = createSpan();
+
+      span.recordException({ code: 503, message: 'Service unavailable' });
+
+      expect(otelSpan.recordException).toHaveBeenCalledWith(new Error('Service unavailable'));
+      expect(SentryCore.captureException).not.toHaveBeenCalled();
+    });
+
+    it('wraps string exceptions in an Error', () => {
+      const { span, otelSpan } = createSpan();
+
+      (span as any).recordException('Connection timed out');
+
+      expect(otelSpan.recordException).toHaveBeenCalledWith(new Error('Connection timed out'));
+      expect(SentryCore.captureException).not.toHaveBeenCalled();
+    });
+
+    it('uses fallback message when non-Error exception has no message', () => {
+      const { span, otelSpan } = createSpan();
+
+      span.recordException({ code: 500 });
+
+      expect(otelSpan.recordException).toHaveBeenCalledWith(new Error('Unknown error'));
+      expect(SentryCore.captureException).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('addEvent', () => {
+    it('captures exception when event name is "job failed"', () => {
+      const { span } = createSpan();
+
+      span.addEvent('job failed', { 'bullmq.job.failed.reason': 'Connection refused' });
+
+      expect(SentryCore.captureException).toHaveBeenCalledWith(new Error('Connection refused'), {
+        mechanism: { handled: false, type: 'auto.queue.bullmq' },
+      });
+    });
+
+    it('captures the job error that BullMQ recorded before the "job failed" event', () => {
+      const { span } = createSpan();
+      const error = new TypeError('Cannot read properties of undefined');
+
+      span.recordException(error);
+      span.addEvent('job failed', { 'bullmq.job.failed.reason': error.message });
+
+      expect(SentryCore.captureException).toHaveBeenCalledTimes(1);
+      expect(SentryCore.captureException).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'TypeError', stack: error.stack }),
+        { mechanism: { handled: false, type: 'auto.queue.bullmq' } },
+      );
+    });
+
+    it('captures an error without a stack from the reason when BullMQ recorded only a string', () => {
+      const { span } = createSpan();
+
+      (span as any).recordException('Connection timed out');
+      span.addEvent('job failed', { 'bullmq.job.failed.reason': 'Connection refused' });
+
+      expect(SentryCore.captureException).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'Connection refused', stack: undefined }),
+        { mechanism: { handled: false, type: 'auto.queue.bullmq' } },
+      );
+    });
+
+    it('sets the error status on the span when the event name is "job failed"', () => {
+      const { span, otelSpan } = createSpan();
+
+      span.addEvent('job failed', { 'bullmq.job.failed.reason': 'Connection refused' });
+
+      expect(otelSpan.setStatus).toHaveBeenCalledWith({
+        code: SentryCore.SPAN_STATUS_ERROR,
+        message: 'internal_error',
+      });
+    });
+
+    it('does not capture an exception or set an error status for other event names', () => {
+      const { span, otelSpan } = createSpan();
+
+      span.addEvent('job completed', { 'bullmq.job.result': '{"ok":true}' });
+
+      expect(SentryCore.captureException).not.toHaveBeenCalled();
+      expect(otelSpan.setStatus).not.toHaveBeenCalled();
+    });
+  });
+
+  it('returns context with span and scope from setSpanOnContext', () => {
+    const { span, otelSpan, scope } = createSpan();
+    const inputContext = { existingKey: 'value' };
+
+    const result = span.setSpanOnContext(inputContext);
+
+    expect(result).toEqual({ existingKey: 'value', span: otelSpan, scope });
+  });
+
+  it('delegates end to the underlying OTel span', () => {
+    const { span, otelSpan } = createSpan();
+
+    span.end();
+
+    expect(otelSpan.end).toHaveBeenCalledOnce();
+  });
+});
+
+describe('SentryBullMQContextManager', () => {
+  it('returns current active span and scope from active()', () => {
+    const telemetry = new BullMQTelemetry();
+    const activeSpan = mockOtelSpan();
+    const scope = mockScope();
+    vi.mocked(SentryCore.getActiveSpan).mockReturnValueOnce(activeSpan as any);
+    vi.mocked(SentryCore.getCurrentScope).mockReturnValueOnce(scope as any);
+
+    const context = telemetry.contextManager.active();
+
+    expect(context).toEqual({ span: activeSpan, scope });
+  });
+
+  describe('with', () => {
+    it('calls withActiveSpan inside withIsolationScope when context has a span', () => {
+      const telemetry = new BullMQTelemetry();
+      const fakeSpan = mockOtelSpan();
+      const context = { span: fakeSpan, scope: mockScope() };
+      const fn = vi.fn(() => 'result');
+
+      const result = telemetry.contextManager.with(context as any, fn);
+
+      expect(result).toBe('result');
+      expect(SentryCore.withIsolationScope).toHaveBeenCalledOnce();
+      expect(SentryCore.withActiveSpan).toHaveBeenCalledWith(fakeSpan, fn);
+    });
+
+    it('clears the active span inside withIsolationScope when context has no span', () => {
+      const telemetry = new BullMQTelemetry();
+      const context = { span: undefined, scope: mockScope() };
+      const fn = vi.fn(() => 'result');
+
+      const result = telemetry.contextManager.with(context as any, fn);
+
+      expect(result).toBe('result');
+      expect(SentryCore.withIsolationScope).toHaveBeenCalledOnce();
+      expect(SentryCore.withActiveSpan).toHaveBeenCalledWith(null, fn);
+    });
+  });
+
+  describe('root', () => {
+    it('returns a context without a span that runs callbacks without an active span', () => {
+      const telemetry = new BullMQTelemetry();
+      const fn = vi.fn(() => 'result');
+
+      const context = telemetry.contextManager.root!();
+      const result = telemetry.contextManager.with(context, fn);
+
+      expect(context.span).toBeUndefined();
+      expect(result).toBe('result');
+      expect(SentryCore.withActiveSpan).toHaveBeenCalledWith(null, fn);
+    });
+  });
+
+  describe('getMetadata', () => {
+    it('returns sentry-trace header when context has a span', () => {
+      const telemetry = new BullMQTelemetry();
+      const fakeSpan = mockOtelSpan();
+      const context = { span: fakeSpan, scope: mockScope() };
+
+      const metadata = telemetry.contextManager.getMetadata(context as any);
+
+      expect(SentryCore.spanToTraceHeader).toHaveBeenCalledWith(fakeSpan);
+      expect(metadata).toBe('00-traceid-spanid-01');
+    });
+
+    it('returns empty string when context has no span', () => {
+      const telemetry = new BullMQTelemetry();
+      const context = { span: undefined, scope: mockScope() };
+
+      const metadata = telemetry.contextManager.getMetadata(context as any);
+
+      expect(metadata).toBe('');
+      expect(SentryCore.spanToTraceHeader).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('fromMetadata', () => {
+    it('parses sentry-trace header and attaches producerSpanContext', () => {
+      const telemetry = new BullMQTelemetry();
+      const fakeSpan = mockOtelSpan();
+      const context = { span: fakeSpan, scope: mockScope() };
+
+      const result = telemetry.contextManager.fromMetadata(
+        context as any,
+        'aabbccddaabbccddaabbccddaabbccdd-1122334455667788-1',
+      );
+
+      expect(result).toEqual({
+        span: fakeSpan,
+        scope: context.scope,
+        producerSpanContext: {
+          traceId: 'aabbccddaabbccddaabbccddaabbccdd',
+          spanId: '1122334455667788',
+          sampled: true,
+        },
+      });
+    });
+
+    it('marks the producer span context as not sampled when the sentry-trace header has no sampled flag', () => {
+      const telemetry = new BullMQTelemetry();
+      const context = { span: undefined, scope: mockScope() };
+
+      const result = telemetry.contextManager.fromMetadata(
+        context as any,
+        'aabbccddaabbccddaabbccddaabbccdd-1122334455667788',
+      );
+
+      expect(result.producerSpanContext).toEqual({
+        traceId: 'aabbccddaabbccddaabbccddaabbccdd',
+        spanId: '1122334455667788',
+        sampled: false,
+      });
+    });
+
+    it('returns the active context unchanged when metadata is empty', () => {
+      const telemetry = new BullMQTelemetry();
+      const context = { span: undefined, scope: mockScope() };
+
+      const result = telemetry.contextManager.fromMetadata(context as any, '');
+
+      expect(result).toBe(context);
+    });
+
+    it('returns the active context unchanged when metadata is invalid', () => {
+      const telemetry = new BullMQTelemetry();
+      const context = { span: undefined, scope: mockScope() };
+
+      const result = telemetry.contextManager.fromMetadata(context as any, 'not-a-valid-header');
+
+      expect(result).toBe(context);
+    });
+  });
+});
+
+describe('SentryBullMQMeter', () => {
+  describe('counter', () => {
+    it('delegates add to metrics.count with name and unit', () => {
+      const telemetry = new BullMQTelemetry({ enableMetrics: true });
+      const counter = telemetry.meter!.createCounter('bullmq.jobs.completed', { unit: '1' });
+
+      counter.add(5, { 'queue.name': 'emails' });
+
+      expect(SentryCore.metrics.count).toHaveBeenCalledWith(MESSAGING_BULLMQ_JOBS_COMPLETED, 5, {
+        unit: 'none',
+        attributes: { 'queue.name': 'emails' },
+      });
+    });
+
+    it('passes undefined attributes when none provided', () => {
+      const telemetry = new BullMQTelemetry({ enableMetrics: true });
+      const counter = telemetry.meter!.createCounter('bullmq.jobs.failed');
+
+      counter.add(1);
+
+      expect(SentryCore.metrics.count).toHaveBeenCalledWith(MESSAGING_BULLMQ_JOBS_FAILED, 1, {
+        unit: undefined,
+        attributes: undefined,
+      });
+    });
+  });
+
+  describe('histogram', () => {
+    it('records bullmq.job.duration as messaging.process.duration in seconds', () => {
+      const telemetry = new BullMQTelemetry({ enableMetrics: true });
+      const histogram = telemetry.meter!.createHistogram('bullmq.job.duration', { unit: 'ms' });
+
+      histogram.record(1500, { 'bullmq.queue.name': 'notifications' });
+
+      expect(SentryCore.metrics.distribution).toHaveBeenCalledWith(MESSAGING_PROCESS_DURATION, 1.5, {
+        unit: 'second',
+        attributes: {
+          'messaging.destination.name': 'notifications',
+          'messaging.system': 'bullmq',
+          'messaging.operation.name': 'process',
+        },
+      });
+    });
+
+    it('keeps a unit that is already a Sentry unit', () => {
+      const telemetry = new BullMQTelemetry({ enableMetrics: true });
+      const histogram = telemetry.meter!.createHistogram('bullmq.job.payload', { unit: 'byte' });
+
+      histogram.record(512);
+
+      expect(SentryCore.metrics.distribution).toHaveBeenCalledWith('messaging.bullmq.job.payload', 512, {
+        unit: 'byte',
+        attributes: undefined,
+      });
+    });
+  });
+
+  describe('gauge', () => {
+    it('delegates record to metrics.gauge', () => {
+      const telemetry = new BullMQTelemetry({ enableMetrics: true });
+      const gauge = telemetry.meter!.createGauge!('bullmq.queue.jobs', { unit: '{jobs}' });
+
+      gauge.record(37, { 'queue.name': 'reports' });
+
+      expect(SentryCore.metrics.gauge).toHaveBeenCalledWith(MESSAGING_BULLMQ_QUEUE_JOBS, 37, {
+        unit: 'none',
+        attributes: { 'queue.name': 'reports' },
+      });
+    });
+  });
+
+  describe('attribute filtering', () => {
+    it('replaces the BullMQ queue name with the messaging destination', () => {
+      const telemetry = new BullMQTelemetry({ enableMetrics: true });
+      const counter = telemetry.meter!.createCounter('bullmq.jobs.completed');
+
+      counter.add(1, { 'bullmq.queue.name': 'emails', 'bullmq.job.name': 'welcome-email' });
+
+      expect(SentryCore.metrics.count).toHaveBeenCalledWith(MESSAGING_BULLMQ_JOBS_COMPLETED, 1, {
+        unit: undefined,
+        attributes: {
+          'messaging.bullmq.job.name': 'welcome-email',
+          'messaging.destination.name': 'emails',
+        },
+      });
+    });
+
+    it('filters out array attribute values', () => {
+      const telemetry = new BullMQTelemetry({ enableMetrics: true });
+      const counter = telemetry.meter!.createCounter('bullmq.jobs.completed');
+
+      counter.add(1, {
+        'queue.name': 'emails',
+        tags: ['urgent', 'retry'],
+        priority: 5,
+        enabled: true,
+      });
+
+      expect(SentryCore.metrics.count).toHaveBeenCalledWith(MESSAGING_BULLMQ_JOBS_COMPLETED, 1, {
+        unit: undefined,
+        attributes: {
+          'queue.name': 'emails',
+          priority: 5,
+          enabled: true,
+        },
+      });
+    });
+
+    it('returns empty object when all attributes are arrays', () => {
+      const telemetry = new BullMQTelemetry({ enableMetrics: true });
+      const counter = telemetry.meter!.createCounter('bullmq.jobs.completed');
+
+      counter.add(1, { tags: ['a', 'b'] });
+
+      expect(SentryCore.metrics.count).toHaveBeenCalledWith(MESSAGING_BULLMQ_JOBS_COMPLETED, 1, {
+        unit: undefined,
+        attributes: {},
+      });
+    });
   });
 });

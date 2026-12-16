@@ -25,7 +25,6 @@ export function initAndBind<F extends Client, O extends ClientOptions>(
     } else {
       // use `console.warn` rather than `debug.warn` since by non-debug bundles have all `debug.x` statements stripped
       consoleSandbox(() => {
-        // eslint-disable-next-line no-console
         console.warn('[Sentry] Cannot initialize SDK with `debug` option using a non-debug bundle.');
       });
     }
@@ -42,27 +41,14 @@ export function initAndBind<F extends Client, O extends ClientOptions>(
 }
 
 /**
- * Returns the client bound to the current scope, unless it is closed.
- *
- * @hidden
- */
-export function getActiveClient<C extends Client>(): C | undefined {
-  const client = getClient<C>();
-  return client && !isClientClosed(client) ? client : undefined;
-}
-
-/**
- * Warns when `init()` runs while a client is still bound. The new client
- * replaces it, but the old client stays alive, so the two can mix state.
- *
- * @hidden
+ * Logs a warning when a client that is not closed is bound to the current scope.
  */
 export function warnIfClientIsActive(): void {
-  if (getActiveClient()) {
+  const client = getClient();
+  if (client && !isClientClosed(client)) {
     consoleSandbox(() => {
       // TODO(#24883): Point apps that share a page with another app to the
       // isolated client helper, once that PR settles its name.
-      // eslint-disable-next-line no-console
       console.warn(
         '[Sentry] `Sentry.init()` was called more than once. The new client replaces the active client, but the active client is not closed, so state from both can mix. Call `Sentry.init()` only once, or call `await Sentry.close()` before you call it again.',
       );

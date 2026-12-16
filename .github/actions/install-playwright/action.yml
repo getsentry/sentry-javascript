@@ -28,13 +28,15 @@ runs:
 
     - name: Restore cached playwright binaries
       uses: actions/cache/restore@v6.1.0
+      env:
+        NODE_OPTIONS: --require ${{ github.workspace }}/scripts/disable-cache-debug.cjs
       id: playwright-cache
       if: steps.playwright-version.outputs.version != ''
       with:
         path: |
           ~/.cache/ms-playwright
         # Bump the iteration when bumping runner images to use a new cache
-        key: playwright-${{ runner.os }}-iteration-1-${{ steps.playwright-version.outputs.version }}
+        key: playwright-${{ runner.os }}-${{ runner.arch }}-iteration-1-${{ steps.playwright-version.outputs.version }}
 
     # We always install all browsers, if uncached
     # `npx` runs outside the repo, so it can't pick up a `playwright` that a parallel `pnpm install` is still linking.
@@ -109,6 +111,14 @@ runs:
           install -y --no-install-recommends "${packages[@]}"
       shell: bash
 
+    # Before a launch, Playwright also checks the libraries of the GTK executable, which headless tests do not start
+    # and the list above does not have. Without this, a launch only works while the browser cache holds Playwright's
+    # `DEPENDENCIES_VALIDATED` marker, which expires after 30 days.
+    - name: Skip Playwright's host validation
+      if: steps.webkit-dependencies.outputs.key != ''
+      run: echo "PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=1" >> "$GITHUB_ENV"
+      shell: bash
+
     - name: Remove obsolete cached WebKit packages
       if:
         steps.webkit-dependencies.outputs.key != '' && steps.webkit-apt-cache.outputs.cache-hit != 'true' &&
@@ -131,11 +141,13 @@ runs:
     # Only store cache on develop branch
     - name: Store cached playwright binaries
       uses: actions/cache/save@v6.1.0
+      env:
+        NODE_OPTIONS: --require ${{ github.workspace }}/scripts/disable-cache-debug.cjs
       if:
-        steps.playwright-version.outputs.version != '' && github.event_name == 'push' && github.ref ==
-        'refs/heads/develop'
+        steps.playwright-version.outputs.version != '' && steps.playwright-cache.outputs.cache-hit != 'true' &&
+        github.event_name == 'push' && github.ref == 'refs/heads/develop'
       with:
         path: |
           ~/.cache/ms-playwright
         # Bump the iteration when bumping runner images to use a new cache
-        key: playwright-${{ runner.os }}-iteration-1-${{ steps.playwright-version.outputs.version }}
+        key: playwright-${{ runner.os }}-${{ runner.arch }}-iteration-1-${{ steps.playwright-version.outputs.version }}

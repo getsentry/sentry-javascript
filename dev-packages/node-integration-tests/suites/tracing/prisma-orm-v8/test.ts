@@ -15,13 +15,13 @@ function getSegment(container: SerializedStreamedSpanContainer): SerializedStrea
 
 function getQuerySpans(container: SerializedStreamedSpanContainer): SerializedStreamedSpan[] {
   const querySpans = container.items.filter(
-    item => item.attributes['sentry.origin']?.value === 'auto.db.postgres' && item.attributes['db.query.text']?.value,
+    item => item.attributes['sentry.op']?.value === 'db' && item.attributes['db.query.text']?.value,
   );
   expect(querySpans.map(span => span.name)).toEqual(
     expect.arrayContaining(['INSERT "public"."User"', 'SELECT "public"."User"', 'DELETE "public"."User"']),
   );
   querySpans.forEach(span => {
-    expect(span.attributes['sentry.op']?.value).toBe('db');
+    expect(span.attributes['sentry.origin']?.value).toBe('auto.db.postgres');
     expect(span.attributes['db.system.name']?.value).toBe('postgresql');
   });
   return querySpans;
@@ -54,10 +54,12 @@ describe.runIf(supports({ min: 22 }))('Prisma ORM v8 Tests', () => {
                     'prisma:client:operation',
                     'prisma:client:operation',
                     'prisma:client:operation',
+                    'prisma:client:operation',
                   ]);
                   expect(operationSpans.map(span => span.attributes['method']?.value)).toEqual([
                     'create',
                     'all',
+                    'firstOrThrow',
                     'delete',
                   ]);
                   operationSpans.forEach(span => {
@@ -84,6 +86,9 @@ describe.runIf(supports({ min: 22 }))('Prisma ORM v8 Tests', () => {
                   );
                   expect(queriesByOperation('all')).toEqual([
                     expect.stringMatching(/^SELECT .* FROM "public"\."User"$/),
+                  ]);
+                  expect(queriesByOperation('firstOrThrow')).toEqual([
+                    expect.stringMatching(/^SELECT .* FROM "public"\."User" WHERE .* LIMIT /),
                   ]);
                   expect(queriesByOperation('delete')).toEqual(
                     expect.arrayContaining([expect.stringMatching(/^DELETE FROM "public"\."User" /)]),

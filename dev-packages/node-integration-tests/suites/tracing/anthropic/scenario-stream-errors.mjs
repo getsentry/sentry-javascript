@@ -1,6 +1,18 @@
 import Anthropic from '@anthropic-ai/sdk';
 import * as Sentry from '@sentry/node';
 import express from 'express';
+import { anthropicMessageStream, startMockServer } from '@sentry-internal/node-integration-tests';
+
+let midwayResponse;
+
+// Dropping the connection on a timer can discard text the client has not read yet. The instrumentation has
+// processed an event before the caller sees it, so dropping it from the caller's loop keeps the text recorded.
+function dropMidwayResponse(event) {
+  if (event.type === 'content_block_delta') {
+    midwayResponse?.destroy();
+    midwayResponse = undefined;
+  }
+}
 
 function startMockAnthropicServer() {
   const app = express();
@@ -24,43 +36,24 @@ function startMockAnthropicServer() {
       Connection: 'keep-alive',
     });
 
-    // Start a valid stream, then drop the connection mid-message (no message_stop).
+    // Start a valid stream and keep it open; the client drops the connection once it has read the text.
     if (model === 'error-stream-midway') {
-      const events = [
-        {
-          type: 'message_start',
-          message: {
-            id: 'msg_error_stream_1',
-            type: 'message',
-            role: 'assistant',
-            model,
-            content: [],
-            usage: { input_tokens: 5 },
-          },
-        },
-        { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
-        { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'This stream will ' } },
-      ];
-      events.forEach((event, index) => {
-        setTimeout(() => {
-          res.write(`event: ${event.type}\n`);
-          res.write(`data: ${JSON.stringify(event)}\n\n`);
-        }, index * 10);
-      });
-      // Drop the connection only after the last event has been received and parsed, so the streamed
-      // text is captured before the stream errors out.
-      setTimeout(() => res.destroy(), events.length * 10 + 50);
+      const events = anthropicMessageStream(model, {
+        id: 'msg_error_stream_1',
+        content: 'This stream will ',
+        usage: { input_tokens: 5, output_tokens: 0 },
+      }).slice(0, 3);
+      for (const event of events) {
+        res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+      }
+      midwayResponse = res;
       return;
     }
 
     res.end();
   });
 
-  return new Promise(resolve => {
-    const server = app.listen(0, () => {
-      resolve(server);
-    });
-  });
+  return startMockServer(app);
 }
 
 async function run() {
@@ -69,7 +62,7 @@ async function run() {
   await Sentry.startSpan({ op: 'function', name: 'main' }, async () => {
     const client = new Anthropic({
       apiKey: 'mock-api-key',
-      baseURL: `http://localhost:${server.address().port}/anthropic`,
+      baseURL: `${server.url}/anthropic`,
     });
 
     // 1) Error on stream initialization with messages.create
@@ -106,8 +99,8 @@ async function run() {
         messages: [{ role: 'user', content: 'This will fail midway' }],
         stream: true,
       });
-      for await (const _ of stream) {
-        void _;
+      for await (const event of stream) {
+        dropMidwayResponse(event);
       }
     } catch {
       // Error expected
@@ -119,8 +112,8 @@ async function run() {
         model: 'error-stream-midway',
         messages: [{ role: 'user', content: 'This will also fail midway' }],
       });
-      for await (const _ of stream) {
-        void _;
+      for await (const event of stream) {
+        dropMidwayResponse(event);
       }
     } catch {
       // Error expected

@@ -1,21 +1,17 @@
 import { GEN_AI_REQUEST_MODEL, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import * as diagnosticsChannel from '../utils/diagnosticsChannel';
 import type { IntegrationFn, Span, SpanAttributeValue } from '@sentry/core';
-import {
-  _INTERNAL_shouldSkipAiProviderWrapping,
-  defineIntegration,
-  getActiveSpan,
-  getClient,
-  hasSpanStreamingEnabled,
-  startInactiveSpan,
-} from '@sentry/core';
-import { getGenAiSpanOp, resolveAIRecordingOptions } from '../ai/core/utils';
+import { defineIntegration, getActiveSpan, getClient, hasSpanStreamingEnabled, startInactiveSpan } from '@sentry/core';
+import { getGenAiSpanOp, getRequestSignal, markCancelledIfAborted, resolveGenAiCallRecording } from '../ai/core/utils';
 import { wrapApiPromiseResponse } from '../ai/core/apiPromise';
-import { addPrivateRequestAttributes, addResponseAttributes, extractRequestAttributes } from '../ai/anthropic-ai';
+import { type GenAiSpanResult, runGenAiSpanEnd, runGenAiSpanStart } from '../ai/core/span-hooks';
+import { addPrivateRequestAttributes, extractRequestAttributes } from '../ai/anthropic-ai';
 import { ANTHROPIC_AI_ORIGIN } from '../ai/anthropic-ai/constants';
+import { addResponseAttributes, getProviderName } from '../ai/anthropic-ai/utils';
 import { instrumentAsyncIterableStream, instrumentMessageStream } from '../ai/anthropic-ai/streaming';
 import { instrumentSessionToolRunner, instrumentToolRunner } from '../ai/anthropic-ai/tool-runner';
-import type { AnthropicAiOptions, AnthropicAiResponse } from '../ai/anthropic-ai/types';
+import type { AnthropicAiCallInfo, AnthropicAiOptions, AnthropicAiResponse } from '../ai/anthropic-ai/types';
+import { shouldSkipAiProviderSpan } from '../ai/pi-ai/providers';
 import type { OrchestrionChannelContext } from '../orchestrion/types';
 import { CHANNELS } from '../orchestrion/channels';
 import { bindTracingChannelToSpan } from '../tracing-channel';
@@ -26,15 +22,22 @@ import { invokeOrchestrionInstrumentation } from '../orchestrion/instrumentation
 // integration is deduplicated out of the default set.
 const INTEGRATION_NAME = 'Anthropic_AI' as const;
 
+// The recording decision is made once, when the span starts, in the caller's async context.
+type AnthropicChannelContext = OrchestrionChannelContext & {
+  _sentryRecordOutputs?: boolean;
+  _sentryOnSpanEnd?: (result: GenAiSpanResult<unknown>) => void;
+};
+
 // `stream` determines how the span is ended
-const INSTRUMENTED_CHANNELS = [
-  { channel: CHANNELS.ANTHROPIC_CHAT, operation: 'chat', stream: 'async-iterable' },
-  {
-    channel: CHANNELS.ANTHROPIC_MESSAGES_STREAM,
-    operation: 'chat',
-    stream: 'message-stream',
-  },
-] as const;
+const INSTRUMENTED_CHANNELS = /* @__PURE__ */ (() =>
+  [
+    { channel: CHANNELS.ANTHROPIC_CHAT, operation: 'chat', stream: 'async-iterable' },
+    {
+      channel: CHANNELS.ANTHROPIC_MESSAGES_STREAM,
+      operation: 'chat',
+      stream: 'message-stream',
+    },
+  ] as const)();
 
 type StreamMode = (typeof INSTRUMENTED_CHANNELS)[number]['stream'];
 
@@ -62,29 +65,29 @@ function instrumentAnthropic(options: AnthropicAiOptions): void {
   disableNativeTracing();
   for (const { channel, operation, stream } of INSTRUMENTED_CHANNELS) {
     bindTracingChannelToSpan(
-      diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(channel),
+      diagnosticsChannel.tracingChannel<AnthropicChannelContext>(channel),
       data => createGenAiSpan(data, operation, options, stream),
       {
         beforeSpanEnd: (span, data) => {
-          addResponseAttributes(
-            span,
-            data.result as AnthropicAiResponse,
-            resolveAIRecordingOptions(options).recordOutputs,
-          );
+          if ('error' in data) {
+            markCancelledIfAborted(span, getRequestSignal(data.arguments?.[1]));
+          }
+          addResponseAttributes(span, data.result as AnthropicAiResponse, !!data._sentryRecordOutputs);
+          data._sentryOnSpanEnd?.('error' in data ? { error: data.error } : { response: data.result });
         },
         deferSpanEnd: ({ span, data, end }) =>
-          wrapThreadStreamRequest(span, data, end, options) ||
+          wrapThreadStreamRequest(span, data, end) ||
           wrapApiPromiseResponse(
             data.result,
             response => {
               data.result = response;
-              if (!wrapStreamResult(span, data, stream, options)) {
+              if (!wrapStreamResult(span, data, stream)) {
                 end();
               }
             },
             end,
           ) ||
-          wrapStreamResult(span, data, stream, options),
+          wrapStreamResult(span, data, stream),
       },
     );
   }
@@ -103,9 +106,12 @@ function instrumentAnthropic(options: AnthropicAiOptions): void {
   diagnosticsChannel
     .tracingChannel<OrchestrionChannelContext>(CHANNELS.ANTHROPIC_THREAD_STREAM)
     .start.subscribe(message => {
-      const stream = (message as OrchestrionChannelContext).self as ThreadStream | undefined;
+      const data = message as OrchestrionChannelContext;
+      const stream = data.self as ThreadStream | undefined;
       if (isMessageStream(stream) && stream.controller?.signal) {
-        threadStreams.set(stream.controller.signal, stream);
+        // `_start(create, params, options)`: each `create()` gets only the stream's own signal, which doesn't carry
+        // the reason a caller's signal fired with.
+        threadStreams.set(stream.controller.signal, { stream, callerSignal: getRequestSignal(data.arguments?.[2]) });
       }
     });
 }
@@ -115,16 +121,14 @@ function instrumentAnthropic(options: AnthropicAiOptions): void {
  * Returning `undefined` opts the payload out so no span is opened.
  */
 function createGenAiSpan(
-  data: OrchestrionChannelContext,
-  operation: string,
+  data: AnthropicChannelContext,
+  operation: 'chat',
   options: AnthropicAiOptions,
   stream: StreamMode,
 ): Span | undefined {
   const args = data.arguments ?? [];
 
-  // When LangChain (or another provider) is driving the SDK, it records the spans itself and marks this
-  // provider as skipped — mirror the OTel integration and don't double-instrument.
-  if (_INTERNAL_shouldSkipAiProviderWrapping(INTEGRATION_NAME)) {
+  if (shouldSkipAiProviderSpan(INTEGRATION_NAME)) {
     return undefined;
   }
 
@@ -140,9 +144,11 @@ function createGenAiSpan(
 
   const params = typeof args[0] === 'object' && args[0] !== null ? (args[0] as Record<string, unknown>) : undefined;
 
-  const { recordInputs } = resolveAIRecordingOptions(options);
+  const call: AnthropicAiCallInfo = { operation, request: params };
+  const { recordInputs, recordOutputs } = resolveGenAiCallRecording(options, call);
+  data._sentryRecordOutputs = recordOutputs;
 
-  const attributes = extractRequestAttributes(args, operation, recordInputs);
+  const attributes = extractRequestAttributes(args, operation, recordInputs, getProviderName(data.self));
   const model = (attributes[GEN_AI_REQUEST_MODEL] as string) || 'unknown';
   attributes[SENTRY_ORIGIN] = ANTHROPIC_AI_ORIGIN;
   const client = getClient();
@@ -157,6 +163,9 @@ function createGenAiSpan(
   if (recordInputs && params) {
     addPrivateRequestAttributes(span, params);
   }
+
+  runGenAiSpanStart(options, span, call);
+  data._sentryOnSpanEnd = result => runGenAiSpanEnd(options, span, call, result);
 
   if (stream === 'message-stream') {
     streamHelperSpans.add(span);
@@ -217,38 +226,36 @@ type ThreadStream = MessageStreamEmitter & { ended?: boolean; controller?: { sig
  * The streams of threads and tool runners on 1.2+, by the signal they send each `create()` call with. Such a
  * stream parses the response itself, so the `create()` result is never parsed and never ends its span.
  */
-const threadStreams = new WeakMap<AbortSignal, ThreadStream>();
+const threadStreams = new WeakMap<AbortSignal, { stream: ThreadStream; callerSignal: AbortSignal | undefined }>();
 
 /**
  * End the span of a thread stream's `create()` call from the stream once the response arrives. A thread may
  * retry a rejected call, so a failed call ends its own span and only the one that succeeds reads the stream.
  */
-function wrapThreadStreamRequest(
-  span: Span,
-  data: OrchestrionChannelContext,
-  end: (error?: unknown) => void,
-  options: AnthropicAiOptions,
-): boolean {
+function wrapThreadStreamRequest(span: Span, data: AnthropicChannelContext, end: (error?: unknown) => void): boolean {
   const signal = (data.arguments?.[1] as { signal?: AbortSignal } | undefined)?.signal;
-  const stream = signal && threadStreams.get(signal);
+  const threadStream = signal && threadStreams.get(signal);
   const request = data.result as { _responseProps?: () => Promise<unknown> } | undefined;
   // A finished stream sends no more requests, so a later call with its signal is the caller's own.
-  if (!stream || stream.ended || typeof request?._responseProps !== 'function') {
+  if (!threadStream || threadStream.stream.ended || typeof request?._responseProps !== 'function') {
     return false;
   }
+  const { stream, callerSignal } = threadStream;
 
-  const { recordOutputs } = resolveAIRecordingOptions(options);
+  const recordOutputs = !!data._sentryRecordOutputs;
   // Not `asResponse()`, which on 1.x also ends the SDK's own span when the user turned its tracing on.
   void request._responseProps().then(
     () => {
       // Only a rejected attempt is retried, so nothing else may claim this stream.
       threadStreams.delete(signal);
-      instrumentMessageStream(stream, span, recordOutputs);
+      instrumentMessageStream(stream, span, recordOutputs, callerSignal, data._sentryOnSpanEnd);
     },
     error => {
-      // A caller abort is not a failed request. The stream still emits 'end', which ends the span as cancelled.
+      // An abort is not a failed request. The stream still emits 'end', which sets the status from the caller's signal.
+      // The thread emits 'abort' and 'end' only after it awaits `_responseProps()` itself, which is after this handler,
+      // so the listeners cannot miss them.
       if (signal.aborted) {
-        instrumentMessageStream(stream, span, recordOutputs);
+        instrumentMessageStream(stream, span, recordOutputs, callerSignal, data._sentryOnSpanEnd);
       } else {
         end(error);
       }
@@ -265,24 +272,24 @@ function wrapThreadStreamRequest(
  *   the span when iteration finishes.
  * - `message-stream`: `instrumentMessageStream` attaches `'message'`/`'error'`/`'end'` listeners that end the span.
  */
-function wrapStreamResult(
-  span: Span,
-  data: OrchestrionChannelContext,
-  stream: StreamMode,
-  options: AnthropicAiOptions,
-): boolean {
-  const { recordOutputs } = resolveAIRecordingOptions(options);
+function wrapStreamResult(span: Span, data: AnthropicChannelContext, stream: StreamMode): boolean {
+  const recordOutputs = !!data._sentryRecordOutputs;
   const result = data.result;
 
   if (stream === 'async-iterable' && isAsyncIterable(result)) {
     const iterate = result[Symbol.asyncIterator].bind(result);
-    const instrumented = instrumentAsyncIterableStream({ [Symbol.asyncIterator]: iterate }, span, recordOutputs);
+    const instrumented = instrumentAsyncIterableStream(
+      { [Symbol.asyncIterator]: iterate },
+      span,
+      recordOutputs,
+      data._sentryOnSpanEnd,
+    );
     result[Symbol.asyncIterator] = () => instrumented;
     return true;
   }
 
   if (stream === 'message-stream' && isMessageStream(result)) {
-    instrumentMessageStream(result, span, recordOutputs);
+    instrumentMessageStream(result, span, recordOutputs, getRequestSignal(data.arguments?.[1]), data._sentryOnSpanEnd);
     return true;
   }
 
@@ -294,4 +301,4 @@ function wrapStreamResult(
  * diagnostics_channels injected into the SDK's chat (`messages`/`completions`/beta `messages`) and
  * `messages.stream()` methods, so it requires the Sentry runtime hook or bundler plugin.
  */
-export const anthropicAIIntegration = defineIntegration(_anthropicAIIntegration);
+export const anthropicAIIntegration = /* @__PURE__ */ defineIntegration(_anthropicAIIntegration);

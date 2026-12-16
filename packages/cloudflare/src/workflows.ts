@@ -12,7 +12,9 @@ import {
 import { FUNCTION } from '@sentry/conventions/op';
 import type { PropagationContext, Scope } from '@sentry/core';
 import {
+  _INTERNAL_captureOptionsSetByUser,
   captureException,
+  checkOrSetAlreadyCaught,
   flush,
   getCurrentScope,
   isError,
@@ -39,7 +41,7 @@ import { markAsInstrumented } from './instrument';
 import { instrumentEnv } from './instrumentations/worker/instrumentEnv';
 import { addCloudResourceContext } from './scope-utils';
 import { init } from './sdk';
-import { instrumentContext } from './utils/instrumentContext';
+import { getRuntimeContext, instrumentContext } from './utils/instrumentContext';
 import type { DefaultEnv, ResolveEnv, StrictCloudflareOptions } from './types';
 import { getInvocationState } from './utils/invocationContext';
 import { withInvocationIsolationScope } from './utils/invocationScope';
@@ -126,6 +128,8 @@ class WrappedWorkflowStep implements WorkflowStep {
       | WorkflowStepRollbackOptions<T>
       | undefined;
 
+    let capturedByCallback = false;
+
     const instrumentedCallback = async (...args: unknown[]): Promise<T> => {
       // Feature detection: Cloudflare Workflows (April 2026+) pass a step context
       // with `attempt` and `config.retries.limit`. When available, we only capture
@@ -176,6 +180,7 @@ class WrappedWorkflowStep implements WorkflowStep {
             } catch (error) {
               if (isFinalAttempt || isNonRetryableError(error)) {
                 captureException(error, { mechanism: { handled: true, type: 'auto.faas.cloudflare.workflow' } });
+                capturedByCallback = true;
               }
               throw error;
             }
@@ -198,15 +203,26 @@ class WrappedWorkflowStep implements WorkflowStep {
       });
     };
 
+    let stepResult: Promise<T>;
     if (config) {
-      return rollbackOptions
+      stepResult = rollbackOptions
         ? this._step.do(name, config, instrumentedCallback, rollbackOptions)
         : this._step.do(name, config, instrumentedCallback);
+    } else {
+      stepResult = rollbackOptions
+        ? this._step.do(name, instrumentedCallback, rollbackOptions)
+        : this._step.do(name, instrumentedCallback);
     }
 
-    return rollbackOptions
-      ? this._step.do(name, instrumentedCallback, rollbackOptions)
-      : this._step.do(name, instrumentedCallback);
+    return stepResult.catch(error => {
+      // The engine rejects with a copy of the error the callback threw. `checkOrSetAlreadyCaught` is used
+      // only to mark that copy as captured, so `run` does not report the same failure a second time.
+      // Rejections the callback did not capture (step timeout, engine failure) stay unmarked.
+      if (capturedByCallback) {
+        checkOrSetAlreadyCaught(error);
+      }
+      throw error;
+    });
   }
 
   public async sleep(name: string, duration: WorkflowSleepDuration): Promise<void> {
@@ -264,10 +280,18 @@ export function instrumentWorkflowWithSentry<
     construct(target: C, args: [ctx: ExecutionContext, env: any], newTarget) {
       const [ctx, env] = args;
       const context = instrumentContext(ctx);
-      const options = optionsCallback(env);
-      args[0] = context;
+      const options = _INTERNAL_captureOptionsSetByUser(optionsCallback(env) || {});
+      args[0] = getRuntimeContext(ctx);
       args[1] = instrumentEnv(env as Record<string, unknown>, options) as E;
+      // The native `WorkflowEntrypoint` constructor only accepts the runtime's own `ctx`,
+      // so the instrumented copy replaces `this.ctx` after construction instead.
       const instance = Reflect.construct(target, args, newTarget) as T;
+      Object.defineProperty(instance, 'ctx', {
+        value: context,
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
       return new Proxy(instance, {
         get(obj, prop, receiver) {
           if (prop === 'run') {
@@ -291,6 +315,9 @@ export function instrumentWorkflowWithSentry<
                       event,
                       new WrappedWorkflowStep(event.instanceId, options, step, waitUntil, isolationScope),
                     );
+                  } catch (error) {
+                    captureException(error, { mechanism: { handled: false, type: 'auto.faas.cloudflare.workflow' } });
+                    throw error;
                   } finally {
                     waitUntil(flushAndDispose(client));
                   }

@@ -2,7 +2,7 @@ import { GEN_AI_INPUT_MESSAGES, GEN_AI_OUTPUT_MESSAGES } from '@sentry/conventio
 import { isObjectLike } from '@sentry/core';
 import type { ClassifierEvaluationCall } from '../ai/mastra/classifier-evaluation';
 import { processClassifierEvaluationData, setStartingClassifierEvaluation } from '../ai/mastra/classifier-evaluation';
-import { getEvaluationInputMessages, getEvaluationOutputMessages } from '../ai/core/utils';
+import { getEvaluationInputMessages, getEvaluationOutputMessages } from '../ai/core/decide';
 import type { OrchestrionChannelContext } from '../orchestrion/types';
 import { CHANNELS } from '../orchestrion/channels';
 import { safeChannelCallback } from '../tracing-channel';
@@ -59,7 +59,5 @@ function finishClassifierEvaluation(call: ClassifierEvaluationCall, message: Orc
     span.setAttribute(GEN_AI_OUTPUT_MESSAGES, getEvaluationOutputMessages(data.output));
   }
 
-  if (call.endTime) {
-    span.end(call.endTime);
-  }
+  call.end?.();
 }

@@ -1,6 +1,7 @@
-import { applySdkMetadata } from '@sentry/core';
+import { _INTERNAL_captureOptionsSetByUser, applySdkMetadata } from '@sentry/core';
 import type { NodeClient, NodeOptions } from '@sentry/node';
 import { getDefaultIntegrations as getDefaultNodeIntegrations, init as initNodeSdk } from '@sentry/node';
+import { vercelCronsIntegration } from '@sentry/server-utils';
 import { rewriteFramesIntegration } from '../server-common/integrations/rewriteFramesIntegration';
 import { svelteKitSpansIntegration } from '../server-common/integrations/svelteKitSpans';
 import { httpIntegration } from './integrations/http';
@@ -15,6 +16,7 @@ export function init(options: NodeOptions): NodeClient | undefined {
     rewriteFramesIntegration(),
     httpIntegration(),
     svelteKitSpansIntegration(),
+    vercelCronsIntegration(),
   ];
 
   const opts = {
@@ -22,7 +24,7 @@ export function init(options: NodeOptions): NodeClient | undefined {
     // SvelteKit emits its own OpenTelemetry spans, so it defaults to registering the Sentry tracer
     // provider (unlike most Node-based SDKs). A user-provided value still overrides this via `...options`.
     enableOpenTelemetrySetup: true,
-    ...options,
+    ..._INTERNAL_captureOptionsSetByUser(options),
   };
 
   applySdkMetadata(opts, 'sveltekit', ['sveltekit', 'node']);

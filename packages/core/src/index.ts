@@ -58,13 +58,8 @@ export { Scope } from './scope';
 export type { CaptureContext, ScopeContext, ScopeData } from './scope';
 export { notifyEventProcessors } from './eventProcessors';
 export { getEnvelopeEndpointWithUrlEncodedAuth, getReportDialogEndpoint, SENTRY_API_VERSION } from './api';
-export { Client, isClientClosed as _INTERNAL_isClientClosed } from './client';
-export {
-  getActiveClient as _INTERNAL_getActiveClient,
-  initAndBind,
-  setCurrentClient,
-  warnIfClientIsActive as _INTERNAL_warnIfClientIsActive,
-} from './sdk';
+export { Client, isClientClosed } from './client';
+export { initAndBind, setCurrentClient, warnIfClientIsActive } from './sdk';
 export { createTransport } from './transports/base';
 export { makeOfflineTransport } from './transports/offline';
 export { makeMultiplexedTransport, MULTIPLEXED_TRANSPORT_EXTRA_KEY } from './transports/multiplexed';
@@ -83,7 +78,11 @@ export {
 export { filterKeyValueData as _INTERNAL_filterKeyValueData } from './utils/data-collection/filterKeyValueData';
 export { filterCookies as _INTERNAL_filterCookies } from './utils/data-collection/filterCookies';
 export { filterQueryParams as _INTERNAL_filterQueryParams } from './utils/data-collection/filterQueryParams';
-export { filterCollectedUrl, filterCollectedUrlQuery } from './utils/data-collection/filterCollectedUrl';
+export {
+  filterCollectedUrl,
+  filterCollectedUrlFragment,
+  filterCollectedUrlQuery,
+} from './utils/data-collection/filterCollectedUrl';
 export { envToBool } from './utils/envToBool';
 export { getVercelEnv } from './utils/vercel';
 export { applyScopeDataToEvent, mergeScopeData, getCombinedScopeData } from './utils/scopeData';
@@ -103,11 +102,7 @@ export { safeCallback } from './utils/safeCallback';
 export { parameterize, fmt } from './utils/parameterize';
 export type { HandleTunnelRequestOptions } from './utils/tunnelForward';
 export { handleTunnelRequest } from './utils/tunnelForward';
-export {
-  applyBrowserTunnelDefaults as _INTERNAL_applyBrowserTunnelDefaults,
-  getTunnelPath,
-  normalizeTunnelBasePath as _INTERNAL_normalizeTunnelBasePath,
-} from './utils/tunnel';
+export { applyBrowserTunnelDefaults, getTunnelPath, normalizeTunnelBasePath } from './utils/tunnel';
 export { addAutoIpAddressToSession } from './utils/ipAddress';
 export {
   convertSpanLinksForEnvelope,
@@ -120,7 +115,6 @@ export {
   getSpanDescendants,
   getStatusMessage,
   getRootSpan,
-  INTERNAL_getSegmentSpan,
   getActiveSpan,
   addChildSpanToSpan,
   spanTimeInputToSeconds,
@@ -130,10 +124,12 @@ export {
 } from './utils/spanUtils';
 export { _setSpanForScope as _INTERNAL_setSpanForScope } from './utils/spanOnScope';
 export { parseSampleRate } from './utils/parseSampleRate';
-export { applySdkMetadata } from './utils/sdkMetadata';
+export { applySdkMetadata, captureOptionsSetByUser as _INTERNAL_captureOptionsSetByUser } from './utils/sdkMetadata';
 export { getTraceData } from './utils/traceData';
 export { matchesTracePropagationTargets, shouldPropagateTraceForUrl } from './utils/tracePropagationTargets';
-export { getTraceMetaTags } from './utils/meta';
+export { getTraceMetaTags, RELEASE_META_TAG_NAME as _INTERNAL_RELEASE_META_TAG_NAME } from './utils/meta';
+export { _INTERNAL_CACHE_ORIGIN_META_TAG_NAME, _INTERNAL_RENDER_START_META_TAG_NAME } from './utils/cacheOrigin';
+export { getTraceServerTimingHeader, isSharedCacheable } from './utils/serverTiming';
 export { debounce } from './utils/debounce';
 export { uniq } from './utils/array';
 export { makeWeakRef, derefWeakRef } from './utils/weakRef';
@@ -146,6 +142,7 @@ export {
   httpRequestToRequestData,
   extractQueryParamsFromUrl,
   headersToDict,
+  getHostFromHeaders,
   httpHeadersToSpanAttributes,
   getContentLengthFromHeaders,
   getMaxBodyByteLength,
@@ -164,6 +161,7 @@ export { requestDataIntegration } from './integrations/requestdata';
 export { captureConsoleIntegration } from './integrations/captureconsole';
 export { dedupeIntegration } from './integrations/dedupe';
 export { extraErrorDataIntegration } from './integrations/extraerrordata';
+export { experimentalReportSdkConfigIntegration } from './integrations/reportSdkConfig';
 export { rewriteFramesIntegration } from './integrations/rewriteframes';
 export { supabaseIntegration, instrumentSupabaseClient } from './integrations/supabase';
 export { zodErrorsIntegration } from './integrations/zoderrors';
@@ -183,12 +181,28 @@ export { profiler } from './profiling';
 export { instrumentFetchRequest, _INTERNAL_getTracingHeadersForFetchRequest } from './fetch';
 export { captureFeedback } from './feedback';
 export type { ReportDialogOptions } from './report-dialog';
-export { _INTERNAL_captureLog, _INTERNAL_flushLogsBuffer, _INTERNAL_captureSerializedLog } from './logs/internal';
+export {
+  captureLogEvent,
+  flushLogsBuffer,
+  bufferSerializedLog,
+  // oxlint-disable-next-line typescript/no-deprecated
+  _INTERNAL_captureLog,
+  // oxlint-disable-next-line typescript/no-deprecated
+  _INTERNAL_flushLogsBuffer,
+  // oxlint-disable-next-line typescript/no-deprecated
+  _INTERNAL_captureSerializedLog,
+} from './logs/internal';
 export { logger } from './logs/public-api';
 export { consoleLoggingIntegration } from './logs/console-integration';
 export {
-  _INTERNAL_captureMetric,
+  flushMetricsBuffer,
+  captureMetricEvent,
+  bufferSerializedMetric,
+  // oxlint-disable-next-line typescript/no-deprecated
   _INTERNAL_flushMetricsBuffer,
+  // oxlint-disable-next-line typescript/no-deprecated
+  _INTERNAL_captureMetric,
+  // oxlint-disable-next-line typescript/no-deprecated
   _INTERNAL_captureSerializedMetric,
 } from './metrics/internal';
 export { metrics } from './metrics/public-api';
@@ -201,8 +215,6 @@ export {
   _INTERNAL_copyFlagsFromScopeToEvent,
   _INTERNAL_insertFlagToScope,
   _INTERNAL_addFeatureFlagToActiveSpan,
-  _INTERNAL_FLAG_BUFFER_SIZE,
-  _INTERNAL_MAX_FLAGS_PER_SPAN,
 } from './utils/featureFlags';
 export { applyAggregateErrorsToEvent } from './utils/aggregate-errors';
 export { getBreadcrumbLogLevelFromHttpStatusCode } from './utils/breadcrumb-log-level';
@@ -213,7 +225,9 @@ export { GLOBAL_OBJ } from './utils/worldwide';
 export type { InternalGlobal } from './utils/worldwide';
 export { addConsoleInstrumentationHandler, addConsoleInstrumentationFilter } from './instrument/console';
 export { addFetchEndInstrumentationHandler, addFetchInstrumentationHandler } from './instrument/fetch';
+// oxlint-disable-next-line typescript/no-deprecated
 export { addGlobalErrorInstrumentationHandler } from './instrument/globalError';
+// oxlint-disable-next-line typescript/no-deprecated
 export { addGlobalUnhandledRejectionInstrumentationHandler } from './instrument/globalUnhandledRejection';
 export { addHandler, maybeInstrument, resetInstrumentationHandlers, triggerHandlers } from './instrument/handlers';
 export {
@@ -299,6 +313,7 @@ export {
   generateSentryTraceHeader,
   isContinuingTrace,
   propagationContextFromHeaders,
+  sentryTraceFromTraceparent,
   shouldContinueTrace,
   generateTraceparentHeader,
 } from './utils/tracing';
@@ -336,7 +351,9 @@ export {
   mergeBaggageHeaders,
 } from './utils/baggage';
 export {
+  // oxlint-disable-next-line typescript/no-deprecated
   getSanitizedUrlString,
+  // oxlint-disable-next-line typescript/no-deprecated
   parseUrl,
   stripUrlQueryAndFragment,
   parseStringToURLObject,
@@ -354,6 +371,10 @@ export {
   exceptionFromError,
   parseStackFrames,
   _enhanceErrorWithSentryInfo as _INTERNAL_enhanceErrorWithSentryInfo,
+  getFetchErrorStack,
+  setFetchErrorStack,
+  getFetchErrorUrlHost,
+  setFetchErrorUrlHost,
 } from './utils/eventbuilder';
 export { LRUMap } from './utils/lru';
 export { generateTraceId, generateSpanId } from './utils/propagationContext';
@@ -417,6 +438,7 @@ export type { ExtractedNodeRequestData, HttpHeaderValue, Primitive, WorkerLocati
 export type {
   CollectBehavior,
   DataCollection,
+  ExhaustiveDataCollection,
   HttpBodyCollectionTarget,
   HttpHeadersCollection,
   ResolvedDataCollection,
@@ -547,6 +569,7 @@ export type { ParameterizedString } from './types/parameterize';
 export type { ContinuousProfiler, ProfilingIntegration, Profiler } from './types/profiling';
 export type { ViewHierarchyData, ViewHierarchyWindow } from './types/view-hierarchy';
 export type { LegacyCSPReport } from './types/csp';
+export type { ScriptURLPolicy, TrustedScriptURL } from './types/trustedTypes';
 export type { SerializedLog, SerializedLogContainer } from './types/log';
 export type {
   BuildTimeOptionsBase,
@@ -563,4 +586,9 @@ export {
   safeDateNow as _INTERNAL_safeDateNow,
 } from './utils/randomSafeContext';
 export { warnOnRemovedBuildOptions } from './build-time-plugins/warnOnRemovedBuildOptions';
+export { resolveSourceMapsFeatures } from './build-time-plugins/resolveSourceMapsFeatures';
+export type { SourceMapsFeatures } from './build-time-plugins/resolveSourceMapsFeatures';
+export { warnOnConflictingSourceMapOptions } from './build-time-plugins/warnOnConflictingSourceMapOptions';
+export type { ConflictingSourceMapOptions } from './build-time-plugins/warnOnConflictingSourceMapOptions';
+export { stringifyForCodeInjection } from './build-time-plugins/stringifyForCodeInjection';
 export { startSpan, startInactiveSpan, startSpanManual } from './tracing/trace';

@@ -7,9 +7,11 @@ import {
   shouldSkipReplayTest,
 } from '../../../../../utils/replayHelpers';
 
+sentryTest.skip(shouldSkipReplayTest());
+
 sentryTest('captures request headers', async ({ getLocalTestUrl, page, browserName }) => {
   // These are a bit flaky on non-chromium browsers
-  if (shouldSkipReplayTest() || browserName !== 'chromium') {
+  if (browserName !== 'chromium') {
     sentryTest.skip();
   }
 
@@ -86,7 +88,7 @@ sentryTest('captures request headers', async ({ getLocalTestUrl, page, browserNa
 
 sentryTest('does not capture request headers if URL does not match', async ({ getLocalTestUrl, page, browserName }) => {
   // These are a bit flaky on non-chromium browsers
-  if (shouldSkipReplayTest() || browserName !== 'chromium') {
+  if (browserName !== 'chromium') {
     sentryTest.skip();
   }
 

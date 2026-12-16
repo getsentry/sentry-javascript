@@ -4,6 +4,8 @@ import { sentryTest } from '../../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../../utils/helpers';
 import { waitForStreamedSpanAndTraceHeaderOnUrl } from '../../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest());
+
 const META_TAG_TRACE_ID = '12345678901234567890123456789012';
 const META_TAG_PARENT_SPAN_ID = '1234567890123456';
 const META_TAG_BAGGAGE =
@@ -12,10 +14,6 @@ const META_TAG_BAGGAGE =
 sentryTest(
   'create a new trace for a navigation after the server timing headers',
   async ({ getLocalTestUrl, page, enableConsole }) => {
-    if (shouldSkipTracingTest()) {
-      sentryTest.skip();
-    }
-
     enableConsole();
 
     const url = await getLocalTestUrl({

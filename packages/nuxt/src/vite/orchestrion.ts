@@ -6,11 +6,13 @@ import {
   sentryOrchestrionPlugin,
 } from '@sentry/server-utils/orchestrion/rollup';
 import type { NitroConfig } from 'nitropack';
-import { isCloudflarePreset } from './utils';
+import { isCloudflarePreset, type ServerApi } from './utils';
 
 // ioredis requires this CommonJS helper to be bundled with it. Leaving it
 // external makes Nitro resolve the default export as a namespace object.
 const IORedisDependencies = ['standard-as-callback'];
+
+const CLOUDFLARE_DC_MODULE = '@sentry/cloudflare/orchestrion-diagnostics-channel';
 
 /**
  * Configures Nitro to bundle and transform dependencies that publish tracing
@@ -18,10 +20,15 @@ const IORedisDependencies = ['standard-as-callback'];
  *
  * `hasServerConfig` reflects whether a `sentry.server.config` file was found. On Node the SDK is
  * initialized from that file, so orchestrion only makes sense when it exists. On Cloudflare the SDK
- * is initialized through `sentryCloudflareNitroPlugin` instead (no server config file), so the
- * transform must still run there — detected via the Nitro preset.
+ * is initialized through `withSentry` or `sentryCloudflareNitroPlugin` instead (no server config file), so the
+ * transform must still run there, detected via the Nitro preset.
  */
-export function setupOrchestrion(nuxt: Nuxt, hasServerConfig: boolean, buildTimeInstrumentation?: boolean): void {
+export function setupOrchestrion(
+  nuxt: Nuxt,
+  serverApi: ServerApi,
+  hasServerConfig: boolean,
+  buildTimeInstrumentation?: boolean,
+): void {
   if (buildTimeInstrumentation === false) {
     return;
   }
@@ -37,8 +44,8 @@ export function setupOrchestrion(nuxt: Nuxt, hasServerConfig: boolean, buildTime
       return;
     }
 
-    // On Cloudflare (workerd) the SDK is initialized through `sentryCloudflareNitroPlugin` (no
-    // server config file), so the transform must still run there — detected via the Nitro preset.
+    // On Cloudflare (workerd) the SDK is initialized through `withSentry` or `sentryCloudflareNitroPlugin` (no
+    // server config file), so the transform must still run there, detected via the Nitro preset.
     const isCloudflare = isCloudflarePreset(nitroConfig.preset);
 
     if (!hasServerConfig && !isCloudflare) {
@@ -53,12 +60,19 @@ export function setupOrchestrion(nuxt: Nuxt, hasServerConfig: boolean, buildTime
       nitroConfig.rollupConfig.plugins = [nitroConfig.rollupConfig.plugins];
     }
 
-    nitroConfig.rollupConfig.plugins.push(sentryOrchestrionPlugin({}), sentryCommonJSInteropPlugin());
+    nitroConfig.rollupConfig.plugins.push(
+      // On workerd, the facade defers the channel events of module-scope calls until a request runs.
+      sentryOrchestrionPlugin(isCloudflare ? { dcModule: CLOUDFLARE_DC_MODULE } : {}),
+      sentryCommonJSInteropPlugin(),
+    );
 
-    const externals = (nitroConfig.externals ||= {});
-    const inline = externals.inline;
-    const existingInline = Array.isArray(inline) ? inline : inline ? [inline] : [];
-    externals.inline = [...new Set([...existingInline, ...INSTRUMENTED_MODULE_NAMES, ...IORedisDependencies])];
+    // Nitro v3 has no `externals` option. It bundles all dependencies except `traceDeps` and the ones it cannot bundle.
+    if (serverApi !== 'nitro3') {
+      const externals = (nitroConfig.externals ||= {});
+      const inline = externals.inline;
+      const existingInline = Array.isArray(inline) ? inline : inline ? [inline] : [];
+      externals.inline = [...new Set([...existingInline, ...INSTRUMENTED_MODULE_NAMES, ...IORedisDependencies])];
+    }
 
     // The inlined drivers `require()` CommonJS dependencies that stay external. Fix the interop
     // for those requires (see `commonJSInteropOptions`). User-provided options win.

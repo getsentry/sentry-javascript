@@ -12,7 +12,8 @@ import {
   hasSpanStreamingEnabled,
   instrumentFetchRequest,
   matchesTracePropagationTargets,
-  parseUrl,
+  isURLObjectRelative,
+  parseStringToURLObject,
   SentryNonRecordingSpan,
   setHttpStatus,
   spanIsIgnored,
@@ -23,7 +24,7 @@ import {
 } from '@sentry/core';
 import { startInactiveSpan } from '@sentry/core/browser';
 import type { HandlerDataXhr, SentryWrappedXMLHttpRequest, XhrHint } from '@sentry/browser-utils';
-import { filterCollectedUrl, filterCollectedUrlQuery } from '@sentry/core';
+import { filterCollectedUrl, filterCollectedUrlFragment, filterCollectedUrlQuery } from '@sentry/core';
 import {
   addPerformanceInstrumentationHandler,
   addXhrInstrumentationHandler,
@@ -37,12 +38,15 @@ import { WINDOW } from '../helpers';
 import { baggageHeaderHasSentryValues, createHeadersSafely, getFullURL, isPerformanceResourceTiming } from './utils';
 import {
   HTTP_REQUEST_METHOD,
+  SENTRY_KIND,
   SENTRY_OP,
   SERVER_ADDRESS,
   URL_DOMAIN,
   URL_FRAGMENT,
   URL_FULL,
+  URL_PATH,
   URL_QUERY,
+  URL_SCHEME,
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
 import { HTTP_CLIENT } from '@sentry/conventions/op';
@@ -127,81 +131,106 @@ export const defaultRequestInstrumentationOptions: RequestInstrumentationOptions
 
 /** Registers span creators for xhr and fetch requests  */
 export function instrumentOutgoingRequests(client: Client, _options?: Partial<RequestInstrumentationOptions>): void {
-  const {
-    traceFetch,
-    traceXHR,
-    shouldCreateSpanForRequest,
-    enableHTTPTimings,
-    tracePropagationTargets,
-    onRequestSpanStart,
-    onRequestSpanEnd,
-  } = {
+  const options = {
     ...defaultRequestInstrumentationOptions,
     ..._options,
   };
 
-  const shouldCreateSpan =
-    typeof shouldCreateSpanForRequest === 'function' ? shouldCreateSpanForRequest : (_: string) => true;
+  if (options.traceFetch) {
+    instrumentFetchRequests(client, options);
+  }
 
-  const shouldAttachHeadersWithTargets = (url: string): boolean => shouldAttachHeaders(url, tracePropagationTargets);
+  if (options.traceXHR) {
+    instrumentXhrRequests(client, options);
+  }
+}
 
-  const spans: Record<string, Span> = {};
+/**
+ * Registers the span creator for fetch requests.
+ */
+export function instrumentFetchRequests(client: Client, options: Partial<RequestInstrumentationOptions>): void {
+  const { enableHTTPTimings = true, onRequestSpanStart, onRequestSpanEnd } = options;
+  const { shouldCreateSpan, shouldAttachHeadersWithTargets, spans, propagateTraceparent } = getRequestSpanContext(
+    client,
+    options,
+  );
 
-  const propagateTraceparent = (client as BrowserClient).getOptions().propagateTraceparent;
+  addFetchInstrumentationHandler(handlerData => {
+    const createdSpan = instrumentFetchRequest(handlerData, shouldCreateSpan, shouldAttachHeadersWithTargets, spans, {
+      propagateTraceparent,
+      onRequestSpanEnd,
+      // The generic fetch instrumentation has no page origin to resolve relative URLs against.
+      urlBase: WINDOW.location?.href,
+    });
 
-  if (traceFetch) {
-    addFetchInstrumentationHandler(handlerData => {
-      const createdSpan = instrumentFetchRequest(handlerData, shouldCreateSpan, shouldAttachHeadersWithTargets, spans, {
-        propagateTraceparent,
-        onRequestSpanEnd,
-        // The generic fetch instrumentation has no page origin to resolve relative URLs against.
-        urlBase: WINDOW.location?.href,
+    // We cannot use `window.location` in the generic fetch instrumentation,
+    // but we need it for reliable `server.address` attribute.
+    // so we extend this in here
+    if (createdSpan) {
+      const fullUrl = getFullURL(handlerData.fetchData.url);
+      const host = getAbsoluteUrlObject(fullUrl)?.host || undefined;
+      const sanitizedFullUrl = fullUrl ? stripDataUrlContent(fullUrl) : undefined;
+      createdSpan.setAttributes({
+        [URL_FULL]: filterCollectedUrl(sanitizedFullUrl),
+        [SERVER_ADDRESS]: host,
       });
 
-      // We cannot use `window.location` in the generic fetch instrumentation,
-      // but we need it for reliable `server.address` attribute.
-      // so we extend this in here
-      if (createdSpan) {
-        const fullUrl = getFullURL(handlerData.fetchData.url);
-        // `parseUrl` returns the raw authority — userinfo credentials must never reach an attribute.
-        const host = fullUrl ? parseUrl(fullUrl).host?.replace(/^.*@/, '') : undefined;
-        const sanitizedFullUrl = fullUrl ? stripDataUrlContent(fullUrl) : undefined;
-        createdSpan.setAttributes({
-          [URL_FULL]: filterCollectedUrl(sanitizedFullUrl),
-          [SERVER_ADDRESS]: host,
-        });
-
-        if (enableHTTPTimings) {
-          addHTTPTimings(createdSpan, client);
-        }
-
-        onRequestSpanStart?.(createdSpan, { headers: handlerData.headers });
+      if (enableHTTPTimings) {
+        addHTTPTimings(createdSpan, client);
       }
-    });
-  }
 
-  if (traceXHR) {
-    addXhrInstrumentationHandler(handlerData => {
-      const createdSpan = xhrCallback(
-        handlerData,
-        shouldCreateSpan,
-        shouldAttachHeadersWithTargets,
-        spans,
-        propagateTraceparent,
-        onRequestSpanEnd,
-      );
+      onRequestSpanStart?.(createdSpan, { headers: handlerData.headers });
+    }
+  });
+}
 
-      if (createdSpan) {
-        if (enableHTTPTimings) {
-          addHTTPTimings(createdSpan, client);
-        }
+/**
+ * Registers the span creator for XHR requests.
+ */
+export function instrumentXhrRequests(client: Client, options: Partial<RequestInstrumentationOptions>): void {
+  const { enableHTTPTimings = true, onRequestSpanStart, onRequestSpanEnd } = options;
+  const { shouldCreateSpan, shouldAttachHeadersWithTargets, spans, propagateTraceparent } = getRequestSpanContext(
+    client,
+    options,
+  );
 
-        onRequestSpanStart?.(createdSpan, {
-          headers: createHeadersSafely(handlerData.xhr.__sentry_xhr_v3__?.request_headers),
-        });
+  addXhrInstrumentationHandler(handlerData => {
+    const createdSpan = xhrCallback(
+      handlerData,
+      shouldCreateSpan,
+      shouldAttachHeadersWithTargets,
+      spans,
+      propagateTraceparent,
+      onRequestSpanEnd,
+    );
+
+    if (createdSpan) {
+      if (enableHTTPTimings) {
+        addHTTPTimings(createdSpan, client);
       }
-    });
-  }
+
+      onRequestSpanStart?.(createdSpan, {
+        headers: createHeadersSafely(handlerData.xhr.__sentry_xhr_v3__?.request_headers),
+      });
+    }
+  });
+}
+
+function getRequestSpanContext(
+  client: Client,
+  { shouldCreateSpanForRequest, tracePropagationTargets }: Partial<RequestInstrumentationOptions>,
+): {
+  shouldCreateSpan: (url: string) => boolean;
+  shouldAttachHeadersWithTargets: (url: string) => boolean;
+  spans: Record<string, Span>;
+  propagateTraceparent: boolean | undefined;
+} {
+  return {
+    shouldCreateSpan: typeof shouldCreateSpanForRequest === 'function' ? shouldCreateSpanForRequest : () => true,
+    shouldAttachHeadersWithTargets: url => shouldAttachHeaders(url, tracePropagationTargets),
+    spans: {},
+    propagateTraceparent: (client as BrowserClient).getOptions().propagateTraceparent,
+  };
 }
 
 /**
@@ -364,7 +393,8 @@ function xhrCallback(
   }
 
   const fullUrl = getFullURL(url);
-  const parsedUrl = fullUrl ? parseUrl(fullUrl) : parseUrl(url);
+  const parsedUrl = parseStringToURLObject(fullUrl || url);
+  const absoluteUrl = parsedUrl && !isURLObjectRelative(parsedUrl) ? parsedUrl : undefined;
   const sanitizedFullUrl = fullUrl ? stripDataUrlContent(fullUrl) : undefined;
 
   const urlForSpanName = stripDataUrlContent(stripUrlQueryAndFragment(url));
@@ -374,8 +404,7 @@ function xhrCallback(
   // With span streaming, we always emit http.client spans, even without a parent span
   const shouldEmitSpan = hasParent || (!!client && hasSpanStreamingEnabled(client));
 
-  // `parseUrl` returns the raw authority — userinfo credentials must never reach an attribute.
-  const host = parsedUrl?.host?.replace(/^.*@/, '');
+  const host = absoluteUrl?.host || undefined;
   // `getFullURL` already resolved relative URLs against the page URL; only data URLs have no domain.
   const domain = getUrlDomain(fullUrl || url);
 
@@ -395,8 +424,11 @@ function xhrCallback(
             [URL_DOMAIN]: domain,
             [SENTRY_ORIGIN]: 'auto.http.browser',
             [SENTRY_OP]: HTTP_CLIENT,
+            [SENTRY_KIND]: 'client',
+            [URL_PATH]: host ? absoluteUrl?.pathname : undefined,
+            [URL_SCHEME]: host ? absoluteUrl?.protocol.replace(/:$/, '') : undefined,
             [URL_QUERY]: filterCollectedUrlQuery(getUrlQuery(parsedUrl?.search)),
-            [URL_FRAGMENT]: getUrlFragment(parsedUrl?.hash),
+            [URL_FRAGMENT]: filterCollectedUrlFragment(getUrlFragment(parsedUrl?.hash)),
           },
         })
       : new SentryNonRecordingSpan();
@@ -477,4 +509,9 @@ function setHeaderOnXhr(
   } catch {
     // Error: InvalidStateError: Failed to execute 'setRequestHeader' on 'XMLHttpRequest': The object's state must be OPENED.
   }
+}
+
+function getAbsoluteUrlObject(url: string | undefined): URL | undefined {
+  const urlObject = url ? parseStringToURLObject(url) : undefined;
+  return urlObject && !isURLObjectRelative(urlObject) ? urlObject : undefined;
 }

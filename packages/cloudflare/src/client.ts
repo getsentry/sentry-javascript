@@ -1,10 +1,11 @@
 import type { CheckIn, ClientOptions, MonitorConfig, Options, Scope, TracePropagationTargets } from '@sentry/core';
 import {
   _INTERNAL_clearAiProviderSkips,
-  _INTERNAL_flushLogsBuffer,
-  _INTERNAL_flushMetricsBuffer,
+  flushLogsBuffer,
+  flushMetricsBuffer,
   applySdkMetadata,
   debug,
+  GLOBAL_OBJ,
   spanIsSampled,
   spanStreamingIntegration,
 } from '@sentry/core';
@@ -19,6 +20,14 @@ import { getInvocationState, getInvocationWaitUntil } from './utils/invocationCo
 declare const __SENTRY_TRACING__: boolean;
 
 const SPAN_STREAMING_INTEGRATION_NAME = 'SpanStreaming';
+
+type GlobalWithWorkerInfo = typeof GLOBAL_OBJ & {
+  /**
+   * The `name` and `compatibility_date` of the wrangler config. Only set when the Worker is built
+   * with `sentryCloudflareVitePlugin`.
+   */
+  __SENTRY_CLOUDFLARE_WORKER__?: { name?: string; compatibilityDate?: string };
+};
 
 /**
  * The Sentry Cloudflare SDK Client.
@@ -39,6 +48,10 @@ export class CloudflareClient extends ServerRuntimeClient {
   // and must not each start their own eager transport flush.
   private _inBoundaryFlush = false;
 
+  // Set when an envelope that needs eager delivery is accepted during a boundary flush. The
+  // flush's transport drain takes its batch when it starts, so such an envelope can miss it.
+  private _envelopeDuringBoundaryFlush = false;
+
   // Eager drains still sending. Outside an instrumented invocation (e.g. Astro on Pages) they have no `waitUntil`,
   // so `flush()` awaits them, or the response can end first and the runtime cancels their fetches.
   private readonly _pendingEagerDrains = new Set<Promise<void>>();
@@ -58,13 +71,15 @@ export class CloudflareClient extends ServerRuntimeClient {
     applySdkMetadata(options, 'cloudflare');
     options._metadata = options._metadata || {};
     const { flushLock, ...serverOptions } = options;
+    const workerInfo = (GLOBAL_OBJ as GlobalWithWorkerInfo).__SENTRY_CLOUDFLARE_WORKER__;
 
     const clientOptions: ServerRuntimeClientOptions = {
       ...serverOptions,
       platform: 'javascript',
-      // TODO: Grab version information
-      runtime: { name: 'cloudflare' },
-      // TODO: Add server name
+      // workerd exposes no version at runtime (`navigator.userAgent` is always `Cloudflare-Workers`).
+      // The compatibility date selects the workerd behavior of the Worker, so it is the version.
+      runtime: { name: 'cloudflare', version: workerInfo?.compatibilityDate },
+      serverName: serverOptions.serverName ?? workerInfo?.name,
       _flushInterval: 0,
     };
 
@@ -81,6 +96,7 @@ export class CloudflareClient extends ServerRuntimeClient {
 
     super(clientOptions);
     this._flushLock = flushLock;
+    // oxlint-disable-next-line typescript/no-deprecated
     this.isCachedClient = options.cacheClient === true;
 
     // Track span lifecycle to know when to flush. Skipped for cached clients
@@ -183,6 +199,14 @@ export class CloudflareClient extends ServerRuntimeClient {
       this._inBoundaryFlush = false;
     }
 
+    if (this._envelopeDuringBoundaryFlush) {
+      this._envelopeDuringBoundaryFlush = false;
+      const transport = this.getTransport();
+      if (transport) {
+        this._registerWithInvocationWaitUntil(transport.flush(timeout ?? 2000));
+      }
+    }
+
     // Each eager drain is bounded by its own transport flush timeout.
     await Promise.all(this._pendingEagerDrains);
 
@@ -281,7 +305,12 @@ export class CloudflareClient extends ServerRuntimeClient {
       const transport = this.getTransport();
       const invocationState = getInvocationState();
 
-      if (!transport || this._inBoundaryFlush || (invocationState && !invocationState.flushPointReached)) {
+      if (!transport || (invocationState && !invocationState.flushPointReached)) {
+        return;
+      }
+
+      if (this._inBoundaryFlush) {
+        this._envelopeDuringBoundaryFlush = true;
         return;
       }
 
@@ -309,8 +338,8 @@ export class CloudflareClient extends ServerRuntimeClient {
       const traceId = span.spanContext().traceId;
       this._eagerDrain(() => this.emit('flushTraceSpans', traceId));
     });
-    this.on('afterCaptureLog', () => this._eagerDrain(() => _INTERNAL_flushLogsBuffer(this)));
-    this.on('afterCaptureMetric', () => this._eagerDrain(() => _INTERNAL_flushMetricsBuffer(this)));
+    this.on('afterCaptureLog', () => this._eagerDrain(() => flushLogsBuffer(this)));
+    this.on('afterCaptureMetric', () => this._eagerDrain(() => flushMetricsBuffer(this)));
   }
 
   /**
@@ -508,6 +537,9 @@ interface BaseCloudflareOptions {
    * Sets an optional server name (device name).
    *
    * This is useful for identifying which server or instance is sending events.
+   *
+   * @default the `SENTRY_NAME` variable of `env`, else the `name` of the wrangler config when you
+   * build with `sentryCloudflareVitePlugin`
    */
   serverName?: string;
 
@@ -523,6 +555,7 @@ interface BaseCloudflareOptions {
    */
   spotlight?: boolean | string;
 
+  // TODO(v12): Remove `cacheClient` and the per-invocation client code paths it enables.
   /**
    * Cache the client and reuse it across invocations within the same isolate.
    *
@@ -543,6 +576,10 @@ interface BaseCloudflareOptions {
    * handler completes.
    *
    * @default true
+   *
+   * @deprecated `cacheClient` will be removed in the next major version (v12), and the client will always be cached.
+   * If you set `cacheClient: false`, please open an issue at https://github.com/getsentry/sentry-javascript/issues
+   * and tell us why `cacheClient: true` does not work for your use case.
    */
   cacheClient?: boolean;
 

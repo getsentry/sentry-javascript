@@ -3,7 +3,6 @@ import type { Span, SpanAttributes } from '@sentry/core';
 import {
   BROWSER_NAVIGATION_TIMING_SPAN_NAMES,
   getActiveSpan,
-  parseUrl,
   _INTERNAL_performanceTimeToSeconds,
   RESOURCE_SPAN_NAME_FALLBACK,
   setMeasurement,
@@ -39,6 +38,7 @@ import {
   HARDWARECONCURRENCY,
   HTTP_RESPONSE_BODY_DECODED_SIZE,
   RESOURCE_RENDER_BLOCKING_STATUS,
+  _HTTP_RESPONSE_DELIVERY_TYPE,
 } from '@sentry/conventions/attributes';
 import {
   BROWSER_CACHE,
@@ -105,6 +105,7 @@ interface NavigatorDeviceMemory {
 const MAX_INT_AS_BYTES = 2147483647;
 
 let _performanceCursor: number = 0;
+let _resourceCursor: number = 0;
 
 /**
  * Start tracking long tasks.
@@ -211,33 +212,91 @@ export function startTrackingLongAnimationFrames(): void {
 
 interface AddPerformanceEntriesOptions {
   /**
-   * Resource spans with `op`s matching strings in the array will not be emitted.
-   *
-   * Default: []
-   */
-  ignoreResourceSpans: Array<'resource.script' | 'resource.css' | 'resource.img' | 'resource.other' | string>;
-
-  /**
    * Whether span streaming is enabled.
    */
   spanStreamingEnabled?: boolean;
 }
 
+interface AddResourceSpansOptions extends AddPerformanceEntriesOptions {
+  /**
+   * Resource spans with `op`s matching strings in the array will not be emitted.
+   *
+   * Default: []
+   */
+  ignoreResourceSpans?: Array<'resource.script' | 'resource.css' | 'resource.img' | 'resource.other' | string>;
+}
+
 /** Add performance related spans to a transaction */
 export function addPerformanceEntries(span: Span, options: AddPerformanceEntriesOptions): void {
-  const performance = getBrowserPerformanceAPI();
-  if (!performance?.getEntries) {
-    // Gatekeeper if performance API not available
+  const { spanStreamingEnabled } = options;
+
+  const cursor = forEachPerformanceEntry(span, _performanceCursor, (entry, startTimestamp, duration) => {
+    switch (entry.entryType) {
+      case 'navigation': {
+        _addNavigationSpans(span, entry as PerformanceNavigationTiming, spanStreamingEnabled);
+        break;
+      }
+      case 'paint': {
+        _addPaintSpan(span, entry, startTimestamp, duration);
+        break;
+      }
+      // Ignore other entry types.
+    }
+  });
+
+  if (cursor === undefined) {
     return;
   }
 
+  _performanceCursor = cursor;
+
+  _trackNavigator(span, spanStreamingEnabled);
+}
+
+/**
+ * Add `resource.*` spans to a pageload or navigation span.
+ */
+export function addResourceSpans(span: Span, options: AddResourceSpansOptions): void {
   const { spanStreamingEnabled, ignoreResourceSpans } = options;
+
+  const cursor = forEachPerformanceEntry(span, _resourceCursor, (entry, startTimestamp, duration) => {
+    if (entry.entryType === 'resource') {
+      _addResourceSpans(
+        span,
+        entry as PerformanceResourceTiming,
+        entry.name,
+        startTimestamp,
+        duration,
+        ignoreResourceSpans,
+        spanStreamingEnabled,
+      );
+    }
+  });
+
+  if (cursor !== undefined) {
+    _resourceCursor = cursor;
+  }
+}
+
+/**
+ * Calls `callback` for each performance entry recorded since `cursor` that belongs to `span`, and returns
+ * the new cursor, or `undefined` when the performance API is not available.
+ */
+function forEachPerformanceEntry(
+  span: Span,
+  cursor: number,
+  callback: (entry: PerformanceEntry, startTimestamp: number, duration: number) => void,
+): number | undefined {
+  const performance = getBrowserPerformanceAPI();
+  if (!performance?.getEntries) {
+    return undefined;
+  }
 
   const performanceEntries = performance.getEntries();
 
   const { attributes, start_timestamp: transactionStartTime } = spanToJSON(span);
 
-  performanceEntries.slice(_performanceCursor).forEach(entry => {
+  performanceEntries.slice(cursor).forEach(entry => {
     const startTimestamp = _INTERNAL_performanceTimeToSeconds(entry.startTime);
     if (!startTimestamp) {
       return;
@@ -254,34 +313,10 @@ export function addPerformanceEntries(span: Span, options: AddPerformanceEntries
       return;
     }
 
-    switch (entry.entryType) {
-      case 'navigation': {
-        _addNavigationSpans(span, entry as PerformanceNavigationTiming, spanStreamingEnabled);
-        break;
-      }
-      case 'paint': {
-        _addPaintSpan(span, entry, startTimestamp, duration);
-        break;
-      }
-      case 'resource': {
-        _addResourceSpans(
-          span,
-          entry as PerformanceResourceTiming,
-          entry.name,
-          startTimestamp,
-          duration,
-          ignoreResourceSpans,
-          spanStreamingEnabled,
-        );
-        break;
-      }
-      // Ignore other entry types.
-    }
+    callback(entry, startTimestamp, duration);
   });
 
-  _performanceCursor = Math.max(performanceEntries.length - 1, 0);
-
-  _trackNavigator(span, spanStreamingEnabled);
+  return Math.max(performanceEntries.length - 1, 0);
 }
 
 /**
@@ -462,22 +497,22 @@ export function _addResourceSpans(
     [SENTRY_ORIGIN]: 'auto.resource.browser.metrics',
   };
 
-  const parsedUrl = parseUrl(resourceUrl);
-
-  if (parsedUrl.protocol) {
-    attributes[URL_SCHEME] = parsedUrl.protocol.split(':').pop(); // the protocol returned by parseUrl includes a :, but OTEL spec does not, so we remove it.
+  let parsedUrl: URL | undefined;
+  try {
+    parsedUrl = new URL(resourceUrl);
+  } catch {
+    // Not an absolute URL, so there is no scheme or host to report.
   }
 
-  // `host` is the URL authority, so it can carry userinfo, which doesn't belong on either attribute.
-  const host = parsedUrl.host?.replace(/^.*@/, '');
+  // Unlike `server.address` (`host`), `url.domain` (`hostname`) excludes the port.
+  const domain = parsedUrl?.hostname || undefined;
 
-  if (host) {
-    attributes[SERVER_ADDRESS] = host;
+  if (parsedUrl) {
+    attributes[URL_SCHEME] = parsedUrl.protocol.replace(/:$/, '');
   }
-
-  // Unlike `server.address`, `url.domain` excludes the port.
-  const domain = host?.replace(/:\d+$/, '');
-
+  if (parsedUrl?.host) {
+    attributes[SERVER_ADDRESS] = parsedUrl.host;
+  }
   if (domain) {
     attributes[URL_DOMAIN] = domain;
   }
@@ -499,7 +534,8 @@ export function _addResourceSpans(
     ['renderBlockingStatus', RESOURCE_RENDER_BLOCKING_STATUS],
 
     // https://developer.mozilla.org/en-US/docs/Web/API/PerformanceResourceTiming/deliveryType
-    ['deliveryType', 'http.response_delivery_type'],
+    // oxlint-disable-next-line typescript/no-deprecated -- keep emitting http.response_delivery_type until consumers read http.response.delivery_type
+    ['deliveryType', _HTTP_RESPONSE_DELIVERY_TYPE],
   ]);
 
   const attributesWithResourceTiming: SpanAttributes = { ...attributes, ...resourceTimingToSpanAttributes(entry) };

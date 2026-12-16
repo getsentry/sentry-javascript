@@ -1,9 +1,10 @@
 import * as path from 'path';
 import type { VercelCronsConfig } from '../../common/types';
+import { getClientRouteManifest } from '../manifest/createRouteManifest';
 import type { RouteManifest } from '../manifest/types';
 import type { JSONValue, TurbopackMatcherWithRule } from '../types';
 import type { TunnelRouteInjectedValues } from '../withSentryConfig/tunnel';
-import { getPackageModules, supportsTurbopackRuleCondition } from '../util';
+import { supportsTurbopackRuleCondition } from '../util';
 
 /**
  * Generate the value injection rules for client and server in turbopack config.
@@ -13,13 +14,19 @@ export function generateValueInjectionRules({
   nextJsVersion,
   tunnelRouteValues,
   vercelCronsConfig,
+  releaseName,
+  distDirName,
   basePath,
+  deterministicPrerenders,
 }: {
   routeManifest?: RouteManifest;
   nextJsVersion?: string;
   tunnelRouteValues?: TunnelRouteInjectedValues;
   vercelCronsConfig?: VercelCronsConfig;
+  releaseName?: string;
+  distDirName?: string;
   basePath?: string;
+  deterministicPrerenders?: boolean;
 }): TurbopackMatcherWithRule[] {
   const rules: TurbopackMatcherWithRule[] = [];
   const isomorphicValues: Record<string, JSONValue> = { ...tunnelRouteValues };
@@ -36,17 +43,29 @@ export function generateValueInjectionRules({
     isomorphicValues._sentryBasePath = basePath;
   }
 
+  // The client names navigations with it, the server names proxy runs after the route of the request, which can also
+  // be a route handler.
   if (routeManifest) {
-    clientValues._sentryRouteManifest = JSON.stringify(routeManifest);
+    clientValues._sentryRouteManifest = JSON.stringify(getClientRouteManifest(routeManifest));
+    serverValues._sentryRouteManifest = JSON.stringify(routeManifest);
   }
 
   // Inject Vercel crons config for server-side cron auto-instrumentation
   if (vercelCronsConfig) {
     serverValues._sentryVercelCronsConfig = JSON.stringify(vercelCronsConfig);
   }
-  // Inject server modules (matching webpack's __SENTRY_SERVER_MODULES__ behavior)
-  // Use process.cwd() to get the project directory at build time
-  serverValues.__SENTRY_SERVER_MODULES__ = getPackageModules(process.cwd());
+  // Next.js inlines the values of `nextConfig.env` and `process.turbopack` only into code it compiles. These globals are
+  // for a server SDK that Next.js does not compile, e.g. one in `serverExternalPackages`.
+  serverValues._sentryTurbopack = true;
+  if (releaseName) {
+    serverValues._sentryRelease = releaseName;
+  }
+  if (distDirName) {
+    serverValues._sentryRewriteFramesDistDir = distDirName;
+  }
+  if (deterministicPrerenders) {
+    serverValues._sentryDeterministicPrerenders = 'true';
+  }
 
   if (Object.keys(isomorphicValues).length > 0) {
     clientValues = { ...clientValues, ...isomorphicValues };

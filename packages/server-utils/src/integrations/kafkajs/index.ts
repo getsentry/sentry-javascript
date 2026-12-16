@@ -107,4 +107,4 @@ function instrumentKafkajs(): void {
  * Transactional `send`/`sendBatch` calls still produce producer spans, since they route through the
  * same instrumented `sendBatch`.
  */
-export const kafkaIntegration = defineIntegration(_kafkaIntegration);
+export const kafkaIntegration = /* @__PURE__ */ defineIntegration(_kafkaIntegration);

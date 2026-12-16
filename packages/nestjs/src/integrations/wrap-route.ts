@@ -7,14 +7,20 @@ import {
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
 import { FUNCTION, HANDLER } from '@sentry/conventions/op';
-import type { SpanAttributes } from '@sentry/core';
+import type { Span, SpanAttributes } from '@sentry/core';
 import {
+  getActiveSpan,
   getClient,
+  getDefaultIsolationScope,
+  getIsolationScope,
+  getRootSpan,
   hasSpanStreamingEnabled,
   REQUEST_HANDLER_SPAN_NAME_FALLBACK,
+  spanToJSON,
   startSpan,
   filterCollectedUrl,
 } from '@sentry/core';
+import { setHttpServerSpanRouteAttribute } from '@sentry/server-utils';
 import type { AnyFn } from './helpers';
 import { copyReflectMetadata, HTTP_ORIGIN, isWrapped, markWrapped } from './helpers';
 import { AttributeNames, NestType } from './enums';
@@ -27,12 +33,13 @@ import { AttributeNames, NestType } from './enums';
 
 const NESTJS_COMPONENT = '@nestjs/core';
 
-/** Minimal request shape, across the express/fastify adapters. */
+/** Minimal request shape, across the express/fastify/node adapters. */
 interface NestRequest {
   route?: { path?: string };
   routeOptions?: { url?: string };
   routerPath?: string;
   method?: string;
+  baseUrl?: string;
   originalUrl?: string;
   url?: string;
 }
@@ -94,6 +101,36 @@ export function wrapRouteHandler(callback: AnyFn, moduleVersion?: string): AnyFn
   return wrapped;
 }
 
+/** `http.server` spans whose route comes from Nest and not from a framework integration. */
+const spansWithNestRoute = new WeakSet<Span>();
+
+/**
+ * `@nestjs/platform-node` has no framework integration that puts the route on the `http.server` span.
+ *
+ * Keep a route that a framework integration set, because it can differ from the one of Nest, e.g. for
+ * catch-all routes. A route that Nest set is replaced, because a handler can pass the request on to the
+ * next matching route with `next()`.
+ */
+function setRouteOnHttpServerSpan(route: string): void {
+  const activeSpan = getActiveSpan();
+  const rootSpan = activeSpan && getRootSpan(activeSpan);
+  if (rootSpan && (spansWithNestRoute.has(rootSpan) || !spanToJSON(rootSpan).attributes[HTTP_ROUTE])) {
+    spansWithNestRoute.add(rootSpan);
+    setHttpServerSpanRouteAttribute(route);
+  }
+}
+
+/**
+ * `SentryTracingInterceptor` sets the same name, but it runs after the guards, so errors thrown in a
+ * guard would keep the raw URL.
+ */
+function setTransactionNameOnIsolationScope(method: string | undefined, route: string): void {
+  const isolationScope = getIsolationScope();
+  if (isolationScope !== getDefaultIsolationScope()) {
+    isolationScope.setTransactionName(`${(method || 'GET').toUpperCase()} ${route}`);
+  }
+}
+
 /**
  * Wrap the per-request handler that `RouterExecutionContext.create` returns so
  * each request opens the request-context (`function` op) span (REQUEST_CONTEXT),
@@ -109,6 +146,15 @@ export function wrapRequestContextHandler(
   const wrapped = function (this: unknown, ...handlerArgs: unknown[]): unknown {
     const req = (handlerArgs[0] || {}) as NestRequest;
     const httpRoute = req.route?.path || req.routeOptions?.url || req.routerPath;
+    // With a `baseUrl`, the Nest app is mounted on another app and only knows its own part of the route.
+    if (httpRoute && !req.baseUrl) {
+      setRouteOnHttpServerSpan(httpRoute);
+      // Fastify requests have no `route`. The Fastify integration sets the name before any user code runs,
+      // so setting it again could only overwrite a custom name.
+      if (req.route) {
+        setTransactionNameOnIsolationScope(req.method, httpRoute);
+      }
+    }
     const attributes: SpanAttributes = {
       component: NESTJS_COMPONENT,
       [SENTRY_ORIGIN]: HTTP_ORIGIN,

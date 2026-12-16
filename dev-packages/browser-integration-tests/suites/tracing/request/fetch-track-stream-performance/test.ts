@@ -6,11 +6,11 @@ import { sentryTest } from '../../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../../utils/helpers';
 import { getSpanOp, waitForStreamedSpan } from '../../../../utils/spanUtils';
 
+sentryTest.skip(shouldSkipTracingTest());
+
 sentryTest(
   'creates an http.client.stream sibling span when fetchStreamPerformanceIntegration is used',
   async ({ getLocalTestUrl, page }) => {
-    sentryTest.skip(shouldSkipTracingTest());
-
     // Real server that responds with SSE headers and no content-length.
     // Playwright's route.fulfill always adds content-length, so we proxy through
     // a real server to get authentic streaming response headers.
@@ -63,7 +63,8 @@ sentryTest(
 
       expect(streamSpan.parent_span_id).toBe(requestSpan.parent_span_id);
       expect(streamSpan.trace_id).toBe(requestSpan.trace_id);
-      expect(streamSpan.end_timestamp).toBeGreaterThan(streamSpan.start_timestamp);
+      // The body is complete when the headers arrive, so the span can end in the same clock tick in which it starts.
+      expect(streamSpan.end_timestamp).toBeGreaterThanOrEqual(streamSpan.start_timestamp);
     } finally {
       server.close();
     }

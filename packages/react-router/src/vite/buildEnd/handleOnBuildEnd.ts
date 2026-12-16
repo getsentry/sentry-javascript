@@ -3,7 +3,9 @@ import * as path from 'node:path';
 import type { Config } from '@react-router/dev/config';
 import { createSentrySDK } from 'sentry';
 import { globFiles } from '@sentry/bundler-plugins/core';
+import { resolveSourceMapsFeatures } from '@sentry/core';
 import type { SentryVitePluginOptions } from '@sentry/bundler-plugins/vite';
+import { SDK_ENABLED_SOURCE_MAPS_KEY } from '../makeEnableSourceMapsPlugin';
 import type { SentryReactRouterBuildOptions } from '../types';
 
 type BuildEndHook = NonNullable<Config['buildEnd']>;
@@ -18,7 +20,6 @@ type SentryOptionsWithHeaders = SentryOptions & { headers?: Record<string, strin
 
 function getSentryConfig(viteConfig: unknown): SentryReactRouterBuildOptions {
   if (!viteConfig || typeof viteConfig !== 'object' || !('sentryConfig' in viteConfig)) {
-    // eslint-disable-next-line no-console
     console.error('[Sentry] sentryConfig not found - it needs to be passed to vite.config.ts');
   }
 
@@ -45,6 +46,7 @@ export const sentryOnBuildEnd: BuildEndHook = async ({ reactRouterConfig, viteCo
     project,
     release,
     sentryUrl,
+    // oxlint-disable-next-line typescript/no-deprecated
     sourcemaps = { disable: false },
     debug = false,
   }: Omit<SentryReactRouterBuildOptions, 'sourcemaps'> &
@@ -53,7 +55,6 @@ export const sentryOnBuildEnd: BuildEndHook = async ({ reactRouterConfig, viteCo
     ...sentryConfig,
     sourcemaps: {
       ...sentryConfig.sourcemaps,
-      disable: sentryConfig.sourcemaps?.disable,
     },
     release: {
       ...sentryConfig.release,
@@ -70,8 +71,7 @@ export const sentryOnBuildEnd: BuildEndHook = async ({ reactRouterConfig, viteCo
 
   const sentry = createSentrySDK(sentryOptions);
 
-  // check if release should be created
-  if (release?.name) {
+  if (release?.name && release.create !== false) {
     try {
       // The release API requires a project, and the one given to the SDK does not reach this call.
       await sentry.release.create({
@@ -79,26 +79,21 @@ export const sentryOnBuildEnd: BuildEndHook = async ({ reactRouterConfig, viteCo
         project: Array.isArray(project) ? project.join(',') : project,
       });
     } catch (error) {
-      // eslint-disable-next-line no-console
       console.error('[Sentry] Could not create release', error);
     }
   }
 
-  // `disable: 'disable-upload'` still injects debug IDs, so that source maps can be
-  // uploaded manually at a later point - only `true` turns source maps off entirely.
-  const sourceMapsFullyDisabled = sourcemaps?.disable === true;
-  const uploadDisabled = sourceMapsFullyDisabled || sourcemaps?.disable === 'disable-upload';
+  const { injectDebugIds, upload } = resolveSourceMapsFeatures(sourcemaps);
 
-  if (!sourceMapsFullyDisabled && viteConfig.build.sourcemap !== false) {
+  if (injectDebugIds && viteConfig.build.sourcemap !== false) {
     // inject debugIds
     try {
       await sentry.sourcemap.inject({ directory: reactRouterConfig.buildDirectory });
     } catch (error) {
-      // eslint-disable-next-line no-console
       console.error('[Sentry] Could not inject debug ids', error);
     }
 
-    if (!uploadDisabled) {
+    if (upload) {
       // upload sourcemaps
       try {
         const uploadClients = Array.isArray(project)
@@ -112,38 +107,40 @@ export const sentryOnBuildEnd: BuildEndHook = async ({ reactRouterConfig, viteCo
           });
         }
       } catch (error) {
-        // eslint-disable-next-line no-console
         console.error('[Sentry] Could not upload sourcemaps', error);
       }
     }
   }
 
-  // Only clean up source maps that were actually uploaded. Deleting them after skipping
-  // the upload would leave the user with neither, breaking a manual upload.
-  if (uploadDisabled) {
+  const deleteOption = sourcemaps?.delete;
+
+  // Without `sourcemaps.delete: true`, source maps are only cleaned up when Sentry uploads them.
+  // Deleting them after skipping the upload would leave the user with neither, breaking a manual upload.
+  if (deleteOption !== true && !upload) {
     return;
   }
 
-  // delete sourcemaps after upload
-  let updatedFilesToDeleteAfterUpload = await sourcemaps?.filesToDeleteAfterUpload;
+  // oxlint-disable-next-line typescript/no-deprecated
+  const userFilesToDeleteAfterUpload = await sourcemaps?.filesToDeleteAfterUpload;
+  const defaultFilesToDelete = [`${toGlobPath(reactRouterConfig.buildDirectory)}/**/*.map`];
+  let updatedFilesToDeleteAfterUpload: string | string[] | undefined;
 
-  // set a default value no option was set
-  if (typeof updatedFilesToDeleteAfterUpload === 'undefined') {
-    updatedFilesToDeleteAfterUpload = [`${toGlobPath(reactRouterConfig.buildDirectory)}/**/*.map`];
+  if (deleteOption === true) {
+    updatedFilesToDeleteAfterUpload = [...defaultFilesToDelete, ...[userFilesToDeleteAfterUpload ?? []].flat()];
+  } else if (deleteOption === false) {
+    updatedFilesToDeleteAfterUpload = userFilesToDeleteAfterUpload;
+  } else if (typeof userFilesToDeleteAfterUpload !== 'undefined') {
+    updatedFilesToDeleteAfterUpload = userFilesToDeleteAfterUpload;
+  } else if ((viteConfig as Record<string, unknown>)[SDK_ENABLED_SOURCE_MAPS_KEY] === true) {
+    updatedFilesToDeleteAfterUpload = defaultFilesToDelete;
     debug &&
-      // eslint-disable-next-line no-console
-      console.info(
-        `[Sentry] Automatically setting \`sourcemaps.filesToDeleteAfterUpload: ${JSON.stringify(
-          updatedFilesToDeleteAfterUpload,
-        )}\` to delete generated source maps after they were uploaded to Sentry.`,
-      );
+      console.info(`[Sentry] Deleting the generated source maps after the upload: ${defaultFilesToDelete.join(', ')}`);
   }
   if (updatedFilesToDeleteAfterUpload) {
     try {
       const filePathsToDelete = await globFiles(updatedFilesToDeleteAfterUpload);
       if (debug) {
         filePathsToDelete.forEach(filePathToDelete => {
-          // eslint-disable-next-line no-console
           console.info(`Deleting asset after upload: ${filePathToDelete}`);
         });
       }
@@ -151,14 +148,11 @@ export const sentryOnBuildEnd: BuildEndHook = async ({ reactRouterConfig, viteCo
         filePathsToDelete.map(filePathToDelete =>
           rm(filePathToDelete, { force: true }).catch((e: unknown) => {
             // This is allowed to fail - we just don't do anything
-            debug &&
-              // eslint-disable-next-line no-console
-              console.debug(`An error occurred while attempting to delete asset: ${filePathToDelete}`, e);
+            debug && console.debug(`An error occurred while attempting to delete asset: ${filePathToDelete}`, e);
           }),
         ),
       );
     } catch (error) {
-      // eslint-disable-next-line no-console
       console.error('Error deleting files after sourcemap upload:', error);
     }
   }

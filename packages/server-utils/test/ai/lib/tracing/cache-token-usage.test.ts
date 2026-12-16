@@ -27,6 +27,7 @@ describe.each(['openai chat', 'openai responses', 'google'] as const)('cache usa
       const span = {
         isRecording: () => true,
         setAttributes: (values: Record<string, unknown>) => Object.assign(attributes, values),
+        spanContext: () => ({ traceId: '0', spanId: '0', traceFlags: 0 }),
         setAttribute: (key: string, value: unknown) => {
           attributes[key] = value;
         },
@@ -144,6 +145,7 @@ describe.each(['response', 'stream'] as const)('Google reasoning usage (%s)', mo
     const span = {
       isRecording: () => true,
       setAttributes: (values: Record<string, unknown>) => Object.assign(attributes, values),
+      spanContext: () => ({ traceId: '0', spanId: '0', traceFlags: 0 }),
       setAttribute: (key: string, value: unknown) => {
         attributes[key] = value;
       },

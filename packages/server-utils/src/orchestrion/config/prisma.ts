@@ -2,7 +2,7 @@ import type { InstrumentationConfig } from '../apmTypes';
 import { getModuleNames } from './module-names';
 
 // Prisma 8 has no tracing surface, so its ORM terminals are wrapped directly. Apps install
-// `@prisma/orm-postgres`, but `CollectionBase` lives in the transitive `@prisma/orm-family-sql`.
+// `@prisma/orm-postgres`, but `CollectionBase` lives in its peer `@prisma/orm-family-sql`.
 const MODULE_NAME = '@prisma/orm-family-sql';
 const ORM_CLIENT_FILE = 'dist/orm-client.mjs';
 
@@ -11,6 +11,10 @@ const VERSION_RANGE = '>=8.0.0-rc.15 <9';
 export const PRISMA_ASYNC_TERMINALS = [
   'aggregate',
   'first',
+  // Added in rc.18. orchestrion's range check can't order RC numbers, so older RCs get its constructor fallback:
+  // every collection gains an own async `firstOrThrow` that rejects when called, and a custom collection's own
+  // `firstOrThrow` is wrapped as async. We only support the latest RC.
+  'firstOrThrow',
   'create',
   'createAndCount',
   'upsert',
@@ -34,16 +38,17 @@ function terminalConfig(methodName: PrismaTerminal, kind: 'Async' | 'Sync'): Ins
   };
 }
 
-export const prismaConfig: InstrumentationConfig[] = [
+export const prismaConfig = /* @__PURE__ */ ((): InstrumentationConfig[] => [
   ...PRISMA_ASYNC_TERMINALS.map(methodName => terminalConfig(methodName, 'Async')),
   ...PRISMA_LAZY_TERMINALS.map(methodName => terminalConfig(methodName, 'Sync')),
-];
+])();
 
-export const prismaModuleNames = getModuleNames(prismaConfig);
+export const prismaModuleNames = /* @__PURE__ */ getModuleNames(prismaConfig);
 
 export const prismaChannels = {
   PRISMA_AGGREGATE: 'orchestrion:@prisma/orm-family-sql:aggregate',
   PRISMA_FIRST: 'orchestrion:@prisma/orm-family-sql:first',
+  PRISMA_FIRST_OR_THROW: 'orchestrion:@prisma/orm-family-sql:firstOrThrow',
   PRISMA_CREATE: 'orchestrion:@prisma/orm-family-sql:create',
   PRISMA_CREATE_AND_COUNT: 'orchestrion:@prisma/orm-family-sql:createAndCount',
   PRISMA_UPSERT: 'orchestrion:@prisma/orm-family-sql:upsert',

@@ -2,7 +2,9 @@ import { fill } from '../../utils/object';
 import { wrapAllMCPHandlers, wrapExistingHandlers } from './handlers';
 import { wrapTransportError, wrapTransportOnClose, wrapTransportOnMessage, wrapTransportSend } from './transport';
 import type { MCPServerInstance, McpServerWrapperOptions, MCPTransport } from './types';
+import { hookUpstreamInstrumentation } from './upstreamInstrumentation';
 import { validateMcpServerInstance } from './validation';
+import { notifyMcpServerWrapped } from './wrappedServers';
 
 /**
  * Maps each wrapped MCP server instance to the mutable instrumentation options that the transport
@@ -34,9 +36,14 @@ function applyMissingMcpOptions(target: McpServerWrapperOptions, source: McpServ
   }
 }
 
-function instrumentTransport(transport: MCPTransport, options: McpServerWrapperOptions): void {
-  wrapTransportOnMessage(transport, options);
-  wrapTransportSend(transport, options);
+function instrumentTransport(
+  server: MCPServerInstance,
+  transport: MCPTransport,
+  options: McpServerWrapperOptions,
+  hasUpstreamInstrumentation: boolean,
+): void {
+  wrapTransportOnMessage(transport, options, hasUpstreamInstrumentation, server);
+  wrapTransportSend(transport, options, hasUpstreamInstrumentation);
   wrapTransportOnClose(transport);
   wrapTransportError(transport);
 }
@@ -177,6 +184,7 @@ export function wrapMcpServerWithSentry<S extends object>(mcpServerInstance: S, 
   const serverInstance = mcpServerInstance as MCPServerInstance;
   const wrapperOptions: McpServerWrapperOptions = { ...options };
   wrappedMcpServerOptions.set(mcpServerInstance, wrapperOptions);
+  const hasUpstreamInstrumentation = hookUpstreamInstrumentation(serverInstance);
 
   fill(serverInstance, 'connect', originalConnect => {
     return async function (this: MCPServerInstance, transport: MCPTransport, ...restArgs: unknown[]) {
@@ -187,7 +195,7 @@ export function wrapMcpServerWithSentry<S extends object>(mcpServerInstance: S, 
         }
 
         isTransportInstrumented = true;
-        instrumentTransport(transport, wrapperOptions);
+        instrumentTransport(serverInstance, transport, wrapperOptions, hasUpstreamInstrumentation);
       };
       const restoreStart = interceptTransportStart(transport, instrumentTransportOnce);
 
@@ -207,9 +215,17 @@ export function wrapMcpServerWithSentry<S extends object>(mcpServerInstance: S, 
     };
   });
 
+  // A server connected before the wrap never runs the patched `connect`, so its transport is instrumented here.
+  const connectedTransport = (serverInstance as { server?: { transport?: MCPTransport } }).server?.transport;
+  if (connectedTransport) {
+    instrumentTransport(serverInstance, connectedTransport, wrapperOptions, hasUpstreamInstrumentation);
+  }
+
   wrapAllMCPHandlers(serverInstance);
 
   wrapExistingHandlers(serverInstance);
+
+  notifyMcpServerWrapped(mcpServerInstance);
 
   return mcpServerInstance;
 }

@@ -7,6 +7,8 @@ export default [
       // doesn't automatically include it when calculating the module dependency tree.
       entrypoints: [
         'src/index.server.ts',
+        'src/index.bun.ts',
+        'src/index.deno.ts',
         'src/index.client.ts',
         'src/client/index.ts',
         'src/server/index.ts',
@@ -19,7 +21,7 @@ export default [
       // prevent this internal nextjs code from ending up in our built package (this doesn't happen automatically because
       // the name doesn't match an SDK dependency)
       packageSpecificConfig: {
-        external: ['next/router', 'next/constants.js', 'next/headers', 'stacktrace-parser'],
+        external: ['next/router', 'next/constants.js', 'next/headers'],
 
         output: {
           virtualDirname: '_virtual/core',

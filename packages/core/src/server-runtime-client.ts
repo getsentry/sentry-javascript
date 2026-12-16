@@ -3,6 +3,7 @@ import { createCheckInEnvelope } from './checkin';
 import { Client } from './client';
 import { getIsolationScope } from './currentScopes';
 import { DEBUG_BUILD } from './debug-build';
+import { emitMcpServersWrappedBeforeInit } from './integrations/mcp-server/wrappedServers';
 import {
   spanStreamingIntegration,
   INTEGRATION_NAME as SPAN_STREAMING_INTEGRATION_NAME,
@@ -67,6 +68,15 @@ export class ServerRuntimeClient<
   /**
    * @inheritDoc
    */
+  public init(): void {
+    super.init();
+
+    emitMcpServersWrappedBeforeInit(this);
+  }
+
+  /**
+   * @inheritDoc
+   */
   public eventFromException(exception: unknown, hint?: EventHint): PromiseLike<Event> {
     const event = eventFromUnknownInput(this, this._options.stackParser, exception, hint);
     event.level = 'error';
@@ -92,6 +102,7 @@ export class ServerRuntimeClient<
    */
   public captureException(exception: unknown, hint?: EventHint, scope?: Scope): string {
     setCurrentRequestSessionErroredOrCrashed(hint);
+    // oxlint-disable-next-line sdk/require-exception-mechanism -- passes the caller's hint through
     return super.captureException(exception, hint, scope);
   }
 

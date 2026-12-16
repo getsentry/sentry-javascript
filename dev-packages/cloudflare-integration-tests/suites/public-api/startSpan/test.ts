@@ -12,6 +12,7 @@ import {
   SENTRY_SDK_INTEGRATIONS,
   SENTRY_OP,
   SENTRY_ORIGIN,
+  SENTRY_KIND,
 } from '@sentry/conventions/attributes';
 import { expect, it } from 'vitest';
 import { createRunner } from '../../../runner';
@@ -224,12 +225,12 @@ it('sends a streamed span envelope with correct spans for a manually started spa
         value: '/',
       },
       'url.port': {
-        type: 'string',
-        value: expect.stringMatching(/^\d{4,5}$/),
+        type: 'integer',
+        value: expect.any(Number),
       },
       'url.scheme': {
         type: 'string',
-        value: 'http:',
+        value: 'http',
       },
       'user_agent.original': {
         type: 'string',
@@ -274,6 +275,10 @@ it('sends a streamed span envelope with correct spans for a manually started spa
       'http.response.status_code': {
         type: 'integer',
         value: 200,
+      },
+      [SENTRY_KIND]: {
+        type: 'string',
+        value: 'server',
       },
       'cloud.provider': {
         type: 'string',

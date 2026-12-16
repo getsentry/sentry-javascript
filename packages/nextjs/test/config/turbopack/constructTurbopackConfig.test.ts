@@ -53,7 +53,37 @@ describe('constructTurbopackConfig', () => {
                 loader: '/mocked/path/to/valueInjectionLoader.js',
                 options: {
                   values: {
-                    __SENTRY_SERVER_MODULES__: expect.any(Object),
+                    _sentryTurbopack: true,
+                    _sentryRewriteFramesDistDir: '.next',
+                  },
+                },
+              },
+            ],
+          },
+        },
+      });
+    });
+
+    it('injects the release and dist dir into the server instrumentation file', () => {
+      const userNextConfig: NextConfigObject = { distDir: 'build' };
+
+      const result = constructTurbopackConfig({
+        userNextConfig,
+        userSentryOptions: mockSentryOptions,
+        releaseName: 'my-app@1.2.3',
+      });
+
+      expect(result).toEqual({
+        rules: {
+          '**/instrumentation.*': {
+            loaders: [
+              {
+                loader: '/mocked/path/to/valueInjectionLoader.js',
+                options: {
+                  values: {
+                    _sentryTurbopack: true,
+                    _sentryRelease: 'my-app@1.2.3',
+                    _sentryRewriteFramesDistDir: 'build',
                   },
                 },
               },
@@ -91,7 +121,9 @@ describe('constructTurbopackConfig', () => {
                 loader: '/mocked/path/to/valueInjectionLoader.js',
                 options: {
                   values: {
-                    __SENTRY_SERVER_MODULES__: expect.any(Object),
+                    _sentryTurbopack: true,
+                    _sentryRouteManifest: JSON.stringify(mockRouteManifest),
+                    _sentryRewriteFramesDistDir: '.next',
                   },
                 },
               },
@@ -177,7 +209,8 @@ describe('constructTurbopackConfig', () => {
                 loader: '/mocked/path/to/valueInjectionLoader.js',
                 options: {
                   values: {
-                    __SENTRY_SERVER_MODULES__: expect.any(Object),
+                    _sentryTurbopack: true,
+                    _sentryRewriteFramesDistDir: '.next',
                   },
                 },
               },
@@ -228,7 +261,9 @@ describe('constructTurbopackConfig', () => {
                 loader: '/mocked/path/to/valueInjectionLoader.js',
                 options: {
                   values: {
-                    __SENTRY_SERVER_MODULES__: expect.any(Object),
+                    _sentryTurbopack: true,
+                    _sentryRouteManifest: JSON.stringify(mockRouteManifest),
+                    _sentryRewriteFramesDistDir: '.next',
                   },
                 },
               },
@@ -311,7 +346,9 @@ describe('constructTurbopackConfig', () => {
                 loader: '/mocked/path/to/valueInjectionLoader.js',
                 options: {
                   values: {
-                    __SENTRY_SERVER_MODULES__: expect.any(Object),
+                    _sentryTurbopack: true,
+                    _sentryRouteManifest: JSON.stringify(emptyManifest),
+                    _sentryRewriteFramesDistDir: '.next',
                   },
                 },
               },
@@ -356,7 +393,9 @@ describe('constructTurbopackConfig', () => {
                 loader: '/mocked/path/to/valueInjectionLoader.js',
                 options: {
                   values: {
-                    __SENTRY_SERVER_MODULES__: expect.any(Object),
+                    _sentryTurbopack: true,
+                    _sentryRouteManifest: JSON.stringify(complexManifest),
+                    _sentryRewriteFramesDistDir: '.next',
                   },
                 },
               },
@@ -398,7 +437,9 @@ describe('constructTurbopackConfig', () => {
                 loader: '/mocked/path/to/valueInjectionLoader.js',
                 options: {
                   values: {
-                    __SENTRY_SERVER_MODULES__: expect.any(Object),
+                    _sentryTurbopack: true,
+                    _sentryRouteManifest: JSON.stringify(mockRouteManifest),
+                    _sentryRewriteFramesDistDir: '.next',
                   },
                 },
               },
@@ -438,7 +479,8 @@ describe('constructTurbopackConfig', () => {
                 loader: '/mocked/path/to/valueInjectionLoader.js',
                 options: {
                   values: {
-                    __SENTRY_SERVER_MODULES__: expect.any(Object),
+                    _sentryTurbopack: true,
+                    _sentryRewriteFramesDistDir: '.next',
                     _sentryNextJsVersion: '15.0.0',
                   },
                 },
@@ -494,7 +536,9 @@ describe('constructTurbopackConfig', () => {
                 loader: '/mocked/path/to/valueInjectionLoader.js',
                 options: {
                   values: {
-                    __SENTRY_SERVER_MODULES__: expect.any(Object),
+                    _sentryTurbopack: true,
+                    _sentryRouteManifest: JSON.stringify(mockRouteManifest),
+                    _sentryRewriteFramesDistDir: '.next',
                     _sentryNextJsVersion: '14.0.0',
                   },
                 },
@@ -537,7 +581,9 @@ describe('constructTurbopackConfig', () => {
                 loader: '/mocked/path/to/valueInjectionLoader.js',
                 options: {
                   values: {
-                    __SENTRY_SERVER_MODULES__: expect.any(Object),
+                    _sentryTurbopack: true,
+                    _sentryRouteManifest: JSON.stringify(mockRouteManifest),
+                    _sentryRewriteFramesDistDir: '.next',
                   },
                 },
               },
@@ -603,7 +649,8 @@ describe('constructTurbopackConfig', () => {
                 loader: '/mocked/path/to/valueInjectionLoader.js',
                 options: {
                   values: {
-                    __SENTRY_SERVER_MODULES__: expect.any(Object),
+                    _sentryTurbopack: true,
+                    _sentryRewriteFramesDistDir: '.next',
                     _sentryNextJsVersion: nextJsVersion,
                   },
                 },
@@ -645,7 +692,9 @@ describe('constructTurbopackConfig', () => {
                 loader: '/mocked/path/to/valueInjectionLoader.js',
                 options: {
                   values: {
-                    __SENTRY_SERVER_MODULES__: expect.any(Object),
+                    _sentryTurbopack: true,
+                    _sentryRouteManifest: JSON.stringify(mockRouteManifest),
+                    _sentryRewriteFramesDistDir: '.next',
                     _sentryNextJsVersion: nextJsVersion,
                   },
                 },
@@ -698,7 +747,8 @@ describe('constructTurbopackConfig', () => {
                 loader: '/mocked/path/to/valueInjectionLoader.js',
                 options: {
                   values: {
-                    __SENTRY_SERVER_MODULES__: expect.any(Object),
+                    _sentryTurbopack: true,
+                    _sentryRewriteFramesDistDir: '.next',
                     _sentryNextJsVersion: nextJsVersion,
                   },
                 },
@@ -745,7 +795,8 @@ describe('constructTurbopackConfig', () => {
                 loader: '/mocked/path/to/valueInjectionLoader.js',
                 options: {
                   values: {
-                    __SENTRY_SERVER_MODULES__: expect.any(Object),
+                    _sentryTurbopack: true,
+                    _sentryRewriteFramesDistDir: '.next',
                   },
                 },
               },
@@ -771,7 +822,8 @@ describe('constructTurbopackConfig', () => {
                 loader: '/mocked/path/to/valueInjectionLoader.js',
                 options: {
                   values: {
-                    __SENTRY_SERVER_MODULES__: expect.any(Object),
+                    _sentryTurbopack: true,
+                    _sentryRewriteFramesDistDir: '.next',
                   },
                 },
               },
@@ -868,7 +920,9 @@ describe('constructTurbopackConfig', () => {
                 loader: '/mocked/path/to/valueInjectionLoader.js',
                 options: {
                   values: {
-                    __SENTRY_SERVER_MODULES__: expect.any(Object),
+                    _sentryTurbopack: true,
+                    _sentryRouteManifest: JSON.stringify(mockRouteManifest),
+                    _sentryRewriteFramesDistDir: '.next',
                     _sentryNextJsVersion: nextJsVersion,
                   },
                 },
@@ -1542,7 +1596,7 @@ describe('orchestrion build-time instrumentation', () => {
     expect(getOrchestrionCondition(result)).toEqual({ all: ['node', { path: expect.any(RegExp) }] });
   });
 
-  it('only sends files of instrumented packages through the loader', () => {
+  it('only sends target files of instrumented packages through the loader', () => {
     const result = constructTurbopackConfig({
       userNextConfig: {},
       userSentryOptions: {},
@@ -1561,6 +1615,12 @@ describe('orchestrion build-time instrumentation', () => {
       ),
     ).toBe(true);
     expect(pathCondition.test('apps/web/node_modules/pg/lib/client.js')).toBe(true);
+    expect(pathCondition.test('node_modules/hono/dist/cjs/context.js')).toBe(true);
+    expect(pathCondition.test('node_modules/@modelcontextprotocol/sdk/dist/esm/server/mcp.js')).toBe(true);
+
+    // Other files of an instrumented package are never transformed (see #26675).
+    expect(pathCondition.test('node_modules/openai/resources/models.js')).toBe(false);
+    expect(pathCondition.test('node_modules/hono/dist/cjs/router.js')).toBe(false);
 
     expect(pathCondition.test('node_modules/next/dist/server/app-render/app-render.js')).toBe(false);
     expect(pathCondition.test('node_modules/openai-agents/dist/index.js')).toBe(false);
@@ -1855,5 +1915,43 @@ describe('safelyAddTurbopackRule', () => {
         'test.*': ['pattern-loader'],
       });
     });
+  });
+});
+
+describe('defineIntegration loader', () => {
+  const matcher = '**/node_modules/**/@sentry/*/build/**/esm/**/*.js';
+
+  it('rewrites the SDK integrations with `excludeTracing`', () => {
+    vi.spyOn(path, 'resolve').mockImplementation((...args: string[]) => `/mocked/path/to/${args[args.length - 1]}`);
+
+    const result = constructTurbopackConfig({
+      userNextConfig: {},
+      userSentryOptions: { bundleSizeOptimizations: { excludeTracing: true } },
+      nextJsVersion: '16.0.0',
+    });
+
+    expect(result.rules?.[matcher]).toEqual({
+      loaders: ['/mocked/path/to/defineIntegrationLoader.js'],
+    });
+  });
+
+  it('rewrites the SDK integrations when the user defines `__SENTRY_TRACING__` as `false` themselves', () => {
+    const result = constructTurbopackConfig({
+      userNextConfig: { compiler: { define: { __SENTRY_TRACING__: false } } },
+      userSentryOptions: {},
+      nextJsVersion: '16.0.0',
+    });
+
+    expect(result.rules?.[matcher]).toBeDefined();
+  });
+
+  it('leaves the SDK integrations alone when tracing is included', () => {
+    const result = constructTurbopackConfig({
+      userNextConfig: {},
+      userSentryOptions: {},
+      nextJsVersion: '16.0.0',
+    });
+
+    expect(result.rules?.[matcher]).toBeUndefined();
   });
 });

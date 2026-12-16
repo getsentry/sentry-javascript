@@ -1,6 +1,6 @@
 import type { Client } from '@sentry/core';
 import { getCurrentScope, getTunnelPath, makeDsn } from '@sentry/core';
-import { _INTERNAL_resetTunnelDefaults, serveTunnelIntegration } from '@sentry/core/server';
+import { resetTunnelDefaults, serveTunnelIntegration } from '@sentry/core/server';
 import type { Plugin, ResolvedConfig, UserConfig } from 'vite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -79,8 +79,9 @@ describe('server entry tunnel vite plugin', () => {
     tunnelRoute?: Parameters<typeof makeServerEntryTunnelPlugin>[0],
     basePath = '',
     resolve: (source: string, importer: string) => unknown = () => Promise.resolve({ id: SDK_ID, external: false }),
+    release?: string,
   ): (id: string) => Promise<unknown> {
-    const plugin = makeServerEntryTunnelPlugin(tunnelRoute, () => basePath);
+    const plugin = makeServerEntryTunnelPlugin(tunnelRoute, () => basePath, release);
     const config = {
       root: '/app',
       resolve: { alias: [{ find: 'virtual:tanstack-start-server-entry', replacement: USER_ENTRY }] },
@@ -115,6 +116,31 @@ describe('server entry tunnel vite plugin', () => {
     expect(await load(USER_ENTRY)).toContain(`export { default } from "${USER_ENTRY}?sentry-tunnel-original";`);
   });
 
+  it('sets the release before the original entry runs and writes it into the pages the entry renders', async () => {
+    const load = setup(undefined, '', undefined, 'my-app@1.2.3');
+
+    expect(await load(USER_ENTRY)).toBe(`import "virtual:sentry-tanstackstart-release";
+import { _INTERNAL_addReleaseMetaTag as addReleaseMetaTag, setTunnelRoute } from "${SDK_ID}";
+import serverEntry from "${USER_ENTRY}?sentry-tunnel-original";
+export * from "${USER_ENTRY}?sentry-tunnel-original";
+export default addReleaseMetaTag(serverEntry, "my-app@1.2.3");
+setTunnelRoute(undefined, "");
+`);
+  });
+
+  it('serves the release module only with a release', async () => {
+    const withRelease = makeServerEntryTunnelPlugin(undefined, () => '', 'my-app@1.2.3');
+    const withoutRelease = makeServerEntryTunnelPlugin(undefined, () => '');
+    const resolveId = (plugin: Plugin): unknown =>
+      (plugin.resolveId as (id: string) => unknown)('virtual:sentry-tanstackstart-release');
+    const load = (plugin: Plugin): unknown =>
+      (plugin.load as (id: string) => unknown).call({}, '\0virtual:sentry-tanstackstart-release');
+
+    expect(resolveId(withRelease)).toBe('\0virtual:sentry-tanstackstart-release');
+    expect(await load(withRelease)).toBe('globalThis.SENTRY_RELEASE = { id: "my-app@1.2.3" };\n');
+    expect(resolveId(withoutRelease)).toBeNull();
+  });
+
   it('passes the build-time options when `tunnelRoute` derives the path from the DSN', async () => {
     expect(await setup(true)(USER_ENTRY)).toContain('setTunnelRoute({}, "");');
     expect(await setup({ allowedDsns: ['https://public@o0.ingest.sentry.io/0'] })(USER_ENTRY)).toContain(
@@ -135,7 +161,7 @@ describe('server entry tunnel vite plugin', () => {
     const load = setup(undefined, '', resolve);
 
     expect(await load('/app/node_modules/@tanstack/react-start/dist/default-entry/esm/server.js')).toContain(
-      `import { _INTERNAL_setTunnelRoute as setTunnelRoute } from "${SDK_ID}";`,
+      `import { setTunnelRoute } from "${SDK_ID}";`,
     );
     expect(resolve).toHaveBeenCalledWith('@sentry/tanstackstart-react', '/app/package.json', { skipSelf: true });
   });
@@ -180,7 +206,7 @@ describe('server entry tunnel vite plugin in `vite dev`', () => {
 
   afterEach(() => {
     getCurrentScope().setClient(undefined);
-    _INTERNAL_resetTunnelDefaults();
+    resetTunnelDefaults();
   });
 
   /** Sets a client, with `serveTunnelIntegration` set up when `managedTunnel` is given. */

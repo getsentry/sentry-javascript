@@ -4,7 +4,7 @@ import {
   getTunnelPath,
   isURLObjectRelative,
   makeDsn,
-  _INTERNAL_normalizeTunnelBasePath as normalizeTunnelBasePath,
+  normalizeTunnelBasePath,
   parseStringToURLObject,
 } from '@sentry/core';
 import { DEBUG_BUILD } from '../debug-build';
@@ -16,7 +16,7 @@ import { WINDOW } from '../helpers';
  * written, so a tunnel the app serves itself keeps its URL.
  */
 export function resolveBrowserTunnelOption(
-  options: BrowserOptions,
+  options: Pick<BrowserOptions, 'tunnel' | 'dsn' | 'transportOptions'>,
 ): Pick<BrowserOptions, 'transportOptions'> & { tunnel: string | undefined } {
   const { tunnel, dsn, transportOptions } = options;
   if (!tunnel) {
@@ -32,7 +32,7 @@ export function resolveBrowserTunnelOption(
 
   const tunnelOptions: BrowserTunnelOptions = tunnel === true ? {} : tunnel;
   const dsnComponents = dsn && makeDsn(dsn);
-  const tunnelPath = tunnelOptions.path ?? (dsnComponents && getTunnelPath(dsnComponents));
+  const tunnelPath = normalizeTunnelBasePath(tunnelOptions.path) || (dsnComponents && getTunnelPath(dsnComponents));
   if (!tunnelPath) {
     return { tunnel: undefined, transportOptions };
   }

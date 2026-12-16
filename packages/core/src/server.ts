@@ -7,34 +7,28 @@
 export type { ServerRuntimeClientOptions } from './server-runtime-client';
 export { ServerRuntimeClient } from './server-runtime-client';
 export type { TunnelRequestLike } from './utils/tunnel';
+export { getServedTunnel, handleServedTunnelRequest, isServedTunnelRequest, isTunnelRequest } from './utils/tunnel';
+export { httpServerHandlesTunnel, setNodeTunnelHandler } from './utils/tunnelStore';
 export {
-  getServedTunnel as _INTERNAL_getServedTunnel,
-  getTunnelPaths as _INTERNAL_getTunnelPaths,
-  handleServedTunnelRequest as _INTERNAL_handleServedTunnelRequest,
-  isServedTunnelRequest as _INTERNAL_isServedTunnelRequest,
-  isTunnelRequest,
-} from './utils/tunnel';
-export {
-  httpServerHandlesTunnel as _INTERNAL_httpServerHandlesTunnel,
-  setNodeTunnelHandler as _INTERNAL_setNodeTunnelHandler,
-} from './utils/tunnelStore';
-export {
-  forwardTunnelRequest as _INTERNAL_forwardTunnelRequest,
-  handleServedNodeTunnelRequest as _INTERNAL_handleServedNodeTunnelRequest,
-  pickForwardedHeaders as _INTERNAL_pickForwardedHeaders,
+  forwardTunnelRequest,
+  handleServedNodeTunnelRequest,
+  pickForwardedHeaders,
   handleTunnelRequestIfMatched,
 } from './utils/tunnelForward';
 export { serveTunnelIntegration } from './integrations/serveTunnel';
-export {
-  _INTERNAL_resetTunnelDefaults,
-  setTunnelDefaults as _INTERNAL_setTunnelDefaults,
-} from './utils/tunnelDefaults';
+export { resetTunnelDefaults, setTunnelDefaults } from './utils/tunnelDefaults';
 export type { ServerRuntimeOptions } from './types/options';
 export { trpcMiddleware } from './trpc';
 export { wrapMcpServerWithSentry } from './integrations/mcp-server';
 export { isNodeEnv, loadModule } from './utils/node';
 export { filenameIsInApp, node, nodeStackLineParser } from './utils/node-stack-trace';
 export { vercelWaitUntil } from './utils/vercelWaitUntil';
+export { getReleaseMetaTag as _INTERNAL_getReleaseMetaTag } from './utils/meta';
+export {
+  _INTERNAL_getCacheOriginMetaTags,
+  _INTERNAL_getRenderStart,
+  _INTERNAL_getRootSpanSentryTrace,
+} from './utils/cacheOrigin';
 export {
   getReleaseFromCommitEnv as _INTERNAL_getReleaseFromCommitEnv,
   readCommitEnvVar as _INTERNAL_readCommitEnvVar,
@@ -61,7 +55,7 @@ export {
   getRequestUrlFromClientRequest,
   getRequestOptions,
 } from './integrations/http/get-request-url';
-export { HTTP_ON_CLIENT_REQUEST, HTTP_ON_SERVER_REQUEST } from './integrations/http/constants';
+export { HTTP_ON_CLIENT_REQUEST, HTTP_ON_SERVER_REQUEST, HTTP2_ON_SERVER_STREAM } from './integrations/http/constants';
 export type {
   HttpInstrumentationOptions,
   HttpClientRequest,
@@ -78,3 +72,4 @@ export { createFetchIntegration } from './integrations/fetch';
 export type { FetchIntegrationOptions } from './integrations/fetch';
 export { classifyResponseStreaming } from './utils/responseStreaming';
 export type { StreamingGuess } from './utils/responseStreaming';
+export { collectInstalledModules, collectInstalledModulesAsync } from './utils/installedModules';

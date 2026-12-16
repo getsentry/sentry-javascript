@@ -11,7 +11,7 @@ import {
   USER_NAME,
 } from '@sentry/conventions/attributes';
 import type { Attributes } from '../attributes';
-import { serializeAttributes } from '../attributes';
+import { addScopeAttributes, serializeAttributes } from '../attributes';
 import { getGlobalSingleton } from '../carrier';
 import type { Client } from '../client';
 import { getClient, getCurrentScope, getIsolationScope } from '../currentScopes';
@@ -52,7 +52,8 @@ function setLogAttribute(
 }
 
 /**
- * Captures a serialized log event and adds it to the log buffer for the given client.
+ * Adds an already serialized log to the log buffer for the given client.
+ * It skips enrichment and `beforeSendLog`, so the log must be fully processed.
  *
  * @param client - A client. Uses the current client if not provided.
  * @param serializedLog - The serialized log event to capture.
@@ -60,23 +61,29 @@ function setLogAttribute(
  * @experimental This method will experience breaking changes. This is not yet part of
  * the stable Sentry SDK API and can be changed or removed without warning.
  */
-export function _INTERNAL_captureSerializedLog(client: Client, serializedLog: SerializedLog): void {
+export function bufferSerializedLog(client: Client, serializedLog: SerializedLog): void {
   const bufferMap = _getBufferMap();
-  const logBuffer = _INTERNAL_getLogBuffer(client);
+  const logBuffer = getLogBuffer(client);
 
   if (logBuffer === undefined) {
     // Set up flushing on the first log, so apps that never capture logs don't bundle the flush code.
-    setupWeightBasedFlushing(client, 'afterCaptureLog', 'flushLogs', estimateLogSizeInBytes, _INTERNAL_flushLogsBuffer);
+    setupWeightBasedFlushing(client, 'afterCaptureLog', 'flushLogs', estimateLogSizeInBytes, flushLogsBuffer);
     bufferMap.set(client, [serializedLog]);
   } else {
     if (logBuffer.length >= MAX_LOG_BUFFER_SIZE) {
-      _INTERNAL_flushLogsBuffer(client, logBuffer);
+      flushLogsBuffer(client, logBuffer);
       bufferMap.set(client, [serializedLog]);
     } else {
       bufferMap.set(client, [...logBuffer, serializedLog]);
     }
   }
 }
+
+/**
+ * @deprecated Use `bufferSerializedLog` instead.
+ */
+// TODO(v12): Remove once the Electron SDK no longer uses it.
+export const _INTERNAL_captureSerializedLog = bufferSerializedLog;
 
 /**
  * Captures a log event and sends it to Sentry.
@@ -89,10 +96,10 @@ export function _INTERNAL_captureSerializedLog(client: Client, serializedLog: Se
  * @experimental This method will experience breaking changes. This is not yet part of
  * the stable Sentry SDK API and can be changed or removed without warning.
  */
-export function _INTERNAL_captureLog(
+export function captureLogEvent(
   beforeLog: Log,
   currentScope = getCurrentScope(),
-  captureSerializedLog: (client: Client, log: SerializedLog) => void = _INTERNAL_captureSerializedLog,
+  captureSerializedLog: (client: Client, log: SerializedLog) => void = bufferSerializedLog,
 ): void {
   const client = currentScope?.getClient() ?? getClient();
   if (!client) {
@@ -155,6 +162,8 @@ export function _INTERNAL_captureLog(
   // oxlint-disable-next-line typescript/no-deprecated -- Preserve the existing attribute name.
   setLogAttribute(processedLogAttributes, SENTRY_TRACE_PARENT_SPAN_ID, span?.spanContext().spanId);
 
+  addScopeAttributes(processedLogAttributes, scopeAttributes);
+
   const processedLog = { ...beforeLog, attributes: processedLogAttributes };
 
   client.emit('beforeCaptureLog', processedLog);
@@ -189,7 +198,6 @@ export function _INTERNAL_captureLog(
     trace_id: traceContext?.trace_id,
     severity_number: severityNumber ?? SEVERITY_TEXT_TO_SEVERITY_NUMBER[level],
     attributes: sanitizeLogAttributes({
-      ...serializeAttributes(scopeAttributes),
       ...serializeAttributes(logAttributes, true),
       [sequenceAttr.key]: sequenceAttr.value,
     }),
@@ -201,6 +209,12 @@ export function _INTERNAL_captureLog(
 }
 
 /**
+ * @deprecated Use `captureLogEvent` instead.
+ */
+// TODO(v12): Remove once the Electron SDK no longer uses it.
+export const _INTERNAL_captureLog = captureLogEvent;
+
+/**
  * Flushes the logs buffer to Sentry.
  *
  * @param client - A client.
@@ -209,8 +223,8 @@ export function _INTERNAL_captureLog(
  * @experimental This method will experience breaking changes. This is not yet part of
  * the stable Sentry SDK API and can be changed or removed without warning.
  */
-export function _INTERNAL_flushLogsBuffer(client: Client, maybeLogBuffer?: Array<SerializedLog>): void {
-  const logBuffer = maybeLogBuffer ?? _INTERNAL_getLogBuffer(client) ?? [];
+export function flushLogsBuffer(client: Client, maybeLogBuffer?: Array<SerializedLog>): void {
+  const logBuffer = maybeLogBuffer ?? getLogBuffer(client) ?? [];
   if (logBuffer.length === 0) {
     return;
   }
@@ -235,6 +249,12 @@ export function _INTERNAL_flushLogsBuffer(client: Client, maybeLogBuffer?: Array
 }
 
 /**
+ * @deprecated Use `flushLogsBuffer` instead.
+ */
+// TODO(v12): Remove once the React Native SDK no longer uses it.
+export const _INTERNAL_flushLogsBuffer = flushLogsBuffer;
+
+/**
  * Returns the log buffer for a given client.
  *
  * Exported for testing purposes.
@@ -242,7 +262,7 @@ export function _INTERNAL_flushLogsBuffer(client: Client, maybeLogBuffer?: Array
  * @param client - The client to get the log buffer for.
  * @returns The log buffer for the given client.
  */
-export function _INTERNAL_getLogBuffer(client: Client): Array<SerializedLog> | undefined {
+export function getLogBuffer(client: Client): Array<SerializedLog> | undefined {
   return _getBufferMap().get(client);
 }
 
