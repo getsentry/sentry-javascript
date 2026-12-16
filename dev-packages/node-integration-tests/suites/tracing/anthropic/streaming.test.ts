@@ -117,6 +117,7 @@ describe('Anthropic integration', () => {
   createEsmAndCjsTests(__dirname, 'scenario-outer-wrapper.mjs', 'instrument.mjs', (createRunner, test) => {
     test('does not hide the client methods from an outer wrapper when stream() delegates internally', async () => {
       await createRunner()
+        .ignore('span')
         .expect({ event: { message: 'third-party wrapper observed messages.create' } })
         .start()
         .completed();

@@ -15,7 +15,7 @@ import type { LDContext, LDEvaluationDetail, LDInspectionFlagUsedHandler } from 
  * @example
  * ```
  * import * as Sentry from '@sentry/browser';
- * import {launchDarklyIntegration, buildLaunchDarklyFlagUsedInspector} from '@sentry/browser';
+ * import {launchDarklyIntegration, buildLaunchDarklyFlagUsedHandler} from '@sentry/browser';
  * import * as LaunchDarkly from 'launchdarkly-js-client-sdk';
  *
  * Sentry.init(..., integrations: [launchDarklyIntegration()])

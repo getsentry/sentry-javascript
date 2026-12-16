@@ -496,7 +496,7 @@ function instrumentPostgRESTFilterBuilder(
                 (res: SupabaseResponse) => {
                   if (span) {
                     if (res && typeof res === 'object' && 'status' in res) {
-                      setHttpStatus(span, res.status || 500);
+                      setHttpStatus(span, res.status ?? 500);
                     }
                     // `data` is the rows, or the one row of `single()`/`maybeSingle()`. `count` would be the total
                     // match count. `null` is no row from `maybeSingle()`, but also a write without `select()`.
@@ -657,6 +657,10 @@ const _supabaseIntegration = ((supabaseClient: unknown, options: { sendOperation
   };
 }) satisfies IntegrationFn;
 
+/**
+ * Adds tracing and breadcrumbs for database queries and auth calls made with a Supabase client
+ * (`@supabase/supabase-js`). Pass your client as `supabaseClient`.
+ */
 export const supabaseIntegration = defineIntegration((options: SupabaseIntegrationOptions) => {
   return _supabaseIntegration(options.supabaseClient, { sendOperationData: options.sendOperationData });
 }) satisfies IntegrationFn;

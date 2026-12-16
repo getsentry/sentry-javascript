@@ -13,19 +13,19 @@
     "/build",
     "/src/**/*.ts"
   ],
-  "main": "build/cjs/index.js",
-  "module": "build/esm/index.js",
+  "main": "build/cjs/runtime/index.js",
+  "module": "build/esm/runtime/index.js",
   "types": "build/types/index.d.ts",
   "exports": {
     "./package.json": "./package.json",
     ".": {
       "import": {
         "types": "./build/types/index.d.ts",
-        "default": "./build/esm/index.js"
+        "default": "./build/esm/runtime/index.js"
       },
       "require": {
         "types": "./build/types/index.d.ts",
-        "default": "./build/cjs/index.js"
+        "default": "./build/cjs/runtime/index.js"
       }
     },
     "./import": {

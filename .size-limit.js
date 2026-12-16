@@ -332,14 +332,14 @@ module.exports = [
   // Node SDK (ESM)
   {
     name: '@sentry/node',
-    path: 'packages/node/build/esm/index.js',
+    path: 'packages/node/build/esm/runtime/index.js',
     import: createImport('init'),
     ignore: [...builtinModules, ...nodePrefixedBuiltinModules],
     gzip: true,
   },
   {
     name: '@sentry/node (init, esbuild)',
-    path: 'packages/node/build/esm/index.js',
+    path: 'packages/node/build/esm/runtime/index.js',
     import: createImport('init'),
     bundler: 'esbuild',
     gzip: true,
@@ -362,7 +362,7 @@ module.exports = [
   },
   {
     name: '@sentry/node - without tracing',
-    path: 'packages/node/build/esm/index.js',
+    path: 'packages/node/build/esm/runtime/index.js',
     import: createImport('initWithoutDefaultIntegrations', 'getDefaultIntegrationsWithoutPerformance'),
     gzip: true,
     ignore: [...builtinModules, ...nodePrefixedBuiltinModules],
@@ -372,7 +372,7 @@ module.exports = [
   },
   {
     name: '@sentry/node - without channel injection',
-    path: 'packages/node/build/esm/index.js',
+    path: 'packages/node/build/esm/runtime/index.js',
     import: createImport('init'),
     gzip: true,
     ignore: [...builtinModules, ...nodePrefixedBuiltinModules],

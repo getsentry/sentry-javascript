@@ -136,6 +136,7 @@ const _reportingObserverIntegration = ((options: ReportingObserverOptions = {}) 
 }) satisfies IntegrationFn;
 
 /**
- * Reporting API integration - https://w3c.github.io/reporting/
+ * Captures reports from the browser's Reporting API, such as deprecation warnings, browser interventions and
+ * crashes, as Sentry events.
  */
 export const reportingObserverIntegration = defineIntegration(_reportingObserverIntegration);

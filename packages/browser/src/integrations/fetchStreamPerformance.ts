@@ -24,16 +24,8 @@ const STREAM_RESOLVE_FALLBACK_MS = 90_000;
 const STREAMING_CONTENT_TYPES = ['text/event-stream', 'application/x-ndjson', 'application/stream+json'];
 
 /**
- * Tracks streamed fetch response bodies by creating an `http.client.stream` sibling span.
- *
- * The regular `http.client` span ends when response headers arrive. This integration adds
- * a span that starts at header arrival and ends when the body fully resolves:
- *
- * ```
- * --------- pageload --------------------------------
- *     -- http.client --
- *                       -- http.client.stream -------
- * ```
+ * Measures how long streamed `fetch` responses take until the whole body has loaded, not only until the headers
+ * arrive.
  */
 export const fetchStreamPerformanceIntegration = defineIntegration(() => {
   return {

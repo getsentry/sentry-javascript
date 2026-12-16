@@ -2094,8 +2094,8 @@ importers:
         specifier: ^18.3.1
         version: 18.3.1(react@18.3.1)
       semver:
-        specifier: ^7.8.5
-        version: 7.8.5
+        specifier: ^7.8.6
+        version: 7.8.6
       vite:
         specifier: ^8.4.1
         version: 8.4.1(@types/node@20.19.43)(esbuild@0.28.1)(jiti@2.7.0)(less@4.2.0(supports-color@10.0.0))(sass@1.72.0)(stylus@0.59.0(supports-color@10.0.0))(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.0)
@@ -16133,8 +16133,8 @@ packages:
     resolution: {integrity: sha512-cBznnQ9KjJqU67B52RMC65CMarK2600WFnbkcaiwWq3xy/5haFJlshgnpjovMVJ+Hff49d8GEn0b87C5pDQ10g==}
     hasBin: true
 
-  semver@6.3.1:
-    resolution: {integrity: sha512-BR7VvDCVHO+q2xBEWskxS6DJE1qRnb7DxzUrogb71CWoSficBxYsiAGd+Kl0mmq/MprG9yArRkyrQxTO6XjMzA==}
+  semver@6.3.2:
+    resolution: {integrity: sha512-GYrCADwpu6yV5OAvchkQ27Z5wwMxWAEMg5NNWjyHh/5DboFFqbdbvYNIvZouQpxXyeMPoTOh0vdPYKlf0ZswdQ==}
     hasBin: true
 
   semver@7.5.3:
@@ -16144,6 +16144,11 @@ packages:
 
   semver@7.8.5:
     resolution: {integrity: sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==}
+    engines: {node: '>=10'}
+    hasBin: true
+
+  semver@7.8.6:
+    resolution: {integrity: sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==}
     engines: {node: '>=10'}
     hasBin: true
 
@@ -18792,7 +18797,7 @@ snapshots:
       dependency-graph: 0.11.0
       magic-string: 0.26.7
       reflect-metadata: 0.1.13
-      semver: 7.8.5
+      semver: 7.8.6
       sourcemap-codec: 1.4.8
       tslib: 2.8.1
       typescript: 4.6.4
@@ -19893,7 +19898,7 @@ snapshots:
       debug: 4.4.3(supports-color@10.0.0)
       gensync: 1.0.0-beta.2
       json5: 2.2.3
-      semver: 6.3.1
+      semver: 6.3.2
     transitivePeerDependencies:
       - supports-color
 
@@ -19913,7 +19918,7 @@ snapshots:
       debug: 4.4.3(supports-color@10.0.0)
       gensync: 1.0.0-beta.2
       json5: 2.2.3
-      semver: 6.3.1
+      semver: 6.3.2
     transitivePeerDependencies:
       - supports-color
 
@@ -19933,7 +19938,7 @@ snapshots:
       debug: 4.4.3(supports-color@8.1.1)
       gensync: 1.0.0-beta.2
       json5: 2.2.3
-      semver: 6.3.1
+      semver: 6.3.2
     transitivePeerDependencies:
       - supports-color
 
@@ -19962,7 +19967,7 @@ snapshots:
       '@nicolo-ribaudo/eslint-scope-5-internals': 5.1.1-v1
       eslint: 8.57.0(supports-color@10.0.0)
       eslint-visitor-keys: 2.1.0
-      semver: 6.3.1
+      semver: 6.3.2
 
   '@babel/generator@7.18.12':
     dependencies:
@@ -20005,7 +20010,7 @@ snapshots:
       '@babel/helper-validator-option': 7.29.7
       browserslist: 4.29.5
       lru-cache: 5.1.1
-      semver: 6.3.1
+      semver: 6.3.2
 
   '@babel/helper-compilation-targets@8.0.7':
     dependencies:
@@ -20024,7 +20029,7 @@ snapshots:
       '@babel/helper-replace-supers': 7.29.7(@babel/core@7.18.10(supports-color@10.0.0))(supports-color@10.0.0)
       '@babel/helper-skip-transparent-expression-wrappers': 7.29.7(supports-color@10.0.0)
       '@babel/traverse': 7.29.8(supports-color@10.0.0)
-      semver: 6.3.1
+      semver: 6.3.2
     transitivePeerDependencies:
       - supports-color
 
@@ -20037,7 +20042,7 @@ snapshots:
       '@babel/helper-replace-supers': 7.29.7(@babel/core@7.29.7(supports-color@10.0.0))(supports-color@10.0.0)
       '@babel/helper-skip-transparent-expression-wrappers': 7.29.7(supports-color@10.0.0)
       '@babel/traverse': 7.29.8(supports-color@10.0.0)
-      semver: 6.3.1
+      semver: 6.3.2
     transitivePeerDependencies:
       - supports-color
 
@@ -20050,7 +20055,7 @@ snapshots:
       '@babel/helper-replace-supers': 7.29.7(@babel/core@8.1.0)(supports-color@10.0.0)
       '@babel/helper-skip-transparent-expression-wrappers': 7.29.7(supports-color@10.0.0)
       '@babel/traverse': 7.29.8(supports-color@10.0.0)
-      semver: 6.3.1
+      semver: 6.3.2
     transitivePeerDependencies:
       - supports-color
 
@@ -20070,21 +20075,21 @@ snapshots:
       '@babel/core': 7.18.10(supports-color@10.0.0)
       '@babel/helper-annotate-as-pure': 7.29.7
       regexpu-core: 6.4.0
-      semver: 6.3.1
+      semver: 6.3.2
 
   '@babel/helper-create-regexp-features-plugin@7.29.7(@babel/core@7.29.7(supports-color@10.0.0))':
     dependencies:
       '@babel/core': 7.29.7(supports-color@10.0.0)
       '@babel/helper-annotate-as-pure': 7.29.7
       regexpu-core: 6.4.0
-      semver: 6.3.1
+      semver: 6.3.2
 
   '@babel/helper-create-regexp-features-plugin@7.29.7(@babel/core@8.1.0)':
     dependencies:
       '@babel/core': 8.1.0
       '@babel/helper-annotate-as-pure': 7.29.7
       regexpu-core: 6.4.0
-      semver: 6.3.1
+      semver: 6.3.2
 
   '@babel/helper-define-polyfill-provider@0.3.3(@babel/core@7.18.10(supports-color@10.0.0))(supports-color@10.0.0)':
     dependencies:
@@ -20094,7 +20099,7 @@ snapshots:
       debug: 4.4.3(supports-color@10.0.0)
       lodash.debounce: 4.0.8
       resolve: 1.22.12
-      semver: 6.3.1
+      semver: 6.3.2
     transitivePeerDependencies:
       - supports-color
 
@@ -21484,7 +21489,7 @@ snapshots:
       babel-plugin-polyfill-corejs2: 0.3.3(@babel/core@7.18.10(supports-color@10.0.0))(supports-color@10.0.0)
       babel-plugin-polyfill-corejs3: 0.5.3(@babel/core@7.18.10(supports-color@10.0.0))(supports-color@10.0.0)
       babel-plugin-polyfill-regenerator: 0.4.1(@babel/core@7.18.10(supports-color@10.0.0))(supports-color@10.0.0)
-      semver: 6.3.1
+      semver: 6.3.2
     transitivePeerDependencies:
       - supports-color
 
@@ -21496,7 +21501,7 @@ snapshots:
       babel-plugin-polyfill-corejs2: 0.4.17(@babel/core@7.29.7(supports-color@10.0.0))(supports-color@10.0.0)
       babel-plugin-polyfill-corejs3: 0.13.0(@babel/core@7.29.7(supports-color@10.0.0))(supports-color@10.0.0)
       babel-plugin-polyfill-regenerator: 0.6.8(@babel/core@7.29.7(supports-color@10.0.0))(supports-color@10.0.0)
-      semver: 6.3.1
+      semver: 6.3.2
     transitivePeerDependencies:
       - supports-color
 
@@ -21508,7 +21513,7 @@ snapshots:
       babel-plugin-polyfill-corejs2: 0.4.17(@babel/core@8.1.0)(supports-color@10.0.0)
       babel-plugin-polyfill-corejs3: 0.13.0(@babel/core@8.1.0)(supports-color@10.0.0)
       babel-plugin-polyfill-regenerator: 0.6.8(@babel/core@8.1.0)(supports-color@10.0.0)
-      semver: 6.3.1
+      semver: 6.3.2
     transitivePeerDependencies:
       - supports-color
 
@@ -21761,7 +21766,7 @@ snapshots:
       babel-plugin-polyfill-corejs3: 0.5.3(@babel/core@7.18.10(supports-color@10.0.0))(supports-color@10.0.0)
       babel-plugin-polyfill-regenerator: 0.4.1(@babel/core@7.18.10(supports-color@10.0.0))(supports-color@10.0.0)
       core-js-compat: 3.50.0
-      semver: 6.3.1
+      semver: 6.3.2
     transitivePeerDependencies:
       - supports-color
 
@@ -21838,7 +21843,7 @@ snapshots:
       babel-plugin-polyfill-corejs3: 0.14.2(@babel/core@7.29.7(supports-color@10.0.0))(supports-color@10.0.0)
       babel-plugin-polyfill-regenerator: 0.6.8(@babel/core@7.29.7(supports-color@10.0.0))(supports-color@10.0.0)
       core-js-compat: 3.50.0
-      semver: 6.3.1
+      semver: 6.3.2
     transitivePeerDependencies:
       - supports-color
 
@@ -21915,7 +21920,7 @@ snapshots:
       babel-plugin-polyfill-corejs3: 0.14.2(@babel/core@8.1.0)(supports-color@10.0.0)
       babel-plugin-polyfill-regenerator: 0.6.8(@babel/core@8.1.0)(supports-color@10.0.0)
       core-js-compat: 3.50.0
-      semver: 6.3.1
+      semver: 6.3.2
     transitivePeerDependencies:
       - supports-color
 
@@ -22494,7 +22499,7 @@ snapshots:
       resolve: 1.22.12
       resolve-package-path: 4.0.3
       resolve.exports: 2.0.3
-      semver: 7.8.5
+      semver: 7.8.6
       typescript-memoize: 1.0.1
       walk-sync: 3.0.0
     transitivePeerDependencies:
@@ -22513,7 +22518,7 @@ snapshots:
       find-up: 5.0.0
       lodash: 4.18.1
       resolve: 1.22.12
-      semver: 7.8.5
+      semver: 7.8.6
     optionalDependencies:
       '@glint/template': 1.8.0
     transitivePeerDependencies:
@@ -22529,7 +22534,7 @@ snapshots:
       find-up: 5.0.0
       lodash: 4.18.1
       resolve: 1.22.12
-      semver: 7.8.5
+      semver: 7.8.6
     optionalDependencies:
       '@glint/template': 1.8.0
     transitivePeerDependencies:
@@ -22554,7 +22559,7 @@ snapshots:
       pkg-entry-points: 1.1.2
       resolve-package-path: 4.0.3
       resolve.exports: 2.0.3
-      semver: 7.8.5
+      semver: 7.8.6
       typescript-memoize: 1.0.1
     transitivePeerDependencies:
       - supports-color
@@ -23739,7 +23744,7 @@ snapshots:
       https-proxy-agent: 7.0.6(supports-color@10.0.0)
       node-fetch: 2.7.0(encoding@0.1.13)
       nopt: 8.1.0
-      semver: 7.8.5
+      semver: 7.8.6
       tar: 7.5.24
     transitivePeerDependencies:
       - encoding
@@ -23752,7 +23757,7 @@ snapshots:
       https-proxy-agent: 7.0.6(supports-color@7.2.0)
       node-fetch: 2.7.0(encoding@0.1.13)
       nopt: 8.1.0
-      semver: 7.8.5
+      semver: 7.8.6
       tar: 7.5.24
     transitivePeerDependencies:
       - encoding
@@ -23955,7 +23960,7 @@ snapshots:
   '@npmcli/fs@2.1.2':
     dependencies:
       '@gar/promisify': 1.1.3
-      semver: 7.8.5
+      semver: 7.8.6
 
   '@npmcli/git@3.0.2':
     dependencies:
@@ -23966,7 +23971,7 @@ snapshots:
       proc-log: 2.0.1
       promise-inflight: 1.0.1
       promise-retry: 2.0.1
-      semver: 7.8.5
+      semver: 7.8.6
       which: 2.0.2
     transitivePeerDependencies:
       - bluebird
@@ -24059,7 +24064,7 @@ snapshots:
       magicast: 0.5.5
       pathe: 2.0.3
       pkg-types: 2.4.0
-      semver: 7.8.5
+      semver: 7.8.6
 
   '@nuxt/devtools@3.4.4(@azure/storage-blob@12.31.0(supports-color@10.0.0))(@nuxt/schema@4.6.4)(confbox@0.2.4)(db0@0.3.4(mysql2@3.23.3(@types/node@20.19.43)))(dotenv@17.4.2)(giget@3.3.1)(ioredis@5.11.1(supports-color@10.0.0))(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.152.0)(rolldown@1.5.0)(unplugin@3.7.0(esbuild@0.28.1)(rolldown@1.5.0)(rollup@4.68.3)(vite@8.4.1(@types/node@20.19.43)(esbuild@0.28.1)(jiti@2.7.0)(less@4.2.0(supports-color@10.0.0))(sass@1.72.0)(stylus@0.59.0(supports-color@10.0.0))(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.0))(webpack@5.112.2(clean-css@5.2.2)(cssnano@9.9.0(postcss@8.5.34))(csso@5.0.5)(esbuild@0.28.1)(html-minifier-terser@6.1.0)(lightningcss@1.33.0)(postcss@8.5.34)(sharp@0.35.5(@types/node@20.19.43))(svgo@4.1.0)(uglify-js@3.13.3)))(vite@8.4.1(@types/node@20.19.43)(esbuild@0.28.1)(jiti@2.7.0)(less@4.2.0(supports-color@10.0.0))(sass@1.72.0)(stylus@0.59.0(supports-color@10.0.0))(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.0))(vue@3.5.44(typescript@7.0.2))':
     dependencies:
@@ -24086,7 +24091,7 @@ snapshots:
       pathe: 2.0.3
       perfect-debounce: 2.1.0
       pkg-types: 2.4.0
-      semver: 7.8.5
+      semver: 7.8.6
       sirv: 3.0.2
       structured-clone-es: 2.0.1
       tinyexec: 1.3.1
@@ -25051,7 +25056,7 @@ snapshots:
       prettier: 3.9.10
       react-refresh: 0.14.2
       react-router: 7.18.7(@types/react@17.0.3)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
-      semver: 7.8.5
+      semver: 7.8.6
       tinyglobby: 0.2.17
       valibot: 1.5.0(typescript@6.0.3)
       vite: 8.4.1(@types/node@20.19.43)(esbuild@0.28.1)(jiti@2.7.0)(less@4.2.0(supports-color@10.0.0))(sass@1.72.0)(stylus@0.59.0(supports-color@10.0.0))(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.0)
@@ -26712,7 +26717,7 @@ snapshots:
       graphemer: 1.4.0
       ignore: 5.3.2
       natural-compare-lite: 1.4.0
-      semver: 7.8.5
+      semver: 7.8.6
       tsutils: 3.21.0(typescript@7.0.2)
     optionalDependencies:
       typescript: 7.0.2
@@ -26766,7 +26771,7 @@ snapshots:
       debug: 4.4.3(supports-color@10.0.0)
       globby: 11.1.0
       is-glob: 4.0.3
-      semver: 7.8.5
+      semver: 7.8.6
       tsutils: 3.21.0(typescript@7.0.2)
     optionalDependencies:
       typescript: 7.0.2
@@ -26781,7 +26786,7 @@ snapshots:
       globby: 11.1.0
       is-glob: 4.0.3
       minimatch: 9.0.9
-      semver: 7.8.5
+      semver: 7.8.6
       ts-api-utils: 1.4.3(typescript@7.0.2)
     optionalDependencies:
       typescript: 7.0.2
@@ -26798,7 +26803,7 @@ snapshots:
       '@typescript-eslint/typescript-estree': 5.62.0(supports-color@10.0.0)(typescript@7.0.2)
       eslint: 8.57.0(supports-color@10.0.0)
       eslint-scope: 5.1.1
-      semver: 7.8.5
+      semver: 7.8.6
     transitivePeerDependencies:
       - supports-color
       - typescript
@@ -27886,7 +27891,7 @@ snapshots:
       preferred-pm: 4.1.1
       prompts: 2.4.2
       rehype: 13.0.2
-      semver: 7.8.5
+      semver: 7.8.6
       shiki: 1.29.2
       tinyexec: 0.3.2
       tsconfck: 3.1.6(typescript@7.0.2)
@@ -28102,7 +28107,7 @@ snapshots:
       '@babel/compat-data': 7.29.7
       '@babel/core': 7.18.10(supports-color@10.0.0)
       '@babel/helper-define-polyfill-provider': 0.3.3(@babel/core@7.18.10(supports-color@10.0.0))(supports-color@10.0.0)
-      semver: 6.3.1
+      semver: 6.3.2
     transitivePeerDependencies:
       - supports-color
 
@@ -28111,7 +28116,7 @@ snapshots:
       '@babel/compat-data': 7.29.7
       '@babel/core': 7.29.7(supports-color@10.0.0)
       '@babel/helper-define-polyfill-provider': 0.6.8(@babel/core@7.29.7(supports-color@10.0.0))(supports-color@10.0.0)
-      semver: 6.3.1
+      semver: 6.3.2
     transitivePeerDependencies:
       - supports-color
 
@@ -28120,7 +28125,7 @@ snapshots:
       '@babel/compat-data': 7.29.7
       '@babel/core': 8.1.0
       '@babel/helper-define-polyfill-provider': 0.6.8(@babel/core@8.1.0)(supports-color@10.0.0)
-      semver: 6.3.1
+      semver: 6.3.2
     transitivePeerDependencies:
       - supports-color
 
@@ -28523,7 +28528,7 @@ snapshots:
 
   builtins@5.0.1:
     dependencies:
-      semver: 7.8.5
+      semver: 7.8.6
 
   bullmq@5.81.5(redis@5.12.1(@opentelemetry/api@1.9.0))(supports-color@10.0.0):
     dependencies:
@@ -29148,7 +29153,7 @@ snapshots:
       postcss-modules-scope: 3.0.0(postcss@8.4.31)
       postcss-modules-values: 4.0.0(postcss@8.4.31)
       postcss-value-parser: 4.2.0
-      semver: 7.8.5
+      semver: 7.8.6
       webpack: 5.76.1(clean-css@5.2.2)(cssnano@9.9.0(postcss@8.5.34))(csso@5.0.5)(esbuild@0.15.5)(html-minifier-terser@6.1.0)(lightningcss@1.33.0)(postcss@8.4.31)(uglify-js@3.13.3)
 
   css-prefers-color-scheme@6.0.3(postcss@8.4.31):
@@ -29554,7 +29559,7 @@ snapshots:
   editions@2.3.1:
     dependencies:
       errlop: 2.2.0
-      semver: 6.3.1
+      semver: 6.3.2
 
   ee-first@1.1.1: {}
 
@@ -29611,7 +29616,7 @@ snapshots:
       ember-cli-version-checker: 5.1.2(supports-color@10.0.0)
       ensure-posix-path: 1.1.1
       resolve-package-path: 4.0.3
-      semver: 7.8.5
+      semver: 7.8.6
     transitivePeerDependencies:
       - supports-color
 
@@ -29645,7 +29650,7 @@ snapshots:
       ember-cli-version-checker: 5.1.2(supports-color@10.0.0)
       ensure-posix-path: 1.1.1
       resolve-package-path: 4.0.3
-      semver: 7.8.5
+      semver: 7.8.6
     transitivePeerDependencies:
       - supports-color
 
@@ -29673,7 +29678,7 @@ snapshots:
   ember-cli-version-checker@5.1.2(supports-color@10.0.0):
     dependencies:
       resolve-package-path: 3.1.0
-      semver: 7.8.5
+      semver: 7.8.6
       silent-error: 1.1.1(supports-color@10.0.0)
     transitivePeerDependencies:
       - supports-color
@@ -29711,7 +29716,7 @@ snapshots:
       inflection: 2.0.1
       route-recognizer: 0.3.4
       router_js: 8.0.6(route-recognizer@0.3.4)(rsvp@4.8.5)
-      semver: 7.8.5
+      semver: 7.8.6
       silent-error: 1.1.1(supports-color@10.0.0)
       simple-html-tokenizer: 0.5.11
     transitivePeerDependencies:
@@ -30256,7 +30261,7 @@ snapshots:
       object.fromentries: 2.0.8
       object.groupby: 1.0.3
       object.values: 1.2.1
-      semver: 6.3.1
+      semver: 6.3.2
       string.prototype.trimend: 1.0.9
       tsconfig-paths: 3.15.0
     optionalDependencies:
@@ -30277,7 +30282,7 @@ snapshots:
       espree: 10.4.0
       esquery: 1.7.0
       parse-imports-exports: 0.2.4
-      semver: 7.8.5
+      semver: 7.8.6
       spdx-expression-parse: 4.0.0
     transitivePeerDependencies:
       - supports-color
@@ -30647,7 +30652,7 @@ snapshots:
       process-warning: 5.1.0
       rfdc: 1.4.1
       secure-json-parse: 4.1.0
-      semver: 7.8.5
+      semver: 7.8.6
       toad-cache: 3.7.1
 
   fastq@1.20.3:
@@ -32051,7 +32056,7 @@ snapshots:
       '@babel/parser': 7.29.14
       '@istanbuljs/schema': 0.1.3
       istanbul-lib-coverage: 3.2.2
-      semver: 6.3.1
+      semver: 6.3.2
     transitivePeerDependencies:
       - supports-color
 
@@ -32304,7 +32309,7 @@ snapshots:
       lodash.isstring: 4.0.1
       lodash.once: 4.1.1
       ms: 2.1.3
-      semver: 7.8.5
+      semver: 7.8.6
 
   jwa@2.0.1:
     dependencies:
@@ -32436,7 +32441,7 @@ snapshots:
       console-table-printer: 2.14.6
       p-queue: 6.6.2
       p-retry: 4.6.2
-      semver: 7.8.5
+      semver: 7.8.6
       uuid: 10.0.0
     optionalDependencies:
       '@opentelemetry/api': 1.9.0
@@ -32785,11 +32790,11 @@ snapshots:
 
   make-dir@3.1.0:
     dependencies:
-      semver: 6.3.1
+      semver: 6.3.2
 
   make-dir@4.0.0:
     dependencies:
-      semver: 7.8.5
+      semver: 7.8.6
 
   make-fetch-happen@10.2.1(supports-color@10.0.0):
     dependencies:
@@ -33426,7 +33431,7 @@ snapshots:
       https-proxy-agent: 7.0.6(supports-color@10.0.0)
       mongodb: 7.1.0(@aws-sdk/credential-providers@3.983.0)(socks@2.8.7)
       new-find-package-json: 2.0.0(supports-color@10.0.0)
-      semver: 7.8.5
+      semver: 7.8.6
       tar-stream: 3.1.7
       tslib: 2.8.1
       yauzl: 3.2.1
@@ -33763,7 +33768,7 @@ snapshots:
       rollup: 4.68.3
       rollup-plugin-visualizer: 6.0.11(rolldown@1.5.0)(rollup@4.68.3)
       scule: 1.3.0
-      semver: 7.8.5
+      semver: 7.8.6
       serve-placeholder: 2.0.2
       serve-static: 2.2.1(supports-color@10.0.0)
       source-map: 0.7.6
@@ -33873,7 +33878,7 @@ snapshots:
       rollup: 4.68.3
       rollup-plugin-visualizer: 6.0.11(rolldown@1.5.0)(rollup@4.68.3)
       scule: 1.3.0
-      semver: 7.8.5
+      semver: 7.8.6
       serve-placeholder: 2.0.2
       serve-static: 2.2.1(supports-color@10.0.0)
       source-map: 0.7.6
@@ -33945,7 +33950,7 @@ snapshots:
 
   node-abi@3.89.0:
     dependencies:
-      semver: 7.8.5
+      semver: 7.8.6
 
   node-abort-controller@3.1.1: {}
 
@@ -33990,7 +33995,7 @@ snapshots:
       nopt: 6.0.0
       npmlog: 6.0.2
       rimraf: 3.0.2
-      semver: 7.8.5
+      semver: 7.8.6
       tar: 6.2.1
       which: 2.0.2
     transitivePeerDependencies:
@@ -34019,7 +34024,7 @@ snapshots:
     dependencies:
       hosted-git-info: 5.1.0
       is-core-module: 2.16.1
-      semver: 7.8.5
+      semver: 7.8.6
       validate-npm-package-license: 3.0.4
 
   normalize-path@3.0.0: {}
@@ -34036,7 +34041,7 @@ snapshots:
 
   npm-install-checks@5.0.0:
     dependencies:
-      semver: 7.8.5
+      semver: 7.8.6
 
   npm-normalize-package-bin@1.0.1: {}
 
@@ -34046,7 +34051,7 @@ snapshots:
     dependencies:
       hosted-git-info: 5.1.0
       proc-log: 2.0.1
-      semver: 7.8.5
+      semver: 7.8.6
       validate-npm-package-name: 4.0.0
 
   npm-packlist@5.1.3:
@@ -34061,7 +34066,7 @@ snapshots:
       npm-install-checks: 5.0.0
       npm-normalize-package-bin: 1.0.1
       npm-package-arg: 9.1.0
-      semver: 7.8.5
+      semver: 7.8.6
 
   npm-registry-fetch@13.3.1(supports-color@10.0.0):
     dependencies:
@@ -35207,7 +35212,7 @@ snapshots:
       cosmiconfig: 7.1.0
       klona: 2.0.6
       postcss: 8.4.31
-      semver: 7.8.5
+      semver: 7.8.6
       webpack: 5.76.1(clean-css@5.2.2)(cssnano@9.9.0(postcss@8.5.34))(csso@5.0.5)(esbuild@0.15.5)(html-minifier-terser@6.1.0)(lightningcss@1.33.0)(postcss@8.4.31)(uglify-js@3.13.3)
 
   postcss-logical@5.0.4(postcss@8.4.31):
@@ -36449,13 +36454,15 @@ snapshots:
 
   semver@5.7.2: {}
 
-  semver@6.3.1: {}
+  semver@6.3.2: {}
 
   semver@7.5.3:
     dependencies:
       lru-cache: 6.0.0
 
   semver@7.8.5: {}
+
+  semver@7.8.6: {}
 
   send@0.19.2(supports-color@10.0.0):
     dependencies:
@@ -36591,7 +36598,7 @@ snapshots:
     dependencies:
       color: 4.2.3
       detect-libc: 2.1.2
-      semver: 7.8.5
+      semver: 7.8.6
     optionalDependencies:
       '@img/sharp-darwin-arm64': 0.33.5
       '@img/sharp-darwin-x64': 0.33.5
@@ -36618,7 +36625,7 @@ snapshots:
     dependencies:
       '@img/colour': 1.1.0
       detect-libc: 2.1.2
-      semver: 7.8.5
+      semver: 7.8.6
     optionalDependencies:
       '@img/sharp-darwin-arm64': 0.35.5
       '@img/sharp-darwin-x64': 0.35.5
@@ -36652,7 +36659,7 @@ snapshots:
     dependencies:
       '@img/colour': 1.1.0
       detect-libc: 2.1.2
-      semver: 7.8.5
+      semver: 7.8.6
     optionalDependencies:
       '@img/sharp-darwin-arm64': 0.35.5
       '@img/sharp-darwin-x64': 0.35.5
@@ -37573,7 +37580,7 @@ snapshots:
 
   typescript-auto-import-cache@0.3.6:
     dependencies:
-      semver: 7.8.5
+      semver: 7.8.6
 
   typescript-memoize@1.0.1: {}
 
@@ -38481,7 +38488,7 @@ snapshots:
   volar-service-typescript@0.0.71(@volar/language-service@2.4.28(typescript@5.8.3))(typescript@5.8.3):
     dependencies:
       path-browserify: 1.0.1
-      semver: 7.8.5
+      semver: 7.8.6
       typescript-auto-import-cache: 0.3.6
       vscode-languageserver-textdocument: 1.0.16
       vscode-nls: 5.2.0

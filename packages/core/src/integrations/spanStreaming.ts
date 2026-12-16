@@ -21,6 +21,10 @@ interface SpanStreamingOptions {
   flushOnSegmentEnd?: boolean;
 }
 
+/**
+ * Implements the `traceLifecycle: 'stream'` way of sending spans. The SDK adds it for you when that option is set, so
+ * you only need to add it yourself to change its options.
+ */
 export const spanStreamingIntegration = defineIntegration((options: SpanStreamingOptions = {}) => {
   const flushOnSegmentEnd = options.flushOnSegmentEnd ?? true;
 

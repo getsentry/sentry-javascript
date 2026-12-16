@@ -44,7 +44,8 @@ export default [
   ...makeNPMConfigVariants(
     makeBaseNPMConfig({
       entrypoints: {
-        index: 'src/index.ts',
+        // Turbopack traces the entire directory for new Worker() calls. Keep bundler plugins outside it.
+        'runtime/index': 'src/index.ts',
         // Combined Sentry bundler plugins + orchestrion code transform, exposed
         // via the `@sentry/node/{vite,rollup,webpack,esbuild}` subpath exports.
         'bundler-plugin/vite': 'src/bundler-plugin/vite.ts',
