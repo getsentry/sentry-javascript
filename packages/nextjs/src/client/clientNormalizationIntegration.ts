@@ -7,7 +7,7 @@ const NEXTJS_INTERNAL_CHUNK_REGEX =
   /\/_next\/static\/chunks\/(?:(?:main-|main-app-|polyfills-|webpack-|framework-|framework\.)[0-9a-f]+|[0-9a-f]{8}[-.][0-9a-f]+)\.js(:\d+)*$/;
 
 /**
- * Normalizes the stack frame paths of client-side errors, so they match your uploaded source maps. Added by default.
+ * Normalizes the stack frame paths of client-side errors, so they match your uploaded source maps.
  */
 export const nextjsClientStackFrameNormalizationIntegration = defineIntegration(
   ({

@@ -2,8 +2,7 @@ import { defineIntegration, escapeStringForRegex, rewriteFramesIntegration } fro
 import * as path from 'path';
 
 /**
- * Rewrites stack frame paths from a custom `distDir`, so they match your uploaded source maps. Added for you when
- * `distDir` is set.
+ * Rewrites stack frame paths from a custom `distDir`, so they match your uploaded source maps.
  */
 export const distDirRewriteFramesIntegration = defineIntegration(({ distDirName }: { distDirName: string }) => {
   // nextjs always puts the build directory at the project root level, which is also where you run `next start` from, so

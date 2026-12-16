@@ -24,7 +24,7 @@ export const customRewriteFramesIntegration = ((options?: RewriteFramesOptions) 
 }) satisfies IntegrationFn;
 
 /**
- * Rewrites server stack frame paths, so they match the source maps the SvelteKit SDK uploads. Added by default.
+ * Rewrites server stack frame paths, so they match the source maps the SvelteKit SDK uploads.
  */
 export const rewriteFramesIntegration = defineIntegration(customRewriteFramesIntegration);
 
