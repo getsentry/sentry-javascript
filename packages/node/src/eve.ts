@@ -1,6 +1,13 @@
-import { type Integration, setConversationId } from '@sentry/core';
-import { flushIfServerless } from '@sentry/core/server';
-import { eveIntegration, eveSpanEvents, eveTracePolicy, setupEveSpans } from '@sentry/server-utils';
+import { flush, getClient, type Integration, setConversationId } from '@sentry/core';
+import { _INTERNAL_isServerlessRuntime, flushIfServerless } from '@sentry/core/server';
+import {
+  endPendingEveSpans,
+  eveIntegration,
+  eveSpanEvents,
+  eveTracePolicy,
+  registerEveSpans,
+  setupEveSpans,
+} from '@sentry/server-utils';
 import { init } from './sdk';
 import type { NodeOptions } from './types';
 
@@ -24,7 +31,7 @@ export interface EveInstrumentationOptions extends NodeOptions {
  */
 interface EveInstrumentationProvider {
   setup: (context?: { agentName?: string; frameworkVersion?: string }) => void;
-  tracePolicy: () => { emit: true; recordInputs: boolean; recordOutputs: true };
+  tracePolicy: () => { emit: true; recordInputs: boolean; recordOutputs: boolean };
   flush: () => Promise<void>;
   events: typeof eveSpanEvents & {
     'turn.started': (event: { sessionId: string }) => void;
@@ -54,8 +61,8 @@ interface EveInstrumentationProvider {
  *   the Vercel AI integration skips the `ai` calls eve makes. A tool that waits for approval gets its span where it
  *   runs, in the request that resumes the turn;
  * - on eve < 1.14, leaves tracing to the Vercel AI integration. On eve 1.0.0-rc.10 to 1.13, {@link eveTracePolicy}
- *   also sets the AI SDK's `recordInputs`/`recordOutputs` flags, which apply to every AI SDK telemetry integration in
- *   the app;
+ *   also sets the AI SDK's `recordInputs`/`recordOutputs` flags from `vercelAIIntegration({ recordInputs,
+ *   recordOutputs })` and `dataCollection.genAI`, and those flags apply to every AI SDK telemetry integration in the app;
  * - tags each AI span with a Sentry conversation id, the eve session id unless `getConversationId` says otherwise.
  */
 export function eveInstrumentation(options: EveInstrumentationOptions = {}): EveInstrumentationProvider {
@@ -74,11 +81,21 @@ export function eveInstrumentation(options: EveInstrumentationOptions = {}): Eve
     setup(context) {
       setupEveSpans(context);
       init({ ...initOptions, integrations: withEveIntegration(initOptions.integrations) });
+      // Not if an earlier `Sentry.init()` won and its client has no `eveIntegration()`.
+      const client = getClient();
+      if (client?.getIntegrationByName('Eve')) {
+        registerEveSpans(client);
+      }
     },
     tracePolicy: eveTracePolicy,
     // eve calls this after every session step; on serverless that can be the last chance to send its spans.
+    // `flushIfServerless` leaves Vercel's Node runtime to the SDK's exit hooks, which eve's detached turns outlive.
     async flush() {
-      await flushIfServerless();
+      // A long-running server sends tool spans that wait for their result once it arrives; a frozen instance would not.
+      if (_INTERNAL_isServerlessRuntime()) {
+        endPendingEveSpans();
+      }
+      await (process.env.VERCEL ? flush(2000) : flushIfServerless());
     },
     events: {
       ...eveSpanEvents,

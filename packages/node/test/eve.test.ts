@@ -1,5 +1,6 @@
 import * as SentryCore from '@sentry/core';
 import * as SentryCoreServer from '@sentry/core/server';
+import * as SentryServerUtils from '@sentry/server-utils';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { eveInstrumentation } from '../src/eve';
 
@@ -29,12 +30,60 @@ describe('eveInstrumentation', () => {
     ]);
   });
 
-  test('flushes Sentry on serverless when eve flushes the provider', async () => {
-    const flushIfServerless = vi.spyOn(SentryCoreServer, 'flushIfServerless').mockResolvedValue(undefined);
+  describe('flush', () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
 
-    await eveInstrumentation().flush();
+    function spyOnFlushes(): Record<'endPendingEveSpans' | 'flush' | 'flushIfServerless', ReturnType<typeof vi.fn>> {
+      return {
+        endPendingEveSpans: vi.spyOn(SentryServerUtils, 'endPendingEveSpans').mockImplementation(() => undefined),
+        flush: vi.spyOn(SentryCore, 'flush').mockResolvedValue(true),
+        flushIfServerless: vi.spyOn(SentryCoreServer, 'flushIfServerless').mockResolvedValue(),
+      } as never;
+    }
 
-    expect(flushIfServerless).toHaveBeenCalledTimes(1);
+    test("ends pending tool spans and flushes on Vercel's Node runtime, which flushIfServerless leaves alone", async () => {
+      vi.stubEnv('VERCEL', '1');
+      const spies = spyOnFlushes();
+
+      await eveInstrumentation().flush();
+
+      expect(spies.endPendingEveSpans).toHaveBeenCalledTimes(1);
+      expect(spies.flush).toHaveBeenCalledWith(2000);
+      expect(spies.flushIfServerless).not.toHaveBeenCalled();
+    });
+
+    test('ends pending tool spans and flushes on other serverless platforms', async () => {
+      vi.stubEnv('VERCEL', '');
+      vi.stubEnv('LAMBDA_TASK_ROOT', '/var/task');
+      const spies = spyOnFlushes();
+
+      await eveInstrumentation().flush();
+
+      expect(spies.endPendingEveSpans).toHaveBeenCalledTimes(1);
+      expect(spies.flushIfServerless).toHaveBeenCalledTimes(1);
+    });
+
+    test('leaves pending tool spans to their timers on a long-running server', async () => {
+      for (const name of [
+        'VERCEL',
+        'LAMBDA_TASK_ROOT',
+        'FUNCTIONS_WORKER_RUNTIME',
+        'K_SERVICE',
+        'CF_PAGES',
+        'NETLIFY',
+      ]) {
+        vi.stubEnv(name, '');
+      }
+      const spies = spyOnFlushes();
+
+      await eveInstrumentation().flush();
+
+      expect(spies.endPendingEveSpans).not.toHaveBeenCalled();
+      expect(spies.flush).not.toHaveBeenCalled();
+      expect(spies.flushIfServerless).toHaveBeenCalledTimes(1);
+    });
   });
 
   test('sets the session id as the conversation id from turn.started (event.sessionId)', () => {

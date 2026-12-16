@@ -16,7 +16,7 @@ import {
 } from './spans';
 import type { EveSpan } from './spans';
 import type { EveScope, EveSpanStatus } from './types';
-import { getOutcomeStatus, isTurnCancellation, toError } from './utils';
+import { getOutcomeStatus, toError } from './utils';
 
 interface RequestedToolCall {
   toolName: string;
@@ -142,17 +142,14 @@ export function runInEveToolSpan<T>(
       return result;
     } catch (error) {
       captureToolError(tool.span, error);
-      executed(isTurnCancellation(error) ? 'cancelled' : 'internal_error', error);
+      executed(getOutcomeStatus('failed', error), error);
       throw error;
     }
   });
 }
 
 function isCancellation(event: EveToolCallSettled): boolean {
-  return (
-    event.outcome === 'interrupted' &&
-    ((event.reason !== undefined && CANCELLATION_REASONS.has(event.reason)) || isTurnCancellation(event.error))
-  );
+  return event.outcome === 'interrupted' && event.reason !== undefined && CANCELLATION_REASONS.has(event.reason);
 }
 
 export function settleToolCall(requested: EveToolCallState, event: EveToolCallSettled): void {

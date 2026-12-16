@@ -15,7 +15,12 @@ import {
 import type { Client, SpanAttributes } from '@sentry/core';
 import { _INTERNAL_safeDateNow, getActiveSpan, isObjectLike, parseSemver, stringify } from '@sentry/core';
 import { getEvaluationInputMessages, getEvaluationOutputMessages } from '../core/decide';
-import { getEveAiSdkHooks, setEveAiSdkHooks } from '../../integrations/vercel-ai/eve-hooks';
+import {
+  getEveAiSdkHooks,
+  isEveEventSpansEnabled,
+  setEveAiSdkHooks,
+  setEveEventSpansEnabled,
+} from '../../integrations/vercel-ai/eve-hooks';
 import {
   buildInputMessageAttributes,
   getContextAttributes,
@@ -40,10 +45,8 @@ import type { EveToolCallSettled, EveToolCallState } from './tools';
 import type { EveContentPart, EveHandlerContext, EveModelInput, EveScope, EveUsage } from './types';
 import { addUsage, getOutcomeStatus, getUsageAttributes, setModelOutput } from './utils';
 
-export { isEveAiSdkCall, runInEveModelCallSpan } from './spans';
+export { endPendingEveSpans, isEveAiSdkCall, runInEveModelCallSpan } from './spans';
 export { runInEveToolSpan } from './tools';
-
-let enabled = false;
 
 /**
  * Called from the provider's `setup` with the context eve passes it. eve sends content in its events from 1.14; on
@@ -51,26 +54,38 @@ let enabled = false;
  */
 export function setupEveSpans(context: { agentName?: string; frameworkVersion?: string } | undefined): void {
   const { major = 0, minor = 0 } = parseSemver(context?.frameworkVersion ?? '');
-  enabled = major > 1 || (major === 1 && minor >= 14);
+  const enabled = major > 1 || (major === 1 && minor >= 14);
+  setEveEventSpansEnabled(enabled);
   // A durable step replayed in a fresh process can call `ai` before any event names the agent.
   if (enabled) {
     addEveFunctionId(context?.agentName);
   }
 }
 
-/** Set eve spans up for a client, from `eveIntegration()`. The handlers do nothing for other clients. */
+/**
+ * Set eve spans up for a client that has `eveIntegration()`, from `Sentry.eveInstrumentation()`. Start events do
+ * nothing for other clients.
+ */
 export function registerEveSpans(client: Client): void {
   setEveAiSdkHooks(client, { isEveAiSdkCall, runInEveModelCallSpan, runInEveToolSpan });
 }
 
+/** Start events: only for the current client, if it set eve up. */
 function whenEnabled<E>(
   handler: (event: E, context: EveHandlerContext) => void,
 ): (event: E, context?: EveHandlerContext) => void {
   return (event, context = {}) => {
-    if (enabled && getEveAiSdkHooks()) {
+    if (isEveEventSpansEnabled() && getEveAiSdkHooks()) {
       handler(event, context);
     }
   };
+}
+
+/** Terminal events: for whatever span is open for them, whichever client is current now. */
+function withContext<E>(
+  handler: (event: E, context: EveHandlerContext) => void,
+): (event: E, context?: EveHandlerContext) => void {
+  return (event, context = {}) => handler(event, context);
 }
 
 function learnAgentName(event: { sessionId: string; agentName?: string }): void {
@@ -132,11 +147,11 @@ function createEveSpanEvents() {
       },
     ),
 
-    'model.settled': whenEnabled((event: { scope: EveScope; outcome: string; error?: unknown }) => {
+    'model.settled': withContext((event: { scope: EveScope; outcome: string; error?: unknown }) => {
       endEveSpan(runKey(event.scope), { status: getOutcomeStatus(event.outcome, event.error), error: event.error });
     }),
 
-    'model.retried': whenEnabled((event: { scope: EveScope; error?: unknown }) => {
+    'model.retried': withContext((event: { scope: EveScope; error?: unknown }) => {
       endEveSpan(runKey(event.scope), { status: 'internal_error', error: event.error });
     }),
 
@@ -188,7 +203,7 @@ function createEveSpanEvents() {
       },
     ),
 
-    'model.call.settled': whenEnabled(
+    'model.call.settled': withContext(
       (event: {
         idempotencyKey: string;
         scope: EveScope;
@@ -257,7 +272,7 @@ function createEveSpanEvents() {
       },
     ),
 
-    'call.settled': whenEnabled((event: EveToolCallSettled, { state }) => {
+    'call.settled': withContext((event: EveToolCallSettled, { state }) => {
       const requested = state?.get();
       if (isToolCallState(requested)) {
         settleToolCall(requested, event);
@@ -295,7 +310,7 @@ function createEveSpanEvents() {
     ),
 
     // `refused` is the model declining to answer, not a failure.
-    'decision.settled': whenEnabled(
+    'decision.settled': withContext(
       (event: {
         idempotencyKey: string;
         outcome: string;

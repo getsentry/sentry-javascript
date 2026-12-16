@@ -19,12 +19,15 @@ import type { Integration, Span } from '@sentry/core';
 import * as SentryCore from '@sentry/core';
 import { getActiveSpan, getMainCarrier, setCurrentClient, spanToStaticSpanJSON, startSpan } from '@sentry/core';
 import {
+  endPendingEveSpans,
   eveSpanEvents,
+  registerEveSpans,
   isEveAiSdkCall,
   runInEveModelCallSpan,
   runInEveToolSpan,
   setupEveSpans,
 } from '../../src/ai/eve';
+import { getEveSpan, runKey } from '../../src/ai/eve/spans';
 import { eveIntegration } from '../../src/eve';
 import { vercelAIIntegration } from '../../src/integrations/vercel-ai';
 import { createSpanFromMessage } from '../../src/integrations/vercel-ai/vercel-ai-dc-subscriber';
@@ -68,6 +71,9 @@ describe('eve spans from instrumentation events', () => {
     );
     setCurrentClient(client);
     client.init();
+    if (withEve) {
+      registerEveSpans(client);
+    }
     startedSpans = [];
     endedSpans = [];
     client.on('spanStart', span => startedSpans.push(span));
@@ -726,6 +732,21 @@ describe('eve spans from instrumentation events', () => {
       }
     });
 
+    it('ends the tool spans that wait for eve to settle them when the provider ends them', async () => {
+      requestTool('call_flushed', 'flushed_tool');
+      await expect(runTool('call_flushed', () => Promise.reject(new Error('flushed')), 'flushed_tool')).rejects.toThrow(
+        'flushed',
+      );
+
+      endPendingEveSpans();
+
+      expect(
+        ended('gen_ai.execute_tool')
+          .filter(span => span.description === 'execute_tool flushed_tool')
+          .map(span => span.status),
+      ).toEqual(['internal_error']);
+    });
+
     it('marks a tool interrupted for another reason than a cancellation as failed, without capturing it', async () => {
       const captureException = vi.spyOn(SentryCore, 'captureException');
       const state = requestTool('call_step');
@@ -860,6 +881,16 @@ describe('eve spans from instrumentation events', () => {
 
     expect(endedSpans.map(span => json(span).description)).toEqual(['POST /flow']);
     expect(createSpanFromMessage({ type: 'streamText', event: { ...EVE_CALL, modelId: 'gpt' } }, {})).toBeDefined();
+  });
+
+  it('ends a span that started under the eve client when its terminal event comes under another client', () => {
+    startRun();
+    const run = getEveSpan(runKey(scope()))?.span;
+    setupClient({}, false);
+    settleRun();
+
+    expect(run?.isRecording()).toBe(false);
+    expect(getEveSpan(runKey(scope()))).toBeUndefined();
   });
 
   it('marks a model call cancelled with its turn as cancelled', () => {

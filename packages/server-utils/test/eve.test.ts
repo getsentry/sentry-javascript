@@ -2,6 +2,7 @@ import * as SentryCore from '@sentry/core';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { eveConversationHook, eveIntegration, eveTracePolicy } from '../src/eve';
 import { isEveGenAiRecordingDefault } from '../src/integrations/vercel-ai/gen-ai-recording-mode';
+import { setupEveSpans } from '../src/ai/eve';
 import { vercelAIIntegration } from '../src/integrations/vercel-ai';
 import { getDefaultTestClientOptions, TestClient } from './mocks/client';
 
@@ -93,13 +94,31 @@ describe('eveTracePolicy', () => {
     expect(eveTracePolicy()).toEqual({ emit: true, recordInputs: true, recordOutputs: true });
   });
 
-  test('always asks for outputs, which carry the errors of failed tools and model calls', () => {
+  test('always asks for outputs on eve >= 1.14, since they carry the errors of failed tools and model calls', () => {
+    setupEveSpans({ frameworkVersion: '1.16.0' });
     setupClient({
       dataCollection: { genAI: { inputs: false, outputs: false } },
       integrations: [vercelAIIntegration({ recordOutputs: false })],
     });
 
     expect(eveTracePolicy()).toEqual({ emit: true, recordInputs: false, recordOutputs: true });
+  });
+
+  test("follows recordOutputs on eve < 1.14, where it sets the AI SDK's per-call flag", () => {
+    setupEveSpans({ frameworkVersion: '1.13.2' });
+    setupClient({
+      dataCollection: { genAI: { inputs: false, outputs: true } },
+      integrations: [vercelAIIntegration({ recordOutputs: false })],
+    });
+
+    expect(eveTracePolicy()).toEqual({ emit: true, recordInputs: false, recordOutputs: false });
+  });
+
+  test('follows dataCollection.genAI outputs on eve < 1.14', () => {
+    setupEveSpans({ frameworkVersion: '1.13.2' });
+    setupClient({ dataCollection: { genAI: { outputs: false } } });
+
+    expect(eveTracePolicy()).toEqual({ emit: true, recordInputs: true, recordOutputs: false });
   });
 
   test("follows vercelAIIntegration's recordInputs over dataCollection.genAI", () => {

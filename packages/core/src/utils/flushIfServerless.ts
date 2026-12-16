@@ -100,16 +100,25 @@ export async function flushIfServerless(
     return;
   }
 
-  const isServerless =
-    !!process.env.FUNCTIONS_WORKER_RUNTIME || // Azure Functions
-    !!process.env.LAMBDA_TASK_ROOT || // AWS Lambda
-    !!process.env.K_SERVICE || // Google Cloud Run
-    !!process.env.CF_PAGES || // Cloudflare Pages
-    !!process.env.VERCEL ||
-    !!process.env.NETLIFY;
-
-  if (isServerless) {
+  if (isServerlessRuntime()) {
     // Use regular flush for environments without a generic waitUntil mechanism
     await flushWithTimeout(timeout);
   }
+}
+
+/**
+ * Whether the process runs on a serverless platform that may freeze it once a request is done.
+ *
+ * @internal
+ */
+export function isServerlessRuntime(): boolean {
+  return (
+    typeof process !== 'undefined' &&
+    (!!process.env.FUNCTIONS_WORKER_RUNTIME || // Azure Functions
+      !!process.env.LAMBDA_TASK_ROOT || // AWS Lambda
+      !!process.env.K_SERVICE || // Google Cloud Run
+      !!process.env.CF_PAGES || // Cloudflare Pages
+      !!process.env.VERCEL ||
+      !!process.env.NETLIFY)
+  );
 }

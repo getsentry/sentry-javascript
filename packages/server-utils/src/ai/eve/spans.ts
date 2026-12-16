@@ -46,6 +46,8 @@ const modelCallSpansByRequest = new WeakMap<Span, Span>();
 // The model of each eve `decide()` between `decision.started` and `decision.settled`, by eve's key.
 const pendingDecisions = new Map<string, string>();
 const capturedToolSpans = new WeakSet<Span>();
+// Spans whose work ended and that wait for their terminal event.
+const pendingSpans = new Set<string>();
 
 export function runKey(scope: EveScope): string {
   return `${scope.sessionId}:${scope.runId}:${scope.attempt}`;
@@ -139,10 +141,19 @@ export function endEveSpanLater(key: string, timeoutMs: number): void {
   if (open) {
     clearTimeout(open.endTimer);
     open.endTimer = _INTERNAL_safeUnref(setTimeout(() => endEveSpan(key), timeoutMs));
+    pendingSpans.add(key);
+  }
+}
+
+/** End the spans that wait for their terminal event, with what their work recorded. */
+export function endPendingEveSpans(): void {
+  for (const key of pendingSpans) {
+    endEveSpan(key);
   }
 }
 
 export function endEveSpan(key: string, options: EndOptions = {}): void {
+  pendingSpans.delete(key);
   const open = spans.get(key);
   spans.delete(key);
   if (open) {

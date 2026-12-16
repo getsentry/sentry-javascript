@@ -25,3 +25,14 @@ export function getEveAiSdkHooks(): EveAiSdkHooks | undefined {
   const client = hasHooks ? getClient() : undefined;
   return client && hooksByClient.get(client);
 }
+
+let eveEventSpansEnabled = false;
+
+/** Whether the eve instrumentation builds spans from eve's events, which eve sends content in from 1.14. */
+export function setEveEventSpansEnabled(enabled: boolean): void {
+  eveEventSpansEnabled = enabled;
+}
+
+export function isEveEventSpansEnabled(): boolean {
+  return eveEventSpansEnabled;
+}
