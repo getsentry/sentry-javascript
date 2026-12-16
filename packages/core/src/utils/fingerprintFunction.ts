@@ -4,7 +4,6 @@ import { fnv1a32 } from './hash';
  * Keywords minifiers never rename and that change what a function does.
  * Contextual words (`async`, `of`, `get`, `set`, `static`) are left out on purpose: minifiers may use them as names.
  */
-// oxlint-disable-next-line sdk/no-impure-module-scope -- Avoid a wrapper just to tree-shake this small lookup table.
 const KEYWORDS = new Set(
   'break catch const continue default delete else finally for function if instanceof let new switch throw try var while await return typeof void in case this null true false undefined'.split(
     ' ',

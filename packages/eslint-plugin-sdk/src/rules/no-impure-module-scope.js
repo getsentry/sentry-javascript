@@ -17,12 +17,14 @@
  * annotated function call.
  */
 
-const { posix: path } = require('node:path');
 const { splitPackagePath } = require('../utils/browser-facing');
-const { unwrap, isConstantExpression, isPureBuiltin } = require('../utils/pure-expressions');
 const { KNOWN_GLOBALS } = require('../utils/known-globals');
 
-const IN_SCOPE_PACKAGES = new Set(['core', 'node', 'opentelemetry', 'server-runtime-injection', 'server-utils']);
+/**
+ * Packages that publish a flat ESM build and call pure helpers of other packages. `core` is left out:
+ * its own build sees the `__NO_SIDE_EFFECTS__` annotations on its helpers and marks the calls.
+ */
+const IN_SCOPE_PACKAGES = new Set(['node', 'opentelemetry', 'server-runtime-injection', 'server-utils']);
 
 /** Files that are meant to run when they load: worker scripts and loader hooks. */
 const ENTRY_SCRIPTS = [
@@ -31,15 +33,36 @@ const ENTRY_SCRIPTS = [
   /^server-runtime-injection\/src\/import-hook\.mjs$/,
 ];
 
+const TS_WRAPPERS = new Set([
+  'TSAsExpression',
+  'TSSatisfiesExpression',
+  'TSNonNullExpression',
+  'TSTypeAssertion',
+  'TSInstantiationExpression',
+  'ParenthesizedExpression',
+]);
+
+/** Constructors that esbuild treats as free of side effects when they get no or literal arguments. */
+const PURE_COLLECTIONS = new Set(['Map', 'Set', 'WeakMap', 'WeakSet']);
+
 const PURE_COMMENT = /^\s*[@#]__PURE__\s*$/;
 
-function isInScope(location) {
+function isInScope(filename) {
+  const location = splitPackagePath(filename);
   return (
     !!location &&
     IN_SCOPE_PACKAGES.has(location.pkg) &&
     location.path.startsWith('src/') &&
     !ENTRY_SCRIPTS.some(pattern => pattern.test(`${location.pkg}/${location.path}`))
   );
+}
+
+function unwrap(node) {
+  let current = node;
+  while (current && TS_WRAPPERS.has(current.type)) {
+    current = current.expression;
+  }
+  return current;
 }
 
 module.exports = {
@@ -65,21 +88,13 @@ module.exports = {
   },
 
   create(context) {
-    const location = splitPackagePath(context.filename);
-    if (!isInScope(location)) {
+    if (!isInScope(context.filename)) {
       return {};
     }
 
     const sourceCode = context.sourceCode;
 
-    const integrationFactories = new Set();
-
-    function isPureCall(node) {
-      const callee = unwrap(node.callee);
-      if (node.type === 'CallExpression' && callee.type === 'Identifier' && integrationFactories.has(callee.name)) {
-        return true;
-      }
-
+    function hasPureComment(node) {
       return sourceCode.getCommentsBefore(node).some(comment => PURE_COMMENT.test(comment.value));
     }
 
@@ -100,6 +115,35 @@ module.exports = {
       } else {
         context.report({ node, messageId: 'impure', data: { kind } });
       }
+    }
+
+    function isPureCollection(node) {
+      const callee = unwrap(node.callee);
+      return (
+        node.type === 'NewExpression' &&
+        callee.type === 'Identifier' &&
+        PURE_COLLECTIONS.has(callee.name) &&
+        node.arguments.every(arg => {
+          const value = unwrap(arg);
+          return value.type === 'ArrayExpression' && value.elements.every(el => el && checkExpression(el, false));
+        })
+      );
+    }
+
+    function isPureSymbol(node) {
+      const callee = unwrap(node.callee);
+      const isSymbol =
+        (callee.type === 'Identifier' && callee.name === 'Symbol') ||
+        (callee.type === 'MemberExpression' &&
+          !callee.computed &&
+          callee.object.type === 'Identifier' &&
+          callee.object.name === 'Symbol' &&
+          callee.property.name === 'for');
+      return (
+        node.type === 'CallExpression' &&
+        isSymbol &&
+        node.arguments.every(arg => unwrap(arg).type === 'Literal' || unwrap(arg).type === 'TemplateLiteral')
+      );
     }
 
     /**
@@ -145,7 +189,7 @@ module.exports = {
           if (['===', '!=='].includes(node.operator)) {
             return checkExpression(node.left, shouldReport) && checkExpression(node.right, shouldReport);
           }
-          return (isConstantExpression(node.left) && isConstantExpression(node.right)) || fail('operation');
+          return (unwrap(node.left).type === 'Literal' && unwrap(node.right).type === 'Literal') || fail('operation');
 
         case 'ArrayExpression':
           return node.elements.every(el => {
@@ -171,7 +215,7 @@ module.exports = {
 
         case 'CallExpression':
         case 'NewExpression':
-          if (isPureCall(node) || isPureBuiltin(node, checkExpression)) {
+          if (hasPureComment(node) || isPureCollection(node) || isPureSymbol(node)) {
             return node.arguments.every(arg =>
               // Report the spread, not the call: the call already has its annotation.
               arg.type === 'SpreadElement' ? fail('spread', arg) : checkExpression(arg, shouldReport),
@@ -180,7 +224,6 @@ module.exports = {
           return fail(node.type === 'CallExpression' ? 'call' : '`new` expression');
 
         case 'MemberExpression':
-          return sourceCode.getText(node) === 'Object.prototype.toString' || fail('property read');
         case 'ChainExpression':
           return fail('property read');
 
@@ -206,11 +249,7 @@ module.exports = {
 
     function checkKey(key) {
       const value = unwrap(key);
-      return (
-        value.type === 'Literal' ||
-        (value.type === 'TemplateLiteral' && value.expressions.length === 0) ||
-        (value.type === 'Identifier' && conventionKeys.has(value.name))
-      );
+      return value.type === 'Literal' || (value.type === 'TemplateLiteral' && value.expressions.length === 0);
     }
 
     function checkClass(node, shouldReport = true) {
@@ -303,7 +342,6 @@ module.exports = {
 
     /** Names that the module imports or declares at module scope. */
     const moduleNames = new Set();
-    const conventionKeys = new Set();
 
     function collectNames(statement) {
       const declaration = statement.type.startsWith('Export') ? statement.declaration : statement;
@@ -311,25 +349,7 @@ module.exports = {
         return;
       }
       if (declaration.type === 'ImportDeclaration') {
-        // Operation and attribute names are string constants, so using one as a key cannot invoke user code.
-        const conventions = ['@sentry/conventions/op', '@sentry/conventions/attributes'].includes(
-          declaration.source.value,
-        );
-        // Only core's own build sees the __NO_SIDE_EFFECTS__ annotation on defineIntegration.
-        const source = declaration.source.value;
-        const coreIntegration =
-          location.pkg === 'core' &&
-          source.startsWith('.') &&
-          path.join(path.dirname(location.path), source) === 'src/integration';
-        for (const specifier of declaration.specifiers) {
-          moduleNames.add(specifier.local.name);
-          if (coreIntegration && specifier.imported?.name === 'defineIntegration') {
-            integrationFactories.add(specifier.local.name);
-          }
-          if (conventions && specifier.type === 'ImportSpecifier') {
-            conventionKeys.add(specifier.local.name);
-          }
-        }
+        declaration.specifiers.forEach(specifier => moduleNames.add(specifier.local.name));
       } else if (declaration.type === 'VariableDeclaration') {
         declaration.declarations.forEach(d => d.id.type === 'Identifier' && moduleNames.add(d.id.name));
       } else if (declaration.id && declaration.id.type === 'Identifier') {

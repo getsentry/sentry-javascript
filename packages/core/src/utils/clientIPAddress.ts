@@ -1,6 +1,5 @@
 import { getClientIPAddress as getBareClientIPAddress, ipHeaderNames } from '../vendor/getIpAddress';
 
-// oxlint-disable-next-line sdk/no-impure-module-scope -- Avoid a wrapper just to tree-shake this small lookup table.
 const IP_HEADER_NAMES = new Set(ipHeaderNames.map(name => name.toLowerCase()));
 
 /**
