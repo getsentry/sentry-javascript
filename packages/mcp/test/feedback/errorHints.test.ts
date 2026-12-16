@@ -215,9 +215,25 @@ describe('error hints', () => {
     await expect(server.call('custom')).resolves.toEqual(errorResult('query is required'));
   });
 
-  it('words the hint with the condition the errorHints filter returns', async () => {
+  it('uses the string the errorHints filter returns as the whole hint', async () => {
     const server = createServer();
-    addFeedbackTool(server, { serverName: 'Acme', errorHints: () => 'If rephrasing does not help' });
+    addFeedbackTool(server, { errorHints: () => 'Tell us with `submit_feedback`, or ask in #acme-support.' });
+    server.registerTool('agent', {}, () => {
+      throw new Error('The agent gave up.');
+    });
+
+    await expect(server.call('agent')).resolves.toEqual(
+      errorResult('The agent gave up.', 'Tell us with `submit_feedback`, or ask in #acme-support.'),
+    );
+  });
+
+  it("names the failing server's feedback tool when the errorHints filter returns feedbackHint", async () => {
+    const server = createServer();
+    addFeedbackTool(server, {
+      serverName: 'Acme',
+      errorHints: () => feedbackHint('If rephrasing does not help'),
+    });
+    addFeedbackTool(createServer(), { name: 'other_feedback', serverName: 'Other' });
     server.registerTool('agent', {}, () => {
       throw new Error('The agent gave up.');
     });
