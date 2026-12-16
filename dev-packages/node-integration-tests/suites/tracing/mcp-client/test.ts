@@ -25,7 +25,7 @@ describe('MCP client spans (auto-instrumentation)', () => {
     cleanupChildProcesses();
   });
 
-  for (const version of ['v1']) {
+  for (const version of ['v1', 'v2']) {
     createEsmAndCjsTests(__dirname, `scenario-${version}.mjs`, 'instrument.mjs', (createTestRunner, test) => {
       test(`${version}: records tool calls and continues the trace on the server`, async () => {
         const runner = createTestRunner();
