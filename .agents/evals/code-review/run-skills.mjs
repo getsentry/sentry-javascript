@@ -200,6 +200,10 @@ function createCheckout(work, origin, { name, pr }, reviewer, rep) {
   symlinkSync(join(work, 'node_modules'), join(checkout, 'node_modules'));
   // PRs from before the file existed still get today's rules, because the rules are part of what we test.
   cpSync(join(ROOT, 'REVIEW-RULES.md'), join(checkout, 'REVIEW-RULES.md'));
+  // Otherwise git shows today's version as a change of the PR.
+  if (git(checkout, 'ls-files', 'REVIEW-RULES.md')) {
+    git(checkout, 'update-index', '--skip-worktree', 'REVIEW-RULES.md');
+  }
 
   cpSync(join(HERE, 'gh-offline.mjs'), join(bin, 'gh-offline.mjs'));
   cpSync(join(RESULTS, 'fixtures', `${name}.json`), join(bin, 'fixture.json'));
