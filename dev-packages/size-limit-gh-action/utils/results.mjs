@@ -35,7 +35,7 @@ function formatBytes(size) {
   return bytes.format(size, { unitSeparator: ' ' });
 }
 
-function formatPercentageChange(base, current) {
+export function formatPercentageChange(base, current) {
   if (base === 0) {
     return 'added';
   }

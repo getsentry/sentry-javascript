@@ -237,6 +237,21 @@ jobs:
         with:
           package-path: .
           targets: build:transpile build:types build:bundle
+      # The install size is only a report, so neither of these two steps may fail the job.
+      - name: Build tarballs for the install size
+        id: install_size_tarballs
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: ./.github/actions/build-local-sdk
+        with:
+          setup: 'false'
+          package-path: packages/node,packages/aws-serverless
+          targets: build:tarball
+      - name: Measure install size
+        if: steps.install_size_tarballs.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 3
+        run: node dev-packages/size-limit-gh-action/measure-install-size.mjs
       - name: Check bundle sizes
         uses: ./dev-packages/size-limit-gh-action
         with:
