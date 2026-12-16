@@ -58,9 +58,7 @@ const _langChainIntegration = ((options: LangChainOptions = {}) => {
     name: INTEGRATION_NAME,
     setup(client) {
       // Chat models only mutate the call args, so they subscribe without the
-      // async-context binding. Kept separate so a missing binding never defers
-      // them: on the bundler path the wait would push subscription past
-      // `Sentry.init()` and early calls would run with no subscriber.
+      // async-context binding.
       invokeOrchestrionInstrumentation(client, langchainModuleNames, instrumentChatModels, [options], {
         requiresTracingChannelBinding: false,
       });

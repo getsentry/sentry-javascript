@@ -284,9 +284,7 @@ const _redisIntegration = ((options: RedisIntegrationOptions = {}) => {
     name: INTEGRATION_NAME,
     setup(client) {
       // redis v2-v3 uses a nested callback, not `bindStore`, so it subscribes
-      // without the async-context binding. Kept separate so a missing binding
-      // never defers it: on the bundler path the wait would push subscription
-      // past `Sentry.init()` and early commands would emit with no subscriber
+      // without the async-context binding.
       invokeOrchestrionInstrumentation(client, redisModuleNames, instrumentLegacyRedis, [options], {
         requiresTracingChannelBinding: false,
       });

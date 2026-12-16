@@ -67,13 +67,13 @@ const _mastraIntegration = ((options: MastraOptions = {}) => {
   return {
     name: MASTRA_INTEGRATION_NAME,
     setup(client) {
-      // Attaching the exporter and capturing errors open no spans, so a missing async-context binding
-      // must not defer them.
+      // Attaching the exporter and capturing errors open no spans, so they subscribe without the
+      // async-context binding.
       invokeOrchestrionInstrumentation(client, mastraModuleNames, instrumentExporter, [options], {
         requiresTracingChannelBinding: false,
       });
-      // The `executeWithContext` bridge binds spans into the async context, so it must wait for the
-      // async-context binding (e.g. a custom OpenTelemetry setup wires it up late).
+      // The `executeWithContext` bridge binds spans into the async context, so it needs the
+      // async-context binding.
       invokeOrchestrionInstrumentation(client, mastraModuleNames, instrumentExecuteWithContext, []);
     },
   };

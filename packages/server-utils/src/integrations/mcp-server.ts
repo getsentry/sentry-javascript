@@ -15,8 +15,8 @@ const _mcpServerIntegration = (() => {
     name: INTEGRATION_NAME,
     setup(client) {
       // `wrapMcpServerWithSentry` only patches methods on the freshly-built instance; it opens no
-      // spans itself (those come later from the wrapped transport), so a missing async-context
-      // binding must not defer the subscription.
+      // spans itself (those come later from the wrapped transport), so it subscribes without the
+      // async-context binding.
       invokeOrchestrionInstrumentation(client, mcpServerModuleNames, subscribe, [], {
         requiresTracingChannelBinding: false,
       });

@@ -29,8 +29,8 @@ const _langGraphIntegration = ((options: LangGraphOptions = {}) => {
   return {
     name: INTEGRATION_NAME,
     setup(client) {
-      // Nothing here opens a span at subscribe time, so a missing async-context
-      // binding must never defer the subscription.
+      // Nothing here opens a span at subscribe time, so it subscribes without
+      // the async-context binding.
       invokeOrchestrionInstrumentation(client, langgraphModuleNames, instrumentLanggraph, [options], {
         requiresTracingChannelBinding: false,
       });

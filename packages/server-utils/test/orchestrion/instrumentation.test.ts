@@ -119,7 +119,7 @@ describe('invokeOrchestrionInstrumentation', () => {
     expect(callback).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the listener when the binding is not ready, so a later injection recovers', async () => {
+  it('keeps the listener when the binding is missing, so a later injection recovers', () => {
     // No async-context strategy, so the first injection finds no binding.
     setAsyncContextStrategy(undefined);
     const client = makeClient();
@@ -128,10 +128,9 @@ describe('invokeOrchestrionInstrumentation', () => {
     invokeOrchestrionInstrumentation(client as never, ['pg', 'pg-pool'], callback, []);
     expect(client.listenerCount()).toBe(1);
 
-    // First matching injection fires with no binding: the single retry bails,
-    // the callback stays unmarked, and the listener must remain for a retry.
+    // First matching injection fires with no binding: the callback stays
+    // unmarked, and the listener must remain for a later injection.
     client.inject('pg');
-    await new Promise(resolve => setTimeout(resolve, 10));
     expect(callback).not.toHaveBeenCalled();
     expect(client.listenerCount()).toBe(1);
 
