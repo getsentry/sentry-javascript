@@ -83,7 +83,7 @@ IMPORT_SURFACES.forEach(({ name, apiPrefix }) => {
         expect(span?.attributes['sentry.op']).toEqual({ type: 'string', value: 'middleware' });
         expect(span?.attributes['sentry.origin']).toEqual({ type: 'string', value: 'auto.middleware.nuxt' });
         expect(span?.attributes['http.request.method']).toEqual({ type: 'string', value: 'GET' });
-        expect(span?.attributes['http.route']).toEqual({ type: 'string', value: path });
+        expect(span?.attributes['url.path']).toEqual({ type: 'string', value: path });
       });
     });
 
