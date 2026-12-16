@@ -32,6 +32,7 @@ import {
   spanToStaticSpanJSON,
 } from '../utils/spanUtils';
 import { propagationContextFromHeaders, shouldContinueTrace } from '../utils/tracing';
+import { getBackpressureDownsampleFactor } from './backpressure';
 import { freezeDscOnSpan, getDynamicSamplingContextFromSpan } from './dynamicSamplingContext';
 import { logSpanStart } from './logSpans';
 import { sampleSpan } from './sampling';
@@ -470,6 +471,8 @@ function getAcs(): AsyncContextStrategy {
   return getAsyncContextStrategy(carrier);
 }
 
+const backpressureDroppedRootSpans = new WeakSet<Span>();
+
 /**
  * Runs the callback with the span active. When the async context strategy bridges to an ambient
  * context (OTel), activation must go through it so the span lands on that context and
@@ -510,6 +513,7 @@ function _startRootSpan(
           parentSampleRate: parseSampleRate(currentPropagationContext.dsc?.sample_rate),
         },
         currentPropagationContext.sampleRand,
+        client ? getBackpressureDownsampleFactor(client) : 0,
       );
 
   const rootSpan = new SentrySpan({
@@ -533,6 +537,9 @@ function _startRootSpan(
     }
     // Child spans of this root record their own `span` outcome in `_startChildSpan`.
     client.recordDroppedEvent(outcomeReason, 'span');
+    if (dropReason === 'backpressure') {
+      backpressureDroppedRootSpans.add(rootSpan);
+    }
   }
 
   setCapturedScopesOnSpan(rootSpan, scope, isolationScope);
@@ -585,9 +592,10 @@ function _startChildSpan(
       client.recordDroppedEvent(parentSpan.dropReason, 'span');
     } else if (!_isTracingSuppressed) {
       // Otherwise, the child is not sampled due to sampling of the parent span,
-      // hence we record a sample_rate client outcome for the child.
-      childSpan.dropReason = 'sample_rate';
-      client.recordDroppedEvent('sample_rate', 'span');
+      // hence we record the parent's sampling outcome for the child.
+      const dropReason = backpressureDroppedRootSpans.has(parentSpan) ? 'backpressure' : 'sample_rate';
+      childSpan.dropReason = dropReason;
+      client.recordDroppedEvent(dropReason, 'span');
     }
   }
 

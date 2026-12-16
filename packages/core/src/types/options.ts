@@ -256,6 +256,20 @@ export interface ClientOptions<TO extends BaseTransportOptions = BaseTransportOp
   tracesSampleRate?: number;
 
   /**
+   * Lowers the trace sample rate while the SDK is overloaded, so it sends less to Sentry until it recovers.
+   *
+   * Every 10 seconds, the SDK checks whether a rate limit is active or its transport buffer overflowed.
+   * While that is the case, it halves the sample rate of new traces each time, down to 1/1024 of the configured rate.
+   * When the SDK is healthy again, it goes back to the configured rate. Only traces that start in this SDK are
+   * affected: errors and traces continued from an upstream service are not.
+   *
+   * See https://develop.sentry.dev/sdk/telemetry/traces/backpressure/
+   *
+   * @default true in server SDKs (Node.js, Bun, Deno), false otherwise
+   */
+  enableBackpressureHandling?: boolean;
+
+  /**
    * If this is enabled, any spans started will always have their parent be the active root span,
    * if there is any active span.
    *

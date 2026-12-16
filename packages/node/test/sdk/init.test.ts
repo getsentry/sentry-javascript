@@ -295,6 +295,20 @@ describe('init()', () => {
     });
   });
 
+  describe('backpressure handling', () => {
+    it('is enabled by default', () => {
+      init({ dsn: PUBLIC_DSN });
+
+      expect(getClient<NodeClient>()?.getOptions().enableBackpressureHandling).toBe(true);
+    });
+
+    it('can be disabled', () => {
+      init({ dsn: PUBLIC_DSN, enableBackpressureHandling: false });
+
+      expect(getClient<NodeClient>()?.getOptions().enableBackpressureHandling).toBe(false);
+    });
+  });
+
   it('returns initialized client', () => {
     const client = init({ dsn: PUBLIC_DSN, enableOpenTelemetrySetup: false });
 

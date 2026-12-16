@@ -320,4 +320,22 @@ describe('makeMultiplexedTransport() with default matcher', () => {
     const transport = makeTransport({ url: DSN1_URL, ...transportOptions });
     await transport.send(envelope);
   });
+
+  it('is unhealthy when any of its transports is unhealthy', async () => {
+    const makeTransport = makeMultiplexedTransport(
+      (options: BaseTransportOptions): Transport => ({
+        send: () => Promise.resolve({ statusCode: 200 }),
+        flush: () => Promise.resolve(true),
+        isHealthy: () => options.url !== DSN2_URL,
+      }),
+      () => [DSN2],
+    );
+    const transport = makeTransport({ url: DSN1_URL, ...transportOptions });
+    const healthyBeforeSend = transport.isHealthy?.();
+
+    await transport.send(ERROR_ENVELOPE);
+
+    expect(healthyBeforeSend).toBe(true);
+    expect(transport.isHealthy?.()).toBe(false);
+  });
 });

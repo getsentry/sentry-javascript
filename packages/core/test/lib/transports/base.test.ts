@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTransport } from '../../../src/transports/base';
 import type { ClientReport } from '../../../src/types/clientreport';
 import type { AttachmentItem, Envelope, EventEnvelope, EventItem } from '../../../src/types/envelope';
@@ -545,6 +545,50 @@ describe('createTransport', () => {
         // No send_error recorded for successful request
         expect(mockRecordDroppedEventCallback).not.toHaveBeenCalled();
       });
+    });
+  });
+
+  describe('isHealthy', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('is healthy before any response', () => {
+      const transport = createTransport(transportOptions, _ => resolvedSyncPromise({}));
+
+      expect(transport.isHealthy?.()).toBe(true);
+    });
+
+    it('is unhealthy while a category rate limit is active, and healthy after it expires', async () => {
+      const now = Date.now();
+      const dateNowSpy = vi.spyOn(Date, 'now').mockReturnValue(now);
+      const transport = createTransport(transportOptions, _ =>
+        resolvedSyncPromise({
+          statusCode: 200,
+          headers: { 'x-sentry-rate-limits': '30:transaction:organization', 'retry-after': null },
+        }),
+      );
+
+      await transport.send(ERROR_ENVELOPE);
+      const healthyWhileLimited = transport.isHealthy?.();
+      dateNowSpy.mockReturnValue(now + 30_000);
+
+      expect(healthyWhileLimited).toBe(false);
+      expect(transport.isHealthy?.()).toBe(true);
+    });
+
+    it('is unhealthy after a buffer overflow, until the next check', async () => {
+      const mockBuffer: PromiseBuffer<TransportMakeRequestResponse> = {
+        $: [],
+        add: vi.fn(() => Promise.reject(SENTRY_BUFFER_FULL_ERROR)),
+        drain: vi.fn(),
+      };
+      const transport = createTransport(transportOptions, _ => resolvedSyncPromise({}), mockBuffer);
+
+      await transport.send(ERROR_ENVELOPE);
+
+      expect(transport.isHealthy?.()).toBe(false);
+      expect(transport.isHealthy?.()).toBe(true);
     });
   });
 });

@@ -17,6 +17,7 @@ import {
   serializeEnvelope,
 } from '../utils/envelope';
 import { makePromiseBuffer, type PromiseBuffer, SENTRY_BUFFER_FULL_ERROR } from '../utils/promisebuffer';
+import { safeDateNow } from '../utils/randomSafeContext';
 import { isRateLimited, type RateLimits, updateRateLimits } from '../utils/ratelimit';
 
 export const DEFAULT_TRANSPORT_BUFFER_SIZE = 64;
@@ -35,6 +36,7 @@ export function createTransport(
   ),
 ): Transport {
   let rateLimits: Readonly<RateLimits> = {};
+  let bufferOverflowed = false;
   const flush = (timeout?: number): PromiseLike<boolean> => buffer.drain(timeout);
 
   function recordItemLoss(reason: EventDropReason, [headers, payload]: EnvelopeItem, type: EnvelopeItemType): void {
@@ -115,6 +117,7 @@ export function createTransport(
       result => result,
       error => {
         if (error === SENTRY_BUFFER_FULL_ERROR) {
+          bufferOverflowed = true;
           DEBUG_BUILD && debug.error('Skipped sending event because buffer is full.');
           recordEnvelopeLoss('queue_overflow');
           return Promise.resolve({});
@@ -125,8 +128,17 @@ export function createTransport(
     );
   }
 
+  // Overflows are counted since the previous health check, so a burst between checks is not missed.
+  function isHealthy(): boolean {
+    const overflowed = bufferOverflowed;
+    bufferOverflowed = false;
+    const now = safeDateNow();
+    return !overflowed && !Object.values(rateLimits).some(until => until > now);
+  }
+
   return {
     send,
     flush,
+    isHealthy,
   };
 }

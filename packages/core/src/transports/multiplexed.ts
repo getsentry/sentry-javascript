@@ -169,9 +169,18 @@ export function makeMultiplexedTransport<TO extends BaseTransportOptions>(
       return results.every(r => r);
     }
 
+    function isHealthy(): boolean {
+      // No short-circuit: each transport counts buffer overflows since its previous health check
+      const results = [...otherTransports.values(), fallbackTransport].map(
+        transport => transport.isHealthy?.() ?? true,
+      );
+      return results.every(r => r);
+    }
+
     return {
       send,
       flush,
+      isHealthy,
     };
   };
 }
