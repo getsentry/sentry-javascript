@@ -1,6 +1,6 @@
 import type { Span } from '@sentry/core';
 import { addChildSpanToSpan, GLOBAL_OBJ, SentrySpan, spanToJSON } from '@sentry/core';
-import { HTTP_METHOD, HTTP_TARGET, SENTRY_SEGMENT_NAME_SOURCE } from '@sentry/conventions/attributes';
+import { HTTP_METHOD, HTTP_TARGET, SENTRY_SEGMENT_NAME_SOURCE, URL_TEMPLATE } from '@sentry/conventions/attributes';
 import type * as VercelEdgeModule from '@sentry/vercel-edge';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ATTR_NEXT_SPAN_TYPE } from '../../src/common/nextSpanAttributes';
@@ -56,6 +56,7 @@ describe('edge spanStart handler', () => {
 
     expect(spanToJSON(span).name).toBe('middleware GET /users/[id]');
     expect(spanToJSON(span).attributes?.[SENTRY_SEGMENT_NAME_SOURCE]).toBe('route');
+    expect(spanToJSON(span).attributes?.[URL_TEMPLATE]).toBe('/users/[id]');
   });
 
   it('does not name a middleware span that is not the root span', () => {
