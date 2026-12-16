@@ -30,7 +30,6 @@ function instrumentLruMemoizer(): void {
 
 /**
  * Keeps the right Sentry context in callbacks of `lru-memoizer` (>=2.1.0 <4), so errors and spans are linked to the
- * request that caused them. Doesn't create spans. Requires the Sentry runtime hook (`--import`) or a Sentry bundler
- * plugin.
+ * request that caused them. Requires the Sentry runtime hook (`--import`) or a Sentry bundler plugin.
  */
 export const lruMemoizerIntegration = /* @__PURE__ */ defineIntegration(_lruMemoizerIntegration);

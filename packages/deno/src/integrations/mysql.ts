@@ -1,7 +1,7 @@
 import { mysqlIntegration } from '@sentry/server-utils';
 
 /**
- * Create spans for `mysql` queries.
+ * Traces queries made with `mysql`.
  *
  * @deprecated Use `mysqlIntegration` instead. This alias will be removed
  * in a future major.

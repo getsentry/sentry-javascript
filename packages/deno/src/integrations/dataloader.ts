@@ -1,7 +1,7 @@
 import { dataloaderIntegration } from '@sentry/server-utils';
 
 /**
- * Create spans for `dataloader` load/batch operations.
+ * Traces loads and batches of `dataloader`.
  *
  * @deprecated Use `dataloaderIntegration` instead. This alias will be
  * removed in a future major.

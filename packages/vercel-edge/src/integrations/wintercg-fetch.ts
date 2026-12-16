@@ -1,7 +1,7 @@
 import { createFetchIntegration } from '@sentry/core';
 
 /**
- * Creates spans and attaches tracing headers to fetch requests on WinterCG runtimes.
+ * Traces outgoing `fetch` requests, records breadcrumbs for them, and attaches trace propagation headers.
  */
 export const winterCGFetchIntegration = createFetchIntegration({
   name: 'WinterCGFetch',
