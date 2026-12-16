@@ -13,6 +13,7 @@ import { createHash } from 'node:crypto';
 import {
   appendFileSync,
   chmodSync,
+  constants,
   cpSync,
   existsSync,
   mkdirSync,
@@ -21,6 +22,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -153,6 +155,29 @@ function createPlugin(work, reviewers) {
   return plugin;
 }
 
+/**
+ * Copies the installed third-party packages, so reviewers can read library source. The versions are today's, not the
+ * PR's. Everything from Sentry stays out, because the workspace packages link to source that holds the fixes.
+ */
+function createLibraries(work) {
+  const installed = join(ROOT, 'node_modules');
+  const libraries = join(work, 'node_modules');
+  const isHidden = name => /^@?sentry/.test(name) || (name.startsWith('.') && name !== '.pnpm');
+  for (const name of readdirSync(installed)) {
+    if (isHidden(name)) continue;
+    cpSync(join(installed, name), join(libraries, name), {
+      recursive: true,
+      verbatimSymlinks: true,
+      mode: constants.COPYFILE_FICLONE,
+      filter: source => !/\/@?sentry[^/]*$/.test(source.slice(installed.length)),
+    });
+  }
+  for (const name of readdirSync(join(libraries, '.pnpm/node_modules'))) {
+    if (!isHidden(name) && !existsSync(join(libraries, name)))
+      symlinkSync(join('.pnpm/node_modules', name), join(libraries, name));
+  }
+}
+
 /** Identifies the reviewed version of a skill, so two runs show if it changed between them. */
 function hashReviewer(name) {
   const { skill } = REVIEWERS[name];
@@ -171,7 +196,8 @@ function createCheckout(work, origin, { name, pr }, reviewer, rep) {
   const bin = join(dir, 'bin');
   mkdirSync(bin, { recursive: true });
   git(dir, 'clone', '-q', '-b', `pr-${pr}`, origin, checkout);
-  appendFileSync(join(checkout, '.git/info/exclude'), '\nREVIEW-RULES.md\nreview-*.md\n');
+  appendFileSync(join(checkout, '.git/info/exclude'), '\nREVIEW-RULES.md\nreview-*.md\nnode_modules\n');
+  symlinkSync(join(work, 'node_modules'), join(checkout, 'node_modules'));
   // PRs from before the file existed still get today's rules, because the rules are part of what we test.
   cpSync(join(ROOT, 'REVIEW-RULES.md'), join(checkout, 'REVIEW-RULES.md'));
 
@@ -364,6 +390,7 @@ async function main() {
   const work = realpathSync(mkdtempSync(join(tmpdir(), 'review-eval-')));
   try {
     const plugin = createPlugin(work, options.reviewer);
+    createLibraries(work);
     const origins = new Map();
     for (const entry of cases) {
       loadFixture(entry);
@@ -387,7 +414,9 @@ async function main() {
         const files = run('gh', 'pr', 'diff', String(entry.pr), '--name-only').split('\n').length;
         const later = run('git', 'log', '--all', '--format=%H', `--not`, entry.head);
         const dirty = run('git', 'status', '--porcelain');
-        const ok = run('git', 'rev-parse', 'HEAD') === entry.head && !later && !dirty;
+        const libraries = join(checkout, 'node_modules');
+        const readable = existsSync(join(libraries, 'openai/package.json')) && !existsSync(join(libraries, '@sentry'));
+        const ok = run('git', 'rev-parse', 'HEAD') === entry.head && !later && !dirty && readable;
         console.log(`${ok ? 'ready' : 'BROKEN'}  ${REVIEWERS[reviewer].prompt(entry.pr)}  (${files} files) ${title}`);
         rmSync(dirname(checkout), { recursive: true, force: true });
       }
