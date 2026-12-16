@@ -135,7 +135,9 @@ const _interactionsIntegration = ((options: InteractionsOptions = {}) => {
 }) satisfies IntegrationFn;
 
 /**
- * Traces clicks, including the requests and other work they trigger, as part of the current page's trace.
+ * Traces clicks. A click during a pageload or navigation is recorded as part of that pageload or navigation. A click
+ * after it starts its own trace, named after the current route, that includes the requests and other work the click
+ * triggers.
  *
  * Important: This integration is experimental and can produce noisy data. It requires `browserTracingIntegration`
  * (or another source of pageload and navigation spans) to know which route a click belongs to.
