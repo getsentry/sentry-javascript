@@ -1,4 +1,5 @@
-import { flush, type Integration, setConversationId } from '@sentry/core';
+import { type Integration, setConversationId } from '@sentry/core';
+import { flushIfServerless } from '@sentry/core/server';
 import { eveContentEvents, eveIntegration, eveTracePolicy } from '@sentry/server-utils';
 import { init } from './sdk';
 import type { NodeOptions } from './types';
@@ -72,9 +73,9 @@ export function eveInstrumentation(options: EveInstrumentationOptions = {}): Eve
     setup() {
       init({ ...initOptions, integrations: withEveIntegration(initOptions.integrations) });
     },
-    // eve calls this before a session goes idle, which on serverless can be the last chance to send its spans.
+    // eve calls this after every session step; on serverless that can be the last chance to send its spans.
     async flush() {
-      await flush(2000);
+      await flushIfServerless();
     },
     tracePolicy: eveTracePolicy,
     events: {

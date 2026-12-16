@@ -8,7 +8,7 @@ import {
   startEveCall,
 } from './integrations/vercel-ai/eve-content';
 import { markEveGenAiRecordingDefault } from './integrations/vercel-ai/gen-ai-recording-mode';
-import { setEveContentHooks } from './integrations/vercel-ai/vercel-ai-dc-subscriber';
+import { getEveContentHooks, setEveContentHooks } from './integrations/vercel-ai/vercel-ai-dc-subscriber';
 
 /**
  * The subset of eve's hook context (`HookContext` from `eve/hooks`) this helper reads. Typed
@@ -79,7 +79,7 @@ export const eveIntegration = /* @__PURE__ */ defineIntegration(() => {
     name: 'Eve' as const,
     setup(client) {
       markEveGenAiRecordingDefault(client);
-      setEveContentHooks(eveContentHooks);
+      setEveContentHooks(client, eveContentHooks);
     },
   };
 });
@@ -91,20 +91,35 @@ export const eveIntegration = /* @__PURE__ */ defineIntegration(() => {
  */
 export const eveContentEvents = {
   'model.call.started': (event: { idempotencyKey: string; input?: EveModelInput }): void => {
+    if (!getEveContentHooks()) {
+      return;
+    }
     if (event.input) {
       setEveModelInput(event.input);
     }
   },
   'model.call.settled': (event: { idempotencyKey: string; content?: unknown }): void => {
+    if (!getEveContentHooks()) {
+      return;
+    }
     settleEveModelCall(event.content !== undefined);
   },
   'call.requested': (event: { callId: string; idempotencyKey: string; input?: unknown }): void => {
+    if (!getEveContentHooks()) {
+      return;
+    }
     startEveCall(event.idempotencyKey, event.input, event.callId);
   },
   'call.settled': (event: { idempotencyKey: string; output?: unknown }): void => {
+    if (!getEveContentHooks()) {
+      return;
+    }
     settleEveCall(event.idempotencyKey, event.output === undefined ? undefined : { output: event.output });
   },
   'decision.started': (event: { idempotencyKey: string; input?: unknown }): void => {
+    if (!getEveContentHooks()) {
+      return;
+    }
     // Without input when eve withholds it, so the outputs eve still sends reach the span.
     startEveCall(event.idempotencyKey, isObjectLike(event.input) ? event.input : undefined);
   },
@@ -116,6 +131,9 @@ export const eveContentEvents = {
     responseId?: string;
     responseModelId?: string;
   }): void => {
+    if (!getEveContentHooks()) {
+      return;
+    }
     const answers = isObjectLike(event.output) ? event.output.answers : undefined;
     const cost = isObjectLike(event.usage) ? event.usage.costUsd : undefined;
     // Usage and the response id are not content, so they come even when eve withholds the answers.
