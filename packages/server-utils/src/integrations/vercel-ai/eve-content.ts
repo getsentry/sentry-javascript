@@ -266,3 +266,17 @@ function finishEveCall(request: EveRequest, idempotencyKey: string): void {
 function definedFields(object: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined));
 }
+
+/** What the Vercel AI subscriber uses from here, registered by `eveIntegration()` so apps without eve don't ship it. */
+export const eveContentHooks = {
+  withEveModelInput,
+  markEveModelCall,
+  claimEveToolCall,
+  claimEveDecision,
+  bindEveCall,
+  waitForEveCall,
+  releaseEveCall,
+  hasEveContent,
+};
+
+export type EveContentHooks = typeof eveContentHooks;

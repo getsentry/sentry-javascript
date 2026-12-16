@@ -63,16 +63,7 @@ import {
   runGenAiSpanEnd,
   runGenAiSpanStart,
 } from '../../ai/core/span-hooks';
-import {
-  bindEveCall,
-  claimEveDecision,
-  claimEveToolCall,
-  hasEveContent,
-  markEveModelCall,
-  releaseEveCall,
-  waitForEveCall,
-  withEveModelInput,
-} from './eve-content';
+import type { EveContentHooks } from './eve-content';
 import { isEveGenAiRecordingDefault } from './gen-ai-recording-mode';
 import {
   BLOB_SUBSTITUTE,
@@ -349,6 +340,13 @@ const integrationRecordingBySpan = new WeakMap<Span, GenAiOptions>();
 // here rather than on the shared channel message, which other subscribers can read.
 export const fallbackChannelResults = new WeakMap<Span, unknown>();
 
+let eveContent: EveContentHooks | undefined;
+
+/** Called by `eveIntegration()`, so only apps that use eve bundle the code that fills spans from eve's events. */
+export function setEveContentHooks(hooks: EveContentHooks): void {
+  eveContent = hooks;
+}
+
 const invokeAgentSpansRecordingInputs = new WeakSet<Span>();
 
 const spanEndHooks = new WeakMap<Span, (result: GenAiSpanResult<unknown>) => void>();
@@ -413,10 +411,10 @@ function deferEveSpanEnd(span: Span, data: VercelAiChannelMessage, end: () => vo
       ? isObjectLike(data.result) && isStrippedInput(data.result.output)
       : data.result === undefined;
   if (!span.isRecording() || 'error' in data || !withheld) {
-    releaseEveCall(span);
+    eveContent?.releaseEveCall(span);
     return false;
   }
-  return waitForEveCall(span, result => {
+  return !!eveContent?.waitForEveCall(span, result => {
     // Keep a fallback the telemetry integration stored, such as a tool error, when eve sends nothing.
     if (result !== undefined) {
       fallbackChannelResults.set(span, result);
@@ -457,7 +455,7 @@ function deferStreamedModelCallEnd(span: Span, data: VercelAiChannelMessage, end
         const { recordOutputs } = getRecordingOptions(
           data.event,
           integrationRecordingBySpan.get(invokeAgentSpan),
-          data.result === undefined && !hasEveContent(span),
+          data.result === undefined && !eveContent?.hasEveContent(span),
         );
         enrichInvokeAgentFromStream(invokeAgentSpan, final, recordOutputs);
       }
@@ -745,7 +743,7 @@ function buildModelCallSpan(
     : 'ai.generateText.doGenerate';
   const invokeAgentSpan = getActiveSpan();
   const eveInput = isStrippedInput(event.messages ?? event.prompt)
-    ? withEveModelInput(event, invokeAgentSpan)
+    ? eveContent?.withEveModelInput(event, invokeAgentSpan)
     : undefined;
   const input = eveInput ?? event;
   const inputMessageAttributes = recordInputs ? buildInputMessageAttributes(input) : {};
@@ -757,7 +755,7 @@ function buildModelCallSpan(
   });
   if (eveInput) {
     // The `invoke_agent` span gets its first model call's input, if its own recording settings allow it.
-    markEveModelCall(
+    eveContent?.markEveModelCall(
       span,
       invokeAgentSpan,
       invokeAgentSpan && invokeAgentSpansRecordingInputs.delete(invokeAgentSpan)
@@ -780,7 +778,8 @@ function buildDecideSpan(
   recordInputs: boolean,
   modelId: string | undefined,
 ): Span {
-  const eveCall = isStrippedInput(event.state) && isStrippedInput(event.questions) ? claimEveDecision() : undefined;
+  const eveCall =
+    isStrippedInput(event.state) && isStrippedInput(event.questions) ? eveContent?.claimEveDecision() : undefined;
   const input = (eveCall?.input as Record<string, unknown> | undefined) ?? event;
   const span = startGenAiSpan('decide', modelId, {
     ...baseAttributes,
@@ -795,7 +794,7 @@ function buildDecideSpan(
       : {}),
   });
   if (eveCall) {
-    bindEveCall(span, eveCall);
+    eveContent?.bindEveCall(span, eveCall);
   }
   return span;
 }
@@ -810,7 +809,7 @@ function buildToolSpan(
   const toolName = asString(toolCall.toolName);
   const toolCallId = asString(event.toolCallId) ?? asString(toolCall.toolCallId);
   const channelToolInput = toolCall.input ?? toolCall.args;
-  const eveCall = isStrippedInput(channelToolInput) ? claimEveToolCall(toolCallId) : undefined;
+  const eveCall = isStrippedInput(channelToolInput) ? eveContent?.claimEveToolCall(toolCallId) : undefined;
   // `ai` stripped the input, so without eve's there is nothing to record.
   const toolInput = eveCall ? eveCall.input : channelToolInput;
   // The `executeTool` event has no description; backfill it from the operation's recorded tools.
@@ -828,7 +827,7 @@ function buildToolSpan(
     [GEN_AI_CONVERSATION_ID]: conversationId,
   });
   if (eveCall) {
-    bindEveCall(span, eveCall);
+    eveContent?.bindEveCall(span, eveCall);
   }
   const agentFunctionId = getActiveSpanAgentFunctionId();
   if (agentFunctionId) {
@@ -853,7 +852,7 @@ export function enrichSpanOnEnd(span: Span, data: VercelAiChannelMessage): void 
   const channelWithheldResult =
     (data.result === undefined ||
       (type === 'executeTool' && data.event.recordOutputs === false && isStrippedInput(result.output))) &&
-    !hasEveContent(span);
+    !eveContent?.hasEveContent(span);
   const { recordOutputs } = getRecordingOptions(
     data.event,
     integrationRecordingBySpan.get(span),

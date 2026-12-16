@@ -23,7 +23,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { setAsyncLocalStorageAsyncContextStrategy } from '../../../src/async-context';
 import { eveContentEvents } from '../../../src/eve';
-import { type EveModelInput, waitForEveCall } from '../../../src/integrations/vercel-ai/eve-content';
+import { eveContentHooks, type EveModelInput, waitForEveCall } from '../../../src/integrations/vercel-ai/eve-content';
 import { markEveGenAiRecordingDefault } from '../../../src/integrations/vercel-ai/gen-ai-recording-mode';
 import { registerVercelAiToolTelemetry } from '../../../src/integrations/vercel-ai/vercel-ai-tool-telemetry';
 import {
@@ -31,6 +31,7 @@ import {
   createSpanFromMessage,
   enrichSpanOnEnd,
   fallbackChannelResults,
+  setEveContentHooks,
   subscribeVercelAiTracingChannel,
 } from '../../../src/integrations/vercel-ai/vercel-ai-dc-subscriber';
 import { getDefaultTestClientOptions, TestClient } from '../../mocks/client';
@@ -148,6 +149,7 @@ describe('Vercel AI content from eve events', () => {
   function setupEveClient(dataCollection: { genAI?: { inputs?: boolean } } = {}): void {
     setupClient(dataCollection);
     markEveGenAiRecordingDefault(getClient()!);
+    setEveContentHooks(eveContentHooks);
   }
 
   function startInvokeAgent(input?: EveModelInput, options: Parameters<typeof createSpanFromMessage>[1] = {}): Span {

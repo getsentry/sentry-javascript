@@ -1,5 +1,6 @@
 import { defineIntegration, isObjectLike, setConversationId } from '@sentry/core';
 import {
+  eveContentHooks,
   type EveModelInput,
   setEveModelInput,
   settleEveCall,
@@ -7,6 +8,7 @@ import {
   startEveCall,
 } from './integrations/vercel-ai/eve-content';
 import { markEveGenAiRecordingDefault } from './integrations/vercel-ai/gen-ai-recording-mode';
+import { setEveContentHooks } from './integrations/vercel-ai/vercel-ai-dc-subscriber';
 
 /**
  * The subset of eve's hook context (`HookContext` from `eve/hooks`) this helper reads. Typed
@@ -77,6 +79,7 @@ export const eveIntegration = /* @__PURE__ */ defineIntegration(() => {
     name: 'Eve' as const,
     setup(client) {
       markEveGenAiRecordingDefault(client);
+      setEveContentHooks(eveContentHooks);
     },
   };
 });
