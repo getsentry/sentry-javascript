@@ -1,5 +1,5 @@
 import { GEN_AI_TOOL_CALL_ARGUMENTS, GEN_AI_TOOL_CALL_RESULT, GEN_AI_TOOL_NAME } from '@sentry/conventions/attributes';
-import type { Span, SpanAttributes } from '@sentry/core';
+import type { SpanAttributes } from '@sentry/core';
 import { _INTERNAL_safeDateNow, getActiveSpan, isObjectLike, LRUMap, stringify, withActiveSpan } from '@sentry/core';
 import { GEN_AI_TOOL_CALL_ID_ATTRIBUTE } from '../core/gen-ai-attributes';
 import type { VercelAiCallInfo } from '../../integrations/vercel-ai/vercel-ai-dc-subscriber';
@@ -14,6 +14,7 @@ import {
   runKey,
   startEveSpan,
 } from './spans';
+import type { EveSpan } from './spans';
 import type { EveScope, EveSpanStatus } from './types';
 import { getOutcomeStatus, isTurnCancellation, toError } from './utils';
 
@@ -75,7 +76,7 @@ function startToolSpan(
     contextAttributes?: SpanAttributes;
   },
   startTime?: number,
-): Span {
+): EveSpan {
   const { toolName, scope, input } = toolCall;
   const call: VercelAiCallInfo = {
     type: 'executeTool',
@@ -116,37 +117,31 @@ export function runInEveToolSpan<T>(
   const eventToolCall = isObjectLike(event.toolCall) ? event.toolCall : {};
   const requested = requestedToolCalls.remove(callId);
   ranToolCalls.set(callId, true);
-  const span = startToolSpan(callId, {
+  const tool = startToolSpan(callId, {
     toolName: requested?.toolName ?? (typeof eventToolCall.toolName === 'string' ? eventToolCall.toolName : 'unknown'),
     scope: requested?.scope,
     functionId: event.functionId,
     input: requested && getEveSpan(runKey(requested.scope))?.toolInputs?.get(callId),
     contextAttributes: requested?.contextAttributes,
   });
-  const key = toolKey(callId);
-  const open = getEveSpan(key);
-  if (open) {
-    // A second run under the same call id starts over.
-    clearTimeout(open.endTimer);
-    open.endTime = undefined;
-    open.status = undefined;
-    open.error = undefined;
-  }
+  // A second run under the same call id starts over.
+  clearTimeout(tool.endTimer);
+  tool.endTime = undefined;
+  tool.status = undefined;
+  tool.error = undefined;
   const executed = (status?: EveSpanStatus, error?: unknown): void => {
-    if (open) {
-      open.endTime = _INTERNAL_safeDateNow();
-      open.status = status;
-      open.error = error;
-      endEveSpanLater(key, SETTLE_TIMEOUT_MS);
-    }
+    tool.endTime = _INTERNAL_safeDateNow();
+    tool.status = status;
+    tool.error = error;
+    endEveSpanLater(toolKey(callId), SETTLE_TIMEOUT_MS);
   };
-  return withActiveSpan(span, async () => {
+  return withActiveSpan(tool.span, async () => {
     try {
       const result = await execute();
       executed();
       return result;
     } catch (error) {
-      captureToolError(span, error);
+      captureToolError(tool.span, error);
       executed(isTurnCancellation(error) ? 'cancelled' : 'internal_error', error);
       throw error;
     }
@@ -162,7 +157,7 @@ function isCancellation(event: EveToolCallSettled): boolean {
 
 export function settleToolCall(requested: EveToolCallState, event: EveToolCallSettled): void {
   const { callId } = requested;
-  const status = isCancellation(event) ? 'cancelled' : getOutcomeStatus(event.outcome);
+  const status = isCancellation(event) ? 'cancelled' : getOutcomeStatus(event.outcome, event.error);
   const ran = ranToolCalls.remove(callId);
   // A tool eve ran outside `ai`'s `executeTool` hook, such as a workflow tool, gets its span now.
   if (!ran && !getEveSpan(toolKey(callId)) && (event.outcome === 'completed' || event.outcome === 'failed')) {

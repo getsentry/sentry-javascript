@@ -199,12 +199,26 @@ test('captures errors thrown inside an eve tool', async ({ baseURL }) => {
   });
 });
 
+type StreamedSpan = Parameters<typeof getSpanOp>[0];
+
+/** The decide span a given tool started, once both have arrived. */
+function findDecideUnderTool(spans: StreamedSpan[], toolName: string): StreamedSpan | undefined {
+  return spans.find(
+    decide =>
+      getSpanOp(decide) === GEN_AI_DECIDE &&
+      spans.some(
+        tool => tool.span_id === decide.parent_span_id && tool.attributes?.[GEN_AI_TOOL_NAME]?.value === toolName,
+      ),
+  );
+}
+
 test('captures a gen_ai.decide span for a Jev call inside an eve tool', async ({ baseURL }) => {
   // `ai` keeps no usage or input on decide spans for calls with recording off.
   test.skip(genAIContentOff, 'needs gen_ai content');
 
-  const traceSpansPromise = collectStreamedSpans(APP, spansOfTrace =>
-    spansOfTrace.some(span => getSpanOp(span) === GEN_AI_DECIDE),
+  const traceSpansPromise = collectStreamedSpans(
+    APP,
+    spansOfTrace => !!findDecideUnderTool(spansOfTrace, 'classify_ticket'),
   );
 
   const sessionId = await runAgentTurn(
@@ -214,7 +228,7 @@ test('captures a gen_ai.decide span for a Jev call inside an eve tool', async ({
 
   const traceSpans = await traceSpansPromise;
 
-  const decide = traceSpans.find(span => getSpanOp(span) === GEN_AI_DECIDE);
+  const decide = findDecideUnderTool(traceSpans, 'classify_ticket');
   const parent = traceSpans.find(span => span.span_id === decide?.parent_span_id);
 
   expect(decide?.name).toBe('decide typesafe-ai/jev');
@@ -236,15 +250,16 @@ test('captures a gen_ai.decide span for a Jev call inside an eve tool', async ({
 test("records eve's own decide() from its decision events", async ({ baseURL }) => {
   test.skip(genAIContentOff || !HAS_EVE_DECISION_EVENTS, 'needs gen_ai content and eve >= 1.15');
 
-  const traceSpansPromise = collectStreamedSpans(APP, spansOfTrace =>
-    spansOfTrace.some(span => getSpanOp(span) === GEN_AI_DECIDE),
+  const traceSpansPromise = collectStreamedSpans(
+    APP,
+    spansOfTrace => !!findDecideUnderTool(spansOfTrace, 'triage_ticket'),
   );
 
   await runAgentTurn(baseURL!, 'Triage this ticket: the checkout page is down for every customer.');
 
   const traceSpans = await traceSpansPromise;
 
-  const decide = traceSpans.find(span => getSpanOp(span) === GEN_AI_DECIDE);
+  const decide = findDecideUnderTool(traceSpans, 'triage_ticket');
   const parent = traceSpans.find(span => span.span_id === decide?.parent_span_id);
 
   expect(decide?.name).toBe('decide typesafe-ai/jev');

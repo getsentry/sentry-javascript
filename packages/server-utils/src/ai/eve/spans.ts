@@ -46,8 +46,6 @@ const modelCallSpansByRequest = new WeakMap<Span, Span>();
 // The model of each eve `decide()` between `decision.started` and `decision.settled`, by eve's key.
 const pendingDecisions = new Map<string, string>();
 const capturedToolSpans = new WeakSet<Span>();
-// Spans whose work ended and that wait for their terminal event, for `endPendingEveSpans`.
-const pendingSpans = new Set<string>();
 
 export function runKey(scope: EveScope): string {
   return `${scope.sessionId}:${scope.runId}:${scope.attempt}`;
@@ -81,10 +79,10 @@ export function startEveSpan(
     parentSpan?: Span;
     startTime?: SpanTimeInput;
   },
-): Span {
+): EveSpan {
   const open = spans.get(key);
   if (open) {
-    return open.span;
+    return open;
   }
   const span = startInactiveSpan({
     name,
@@ -100,8 +98,9 @@ export function startEveSpan(
       endEveSpan(oldest.value);
     }
   }
-  spans.set(key, { span, call: options.call, recording: options.recording });
-  return span;
+  const started: EveSpan = { span, call: options.call, recording: options.recording };
+  spans.set(key, started);
+  return started;
 }
 
 export function getEveSpan(key: string): EveSpan | undefined {
@@ -140,19 +139,10 @@ export function endEveSpanLater(key: string, timeoutMs: number): void {
   if (open) {
     clearTimeout(open.endTimer);
     open.endTimer = _INTERNAL_safeUnref(setTimeout(() => endEveSpan(key), timeoutMs));
-    pendingSpans.add(key);
-  }
-}
-
-/** End the spans that wait for their terminal event, with what their work recorded. */
-export function endPendingEveSpans(): void {
-  for (const key of pendingSpans) {
-    endEveSpan(key);
   }
 }
 
 export function endEveSpan(key: string, options: EndOptions = {}): void {
-  pendingSpans.delete(key);
   const open = spans.get(key);
   spans.delete(key);
   if (open) {
@@ -221,9 +211,12 @@ export function captureToolError(span: Span, error: unknown, code?: string): voi
     return;
   }
   capturedToolSpans.add(span);
-  captureException(error, {
-    mechanism: { type: EVE_ORIGIN, handled: false },
-    captureContext: code ? { contexts: { eve: { error_code: code } } } : undefined,
+  // Under the tool's span, so the error is linked to it wherever eve reports it.
+  withActiveSpan(span, () => {
+    captureException(error, {
+      mechanism: { type: EVE_ORIGIN, handled: false },
+      captureContext: code ? { contexts: { eve: { error_code: code } } } : undefined,
+    });
   });
 }
 

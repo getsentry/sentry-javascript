@@ -43,7 +43,10 @@ export function setModelOutput(span: Span, content: readonly EveContentPart[], f
 }
 
 /** The span status of an eve outcome. eve cancelling a turn is not an error event. */
-export function getOutcomeStatus(outcome: string): EveSpanStatus {
+export function getOutcomeStatus(outcome: string, error?: unknown): EveSpanStatus {
+  if (isTurnCancellation(error)) {
+    return 'cancelled';
+  }
   if (outcome === 'failed' || outcome === 'interrupted' || outcome === 'abandoned') {
     return 'internal_error';
   }

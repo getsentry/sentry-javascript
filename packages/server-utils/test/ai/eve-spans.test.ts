@@ -19,13 +19,13 @@ import type { Integration, Span } from '@sentry/core';
 import * as SentryCore from '@sentry/core';
 import { getActiveSpan, getMainCarrier, setCurrentClient, spanToStaticSpanJSON, startSpan } from '@sentry/core';
 import {
-  endPendingEveSpans,
   eveSpanEvents,
   isEveAiSdkCall,
   runInEveModelCallSpan,
   runInEveToolSpan,
   setupEveSpans,
 } from '../../src/ai/eve';
+import { eveIntegration } from '../../src/eve';
 import { vercelAIIntegration } from '../../src/integrations/vercel-ai';
 import { createSpanFromMessage } from '../../src/integrations/vercel-ai/vercel-ai-dc-subscriber';
 import { getDefaultTestClientOptions, TestClient } from '../mocks/client';
@@ -55,10 +55,16 @@ describe('eve spans from instrumentation events', () => {
       dataCollection?: { genAI?: { inputs?: boolean; outputs?: boolean } };
       integrations?: Integration[];
     } = {},
+    withEve = true,
   ): void {
     getMainCarrier().__SENTRY__ = undefined;
     const client = new TestClient(
-      getDefaultTestClientOptions({ dsn: 'https://public@dsn.ingest.sentry.io/1337', tracesSampleRate: 1, ...options }),
+      getDefaultTestClientOptions({
+        dsn: 'https://public@dsn.ingest.sentry.io/1337',
+        tracesSampleRate: 1,
+        ...options,
+        integrations: [...(options.integrations ?? []), ...(withEve ? [eveIntegration()] : [])],
+      }),
     );
     setCurrentClient(client);
     client.init();
@@ -69,9 +75,9 @@ describe('eve spans from instrumentation events', () => {
   }
 
   beforeEach(() => {
+    setupEveSpans({ frameworkVersion: '1.16.0' });
     setupClient();
     sessionId = `wrun_${++sessionCounter}`;
-    setupEveSpans({ frameworkVersion: '1.16.0' });
     eveSpanEvents['delivery.consumed']({ sessionId, agentName: AGENT });
   });
 
@@ -645,6 +651,19 @@ describe('eve spans from instrumentation events', () => {
       }
     });
 
+    it('captures a tool error eve settles with under the tool span', async () => {
+      let activeSpanId: string | undefined;
+      vi.spyOn(SentryCore, 'captureException').mockImplementation(() => {
+        activeSpanId = json(getActiveSpan() as Span).span_id;
+        return '';
+      });
+      const state = requestTool('call_trace');
+      await runTool('call_trace', async () => 'done');
+      settleTool(state, 'failed', { error: new Error('settled failure') });
+
+      expect(activeSpanId).toBe(ended('gen_ai.execute_tool')[0]?.span_id);
+    });
+
     it('captures an error eve sends as a plain value', async () => {
       const captureException = vi.spyOn(SentryCore, 'captureException');
       const state = requestTool('call_primitive');
@@ -705,21 +724,6 @@ describe('eve spans from instrumentation events', () => {
       } finally {
         vi.useRealTimers();
       }
-    });
-
-    it('ends the tool spans that wait for eve to settle them when the provider flushes', async () => {
-      requestTool('call_flushed', 'flushed_tool');
-      await expect(runTool('call_flushed', () => Promise.reject(new Error('flushed')), 'flushed_tool')).rejects.toThrow(
-        'flushed',
-      );
-
-      endPendingEveSpans();
-
-      expect(
-        ended('gen_ai.execute_tool')
-          .filter(span => span.description === 'execute_tool flushed_tool')
-          .map(span => span.status),
-      ).toEqual(['internal_error']);
     });
 
     it('marks a tool interrupted for another reason than a cancellation as failed, without capturing it', async () => {
@@ -844,6 +848,36 @@ describe('eve spans from instrumentation events', () => {
 
     expect(onSpanEnd).toHaveBeenCalledTimes(1);
     expect(onSpanEnd).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ type: 'streamText' }), {});
+  });
+
+  it('records no eve spans for a client without eve set up', () => {
+    setupClient({}, false);
+
+    startSpan({ name: 'POST /flow' }, () => {
+      startRun();
+      settleRun();
+    });
+
+    expect(endedSpans.map(span => json(span).description)).toEqual(['POST /flow']);
+    expect(createSpanFromMessage({ type: 'streamText', event: { ...EVE_CALL, modelId: 'gpt' } }, {})).toBeDefined();
+  });
+
+  it('marks a model call cancelled with its turn as cancelled', () => {
+    const cancellation = Object.assign(new Error('The turn was cancelled.'), { name: 'TurnCancelledError' });
+    startRun();
+    eveSpanEvents['model.call.started']({
+      idempotencyKey: 'model:cancelled',
+      scope: scope(),
+      model: { modelId: 'openai/gpt-4o-mini', provider: 'openrouter' },
+    });
+    eveSpanEvents['model.call.settled']({
+      idempotencyKey: 'model:cancelled',
+      scope: scope(),
+      outcome: 'failed',
+      error: cancellation,
+    });
+
+    expect(ended('gen_ai.generate_content').map(span => span.status)).toEqual(['cancelled']);
   });
 
   it.each(['1.13.2', '1.0.0-rc.10', '0.63.0', undefined])(

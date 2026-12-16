@@ -1,4 +1,5 @@
 import * as SentryCore from '@sentry/core';
+import * as SentryCoreServer from '@sentry/core/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { eveInstrumentation } from '../src/eve';
 
@@ -28,12 +29,12 @@ describe('eveInstrumentation', () => {
     ]);
   });
 
-  test('flushes Sentry when eve flushes the provider', async () => {
-    const flush = vi.spyOn(SentryCore, 'flush').mockResolvedValue(true);
+  test('flushes Sentry on serverless when eve flushes the provider', async () => {
+    const flushIfServerless = vi.spyOn(SentryCoreServer, 'flushIfServerless').mockResolvedValue(undefined);
 
     await eveInstrumentation().flush();
 
-    expect(flush).toHaveBeenCalledWith(2000);
+    expect(flushIfServerless).toHaveBeenCalledTimes(1);
   });
 
   test('sets the session id as the conversation id from turn.started (event.sessionId)', () => {

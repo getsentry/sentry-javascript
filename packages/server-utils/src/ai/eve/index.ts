@@ -12,10 +12,10 @@ import {
   GEN_AI_TOOL_DEFINITIONS,
   VERCEL_AI_SETTINGS_CONTEXT_KEY_BASE,
 } from '@sentry/conventions/attributes';
-import type { SpanAttributes } from '@sentry/core';
+import type { Client, SpanAttributes } from '@sentry/core';
 import { _INTERNAL_safeDateNow, getActiveSpan, isObjectLike, parseSemver, stringify } from '@sentry/core';
 import { getEvaluationInputMessages, getEvaluationOutputMessages } from '../core/decide';
-import { setEveAiSdkHooks } from '../../integrations/vercel-ai/eve-hooks';
+import { getEveAiSdkHooks, setEveAiSdkHooks } from '../../integrations/vercel-ai/eve-hooks';
 import {
   buildInputMessageAttributes,
   getContextAttributes,
@@ -40,7 +40,7 @@ import type { EveToolCallSettled, EveToolCallState } from './tools';
 import type { EveContentPart, EveHandlerContext, EveModelInput, EveScope, EveUsage } from './types';
 import { addUsage, getOutcomeStatus, getUsageAttributes, setModelOutput } from './utils';
 
-export { endPendingEveSpans, isEveAiSdkCall, runInEveModelCallSpan } from './spans';
+export { isEveAiSdkCall, runInEveModelCallSpan } from './spans';
 export { runInEveToolSpan } from './tools';
 
 let enabled = false;
@@ -52,20 +52,22 @@ let enabled = false;
 export function setupEveSpans(context: { agentName?: string; frameworkVersion?: string } | undefined): void {
   const { major = 0, minor = 0 } = parseSemver(context?.frameworkVersion ?? '');
   enabled = major > 1 || (major === 1 && minor >= 14);
-  if (enabled) {
-    setEveAiSdkHooks({ isEveAiSdkCall, runInEveModelCallSpan, runInEveToolSpan });
-  }
   // A durable step replayed in a fresh process can call `ai` before any event names the agent.
   if (enabled) {
     addEveFunctionId(context?.agentName);
   }
 }
 
+/** Set eve spans up for a client, from `eveIntegration()`. The handlers do nothing for other clients. */
+export function registerEveSpans(client: Client): void {
+  setEveAiSdkHooks(client, { isEveAiSdkCall, runInEveModelCallSpan, runInEveToolSpan });
+}
+
 function whenEnabled<E>(
   handler: (event: E, context: EveHandlerContext) => void,
 ): (event: E, context?: EveHandlerContext) => void {
   return (event, context = {}) => {
-    if (enabled) {
+    if (enabled && getEveAiSdkHooks()) {
       handler(event, context);
     }
   };
@@ -131,7 +133,7 @@ function createEveSpanEvents() {
     ),
 
     'model.settled': whenEnabled((event: { scope: EveScope; outcome: string; error?: unknown }) => {
-      endEveSpan(runKey(event.scope), { status: getOutcomeStatus(event.outcome), error: event.error });
+      endEveSpan(runKey(event.scope), { status: getOutcomeStatus(event.outcome, event.error), error: event.error });
     }),
 
     'model.retried': whenEnabled((event: { scope: EveScope; error?: unknown }) => {
@@ -159,19 +161,24 @@ function createEveSpanEvents() {
         const recording = getEveRecording(call);
         const run = getEveSpan(runKey(event.scope));
         const input = recording.recordInputs && event.input ? buildInputMessageAttributes({ ...event.input }) : {};
-        const span = startEveSpan(event.idempotencyKey, 'generate_content', `generate_content ${event.model.modelId}`, {
-          call,
-          recording,
-          parentSpan: run?.span ?? getActiveSpan(),
-          attributes: {
-            ...runtimeContextAttributes(event.runtimeContext),
-            [GEN_AI_REQUEST_MODEL]: event.model.modelId,
-            [GEN_AI_PROVIDER_NAME]: event.model.provider,
-            ...input,
-            [GEN_AI_TOOL_DEFINITIONS]:
-              recording.recordInputs && Array.isArray(event.input?.tools) ? stringify(event.input.tools) : undefined,
+        const { span } = startEveSpan(
+          event.idempotencyKey,
+          'generate_content',
+          `generate_content ${event.model.modelId}`,
+          {
+            call,
+            recording,
+            parentSpan: run?.span ?? getActiveSpan(),
+            attributes: {
+              ...runtimeContextAttributes(event.runtimeContext),
+              [GEN_AI_REQUEST_MODEL]: event.model.modelId,
+              [GEN_AI_PROVIDER_NAME]: event.model.provider,
+              ...input,
+              [GEN_AI_TOOL_DEFINITIONS]:
+                recording.recordInputs && Array.isArray(event.input?.tools) ? stringify(event.input.tools) : undefined,
+            },
           },
-        });
+        );
         // The run's input is what its first model call got, if the run records inputs.
         if (run?.recording.recordInputs && !run.inputRecorded && input[GEN_AI_INPUT_MESSAGES]) {
           run.span.setAttributes(input);
@@ -219,7 +226,7 @@ function createEveSpanEvents() {
             setModelOutput(run.span, event.content, event.finishReason);
           }
         }
-        endEveSpan(event.idempotencyKey, { status: getOutcomeStatus(event.outcome), error: event.error });
+        endEveSpan(event.idempotencyKey, { status: getOutcomeStatus(event.outcome, event.error), error: event.error });
       },
     ),
 

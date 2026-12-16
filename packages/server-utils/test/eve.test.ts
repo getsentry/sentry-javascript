@@ -87,31 +87,34 @@ describe('eveTracePolicy', () => {
     client.init();
   }
 
-  test('asks for content by default', () => {
+  test('asks for inputs and outputs by default', () => {
     setupClient();
 
     expect(eveTracePolicy()).toEqual({ emit: true, recordInputs: true, recordOutputs: true });
   });
 
-  test('follows dataCollection.genAI', () => {
-    setupClient({ dataCollection: { genAI: { inputs: false, outputs: true } } });
+  test('always asks for outputs, which carry the errors of failed tools and model calls', () => {
+    setupClient({
+      dataCollection: { genAI: { inputs: false, outputs: false } },
+      integrations: [vercelAIIntegration({ recordOutputs: false })],
+    });
 
     expect(eveTracePolicy()).toEqual({ emit: true, recordInputs: false, recordOutputs: true });
   });
 
-  test("follows vercelAIIntegration's boolean options over dataCollection.genAI", () => {
+  test("follows vercelAIIntegration's recordInputs over dataCollection.genAI", () => {
     setupClient({
-      dataCollection: { genAI: { inputs: false, outputs: false } },
-      integrations: [vercelAIIntegration({ recordInputs: true, recordOutputs: false })],
+      dataCollection: { genAI: { inputs: false } },
+      integrations: [vercelAIIntegration({ recordInputs: true })],
     });
 
-    expect(eveTracePolicy()).toEqual({ emit: true, recordInputs: true, recordOutputs: false });
+    expect(eveTracePolicy()).toEqual({ emit: true, recordInputs: true, recordOutputs: true });
   });
 
-  test('asks for content a vercelAIIntegration option function decides on per call', () => {
+  test('asks for inputs a vercelAIIntegration recordInputs function decides on per call', () => {
     setupClient({
-      dataCollection: { genAI: { inputs: false, outputs: false } },
-      integrations: [vercelAIIntegration({ recordInputs: () => false, recordOutputs: () => false })],
+      dataCollection: { genAI: { inputs: false } },
+      integrations: [vercelAIIntegration({ recordInputs: () => false })],
     });
 
     expect(eveTracePolicy()).toEqual({ emit: true, recordInputs: true, recordOutputs: true });
