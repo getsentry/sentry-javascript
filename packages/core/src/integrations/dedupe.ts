@@ -37,7 +37,7 @@ const _dedupeIntegration = (() => {
 
 /**
  * Drops an error or message event when it's the same as the previous one: same message or exception, same stack
- * trace and same fingerprint. Enabled by default.
+ * trace and same fingerprint.
  */
 export const dedupeIntegration = defineIntegration(_dedupeIntegration);
 

@@ -58,7 +58,7 @@ const _functionToStringIntegration = (() => {
 
 /**
  * Makes `toString()` of functions wrapped by Sentry return the source of the original function, so code that
- * inspects functions keeps working. Enabled by default.
+ * inspects functions keeps working.
  *
  * ```js
  * Sentry.init({
