@@ -245,7 +245,7 @@ describe('bullmqJobSchedulerIntegration', () => {
     ['a scheduler matching an excluded pattern', schedulerJob('tmp-cleanup', { every: 60_000 })],
   ])('ignores %s', (_, job) => {
     const worker = createWorker();
-    instrumentWorker(worker, { excludeJobSchedulers: ['cache-warmup', /^tmp-/] }, 5);
+    instrumentWorker(worker, { excludeJobs: ['cache-warmup', /^tmp-/] }, 5);
     worker.processFn(job);
     worker.emit('failed', finalFailure(job));
 

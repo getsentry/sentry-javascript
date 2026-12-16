@@ -19,7 +19,7 @@ const INTEGRATION_NAME = 'BullMQJobScheduler' as const;
 
 export interface BullMQJobSchedulerIntegrationOptions {
   /** Job scheduler ids not to monitor. Strings must match the id exactly. */
-  excludeJobSchedulers?: Array<string | RegExp>;
+  excludeJobs?: Array<string | RegExp>;
 }
 
 const _bullmqJobSchedulerIntegration = ((options: BullMQJobSchedulerIntegrationOptions = {}) => {
@@ -133,7 +133,7 @@ export function instrumentWorker(
     hasCustomRepeatStrategy: !!settings?.repeatStrategy,
     repeatKeyHashAlgorithm:
       typeof settings?.repeatKeyHashAlgorithm === 'string' ? settings.repeatKeyHashAlgorithm : 'md5',
-    exclude: options.excludeJobSchedulers,
+    exclude: options.excludeJobs,
   };
   const monitorFor = (job: BullMQJob | undefined): Monitor | undefined => getMonitor(job, queueName, workerSettings);
 

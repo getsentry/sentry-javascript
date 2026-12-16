@@ -5,5 +5,5 @@ Sentry.init({
   dsn: 'https://public@dsn.ingest.sentry.io/1337',
   release: '1.0',
   transport: loggingTransport,
-  integrations: [Sentry.bullmqJobSchedulerIntegration({ excludeJobSchedulers: ['excluded-scheduler'] })],
+  integrations: [Sentry.bullmqJobSchedulerIntegration({ excludeJobs: ['excluded-scheduler'] })],
 });
