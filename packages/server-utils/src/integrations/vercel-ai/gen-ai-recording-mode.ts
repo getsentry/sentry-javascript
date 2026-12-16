@@ -26,7 +26,14 @@ interface EveToolCalls {
 }
 // Per request: providers may reuse tool call ids across responses, and the data is dropped with the request.
 const eveToolCallsByRootSpan = new WeakMap<Span, EveToolCalls>();
-const EVE_TOOL_OUTPUT_TIMEOUT_MS = 1000;
+const EVE_SETTLED_TIMEOUT_MS = 1000;
+/** A `decide()` call eve announced on `decision.started`, waiting for its `ai` span. */
+export type EveDecision = { idempotencyKey: string; input: unknown };
+// By the span active when eve sent `decision.started`, which is the parent of the `decide` span that follows.
+const eveDecisionsByParentSpan = new WeakMap<Span, EveDecision[]>();
+// `decision.settled` arrives just after `ai` would end the `decide` span, so the span waits for it.
+const eveDecisionKeyBySpan = new WeakMap<Span, string>();
+const eveDecisionWaiters = new Map<string, (result: unknown) => void>();
 // Spans eve sent content for, so outputs `ai` withheld may be recorded from the raw result.
 const eveContentSpans = new WeakSet<Span>();
 
@@ -135,7 +142,7 @@ export function waitForEveToolOutput(
     calls.waiters.delete(toolCallId);
     done(output);
   };
-  const timer = _INTERNAL_safeUnref(setTimeout(() => finish(undefined), EVE_TOOL_OUTPUT_TIMEOUT_MS));
+  const timer = _INTERNAL_safeUnref(setTimeout(() => finish(undefined), EVE_SETTLED_TIMEOUT_MS));
   calls.waiters.set(toolCallId, finish);
   return true;
 }
@@ -148,6 +155,58 @@ export function takeEveToolInput(toolCallId: string | undefined): unknown {
   const input = calls?.inputs.get(toolCallId);
   calls?.inputs.delete(toolCallId);
   return input;
+}
+
+export function startEveDecision(decision: EveDecision): void {
+  const span = getActiveSpan();
+  if (!span) {
+    return;
+  }
+  const decisions = eveDecisionsByParentSpan.get(span) ?? [];
+  decisions.push(decision);
+  eveDecisionsByParentSpan.set(span, decisions);
+}
+
+/** Claim the oldest decision eve started under the active span for the `decide` span about to start. */
+export function takeEveDecision(): EveDecision | undefined {
+  const span = getActiveSpan();
+  return span && eveDecisionsByParentSpan.get(span)?.shift();
+}
+
+export function setEveDecisionSpan(span: Span, idempotencyKey: string): void {
+  eveDecisionKeyBySpan.set(span, idempotencyKey);
+}
+
+export function settleEveDecision(idempotencyKey: string, result: unknown): void {
+  const span = getActiveSpan();
+  const decisions = span && eveDecisionsByParentSpan.get(span);
+  // A decision that failed before `ai` started its span is never claimed.
+  if (decisions) {
+    eveDecisionsByParentSpan.set(
+      span,
+      decisions.filter(decision => decision.idempotencyKey !== idempotencyKey),
+    );
+  }
+  eveDecisionWaiters.get(idempotencyKey)?.(result);
+}
+
+/**
+ * Hand `done` the result eve sends for this `decide` span once it arrives (`undefined` if it never does). Returns
+ * `false`, without calling `done`, when the span has no eve decision.
+ */
+export function waitForEveDecision(span: Span, done: (result: unknown) => void): boolean {
+  const idempotencyKey = eveDecisionKeyBySpan.get(span);
+  if (!idempotencyKey) {
+    return false;
+  }
+  const finish = (result: unknown): void => {
+    clearTimeout(timer);
+    eveDecisionWaiters.delete(idempotencyKey);
+    done(result);
+  };
+  const timer = _INTERNAL_safeUnref(setTimeout(() => finish(undefined), EVE_SETTLED_TIMEOUT_MS));
+  eveDecisionWaiters.set(idempotencyKey, finish);
+  return true;
 }
 
 export function markEveContent(span: Span): void {

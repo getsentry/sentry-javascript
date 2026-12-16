@@ -68,7 +68,10 @@ import {
   hasEveContent,
   isEveGenAiRecordingDefault,
   markEveContent,
+  setEveDecisionSpan,
+  takeEveDecision,
   takeEveToolInput,
+  waitForEveDecision,
 } from './gen-ai-recording-mode';
 import {
   BLOB_SUBSTITUTE,
@@ -386,7 +389,8 @@ export function subscribeVercelAiTracingChannel(
       },
       // A streamed model call resolves before its stream is drained, so we tap the stream, keep the
       // span open, and end it (via `end`) once the final usage/finish/output chunks arrive.
-      deferSpanEnd: ({ span, data, end }) => deferStreamedModelCallEnd(span, data, end),
+      deferSpanEnd: ({ span, data, end }) =>
+        deferStreamedModelCallEnd(span, data, end) || deferEveDecisionEnd(span, data, end),
     },
   );
 }
@@ -394,6 +398,19 @@ export function subscribeVercelAiTracingChannel(
 function getNonStreamResult(span: Span, data: VercelAiChannelMessage): unknown {
   const result = fallbackChannelResults.get(span) ?? data.result;
   return isObjectLike(result) && isReadableStream(result.stream) ? undefined : result;
+}
+
+/** `ai` withholds the result of an eve `decide()` call, so the span waits for the one eve sends. */
+function deferEveDecisionEnd(span: Span, data: VercelAiChannelMessage, end: () => void): boolean {
+  return (
+    data.result === undefined &&
+    waitForEveDecision(span, result => {
+      if (result !== undefined) {
+        fallbackChannelResults.set(span, result);
+      }
+      end();
+    })
+  );
 }
 
 /**
@@ -600,18 +617,7 @@ function startSpanFromEvent(
     // `ai` 7.0.128 renamed `experimental_evaluate` to `experimental_decide`; older 7.x still publishes the old name.
     case 'experimental_evaluate':
     case 'experimental_decide':
-      return startGenAiSpan('decide', modelId, {
-        ...baseAttributes,
-        [GEN_AI_FUNCTION_ID]: asString(event.functionId) ?? getActiveSpanAgentFunctionId(),
-        ...(recordInputs && !(isStrippedInput(event.state) && isStrippedInput(event.questions))
-          ? {
-              [GEN_AI_INPUT_MESSAGES]: getEvaluationInputMessages({
-                state: toDecideState(event.state),
-                questions: event.questions,
-              }),
-            }
-          : {}),
-      });
+      return buildDecideSpan(event, baseAttributes, recordInputs, modelId);
     case 'experimental_extract':
       return startGenAiSpan('extract', modelId, {
         ...baseAttributes,
@@ -741,6 +747,33 @@ function buildModelCallSpan(
         invokeAgentSpan.setAttributes(inputMessageAttributes);
       }
     }
+  }
+  return span;
+}
+
+function buildDecideSpan(
+  event: Record<string, unknown>,
+  baseAttributes: SpanAttributes,
+  recordInputs: boolean,
+  modelId: string | undefined,
+): Span {
+  const eveDecision = isStrippedInput(event.state) && isStrippedInput(event.questions) ? takeEveDecision() : undefined;
+  const input = isObjectLike(eveDecision?.input) ? eveDecision.input : event;
+  const span = startGenAiSpan('decide', modelId, {
+    ...baseAttributes,
+    [GEN_AI_FUNCTION_ID]: asString(event.functionId) ?? getActiveSpanAgentFunctionId(),
+    ...(recordInputs && !(isStrippedInput(input.state) && isStrippedInput(input.questions))
+      ? {
+          [GEN_AI_INPUT_MESSAGES]: getEvaluationInputMessages({
+            state: toDecideState(input.state),
+            questions: input.questions,
+          }),
+        }
+      : {}),
+  });
+  if (eveDecision) {
+    markEveContent(span);
+    setEveDecisionSpan(span, eveDecision.idempotencyKey);
   }
   return span;
 }

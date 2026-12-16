@@ -224,6 +224,7 @@ test('captures a gen_ai.decide span for a Jev call inside an eve tool', async ({
   expect(decide?.attributes?.[GEN_AI_USAGE_INPUT_TOKENS]?.value).toBe(275);
   expect(decide?.attributes?.[GEN_AI_USAGE_OUTPUT_TOKENS]?.value).toBe(20);
   expect(decide?.attributes?.[GEN_AI_INPUT_MESSAGES]?.value).toContain('refund for last month');
+  expect(decide?.attributes?.[GEN_AI_OUTPUT_MESSAGES]?.value).toContain('billing');
   expect(decide?.attributes?.[GEN_AI_CONVERSATION_ID]?.value).toBe(sessionId);
 
   expect(decide?.trace_id).toBe(executeTool?.trace_id);

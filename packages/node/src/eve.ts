@@ -49,26 +49,15 @@ interface EveInstrumentationProvider {
  * - asks eve for full gen_ai results ({@link eveTracePolicy}); Sentry filters content by `dataCollection.genAI`
  *   when it builds spans. On eve 1.0.0-rc.10 to 1.13 this also sets the AI SDK's `recordInputs`/`recordOutputs` flags,
  *   which apply to every AI SDK telemetry integration in the app;
- * - on eve >= 1.14, which strips content from AI SDK calls, records model input and tool arguments from the
- *   `model.call.started` and `call.requested` events eve sends this file ({@link eveContentEvents});
+ * - on eve >= 1.14, which strips content from AI SDK calls, records model input and tool data from the events eve
+ *   sends this file ({@link eveContentEvents}), and `decide()` data from eve 1.15;
  * - tags each turn's AI spans with a Sentry conversation id via `turn.started` and `step.attempt.started`
  *   (eve < 0.84) / `model.started` (eve >= 0.84) events — the instrumentation-provider equivalent of `eveConversationHook`. Provider event handlers
  *   receive the session id on the event (`event.sessionId` / `event.scope.sessionId`), unlike hook
  *   handlers, which read it from their context.
  *
- * eve >= 1.14 sends no events for its own `decide()` calls, so their content and usage need the app to allow content
- * for the whole process:
- *
- * ```ts
- * // agent/instrumentation/otel.ts
- * import { otel } from 'eve/instrumentation/otel';
- *
- * export default otel({
- *   tracePolicy: () => ({ emit: true, recordInputs: true, recordOutputs: true }),
- * });
- * ```
- *
- * This policy also applies to other telemetry destinations, AI Gateway transcripts and eve's workflow data retention.
+ * eve 1.14 sends no events for its own `decide()` calls, so their content and usage need eve 1.15 or an
+ * `agent/instrumentation/otel.ts` file that allows content.
  */
 export function eveInstrumentation(options: EveInstrumentationOptions = {}): EveInstrumentationProvider {
   const { getConversationId, ...initOptions } = options;

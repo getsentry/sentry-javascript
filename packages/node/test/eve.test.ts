@@ -14,6 +14,8 @@ describe('eveInstrumentation', () => {
     expect(Object.keys(provider.events).sort()).toEqual([
       'call.requested',
       'call.settled',
+      'decision.settled',
+      'decision.started',
       'model.call.started',
       'model.started',
       'step.attempt.started',

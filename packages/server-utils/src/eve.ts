@@ -4,7 +4,9 @@ import {
   markEveGenAiRecordingDefault,
   setEveModelInput,
   setEveToolCall,
+  settleEveDecision,
   settleEveToolCall,
+  startEveDecision,
 } from './integrations/vercel-ai/gen-ai-recording-mode';
 
 /**
@@ -81,8 +83,9 @@ export const eveIntegration = /* @__PURE__ */ defineIntegration(() => {
 });
 
 /**
- * eve provider handlers that keep the model input and tool data eve sends Sentry's instrumentation file. eve >= 1.14
- * strips them from AI SDK calls unless the app has an `otel()` policy, so the Vercel AI spans fall back to these.
+ * eve provider handlers that keep the model input, tool data and `decide()` data eve sends Sentry's instrumentation
+ * file. eve >= 1.14 strips them from AI SDK calls unless the app has an `otel()` policy, so the Vercel AI spans fall
+ * back to these. eve sends `decide()` events from 1.15.
  */
 export const eveContentEvents = {
   'model.call.started': (event: { input?: EveModelInput }): void => {
@@ -95,6 +98,29 @@ export const eveContentEvents = {
   },
   'call.settled': (event: { idempotencyKey: string; output?: unknown }): void => {
     settleEveToolCall(event.idempotencyKey, event.output);
+  },
+  'decision.started': (event: { idempotencyKey: string; input?: unknown }): void => {
+    if (event.input) {
+      startEveDecision({ idempotencyKey: event.idempotencyKey, input: event.input });
+    }
+  },
+  'decision.settled': (event: {
+    idempotencyKey: string;
+    output?: { answers?: unknown };
+    usage?: unknown;
+    responseId?: string;
+    responseModelId?: string;
+  }): void => {
+    settleEveDecision(
+      event.idempotencyKey,
+      event.output?.answers
+        ? {
+            answers: event.output.answers,
+            usage: event.usage,
+            response: { id: event.responseId, modelId: event.responseModelId },
+          }
+        : undefined,
+    );
   },
 };
 

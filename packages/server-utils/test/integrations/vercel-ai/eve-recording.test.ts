@@ -6,6 +6,7 @@ import {
   GEN_AI_TOOL_CALL_ARGUMENTS,
   GEN_AI_TOOL_CALL_RESULT,
   GEN_AI_TOOL_DEFINITIONS,
+  GEN_AI_USAGE_INPUT_TOKENS,
 } from '@sentry/conventions/attributes';
 import {
   getClient,
@@ -21,6 +22,7 @@ import { eveContentEvents } from '../../../src/eve';
 import {
   type EveModelInput,
   markEveGenAiRecordingDefault,
+  waitForEveDecision,
   waitForEveToolOutput,
 } from '../../../src/integrations/vercel-ai/gen-ai-recording-mode';
 import {
@@ -403,6 +405,148 @@ describe('Vercel AI content from eve events', () => {
         inRequest(root => {
           requestTool();
           waitForEveToolOutput(root, 'call_weather_1', done);
+        });
+
+        vi.advanceTimersByTime(999);
+        expect(done).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(1);
+
+        expect(done).toHaveBeenCalledTimes(1);
+        expect(done).toHaveBeenCalledWith(undefined);
+      });
+    });
+  });
+
+  describe('decide() calls', () => {
+    const key = 'decision:1';
+    const input = {
+      state: 'The server room is on fire',
+      questions: { urgent: { type: 'boolean', instructions: 'Is this urgent?' } },
+    };
+    const result = {
+      answers: { urgent: { type: 'boolean', probability: 0.82 } },
+      usage: { inputTokens: 11, outputTokens: 1 },
+      response: { id: 'decide-1', modelId: 'mock-decider' },
+    };
+
+    // eve runs decide() inside a tool, whose span is active for both the event and the `decide` span.
+    function inTool<T>(callback: () => T): T {
+      return startSpan({ name: 'execute_tool classify_ticket' }, callback);
+    }
+
+    function startDecide(): Span {
+      return createSpanFromMessage(
+        {
+          type: 'experimental_decide',
+          event: { modelId: 'mock-decider', state: '', questions: {}, recordInputs: false, recordOutputs: false },
+        } as Message,
+        {},
+      )!;
+    }
+
+    function settleDecision(): void {
+      eveContentEvents['decision.settled']({
+        idempotencyKey: key,
+        output: { answers: result.answers },
+        usage: result.usage,
+        responseId: 'decide-1',
+        responseModelId: 'mock-decider',
+      });
+    }
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('records the state and questions eve sent', () => {
+      setupEveClient();
+
+      const decide = inTool(() => {
+        eveContentEvents['decision.started']({ idempotencyKey: key, input });
+        return startDecide();
+      });
+
+      expect(attributes(decide)[GEN_AI_INPUT_MESSAGES]).toBe(
+        '[{"type":"evaluation","state":"The server room is on fire","questions":{"urgent":{"type":"noul","instructions":"Is this urgent?"}}}]',
+      );
+    });
+
+    it('records no eve input with dataCollection.genAI.inputs off', () => {
+      setupEveClient({ genAI: { inputs: false } });
+
+      const decide = inTool(() => {
+        eveContentEvents['decision.started']({ idempotencyKey: key, input });
+        return startDecide();
+      });
+
+      expect(attributes(decide)[GEN_AI_INPUT_MESSAGES]).toBeUndefined();
+    });
+
+    it('does not use a decision that failed before ai started its span', () => {
+      setupEveClient();
+
+      const decide = inTool(() => {
+        eveContentEvents['decision.started']({ idempotencyKey: key, input });
+        eveContentEvents['decision.settled']({ idempotencyKey: key });
+        return startDecide();
+      });
+
+      expect(attributes(decide)[GEN_AI_INPUT_MESSAGES]).toBeUndefined();
+    });
+
+    it('records the answers and usage eve sent', () => {
+      setupEveClient();
+      const decide = inTool(() => {
+        eveContentEvents['decision.started']({ idempotencyKey: key, input });
+        return startDecide();
+      });
+      fallbackChannelResults.set(decide, result);
+
+      enrichSpanOnEnd(decide, {
+        type: 'experimental_decide',
+        event: { modelId: 'mock-decider', recordOutputs: false },
+      } as Message);
+
+      expect(attributes(decide)[GEN_AI_OUTPUT_MESSAGES]).toBe(
+        '[{"type":"evaluation","answers":{"urgent":{"type":"noul","noul":0.82}}}]',
+      );
+      expect(attributes(decide)[GEN_AI_USAGE_INPUT_TOKENS]).toBe(11);
+    });
+
+    describe('waiting for decision.settled', () => {
+      it('hands over the result when decision.settled arrives after the span would end', () => {
+        setupEveClient();
+        const done = vi.fn();
+
+        const waiting = inTool(() => {
+          eveContentEvents['decision.started']({ idempotencyKey: key, input });
+          const result = waitForEveDecision(startDecide(), done);
+          settleDecision();
+          return result;
+        });
+
+        expect(waiting).toBe(true);
+        expect(done).toHaveBeenCalledTimes(1);
+        expect(done).toHaveBeenCalledWith(result);
+      });
+
+      it('does not wait for a decide call eve did not start', () => {
+        setupEveClient();
+        const done = vi.fn();
+
+        const waiting = inTool(() => waitForEveDecision(startDecide(), done));
+
+        expect(waiting).toBe(false);
+        expect(done).not.toHaveBeenCalled();
+      });
+
+      it('gives up without a result when decision.settled never arrives', () => {
+        vi.useFakeTimers();
+        setupEveClient();
+        const done = vi.fn();
+        inTool(() => {
+          eveContentEvents['decision.started']({ idempotencyKey: key, input });
+          waitForEveDecision(startDecide(), done);
         });
 
         vi.advanceTimersByTime(999);
