@@ -7,6 +7,7 @@ import {
   isObjectLike,
   SPAN_STATUS_ERROR,
   getAsyncContextStrategy,
+  hasTracingChannelBinding,
   getMainCarrier,
   withActiveSpan,
 } from '@sentry/core';
@@ -108,12 +109,20 @@ export function safeChannelCallback<T>(fn: () => T): T | undefined {
  *
  * A throw in `getSpan` or in a lifecycle option is caught and logged, so it cannot break the traced call,
  * and the span still ends.
+ *
+ * Does nothing when the async context strategy has no tracing channel binding, because the span could
+ * not become the active context.
  */
 export function bindTracingChannelToSpan<TData extends object>(
   channel: TracingChannel<TData, TData>,
   getSpan: (data: TracingChannelPayloadWithSpan<TData>) => Span | undefined,
   opts?: TracingChannelLifeCycleOptions<TData>,
 ): TracingChannelBindingHandle<TData> {
+  if (!hasTracingChannelBinding()) {
+    DEBUG_BUILD && debug.log('[TracingChannel] Could not access async context binding, not subscribing.');
+    return { channel, unbind: NOOP };
+  }
+
   const handle = bindSpanToChannelStore(channel, getSpan);
 
   const beforeSpanEnd = opts?.beforeSpanEnd;

@@ -4,15 +4,7 @@
 
 import * as diagnosticsChannel from '../utils/diagnosticsChannel';
 import type { IntegrationFn, Span, SpanAttributes } from '@sentry/core';
-import {
-  debug,
-  defineIntegration,
-  getActiveSpan,
-  SPAN_STATUS_ERROR,
-  startInactiveSpan,
-  truncate,
-  hasTracingChannelBinding,
-} from '@sentry/core';
+import { debug, defineIntegration, getActiveSpan, SPAN_STATUS_ERROR, startInactiveSpan, truncate } from '@sentry/core';
 import {
   DB_NAMESPACE,
   DB_OPERATION_NAME,
@@ -104,12 +96,10 @@ const _knexIntegration = (() => {
 
       DEBUG_BUILD && debug.log(`[instrumentation:knex] subscribing to channel "${CHANNELS.KNEX_QUERY}"`);
 
-      if (hasTracingChannelBinding()) {
-        subscribeBuilder(CHANNELS.KNEX_QUERY_BUILDER);
-        subscribeBuilder(CHANNELS.KNEX_SCHEMA_BUILDER);
-        subscribeBuilder(CHANNELS.KNEX_RAW);
-        subscribeQuery();
-      }
+      subscribeBuilder(CHANNELS.KNEX_QUERY_BUILDER);
+      subscribeBuilder(CHANNELS.KNEX_SCHEMA_BUILDER);
+      subscribeBuilder(CHANNELS.KNEX_RAW);
+      subscribeQuery();
     },
   };
 }) satisfies IntegrationFn;

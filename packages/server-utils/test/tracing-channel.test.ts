@@ -913,7 +913,7 @@ describe('bindTracingChannelToSpan', () => {
     });
   });
 
-  it('returns the channel unchanged when no async context binding is available', () => {
+  it('returns the channel unchanged and does not subscribe when no async context binding is available', () => {
     // No async context strategy is installed, so the binding cannot be resolved.
     const span = startInactiveSpan({ name: 'channel-span' });
     const endSpy = vi.spyOn(span, 'end');
@@ -923,6 +923,7 @@ describe('bindTracingChannelToSpan', () => {
     const { channel } = bindTracingChannelToSpan(rawChannel, getSpan);
 
     expect(channel).toBe(rawChannel);
+    expect(rawChannel.hasSubscribers).toBe(false);
 
     channel.traceSync(() => undefined, { operation: 'read' });
 

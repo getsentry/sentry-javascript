@@ -1,6 +1,6 @@
 import * as diagnosticsChannel from '../../utils/diagnosticsChannel';
 import type { IntegrationFn, SpanAttributes } from '@sentry/core';
-import { defineIntegration, isObjectLike, startInactiveSpan, hasTracingChannelBinding } from '@sentry/core';
+import { defineIntegration, isObjectLike, startInactiveSpan } from '@sentry/core';
 import { getSqlQueryAttributes, getSqlSpanName } from '../../utils/sql';
 import { getMysql2QueryLifecycle, subscribeMysql2DiagnosticChannels } from './mysql2-dc-subscriber';
 import type { OrchestrionChannelContext } from '../../orchestrion/types';
@@ -128,9 +128,7 @@ const _mysql2Integration = (() => {
       if (!diagnosticsChannel.tracingChannel) {
         return;
       }
-      if (hasTracingChannelBinding()) {
-        subscribeMysql2DiagnosticChannels(diagnosticsChannel.tracingChannel);
-      }
+      subscribeMysql2DiagnosticChannels(diagnosticsChannel.tracingChannel);
     },
     setup(client) {
       // mysql2 < 3.20.0 orchestrion channels, subscribe lazily

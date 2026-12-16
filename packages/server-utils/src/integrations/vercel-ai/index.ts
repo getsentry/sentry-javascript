@@ -1,4 +1,4 @@
-import { defineIntegration, hasTracingChannelBinding, type IntegrationFn } from '@sentry/core';
+import { defineIntegration, type IntegrationFn } from '@sentry/core';
 import { subscribeVercelAiTracingChannel, type VercelAiChannelOptions } from './vercel-ai-dc-subscriber';
 import { registerVercelAiToolTelemetry } from './vercel-ai-tool-telemetry';
 import * as dc from '../../utils/diagnosticsChannel';
@@ -20,9 +20,7 @@ const _vercelAIIntegration = ((options: VercelAiOptions = {}) => {
 
       // Subscribe to the `ai` SDK's native telemetry tracing channel (ai >= 7).
       // This is a no-op on versions that don't publish to the channel, so it is always safe to call.
-      if (hasTracingChannelBinding()) {
-        subscribeVercelAiTracingChannel(dc.tracingChannel, options);
-      }
+      subscribeVercelAiTracingChannel(dc.tracingChannel, options);
       registerVercelAiToolTelemetry();
     },
     setup(client) {

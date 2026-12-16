@@ -11,7 +11,6 @@ import {
   parseStringToURLObject,
   spanToJSON,
   startInactiveSpan,
-  hasTracingChannelBinding,
   filterCollectedUrl,
 } from '@sentry/core';
 import type { OrchestrionChannelContext } from '@sentry/server-utils';
@@ -272,12 +271,10 @@ export function instrumentRemix(formDataCapture: FormDataCapture | undefined): v
     return;
   }
 
-  if (hasTracingChannelBinding()) {
-    subscribeRequestHandler();
-    subscribeMatchServerRoutes();
-    subscribeCallRouteLoader();
-    // Always instrument actions; `formDataCapture` only gates the optional form-data
-    // attribute extraction, not whether ACTION spans are created.
-    subscribeCallRouteAction(formDataCapture);
-  }
+  subscribeRequestHandler();
+  subscribeMatchServerRoutes();
+  subscribeCallRouteLoader();
+  // Always instrument actions; `formDataCapture` only gates the optional form-data
+  // attribute extraction, not whether ACTION spans are created.
+  subscribeCallRouteAction(formDataCapture);
 }
