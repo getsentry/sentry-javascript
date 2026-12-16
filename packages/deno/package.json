@@ -17,6 +17,13 @@
       },
       "default": "./build/esm/index.js"
     },
+    "./vite": {
+      "import": {
+        "types": "./build/esm/vite.d.ts",
+        "default": "./build/esm/vite.js"
+      },
+      "default": "./build/esm/vite.js"
+    },
     "./import": {
       "import": "./build/import.mjs"
     }
@@ -29,6 +36,7 @@
   ],
   "dependencies": {
     "@opentelemetry/api": "^1.9.1",
+    "@sentry/bundler-plugins": "11.27.0",
     "@sentry/conventions": "^0.38.0",
     "@sentry/core": "11.27.0",
     "@sentry/server-runtime-injection": "11.27.0",

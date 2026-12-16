@@ -7,7 +7,12 @@
     "build": "NITRO_BUILDER=rolldown with-mock-sentry-sourcemaps-server nitro build",
     "build:vite": "E2E_SENTRY_SETUP=vite with-mock-sentry-sourcemaps-server vite build",
     "build:vite-both": "E2E_SENTRY_SETUP=both with-mock-sentry-sourcemaps-server vite build",
+    "build:bun": "NITRO_PRESET=bun NITRO_BUILDER=rolldown with-mock-sentry-sourcemaps-server bun --bun nitro build",
+    "build:vite:bun": "NITRO_PRESET=bun E2E_SENTRY_SETUP=vite with-mock-sentry-sourcemaps-server bun --bun vite build",
+    "build:vite:deno": "NITRO_PRESET=deno_server E2E_SENTRY_SETUP=vite with-mock-sentry-sourcemaps-server vite build",
     "start": "PORT=3030 node .output/server/index.mjs",
+    "start:bun": "PORT=3030 bun .output/server/index.mjs",
+    "start:deno": "PORT=3030 deno run -A .output/server/index.mjs",
     "clean": "npx rimraf node_modules pnpm-lock.yaml .output .nitro .tmp_build_stdout .tmp_build_stderr .tmp_mock_uploads.json tmp_mock_chunks",
     "test:prod": "TEST_ENV=production playwright test",
     "test:prod:vite-both": "E2E_SENTRY_SETUP=both TEST_ENV=production playwright test",
@@ -18,9 +23,14 @@
     "test:build": "pnpm install && pnpm build",
     "test:build:vite": "pnpm install && pnpm build:vite",
     "test:build:vite-both": "pnpm install && pnpm build:vite-both",
+    "test:build:bun": "pnpm install && pnpm build:bun",
+    "test:build:vite:bun": "pnpm install && pnpm build:vite:bun",
+    "test:build:vite:deno": "pnpm install && pnpm build:vite:deno",
     "test:assert": "node assert-build.ts && pnpm test:prod"
   },
   "dependencies": {
+    "@sentry/bun": "latest || *",
+    "@sentry/deno": "latest || *",
     "@sentry/node": "latest || *",
     "generic-pool": "^3.9.0",
     "h3": "^2.0.8",
@@ -61,6 +71,24 @@
         "build-command": "pnpm test:build:vite-both",
         "assert-command": "pnpm test:assert:vite-both",
         "label": "node-nitro-3 (vite, production, sentryNitro and sentryVitePlugin)"
+      },
+      {
+        "runtime": "bun",
+        "build-command": "pnpm test:build:bun",
+        "assert-command": "pnpm test:assert",
+        "label": "node-nitro-3 (bun, nitro, production)"
+      },
+      {
+        "runtime": "bun",
+        "build-command": "pnpm test:build:vite:bun",
+        "assert-command": "pnpm test:assert:vite",
+        "label": "node-nitro-3 (bun, vite, production)"
+      },
+      {
+        "runtime": "deno",
+        "build-command": "pnpm test:build:vite:deno",
+        "assert-command": "pnpm test:assert:vite",
+        "label": "node-nitro-3 (deno, vite, production)"
       }
     ]
   }

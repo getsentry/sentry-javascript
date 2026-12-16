@@ -9,4 +9,7 @@ const orchestrionRuntimeHooks = [
   }),
 ];
 
-export default [...orchestrionRuntimeHooks, ...makeNPMConfigVariants(makeBaseNPMConfig(), { emitCjs: false })];
+export default [
+  ...orchestrionRuntimeHooks,
+  ...makeNPMConfigVariants(makeBaseNPMConfig({ entrypoints: ['src/index.ts', 'src/vite.ts'] }), { emitCjs: false }),
+];
