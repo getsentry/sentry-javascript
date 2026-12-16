@@ -64,6 +64,10 @@ describe('SentryGlobalFilter', () => {
     isWsOrRpcExceptionMock = vi.mocked(Helpers.isWsOrRpcException).mockImplementation(() => false);
   });
 
+  it('passes the application ref to the base filter', () => {
+    expect((filter as unknown as { applicationRef: unknown }).applicationRef).toBe(mockHttpServer);
+  });
+
   describe('HTTP context', () => {
     beforeEach(() => {
       vi.mocked(mockArgumentsHost.getType).mockReturnValue('http');

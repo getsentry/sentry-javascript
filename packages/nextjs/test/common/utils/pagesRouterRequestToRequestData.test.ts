@@ -34,6 +34,16 @@ describe('pagesRouterRequestToRequestData', () => {
     });
   });
 
+  it('restores the basePath from a relative `initURL` with an absolute URL in its query', () => {
+    expect(
+      pagesRouterRequestToRequestData(
+        createRequest('/login?next=https://app.example.com/', '/base/login?next=https://app.example.com/'),
+      ),
+    ).toMatchObject({
+      url: 'http://example.com/base/login?next=https://app.example.com/',
+    });
+  });
+
   it('restores the basePath for the basePath root', () => {
     expect(pagesRouterRequestToRequestData(createRequest('/', '/base'))).toMatchObject({
       url: 'http://example.com/base',
@@ -45,6 +55,15 @@ describe('pagesRouterRequestToRequestData', () => {
       pagesRouterRequestToRequestData(createRequest('/foo/bar', 'http://localhost:3000/base/foo/bar')),
     ).toMatchObject({
       url: 'http://example.com/base/foo/bar',
+    });
+  });
+
+  it('keeps path, query and fragment of an absolute `initURL`', () => {
+    expect(
+      pagesRouterRequestToRequestData(createRequest('/foo/bar', 'http://localhost:3000/base/foo/bar?q=1#section')),
+    ).toMatchObject({
+      url: 'http://example.com/base/foo/bar?q=1#section',
+      query_string: 'q=1',
     });
   });
 

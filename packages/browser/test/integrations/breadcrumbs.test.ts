@@ -1,3 +1,7 @@
+/**
+ * @vitest-environment jsdom
+ */
+
 import * as SentryCore from '@sentry/core';
 import * as browserUtils from '@sentry/browser-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -140,6 +144,41 @@ describe('Breadcrumbs', () => {
         }),
         expect.anything(),
       );
+    });
+  });
+  describe('dom breadcrumbs', () => {
+    it('passes serialized attributes through dom.maskAttribute', () => {
+      let domHandler: ((data: browserUtils.HandlerDataDom) => void) | undefined;
+      vi.spyOn(browserUtils, 'addClickKeypressInstrumentationHandler').mockImplementation(handler => {
+        domHandler = handler;
+      });
+      const addBreadcrumbSpy = vi.spyOn(SentryCore, 'addBreadcrumb').mockImplementation(() => {});
+      const maskAttribute = vi.fn((key: string, value: string) =>
+        ['aria-label', 'title'].includes(key) ? '***' : value,
+      );
+
+      const client = new BrowserClient({
+        ...getDefaultBrowserClientOptions(),
+        dsn: 'https://username@domain/123',
+        integrations: [breadcrumbsIntegration({ dom: { maskAttribute } })],
+      });
+      SentryCore.setCurrentClient(client);
+      client.init();
+
+      document.body.innerHTML =
+        '<div class="pane"><button id="reply" class="btn" type="button" aria-label="Reply to Jane" title="Jane Doe"></button></div>';
+      const button = document.querySelector('button')!;
+
+      domHandler!({ event: { target: button } as unknown as Event, name: 'click' });
+
+      expect(addBreadcrumbSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          category: 'ui.click',
+          message: 'div.pane > button#reply.btn[aria-label="***"][type="button"][title="***"]',
+        }),
+        expect.anything(),
+      );
+      expect(maskAttribute).toHaveBeenCalledWith('aria-label', 'Reply to Jane', button);
     });
   });
 });

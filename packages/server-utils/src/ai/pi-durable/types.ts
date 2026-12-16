@@ -103,9 +103,32 @@ export interface PiRegistryReader {
   subscribe(listener: () => void): () => void;
 }
 
+/** What a telemetry adapter stores with a submission or a task, in pi-durable 1.4.0 and later. */
+export type PiTelemetryCarrier = Record<string, string>;
+
+export interface PiTelemetryPropagation {
+  inject(context: PiTelemetryContext): PiTelemetryCarrier | undefined;
+  extract(carrier: PiTelemetryCarrier | undefined): PiTelemetryContext;
+}
+
+/** The `TelemetryContext` of `@earendil-works/pi-telemetry`. */
+export interface PiTelemetryContext {
+  readonly propagation?: PiTelemetryPropagation;
+  startSpan<T>(options: { name: string }, callback: (span: PiTelemetrySpan) => T | Promise<T>): Promise<T>;
+}
+
+export interface PiTelemetrySpan extends PiTelemetryContext {
+  addLink(link: unknown): void;
+  addEvent(name: string, attributes?: unknown): void;
+  setAttributes(attributes: unknown): void;
+  setStatus(status: unknown): void;
+}
+
 export interface PiHarnessOptions {
   registry?: PiRegistryReader;
   onReport?: (error: unknown) => void;
+  /** Read by pi-durable 1.4.0 and later. */
+  telemetry?: PiTelemetryContext;
 }
 
 export interface PiHarness {

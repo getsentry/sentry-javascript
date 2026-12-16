@@ -77,7 +77,8 @@ export function isURLObjectRelative(url: URLObject): url is RelativeURL {
  * @returns The parsed URL object or undefined if the URL is invalid
  */
 export function parseStringToURLObject(url: string, urlBase?: string | URL | undefined): URLObject | undefined {
-  const isRelative = url.indexOf('://') <= 0 && url.indexOf('//') !== 0;
+  // A scheme cannot contain `/`, `?` or `#`. A `://` after one of them is in the path, query or fragment.
+  const isRelative = !/^[^/?#]+:\/\//.test(url) && !url.startsWith('//');
   const base = urlBase ?? (isRelative ? DEFAULT_BASE_URL : undefined);
   try {
     // Use `canParse` to short-circuit the URL constructor if it's not a valid URL
@@ -97,6 +98,10 @@ export function parseStringToURLObject(url: string, urlBase?: string | URL | und
         search: fullUrlObject.search,
         hash: fullUrlObject.hash,
       };
+    }
+    // React Native < 0.80 ships a `URL` whose getters throw, verify it exists prior to full URL return
+    if (typeof fullUrlObject.host !== 'string') {
+      return undefined;
     }
     return fullUrlObject;
   } catch {
@@ -121,14 +126,25 @@ export function getSanitizedUrlStringFromUrlObject(url: URLObject): string {
   if (['80', '443'].includes(newUrl.port)) {
     newUrl.port = '';
   }
-  if (newUrl.password) {
-    newUrl.password = '%filtered%';
-  }
-  if (newUrl.username) {
-    newUrl.username = '%filtered%';
+
+  return stringifyUrlWithFilteredCredentials(newUrl);
+}
+
+/**
+ * Stringifies a URL with any credentials replaced by `[filtered]:[filtered]@`.
+ * `URL` objects would percent-encode the brackets, so manually replace
+ * the strings.
+ */
+function stringifyUrlWithFilteredCredentials(url: URL): string {
+  if (!url.username && !url.password) {
+    return url.toString();
   }
 
-  return newUrl.toString();
+  const urlWithoutCredentials = new URL(url);
+  urlWithoutCredentials.username = '';
+  urlWithoutCredentials.password = '';
+
+  return urlWithoutCredentials.toString().replace('://', '://[filtered]:[filtered]@');
 }
 
 /**
@@ -273,6 +289,8 @@ export function getHttpSpanDetailsFromUrlObject(
  * // intentionally using regex and not <a/> href parsing trick because React Native and other
  * // environments where DOM might not be available
  * @returns parsed URL object
+ *
+ * @deprecated Use `parseStringToURLObject` instead. This will be removed in a future major version.
  */
 export function parseUrl(url: string): PartialURL {
   if (!url) {
@@ -311,6 +329,9 @@ export function stripUrlQueryAndFragment(urlPath: string): string {
 /**
  * Takes a URL object and returns a sanitized string which is safe to use as span name
  * see: https://develop.sentry.dev/sdk/data-handling/#structuring-data
+ *
+ * @deprecated Use `getSanitizedUrlStringFromUrlObject` with `parseStringToURLObject` instead. This will be removed in a
+ * future major version.
  */
 export function getSanitizedUrlString(url: PartialURL): string {
   const { protocol, host, path } = url;

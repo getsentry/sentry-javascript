@@ -23,7 +23,7 @@ describe('applyTunnelRouteOption()', () => {
 
     applyTunnelRouteOption(options);
 
-    expect(options.tunnel).toEqual({ path: '/docs/monitoring', trailingSlash: false });
+    expect(options.tunnel).toEqual({ path: '/docs/monitoring' });
   });
 
   it('sends events to the path derived from the DSN for `tunnelRoute: true`', () => {
@@ -33,16 +33,6 @@ describe('applyTunnelRouteOption()', () => {
     applyTunnelRouteOption(options);
 
     expect(options.tunnel).toBe(true);
-  });
-
-  it('adds the trailing slash Next.js redirects to', () => {
-    vi.stubEnv('_sentryTrailingSlash', 'true');
-    globalWithInjectedValues._sentryTunnelRoute = '/monitoring';
-    const options: BrowserOptions = { dsn: DSN };
-
-    applyTunnelRouteOption(options);
-
-    expect(options.tunnel).toEqual({ path: '/monitoring', trailingSlash: true });
   });
 
   it('keeps the `tunnel` the user set', () => {

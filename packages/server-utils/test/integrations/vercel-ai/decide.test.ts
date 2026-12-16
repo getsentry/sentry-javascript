@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { GEN_AI_INPUT_MESSAGES, GEN_AI_OUTPUT_MESSAGES } from '@sentry/conventions/attributes';
+import { GEN_AI_FUNCTION_ID, GEN_AI_INPUT_MESSAGES, GEN_AI_OUTPUT_MESSAGES } from '@sentry/conventions/attributes';
 import { GEN_AI_DECIDE } from '@sentry/conventions/op';
-import { getMainCarrier, setCurrentClient, spanToStaticSpanJSON } from '@sentry/core';
+import { getMainCarrier, setCurrentClient, spanToStaticSpanJSON, withActiveSpan } from '@sentry/core';
 import type { Span } from '@sentry/core';
 import { createSpanFromMessage, enrichSpanOnEnd } from '../../../src/integrations/vercel-ai/vercel-ai-dc-subscriber';
 import { getDefaultTestClientOptions, TestClient } from '../../mocks/client';
@@ -58,6 +58,35 @@ describe('Vercel AI decide spans', () => {
   function recordedState(state: unknown): unknown {
     return JSON.parse(recordDecide({ state })[GEN_AI_INPUT_MESSAGES] as string)[0].state;
   }
+
+  it('records the telemetry functionId as the function id', () => {
+    expect(recordDecide({ functionId: 'ticket-triage' })[GEN_AI_FUNCTION_ID]).toBe('ticket-triage');
+  });
+
+  describe('inside a tool of an agent', () => {
+    function recordDecideInTool(event: Record<string, unknown>): Record<string, unknown> {
+      const options = {} as Parameters<typeof createSpanFromMessage>[1];
+      const agentSpan = createSpanFromMessage(
+        { type: 'generateText', event: { callId: 'call-1', functionId: 'support' } },
+        options,
+      )!;
+      const toolSpan = withActiveSpan(agentSpan, () =>
+        createSpanFromMessage(
+          { type: 'executeTool', event: { callId: 'call-1', toolCall: { toolName: 'triage', input: {} } } },
+          options,
+        ),
+      )!;
+      return withActiveSpan(toolSpan, () => recordDecide(event));
+    }
+
+    it("records the agent's functionId when the decide call has none", () => {
+      expect(recordDecideInTool({})[GEN_AI_FUNCTION_ID]).toBe('support');
+    });
+
+    it("keeps the decide call's own functionId", () => {
+      expect(recordDecideInTool({ functionId: 'ticket-triage' })[GEN_AI_FUNCTION_ID]).toBe('ticket-triage');
+    });
+  });
 
   describe('state', () => {
     const pngBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -139,7 +168,7 @@ describe('Vercel AI decide spans', () => {
     expect(json.description).toBe('decide typesafe-ai/jev');
     expect(json.op).toBe(GEN_AI_DECIDE);
     expect(JSON.parse(json.data?.[GEN_AI_OUTPUT_MESSAGES] as string)).toEqual([
-      { type: 'evaluation', answers: { wantsRefund: { type: 'boolean', probability: 0.99 } } },
+      { type: 'evaluation', answers: { wantsRefund: { type: 'noul', noul: 0.99 } } },
     ]);
   });
 
@@ -171,7 +200,7 @@ describe('Vercel AI decide spans', () => {
           probabilities: { billing: 0.82, technical: 0.18 },
           confidence: 0.64,
         },
-        wantsRefund: { type: 'boolean', probability: 0.97 },
+        wantsRefund: { type: 'noul', noul: 0.97 },
       });
     });
 

@@ -5,6 +5,16 @@ import { instrumentEnv } from '../instrumentations/worker/instrumentEnv';
 type ContextType = ExecutionContext | DurableObjectState;
 type OverridesStore<T extends ContextType> = Map<keyof T, (...args: unknown[]) => unknown>;
 
+const runtimeContexts = new WeakMap<object, object>();
+
+/**
+ * Returns the runtime's own context for a copy that `instrumentContext` made, and the given context otherwise.
+ * Native constructors can reject a copy.
+ */
+export function getRuntimeContext<T extends ContextType>(ctx: T): T {
+  return (runtimeContexts.get(ctx) as T | undefined) ?? ctx;
+}
+
 /**
  * Instruments an execution context or DurableObjectState with Sentry tracing.
  *
@@ -71,7 +81,9 @@ export function instrumentContext<T extends ContextType>(ctx: T): T {
     };
   }
 
-  return Object.create(ctx, descriptors);
+  const instrumentedContext = Object.create(ctx, descriptors);
+  runtimeContexts.set(instrumentedContext, getRuntimeContext(ctx));
+  return instrumentedContext;
 }
 
 /**

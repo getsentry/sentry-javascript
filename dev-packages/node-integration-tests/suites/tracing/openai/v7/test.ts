@@ -204,7 +204,7 @@ describe.runIf(supports({ min: 22 }))('OpenAI integration (V7)', () => {
             type: 'evaluation',
             state: 'I was charged twice and want a refund.',
             questions: {
-              wants_refund: { type: 'predicate', instructions: 'Is a refund requested?' },
+              wants_refund: { type: 'noul', instructions: 'Is a refund requested?' },
               department: {
                 type: 'choice',
                 instructions: 'Which team should handle this?',
@@ -225,7 +225,7 @@ describe.runIf(supports({ min: 22 }))('OpenAI integration (V7)', () => {
           {
             type: 'evaluation',
             answers: {
-              wants_refund: { type: 'predicate', probability: 0.97 },
+              wants_refund: { type: 'noul', noul: 0.97 },
               department: {
                 type: 'choice',
                 choice: 'billing',
