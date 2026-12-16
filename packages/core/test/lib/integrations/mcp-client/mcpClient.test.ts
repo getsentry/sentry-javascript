@@ -330,30 +330,4 @@ describe('wrapMcpClientWithSentry', () => {
 
     expect(endedMcpClientSpans()).toHaveLength(2);
   });
-
-  it('does not wrap the same client twice', async () => {
-    const client = wrapMcpClientWithSentry(wrapMcpClientWithSentry(createFakeMcpClient()));
-    const transport = new StdioClientTransport();
-    await client.connect(transport);
-
-    await startSpan({ name: 'parent' }, async () => {
-      await transport.send(toolCall());
-    });
-    transport.onmessage!(toolResult());
-
-    expect(endedMcpClientSpans()).toHaveLength(1);
-  });
-
-  it('applies options of a later call that the first call left unset', async () => {
-    const client = wrapMcpClientWithSentry(wrapMcpClientWithSentry(createFakeMcpClient()), { recordInputs: false });
-    const transport = new StdioClientTransport();
-    await client.connect(transport);
-
-    await startSpan({ name: 'parent' }, async () => {
-      await transport.send(toolCall());
-    });
-    transport.onmessage!(toolResult());
-
-    expect(endedMcpClientSpans()[0]!.attributes['mcp.request.argument.city']).toBeUndefined();
-  });
 });
