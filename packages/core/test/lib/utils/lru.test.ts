@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { LRUMap } from '../../../src/utils/lru';
 
 describe('LRUMap', () => {
@@ -11,6 +11,18 @@ describe('LRUMap', () => {
     map.set('e', '5');
 
     expect(map.keys()).toEqual(['c', 'd', 'e']);
+  });
+
+  test('passes an evicted entry to onEvict', () => {
+    const onEvict = vi.fn();
+    const map = new LRUMap<string, string>(2, onEvict);
+    map.set('a', '1');
+    map.set('b', '2');
+    map.set('b', '3');
+    map.set('c', '4');
+
+    expect(onEvict).toHaveBeenCalledTimes(1);
+    expect(onEvict).toHaveBeenCalledWith('a', '1');
   });
 
   test('updates last used when calling get', () => {

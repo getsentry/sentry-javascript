@@ -13,7 +13,6 @@ import {
   GEN_AI_RESPONSE_ID,
   GEN_AI_RESPONSE_MODEL,
   GEN_AI_RESPONSE_STREAMING,
-  GEN_AI_SYSTEM_INSTRUCTIONS,
   GEN_AI_TOOL_CALL_ARGUMENTS,
   GEN_AI_TOOL_CALL_RESULT,
   GEN_AI_TOOL_DEFINITIONS,
@@ -46,7 +45,6 @@ import {
   getActiveSpan,
   getClient,
   isObjectLike,
-  isPlainObject,
   SPAN_STATUS_ERROR,
   spanToJSON,
   spanToTraceContext,
@@ -63,19 +61,31 @@ import {
   runGenAiSpanEnd,
   runGenAiSpanStart,
 } from '../../ai/core/span-hooks';
+import { isEveAiSdkCall } from '../../ai/eve';
 import { isEveGenAiRecordingDefault } from './gen-ai-recording-mode';
-import {
-  BLOB_SUBSTITUTE,
-  type GenAiCallOptions,
-  type GenAiOptions,
-  mapObjectValues,
-  resolveRecordingOption,
-} from '../../ai/core/utils';
+import { type GenAiCallOptions, type GenAiOptions, mapObjectValues, resolveRecordingOption } from '../../ai/core/utils';
 import { getProviderMetadataAttributes } from '../../ai/vercel-ai';
 import { WORKERS_AI_INTEGRATION_NAME } from '../../ai/workers-ai/constants';
 import { bindTracingChannelToSpan } from '../../tracing-channel';
 import { toExtractAnswers, toExtractFields, toExtractState } from './extract';
-import { asNumber, asString, isReadableStream, type StreamedModelCallResult, sum, tapModelCallStream } from './util';
+import {
+  buildInputMessageAttributes,
+  toDecideState,
+  buildOutputMessages,
+  getContextAttributes,
+  isStrippedInput,
+  partsFromContent,
+  partsFromTextAndToolCalls,
+} from './messages';
+import {
+  addTokensToSpan,
+  asNumber,
+  asString,
+  isReadableStream,
+  type StreamedModelCallResult,
+  sum,
+  tapModelCallStream,
+} from './util';
 
 /**
  * The single tracing channel the `ai` package (>= 7) publishes all telemetry lifecycle events to
@@ -478,15 +488,6 @@ function enrichInvokeAgentFromStream(span: Span, final: StreamedModelCallResult,
   }
 }
 
-/** Add `value` into a span's numeric token attribute, using the span itself as the running sum. */
-function addTokensToSpan(span: Span, attribute: string, value: number | undefined): void {
-  if (value === undefined) {
-    return;
-  }
-  const current = spanToJSON(span).attributes[attribute];
-  span.setAttribute(attribute, (typeof current === 'number' ? current : 0) + value);
-}
-
 /**
  * Transform a channel `start` payload into the span that should be active for the operation. For
  * `step` we deliberately don't open a span (model calls and tool calls are siblings under the
@@ -499,7 +500,8 @@ export function createSpanFromMessage(
 ): Span | undefined {
   const { type, event } = data;
 
-  if (type === 'step' || !event || typeof event !== 'object') {
+  // eve's own calls are recorded from its instrumentation events instead.
+  if (type === 'step' || !event || typeof event !== 'object' || isEveAiSdkCall(type, event)) {
     // Opt out: returning `undefined` leaves the enclosing `invoke_agent` span as the active context
     // (model-call and tool-call events nest under it) without opening — or ending — a span of its own.
     return undefined;
@@ -650,17 +652,7 @@ function telemetryMetadataAttributes(metadata: unknown): Record<string, string> 
  * the AI SDK filtered it, so without it we record nothing.
  */
 function contextAttributes(event: Record<string, unknown>, context: unknown, keyBase: string): SpanAttributes {
-  const attributes: SpanAttributes = {};
-  if (typeof event.aiVersion !== 'string' || !isObjectLike(context)) {
-    return attributes;
-  }
-  for (const [key, value] of Object.entries(context)) {
-    const attributeValue = stringify(value);
-    if (value !== null && attributeValue !== undefined) {
-      attributes[`${keyBase}.${key}`] = attributeValue;
-    }
-  }
-  return attributes;
+  return typeof event.aiVersion === 'string' ? getContextAttributes(context, keyBase) : {};
 }
 
 /** Start a `gen_ai.<operation>` span named `<operation> <suffix>` (or just `<operation>` when no suffix). */
@@ -846,28 +838,6 @@ function getOutputMessages(
   return buildOutputMessages(parts, finishReason);
 }
 
-/** `state` can hold file parts, which keep their place without their bytes. */
-function toDecideState(state: unknown): unknown {
-  return Array.isArray(state)
-    ? state.map(part =>
-        isObjectLike(part) && part.type === 'file' && isInlineFileData(part.data)
-          ? { ...part, data: BLOB_SUBSTITUTE }
-          : part,
-      )
-    : state;
-}
-
-/**
- * Bytes or base64, as opposed to a URL, a provider reference or inline text. Like the AI SDK, an `http(s)`
- * string counts as a URL.
- */
-function isInlineFileData(data: unknown): boolean {
-  if (typeof data === 'string') {
-    return !/^https?:\/\//i.test(data);
-  }
-  return data instanceof Uint8Array || data instanceof ArrayBuffer || (isObjectLike(data) && data.type === 'data');
-}
-
 /**
  * Providers move answer fields into `providerMetadata`: TypeSafe and OpenAI as `<provider>.confidence[id]`,
  * OpenRouter as `openrouter.answers[id].{confidence,legend}`. Put them back on the answers.
@@ -895,11 +865,6 @@ function withProviderAnswerFields(result: Record<string, unknown>): unknown {
     } = answer;
     return { ...answer, confidence, legend };
   });
-}
-
-/** Maps a Vercel AI finish reason to the OTel `gen_ai.output.messages` form (`tool-calls` → `tool_call`). */
-function normalizeFinishReason(finishReason: string | undefined): string {
-  return finishReason === 'tool-calls' ? 'tool_call' : (finishReason ?? 'stop');
 }
 
 /** Reads the finish reason from a result — a string on top-level results, `{ unified }` on model calls. */
@@ -1009,56 +974,6 @@ function cacheTokens(usage: Record<string, unknown>): { cacheRead?: number; cach
   };
 }
 
-function buildOutputMessages(
-  parts: Array<Record<string, unknown>>,
-  finishReason: string | undefined,
-): string | undefined {
-  if (!parts.length) {
-    return undefined;
-  }
-  return stringify([{ role: 'assistant', parts, finish_reason: normalizeFinishReason(finishReason) }]);
-}
-
-function toolCallPart(toolCall: Record<string, unknown>): Record<string, unknown> {
-  const args = toolCall.input ?? toolCall.args;
-  return {
-    type: 'tool_call',
-    id: asString(toolCall.toolCallId),
-    name: asString(toolCall.toolName),
-    arguments: typeof args === 'string' ? args : stringify(args ?? {}),
-  };
-}
-
-function partsFromContent(content: unknown[]): Array<Record<string, unknown>> {
-  const parts: Array<Record<string, unknown>> = [];
-  for (const item of content) {
-    if (!isObjectLike(item)) {
-      continue;
-    }
-    if (item.type === 'text' && typeof item.text === 'string') {
-      parts.push({ type: 'text', content: item.text });
-    } else if (item.type === 'tool-call') {
-      parts.push(toolCallPart(item));
-    }
-  }
-  return parts;
-}
-
-function partsFromTextAndToolCalls(text: unknown, toolCalls: unknown): Array<Record<string, unknown>> {
-  const parts: Array<Record<string, unknown>> = [];
-  if (typeof text === 'string' && text.length) {
-    parts.push({ type: 'text', content: text });
-  }
-  if (Array.isArray(toolCalls)) {
-    for (const toolCall of toolCalls) {
-      if (isObjectLike(toolCall)) {
-        parts.push(toolCallPart(toolCall));
-      }
-    }
-  }
-  return parts;
-}
-
 export function captureToolError(span: Span, data: VercelAiChannelMessage, error: unknown): void {
   span.setStatus({
     code: SPAN_STATUS_ERROR,
@@ -1137,44 +1052,4 @@ function resolveRecording(
     return perCallOption;
   }
   return globalDefault === true;
-}
-
-/** `ai` >= 7.0.163 replaces inputs with empty values when `recordInputs` is false. */
-function isStrippedInput(input: unknown): boolean {
-  return (
-    input === undefined ||
-    input === '' ||
-    (Array.isArray(input) && !input.length) ||
-    (isPlainObject(input) && !Object.keys(input).length)
-  );
-}
-
-/** The `ai` SDK accepts the system prompt as `string | SystemModelMessage | SystemModelMessage[]`. */
-function getSystemInstructionParts(instructions: unknown): { type: 'text'; content: string }[] {
-  const messages = Array.isArray(instructions) ? instructions : [instructions];
-  return messages.flatMap(message => {
-    const content = asString(isObjectLike(message) ? message.content : message);
-    return content ? [{ type: 'text' as const, content }] : [];
-  });
-}
-
-function buildInputMessageAttributes(event: Record<string, unknown>): Record<string, string | number | undefined> {
-  const attributes: Record<string, string | number | undefined> = {};
-
-  // `ai` >= 7 forbids system messages in `messages`/`prompt` and exposes the system prompt as a
-  // separate `instructions` field. The OTel path lifts the system message out of the prompt into
-  // `gen_ai.system_instructions` as `[{ type: 'text', content }]`; mirror that shape here.
-  const instructions = getSystemInstructionParts(event.instructions);
-  if (instructions.length) {
-    attributes[GEN_AI_SYSTEM_INSTRUCTIONS] = stringify(instructions);
-  }
-
-  // The AI SDK start events extend `StandardizedPrompt`; messages live on `messages`, otherwise the
-  // simpler `prompt` field is used.
-  const messages = event.messages ?? event.prompt;
-  if (!isStrippedInput(messages)) {
-    attributes[GEN_AI_INPUT_MESSAGES] = stringify(messages);
-  }
-
-  return attributes;
 }

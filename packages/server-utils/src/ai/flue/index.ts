@@ -130,7 +130,8 @@ export function createFlueInstrumentation(options: FlueOptions = {}): FlueInstru
   // A plain map: the entry is removed in a `finally`, so it is bounded by concurrent agent runs.
   const agentSpans = new Map<string, Span>();
   // Capped, unlike the above: these are keyed off ids that only a matching end observation removes.
-  const toolSpans: SpanTracker = new LRUMap(MAX_TRACKED_FLUE_SPANS);
+  // A full tracker ends the span it drops, which an abandoned stream would otherwise leave open.
+  const toolSpans: SpanTracker = new LRUMap(MAX_TRACKED_FLUE_SPANS, (_toolCallId, span) => span.end());
   // Capped: a submission admitted here but run by another process never settles here.
   const admissions = new LRUMap<string, Admission>(MAX_TRACKED_FLUE_SPANS);
 

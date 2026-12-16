@@ -2,7 +2,14 @@
 export class LRUMap<K, V> {
   private readonly _cache: Map<K, V>;
 
-  public constructor(private readonly _maxSize: number) {
+  /**
+   * @param _onEvict Called with an entry that `set` drops to stay within `_maxSize`, e.g. to end an open span
+   * instead of losing it.
+   */
+  public constructor(
+    private readonly _maxSize: number,
+    private readonly _onEvict?: (key: K, value: V) => void,
+  ) {
     this._cache = new Map<K, V>();
   }
 
@@ -31,7 +38,11 @@ export class LRUMap<K, V> {
       // keys() returns an iterator in insertion order so keys().next() gives us the oldest key
       // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
       const nextKey = this._cache.keys().next().value!;
+      const evicted = this._cache.get(nextKey);
       this._cache.delete(nextKey);
+      if (this._onEvict && evicted !== undefined) {
+        this._onEvict(nextKey, evicted);
+      }
     }
     this._cache.set(key, value);
   }

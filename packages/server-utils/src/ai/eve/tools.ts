@@ -1,0 +1,199 @@
+import { GEN_AI_TOOL_CALL_ARGUMENTS, GEN_AI_TOOL_CALL_RESULT, GEN_AI_TOOL_NAME } from '@sentry/conventions/attributes';
+import type { Span, SpanAttributes } from '@sentry/core';
+import {
+  _INTERNAL_safeDateNow,
+  getActiveSpan,
+  isObjectLike,
+  LRUMap,
+  SPAN_STATUS_ERROR,
+  stringify,
+  withActiveSpan,
+} from '@sentry/core';
+import { _INTERNAL_safeUnref } from '@sentry/core/server';
+import { GEN_AI_TOOL_CALL_ID_ATTRIBUTE } from '../core/gen-ai-attributes';
+import type { VercelAiCallInfo } from '../../integrations/vercel-ai/vercel-ai-dc-subscriber';
+import { MAX_TRACKED_EVE_SPANS } from './constants';
+import {
+  captureToolError,
+  endEveSpan,
+  getEveRecording,
+  getEveSpan,
+  isEveFunctionCall,
+  runKey,
+  startEveSpan,
+} from './spans';
+import type { EveScope } from './types';
+import { getOutcomeStatus, isTurnCancellation, toError } from './utils';
+
+interface RequestedToolCall {
+  toolName: string;
+  input?: unknown;
+  scope: EveScope;
+  requestedAt: number;
+  contextAttributes: SpanAttributes;
+}
+
+/** What `call.requested` keeps in eve's state for `call.settled`, which can run in another process. */
+export interface EveToolCallState {
+  callId: string;
+  toolName: string;
+  scope: EveScope;
+  requestedAt: number;
+}
+
+export interface EveToolCallSettled {
+  outcome: string;
+  reason?: string;
+  output?: unknown;
+  error?: unknown;
+  errorCode?: string;
+  /** When eve settled the call. */
+  acceptedAtMs?: number;
+  /** Only for a tool a channel runs directly. */
+  completedAtMs?: number;
+  durationMs?: number;
+}
+
+// `call.settled` usually follows the tool's end within milliseconds, so the span waits for its result. eve gives an
+// instrumentation handler up to 5s per event; a promoted task can settle much later, and its span ends without the
+// result.
+const SETTLE_TIMEOUT_MS = 5000;
+// eve cancelling the turn, or the task a tool was promoted to.
+const CANCELLATION_REASONS = new Set(['turn-cancelled', 'task-cancelled']);
+
+// Filled by `call.requested` and read where the tool runs: the same process, unless the tool waited for approval.
+const requestedToolCalls = new LRUMap<string, RequestedToolCall>(MAX_TRACKED_EVE_SPANS);
+// Calls that got their span where they ran, so a `call.settled` after that span ended opens no second one.
+const ranToolCalls = new LRUMap<string, true>(MAX_TRACKED_EVE_SPANS);
+
+function toolKey(callId: string): string {
+  return `tool:${callId}`;
+}
+
+export function requestToolCall(callId: string, toolCall: RequestedToolCall): void {
+  requestedToolCalls.set(callId, toolCall);
+}
+
+function startToolSpan(
+  callId: string,
+  toolCall: {
+    toolName: string;
+    scope?: EveScope;
+    functionId?: unknown;
+    input?: unknown;
+    contextAttributes?: SpanAttributes;
+  },
+  startTime?: number,
+): Span {
+  const { toolName, scope, input } = toolCall;
+  const call: VercelAiCallInfo = {
+    type: 'executeTool',
+    event: {
+      functionId: scope?.functionId ?? toolCall.functionId,
+      toolCallId: callId,
+      toolCall: { toolCallId: callId, toolName, input },
+    },
+  };
+  const recording = getEveRecording(call);
+  return startEveSpan(toolKey(callId), 'execute_tool', `execute_tool ${toolName}`, {
+    call,
+    recording,
+    // The run that requested the tool has ended when the tool waited for approval.
+    parentSpan: (scope && getEveSpan(runKey(scope))?.span) ?? getActiveSpan(),
+    startTime,
+    attributes: {
+      ...toolCall.contextAttributes,
+      [GEN_AI_TOOL_NAME]: toolName,
+      [GEN_AI_TOOL_CALL_ID_ATTRIBUTE]: callId,
+      [GEN_AI_TOOL_CALL_ARGUMENTS]: recording.recordInputs && input !== undefined ? stringify(input) : undefined,
+    },
+  });
+}
+
+/**
+ * Run an eve tool with its `execute_tool` span active, so the spans it starts nest under it. The span takes its end
+ * time and status from the tool, and its result from `call.settled`. Returns `undefined` for a tool eve does not run.
+ */
+export function runInEveToolSpan<T>(
+  event: Record<string, unknown> & { toolCallId: string },
+  execute: () => PromiseLike<T>,
+): PromiseLike<T> | undefined {
+  if (!isEveFunctionCall(event)) {
+    return undefined;
+  }
+  const callId = event.toolCallId;
+  const eventToolCall = isObjectLike(event.toolCall) ? event.toolCall : {};
+  const requested = requestedToolCalls.remove(callId);
+  ranToolCalls.set(callId, true);
+  const span = startToolSpan(callId, {
+    toolName: requested?.toolName ?? (typeof eventToolCall.toolName === 'string' ? eventToolCall.toolName : 'unknown'),
+    scope: requested?.scope,
+    functionId: event.functionId,
+    input: requested?.input,
+    contextAttributes: requested?.contextAttributes,
+  });
+  const executed = (): void => {
+    const open = getEveSpan(toolKey(callId));
+    if (open) {
+      open.endTime = _INTERNAL_safeDateNow();
+      open.endTimer = _INTERNAL_safeUnref(setTimeout(() => endEveSpan(toolKey(callId)), SETTLE_TIMEOUT_MS));
+    }
+  };
+  return withActiveSpan(span, async () => {
+    try {
+      const result = await execute();
+      executed();
+      return result;
+    } catch (error) {
+      const cancelled = isTurnCancellation(error);
+      span.setStatus({ code: SPAN_STATUS_ERROR, message: cancelled ? 'cancelled' : 'internal_error' });
+      captureToolError(span, error);
+      executed();
+      throw error;
+    }
+  });
+}
+
+function isCancellation(event: EveToolCallSettled): boolean {
+  return (
+    event.outcome === 'interrupted' &&
+    ((event.reason !== undefined && CANCELLATION_REASONS.has(event.reason)) ||
+      event.error === undefined ||
+      isTurnCancellation(event.error))
+  );
+}
+
+export function settleToolCall(requested: EveToolCallState, event: EveToolCallSettled): void {
+  const { callId } = requested;
+  const status = isCancellation(event) ? 'cancelled' : getOutcomeStatus(event.outcome);
+  const ran = ranToolCalls.remove(callId);
+  // A tool eve ran outside `ai`'s `executeTool` hook, such as a workflow tool, gets its span now.
+  if (!ran && !getEveSpan(toolKey(callId)) && (event.outcome === 'completed' || event.outcome === 'failed')) {
+    const directRun = event.completedAtMs !== undefined && event.durationMs !== undefined;
+    startToolSpan(
+      callId,
+      requestedToolCalls.get(callId) ?? requested,
+      directRun ? (event.completedAtMs ?? 0) - (event.durationMs ?? 0) : requested.requestedAt,
+    );
+  }
+  requestedToolCalls.remove(callId);
+
+  const tool = getEveSpan(toolKey(callId));
+  if (!tool) {
+    return;
+  }
+  const error = status === 'internal_error' ? toError(event.error) : undefined;
+  if (error) {
+    const code = isObjectLike(event.error) && typeof event.error.code === 'string' ? event.error.code : undefined;
+    captureToolError(tool.span, error, code ?? event.errorCode);
+  }
+  endEveSpan(toolKey(callId), {
+    status,
+    error,
+    endTime: event.completedAtMs ?? event.acceptedAtMs,
+    attributes:
+      tool.recording.recordOutputs && event.output !== undefined
+        ? { [GEN_AI_TOOL_CALL_RESULT]: stringify(event.output) }
+        : undefined,
+  });
+}

@@ -2,6 +2,7 @@ import { SENTRY_OP } from '@sentry/conventions/attributes';
 import { GEN_AI_GENERATE_CONTENT } from '@sentry/conventions/op';
 import { getActiveSpan, handleCallbackErrors, spanToJSON } from '@sentry/core';
 import { GEN_AI_TOOL_CALL_ID_ATTRIBUTE } from '../../ai/core/gen-ai-attributes';
+import { runInEveModelCallSpan, runInEveToolSpan } from '../../ai/eve';
 import * as dc from '../../utils/diagnosticsChannel';
 import {
   AI_SDK_TELEMETRY_TRACING_CHANNEL,
@@ -45,6 +46,10 @@ export function registerVercelAiToolTelemetry(): void {
   (carrier.AI_SDK_TELEMETRY_INTEGRATIONS ??= []).push({
     // Runs inside the `languageModelCall` channel span, unless that span was ignored.
     async executeLanguageModelCall({ execute, ...event }) {
+      const eveModelCall = runInEveModelCallSpan(event, execute);
+      if (eveModelCall) {
+        return eveModelCall;
+      }
       const span = isRecordingOff(event) ? getActiveSpan() : undefined;
       const result = await execute();
       if (span && spanToJSON(span).attributes?.[SENTRY_OP] === GEN_AI_GENERATE_CONTENT) {
@@ -54,6 +59,11 @@ export function registerVercelAiToolTelemetry(): void {
     },
 
     executeTool({ execute, ...event }) {
+      const eveTool = runInEveToolSpan(event, execute);
+      if (eveTool) {
+        return eveTool;
+      }
+
       // `ai`'s own tool loop calls this inside its own `executeTool` channel span.
       const activeSpan = getActiveSpan();
       if (activeSpan && spanToJSON(activeSpan).attributes?.[GEN_AI_TOOL_CALL_ID_ATTRIBUTE] === event.toolCallId) {

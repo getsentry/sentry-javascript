@@ -1,5 +1,5 @@
 import { type Integration, setConversationId } from '@sentry/core';
-import { eveIntegration, eveTracePolicy } from '@sentry/server-utils';
+import { eveIntegration, eveSpanEvents, eveTracePolicy, setupEveSpans } from '@sentry/server-utils';
 import { init } from './sdk';
 import type { NodeOptions } from './types';
 
@@ -22,12 +22,11 @@ export interface EveInstrumentationOptions extends NodeOptions {
  * `defineInstrumentation(...)` call site in the user's app instead.
  */
 interface EveInstrumentationProvider {
-  setup: () => void;
+  setup: (context?: { agentName?: string; frameworkVersion?: string }) => void;
   tracePolicy: () => { emit: true; recordInputs: boolean; recordOutputs: boolean };
-  events: {
+  events: typeof eveSpanEvents & {
     'turn.started': (event: { sessionId: string }) => void;
     'step.attempt.started': (event: { scope: { sessionId: string } }) => void;
-    'model.started': (event: { scope: { sessionId: string } }) => void;
   };
 }
 
@@ -46,44 +45,41 @@ interface EveInstrumentationProvider {
  *
  * It:
  * - runs `Sentry.init` with the given options at server startup (`setup`), adding {@link eveIntegration};
- * - asks eve for full gen_ai results ({@link eveTracePolicy}); Sentry filters content by `dataCollection.genAI`
- *   when it builds spans. On eve 1.0.0-rc.10 to 1.13 this also sets the AI SDK's `recordInputs`/`recordOutputs` flags,
- *   which apply to every AI SDK telemetry integration in the app. eve >= 1.14 needs an `otel()` policy, see below;
- * - tags each turn's AI spans with a Sentry conversation id via `turn.started` and `step.attempt.started`
- *   (eve < 0.84) / `model.started` (eve >= 0.84) events — the instrumentation-provider equivalent of `eveConversationHook`. Provider event handlers
- *   receive the session id on the event (`event.sessionId` / `event.scope.sessionId`), unlike hook
- *   handlers, which read it from their context.
- *
- * eve >= 1.14 withholds message and tool content from non-public sessions outside development, unless the app allows
- * it for the whole process:
- *
- * ```ts
- * // agent/instrumentation/otel.ts
- * import { otel } from 'eve/instrumentation/otel';
- *
- * export default otel({
- *   tracePolicy: () => ({ emit: true, recordInputs: true, recordOutputs: true }),
- * });
- * ```
- *
- * This policy also applies to other telemetry destinations, AI Gateway transcripts and eve's workflow data retention.
+ * - on eve >= 1.14, builds the gen_ai spans from the events eve sends this file ({@link eveSpanEvents}): an
+ *   `invoke_agent` span per model run (one step and the tools it calls), with `generate_content`, `execute_tool` and
+ *   `decide` spans under it. eve sends these events content ({@link eveTracePolicy}), so no `otel()` file is needed.
+ *   Content is recorded as `vercelAIIntegration({ recordInputs, recordOutputs })` or `dataCollection.genAI` say, and
+ *   the Vercel AI integration skips the `ai` calls eve makes. A tool that waits for approval gets its span where it
+ *   runs, in the request that resumes the turn;
+ * - on eve < 1.14, leaves tracing to the Vercel AI integration. On eve 1.0.0-rc.10 to 1.13, {@link eveTracePolicy}
+ *   also sets the AI SDK's `recordInputs`/`recordOutputs` flags, which apply to every AI SDK telemetry integration in
+ *   the app;
+ * - tags each AI span with a Sentry conversation id, the eve session id unless `getConversationId` says otherwise.
  */
 export function eveInstrumentation(options: EveInstrumentationOptions = {}): EveInstrumentationProvider {
   const { getConversationId, ...initOptions } = options;
 
-  const setConversationIdFromSession = (sessionId: string): void => {
-    setConversationId(getConversationId ? getConversationId({ session: { id: sessionId } }) : sessionId);
-  };
+  // Sets the conversation id on the scope before the handler starts spans.
+  const withConversationId =
+    <E, C>(getSessionId: (event: E) => string, handler?: (event: E, context?: C) => void) =>
+    (event: E, context?: C): void => {
+      const sessionId = getSessionId(event);
+      setConversationId(getConversationId ? getConversationId({ session: { id: sessionId } }) : sessionId);
+      handler?.(event, context);
+    };
 
   return {
-    setup() {
+    setup(context) {
+      setupEveSpans(context);
       init({ ...initOptions, integrations: withEveIntegration(initOptions.integrations) });
     },
     tracePolicy: eveTracePolicy,
     events: {
-      'turn.started': event => setConversationIdFromSession(event.sessionId),
-      'step.attempt.started': event => setConversationIdFromSession(event.scope.sessionId),
-      'model.started': event => setConversationIdFromSession(event.scope.sessionId),
+      ...eveSpanEvents,
+      'delivery.consumed': withConversationId(event => event.sessionId, eveSpanEvents['delivery.consumed']),
+      'turn.started': withConversationId(event => event.sessionId),
+      'step.attempt.started': withConversationId(event => event.scope.sessionId),
+      'model.started': withConversationId(event => event.scope.sessionId, eveSpanEvents['model.started']),
     },
   };
 }

@@ -1,7 +1,7 @@
 /** Shared, state-free helpers for the Vercel AI (`ai`) channel subscribers, plus the streamed model-call tap. */
 
 import type { Span } from '@sentry/core';
-import { isObjectLike, SPAN_STATUS_ERROR } from '@sentry/core';
+import { isObjectLike, SPAN_STATUS_ERROR, spanToJSON } from '@sentry/core';
 import { recordTimeToFirstChunk } from '../../ai/core/time-to-first-chunk';
 
 /** Narrow to a string, or `undefined` for anything else. */
@@ -17,6 +17,15 @@ export function asNumber(value: unknown): number | undefined {
 /** Add two optional numbers, treating a missing operand as `0` but returning `undefined` when both are absent. */
 export function sum(a: number | undefined, b: number | undefined): number | undefined {
   return a === undefined && b === undefined ? undefined : (a ?? 0) + (b ?? 0);
+}
+
+/** Add `value` into a span's numeric token attribute, using the span itself as the running sum. */
+export function addTokensToSpan(span: Span, attribute: string, value: number | undefined): void {
+  if (value === undefined) {
+    return;
+  }
+  const current = spanToJSON(span).attributes[attribute];
+  span.setAttribute(attribute, (typeof current === 'number' ? current : 0) + value);
 }
 
 /*

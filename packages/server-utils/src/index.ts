@@ -19,6 +19,7 @@ export {
   tracingChannel as diagnosticsTracingChannel,
 } from './utils/diagnosticsChannel';
 export { eveConversationHook, eveIntegration, eveTracePolicy } from './eve';
+export { eveSpanEvents, setupEveSpans } from './ai/eve';
 export { getInstrumentedModuleNames } from './orchestrion/config';
 export {
   fastifyIntegration,

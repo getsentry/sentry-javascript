@@ -1,5 +1,6 @@
 import { defineIntegration, waitForTracingChannelBinding, type IntegrationFn } from '@sentry/core';
 import { subscribeVercelAiTracingChannel, type VercelAiChannelOptions } from './vercel-ai-dc-subscriber';
+import { setVercelAiOptions } from './options';
 import { registerVercelAiToolTelemetry } from './vercel-ai-tool-telemetry';
 import * as dc from '../../utils/diagnosticsChannel';
 import { invokeOrchestrionInstrumentation } from '../../orchestrion/instrumentation';
@@ -26,6 +27,7 @@ const _vercelAIIntegration = ((options: VercelAiOptions = {}) => {
       registerVercelAiToolTelemetry();
     },
     setup(client) {
+      setVercelAiOptions(client, options);
       invokeOrchestrionInstrumentation(client, vercelAiModuleNames, instrumentVercelAiOrchestrion, [options]);
     },
   };
