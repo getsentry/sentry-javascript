@@ -2,6 +2,7 @@
  * Replace plugin docs: https://rolldown.rs/builtin-plugins/replace#replace-plugin
  */
 
+import * as fs from 'node:fs';
 import { builtinModules } from 'node:module';
 import * as nodePath from 'node:path';
 import { replacePlugin } from 'rolldown/plugins';
@@ -300,6 +301,44 @@ export function makeCjsExportsSplitPlugin(splittable) {
             // drops the body, reads yield `undefined` rather than throwing on destructuring, so
             // injection degrades to a caught warning exactly as it does on the rollup build.
             .replaceAll(`${name}()`, `(${name}__cjs.v ?? {})`);
+        }
+      }
+    },
+  };
+}
+
+// Keep these two in sync: the `files` entry in package.json, and the check for the files that it matches.
+const SHIPPED_SOURCES = '/src/**/*.ts';
+const isShippedSource = (packageDir, file) =>
+  file.startsWith(nodePath.join(packageDir, 'src') + nodePath.sep) && file.endsWith('.ts');
+
+/**
+ * Removes the embedded sources from source maps, because the package already ships them in `src/`.
+ *
+ * Remove the whole `sourcesContent` field or nothing: rspack and some Rollup plugins lose sources if single entries are
+ * `null`. So a map that includes a bundled dependency keeps all its content.
+ */
+export function makeOmitSourcesContentPlugin() {
+  const packageDir = process.cwd();
+  const { name, files = [] } = JSON.parse(fs.readFileSync(nodePath.join(packageDir, 'package.json'), 'utf8'));
+  if (!files.includes(SHIPPED_SOURCES)) {
+    throw new Error(
+      `You used the makeOmitSourcesContentPlugin() rollup utility, but ${name} does not publish its sources. Please add "${SHIPPED_SOURCES}" to \`files\` in its package.json.`,
+    );
+  }
+
+  return {
+    name: 'omit-sources-content',
+    generateBundle(outputOptions, bundle) {
+      for (const asset of Object.values(bundle)) {
+        if (asset.type !== 'asset' || !asset.fileName.endsWith('.js.map')) continue;
+
+        const mapDir = nodePath.dirname(nodePath.resolve(packageDir, outputOptions.dir, asset.fileName));
+        const { sourcesContent: _, ...map } = JSON.parse(asset.source);
+        const allShipped = map.sources.every(source => isShippedSource(packageDir, nodePath.resolve(mapDir, source)));
+
+        if (allShipped) {
+          asset.source = JSON.stringify(map);
         }
       }
     },

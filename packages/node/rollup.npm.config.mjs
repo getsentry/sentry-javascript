@@ -4,6 +4,7 @@ import {
   makeEsmVariantsFlat,
   makeNPMConfigVariants,
   makeOrchestrionLoader,
+  plugins,
 } from '@sentry-internal/rollup-utils';
 import { createWorkerCodeBuilder } from './rollup.anr-worker.config.mjs';
 
@@ -63,6 +64,7 @@ export default [
               preserveModules: true,
             },
             plugins: [
+              plugins.makeOmitSourcesContentPlugin(),
               makeLazyReplacePlugin(
                 {
                   AnrWorkerScript: getAnrBase64Code,
