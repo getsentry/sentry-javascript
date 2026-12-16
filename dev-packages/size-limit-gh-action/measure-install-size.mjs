@@ -11,7 +11,8 @@ const PACKAGES = ['@sentry/node', '@sentry/aws-serverless'];
 
 const NPM_ARGS = [
   'install',
-  // Fixed, so that the result does not depend on the machine that measures. pnpm ignores `libc` on macOS.
+  // Fixed, so that the result does not depend on the machine that measures. This is why we use npm: on macOS, pnpm
+  // ignores `libc` and also installs the musl binaries.
   '--os=linux',
   '--cpu=x64',
   '--libc=glibc',

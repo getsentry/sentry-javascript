@@ -73,7 +73,7 @@ async function run() {
   }
 
   bodyParts.push(markdownTable(formatResults(baseline?.results, current)));
-  bodyParts.push(...formatInstallSizeReport(baseline?.installSizes, installSizes));
+  bodyParts.push(...reportInstallSizes(baseline?.installSizes, installSizes));
   if (baseline) {
     bodyParts.push(`[View base workflow run](${baseline.workflowRun.html_url})`);
   }
@@ -96,6 +96,18 @@ async function readInstallSizes() {
   } catch (error) {
     core.warning(`Unable to read the install sizes: ${error.message}`);
     return undefined;
+  }
+}
+
+/**
+ * An error in this report must not fail the bundle size check, for example when a baseline has an older format.
+ */
+function reportInstallSizes(base, current) {
+  try {
+    return formatInstallSizeReport(base, current);
+  } catch (error) {
+    core.warning(`Unable to report the install sizes: ${error.message}`);
+    return [];
   }
 }
 

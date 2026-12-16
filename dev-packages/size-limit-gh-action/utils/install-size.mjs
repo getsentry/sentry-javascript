@@ -9,9 +9,10 @@ const WARNING_THRESHOLD_BYTES = 1024 * 1024;
 const MAX_LISTED_PACKAGES = 5;
 
 const DESCRIPTION =
-  'Sum of all file sizes after `npm install --ignore-scripts` into an empty project on linux-x64 (glibc). ' +
-  'Packages of this repository come from the PR build, all others from npm, so their releases also change these ' +
-  'numbers. This report never fails the check.';
+  'This is the total file size of a package and all its dependencies after `npm install`. A Docker image or an AWS ' +
+  'Lambda function grows by about this size if you do not bundle your code. We measure for Linux x64 (glibc), without ' +
+  'install scripts. New releases of third-party packages can also change these numbers. A larger install size does not ' +
+  'fail this check.';
 
 /**
  * Both `base` and `current` are optional, because a failed measurement must not affect the bundle size check.
@@ -19,18 +20,20 @@ const DESCRIPTION =
 export function formatInstallSizeReport(base, current) {
   const heading = '### Install size';
   if (!current) {
-    return [heading, 'The install size could not be measured. See the "Measure install size" step of this job.'];
+    return [heading, 'We could not measure the install size. The log of the Size Check job shows the error.'];
   }
 
   return [
     heading,
-    ...(base ? getWarnings(base, current) : ['No baseline install sizes found, so there is no comparison.']),
+    ...(base
+      ? getWarnings(base, current)
+      : ['There are no install sizes to compare with, so this table shows only the current values.']),
     markdownTable([
       ['Package', 'Size', '% Change', 'Change', 'Files'],
       ...Object.values(current).map(({ name, size, files }) => [
         name,
-        formatMebibytes(size),
-        ...formatComparison(base?.[name], { size, files }),
+        formatBinaryBytes(size),
+        ...(base ? formatComparison(base[name], { size, files }) : ['-', '-', `${files}`]),
       ]),
     ]),
     DESCRIPTION,
@@ -39,11 +42,11 @@ export function formatInstallSizeReport(base, current) {
 
 function formatComparison(base, { size, files }) {
   if (!base) {
-    return ['', '', `${files}`];
+    return ['added', 'added', `${files}`];
   }
 
   const difference = size - base.size;
-  const icon = difference > WARNING_THRESHOLD_BYTES ? ' ⚠️' : '';
+  const icon = isLargeIncrease(difference) ? ' ⚠️' : '';
   return [
     formatPercentageChange(base.size, size),
     difference === 0 ? '-' : `${formatDifference(difference)}${icon}`,
@@ -53,11 +56,16 @@ function formatComparison(base, { size, files }) {
 
 function getWarnings(base, current) {
   return Object.values(current)
-    .filter(({ name, size }) => base[name] && size - base[name].size > WARNING_THRESHOLD_BYTES)
+    .filter(({ name, size }) => base[name] && isLargeIncrease(size - base[name].size))
     .map(({ name, size, packages }) => {
-      const increase = formatMebibytes(size - base[name].size);
-      return `⚠️ A full install of \`${name}\` grows by ${increase}: ${listLargestIncreases(base[name].packages, packages)}`;
+      const increase = formatBinaryBytes(size - base[name].size);
+      const largestIncreases = listLargestIncreases(base[name].packages, packages);
+      return `⚠️ The install size of \`${name}\` is ${increase} larger than the baseline. Largest increases: ${largestIncreases}.`;
     });
+}
+
+function isLargeIncrease(difference) {
+  return difference > WARNING_THRESHOLD_BYTES;
 }
 
 function listLargestIncreases(base, current) {
@@ -66,18 +74,18 @@ function listLargestIncreases(base, current) {
     .filter(({ increase }) => increase > 0)
     .sort((a, b) => b.increase - a.increase)
     .slice(0, MAX_LISTED_PACKAGES)
-    .map(({ name, increase }) => `\`${name}\` ${formatDifference(increase)}`)
+    .map(({ name, increase }) => `\`${name}\` (${formatDifference(increase)})`)
     .join(', ');
 }
 
 function formatDifference(value) {
-  return `${formatSign(value)}${formatMebibytes(value)}`;
+  return `${formatSign(value)}${formatBinaryBytes(value)}`;
 }
 
 function formatSign(value) {
   return value > 0 ? '+' : '';
 }
 
-function formatMebibytes(value) {
+function formatBinaryBytes(value) {
   return bytes.format(value, { mode: 'binary', unitSeparator: ' ' });
 }
