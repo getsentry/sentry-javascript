@@ -13,7 +13,8 @@ export type GlobalObjWithIntegrationOptions = { _sentryNuxtVueIntegrationOptions
 // its options for the Sentry Client Module to pick them up when initializing the actual vueIntegration.
 
 /**
- * Captures errors from Vue components and can trace component lifecycles in Nuxt apps.
+ * Captures errors from Vue components in Nuxt apps. Set `tracingOptions.trackComponents` to also trace component
+ * lifecycles.
  */
 export const vueIntegration = defineIntegration((options: Options = {}) => {
   return {
