@@ -20,6 +20,7 @@ interface EveCall {
   input: unknown;
   span?: Span;
   settled?: boolean;
+  outputSent?: boolean;
   result?: unknown;
   waiter?: (result: unknown) => void;
 }
@@ -34,12 +35,13 @@ interface EveRequest {
 // The settle event arrives just after `ai` would end the span, so the span waits up to this long for it.
 const EVE_SETTLED_TIMEOUT_MS = 1000;
 
-// A model call's input arrives while its `invoke_agent` span is active.
+// A model call's input and its settle event arrive while its `invoke_agent` span is active.
 const eveModelInputBySpan = new WeakMap<Span, EveModelInput>();
+const eveModelCallByInvokeAgentSpan = new WeakMap<Span, Span>();
 // Per request: providers may reuse tool call ids across responses, and the data is dropped with the request.
 const eveRequests = new WeakMap<Span, EveRequest>();
 const eveCallBySpan = new WeakMap<Span, EveCall>();
-// Spans eve sent content for, so outputs `ai` withheld may be recorded from the raw result.
+// Spans eve sent the output for, so outputs `ai` withheld may be recorded from the raw result.
 const eveContentSpans = new WeakSet<Span>();
 
 export function setEveModelInput(input: EveModelInput): void {
@@ -56,19 +58,37 @@ export function withEveModelInput(
   invokeAgentSpan: Span | undefined,
 ): Record<string, unknown> | undefined {
   const input = invokeAgentSpan && eveModelInputBySpan.get(invokeAgentSpan);
-  return input && { ...event, ...definedFields(input) };
+  if (!input) {
+    return undefined;
+  }
+  eveModelInputBySpan.delete(invokeAgentSpan);
+  return { ...event, ...definedFields(input) };
 }
 
-/** Mark a model call built from eve's input, and give its `invoke_agent` span the first input it saw. */
+/** Track a model call built from eve's input, and give its `invoke_agent` span the first input it saw. */
 export function markEveModelCall(span: Span, invokeAgentSpan: Span | undefined, inputAttributes: SpanAttributes): void {
-  eveContentSpans.add(span);
-  if (!invokeAgentSpan || eveContentSpans.has(invokeAgentSpan)) {
+  if (!invokeAgentSpan) {
     return;
   }
-  eveContentSpans.add(invokeAgentSpan);
+  eveModelCallByInvokeAgentSpan.set(invokeAgentSpan, span);
   const attributes = spanToJSON(invokeAgentSpan).attributes;
   if (attributes[SENTRY_OP] === GEN_AI_INVOKE_AGENT && !attributes[GEN_AI_INPUT_MESSAGES]) {
     invokeAgentSpan.setAttributes(inputAttributes);
+  }
+}
+
+/** `model.call.settled`, which arrives just before the model call span ends. */
+export function settleEveModelCall(outputSent: boolean): void {
+  const invokeAgentSpan = getActiveSpan();
+  const span = invokeAgentSpan && eveModelCallByInvokeAgentSpan.get(invokeAgentSpan);
+  if (!invokeAgentSpan || !span) {
+    return;
+  }
+  eveModelCallByInvokeAgentSpan.delete(invokeAgentSpan);
+  // eve can send the input but withhold the output.
+  if (outputSent) {
+    eveContentSpans.add(span);
+    eveContentSpans.add(invokeAgentSpan);
   }
 }
 
@@ -109,13 +129,17 @@ export function startEveCall(idempotencyKey: string, input: unknown, toolCallId?
   }
 }
 
-/** `call.settled` or `decision.settled`, with the result in the shape `ai` would have published. */
-export function settleEveCall(idempotencyKey: string, result: unknown): void {
+/**
+ * `call.settled` or `decision.settled`, with the result in the shape `ai` would have published. A result can carry
+ * usage without the output, when eve withholds it.
+ */
+export function settleEveCall(idempotencyKey: string, result: unknown, outputSent = result !== undefined): void {
   const request = getEveRequest(getActiveSpan());
   const call = request?.calls.get(idempotencyKey);
   if (!request || !call) {
     return;
   }
+  call.outputSent = outputSent;
   if (call.waiter) {
     call.waiter(result);
   } else if (call.span?.isRecording()) {
@@ -176,7 +200,7 @@ export function waitForEveCall(span: Span, done: (result: unknown) => void): boo
     clearTimeout(timer);
     request.calls.delete(call.idempotencyKey);
     // eve sent the output, so it is recorded even where `ai` would have stripped it, e.g. an empty tool result.
-    if (result !== undefined) {
+    if (call.outputSent) {
       eveContentSpans.add(span);
     }
     done(result);
@@ -188,6 +212,15 @@ export function waitForEveCall(span: Span, done: (result: unknown) => void): boo
   timer = _INTERNAL_safeUnref(setTimeout(() => finish(undefined), EVE_SETTLED_TIMEOUT_MS));
   call.waiter = finish;
   return true;
+}
+
+/** A span that ended without waiting no longer needs its call. */
+export function releaseEveCall(span: Span): void {
+  const call = eveCallBySpan.get(span);
+  if (call) {
+    eveCallBySpan.delete(span);
+    getEveRequest(span)?.calls.delete(call.idempotencyKey);
+  }
 }
 
 function definedFields(object: Record<string, unknown>): Record<string, unknown> {

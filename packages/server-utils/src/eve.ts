@@ -3,6 +3,7 @@ import {
   type EveModelInput,
   setEveModelInput,
   settleEveCall,
+  settleEveModelCall,
   startEveCall,
 } from './integrations/vercel-ai/eve-content';
 import { markEveGenAiRecordingDefault } from './integrations/vercel-ai/gen-ai-recording-mode';
@@ -91,6 +92,9 @@ export const eveContentEvents = {
       setEveModelInput(event.input);
     }
   },
+  'model.call.settled': (event: { content?: unknown }): void => {
+    settleEveModelCall(event.content !== undefined);
+  },
   'call.requested': (event: { callId: string; idempotencyKey: string; input?: unknown }): void => {
     startEveCall(event.idempotencyKey, event.input, event.callId);
   },
@@ -103,20 +107,23 @@ export const eveContentEvents = {
   },
   'decision.settled': (event: {
     idempotencyKey: string;
+    outcome?: string;
     output?: { answers?: unknown };
     usage?: unknown;
     responseId?: string;
     responseModelId?: string;
   }): void => {
+    // Usage and the response id are not content, so they come even when eve withholds the answers.
     settleEveCall(
       event.idempotencyKey,
-      event.output?.answers
+      event.outcome === 'completed'
         ? {
-            answers: event.output.answers,
+            answers: event.output?.answers,
             usage: event.usage,
             response: { id: event.responseId, modelId: event.responseModelId },
           }
         : undefined,
+      event.output?.answers !== undefined,
     );
   },
 };

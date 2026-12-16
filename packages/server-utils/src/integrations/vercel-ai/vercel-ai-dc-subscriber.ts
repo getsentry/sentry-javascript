@@ -69,6 +69,7 @@ import {
   claimEveToolCall,
   hasEveContent,
   markEveModelCall,
+  releaseEveCall,
   waitForEveCall,
   withEveModelInput,
 } from './eve-content';
@@ -402,11 +403,19 @@ function getNonStreamResult(span: Span, data: VercelAiChannelMessage): unknown {
 
 /** `ai` withheld the output of a tool or `decide()` call eve made, so the span waits for the one eve sends. */
 function deferEveSpanEnd(span: Span, data: VercelAiChannelMessage, end: () => void): boolean {
+  if (data.type !== 'executeTool' && data.type !== 'experimental_decide' && data.type !== 'experimental_evaluate') {
+    return false;
+  }
+  if (!span.isRecording()) {
+    releaseEveCall(span);
+    return false;
+  }
   const withheld =
     data.type === 'executeTool'
       ? isObjectLike(data.result) && isStrippedInput(data.result.output)
       : data.result === undefined;
   if ('error' in data || !withheld) {
+    releaseEveCall(span);
     return false;
   }
   return waitForEveCall(span, result => {
@@ -436,11 +445,6 @@ function deferStreamedModelCallEnd(span: Span, data: VercelAiChannelMessage, end
 
   const callId = asString(data.event.callId);
   const invokeAgentSpan = callId ? invokeAgentSpanByCallId.get(callId) : undefined;
-  const { recordOutputs } = getRecordingOptions(
-    data.event,
-    invokeAgentSpan && integrationRecordingBySpan.get(invokeAgentSpan),
-    data.result === undefined && !hasEveContent(span),
-  );
   result.stream = tapModelCallStream(
     span,
     stream,
@@ -451,6 +455,12 @@ function deferStreamedModelCallEnd(span: Span, data: VercelAiChannelMessage, end
       fallbackChannelResults.set(span, { ...result, ...streamedResultToChannelResult(final) });
       end();
       if (invokeAgentSpan) {
+        // Read once the stream is done: eve says whether it sent the output just before that.
+        const { recordOutputs } = getRecordingOptions(
+          data.event,
+          integrationRecordingBySpan.get(invokeAgentSpan),
+          data.result === undefined && !hasEveContent(span),
+        );
         enrichInvokeAgentFromStream(invokeAgentSpan, final, recordOutputs);
       }
     },
@@ -746,6 +756,10 @@ function buildModelCallSpan(
   });
   if (eveInput) {
     markEveModelCall(span, invokeAgentSpan, inputMessageAttributes);
+    // `ai` drops the `tools` it would harvest descriptions from.
+    if (recordInputs) {
+      recordToolDescriptions(callId, input.tools);
+    }
   }
   return span;
 }

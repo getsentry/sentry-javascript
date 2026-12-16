@@ -6,6 +6,7 @@ import {
   GEN_AI_TOOL_CALL_ARGUMENTS,
   GEN_AI_TOOL_CALL_RESULT,
   GEN_AI_TOOL_DEFINITIONS,
+  GEN_AI_TOOL_DESCRIPTION,
   GEN_AI_USAGE_INPUT_TOKENS,
 } from '@sentry/conventions/attributes';
 import { type TracingChannel, tracingChannel } from 'node:diagnostics_channel';
@@ -176,8 +177,13 @@ describe('Vercel AI content from eve events', () => {
   }
 
   // A model call whose result `ai` withheld but the telemetry wrapper kept.
-  function recordedModelCall(input?: EveModelInput): Record<string, unknown> {
-    const modelCall = startModelCall(startInvokeAgent(input));
+  // `outputSent` is whether eve's `model.call.settled` carried the output.
+  function recordedModelCall(input?: EveModelInput, outputSent = true): Record<string, unknown> {
+    const invokeAgent = startInvokeAgent(input);
+    const modelCall = startModelCall(invokeAgent);
+    withActiveSpan(invokeAgent, () =>
+      eveContentEvents['model.call.settled']({ content: outputSent ? [{ type: 'text', text: 'Sunny.' }] : undefined }),
+    );
     fallbackChannelResults.set(modelCall, {
       content: [{ type: 'text', text: 'It is sunny in Paris.' }],
       finishReason: { unified: 'stop', raw: 'stop' },
@@ -254,6 +260,51 @@ describe('Vercel AI content from eve events', () => {
     expect(recorded[GEN_AI_OUTPUT_MESSAGES]).toBe(
       '[{"role":"assistant","parts":[{"type":"text","content":"It is sunny in Paris."}],"finish_reason":"stop"}]',
     );
+  });
+
+  it('does not reuse the input eve sent for an earlier model call', () => {
+    setupEveClient();
+    const invokeAgent = startInvokeAgent(eveInput);
+    startModelCall(invokeAgent);
+
+    const retry = startModelCall(invokeAgent);
+
+    expect(attributes(retry)[GEN_AI_INPUT_MESSAGES]).toBeUndefined();
+  });
+
+  it('backfills tool descriptions from the tools eve sent', () => {
+    setupEveClient();
+    const invokeAgent = startInvokeAgent({
+      ...eveInput,
+      tools: [{ type: 'function', name: 'get_weather', description: 'Get the weather for a city.' }],
+    });
+    startModelCall(invokeAgent);
+
+    const tool = withActiveSpan(invokeAgent, () =>
+      createSpanFromMessage(
+        {
+          type: 'executeTool',
+          event: {
+            callId: 'call-1',
+            toolCallId: 'call_weather_1',
+            toolCall: { toolName: 'get_weather', toolCallId: 'call_weather_1' },
+            recordInputs: false,
+          },
+        } as Message,
+        {},
+      ),
+    )!;
+
+    expect(attributes(tool)[GEN_AI_TOOL_DESCRIPTION]).toBe('Get the weather for a city.');
+  });
+
+  it('records no output when eve sent the input but withheld the output', () => {
+    setupEveClient();
+
+    const recorded = recordedModelCall(eveInput, false);
+
+    expect(recorded[GEN_AI_INPUT_MESSAGES]).toBeDefined();
+    expect(recorded[GEN_AI_OUTPUT_MESSAGES]).toBeUndefined();
   });
 
   it('records outputs ai withheld when eve sent the call content', () => {
@@ -503,6 +554,7 @@ describe('Vercel AI content from eve events', () => {
     function settleDecision(): void {
       eveContentEvents['decision.settled']({
         idempotencyKey: key,
+        outcome: 'completed',
         output: { answers: result.answers },
         usage: result.usage,
         responseId: 'decide-1',
@@ -644,6 +696,18 @@ describe('Vercel AI content from eve events', () => {
         expect(decide.data?.[GEN_AI_OUTPUT_MESSAGES]).toBe(
           '[{"type":"evaluation","answers":{"urgent":{"type":"noul","noul":0.82}}}]',
         );
+      });
+
+      it('records the usage eve sent for a decision whose answers it withheld', async () => {
+        await inTool(async () => {
+          startDecision();
+          await channel.tracePromise(async () => undefined, { type: 'experimental_decide', event: decideEvent });
+          eveContentEvents['decision.settled']({ idempotencyKey: key, outcome: 'completed', usage: result.usage });
+        });
+
+        const decide = spanToStaticSpanJSON(endedSpans[0]!);
+        expect(decide.data?.[GEN_AI_USAGE_INPUT_TOKENS]).toBe(11);
+        expect(decide.data?.[GEN_AI_OUTPUT_MESSAGES]).toBeUndefined();
       });
 
       it('does not wait for decision.settled when the decide call failed', async () => {
