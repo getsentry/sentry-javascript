@@ -10,6 +10,7 @@ import {
   startInactiveSpan,
   withActiveSpan,
 } from '@sentry/core';
+import { _INTERNAL_safeUnref } from '@sentry/core/server';
 import { runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
 import { getGenAiSpanOp, resolveGenAiCallRecording } from '../core/utils';
 import type { GenAiOptions } from '../core/utils';
@@ -26,7 +27,15 @@ export interface EveSpan {
   recording: Required<GenAiOptions>;
   /** When the work ended, if that was before the event that ends the span. It wins over that event's time. */
   endTime?: number;
+  /** How the work ended, if it failed before the event that ends the span. */
+  status?: EveSpanStatus;
+  error?: unknown;
+  /** Ends a span whose work ended, if the event that ends it never comes. */
   endTimer?: ReturnType<typeof setTimeout>;
+  /** Whether a run's input is recorded yet: the input of its first model call. */
+  inputRecorded?: boolean;
+  /** The inputs of the tool calls a run requested, kept only while the run is open. */
+  toolInputs?: Map<string, unknown>;
 }
 
 // A full map ends the span it drops: its terminal event never came.
@@ -38,6 +47,8 @@ const modelCallSpansByRequest = new WeakMap<Span, Span>();
 // The model of each eve `decide()` between `decision.started` and `decision.settled`, by eve's key.
 const pendingDecisions = new Map<string, string>();
 const capturedToolSpans = new WeakSet<Span>();
+// Spans whose work ended and that wait for their terminal event, for `endPendingEveSpans`.
+const pendingSpans = new Set<string>();
 
 export function runKey(scope: EveScope): string {
   return `${scope.sessionId}:${scope.runId}:${scope.attempt}`;
@@ -99,7 +110,11 @@ interface EndOptions {
   endTime?: SpanTimeInput;
 }
 
-function finishEveSpan(open: EveSpan, { status = 'ok', error, attributes, endTime }: EndOptions): void {
+function finishEveSpan(open: EveSpan, options: EndOptions): void {
+  const { attributes, endTime } = options;
+  // A failure the work reported wins over an event that does not report one.
+  const status = options.status !== undefined && options.status !== 'ok' ? options.status : (open.status ?? 'ok');
+  const error = options.error ?? open.error;
   clearTimeout(open.endTimer);
   open.span.setAttributes(attributes ?? {});
   if (status !== 'ok') {
@@ -114,7 +129,25 @@ function finishEveSpan(open: EveSpan, { status = 'ok', error, attributes, endTim
   open.span.end(open.endTime ?? endTime);
 }
 
+/** Wait for the event that ends `key`'s span for at most `timeoutMs`, and end it then. */
+export function endEveSpanLater(key: string, timeoutMs: number): void {
+  const open = spans.get(key);
+  if (open) {
+    clearTimeout(open.endTimer);
+    open.endTimer = _INTERNAL_safeUnref(setTimeout(() => endEveSpan(key), timeoutMs));
+    pendingSpans.add(key);
+  }
+}
+
+/** End the spans that wait for their terminal event, with what their work recorded. */
+export function endPendingEveSpans(): void {
+  for (const key of pendingSpans) {
+    endEveSpan(key);
+  }
+}
+
 export function endEveSpan(key: string, options: EndOptions = {}): void {
+  pendingSpans.delete(key);
   const open = spans.remove(key);
   if (open) {
     finishEveSpan(open, options);

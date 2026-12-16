@@ -13,7 +13,7 @@ import {
   VERCEL_AI_SETTINGS_CONTEXT_KEY_BASE,
 } from '@sentry/conventions/attributes';
 import type { SpanAttributes } from '@sentry/core';
-import { _INTERNAL_safeDateNow, getActiveSpan, isObjectLike, parseSemver, spanToJSON, stringify } from '@sentry/core';
+import { _INTERNAL_safeDateNow, getActiveSpan, isObjectLike, parseSemver, stringify } from '@sentry/core';
 import { getEvaluationInputMessages, getEvaluationOutputMessages } from '../core/decide';
 import {
   buildInputMessageAttributes,
@@ -37,7 +37,7 @@ import type { EveToolCallSettled, EveToolCallState } from './tools';
 import type { EveContentPart, EveHandlerContext, EveModelInput, EveScope, EveUsage } from './types';
 import { addUsage, getOutcomeStatus, getUsageAttributes, setModelOutput } from './utils';
 
-export { isEveAiSdkCall, runInEveModelCallSpan } from './spans';
+export { endPendingEveSpans, isEveAiSdkCall, runInEveModelCallSpan } from './spans';
 export { runInEveToolSpan } from './tools';
 
 let enabled = false;
@@ -164,8 +164,9 @@ export const eveSpanEvents = {
         },
       });
       // The run's input is what its first model call got, if the run records inputs.
-      if (run?.recording.recordInputs && !spanToJSON(run.span).attributes[GEN_AI_INPUT_MESSAGES]) {
+      if (run?.recording.recordInputs && !run.inputRecorded && input[GEN_AI_INPUT_MESSAGES]) {
         run.span.setAttributes(input);
+        run.inputRecorded = true;
       }
       setModelCallSpan(span);
     },
@@ -220,9 +221,11 @@ export const eveSpanEvents = {
     ) => {
       const run = getEveSpan(runKey(event.scope));
       const requestedAt = event.startedAtMs ?? _INTERNAL_safeDateNow();
+      if (run && event.input !== undefined) {
+        (run.toolInputs ??= new Map()).set(event.callId, event.input);
+      }
       requestToolCall(event.callId, {
         toolName: event.toolName,
-        input: event.input,
         scope: event.scope,
         requestedAt,
         contextAttributes: run ? runtimeContextAttributes(run.call.event.runtimeContext) : {},

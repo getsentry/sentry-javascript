@@ -11,6 +11,9 @@ const [eveMajor = 0, eveMinor = 0] = eveVersion.split('.').map(part => parseInt(
 /** eve >= 1.14 is traced from its instrumentation events, older versions through the Vercel AI integration. */
 export const HAS_EVE_EVENT_SPANS = eveMajor > 1 || (eveMajor === 1 && eveMinor >= 14);
 
+/** eve reports its own `decide()` calls to instrumentation providers from 1.15. */
+export const HAS_EVE_DECISION_EVENTS = eveMajor > 1 || (eveMajor === 1 && eveMinor >= 15);
+
 /**
  * Drive one agent turn through eve's default HTTP channel and wait for it to
  * settle, so the agent has finished and its spans have been flushed before we

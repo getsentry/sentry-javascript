@@ -2,6 +2,8 @@ import * as SentryCore from '@sentry/core';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { eveConversationHook, eveIntegration, eveTracePolicy } from '../src/eve';
 import { isEveGenAiRecordingDefault } from '../src/integrations/vercel-ai/gen-ai-recording-mode';
+import { vercelAIIntegration } from '../src/integrations/vercel-ai';
+import { getDefaultTestClientOptions, TestClient } from './mocks/client';
 
 describe('eveConversationHook', () => {
   afterEach(() => {
@@ -72,7 +74,46 @@ describe('eveIntegration', () => {
 });
 
 describe('eveTracePolicy', () => {
-  test('asks for full results, since Sentry filters content itself when it builds spans', () => {
+  afterEach(() => {
+    SentryCore.getMainCarrier().__SENTRY__ = undefined;
+  });
+
+  function setupClient(options: Partial<Parameters<typeof getDefaultTestClientOptions>[0]> = {}): void {
+    SentryCore.getMainCarrier().__SENTRY__ = undefined;
+    const client = new TestClient(
+      getDefaultTestClientOptions({ dsn: 'https://public@dsn.ingest.sentry.io/1337', ...options }),
+    );
+    SentryCore.setCurrentClient(client);
+    client.init();
+  }
+
+  test('asks for content by default', () => {
+    setupClient();
+
+    expect(eveTracePolicy()).toEqual({ emit: true, recordInputs: true, recordOutputs: true });
+  });
+
+  test('follows dataCollection.genAI', () => {
+    setupClient({ dataCollection: { genAI: { inputs: false, outputs: true } } });
+
+    expect(eveTracePolicy()).toEqual({ emit: true, recordInputs: false, recordOutputs: true });
+  });
+
+  test("follows vercelAIIntegration's boolean options over dataCollection.genAI", () => {
+    setupClient({
+      dataCollection: { genAI: { inputs: false, outputs: false } },
+      integrations: [vercelAIIntegration({ recordInputs: true, recordOutputs: false })],
+    });
+
+    expect(eveTracePolicy()).toEqual({ emit: true, recordInputs: true, recordOutputs: false });
+  });
+
+  test('asks for content a vercelAIIntegration option function decides on per call', () => {
+    setupClient({
+      dataCollection: { genAI: { inputs: false, outputs: false } },
+      integrations: [vercelAIIntegration({ recordInputs: () => false, recordOutputs: () => false })],
+    });
+
     expect(eveTracePolicy()).toEqual({ emit: true, recordInputs: true, recordOutputs: true });
   });
 });

@@ -28,6 +28,14 @@ describe('eveInstrumentation', () => {
     ]);
   });
 
+  test('flushes Sentry when eve flushes the provider', async () => {
+    const flush = vi.spyOn(SentryCore, 'flush').mockResolvedValue(true);
+
+    await eveInstrumentation().flush();
+
+    expect(flush).toHaveBeenCalledWith(2000);
+  });
+
   test('sets the session id as the conversation id from turn.started (event.sessionId)', () => {
     const setConversationId = vi.spyOn(SentryCore, 'setConversationId').mockImplementation(() => undefined);
 

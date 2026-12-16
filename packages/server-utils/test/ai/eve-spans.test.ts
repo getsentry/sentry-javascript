@@ -19,6 +19,7 @@ import type { Integration, Span } from '@sentry/core';
 import * as SentryCore from '@sentry/core';
 import { getActiveSpan, getMainCarrier, setCurrentClient, spanToStaticSpanJSON, startSpan } from '@sentry/core';
 import {
+  endPendingEveSpans,
   eveSpanEvents,
   isEveAiSdkCall,
   runInEveModelCallSpan,
@@ -194,6 +195,27 @@ describe('eve spans from instrumentation events', () => {
     expect(run?.data[GEN_AI_FUNCTION_ID]).toBe(AGENT);
     expect(run?.data['vercel.ai.settings.context.tenant']).toBe('acme');
     expect(run?.data[GEN_AI_RESPONSE_STREAMING]).toBe(true);
+  });
+
+  it("records the input of a run's first model call on the run", () => {
+    startRun();
+    for (const [key, content] of [
+      ['model:first', 'first question'],
+      ['model:second', 'second question'],
+    ] as const) {
+      eveSpanEvents['model.call.started']({
+        idempotencyKey: key,
+        scope: scope(),
+        model: { modelId: 'openai/gpt-4o-mini', provider: 'openrouter' },
+        input: { messages: [{ role: 'user', content }] },
+      });
+      eveSpanEvents['model.call.settled']({ idempotencyKey: key, scope: scope(), outcome: 'completed' });
+    }
+    settleRun();
+
+    expect(ended('gen_ai.invoke_agent')[0]?.data[GEN_AI_INPUT_MESSAGES]).toBe(
+      '[{"role":"user","content":"first question"}]',
+    );
   });
 
   it("records a model call's input, tools, finish reason and cost", async () => {
@@ -645,6 +667,71 @@ describe('eve spans from instrumentation events', () => {
       expect(captureException).not.toHaveBeenCalled();
     });
 
+    it('starts the settle timer over when a tool runs again under the same call id', async () => {
+      vi.useFakeTimers();
+      try {
+        const state = requestTool('call_again');
+        vi.setSystemTime(1_700_000_001_000);
+        await runTool('call_again', async () => 'first');
+        await runTool('call_again', async () => {
+          vi.advanceTimersByTime(5000);
+          vi.setSystemTime(1_700_000_009_000);
+          return 'second';
+        });
+
+        expect(ended('gen_ai.execute_tool')).toEqual([]);
+
+        settleTool(state, 'completed', { output: 'second' });
+        expect(ended('gen_ai.execute_tool').map(span => span.timestamp)).toEqual([1_700_000_009]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('ends a tool that threw with its error when eve never settles it', async () => {
+      vi.useFakeTimers();
+      const onSpanEnd = vi.fn();
+      setupClient({ integrations: [vercelAIIntegration({ onSpanEnd })] });
+      const error = new Error('thrown');
+      try {
+        requestTool('call_thrown');
+        await expect(runTool('call_thrown', () => Promise.reject(error))).rejects.toBe(error);
+        vi.advanceTimersByTime(5000);
+
+        expect(ended('gen_ai.execute_tool').map(span => span.status)).toEqual(['internal_error']);
+        expect(onSpanEnd).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ type: 'executeTool' }), {
+          error,
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('ends the tool spans that wait for eve to settle them when the provider flushes', async () => {
+      requestTool('call_flushed', 'flushed_tool');
+      await expect(runTool('call_flushed', () => Promise.reject(new Error('flushed')), 'flushed_tool')).rejects.toThrow(
+        'flushed',
+      );
+
+      endPendingEveSpans();
+
+      expect(
+        ended('gen_ai.execute_tool')
+          .filter(span => span.description === 'execute_tool flushed_tool')
+          .map(span => span.status),
+      ).toEqual(['internal_error']);
+    });
+
+    it('marks a tool interrupted for another reason than a cancellation as failed, without capturing it', async () => {
+      const captureException = vi.spyOn(SentryCore, 'captureException');
+      const state = requestTool('call_step');
+      await runTool('call_step', async () => 'done');
+      eveSpanEvents['call.settled']({ outcome: 'interrupted', reason: 'step-interrupted' }, { state });
+
+      expect(ended('gen_ai.execute_tool').map(span => span.status)).toEqual(['internal_error']);
+      expect(captureException).not.toHaveBeenCalled();
+    });
+
     it('reuses the span when a tool runs twice under the same call id', async () => {
       const state = requestTool('call_twice');
       const spanIds = [
@@ -693,6 +780,8 @@ describe('eve spans from instrumentation events', () => {
     expect(tool?.parent_span_id).toBe(requestSpanId);
     expect(tool?.data[GEN_AI_TOOL_CALL_RESULT]).toBe('{"refunded":true}');
     expect(nestedParentId).toBe(tool?.span_id);
+    // The input was dropped with the run that requested the tool.
+    expect(tool?.data[GEN_AI_TOOL_CALL_ARGUMENTS]).toBeUndefined();
   });
 
   describe("eve's model call", () => {

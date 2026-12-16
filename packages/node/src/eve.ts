@@ -1,5 +1,5 @@
-import { type Integration, setConversationId } from '@sentry/core';
-import { eveIntegration, eveSpanEvents, eveTracePolicy, setupEveSpans } from '@sentry/server-utils';
+import { flush, type Integration, setConversationId } from '@sentry/core';
+import { endPendingEveSpans, eveIntegration, eveSpanEvents, eveTracePolicy, setupEveSpans } from '@sentry/server-utils';
 import { init } from './sdk';
 import type { NodeOptions } from './types';
 
@@ -24,6 +24,7 @@ export interface EveInstrumentationOptions extends NodeOptions {
 interface EveInstrumentationProvider {
   setup: (context?: { agentName?: string; frameworkVersion?: string }) => void;
   tracePolicy: () => { emit: true; recordInputs: boolean; recordOutputs: boolean };
+  flush: () => Promise<void>;
   events: typeof eveSpanEvents & {
     'turn.started': (event: { sessionId: string }) => void;
     'step.attempt.started': (event: { scope: { sessionId: string } }) => void;
@@ -74,6 +75,11 @@ export function eveInstrumentation(options: EveInstrumentationOptions = {}): Eve
       init({ ...initOptions, integrations: withEveIntegration(initOptions.integrations) });
     },
     tracePolicy: eveTracePolicy,
+    // eve calls this before a session goes idle, which on serverless can be the last chance to send its spans.
+    async flush() {
+      endPendingEveSpans();
+      await flush(2000);
+    },
     events: {
       ...eveSpanEvents,
       'delivery.consumed': withConversationId(event => event.sessionId, eveSpanEvents['delivery.consumed']),

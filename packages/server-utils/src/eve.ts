@@ -1,5 +1,6 @@
-import { defineIntegration, setConversationId } from '@sentry/core';
+import { defineIntegration, getClient, setConversationId } from '@sentry/core';
 import { markEveGenAiRecordingDefault } from './integrations/vercel-ai/gen-ai-recording-mode';
+import { getVercelAiOptions } from './integrations/vercel-ai/options';
 
 /**
  * The subset of eve's hook context (`HookContext` from `eve/hooks`) this helper reads. Typed
@@ -75,13 +76,28 @@ export const eveIntegration = /* @__PURE__ */ defineIntegration(() => {
 });
 
 /**
- * The eve `tracePolicy` for Sentry's instrumentation file. It always asks for full results, and Sentry filters content
- * when it builds spans, like the other AI integrations do.
+ * The eve `tracePolicy` for Sentry's instrumentation file: what eve sends Sentry's events, so eve does not snapshot
+ * content Sentry would drop. It follows `vercelAIIntegration({ recordInputs, recordOutputs })`, which also decides the
+ * content of eve's spans (a function decides per call, so eve sends the content for it), then `dataCollection.genAI`.
  *
  * On eve 1.0.0-rc.10 to 1.13 this also sets the AI SDK's `recordInputs`/`recordOutputs` flags, which `ai` >= 7.0.163
  * enforces. They apply to every AI SDK telemetry integration in the app, so those filter content with their own
  * settings, as eve documents. On eve >= 1.14 only the app's `otel({ tracePolicy })` sets these flags.
  */
-export function eveTracePolicy(): { emit: true; recordInputs: true; recordOutputs: true } {
-  return { emit: true, recordInputs: true, recordOutputs: true };
+export function eveTracePolicy(): { emit: true; recordInputs: boolean; recordOutputs: boolean } {
+  const client = getClient();
+  const options = getVercelAiOptions(client);
+  const genAI = client?.getDataCollectionOptions().genAI;
+  return {
+    emit: true,
+    recordInputs: allowsContent(options.recordInputs, genAI?.inputs),
+    recordOutputs: allowsContent(options.recordOutputs, genAI?.outputs),
+  };
+}
+
+function allowsContent(option: unknown, dataCollection: boolean | undefined): boolean {
+  if (typeof option === 'function') {
+    return true;
+  }
+  return typeof option === 'boolean' ? option : (dataCollection ?? true);
 }

@@ -1,33 +1,24 @@
 import { GEN_AI_TOOL_CALL_ARGUMENTS, GEN_AI_TOOL_CALL_RESULT, GEN_AI_TOOL_NAME } from '@sentry/conventions/attributes';
 import type { Span, SpanAttributes } from '@sentry/core';
-import {
-  _INTERNAL_safeDateNow,
-  getActiveSpan,
-  isObjectLike,
-  LRUMap,
-  SPAN_STATUS_ERROR,
-  stringify,
-  withActiveSpan,
-} from '@sentry/core';
-import { _INTERNAL_safeUnref } from '@sentry/core/server';
+import { _INTERNAL_safeDateNow, getActiveSpan, isObjectLike, LRUMap, stringify, withActiveSpan } from '@sentry/core';
 import { GEN_AI_TOOL_CALL_ID_ATTRIBUTE } from '../core/gen-ai-attributes';
 import type { VercelAiCallInfo } from '../../integrations/vercel-ai/vercel-ai-dc-subscriber';
 import { MAX_TRACKED_EVE_SPANS } from './constants';
 import {
   captureToolError,
   endEveSpan,
+  endEveSpanLater,
   getEveRecording,
   getEveSpan,
   isEveFunctionCall,
   runKey,
   startEveSpan,
 } from './spans';
-import type { EveScope } from './types';
+import type { EveScope, EveSpanStatus } from './types';
 import { getOutcomeStatus, isTurnCancellation, toError } from './utils';
 
 interface RequestedToolCall {
   toolName: string;
-  input?: unknown;
   scope: EveScope;
   requestedAt: number;
   contextAttributes: SpanAttributes;
@@ -129,14 +120,24 @@ export function runInEveToolSpan<T>(
     toolName: requested?.toolName ?? (typeof eventToolCall.toolName === 'string' ? eventToolCall.toolName : 'unknown'),
     scope: requested?.scope,
     functionId: event.functionId,
-    input: requested?.input,
+    input: requested && getEveSpan(runKey(requested.scope))?.toolInputs?.get(callId),
     contextAttributes: requested?.contextAttributes,
   });
-  const executed = (): void => {
-    const open = getEveSpan(toolKey(callId));
+  const key = toolKey(callId);
+  const open = getEveSpan(key);
+  if (open) {
+    // A second run under the same call id starts over.
+    clearTimeout(open.endTimer);
+    open.endTime = undefined;
+    open.status = undefined;
+    open.error = undefined;
+  }
+  const executed = (status?: EveSpanStatus, error?: unknown): void => {
     if (open) {
       open.endTime = _INTERNAL_safeDateNow();
-      open.endTimer = _INTERNAL_safeUnref(setTimeout(() => endEveSpan(toolKey(callId)), SETTLE_TIMEOUT_MS));
+      open.status = status;
+      open.error = error;
+      endEveSpanLater(key, SETTLE_TIMEOUT_MS);
     }
   };
   return withActiveSpan(span, async () => {
@@ -145,10 +146,8 @@ export function runInEveToolSpan<T>(
       executed();
       return result;
     } catch (error) {
-      const cancelled = isTurnCancellation(error);
-      span.setStatus({ code: SPAN_STATUS_ERROR, message: cancelled ? 'cancelled' : 'internal_error' });
       captureToolError(span, error);
-      executed();
+      executed(isTurnCancellation(error) ? 'cancelled' : 'internal_error', error);
       throw error;
     }
   });
@@ -157,9 +156,7 @@ export function runInEveToolSpan<T>(
 function isCancellation(event: EveToolCallSettled): boolean {
   return (
     event.outcome === 'interrupted' &&
-    ((event.reason !== undefined && CANCELLATION_REASONS.has(event.reason)) ||
-      event.error === undefined ||
-      isTurnCancellation(event.error))
+    ((event.reason !== undefined && CANCELLATION_REASONS.has(event.reason)) || isTurnCancellation(event.error))
   );
 }
 
@@ -169,14 +166,19 @@ export function settleToolCall(requested: EveToolCallState, event: EveToolCallSe
   const ran = ranToolCalls.remove(callId);
   // A tool eve ran outside `ai`'s `executeTool` hook, such as a workflow tool, gets its span now.
   if (!ran && !getEveSpan(toolKey(callId)) && (event.outcome === 'completed' || event.outcome === 'failed')) {
-    const directRun = event.completedAtMs !== undefined && event.durationMs !== undefined;
+    const startTime =
+      event.completedAtMs !== undefined && event.durationMs !== undefined
+        ? event.completedAtMs - event.durationMs
+        : requested.requestedAt;
+    const toolCall = requestedToolCalls.remove(callId) ?? requested;
     startToolSpan(
       callId,
-      requestedToolCalls.get(callId) ?? requested,
-      directRun ? (event.completedAtMs ?? 0) - (event.durationMs ?? 0) : requested.requestedAt,
+      { ...toolCall, input: getEveSpan(runKey(toolCall.scope))?.toolInputs?.get(callId) },
+      startTime,
     );
+  } else {
+    requestedToolCalls.remove(callId);
   }
-  requestedToolCalls.remove(callId);
 
   const tool = getEveSpan(toolKey(callId));
   if (!tool) {
