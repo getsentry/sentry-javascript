@@ -29,7 +29,11 @@ function recordChunksWithoutSourceMap() {
 // Used by `vite build` and `vite dev`. The Nitro CLI uses the `rolldown` builder instead, see `package.json`.
 export default defineConfig({
   plugins: [
-    nitro(),
+    nitro({
+      // Nitro bundles the output of a service again, like the `ssr` service of a framework.
+      services: { worker: { entry: './service/worker.ts' } },
+      routes: { '/api/test-service': './service/route.ts' },
+    }),
     // `with-mock-sentry-sourcemaps-server` runs the mock Sentry server that receives the upload of `vite build`.
     sentryVitePlugin({
       url: 'http://localhost:3032',

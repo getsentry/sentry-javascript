@@ -1,22 +1,93 @@
-import { resolveSourceMapsFeatures } from '@sentry/core';
+import { readFile } from 'node:fs/promises';
+import * as path from 'node:path';
+import type { ResolvedConfig } from 'vite';
 import type { VitePlugin } from '../orchestrion/bundler/vite';
 import { createSentryNitroModule } from './module';
 import type { SentryNitroModule, SentryNitroOptions } from './module';
 
 export type SentryNitroVitePluginOptions = Pick<SentryNitroOptions, 'serverConfigFile'>;
 
+/** `nitro/vite` builds the final server in an environment with this name. */
+export const NITRO_ENVIRONMENT = 'nitro';
+
+type PluginEnvironment = Parameters<NonNullable<VitePlugin['applyToEnvironment']>>[0];
+
 /**
- * The Vite plugins that set up Sentry in a Nitro app (`nitro/vite`). They have no Vite hooks, only the `nitro` module
- * that `nitro/vite` installs, so every other Vite build ignores them.
+ * The Vite plugins that set up Sentry in a Nitro app (`nitro/vite`). They only act in a Nitro build: through the
+ * `nitro` modules that `nitro/vite` installs, and in Nitro's own environment.
  */
-export function sentryNitroVitePlugins(
-  options?: SentryNitroVitePluginOptions & { sourcemaps?: Parameters<typeof resolveSourceMapsFeatures>[0] },
-): VitePlugin[] {
-  // TODO(v12): Add the source maps plugin with `sourcemaps.disable: true` too, like with the options that replace it.
-  if (resolveSourceMapsFeatures(options?.sourcemaps).legacyDisable === true) {
-    return [sentryNitroVitePlugin(options)];
+export function sentryNitroVitePlugins(options?: SentryNitroVitePluginOptions): VitePlugin[] {
+  return [sentryNitroVitePlugin(options), sentryNitroSourceMapsVitePlugin(), sentryNitroServiceSourceMapsVitePlugin()];
+}
+
+/**
+ * Whether Nitro bundles the output of this environment again. With `nitro/vite`, every server environment besides
+ * `nitro` is a Nitro service, such as the `ssr` environment of a framework.
+ */
+export function isNitroService(environment: PluginEnvironment): boolean {
+  return (
+    environment.name !== NITRO_ENVIRONMENT &&
+    environment.config.consumer === 'server' &&
+    NITRO_ENVIRONMENT in environment.config.environments
+  );
+}
+
+/**
+ * Keeps the given plugins out of Nitro services. Nitro bundles their output again, so debug IDs injected into a
+ * service end up in Nitro's output, where Sentry would resolve them with the service's source maps instead of Nitro's.
+ */
+export function skipNitroServices<T extends VitePlugin>(plugins: T[]): T[] {
+  return plugins.map(plugin => ({
+    ...plugin,
+    applyToEnvironment: (environment: PluginEnvironment) =>
+      !isNitroService(environment) && (plugin.applyToEnvironment?.(environment) ?? true),
+  }));
+}
+
+/**
+ * Nitro reads the output of its services as plain code, so its source maps would end at that output. Loading the
+ * service's source map with the code lets the bundler compose both maps to the original source files.
+ */
+export function sentryNitroServiceSourceMapsVitePlugin(): VitePlugin {
+  return {
+    name: 'sentry-nitro-service-source-maps',
+    apply: 'build',
+    applyToEnvironment: environment => environment.name === NITRO_ENVIRONMENT,
+    async load(id) {
+      const serviceOutDirs = getNitroServiceOutDirs(this.environment.config);
+      if (!serviceOutDirs.some(outDir => isInDirectory(id, outDir))) {
+        return null;
+      }
+
+      try {
+        const [code, map] = await Promise.all([readFile(id, 'utf8'), readFile(`${id}.map`, 'utf8')]);
+        return { code, map };
+      } catch {
+        // A chunk without a source map: let Nitro load the code as usual.
+        return null;
+      }
+    },
+  };
+}
+
+function getNitroServiceOutDirs(config: ResolvedConfig): string[] {
+  if (!(NITRO_ENVIRONMENT in config.environments)) {
+    return [];
   }
-  return [sentryNitroVitePlugin(options), sentryNitroSourceMapsVitePlugin()];
+
+  return Object.entries(config.environments)
+    .filter(([name, environment]) => name !== NITRO_ENVIRONMENT && environment.consumer === 'server')
+    .map(([, environment]) => path.resolve(config.root, environment.build.outDir));
+}
+
+function isInDirectory(file: string, directory: string): boolean {
+  const relativePath = path.relative(directory, file);
+  return (
+    relativePath !== '' &&
+    relativePath !== '..' &&
+    !relativePath.startsWith(`..${path.sep}`) &&
+    !path.isAbsolute(relativePath)
+  );
 }
 
 /**

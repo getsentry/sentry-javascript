@@ -1,12 +1,8 @@
 import { sentryVitePlugin } from '@sentry/bundler-plugins/vite';
+import { isNitroService, NITRO_ENVIRONMENT } from '@sentry/server-utils/nitro/vite';
 import * as path from 'node:path';
 import type { Plugin, UserConfig } from 'vite';
-import {
-  hasOutputSourceMapSetting,
-  isNitroService,
-  NITRO_ENVIRONMENT,
-  type PluginEnvironment,
-} from './nitroSourceMaps';
+import { hasOutputSourceMapSetting } from './nitroSourceMaps';
 import { sentryEnablesSourceMaps } from './sentryEnablesSourceMaps';
 import type { SentryTanstackStartOptions } from './sentryTanstackStart';
 
@@ -140,7 +136,7 @@ export function makeAddSentryVitePlugin(
       .filter(plugin => plugin.name !== 'sentry-vite-transform')
       .map(plugin => ({
         ...plugin,
-        applyToEnvironment: (environment: PluginEnvironment) => !isNitroService(environment),
+        applyToEnvironment: environment => !isNitroService(environment),
       }))
   );
 }

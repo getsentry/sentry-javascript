@@ -1,5 +1,6 @@
 import { type SentryVitePluginInternalOptions, sentryVitePlugin } from '@sentry/bundler-plugins/vite';
 import { resolveSourceMapsFeatures } from '@sentry/core';
+import { isNitroService, skipNitroServices } from '@sentry/server-utils/nitro/vite';
 import type { Plugin, UserConfig } from 'vite';
 import type { SentrySolidStartOptions } from './sentrySolidStart';
 import type { SentrySolidStartPluginOptions } from './types';
@@ -177,7 +178,7 @@ export function makeAddSentryVitePluginSolidStart2(
   };
 
   if (!runtimeRelease) {
-    return sentryVitePlugin(pluginOptions) as Plugin[];
+    return skipNitroServices(sentryVitePlugin(pluginOptions) as Plugin[]);
   }
 
   return [
@@ -185,7 +186,7 @@ export function makeAddSentryVitePluginSolidStart2(
       applyToEnvironment: environment => environment.config.consumer === 'client',
     }),
     ...scopePlugins(sentryVitePlugin(pluginOptions), {
-      applyToEnvironment: environment => environment.config.consumer !== 'client',
+      applyToEnvironment: environment => environment.config.consumer !== 'client' && !isNitroService(environment),
     }),
   ];
 }

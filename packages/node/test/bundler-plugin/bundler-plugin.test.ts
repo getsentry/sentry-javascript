@@ -18,7 +18,8 @@ vi.mock('@sentry/bundler-plugins/esbuild', () => ({
 vi.mock('@sentry/bundler-plugins/webpack', () => ({ sentryWebpackPlugin: () => ({ apply: vi.fn() }) }));
 
 vi.mock('@sentry/server-utils/orchestrion/vite', () => ({ sentryOrchestrionPlugin: () => orchestrionVite() }));
-vi.mock('@sentry/server-utils/nitro/vite', () => ({
+vi.mock('@sentry/server-utils/nitro/vite', async importOriginal => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   sentryNitroVitePlugins: (options: unknown) => sentryNitroVitePlugins(options),
 }));
 vi.mock('@sentry/server-utils/orchestrion/rollup', () => ({ sentryOrchestrionPlugin: () => orchestrionRollup() }));
@@ -47,6 +48,16 @@ describe('@sentry/node bundler plugins', () => {
 
     expect(sentryNitroVitePlugins).toHaveBeenCalledWith({ serverConfigFile: 'server/sentry.ts' });
     expect(plugins.map(p => p.name)).toContain('sentry-nitro');
+  });
+
+  it('vite keeps the bundler plugins out of Nitro services', () => {
+    const bundlerPlugin = sentryVitePlugin().find(p => p.name === 'sentry-vite');
+    const applyToEnvironment = bundlerPlugin?.applyToEnvironment as (environment: unknown) => boolean;
+    const environments = { client: {}, ssr: {}, nitro: {} };
+
+    expect(applyToEnvironment({ name: 'ssr', config: { consumer: 'server', environments } })).toBe(false);
+    expect(applyToEnvironment({ name: 'nitro', config: { consumer: 'server', environments } })).toBe(true);
+    expect(applyToEnvironment({ name: 'client', config: { consumer: 'client', environments } })).toBe(true);
   });
 
   it('rollup includes the orchestrion plugin', () => {

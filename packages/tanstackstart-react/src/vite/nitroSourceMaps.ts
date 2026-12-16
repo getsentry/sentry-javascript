@@ -1,15 +1,7 @@
-import { readFile } from 'node:fs/promises';
-import * as path from 'node:path';
-import type { BuildEnvironmentOptions, Plugin, ResolvedConfig } from 'vite';
+import type { BuildEnvironmentOptions, Plugin } from 'vite';
 import { sentryEnablesSourceMaps } from './sentryEnablesSourceMaps';
 import type { SentryTanstackStartOptions } from './sentryTanstackStart';
 import type { SourceMapState } from './sourceMaps';
-
-/** `nitro/vite` builds the final server in an environment with this name. */
-export const NITRO_ENVIRONMENT = 'nitro';
-
-/** The environment Vite passes to `applyToEnvironment`. */
-export type PluginEnvironment = Parameters<NonNullable<Plugin['applyToEnvironment']>>[0];
 
 type BundlerSourceMapConfig = { output?: { sourcemap?: unknown } };
 
@@ -29,18 +21,6 @@ type Nitro = {
     _c12?: { layers?: { config?: NitroSourceMapConfig | null }[] };
   };
 };
-
-/**
- * Whether Nitro bundles the output of this environment again. With `nitro/vite`, every server environment besides
- * `nitro` is a Nitro service, such as TanStack Start's `ssr` environment.
- */
-export function isNitroService(environment: PluginEnvironment): boolean {
-  return (
-    environment.name !== NITRO_ENVIRONMENT &&
-    environment.config.consumer === 'server' &&
-    NITRO_ENVIRONMENT in environment.config.environments
-  );
-}
 
 /**
  * Keeps the sources in the source maps of Nitro's server build. Enables these source maps, unless a Nitro config
@@ -93,53 +73,6 @@ export function makeEnableNitroSourceMapsPlugin(
       },
     },
   };
-}
-
-/**
- * Nitro reads the output of its services as plain code, so its source maps would end at that output. Loading the
- * service's source map with the code lets the bundler compose both maps to the original source files.
- */
-export function makeComposeNitroServiceSourceMapsPlugin(): Plugin {
-  return {
-    name: 'sentry-tanstackstart-nitro-service-source-maps',
-    apply: 'build',
-    applyToEnvironment: environment => environment.name === NITRO_ENVIRONMENT,
-    async load(id) {
-      const serviceOutDirs = getNitroServiceOutDirs(this.environment.config);
-      if (!serviceOutDirs.some(outDir => isInDirectory(id, outDir))) {
-        return null;
-      }
-
-      try {
-        const [code, map] = await Promise.all([readFile(id, 'utf8'), readFile(`${id}.map`, 'utf8')]);
-        return { code, map };
-      } catch {
-        // A chunk without a source map: let Nitro load the code as usual.
-        return null;
-      }
-    },
-  };
-}
-
-/** The output directories of the environments that Nitro bundles again. Empty in a build without Nitro. */
-function getNitroServiceOutDirs(config: ResolvedConfig): string[] {
-  if (!(NITRO_ENVIRONMENT in config.environments)) {
-    return [];
-  }
-
-  return Object.entries(config.environments)
-    .filter(([name, environment]) => name !== NITRO_ENVIRONMENT && environment.consumer === 'server')
-    .map(([, environment]) => path.resolve(config.root, environment.build.outDir));
-}
-
-function isInDirectory(file: string, directory: string): boolean {
-  const relativePath = path.relative(directory, file);
-  return (
-    relativePath !== '' &&
-    relativePath !== '..' &&
-    !relativePath.startsWith(`..${path.sep}`) &&
-    !path.isAbsolute(relativePath)
-  );
 }
 
 /** `output.sourcemap` of the bundler config overrides `build.sourcemap` in the build output. */
