@@ -14,6 +14,7 @@ import { bullmqModuleNames } from '../../orchestrion/config/bullmq';
 import { invokeOrchestrionInstrumentation } from '../../orchestrion/instrumentation';
 import { cronExpressionToMonitorConfig } from '../../utils/cronMonitoring';
 import * as diagnosticsChannel from '../../utils/diagnosticsChannel';
+import { sharesSentrySlug } from './sentrySlug';
 
 const INTEGRATION_NAME = 'BullMQJobScheduler' as const;
 
@@ -138,6 +139,8 @@ export function instrumentWorker(
   const monitorFor = (job: BullMQJob | undefined): Monitor | undefined => getMonitor(job, queueName, workerSettings);
 
   const startTimes = new WeakMap<object, number>();
+  // Closes the check-in a run opened, even if its slug has since turned out to be shared.
+  const openMonitors = new WeakMap<object, Monitor>();
 
   // Sentry keeps the trace of the `in_progress` check-in. BullMQ emits `active` before the job's trace starts,
   // often inside the previous job's, so send it from the processor instead.
@@ -148,6 +151,7 @@ export function instrumentWorker(
         const { monitorSlug, checkInId, config } = monitor;
         // Retries and reruns of stalled jobs update the first attempt's check-in, which may be on another worker.
         captureCheckIn({ monitorSlug, status: 'in_progress', checkInId } as InProgressCheckInWithId, config);
+        openMonitors.set(job, monitor);
         if (isFirstAttempt(job)) {
           startTimes.set(job, timestampInSeconds());
         }
@@ -166,7 +170,7 @@ export function instrumentWorker(
         if (!job || (status === 'error' && !job.finishedOn)) {
           return;
         }
-        const monitor = monitorFor(job);
+        const monitor = openMonitors.get(job) || monitorFor(job);
         if (!monitor) {
           return;
         }
@@ -202,6 +206,9 @@ function getMonitor(job: BullMQJob | undefined, queueName: string, settings: Wor
     : getMonitorConfig(job.opts?.repeat, settings);
   if (typeof config === 'string') {
     DEBUG_BUILD && logSkip(monitorSlug, config);
+    return undefined;
+  }
+  if (sharesSentrySlug(monitorSlug, INTEGRATION_NAME)) {
     return undefined;
   }
   return { monitorSlug, checkInId: getCheckInId(job), config };

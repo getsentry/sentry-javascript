@@ -325,6 +325,40 @@ describe('bullmqJobSchedulerIntegration', () => {
     );
   });
 
+  test.each([
+    ['Nightly-Sync', 'nightly-sync'],
+    ['nightly.sync', 'nightlysync'],
+    [`${'x'.repeat(50)}-a`, `${'x'.repeat(50)}-b`],
+  ])('monitors neither %j nor %j, which share a Sentry monitor', (firstId, secondId) => {
+    const warnSpy = vi.spyOn(SentryCore.debug, 'warn').mockImplementation(() => undefined);
+    const worker = createWorker();
+    instrumentWorker(worker, {}, 5);
+    for (const id of [firstId, secondId, firstId, secondId]) {
+      worker.emit('completed', schedulerJob(id, { every: 60_000 }), 'result', 'active');
+    }
+
+    expect(captureCheckInSpy.mock.calls.map(([checkIn]) => checkIn.monitorSlug)).toEqual([`reports-${firstId}`]);
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining(`Not monitoring reports-${firstId} and reports-${secondId}: both use the Sentry monitor`),
+    );
+  });
+
+  test('closes a check-in that opened before its slug turned out to be shared', () => {
+    vi.spyOn(SentryCore.debug, 'warn').mockImplementation(() => undefined);
+    const worker = createWorker();
+    instrumentWorker(worker, {}, 5);
+    const running = schedulerJob('Shared-Late', { every: 60_000 });
+    worker.processFn(running);
+    worker.emit('completed', schedulerJob('shared-late', { every: 60_000 }), 'result', 'active');
+    worker.emit('completed', running, 'result', 'active');
+
+    expect(captureCheckInSpy.mock.calls.map(([checkIn]) => [checkIn.monitorSlug, checkIn.status])).toEqual([
+      ['reports-Shared-Late', 'in_progress'],
+      ['reports-Shared-Late', 'ok'],
+    ]);
+  });
+
   test('calls the processor with the worker and its arguments', () => {
     const worker = createWorker();
     const processor = worker.processFn;
