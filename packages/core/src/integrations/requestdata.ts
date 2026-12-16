@@ -161,7 +161,7 @@ function isLocalhostSpan(sdkProcessingMetadata: SdkProcessingMetadata, scopeUser
 
 /**
  * Adds data about the incoming request, such as the URL, method, headers and query string, to events. What's sent
- * depends on `sendDefaultPii`.
+ * depends on `dataCollection`.
  */
 export const requestDataIntegration = defineIntegration(_requestDataIntegration);
 
