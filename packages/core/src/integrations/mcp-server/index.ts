@@ -22,11 +22,7 @@ const wrappedMcpServerOptions = new WeakMap<object, McpServerWrapperOptions>();
  * yields to a later manual override. Mutating the stored object updates the live transport
  * instrumentation, which reads it per message.
  */
-/** Copies options a later wrap call sets that the first call left unset. */
-export function applyMissingMcpOptions(
-  target: McpServerWrapperOptions,
-  source: McpServerWrapperOptions | undefined,
-): void {
+function applyMissingMcpOptions(target: McpServerWrapperOptions, source: McpServerWrapperOptions | undefined): void {
   if (!source) {
     return;
   }
