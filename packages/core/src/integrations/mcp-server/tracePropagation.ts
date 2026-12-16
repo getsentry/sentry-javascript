@@ -11,7 +11,6 @@ import { isObjectLike } from '../../utils/is';
 import { getActiveSpan } from '../../utils/spanUtils';
 import { getTraceData } from '../../utils/traceData';
 import { extractTraceparentData, sentryTraceFromTraceparent, shouldContinueTrace } from '../../utils/tracing';
-import type { JsonRpcNotification, JsonRpcRequest } from './types';
 
 function getSentryTraceFromMeta(meta: Record<PropertyKey, unknown>): string | undefined {
   const sentryTrace = meta['sentry-trace'];
@@ -60,7 +59,7 @@ export function continueMcpTrace<T>(params: unknown, callback: (links: SpanLink[
  * Returns a copy of an outgoing request or notification with the active trace context added to `params._meta`, so the
  * receiving side can continue the trace. Messages that already carry trace context are returned unchanged.
  */
-export function injectMcpTraceContext<M extends JsonRpcRequest | JsonRpcNotification>(message: M): M {
+export function injectMcpTraceContext<M extends { params?: Record<string, unknown> }>(message: M): M {
   const meta = message.params?._meta;
   if (
     meta !== undefined &&

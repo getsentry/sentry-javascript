@@ -20,6 +20,8 @@ export { resetTunnelDefaults, setTunnelDefaults } from './utils/tunnelDefaults';
 export type { ServerRuntimeOptions } from './types/options';
 export { trpcMiddleware } from './trpc';
 export { wrapMcpServerWithSentry } from './integrations/mcp-server';
+export { wrapMcpClientWithSentry } from './integrations/mcp-client';
+export type { McpClientWrapperOptions } from './integrations/mcp-client';
 export { isNodeEnv, loadModule } from './utils/node';
 export { filenameIsInApp, node, nodeStackLineParser } from './utils/node-stack-trace';
 export { vercelWaitUntil } from './utils/vercelWaitUntil';

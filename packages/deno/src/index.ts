@@ -116,6 +116,7 @@ export {
   handleTunnelRequestIfMatched,
   isTunnelRequest,
   trpcMiddleware,
+  wrapMcpClientWithSentry,
   wrapMcpServerWithSentry,
 } from '@sentry/core/server';
 export type { TunnelRequestLike } from '@sentry/core/server';
@@ -184,6 +185,7 @@ export {
   mastraIntegration,
   piAiIntegration,
   piDurableIntegration,
+  mcpClientIntegration,
   mcpServerIntegration,
   SentryMastraExporter,
   createFlueInstrumentation,

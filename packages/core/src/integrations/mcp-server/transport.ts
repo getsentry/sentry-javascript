@@ -34,7 +34,10 @@ import type { ExtraHandlerData, McpServerWrapperOptions, MCPTransport, ResolvedM
 import { withUpstreamSpanHandoff } from './upstreamInstrumentation';
 import { isJsonRpcNotification, isJsonRpcRequest, isJsonRpcResponse } from './validation';
 
-function resolveMcpOptions(options: McpServerWrapperOptions): ResolvedMcpOptions {
+/** Resolves which inputs and outputs MCP spans record, falling back to `dataCollection`. */
+export function resolveMcpOptions(
+  options: Pick<McpServerWrapperOptions, 'recordInputs' | 'recordOutputs'>,
+): ResolvedMcpOptions {
   if (options.recordInputs !== undefined && options.recordOutputs !== undefined) {
     return {
       recordInputs: options.recordInputs,
