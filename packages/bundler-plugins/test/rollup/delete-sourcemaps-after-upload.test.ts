@@ -634,31 +634,147 @@ describe('sourcemaps.deleteSourcemapsAfterUpload (rollup / rolldown)', () => {
     renderChunk: (code: string) => `${code}\n//# debugId=11111111-2222-3333-4444-555555555555`,
   };
 
-  it('drops the map it turned on for a chunk it could not prepare and warns', async () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const breakSourceMapPlugin: Plugin = {
+    name: 'break-source-map',
+    generateBundle(_options, bundle) {
+      for (const output of Object.values(bundle)) {
+        if (output.type === 'asset' && output.fileName.endsWith('.map')) {
+          output.source = '{broken';
+        }
+      }
+    },
+  };
+
+  describe.each([
+    ['without a debug ID', foreignDebugIdPlugin, 'no-debug-id'],
+    ['with a broken source map', breakSourceMapPlugin, 'invalid-source-map'],
+  ])('for a chunk %s whose map it removes', (_, breakingPlugin, reason) => {
+    it('logs an error and keeps the build green without an `errorHandler`', async () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const build = await rollup({
+        input: entry,
+        plugins: [breakingPlugin, sentryRollupPlugin({ ...credentials, silent: false })],
+      });
+      await build.write({ dir: outDir });
+
+      expect(fs.readdirSync(outDir).sort()).toEqual(['entry.js']);
+      expect(uploads).toHaveLength(0);
+      expect(errorSpy).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ message: expect.stringContaining('was removed from the build output') }),
+      );
+      expect(warnSpy).not.toHaveBeenCalledWith(expect.stringContaining('Could not prepare'));
+    });
+
+    it('fails the build and removes the staging folder when the `errorHandler` throws', async () => {
+      const createdFolders = trackStagingFolders();
+      const errorHandler = vi.fn((error: Error) => {
+        throw error;
+      });
+      const build = await rollup({
+        input: entry,
+        plugins: [breakingPlugin, sentryRollupPlugin({ ...credentials, sourcemaps: { delete: true }, errorHandler })],
+      });
+
+      await expect(build.write({ dir: outDir, sourcemap: 'hidden' })).rejects.toThrow(reason);
+
+      expect(errorHandler).toHaveBeenCalledTimes(1);
+      expect(createdFolders).toHaveLength(1);
+      expect(fs.existsSync(createdFolders[0]!)).toBe(false);
+    });
+  });
+
+  it('does not call the `errorHandler` for an empty chunk', async () => {
+    const errorHandler = vi.fn();
+    const emptyEntry = path.join(tmpDir, 'empty.js');
+    fs.writeFileSync(emptyEntry, '/* only a comment */');
+    const build = await rollup({
+      input: [entry, emptyEntry],
+      plugins: [sentryRollupPlugin({ ...credentials, sourcemaps: { delete: true }, errorHandler })],
+    });
+    await build.write({ dir: outDir, sourcemap: 'hidden' });
+
+    expect(fs.readdirSync(outDir).sort()).toEqual(['empty.js', 'entry.js']);
+    expect(errorHandler).not.toHaveBeenCalled();
+    expect(uploads).toHaveLength(1);
+  });
+
+  // `@vitejs/plugin-legacy` adds a guard to the import-only chunks of a multi-page app like this.
+  it('does not call the `errorHandler` for an HTML facade that a later plugin adds code to', async () => {
+    const errorHandler = vi.fn();
+    const page = path.join(tmpDir, 'page.html');
+    fs.writeFileSync(page, "import './entry.js';");
+    const build = await rollup({
+      input: { page, entry },
+      plugins: [
+        sentryRollupPlugin({ ...credentials, sourcemaps: { delete: true }, errorHandler }),
+        {
+          name: 'add-guard',
+          renderChunk: (code, chunk) =>
+            chunk.name === 'page' ? { code: `export function guard() {}\n${code}`, map: { mappings: '' } } : null,
+        },
+      ],
+    });
+    await build.write({ dir: outDir, sourcemap: 'hidden' });
+
+    expect(fs.readFileSync(path.join(outDir, 'page.js'), 'utf8')).toContain('guard');
+    expect(fs.readdirSync(outDir).sort()).toEqual(['entry.js', 'page.js']);
+    expect(errorHandler).not.toHaveBeenCalled();
+    expect(uploads).toHaveLength(1);
+  });
+
+  // `@vitejs/plugin-legacy` adds its polyfill chunk like this.
+  it('does not call the `errorHandler` for a finished chunk another plugin adds', async () => {
+    const errorHandler = vi.fn();
     const build = await rollup({
       input: entry,
-      plugins: [foreignDebugIdPlugin, sentryRollupPlugin({ ...credentials, silent: false })],
+      plugins: [
+        {
+          name: 'add-chunk',
+          generateBundle(_options, bundle) {
+            const chunk = bundle['entry.js'];
+            if (chunk?.type !== 'chunk') {
+              throw new Error('entry.js is missing');
+            }
+            bundle['polyfills.js'] = {
+              ...chunk,
+              fileName: 'polyfills.js',
+              sourcemapFileName: 'polyfills.js.map',
+              code: 'console.log("polyfill");',
+            };
+            this.emitFile({ type: 'asset', fileName: 'polyfills.js.map', source: '{"version":3,"sources":[]}' });
+          },
+        },
+        sentryRollupPlugin({ ...credentials, sourcemaps: { delete: true }, errorHandler }),
+      ],
     });
-    await build.write({ dir: outDir });
+    await build.write({ dir: outDir, sourcemap: 'hidden' });
 
-    expect(fs.readdirSync(outDir).sort()).toEqual(['entry.js']);
-    expect(uploads).toHaveLength(0);
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('was removed from the build output'));
+    expect(fs.readdirSync(outDir).sort()).toEqual(['entry.js', 'polyfills.js']);
+    expect(errorHandler).not.toHaveBeenCalled();
+    expect(uploads).toHaveLength(1);
   });
 
   it('keeps the map the user enabled for a chunk it could not prepare and warns', async () => {
+    const errorHandler = vi.fn();
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const build = await rollup({
       input: entry,
       plugins: [
         foreignDebugIdPlugin,
-        sentryRollupPlugin({ ...credentials, silent: false, sourcemaps: { deleteSourcemapsAfterUpload: true } }),
+        sentryRollupPlugin({
+          ...credentials,
+          silent: false,
+          sourcemaps: { deleteSourcemapsAfterUpload: true },
+          errorHandler,
+        }),
       ],
     });
     await build.write({ dir: outDir, sourcemap: 'hidden' });
 
     expect(fs.readdirSync(outDir).sort()).toEqual(['entry.js', 'entry.js.map']);
+    expect(errorHandler).not.toHaveBeenCalled();
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('stays in the build output'));
   });
 

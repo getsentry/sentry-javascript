@@ -230,10 +230,16 @@ export function _createRollupPluginInternals(
    * after it would strip the comment. Rollup computes `[hash]` file names before this hook, so only
    * plugins that hash the final assets afterwards (e.g. subresource integrity) see the stamped content.
    */
-  function generateBundle(this: PluginContext | undefined, _outputOptions: unknown, bundle: OutputBundle): void {
+  function generateBundle(
+    this: PluginContext | undefined,
+    outputOptions: OutputDestinationOptions,
+    bundle: OutputBundle,
+  ): void {
     if (this?.meta?.rolldownVersion) {
       finalizeRolldownDebugIds(bundle);
     }
+
+    sourceMapHandling.recordChunks(outputOptions, bundle);
 
     if (!stampEmittedFiles) {
       return;

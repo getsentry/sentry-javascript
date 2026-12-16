@@ -405,8 +405,9 @@ describe('sourcemaps.deleteSourcemapsAfterUpload (webpack)', () => {
     },
   };
 
-  it('drops the map it turned on for a bundle it could not prepare and warns', async () => {
+  it('drops the map it turned on for a bundle it could not prepare and logs an error', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     await build({
       ...config({ silent: false }),
       plugins: [sentryWebpackPlugin({ ...credentials, silent: false }), breakSourceMap],
@@ -414,8 +415,103 @@ describe('sourcemaps.deleteSourcemapsAfterUpload (webpack)', () => {
 
     expect(fs.readdirSync(outDir).sort()).toEqual(['bundle.js']);
     expect(uploads).toHaveLength(0);
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('was removed from the build output'));
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ message: expect.stringContaining('was removed from the build output') }),
+    );
+    expect(warnSpy).not.toHaveBeenCalledWith(expect.stringContaining('Could not prepare'));
   });
+
+  it('fails the build and removes the staging folder when the `errorHandler` throws for a bundle it could not prepare', async () => {
+    const createdFolders: string[] = [];
+    const mkdtemp = fs.promises.mkdtemp;
+    vi.spyOn(fs.promises, 'mkdtemp').mockImplementation(async (...args: Parameters<typeof mkdtemp>) => {
+      const folder = await mkdtemp(...args);
+      createdFolders.push(folder);
+      return folder;
+    });
+    const errorHandler = vi.fn((error: Error) => {
+      throw error;
+    });
+
+    await expect(
+      build({
+        ...config({}, { devtool: 'hidden-source-map' }),
+        plugins: [sentryWebpackPlugin({ ...credentials, sourcemaps: { delete: true }, errorHandler }), breakSourceMap],
+      }),
+    ).rejects.toThrow('invalid-source-map');
+
+    expect(errorHandler).toHaveBeenCalledTimes(1);
+    expect(createdFolders).toHaveLength(1);
+    await vi.waitFor(() => expect(fs.existsSync(createdFolders[0]!)).toBe(false));
+  });
+
+  it('reports a child compiler bundle it could not prepare', async () => {
+    const errorHandler = vi.fn();
+    const breakWorkerMap = {
+      apply(compiler: Compiler) {
+        compiler.hooks.thisCompilation.tap('break-worker-map', compilation => {
+          compilation.hooks.processAssets.tap(
+            { name: 'break-worker-map', stage: compiler.webpack.Compilation.PROCESS_ASSETS_STAGE_OPTIMIZE_TRANSFER },
+            () => compilation.updateAsset('worker.js.map', new compiler.webpack.sources.RawSource('not json')),
+          );
+        });
+      },
+    };
+    await build({
+      ...config(),
+      plugins: [
+        sentryWebpackPlugin({ ...credentials, errorHandler }),
+        createChildCompilerPlugin(tmpDir),
+        breakWorkerMap,
+      ],
+    });
+
+    expect(errorHandler).toHaveBeenCalledTimes(1);
+    expect(errorHandler).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringContaining('worker.js for upload (invalid-source-map)') }),
+    );
+  });
+
+  it.each(['a copied map', 'a map in its source'])(
+    'does not call the `errorHandler` for a file another plugin emits with %s',
+    async kind => {
+      const errorHandler = vi.fn();
+      const emitVendorFile = {
+        apply(compiler: Compiler) {
+          const { RawSource, SourceMapSource } = compiler.webpack.sources;
+          const code = 'console.log("vendor");';
+          const map = '{"version":3,"sources":["vendor.ts"],"names":[],"mappings":"AAAA"}';
+          compiler.hooks.thisCompilation.tap('emit-vendor-file', compilation => {
+            compilation.hooks.processAssets.tap(
+              { name: 'emit-vendor-file', stage: compiler.webpack.Compilation.PROCESS_ASSETS_STAGE_ADDITIONAL },
+              () => {
+                if (kind === 'a copied map') {
+                  compilation.emitAsset('vendor.js', new RawSource(code));
+                  compilation.emitAsset('vendor.js.map', new RawSource(map));
+                } else {
+                  compilation.emitAsset('vendor.js', new SourceMapSource(code, 'vendor.js', map));
+                }
+              },
+            );
+          });
+        },
+      };
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      await build({
+        ...config(),
+        plugins: [
+          sentryWebpackPlugin({ ...credentials, silent: false, sourcemaps: { delete: true }, errorHandler }),
+          emitVendorFile,
+        ],
+      });
+
+      expect(fs.readdirSync(outDir).sort()).toEqual(['bundle.js', 'vendor.js']);
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Could not prepare vendor.js'));
+      expect(errorHandler).not.toHaveBeenCalled();
+      expect(uploads).toHaveLength(1);
+    },
+  );
 
   it('keeps the map the user enabled for a bundle it could not prepare and warns', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);

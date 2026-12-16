@@ -61,13 +61,17 @@ export type UploadStaging = {
    * `mapSource` is `undefined` when the chunk has no separate source map. `mapDir` is the directory
    * the map would be written to and is passed to the `rewriteSources` hook. `chunkPath` is where
    * the chunk is written; `sourcemaps.assets` and `sourcemaps.ignore` are matched against it.
+   *
+   * Set `lostMapPath` to the path of the source map when the caller removes it from the output even
+   * if the chunk is skipped. A skipped chunk then goes to `errorHandler` and resolves to `'reported'`.
    */
   stage(input: {
     code: string;
     mapSource: string | undefined;
     mapDir: string;
     chunkPath: string;
-  }): Promise<'staged' | 'skipped' | 'excluded' | 'failed'>;
+    lostMapPath?: string;
+  }): Promise<'staged' | 'skipped' | 'reported' | 'excluded' | 'failed'>;
   /** Removes the folder. Call this when no upload will consume it. */
   discard(): Promise<void>;
   /**
@@ -959,7 +963,16 @@ export function createSentryBuildPluginManager(
 
           if (!result.ok) {
             logger.debug(`Not staging ${chunkName} for upload: ${result.reason}`);
-            return 'skipped';
+            if (input.lostMapPath === undefined) {
+              return 'skipped';
+            }
+            handleRecoverableError(
+              new Error(
+                `Could not prepare ${path.relative(process.cwd(), chunkPath)} for upload (${result.reason}), so it is not uploaded and its source map ${path.relative(process.cwd(), input.lostMapPath)} was removed from the build output.`,
+              ),
+              false,
+            );
+            return 'reported';
           }
 
           const index = count++;
