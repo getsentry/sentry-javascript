@@ -273,6 +273,16 @@ describe('Vercel AI content from eve events', () => {
     );
   });
 
+  it('drops the input eve sent for a model call that settled without using it', () => {
+    setupEveClient();
+    const invokeAgent = startInvokeAgent(eveInput);
+    withActiveSpan(invokeAgent, () => eveContentEvents['model.call.settled']({ content: [] }));
+
+    const modelCall = startModelCall(invokeAgent);
+
+    expect(attributes(modelCall)[GEN_AI_INPUT_MESSAGES]).toBeUndefined();
+  });
+
   it('does not reuse the input eve sent for an earlier model call', () => {
     setupEveClient();
     const invokeAgent = startInvokeAgent(eveInput);
@@ -451,6 +461,22 @@ describe('Vercel AI content from eve events', () => {
       });
 
       expect(done).toHaveBeenCalledWith({ output: { condition: 'Sunny' } });
+    });
+
+    it('does not restart a tool call eve redelivers after it finished', () => {
+      setupEveClient();
+      const done = vi.fn();
+
+      const retry = inRequest(() => {
+        requestTool();
+        const tool = startTool('call_weather_1');
+        waitForEveCall(tool, done);
+        eveContentEvents['call.settled']({ idempotencyKey: key, output: { condition: 'Sunny' } });
+        requestTool();
+        return startTool('call_weather_1');
+      });
+
+      expect(attributes(retry)[GEN_AI_TOOL_CALL_ARGUMENTS]).toBeUndefined();
     });
 
     it('records the output call.settled sends for a tool eve runs through the telemetry integration', async () => {

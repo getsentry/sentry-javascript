@@ -1,6 +1,4 @@
-import { GEN_AI_INPUT_MESSAGES, SENTRY_OP } from '@sentry/conventions/attributes';
-import { GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
-import { getActiveSpan, getRootSpan, type Span, type SpanAttributes, spanToJSON } from '@sentry/core';
+import { getActiveSpan, getRootSpan, type Span, type SpanAttributes } from '@sentry/core';
 import { _INTERNAL_safeUnref } from '@sentry/core/server';
 
 // eve >= 1.14 strips content from the AI SDK calls it makes unless the app's `otel()` policy allows it, but still
@@ -27,6 +25,8 @@ interface EveCall {
 
 interface EveRequest {
   calls: Map<string, EveCall>;
+  // Keys of finished calls, so a redelivered start event does not start them again.
+  finishedKeys: Set<string>;
   keyByToolCallId: Map<string, string>;
   // A `decide` span starts under the span that was active when eve sent `decision.started`.
   decisionKeysByParentSpan: WeakMap<Span, string[]>;
@@ -76,10 +76,8 @@ export function markEveModelCall(
   if (!invokeAgentSpan) {
     return;
   }
-  eveContentSpans.add(invokeAgentSpan);
   eveModelCallByInvokeAgentSpan.set(invokeAgentSpan, span);
-  const attributes = spanToJSON(invokeAgentSpan).attributes;
-  if (inputAttributes && attributes[SENTRY_OP] === GEN_AI_INVOKE_AGENT && !attributes[GEN_AI_INPUT_MESSAGES]) {
+  if (inputAttributes) {
     invokeAgentSpan.setAttributes(inputAttributes);
   }
 }
@@ -90,15 +88,18 @@ export function markEveModelCall(
  */
 export function settleEveModelCall(outputSent: boolean): void {
   const invokeAgentSpan = getActiveSpan();
-  const span = invokeAgentSpan && eveModelCallByInvokeAgentSpan.get(invokeAgentSpan);
-  if (!invokeAgentSpan || !span) {
+  if (!invokeAgentSpan) {
+    return;
+  }
+  eveModelInputBySpan.delete(invokeAgentSpan);
+  const span = eveModelCallByInvokeAgentSpan.get(invokeAgentSpan);
+  if (!span) {
     return;
   }
   eveModelCallByInvokeAgentSpan.delete(invokeAgentSpan);
   // eve can send the input but withhold the output.
   if (!outputSent) {
     eveContentSpans.delete(span);
-    eveContentSpans.delete(invokeAgentSpan);
   }
 }
 
@@ -113,7 +114,12 @@ function getEveRequest(span: Span | undefined, create = false): EveRequest | und
   const rootSpan = getRootSpan(span);
   let request = eveRequests.get(rootSpan);
   if (!request && create) {
-    request = { calls: new Map(), keyByToolCallId: new Map(), decisionKeysByParentSpan: new WeakMap() };
+    request = {
+      calls: new Map(),
+      finishedKeys: new Set(),
+      keyByToolCallId: new Map(),
+      decisionKeysByParentSpan: new WeakMap(),
+    };
     eveRequests.set(rootSpan, request);
   }
   return request;
@@ -126,8 +132,8 @@ export function startEveCall(idempotencyKey: string, input: unknown, toolCallId?
   if (!parentSpan || !request) {
     return;
   }
-  // A redelivered start event must not replace a call a span already claimed.
-  if (request.calls.has(idempotencyKey)) {
+  // A redelivered start event must not replace or restart a call.
+  if (request.calls.has(idempotencyKey) || request.finishedKeys.has(idempotencyKey)) {
     return;
   }
   request.calls.set(idempotencyKey, { idempotencyKey, toolCallId, input });
@@ -162,7 +168,7 @@ export function settleEveCall(idempotencyKey: string, result: unknown, outputSen
     call.result = result;
   } else {
     // No span claimed it, or its span already ended without waiting.
-    request.calls.delete(idempotencyKey);
+    finishEveCall(request, idempotencyKey);
     if (call.toolCallId !== undefined) {
       request.keyByToolCallId.delete(call.toolCallId);
     }
@@ -212,7 +218,7 @@ export function waitForEveCall(span: Span, done: (result: unknown) => void): boo
   let timer: ReturnType<typeof setTimeout> | undefined;
   const finish = (result: unknown): void => {
     clearTimeout(timer);
-    request.calls.delete(call.idempotencyKey);
+    finishEveCall(request, call.idempotencyKey);
     // eve sent the output, so it is recorded even where `ai` would have stripped it, e.g. an empty tool result.
     if (call.outputSent) {
       eveContentSpans.add(span);
@@ -232,8 +238,16 @@ export function releaseEveCall(span: Span): void {
   const call = eveCallBySpan.get(span);
   if (call) {
     eveCallBySpan.delete(span);
-    getEveRequest(span)?.calls.delete(call.idempotencyKey);
+    const request = getEveRequest(span);
+    if (request) {
+      finishEveCall(request, call.idempotencyKey);
+    }
   }
+}
+
+function finishEveCall(request: EveRequest, idempotencyKey: string): void {
+  request.calls.delete(idempotencyKey);
+  request.finishedKeys.add(idempotencyKey);
 }
 
 function definedFields(object: Record<string, unknown>): Record<string, unknown> {

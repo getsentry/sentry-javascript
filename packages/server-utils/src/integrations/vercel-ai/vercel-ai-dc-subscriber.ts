@@ -756,11 +756,11 @@ function buildModelCallSpan(
     ...(recordInputs && Array.isArray(input.tools) ? { [GEN_AI_TOOL_DEFINITIONS]: stringify(input.tools) } : {}),
   });
   if (eveInput) {
-    // The `invoke_agent` span gets the input only if its own recording settings allow it.
+    // The `invoke_agent` span gets its first model call's input, if its own recording settings allow it.
     markEveModelCall(
       span,
       invokeAgentSpan,
-      invokeAgentSpan && invokeAgentSpansRecordingInputs.has(invokeAgentSpan) ? inputMessageAttributes : undefined,
+      invokeAgentSpan && invokeAgentSpansRecordingInputs.delete(invokeAgentSpan) ? inputMessageAttributes : undefined,
     );
     // `ai` drops the `tools` it would harvest descriptions from.
     if (recordInputs) {
