@@ -60,4 +60,29 @@ describe('sentryNitroVitePlugins', () => {
       },
     );
   });
+
+  // Nitro bundles the output of its services again, so their debug IDs would end up in Nitro's output.
+  it('keeps debug ID injection and upload of the Sentry Vite plugin out of Nitro services', () => {
+    const skipEnvironment = vi.fn();
+    const plugin = sentryNitroVitePlugins().find(p => p.name === 'sentry-nitro-source-maps') as unknown as {
+      configResolved: (config: unknown) => void;
+    };
+
+    plugin.configResolved({
+      plugins: [
+        { name: 'other-plugin', api: { skipEnvironment: vi.fn() } },
+        { name: 'sentry-vite-plugin', api: { skipEnvironment } },
+      ],
+    });
+
+    expect(skipEnvironment).toHaveBeenCalledTimes(1);
+    const isSkipped = skipEnvironment.mock.calls[0]![0] as (environment: unknown) => boolean;
+    const environments = { client: {}, ssr: {}, nitro: {} };
+    expect(isSkipped({ name: 'ssr', config: { consumer: 'server', environments } })).toBe(true);
+    expect(isSkipped({ name: 'nitro', config: { consumer: 'server', environments } })).toBe(false);
+    expect(isSkipped({ name: 'client', config: { consumer: 'client', environments } })).toBe(false);
+    expect(isSkipped({ name: 'ssr', config: { consumer: 'server', environments: { client: {}, ssr: {} } } })).toBe(
+      false,
+    );
+  });
 });

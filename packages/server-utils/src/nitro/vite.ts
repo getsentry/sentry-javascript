@@ -5,8 +5,8 @@ import type { SentryNitroModule, SentryNitroOptions } from './module';
 export type SentryNitroVitePluginOptions = Pick<SentryNitroOptions, 'serverConfigFile'>;
 
 /**
- * The Vite plugins that set up Sentry in a Nitro app (`nitro/vite`). They have no Vite hooks, only the `nitro` module
- * that `nitro/vite` installs, so every other Vite build ignores them.
+ * The Vite plugins that set up Sentry in a Nitro app (`nitro/vite`), mostly through the `nitro` modules that
+ * `nitro/vite` installs.
  */
 export function sentryNitroVitePlugins(options?: SentryNitroVitePluginOptions): VitePlugin[] {
   return [sentryNitroVitePlugin(options), sentryNitroSourceMapsVitePlugin()];
@@ -22,6 +22,25 @@ function sentryNitroVitePlugin(options: SentryNitroVitePluginOptions = {}): Vite
     name: 'sentry-nitro',
     nitro: createSentryNitroModule({ serverConfigFile: options.serverConfigFile }, { installedBy: 'vite' }),
   };
+}
+
+type PluginEnvironment = Parameters<NonNullable<VitePlugin['applyToEnvironment']>>[0];
+
+/** The part of the `api` of `@sentry/bundler-plugins/vite`'s `sentry-vite-plugin` that this module calls. */
+type SentryVitePluginApi = { skipEnvironment?: (predicate: (environment: PluginEnvironment) => boolean) => void };
+
+const NITRO_ENVIRONMENT = 'nitro';
+
+/**
+ * `nitro/vite` bundles the output of every server environment besides `nitro`, such as a framework's `ssr`
+ * environment, into Nitro's own output.
+ */
+function isNitroService(environment: PluginEnvironment): boolean {
+  return (
+    environment.name !== NITRO_ENVIRONMENT &&
+    environment.config.consumer === 'server' &&
+    NITRO_ENVIRONMENT in environment.config.environments
+  );
 }
 
 type NitroSourceMapConfig = {
@@ -44,6 +63,10 @@ type NitroWithSourceMapOptions = {
  * Lets Vite's `build.sourcemap` control the source maps of Nitro's environments, so the Vite plugin turns on hidden
  * source maps there and uploads them like for every other environment.
  *
+ * Only the output of the `nitro` environment ships, so the Vite plugin injects no debug IDs into Nitro services and
+ * uploads none of their source maps. The service's debug IDs would otherwise end up in Nitro's output, with source
+ * maps that do not fit it. The Sentry Nitro module composes the service source maps into Nitro's instead.
+ *
  * `nitro/vite` sets the `build.sourcemap` of its environments to Nitro's `sourcemap` option, `false` by default,
  * which overrides Vite's `build.sourcemap`. Unless a Nitro config source sets it, the option is unset, so the
  * environments inherit Vite's setting.
@@ -57,6 +80,13 @@ function sentryNitroSourceMapsVitePlugin(): VitePlugin & {
   return {
     name: 'sentry-nitro-source-maps',
     apply: 'build',
+    configResolved(config: { plugins: readonly { name: string; api?: unknown }[] }) {
+      for (const plugin of config.plugins) {
+        if (plugin.name === 'sentry-vite-plugin') {
+          (plugin.api as SentryVitePluginApi | undefined)?.skipEnvironment?.(isNitroService);
+        }
+      }
+    },
     nitro: {
       name: 'sentry-source-maps',
       setup(nitro) {
