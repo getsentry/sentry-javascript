@@ -606,9 +606,7 @@ export function registerVercelAiGenerationTests(version: '6' | '7', vercelAiVers
                 span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.vercelai',
               );
               expect(spans).toHaveLength(7);
-              const invokeAgentSpans = spans.filter(
-                span => span.attributes[SENTRY_OP]?.value === 'gen_ai.invoke_agent',
-              );
+              const invokeAgentSpans = spans.filter(span => span.attributes[SENTRY_OP]?.value === GEN_AI_INVOKE_AGENT);
               expect(invokeAgentSpans).toHaveLength(3);
 
               const generateContentSpans = spans.filter(
@@ -1449,6 +1447,39 @@ export function registerVercelAiStreamingTests(version: '6' | '7', vercelAiVersi
   );
   createEsmTests(
     __dirname,
+    'scenario-stream-text-last-call-fails.mjs',
+    'instrument.mjs',
+    (createRunner, test) => {
+      test('marks the operation as failed when its last model call fails', async () => {
+        await createRunner()
+          .expect({
+            span: container => {
+              const modelCalls = container.items
+                .filter(span => span.attributes[SENTRY_OP]?.value === GEN_AI_GENERATE_CONTENT)
+                .sort((a, b) => a.start_timestamp - b.start_timestamp);
+              // In-stream error after a tool step, error finish reason, then a rejected call after a tool step.
+              expect(modelCalls.map(span => span.status)).toEqual(['ok', 'error', 'error', 'ok', 'error']);
+
+              const invokeAgents = container.items.filter(
+                span => span.attributes[SENTRY_OP]?.value === GEN_AI_INVOKE_AGENT,
+              );
+              expect(invokeAgents.map(span => span.status)).toEqual(['error', 'error', 'error']);
+            },
+          })
+          .unordered()
+          .start()
+          .completed();
+      });
+    },
+    {
+      additionalDependencies: {
+        ai: vercelAiVersion,
+      },
+    },
+  );
+
+  createEsmTests(
+    __dirname,
     'scenario-aborted-stream-text.mjs',
     'instrument-abort.mjs',
     (createRunner, test) => {
@@ -1461,7 +1492,7 @@ export function registerVercelAiStreamingTests(version: '6' | '7', vercelAiVersi
           .expect({
             span: container => {
               const invokeAgent = container.items.find(
-                span => span.attributes[SENTRY_OP]?.value === 'gen_ai.invoke_agent',
+                span => span.attributes[SENTRY_OP]?.value === GEN_AI_INVOKE_AGENT,
               )!;
               expect(invokeAgent.status).toBe('error');
               expect(invokeAgent.attributes[GEN_AI_REQUEST_MODEL]?.value).toBe('mock-model-id');

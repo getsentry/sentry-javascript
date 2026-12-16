@@ -17,6 +17,7 @@ import {
   captureToolError,
   clearOperationCallId,
   clearOperationId,
+  copyModelCallStatus,
   createSpanFromMessage,
   enrichSpanOnEnd,
   runVercelAiSpanEnd,
@@ -572,7 +573,7 @@ function wrapModelMethod(
     // error status (an `async` `doGenerate`/`doStream` that throws rejects rather than throwing here).
     const failSpan = (error: unknown): never => {
       span.setStatus({ code: SPAN_STATUS_ERROR, message: error instanceof Error ? error.message : 'unknown_error' });
-      endSpan(span, { error });
+      endModelCallSpan(span, parent, { error });
       clearStreamCallId();
       throw error;
     };
@@ -591,7 +592,7 @@ function wrapModelMethod(
             final => {
               message.result = { ...value, ...streamedResultToChannelResult(final) };
               enrichSpanOnEnd(span, message);
-              endSpan(span, {});
+              endModelCallSpan(span, parent, {});
               clearStreamCallId();
             },
             error => {
@@ -599,7 +600,7 @@ function wrapModelMethod(
                 code: SPAN_STATUS_ERROR,
                 message: error instanceof Error ? error.message : 'unknown_error',
               });
-              endSpan(span, { error });
+              endModelCallSpan(span, parent, { error });
               clearStreamCallId();
             },
           );
@@ -610,7 +611,7 @@ function wrapModelMethod(
         // bracket the call to match the channel timing.
         message.result = value;
         enrichSpanOnEnd(span, message);
-        endSpan(span, { response: value });
+        endModelCallSpan(span, parent, { response: value });
         clearStreamCallId();
 
         return value;
@@ -716,6 +717,11 @@ function patchToolExecute(
 function endSpan(span: Span, result: GenAiSpanResult<unknown>): void {
   runVercelAiSpanEnd(span, result);
   span.end();
+}
+
+function endModelCallSpan(span: Span, operationSpan: Span, result: GenAiSpanResult<unknown>): void {
+  endSpan(span, result);
+  copyModelCallStatus(span, operationSpan);
 }
 
 function buildTextMessage(type: 'generateText' | 'streamText' | 'streamObject' | 'generateObject'): MessageBuilder {
