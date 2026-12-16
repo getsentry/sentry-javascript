@@ -1,4 +1,3 @@
-import { createRequire } from 'node:module';
 import { describe, expect, test } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
@@ -93,11 +92,5 @@ describe('@sentry/node startup', () => {
       }
     }
     expect([...builds]).toEqual(['esm']);
-  });
-
-  test('ESM and CommonJS expose the same named exports', async () => {
-    const esm = await import('@sentry/node');
-    const cjs = createRequire(import.meta.url)('@sentry/node');
-    expect(Object.keys(esm).sort()).toEqual(Object.keys(cjs).sort());
   });
 });

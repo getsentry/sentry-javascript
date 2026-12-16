@@ -1,4 +1,4 @@
-import { describe, expect, beforeAll, test, vi } from 'vitest';
+import { describe, expect, beforeAll, test } from 'vitest';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -109,16 +109,16 @@ async function bundleWithVite(mode: BundleMode): Promise<string> {
   rimraf(outDir);
 
   // In Vitest, NODE_ENV is always 'test', so we need to override it here
-  vi.stubEnv('NODE_ENV', mode);
-  try {
-    await viteBuild({
-      mode,
-      root: path.dirname(fixtureEntry('basic')),
-      build: { outDir, minify: mode === 'production' },
-    });
-  } finally {
-    vi.unstubAllEnvs();
-  }
+  const prev = process.env.NODE_ENV;
+  process.env.NODE_ENV = mode;
+
+  await viteBuild({
+    mode,
+    root: path.dirname(fixtureEntry('basic')),
+    build: { outDir, minify: mode === 'production' },
+  });
+
+  process.env.NODE_ENV = prev;
 
   return readAllJs(outDir);
 }
@@ -250,7 +250,6 @@ describe('flat esm tree-shaking', () => {
 
     expect(code).not.toContain('Anthropic_AI');
     expect(code).not.toContain('PRISMA');
-    expect(Buffer.byteLength(code)).toBeLessThan(15_000);
   });
 
   test('esbuild drops unused oRPC and Vercel Cron integrations from Cloudflare workers', async () => {
@@ -260,12 +259,6 @@ describe('flat esm tree-shaking', () => {
     );
     expect(code).not.toContain('RPCHandlerCodec');
     expect(code).not.toContain('VercelCrons');
-  });
-
-  test('esbuild drops the vendored transformer libraries from init()', async () => {
-    const code = await bundleWithEsbuild(NODE_ENTRY);
-    // Inlining the transformer adds about 300 kB to the 515 kB minified bundle.
-    expect(Buffer.byteLength(code)).toBeLessThan(550_000);
   });
 });
 

@@ -71,12 +71,12 @@ const configs = makeNPMConfigVariants(
     },
     packageSpecificConfig: {
       plugins: [
-        plugins.makeOmitSourcesContentPlugin(),
         plugins.makeDebugNodeAliasPlugin(),
         plugins.makeEsqueryCjsAliasPlugin(),
         thirdPartyLicensePlugin,
         plugins.makeBuiltinRequireShimPlugin(),
         plugins.makeCjsExportsSplitPlugin(SPLITTABLE_VENDORED),
+        plugins.makeOmitSourcesContentPlugin(),
       ],
       output: {
         // set exports to 'named' or 'auto' so that rollup doesn't warn
