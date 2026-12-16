@@ -6,28 +6,24 @@ import { formatPercentageChange } from './results.mjs';
 export const INSTALL_SIZES_FILE_PATH = path.resolve(import.meta.dirname, '../install-sizes.json');
 
 const WARNING_THRESHOLD_BYTES = 1024 * 1024;
-const MAX_LISTED_PACKAGES = 5;
+const MAX_LISTED_PACKAGES = 3;
 
 const DESCRIPTION =
-  'This is the total file size of a package and all its dependencies after `npm install`. A Docker image or an AWS ' +
-  'Lambda function grows by about this size if you do not bundle your code. We measure for Linux x64 (glibc), without ' +
-  'install scripts. New releases of third-party packages can also change these numbers. A larger install size does not ' +
-  'fail this check.';
+  'Total file size after `npm install` on Linux x64, with all dependencies. ' +
+  'Third-party releases can change it too. This never fails the check.';
 
 /**
- * Both `base` and `current` are optional, because a failed measurement must not affect the bundle size check.
+ * `base` and `current` are undefined when their measurement failed.
  */
 export function formatInstallSizeReport(base, current) {
   const heading = '### Install size';
   if (!current) {
-    return [heading, 'We could not measure the install size. The log of the Size Check job shows the error.'];
+    return [heading, 'Measurement failed. See the log of the Size Check job.'];
   }
 
   return [
     heading,
-    ...(base
-      ? getWarnings(base, current)
-      : ['There are no install sizes to compare with, so this table shows only the current values.']),
+    ...(base ? getWarnings(base, current) : ['Nothing to compare with yet.']),
     markdownTable([
       ['Package', 'Size', '% Change', 'Change', 'Files'],
       ...Object.values(current).map(({ name, size, files }) => [
@@ -55,27 +51,29 @@ function formatComparison(base, { size, files }) {
 }
 
 function getWarnings(base, current) {
-  return Object.values(current)
+  const increases = Object.values(current)
     .filter(({ name, size }) => base[name] && isLargeIncrease(size - base[name].size))
-    .map(({ name, size, packages }) => {
-      const increase = formatBinaryBytes(size - base[name].size);
-      const largestIncreases = listLargestIncreases(base[name].packages, packages);
-      return `⚠️ The install size of \`${name}\` is ${increase} larger than the baseline. Largest increases: ${largestIncreases}.`;
-    });
+    .flatMap(({ name, packages }) => getPackageIncreases(base[name].packages, packages));
+  if (increases.length === 0) {
+    return [];
+  }
+
+  // The installs share most packages, so the same package can be in the list more than once
+  const largest = Object.entries(Object.fromEntries(increases))
+    .sort(([, a], [, b]) => b - a)
+    .slice(0, MAX_LISTED_PACKAGES)
+    .map(([name, increase]) => `\`${name}\` (${formatDifference(increase)})`);
+  return [`⚠️ Grew the most: ${largest.join(', ')}`];
 }
 
 function isLargeIncrease(difference) {
   return difference > WARNING_THRESHOLD_BYTES;
 }
 
-function listLargestIncreases(base, current) {
+function getPackageIncreases(base, current) {
   return Object.entries(current)
-    .map(([name, size]) => ({ name, increase: size - (base[name] ?? 0) }))
-    .filter(({ increase }) => increase > 0)
-    .sort((a, b) => b.increase - a.increase)
-    .slice(0, MAX_LISTED_PACKAGES)
-    .map(({ name, increase }) => `\`${name}\` (${formatDifference(increase)})`)
-    .join(', ');
+    .map(([name, size]) => [name, size - (base[name] ?? 0)])
+    .filter(([, increase]) => increase > 0);
 }
 
 function formatDifference(value) {

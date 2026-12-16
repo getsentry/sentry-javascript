@@ -11,12 +11,11 @@ const PACKAGES = ['@sentry/node', '@sentry/aws-serverless'];
 
 const NPM_ARGS = [
   'install',
-  // Fixed, so that the result does not depend on the machine that measures. This is why we use npm: on macOS, pnpm
-  // ignores `libc` and also installs the musl binaries.
+  // Same result on every machine. pnpm ignores `libc` on macOS, so we use npm.
   '--os=linux',
   '--cpu=x64',
   '--libc=glibc',
-  // Scripts would run third-party code in CI, and would prepare files for this machine instead of the fixed platform.
+  // Do not run third-party code in CI
   '--ignore-scripts',
   '--no-audit',
   '--no-fund',
@@ -24,7 +23,7 @@ const NPM_ARGS = [
 
 const { values: args } = parseArgs({
   options: {
-    // Measures a release from the registry instead of the local tarballs
+    // Measure a release from npm, for example `--published 11.25.0`
     published: { type: 'string' },
     output: { type: 'string', default: INSTALL_SIZES_FILE_PATH },
   },
@@ -60,8 +59,7 @@ function measureInstall(name, publishedVersion) {
 }
 
 /**
- * The local version is usually also on the registry, so npm silently installs the published package when a tarball is
- * missing.
+ * If a tarball is missing, npm silently installs the published package with the same version.
  */
 function assertLocalPackages(packages, localVersion) {
   const published = Object.entries(packages)
@@ -71,12 +69,12 @@ function assertLocalPackages(packages, localVersion) {
     .map(([location]) => location);
 
   if (published.length > 0) {
-    throw new Error(`Not installed from a local tarball: ${published.join(', ')}. Run "pnpm run build:tarball" first.`);
+    throw new Error(`No tarball found for ${published.join(', ')}. Run "pnpm run build:tarball" first.`);
   }
 }
 
 /**
- * Adds up file sizes instead of disk usage, because disk usage depends on the block size of the file system.
+ * Adds up file sizes, because disk usage (`du`) depends on the file system.
  */
 function measurePackages(directory, locations) {
   const packages = {};
@@ -96,8 +94,8 @@ function measurePackages(directory, locations) {
 }
 
 /**
- * Nested `node_modules` are skipped, because the lockfile lists their packages separately. Optional packages for other
- * platforms are in the lockfile, but not on disk.
+ * The lockfile lists packages in nested `node_modules` separately. It also lists optional packages for other platforms,
+ * which are not on disk.
  */
 function getFileSizes(directory) {
   if (!fs.existsSync(directory)) {

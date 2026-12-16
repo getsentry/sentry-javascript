@@ -237,7 +237,7 @@ jobs:
         with:
           package-path: .
           targets: build:transpile build:types build:bundle
-      # The install size is only a report, so neither of these two steps may fail the job.
+      # The install size is only a report and must never fail this job.
       - name: Build tarballs for the install size
         id: install_size_tarballs
         continue-on-error: true

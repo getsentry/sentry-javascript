@@ -88,7 +88,7 @@ async function run() {
 }
 
 /**
- * The install sizes are measured in an earlier workflow step that is allowed to fail.
+ * The workflow step that writes this file is allowed to fail.
  */
 async function readInstallSizes() {
   try {
@@ -100,7 +100,7 @@ async function readInstallSizes() {
 }
 
 /**
- * An error in this report must not fail the bundle size check, for example when a baseline has an older format.
+ * This report must never fail the bundle size check.
  */
 function reportInstallSizes(base, current) {
   try {
