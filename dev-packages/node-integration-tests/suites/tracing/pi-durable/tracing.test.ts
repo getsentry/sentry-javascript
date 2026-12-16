@@ -352,7 +352,6 @@ describe.runIf(supports({ min: 22 }))('pi-durable integration', () => {
       const runs: Array<{ traceId: string; parentSpanId?: string }> = [];
 
       const runner = createRunner();
-      // Streaming may split a trace across envelopes, so wait for the segments rather than an envelope count.
       const submitSpansPromise = runner.collectStreamedSpans(
         spans =>
           spans.some(span => span.is_segment && span.name === 'submit-request') &&
