@@ -28,6 +28,7 @@ export type NormalizedOptions = {
         disable?: boolean | 'disable-upload';
         upload?: boolean;
         injectDebugIds?: boolean;
+        waitForProcessing?: boolean;
         delete?: boolean;
         assets?: string | string[];
         ignore?: string | string[];

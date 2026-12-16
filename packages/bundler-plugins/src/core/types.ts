@@ -136,6 +136,17 @@ export interface Options {
     injectDebugIds?: boolean;
 
     /**
+     * Whether the build waits until Sentry has processed the uploaded source maps.
+     *
+     * By default the upload counts as successful once Sentry has accepted it. Sentry processes the files afterwards,
+     * and a failure there goes unnoticed. With `true` the plugin waits up to five minutes for the result, and treats a
+     * processing error or a timeout as a failed upload. Set `errorHandler` to fail the build in that case.
+     *
+     * @default false
+     */
+    waitForProcessing?: boolean;
+
+    /**
      * Whether source maps are removed from the build output.
      *
      * - Unset: the plugin removes the source maps it turned on itself, that is, when the bundler's source map setting

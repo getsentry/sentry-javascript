@@ -366,6 +366,7 @@ export function getBuildPluginOptions({
     url: sentryBuildOptions.sentryUrl,
     sourcemaps: {
       ...getSourceMapFeatureOptions(userSourcemaps, skipSourcemapsUpload),
+      waitForProcessing: userSourcemaps?.waitForProcessing,
       // `sourcemaps.delete` does not reach the plugin, which would also remove the server source maps.
       rewriteSources: sentryBuildOptions.sourcemaps?.rewriteSources ?? rewriteWebpackSources,
       assets: sentryBuildOptions.sourcemaps?.assets ?? sourcemapUploadAssets,

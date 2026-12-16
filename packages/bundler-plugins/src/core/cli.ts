@@ -13,6 +13,9 @@ type SentryOptions = NonNullable<Parameters<typeof createSentrySDK>[0]>;
  */
 type SentryOptionsWithHeaders = SentryOptions & { headers?: Record<string, string> };
 
+/** How long an upload with `sourcemaps.waitForProcessing` waits, the CLI's own default. */
+const PROCESSING_TIMEOUT_SECONDS = '300';
+
 /** Comma-joined list of ignore globs, or `undefined` when nothing should be ignored. */
 function serializeIgnore(ignore: string | string[] | undefined): string | undefined {
   if (!ignore) {
@@ -155,8 +158,8 @@ export class SentryCliAdapter {
           ignoreFile: target.ignoreFile,
           urlPrefix: target.urlPrefix,
           allowEmpty: true,
-          // In CI the CLI would otherwise hold the build for up to five minutes while Sentry processes the upload.
-          noWait: true,
+          // Always explicit: by default the CLI waits in CI, up to five minutes, and nowhere else.
+          ...(this.#options.sourcemaps?.waitForProcessing ? { wait: PROCESSING_TIMEOUT_SECONDS } : { noWait: true }),
         })) as { filesUploaded?: number } | undefined;
         if (result?.filesUploaded === 0) {
           emptyDirectories.add(target.directory);

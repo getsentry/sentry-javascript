@@ -498,6 +498,17 @@ type SentryBuildSourceMapsOptions = Omit<
   'ignore' | 'filesToDeleteAfterUpload' | 'delete'
 > & {
   /**
+   * Whether the build waits until Sentry has processed the uploaded source maps.
+   *
+   * By default the upload counts as successful once Sentry has accepted it. Sentry processes the files afterwards,
+   * and a failure there goes unnoticed. With `true` the plugin waits up to five minutes for the result, and treats a
+   * processing error or a timeout as a failed upload. Set `errorHandler` to fail the build in that case.
+   *
+   * @default false
+   */
+  waitForProcessing?: boolean;
+
+  /**
    * A glob or an array of globs that specifies which build artifacts should not be uploaded to Sentry.
    *
    * The SDK automatically ignores Next.js internal files that don't have source maps (such as manifest files)

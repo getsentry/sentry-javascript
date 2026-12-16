@@ -491,6 +491,30 @@ describe('createSentryBuildPluginManager', () => {
       });
     });
 
+    it('waits for the processing of the upload when sourcemaps.waitForProcessing is set', async () => {
+      mockSourcemapUpload.mockResolvedValue(undefined);
+      mockGlobFiles.mockResolvedValue(['/app/dist/a.js', '/app/dist/a.js.map']);
+      mockPrepareBundleForDebugIdUpload.mockResolvedValue({ sourceMapPath: '/app/dist/a.js.map' });
+
+      const manager = createSentryBuildPluginManager(
+        {
+          authToken: 't',
+          org: 'o',
+          project: 'p',
+          release: { name: 'some-release-name' },
+          sourcemaps: { assets: ['/app/dist/**/*'], waitForProcessing: true },
+        },
+        { buildTool: 'webpack', loggerPrefix: '[sentry-webpack-plugin]' },
+      );
+
+      await manager.uploadSourcemaps(['/unused']);
+
+      expect(mockSourcemapUpload).toHaveBeenCalledTimes(1);
+      const uploadOptions = mockSourcemapUpload.mock.calls[0]?.[0];
+      expect(uploadOptions).toMatchObject({ wait: '300' });
+      expect(uploadOptions).not.toHaveProperty('noWait');
+    });
+
     // Skipping mapless chunks (so the CLI stops warning per stub chunk) must
     // not swallow the signal that source map generation is disabled.
     it('warns and skips upload when none of the matched bundles have a source map', async () => {
