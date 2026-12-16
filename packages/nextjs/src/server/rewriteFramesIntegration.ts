@@ -44,4 +44,7 @@ export const customRewriteFramesIntegration = ((options?: RewriteFramesOptions) 
   };
 }) satisfies IntegrationFn;
 
+/**
+ * Rewrites server stack frame paths, so they match the source maps the Next.js SDK uploads. Added by default.
+ */
 export const rewriteFramesIntegration = defineIntegration(customRewriteFramesIntegration);

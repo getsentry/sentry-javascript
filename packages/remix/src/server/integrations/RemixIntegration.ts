@@ -15,6 +15,6 @@ const _remixIntegration = (() => {
 }) satisfies IntegrationFn;
 
 /**
- * Instrument server-side Remix requests to emit spans.
+ * Adds tracing for server-side Remix v2 requests, loaders and actions.
  */
 export const remixIntegration = defineIntegration(_remixIntegration);

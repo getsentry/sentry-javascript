@@ -9,7 +9,8 @@ const SDK_NAME = 'sentry.javascript.nestjs';
 export type NestIntegrationOptions = NestCronMonitoringOptions;
 
 /**
- * Integration capturing tracing data for NestJS.
+ * Adds tracing for NestJS apps (`@nestjs/core` v8–v12), including scheduled jobs (`@nestjs/schedule`), events
+ * (`@nestjs/event-emitter`) and queues (`@nestjs/bullmq`).
  */
 export const nestIntegration = defineIntegration((options: NestIntegrationOptions = {}) => {
   return {

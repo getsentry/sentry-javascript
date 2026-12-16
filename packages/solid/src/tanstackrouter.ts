@@ -36,7 +36,7 @@ interface TanstackRouterLocation {
 /**
  * A custom browser tracing integration for TanStack Router.
  *
- * The minimum compatible version of `@tanstack/solid-router` is `1.64.0
+ * The minimum compatible version of `@tanstack/solid-router` is `1.64.0`.
  *
  * @param router A TanStack Router `Router` instance that should be used for routing instrumentation.
  * @param options Sentry browser tracing configuration.

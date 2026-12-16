@@ -72,7 +72,8 @@ function _browserTracingIntegration(options: VueBrowserTracingIntegrationOptions
 }
 
 /**
- * A custom browser tracing integrations for Vue.
+ * Traces pageloads and navigations in Vue apps. Pass your Vue Router instance as `router` to name spans after
+ * routes.
  */
 export const browserTracingIntegration: typeof _browserTracingIntegration =
   defineIntegration(_browserTracingIntegration);

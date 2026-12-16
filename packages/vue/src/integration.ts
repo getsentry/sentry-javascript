@@ -25,6 +25,10 @@ const INTEGRATION_NAME = 'Vue' as const;
 
 export type VueIntegrationOptions = Partial<VueOptions>;
 
+/**
+ * Captures errors from Vue components (Vue 2 and 3) and can trace component lifecycles. Call `Sentry.init` before
+ * `app.mount()`.
+ */
 export const vueIntegration = defineIntegration((integrationOptions: Partial<VueOptions> = {}) => {
   return {
     name: INTEGRATION_NAME,

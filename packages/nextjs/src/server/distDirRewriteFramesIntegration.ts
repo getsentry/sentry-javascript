@@ -1,6 +1,10 @@
 import { defineIntegration, escapeStringForRegex, rewriteFramesIntegration } from '@sentry/core';
 import * as path from 'path';
 
+/**
+ * Rewrites stack frame paths from a custom `distDir`, so they match your uploaded source maps. Added for you when
+ * `distDir` is set.
+ */
 export const distDirRewriteFramesIntegration = defineIntegration(({ distDirName }: { distDirName: string }) => {
   // nextjs always puts the build directory at the project root level, which is also where you run `next start` from, so
   // we can read in the project directory from the currently running process

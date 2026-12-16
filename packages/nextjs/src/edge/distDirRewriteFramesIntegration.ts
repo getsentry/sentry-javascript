@@ -1,5 +1,9 @@
 import { defineIntegration, escapeStringForRegex, rewriteFramesIntegration } from '@sentry/core';
 
+/**
+ * Rewrites stack frame paths from a custom `distDir`, so they match your uploaded source maps. Added for you when
+ * `distDir` is set.
+ */
 export const distDirRewriteFramesIntegration = defineIntegration(({ distDirName }: { distDirName: string }) => {
   const distDirAbsPath = distDirName.replace(/(\/|\\)$/, ''); // We strip trailing slashes because "app:///_next" also doesn't have one
 

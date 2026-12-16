@@ -54,7 +54,7 @@ function _browserTracingIntegration(
 }
 
 /**
- * A custom browser tracing integrations for Astro.
+ * Traces pageloads and navigations in Astro apps, with spans named after the route.
  */
 export const browserTracingIntegration: typeof _browserTracingIntegration =
   defineIntegration(_browserTracingIntegration);

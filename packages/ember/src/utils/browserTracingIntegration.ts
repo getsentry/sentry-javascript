@@ -76,6 +76,10 @@ function _browserTracingIntegration(options: EmberBrowserTracingIntegrationOptio
   };
 }
 
+/**
+ * Traces pageloads and route transitions in Ember apps, plus run loop and component render performance. Each of
+ * these can be turned off.
+ */
 export const browserTracingIntegration: typeof _browserTracingIntegration =
   defineIntegration(_browserTracingIntegration);
 

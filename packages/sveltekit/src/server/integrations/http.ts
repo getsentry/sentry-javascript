@@ -31,12 +31,9 @@ const _httpIntegration = ((options: HttpOptions = {}) => {
 }) satisfies IntegrationFn;
 
 /**
- * The http integration instruments Node's internal http and https modules.
- * It creates breadcrumbs and spans for outgoing HTTP requests which will be attached to the currently active span.
+ * Traces outgoing HTTP requests and records breadcrumbs for them.
  *
- * For SvelteKit, does not create spans for incoming requests but instead we use SvelteKit's own spans.
- * If you need to create incoming spans, set the `disableIncomingRequestSpans` option to `false`.
- * (You likely don't need this!)
- *
+ * Incoming requests are traced by SvelteKit's own spans. If you need Sentry's spans for incoming requests as well,
+ * set the `disableIncomingRequestSpans` option to `false`. (You likely don't need this!)
  */
 export const httpIntegration: typeof _httpIntegration = defineIntegration(_httpIntegration);
