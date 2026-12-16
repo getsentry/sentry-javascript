@@ -484,9 +484,17 @@ describe('makeOfflineTransport', () => {
     expect((envelopes[2]?.[1]?.[0]?.[1] as ErrorEvent).message).toEqual('3');
   });
 
-  it(
-    'Follows the Retry-After header',
-    async () => {
+  it.each([
+    [200, '60:future_category:key', null, 2, 0],
+    [429, '60:future_category:key', null, 2, 0],
+    [200, '60:transaction:key', null, 2, 0],
+    [429, '60:transaction:key', '60', 2, 0],
+    [429, '60:error:key', null, 1, 1],
+    [429, null, '3', 1, 1],
+    [429, null, null, 1, 1],
+  ] as const)(
+    'delegates rate limiting to core for status %i, X-Sentry-Rate-Limits=%s, Retry-After=%s',
+    async (statusCode, rateLimit, retryAfter, expectedRequests, expectedDrops) => {
       vi.useFakeTimers();
       onTestFinished(() => {
         vi.useRealTimers();
@@ -495,38 +503,24 @@ describe('makeOfflineTransport', () => {
       const { getCalls, store } = createTestStore(ERROR_ENVELOPE);
       const { getSendCount, baseTransport } = createTestTransport(
         {
-          statusCode: 429,
-          headers: { 'x-sentry-rate-limits': '', 'retry-after': '3' },
+          statusCode,
+          headers: { 'x-sentry-rate-limits': rateLimit, 'retry-after': retryAfter },
         },
         { statusCode: 200 },
       );
+      const recordDroppedEvent = vi.fn();
+      const transport = makeOfflineTransport(baseTransport)({ createStore: store, recordDroppedEvent });
 
-      let queuedCount = 0;
-      const transport = makeOfflineTransport(baseTransport)({
-        ...transportOptions,
-        createStore: store,
-        shouldStore: () => {
-          queuedCount += 1;
-          return true;
-        },
-      });
-      const result = await transport.send(ERROR_ENVELOPE);
+      await transport.send(ERROR_ENVELOPE);
+      await vi.advanceTimersByTimeAsync(MIN_DELAY);
 
-      expect(result).toEqual({
-        statusCode: 429,
-        headers: { 'x-sentry-rate-limits': '', 'retry-after': '3' },
-      });
+      expect(getCalls()).toEqual(['shift']);
+      expect(getSendCount()).toEqual(expectedRequests);
+      expect(recordDroppedEvent).toHaveBeenCalledTimes(expectedDrops);
 
-      await vi.advanceTimersByTimeAsync(2_999);
+      await vi.advanceTimersByTimeAsync(MIN_DELAY);
 
-      expect(getSendCount()).toEqual(1);
-
-      await vi.advanceTimersByTimeAsync(START_DELAY);
-
-      expect(getSendCount()).toEqual(2);
-      expect(queuedCount).toEqual(0);
       expect(getCalls()).toEqual(['shift', 'shift']);
     },
-    START_DELAY * 3,
   );
 });
