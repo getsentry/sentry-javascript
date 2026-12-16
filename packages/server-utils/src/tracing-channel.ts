@@ -24,9 +24,6 @@ export type TracingChannelPayloadWithSpan<TData extends object> = TData & {
    */
   _sentryCallerStore?: unknown;
 
-  /** When the operation settled, for a span whose end waited on data that arrives later. */
-  _sentryEndTimestamp?: number;
-
   /** Set by Node's tracing channel when the traced operation failed. */
   error?: unknown;
 };
@@ -290,7 +287,7 @@ function endBoundSpan<TData extends object>(
     return;
   }
   safeChannelCallback(() => beforeSpanEnd?.(span, data));
-  span.end(data._sentryEndTimestamp);
+  span.end();
 }
 
 type ErrorInfo = {

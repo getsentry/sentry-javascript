@@ -52,7 +52,6 @@ import {
   spanToTraceContext,
   startInactiveSpan,
   stringify,
-  timestampInSeconds,
   withScope,
 } from '@sentry/core';
 import type { TracingChannel } from 'node:diagnostics_channel';
@@ -83,7 +82,7 @@ import {
 } from '../../ai/core/utils';
 import { getProviderMetadataAttributes } from '../../ai/vercel-ai';
 import { WORKERS_AI_INTEGRATION_NAME } from '../../ai/workers-ai/constants';
-import { bindTracingChannelToSpan, type TracingChannelPayloadWithSpan } from '../../tracing-channel';
+import { bindTracingChannelToSpan } from '../../tracing-channel';
 import { toExtractAnswers, toExtractFields, toExtractState } from './extract';
 import { asNumber, asString, isReadableStream, type StreamedModelCallResult, sum, tapModelCallStream } from './util';
 
@@ -402,11 +401,7 @@ function getNonStreamResult(span: Span, data: VercelAiChannelMessage): unknown {
 }
 
 /** `ai` withheld the output of a tool or `decide()` call eve made, so the span waits for the one eve sends. */
-function deferEveSpanEnd(
-  span: Span,
-  data: TracingChannelPayloadWithSpan<VercelAiChannelMessage>,
-  end: () => void,
-): boolean {
+function deferEveSpanEnd(span: Span, data: VercelAiChannelMessage, end: () => void): boolean {
   const withheld =
     data.type === 'executeTool'
       ? isObjectLike(data.result) && isStrippedInput(data.result.output)
@@ -414,7 +409,6 @@ function deferEveSpanEnd(
   if ('error' in data || !withheld) {
     return false;
   }
-  data._sentryEndTimestamp = timestampInSeconds();
   return waitForEveCall(span, result => {
     // Keep a fallback the telemetry integration stored, such as a tool error, when eve sends nothing.
     if (result !== undefined) {
