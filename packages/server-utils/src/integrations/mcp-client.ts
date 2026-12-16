@@ -14,7 +14,6 @@ const _mcpClientIntegration = (() => {
   return {
     name: INTEGRATION_NAME,
     setup(client) {
-      // The wrap only patches the new instance; its spans start later, from the patched transport.
       invokeOrchestrionInstrumentation(client, mcpClientModuleNames, subscribe, [], {
         requiresTracingChannelBinding: false,
       });

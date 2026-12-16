@@ -1,20 +1,18 @@
 import type { IntegrationFn } from '@sentry/core';
-import { defineIntegration } from '@sentry/core';
+import { defineIntegration, extendIntegration } from '@sentry/core';
 import { mcpClientIntegration } from './mcp-client';
 import { mcpServerIntegration } from './mcp-server';
 
 const INTEGRATION_NAME = 'Mcp';
 
 const _mcpIntegration = (() => {
-  const server = mcpServerIntegration();
   const client = mcpClientIntegration();
-  return {
+  return extendIntegration(mcpServerIntegration(), {
     name: INTEGRATION_NAME,
     setup(sentryClient) {
-      server.setup?.(sentryClient);
       client.setup?.(sentryClient);
     },
-  };
+  });
 }) satisfies IntegrationFn;
 
 /**
