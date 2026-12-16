@@ -39,6 +39,12 @@ These sections of the root `AGENTS.md` are checks: "Architecture", "Coding Stand
 
 - Flag `JSON.stringify` output that goes into generated code (bundler plugins, loaders, virtual modules, `define` values). Use `stringifyForCodeInjection` from `@sentry/core`: it escapes `<`, `>`, U+2028 and U+2029, so the code stays safe inside a `<script>` element. Log messages and boolean `define` values are fine.
 
+**Public API docs**
+
+- Flag a new or changed public export (an integration, or a function, class, or option that users call or set) that has no JSDoc, or whose JSDoc describes the implementation instead of what it does for the user: orchestrion, diagnostics channels, patched files or methods, the spans or span ops it creates, or a comparison to the implementation it replaced. Users read it on hover to decide whether to use the export. Ask for a high-level description with the supported version range of the instrumented package, for example "Adds tracing for queries made with `pg` v8".
+- Flag a claim in that JSDoc that an integration is enabled or added by default. It differs between SDKs and goes out of date.
+- Flag an `@example` in that JSDoc that does not work as written: a name that is not exported, a wrong option, or code that is not JavaScript.
+
 **Breaking changes**
 
 - A removed public export or a changed default needs an entry in `MIGRATION.md`. A deprecated export needs `@deprecated` in its JSDoc. `CHANGELOG.md` is written at release time, so do not ask for an entry.

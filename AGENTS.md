@@ -91,6 +91,11 @@ files. ESLint packages in the repo belong to legacy and E2E test apps.
 
 ## Coding Standards
 
+- **JSDoc of public exports is written for users.** Users read it on hover to decide whether to use an integration,
+  function, or option. Say what it does for them at a high level, for example "Adds tracing for queries made with `pg`
+  v8", and name the supported version range of the instrumented package. Leave out how it works (orchestrion,
+  diagnostics channels, patched files or methods, the spans or span ops it creates), comparisons to the implementation
+  it replaced, and whether an SDK enables it by default, since that differs between SDKs and goes out of date.
 - **Write few comments; default to none.** Comments explain **why**, never **what** — never add a comment that restates what the code does or narrates the change being made. Only add one when the reasoning isn't clear from the code itself, or to flag a tradeoff or something that would otherwise look surprising to a reader. When in doubt, leave it out.
 
 ## Lazy Loading Is a Last Resort
