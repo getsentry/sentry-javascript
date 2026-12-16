@@ -56,6 +56,8 @@ describe('sentrySolidStart()', () => {
 
     expect(names).toEqual([
       'sentry-solidstart-nitro',
+      'sentry-nitro',
+      'sentry-nitro-source-maps',
       'sentry-solidstart-server-entry',
       // `sentryOrchestrionPlugin` spreads the upstream code-transformer plugin, which brings its name.
       'code-transformer',
@@ -84,6 +86,8 @@ describe('sentrySolidStart()', () => {
 
     expect(names).toEqual([
       'sentry-solidstart-nitro',
+      'sentry-nitro',
+      'sentry-nitro-source-maps',
       'sentry-solidstart-server-entry',
       'code-transformer',
       'sentry-vite-plugin',
@@ -106,7 +110,12 @@ describe('sentrySolidStart()', () => {
 
     const names = sentrySolidStart({ org: 'org', project: 'project' }).map(plugin => plugin.name);
 
-    expect(names).toEqual(['sentry-solidstart-nitro', 'sentry-solidstart-server-entry']);
+    expect(names).toEqual([
+      'sentry-solidstart-nitro',
+      'sentry-nitro',
+      'sentry-nitro-source-maps',
+      'sentry-solidstart-server-entry',
+    ]);
   });
 
   describe('the release', () => {
@@ -186,13 +195,11 @@ describe('sentrySolidStart()', () => {
       expect(plugin.enforce).toBe('pre');
     });
 
-    it('registers the Sentry nitro module and enables tracing channels', () => {
-      const contributed = callConfigHook(getNitroPlugin(sentrySolidStart()));
+    it('leaves setting up Sentry on Nitro to the shared Nitro module', () => {
+      const plugins = sentrySolidStart();
 
-      expect(contributed?.nitro).toMatchObject({
-        tracingChannel: true,
-        modules: [expect.objectContaining({ name: 'sentry' })],
-      });
+      expect(plugins.find(p => p.name === 'sentry-nitro')).toMatchObject({ nitro: { name: 'sentry' } });
+      expect(callConfigHook(getNitroPlugin(plugins))?.nitro).toEqual({});
     });
 
     it("serves the managed tunnel under Vite's `base` in the browser and on the server", () => {
@@ -219,79 +226,22 @@ describe('sentrySolidStart()', () => {
       expect(contributed?.nitro?.runtimeConfig).toBeUndefined();
     });
 
-    it('enables hidden source maps and opts out of nitro sourcemap minification', () => {
-      const contributed = callConfigHook(getNitroPlugin(sentrySolidStart()));
-
-      // `sourcemapMinify` clears `mappings` for chunks touching `node_modules`, making the uploaded
-      // server source maps useless.
-      expect(contributed?.nitro).toMatchObject({
-        sourcemap: 'hidden',
-        experimental: { sourcemapMinify: false },
-      });
-    });
-
-    it("keeps the user's explicit nitro source map setting", () => {
-      const contributed = callConfigHook(getNitroPlugin(sentrySolidStart()), { nitro: { sourcemap: false } });
-
-      expect(contributed?.nitro).toMatchObject({ sourcemap: false });
-    });
-
     // Vite concatenates arrays when merging a `config` return value, so echoing the user's own
     // entries back duplicates every one of them.
     it("does not duplicate the user's nitro arrays once Vite merges the result", () => {
       const userConfig: ViteConfigWithNitro = {
-        nitro: { modules: [{ name: 'user-module' }], plugins: ['./server/plugins/user.ts'] },
+        nitro: { handlers: [{ route: '/user', handler: './server/user.ts' }] },
       };
 
-      const merged = mergeConfig(userConfig, callConfigHook(getNitroPlugin(sentrySolidStart()), userConfig) ?? {});
+      const merged = mergeConfig(
+        userConfig,
+        callConfigHook(getNitroPlugin(sentrySolidStart({ release: { name: 'my-release' } })), userConfig) ?? {},
+      );
 
-      expect((merged as ViteConfigWithNitro).nitro).toMatchObject({
-        modules: [{ name: 'user-module' }, expect.objectContaining({ name: 'sentry' })],
-        plugins: ['./server/plugins/user.ts'],
-      });
-    });
-
-    it('preserves unrelated nitro options the user set', () => {
-      const userConfig: ViteConfigWithNitro = { nitro: { preset: 'node-server' } };
-
-      const merged = mergeConfig(userConfig, callConfigHook(getNitroPlugin(sentrySolidStart()), userConfig) ?? {});
-
-      expect((merged as ViteConfigWithNitro).nitro).toMatchObject({ preset: 'node-server' });
-    });
-
-    it('does not mutate the config object it is handed', () => {
-      const userConfig: ViteConfigWithNitro = { nitro: {} };
-
-      callConfigHook(getNitroPlugin(sentrySolidStart()), userConfig);
-
-      expect(userConfig.nitro).toEqual({});
-    });
-
-    // `setupSentryNitroModule` writes into `modules` and `experimental`, which a shallow copy leaves
-    // aliased to the user's objects.
-    it('does not mutate nested config the user already had', () => {
-      const userModules = [{ name: 'user-module' }];
-      const userExperimental = { openAPI: true };
-      const userConfig: ViteConfigWithNitro = {
-        nitro: { modules: userModules, experimental: userExperimental },
-      };
-
-      callConfigHook(getNitroPlugin(sentrySolidStart()), userConfig);
-
-      expect(userModules).toEqual([{ name: 'user-module' }]);
-      expect(userExperimental).toEqual({ openAPI: true });
-    });
-
-    // Vite can call `config` more than once, e.g. across environments in a build.
-    it('registers the Sentry module once even if the config hook runs twice', () => {
-      const userConfig: ViteConfigWithNitro = { nitro: { modules: [{ name: 'user-module' }] } };
-      const plugin = getNitroPlugin(sentrySolidStart());
-
-      callConfigHook(plugin, userConfig);
-      const second = callConfigHook(plugin, userConfig);
-
-      const modules = (second?.nitro as { modules?: unknown[] } | undefined)?.modules ?? [];
-      expect(modules.filter(m => (m as { name?: string }).name === 'sentry')).toHaveLength(1);
+      expect((merged as ViteConfigWithNitro).nitro?.handlers).toEqual([
+        { route: '/user', handler: './server/user.ts' },
+        expect.objectContaining({ route: '/**', middleware: true }),
+      ]);
     });
   });
 });

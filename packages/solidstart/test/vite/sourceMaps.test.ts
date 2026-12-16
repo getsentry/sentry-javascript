@@ -302,8 +302,7 @@ describe.each([
     expect(getDeleteOption()).toBe(true);
   });
 
-  // Nitro gives its environments their own `build.sourcemap`, and `@sentry/nitro` reads those
-  // maps after the build.
+  // Nitro's environments only have their own `build.sourcemap` when the user sets Nitro's `sourcemap`.
   it.each([
     [undefined, true],
     ['nitro', undefined],

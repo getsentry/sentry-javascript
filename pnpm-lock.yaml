@@ -2304,9 +2304,6 @@ importers:
       '@sentry/core':
         specifier: 11.28.0
         version: link:../core
-      '@sentry/nitro':
-        specifier: 11.28.0
-        version: link:../nitro
       '@sentry/node':
         specifier: 11.28.0
         version: link:../node
