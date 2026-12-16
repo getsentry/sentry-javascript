@@ -1,7 +1,11 @@
 # nextjs-server-trace-link (prototype)
 
 Hack app for the "pageload starts its own trace and links to the server trace" prototype. It sends real
-traces to a throwaway Sentry project (org `sentry-junior`, project `nextjs-trace-links`). No Playwright tests.
+traces to a throwaway Sentry project (org `sentry-junior`, project `nextjs-trace-links`) unless you set a DSN.
+No Playwright tests.
+
+- DSN: `NEXT_PUBLIC_SENTRY_DSN` (client, inlined at `next build` time) and `SENTRY_DSN` (server, falls back to
+  `NEXT_PUBLIC_SENTRY_DSN`). No `tunnel` or `tracePropagationTargets` is set, so the default same-origin propagation applies.
 
 - `/users/[id]`: force-dynamic page, ~150ms delay plus a server-side fetch to `/api/user/[id]`
 - `UserDetails` (client): 3 fetches to `/api/user/[id]` on pageload, and a `<Link>` to the other user
