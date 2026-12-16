@@ -5,7 +5,14 @@ import { isMainThread } from 'node:worker_threads';
 import { _INTERNAL_safeDateNow, envToBool } from '@sentry/core';
 
 // Set by coding agents in the commands they run, for the agents that don't set AI_AGENT.
-const CODING_AGENT_ENV_VARS = ['CLAUDECODE', 'CODEX_THREAD_ID', 'CODEX_SANDBOX', 'CURSOR_AGENT', 'GEMINI_CLI'];
+const CODING_AGENT_ENV_VARS = [
+  'CLAUDECODE',
+  'CODEX_THREAD_ID',
+  'CODEX_SANDBOX',
+  'CURSOR_AGENT',
+  'GEMINI_CLI',
+  'ANTIGRAVITY_AGENT',
+];
 
 // How long after a change to package.json the setup counts as in progress. Without git we can't
 // tell whose change it is, so the window is shorter.

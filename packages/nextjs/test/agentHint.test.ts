@@ -31,6 +31,7 @@ const AGENT_ENV_VARS = [
   'CODEX_SANDBOX',
   'CURSOR_AGENT',
   'GEMINI_CLI',
+  'ANTIGRAVITY_AGENT',
 ];
 
 const hasGit = ((): boolean => {
@@ -202,7 +203,7 @@ describe('coding agent hint', () => {
       expect(agentHint.codingAgentHint(app, false, false)).toBeUndefined();
     });
 
-    it.each(['CLAUDECODE', 'CURSOR_AGENT', 'GEMINI_CLI'])('knows the agent that sets %s', name => {
+    it.each(['CLAUDECODE', 'CURSOR_AGENT', 'GEMINI_CLI', 'ANTIGRAVITY_AGENT'])('knows the agent that sets %s', name => {
       vi.stubEnv('AI_AGENT', '');
       vi.stubEnv(name, '1');
 

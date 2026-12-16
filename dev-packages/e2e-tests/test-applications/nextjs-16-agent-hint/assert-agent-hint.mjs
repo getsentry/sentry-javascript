@@ -2,7 +2,15 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, utimesSync } from 'node:fs';
 
-const AGENT_ENV_VARS = ['AI_AGENT', 'CLAUDECODE', 'CODEX_THREAD_ID', 'CODEX_SANDBOX', 'CURSOR_AGENT', 'GEMINI_CLI'];
+const AGENT_ENV_VARS = [
+  'AI_AGENT',
+  'CLAUDECODE',
+  'CODEX_THREAD_ID',
+  'CODEX_SANDBOX',
+  'CURSOR_AGENT',
+  'GEMINI_CLI',
+  'ANTIGRAVITY_AGENT',
+];
 const BUNDLER = process.env.E2E_NEXT_WEBPACK ? ['--webpack'] : [];
 const HINT =
   /^\[sentry\] Sentry will get errors from this app but none of its logs\. .* included in the @sentry\/nextjs package you installed: (\S+SETUP_CHECKLIST\.md) \(hide with SENTRY_AGENT_HINTS=0\)$/;
