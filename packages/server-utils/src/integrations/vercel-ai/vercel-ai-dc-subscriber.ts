@@ -748,8 +748,9 @@ function buildModelCallSpan(
     ? `${parent.operationId}.${parent.isStream ? 'doStream' : 'doGenerate'}`
     : 'ai.generateText.doGenerate';
   const invokeAgentSpan = getActiveSpan();
+  const eve = getEveContentHooks();
   const eveInput = isStrippedInput(event.messages ?? event.prompt)
-    ? getEveContentHooks()?.withEveModelInput(event, invokeAgentSpan)
+    ? eve?.withEveModelInput(event, invokeAgentSpan)
     : undefined;
   const input = eveInput ?? event;
   const inputMessageAttributes = recordInputs ? buildInputMessageAttributes(input) : {};
@@ -761,13 +762,11 @@ function buildModelCallSpan(
   });
   if (eveInput) {
     // The `invoke_agent` span gets its first model call's input, if its own recording settings allow it.
-    getEveContentHooks()?.markEveModelCall(
-      span,
-      invokeAgentSpan,
-      invokeAgentSpan && invokeAgentSpansRecordingInputs.delete(invokeAgentSpan)
-        ? buildInputMessageAttributes(input)
-        : undefined,
-    );
+    let invokeAgentInputAttributes: SpanAttributes | undefined;
+    if (invokeAgentSpan && invokeAgentSpansRecordingInputs.delete(invokeAgentSpan)) {
+      invokeAgentInputAttributes = recordInputs ? inputMessageAttributes : buildInputMessageAttributes(input);
+    }
+    eve?.markEveModelCall(span, invokeAgentSpan, invokeAgentInputAttributes);
     // `ai` drops the `tools` it would harvest descriptions from.
     if (recordInputs) {
       recordToolDescriptions(callId, input.tools);
@@ -782,8 +781,9 @@ function buildDecideSpan(
   recordInputs: boolean,
   modelId: string | undefined,
 ): Span {
+  const eve = getEveContentHooks();
   const eveCall =
-    isStrippedInput(event.state) && isStrippedInput(event.questions) ? getEveContentHooks()?.claimEveDecision() : undefined;
+    isStrippedInput(event.state) && isStrippedInput(event.questions) ? eve?.claimEveDecision() : undefined;
   const input = (eveCall?.input as Record<string, unknown> | undefined) ?? event;
   const span = startGenAiSpan('decide', modelId, {
     ...baseAttributes,
@@ -798,7 +798,7 @@ function buildDecideSpan(
       : {}),
   });
   if (eveCall) {
-    getEveContentHooks()?.bindEveCall(span, eveCall);
+    eve?.bindEveCall(span, eveCall);
   }
   return span;
 }
@@ -813,7 +813,8 @@ function buildToolSpan(
   const toolName = asString(toolCall.toolName);
   const toolCallId = asString(event.toolCallId) ?? asString(toolCall.toolCallId);
   const channelToolInput = toolCall.input ?? toolCall.args;
-  const eveCall = isStrippedInput(channelToolInput) ? getEveContentHooks()?.claimEveToolCall(toolCallId) : undefined;
+  const eve = getEveContentHooks();
+  const eveCall = isStrippedInput(channelToolInput) ? eve?.claimEveToolCall(toolCallId) : undefined;
   // `ai` stripped the input, so without eve's there is nothing to record.
   const toolInput = eveCall ? eveCall.input : channelToolInput;
   // The `executeTool` event has no description; backfill it from the operation's recorded tools.
@@ -831,7 +832,7 @@ function buildToolSpan(
     [GEN_AI_CONVERSATION_ID]: conversationId,
   });
   if (eveCall) {
-    getEveContentHooks()?.bindEveCall(span, eveCall);
+    eve?.bindEveCall(span, eveCall);
   }
   const agentFunctionId = getActiveSpanAgentFunctionId();
   if (agentFunctionId) {

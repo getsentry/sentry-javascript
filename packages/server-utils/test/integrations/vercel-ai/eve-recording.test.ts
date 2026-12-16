@@ -212,6 +212,17 @@ describe('Vercel AI content from eve events', () => {
     expect(attributes(modelCall)[GEN_AI_INPUT_MESSAGES]).toBeUndefined();
   });
 
+  it('keeps no eve data for a client without eveIntegration', () => {
+    setupClient();
+    const client = getClient()!;
+    const invokeAgent = startInvokeAgent(eveInput);
+    eveIntegration().setup!(client);
+
+    const modelCall = startModelCall(invokeAgent);
+
+    expect(attributes(modelCall)[GEN_AI_INPUT_MESSAGES]).toBeUndefined();
+  });
+
   it('records the input eve sent on the model call span when ai stripped it', () => {
     setupEveClient();
 

@@ -1,10 +1,33 @@
 import * as SentryCore from '@sentry/core';
+import * as SentryCoreServer from '@sentry/core/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { eveInstrumentation } from '../src/eve';
 
 describe('eveInstrumentation', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  test('flushes only on serverless runtimes', async () => {
+    const flushIfServerless = vi.spyOn(SentryCoreServer, 'flushIfServerless').mockResolvedValue();
+    const flush = vi.spyOn(SentryCore, 'flush').mockResolvedValue(true);
+
+    await eveInstrumentation().flush();
+
+    expect(flushIfServerless).toHaveBeenCalledTimes(1);
+    expect(flush).not.toHaveBeenCalled();
+  });
+
+  test("flushes on Vercel's Node runtime, which flushIfServerless leaves to the SDK's exit hooks", async () => {
+    vi.stubEnv('VERCEL', '1');
+    const flushIfServerless = vi.spyOn(SentryCoreServer, 'flushIfServerless').mockResolvedValue();
+    const flush = vi.spyOn(SentryCore, 'flush').mockResolvedValue(true);
+
+    await eveInstrumentation().flush();
+
+    expect(flush).toHaveBeenCalledWith(2000);
+    expect(flushIfServerless).not.toHaveBeenCalled();
   });
 
   test('exposes a setup, the conversation id events and the eve content events', () => {

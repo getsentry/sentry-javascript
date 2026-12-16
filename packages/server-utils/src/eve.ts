@@ -89,67 +89,60 @@ export const eveIntegration = /* @__PURE__ */ defineIntegration(() => {
  * file. eve >= 1.14 strips them from AI SDK calls unless the app has an `otel()` policy, so the Vercel AI spans fall
  * back to these. eve sends `decide()` events from 1.15.
  */
-export const eveContentEvents = {
-  'model.call.started': (event: { idempotencyKey: string; input?: EveModelInput }): void => {
-    if (!getEveContentHooks()) {
-      return;
+// eve's events reach this file whatever client is current; only a client that set up `eveIntegration()` uses them.
+function whenEve<E>(handler: (event: E) => void): (event: E) => void {
+  return event => {
+    if (getEveContentHooks()) {
+      handler(event);
     }
+  };
+}
+
+export const eveContentEvents = {
+  'model.call.started': whenEve((event: { idempotencyKey: string; input?: EveModelInput }): void => {
     if (event.input) {
       setEveModelInput(event.input);
     }
-  },
-  'model.call.settled': (event: { idempotencyKey: string; content?: unknown }): void => {
-    if (!getEveContentHooks()) {
-      return;
-    }
+  }),
+  'model.call.settled': whenEve((event: { idempotencyKey: string; content?: unknown }): void => {
     settleEveModelCall(event.content !== undefined);
-  },
-  'call.requested': (event: { callId: string; idempotencyKey: string; input?: unknown }): void => {
-    if (!getEveContentHooks()) {
-      return;
-    }
+  }),
+  'call.requested': whenEve((event: { callId: string; idempotencyKey: string; input?: unknown }): void => {
     startEveCall(event.idempotencyKey, event.input, event.callId);
-  },
-  'call.settled': (event: { idempotencyKey: string; output?: unknown }): void => {
-    if (!getEveContentHooks()) {
-      return;
-    }
+  }),
+  'call.settled': whenEve((event: { idempotencyKey: string; output?: unknown }): void => {
     settleEveCall(event.idempotencyKey, event.output === undefined ? undefined : { output: event.output });
-  },
-  'decision.started': (event: { idempotencyKey: string; input?: unknown }): void => {
-    if (!getEveContentHooks()) {
-      return;
-    }
+  }),
+  'decision.started': whenEve((event: { idempotencyKey: string; input?: unknown }): void => {
     // Without input when eve withholds it, so the outputs eve still sends reach the span.
     startEveCall(event.idempotencyKey, isObjectLike(event.input) ? event.input : undefined);
-  },
-  'decision.settled': (event: {
-    idempotencyKey: string;
-    outcome?: string;
-    output?: unknown;
-    usage?: unknown;
-    responseId?: string;
-    responseModelId?: string;
-  }): void => {
-    if (!getEveContentHooks()) {
-      return;
-    }
-    const answers = isObjectLike(event.output) ? event.output.answers : undefined;
-    const cost = isObjectLike(event.usage) ? event.usage.costUsd : undefined;
-    // Usage and the response id are not content, so they come even when eve withholds the answers.
-    settleEveCall(
-      event.idempotencyKey,
-      event.outcome === 'completed'
-        ? {
-            answers,
-            usage: event.usage,
-            response: { id: event.responseId, modelId: event.responseModelId },
-            ...(typeof cost === 'number' && { providerMetadata: { gateway: { cost } } }),
-          }
-        : undefined,
-      answers !== undefined,
-    );
-  },
+  }),
+  'decision.settled': whenEve(
+    (event: {
+      idempotencyKey: string;
+      outcome?: string;
+      output?: unknown;
+      usage?: unknown;
+      responseId?: string;
+      responseModelId?: string;
+    }): void => {
+      const answers = isObjectLike(event.output) ? event.output.answers : undefined;
+      const cost = isObjectLike(event.usage) ? event.usage.costUsd : undefined;
+      // Usage and the response id are not content, so they come even when eve withholds the answers.
+      settleEveCall(
+        event.idempotencyKey,
+        event.outcome === 'completed'
+          ? {
+              answers,
+              usage: event.usage,
+              response: { id: event.responseId, modelId: event.responseModelId },
+              ...(typeof cost === 'number' && { providerMetadata: { gateway: { cost } } }),
+            }
+          : undefined,
+        answers !== undefined,
+      );
+    },
+  ),
 };
 
 /**
