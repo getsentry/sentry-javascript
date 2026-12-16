@@ -338,6 +338,14 @@ module.exports = [
     gzip: true,
   },
   {
+    name: '@sentry/node (init, esbuild)',
+    path: 'packages/node/build/esm/index.js',
+    import: createImport('init'),
+    bundler: 'esbuild',
+    gzip: true,
+    modifyEsbuildConfig: config => ({ ...config, platform: 'node', format: 'esm' }),
+  },
+  {
     name: '@sentry/node/import (ESM hook with diagnostics-channel injection)',
     path: ['packages/server-runtime-injection/build/esm/hook.js', 'packages/node/build/import-hook.mjs'],
     ignore: [...builtinModules, ...nodePrefixedBuiltinModules],

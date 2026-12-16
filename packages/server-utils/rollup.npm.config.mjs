@@ -39,12 +39,6 @@ const thirdPartyLicensePlugin = license({
   },
 });
 
-// Only the parse/query/generate/sourcemap libraries are split. They are reached exclusively through
-// the lazily-invoked `code-transformer` factory, which is called inside a try/catch, so a consumer
-// that drops them degrades to "no channel injection" instead of throwing. Everything else (notably
-// `debug`, whose export is called at module-evaluation time) must stay non-droppable.
-const SPLITTABLE_VENDORED = /vendored\/(meriyah|astring|source-map|esquery)\//;
-
 const configs = makeNPMConfigVariants(
   makeBaseNPMConfig({
     // `src/orchestrion/config/index.ts` and the `src/orchestrion/bundler/*.ts`
@@ -75,7 +69,6 @@ const configs = makeNPMConfigVariants(
         plugins.makeEsqueryCjsAliasPlugin(),
         thirdPartyLicensePlugin,
         plugins.makeBuiltinRequireShimPlugin(),
-        plugins.makeCjsExportsSplitPlugin(SPLITTABLE_VENDORED),
         plugins.makeOmitSourcesContentPlugin(),
       ],
       output: {
@@ -96,11 +89,20 @@ export default configs.map(config =>
   config.output.format === 'esm'
     ? {
         ...config,
+        preserveEntrySignatures: 'strict',
         output: {
           ...config.output,
           codeSplitting: {
             groups: [
-              { name: 'mastra', test: /[\\/]integrations[\\/]mastra\.ts$/, includeDependenciesRecursively: false },
+              // Keep Mastra's shared dependencies in the entries that use them. A catch-all group
+              // also moves the Nitro module, breaking its relative path to the runtime plugin.
+              {
+                name: 'shared',
+                test: /[\\/]src[\\/](ai|utils|orchestrion[\\/]config)[\\/]/,
+                minShareCount: 2,
+                entriesAware: true,
+              },
+              { name: 'mastra', test: /[\\/]integrations[\\/]mastra\.ts$/ },
             ],
           },
           chunkFileNames: chunk =>
