@@ -192,3 +192,134 @@ cases:
     head: 324f542f7467902c00666d6285f52a9cf0ec1391
     expected_findings: []
     source: PR 23268
+
+  - name: pr-26996
+    base: e1e8bb9a0872671bcad3c0a46bc4a62ce61ba0e7
+    head: 19a9c5edbd5ec8364787d419924545246453bf78
+    expected_findings:
+      - file: packages/mcp/src/errorHints.ts
+        line: 75
+        severity: important
+        summary: "Error hints name the feedback tool even when the server has disabled it or never registered it. The check only asks whether a Sentry client exists, not whether the agent can see the tool."
+        failure_scenario: "A server disables its feedback tool. The search_orders tool fails, and the error tells the agent to call a tool that it cannot see."
+      - file: packages/mcp/src/errorHints.ts
+        line: 171
+        severity: important
+        summary: "Writing error.message throws a TypeError for errors whose message has only a getter, such as a DOMException. The new error replaces the tool's real error, for the agent and for Sentry."
+        failure_scenario: "A tool's fetch times out with a DOMException. The agent gets 'Cannot set property message' instead of 'The operation timed out'."
+      - file: packages/mcp/src/feedback.ts
+        line: 188
+        severity: important
+        summary: "The feedback tool is kept in one variable for the whole process, and the last call wins. With more than one server in a process, feedbackHint names the tool of the wrong server."
+        failure_scenario: "One process runs an orders server and a billing server, each with its own feedback tool. An error in orders points the agent to the billing tool."
+    source: "fixed in PRs 27040, 27132 and 27041; issues 27037 and 27128"
+  - name: pr-24529
+    base: 20dfe1b74fd54d70ba3383aa9626b32847e7a771
+    head: 4a0c10e872591c48e073c5c512ca61e4367b8999
+    expected_findings:
+      - file: packages/server-utils/src/integrations/index.ts
+        line: 71
+        severity: important
+        summary: "The MCP server integration also captures tool errors, but it is only in the list of tracing integrations. With tracing off, servers are not wrapped, and their errors are not captured. It belongs in getErrorIntegrations."
+        failure_scenario: "An app sets only a DSN and no traces sample rate. An MCP tool throws, and Sentry gets no event."
+    source: fixed in PR 27150
+  - name: pr-25372
+    base: 0778826f7133ab7fa82a9a181ff1fcddd159bf86
+    head: 6b728c6c0e042e716d11b2d3c39b76672f346ac1
+    expected_findings:
+      - file: packages/cloudflare/src/vite/transform.ts
+        line: 399
+        severity: important
+        summary: "The end of the export default keywords is found with lastIndexOf('default') on the text before the expression. A comment there that contains the word default also matches, so the rewrite produces invalid code."
+        failure_scenario: "A Worker has 'export default /* default handler */ { fetch() {} }'. The built entry has a syntax error, and the Worker does not start."
+    source: fixed in PR 25741
+  - name: pr-25345
+    base: 1c5303c9b24d333103e084ca4b76fb9acdfb25bc
+    head: cc6ef9a81d92c153dd537a77a80479665942fbab
+    expected_findings:
+      - file: packages/cloudflare/src/vite/transform.ts
+        line: 584
+        severity: important
+        summary: "The wrapped default re-export is bound with const. A module in an import cycle that reads the entry's default export while it loads hits the const before it is set, and throws a ReferenceError. The sibling wrapDefaultSpecifier uses var for this reason."
+        failure_scenario: "The entry has 'export { default } from ./handler', and handler imports a module that reads the entry's default export while it loads. The Worker does not start."
+    source: fixed in PR 25663
+  - name: pr-22671
+    base: 7b42ee68b629ba39d3411b4191c01929e8d73381
+    head: f6e91d812132b82a6e736ab41585e581f11276af
+    expected_findings:
+      - file: packages/core/src/client.ts
+        line: 1485
+        severity: important
+        summary: "Errors that sampling drops now run the whole event pipeline first, and hold a promise buffer slot while they do. A burst of errors fills the buffer, so errors that were sampled in are dropped as queue_overflow. Before, a sampled-out error was dropped at once."
+        failure_scenario: "With sampleRate 0.1 and an async event processor, 200 errors arrive in a burst. The buffer fills with errors that will be dropped anyway, and errors that should be sent are lost."
+    source: fixed in PR 25751
+  - name: pr-19991
+    base: 6b3b09bbc2cb2666d794b6e2252bf188ea4901ad
+    head: a6418127444528b276bd8d31c85c07a47eb9b488
+    expected_findings:
+      - file: packages/cloudflare/src/instrumentations/worker/instrumentFetcher.ts
+        line: 28
+        severity: important
+        summary: "The outgoing init is built with an object spread. When the caller passes a Request as init, the spread copies nothing, because the fields of a Request are getters on its prototype. The method, headers and body are lost."
+        failure_scenario: "A Worker forwards a POST with stub.fetch(url, request). The Durable Object gets a GET with no body, and WebSocket upgrades fail."
+    source: "fixed in PR 26368, issue 26367"
+  - name: pr-27331
+    base: 1a48c99845c58a62abf84a05055be8f86191bd25
+    head: 36e5591125659ce6d53915d85b94d452a2acd9b3
+    expected_findings:
+      - file: packages/core/src/instrument/fetch.ts
+        line: 118
+        severity: important
+        summary: "The call-site stack of a fetch error now lives in a non-enumerable property instead of error.stack. Structured clone drops that property, so fetch errors that a web worker forwards to the main thread arrive with no stack."
+        failure_scenario: "In Safari, a fetch in a web worker rejects with 'Load failed'. registerWebWorker forwards the error, and the event on the main thread has no stack frames."
+    source: fixed in PR 27333
+  - name: pr-23057
+    base: 9480765828cd486ec6d214998c23e1dc3323be0b
+    head: 454a4c923bb115ea1920f8f9ba0a0fce154c5edc
+    expected_findings:
+      - file: packages/cloudflare/src/durableobject.ts
+        line: 64
+        severity: important
+        summary: "The methods before construction are read again on each attempt until one succeeds. If a constructor throws after a framework has put its wrappers on the prototype, the next attempt takes those wrappers as the originals. Nothing looks framework-managed, so Sentry wraps the methods again and breaks dispatch by function identity."
+        failure_scenario: "An Agent's constructor fails once during storage setup. The next construction works, but later calls fail with 'Method callTool is not callable'."
+    source: "fixed in PR 25851, issue 25728"
+  - name: pr-26309
+    base: 4c89b8a908d94eb5a2f4a9f6e5e6c4f8d6e257f7
+    head: eeb6aa21d740301703b9a7fc572dc51c6a7bb153
+    expected_findings: []
+    source: PR 26309
+  - name: pr-25670
+    base: 2a5335757c24bb779cf6617fbb8005cd772d7967
+    head: 21a9938c36976a230c56380b94c45e5ac789b33c
+    expected_findings: []
+    source: PR 25670
+  - name: pr-26638
+    base: 5d312f093a4204dc79bad2dcc272f6db421c87b7
+    head: 802f6c21ebe7c78fd1da533c95c0a3b4c81ac219
+    expected_findings: []
+    source: PR 26638
+  - name: pr-26774
+    base: f77451af6b9398a8292f2ee401c4761f3122e691
+    head: b7880bd9f20dc80e50a59d5df866426ee0a48737
+    expected_findings: []
+    source: PR 26774
+  - name: pr-23060
+    base: 310deb57a384a674cd3aedfb33ee027d20a4073e
+    head: b68e0a5808d18ea7b9212486d07264d319cbc1ba
+    expected_findings: []
+    source: PR 23060
+  - name: pr-21316
+    base: 94a90aac383a0879fcd0299a44b0eda75b785847
+    head: 058e2ad50651f02d1bb1e6c15122592e4f6852c6
+    expected_findings: []
+    source: PR 21316
+  - name: pr-26764
+    base: cf30256870d978d51b58a0271b8b1f3c2e64749a
+    head: 3806930bc300e7336d3bce59c1e941ff5c622adb
+    expected_findings: []
+    source: PR 26764
+  - name: pr-25488
+    base: 3aafe9e6dc0fd176336bb03e91324c2e0b6aafc9
+    head: 5521cfc9a14cb6061c5c8d3add7fb83fc617dbb6
+    expected_findings: []
+    source: PR 25488
