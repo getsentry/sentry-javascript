@@ -73,6 +73,8 @@ export type { TanstackAIOptions } from './ai/tanstack-ai';
 export type { FlueOptions } from './ai/flue';
 export { mastraIntegration } from './integrations/mastra';
 export { mcpServerIntegration } from './integrations/mcp-server';
+export { mcpClientIntegration } from './integrations/mcp-client';
+export { mcpIntegration } from './integrations/mcp';
 export { instrumentTunnelServers, makeServeTunnelIntegration } from './integrations/serveTunnel';
 export { instrumentTunnelServer } from './utils/tunnelServer';
 export { createGetModuleFromFilename } from './utils/module';

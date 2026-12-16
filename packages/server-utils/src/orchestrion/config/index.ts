@@ -27,6 +27,7 @@ import { flueConfig } from './flue';
 import { mastraConfig } from './mastra';
 import { piAiConfig } from './pi-ai';
 import { piDurableConfig } from './pi-durable';
+import { mcpClientConfig } from './mcp-client';
 import { mcpServerConfig } from './mcp-server';
 import { mistralConfig } from './mistral';
 import { openRouterConfig } from './openrouter';
@@ -92,6 +93,7 @@ export const SENTRY_INSTRUMENTATIONS = /* @__PURE__ */ ((): InstrumentationConfi
   ...lruMemoizerConfig,
   ...flueConfig,
   ...mastraConfig,
+  ...mcpClientConfig,
   ...mcpServerConfig,
   ...mistralConfig,
   ...openRouterConfig,
