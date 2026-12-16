@@ -1,6 +1,7 @@
 import { getClientIPAddress as getBareClientIPAddress, ipHeaderNames } from '../vendor/getIpAddress';
 
-const IP_HEADER_NAMES = /* @__PURE__ */ (() => new Set(ipHeaderNames.map(name => name.toLowerCase())))();
+// oxlint-disable-next-line sdk/no-impure-module-scope -- Avoid a wrapper just to tree-shake this small lookup table.
+const IP_HEADER_NAMES = new Set(ipHeaderNames.map(name => name.toLowerCase()));
 
 /**
  * Get the IP address of the client sending a request, from its forwarding headers.
