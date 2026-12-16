@@ -11,6 +11,7 @@ describe('eveInstrumentation', () => {
     const provider = eveInstrumentation();
 
     expect(typeof provider.setup).toBe('function');
+    expect(typeof provider.flush).toBe('function');
     expect(Object.keys(provider.events).sort()).toEqual([
       'call.requested',
       'call.settled',

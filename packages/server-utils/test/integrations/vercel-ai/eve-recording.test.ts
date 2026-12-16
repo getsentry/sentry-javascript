@@ -232,6 +232,25 @@ describe('Vercel AI content from eve events', () => {
     expect(attributes(invokeAgent)[GEN_AI_INPUT_MESSAGES]).toBeUndefined();
   });
 
+  it('records eve input on an invoke_agent span whose own settings record inputs when the model call does not', () => {
+    setupEveClient();
+    const options = { recordInputs: (call: { type: string }) => call.type !== 'languageModelCall' };
+    const invokeAgent = startInvokeAgent(eveInput, options);
+
+    const modelCall = withActiveSpan(invokeAgent, () =>
+      createSpanFromMessage(
+        {
+          type: 'languageModelCall',
+          event: { callId: 'call-1', messages: [], recordInputs: false, recordOutputs: false },
+        } as Message,
+        options,
+      ),
+    )!;
+
+    expect(attributes(modelCall)[GEN_AI_INPUT_MESSAGES]).toBeUndefined();
+    expect(attributes(invokeAgent)[GEN_AI_INPUT_MESSAGES]).toBe(JSON.stringify(eveInput.messages));
+  });
+
   it('keeps the input ai published over the one eve sent', () => {
     setupEveClient();
 

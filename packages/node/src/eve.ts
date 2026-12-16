@@ -1,4 +1,4 @@
-import { type Integration, setConversationId } from '@sentry/core';
+import { flush, type Integration, setConversationId } from '@sentry/core';
 import { eveContentEvents, eveIntegration, eveTracePolicy } from '@sentry/server-utils';
 import { init } from './sdk';
 import type { NodeOptions } from './types';
@@ -23,6 +23,7 @@ export interface EveInstrumentationOptions extends NodeOptions {
  */
 interface EveInstrumentationProvider {
   setup: () => void;
+  flush: () => Promise<void>;
   tracePolicy: () => { emit: true; recordInputs: boolean; recordOutputs: boolean };
   events: {
     'turn.started': (event: { sessionId: string }) => void;
@@ -70,6 +71,10 @@ export function eveInstrumentation(options: EveInstrumentationOptions = {}): Eve
   return {
     setup() {
       init({ ...initOptions, integrations: withEveIntegration(initOptions.integrations) });
+    },
+    // eve calls this before a session goes idle, which on serverless can be the last chance to send its spans.
+    async flush() {
+      await flush(2000);
     },
     tracePolicy: eveTracePolicy,
     events: {

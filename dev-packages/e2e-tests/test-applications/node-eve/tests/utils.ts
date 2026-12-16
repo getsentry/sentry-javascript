@@ -6,6 +6,11 @@ const { version: eveVersion } = createRequire(import.meta.url)('eve/package.json
 /** The `node-eve (0.x)` variant installs eve 0.x, which ignores the trace policy. */
 export const IS_EVE_0X = eveVersion.startsWith('0.');
 
+const [eveMajor = 0, eveMinor = 0] = eveVersion.split('.').map(Number);
+
+/** eve reports its own `decide()` calls to instrumentation providers from 1.15. */
+export const HAS_EVE_DECISION_EVENTS = eveMajor > 1 || (eveMajor === 1 && eveMinor >= 15);
+
 /**
  * Drive one agent turn through eve's default HTTP channel and wait for it to
  * settle, so the agent has finished and its spans have been flushed before we

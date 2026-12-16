@@ -15,6 +15,8 @@ export type EveModelInput = {
 interface EveCall {
   idempotencyKey: string;
   toolCallId?: string;
+  // The span a decision was announced under, so its key can be dropped there when it finishes unclaimed.
+  parentSpan?: Span;
   input: unknown;
   span?: Span;
   settled?: boolean;
@@ -136,7 +138,12 @@ export function startEveCall(idempotencyKey: string, input: unknown, toolCallId?
   if (request.calls.has(idempotencyKey) || request.finishedKeys.has(idempotencyKey)) {
     return;
   }
-  request.calls.set(idempotencyKey, { idempotencyKey, toolCallId, input });
+  request.calls.set(idempotencyKey, {
+    idempotencyKey,
+    toolCallId,
+    input,
+    parentSpan: toolCallId === undefined ? parentSpan : undefined,
+  });
   if (toolCallId !== undefined) {
     request.keyByToolCallId.set(toolCallId, idempotencyKey);
     return;
@@ -246,8 +253,14 @@ export function releaseEveCall(span: Span): void {
 }
 
 function finishEveCall(request: EveRequest, idempotencyKey: string): void {
+  const call = request.calls.get(idempotencyKey);
   request.calls.delete(idempotencyKey);
   request.finishedKeys.add(idempotencyKey);
+  const keys = call?.parentSpan && request.decisionKeysByParentSpan.get(call.parentSpan);
+  const index = keys ? keys.indexOf(idempotencyKey) : -1;
+  if (keys && index !== -1) {
+    keys.splice(index, 1);
+  }
 }
 
 function definedFields(object: Record<string, unknown>): Record<string, unknown> {

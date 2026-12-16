@@ -21,7 +21,10 @@ import {
   GEN_AI_INVOKE_AGENT,
 } from '@sentry/conventions/op';
 import { collectStreamedSpans, getSpanOp, waitForError } from '@sentry-internal/test-utils';
-import { IS_EVE_0X, runAgentTurn } from './utils';
+import { HAS_EVE_DECISION_EVENTS, IS_EVE_0X, runAgentTurn } from './utils';
+
+// eve's own decide() spans come from the Vercel AI integration, with content from eve's decision events.
+const EVE_DECIDE_ORIGIN = 'auto.ai.vercelai';
 
 const APP = 'node-eve';
 
@@ -200,11 +203,9 @@ test('captures a gen_ai.decide span for a Jev call inside an eve tool', async ({
   // `ai` keeps no usage or input on decide spans for calls with recording off.
   test.skip(genAIContentOff, 'needs gen_ai content');
 
-  // The model may split the ticket across several `classify_ticket` calls, so look for the one about the refund.
-  const isRefundDecide = (span: Parameters<typeof getSpanOp>[0]): boolean =>
-    getSpanOp(span) === GEN_AI_DECIDE &&
-    String(span.attributes?.[GEN_AI_INPUT_MESSAGES]?.value ?? '').includes('refund for last month');
-  const traceSpansPromise = collectStreamedSpans(APP, spansOfTrace => spansOfTrace.some(isRefundDecide));
+  const traceSpansPromise = collectStreamedSpans(APP, spansOfTrace =>
+    spansOfTrace.some(span => getSpanOp(span) === GEN_AI_DECIDE),
+  );
 
   const sessionId = await runAgentTurn(
     baseURL!,
@@ -213,10 +214,8 @@ test('captures a gen_ai.decide span for a Jev call inside an eve tool', async ({
 
   const traceSpans = await traceSpansPromise;
 
-  const decide = traceSpans.find(isRefundDecide);
-  const executeTool = traceSpans.find(span => span.span_id === decide?.parent_span_id);
-
-  expect(executeTool?.attributes?.[GEN_AI_TOOL_NAME]?.value).toBe('classify_ticket');
+  const decide = traceSpans.find(span => getSpanOp(span) === GEN_AI_DECIDE);
+  const parent = traceSpans.find(span => span.span_id === decide?.parent_span_id);
 
   expect(decide?.name).toBe('decide typesafe-ai/jev');
   expect(decide?.status).toBe('ok');
@@ -225,10 +224,36 @@ test('captures a gen_ai.decide span for a Jev call inside an eve tool', async ({
   expect(decide?.attributes?.[GEN_AI_REQUEST_MODEL]?.value).toBe('typesafe-ai/jev');
   expect(decide?.attributes?.[GEN_AI_USAGE_INPUT_TOKENS]?.value).toBe(275);
   expect(decide?.attributes?.[GEN_AI_USAGE_OUTPUT_TOKENS]?.value).toBe(20);
-  expect(decide?.attributes?.[GEN_AI_INPUT_MESSAGES]?.value).toContain('refund for last month');
+  // The questions are fixed in the tool, unlike the ticket text the model passes.
+  expect(decide?.attributes?.[GEN_AI_INPUT_MESSAGES]?.value).toContain('Is a refund requested?');
   expect(decide?.attributes?.[GEN_AI_OUTPUT_MESSAGES]?.value).toContain('billing');
   expect(decide?.attributes?.[GEN_AI_CONVERSATION_ID]?.value).toBe(sessionId);
 
-  expect(decide?.trace_id).toBe(executeTool?.trace_id);
-  expect(decide?.parent_span_id).toBe(executeTool?.span_id);
+  expect(getSpanOp(parent!)).toBe(GEN_AI_EXECUTE_TOOL);
+  expect(parent?.attributes?.[GEN_AI_TOOL_NAME]?.value).toBe('classify_ticket');
+});
+
+test("records eve's own decide() from its decision events", async ({ baseURL }) => {
+  test.skip(genAIContentOff || !HAS_EVE_DECISION_EVENTS, 'needs gen_ai content and eve >= 1.15');
+
+  const traceSpansPromise = collectStreamedSpans(APP, spansOfTrace =>
+    spansOfTrace.some(span => getSpanOp(span) === GEN_AI_DECIDE),
+  );
+
+  await runAgentTurn(baseURL!, 'Triage this ticket: the checkout page is down for every customer.');
+
+  const traceSpans = await traceSpansPromise;
+
+  const decide = traceSpans.find(span => getSpanOp(span) === GEN_AI_DECIDE);
+  const parent = traceSpans.find(span => span.span_id === decide?.parent_span_id);
+
+  expect(decide?.name).toBe('decide typesafe-ai/jev');
+  expect(decide?.attributes?.[SENTRY_ORIGIN]?.value).toBe(EVE_DECIDE_ORIGIN);
+  expect(decide?.attributes?.[GEN_AI_USAGE_INPUT_TOKENS]?.value).toBe(120);
+  expect(decide?.attributes?.[GEN_AI_USAGE_OUTPUT_TOKENS]?.value).toBe(8);
+  expect(decide?.attributes?.[GEN_AI_INPUT_MESSAGES]?.value).toContain('Is this ticket urgent?');
+  expect(decide?.attributes?.[GEN_AI_OUTPUT_MESSAGES]?.value).toContain('urgent');
+
+  expect(getSpanOp(parent!)).toBe(GEN_AI_EXECUTE_TOOL);
+  expect(parent?.attributes?.[GEN_AI_TOOL_NAME]?.value).toBe('triage_ticket');
 });

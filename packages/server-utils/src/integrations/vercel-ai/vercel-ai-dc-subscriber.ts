@@ -760,7 +760,11 @@ function buildModelCallSpan(
     markEveModelCall(
       span,
       invokeAgentSpan,
-      invokeAgentSpan && invokeAgentSpansRecordingInputs.delete(invokeAgentSpan) ? inputMessageAttributes : undefined,
+      invokeAgentSpan && invokeAgentSpansRecordingInputs.delete(invokeAgentSpan)
+        ? recordInputs
+          ? inputMessageAttributes
+          : buildInputMessageAttributes(input)
+        : undefined,
     );
     // `ai` drops the `tools` it would harvest descriptions from.
     if (recordInputs) {
