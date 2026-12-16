@@ -41,3 +41,154 @@ cases:
     base: cc2bde7b89ccd3d4bb9352ad5832f55c6b92276f
     head: 116ee682b8404a22989bc049acea110208d2c1b9
     expected_findings: []
+
+  - name: pr-24341
+    base: 79a412bbdcf120be29db46a701320ed611bd5c68
+    head: aa69e64066ddab60803152a144690cbcac639c69
+    expected_findings:
+      - file: packages/sveltekit/src/client/load.ts
+        line: 100
+        severity: important
+        summary: "The wrapper now always reads `event.url.pathname` outside `untrack`, so SvelteKit reruns every wrapped `load` on each navigation."
+        failure_scenario: "A root layout `load` fetches the user. The visitor goes from `/a` to `/b`, and the fetch runs again although `load` never used the URL."
+    source: "issue 25231, fixed in PR 25235"
+  - name: pr-23823
+    base: 37118dd52918b4cf5598e314a00572d2f4f879d8
+    head: 98330dec3124121c191c63f8f518c45ef2df29f9
+    expected_findings:
+      - file: packages/server-utils/src/ai/mastra/utils.ts
+        line: 145
+        severity: important
+        summary: "The conversation ID is written again on each update and at span end, so it replaces or deletes the one from `setConversationId()`."
+        failure_scenario: "An app calls `setConversationId('chat-1')` and runs an agent with no thread. The span ends without a conversation ID."
+    source: fixed in PR 26647
+  - name: pr-23151
+    base: 1718e70f66cf71dd929dfc84c04367d241f70cb7
+    head: 7c9971301a517dfae6c80346f93fcb1c4beef825
+    expected_findings:
+      - file: packages/cloudflare/src/client.ts
+        line: 232
+        severity: important
+        summary: "`_inBoundaryFlush` is shared by all invocations of the cached client, so an envelope from one invocation is not sent while another one flushes."
+        failure_scenario: "Request A is flushing. Background work of request B, past its own flush point, captures an error. The error waits for the next flush, and is lost if the isolate stops first."
+    source: "issue 26624, fixed in PR 26633"
+  - name: pr-24993
+    base: 4971a72e0e0d14a34e03e79ab4cabf8397f6f0ba
+    head: 04f7cb984a497a42ec856d1556b725cb9717e3a4
+    expected_findings:
+      - file: packages/server-utils/src/ai/pi-durable/runs.ts
+        line: 91
+        severity: important
+        summary: "The conversation ID has a random prefix per Harness, so a stored conversation gets a new ID after a restart."
+        failure_scenario: A Durable Object restarts in the middle of conversation 1. Sentry shows the later messages as a second conversation.
+    source: "issue 25773, fixed in PR 25792"
+  - name: pr-26506
+    base: 2dc64fd7307e7be63f595a31c1c4c9dcf329d1a5
+    head: f89bb74f57945194dde62ac5e9144843c0965e11
+    expected_findings:
+      - file: packages/astro/src/integration/release.ts
+        line: 42
+        severity: important
+        summary: "The plugin also runs outside builds, where Vite throws when `isEntry` is read."
+        failure_scenario: "A project with source map upload set up runs `astro check`. It fails with `The \"isEntry\" property of ModuleInfo is not supported`."
+    source: "issue 26724, fixed in PR 26725"
+  - name: pr-22433
+    base: 2e32c3b4f7e7a2fbda18e35a929adfe563dfa273
+    head: 8c62e982dd3f5a8e47c42b81e35564a56d30628a
+    expected_findings:
+      - file: packages/cloudflare/src/vite/transform.ts
+        line: 96
+        severity: important
+        summary: "The rewrite replaces all text up to the expression, which breaks parenthesized default exports and drops the name of a default-exported class."
+        failure_scenario: "`export default (handler);` becomes `const __SENTRY_DEFAULT_EXPORT__ = handler);`, which is a syntax error."
+    source: fixed in PR 25372
+  - name: pr-25792
+    base: 1ffbccd7f176bf9881b8a12b10cca2f863dfb7ae
+    head: 73eb37d78a46c754c0c215e80c6b5e36df0e1c1b
+    expected_findings:
+      - file: packages/server-utils/src/ai/pi-durable/index.ts
+        line: 225
+        severity: important
+        summary: "Only runs and compactions read the stored session ID, so extension tasks keep the old ID and split from their conversation."
+        failure_scenario: "An extension task calls the model while no run is active. Its span has the ID `<harnessId>:1`, and the runs have the session ID."
+    source: fixed in PR 25838
+  - name: pr-26332
+    base: f4a28029db8673f608cf5eb8d7f1958d218b7cd8
+    head: 24e885ecb1e5b020ebc19dad2d614a0c9038e0e0
+    expected_findings:
+      - file: packages/remix/src/vite/sourceMaps.ts
+        line: 62
+        severity: important
+        summary: "The SDK's own deletion ignores the user's `filesToDeleteAfterUpload`, so maps that the user wants to keep are removed."
+        failure_scenario: "A user sets `filesToDeleteAfterUpload: []` to keep the maps. The build removes them."
+    source: fixed in PR 26821
+  - name: pr-22126
+    base: 55bd48ae129f4a28b84ecb2325ca63b5c782a8fd
+    head: ee99468f6d4b0db370d753378a8d5d687ab61f35
+    expected_findings:
+      - file: packages/cloudflare/src/instrumentations/worker/instrumentEnv.ts
+        line: 92
+        severity: important
+        summary: "`env.AI` is now wrapped by default, so the documented manual call wraps it twice and the inner span ignores the user's options."
+        failure_scenario: "A Worker calls `instrumentWorkersAiClient(env.AI, { recordInputs: false })`. One `run` call makes two nested spans, and the inner one can still record the prompt."
+    source: "issue 26547, fixed in PR 26625"
+  - name: pr-24151
+    base: a1431f20eb435ddd5cac9eb1d30e8c6ab1feea82
+    head: 0ce7f6c1b12b8a714669b5b00695d495108d55bc
+    expected_findings:
+      - file: packages/effect/src/errorReporter.ts
+        line: 35
+        severity: important
+        summary: "Each layer makes its own reporter and its own `reported` set, so two layers report one failure twice."
+        failure_scenario: "A Node app provides the Sentry layer twice, and `Effect.fail('message')` is reported. Sentry gets two events."
+    source: fixed in PR 26734
+  - name: pr-17413
+    base: 47342f35863f2d33be77ea7d2d9f84bc3232967c
+    head: bd0671dad994cf8573521e0dac3b8ec6bc922907
+    expected_findings: []
+    source: PR 17413
+  - name: pr-24703
+    base: 8882b8a4455b5b1b8c03d6f7f12fc07b6ce72e92
+    head: c4c57cbdf92adbda22ae618d3001235969f95401
+    expected_findings: []
+    source: PR 24703
+  - name: pr-25014
+    base: 954484b0d56c29d577ba6f2deadb4295041ec8de
+    head: 84f8010fed8c65a5d5d99911197ada8e3a943c02
+    expected_findings: []
+    source: PR 25014
+  - name: pr-25937
+    base: 36fcc6f2470f3bdad6eb9a97d4355746262aef9c
+    head: 363bb227d7c51a06129121506dfba72ee255d631
+    expected_findings: []
+    source: PR 25937
+  - name: pr-26453
+    base: 2d960301ddf7957bc4f9ab3caa0743cd01694007
+    head: 4184986d0b8ba74b5f8af5cbb9285e754aad7dac
+    expected_findings: []
+    source: PR 26453
+  - name: pr-22490
+    base: cf5243bc12d62bfccb6ab3a4361fc2fec35cbdbc
+    head: fe90ccd957261d7c7e23631840362f9f35a7fc93
+    expected_findings: []
+    source: PR 22490
+  - name: pr-25995
+    base: c7d2764952a3b7885ee160f82c1339e0b36253f6
+    head: 9d0f9c36eb35abe86439b1af319bc8655cff04b9
+    expected_findings: []
+    source: PR 25995
+  - name: pr-25145
+    base: 2fdcb23ad5b6aa8a714a980cdaf04e148a62ef82
+    head: e99e6e1f766c324e5c1d06e331b97639454d769a
+    expected_findings: []
+    source: PR 25145
+  - name: pr-25028
+    base: b70f6bb6d634da88e82f15c0568b02dcaba6bd39
+    head: 966e1ff0aa4d9b59e8dd7a5e6ac112175ddc6525
+    expected_findings: []
+    source: PR 25028
+  - name: pr-23268
+    base: 6e055b9991436b6803635abb33db1e3cf0c19192
+    head: 324f542f7467902c00666d6285f52a9cf0ec1391
+    expected_findings: []
+    source: PR 23268
