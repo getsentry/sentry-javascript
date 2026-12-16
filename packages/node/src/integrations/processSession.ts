@@ -3,7 +3,8 @@ import { closeSession, defineIntegration, endSession, getIsolationScope, startSe
 const INTEGRATION_NAME = 'ProcessSession' as const;
 
 /**
- * Records a session for the process to track release health, until request-based sessions take over.
+ * Records a session for the whole process to track release health. This is mainly useful for apps that don't handle
+ * requests, such as CLIs or workers. In apps that handle requests, request-based sessions take over.
  */
 export const processSessionIntegration = /* @__PURE__ */ defineIntegration(() => {
   return {

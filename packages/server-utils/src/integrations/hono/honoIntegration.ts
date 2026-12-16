@@ -166,7 +166,5 @@ const _honoIntegration = ((options: HonoIntegrationOptions = {}) => {
 /**
  * Adds tracing and error capture for Hono v4–v5 apps, without extra middleware. Requires the Sentry runtime hook
  * (`--import`) or a Sentry bundler plugin.
- *
- * It's safe to also register `@sentry/hono`'s `sentry()` middleware: each request is only handled once.
  */
 export const honoIntegration = /* @__PURE__ */ defineIntegration(_honoIntegration);
