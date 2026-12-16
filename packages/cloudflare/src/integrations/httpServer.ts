@@ -135,8 +135,7 @@ const _httpServerIntegration = ((options: HttpServerIntegrationOptions = {}): Ht
 }) satisfies IntegrationFn;
 
 /**
- * Controls what data, such as request bodies, is captured from incoming requests to your Worker. Takes the same
- * options as `httpServerIntegration` in Node.js.
+ * Attaches the bodies of incoming requests to your Worker to events, and lets you choose which requests get spans.
  *
  * @example
  * ```ts

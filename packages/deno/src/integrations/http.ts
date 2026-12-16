@@ -204,7 +204,7 @@ const _denoHttpIntegration = ((options: DenoHttpIntegrationOptions = {}) => {
 }) satisfies IntegrationFn;
 
 /**
- * Traces incoming and outgoing HTTP requests made with `node:http` in Deno, and propagates traces between them.
+ * Traces incoming and outgoing HTTP requests made with `node:http`, and propagates traces between them.
  *
  * For `Deno.serve(...)`, see {@link denoServeIntegration}.
  */

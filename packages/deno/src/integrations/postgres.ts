@@ -1,7 +1,7 @@
 import { postgresIntegration } from '@sentry/server-utils';
 
 /**
- * Create spans for `pg` (node-postgres) queries under Deno.
+ * Create spans for `pg` (node-postgres) queries.
  *
  * @deprecated Use `postgresIntegration` instead. This alias will be
  * removed in a future major.
