@@ -2,6 +2,7 @@ import { GEN_AI_TOOL_CALL_ARGUMENTS, GEN_AI_TOOL_CALL_RESULT, GEN_AI_TOOL_NAME }
 import type { SpanAttributes } from '@sentry/core';
 import { _INTERNAL_safeDateNow, getActiveSpan, isObjectLike, LRUMap, stringify, withActiveSpan } from '@sentry/core';
 import { GEN_AI_TOOL_CALL_ID_ATTRIBUTE } from '../core/gen-ai-attributes';
+import { getEveAiSdkHooks, isEveEventSpansEnabled } from '../../integrations/vercel-ai/eve-hooks';
 import type { VercelAiCallInfo } from '../../integrations/vercel-ai/vercel-ai-dc-subscriber';
 import { MAX_TRACKED_EVE_SPANS } from './constants';
 import {
@@ -157,7 +158,13 @@ export function settleToolCall(requested: EveToolCallState, event: EveToolCallSe
   const status = isCancellation(event) ? 'cancelled' : getOutcomeStatus(event.outcome, event.error);
   const ran = ranToolCalls.remove(callId);
   // A tool eve ran outside `ai`'s `executeTool` hook, such as a workflow tool, gets its span now.
-  if (!ran && !getEveSpan(toolKey(callId)) && (event.outcome === 'completed' || event.outcome === 'failed')) {
+  if (
+    !ran &&
+    isEveEventSpansEnabled() &&
+    getEveAiSdkHooks() &&
+    !getEveSpan(toolKey(callId)) &&
+    (event.outcome === 'completed' || event.outcome === 'failed')
+  ) {
     const startTime =
       event.completedAtMs !== undefined && event.durationMs !== undefined
         ? event.completedAtMs - event.durationMs

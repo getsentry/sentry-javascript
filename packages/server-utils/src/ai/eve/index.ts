@@ -45,7 +45,7 @@ import type { EveToolCallSettled, EveToolCallState } from './tools';
 import type { EveContentPart, EveHandlerContext, EveModelInput, EveScope, EveUsage } from './types';
 import { addUsage, getOutcomeStatus, getUsageAttributes, setModelOutput } from './utils';
 
-export { endPendingEveSpans, isEveAiSdkCall, runInEveModelCallSpan } from './spans';
+export { isEveAiSdkCall, runInEveModelCallSpan } from './spans';
 export { runInEveToolSpan } from './tools';
 
 /**
@@ -79,13 +79,6 @@ function whenEnabled<E>(
       handler(event, context);
     }
   };
-}
-
-/** Terminal events: for whatever span is open for them, whichever client is current now. */
-function withContext<E>(
-  handler: (event: E, context: EveHandlerContext) => void,
-): (event: E, context?: EveHandlerContext) => void {
-  return (event, context = {}) => handler(event, context);
 }
 
 function learnAgentName(event: { sessionId: string; agentName?: string }): void {
@@ -147,13 +140,13 @@ function createEveSpanEvents() {
       },
     ),
 
-    'model.settled': withContext((event: { scope: EveScope; outcome: string; error?: unknown }) => {
+    'model.settled': (event: { scope: EveScope; outcome: string; error?: unknown }) => {
       endEveSpan(runKey(event.scope), { status: getOutcomeStatus(event.outcome, event.error), error: event.error });
-    }),
+    },
 
-    'model.retried': withContext((event: { scope: EveScope; error?: unknown }) => {
+    'model.retried': (event: { scope: EveScope; error?: unknown }) => {
       endEveSpan(runKey(event.scope), { status: 'internal_error', error: event.error });
-    }),
+    },
 
     'model.call.started': whenEnabled(
       (event: {
@@ -203,47 +196,45 @@ function createEveSpanEvents() {
       },
     ),
 
-    'model.call.settled': withContext(
-      (event: {
-        idempotencyKey: string;
-        scope: EveScope;
-        outcome: string;
-        error?: unknown;
-        content?: readonly EveContentPart[];
-        usage?: EveUsage;
-        providerMetadata?: unknown;
-        finishReason?: string;
-        responseId?: string;
-        responseModelId?: string;
-      }) => {
-        const call = getEveSpan(event.idempotencyKey);
-        if (!call) {
-          return;
+    'model.call.settled': (event: {
+      idempotencyKey: string;
+      scope: EveScope;
+      outcome: string;
+      error?: unknown;
+      content?: readonly EveContentPart[];
+      usage?: EveUsage;
+      providerMetadata?: unknown;
+      finishReason?: string;
+      responseId?: string;
+      responseModelId?: string;
+    }) => {
+      const call = getEveSpan(event.idempotencyKey);
+      if (!call) {
+        return;
+      }
+      clearModelCallSpan(call.span);
+      if (event.outcome === 'completed') {
+        const usage = getUsageAttributes(event.usage, event.providerMetadata);
+        call.span.setAttributes({
+          ...usage,
+          [GEN_AI_RESPONSE_ID]: event.responseId,
+          [GEN_AI_RESPONSE_MODEL]: event.responseModelId,
+          [GEN_AI_RESPONSE_FINISH_REASONS]: event.finishReason ? stringify([event.finishReason]) : undefined,
+        });
+        const run = getEveSpan(runKey(event.scope));
+        if (run) {
+          addUsage(run.span, usage);
         }
-        clearModelCallSpan(call.span);
-        if (event.outcome === 'completed') {
-          const usage = getUsageAttributes(event.usage, event.providerMetadata);
-          call.span.setAttributes({
-            ...usage,
-            [GEN_AI_RESPONSE_ID]: event.responseId,
-            [GEN_AI_RESPONSE_MODEL]: event.responseModelId,
-            [GEN_AI_RESPONSE_FINISH_REASONS]: event.finishReason ? stringify([event.finishReason]) : undefined,
-          });
-          const run = getEveSpan(runKey(event.scope));
-          if (run) {
-            addUsage(run.span, usage);
-          }
-          if (event.content && call.recording.recordOutputs) {
-            setModelOutput(call.span, event.content, event.finishReason);
-          }
-          // The run's output is what its last model call returned.
-          if (event.content && run?.recording.recordOutputs) {
-            setModelOutput(run.span, event.content, event.finishReason);
-          }
+        if (event.content && call.recording.recordOutputs) {
+          setModelOutput(call.span, event.content, event.finishReason);
         }
-        endEveSpan(event.idempotencyKey, { status: getOutcomeStatus(event.outcome, event.error), error: event.error });
-      },
-    ),
+        // The run's output is what its last model call returned.
+        if (event.content && run?.recording.recordOutputs) {
+          setModelOutput(run.span, event.content, event.finishReason);
+        }
+      }
+      endEveSpan(event.idempotencyKey, { status: getOutcomeStatus(event.outcome, event.error), error: event.error });
+    },
 
     'call.requested': whenEnabled(
       (
@@ -272,12 +263,12 @@ function createEveSpanEvents() {
       },
     ),
 
-    'call.settled': withContext((event: EveToolCallSettled, { state }) => {
+    'call.settled': (event: EveToolCallSettled, { state }: EveHandlerContext = {}) => {
       const requested = state?.get();
       if (isToolCallState(requested)) {
         settleToolCall(requested, event);
       }
-    }),
+    },
 
     'decision.started': whenEnabled(
       (event: {
@@ -310,29 +301,27 @@ function createEveSpanEvents() {
     ),
 
     // `refused` is the model declining to answer, not a failure.
-    'decision.settled': withContext(
-      (event: {
-        idempotencyKey: string;
-        outcome: string;
-        output?: unknown;
-        usage?: EveUsage;
-        responseId?: string;
-        responseModelId?: string;
-      }) => {
-        removePendingDecision(event.idempotencyKey);
-        const answers = isObjectLike(event.output) ? event.output.answers : undefined;
-        const recordOutputs = getEveSpan(event.idempotencyKey)?.recording.recordOutputs;
-        endEveSpan(event.idempotencyKey, {
-          status: getOutcomeStatus(event.outcome),
-          attributes: {
-            ...getUsageAttributes(event.usage),
-            [GEN_AI_RESPONSE_ID]: event.responseId,
-            [GEN_AI_RESPONSE_MODEL]: event.responseModelId,
-            [GEN_AI_OUTPUT_MESSAGES]:
-              recordOutputs && answers !== undefined ? getEvaluationOutputMessages(answers) : undefined,
-          },
-        });
-      },
-    ),
+    'decision.settled': (event: {
+      idempotencyKey: string;
+      outcome: string;
+      output?: unknown;
+      usage?: EveUsage;
+      responseId?: string;
+      responseModelId?: string;
+    }) => {
+      removePendingDecision(event.idempotencyKey);
+      const answers = isObjectLike(event.output) ? event.output.answers : undefined;
+      const recordOutputs = getEveSpan(event.idempotencyKey)?.recording.recordOutputs;
+      endEveSpan(event.idempotencyKey, {
+        status: getOutcomeStatus(event.outcome),
+        attributes: {
+          ...getUsageAttributes(event.usage),
+          [GEN_AI_RESPONSE_ID]: event.responseId,
+          [GEN_AI_RESPONSE_MODEL]: event.responseModelId,
+          [GEN_AI_OUTPUT_MESSAGES]:
+            recordOutputs && answers !== undefined ? getEvaluationOutputMessages(answers) : undefined,
+        },
+      });
+    },
   };
 }

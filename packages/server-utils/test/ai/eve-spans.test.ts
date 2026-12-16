@@ -19,7 +19,6 @@ import type { Integration, Span } from '@sentry/core';
 import * as SentryCore from '@sentry/core';
 import { getActiveSpan, getMainCarrier, setCurrentClient, spanToStaticSpanJSON, startSpan } from '@sentry/core';
 import {
-  endPendingEveSpans,
   eveSpanEvents,
   registerEveSpans,
   isEveAiSdkCall,
@@ -732,21 +731,6 @@ describe('eve spans from instrumentation events', () => {
       }
     });
 
-    it('ends the tool spans that wait for eve to settle them when the provider ends them', async () => {
-      requestTool('call_flushed', 'flushed_tool');
-      await expect(runTool('call_flushed', () => Promise.reject(new Error('flushed')), 'flushed_tool')).rejects.toThrow(
-        'flushed',
-      );
-
-      endPendingEveSpans();
-
-      expect(
-        ended('gen_ai.execute_tool')
-          .filter(span => span.description === 'execute_tool flushed_tool')
-          .map(span => span.status),
-      ).toEqual(['internal_error']);
-    });
-
     it('marks a tool interrupted for another reason than a cancellation as failed, without capturing it', async () => {
       const captureException = vi.spyOn(SentryCore, 'captureException');
       const state = requestTool('call_step');
@@ -891,6 +875,14 @@ describe('eve spans from instrumentation events', () => {
 
     expect(run?.isRecording()).toBe(false);
     expect(getEveSpan(runKey(scope()))).toBeUndefined();
+  });
+
+  it('opens no tool span when a call settles under a client without eve', () => {
+    const state = requestTool('call_other_client', 'run_workflow');
+    setupClient({}, false);
+    settleTool(state, 'completed', { output: { done: true } });
+
+    expect(startedSpans.map(span => json(span).op)).toEqual([]);
   });
 
   it('marks a model call cancelled with its turn as cancelled', () => {

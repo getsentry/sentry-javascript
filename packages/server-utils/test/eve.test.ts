@@ -104,21 +104,14 @@ describe('eveTracePolicy', () => {
     expect(eveTracePolicy()).toEqual({ emit: true, recordInputs: false, recordOutputs: true });
   });
 
-  test("follows recordOutputs on eve < 1.14, where it sets the AI SDK's per-call flag", () => {
+  test("asks for full results on eve < 1.14, where it sets the AI SDK's per-call flags", () => {
     setupEveSpans({ frameworkVersion: '1.13.2' });
     setupClient({
-      dataCollection: { genAI: { inputs: false, outputs: true } },
-      integrations: [vercelAIIntegration({ recordOutputs: false })],
+      dataCollection: { genAI: { inputs: false, outputs: false } },
+      integrations: [vercelAIIntegration({ recordInputs: false, recordOutputs: false })],
     });
 
-    expect(eveTracePolicy()).toEqual({ emit: true, recordInputs: false, recordOutputs: false });
-  });
-
-  test('follows dataCollection.genAI outputs on eve < 1.14', () => {
-    setupEveSpans({ frameworkVersion: '1.13.2' });
-    setupClient({ dataCollection: { genAI: { outputs: false } } });
-
-    expect(eveTracePolicy()).toEqual({ emit: true, recordInputs: true, recordOutputs: false });
+    expect(eveTracePolicy()).toEqual({ emit: true, recordInputs: true, recordOutputs: true });
   });
 
   test("follows vercelAIIntegration's recordInputs over dataCollection.genAI", () => {

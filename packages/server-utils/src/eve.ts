@@ -77,24 +77,26 @@ export const eveIntegration = /* @__PURE__ */ defineIntegration(() => {
 });
 
 /**
- * The eve `tracePolicy` for Sentry's instrumentation file, following `vercelAIIntegration({ recordInputs,
- * recordOutputs })` (a function decides per call, so eve sends the content for it), then `dataCollection.genAI`, so eve
- * does not snapshot content Sentry would drop. When Sentry builds spans from eve's events (eve >= 1.14), outputs are
- * always asked for, since they carry the errors of failed tools and model calls; Sentry filters output content itself.
+ * The eve `tracePolicy` for Sentry's instrumentation file. When Sentry builds spans from eve's events (eve >= 1.14),
+ * inputs follow `vercelAIIntegration({ recordInputs })` (a function decides per call, so eve sends the content for it),
+ * then `dataCollection.genAI`, so eve does not snapshot inputs Sentry would drop. Outputs are always asked for, since
+ * they carry the errors of failed tools and model calls; Sentry filters output content itself.
  *
- * On eve 1.0.0-rc.10 to 1.13 this also sets the AI SDK's `recordInputs`/`recordOutputs` flags, which `ai` >= 7.0.163
- * enforces. They apply to every AI SDK telemetry integration in the app, so those filter content with their own
- * settings, as eve documents. On eve >= 1.14 only the app's `otel({ tracePolicy })` sets these flags.
+ * On eve 1.0.0-rc.10 to 1.13 it asks for full results, which also sets the AI SDK's `recordInputs`/`recordOutputs`
+ * flags that `ai` >= 7.0.163 enforces. They apply to every AI SDK telemetry integration in the app, so those filter
+ * content with their own settings, as eve documents.
  */
-export function eveTracePolicy(): { emit: true; recordInputs: boolean; recordOutputs: boolean } {
+export function eveTracePolicy(): { emit: true; recordInputs: boolean; recordOutputs: true } {
+  if (!isEveEventSpansEnabled()) {
+    return { emit: true, recordInputs: true, recordOutputs: true };
+  }
   const client = getClient();
-  const { recordInputs, recordOutputs } = getVercelAiOptions(client);
-  const genAI = client?.getDataCollectionOptions().genAI;
+  const { recordInputs } = getVercelAiOptions(client);
   return {
     emit: true,
-    recordInputs: typeof recordInputs === 'function' || (recordInputs ?? genAI?.inputs ?? true),
+    recordInputs:
+      typeof recordInputs === 'function' || (recordInputs ?? client?.getDataCollectionOptions().genAI?.inputs ?? true),
     // Without outputs, eve also leaves out the errors of failed tools and model calls.
-    recordOutputs:
-      isEveEventSpansEnabled() || typeof recordOutputs === 'function' || (recordOutputs ?? genAI?.outputs ?? true),
+    recordOutputs: true,
   };
 }

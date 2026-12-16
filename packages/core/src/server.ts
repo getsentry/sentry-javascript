@@ -35,7 +35,6 @@ export {
 } from './utils/commitEnv';
 export {
   flushIfServerless,
-  isServerlessRuntime as _INTERNAL_isServerlessRuntime,
   setScopeFlushedByRuntime as _INTERNAL_setScopeFlushedByRuntime,
 } from './utils/flushIfServerless';
 export { callFrameToStackFrame, watchdogTimer } from './utils/anr';
