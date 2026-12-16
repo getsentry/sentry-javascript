@@ -105,7 +105,7 @@ type HttpServerRequestOptions = {
 
 /**
  * Traces incoming and outgoing HTTP requests made with `node:http` and `node:https`, records breadcrumbs for
- * outgoing requests, and keeps each incoming request in its own scope. Enabled by default.
+ * outgoing requests, and keeps each incoming request in its own scope.
  */
 export const httpIntegration = /* @__PURE__ */ defineIntegration((options: HttpOptions = {}) => {
   const spans = options.spans ?? true;

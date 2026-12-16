@@ -61,8 +61,6 @@ const _denoCronIntegration = (() => {
 /**
  * Instruments Deno.cron to automatically capture cron check-ins.
  *
- * Enabled by default in the Deno SDK.
- *
  * ```js
  * Sentry.init({
  *   integrations: [

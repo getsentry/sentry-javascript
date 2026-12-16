@@ -45,8 +45,6 @@ const _breadcrumbsIntegration = ((options: Partial<BreadcrumbsOptions> = {}) => 
 /**
  * Records breadcrumbs for console calls and Sentry events. Fetch breadcrumbs come from `fetchIntegration`.
  *
- * Enabled by default in the Deno SDK.
- *
  * ```js
  * Sentry.init({
  *   integrations: [

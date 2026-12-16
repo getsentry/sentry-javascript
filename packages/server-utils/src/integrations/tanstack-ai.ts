@@ -140,8 +140,8 @@ function warnOtelMiddleware(): void {
 
 /**
  * Adds tracing for TanStack AI (`@tanstack/ai` v1): chats with their model calls and tool runs, embeddings, and
- * generations. The provider integrations (OpenAI, Anthropic, …) don't trace these model calls twice. Enabled by
- * default. Requires the Sentry runtime hook (`--import`) or a Sentry bundler plugin.
+ * generations. The provider integrations (OpenAI, Anthropic, …) don't trace these model calls twice. Requires the
+ * Sentry runtime hook (`--import`) or a Sentry bundler plugin.
  *
  * @example
  * ```javascript

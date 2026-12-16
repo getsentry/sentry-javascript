@@ -144,7 +144,7 @@ const _nodeContextIntegration = ((options: ContextOptions = {}) => {
 }) satisfies IntegrationFn;
 
 /**
- * Adds context about the runtime, OS, device and app to events. Enabled by default.
+ * Adds context about the runtime, OS, device and app to events.
  */
 export const nodeContextIntegration = /* @__PURE__ */ defineIntegration(_nodeContextIntegration);
 

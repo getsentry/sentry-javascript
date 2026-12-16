@@ -22,7 +22,7 @@ interface ConsoleIntegrationOptions {
 }
 
 /**
- * Captures calls to the `console` API as breadcrumbs, also in AWS Lambda. Enabled by default.
+ * Captures calls to the `console` API as breadcrumbs, also in AWS Lambda.
  */
 export const consoleIntegration = /* @__PURE__ */ defineIntegration(
   (options: Partial<ConsoleIntegrationOptions> = {}) => {

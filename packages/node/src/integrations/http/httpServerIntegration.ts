@@ -160,7 +160,7 @@ const _httpServerIntegration = ((options: HttpServerIntegrationOptions = {}) => 
 
 /**
  * Keeps each incoming request to a `node:http` server (or the compat API of `node:http2`) in its own scope, and
- * continues traces from incoming headers. Enabled by default. `httpServerSpansIntegration` adds the spans.
+ * continues traces from incoming headers. `httpServerSpansIntegration` adds the spans.
  */
 export const httpServerIntegration = /* @__PURE__ */ defineIntegration(_httpServerIntegration) as (
   options?: HttpServerIntegrationOptions,

@@ -220,7 +220,6 @@ const _denoServeIntegration = ((options: DenoServeIntegrationOptions = {}): Deno
 }) satisfies IntegrationFn;
 
 /**
- * Traces incoming requests handled by `Deno.serve` and captures errors thrown in the handler. Enabled by default in
- * the Deno SDK.
+ * Traces incoming requests handled by `Deno.serve` and captures errors thrown in the handler.
  */
 export const denoServeIntegration = defineIntegration(_denoServeIntegration);

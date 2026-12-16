@@ -3,8 +3,7 @@ import { closeSession, defineIntegration, endSession, getIsolationScope, startSe
 const INTEGRATION_NAME = 'ProcessSession' as const;
 
 /**
- * Records a session for the process to track release health, until request-based sessions take over. Enabled by
- * default.
+ * Records a session for the process to track release health, until request-based sessions take over.
  */
 export const processSessionIntegration = /* @__PURE__ */ defineIntegration(() => {
   return {

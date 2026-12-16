@@ -129,7 +129,6 @@ const _awsLambdaIntegration = (() => {
 }) satisfies IntegrationFn;
 
 /**
- * Traces AWS Lambda invocations and captures their errors. `Sentry.init` in `@sentry/aws-serverless` adds it for
- * you.
+ * Traces AWS Lambda invocations and captures their errors.
  */
 export const awsLambdaIntegration = defineIntegration(_awsLambdaIntegration);

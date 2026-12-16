@@ -391,8 +391,7 @@ function createObservabilityBootstrap(
 }
 
 /**
- * Adds tracing for Mastra (`@mastra/core` >=1.63.2 <2) apps by sending Mastra's own AI tracing to Sentry. Enabled by
- * default; to turn it off, filter out the `Mastra` integration in `defaultIntegrations`. Requires the Sentry runtime
- * hook (`--import`) or a Sentry bundler plugin.
+ * Adds tracing for Mastra (`@mastra/core` >=1.63.2 <2) apps by sending Mastra's own AI tracing to Sentry. Requires
+ * the Sentry runtime hook (`--import`) or a Sentry bundler plugin.
  */
 export const mastraIntegration = /* @__PURE__ */ defineIntegration(_mastraIntegration);
