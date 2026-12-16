@@ -8,6 +8,8 @@ import * as path from 'node:path';
 interface SentryVitePlugin {
   name: string;
   enforce: 'pre' | 'post';
+  /** Set on the plugin named `sentry-vite-plugin`. */
+  api?: SentryVitePluginApi;
   [hook: string]: unknown;
 }
 
@@ -49,15 +51,37 @@ function getViteMajorVersion(): string | undefined {
   return undefined;
 }
 
-type ViteEnvironment = { name: string; config: { consumer?: string; environments?: Record<string, unknown> } };
+/** The parts of a Vite environment that a `skipEnvironment` predicate can read. */
+export type SentryVitePluginEnvironment = {
+  name: string;
+  config: { consumer?: string; environments: Record<string, unknown> };
+};
 
 /**
- * Exposed as `api` on the `sentry-vite-plugin` plugin, for plugins that know about environments whose output is no
- * build output of its own, such as the services that Nitro bundles again.
+ * The `api` of the plugin named `sentry-vite-plugin`, for other Vite plugins that know about environments whose
+ * output is not a build output of its own, such as the services that Nitro bundles again.
+ *
+ * Another plugin can find it in `config.plugins` in its `configResolved` hook:
+ *
+ * ```js
+ * configResolved(config) {
+ *   for (const plugin of config.plugins) {
+ *     if (plugin.name === 'sentry-vite-plugin') {
+ *       plugin.api?.skipEnvironment?.(environment => environment.name === 'intermediate');
+ *     }
+ *   }
+ * }
+ * ```
  */
 export interface SentryVitePluginApi {
-  /** Turns off debug ID injection and the source map upload in the environments that `predicate` matches. */
-  skipEnvironment(predicate: (environment: ViteEnvironment) => boolean): void;
+  /**
+   * Turns off debug ID injection and the source map upload in the environments that `predicate` matches. Code
+   * transforms, such as component annotations, still run there.
+   *
+   * Vite decides which plugins run in an environment after every `configResolved` hook, so calls up to then apply.
+   * Vite before 6 has no environments and ignores it.
+   */
+  skipEnvironment(predicate: (environment: SentryVitePluginEnvironment) => boolean): void;
 }
 
 export const sentryVitePlugin = (options: SentryVitePluginInternalOptions = {}): SentryVitePlugin[] => {
@@ -74,14 +98,13 @@ export const sentryVitePlugin = (options: SentryVitePluginInternalOptions = {}):
     },
   );
 
-  const skippedEnvironments: Array<(environment: ViteEnvironment) => boolean> = [];
+  const skippedEnvironments: Array<(environment: SentryVitePluginEnvironment) => boolean> = [];
   const api: SentryVitePluginApi = {
     skipEnvironment(predicate) {
       skippedEnvironments.push(predicate);
     },
   };
-  // Vite calls `applyToEnvironment` after every `configResolved` hook, so a plugin can still call the API there.
-  const applyToEnvironment = (environment: ViteEnvironment): boolean =>
+  const applyToEnvironment = (environment: SentryVitePluginEnvironment): boolean =>
     !skippedEnvironments.some(predicate => predicate(environment));
 
   const plugins: SentryVitePlugin[] = [{ enforce: 'pre', ...main, api, applyToEnvironment }];
