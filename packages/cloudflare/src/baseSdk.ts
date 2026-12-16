@@ -27,8 +27,8 @@ import { defaultStackParser } from './vendor/stacktrace';
 /**
  * Instantiate the channel-subscriber factories the `@sentry/cloudflare/vite`
  * plugin registered on the global marker. The plugin splices a small snippet
- * into each instrumented module that `.set`s its factory here (keyed by module
- * name), so the marker holds one factory per package actually bundled.
+ * into each instrumented module that `.set`s its factories here (keyed by module
+ * name), so the marker holds the factories of each package actually bundled.
  *
  * The marker is read directly instead of importing the factories, so a worker
  * built without the plugin — where the channels never fire — ships none of this
@@ -37,7 +37,7 @@ import { defaultStackParser } from './vendor/stacktrace';
 function getRegisteredChannelIntegrations(): Integration[] {
   const registered = GLOBAL_OBJ.__SENTRY_ORCHESTRION__?.integrations;
 
-  return registered ? [...registered.values()].map(factory => factory()) : [];
+  return registered ? [...registered.values()].flat().map(factory => factory()) : [];
 }
 
 /**
@@ -154,31 +154,33 @@ export function initBaseSdk(options: CloudflareOptions): CloudflareClient | unde
   // configured stays in place.
   const userIntegrations = options.integrations;
   client.on('orchestrion.module-injected', moduleName => {
-    const factory = GLOBAL_OBJ.__SENTRY_ORCHESTRION__?.integrations?.get(moduleName);
-    if (!usesSdkDefaults || !factory) {
+    const factories = GLOBAL_OBJ.__SENTRY_ORCHESTRION__?.integrations?.get(moduleName);
+    if (!usesSdkDefaults || !factories) {
       return;
     }
 
-    const integration = factory();
-    if (typeof userIntegrations !== 'function') {
-      client.addIntegration(integration);
-      return;
-    }
+    for (const factory of factories) {
+      const integration = factory();
+      if (typeof userIntegrations !== 'function') {
+        client.addIntegration(integration);
+        continue;
+      }
 
-    // Pass the late default through the user's `integrations` function, so a
-    // filter that removed it at init removes it here too. This calls the
-    // function again, once for each late module. If the function throws, skip
-    // the integration, so the module load that emitted the event still works.
-    const kept = safeCallback(
-      DEBUG_BUILD ? 'Error in the `integrations` function, skipping a late-loaded integration:' : '',
-      () =>
-        getIntegrationsToSetup({ defaultIntegrations: [integration], integrations: userIntegrations }).find(
-          ({ name }) => name === integration.name,
-        ),
-      () => undefined,
-    );
-    if (kept) {
-      client.addIntegration(kept);
+      // Pass the late default through the user's `integrations` function, so a
+      // filter that removed it at init removes it here too. This calls the
+      // function again, once for each late integration. If the function throws, skip
+      // the integration, so the module load that emitted the event still works.
+      const kept = safeCallback(
+        DEBUG_BUILD ? 'Error in the `integrations` function, skipping a late-loaded integration:' : '',
+        () =>
+          getIntegrationsToSetup({ defaultIntegrations: [integration], integrations: userIntegrations }).find(
+            ({ name }) => name === integration.name,
+          ),
+        () => undefined,
+      );
+      if (kept) {
+        client.addIntegration(kept);
+      }
     }
   });
 

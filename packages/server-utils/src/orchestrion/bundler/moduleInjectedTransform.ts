@@ -1,6 +1,6 @@
 import type { CustomTransform } from '../apmTypes';
 import { parse } from 'meriyah';
-import { subscriberExportForModule } from '../config/channel-integration-definitions';
+import { subscriberExportsForModule } from '../config/channel-integration-definitions';
 import { MODULE_REGISTRATION_TRANSFORM } from '../config/registration-only';
 import { stringifyForCodeInjection } from '@sentry/core';
 
@@ -41,7 +41,7 @@ export const ORCHESTRION_BUNDLER_MARKER_BANNER =
 /**
  * Snippet injected into each instrumented module. It imports the
  * `orchestrionModuleInjected` helper — plus the module's channel-subscriber
- * factory, when it has one — from `@sentry/server-utils` and calls the helper
+ * factories, when it has any — from `@sentry/server-utils` and calls the helper
  * with the module's real name. The helper records the module on the global
  * marker, stores the factory, and emits the `orchestrion.module-injected` client
  * event, so it runs exactly when the module is evaluated — the moment its
@@ -68,20 +68,18 @@ export const ORCHESTRION_BUNDLER_MARKER_BANNER =
  */
 function moduleInjectedSnippet(
   moduleName: string,
-  exportName: string | undefined,
+  exportNames: string[],
   esm: boolean,
   importSpecifier: string,
 ): string {
-  const bindings = exportName ? `orchestrionModuleInjected, ${exportName}` : 'orchestrionModuleInjected';
+  const bindings = ['orchestrionModuleInjected', ...exportNames].join(', ');
   const importStmt = esm
     ? `import { ${bindings} } from ${stringifyForCodeInjection(importSpecifier)};`
     : `const { ${bindings} } = require(${stringifyForCodeInjection(importSpecifier)});`;
 
-  // The arrow defers reading `exportName` to `init()`. `@sentry/*/vite` imports some packages into
+  // The arrows defer reading each export to `init()`. `@sentry/*/vite` imports some packages into
   // their own integration module (e.g. Mastra's), and in that cycle a direct read would hit the TDZ.
-  const args = exportName
-    ? `${stringifyForCodeInjection(moduleName)}, () => ${exportName}()`
-    : stringifyForCodeInjection(moduleName);
+  const args = [stringifyForCodeInjection(moduleName), ...exportNames.map(name => `() => ${name}()`)].join(', ');
   return `${importStmt}\n${MODULE_INJECTED_SINK} = orchestrionModuleInjected(${args});`;
 }
 
@@ -161,13 +159,13 @@ export function moduleInjectedTransforms(
 
     const specifier =
       (typeof importSpecifier === 'function' ? importSpecifier() : importSpecifier) ?? DEFAULT_IMPORT_SPECIFIER;
-    const exportName = subscriberExportForModule(moduleName);
+    const exportNames = subscriberExportsForModule(moduleName);
     const esm = moduleType === 'esm';
     const selfProvided =
       esm && typeof module?.filePath === 'string' && selfProvidedModules.includes(moduleName)
         ? `${selfProvidedSnippet(moduleName, module.filePath)}\n`
         : '';
-    const statements = parse(selfProvided + moduleInjectedSnippet(moduleName, exportName, esm, specifier), {
+    const statements = parse(selfProvided + moduleInjectedSnippet(moduleName, exportNames, esm, specifier), {
       module: esm,
       next: true,
     }).body as ProgramNode['body'];

@@ -85,7 +85,7 @@ export type InternalGlobal = {
      * setup. A bundler-only SDK (e.g. `@sentry/cloudflare`) reads these at
      * `init()` and instantiates them.
      */
-    integrations?: Map<string, () => Integration>;
+    integrations?: Map<string, Array<() => Integration>>;
     /**
      * Set once `registerDiagnosticsChannelInjection()` has run but could not
      * install the runtime module hooks — most commonly because

@@ -430,9 +430,9 @@ describe('getDefaultIntegrations', () => {
     globalThis.__SENTRY_ORCHESTRION__ = {
       bundler: new Set(['mysql', 'pg', 'lru-memoizer']),
       integrations: new Map([
-        ['mysql', mysqlIntegration],
-        ['pg', postgresIntegration],
-        ['lru-memoizer', lruMemoizerIntegration],
+        ['mysql', [mysqlIntegration]],
+        ['pg', [postgresIntegration]],
+        ['lru-memoizer', [lruMemoizerIntegration]],
       ]),
     };
 
@@ -453,11 +453,26 @@ describe('getDefaultIntegrations', () => {
     // after init: store the factory on the marker, then emit the event.
     globalThis.__SENTRY_ORCHESTRION__ = {
       bundler: new Set(['mysql']),
-      integrations: new Map([['mysql', mysqlIntegration]]),
+      integrations: new Map([['mysql', [mysqlIntegration]]]),
     };
     client?.emit('orchestrion.module-injected', 'mysql');
 
     expect(client?.getIntegrationByName('Mysql')).toBeDefined();
+  });
+
+  test('installs every integration a module registered after init', async () => {
+    resetSdk();
+    const { mysqlIntegration, lruMemoizerIntegration } = await import('@sentry/server-utils');
+    const client = init({});
+
+    globalThis.__SENTRY_ORCHESTRION__ = {
+      bundler: new Set(['mysql']),
+      integrations: new Map([['mysql', [mysqlIntegration, lruMemoizerIntegration]]]),
+    };
+    client?.emit('orchestrion.module-injected', 'mysql');
+
+    expect(client?.getIntegrationByName('Mysql')).toBeDefined();
+    expect(client?.getIntegrationByName('LruMemoizer')).toBeDefined();
   });
 
   test('keeps a channel integration the user configured instead of the registered default', async () => {
@@ -465,7 +480,7 @@ describe('getDefaultIntegrations', () => {
     const { mysqlIntegration } = await import('@sentry/server-utils');
     globalThis.__SENTRY_ORCHESTRION__ = {
       bundler: new Set(['mysql']),
-      integrations: new Map([['mysql', mysqlIntegration]]),
+      integrations: new Map([['mysql', [mysqlIntegration]]]),
     };
     const userInstance = exportedMysqlIntegration();
 
@@ -481,7 +496,7 @@ describe('getDefaultIntegrations', () => {
       const { mysqlIntegration } = await import('@sentry/server-utils');
       globalThis.__SENTRY_ORCHESTRION__ = {
         bundler: new Set(['mysql']),
-        integrations: new Map([['mysql', mysqlIntegration]]),
+        integrations: new Map([['mysql', [mysqlIntegration]]]),
       };
       client?.emit('orchestrion.module-injected', 'mysql');
     }
@@ -584,7 +599,7 @@ describe('getDefaultIntegrations', () => {
 
     globalThis.__SENTRY_ORCHESTRION__ = {
       bundler: new Set(['mysql']),
-      integrations: new Map([['mysql', mysqlIntegration]]),
+      integrations: new Map([['mysql', [mysqlIntegration]]]),
     };
     client?.emit('orchestrion.module-injected', 'mysql');
 

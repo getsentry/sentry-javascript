@@ -13,7 +13,8 @@
  * `exportName` must be a named export of `@sentry/server-utils`.
  * `modules` must match `module.name` values in `SENTRY_INSTRUMENTATIONS` — e.g.
  * `postgresIntegration` covers both `pg` and `pg-pool`, and `redisIntegration`
- * covers `redis`, `@redis/client` and `ioredis`.
+ * covers `redis`, `@redis/client` and `ioredis`. A module may belong to several
+ * integrations.
  */
 export const CHANNEL_INTEGRATION_DEFINITIONS = [
   { exportName: 'postgresIntegration', modules: ['pg', 'pg-pool'] },
@@ -72,7 +73,9 @@ export const CHANNEL_INTEGRATION_DEFINITIONS = [
   { exportName: 'nitroIntegration', modules: ['h3'] },
 ] as const satisfies ReadonlyArray<{ exportName: string; modules: readonly string[] }>;
 
-/** Look up the subscriber export name for an instrumented package, if any. */
-export function subscriberExportForModule(moduleName: string): string | undefined {
-  return CHANNEL_INTEGRATION_DEFINITIONS.find(d => (d.modules as readonly string[]).includes(moduleName))?.exportName;
+/** Look up the subscriber export names for an instrumented package. */
+export function subscriberExportsForModule(moduleName: string): string[] {
+  return CHANNEL_INTEGRATION_DEFINITIONS.filter(d => (d.modules as readonly string[]).includes(moduleName)).map(
+    d => d.exportName,
+  );
 }

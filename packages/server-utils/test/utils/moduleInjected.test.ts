@@ -38,7 +38,14 @@ describe('orchestrionModuleInjected', () => {
   it('stores the factory on the global marker keyed by module name', () => {
     const fn = factory('Mysql');
     orchestrionModuleInjected('mysql', fn);
-    expect(GLOBAL_OBJ.__SENTRY_ORCHESTRION__?.integrations?.get('mysql')).toBe(fn);
+    expect(GLOBAL_OBJ.__SENTRY_ORCHESTRION__?.integrations?.get('mysql')).toEqual([fn]);
+  });
+
+  it('stores every factory of a module that has several', () => {
+    const mysql = factory('Mysql');
+    const lruMemoizer = factory('LruMemoizer');
+    orchestrionModuleInjected('mysql', mysql, lruMemoizer);
+    expect(GLOBAL_OBJ.__SENTRY_ORCHESTRION__?.integrations?.get('mysql')).toEqual([mysql, lruMemoizer]);
   });
 
   it('stores no factory when none is given', () => {
