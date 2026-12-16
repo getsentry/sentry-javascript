@@ -28,7 +28,9 @@ runs:
     - name: Build SDK packages
       env:
         BUILD_PROJECTS: ${{ steps.projects.outputs.projects }}
+        BUILD_TARGETS: ${{ inputs.targets }}
       run: |
         node scripts/verify-packages-versions.js
-        pnpm exec nx run-many -t ${{ inputs.targets }} --projects="$BUILD_PROJECTS" --parallel="$(nproc)"
+        # BUILD_TARGETS is intentionally unquoted: it is a space-separated list of Nx targets.
+        pnpm exec nx run-many -t $BUILD_TARGETS --projects="$BUILD_PROJECTS" --parallel="$(nproc)"
       shell: bash
