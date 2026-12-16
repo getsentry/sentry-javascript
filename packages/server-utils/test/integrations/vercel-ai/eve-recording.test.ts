@@ -433,6 +433,19 @@ describe('Vercel AI content from eve events', () => {
       response: { id: 'decide-1', modelId: 'mock-decider' },
     };
 
+    // What `ai` publishes for a decide call once eve stripped its content.
+    const decideEvent = {
+      modelId: 'mock-decider',
+      state: '',
+      questions: {},
+      recordInputs: false,
+      recordOutputs: false,
+    };
+
+    function startDecision(): void {
+      eveContentEvents['decision.started']({ idempotencyKey: key, input });
+    }
+
     // eve runs decide() inside a tool, whose span is active for both the event and the `decide` span.
     function inTool<T>(callback: () => T): T {
       return startSpan({ name: 'execute_tool classify_ticket' }, callback);
@@ -442,7 +455,7 @@ describe('Vercel AI content from eve events', () => {
       return createSpanFromMessage(
         {
           type: 'experimental_decide',
-          event: { modelId: 'mock-decider', state: '', questions: {}, recordInputs: false, recordOutputs: false },
+          event: decideEvent,
         } as Message,
         {},
       )!;
@@ -466,7 +479,7 @@ describe('Vercel AI content from eve events', () => {
       setupEveClient();
 
       const decide = inTool(() => {
-        eveContentEvents['decision.started']({ idempotencyKey: key, input });
+        startDecision();
         return startDecide();
       });
 
@@ -479,7 +492,7 @@ describe('Vercel AI content from eve events', () => {
       setupEveClient({ genAI: { inputs: false } });
 
       const decide = inTool(() => {
-        eveContentEvents['decision.started']({ idempotencyKey: key, input });
+        startDecision();
         return startDecide();
       });
 
@@ -490,7 +503,7 @@ describe('Vercel AI content from eve events', () => {
       setupEveClient();
 
       const decide = inTool(() => {
-        eveContentEvents['decision.started']({ idempotencyKey: key, input });
+        startDecision();
         eveContentEvents['decision.settled']({ idempotencyKey: key });
         return startDecide();
       });
@@ -501,7 +514,7 @@ describe('Vercel AI content from eve events', () => {
     it('records the answers and usage eve sent', () => {
       setupEveClient();
       const decide = inTool(() => {
-        eveContentEvents['decision.started']({ idempotencyKey: key, input });
+        startDecision();
         return startDecide();
       });
       fallbackChannelResults.set(decide, result);
@@ -534,10 +547,10 @@ describe('Vercel AI content from eve events', () => {
 
       it('ends the span with the result decision.settled sends after ai withheld it', async () => {
         await inTool(async () => {
-          eveContentEvents['decision.started']({ idempotencyKey: key, input });
+          startDecision();
           await channel.tracePromise(async () => undefined, {
             type: 'experimental_decide',
-            event: { modelId: 'mock-decider', state: '', questions: {}, recordInputs: false, recordOutputs: false },
+            event: decideEvent,
           });
           settleDecision();
         });
@@ -551,7 +564,7 @@ describe('Vercel AI content from eve events', () => {
 
       it('does not wait for decision.settled when the decide call failed', async () => {
         await inTool(async () => {
-          eveContentEvents['decision.started']({ idempotencyKey: key, input });
+          startDecision();
           await channel
             .tracePromise(
               async () => {
@@ -559,7 +572,7 @@ describe('Vercel AI content from eve events', () => {
               },
               {
                 type: 'experimental_decide',
-                event: { modelId: 'mock-decider', state: '', questions: {}, recordInputs: false, recordOutputs: false },
+                event: decideEvent,
               },
             )
             .catch(() => undefined);
@@ -575,10 +588,10 @@ describe('Vercel AI content from eve events', () => {
         const done = vi.fn();
 
         const waiting = inTool(() => {
-          eveContentEvents['decision.started']({ idempotencyKey: key, input });
-          const result = waitForEveDecision(startDecide(), done);
+          startDecision();
+          const waiting = waitForEveDecision(startDecide(), done);
           settleDecision();
-          return result;
+          return waiting;
         });
 
         expect(waiting).toBe(true);
@@ -601,7 +614,7 @@ describe('Vercel AI content from eve events', () => {
         setupEveClient();
         const done = vi.fn();
         inTool(() => {
-          eveContentEvents['decision.started']({ idempotencyKey: key, input });
+          startDecision();
           waitForEveDecision(startDecide(), done);
         });
 

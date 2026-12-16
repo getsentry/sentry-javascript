@@ -403,12 +403,11 @@ function getNonStreamResult(span: Span, data: VercelAiChannelMessage): unknown {
 /** `ai` withholds the result of an eve `decide()` call, so the span waits for the one eve sends. */
 function deferEveDecisionEnd(span: Span, data: VercelAiChannelMessage, end: () => void): boolean {
   return (
+    (data.type === 'experimental_decide' || data.type === 'experimental_evaluate') &&
     !('error' in data) &&
     data.result === undefined &&
     waitForEveDecision(span, result => {
-      if (result !== undefined) {
-        fallbackChannelResults.set(span, result);
-      }
+      fallbackChannelResults.set(span, result);
       end();
     })
   );
@@ -759,7 +758,7 @@ function buildDecideSpan(
   modelId: string | undefined,
 ): Span {
   const eveDecision = isStrippedInput(event.state) && isStrippedInput(event.questions) ? takeEveDecision() : undefined;
-  const input = isObjectLike(eveDecision?.input) ? eveDecision.input : event;
+  const input = eveDecision?.input ?? event;
   const span = startGenAiSpan('decide', modelId, {
     ...baseAttributes,
     [GEN_AI_FUNCTION_ID]: asString(event.functionId) ?? getActiveSpanAgentFunctionId(),
@@ -773,7 +772,6 @@ function buildDecideSpan(
       : {}),
   });
   if (eveDecision) {
-    markEveContent(span);
     setEveDecisionSpan(span, eveDecision.idempotencyKey);
   }
   return span;

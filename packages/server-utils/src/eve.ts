@@ -1,4 +1,4 @@
-import { defineIntegration, setConversationId } from '@sentry/core';
+import { defineIntegration, isObjectLike, setConversationId } from '@sentry/core';
 import {
   type EveModelInput,
   markEveGenAiRecordingDefault,
@@ -100,8 +100,8 @@ export const eveContentEvents = {
     settleEveToolCall(event.idempotencyKey, event.output);
   },
   'decision.started': (event: { idempotencyKey: string; input?: unknown }): void => {
-    if (event.input) {
-      startEveDecision({ idempotencyKey: event.idempotencyKey, input: event.input });
+    if (isObjectLike(event.input)) {
+      startEveDecision(event.idempotencyKey, event.input);
     }
   },
   'decision.settled': (event: {

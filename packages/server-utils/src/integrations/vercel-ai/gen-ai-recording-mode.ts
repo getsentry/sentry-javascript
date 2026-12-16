@@ -28,7 +28,7 @@ interface EveToolCalls {
 const eveToolCallsByRootSpan = new WeakMap<Span, EveToolCalls>();
 const EVE_SETTLED_TIMEOUT_MS = 1000;
 /** A `decide()` call eve announced on `decision.started`, waiting for its `ai` span. */
-export type EveDecision = { idempotencyKey: string; input: unknown };
+type EveDecision = { idempotencyKey: string; input: Record<string, unknown> };
 // By the span active when eve sent `decision.started`, which is the parent of the `decide` span that follows.
 const eveDecisionsByParentSpan = new WeakMap<Span, EveDecision[]>();
 // `decision.settled` arrives just after `ai` would end the `decide` span, so the span waits for it.
@@ -137,13 +137,7 @@ export function waitForEveToolOutput(
   if (!calls.pending.has(toolCallId)) {
     return false;
   }
-  const finish = (output: unknown): void => {
-    clearTimeout(timer);
-    calls.waiters.delete(toolCallId);
-    done(output);
-  };
-  const timer = _INTERNAL_safeUnref(setTimeout(() => finish(undefined), EVE_SETTLED_TIMEOUT_MS));
-  calls.waiters.set(toolCallId, finish);
+  addSettledWaiter(calls.waiters, toolCallId, done);
   return true;
 }
 
@@ -157,14 +151,17 @@ export function takeEveToolInput(toolCallId: string | undefined): unknown {
   return input;
 }
 
-export function startEveDecision(decision: EveDecision): void {
+export function startEveDecision(idempotencyKey: string, input: Record<string, unknown>): void {
   const span = getActiveSpan();
   if (!span) {
     return;
   }
-  const decisions = eveDecisionsByParentSpan.get(span) ?? [];
-  decisions.push(decision);
-  eveDecisionsByParentSpan.set(span, decisions);
+  const decisions = eveDecisionsByParentSpan.get(span);
+  if (decisions) {
+    decisions.push({ idempotencyKey, input });
+  } else {
+    eveDecisionsByParentSpan.set(span, [{ idempotencyKey, input }]);
+  }
 }
 
 /** Claim the oldest decision eve started under the active span for the `decide` span about to start. */
@@ -174,6 +171,7 @@ export function takeEveDecision(): EveDecision | undefined {
 }
 
 export function setEveDecisionSpan(span: Span, idempotencyKey: string): void {
+  eveContentSpans.add(span);
   eveDecisionKeyBySpan.set(span, idempotencyKey);
 }
 
@@ -181,11 +179,9 @@ export function settleEveDecision(idempotencyKey: string, result: unknown): void
   const span = getActiveSpan();
   const decisions = span && eveDecisionsByParentSpan.get(span);
   // A decision that failed before `ai` started its span is never claimed.
-  if (decisions) {
-    eveDecisionsByParentSpan.set(
-      span,
-      decisions.filter(decision => decision.idempotencyKey !== idempotencyKey),
-    );
+  const index = decisions ? decisions.findIndex(decision => decision.idempotencyKey === idempotencyKey) : -1;
+  if (decisions && index !== -1) {
+    decisions.splice(index, 1);
   }
   eveDecisionWaiters.get(idempotencyKey)?.(result);
 }
@@ -199,14 +195,22 @@ export function waitForEveDecision(span: Span, done: (result: unknown) => void):
   if (!idempotencyKey) {
     return false;
   }
-  const finish = (result: unknown): void => {
+  addSettledWaiter(eveDecisionWaiters, idempotencyKey, done);
+  return true;
+}
+
+function addSettledWaiter(
+  waiters: Map<string, (value: unknown) => void>,
+  key: string,
+  done: (value: unknown) => void,
+): void {
+  const finish = (value: unknown): void => {
     clearTimeout(timer);
-    eveDecisionWaiters.delete(idempotencyKey);
-    done(result);
+    waiters.delete(key);
+    done(value);
   };
   const timer = _INTERNAL_safeUnref(setTimeout(() => finish(undefined), EVE_SETTLED_TIMEOUT_MS));
-  eveDecisionWaiters.set(idempotencyKey, finish);
-  return true;
+  waiters.set(key, finish);
 }
 
 export function markEveContent(span: Span): void {
