@@ -1,4 +1,5 @@
 import { fill } from '../../utils/object';
+import { applyMissingMcpOptions } from '../mcp-server';
 import { interceptTransportStart } from '../mcp-server/transportStart';
 import type { McpServerWrapperOptions, MCPTransport } from '../mcp-server/types';
 import { instrumentMcpClientTransport } from './transport';
@@ -6,7 +7,7 @@ import { instrumentMcpClientTransport } from './transport';
 /** Options of {@link wrapMcpClientWithSentry}. */
 export type McpClientWrapperOptions = Pick<McpServerWrapperOptions, 'recordInputs' | 'recordOutputs'>;
 
-const wrappedMcpClients = new WeakSet<object>();
+const wrappedMcpClientOptions = new WeakMap<object, McpClientWrapperOptions>();
 
 function isMcpClientInstance(instance: unknown): instance is { connect: (transport: MCPTransport) => Promise<void> } {
   return (
@@ -25,19 +26,26 @@ function isMcpClientInstance(instance: unknown): instance is { connect: (transpo
  * Trace context is only sent to HTTP servers whose URL matches `tracePropagationTargets`. Transports without a URL,
  * such as stdio, always get it.
  *
- * The client must be wrapped before `connect()` is called. Calling this more than once on the same instance is a no-op.
+ * The client must be wrapped before `connect()` is called. Calling this again on the same instance, e.g. after the
+ * `mcpClient` integration wrapped it, only sets options the earlier call left unset.
  *
  * @param mcpClientInstance - MCP client instance to instrument
  * @param options - Optional configuration for recording inputs and outputs
  * @returns Instrumented client instance (same reference)
  */
 export function wrapMcpClientWithSentry<C extends object>(mcpClientInstance: C, options?: McpClientWrapperOptions): C {
-  if (wrappedMcpClients.has(mcpClientInstance) || !isMcpClientInstance(mcpClientInstance)) {
+  const existingOptions = wrappedMcpClientOptions.get(mcpClientInstance);
+  if (existingOptions) {
+    applyMissingMcpOptions(existingOptions, options);
     return mcpClientInstance;
   }
-  wrappedMcpClients.add(mcpClientInstance);
+
+  if (!isMcpClientInstance(mcpClientInstance)) {
+    return mcpClientInstance;
+  }
 
   const wrapperOptions: McpClientWrapperOptions = { ...options };
+  wrappedMcpClientOptions.set(mcpClientInstance, wrapperOptions);
 
   fill(mcpClientInstance, 'connect', originalConnect => {
     return async function (this: unknown, transport: MCPTransport, ...restArgs: unknown[]) {
