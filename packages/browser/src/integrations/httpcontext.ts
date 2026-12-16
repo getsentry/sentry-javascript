@@ -10,7 +10,7 @@ import {
 } from '@sentry/conventions/attributes';
 
 /**
- * Adds the page URL, user agent and referrer to events. Enabled by default.
+ * Adds the page URL, user agent and referrer to events.
  */
 export const httpContextIntegration = defineIntegration(() => {
   return {

@@ -92,7 +92,7 @@ const _breadcrumbsIntegration = ((options: Partial<BreadcrumbsOptions> = {}) => 
 
 /**
  * Records breadcrumbs for console calls, clicks and key presses, fetch and XHR requests, and navigations, so you can
- * see what happened before an error. Enabled by default.
+ * see what happened before an error.
  */
 export const breadcrumbsIntegration = defineIntegration(_breadcrumbsIntegration);
 

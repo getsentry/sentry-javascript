@@ -72,7 +72,7 @@ const _browserApiErrorsIntegration = ((options: Partial<BrowserApiErrorsOptions>
 
 /**
  * Captures errors thrown in timers, `requestAnimationFrame` callbacks, event listeners and XHR callbacks, with
- * context about where they were thrown. Enabled by default.
+ * context about where they were thrown.
  */
 export const browserApiErrorsIntegration = defineIntegration(_browserApiErrorsIntegration);
 

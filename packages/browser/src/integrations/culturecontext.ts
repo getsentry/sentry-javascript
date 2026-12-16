@@ -35,8 +35,6 @@ const _cultureContextIntegration = (() => {
 /**
  * Adds the user's locale, timezone and calendar to events.
  *
- * Enabled by default.
- *
  * @example
  * ```js
  * import * as Sentry from '@sentry/browser';
