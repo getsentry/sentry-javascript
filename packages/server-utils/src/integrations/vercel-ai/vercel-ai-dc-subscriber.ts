@@ -65,15 +65,15 @@ import {
   runGenAiSpanStart,
 } from '../../ai/core/span-hooks';
 import {
-  getEveModelInput,
+  bindEveCall,
+  claimEveDecision,
+  claimEveToolCall,
   hasEveContent,
-  isEveGenAiRecordingDefault,
-  markEveContent,
-  setEveDecisionSpan,
-  takeEveDecision,
-  takeEveToolInput,
-  waitForEveDecision,
-} from './gen-ai-recording-mode';
+  markEveModelCall,
+  waitForEveCall,
+  withEveModelInput,
+} from './eve-content';
+import { isEveGenAiRecordingDefault } from './gen-ai-recording-mode';
 import {
   BLOB_SUBSTITUTE,
   type GenAiCallOptions,
@@ -391,7 +391,7 @@ export function subscribeVercelAiTracingChannel(
       // A streamed model call resolves before its stream is drained, so we tap the stream, keep the
       // span open, and end it (via `end`) once the final usage/finish/output chunks arrive.
       deferSpanEnd: ({ span, data, end }) =>
-        deferStreamedModelCallEnd(span, data, end) || deferEveDecisionEnd(span, data, end),
+        deferStreamedModelCallEnd(span, data, end) || deferEveSpanEnd(span, data, end),
     },
   );
 }
@@ -401,21 +401,21 @@ function getNonStreamResult(span: Span, data: VercelAiChannelMessage): unknown {
   return isObjectLike(result) && isReadableStream(result.stream) ? undefined : result;
 }
 
-/** `ai` withholds the result of an eve `decide()` call, so the span waits for the one eve sends. */
-function deferEveDecisionEnd(
+/** `ai` withheld the output of a tool or `decide()` call eve made, so the span waits for the one eve sends. */
+function deferEveSpanEnd(
   span: Span,
   data: TracingChannelPayloadWithSpan<VercelAiChannelMessage>,
   end: () => void,
 ): boolean {
-  if (
-    (data.type !== 'experimental_decide' && data.type !== 'experimental_evaluate') ||
-    'error' in data ||
-    data.result !== undefined
-  ) {
+  const withheld =
+    data.type === 'executeTool'
+      ? isObjectLike(data.result) && isStrippedInput(data.result.output)
+      : data.result === undefined;
+  if ('error' in data || !withheld) {
     return false;
   }
   data._sentryEndTimestamp = timestampInSeconds();
-  return waitForEveDecision(span, result => {
+  return waitForEveCall(span, result => {
     fallbackChannelResults.set(span, result);
     end();
   });
@@ -737,8 +737,10 @@ function buildModelCallSpan(
     : 'ai.generateText.doGenerate';
   const invokeAgentSpan = getActiveSpan();
   const eveInput =
-    recordInputs && isStrippedInput(event.messages ?? event.prompt) ? getEveModelInput(invokeAgentSpan) : undefined;
-  const input = eveInput ? { ...event, ...definedFields(eveInput) } : event;
+    recordInputs && isStrippedInput(event.messages ?? event.prompt)
+      ? withEveModelInput(event, invokeAgentSpan)
+      : undefined;
+  const input = eveInput ?? event;
   const inputMessageAttributes = recordInputs ? buildInputMessageAttributes(input) : {};
   const span = startGenAiSpan('generate_content', modelId, {
     ...baseAttributes,
@@ -746,15 +748,8 @@ function buildModelCallSpan(
     ...inputMessageAttributes,
     ...(recordInputs && Array.isArray(input.tools) ? { [GEN_AI_TOOL_DEFINITIONS]: stringify(input.tools) } : {}),
   });
-  if (eveInput && invokeAgentSpan) {
-    markEveContent(span);
-    if (!hasEveContent(invokeAgentSpan)) {
-      markEveContent(invokeAgentSpan);
-      const invokeAgentAttributes = spanToJSON(invokeAgentSpan).attributes;
-      if (invokeAgentAttributes[SENTRY_OP] === GEN_AI_INVOKE_AGENT && !invokeAgentAttributes[GEN_AI_INPUT_MESSAGES]) {
-        invokeAgentSpan.setAttributes(inputMessageAttributes);
-      }
-    }
+  if (eveInput) {
+    markEveModelCall(span, invokeAgentSpan, inputMessageAttributes);
   }
   return span;
 }
@@ -765,8 +760,8 @@ function buildDecideSpan(
   recordInputs: boolean,
   modelId: string | undefined,
 ): Span {
-  const eveDecision = isStrippedInput(event.state) && isStrippedInput(event.questions) ? takeEveDecision() : undefined;
-  const input = eveDecision?.input ?? event;
+  const eveCall = isStrippedInput(event.state) && isStrippedInput(event.questions) ? claimEveDecision() : undefined;
+  const input = (eveCall?.input as Record<string, unknown> | undefined) ?? event;
   const span = startGenAiSpan('decide', modelId, {
     ...baseAttributes,
     [GEN_AI_FUNCTION_ID]: asString(event.functionId) ?? getActiveSpanAgentFunctionId(),
@@ -779,8 +774,8 @@ function buildDecideSpan(
         }
       : {}),
   });
-  if (eveDecision) {
-    setEveDecisionSpan(span, eveDecision.idempotencyKey);
+  if (eveCall) {
+    bindEveCall(span, eveCall, true);
   }
   return span;
 }
@@ -795,8 +790,8 @@ function buildToolSpan(
   const toolName = asString(toolCall.toolName);
   const toolCallId = asString(event.toolCallId) ?? asString(toolCall.toolCallId);
   const channelToolInput = toolCall.input ?? toolCall.args;
-  const eveToolInput = takeEveToolInput(toolCallId);
-  const toolInput = isStrippedInput(channelToolInput) && eveToolInput !== undefined ? eveToolInput : channelToolInput;
+  const eveCall = isStrippedInput(channelToolInput) ? claimEveToolCall(toolCallId) : undefined;
+  const toolInput = eveCall?.input ?? channelToolInput;
   // The `executeTool` event has no description; backfill it from the operation's recorded tools.
   // Gated on `recordInputs` to match the OTel path (descriptions come from the recorded tools list).
   const description =
@@ -811,6 +806,9 @@ function buildToolSpan(
     ...(recordInputs && toolInput !== undefined ? { [GEN_AI_TOOL_CALL_ARGUMENTS]: stringify(toolInput) } : {}),
     [GEN_AI_CONVERSATION_ID]: conversationId,
   });
+  if (eveCall) {
+    bindEveCall(span, eveCall);
+  }
   const agentFunctionId = getActiveSpanAgentFunctionId();
   if (agentFunctionId) {
     agentFunctionIdBySpan.set(span, agentFunctionId);
@@ -1206,10 +1204,6 @@ function resolveRecording(
     return perCallOption;
   }
   return globalDefault === true;
-}
-
-function definedFields(object: Record<string, unknown>): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined));
 }
 
 /** `ai` >= 7.0.163 replaces inputs with empty values when `recordInputs` is false. */

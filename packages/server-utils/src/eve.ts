@@ -1,13 +1,11 @@
 import { defineIntegration, isObjectLike, setConversationId } from '@sentry/core';
 import {
   type EveModelInput,
-  markEveGenAiRecordingDefault,
   setEveModelInput,
-  setEveToolCall,
-  settleEveDecision,
-  settleEveToolCall,
-  startEveDecision,
-} from './integrations/vercel-ai/gen-ai-recording-mode';
+  settleEveCall,
+  startEveCall,
+} from './integrations/vercel-ai/eve-content';
+import { markEveGenAiRecordingDefault } from './integrations/vercel-ai/gen-ai-recording-mode';
 
 /**
  * The subset of eve's hook context (`HookContext` from `eve/hooks`) this helper reads. Typed
@@ -94,14 +92,14 @@ export const eveContentEvents = {
     }
   },
   'call.requested': (event: { callId: string; idempotencyKey: string; input?: unknown }): void => {
-    setEveToolCall(event.callId, event.idempotencyKey, event.input);
+    startEveCall(event.idempotencyKey, event.input, event.callId);
   },
   'call.settled': (event: { idempotencyKey: string; output?: unknown }): void => {
-    settleEveToolCall(event.idempotencyKey, event.output);
+    settleEveCall(event.idempotencyKey, event.output === undefined ? undefined : { output: event.output });
   },
   'decision.started': (event: { idempotencyKey: string; input?: unknown }): void => {
     if (isObjectLike(event.input)) {
-      startEveDecision(event.idempotencyKey, event.input);
+      startEveCall(event.idempotencyKey, event.input);
     }
   },
   'decision.settled': (event: {
@@ -111,7 +109,7 @@ export const eveContentEvents = {
     responseId?: string;
     responseModelId?: string;
   }): void => {
-    settleEveDecision(
+    settleEveCall(
       event.idempotencyKey,
       event.output?.answers
         ? {

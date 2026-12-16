@@ -1,0 +1,190 @@
+import { GEN_AI_INPUT_MESSAGES, SENTRY_OP } from '@sentry/conventions/attributes';
+import { GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
+import { getActiveSpan, getRootSpan, type Span, type SpanAttributes, spanToJSON } from '@sentry/core';
+import { _INTERNAL_safeUnref } from '@sentry/core/server';
+
+// eve >= 1.14 strips content from the AI SDK calls it makes unless the app's `otel()` policy allows it, but still
+// sends it to `Sentry.eveInstrumentation()`'s handlers. These keep it until the matching `ai` span needs it.
+
+/** The model input eve hands its instrumentation providers on `model.call.started`. */
+export type EveModelInput = {
+  instructions?: unknown;
+  messages?: unknown;
+  tools?: unknown;
+};
+
+/** A tool call or `decide()` call, from eve's start event to its settle event. */
+interface EveCall {
+  idempotencyKey: string;
+  input: unknown;
+  span?: Span;
+  settled?: boolean;
+  result?: unknown;
+  waiter?: (result: unknown) => void;
+}
+
+interface EveRequest {
+  calls: Map<string, EveCall>;
+  keyByToolCallId: Map<string, string>;
+  // A `decide` span starts under the span that was active when eve sent `decision.started`.
+  decisionKeysByParentSpan: WeakMap<Span, string[]>;
+}
+
+// The settle event arrives just after `ai` would end the span, so the span waits up to this long for it.
+const EVE_SETTLED_TIMEOUT_MS = 1000;
+
+// A model call's input arrives while its `invoke_agent` span is active.
+const eveModelInputBySpan = new WeakMap<Span, EveModelInput>();
+// Per request: providers may reuse tool call ids across responses, and the data is dropped with the request.
+const eveRequests = new WeakMap<Span, EveRequest>();
+const eveCallBySpan = new WeakMap<Span, EveCall>();
+// Spans eve sent content for, so outputs `ai` withheld may be recorded from the raw result.
+const eveContentSpans = new WeakSet<Span>();
+
+export function setEveModelInput(input: EveModelInput): void {
+  const span = getActiveSpan();
+  // eve 0.x sends the event with empty messages when it withholds content.
+  if (span && Array.isArray(input.messages) && input.messages.length) {
+    eveModelInputBySpan.set(span, input);
+  }
+}
+
+/** The model call event with the input eve sent for it, or `undefined` if eve sent none. */
+export function withEveModelInput(
+  event: Record<string, unknown>,
+  invokeAgentSpan: Span | undefined,
+): Record<string, unknown> | undefined {
+  const input = invokeAgentSpan && eveModelInputBySpan.get(invokeAgentSpan);
+  return input && { ...event, ...definedFields(input) };
+}
+
+/** Mark a model call built from eve's input, and give its `invoke_agent` span the first input it saw. */
+export function markEveModelCall(span: Span, invokeAgentSpan: Span | undefined, inputAttributes: SpanAttributes): void {
+  eveContentSpans.add(span);
+  if (!invokeAgentSpan || eveContentSpans.has(invokeAgentSpan)) {
+    return;
+  }
+  eveContentSpans.add(invokeAgentSpan);
+  const attributes = spanToJSON(invokeAgentSpan).attributes;
+  if (attributes[SENTRY_OP] === GEN_AI_INVOKE_AGENT && !attributes[GEN_AI_INPUT_MESSAGES]) {
+    invokeAgentSpan.setAttributes(inputAttributes);
+  }
+}
+
+export function hasEveContent(span: Span | undefined): boolean {
+  return !!span && eveContentSpans.has(span);
+}
+
+function getEveRequest(span: Span | undefined, create = false): EveRequest | undefined {
+  if (!span) {
+    return undefined;
+  }
+  const rootSpan = getRootSpan(span);
+  let request = eveRequests.get(rootSpan);
+  if (!request && create) {
+    request = { calls: new Map(), keyByToolCallId: new Map(), decisionKeysByParentSpan: new WeakMap() };
+    eveRequests.set(rootSpan, request);
+  }
+  return request;
+}
+
+/** `call.requested` or `decision.started`. A tool call has an id; a decision is claimed in the order it started. */
+export function startEveCall(idempotencyKey: string, input: unknown, toolCallId?: string): void {
+  const parentSpan = getActiveSpan();
+  const request = getEveRequest(parentSpan, true);
+  if (!parentSpan || !request) {
+    return;
+  }
+  request.calls.set(idempotencyKey, { idempotencyKey, input });
+  if (toolCallId) {
+    request.keyByToolCallId.set(toolCallId, idempotencyKey);
+    return;
+  }
+  const keys = request.decisionKeysByParentSpan.get(parentSpan);
+  if (keys) {
+    keys.push(idempotencyKey);
+  } else {
+    request.decisionKeysByParentSpan.set(parentSpan, [idempotencyKey]);
+  }
+}
+
+/** `call.settled` or `decision.settled`, with the result in the shape `ai` would have published. */
+export function settleEveCall(idempotencyKey: string, result: unknown): void {
+  const request = getEveRequest(getActiveSpan());
+  const call = request?.calls.get(idempotencyKey);
+  if (!request || !call) {
+    return;
+  }
+  if (call.waiter) {
+    call.waiter(result);
+  } else if (call.span) {
+    call.settled = true;
+    call.result = result;
+  } else {
+    // Settled before `ai` started a span for it, so no span will claim it.
+    request.calls.delete(idempotencyKey);
+  }
+}
+
+export function claimEveToolCall(toolCallId: string | undefined): EveCall | undefined {
+  const request = getEveRequest(getActiveSpan());
+  const idempotencyKey = toolCallId && request?.keyByToolCallId.get(toolCallId);
+  if (!request || !idempotencyKey) {
+    return undefined;
+  }
+  request.keyByToolCallId.delete(toolCallId);
+  return request.calls.get(idempotencyKey);
+}
+
+/** The oldest decision eve started under the active span that is still waiting for its `decide` span. */
+export function claimEveDecision(): EveCall | undefined {
+  const parentSpan = getActiveSpan();
+  const request = getEveRequest(parentSpan);
+  const keys = parentSpan && request?.decisionKeysByParentSpan.get(parentSpan);
+  for (let key = keys?.shift(); key !== undefined; key = keys?.shift()) {
+    const call = request?.calls.get(key);
+    if (call) {
+      return call;
+    }
+  }
+  return undefined;
+}
+
+/** Tie an `ai` span to its eve call; `content` marks it as built from eve's input. */
+export function bindEveCall(span: Span, call: EveCall, content = false): void {
+  call.span = span;
+  eveCallBySpan.set(span, call);
+  if (content) {
+    eveContentSpans.add(span);
+  }
+}
+
+/**
+ * Hand `done` the result eve sends for this span's call, now or once it arrives (`undefined` if it never does).
+ * Returns `false`, without calling `done`, when the span has no eve call.
+ */
+export function waitForEveCall(span: Span, done: (result: unknown) => void): boolean {
+  const call = eveCallBySpan.get(span);
+  const request = getEveRequest(span);
+  if (!call || !request) {
+    return false;
+  }
+  eveCallBySpan.delete(span);
+  const finish = (result: unknown): void => {
+    clearTimeout(timer);
+    request.calls.delete(call.idempotencyKey);
+    done(result);
+  };
+  if (call.settled) {
+    request.calls.delete(call.idempotencyKey);
+    done(call.result);
+    return true;
+  }
+  const timer = _INTERNAL_safeUnref(setTimeout(() => finish(undefined), EVE_SETTLED_TIMEOUT_MS));
+  call.waiter = finish;
+  return true;
+}
+
+function definedFields(object: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined));
+}

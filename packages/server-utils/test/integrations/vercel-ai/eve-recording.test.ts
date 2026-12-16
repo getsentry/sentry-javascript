@@ -21,12 +21,8 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setAsyncLocalStorageAsyncContextStrategy } from '../../../src/async-context';
 import { eveContentEvents } from '../../../src/eve';
-import {
-  type EveModelInput,
-  markEveGenAiRecordingDefault,
-  waitForEveDecision,
-  waitForEveToolOutput,
-} from '../../../src/integrations/vercel-ai/gen-ai-recording-mode';
+import { type EveModelInput, waitForEveCall } from '../../../src/integrations/vercel-ai/eve-content';
+import { markEveGenAiRecordingDefault } from '../../../src/integrations/vercel-ai/gen-ai-recording-mode';
 import {
   AI_SDK_TELEMETRY_TRACING_CHANNEL,
   createSpanFromMessage,
@@ -351,30 +347,31 @@ describe('Vercel AI content from eve events', () => {
         setupEveClient();
         const done = vi.fn();
 
-        const waiting = inRequest(root => {
+        const waiting = inRequest(() => {
           requestTool();
-          const result = waitForEveToolOutput(root, 'call_weather_1', done);
+          const waiting = waitForEveCall(startTool('call_weather_1'), done);
           eveContentEvents['call.settled']({ idempotencyKey: key, output: { condition: 'Sunny' } });
-          return result;
+          return waiting;
         });
 
         expect(waiting).toBe(true);
         expect(done).toHaveBeenCalledTimes(1);
-        expect(done).toHaveBeenCalledWith({ condition: 'Sunny' });
+        expect(done).toHaveBeenCalledWith({ output: { condition: 'Sunny' } });
       });
 
       it('hands over the output when call.settled arrived first', () => {
         setupEveClient();
         const done = vi.fn();
 
-        const waiting = inRequest(root => {
+        const waiting = inRequest(() => {
           requestTool();
+          const tool = startTool('call_weather_1');
           eveContentEvents['call.settled']({ idempotencyKey: key, output: { condition: 'Sunny' } });
-          return waitForEveToolOutput(root, 'call_weather_1', done);
+          return waitForEveCall(tool, done);
         });
 
         expect(waiting).toBe(true);
-        expect(done).toHaveBeenCalledWith({ condition: 'Sunny' });
+        expect(done).toHaveBeenCalledWith({ output: { condition: 'Sunny' } });
       });
 
       it('stops waiting right away when the tool settles without an output', () => {
@@ -382,9 +379,9 @@ describe('Vercel AI content from eve events', () => {
         setupEveClient();
         const done = vi.fn();
 
-        inRequest(root => {
+        inRequest(() => {
           requestTool();
-          waitForEveToolOutput(root, 'call_weather_1', done);
+          waitForEveCall(startTool('call_weather_1'), done);
           eveContentEvents['call.settled']({ idempotencyKey: key });
         });
 
@@ -396,7 +393,7 @@ describe('Vercel AI content from eve events', () => {
         setupEveClient();
         const done = vi.fn();
 
-        const waiting = inRequest(root => waitForEveToolOutput(root, 'call_unknown', done));
+        const waiting = inRequest(() => waitForEveCall(startTool('call_unknown'), done));
 
         expect(waiting).toBe(false);
         expect(done).not.toHaveBeenCalled();
@@ -406,9 +403,9 @@ describe('Vercel AI content from eve events', () => {
         vi.useFakeTimers();
         setupEveClient();
         const done = vi.fn();
-        inRequest(root => {
+        inRequest(() => {
           requestTool();
-          waitForEveToolOutput(root, 'call_weather_1', done);
+          waitForEveCall(startTool('call_weather_1'), done);
         });
 
         vi.advanceTimersByTime(999);
@@ -576,6 +573,33 @@ describe('Vercel AI content from eve events', () => {
         expect(decide.timestamp! - decide.start_timestamp).toBeLessThan(0.5);
       });
 
+      it('ends a tool span with the output call.settled sends after ai stripped it', async () => {
+        await inTool(async () => {
+          eveContentEvents['call.requested']({
+            callId: 'call_weather_1',
+            idempotencyKey: 'action:wrun_1:turn_0:call_weather_1',
+            input: { city: 'Paris' },
+          });
+          await channel.tracePromise(async () => ({ output: {} }), {
+            type: 'executeTool',
+            event: {
+              toolCallId: 'call_weather_1',
+              toolCall: { toolName: 'get_weather', toolCallId: 'call_weather_1' },
+              recordInputs: false,
+              recordOutputs: false,
+            },
+          });
+          eveContentEvents['call.settled']({
+            idempotencyKey: 'action:wrun_1:turn_0:call_weather_1',
+            output: { condition: 'Sunny' },
+          });
+        });
+
+        const tool = endedSpans.find(span => spanToStaticSpanJSON(span).description === 'execute_tool get_weather');
+        expect(attributes(tool!)[GEN_AI_TOOL_CALL_ARGUMENTS]).toBe('{"city":"Paris"}');
+        expect(attributes(tool!)[GEN_AI_TOOL_CALL_RESULT]).toBe('{"condition":"Sunny"}');
+      });
+
       it('does not wait for decision.settled when the decide call failed', async () => {
         await inTool(async () => {
           startDecision();
@@ -603,7 +627,7 @@ describe('Vercel AI content from eve events', () => {
 
         const waiting = inTool(() => {
           startDecision();
-          const waiting = waitForEveDecision(startDecide(), done);
+          const waiting = waitForEveCall(startDecide(), done);
           settleDecision();
           return waiting;
         });
@@ -617,27 +641,10 @@ describe('Vercel AI content from eve events', () => {
         setupEveClient();
         const done = vi.fn();
 
-        const waiting = inTool(() => waitForEveDecision(startDecide(), done));
+        const waiting = inTool(() => waitForEveCall(startDecide(), done));
 
         expect(waiting).toBe(false);
         expect(done).not.toHaveBeenCalled();
-      });
-
-      it('gives up without a result when decision.settled never arrives', () => {
-        vi.useFakeTimers();
-        setupEveClient();
-        const done = vi.fn();
-        inTool(() => {
-          startDecision();
-          waitForEveDecision(startDecide(), done);
-        });
-
-        vi.advanceTimersByTime(999);
-        expect(done).not.toHaveBeenCalled();
-        vi.advanceTimersByTime(1);
-
-        expect(done).toHaveBeenCalledTimes(1);
-        expect(done).toHaveBeenCalledWith(undefined);
       });
     });
   });
