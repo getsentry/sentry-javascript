@@ -143,8 +143,16 @@ export function mergeUsageAttributes(existing: SpanAttributes, incoming: SpanAtt
   return merged;
 }
 
-/** Convention attributes only. Called on start and end — Mastra fills fields progressively. */
-export function getSpanAttributes(span: MastraExportedSpan, options: AttributeRecordingOptions): SpanAttributes {
+/**
+ * Convention attributes only. Called on start and end — Mastra fills fields progressively.
+ * `ancestorAgentName` is the name of the nearest `agent_run` above the span, used when a classifier's
+ * own entity is not an agent.
+ */
+export function getSpanAttributes(
+  span: MastraExportedSpan,
+  options: AttributeRecordingOptions,
+  ancestorAgentName?: string,
+): SpanAttributes {
   const operationName = getOperation(span.type)?.operationName;
 
   const attributes: SpanAttributes = {
@@ -164,7 +172,7 @@ export function getSpanAttributes(span: MastraExportedSpan, options: AttributeRe
   }
 
   if (span.type === 'classifier_evaluation') {
-    addEvaluationAttributes(attributes, span);
+    addEvaluationAttributes(attributes, span, ancestorAgentName);
   }
 
   if (span.errorInfo) {
@@ -257,13 +265,17 @@ function addToolAttributes(
 }
 
 /** Mastra's `Classifier` sets no input or output on this span, so only the model and usage are known. */
-function addEvaluationAttributes(attributes: SpanAttributes, span: MastraExportedSpan): void {
+function addEvaluationAttributes(
+  attributes: SpanAttributes,
+  span: MastraExportedSpan,
+  ancestorAgentName: string | undefined,
+): void {
   const attrs = span.attributes ?? {};
 
   attributes[GEN_AI_REQUEST_MODEL] = attrs.modelId;
   attributes[GEN_AI_PROVIDER_NAME] = attrs.provider;
   // A classifier inherits the entity of its parent span, which is often a tool, processor or workflow.
-  attributes[GEN_AI_AGENT_NAME] = span.entityType === 'agent' ? (span.entityName ?? span.entityId) : undefined;
+  attributes[GEN_AI_AGENT_NAME] = span.entityType === 'agent' ? (span.entityName ?? span.entityId) : ancestorAgentName;
   Object.assign(attributes, getUsageAttributes(attrs.usage));
 }
 

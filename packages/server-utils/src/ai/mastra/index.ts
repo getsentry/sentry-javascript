@@ -71,6 +71,8 @@ interface TrackedSpan {
   spanType: MastraSpanType;
   usage: SpanAttributes;
   recordingOptions: AttributeRecordingOptions;
+  /** Nearest `agent_run` above a classifier evaluation, looked up on start: the agent can end first. */
+  ancestorAgentName?: string;
   evaluation?: ClassifierEvaluationCall;
 }
 
@@ -178,6 +180,10 @@ export class SentryMastraExporter implements MastraObservabilityExporter {
     const parentId = this._resolveParentId(span.parentSpanId);
     const parentSpan = parentId ? this._spans.get(parentId)?.span : undefined;
     const activeSpan = getActiveSpan();
+    const ancestorAgentName =
+      span.type === 'classifier_evaluation' && span.entityType !== 'agent'
+        ? this._findAncestorAgentName(parentId)
+        : undefined;
 
     const sentrySpan = startInactiveSpan({
       name: getSpanName(span),
@@ -185,7 +191,7 @@ export class SentryMastraExporter implements MastraObservabilityExporter {
       // Prefer the Mastra parent so the tree stays together; else the active request span.
       parentSpan: parentSpan ?? activeSpan,
       attributes: {
-        ...getSpanAttributes(span, recordingOptions),
+        ...getSpanAttributes(span, recordingOptions, ancestorAgentName),
         // Only on start, so the id from `Sentry.setConversationId()`, applied on `spanStart`, is kept.
         [GEN_AI_CONVERSATION_ID]: span.attributes?.conversationId ?? span.metadata?.threadId,
         [SENTRY_OP]: getOperation(span.type)?.op,
@@ -205,7 +211,15 @@ export class SentryMastraExporter implements MastraObservabilityExporter {
       });
     }
 
-    this._trackSpan(span.id, { span: sentrySpan, call, spanType: span.type, usage: {}, recordingOptions, evaluation });
+    this._trackSpan(span.id, {
+      span: sentrySpan,
+      call,
+      spanType: span.type,
+      usage: {},
+      recordingOptions,
+      ancestorAgentName,
+      evaluation,
+    });
   }
 
   /** Track a started span, ending any Sentry span that would otherwise be dropped without `end()`. */
@@ -247,7 +261,7 @@ export class SentryMastraExporter implements MastraObservabilityExporter {
   private _onSpanUpdated(span: MastraExportedSpan): void {
     const tracked = this._spans.get(span.id);
     if (tracked) {
-      tracked.span.setAttributes(getSpanAttributes(span, tracked.recordingOptions));
+      tracked.span.setAttributes(getSpanAttributes(span, tracked.recordingOptions, tracked.ancestorAgentName));
     }
   }
 
@@ -258,8 +272,8 @@ export class SentryMastraExporter implements MastraObservabilityExporter {
       return;
     }
 
-    const { span: sentrySpan, recordingOptions } = tracked;
-    sentrySpan.setAttributes(getSpanAttributes(span, recordingOptions));
+    const { span: sentrySpan, recordingOptions, ancestorAgentName } = tracked;
+    sentrySpan.setAttributes(getSpanAttributes(span, recordingOptions, ancestorAgentName));
     sentrySpan.updateName(getSpanName(span));
 
     if (MODEL_SPAN_TYPES.has(span.type)) {
@@ -299,6 +313,22 @@ export class SentryMastraExporter implements MastraObservabilityExporter {
       rolled[GEN_AI_RESPONSE_MODEL] = model;
     }
     parent.span.setAttributes(rolled);
+  }
+
+  /** Name of the nearest open `agent_run` at or above `parentId`. */
+  private _findAncestorAgentName(parentId: string | undefined): string | undefined {
+    let current = parentId;
+    for (let depth = 0; current && depth < MAX_PARENT_WALK_DEPTH; depth++) {
+      const tracked = this._spans.get(current);
+      if (!tracked) {
+        return undefined;
+      }
+      if (tracked.spanType === 'agent_run') {
+        return tracked.call.span.entityName ?? tracked.call.span.entityId;
+      }
+      current = this._resolveParentId(tracked.call.span.parentSpanId);
+    }
+    return undefined;
   }
 
   /** Nearest exported ancestor of a dropped span. */
