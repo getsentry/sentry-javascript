@@ -1,4 +1,5 @@
-import type { BaseTransportOptions, ClientOptions, Options, TracePropagationTargets } from '@sentry/core';
+import type { ClientOptions, Options, TracePropagationTargets } from '@sentry/core';
+import type { DenoTransportOptions } from './transports';
 
 export interface BaseDenoOptions {
   /**
@@ -61,7 +62,7 @@ export interface BaseDenoOptions {
  * Configuration options for the Sentry Deno SDK
  * @see @sentry/core Options for more information.
  */
-export interface DenoOptions extends Options<BaseTransportOptions>, BaseDenoOptions {
+export interface DenoOptions extends Options<DenoTransportOptions>, BaseDenoOptions {
   /**
    * A URL to send this server's own envelopes to instead of the Sentry ingest URL. To serve the managed tunnel for the
    * browser, use `serveTunnelIntegration`.
@@ -73,4 +74,4 @@ export interface DenoOptions extends Options<BaseTransportOptions>, BaseDenoOpti
  * Configuration options for the Sentry Deno SDK Client class
  * @see DenoClient for more information.
  */
-export interface DenoClientOptions extends ClientOptions<BaseTransportOptions>, BaseDenoOptions {}
+export interface DenoClientOptions extends ClientOptions<DenoTransportOptions>, BaseDenoOptions {}

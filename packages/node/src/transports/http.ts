@@ -1,7 +1,8 @@
 import * as http from 'node:http';
 import * as https from 'node:https';
+import type { Transform } from 'node:stream';
 import { Readable } from 'node:stream';
-import { createGzip } from 'node:zlib';
+import * as zlib from 'node:zlib';
 import type {
   BaseTransportOptions,
   Transport,
@@ -25,10 +26,22 @@ export interface NodeTransportOptions extends BaseTransportOptions {
   httpModule?: HTTPModule;
   /** Allow overriding connection keepAlive, defaults to true */
   keepAlive?: boolean;
+  /**
+   * Compresses envelopes larger than 1KB. Set `false` to send them uncompressed.
+   *
+   * Defaults to `'zstd'`, or to `'gzip'` on Node.js versions without zstd support (before 22.15 and 23.8). With the
+   * `tunnel` option, defaults to gzipping envelopes larger than 32KB only, because a tunnel has to accept the encoding.
+   */
+  compression?: 'zstd' | 'gzip' | false;
 }
 
-// Estimated maximum size for reasonable standalone event
-const GZIP_THRESHOLD = 1024 * 32;
+const COMPRESSION_THRESHOLD = 1024;
+
+// What older SDK versions sent to tunnels, so tunnels written for them keep working.
+const TUNNEL_GZIP_THRESHOLD = 1024 * 32;
+
+// Node.js has zstd from 22.15 and 23.8 on.
+const createZstdCompress = (zlib as { createZstdCompress?: () => Transform }).createZstdCompress;
 
 /**
  * Gets a stream from a Uint8Array or string
@@ -125,6 +138,13 @@ function createRequestExecutor(
   agent: http.Agent,
 ): TransportRequestExecutor {
   const { hostname, pathname, port, protocol, search } = new URL(options.url);
+  const useTunnelDefault = options.compression === undefined && !!options.tunnel;
+  const compression = useTunnelDefault ? 'gzip' : (options.compression ?? 'zstd');
+  const zstdCompress = compression === 'zstd' && createZstdCompress;
+  const encoding = zstdCompress ? 'zstd' : compression && 'gzip';
+  const createCompressStream = zstdCompress || zlib.createGzip;
+  const threshold = useTunnelDefault ? TUNNEL_GZIP_THRESHOLD : COMPRESSION_THRESHOLD;
+
   return function makeRequest(request: TransportRequest): Promise<TransportMakeRequestResponse> {
     const sendRequest = (canRetry: boolean): Promise<TransportMakeRequestResponse> =>
       new Promise((resolve, reject) => {
@@ -135,9 +155,9 @@ function createRequestExecutor(
 
           const headers: Record<string, string> = { ...options.headers };
 
-          if (request.body.length > GZIP_THRESHOLD) {
-            headers['content-encoding'] = 'gzip';
-            body = body.pipe(createGzip());
+          if (encoding && request.body.length > threshold) {
+            headers['content-encoding'] = encoding;
+            body = body.pipe(createCompressStream());
           }
 
           const hostnameIsIPv6 = hostname.startsWith('[');

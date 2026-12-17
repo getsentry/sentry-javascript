@@ -12,9 +12,10 @@ import type { ClientRequest } from 'node:http';
 import * as nodeHttp from 'node:http';
 import { Writable } from 'node:stream';
 import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
-import { createGunzip } from 'zlib';
+import * as zlib from 'zlib';
 import * as httpProxyAgent from '../../src/proxy';
 import { makeNodeTransport } from '../../src/transports';
+import type { NodeTransportOptions } from '../../src/transports';
 import type { HTTPModule, HTTPModuleRequestIncomingMessage } from '../../src/transports/http-module';
 
 vi.mock('@sentry/core', async () => {
@@ -52,22 +53,29 @@ function setupTestServer(
   testServer = http.createServer((req, res) => {
     const chunks: Buffer[] = [];
 
-    const stream = req.headers['content-encoding'] === 'gzip' ? req.pipe(createGunzip({})) : req;
+    const encoding = req.headers['content-encoding'];
+    const stream: NodeJS.ReadableStream =
+      encoding === 'gzip'
+        ? req.pipe(zlib.createGunzip())
+        : encoding === 'zstd'
+          ? req.pipe(createZstdDecompress())
+          : req;
 
     stream.on('data', data => {
       chunks.push(data);
     });
 
+    // Answer once the body is read, so ending the socket doesn't cut off a large one.
     stream.on('end', () => {
       requestInspector?.(req, chunks.join(), Buffer.concat(chunks));
+
+      res.writeHead(options.statusCode, options.responseHeaders);
+      res.end();
+
+      // also terminate socket because keepalive hangs connection a bit
+      // eslint-disable-next-line typescript/no-deprecated
+      res.connection?.end();
     });
-
-    res.writeHead(options.statusCode, options.responseHeaders);
-    res.end();
-
-    // also terminate socket because keepalive hangs connection a bit
-    // eslint-disable-next-line typescript/no-deprecated
-    res.connection?.end();
   });
 
   testServer.listen(18101);
@@ -84,6 +92,17 @@ const EVENT_ENVELOPE = createEnvelope<EventEnvelope>({ event_id: 'aa3ff046696b4b
 ]);
 
 const SERIALIZED_EVENT_ENVELOPE = serializeEnvelope(EVENT_ENVELOPE);
+
+const MEDIUM_EVENT_ENVELOPE = createEnvelope<EventEnvelope>(
+  { event_id: 'aa3ff046696b4bc6b609ce6d28fde9e2', sent_at: '123' },
+  [[{ type: 'event' }, { event_id: 'aa3ff046696b4bc6b609ce6d28fde9e2', message: 'x'.repeat(2000) }] as EventItem],
+);
+const SERIALIZED_MEDIUM_EVENT_ENVELOPE = serializeEnvelope(MEDIUM_EVENT_ENVELOPE);
+
+// Node.js has zstd from 22.15 and 23.8 on, and the transport falls back to gzip before that.
+const zstd = zlib as { createZstdCompress?: unknown; createZstdDecompress?: () => NodeJS.ReadWriteStream };
+const createZstdDecompress = (): NodeJS.ReadWriteStream => zstd.createZstdDecompress!();
+const DEFAULT_ENCODING = zstd.createZstdCompress ? 'zstd' : 'gzip';
 
 const ATTACHMENT_ITEM = createAttachmentEnvelopeItem({ filename: 'empty-file.bin', data: new Uint8Array(50_000) });
 const EVENT_ATTACHMENT_ENVELOPE = addItemToEnvelope(EVENT_ENVELOPE, ATTACHMENT_ITEM);
@@ -300,36 +319,60 @@ describe('makeNewHttpTransport()', () => {
   });
 
   describe('compression', () => {
-    it('small envelopes should not be compressed', async () => {
-      await setupTestServer(
-        {
-          statusCode: SUCCESS,
-          responseHeaders: {},
-        },
-        (req, body) => {
-          expect(req.headers['content-encoding']).toBeUndefined();
-          expect(body).toBe(SERIALIZED_EVENT_ENVELOPE);
-        },
-      );
+    async function send(
+      options: Partial<NodeTransportOptions>,
+      envelope: EventEnvelope,
+    ): Promise<{ encoding: string | undefined; body: Buffer }> {
+      let received: { encoding: string | undefined; body: Buffer } | undefined;
+      await setupTestServer({ statusCode: SUCCESS }, (req, _, body) => {
+        received = { encoding: req.headers['content-encoding'], body: Buffer.from(body) };
+      });
 
-      const transport = makeNodeTransport(defaultOptions);
-      await transport.send(EVENT_ENVELOPE);
+      await makeNodeTransport({ ...defaultOptions, ...options }).send(envelope);
+      await vi.waitFor(() => expect(received).toBeDefined());
+      await new Promise(resolve => testServer!.close(resolve));
+
+      return received!;
+    }
+
+    it('does not compress envelopes of 1KB or less', async () => {
+      const { encoding, body } = await send({}, EVENT_ENVELOPE);
+
+      expect(encoding).toBeUndefined();
+      expect(body.toString()).toBe(SERIALIZED_EVENT_ENVELOPE);
     });
 
-    it('large envelopes should be compressed', async () => {
-      await setupTestServer(
-        {
-          statusCode: SUCCESS,
-          responseHeaders: {},
-        },
-        (req, _, raw) => {
-          expect(req.headers['content-encoding']).toEqual('gzip');
-          expect(raw.buffer).toStrictEqual(SERIALIZED_EVENT_ATTACHMENT_ENVELOPE.buffer);
-        },
-      );
+    it('compresses envelopes larger than 1KB with zstd, or with gzip on Node.js versions without zstd', async () => {
+      const { encoding, body } = await send({}, MEDIUM_EVENT_ENVELOPE);
 
-      const transport = makeNodeTransport(defaultOptions);
-      await transport.send(EVENT_ATTACHMENT_ENVELOPE);
+      expect(encoding).toBe(DEFAULT_ENCODING);
+      expect(body.toString()).toBe(SERIALIZED_MEDIUM_EVENT_ENVELOPE);
+    });
+
+    it('compresses binary envelopes', async () => {
+      const { encoding, body } = await send({}, EVENT_ATTACHMENT_ENVELOPE);
+
+      expect(encoding).toBe(DEFAULT_ENCODING);
+      expect(new Uint8Array(body)).toEqual(SERIALIZED_EVENT_ATTACHMENT_ENVELOPE);
+    });
+
+    it('uses gzip when `compression` is gzip', async () => {
+      expect((await send({ compression: 'gzip' }, MEDIUM_EVENT_ENVELOPE)).encoding).toBe('gzip');
+    });
+
+    it('does not compress when `compression` is false', async () => {
+      expect((await send({ compression: false }, EVENT_ATTACHMENT_ENVELOPE)).encoding).toBeUndefined();
+    });
+
+    it('gzips only envelopes larger than 32KB when a tunnel is set', async () => {
+      expect((await send({ tunnel: TEST_SERVER_URL }, MEDIUM_EVENT_ENVELOPE)).encoding).toBeUndefined();
+      expect((await send({ tunnel: TEST_SERVER_URL }, EVENT_ATTACHMENT_ENVELOPE)).encoding).toBe('gzip');
+    });
+
+    it('uses `compression` when a tunnel is set', async () => {
+      const { encoding } = await send({ tunnel: TEST_SERVER_URL, compression: 'zstd' }, MEDIUM_EVENT_ENVELOPE);
+
+      expect(encoding).toBe(DEFAULT_ENCODING);
     });
   });
 

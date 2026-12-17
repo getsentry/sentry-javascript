@@ -1,5 +1,6 @@
-import type { BaseTransportOptions, ClientOptions, Options } from '@sentry/core';
+import type { ClientOptions, Options } from '@sentry/core';
 import type { ServerRuntimeOptions } from '@sentry/core/server';
+import type { BunTransportOptions } from './transports';
 
 /**
  * Base options for the Sentry Bun SDK.
@@ -46,7 +47,7 @@ export interface BaseBunOptions extends ServerRuntimeOptions {
  * Configuration options for the Sentry Bun SDK
  * @see @sentry/core Options for more information.
  */
-export interface BunOptions extends Options<BaseTransportOptions>, BaseBunOptions {
+export interface BunOptions extends Options<BunTransportOptions>, BaseBunOptions {
   /**
    * A URL to send this server's own envelopes to instead of the Sentry ingest URL. To serve the managed tunnel for the
    * browser, use `serveTunnelIntegration`.
@@ -58,4 +59,4 @@ export interface BunOptions extends Options<BaseTransportOptions>, BaseBunOption
  * Configuration options for the Sentry Bun SDK Client class
  * @see BunClient for more information.
  */
-export interface BunClientOptions extends ClientOptions<BaseTransportOptions>, BaseBunOptions {}
+export interface BunClientOptions extends ClientOptions<BunTransportOptions>, BaseBunOptions {}

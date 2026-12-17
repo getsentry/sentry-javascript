@@ -1,6 +1,7 @@
 import type { Envelope } from '@sentry/core';
 import { parseEnvelope } from '@sentry/core';
 import express from 'express';
+import { decompressEnvelopeBody } from './envelope-body';
 import type { AddressInfo } from 'net';
 
 /**
@@ -12,19 +13,23 @@ import type { AddressInfo } from 'net';
 export function createBasicSentryServer(onEnvelope: (env: Envelope) => void): Promise<[number, () => void]> {
   const app = express();
 
-  app.use(express.raw({ type: () => true, inflate: true, limit: '100mb' }));
+  // Express 4 can't inflate zstd, so the route reads and decompresses the body itself.
   app.post('/api/:id/envelope/', (req, res) => {
-    try {
-      const env = parseEnvelope(req.body as Buffer);
-      onEnvelope(env);
-    } catch (e) {
-      // eslint-disable-next-line no-console
-      console.error(e);
-    }
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk: Buffer) => chunks.push(chunk));
+    req.on('end', () => {
+      try {
+        const env = parseEnvelope(decompressEnvelopeBody(Buffer.concat(chunks), req.headers['content-encoding']));
+        onEnvelope(env);
+      } catch (e) {
+        // eslint-disable-next-line no-console
+        console.error(e);
+      }
 
-    // Browsers send envelopes cross-origin, as they do to sentry.io, and reject the response without this.
-    res.set('Access-Control-Allow-Origin', '*');
-    res.status(200).send();
+      // Browsers send envelopes cross-origin, as they do to sentry.io, and reject the response without this.
+      res.set('Access-Control-Allow-Origin', '*');
+      res.status(200).send();
+    });
   });
 
   return new Promise(resolve => {
