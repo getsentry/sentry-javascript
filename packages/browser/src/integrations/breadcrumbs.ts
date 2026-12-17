@@ -90,6 +90,13 @@ const _breadcrumbsIntegration = ((options: Partial<BreadcrumbsOptions> = {}) => 
   };
 }) satisfies IntegrationFn;
 
+/**
+ * Records breadcrumbs for console calls, clicks and key presses, fetch and XHR requests, and navigations, so you can
+ * see what happened before an error.
+ *
+ * It hooks into these browser APIs globally, so it records them for any code on the page, including third-party
+ * scripts.
+ */
 export const breadcrumbsIntegration = defineIntegration(_breadcrumbsIntegration);
 
 /**

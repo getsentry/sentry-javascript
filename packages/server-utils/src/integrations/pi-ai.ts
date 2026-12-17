@@ -109,8 +109,10 @@ function instrumentPiAi(options: PiAiOptions): void {
 }
 
 /**
- * Adds tracing for model requests sent with pi-ai (`@earendil-works/pi-ai` >=0.80.0 <2), including those made by
- * Flue and pi-durable agents. Requires the Sentry runtime hook (`--import`) or a Sentry bundler plugin.
+ * Traces model requests sent with pi-ai (`@earendil-works/pi-ai` >=0.80.0 <2), whether through `createModels()`, the
+ * standalone `stream` and `complete` functions, or an API module such as
+ * `@earendil-works/pi-ai/api/anthropic-messages`. This includes the model calls of Flue and pi-durable agents. Requires
+ * the Sentry runtime hook (`--import`) or a Sentry bundler plugin.
  *
  * @example
  * ```javascript
