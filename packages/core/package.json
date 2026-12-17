@@ -29,13 +29,7 @@
       },
       "import": {
         "types": "./build/types/server.d.ts",
-        "workerd": "./build/esm/server.js",
-        "worker": "./build/esm/server.js",
-        "edge-light": "./build/esm/server.js",
-        "node": "./build/esm-flat/server.js",
-        "browser": "./build/esm/server.js",
-        "module": "./build/esm/server.js",
-        "default": "./build/esm-flat/server.js"
+        "default": "./build/esm/server.js"
       },
       "require": {
         "types": "./build/types/server.d.ts",
@@ -49,13 +43,7 @@
       },
       "import": {
         "types": "./build/types/browser.d.ts",
-        "workerd": "./build/esm/browser.js",
-        "worker": "./build/esm/browser.js",
-        "edge-light": "./build/esm/browser.js",
-        "node": "./build/esm-flat/browser.js",
-        "browser": "./build/esm/browser.js",
-        "module": "./build/esm/browser.js",
-        "default": "./build/esm-flat/browser.js"
+        "default": "./build/esm/browser.js"
       },
       "require": {
         "types": "./build/types/browser.d.ts",
@@ -69,13 +57,7 @@
       },
       "import": {
         "types": "./build/types/index.d.ts",
-        "workerd": "./build/esm/index.js",
-        "worker": "./build/esm/index.js",
-        "edge-light": "./build/esm/index.js",
-        "node": "./build/esm-flat/index.js",
-        "browser": "./build/esm/index.js",
-        "module": "./build/esm/index.js",
-        "default": "./build/esm-flat/index.js"
+        "default": "./build/esm/index.js"
       },
       "require": {
         "types": "./build/types/index.d.ts",

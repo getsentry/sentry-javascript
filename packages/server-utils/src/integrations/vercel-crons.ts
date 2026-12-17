@@ -93,7 +93,7 @@ const _vercelCronsIntegration = (() => {
  * A check-in starts and finishes with the root span of the request, so tracing must be enabled (any sample rate).
  * The SDK build plugin injects the cron jobs. Without them, this integration does nothing.
  */
-export const vercelCronsIntegration = defineIntegration(_vercelCronsIntegration);
+export const vercelCronsIntegration = /* @__PURE__ */ defineIntegration(_vercelCronsIntegration);
 
 function getInjectedVercelCrons(): MonitoredCron[] {
   const cronsJson = (GLOBAL_OBJ as GlobalWithVercelCrons)._sentryVercelCronsConfig;
