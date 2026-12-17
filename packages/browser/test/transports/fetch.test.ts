@@ -43,7 +43,7 @@ describe('fetchTransport', () => {
         text: () => Promise.resolve({}),
       }),
     ) as unknown as typeof window.fetch;
-    const transport = makeFetchTransport(DEFAULT_FETCH_TRANSPORT_OPTIONS, mockFetch);
+    const transport = makeFetchTransport({ ...DEFAULT_FETCH_TRANSPORT_OPTIONS, compression: false }, mockFetch);
 
     expect(mockFetch).toHaveBeenCalledTimes(0);
     await transport.send(ERROR_ENVELOPE);
@@ -95,7 +95,7 @@ describe('fetchTransport', () => {
     };
 
     const transport = makeFetchTransport(
-      { ...DEFAULT_FETCH_TRANSPORT_OPTIONS, fetchOptions: REQUEST_OPTIONS },
+      { ...DEFAULT_FETCH_TRANSPORT_OPTIONS, compression: false, fetchOptions: REQUEST_OPTIONS },
       mockFetch,
     );
 
@@ -198,7 +198,7 @@ describe('fetchTransport', () => {
       vi.unstubAllGlobals();
     });
 
-    it('gzips string bodies larger than 1KB', async () => {
+    it('gzips string bodies', async () => {
       const mockFetch = makeMockFetch();
       const transport = makeFetchTransport({ ...DEFAULT_FETCH_TRANSPORT_OPTIONS, headers: { foo: 'bar' } }, mockFetch);
 
@@ -228,7 +228,6 @@ describe('fetchTransport', () => {
     });
 
     it.each([
-      ['bodies of 1KB or less', DEFAULT_FETCH_TRANSPORT_OPTIONS, ERROR_ENVELOPE],
       ['when `compression` is false', { ...DEFAULT_FETCH_TRANSPORT_OPTIONS, compression: false }, LARGE_ERROR_ENVELOPE],
       [
         'when a tunnel is set',

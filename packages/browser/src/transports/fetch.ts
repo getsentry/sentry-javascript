@@ -6,8 +6,6 @@ import type { BrowserTransportOptions } from './types';
 
 const DEFAULT_BROWSER_TRANSPORT_BUFFER_SIZE = 40;
 
-const COMPRESSION_THRESHOLD = 1024;
-
 /**
  * Creates a Transport that uses the Fetch API to send events to Sentry.
  */
@@ -26,10 +24,7 @@ export function makeFetchTransport(
     // Binary bodies are mostly replay recordings, which are compressed already. Compression is async, so a page that
     // is hidden, and may be unloading, sends uncompressed to start the request right away.
     const compressedBody =
-      canCompress &&
-      typeof request.body === 'string' &&
-      request.body.length > COMPRESSION_THRESHOLD &&
-      WINDOW.document?.visibilityState !== 'hidden'
+      canCompress && typeof request.body === 'string' && WINDOW.document?.visibilityState !== 'hidden'
         ? await gzip(request.body)
         : undefined;
     const body = compressedBody || request.body;
