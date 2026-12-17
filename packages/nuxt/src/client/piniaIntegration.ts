@@ -31,7 +31,7 @@ const _piniaIntegration = ((
 const definedPiniaIntegration = defineIntegration(_piniaIntegration);
 
 /**
- * Monitor an existing Pinia store.
+ * Adds Pinia store state to events and records store actions as breadcrumbs.
  *
  * This only works if "@pinia/nuxt" is added to the `modules` array.
  */
