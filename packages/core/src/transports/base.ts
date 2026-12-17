@@ -103,6 +103,13 @@ export function createTransport(
             debug.warn(`Sentry responded with status code ${response.statusCode} to sent event.`);
           }
 
+          // Record HTTP error losses except 429, which Relay already accounts for.
+          // https://develop.sentry.dev/sdk/telemetry/client-reports/#error-responses-http-4xx5xx
+          if (response.statusCode !== undefined && response.statusCode >= 400 && response.statusCode !== 429) {
+            recordEnvelopeLoss('send_error');
+            return response;
+          }
+
           return response;
         },
         error => {

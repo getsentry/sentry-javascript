@@ -447,6 +447,33 @@ describe('createTransport', () => {
       });
     });
 
+    describe('HTTP error responses', () => {
+      it.each([400, 403, 500])('records send_error for HTTP %s without retrying', async statusCode => {
+        const recordDroppedEvent = vi.fn();
+        const requestExecutor = vi.fn(() => resolvedSyncPromise({ statusCode }));
+        const transport = createTransport({ recordDroppedEvent }, requestExecutor);
+
+        const response = await transport.send(ERROR_ENVELOPE);
+
+        expect(response).toEqual({ statusCode });
+        expect(requestExecutor).toHaveBeenCalledTimes(1);
+        expect(recordDroppedEvent).toHaveBeenCalledTimes(1);
+        expect(recordDroppedEvent).toHaveBeenCalledWith('send_error', 'error', 1);
+      });
+
+      it('does not record a loss for HTTP 429', async () => {
+        const recordDroppedEvent = vi.fn();
+        const requestExecutor = vi.fn(() => resolvedSyncPromise({ statusCode: 429 }));
+        const transport = createTransport({ recordDroppedEvent }, requestExecutor);
+
+        const response = await transport.send(ERROR_ENVELOPE);
+
+        expect(response).toEqual({ statusCode: 429 });
+        expect(requestExecutor).toHaveBeenCalledTimes(1);
+        expect(recordDroppedEvent).not.toHaveBeenCalled();
+      });
+    });
+
     describe('HTTP 413 Content Too Large', () => {
       it('honors rate-limit headers on 413 responses', async () => {
         const recordDroppedEvent = vi.fn();
