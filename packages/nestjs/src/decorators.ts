@@ -3,7 +3,10 @@ import { CODE_FUNCTION_NAME, SENTRY_OP, SENTRY_ORIGIN } from '@sentry/convention
 import { captureException, debug } from '@sentry/core';
 import * as Sentry from '@sentry/node';
 import { startSpan } from '@sentry/node';
-import { _INTERNAL_cronExpressionToMonitorConfig as cronExpressionToMonitorConfig } from '@sentry/server-utils';
+import {
+  _INTERNAL_claimMonitorSlug as claimMonitorSlug,
+  _INTERNAL_cronExpressionToMonitorConfig as cronExpressionToMonitorConfig,
+} from '@sentry/server-utils';
 import { DEBUG_BUILD } from './debug-build';
 import { isExpectedError } from './helpers';
 import type { ReflectWithMetadata } from './helpers';
@@ -34,17 +37,27 @@ export const SentryCron = (
 
     let resolvedMonitorConfig: MonitorConfig | undefined;
     let isolateTraceWithoutConfig = false;
-    let resolved = false;
+    let claim: ReturnType<typeof claimMonitorSlug> | undefined;
 
     const wrappedMethod = function (this: unknown, ...args: unknown[]): unknown {
-      if (!resolved) {
-        resolved = true;
+      if (!claim) {
+        claim = claimMonitorSlug(
+          monitorSlug,
+          wrappedMethod,
+          `@SentryCron() job ${JSON.stringify(monitorSlug)}`,
+          'SentryCron',
+          undefined,
+        );
         // A `@Cron()` applied after `@SentryCron()` puts its metadata on this wrapper, so read it at call time.
         resolvedMonitorConfig = resolveMonitorConfig(monitorSlug, monitorConfig, [
           wrappedMethod,
           (target as Record<PropertyKey, unknown> | undefined)?.[propertyKey],
         ]);
         isolateTraceWithoutConfig = !resolvedMonitorConfig && !!monitorConfig?.isolateTrace;
+      }
+
+      if (!claim.active) {
+        return originalMethod.apply(this, args);
       }
 
       const runWithMonitor = (): unknown =>

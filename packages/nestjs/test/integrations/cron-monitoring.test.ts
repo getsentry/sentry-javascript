@@ -3,6 +3,7 @@ import { tracingChannel } from 'node:diagnostics_channel';
 import * as SentryCore from '@sentry/core';
 import { Client, createTransport, initAndBind, resolvedSyncPromise } from '@sentry/core';
 import type { OrchestrionChannelContext } from '@sentry/server-utils';
+import { _INTERNAL_resetCronMonitorSlugs } from '@sentry/server-utils';
 import { nestjsChannels as CHANNELS } from '@sentry/server-utils/orchestrion/config';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SentryCron } from '../../src/decorators';
@@ -87,6 +88,10 @@ const isMarkedMonitored = (onTick: AnyFn): boolean =>
 function sentCheckIns(): Array<[string, string, unknown]> {
   return captureCheckIn.mock.calls.map(([checkIn, config]) => [checkIn.monitorSlug, checkIn.status, config]);
 }
+
+beforeEach(() => {
+  _INTERNAL_resetCronMonitorSlugs();
+});
 
 describe('@Cron() monitoring', () => {
   beforeEach(() => {
@@ -193,6 +198,55 @@ describe('@Cron() monitoring', () => {
     decorate('Jobs', [cron('* * * * *', { name: 'job-2' })])();
 
     expect(sentCheckIns().map(([slug]) => slug)).toEqual(['job-2', 'job-2']);
+  });
+
+  it('skips a job whose Sentry slug is empty', () => {
+    initClient({ monitorCronJobs: true });
+    const logSpy = vi.spyOn(SentryCore.debug, 'log').mockImplementation(() => undefined);
+    decorate('Jobs', [cron('* * * * *', { name: '邮件', timeZone: 'UTC' })])();
+
+    expect(captureCheckIn).not.toHaveBeenCalled();
+    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('[Nest] Not monitoring 邮件: Sentry would make'));
+  });
+
+  it('skips two jobs whose names share a Sentry monitor', () => {
+    initClient({ monitorCronJobs: true });
+    const warnSpy = vi.spyOn(SentryCore.debug, 'warn').mockImplementation(() => undefined);
+    const first = decorate('Jobs', [cron('* * * * *', { name: 'Nightly-Sync', timeZone: 'UTC' })]);
+    const second = decorate('Jobs', [cron('* * * * *', { name: 'nightly-sync', timeZone: 'UTC' })]);
+    cronJobOnTick(first);
+    cronJobOnTick(second);
+    first();
+    second();
+
+    expect(captureCheckIn).not.toHaveBeenCalled();
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    expect(warnSpy).toHaveBeenCalledWith(
+      '[Nest] Not monitoring @Cron() job "Nightly-Sync" and @Cron() job "nightly-sync": both use the Sentry monitor nightly-sync. If that monitor exists, it reports missed check-ins until you rename one job or exclude it with excludeCronJobs.',
+    );
+  });
+
+  it('skips methods of two classes with the same name', () => {
+    initClient({ monitorCronJobs: true });
+    vi.spyOn(SentryCore.debug, 'warn').mockImplementation(() => undefined);
+    const first = decorate('Jobs', [cron('* * * * *', { timeZone: 'UTC' })]);
+    const second = decorate('Jobs', [cron('* * * * *', { timeZone: 'UTC' })]);
+    cronJobOnTick(first);
+    cronJobOnTick(second);
+    first();
+    second();
+
+    expect(captureCheckIn).not.toHaveBeenCalled();
+  });
+
+  it('keeps monitoring a job on later runs', () => {
+    initClient({ monitorCronJobs: true });
+    const run = decorate('Jobs', [cron('* * * * *', { name: 'job', timeZone: 'UTC' })]);
+    cronJobOnTick(run);
+    run();
+    run();
+
+    expect(sentCheckIns().map(([slug]) => slug)).toEqual(['job', 'job', 'job', 'job']);
   });
 
   it('skips one-off jobs', () => {

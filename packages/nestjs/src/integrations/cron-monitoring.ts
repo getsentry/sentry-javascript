@@ -1,5 +1,6 @@
 import type { Client, MonitorConfig } from '@sentry/core';
 import { debug, getClient, stringMatchesSomePattern } from '@sentry/core';
+import { _INTERNAL_claimMonitorSlug as claimMonitorSlug } from '@sentry/server-utils';
 import { DEBUG_BUILD } from '../debug-build';
 import { nestCronOptionsToMonitorConfig } from '../decorators';
 import { getCronOptions, isSentryCronMethod, markSentryCronMethod } from './helpers';
@@ -92,7 +93,8 @@ function makeCronMonitorResolver(
     if (!monitor || stringMatchesSomePattern(monitor.slug, options.excludeCronJobs, true)) {
       return undefined;
     }
-    return monitor;
+    const label = `@Cron() job ${JSON.stringify(monitor.slug)}`;
+    return claimMonitorSlug(monitor.slug, monitor, label, 'Nest', 'excludeCronJobs').active ? monitor : undefined;
   };
 }
 

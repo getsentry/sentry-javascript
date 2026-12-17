@@ -4,11 +4,16 @@ import { SetMetadata } from '@nestjs/common';
 import { CODE_FUNCTION_NAME, SENTRY_OP, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import * as core from '@sentry/core';
 import type { OrchestrionChannelContext } from '@sentry/server-utils';
+import { _INTERNAL_resetCronMonitorSlugs } from '@sentry/server-utils';
 import { nestjsChannels as CHANNELS } from '@sentry/server-utils/orchestrion/config';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SentryCron, SentryExceptionCaptured, SentryTraced } from '../src/decorators';
 import * as helpers from '../src/helpers';
 import { subscribeToNestChannels } from '../src/integrations/orchestrion-subscriber';
+
+beforeEach(() => {
+  _INTERNAL_resetCronMonitorSlugs();
+});
 
 describe('SentryTraced decorator', () => {
   beforeEach(() => {
@@ -143,6 +148,27 @@ describe('SentryTraced decorator', () => {
 
     expect(result).toEqual(['123-a', '123-b', '123-c']);
     expect(startSpanSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not monitor a slug Sentry would make empty, or two slugs that share a monitor', async () => {
+    vi.spyOn(core.debug, 'log').mockImplementation(() => undefined);
+    const warnSpy = vi.spyOn(core.debug, 'warn').mockImplementation(() => undefined);
+    const withMonitorSpy = vi.spyOn(core, 'withMonitor');
+    const decorate = (monitorSlug: string): (() => Promise<string>) =>
+      SentryCron(monitorSlug)({}, 'cronMethod', { value: async () => 'done', configurable: true })!.value;
+    const empty = decorate('邮件');
+    const first = decorate('Nightly-Sync');
+    const second = decorate('nightly-sync');
+
+    await expect(empty()).resolves.toBe('done');
+    await first();
+    await second();
+    await first();
+
+    expect(withMonitorSpy.mock.calls.map(([monitorSlug]) => monitorSlug)).toEqual(['Nightly-Sync']);
+    expect(warnSpy).toHaveBeenCalledWith(
+      '[SentryCron] Not monitoring @SentryCron() job "Nightly-Sync" and @SentryCron() job "nightly-sync": both use the Sentry monitor nightly-sync. If that monitor exists, it reports missed check-ins until you rename one job.',
+    );
   });
 
   it('should preserve function metadata', () => {

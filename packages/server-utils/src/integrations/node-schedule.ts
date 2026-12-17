@@ -5,12 +5,13 @@ import { nodeScheduleModuleNames } from '../orchestrion/config/node-schedule';
 import { invokeOrchestrionInstrumentation } from '../orchestrion/instrumentation';
 import type { AnyFn, ScheduleChange } from '../utils/cronMonitoring';
 import {
-  cronExpressionToMonitorConfig,
+  cronExpressionToMonitorConfigOrSkipReason,
   shouldMonitorJob,
   subscribeToScheduleChange,
   updateMonitorConfig,
   wrapScheduledJob,
 } from '../utils/cronMonitoring';
+import { claimMonitorSlug, configOrLogSkip } from '../utils/cronMonitorSlug';
 
 const INTEGRATION_NAME = 'NodeSchedule' as const;
 
@@ -68,7 +69,8 @@ export function beforeSchedule(change: ScheduleChange, options: NodeScheduleInte
   if (isOneOffSpec(change.arguments[0]) || !shouldMonitorJob(name, job.job, options.excludeJobs)) {
     return;
   }
-  job.job = wrapScheduledJob(job.job as AnyFn, name, undefined, 'auto.function.node-schedule');
+  const claim = claimMonitorSlug(name, job.job, `job ${JSON.stringify(name)}`, INTEGRATION_NAME, 'excludeJobs');
+  job.job = wrapScheduledJob(job.job as AnyFn, name, undefined, 'auto.function.node-schedule', claim);
 }
 
 /**
@@ -79,7 +81,12 @@ export function onSchedule(change: ScheduleChange): void {
   // `schedule` returns false when it scheduled nothing, and `reschedule` then keeps the old schedule.
   if (change.result === true) {
     const job = change.self as Job | undefined;
-    updateMonitorConfig(job?.job, addsToPendingRuns.has(change) ? undefined : getMonitorConfig(change.arguments[0]));
+    const config = addsToPendingRuns.has(change)
+      ? 'it also keeps runs from an earlier schedule'
+      : getMonitorConfigOrSkipReason(change.arguments[0]);
+    if (updateMonitorConfig(job?.job, typeof config === 'string' ? undefined : config)) {
+      configOrLogSkip(INTEGRATION_NAME, String(job?.name), config);
+    }
   }
 }
 
@@ -103,12 +110,15 @@ function isCronShaped(value: string): boolean {
 }
 
 // Only cron strings convert; recurrence rules and rules limited by `start` or `end` don't.
-export function getMonitorConfig(spec: unknown): MonitorConfig | undefined {
+export function getMonitorConfigOrSkipReason(spec: unknown): MonitorConfig | string {
   if (typeof spec === 'string') {
-    return cronExpressionToMonitorConfig(spec, undefined, 'cron-parser');
+    return cronExpressionToMonitorConfigOrSkipReason(spec, undefined, 'cron-parser');
   }
   const { rule, tz, start, end } = (spec || {}) as { rule?: unknown; tz?: unknown; start?: unknown; end?: unknown };
-  return typeof rule === 'string' && !start && !end
-    ? cronExpressionToMonitorConfig(rule, tz, 'cron-parser')
-    : undefined;
+  if (typeof rule !== 'string') {
+    return "Sentry can't express a recurrence rule";
+  }
+  return start || end
+    ? 'its rule sets a start or end'
+    : cronExpressionToMonitorConfigOrSkipReason(rule, tz, 'cron-parser');
 }

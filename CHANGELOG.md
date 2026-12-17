@@ -4,6 +4,10 @@
 
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 
+- **fix(server-utils): Skip cron jobs whose Sentry monitor slug is empty or shared**
+
+  The cron integrations, `Sentry.cron.instrument*` and `@SentryCron` no longer send check-ins for a job whose name Sentry turns into an empty slug, like `邮件`, which made Sentry create a new monitor on every check-in. They also skip two jobs whose names map to the same monitor, like `Nightly-Sync` and `nightly-sync`, and log a warning in debug mode.
+
 - **fix(mcp)!: Use the string `errorHints` returns as the whole hint ([#27489](https://github.com/getsentry/sentry-javascript/pull/27489))**
 
   A string returned from `errorHints` was only used as the hint's condition, so any other text came out garbled. It is now the whole hint.

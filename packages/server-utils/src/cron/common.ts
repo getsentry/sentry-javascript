@@ -1,8 +1,10 @@
 import type { MonitorConfig } from '@sentry/core';
-import { debug } from '@sentry/core';
+import { debug, withMonitor } from '@sentry/core';
 import { DEBUG_BUILD } from '../debug-build';
 import type { CronDialect } from '../utils/cronMonitoring';
 import { cronExpressionToMonitorConfig } from '../utils/cronMonitoring';
+import type { MonitorSlugClaim } from '../utils/cronMonitorSlug';
+import { claimMonitorSlug } from '../utils/cronMonitorSlug';
 
 /**
  * The monitor config for a cron expression, or `undefined` if Sentry would read the expression differently than the
@@ -24,4 +26,19 @@ export function getCronMonitorConfig(
       );
   }
   return monitorConfig;
+}
+
+/** Claims the monitor of a job that `Sentry.cron.instrument*` wraps. */
+export function claimInstrumentedMonitorSlug(monitorSlug: string, owner: unknown): MonitorSlugClaim {
+  return claimMonitorSlug(monitorSlug, owner, `job ${JSON.stringify(monitorSlug)}`, 'Cron', undefined);
+}
+
+/** Like `withMonitor`, but sends no check-ins once the job's claim on its monitor is inactive. */
+export function withClaimedMonitor<T>(
+  claim: MonitorSlugClaim,
+  monitorSlug: string,
+  callback: () => T,
+  monitorConfig: MonitorConfig | undefined,
+): T {
+  return claim.active ? withMonitor(monitorSlug, callback, monitorConfig) : callback();
 }

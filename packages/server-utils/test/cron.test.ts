@@ -1,10 +1,15 @@
 import * as SentryCore from '@sentry/core';
 import { afterEach, beforeEach, describe, expect, type MockInstance, test, vi } from 'vitest';
 import { cron } from '../src';
+import { _INTERNAL_resetCronMonitorSlugs } from '../src/utils/cronMonitorSlug';
 import type { CronJob, CronJobParams } from '../src/cron/cron';
 import type { NodeCron, NodeCronOptions } from '../src/cron/node-cron';
 
 const localTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+beforeEach(() => {
+  _INTERNAL_resetCronMonitorSlugs();
+});
 
 describe('cron check-ins', () => {
   let withMonitorSpy: MockInstance;
@@ -302,6 +307,78 @@ describe('cron check-ins', () => {
 
       const callback = scheduleWithCheckIn.scheduleJob('my-cron-job', '* * * * *', () => {}) as Record<symbol, unknown>;
       expect(callback[Symbol.for('sentry.cron.monitored')]).toBe(true);
+    });
+  });
+
+  describe('slugs Sentry empties or merges', () => {
+    const nodeSchedule = {
+      scheduleJob: (_name: unknown, _expression: unknown, callback?: () => void): unknown => callback,
+    };
+
+    test('instrumentNodeSchedule does not monitor a job whose Sentry slug is empty', async () => {
+      const logSpy = vi.spyOn(SentryCore.debug, 'log').mockImplementation(() => undefined);
+      const run = cron.instrumentNodeSchedule(nodeSchedule).scheduleJob('邮件', '* * * * *', () => {});
+      await (run as () => Promise<void>)();
+
+      expect(withMonitorSpy).not.toHaveBeenCalled();
+      expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('[Cron] Not monitoring 邮件: Sentry would make'));
+    });
+
+    test('instrumentNodeSchedule monitors neither of two jobs whose names share a Sentry monitor', async () => {
+      const warnSpy = vi.spyOn(SentryCore.debug, 'warn').mockImplementation(() => undefined);
+      const scheduleWithCheckIn = cron.instrumentNodeSchedule(nodeSchedule);
+      const first = scheduleWithCheckIn.scheduleJob('Nightly-Sync', '* * * * *', () => {}) as () => Promise<void>;
+      const second = scheduleWithCheckIn.scheduleJob('nightly-sync', '* * * * *', () => {}) as () => Promise<void>;
+      await first();
+      await second();
+
+      expect(withMonitorSpy).not.toHaveBeenCalled();
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[Cron] Not monitoring job "Nightly-Sync" and job "nightly-sync": both use the Sentry monitor nightly-sync. If that monitor exists, it reports missed check-ins until you rename one job.',
+      );
+    });
+
+    test('instrumentNodeSchedule keeps monitoring a job scheduled again with the same callback', async () => {
+      const scheduleWithCheckIn = cron.instrumentNodeSchedule(nodeSchedule);
+      const callback = (): void => {};
+      scheduleWithCheckIn.scheduleJob('nightly-sync', '* * * * *', callback);
+      const again = scheduleWithCheckIn.scheduleJob('nightly-sync', '* * * * *', callback) as () => Promise<void>;
+      await again();
+
+      expect(withMonitorSpy).toHaveBeenCalledTimes(1);
+    });
+
+    test('instrumentNodeCron monitors neither of two tasks whose names share a Sentry monitor', async () => {
+      vi.spyOn(SentryCore.debug, 'warn').mockImplementation(() => undefined);
+      const cronWithCheckIn = cron.instrumentNodeCron({
+        schedule: (_expression: string, callback: () => void, _options?: NodeCronOptions): unknown => callback,
+      });
+      const first = cronWithCheckIn.schedule('* * * * *', () => {}, { name: 'Nightly-Sync' }) as () => Promise<void>;
+      const empty = cronWithCheckIn.schedule('* * * * *', () => {}, { name: '邮件' }) as () => Promise<void>;
+      cronWithCheckIn.schedule('* * * * *', () => {}, { name: 'nightly-sync' });
+      await first();
+      await empty();
+
+      expect(withMonitorSpy).not.toHaveBeenCalled();
+    });
+
+    test('instrumentCron monitors neither of two jobs whose slugs share a Sentry monitor', async () => {
+      vi.spyOn(SentryCore.debug, 'warn').mockImplementation(() => undefined);
+      class CronJobMock {
+        public constructor(
+          _cronTime: CronJobParams['cronTime'],
+          public onTick: CronJobParams['onTick'],
+        ) {}
+
+        public static from(params: CronJobParams): CronJob {
+          return new CronJobMock(params.cronTime, params.onTick);
+        }
+      }
+      const first = new (cron.instrumentCron(CronJobMock, 'Nightly-Sync'))('* * * * *', () => {});
+      new (cron.instrumentCron(CronJobMock, 'nightly-sync'))('* * * * *', () => {});
+      await first.onTick(undefined);
+
+      expect(withMonitorSpy).not.toHaveBeenCalled();
     });
   });
 });

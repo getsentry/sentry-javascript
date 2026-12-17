@@ -5,11 +5,12 @@ import { nodeCronModuleNames } from '../orchestrion/config/node-cron';
 import { invokeOrchestrionInstrumentation } from '../orchestrion/instrumentation';
 import type { AnyFn } from '../utils/cronMonitoring';
 import {
-  cronExpressionToMonitorConfig,
+  cronExpressionToMonitorConfigOrSkipReason,
   shouldMonitorJob,
   subscribeToJobCreation,
   wrapScheduledJob,
 } from '../utils/cronMonitoring';
+import { claimMonitorSlug, configOrLogSkip } from '../utils/cronMonitorSlug';
 
 const INTEGRATION_NAME = 'NodeCron' as const;
 
@@ -48,7 +49,7 @@ function subscribe(options: NodeCronIntegrationOptions): void {
 }
 
 // `createTask(expression, func, options)`
-function wrapTask(
+export function wrapTask(
   args: unknown[],
   options: NodeCronIntegrationOptions,
   isReadAlike?: (expression: string) => boolean,
@@ -58,19 +59,21 @@ function wrapTask(
   if (!shouldMonitorJob(name, func, options.excludeJobs)) {
     return;
   }
-  const monitorConfig = getMonitorConfig(String(expression), timezone, isReadAlike);
-  args[1] = wrapScheduledJob(func as AnyFn, name, monitorConfig, 'auto.function.node-cron');
+  const claim = claimMonitorSlug(name, func, `task ${JSON.stringify(name)}`, INTEGRATION_NAME, 'excludeJobs');
+  const config = getMonitorConfigOrSkipReason(String(expression), timezone, isReadAlike);
+  const monitorConfig = configOrLogSkip(INTEGRATION_NAME, name, config);
+  args[1] = wrapScheduledJob(func as AnyFn, name, monitorConfig, 'auto.function.node-cron', claim);
 }
 
-/** The monitor config for a task, or `undefined` if `isReadAlike` says this node-cron version reads it differently. */
-export function getMonitorConfig(
+/** The monitor config for a task, or why it can't be monitored, like when this node-cron version reads it differently. */
+export function getMonitorConfigOrSkipReason(
   expression: string,
   timezone: unknown,
   isReadAlike?: (expression: string) => boolean,
-): MonitorConfig | undefined {
+): MonitorConfig | string {
   return isReadAlike && !isReadAlike(expression)
-    ? undefined
-    : cronExpressionToMonitorConfig(expression, timezone, 'node-cron');
+    ? `this node-cron version reads its schedule ${JSON.stringify(expression)} differently than Sentry`
+    : cronExpressionToMonitorConfigOrSkipReason(expression, timezone, 'node-cron');
 }
 
 const NODE_CRON_3_FIELD_MINIMUMS = [0, 0, 1, 1, 0];
