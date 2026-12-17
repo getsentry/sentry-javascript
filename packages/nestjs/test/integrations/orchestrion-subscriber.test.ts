@@ -1,3 +1,4 @@
+import 'reflect-metadata';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { tracingChannel } from 'node:diagnostics_channel';
 import { HTTP_REQUEST_METHOD, HTTP_ROUTE, SENTRY_OP, SENTRY_SEGMENT_NAME_SOURCE } from '@sentry/conventions/attributes';
@@ -1284,4 +1285,33 @@ describe('NestJS orchestrion subscriber: schedule / event / bullmq', () => {
     driveFactory(CHANNELS.NESTJS_PROCESSOR, ['emails'], () => undefined)(EmailProcessor);
     expect(EmailProcessor.prototype.process).toBe(wrappedProcess);
   });
+
+  it.each([
+    { label: '@Cron', channel: CHANNELS.NESTJS_SCHEDULE_CRON, args: ['*/5 * * * *'] },
+    { label: '@Interval', channel: CHANNELS.NESTJS_SCHEDULE_INTERVAL, args: [1000] },
+    { label: '@Timeout', channel: CHANNELS.NESTJS_SCHEDULE_TIMEOUT, args: [1000] },
+  ])(
+    'schedule $label: preserves Reflect metadata and own properties (including symbols) set by decorators below it',
+    ({ channel, args }) => {
+      installTestAsyncContextStrategy();
+      initTestClient();
+      subscribeToNestChannels();
+
+      const lockSymbol = Symbol('nestjs:locks:one-instance');
+      const handler = function scheduledJob(): void {};
+      Reflect.defineMetadata('repro:marker', 'set below', handler);
+      (handler as unknown as Record<string | symbol, unknown>)[lockSymbol] = { ttl: 5000 };
+      (handler as unknown as Record<string, unknown>).customFlag = true;
+
+      const wrappedDecorator = driveFactory(channel, args, (_t, _k, d) => d);
+      const descriptor: PropertyDescriptor = { value: handler, configurable: true };
+      wrappedDecorator({}, 'scheduledJob', descriptor);
+
+      const wrapped = descriptor.value as AnyFn;
+      expect(wrapped).not.toBe(handler);
+      expect(Reflect.getMetadata('repro:marker', wrapped)).toBe('set below');
+      expect((wrapped as unknown as Record<string | symbol, unknown>)[lockSymbol]).toEqual({ ttl: 5000 });
+      expect((wrapped as unknown as Record<string, unknown>).customFlag).toBe(true);
+    },
+  );
 });
