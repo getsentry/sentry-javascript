@@ -259,6 +259,21 @@ describe('vercelCronsIntegration', () => {
     );
   });
 
+  it('sends no check-in for a skipped cron job whose pathname another cron job has', () => {
+    vi.spyOn(debug, 'warn').mockImplementation(() => undefined);
+    const captureCheckIn = setUpClient(
+      JSON.stringify([
+        { path: '/api/job?a=1', schedule: '0 5 * * *' },
+        { path: '/apijoba1', schedule: '0 6 * * *' },
+        { path: '/api/job?a=2', schedule: '0 7 * * *' },
+      ]),
+    );
+
+    handleRequest({ ...CRON_REQUEST, url: 'https://my-app.vercel.app/api/job?a=1' });
+
+    expect(captureCheckIn).not.toHaveBeenCalled();
+  });
+
   it('sends one check-in pair when a cron request starts a second root span', () => {
     const captureCheckIn = setUpClient(JSON.stringify([CLEANUP_CRON]));
 
