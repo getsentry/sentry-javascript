@@ -38,26 +38,19 @@ export interface OpenAiCompatibleProvider {
   /** The instrumented `module.name`s (from the orchestrion config's `getModuleNames`). */
   moduleNames: string[];
   /** The fully-qualified orchestrion channels this provider publishes to. */
-  channels: { chat: string; embeddings: string };
+  channels: { chat: string; embeddings: string; decide?: string };
+  /** OpenAI also skips requests already traced by pi-ai or TanStack AI. */
+  shouldSkip?: (integrationName: string) => boolean;
 }
 
 /**
- * Builds a diagnostics-channel integration for an OpenAI-compatible provider SDK. It subscribes to the
- * `orchestrion:<module>:{chat,embeddings}` channels injected into the SDK's `create` methods, so it
- * requires the Sentry runtime hook or bundler plugin. Everything below the channel — request/response
- * attributes and streaming — is shared with the openai integration; only the provider name and origin
- * differ.
+ * Shares span creation, response handling and streaming across OpenAI and compatible SDKs.
  */
 export function createOpenAiCompatibleIntegration<T extends OpenAiCompatibleProvider>(
   provider: T,
 ): (options?: OpenAiOptions) => Integration & { name: T['integrationName'] } {
-  const instrumentedChannels = [
-    { channel: provider.channels.chat, operation: 'chat' },
-    { channel: provider.channels.embeddings, operation: 'embeddings' },
-  ] as const;
-
   function instrument(options: OpenAiOptions): void {
-    for (const { channel, operation } of instrumentedChannels) {
+    for (const [operation, channel] of Object.entries(provider.channels)) {
       bindTracingChannelToSpan(
         diagnosticsChannel.tracingChannel<OpenAiChannelContext>(channel),
         data => createGenAiSpan(data, operation, provider, options),
@@ -66,7 +59,7 @@ export function createOpenAiCompatibleIntegration<T extends OpenAiCompatibleProv
             if ('error' in data) {
               markCancelledIfAborted(span, getRequestSignal(data.arguments?.[1]));
             }
-            addResponseAttributes(span, data.result, !!data._sentryRecordOutputs);
+            addResponseAttributes(span, data.result, !!data._sentryRecordOutputs, operation);
             data._sentryOnSpanEnd?.('error' in data ? { error: data.error } : { response: data.result });
           },
           deferSpanEnd: ({ span, data, end }) =>
@@ -106,9 +99,8 @@ function createGenAiSpan(
   provider: OpenAiCompatibleProvider,
   options: OpenAiOptions,
 ): Span | undefined {
-  // When another provider (e.g. LangChain) is driving the SDK, it records the spans itself and marks this
-  // provider as skipped; skip here to avoid double spans.
-  if (_INTERNAL_shouldSkipAiProviderWrapping(provider.integrationName)) {
+  const shouldSkip = provider.shouldSkip ?? _INTERNAL_shouldSkipAiProviderWrapping;
+  if (shouldSkip(provider.integrationName)) {
     return undefined;
   }
 
