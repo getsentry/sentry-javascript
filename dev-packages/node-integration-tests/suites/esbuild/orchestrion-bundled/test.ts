@@ -1,6 +1,7 @@
 import { spawnSync } from 'child_process';
 import { rmSync } from 'fs';
 import { join } from 'path';
+import { sentryEsbuildPlugin as sentryAwsEsbuildPlugin } from '@sentry/aws-serverless/esbuild';
 import { sentryEsbuildPlugin } from '@sentry/node/esbuild';
 import { build } from 'esbuild';
 import type { Plugin } from 'esbuild';
@@ -142,5 +143,32 @@ describe('esbuild + orchestrion build-time instrumentation', () => {
     // The runtime hook transformed `dataloader`, so it is recorded and there is nothing to warn about.
     expect(stdout).toContain('runtime=["dataloader"]');
     expect(sentryWarnings(stderr)).toEqual([]);
+  });
+
+  // `@sentry/aws-serverless` ships `@sentry/server-utils` in its own build, so the imports that the plugin injects
+  // into instrumented packages must resolve to that copy. If they do not, the build fails.
+  test('instruments a bundled dependency with the `@sentry/aws-serverless` plugin', async () => {
+    const outfile = join(OUT_DIR, 'aws-serverless', 'app.cjs');
+
+    await build({
+      entryPoints: [join(__dirname, 'app-aws-serverless.mjs')],
+      outfile,
+      platform: 'node',
+      format: 'cjs',
+      bundle: true,
+      logLevel: 'silent',
+      plugins: [
+        sentryAwsEsbuildPlugin({
+          telemetry: false,
+          release: { create: false },
+          sourcemaps: { disable: 'disable-upload' },
+        }) as Plugin,
+      ],
+    });
+
+    const { stdout, status } = run(outfile);
+
+    expect(status).toBe(0);
+    expect(stdout).toContain('DEP_LOADED bundler=["dataloader"]');
   });
 });
