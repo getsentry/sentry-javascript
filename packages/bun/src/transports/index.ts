@@ -4,14 +4,12 @@ import { createTransport, suppressTracing } from '@sentry/core';
 
 export interface BunTransportOptions extends BaseTransportOptions {
   /**
-   * Compresses envelopes larger than 1KB. Set `false` to send them uncompressed.
+   * Compresses envelopes. Set `false` to send them uncompressed.
    *
    * Defaults to `'zstd'`, or to `false` when the `tunnel` option is set, because a tunnel has to accept the encoding.
    */
   compression?: 'zstd' | 'gzip' | false;
 }
-
-const COMPRESSION_THRESHOLD = 1024;
 
 // `@sentry/elysia` also loads this transport on Node.js, which has zstd from 22.15 and 23.8 on.
 const zstdCompress = (zlib as { zstdCompress?: typeof zlib.gzip }).zstdCompress;
@@ -24,13 +22,11 @@ export function makeFetchTransport(options: BunTransportOptions): Transport {
   const encoding = compression === 'zstd' && !zstdCompress ? 'gzip' : compression;
 
   function makeRequest(request: TransportRequest): PromiseLike<TransportMakeRequestResponse> {
-    const compress = encoding && request.body.length > COMPRESSION_THRESHOLD;
-
-    return (compress ? compressBody(request.body, encoding) : Promise.resolve(request.body)).then(body => {
+    return (encoding ? compressBody(request.body, encoding) : Promise.resolve(request.body)).then(body => {
       const requestOptions: RequestInit = {
         body: body as BodyInit,
         method: 'POST',
-        headers: compress ? { ...options.headers, 'Content-Encoding': encoding } : options.headers,
+        headers: encoding ? { ...options.headers, 'Content-Encoding': encoding } : options.headers,
       };
 
       return suppressTracing(() => {

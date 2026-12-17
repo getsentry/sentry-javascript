@@ -13,8 +13,7 @@ function makeEnvelope(message: string): EventEnvelope {
   ]);
 }
 
-const SMALL_ENVELOPE = makeEnvelope('small');
-const LARGE_ENVELOPE = makeEnvelope('x'.repeat(2000));
+const ENVELOPE = makeEnvelope('x'.repeat(2000));
 
 let received: { encoding: string | null; body: string } | undefined;
 
@@ -47,28 +46,24 @@ async function send(
 }
 
 describe('makeFetchTransport', () => {
-  test('does not compress envelopes of 1KB or less', async () => {
-    expect(await send(SMALL_ENVELOPE)).toEqual({ encoding: null, body: serializeEnvelope(SMALL_ENVELOPE) as string });
-  });
-
-  test('compresses envelopes larger than 1KB with zstd', async () => {
-    expect(await send(LARGE_ENVELOPE)).toEqual({ encoding: 'zstd', body: serializeEnvelope(LARGE_ENVELOPE) as string });
+  test('compresses envelopes with zstd', async () => {
+    expect(await send(ENVELOPE)).toEqual({ encoding: 'zstd', body: serializeEnvelope(ENVELOPE) as string });
   });
 
   test('uses gzip when `compression` is gzip', async () => {
-    expect((await send(LARGE_ENVELOPE, { compression: 'gzip' })).encoding).toBe('gzip');
+    expect((await send(ENVELOPE, { compression: 'gzip' })).encoding).toBe('gzip');
   });
 
   test('does not compress when `compression` is false', async () => {
-    expect((await send(LARGE_ENVELOPE, { compression: false })).encoding).toBeNull();
+    expect((await send(ENVELOPE, { compression: false })).encoding).toBeNull();
   });
 
   test('does not compress when a tunnel is set', async () => {
-    expect((await send(LARGE_ENVELOPE, { tunnel: 'https://example.com/tunnel' })).encoding).toBeNull();
+    expect((await send(ENVELOPE, { tunnel: 'https://example.com/tunnel' })).encoding).toBeNull();
   });
 
   test('uses `compression` when a tunnel is set', async () => {
-    const { encoding } = await send(LARGE_ENVELOPE, { tunnel: 'https://example.com/tunnel', compression: 'zstd' });
+    const { encoding } = await send(ENVELOPE, { tunnel: 'https://example.com/tunnel', compression: 'zstd' });
 
     expect(encoding).toBe('zstd');
   });

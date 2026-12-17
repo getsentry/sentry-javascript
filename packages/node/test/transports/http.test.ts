@@ -97,7 +97,6 @@ const MEDIUM_EVENT_ENVELOPE = createEnvelope<EventEnvelope>(
   { event_id: 'aa3ff046696b4bc6b609ce6d28fde9e2', sent_at: '123' },
   [[{ type: 'event' }, { event_id: 'aa3ff046696b4bc6b609ce6d28fde9e2', message: 'x'.repeat(2000) }] as EventItem],
 );
-const SERIALIZED_MEDIUM_EVENT_ENVELOPE = serializeEnvelope(MEDIUM_EVENT_ENVELOPE);
 
 // Node.js has zstd from 22.15 and 23.8 on, and the transport falls back to gzip before that.
 const zstd = zlib as { createZstdCompress?: unknown; createZstdDecompress?: () => NodeJS.ReadWriteStream };
@@ -335,18 +334,11 @@ describe('makeNewHttpTransport()', () => {
       return received!;
     }
 
-    it('does not compress envelopes of 1KB or less', async () => {
+    it('compresses envelopes with zstd, or with gzip on Node.js versions without zstd', async () => {
       const { encoding, body } = await send({}, EVENT_ENVELOPE);
 
-      expect(encoding).toBeUndefined();
-      expect(body.toString()).toBe(SERIALIZED_EVENT_ENVELOPE);
-    });
-
-    it('compresses envelopes larger than 1KB with zstd, or with gzip on Node.js versions without zstd', async () => {
-      const { encoding, body } = await send({}, MEDIUM_EVENT_ENVELOPE);
-
       expect(encoding).toBe(DEFAULT_ENCODING);
-      expect(body.toString()).toBe(SERIALIZED_MEDIUM_EVENT_ENVELOPE);
+      expect(body.toString()).toBe(SERIALIZED_EVENT_ENVELOPE);
     });
 
     it('compresses binary envelopes', async () => {

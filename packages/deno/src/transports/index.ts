@@ -4,15 +4,13 @@ import { consoleSandbox, createTransport, debug, suppressTracing } from '@sentry
 
 export interface DenoTransportOptions extends BaseTransportOptions {
   /**
-   * Compresses envelopes larger than 1KB. Set `false` to send them uncompressed.
+   * Compresses envelopes. Set `false` to send them uncompressed.
    *
    * Defaults to `'zstd'`, or to `'gzip'` on Deno versions without zstd support. Defaults to `false` when the `tunnel`
    * option is set, because a tunnel has to accept the encoding.
    */
   compression?: 'zstd' | 'gzip' | false;
 }
-
-const COMPRESSION_THRESHOLD = 1024;
 
 // Deno has zstd in `node:zlib` from 2.6.9 on.
 const zstdCompress = (zlib as { zstdCompress?: typeof zlib.gzip }).zstdCompress;
@@ -40,14 +38,12 @@ export function makeFetchTransport(options: DenoTransportOptions): Transport {
     });
 
   function makeRequest(request: TransportRequest): PromiseLike<TransportMakeRequestResponse> {
-    const compress = encoding && request.body.length > COMPRESSION_THRESHOLD;
-
-    return (compress ? compressBody(request.body, encoding) : Promise.resolve(request.body)).then(body => {
+    return (encoding ? compressBody(request.body, encoding) : Promise.resolve(request.body)).then(body => {
       const requestOptions: RequestInit = {
         body: body as BodyInit,
         method: 'POST',
         referrerPolicy: 'strict-origin',
-        headers: compress ? { ...options.headers, 'Content-Encoding': encoding } : options.headers,
+        headers: encoding ? { ...options.headers, 'Content-Encoding': encoding } : options.headers,
       };
 
       return suppressTracing(() => {

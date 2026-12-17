@@ -27,15 +27,13 @@ export interface NodeTransportOptions extends BaseTransportOptions {
   /** Allow overriding connection keepAlive, defaults to true */
   keepAlive?: boolean;
   /**
-   * Compresses envelopes larger than 1KB. Set `false` to send them uncompressed.
+   * Compresses envelopes. Set `false` to send them uncompressed.
    *
    * Defaults to `'zstd'`, or to `'gzip'` on Node.js versions without zstd support (before 22.15 and 23.8). With the
    * `tunnel` option, defaults to gzipping envelopes larger than 32KB only, because a tunnel has to accept the encoding.
    */
   compression?: 'zstd' | 'gzip' | false;
 }
-
-const COMPRESSION_THRESHOLD = 1024;
 
 // What older SDK versions sent to tunnels, so tunnels written for them keep working.
 const TUNNEL_GZIP_THRESHOLD = 1024 * 32;
@@ -143,7 +141,7 @@ function createRequestExecutor(
   const zstdCompress = compression === 'zstd' && createZstdCompress;
   const encoding = zstdCompress ? 'zstd' : compression && 'gzip';
   const createCompressStream = zstdCompress || zlib.createGzip;
-  const threshold = useTunnelDefault ? TUNNEL_GZIP_THRESHOLD : COMPRESSION_THRESHOLD;
+  const threshold = useTunnelDefault ? TUNNEL_GZIP_THRESHOLD : 0;
 
   return function makeRequest(request: TransportRequest): Promise<TransportMakeRequestResponse> {
     const sendRequest = (canRetry: boolean): Promise<TransportMakeRequestResponse> =>

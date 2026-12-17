@@ -35,6 +35,7 @@ function log(msg: string): void {
 const url = getEnvelopeEndpointWithUrlEncodedAuth(options.dsn, options.tunnel, options.sdkMetadata.sdk);
 const transport = makeNodeTransport({
   url,
+  tunnel: options.tunnel,
   recordDroppedEvent: () => {
     //
   },
