@@ -487,6 +487,10 @@ describe('handleTunnelRequest', () => {
   });
 
   describe('gzipped envelopes', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
     function makeGzippedRequest(body: string | Uint8Array): Request {
       const gzipped = body instanceof Uint8Array ? body : gzipSync(body);
       return new Request('http://localhost/tunnel', {
@@ -508,6 +512,17 @@ describe('handleTunnelRequest', () => {
       expect(url).toBe(getEnvelopeEndpointWithUrlEncodedAuth(makeDsn(TEST_DSN)!));
       expect(init.headers).toEqual({ 'Content-Type': 'application/x-sentry-envelope', 'Content-Encoding': 'gzip' });
       expect(new Uint8Array(await new Response(init.body).arrayBuffer())).toEqual(new Uint8Array(gzipped));
+    });
+
+    it('answers 415 where `DecompressionStream` is missing, so the browser SDK sends uncompressed', async () => {
+      vi.stubGlobal('DecompressionStream', undefined);
+
+      const result = await handleTunnelRequest(makeGzippedRequest(`${JSON.stringify({ dsn: TEST_DSN })}\n{}`), {
+        allowedDsns: [TEST_DSN],
+      });
+
+      expect(result.status).toBe(415);
+      expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it('rejects a disallowed DSN', async () => {

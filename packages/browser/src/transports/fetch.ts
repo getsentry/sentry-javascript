@@ -17,7 +17,7 @@ export function makeFetchTransport(
   let pendingCount = 0;
   // `Content-Encoding` makes the request need a CORS preflight, which Chrome 80 doesn't send for `keepalive` requests.
   // `Intl.DisplayNames` shipped in Chrome 81, and in Firefox and Safari before `CompressionStream`.
-  const canCompress =
+  let canCompress =
     (options.compression ?? !options.tunnel) && typeof CompressionStream !== 'undefined' && 'DisplayNames' in Intl;
 
   async function makeRequest(request: TransportRequest): Promise<TransportMakeRequestResponse> {
@@ -61,6 +61,12 @@ export function makeFetchTransport(
     try {
       // Note: We do not need to suppress tracing here, because we are using the native fetch, instead of our wrapped one.
       const response = await nativeFetch(options.url, requestOptions);
+
+      // A tunnel that can't decompress, such as Next.js edge middleware outside Vercel, asks for the plain envelope.
+      if (compressedBody && response.status === 415) {
+        canCompress = false;
+        return makeRequest(request);
+      }
 
       return {
         statusCode: response.status,
