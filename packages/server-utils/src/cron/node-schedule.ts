@@ -1,5 +1,5 @@
-import { addNonEnumerableProperty } from '@sentry/core';
-import { claimInstrumentedMonitorSlug, getCronMonitorConfig, withClaimedMonitor } from './common';
+import { addNonEnumerableProperty, withMonitor } from '@sentry/core';
+import { getCronMonitorConfig } from './common';
 
 export interface NodeSchedule {
   scheduleJob(
@@ -45,11 +45,9 @@ export function instrumentNodeSchedule<T>(lib: T & NodeSchedule): T {
             const monitorSlug = nameOrExpression;
             const expression = expressionOrCallback;
             const monitorConfig = getCronMonitorConfig(expression, undefined, 'cron-parser');
-            const claim = claimInstrumentedMonitorSlug(monitorSlug, callback);
 
             async function monitoredCallback(): Promise<void> {
-              return withClaimedMonitor(
-                claim,
+              return withMonitor(
                 monitorSlug,
                 async () => {
                   // oxlint-disable-next-line typescript/await-thenable -- callback may be async at runtime

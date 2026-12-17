@@ -1,4 +1,3 @@
-/* oxlint-disable max-lines */
 import type { MonitorConfig } from '@sentry/core';
 import {
   addNonEnumerableProperty,
@@ -10,7 +9,7 @@ import {
   withMonitor,
 } from '@sentry/core';
 import { DEBUG_BUILD } from '../debug-build';
-import type { MonitorSlugClaim } from './cronMonitorSlug';
+import { isMonitorSlugUsable } from './cronMonitorSlug';
 import * as diagnosticsChannel from './diagnosticsChannel';
 
 export type AnyFn = (this: unknown, ...args: unknown[]) => unknown;
@@ -68,7 +67,10 @@ export function subscribeToScheduleChange(
   channel.end.subscribe(handle(onChange));
 }
 
-/** Whether a job is named, not excluded, and not already monitored by `Sentry.cron.instrument*` or `wrapScheduledJob`. */
+/**
+ * Whether a job is named, not excluded, not already monitored by `Sentry.cron.instrument*` or `wrapScheduledJob`, and
+ * has a monitor slug no other job uses.
+ */
 export function shouldMonitorJob(
   name: unknown,
   job: unknown,
@@ -79,7 +81,8 @@ export function shouldMonitorJob(
     !!name &&
     typeof job === 'function' &&
     !(job as { [MONITORED]?: boolean })[MONITORED] &&
-    !stringMatchesSomePattern(name, excludeJobs, true)
+    !stringMatchesSomePattern(name, excludeJobs, true) &&
+    isMonitorSlugUsable(name)
   );
 }
 
@@ -131,17 +134,6 @@ export function cronExpressionToMonitorConfig(
   timezone: unknown,
   dialect: CronDialect,
 ): MonitorConfig | undefined {
-  const config = cronExpressionToMonitorConfigOrSkipReason(expression, timezone, dialect);
-  return typeof config === 'string' ? undefined : config;
-}
-
-/** Like `cronExpressionToMonitorConfig`, but says why a job with this expression can't be monitored. */
-export function cronExpressionToMonitorConfigOrSkipReason(
-  expression: string,
-  timezone: unknown,
-  dialect: CronDialect,
-): MonitorConfig | string {
-  const unsupported = `Sentry can't express its schedule ${JSON.stringify(expression)}`;
   const trimmed = expression.trim();
   const fields = (NICKNAMES[dialect][trimmed.toLowerCase()] || trimmed).split(/\s+/);
 
@@ -150,7 +142,7 @@ export function cronExpressionToMonitorConfigOrSkipReason(
     fields.shift();
   }
   if (fields.length !== 5 || !fields.every(field => /^[\d*,/a-z#-]+$/i.test(field))) {
-    return unsupported;
+    return undefined;
   }
 
   const [minute, hour, dayOfMonth, month, dayOfWeek] = fields as [string, string, string, string, string];
@@ -168,15 +160,12 @@ export function cronExpressionToMonitorConfigOrSkipReason(
     !isSameDayMatching(dayOfMonth, weekdayNumbers, dialect) ||
     !hasDayInSelectedMonths(dayOfMonth, monthNumbers)
   ) {
-    return unsupported;
+    return undefined;
   }
 
-  const givenTimezone = typeof timezone === 'string' && timezone ? timezone : undefined;
-  const sentryTimezone = toSentryTimezone(givenTimezone);
+  const sentryTimezone = toSentryTimezone(typeof timezone === 'string' && timezone ? timezone : undefined);
   if (!sentryTimezone) {
-    return givenTimezone
-      ? `its time zone ${JSON.stringify(givenTimezone)} is not an IANA time zone name`
-      : "Sentry can't tell the server's time zone";
+    return undefined;
   }
 
   return { schedule: { type: 'crontab', value: crontab.join(' ') }, timezone: sentryTimezone };
@@ -340,14 +329,13 @@ const monitorConfigs = new WeakMap<AnyFn, MonitorConfig | undefined>();
 
 /**
  * Wraps a scheduled job with check-ins. Errors are captured, because schedulers catch them, and rethrown.
- * Jobs without a monitor config, or whose claim on their monitor is inactive, send no check-ins.
+ * Jobs without a monitor config send no check-ins.
  */
 export function wrapScheduledJob(
   func: AnyFn,
   monitorSlug: string,
   monitorConfig: MonitorConfig | undefined,
   mechanismType: string,
-  claim?: MonitorSlugClaim,
 ): AnyFn {
   const captureAndRethrow = (error: unknown): never => {
     captureException(error, { mechanism: { handled: false, type: mechanismType } });
@@ -364,23 +352,16 @@ export function wrapScheduledJob(
       }
     };
     const currentConfig = monitorConfigs.get(wrapped);
-    return startNewTrace(() =>
-      currentConfig && claim?.active !== false ? withMonitor(monitorSlug, run, currentConfig) : run(),
-    );
+    return startNewTrace(() => (currentConfig ? withMonitor(monitorSlug, run, currentConfig) : run()));
   };
   monitorConfigs.set(wrapped, monitorConfig);
   addNonEnumerableProperty(wrapped, MONITORED, true);
   return wrapped;
 }
 
-/**
- * Sets the monitor config a job from `wrapScheduledJob` sends on its next runs. Other functions are ignored, and
- * `false` is returned for them.
- */
-export function updateMonitorConfig(job: unknown, monitorConfig: MonitorConfig | undefined): boolean {
+/** Sets the monitor config a job from `wrapScheduledJob` sends on its next runs. Other functions are ignored. */
+export function updateMonitorConfig(job: unknown, monitorConfig: MonitorConfig | undefined): void {
   if (typeof job === 'function' && monitorConfigs.has(job as AnyFn)) {
     monitorConfigs.set(job as AnyFn, monitorConfig);
-    return true;
   }
-  return false;
 }
