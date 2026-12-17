@@ -11,7 +11,13 @@ import type { Scope } from '@sentry/core';
  * Copyright (c) 2018 BullForce Labs AB and contributors
  */
 
-export type AttributeValue = string | number | boolean | Array<string | number | boolean>;
+export type AttributeValue =
+  | string
+  | number
+  | boolean
+  | Array<null | undefined | string>
+  | Array<null | undefined | number>
+  | Array<null | undefined | boolean>;
 
 export interface SpanOptions {
   kind?: number;
@@ -23,7 +29,7 @@ export interface TelemetrySpan {
   setAttribute(key: string, value: AttributeValue): void;
   setAttributes(attributes: Record<string, AttributeValue>): void;
   addEvent(name: string, attributes?: Record<string, AttributeValue>): void;
-  recordException(exception: Error | string | { code?: number; message?: string; name?: string }): void;
+  recordException(exception: Error | string | { code?: string | number; message?: string; name?: string }): void;
   setSpanOnContext(context: unknown): unknown;
   end(): void;
 }
@@ -61,7 +67,8 @@ export interface Gauge {
 export interface Meter {
   createCounter(name: string, options?: MetricOptions): Counter;
   createHistogram(name: string, options?: MetricOptions): Histogram;
-  createGauge?(name: string, options?: MetricOptions): Gauge;
+  // Optional in bullmq@5, required in bullmq@6
+  createGauge(name: string, options?: MetricOptions): Gauge;
 }
 
 export interface Telemetry<Context> {
