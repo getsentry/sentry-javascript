@@ -31,8 +31,8 @@ export function sharesSentrySlug(monitorSlug: string, integrationName: string): 
   return true;
 }
 
-// Sentry keeps the first 50 characters of a slug, then slugifies them like Django's `slugify`.
-function toSentrySlug(monitorSlug: string): string {
+/** The slug Sentry gives a monitor: the first 50 characters, slugified like Django's `slugify`. */
+export function toSentrySlug(monitorSlug: string): string {
   return monitorSlug
     .slice(0, 50)
     .normalize('NFKD')

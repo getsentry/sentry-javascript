@@ -211,6 +211,26 @@ describe('bullmqJobSchedulerIntegration', () => {
     expect(logSpy).toHaveBeenCalledWith(`[BullMQJobScheduler] Not monitoring reports-${id}: ${reason}.`);
   });
 
+  test.each([
+    ['задачи', 'отчёт'],
+    ['邮件', '邮件'],
+  ])('does not monitor queue %j with scheduler %j, which get an empty Sentry slug', (queue, id) => {
+    const logSpy = vi.spyOn(SentryCore.debug, 'log').mockImplementation(() => undefined);
+    const worker = Object.assign(createWorker(), { name: queue });
+    instrumentWorker(worker, {}, 5);
+    for (let run = 0; run < 2; run++) {
+      const job = schedulerJob(id, { every: 60_000 });
+      worker.processFn(job);
+      worker.emit('completed', job, 'result', 'active');
+    }
+
+    expect(captureCheckInSpy).not.toHaveBeenCalled();
+    expect(logSpy).toHaveBeenCalledTimes(1);
+    expect(logSpy).toHaveBeenCalledWith(
+      `[BullMQJobScheduler] Not monitoring ${queue}-${id}: Sentry would make an empty monitor slug from it, since it keeps only ASCII letters, numbers, - and _.`,
+    );
+  });
+
   test('logs why a pattern is not monitored with a custom repeat strategy', () => {
     const logSpy = vi.spyOn(SentryCore.debug, 'log').mockImplementation(() => undefined);
     runJob(

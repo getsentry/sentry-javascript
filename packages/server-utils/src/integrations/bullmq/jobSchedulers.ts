@@ -14,7 +14,7 @@ import { bullmqModuleNames } from '../../orchestrion/config/bullmq';
 import { invokeOrchestrionInstrumentation } from '../../orchestrion/instrumentation';
 import { cronExpressionToMonitorConfig } from '../../utils/cronMonitoring';
 import * as diagnosticsChannel from '../../utils/diagnosticsChannel';
-import { sharesSentrySlug } from './sentrySlug';
+import { sharesSentrySlug, toSentrySlug } from './sentrySlug';
 
 const INTEGRATION_NAME = 'BullMQJobScheduler' as const;
 
@@ -201,9 +201,7 @@ function getMonitor(job: BullMQJob | undefined, queueName: string, settings: Wor
   }
   // Scheduler ids are only unique within a queue.
   const monitorSlug = `${queueName}-${schedulerId}`;
-  const config = isLegacyRepeatableJob(job, schedulerId, settings.repeatKeyHashAlgorithm)
-    ? "it's a repeatable job added with queue.add, not a job scheduler"
-    : getMonitorConfig(job.opts?.repeat, settings);
+  const config = getConfigOrSkipReason(job, schedulerId, monitorSlug, settings);
   if (typeof config === 'string') {
     DEBUG_BUILD && logSkip(monitorSlug, config);
     return undefined;
@@ -212,6 +210,22 @@ function getMonitor(job: BullMQJob | undefined, queueName: string, settings: Wor
     return undefined;
   }
   return { monitorSlug, checkInId: getCheckInId(job), config };
+}
+
+function getConfigOrSkipReason(
+  job: BullMQJob,
+  schedulerId: string,
+  monitorSlug: string,
+  settings: WorkerSettings,
+): MonitorConfig | string {
+  // Sentry gives a check-in with an empty slug a new monitor with a random slug every time.
+  if (!toSentrySlug(monitorSlug)) {
+    return 'Sentry would make an empty monitor slug from it, since it keeps only ASCII letters, numbers, - and _';
+  }
+  if (isLegacyRepeatableJob(job, schedulerId, settings.repeatKeyHashAlgorithm)) {
+    return "it's a repeatable job added with queue.add, not a job scheduler";
+  }
+  return getMonitorConfig(job.opts?.repeat, settings);
 }
 
 // Logs each reason once per slug. Once the set is full, new ones aren't logged.
