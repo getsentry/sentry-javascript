@@ -24,7 +24,6 @@ import { fill } from '../../utils/object';
 import { getActiveSpan, spanToJSON } from '../../utils/spanUtils';
 import { shouldPropagateTraceForUrl } from '../../utils/tracePropagationTargets';
 import { buildTypeSpecificAttributes } from '../mcp-server/attributeExtraction';
-import { isJsonRpcServerError } from '../mcp-server/errorCapture';
 import { filterMcpPiiFromSpanData } from '../mcp-server/piiFiltering';
 import { extractPromptResultAttributes, extractToolResultAttributes } from '../mcp-server/resultExtraction';
 import {
@@ -158,11 +157,8 @@ function applyResponse(
 
   if (error) {
     // The calling code gets the error as a rejected promise and decides whether it is one, so no event is captured.
-    span.setAttribute(RPC_RESPONSE_STATUS_CODE, String(error.code));
-    if (isJsonRpcServerError(error.code)) {
-      span.setAttribute(ERROR_TYPE, String(error.code));
-      span.setStatus({ code: SPAN_STATUS_ERROR, message: error.message });
-    }
+    span.setAttributes({ [RPC_RESPONSE_STATUS_CODE]: String(error.code), [ERROR_TYPE]: String(error.code) });
+    span.setStatus({ code: SPAN_STATUS_ERROR, message: error.message });
   } else if (method === 'tools/call') {
     const toolAttributes = extractToolResultAttributes(result, capturePolicy.recordOutputs);
     span.setAttributes(toolAttributes);

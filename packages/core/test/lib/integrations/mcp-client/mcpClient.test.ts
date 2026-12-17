@@ -279,17 +279,21 @@ describe('wrapMcpClientWithSentry', () => {
     expect(tool!.attributes).toMatchObject({ [MCP_SERVER_NAME]: 'weather', [MCP_PROTOCOL_VERSION]: '2025-06-18' });
   });
 
-  it('marks a span as errored for a JSON-RPC server error response', async () => {
+  it.each([
+    ['server', -32603],
+    ['client', -32602],
+  ])('marks a span as errored for a JSON-RPC %s error response', async (_kind, code) => {
     const transport = await connect();
 
     await startSpan({ name: 'parent' }, async () => {
       await transport.send(toolCall());
     });
-    transport.onmessage!({ jsonrpc: '2.0', id: 1, error: { code: -32603, message: 'boom' } });
+    transport.onmessage!({ jsonrpc: '2.0', id: 1, error: { code, message: 'boom' } });
 
     const [span] = endedMcpClientSpans();
     expect(span!.status).toBe('error');
-    expect(span!.attributes[RPC_RESPONSE_STATUS_CODE]).toBe('-32603');
+    expect(span!.attributes[RPC_RESPONSE_STATUS_CODE]).toBe(String(code));
+    expect(span!.attributes[ERROR_TYPE]).toBe(String(code));
   });
 
   it('marks a span as errored for a tool result with isError', async () => {
