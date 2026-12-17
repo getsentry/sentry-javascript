@@ -9,7 +9,7 @@ import {
   type WrappedFunction,
 } from '@sentry/core';
 import { type MiddlewareHandler } from './honoTypes';
-import { SENTRY_HONO_MIDDLEWARE } from './constants';
+import { SENTRY_HONO_MIDDLEWARE, SENTRY_MIDDLEWARE_SPAN } from './constants';
 import { defaultShouldHandleError } from './defaultShouldHandleError';
 import { sentryOriginalTraps } from './sentryOriginalTraps';
 
@@ -22,9 +22,10 @@ const MIDDLEWARE_ORIGIN = 'auto.middleware.hono';
  * (onion order: A → B → handler → B → A would otherwise nest B under A).
  */
 export function wrapMiddlewareWithSpan(handler: MiddlewareHandler): MiddlewareHandler {
+  const marks = handler as unknown as Record<PropertyKey, unknown>;
   // Never turn Sentry's own request/response middleware into a middleware span — e.g. when an
   // auto-instrumented sub-app carrying it is mounted into a parent and its handlers get wrapped.
-  if ((handler as unknown as Record<PropertyKey, unknown>)[SENTRY_HONO_MIDDLEWARE]) {
+  if (marks[SENTRY_HONO_MIDDLEWARE] || marks[SENTRY_MIDDLEWARE_SPAN] === false) {
     return handler;
   }
 
@@ -37,8 +38,9 @@ export function wrapMiddlewareWithSpan(handler: MiddlewareHandler): MiddlewareHa
       const [context, next] = args;
       const activeSpan = getActiveSpan();
       const rootSpan = activeSpan ? getRootSpan(activeSpan) : undefined;
+      const spanName = marks[SENTRY_MIDDLEWARE_SPAN];
       const span = startInactiveSpan({
-        name: handler.name || '<anonymous>',
+        name: typeof spanName === 'string' ? spanName : handler.name || '<anonymous>',
         onlyIfParent: true,
         parentSpan: rootSpan,
         attributes: {
