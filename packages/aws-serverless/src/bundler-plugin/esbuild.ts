@@ -17,12 +17,18 @@ function getBuildDir(): string {
 }
 
 /**
- * The `@sentry/node` esbuild plugin for AWS Lambda functions.
+ * Uploads source maps and instruments supported Node.js libraries in the bundle when you build a Lambda function
+ * with esbuild.
  *
- * `@sentry/server-utils` is part of this package's build and is not installed, so the plugin resolves the imports
- * that it injects into instrumented packages to the copy that the SDK uses.
+ * @example
+ * ```ts
+ * import { sentryEsbuildPlugin } from '@sentry/aws-serverless/esbuild';
+ * await esbuild.build({ plugins: [sentryEsbuildPlugin({ org: '…', project: '…' })] });
+ * ```
  */
 export function sentryEsbuildPlugin(options?: SentryEsbuildPluginOptions): ReturnType<typeof sentryNodeEsbuildPlugin> {
+  // `@sentry/server-utils` is part of this package's build and is not installed, so the imports that the plugin
+  // injects into instrumented packages must resolve to the copy that the SDK uses.
   const buildDir = getBuildDir();
 
   return sentryNodeEsbuildPlugin({
