@@ -103,11 +103,15 @@ files. ESLint packages in the repo belong to legacy and E2E test apps.
 
 ## Tests
 
-- Test SDK behavior with the real SDK in an integration test (`dev-packages/*-integration-tests`) or an E2E test
-  (`dev-packages/e2e-tests`). Extend an existing suite or app before you add a new one.
-- Write unit tests for pure functions and self-contained logic. Do not write a unit test that mocks the SDK, the
+- Prefer integration tests over unit tests. Test SDK behavior with the real SDK in an integration test
+  (`dev-packages/*-integration-tests`) or an E2E test (`dev-packages/e2e-tests`). Extend an existing suite or app before
+  you add a new one.
+- Avoid unit tests that map directly to the implementation. Keep unit tests (`packages/<name>/test/`) for complicated
+  self-contained logic, such as parsing, normalizing, or matching. Do not write a unit test that mocks the SDK, the
   instrumented library, or several modules, or that builds a framework's spans or requests by hand. If it needs more
   than one `vi.mock`, use an integration or E2E test instead.
+- You can write unit tests to check an implementation while you work, but do not commit them or add them to the PR
+  unless they are necessary.
 - Add few tests, each for a regression that could really ship. Do not add tests for coverage, or test the same behavior
   at two levels.
 - Use the `write-tests` skill before you write or change tests.

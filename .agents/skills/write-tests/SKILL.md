@@ -19,12 +19,12 @@ one broken behavior, not leave you going through a 40-line test body.
 
 Follow these steps in order before writing any test code.
 
-1. **Pick the level.** Test SDK behavior through the real SDK, and keep unit tests for logic that
-   needs no mocks.
+1. **Pick the level.** Prefer integration tests over unit tests. Test SDK behavior through the real
+   SDK, and keep unit tests for complicated logic that needs no mocks.
 
    | What you test                                                     | Where                                                               |
    | ----------------------------------------------------------------- | ------------------------------------------------------------------- |
-   | Pure logic: parsing, normalizing, matching, building attributes   | Vitest, `packages/<name>/test/`                                     |
+   | Complicated pure logic: parsing, normalizing, matching            | Vitest, `packages/<name>/test/`                                     |
    | Instrumentation or captured telemetry on a server runtime         | `dev-packages/{node,bun,deno,cloudflare}-integration-tests/suites/` |
    | Browser SDK behavior                                              | `dev-packages/browser-integration-tests/suites/`                    |
    | Bundler plugin output                                             | `dev-packages/bundler-plugin-integration-tests/`                    |
@@ -34,6 +34,10 @@ Follow these steps in order before writing any test code.
    you create a new one. Test each behavior at one level: if an integration or E2E test covers it, do
    not add a unit test for it too, mocked or not. Put the remaining cases in the same suite, or unit
    test only the pure function that decides them.
+
+   Do not write unit tests that map directly to the implementation, such as one test per branch or
+   helper of the code you just wrote. You can write unit tests to check an implementation while you
+   work, but do not commit them or add them to the PR unless they are necessary.
 
    **Parameterization differs by framework — pick the right one:**
 
