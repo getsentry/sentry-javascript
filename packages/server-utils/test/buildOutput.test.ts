@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -19,10 +20,19 @@ describe('server-utils build output', () => {
     expect(Object.keys(esm).sort()).toEqual(Object.keys(cjs).sort());
   });
 
-  it('exports the Mastra integration from the chunk targeted by the Cloudflare Vite plugin', async () => {
-    const { mastraIntegration } = await import(resolve(__dirname, '../build/esm/index.js'));
-    const chunk = await import(resolve(__dirname, '../build/esm/integrations/mastra.js'));
+  const mastraChunk = resolve(__dirname, '../build/esm/integrations/mastra.js');
 
-    expect(Object.values(chunk)).toContain(mastraIntegration);
+  it('exports only the Mastra integration from the chunk targeted by the Cloudflare Vite plugin', async () => {
+    const { mastraIntegration } = await import(resolve(__dirname, '../build/esm/index.js'));
+    const chunk = await import(mastraChunk);
+
+    expect(Object.values(chunk)).toEqual([mastraIntegration]);
+  });
+
+  it('keeps shared helpers out of the Mastra chunk', () => {
+    const { sources } = JSON.parse(readFileSync(`${mastraChunk}.map`, 'utf8')) as { sources: string[] };
+
+    expect(sources).toContain('../../../src/integrations/mastra.ts');
+    expect(sources.filter(source => !/\/src\/(integrations\/mastra[.-]|ai\/mastra\/)/.test(source))).toEqual([]);
   });
 });

@@ -94,13 +94,17 @@ export default configs.map(config =>
           ...config.output,
           codeSplitting: {
             groups: [
-              // Keep Mastra's shared dependencies in the entries that use them. A catch-all group
-              // also moves the Nitro module, breaking its relative path to the runtime plugin.
+              // Claim shared dependencies before Mastra so other integrations don't pull in
+              // the observability provider that Cloudflare injects into the Mastra chunk.
               {
-                name: 'shared',
-                test: /[\\/]src[\\/](ai|utils|orchestrion[\\/]config)[\\/]/,
+                name: 'shared-ai',
+                test: /[\\/]src[\\/]ai[\\/]/,
                 minShareCount: 2,
                 entriesAware: true,
+              },
+              {
+                name: 'channels',
+                test: /[\\/]src[\\/](tracing-channel|orchestrion[\\/](instrumentation|channels))\.ts$/,
               },
               { name: 'mastra', test: /[\\/]integrations[\\/]mastra\.ts$/ },
             ],
