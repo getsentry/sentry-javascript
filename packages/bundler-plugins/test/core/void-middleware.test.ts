@@ -42,6 +42,20 @@ function __sentryMiddlewareSpan(handler, span) {
 `);
   });
 
+  it('names the span of the auth middleware of Void', () => {
+    const authMiddleware = `async (c, next) => {
+  return runVoidAuthMiddleware(c, next, __voidAuthOptions, __voidAuthDatabase);
+}`;
+    const result = createCallSiteRewriter([voidMiddlewareRule]).transform(
+      `const app = new Hono();\napp.use(${authMiddleware});\n`,
+      'virtual:void-routes',
+    );
+
+    expect((result as { code: string }).code).toContain(
+      `app.use(__sentryMiddlewareSpan(${authMiddleware}, "void.auth"));`,
+    );
+  });
+
   it('marks the env check that Void adds to the outer app of the Node.js target for no span', () => {
     const result = createCallSiteRewriter([voidMiddlewareRule]).transform(
       'const app = new Hono();\napp.use("*", async (c, next) => next());\n',

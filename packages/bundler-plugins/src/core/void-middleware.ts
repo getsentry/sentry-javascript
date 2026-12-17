@@ -7,7 +7,7 @@ import type {
   ImportDeclarationNode,
   MemberExpressionNode,
 } from '../rewriter/ast';
-import { walk } from '../rewriter/ast';
+import { isCallToMethod, walk } from '../rewriter/ast';
 import type { RewriteRule } from '../rewriter/rewriter';
 
 const MARK_FUNCTION = '__sentryMiddlewareSpan';
@@ -23,6 +23,9 @@ function ${MARK_FUNCTION}(handler, span) {
 `;
 
 const MIDDLEWARE_DIR = '/middleware/';
+
+const AUTH_MIDDLEWARE_FUNCTION = 'runVoidAuthMiddleware';
+const AUTH_SPAN_NAME = 'void.auth';
 
 /**
  * The path of a middleware file in `middleware/`, without the extension. Void also reads the directories
@@ -41,10 +44,21 @@ function isAppUse(node: BaseNode): node is CallExpressionNode {
   return callee?.type === 'MemberExpression' && callee.object?.name === 'app' && callee.property?.name === 'use';
 }
 
+function getSpanName(arg: BaseNode, fileNames: Map<string, string>): string | undefined {
+  if (arg.type === 'Identifier') return fileNames.get((arg as IdentifierNode).name);
+
+  let isAuthMiddleware = false;
+  walk(arg, node => {
+    isAuthMiddleware ||= isCallToMethod(node, AUTH_MIDDLEWARE_FUNCTION);
+  });
+  return isAuthMiddleware ? AUTH_SPAN_NAME : undefined;
+}
+
 /**
  * Void registers the middleware of an app in the modules that it generates: its own middleware, and the default
- * export of each file in `middleware/`. The rule turns off the spans of Void's own middleware. It names the span of
- * a middleware file after the file, because the default export of such a file has no name.
+ * export of each file in `middleware/`. The rule turns off the spans of Void's own middleware. The auth middleware
+ * keeps a span, because it reads the session on each request. The rule names the span of a middleware file after
+ * the file, because the default export of such a file has no name.
  */
 export const voidMiddlewareRule: RewriteRule = {
   name: 'void-middleware',
@@ -65,9 +79,9 @@ export const voidMiddlewareRule: RewriteRule = {
       for (const arg of node.arguments ?? []) {
         // A string is the path of the middleware.
         if (arg.type === 'Literal' || arg.type === 'SpreadElement') continue;
-        const fileName = arg.type === 'Identifier' ? fileNames.get((arg as IdentifierNode).name) : undefined;
+        const spanName = getSpanName(arg, fileNames);
         state.insert(arg.start, `${MARK_FUNCTION}(`);
-        state.insert(arg.end, `, ${fileName === undefined ? 'false' : JSON.stringify(fileName)})`);
+        state.insert(arg.end, `, ${spanName === undefined ? 'false' : JSON.stringify(spanName)})`);
         marked = true;
       }
     });
