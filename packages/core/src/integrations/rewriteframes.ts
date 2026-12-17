@@ -50,7 +50,8 @@ interface RewriteFramesOptions {
 }
 
 /**
- * Rewrite event frames paths.
+ * Rewrites the file paths in stack frames, for example to strip a build directory, so they match the source maps you
+ * upload.
  */
 export const rewriteFramesIntegration = defineIntegration((options: RewriteFramesOptions = {}) => {
   const root = options.root;

@@ -69,6 +69,10 @@ const _wasmIntegration = ((options: WasmIntegrationOptions = {}) => {
   };
 }) satisfies IntegrationFn;
 
+/**
+ * Adds debug information to WebAssembly stack frames, so Sentry can symbolicate them with the debug files you
+ * upload.
+ */
 export const wasmIntegration = defineIntegration(_wasmIntegration);
 
 const PARSER_REGEX = /^(.*?):wasm-function\[\d+\]:(0x[a-fA-F0-9]+)$/;

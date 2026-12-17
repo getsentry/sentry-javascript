@@ -34,10 +34,11 @@ sentryTest('should queue and retry events when they fail to send', async ({ getL
   // The previous event should now be queued
 
   // This will force the page to be reloaded and a new event to be sent
-  const eventData = await getMultipleSentryEnvelopeRequests<Event>(page, 3, { url, timeout: 10_000 });
-
-  // Filter out any client reports
-  const events = eventData.filter(e => !('discarded_events' in e));
+  const events = await getMultipleSentryEnvelopeRequests<Event>(page, 2, {
+    url,
+    envelopeType: 'event',
+    timeout: 10_000,
+  });
 
   expect(events).toHaveLength(2);
 
