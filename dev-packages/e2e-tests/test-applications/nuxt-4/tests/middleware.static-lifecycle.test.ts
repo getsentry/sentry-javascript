@@ -52,7 +52,7 @@ test.describe('Server Middleware Instrumentation', () => {
             'sentry.op': 'middleware',
             'sentry.origin': 'auto.middleware.nuxt',
             'http.request.method': 'GET',
-            'http.route': '/api/middleware-test',
+            'url.path': '/api/middleware-test',
           }),
           parent_span_id: expect.stringMatching(/[a-f0-9]{16}/),
           span_id: expect.stringMatching(/[a-f0-9]{16}/),

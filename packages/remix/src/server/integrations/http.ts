@@ -13,7 +13,10 @@ const _httpIntegration = ((options: HttpOptions = {}) => {
 }) satisfies IntegrationFn;
 
 /**
- * The http integration instruments Node's internal http and https modules.
- * It creates breadcrumbs and spans for outgoing HTTP requests which will be attached to the currently active span.
+ * Traces outgoing HTTP requests made with `node:http` and `node:https`, records breadcrumbs for them, and keeps each
+ * incoming request in its own scope.
+ *
+ * This is central to using the SDK on the server: without it, request context isolation does not work as expected,
+ * and data from concurrent requests can end up on the wrong events.
  */
 export const httpIntegration: typeof _httpIntegration = defineIntegration(_httpIntegration);
