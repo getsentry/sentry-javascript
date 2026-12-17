@@ -66,7 +66,7 @@ export function makeFetchTransport(
       // SDK versions or an API gateway that mangles binary bodies. It gets the plain envelope instead.
       if (compressedBody && options.tunnel && (response.status === 415 || response.status === 400)) {
         canCompress = false;
-        return makeRequest(request);
+        return await makeRequest(request);
       }
 
       return {
