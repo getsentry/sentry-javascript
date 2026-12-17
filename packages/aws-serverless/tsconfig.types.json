@@ -3,8 +3,8 @@
 
   // We don't ship this in the npm package (it exists purely for controlling what ends up in the AWS lambda layer), so
   // no need to build types for it.
-  // `run-lambda-handler.ts` is built as a standalone ESM-only artifact with no type
-  // output; its top-level await is not compilable under the repo-wide `module: commonjs`.
+  // `run-lambda-handler.ts` is built only in the ESM build, with no type output; its
+  // top-level await is not compilable under the repo-wide `module: commonjs`.
   "exclude": [
     "src/index.awslambda.ts",
     "src/run-lambda-handler.ts",
