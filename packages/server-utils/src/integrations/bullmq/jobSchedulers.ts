@@ -263,7 +263,8 @@ function logSkip(monitorSlug: string, reason: string): void {
   debug.log(`[${INTEGRATION_NAME}] Not monitoring ${monitorSlug}: ${reason}.`);
 }
 
-// Check-in ids are global in Sentry, so mix in the DSN and environment, not just the job.
+// Check-in ids are global in Sentry, so mix in the DSN and environment, not just the job. A `job.retry()` after the last
+// attempt reuses the closed check-in, since BullMQ keeps nothing per run that it changes.
 function getCheckInId(job: BullMQJob): string {
   const options = getClient()?.getOptions();
   return createHash('sha256')
