@@ -103,6 +103,11 @@ export function createTransport(
             debug.warn(`Sentry responded with status code ${response.statusCode} to sent event.`);
           }
 
+          if (response.statusCode !== undefined && response.statusCode >= 400 && response.statusCode !== 429) {
+            recordEnvelopeLoss('send_error');
+            return response;
+          }
+
           return response;
         },
         error => {
