@@ -143,15 +143,11 @@ export function mergeUsageAttributes(existing: SpanAttributes, incoming: SpanAtt
   return merged;
 }
 
-/**
- * Convention attributes only. Called on start and end — Mastra fills fields progressively.
- * `ancestorAgentName` is the name of the nearest `agent_run` above the span, used when a classifier's
- * own entity is not an agent.
- */
+/** Convention attributes only. Called on start and end — Mastra fills fields progressively. */
 export function getSpanAttributes(
   span: MastraExportedSpan,
   options: AttributeRecordingOptions,
-  ancestorAgentName?: string,
+  agentName?: string,
 ): SpanAttributes {
   const operationName = getOperation(span.type)?.operationName;
 
@@ -172,7 +168,7 @@ export function getSpanAttributes(
   }
 
   if (span.type === 'classifier_evaluation') {
-    addEvaluationAttributes(attributes, span, ancestorAgentName);
+    addEvaluationAttributes(attributes, span, agentName);
   }
 
   if (span.errorInfo) {
@@ -268,14 +264,14 @@ function addToolAttributes(
 function addEvaluationAttributes(
   attributes: SpanAttributes,
   span: MastraExportedSpan,
-  ancestorAgentName: string | undefined,
+  agentName: string | undefined,
 ): void {
   const attrs = span.attributes ?? {};
 
   attributes[GEN_AI_REQUEST_MODEL] = attrs.modelId;
   attributes[GEN_AI_PROVIDER_NAME] = attrs.provider;
   // A classifier inherits the entity of its parent span, which is often a tool, processor or workflow.
-  attributes[GEN_AI_AGENT_NAME] = span.entityType === 'agent' ? (span.entityName ?? span.entityId) : ancestorAgentName;
+  attributes[GEN_AI_AGENT_NAME] = span.entityType === 'agent' ? (span.entityName ?? span.entityId) : agentName;
   Object.assign(attributes, getUsageAttributes(attrs.usage));
 }
 
