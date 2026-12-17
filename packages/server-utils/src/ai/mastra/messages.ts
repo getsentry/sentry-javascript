@@ -73,13 +73,15 @@ export function outputMessages(output: unknown): string | undefined {
     if (
       value != null &&
       !(Array.isArray(value) && !value.length) &&
-      !['text', 'reasoning', 'toolCalls'].includes(key)
+      !['text', 'reasoning', 'reasoningText', 'toolCalls', 'warnings'].includes(key)
     ) {
       return serialize(output);
     }
   }
   const parts: Array<Record<string, unknown>> = [];
-  if ('reasoning' in output && output.reasoning != null) {
+  if ('reasoningText' in output && typeof output.reasoningText === 'string' && output.reasoningText) {
+    parts.push({ type: 'reasoning', content: output.reasoningText });
+  } else if ('reasoning' in output && output.reasoning != null) {
     if (typeof output.reasoning === 'string') {
       parts.push({ type: 'reasoning', content: output.reasoning });
     } else {
