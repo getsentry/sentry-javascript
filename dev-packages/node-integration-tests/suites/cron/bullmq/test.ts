@@ -22,7 +22,7 @@ describeWithDockerCompose('bullmq job scheduler check-ins', { workingDirectory: 
           const checkIns: SerializedCheckIn[] = [];
           await createRunner()
             .unordered()
-            .expectN(11, { check_in: checkIn => void checkIns.push(checkIn) })
+            .expectN(10, { check_in: checkIn => void checkIns.push(checkIn) })
             .start()
             .completed();
 
@@ -66,7 +66,7 @@ describeWithDockerCompose('bullmq job scheduler check-ins', { workingDirectory: 
               monitor_config: patternConfig,
             }),
           ]);
-          // The retry updates the first attempt's check-in, and Sentry measures its duration.
+          // The retry closes the first attempt's check-in, and Sentry measures its duration.
           const retryCheckInId = retryCheckIns[0]?.check_in_id;
           expect(retryCheckIns).toEqual([
             expect.objectContaining({
@@ -74,14 +74,9 @@ describeWithDockerCompose('bullmq job scheduler check-ins', { workingDirectory: 
               check_in_id: retryCheckInId,
               monitor_config: retryConfig,
             }),
-            expect.objectContaining({
-              status: 'in_progress',
-              check_in_id: retryCheckInId,
-              monitor_config: retryConfig,
-            }),
             expect.objectContaining({ status: 'ok', check_in_id: retryCheckInId, monitor_config: retryConfig }),
           ]);
-          expect(retryCheckIns[2]).not.toHaveProperty('duration');
+          expect(retryCheckIns[1]).not.toHaveProperty('duration');
           expect(sandboxedCheckIns).toEqual([
             expect.objectContaining({ status: 'in_progress', monitor_config: everyConfig }),
             expect.objectContaining({ status: 'ok', check_in_id: sandboxedCheckIns[0]?.check_in_id }),

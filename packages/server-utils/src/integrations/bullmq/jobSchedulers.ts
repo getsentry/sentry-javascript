@@ -148,11 +148,12 @@ export function instrumentWorker(
     try {
       const monitor = monitorFor(job);
       if (job && monitor) {
-        const { monitorSlug, checkInId, config } = monitor;
-        // Retries and reruns of stalled jobs update the first attempt's check-in, which may be on another worker.
-        captureCheckIn({ monitorSlug, status: 'in_progress', checkInId } as InProgressCheckInWithId, config);
         openMonitors.set(job, monitor);
+        // Retries and reruns of stalled jobs, which may run on other workers, close the first attempt's check-in.
+        // Another `in_progress` would reset its duration and count against Sentry's check-in rate limit.
         if (isFirstAttempt(job)) {
+          const { monitorSlug, checkInId, config } = monitor;
+          captureCheckIn({ monitorSlug, status: 'in_progress', checkInId } as InProgressCheckInWithId, config);
           startTimes.set(job, timestampInSeconds());
         }
       }
@@ -176,7 +177,7 @@ export function instrumentWorker(
         }
         const { monitorSlug, checkInId, config } = monitor;
         const start = startTimes.get(job);
-        // Without a start time, Sentry measures the duration from the first `in_progress` check-in.
+        // Retries have no start time, so Sentry measures the duration from the run's `in_progress` check-in.
         const duration = start === undefined ? undefined : timestampInSeconds() - start;
         // BullMQ fails some jobs, such as ones that started too often, without running the processor, so send the
         // config in case the check-in doesn't exist yet.

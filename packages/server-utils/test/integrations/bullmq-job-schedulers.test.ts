@@ -459,9 +459,17 @@ describe('bullmqJobSchedulerIntegration', () => {
     // Without a duration, Sentry measures from the first attempt's `in_progress` check-in.
     expect(checkIns).toEqual([
       { monitorSlug: 'reports-my-scheduler', status: 'in_progress', checkInId },
-      { monitorSlug: 'reports-my-scheduler', status: 'in_progress', checkInId },
       { monitorSlug: 'reports-my-scheduler', status: 'ok', checkInId },
     ]);
+  });
+
+  test.each([
+    ['a retry', { attemptsStarted: 2, attemptsMade: 1 }],
+    ['a rerun of a stalled job', { attemptsStarted: 2, attemptsMade: 0 }],
+  ])('sends no in_progress check-in for %s', (_, attempt) => {
+    runJob(schedulerJob('my-scheduler', { every: 60_000 }, attempt));
+
+    expect(captureCheckInSpy.mock.calls.map(([checkIn]) => checkIn.status)).toEqual(['ok']);
   });
 
   test('uses a different check-in id for each run', () => {
