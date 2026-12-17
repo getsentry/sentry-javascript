@@ -26,7 +26,7 @@ export function sharesSentrySlug(monitorSlug: string, key: string, label: string
     sentrySlugOwners.set(sentrySlug, null);
     DEBUG_BUILD &&
       debug.warn(
-        `[${integrationName}] Not monitoring ${owner.label} and ${label}: both use the Sentry monitor ${sentrySlug}. Give one scheduler a different id.`,
+        `[${integrationName}] Not monitoring ${owner.label} and ${label}: both use the Sentry monitor ${sentrySlug}. If that monitor exists, it reports missed check-ins until you give one scheduler a different id or exclude one with excludeJobs.`,
       );
   }
   return true;

@@ -394,6 +394,11 @@ describe('bullmqJobSchedulerIntegration', () => {
         'Not monitoring job scheduler "digest-daily" in queue "email" and job scheduler "daily" in queue "email-digest": both use the Sentry monitor email-digest-daily.',
       ),
     );
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /If that monitor exists, it reports missed check-ins until you give one scheduler a different id or exclude one with excludeJobs\.$/,
+      ),
+    );
   });
 
   test('closes a check-in that opened before its slug turned out to be shared', () => {
