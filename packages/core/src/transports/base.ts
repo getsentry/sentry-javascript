@@ -80,6 +80,8 @@ export function createTransport(
     const requestTask = (): PromiseLike<TransportMakeRequestResponse> =>
       makeRequest({ body: serializeEnvelope(filteredEnvelope) }).then(
         response => {
+          rateLimits = updateRateLimits(rateLimits, response);
+
           // Handle 413 Content Too Large
           // Loss of envelope content is expected so we record a send_error client report
           // https://develop.sentry.dev/sdk/expected-features/#dealing-with-network-failures
@@ -101,7 +103,6 @@ export function createTransport(
             debug.warn(`Sentry responded with status code ${response.statusCode} to sent event.`);
           }
 
-          rateLimits = updateRateLimits(rateLimits, response);
           return response;
         },
         error => {
