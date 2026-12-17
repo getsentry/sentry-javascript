@@ -63,7 +63,8 @@ export type UploadStaging = {
    * the chunk is written; `sourcemaps.assets` and `sourcemaps.ignore` are matched against it.
    *
    * Set `lostMapPath` to the path of the source map when the caller removes it from the output even
-   * if the chunk is skipped. A skipped chunk then goes to `errorHandler` and resolves to `'reported'`.
+   * if the chunk is skipped. A skipped chunk then goes to `errorHandler`, if there is one, and
+   * resolves to `'reported'`.
    */
   stage(input: {
     code: string;
@@ -963,7 +964,7 @@ export function createSentryBuildPluginManager(
 
           if (!result.ok) {
             logger.debug(`Not staging ${chunkName} for upload: ${result.reason}`);
-            if (input.lostMapPath === undefined) {
+            if (input.lostMapPath === undefined || !options.errorHandler) {
               return 'skipped';
             }
             handleRecoverableError(

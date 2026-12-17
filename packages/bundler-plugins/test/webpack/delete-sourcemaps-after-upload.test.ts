@@ -405,7 +405,7 @@ describe('sourcemaps.deleteSourcemapsAfterUpload (webpack)', () => {
     },
   };
 
-  it('drops the map it turned on for a bundle it could not prepare and logs an error', async () => {
+  it('drops the map it turned on for a bundle it could not prepare and warns', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     await build({
@@ -415,11 +415,8 @@ describe('sourcemaps.deleteSourcemapsAfterUpload (webpack)', () => {
 
     expect(fs.readdirSync(outDir).sort()).toEqual(['bundle.js']);
     expect(uploads).toHaveLength(0);
-    expect(errorSpy).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.objectContaining({ message: expect.stringContaining('was removed from the build output') }),
-    );
-    expect(warnSpy).not.toHaveBeenCalledWith(expect.stringContaining('Could not prepare'));
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('was removed from the build output'));
+    expect(errorSpy).not.toHaveBeenCalled();
   });
 
   it('fails the build and removes the staging folder when the `errorHandler` throws for a bundle it could not prepare', async () => {

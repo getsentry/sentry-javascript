@@ -649,7 +649,7 @@ describe('sourcemaps.deleteSourcemapsAfterUpload (rollup / rolldown)', () => {
     ['without a debug ID', foreignDebugIdPlugin, 'no-debug-id'],
     ['with a broken source map', breakSourceMapPlugin, 'invalid-source-map'],
   ])('for a chunk %s whose map it removes', (_, breakingPlugin, reason) => {
-    it('logs an error and keeps the build green without an `errorHandler`', async () => {
+    it('warns and keeps the build green without an `errorHandler`', async () => {
       const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
       const build = await rollup({
@@ -660,11 +660,8 @@ describe('sourcemaps.deleteSourcemapsAfterUpload (rollup / rolldown)', () => {
 
       expect(fs.readdirSync(outDir).sort()).toEqual(['entry.js']);
       expect(uploads).toHaveLength(0);
-      expect(errorSpy).toHaveBeenCalledWith(
-        expect.any(String),
-        expect.objectContaining({ message: expect.stringContaining('was removed from the build output') }),
-      );
-      expect(warnSpy).not.toHaveBeenCalledWith(expect.stringContaining('Could not prepare'));
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('was removed from the build output'));
+      expect(errorSpy).not.toHaveBeenCalled();
     });
 
     it('fails the build and removes the staging folder when the `errorHandler` throws', async () => {
