@@ -128,7 +128,7 @@ export function createFlueInstrumentation(options: FlueOptions = {}): FlueInstru
   // concurrent runs apart and gives a delegated subagent its own span: Flue nests a second `agent`
   // operation inside the parent's for `task` delegation, and the nesting is not bounded at two.
   // A plain map: the entry is removed in a `finally`, so it is bounded by concurrent agent runs.
-  const agentSpans = new Map<string, { span: Span; delegate?: string }>();
+  const agentSpans = new Map<string, Span>();
   // Capped, unlike the above: these are keyed off ids that only a matching end observation removes.
   const taskAgents = new LRUMap<string, string>(MAX_TRACKED_FLUE_SPANS);
   const toolSpans: SpanTracker = new LRUMap(MAX_TRACKED_FLUE_SPANS);
@@ -175,8 +175,7 @@ export function createFlueInstrumentation(options: FlueOptions = {}): FlueInstru
         return next();
       }
 
-      const delegate = ctx.taskId ? taskAgents.get(ctx.taskId) : undefined;
-      const agentName = delegate ?? ctx.agentName;
+      const agentName = ctx.taskId ? (taskAgents.get(ctx.taskId) ?? ctx.agentName) : ctx.agentName;
       const openAgentSpan = () =>
         startSpan(
           {
@@ -190,7 +189,7 @@ export function createFlueInstrumentation(options: FlueOptions = {}): FlueInstru
             },
           },
           async (span: Span) => {
-            agentSpans.set(operationId, { span, delegate });
+            agentSpans.set(operationId, span);
             try {
               return await next();
             } finally {
@@ -220,14 +219,13 @@ export function createFlueInstrumentation(options: FlueOptions = {}): FlueInstru
       // The agent operation that gets the span is the one the observations reference, and it knows
       // neither the agent's name nor the conversation: the submission wrapper carries the name, the
       // re-entry carries the conversation, and neither opens a span. Both arrive here instead.
-      const active = observation.operationId ? agentSpans.get(observation.operationId) : undefined;
-      if (active) {
-        const agentSpan = active.span;
+      const agentSpan = observation.operationId ? agentSpans.get(observation.operationId) : undefined;
+      if (agentSpan) {
         if (observation.conversationId) {
           agentSpan.setAttribute(GEN_AI_CONVERSATION_ID, observation.conversationId);
         }
         // Flue reports the root name even on observations for a delegated task.
-        if (observation.agentName && !active.delegate) {
+        if (observation.agentName && !observation.taskId) {
           agentSpan.setAttribute(GEN_AI_AGENT_NAME, observation.agentName);
           agentSpan.updateName(`invoke_agent ${observation.agentName}`);
         }
