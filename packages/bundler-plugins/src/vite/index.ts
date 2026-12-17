@@ -54,7 +54,7 @@ function getViteMajorVersion(): string | undefined {
 /** The parts of a Vite environment that a `skipEnvironment` predicate can read. */
 export type SentryVitePluginEnvironment = {
   name: string;
-  config: { consumer?: string; environments: Record<string, unknown> };
+  config: { consumer?: string; environments: Record<string, unknown>; build: { outDir: string } };
 };
 
 /**

@@ -77,12 +77,17 @@ describe('sentryNitroVitePlugins', () => {
 
     expect(skipEnvironment).toHaveBeenCalledTimes(1);
     const isSkipped = skipEnvironment.mock.calls[0]![0] as (environment: unknown) => boolean;
-    const environments = { client: {}, ssr: {}, nitro: {} };
-    expect(isSkipped({ name: 'ssr', config: { consumer: 'server', environments } })).toBe(true);
-    expect(isSkipped({ name: 'nitro', config: { consumer: 'server', environments } })).toBe(false);
-    expect(isSkipped({ name: 'client', config: { consumer: 'client', environments } })).toBe(false);
-    expect(isSkipped({ name: 'ssr', config: { consumer: 'server', environments: { client: {}, ssr: {} } } })).toBe(
-      false,
-    );
+    const environments = { client: {}, ssr: {}, worker: {}, nitro: {} };
+    const environment = (name: string, outDir: string, names: object = environments) => ({
+      name,
+      config: { consumer: name === 'client' ? 'client' : 'server', environments: names, build: { outDir } },
+    });
+    expect(isSkipped(environment('ssr', '/app/node_modules/.nitro/vite/services/ssr'))).toBe(true);
+    expect(isSkipped(environment('ssr', 'C:\\app\\node_modules\\.nitro\\vite\\services\\ssr'))).toBe(true);
+    expect(isSkipped(environment('nitro', '/app/.output/server'))).toBe(false);
+    expect(isSkipped(environment('client', '/app/.output/public'))).toBe(false);
+    // A server environment that Nitro does not bundle again, such as one with its own output.
+    expect(isSkipped(environment('worker', '/app/dist/worker'))).toBe(false);
+    expect(isSkipped(environment('ssr', '/app/vite/services/ssr', { client: {}, ssr: {} }))).toBe(false);
   });
 });

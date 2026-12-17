@@ -31,15 +31,12 @@ type SentryVitePluginApi = { skipEnvironment?: (predicate: (environment: PluginE
 
 const NITRO_ENVIRONMENT = 'nitro';
 
-/**
- * `nitro/vite` bundles the output of every server environment besides `nitro`, such as a framework's `ssr`
- * environment, into Nitro's own output.
- */
+/** `nitro/vite` writes each service to `<buildDir>/vite/services/<name>` and bundles that output into its own. */
+const NITRO_SERVICE_OUT_DIR = /[\\/]vite[\\/]services[\\/][^\\/]+[\\/]?$/;
+
 function isNitroService(environment: PluginEnvironment): boolean {
   return (
-    environment.name !== NITRO_ENVIRONMENT &&
-    environment.config.consumer === 'server' &&
-    NITRO_ENVIRONMENT in environment.config.environments
+    NITRO_ENVIRONMENT in environment.config.environments && NITRO_SERVICE_OUT_DIR.test(environment.config.build.outDir)
   );
 }
 
