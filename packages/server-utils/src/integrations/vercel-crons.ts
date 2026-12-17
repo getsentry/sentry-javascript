@@ -13,6 +13,7 @@ import {
   stripUrlQueryAndFragment,
 } from '@sentry/core';
 import { DEBUG_BUILD } from '../debug-build';
+import type { MonitorSlugClaim } from '../utils/cronMonitorSlug';
 import { claimMonitorSlug } from '../utils/cronMonitorSlug';
 
 const INTEGRATION_NAME = 'VercelCrons' as const;
@@ -32,6 +33,7 @@ type MonitoredCron = {
   schedule: string;
   monitorSlug: string;
   monitorConfig: MonitorConfig;
+  claim: MonitorSlugClaim;
 };
 
 type RunningCheckIn = {
@@ -64,7 +66,7 @@ const _vercelCronsIntegration = (() => {
         }
 
         const cron = findCronOfRequest(crons, isolationScope.getScopeData().sdkProcessingMetadata.normalizedRequest);
-        if (!cron) {
+        if (!cron?.claim.active) {
           return;
         }
 
@@ -110,15 +112,7 @@ function getInjectedVercelCrons(): MonitoredCron[] {
     return [];
   }
 
-  if (!Array.isArray(crons)) {
-    return [];
-  }
-  const claimed = crons.filter(isVercelCron).map(cron => ({
-    cron: toMonitoredCron(cron),
-    claim: claimMonitorSlug(cron.path, cron.path, `cron job ${JSON.stringify(cron.path)}`, INTEGRATION_NAME, undefined),
-  }));
-  // Filter after claiming them all, since a later cron job can share the monitor of an earlier one.
-  return claimed.filter(({ claim }) => claim.active).map(({ cron }) => cron);
+  return Array.isArray(crons) ? crons.filter(isVercelCron).map(toMonitoredCron) : [];
 }
 
 function isVercelCron(cron: unknown): cron is { path: string; schedule: string } {
@@ -140,6 +134,7 @@ function toMonitoredCron({ path, schedule }: { path: string; schedule: string })
     // Same slug as in `@sentry/nextjs`.
     monitorSlug: path,
     monitorConfig: { maxRuntime: MAX_RUNTIME_MINUTES, schedule: { type: 'crontab', value: schedule } },
+    claim: claimMonitorSlug(path, path, `cron job ${JSON.stringify(path)}`, INTEGRATION_NAME, undefined),
   };
 }
 
