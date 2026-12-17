@@ -250,6 +250,47 @@ test('API route trace includes nest guard span and span started in guard is nest
   );
 });
 
+test('API route trace nests the parent guard span in the span of the guard that overrides it', async ({
+  baseURL,
+}) => {
+  const spansPromise = collectStreamedSpansUntilSegment(APP_NAME, 'GET /test-overriding-guard-instrumentation');
+
+  const response = await fetch(`${baseURL}/test-overriding-guard-instrumentation`);
+  expect(response.status).toBe(200);
+
+  const spans = await spansPromise;
+  const segmentSpan = spans.find(span => span.is_segment)!;
+  const guardSpans = spans.filter(span => span.attributes['sentry.origin']?.value === 'auto.middleware.nestjs.guard');
+  expect(guardSpans).toHaveLength(2);
+
+  const overridingGuardSpan = findSpan(guardSpans, 'ExampleOverridingGuard');
+  expect(overridingGuardSpan).toEqual(
+    nestMiddlewareSpan(segmentSpan, 'ExampleOverridingGuard', 'auto.middleware.nestjs.guard'),
+  );
+
+  // The overriding guard calls `super.canActivate()`
+  expect(findSpan(guardSpans, 'ExampleParentGuard')).toEqual({
+    ...nestMiddlewareSpan(segmentSpan, 'ExampleParentGuard', 'auto.middleware.nestjs.guard'),
+    parent_span_id: overridingGuardSpan!.span_id,
+  });
+});
+
+test('API route trace includes exactly one span for a guard that inherits canActivate from its parent', async ({
+  baseURL,
+}) => {
+  const spansPromise = collectStreamedSpansUntilSegment(APP_NAME, 'GET /test-inheriting-guard-instrumentation');
+
+  const response = await fetch(`${baseURL}/test-inheriting-guard-instrumentation`);
+  expect(response.status).toBe(200);
+
+  const spans = await spansPromise;
+  const segmentSpan = spans.find(span => span.is_segment)!;
+  const guardSpans = spans.filter(span => span.attributes['sentry.origin']?.value === 'auto.middleware.nestjs.guard');
+
+  // The span is named after the parent, because that is the class that implements `canActivate`
+  expect(guardSpans).toEqual([nestMiddlewareSpan(segmentSpan, 'ExampleParentGuard', 'auto.middleware.nestjs.guard')]);
+});
+
 test('API route trace includes nest pipe span for valid request', async ({ baseURL }) => {
   // Both pipe specs hit the same route, so the segment name alone does not tell their traces apart.
   const spansPromise = collectStreamedSpansUntilSegment(
