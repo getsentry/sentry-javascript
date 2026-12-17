@@ -115,6 +115,30 @@ export function copyReflectMetadata(from: object, to: object): void {
   }
 }
 
+// Set on every function by the language, or our own marker, which must only be on functions we instrumented.
+const UNCOPIED_FUNCTION_KEYS = new Set<string | symbol>([
+  'length',
+  'name',
+  'prototype',
+  'arguments',
+  'caller',
+  SENTRY_WRAPPED,
+]);
+
+/**
+ * Carry over what decorators left on `from` to the function that replaces it: reflect-metadata and own
+ * properties, including symbol keys.
+ */
+export function copyDecoratorState(from: object, to: object): void {
+  copyReflectMetadata(from, to);
+  for (const key of Reflect.ownKeys(from)) {
+    const propDescriptor = Object.getOwnPropertyDescriptor(from, key);
+    if (propDescriptor && !UNCOPIED_FUNCTION_KEYS.has(key)) {
+      Object.defineProperty(to, key, propDescriptor);
+    }
+  }
+}
+
 /**
  * Mark a target class as patched (for the given pass) so it's instrumented
  * only once, and to stay idempotent across repeated subscriptions/decoration.

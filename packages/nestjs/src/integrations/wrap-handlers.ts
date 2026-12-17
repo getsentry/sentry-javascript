@@ -11,7 +11,7 @@ import { resolveCronMonitor } from './cron-monitoring';
 import type { ReflectWithMetadata } from '../helpers';
 import type { AnyFn } from './helpers';
 import {
-  copyReflectMetadata,
+  copyDecoratorState,
   getBullMQProcessSpanOptions,
   getEventSpanOptions,
   isSentryCronMethod,
@@ -168,20 +168,6 @@ export function wrapBullMQProcess(process: AnyFn, queueName: string | undefined)
   };
 }
 
-const IGNORED_FUNCTION_PROPS = new Set<string | symbol>(['length', 'name', 'prototype', 'arguments', 'caller']);
-
-function copyOwnProperties(from: object, to: object): void {
-  for (const key of Reflect.ownKeys(from)) {
-    if (IGNORED_FUNCTION_PROPS.has(key) || Object.prototype.hasOwnProperty.call(to, key)) {
-      continue;
-    }
-    const propDescriptor = Object.getOwnPropertyDescriptor(from, key);
-    if (propDescriptor) {
-      Object.defineProperty(to, key, propDescriptor);
-    }
-  }
-}
-
 /**
  * Replace a method decorator's `descriptor.value` with a wrapped handler (via
  * `wrapHandler`), preserving the handler name, Reflect metadata, and own
@@ -197,8 +183,7 @@ export function patchMethodDescriptor(
   const handler = descriptor?.value as AnyFn | undefined;
   if (descriptor && handler && typeof handler === 'function' && !target?.__SENTRY_INTERNAL__ && !isWrapped(handler)) {
     const wrapped = wrapHandler(handler, target, propertyKey);
-    copyReflectMetadata(handler, wrapped);
-    copyOwnProperties(handler, wrapped);
+    copyDecoratorState(handler, wrapped);
     Object.defineProperty(wrapped, 'name', {
       value: handler.name || String(propertyKey),
       configurable: true,
