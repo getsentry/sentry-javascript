@@ -23,11 +23,10 @@ function createMethodProxy(method: AnyFn, handler: ProxyHandler<AnyFn>): AnyFn {
 }
 
 /**
- * `false` when a method from a class is already patched from an inherited class.
- * `true` when a method is needed to be patched either because has not been seen
- * or overwrites its parent and not recorded.
+ * Excludes methods already proxied, such as a class that inherits from a patched parent.
+ * Wrapping those again would create duplicate spans.
  */
-function shouldWrapMethod(method: unknown): method is AnyFn {
+function isUnwrappedMethod(method: unknown): method is AnyFn {
   return typeof method === 'function' && !methodProxies.has(method);
 }
 
@@ -142,7 +141,7 @@ export function patchInjectableTarget(
   }
 
   // middleware
-  if (shouldWrapMethod(proto.use)) {
+  if (isUnwrappedMethod(proto.use)) {
     proto.use = createMethodProxy(proto.use, {
       apply: (originalUse, thisArgUse, argsUse) => {
         const [req, res, next] = argsUse as unknown[];
@@ -160,7 +159,7 @@ export function patchInjectableTarget(
   }
 
   // guards
-  if (shouldWrapMethod(proto.canActivate)) {
+  if (isUnwrappedMethod(proto.canActivate)) {
     proto.canActivate = createMethodProxy(proto.canActivate, {
       apply: (originalCanActivate, thisArg, args) => {
         if (!args[0]) {
@@ -174,7 +173,7 @@ export function patchInjectableTarget(
   }
 
   // pipes
-  if (shouldWrapMethod(proto.transform)) {
+  if (isUnwrappedMethod(proto.transform)) {
     proto.transform = createMethodProxy(proto.transform, {
       apply: (originalTransform, thisArg, args) => {
         if (!args[0] || !args[1]) {
@@ -188,7 +187,7 @@ export function patchInjectableTarget(
   }
 
   // interceptors
-  if (shouldWrapMethod(proto.intercept)) {
+  if (isUnwrappedMethod(proto.intercept)) {
     proto.intercept = patchInterceptor(
       target,
       proto.intercept as AnyFn,
@@ -206,7 +205,7 @@ export function patchCatchTarget(target: CatchTarget): void {
   const proto = target?.prototype;
   if (
     !proto ||
-    !shouldWrapMethod(proto.catch) ||
+    !isUnwrappedMethod(proto.catch) ||
     target.__SENTRY_INTERNAL__ ||
     isTargetPatched(target, 'sentryPatchedCatch')
   ) {
