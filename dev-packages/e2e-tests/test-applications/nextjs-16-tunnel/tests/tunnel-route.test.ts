@@ -1,12 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { HTTP_REQUEST_METHOD, URL_FULL } from '@sentry/conventions/attributes';
-import {
-  getRequestBodyText,
-  getSpanOp,
-  waitForRequest,
-  waitForStreamedSpan,
-  waitForStreamedSpans,
-} from '@sentry-internal/test-utils';
+import { getSpanOp, waitForRequest, waitForStreamedSpan, waitForStreamedSpans } from '@sentry-internal/test-utils';
 import type { Event, SerializedStreamedSpan } from '@sentry/core';
 
 test.skip(
@@ -34,7 +28,7 @@ test('sends the pageload span through the tunnel route', async ({ page, baseURL 
     response =>
       response.request().method() === 'POST' &&
       new URL(response.url()).origin === baseURL &&
-      getRequestBodyText(response.request()).includes('pageload'),
+      (response.request().postData() ?? '').includes('pageload'),
   );
 
   await page.goto('/');
@@ -80,7 +74,7 @@ test('forwards events without the cookies of the browser', async ({ page, contex
     request =>
       request.method() === 'POST' &&
       new URL(request.url()).origin === baseURL &&
-      getRequestBodyText(request).includes('Tunnel route cookie test'),
+      (request.postData() ?? '').includes('Tunnel route cookie test'),
   );
   await page.evaluate(() => {
     setTimeout(() => {
@@ -110,7 +104,7 @@ test('does not create server spans for tunnel requests', async ({ page, baseURL 
     response =>
       response.request().method() === 'POST' &&
       new URL(response.url()).origin === baseURL &&
-      getRequestBodyText(response.request()).includes('pageload'),
+      (response.request().postData() ?? '').includes('pageload'),
   );
 
   await page.goto('/');

@@ -42,11 +42,7 @@ export function resolveBrowserTunnelOption(
 
   DEBUG_BUILD && debug.log(`Tunneling events to "${resolvedTunnel}"`);
 
-  // The SDK's tunnel helpers forward gzipped envelopes, unlike a tunnel the app serves itself.
-  return {
-    tunnel: resolvedTunnel,
-    transportOptions: { compression: 'gzip', ...withEnvelopeContentType(transportOptions) },
-  };
+  return { tunnel: resolvedTunnel, transportOptions: withEnvelopeContentType(transportOptions) };
 }
 
 /**
