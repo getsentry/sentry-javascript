@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
+import { build } from 'esbuild';
 import { describe, expect, it } from 'vitest';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -20,6 +21,21 @@ describe('server-utils build output', () => {
     expect(Object.keys(esm).sort()).toEqual(Object.keys(cjs).sort());
   });
 
+  it('keeps AI integrations out of the orchestrion config import graph', async () => {
+    const esmDir = resolve(__dirname, '../build/esm');
+    const { metafile } = await build({
+      absWorkingDir: esmDir,
+      entryPoints: ['orchestrion/config/index.js'],
+      packages: 'external',
+      bundle: true,
+      metafile: true,
+      write: false,
+    });
+
+    const sources = Object.keys(metafile.inputs).flatMap(file => chunkSources(resolve(esmDir, file)));
+    expect(sources.filter(source => source.includes('/src/ai/'))).toEqual([]);
+  });
+
   const mastraChunk = resolve(__dirname, '../build/esm/integrations/mastra.js');
 
   it('exports only the Mastra integration from the chunk targeted by the Cloudflare Vite plugin', async () => {
@@ -30,9 +46,14 @@ describe('server-utils build output', () => {
   });
 
   it('keeps shared helpers out of the Mastra chunk', () => {
-    const { sources } = JSON.parse(readFileSync(`${mastraChunk}.map`, 'utf8')) as { sources: string[] };
+    const sources = chunkSources(mastraChunk);
 
     expect(sources).toContain('../../../src/integrations/mastra.ts');
     expect(sources.filter(source => !/\/src\/(integrations\/mastra[.-]|ai\/mastra\/)/.test(source))).toEqual([]);
   });
 });
+
+function chunkSources(chunk: string): string[] {
+  const { sources } = JSON.parse(readFileSync(`${chunk}.map`, 'utf8')) as { sources: string[] };
+  return sources;
+}
