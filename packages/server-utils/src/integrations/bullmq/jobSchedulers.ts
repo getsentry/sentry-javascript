@@ -18,7 +18,7 @@ import { CHANNELS } from '../../orchestrion/channels';
 import { bullmqModuleNames } from '../../orchestrion/config/bullmq';
 import { invokeOrchestrionInstrumentation } from '../../orchestrion/instrumentation';
 import { cronExpressionToMonitorConfig } from '../../utils/cronMonitoring';
-import { claimMonitorSlug, logCronSkip } from '../../utils/cronMonitorSlug';
+import { isMonitorSlugUsable } from '../../utils/cronMonitorSlug';
 import * as diagnosticsChannel from '../../utils/diagnosticsChannel';
 import { BullMQTelemetry } from './index';
 
@@ -143,7 +143,6 @@ export function instrumentWorker(
   const monitorFor = (job: BullMQJob | undefined): Monitor | undefined => getMonitor(job, queueName, workerSettings);
 
   const startTimes = new WeakMap<object, number>();
-  // Closes the check-in a run opened, even if its slug has since turned out to be shared.
   const openMonitors = new WeakMap<object, Monitor>();
 
   // BullMQTelemetry captures the errors of every attempt.
@@ -225,17 +224,24 @@ function getMonitor(job: BullMQJob | undefined, queueName: string, settings: Wor
   const monitorSlug = `${queueName}-${schedulerId}`;
   const config = getConfigOrSkipReason(job, schedulerId, settings);
   if (typeof config === 'string') {
-    DEBUG_BUILD && logCronSkip(INTEGRATION_NAME, monitorSlug, config);
+    DEBUG_BUILD && logSkip(monitorSlug, config);
     return undefined;
   }
   const queue = typeof job.queueQualifiedName === 'string' ? job.queueQualifiedName : queueName;
-  const label = `job scheduler ${JSON.stringify(schedulerId)} in queue ${JSON.stringify(queueName)}`;
-  if (
-    !claimMonitorSlug(monitorSlug, JSON.stringify([queue, schedulerId]), label, INTEGRATION_NAME, 'excludeJobs').active
-  ) {
+  if (!isMonitorSlugUsable(monitorSlug, JSON.stringify([queue, schedulerId]))) {
     return undefined;
   }
   return { monitorSlug, checkInId: getCheckInId(job), config };
+}
+
+const loggedSkips = new Set<string>();
+
+function logSkip(monitorSlug: string, reason: string): void {
+  const key = `${monitorSlug}\n${reason}`;
+  if (!loggedSkips.has(key) && loggedSkips.size < 100) {
+    loggedSkips.add(key);
+    debug.log(`[${INTEGRATION_NAME}] Not monitoring ${monitorSlug}: ${reason}.`);
+  }
 }
 
 function getConfigOrSkipReason(job: BullMQJob, schedulerId: string, settings: WorkerSettings): MonitorConfig | string {
@@ -338,16 +344,9 @@ function getMonitorConfig(repeat: BullMQRepeatOptions | undefined, settings: Wor
     return "Sentry can't express its nthDayOfWeek";
   }
   const timezone = settings.major === 5 && repeat.utc ? 'UTC' : repeat.tz;
-  const config = cronExpressionToMonitorConfig(pattern, timezone, 'cron-parser');
-  if (config) {
-    return config;
-  }
-  if (!cronExpressionToMonitorConfig(pattern, 'UTC', 'cron-parser')) {
-    return `Sentry can't express its pattern ${JSON.stringify(repeat.pattern)}`;
-  }
-  return timezone
-    ? `its tz ${JSON.stringify(timezone)} is not an IANA time zone name`
-    : "Sentry can't tell the server's time zone";
+  return (
+    cronExpressionToMonitorConfig(pattern, timezone, 'cron-parser') || "Sentry can't convert its pattern or time zone"
+  );
 }
 
 // cron-parser 4 reads `{ pattern: '0 9 * * 1', nthDayOfWeek: 2 }` like `0 9 * * 1#2`, and applies `nthDayOfWeek` to
