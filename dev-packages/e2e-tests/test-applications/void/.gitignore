@@ -1,6 +1,7 @@
 dist
 .void
 .void-wrangler.jsonc
+void.lock.json
 .cloudflare
 .wrangler
 test-results

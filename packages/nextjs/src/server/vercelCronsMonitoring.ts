@@ -1,13 +1,25 @@
-import type { Span } from '@sentry/core';
-import { _INTERNAL_safeDateNow, captureCheckIn, debug, getIsolationScope, spanToJSON } from '@sentry/core';
+import type { MonitorConfig, Span } from '@sentry/core';
+import {
+  _INTERNAL_safeDateNow,
+  captureCheckIn,
+  debug,
+  getIsolationScope,
+  parseStringToURLObject,
+  spanToJSON,
+} from '@sentry/core';
 import { DEBUG_BUILD } from '../common/debug-build';
 import type { VercelCronsConfig } from '../common/types';
 
-// Attribute keys for storing cron check-in data on spans
-const ATTR_SENTRY_CRON_CHECK_IN_ID = 'sentry.cron.checkInId';
-const ATTR_SENTRY_CRON_MONITOR_SLUG = 'sentry.cron.monitorSlug';
-const ATTR_SENTRY_CRON_START_TIME = 'sentry.cron.startTime';
-const ATTR_SENTRY_CRON_SCHEDULE = 'sentry.cron.schedule';
+type VercelCron = NonNullable<VercelCronsConfig>[number];
+
+type RunningCheckIn = {
+  checkInId: string;
+  monitorSlug: string;
+  monitorConfig: MonitorConfig;
+  startTimeInSeconds: number;
+};
+
+const runningCheckIns = new WeakMap<Span, RunningCheckIn>();
 
 /**
  * Gets the Vercel crons configuration that was injected at build time.
@@ -29,21 +41,32 @@ function getVercelCronsConfig(): VercelCronsConfig {
   }
 }
 
+function findCronByRequestUrl(crons: VercelCron[], requestUrl: string | undefined): VercelCron | undefined {
+  const url = requestUrl ? parseStringToURLObject(requestUrl) : undefined;
+  if (!url) {
+    return undefined;
+  }
+
+  const pathWithQuery = `${url.pathname}${url.search}`;
+  return crons.find(cron => cron.path === pathWithQuery) ?? crons.find(cron => cron.path === url.pathname);
+}
+
 /**
  * Checks if the request is a Vercel cron request and starts a check-in if it matches a configured cron.
+ *
+ * Matches the URL of the request, or `route` if it is given.
  */
-export function maybeStartCronCheckIn(span: Span, route: string | undefined): void {
+export function maybeStartCronCheckIn(rootSpan: Span, route?: string): void {
   const vercelCronsConfig = getVercelCronsConfig();
-  if (!vercelCronsConfig || !route) {
+  if (!vercelCronsConfig || runningCheckIns.has(rootSpan)) {
     return;
   }
 
   // The strategy here is to check if the request is a Vercel cron
   // request by checking the user agent, vercel always sets the user agent to 'vercel-cron/1.0'
 
-  const headers = getIsolationScope().getScopeData().sdkProcessingMetadata?.normalizedRequest?.headers as
-    | Record<string, string | string[] | undefined>
-    | undefined;
+  const normalizedRequest = getIsolationScope().getScopeData().sdkProcessingMetadata?.normalizedRequest;
+  const headers = normalizedRequest?.headers as Record<string, string | string[] | undefined> | undefined;
 
   if (!headers) {
     return;
@@ -54,7 +77,9 @@ export function maybeStartCronCheckIn(span: Span, route: string | undefined): vo
     return;
   }
 
-  const matchedCron = vercelCronsConfig.find(cron => cron.path === route);
+  const matchedCron = route
+    ? vercelCronsConfig.find(cron => cron.path === route)
+    : findCronByRequestUrl(vercelCronsConfig, normalizedRequest?.url);
   if (!matchedCron?.path || !matchedCron.schedule) {
     return;
   }
@@ -62,23 +87,17 @@ export function maybeStartCronCheckIn(span: Span, route: string | undefined): vo
   // Use raw path as monitor slug to match legacy wrapApiHandlerWithSentryVercelCrons behavior,
   // so migration from automaticVercelMonitors to vercelCronsMonitoring keeps the same monitors.
   const monitorSlug = matchedCron.path;
-  const startTime = _INTERNAL_safeDateNow() / 1000;
+  const monitorConfig: MonitorConfig = {
+    maxRuntime: 60 * 12,
+    schedule: { type: 'crontab', value: matchedCron.schedule },
+  };
+  const startTimeInSeconds = _INTERNAL_safeDateNow() / 1000;
 
-  const checkInId = captureCheckIn(
-    { monitorSlug, status: 'in_progress' },
-    {
-      maxRuntime: 60 * 12,
-      schedule: { type: 'crontab', value: matchedCron.schedule },
-    },
-  );
+  const checkInId = captureCheckIn({ monitorSlug, status: 'in_progress' }, monitorConfig);
 
   DEBUG_BUILD && debug.log(`[Cron] Started check-in for "${monitorSlug}" with ID "${checkInId}"`);
 
-  // Store marking attributes on the span so we can complete the check-in later
-  span.setAttribute(ATTR_SENTRY_CRON_CHECK_IN_ID, checkInId);
-  span.setAttribute(ATTR_SENTRY_CRON_MONITOR_SLUG, monitorSlug);
-  span.setAttribute(ATTR_SENTRY_CRON_START_TIME, startTime);
-  span.setAttribute(ATTR_SENTRY_CRON_SCHEDULE, matchedCron.schedule);
+  runningCheckIns.set(rootSpan, { checkInId, monitorSlug, monitorConfig, startTimeInSeconds });
 }
 
 /**
@@ -86,45 +105,23 @@ export function maybeStartCronCheckIn(span: Span, route: string | undefined): vo
  * Should be called from the spanEnd event handler.
  */
 export function maybeCompleteCronCheckIn(span: Span): void {
-  const spanData = spanToJSON(span).attributes;
-  const checkInId = spanData?.[ATTR_SENTRY_CRON_CHECK_IN_ID];
-  const monitorSlug = spanData?.[ATTR_SENTRY_CRON_MONITOR_SLUG];
-  const startTime = spanData?.[ATTR_SENTRY_CRON_START_TIME];
-  const schedule = spanData?.[ATTR_SENTRY_CRON_SCHEDULE];
-
-  if (!checkInId || !monitorSlug || typeof startTime !== 'number') {
+  const checkIn = runningCheckIns.get(span);
+  if (!checkIn) {
     return;
   }
 
-  const duration = _INTERNAL_safeDateNow() / 1000 - startTime;
+  runningCheckIns.delete(span);
+
+  const { checkInId, monitorSlug, monitorConfig, startTimeInSeconds } = checkIn;
   const spanStatus = spanToJSON(span).status;
   // Span status is 'ok' for success, undefined for unset, or an error message like 'internal_error'
-  const checkInStatus = spanStatus && spanStatus !== 'ok' ? 'error' : 'ok';
+  const status = spanStatus && spanStatus !== 'ok' ? 'error' : 'ok';
 
   // Include monitor_config for upsert in case the in_progress check-in was lost
-  const monitorConfig =
-    typeof schedule === 'string'
-      ? {
-          maxRuntime: 60 * 12,
-          schedule: { type: 'crontab' as const, value: schedule },
-        }
-      : undefined;
-
   captureCheckIn(
-    {
-      checkInId: checkInId as string,
-      monitorSlug: monitorSlug as string,
-      status: checkInStatus,
-      duration,
-    },
+    { checkInId, monitorSlug, status, duration: _INTERNAL_safeDateNow() / 1000 - startTimeInSeconds },
     monitorConfig,
   );
 
-  // Cleanup marking attributes so they don't pollute user span data
-  span.setAttribute(ATTR_SENTRY_CRON_CHECK_IN_ID, undefined);
-  span.setAttribute(ATTR_SENTRY_CRON_MONITOR_SLUG, undefined);
-  span.setAttribute(ATTR_SENTRY_CRON_START_TIME, undefined);
-  span.setAttribute(ATTR_SENTRY_CRON_SCHEDULE, undefined);
-
-  DEBUG_BUILD && debug.log(`[Cron] Completed check-in for "${monitorSlug}" with status "${checkInStatus}"`);
+  DEBUG_BUILD && debug.log(`[Cron] Completed check-in for "${monitorSlug}" with status "${status}"`);
 }

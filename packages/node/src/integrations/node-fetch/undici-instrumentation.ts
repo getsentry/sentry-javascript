@@ -23,13 +23,12 @@ import {
   debug,
   getClient,
   isSentryRequestUrl,
-  getSanitizedUrlString,
+  getSanitizedUrlStringFromUrlObject,
   getSpanStatusFromHttpCode,
   hasSpanStreamingEnabled,
   HTTP_SPAN_NAME_FALLBACK,
   isTracingSuppressed,
   LRUMap,
-  parseUrl,
   safeCallback,
   SEMANTIC_ATTRIBUTE_SENTRY_CUSTOM_SPAN_NAME,
   SPAN_STATUS_ERROR,
@@ -276,7 +275,7 @@ function onRequestCreated(config: NodeFetchOptions, { request }: RequestMessage)
   } else if (isDataUrl) {
     spanName = `${request.method || 'GET'} ${stripDataUrlContent(url)}`;
   } else {
-    spanName = `${requestMethod} ${getSanitizedUrlString(parseUrl(requestUrl.toString()))}`;
+    spanName = `${requestMethod} ${getSanitizedUrlStringFromUrlObject(requestUrl)}`;
   }
 
   const span = startInactiveSpan({

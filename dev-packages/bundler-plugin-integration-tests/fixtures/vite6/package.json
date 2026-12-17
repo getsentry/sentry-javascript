@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "vite": "6.4.1",
-    "@sentry/bundler-plugins": "11.27.0"
+    "vite": "6.4.6",
+    "@sentry/bundler-plugins": "11.28.0"
   }
 }

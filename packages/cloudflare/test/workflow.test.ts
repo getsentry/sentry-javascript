@@ -2,6 +2,7 @@
 import { getDefaultIsolationScope, getIsolationScope, startSpan, withIsolationScope } from '@sentry/core';
 import type { WorkflowEvent, WorkflowStep, WorkflowStepConfig } from 'cloudflare:workers';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { instrumentContext } from '../src/utils/instrumentContext';
 import { getInvocationState } from '../src/utils/invocationContext';
 import { deterministicTraceIdFromInstanceId, instrumentWorkflowWithSentry } from '../src/workflows';
 import { resetSdk } from './testUtils';
@@ -198,11 +199,13 @@ describe.skipIf(NODE_MAJOR_VERSION < 20)('workflows', () => {
     }
 
     const TestWorkflowInstrumented = instrumentWorkflowWithSentry(getSentryOptions, NativeCtxWorkflow as any);
-    const workflow = new TestWorkflowInstrumented(mockContext, {}) as NativeCtxWorkflow;
+    // A handler that the SDK wrapped passes on its copy of the ctx
+    const handlerCtx = instrumentContext(mockContext);
+    const workflow = new TestWorkflowInstrumented(handlerCtx, {}) as NativeCtxWorkflow;
 
     // workerd rejects anything but its own ExecutionContext in the WorkflowEntrypoint constructor
     expect(constructorCtx).toBe(mockContext);
-    expect(Object.getPrototypeOf(workflow.ctx)).toBe(mockContext);
+    expect(Object.getPrototypeOf(workflow.ctx)).toBe(handlerCtx);
   });
 
   test('workflow step and final flush waitUntil promises can be drained by the Cloudflare Vitest worker pool', async () => {

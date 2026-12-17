@@ -351,7 +351,9 @@ export {
   mergeBaggageHeaders,
 } from './utils/baggage';
 export {
+  // oxlint-disable-next-line typescript/no-deprecated
   getSanitizedUrlString,
+  // oxlint-disable-next-line typescript/no-deprecated
   parseUrl,
   stripUrlQueryAndFragment,
   parseStringToURLObject,

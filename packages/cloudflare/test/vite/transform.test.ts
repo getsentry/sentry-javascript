@@ -549,9 +549,23 @@ describe('Durable Object class wrapping', () => {
     expect(transform(code, ctx)).toBeUndefined();
   });
 
-  it('ignores non-class named exports', () => {
-    const code = 'export const MyDurableObject = 42;';
-    expect(transform(code, ctx)).toBeUndefined();
+  // The form of the entry that Void generates. The class comes from an expression the transform cannot follow,
+  // so it may already be wrapped where it is defined.
+  it('wraps a DO class assigned to an exported binding', () => {
+    const code = ["import definition from './do';", 'export const MyDurableObject = definition.class;'].join('\n');
+
+    const result = transform(code, ctx)!;
+    expect(result.code).toBe(
+      [
+        "import * as __SENTRY__ from '@sentry/cloudflare';",
+        "import definition from './do';",
+        'export { __SENTRY_WRAPPED_MyDurableObject__ as MyDurableObject };',
+        'const MyDurableObject = definition.class;',
+        'const __SENTRY_WRAPPED_MyDurableObject__ = __SENTRY__._INTERNAL_wrapUnlessInstrumented(__SENTRY__.instrumentDurableObjectWithSentry, (env) => ({}), MyDurableObject);',
+        '',
+      ].join('\n'),
+    );
+    expect(result.wrappedClasses).toEqual(new Set(['MyDurableObject']));
   });
 
   it('wraps a DO class exported via a specifier list', () => {

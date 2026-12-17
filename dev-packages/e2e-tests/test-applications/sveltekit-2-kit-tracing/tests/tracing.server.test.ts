@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { HTTP_RESPONSE_STATUS_CODE, HTTP_URL } from '@sentry/conventions/attributes';
 import { collectStreamedSpansUntilSegment, waitForStreamedSpan } from '@sentry-internal/test-utils';
@@ -167,12 +168,13 @@ test('server trace includes form action span', async ({ page }) => {
   { description: 'a request without a route', path: '/route-that-does-not-exist', responseStatus: 404 },
 ].forEach(({ description, path, responseStatus }) => {
   test(`sets the response status on the server span of ${description}`, async ({ request, baseURL }) => {
+    const traceId = randomUUID().replaceAll('-', '');
     const serverSpanPromise = waitForStreamedSpan('sveltekit-2-kit-tracing', span => {
       // A request without a route has no `url.full`, so match the `http.url` that SvelteKit sets on each root span.
-      return span.is_segment && span.attributes[HTTP_URL]?.value === `${baseURL}${path}`;
+      return span.is_segment && span.trace_id === traceId && span.attributes[HTTP_URL]?.value === `${baseURL}${path}`;
     });
 
-    const response = await request.get(path);
+    const response = await request.get(path, { headers: { 'sentry-trace': `${traceId}-1234567890123456-1` } });
     expect(response.status()).toBe(responseStatus);
 
     const serverSpan = await serverSpanPromise;

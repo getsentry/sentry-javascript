@@ -100,6 +100,24 @@ describe('addOutgoingRequestBreadcrumb', () => {
     expect(callArg.data?.['url.query']).toBeUndefined();
   });
 
+  it('keeps a non-default port in the URL', () => {
+    addOutgoingRequestBreadcrumb(makeMockRequest({ port: 8080 }), makeMockResponse());
+
+    expect(breadcrumbsModule.addBreadcrumb).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ url: 'http://example.com:8080/api/test' }) }),
+      expect.anything(),
+    );
+  });
+
+  it('uses an empty URL when the request URL cannot be parsed', () => {
+    addOutgoingRequestBreadcrumb(makeMockRequest({ host: 'exa mple.com' }), makeMockResponse());
+
+    expect(breadcrumbsModule.addBreadcrumb).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ url: '' }) }),
+      expect.anything(),
+    );
+  });
+
   it('does not include url.fragment by default', () => {
     addOutgoingRequestBreadcrumb(makeMockRequest(), makeMockResponse());
 
