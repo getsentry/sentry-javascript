@@ -300,8 +300,6 @@ describe('createFlueInstrumentation', () => {
       expect(agentSpans()).toHaveLength(2);
     });
 
-    // Asserted on conversation rather than agent name: the observation stream reports the root
-    // agent's name for both operations, so the delegate's own name never reaches us.
     it('keeps each invocation on its own conversation', async () => {
       await runNested('op_parent', {}, async () => {
         instrumentation.observe({ type: 'agent_start', operationId: 'op_parent', conversationId: 'conv_parent' }, {});

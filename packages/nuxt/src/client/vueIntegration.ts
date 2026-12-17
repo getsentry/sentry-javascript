@@ -13,7 +13,7 @@ export type GlobalObjWithIntegrationOptions = { _sentryNuxtVueIntegrationOptions
 // its options for the Sentry Client Module to pick them up when initializing the actual vueIntegration.
 
 /**
- * Add additional error and span instrumentation specialized for Vue.
+ * Captures errors from Vue components in Nuxt apps and traces component lifecycles.
  */
 export const vueIntegration = defineIntegration((options: Options = {}) => {
   return {
