@@ -250,9 +250,7 @@ test('API route trace includes nest guard span and span started in guard is nest
   );
 });
 
-test('API route trace nests the parent guard span in the span of the guard that overrides it', async ({
-  baseURL,
-}) => {
+test('API route trace nests the parent guard span in the span of the guard that overrides it', async ({ baseURL }) => {
   const spansPromise = collectStreamedSpansUntilSegment(APP_NAME, 'GET /test-overriding-guard-instrumentation');
 
   const response = await fetch(`${baseURL}/test-overriding-guard-instrumentation`);
