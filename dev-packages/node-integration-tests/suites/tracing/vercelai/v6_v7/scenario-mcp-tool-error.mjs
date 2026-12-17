@@ -6,6 +6,7 @@ import { z } from 'zod';
 async function run() {
   await Sentry.startSpan({ op: 'function', name: 'main' }, async () => {
     await generateText({
+      telemetry: process.env.NO_INPUTS ? { recordInputs: false } : undefined,
       model: new MockLanguageModelV3({
         doGenerate: async () => ({
           finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
