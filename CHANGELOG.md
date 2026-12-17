@@ -8,6 +8,10 @@
 
   The cron integrations and `monitorCronJobs` in NestJS skip a job whose name Sentry turns into an empty monitor slug, like `邮件`, which made Sentry create a new monitor on every check-in. They also skip a job whose name maps to the same monitor as another job's, like `Nightly-Sync` and `nightly-sync`.
 
+- **feat(node): Add `bullmqJobSchedulerIntegration` to monitor BullMQ job schedulers ([#25472](https://github.com/getsentry/sentry-javascript/pull/25472))**
+
+  Add `Sentry.bullmqJobSchedulerIntegration()` to `integrations` to send check-ins for the jobs BullMQ (5.16+) workers run from job schedulers, with `<queue>-<scheduler id>` as the monitor slug. It's off by default. Each monitored scheduler creates a monitor in Sentry, and monitors are billed. Use `excludeJobs` to skip schedulers by id.
+
 ## 11.28.0
 
 ### Important Changes

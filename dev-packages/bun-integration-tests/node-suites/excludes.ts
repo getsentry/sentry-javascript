@@ -68,6 +68,7 @@ const NO_FETCH_INSTRUMENTATION = [
 // The `node-suites-bun-build` and `node-suites-bun-run` projects run these suites.
 // See https://github.com/getsentry/sentry-javascript/issues/23882
 export const NO_AUTO_INSTRUMENTATION = [
+  'suites/cron/bullmq/test.ts',
   'suites/cron/cron-integration/test.ts',
   'suites/cron/node-cron/integration/test.ts',
   'suites/cron/node-schedule-integration/test.ts',
@@ -228,6 +229,9 @@ const BUN_BUILD_EAGER_SUBSCRIPTION = ['suites/tracing/orchestrion-lazy-registrat
 // `http.server.request.start`.
 const BUN_BUILD_NO_HTTP_SERVER_INTEGRATION = ['suites/express/multiple-init/test.ts'];
 
+// The bundler plugins don't instrument BullMQ, which can't start sandboxed processors when bundled.
+const BUN_BUILD_RUNTIME_ONLY_INSTRUMENTATION = ['suites/cron/bullmq/test.ts'];
+
 // `@mistralai/mistralai` v3+ statically imports its optional peer `@livekit/rtc-node`, so Bun cannot
 // bundle the scenarios. `mistral-v2` still covers Mistral here.
 //
@@ -294,6 +298,7 @@ export const BUN_BUILD_EXCLUDE = [
   'suites/tracing/tedious/test.ts',
   ...BUN_BUILD_EAGER_SUBSCRIPTION,
   ...BUN_BUILD_NO_HTTP_SERVER_INTEGRATION,
+  ...BUN_BUILD_RUNTIME_ONLY_INSTRUMENTATION,
   ...BUN_BUILD_UNBUNDLEABLE_DEPENDENCY,
   ...BUN_BUILD_RUNTIME_LOADED_MODULE,
   ...HONO_NODE_SDK,

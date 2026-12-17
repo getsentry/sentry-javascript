@@ -204,6 +204,7 @@ export {
   postgresIntegration,
   postgresJsIntegration,
   neonIntegration,
+  bullmqJobSchedulerIntegration,
   clickhouseIntegration,
   cronJobIntegration,
   nodeCronIntegration,

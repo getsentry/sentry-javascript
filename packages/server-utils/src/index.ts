@@ -38,6 +38,8 @@ export { anthropicAIIntegration } from './integrations/anthropic';
 export { awsIntegration } from './integrations/aws-sdk';
 export { dataloaderIntegration } from './integrations/dataloader';
 export { genericPoolIntegration } from './integrations/generic-pool';
+export { bullmqJobSchedulerIntegration } from './integrations/bullmq/jobSchedulers';
+export type { BullMQJobSchedulerIntegrationOptions } from './integrations/bullmq/jobSchedulers';
 export { cronJobIntegration } from './integrations/cron';
 export type { CronJobIntegrationOptions } from './integrations/cron';
 export { nodeCronIntegration } from './integrations/node-cron';
