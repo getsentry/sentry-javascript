@@ -71,7 +71,11 @@ const _browserApiErrorsIntegration = ((options: Partial<BrowserApiErrorsOptions>
 }) satisfies IntegrationFn;
 
 /**
- * Wrap timer functions and event targets to catch errors and provide better meta data.
+ * Captures errors thrown in timers, `requestAnimationFrame` callbacks, event listeners and XHR callbacks, with
+ * context about where they were thrown.
+ *
+ * It hooks into these browser APIs globally, so it captures errors from any code on the page, including third-party
+ * scripts.
  */
 export const browserApiErrorsIntegration = defineIntegration(_browserApiErrorsIntegration);
 

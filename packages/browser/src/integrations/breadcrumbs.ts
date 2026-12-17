@@ -40,6 +40,12 @@ interface BreadcrumbsOptions {
     | {
         serializeAttribute?: string | string[];
         maxStringLength?: number;
+        /**
+         * Called for each attribute value (including `id` and `class`) serialized into a DOM
+         * breadcrumb message. Return the string to record in place of `value`, e.g. to mask
+         * attributes such as `aria-label` or `title` that can contain user-visible text.
+         */
+        maskAttribute?: (key: string, value: string, el: HTMLElement) => string;
       };
   fetch: boolean;
   history: boolean;
@@ -84,6 +90,13 @@ const _breadcrumbsIntegration = ((options: Partial<BreadcrumbsOptions> = {}) => 
   };
 }) satisfies IntegrationFn;
 
+/**
+ * Records breadcrumbs for console calls, clicks and key presses, fetch and XHR requests, and navigations, so you can
+ * see what happened before an error.
+ *
+ * It hooks into these browser APIs globally, so it records them for any code on the page, including third-party
+ * scripts.
+ */
 export const breadcrumbsIntegration = defineIntegration(_breadcrumbsIntegration);
 
 /**
@@ -125,6 +138,7 @@ function _getDomBreadcrumbHandler(
     let target;
     let componentName;
     let keyAttrs = typeof dom === 'object' ? dom.serializeAttribute : undefined;
+    const maskAttributeFn = typeof dom === 'object' ? dom.maskAttribute : undefined;
 
     let maxStringLength =
       typeof dom === 'object' && typeof dom.maxStringLength === 'number' ? dom.maxStringLength : undefined;
@@ -145,7 +159,7 @@ function _getDomBreadcrumbHandler(
       const event = handlerData.event as Event | Node;
       const element = _isEvent(event) ? event.target : event;
 
-      target = htmlTreeAsString(element, { keyAttrs, maxStringLength });
+      target = htmlTreeAsString(element, { keyAttrs, maxStringLength, maskAttributeFn });
       componentName = getComponentName(element);
     } catch {
       target = '<unknown>';

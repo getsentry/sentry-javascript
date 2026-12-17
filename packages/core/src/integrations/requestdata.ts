@@ -160,8 +160,8 @@ function isLocalhostSpan(sdkProcessingMetadata: SdkProcessingMetadata, scopeUser
 }
 
 /**
- * Add data about a request to an event. Primarily for use in Node-based SDKs, but included in `@sentry/core`
- * so it can be used in cross-platform SDKs like `@sentry/nextjs`.
+ * Adds data about the incoming request, such as the URL, method, headers and query string, to events. What's sent
+ * depends on `dataCollection`.
  */
 export const requestDataIntegration = defineIntegration(_requestDataIntegration);
 

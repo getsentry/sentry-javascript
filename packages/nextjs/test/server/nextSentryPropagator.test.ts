@@ -1,6 +1,6 @@
 import type { Span } from '@opentelemetry/api';
 import { context, propagation, ROOT_CONTEXT, trace } from '@opentelemetry/api';
-import { HTTP_METHOD, HTTP_TARGET, SENTRY_SEGMENT_NAME_SOURCE } from '@sentry/conventions/attributes';
+import { HTTP_METHOD, HTTP_TARGET, SENTRY_SEGMENT_NAME_SOURCE, URL_TEMPLATE } from '@sentry/conventions/attributes';
 import type { Span as SentrySpan } from '@sentry/core';
 import {
   getCurrentScope,
@@ -321,6 +321,7 @@ describe('NextSentryPropagator', () => {
       });
 
       expect(spanToJSON(span as unknown as SentrySpan).name).toBe('middleware GET /users/[id]');
+      expect(spanToJSON(span as unknown as SentrySpan).attributes?.[URL_TEMPLATE]).toBe('/users/[id]');
       context.with(propagation.extract(ROOT_CONTEXT, requestHeaders), () => {
         startSpan({ name: 'GET /users/[id]' }, renderSpan => {
           expect(getDynamicSamplingContextFromSpan(renderSpan).transaction).toBe('middleware GET /users/[id]');

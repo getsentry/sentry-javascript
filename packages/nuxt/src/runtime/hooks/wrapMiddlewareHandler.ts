@@ -3,7 +3,7 @@ import {
   SENTRY_OP,
   SENTRY_ORIGIN,
   HTTP_REQUEST_METHOD,
-  HTTP_ROUTE,
+  URL_PATH,
 } from '@sentry/conventions/attributes';
 import { MIDDLEWARE } from '@sentry/conventions/op';
 import {
@@ -15,6 +15,7 @@ import {
   SPAN_STATUS_OK,
   type SpanAttributes,
   startSpan,
+  stripUrlQueryAndFragment,
 } from '@sentry/core';
 import { flushIfServerless } from '@sentry/core/server';
 import type {
@@ -193,7 +194,8 @@ function getSpanAttributes(
   }
 
   if (path) {
-    attributes[HTTP_ROUTE] = path;
+    // In h3 v1, `event.path` includes the query string.
+    attributes[URL_PATH] = stripUrlQueryAndFragment(path);
   }
 
   // h3 v1 (Nuxt 4): headers are on event.node.req.headers
