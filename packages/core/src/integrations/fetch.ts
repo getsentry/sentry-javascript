@@ -15,7 +15,13 @@ import { filterCollectedUrlFragment, filterCollectedUrlQuery } from '../utils/da
 import { isSentryRequestUrl } from '../utils/isSentryRequestUrl';
 import { LRUMap } from '../utils/lru';
 import { shouldPropagateTraceForUrl } from '../utils/tracePropagationTargets';
-import { getSanitizedUrlString, getUrlFragment, getUrlQuery, parseUrl } from '../utils/url';
+import {
+  getSanitizedUrlStringFromUrlObject,
+  getUrlFragment,
+  getUrlQuery,
+  parseStringToURLObject,
+  stripDataUrlContent,
+} from '../utils/url';
 
 export interface FetchIntegrationOptions {
   /**
@@ -160,14 +166,16 @@ function createBreadcrumb(handlerData: HandlerDataFetch, client: Client): void {
     return;
   }
 
-  const parsedUrl = parseUrl(handlerData.fetchData.url);
+  const url = handlerData.fetchData.url;
+  const isDataUrl = url.startsWith('data:');
+  const parsedUrl = url && !isDataUrl ? parseStringToURLObject(url) : undefined;
 
   const breadcrumbData: FetchBreadcrumbData = {
     method: handlerData.fetchData.method,
     [HTTP_REQUEST_METHOD]: handlerData.fetchData.method,
-    url: getSanitizedUrlString(parsedUrl),
-    [URL_QUERY]: filterCollectedUrlQuery(getUrlQuery(parsedUrl.search), client),
-    [URL_FRAGMENT]: filterCollectedUrlFragment(getUrlFragment(parsedUrl.hash), client),
+    url: isDataUrl ? stripDataUrlContent(url) : parsedUrl ? getSanitizedUrlStringFromUrlObject(parsedUrl) : '',
+    [URL_QUERY]: filterCollectedUrlQuery(getUrlQuery(parsedUrl?.search), client),
+    [URL_FRAGMENT]: filterCollectedUrlFragment(getUrlFragment(parsedUrl?.hash), client),
   };
 
   if (handlerData.error) {

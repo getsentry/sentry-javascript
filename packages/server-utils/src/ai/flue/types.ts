@@ -73,7 +73,7 @@ export interface FlueInstrumentation {
   key: symbol;
   observe: (observation: FlueObservation, ctx: FlueEventContext) => void;
   interceptor: <T>(operation: FlueExecutionOperation, ctx: FlueExecutionContext, next: () => Promise<T>) => Promise<T>;
-  dispose: () => void;
+  dispose: () => Promise<void>;
 }
 
 /** The call that `recordInputs`/`recordOutputs` decide on. */

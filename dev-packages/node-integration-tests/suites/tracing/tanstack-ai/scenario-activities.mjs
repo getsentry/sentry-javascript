@@ -1,6 +1,6 @@
 import * as Sentry from '@sentry/node';
 import { openAiEmbeddings, startMockServer } from '@sentry-internal/node-integration-tests';
-import { boolean, choice, decide, embed } from '@tanstack/ai';
+import { boolean, choice, decide, embed, summarize } from '@tanstack/ai';
 import express from 'express';
 import OpenAI from 'openai';
 
@@ -43,11 +43,56 @@ const deciderAdapter = {
   },
 };
 
+// Streams like `ChatStreamSummarizeAdapter`, and sends its request with the OpenAI SDK.
+const summarizeAdapter = {
+  name: 'openai',
+  model: 'summary-model',
+  async summarize() {
+    throw new Error('summarize() reads summarizeStream when it streams');
+  },
+  async *summarizeStream({ model }) {
+    await client.embeddings.create({ model, input: ['item'] });
+    yield { type: 'TEXT_MESSAGE_CONTENT', delta: 'A short text.' };
+    yield {
+      type: 'CUSTOM',
+      name: 'generation:result',
+      value: {
+        id: 'summary-1',
+        model: 'summary-model-1',
+        summary: 'A short text.',
+        usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
+      },
+    };
+  },
+};
+
 const failingAdapter = {
   name: 'openai',
   model: 'broken-model',
   async createEmbeddings() {
     throw new Error('Embedding service down');
+  },
+  // oxlint-disable-next-line require-yield -- the stream fails before its first chunk
+  async *summarizeStream() {
+    throw new Error('Summary service down');
+  },
+};
+
+// Reports a failed request with a chunk, like the text adapters that `ChatStreamSummarizeAdapter` reads.
+const runErrorAdapter = {
+  name: 'openai',
+  model: 'run-error-model',
+  async *summarizeStream() {
+    yield { type: 'RUN_ERROR', message: 'Summary request failed' };
+  },
+};
+
+// Throws when it is called, before it returns a stream.
+const throwingAdapter = {
+  name: 'openai',
+  model: 'throwing-model',
+  summarizeStream() {
+    throw new Error('Invalid summarize options');
   },
 };
 
@@ -66,7 +111,28 @@ await Sentry.startSpan({ name: 'main' }, async () => {
     },
   });
 
+  for await (const _chunk of summarize({ adapter: summarizeAdapter, text: 'A long text.', stream: true })) {
+    // Read the whole stream.
+  }
+
   await embed({ adapter: failingAdapter, input: 'a red guitar' }).catch(() => undefined);
+  try {
+    for await (const _chunk of summarize({ adapter: failingAdapter, text: 'A long text.', stream: true })) {
+      // Read the whole stream.
+    }
+  } catch {
+    // The span records the error.
+  }
+  for await (const _chunk of summarize({ adapter: runErrorAdapter, text: 'A long text.', stream: true })) {
+    // Read the whole stream.
+  }
+  try {
+    for await (const _chunk of summarize({ adapter: throwingAdapter, text: 'A long text.', stream: true })) {
+      // Read the whole stream.
+    }
+  } catch {
+    // The span records the error.
+  }
 });
 
 server.close();

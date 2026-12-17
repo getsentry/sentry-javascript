@@ -9,6 +9,7 @@ import {
   makeCjsVariantsFlat,
   makeEsmVariantsFlat,
   makeNPMConfigVariants,
+  plugins,
 } from '@sentry-internal/rollup-utils';
 
 const packageJson = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'package.json'), 'utf-8'));
@@ -28,6 +29,7 @@ const settings = {
       preserveModules: true,
     },
     plugins: [
+      plugins.makeOmitSourcesContentPlugin(),
       replacePlugin(
         {
           __SENTRY_SDK_VERSION__: JSON.stringify(packageVersion),

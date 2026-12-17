@@ -11,6 +11,7 @@
   },
   "files": [
     "/build",
+    "/src/**/*.ts",
     "browser.js",
     "browser.d.ts",
     "server.js",

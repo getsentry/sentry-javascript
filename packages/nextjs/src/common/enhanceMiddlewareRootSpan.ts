@@ -1,9 +1,9 @@
 import { MIDDLEWARE } from '@sentry/conventions/op';
-import { SENTRY_SEGMENT_NAME_SOURCE } from '@sentry/conventions/attributes';
+import { SENTRY_SEGMENT_NAME_SOURCE, URL_TEMPLATE } from '@sentry/conventions/attributes';
 
 import { stripUrlQueryAndFragment } from '@sentry/core';
 import { ATTR_NEXT_SPAN_NAME, ATTR_NEXT_SPAN_TYPE } from './nextSpanAttributes';
-import { getMiddlewareSegmentName } from './utils/middlewareSegmentName';
+import { getMiddlewareSegment } from './utils/middlewareSegmentName';
 
 export interface MutableMiddlewareRootSpan {
   attributes: Record<string, unknown>;
@@ -24,7 +24,7 @@ export interface MutableMiddlewareRootSpan {
  *
  * Older Next.js versions append the full URL to the middleware span name (e.g. `middleware GET /foo?bar=1`),
  * producing high-cardinality transaction names. We collapse the name to `middleware {METHOD}` (plus the route, see
- * `getMiddlewareSegmentName`) when possible, and strip query/fragment otherwise.
+ * `getMiddlewareSegment`) when possible, and strip query/fragment otherwise.
  */
 export function enhanceMiddlewareRootSpan(span: MutableMiddlewareRootSpan): void {
   const { attributes } = span;
@@ -41,10 +41,13 @@ export function enhanceMiddlewareRootSpan(span: MutableMiddlewareRootSpan): void
     return;
   }
 
-  const segmentName = getMiddlewareSegmentName(attributes);
-  if (segmentName) {
-    span.setName(segmentName);
+  const segment = getMiddlewareSegment(attributes);
+  if (segment) {
+    span.setName(segment.name);
     attributes[SENTRY_SEGMENT_NAME_SOURCE] = 'route';
+    if (segment.route) {
+      attributes[URL_TEMPLATE] = segment.route;
+    }
   } else if (spanType === 'Middleware.execute') {
     span.setName(stripUrlQueryAndFragment(spanName));
   }

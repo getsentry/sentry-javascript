@@ -101,7 +101,7 @@
     "@types/semver": "^7.5.3",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "semver": "^7.8.5",
+    "semver": "^7.8.6",
     "vite": "^8.4.1"
   },
   "peerDependencies": {

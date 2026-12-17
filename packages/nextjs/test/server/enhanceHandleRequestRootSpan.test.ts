@@ -6,6 +6,7 @@ import {
   HTTP_TARGET,
   SENTRY_OP,
   SENTRY_SEGMENT_NAME_SOURCE,
+  URL_TEMPLATE,
 } from '@sentry/conventions/attributes';
 import { MIDDLEWARE } from '@sentry/conventions/op';
 import { GLOBAL_OBJ as SENTRY_GLOBAL_OBJ } from '@sentry/core';
@@ -196,6 +197,7 @@ describe('enhanceHandleRequestRootSpan', () => {
     expect(getName()).toBe('middleware GET /users/[id]');
     expect(getOp()).toBe(MIDDLEWARE);
     expect(span.attributes[SENTRY_SEGMENT_NAME_SOURCE]).toBe('route');
+    expect(span.attributes[URL_TEMPLATE]).toBe('/users/[id]');
   });
 
   it('normalizes middleware span names and sets the `middleware` op and `route` source', () => {
