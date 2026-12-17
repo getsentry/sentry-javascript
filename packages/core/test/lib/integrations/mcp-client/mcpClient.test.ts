@@ -5,6 +5,7 @@ import {
   MCP_METHOD_NAME,
   MCP_PROTOCOL_VERSION,
   MCP_SERVER_NAME,
+  MCP_TOOL_RESULT_CONTENT,
   MCP_TRANSPORT,
   NETWORK_TRANSPORT,
   RPC_RESPONSE_STATUS_CODE,
@@ -120,7 +121,7 @@ describe('wrapMcpClientWithSentry', () => {
       [MCP_TRANSPORT]: 'StdioClientTransport',
       [NETWORK_TRANSPORT]: 'pipe',
       'mcp.request.argument.city': '"Vienna"',
-      'mcp.tool.result.content': 'sunny',
+      [MCP_TOOL_RESULT_CONTENT]: 'sunny',
     });
   });
 
@@ -187,7 +188,7 @@ describe('wrapMcpClientWithSentry', () => {
     expect(json.attributes).toMatchObject({
       [SENTRY_OP]: GEN_AI_EXECUTE_TOOL,
       [MCP_METHOD_NAME]: 'tools/call',
-      'mcp.tool.result.content': 'sunny',
+      [MCP_TOOL_RESULT_CONTENT]: 'sunny',
     });
     expect(transport.sent[0]!.params!._meta!['sentry-trace']).toBe(`${json.trace_id}-${json.span_id}-1`);
   });
@@ -220,7 +221,7 @@ describe('wrapMcpClientWithSentry', () => {
     expect(spanToJSON(upstreamSpan!).attributes).toMatchObject({
       [SENTRY_OP]: 'mcp.client',
       [SENTRY_ORIGIN]: 'auto.mcp.mcp_client',
-      'mcp.tool.result.content': 'sunny',
+      [MCP_TOOL_RESULT_CONTENT]: 'sunny',
     });
   });
 
