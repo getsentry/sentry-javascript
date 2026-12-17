@@ -126,7 +126,6 @@
 
 </details>
 
-
 Work in this release was contributed by @okxint. Thank you for your contribution!
 
 ## 11.27.0
