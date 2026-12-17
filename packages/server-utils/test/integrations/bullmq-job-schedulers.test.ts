@@ -266,7 +266,8 @@ describe('bullmqJobSchedulerIntegration', () => {
   test.each([
     [300_000, { type: 'interval', value: 5, unit: 'minute' }],
     [7_200_000, { type: 'interval', value: 2, unit: 'hour' }],
-    [86_400_000, { type: 'interval', value: 1, unit: 'day' }],
+    [86_400_000, { type: 'interval', value: 24, unit: 'hour' }],
+    [604_800_000, { type: 'interval', value: 168, unit: 'hour' }],
   ])('converts every %j ms to an interval', (every, schedule) => {
     expect(sentConfig({ every })).toEqual({ schedule });
   });

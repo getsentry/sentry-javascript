@@ -336,9 +336,7 @@ function getMonitorConfig(repeat: BullMQRepeatOptions | undefined, settings: Wor
     if (!Number.isInteger(minutes) || minutes <= 0) {
       return 'its every is not a whole number of minutes';
     }
-    if (minutes % 1440 === 0) {
-      return { schedule: { type: 'interval', value: minutes / 1440, unit: 'day' } };
-    }
+    // Sentry counts day intervals in the monitor's time zone, which an earlier config may have set, and hours in UTC.
     if (minutes % 60 === 0) {
       return { schedule: { type: 'interval', value: minutes / 60, unit: 'hour' } };
     }
