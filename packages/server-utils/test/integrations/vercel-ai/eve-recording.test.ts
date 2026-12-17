@@ -23,7 +23,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { setAsyncLocalStorageAsyncContextStrategy } from '../../../src/async-context';
 import { eveContentEvents, eveIntegration } from '../../../src/eve';
-import { type EveModelInput, waitForEveCall } from '../../../src/integrations/vercel-ai/eve-content';
+import { type EveModelInput, endEveCall } from '../../../src/integrations/vercel-ai/eve-content';
 import { markEveGenAiRecordingDefault } from '../../../src/integrations/vercel-ai/gen-ai-recording-mode';
 import { registerVercelAiToolTelemetry } from '../../../src/integrations/vercel-ai/vercel-ai-tool-telemetry';
 import {
@@ -57,6 +57,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   getMainCarrier().__SENTRY__ = undefined;
 });
 
@@ -417,10 +418,6 @@ describe('Vercel AI content from eve events', () => {
       )!;
     }
 
-    afterEach(() => {
-      vi.useRealTimers();
-    });
-
     it('records the arguments eve sent for the tool call', () => {
       setupEveClient();
 
@@ -502,7 +499,7 @@ describe('Vercel AI content from eve events', () => {
         requestTool();
         const tool = startTool('call_weather_1');
         requestTool();
-        waitForEveCall(tool, done);
+        endEveCall(tool, done);
         eveContentEvents['call.settled']({ idempotencyKey: key, output: { condition: 'Sunny' } });
       });
 
@@ -516,7 +513,7 @@ describe('Vercel AI content from eve events', () => {
       const retry = inRequest(() => {
         requestTool();
         const tool = startTool('call_weather_1');
-        waitForEveCall(tool, done);
+        endEveCall(tool, done);
         eveContentEvents['call.settled']({ idempotencyKey: key, output: { condition: 'Sunny' } });
         requestTool();
         return startTool('call_weather_1');
@@ -565,7 +562,7 @@ describe('Vercel AI content from eve events', () => {
 
         const waiting = inRequest(() => {
           requestTool();
-          const waiting = waitForEveCall(startTool('call_weather_1'), done);
+          const waiting = endEveCall(startTool('call_weather_1'), done);
           eveContentEvents['call.settled']({ idempotencyKey: key, output: { condition: 'Sunny' } });
           return waiting;
         });
@@ -583,7 +580,7 @@ describe('Vercel AI content from eve events', () => {
           requestTool();
           const tool = startTool('call_weather_1');
           eveContentEvents['call.settled']({ idempotencyKey: key, output: { condition: 'Sunny' } });
-          return waitForEveCall(tool, done);
+          return endEveCall(tool, done);
         });
 
         expect(waiting).toBe(true);
@@ -597,7 +594,7 @@ describe('Vercel AI content from eve events', () => {
 
         inRequest(() => {
           requestTool();
-          waitForEveCall(startTool('call_weather_1'), done);
+          endEveCall(startTool('call_weather_1'), done);
           eveContentEvents['call.settled']({ idempotencyKey: key });
         });
 
@@ -609,7 +606,7 @@ describe('Vercel AI content from eve events', () => {
         setupEveClient();
         const done = vi.fn();
 
-        const waiting = inRequest(() => waitForEveCall(startTool('call_unknown'), done));
+        const waiting = inRequest(() => endEveCall(startTool('call_unknown'), done));
 
         expect(waiting).toBe(false);
         expect(done).not.toHaveBeenCalled();
@@ -621,7 +618,7 @@ describe('Vercel AI content from eve events', () => {
         const done = vi.fn();
         inRequest(() => {
           requestTool();
-          waitForEveCall(startTool('call_weather_1'), done);
+          endEveCall(startTool('call_weather_1'), done);
         });
 
         vi.advanceTimersByTime(4999);
@@ -684,10 +681,6 @@ describe('Vercel AI content from eve events', () => {
         responseModelId: 'mock-decider',
       });
     }
-
-    afterEach(() => {
-      vi.useRealTimers();
-    });
 
     it('records the state and questions eve sent', () => {
       setupEveClient();
@@ -865,7 +858,7 @@ describe('Vercel AI content from eve events', () => {
 
         const waiting = inTool(() => {
           startDecision();
-          const waiting = waitForEveCall(startDecide(), done);
+          const waiting = endEveCall(startDecide(), done);
           settleDecision();
           return waiting;
         });
@@ -879,7 +872,7 @@ describe('Vercel AI content from eve events', () => {
         setupEveClient();
         const done = vi.fn();
 
-        const waiting = inTool(() => waitForEveCall(startDecide(), done));
+        const waiting = inTool(() => endEveCall(startDecide(), done));
 
         expect(waiting).toBe(false);
         expect(done).not.toHaveBeenCalled();

@@ -409,7 +409,11 @@ function getNonStreamResult(span: Span, data: VercelAiChannelMessage): unknown {
 
 /** `ai` withheld the output of a tool or `decide()` call eve made, so the span waits for the one eve sends. */
 function deferEveSpanEnd(span: Span, data: VercelAiChannelMessage, end: () => void): boolean {
-  if (data.type !== 'executeTool' && data.type !== 'experimental_decide' && data.type !== 'experimental_evaluate') {
+  const eve = getEveContentHooks();
+  if (
+    !eve ||
+    (data.type !== 'executeTool' && data.type !== 'experimental_decide' && data.type !== 'experimental_evaluate')
+  ) {
     return false;
   }
   const withheld =
@@ -417,10 +421,9 @@ function deferEveSpanEnd(span: Span, data: VercelAiChannelMessage, end: () => vo
       ? isObjectLike(data.result) && isStrippedInput(data.result.output)
       : data.result === undefined;
   if (!span.isRecording() || 'error' in data || !withheld) {
-    getEveContentHooks()?.releaseEveCall(span);
-    return false;
+    return eve.endEveCall(span);
   }
-  return !!getEveContentHooks()?.waitForEveCall(span, result => {
+  return eve.endEveCall(span, result => {
     // Keep a fallback the telemetry integration stored, such as a tool error, when eve sends nothing.
     if (result !== undefined) {
       fallbackChannelResults.set(span, result);
@@ -726,7 +729,7 @@ function buildInvokeAgentSpan(
   if (isStream && callId) {
     invokeAgentSpanByCallId.set(callId, span);
   }
-  if (recordInputs) {
+  if (recordInputs && getEveContentHooks()) {
     invokeAgentSpansRecordingInputs.add(span);
   }
   if (functionId) {

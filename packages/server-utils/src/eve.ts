@@ -84,11 +84,6 @@ export const eveIntegration = /* @__PURE__ */ defineIntegration(() => {
   };
 });
 
-/**
- * eve provider handlers that keep the model input, tool data and `decide()` data eve sends Sentry's instrumentation
- * file. eve >= 1.14 strips them from AI SDK calls unless the app has an `otel()` policy, so the Vercel AI spans fall
- * back to these. eve sends `decide()` events from 1.15.
- */
 // eve's events reach this file whatever client is current; only a client that set up `eveIntegration()` uses them.
 function whenEve<E>(handler: (event: E) => void): (event: E) => void {
   return event => {
@@ -98,6 +93,11 @@ function whenEve<E>(handler: (event: E) => void): (event: E) => void {
   };
 }
 
+/**
+ * eve provider handlers that keep the model input, tool data and `decide()` data eve sends Sentry's instrumentation
+ * file. eve >= 1.14 strips them from AI SDK calls unless the app has an `otel()` policy, so the Vercel AI spans fall
+ * back to these. eve sends `decide()` events from 1.15.
+ */
 export const eveContentEvents = {
   'model.call.started': whenEve((event: { idempotencyKey: string; input?: EveModelInput }): void => {
     if (event.input) {

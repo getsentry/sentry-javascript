@@ -3,10 +3,10 @@ import { createRequire } from 'node:module';
 
 const { version: eveVersion } = createRequire(import.meta.url)('eve/package.json') as { version: string };
 
-/** The `node-eve (0.x)` variant installs eve 0.x, which ignores the trace policy. */
-export const IS_EVE_0X = eveVersion.startsWith('0.');
-
 const [eveMajor = 0, eveMinor = 0] = eveVersion.split('.').map(Number);
+
+/** The `node-eve (0.x)` variant installs eve 0.x, which ignores the trace policy. */
+export const IS_EVE_0X = eveMajor === 0;
 
 /** eve reports its own `decide()` calls to instrumentation providers from 1.15. */
 export const HAS_EVE_DECISION_EVENTS = eveMajor > 1 || (eveMajor === 1 && eveMinor >= 15);

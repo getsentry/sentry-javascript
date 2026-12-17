@@ -15,7 +15,6 @@ export type EveModelInput = {
 interface EveCall {
   idempotencyKey: string;
   toolCallId?: string;
-  // The span a decision was announced under, so its key can be dropped there when it finishes unclaimed.
   parentSpan?: Span;
   input: unknown;
   span?: Span;
@@ -29,9 +28,9 @@ interface EveRequest {
   calls: Map<string, EveCall>;
   // Keys of finished calls, so a redelivered start event does not start them again.
   finishedKeys: Set<string>;
-  keyByToolCallId: Map<string, string>;
+  callByToolCallId: Map<string, EveCall>;
   // A `decide` span starts under the span that was active when eve sent `decision.started`.
-  decisionKeysByParentSpan: WeakMap<Span, string[]>;
+  decisionsByParentSpan: WeakMap<Span, EveCall[]>;
 }
 
 // The settle event arrives just after `ai` would end the span. eve gives each provider up to 5s per event, and runs
@@ -109,50 +108,42 @@ export function hasEveContent(span: Span | undefined): boolean {
   return !!span && eveContentSpans.has(span);
 }
 
-function getEveRequest(span: Span | undefined, create = false): EveRequest | undefined {
-  if (!span) {
-    return undefined;
-  }
-  const rootSpan = getRootSpan(span);
-  let request = eveRequests.get(rootSpan);
-  if (!request && create) {
-    request = {
-      calls: new Map(),
-      finishedKeys: new Set(),
-      keyByToolCallId: new Map(),
-      decisionKeysByParentSpan: new WeakMap(),
-    };
-    eveRequests.set(rootSpan, request);
-  }
-  return request;
+function getEveRequest(span: Span | undefined): EveRequest | undefined {
+  return span && eveRequests.get(getRootSpan(span));
 }
 
 /** `call.requested` or `decision.started`. A tool call has an id; a decision is claimed in the order it started. */
 export function startEveCall(idempotencyKey: string, input: unknown, toolCallId?: string): void {
   const parentSpan = getActiveSpan();
-  const request = getEveRequest(parentSpan, true);
-  if (!parentSpan || !request) {
+  if (!parentSpan) {
     return;
   }
-  // A redelivered start event must not replace or restart a call.
+  const rootSpan = getRootSpan(parentSpan);
+  let request = eveRequests.get(rootSpan);
+  if (!request) {
+    request = {
+      calls: new Map(),
+      finishedKeys: new Set(),
+      callByToolCallId: new Map(),
+      decisionsByParentSpan: new WeakMap(),
+    };
+    eveRequests.set(rootSpan, request);
+  }
   if (request.calls.has(idempotencyKey) || request.finishedKeys.has(idempotencyKey)) {
     return;
   }
-  request.calls.set(idempotencyKey, {
-    idempotencyKey,
-    toolCallId,
-    input,
-    parentSpan: toolCallId === undefined ? parentSpan : undefined,
-  });
+  const call: EveCall = { idempotencyKey, toolCallId, input };
+  request.calls.set(idempotencyKey, call);
   if (toolCallId !== undefined) {
-    request.keyByToolCallId.set(toolCallId, idempotencyKey);
+    request.callByToolCallId.set(toolCallId, call);
     return;
   }
-  const keys = request.decisionKeysByParentSpan.get(parentSpan);
-  if (keys) {
-    keys.push(idempotencyKey);
+  call.parentSpan = parentSpan;
+  const decisions = request.decisionsByParentSpan.get(parentSpan);
+  if (decisions) {
+    decisions.push(call);
   } else {
-    request.decisionKeysByParentSpan.set(parentSpan, [idempotencyKey]);
+    request.decisionsByParentSpan.set(parentSpan, [call]);
   }
 }
 
@@ -175,35 +166,24 @@ export function settleEveCall(idempotencyKey: string, result: unknown, outputSen
     call.result = result;
   } else {
     // No span claimed it, or its span already ended without waiting.
-    finishEveCall(request, idempotencyKey);
-    if (call.toolCallId !== undefined) {
-      request.keyByToolCallId.delete(call.toolCallId);
-    }
+    finishEveCall(request, call);
   }
 }
 
 export function claimEveToolCall(toolCallId: string | undefined): EveCall | undefined {
   const request = getEveRequest(getActiveSpan());
-  const idempotencyKey = toolCallId && request?.keyByToolCallId.get(toolCallId);
-  if (!request || !idempotencyKey) {
+  if (!request || toolCallId === undefined) {
     return undefined;
   }
-  request.keyByToolCallId.delete(toolCallId);
-  return request.calls.get(idempotencyKey);
+  const call = request.callByToolCallId.get(toolCallId);
+  request.callByToolCallId.delete(toolCallId);
+  return call;
 }
 
 /** The oldest decision eve started under the active span that is still waiting for its `decide` span. */
 export function claimEveDecision(): EveCall | undefined {
   const parentSpan = getActiveSpan();
-  const request = getEveRequest(parentSpan);
-  const keys = parentSpan && request?.decisionKeysByParentSpan.get(parentSpan);
-  for (let key = keys?.shift(); key !== undefined; key = keys?.shift()) {
-    const call = request?.calls.get(key);
-    if (call) {
-      return call;
-    }
-  }
-  return undefined;
+  return parentSpan && getEveRequest(parentSpan)?.decisionsByParentSpan.get(parentSpan)?.shift();
 }
 
 export function bindEveCall(span: Span, call: EveCall): void {
@@ -213,19 +193,23 @@ export function bindEveCall(span: Span, call: EveCall): void {
 
 /**
  * Hand `done` the result eve sends for this span's call, now or once it arrives (`undefined` if it never does).
- * Returns `false`, without calling `done`, when the span has no eve call.
+ * Without `done`, the call is dropped. Returns `false`, without calling `done`, when the span has no eve call.
  */
-export function waitForEveCall(span: Span, done: (result: unknown) => void): boolean {
+export function endEveCall(span: Span, done?: (result: unknown) => void): boolean {
   const call = eveCallBySpan.get(span);
   const request = getEveRequest(span);
   if (!call || !request) {
     return false;
   }
   eveCallBySpan.delete(span);
+  if (!done) {
+    finishEveCall(request, call);
+    return false;
+  }
   let timer: ReturnType<typeof setTimeout> | undefined;
   const finish = (result: unknown): void => {
     clearTimeout(timer);
-    finishEveCall(request, call.idempotencyKey);
+    finishEveCall(request, call);
     // eve sent the output, so it is recorded even where `ai` would have stripped it, e.g. an empty tool result.
     if (call.outputSent) {
       eveContentSpans.add(span);
@@ -241,25 +225,16 @@ export function waitForEveCall(span: Span, done: (result: unknown) => void): boo
   return true;
 }
 
-export function releaseEveCall(span: Span): void {
-  const call = eveCallBySpan.get(span);
-  if (call) {
-    eveCallBySpan.delete(span);
-    const request = getEveRequest(span);
-    if (request) {
-      finishEveCall(request, call.idempotencyKey);
-    }
+function finishEveCall(request: EveRequest, call: EveCall): void {
+  request.calls.delete(call.idempotencyKey);
+  request.finishedKeys.add(call.idempotencyKey);
+  if (call.toolCallId !== undefined && request.callByToolCallId.get(call.toolCallId) === call) {
+    request.callByToolCallId.delete(call.toolCallId);
   }
-}
-
-function finishEveCall(request: EveRequest, idempotencyKey: string): void {
-  const call = request.calls.get(idempotencyKey);
-  request.calls.delete(idempotencyKey);
-  request.finishedKeys.add(idempotencyKey);
-  const keys = call?.parentSpan && request.decisionKeysByParentSpan.get(call.parentSpan);
-  const index = keys ? keys.indexOf(idempotencyKey) : -1;
-  if (keys && index !== -1) {
-    keys.splice(index, 1);
+  const decisions = call.parentSpan && request.decisionsByParentSpan.get(call.parentSpan);
+  const index = decisions ? decisions.indexOf(call) : -1;
+  if (decisions && index !== -1) {
+    decisions.splice(index, 1);
   }
 }
 
@@ -274,8 +249,7 @@ export const eveContentHooks = {
   claimEveToolCall,
   claimEveDecision,
   bindEveCall,
-  waitForEveCall,
-  releaseEveCall,
+  endEveCall,
   hasEveContent,
 };
 

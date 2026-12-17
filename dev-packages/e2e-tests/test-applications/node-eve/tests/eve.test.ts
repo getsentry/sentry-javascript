@@ -23,9 +23,6 @@ import {
 import { collectStreamedSpans, getSpanOp, waitForError } from '@sentry-internal/test-utils';
 import { HAS_EVE_DECISION_EVENTS, IS_EVE_0X, runAgentTurn } from './utils';
 
-// eve's own decide() spans come from the Vercel AI integration, with content from eve's decision events.
-const EVE_DECIDE_ORIGIN = 'auto.ai.vercelai';
-
 const APP = 'node-eve';
 
 // eve serves one agent turn across two request contexts — the session API
@@ -263,7 +260,7 @@ test("records eve's own decide() from its decision events", async ({ baseURL }) 
   const parent = traceSpans.find(span => span.span_id === decide?.parent_span_id);
 
   expect(decide?.name).toBe('decide typesafe-ai/jev');
-  expect(decide?.attributes?.[SENTRY_ORIGIN]?.value).toBe(EVE_DECIDE_ORIGIN);
+  expect(decide?.attributes?.[SENTRY_ORIGIN]?.value).toBe('auto.ai.vercelai');
   expect(decide?.attributes?.[GEN_AI_USAGE_INPUT_TOKENS]?.value).toBe(120);
   expect(decide?.attributes?.[GEN_AI_USAGE_OUTPUT_TOKENS]?.value).toBe(8);
   expect(decide?.attributes?.[GEN_AI_INPUT_MESSAGES]?.value).toContain('Is this ticket urgent?');
