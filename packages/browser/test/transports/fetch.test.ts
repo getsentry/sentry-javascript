@@ -213,10 +213,13 @@ describe('fetchTransport', () => {
       expect(headers.get('foo')).toBe('bar');
     });
 
-    it('sends uncompressed from then on when the endpoint answers 415', async () => {
+    it.each([415, 400])('sends uncompressed from then on when a tunnel answers %s', async status => {
       const mockFetch = makeMockFetch();
-      mockFetch.mockResolvedValueOnce({ headers: new Headers(), status: 415 });
-      const transport = makeFetchTransport(DEFAULT_FETCH_TRANSPORT_OPTIONS, mockFetch);
+      mockFetch.mockResolvedValueOnce({ headers: new Headers(), status });
+      const transport = makeFetchTransport(
+        { ...DEFAULT_FETCH_TRANSPORT_OPTIONS, tunnel: '/tunnel', compression: 'gzip' },
+        mockFetch,
+      );
 
       await transport.send(ERROR_ENVELOPE);
       await transport.send(ERROR_ENVELOPE);
@@ -227,6 +230,18 @@ describe('fetchTransport', () => {
         serializeEnvelope(ERROR_ENVELOPE),
         serializeEnvelope(ERROR_ENVELOPE),
       ]);
+    });
+
+    it('keeps compressing when Sentry answers 400', async () => {
+      const mockFetch = makeMockFetch();
+      mockFetch.mockResolvedValueOnce({ headers: new Headers(), status: 400 });
+      const transport = makeFetchTransport(DEFAULT_FETCH_TRANSPORT_OPTIONS, mockFetch);
+
+      await transport.send(ERROR_ENVELOPE);
+      await transport.send(ERROR_ENVELOPE);
+
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+      expect(lastRequest(mockFetch).body).toEqual(expect.any(Uint8Array));
     });
 
     it('keeps the content encoding when `fetchOptions` sets headers', async () => {
