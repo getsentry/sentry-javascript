@@ -1,4 +1,13 @@
+import { readFileSync } from 'node:fs';
 import { expect } from '@playwright/test';
+
+const PI_DURABLE_VERSION: string = JSON.parse(
+  readFileSync('node_modules/@earendil-works/pi-durable/package.json', 'utf8'),
+).version;
+const [major = 0, minor = 0] = PI_DURABLE_VERSION.split('.').map(Number);
+
+/** From pi-durable 1.4.0 on, a run continues the trace of the request that submitted its input. */
+export const RUN_CONTINUES_SUBMITTER_TRACE = major > 1 || (major === 1 && minor >= 4);
 
 /** Create a conversation. `sessionId` is the id the SDK reports as `gen_ai.conversation.id`. */
 export async function createConversation(baseURL: string): Promise<{ id: number; sessionId: string }> {

@@ -32,7 +32,7 @@ const _cronJobIntegration = ((options: CronJobIntegrationOptions = {}) => {
 }) satisfies IntegrationFn;
 
 /**
- * Sends Crons check-ins for every `CronJob` of the `cron` package (4.3+) that has a `name`.
+ * Sends Crons check-ins for every `CronJob` of the `cron` package (`cron >=4.3 <6`) that has a `name`.
  * The monitor slug is the job name. Jobs without a name, one-off jobs, and jobs with a schedule Crons can't express
  * are not monitored.
  */

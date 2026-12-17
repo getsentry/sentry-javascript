@@ -1,3 +1,4 @@
+import { createRequestTrace } from './request-trace';
 import { URL_PATH } from '@sentry/conventions/attributes';
 import { CACHE_GET, CACHE_PUT, CACHE_REMOVE } from '@sentry/conventions/op';
 import { expect, test } from '@playwright/test';
@@ -7,10 +8,10 @@ import { isViteServer, NITRO_ONLY } from './isViteServer';
 
 test.skip(isViteServer, NITRO_ONLY);
 
-async function collectStorageSpans(route: string) {
+async function collectStorageSpans(route: string, traceId: string) {
   const spans = await collectStreamedSpansUntilSegment(
     'nuxt-4',
-    span => span.attributes['url.path']?.value === route,
+    span => span.trace_id === traceId && span.attributes['url.path']?.value === route,
     span => span.attributes['sentry.origin']?.value === 'auto.cache.nuxt',
   );
   const rootSpan = spans.find(span => span.is_segment && span.attributes['url.path']?.value === route);
@@ -24,8 +25,12 @@ const STORAGE_OPS: ReadonlyArray<string | undefined> = [CACHE_GET, CACHE_PUT, CA
 const isStorageSpan = (span: SerializedStreamedSpan) => STORAGE_OPS.includes(getSpanOp(span));
 
 /** Every span of the request's trace, whatever created it, so that a second span for one storage call shows up. */
-function collectRequestSpans(route: string) {
-  return collectStreamedSpansUntilSegment('nuxt-4', span => span.attributes[URL_PATH]?.value === route, isStorageSpan);
+function collectRequestSpans(route: string, traceId: string) {
+  return collectStreamedSpansUntilSegment(
+    'nuxt-4',
+    span => span.trace_id === traceId && span.attributes[URL_PATH]?.value === route,
+    isStorageSpan,
+  );
 }
 
 test.describe('Storage Instrumentation', () => {
@@ -34,9 +39,10 @@ test.describe('Storage Instrumentation', () => {
   const SEMANTIC_ATTRIBUTE_CACHE_HIT = 'cache.hit';
 
   test('instruments all storage operations and creates spans with correct attributes', async ({ request }) => {
-    const storageSpansPromise = collectStorageSpans('/api/storage-test');
+    const { traceId, headers } = createRequestTrace();
+    const storageSpansPromise = collectStorageSpans('/api/storage-test', traceId);
 
-    const response = await request.get('/api/storage-test');
+    const response = await request.get('/api/storage-test', { headers });
     expect(response.status()).toBe(200);
 
     const allStorageSpans = await storageSpansPromise;
@@ -171,9 +177,10 @@ test.describe('Storage Instrumentation', () => {
   });
 
   test('creates exactly one span for each storage driver call', async ({ request }) => {
-    const spansPromise = collectRequestSpans('/api/storage-test');
+    const { traceId, headers } = createRequestTrace();
+    const spansPromise = collectRequestSpans('/api/storage-test', traceId);
 
-    await request.get('/api/storage-test');
+    await request.get('/api/storage-test', { headers });
 
     const spanOps = (await spansPromise).map(getSpanOp);
 
@@ -185,9 +192,10 @@ test.describe('Storage Instrumentation', () => {
   });
 
   test('makes each storage span a child of the request root span', async ({ request }) => {
-    const spansPromise = collectRequestSpans('/api/storage-test');
+    const { traceId, headers } = createRequestTrace();
+    const spansPromise = collectRequestSpans('/api/storage-test', traceId);
 
-    await request.get('/api/storage-test');
+    await request.get('/api/storage-test', { headers });
 
     const spans = await spansPromise;
     const rootSpan = spans.find(span => span.is_segment);

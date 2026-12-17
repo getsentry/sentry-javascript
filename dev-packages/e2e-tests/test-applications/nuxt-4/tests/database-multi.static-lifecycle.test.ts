@@ -1,13 +1,18 @@
+import { createRequestTrace } from './request-trace';
 import { expect, test } from '@playwright/test';
 import { waitForTransaction } from '@sentry-internal/test-utils';
 
 test.describe('multiple database instances', () => {
   test('instruments default database instance', async ({ request }) => {
+    const { traceId, headers } = createRequestTrace();
     const transactionPromise = waitForTransaction('nuxt-4', transactionEvent => {
-      return transactionEvent.transaction === 'GET /api/db-multi-test';
+      return (
+        transactionEvent.contexts?.trace?.trace_id === traceId &&
+        transactionEvent.transaction === 'GET /api/db-multi-test'
+      );
     });
 
-    await request.get('/api/db-multi-test?method=default-db');
+    await request.get('/api/db-multi-test?method=default-db', { headers });
 
     const transaction = await transactionPromise;
 
@@ -25,11 +30,15 @@ test.describe('multiple database instances', () => {
   });
 
   test('instruments named database instance (users)', async ({ request }) => {
+    const { traceId, headers } = createRequestTrace();
     const transactionPromise = waitForTransaction('nuxt-4', transactionEvent => {
-      return transactionEvent.transaction === 'GET /api/db-multi-test';
+      return (
+        transactionEvent.contexts?.trace?.trace_id === traceId &&
+        transactionEvent.transaction === 'GET /api/db-multi-test'
+      );
     });
 
-    await request.get('/api/db-multi-test?method=users-db');
+    await request.get('/api/db-multi-test?method=users-db', { headers });
 
     const transaction = await transactionPromise;
 
@@ -47,11 +56,15 @@ test.describe('multiple database instances', () => {
   });
 
   test('instruments named database instance (analytics)', async ({ request }) => {
+    const { traceId, headers } = createRequestTrace();
     const transactionPromise = waitForTransaction('nuxt-4', transactionEvent => {
-      return transactionEvent.transaction === 'GET /api/db-multi-test';
+      return (
+        transactionEvent.contexts?.trace?.trace_id === traceId &&
+        transactionEvent.transaction === 'GET /api/db-multi-test'
+      );
     });
 
-    await request.get('/api/db-multi-test?method=analytics-db');
+    await request.get('/api/db-multi-test?method=analytics-db', { headers });
 
     const transaction = await transactionPromise;
 
@@ -69,11 +82,15 @@ test.describe('multiple database instances', () => {
   });
 
   test('instruments multiple database instances in single request', async ({ request }) => {
+    const { traceId, headers } = createRequestTrace();
     const transactionPromise = waitForTransaction('nuxt-4', transactionEvent => {
-      return transactionEvent.transaction === 'GET /api/db-multi-test';
+      return (
+        transactionEvent.contexts?.trace?.trace_id === traceId &&
+        transactionEvent.transaction === 'GET /api/db-multi-test'
+      );
     });
 
-    await request.get('/api/db-multi-test?method=multiple-dbs');
+    await request.get('/api/db-multi-test?method=multiple-dbs', { headers });
 
     const transaction = await transactionPromise;
 
@@ -106,11 +123,15 @@ test.describe('multiple database instances', () => {
   });
 
   test('instruments SQL template tag across multiple databases', async ({ request }) => {
+    const { traceId, headers } = createRequestTrace();
     const transactionPromise = waitForTransaction('nuxt-4', transactionEvent => {
-      return transactionEvent.transaction === 'GET /api/db-multi-test';
+      return (
+        transactionEvent.contexts?.trace?.trace_id === traceId &&
+        transactionEvent.transaction === 'GET /api/db-multi-test'
+      );
     });
 
-    await request.get('/api/db-multi-test?method=sql-template-multi');
+    await request.get('/api/db-multi-test?method=sql-template-multi', { headers });
 
     const transaction = await transactionPromise;
 
@@ -135,11 +156,15 @@ test.describe('multiple database instances', () => {
   });
 
   test('creates correct span count for multiple database operations', async ({ request }) => {
+    const { traceId, headers } = createRequestTrace();
     const transactionPromise = waitForTransaction('nuxt-4', transactionEvent => {
-      return transactionEvent.transaction === 'GET /api/db-multi-test';
+      return (
+        transactionEvent.contexts?.trace?.trace_id === traceId &&
+        transactionEvent.transaction === 'GET /api/db-multi-test'
+      );
     });
 
-    await request.get('/api/db-multi-test?method=multiple-dbs');
+    await request.get('/api/db-multi-test?method=multiple-dbs', { headers });
 
     const transaction = await transactionPromise;
 

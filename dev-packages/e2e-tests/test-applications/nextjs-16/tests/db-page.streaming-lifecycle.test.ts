@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { collectStreamedSpansUntilSegment, getRuntime } from '@sentry-internal/test-utils';
+import { collectStreamedSpans, collectStreamedSpansUntilSegment, getRuntime } from '@sentry-internal/test-utils';
 import { isVinext } from './isVinext';
 
 // pg is externalized, so the runtime module hook instruments it.
@@ -32,8 +32,12 @@ test('Instruments pg calls made during server-side rendering of a page', async (
 test('Instruments ioredis calls made during server-side rendering of a page', async ({ page }) => {
   test.skip(isVinext, 'vinext does not run the build-time loader of webpack or Turbopack');
 
-  // The db spans are children of the segment span, which ends last.
-  const spansPromise = collectStreamedSpansUntilSegment('nextjs-16', 'GET /db-page');
+  const spansPromise = collectStreamedSpans(
+    'nextjs-16',
+    spans =>
+      spans.some(span => span.is_segment && span.name === 'GET /db-page') &&
+      ['set localhost:6379', 'get localhost:6379'].every(name => spans.some(span => span.name === name)),
+  );
 
   await page.goto('/db-page');
   await expect(page.locator('#cached')).toHaveText('cached: 42');

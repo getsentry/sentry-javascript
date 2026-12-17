@@ -18,7 +18,8 @@ import {
   getBreadcrumbLogLevelFromHttpStatusCode,
   getClient,
   getEventDescription,
-  parseUrl,
+  isURLObjectRelative,
+  parseStringToURLObject,
 } from '@sentry/core';
 import type { FetchHint, HandlerDataDom, HandlerDataHistory, HandlerDataXhr } from '@sentry/browser-utils';
 import {
@@ -39,6 +40,12 @@ interface BreadcrumbsOptions {
     | {
         serializeAttribute?: string | string[];
         maxStringLength?: number;
+        /**
+         * Called for each attribute value (including `id` and `class`) serialized into a DOM
+         * breadcrumb message. Return the string to record in place of `value`, e.g. to mask
+         * attributes such as `aria-label` or `title` that can contain user-visible text.
+         */
+        maskAttribute?: (key: string, value: string, el: HTMLElement) => string;
       };
   fetch: boolean;
   history: boolean;
@@ -83,6 +90,13 @@ const _breadcrumbsIntegration = ((options: Partial<BreadcrumbsOptions> = {}) => 
   };
 }) satisfies IntegrationFn;
 
+/**
+ * Records breadcrumbs for console calls, clicks and key presses, fetch and XHR requests, and navigations, so you can
+ * see what happened before an error.
+ *
+ * It hooks into these browser APIs globally, so it records them for any code on the page, including third-party
+ * scripts.
+ */
 export const breadcrumbsIntegration = defineIntegration(_breadcrumbsIntegration);
 
 /**
@@ -124,6 +138,7 @@ function _getDomBreadcrumbHandler(
     let target;
     let componentName;
     let keyAttrs = typeof dom === 'object' ? dom.serializeAttribute : undefined;
+    const maskAttributeFn = typeof dom === 'object' ? dom.maskAttribute : undefined;
 
     let maxStringLength =
       typeof dom === 'object' && typeof dom.maxStringLength === 'number' ? dom.maxStringLength : undefined;
@@ -144,7 +159,7 @@ function _getDomBreadcrumbHandler(
       const event = handlerData.event as Event | Node;
       const element = _isEvent(event) ? event.target : event;
 
-      target = htmlTreeAsString(element, { keyAttrs, maxStringLength });
+      target = htmlTreeAsString(element, { keyAttrs, maxStringLength, maskAttributeFn });
       componentName = getComponentName(element);
     } catch {
       target = '<unknown>';
@@ -285,6 +300,21 @@ function _getFetchBreadcrumbHandler(client: Client): (handlerData: HandlerDataFe
   };
 }
 
+type URLObject = ReturnType<typeof parseStringToURLObject>;
+
+function _getPathIfSameOrigin(url: URLObject, location: URLObject): string | undefined {
+  if (
+    url &&
+    location &&
+    !isURLObjectRelative(url) &&
+    !isURLObjectRelative(location) &&
+    url.origin === location.origin
+  ) {
+    return `${url.pathname}${url.search}${url.hash}`;
+  }
+  return undefined;
+}
+
 /**
  * Creates breadcrumbs from history API calls
  */
@@ -294,25 +324,14 @@ function _getHistoryBreadcrumbHandler(client: Client): (handlerData: HandlerData
       return;
     }
 
-    let from: string | undefined = handlerData.from;
-    let to: string | undefined = handlerData.to;
-    const parsedLoc = parseUrl(WINDOW.location.href);
-    let parsedFrom = from ? parseUrl(from) : undefined;
-    const parsedTo = parseUrl(to);
-
+    const parsedTo = parseStringToURLObject(WINDOW.location.href);
     // Initial pushState doesn't provide `from` information
-    if (!parsedFrom?.path) {
-      parsedFrom = parsedLoc;
-    }
+    const parsedFrom = (handlerData.from && parseStringToURLObject(handlerData.from)) || parsedTo;
 
     // Use only the path component of the URL if the URL matches the current
     // document (almost all the time when using pushState)
-    if (parsedLoc.protocol === parsedTo.protocol && parsedLoc.host === parsedTo.host) {
-      to = parsedTo.relative;
-    }
-    if (parsedLoc.protocol === parsedFrom.protocol && parsedLoc.host === parsedFrom.host) {
-      from = parsedFrom.relative;
-    }
+    const to = _getPathIfSameOrigin(parseStringToURLObject(handlerData.to), parsedTo) ?? handlerData.to;
+    const from = _getPathIfSameOrigin(parsedFrom, parsedTo) ?? handlerData.from;
 
     addBreadcrumb({
       category: 'navigation',

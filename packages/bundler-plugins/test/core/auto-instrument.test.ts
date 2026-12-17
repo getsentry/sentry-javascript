@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { resolveAutoInstrument } from '../../src/core/auto-instrument';
+import { describe, expect, it, vi } from 'vitest';
+import { resolveAutoInstrument, warnOnIgnoredAutoInstrumentOption } from '../../src/core/auto-instrument';
 
 const DEFAULTS = { load: true, serverRoute: false };
 
@@ -44,5 +44,34 @@ describe('resolveAutoInstrument', () => {
     const defaults = { load: true };
     resolveAutoInstrument(false, defaults);
     expect(defaults).toEqual({ load: true });
+  });
+});
+
+describe('warnOnIgnoredAutoInstrumentOption', () => {
+  it('logs the warning once per option', () => {
+    const logWarning = vi.fn();
+    warnOnIgnoredAutoInstrumentOption('autoInstrumentLoad', 'autoInstrument.load', logWarning);
+    warnOnIgnoredAutoInstrumentOption('autoInstrumentLoad', 'autoInstrument.load', logWarning);
+    warnOnIgnoredAutoInstrumentOption('autoInstrumentRoutes', 'autoInstrument.routes', logWarning);
+
+    expect(logWarning).toHaveBeenCalledTimes(2);
+    expect(logWarning).toHaveBeenNthCalledWith(
+      1,
+      '`autoInstrumentLoad` is ignored because `autoInstrument` is set. Use `autoInstrument.load` instead.',
+    );
+    expect(logWarning).toHaveBeenNthCalledWith(
+      2,
+      '`autoInstrumentRoutes` is ignored because `autoInstrument` is set. Use `autoInstrument.routes` instead.',
+    );
+  });
+
+  it('logs to `console.warn` with a prefix by default', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    warnOnIgnoredAutoInstrumentOption('autoInstrumentHandler', 'autoInstrument.handler');
+
+    expect(warnSpy).toHaveBeenCalledWith(
+      '[Sentry] `autoInstrumentHandler` is ignored because `autoInstrument` is set. Use `autoInstrument.handler` instead.',
+    );
+    warnSpy.mockRestore();
   });
 });

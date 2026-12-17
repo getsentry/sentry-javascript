@@ -36,12 +36,8 @@ const _dedupeIntegration = (() => {
 }) satisfies IntegrationFn;
 
 /**
- * Drops an error or message event if it is equal to the previous error or message event.
- * Two events are equal if they have the same message (or the same exception type and value),
- * the same stack trace and the same fingerprint.
- *
- * A repeated `captureException` of the same error object is dropped by the client, also without
- * this integration (see `checkOrSetAlreadyCaught`).
+ * Drops an error or message event when it's the same as the previous one: same message or exception, same stack
+ * trace and same fingerprint.
  */
 export const dedupeIntegration = defineIntegration(_dedupeIntegration);
 

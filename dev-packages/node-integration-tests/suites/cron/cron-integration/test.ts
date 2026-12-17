@@ -6,53 +6,62 @@ const MONITOR_CONFIG = {
   timezone: 'Europe/Vienna',
 };
 
-describe('cronJobIntegration', () => {
+describe.each([
+  ['4', undefined],
+  ['5', { cron: '^5.0.0' }],
+])('cronJobIntegration with cron %s', (_version, additionalDependencies) => {
   afterAll(() => {
     cleanupChildProcesses();
   });
 
-  createEsmAndCjsTests(__dirname, 'scenario.mjs', 'instrument.mjs', (createRunner, test) => {
-    test('sends ordered check-ins and captures job errors', async () => {
-      const checkIns: unknown[] = [];
-      const expectedCheckIns = [
-        { monitor_slug: 'my-cron-job', status: 'in_progress', monitor_config: MONITOR_CONFIG },
-        { monitor_slug: 'my-cron-job', status: 'ok', duration: expect.any(Number) },
-        { monitor_slug: 'my-cron-job', status: 'in_progress', monitor_config: MONITOR_CONFIG },
-        { monitor_slug: 'my-cron-job', status: 'error', duration: expect.any(Number) },
-        {
-          monitor_slug: 'my-cron-job',
-          status: 'in_progress',
-          monitor_config: { schedule: { type: 'crontab', value: '0 8 * * *' }, timezone: 'UTC' },
-        },
-        { monitor_slug: 'my-cron-job', status: 'ok', duration: expect.any(Number) },
-      ];
-      const runner = createRunner().unordered();
-      for (const _checkIn of expectedCheckIns) {
-        runner.expect({
-          check_in: checkIn => {
-            checkIns.push(checkIn);
+  createEsmAndCjsTests(
+    __dirname,
+    'scenario.mjs',
+    'instrument.mjs',
+    (createRunner, test) => {
+      test('sends ordered check-ins and captures job errors', async () => {
+        const checkIns: unknown[] = [];
+        const expectedCheckIns = [
+          { monitor_slug: 'my-cron-job', status: 'in_progress', monitor_config: MONITOR_CONFIG },
+          { monitor_slug: 'my-cron-job', status: 'ok', duration: expect.any(Number) },
+          { monitor_slug: 'my-cron-job', status: 'in_progress', monitor_config: MONITOR_CONFIG },
+          { monitor_slug: 'my-cron-job', status: 'error', duration: expect.any(Number) },
+          {
+            monitor_slug: 'my-cron-job',
+            status: 'in_progress',
+            monitor_config: { schedule: { type: 'crontab', value: '0 8 * * *' }, timezone: 'UTC' },
           },
-        });
-      }
-      await runner
-        .expect({
-          event: {
-            exception: {
-              values: [
-                {
-                  type: 'Error',
-                  value: 'Error in cron job',
-                  mechanism: { type: 'auto.function.cron', handled: false },
-                },
-              ],
+          { monitor_slug: 'my-cron-job', status: 'ok', duration: expect.any(Number) },
+        ];
+        const runner = createRunner().unordered();
+        for (const _checkIn of expectedCheckIns) {
+          runner.expect({
+            check_in: checkIn => {
+              checkIns.push(checkIn);
             },
-          },
-        })
-        .start()
-        .completed();
-      expect(checkIns).toMatchObject(
-        expectedCheckIns.map(checkIn => ({ check_in_id: expect.any(String), ...checkIn })),
-      );
-    });
-  });
+          });
+        }
+        await runner
+          .expect({
+            event: {
+              exception: {
+                values: [
+                  {
+                    type: 'Error',
+                    value: 'Error in cron job',
+                    mechanism: { type: 'auto.function.cron', handled: false },
+                  },
+                ],
+              },
+            },
+          })
+          .start()
+          .completed();
+        expect(checkIns).toMatchObject(
+          expectedCheckIns.map(checkIn => ({ check_in_id: expect.any(String), ...checkIn })),
+        );
+      });
+    },
+    { additionalDependencies },
+  );
 });

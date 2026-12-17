@@ -2,6 +2,7 @@
 import { getDefaultIsolationScope, getIsolationScope, startSpan, withIsolationScope } from '@sentry/core';
 import type { WorkflowEvent, WorkflowStep, WorkflowStepConfig } from 'cloudflare:workers';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { instrumentContext } from '../src/utils/instrumentContext';
 import { getInvocationState } from '../src/utils/invocationContext';
 import { deterministicTraceIdFromInstanceId, instrumentWorkflowWithSentry } from '../src/workflows';
 import { resetSdk } from './testUtils';
@@ -184,6 +185,29 @@ describe.skipIf(NODE_MAJOR_VERSION < 20)('workflows', () => {
     ]);
   });
 
+  test('constructs the workflow with the runtime ctx and sets the instrumented copy as this.ctx', () => {
+    let constructorCtx: ExecutionContext | undefined;
+
+    class NativeCtxWorkflow {
+      public ctx!: ExecutionContext;
+
+      public constructor(ctx: ExecutionContext) {
+        constructorCtx = ctx;
+      }
+
+      public async run(): Promise<void> {}
+    }
+
+    const TestWorkflowInstrumented = instrumentWorkflowWithSentry(getSentryOptions, NativeCtxWorkflow as any);
+    // A handler that the SDK wrapped passes on its copy of the ctx
+    const handlerCtx = instrumentContext(mockContext);
+    const workflow = new TestWorkflowInstrumented(handlerCtx, {}) as NativeCtxWorkflow;
+
+    // workerd rejects anything but its own ExecutionContext in the WorkflowEntrypoint constructor
+    expect(constructorCtx).toBe(mockContext);
+    expect(Object.getPrototypeOf(workflow.ctx)).toBe(handlerCtx);
+  });
+
   test('workflow step and final flush waitUntil promises can be drained by the Cloudflare Vitest worker pool', async () => {
     const waitUntilPromises: Promise<unknown>[] = [];
     const context: ExecutionContext = {
@@ -195,11 +219,11 @@ describe.skipIf(NODE_MAJOR_VERSION < 20)('workflows', () => {
     };
 
     class WaitUntilWorkflow {
-      public constructor(private _ctx: ExecutionContext) {}
+      public ctx!: ExecutionContext;
 
       public async run(_event: Readonly<WorkflowEvent<Params>>, step: WorkflowStep): Promise<void> {
         await step.do('waitUntil step', async () => {
-          this._ctx.waitUntil(new Promise<void>(resolve => setTimeout(resolve, 0)));
+          this.ctx.waitUntil(new Promise<void>(resolve => setTimeout(resolve, 0)));
         });
       }
     }
@@ -227,13 +251,13 @@ describe.skipIf(NODE_MAJOR_VERSION < 20)('workflows', () => {
     let releaseAppWork: () => void = () => undefined;
 
     class ReusedWorkflow {
-      public constructor(private _ctx: ExecutionContext) {}
+      public ctx!: ExecutionContext;
 
       public async run(_event: Readonly<WorkflowEvent<Params>>, step: WorkflowStep): Promise<void> {
         runCount += 1;
         await step.do('reused step', async () => {
           if (runCount === 2) {
-            this._ctx.waitUntil(
+            this.ctx.waitUntil(
               new Promise<void>(resolve => {
                 releaseAppWork = resolve;
               }),
@@ -244,8 +268,8 @@ describe.skipIf(NODE_MAJOR_VERSION < 20)('workflows', () => {
     }
 
     const TestWorkflowInstrumented = instrumentWorkflowWithSentry(getSentryOptions, ReusedWorkflow as any);
-    // Cloudflare reuses a Workflow instance across runs, so the context
-    // captured at construction is instrumented by the first run's init()
+    // Cloudflare reuses a Workflow instance across runs, so `this.ctx`
+    // is already instrumented by the first run's init()
     const workflow = new TestWorkflowInstrumented(context, {}) as ReusedWorkflow;
     const event = { payload: {}, timestamp: new Date(), instanceId: INSTANCE_ID };
 

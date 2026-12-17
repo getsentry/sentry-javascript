@@ -120,4 +120,14 @@ describe('setupSentryNitroApp', () => {
     expect(() => setupSentryNitroApp(createNitroApp(), tasks)).not.toThrow();
     expect(tasks['db:cleanup']?.resolve).toBeUndefined();
   });
+
+  describe('managed tunnel', () => {
+    it("serves the tunnel under the runtime config's `app.baseURL`", () => {
+      const setTunnelDefaultsSpy = vi.spyOn(SentryCoreServer, 'setTunnelDefaults');
+
+      setupSentryNitroApp(createNitroApp(), {}, { app: { baseURL: '/app/' } });
+
+      expect(setTunnelDefaultsSpy).toHaveBeenCalledWith({ basePath: '/app/' });
+    });
+  });
 });

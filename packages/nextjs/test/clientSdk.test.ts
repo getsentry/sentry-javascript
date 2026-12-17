@@ -281,6 +281,18 @@ describe('Client init()', () => {
       });
     });
 
+    it.each(['/monitoring', '/monitoring/'])(
+      'sends events to the `tunnelRoute` %s with the trailing slash Next.js redirects to',
+      tunnelRoute => {
+        vi.stubEnv('_sentryTrailingSlash', 'true');
+        vi.stubEnv('_sentryTunnelRoute', tunnelRoute);
+
+        const client = init({ dsn: TEST_DSN });
+
+        expect(client?.getOptions().tunnel).toBe('/monitoring/');
+      },
+    );
+
     it("sends events to the path derived from the DSN under the app's `basePath` for `tunnelRoute: true`", () => {
       vi.stubEnv('_sentryBasePath', '/docs');
       vi.stubEnv('_sentryTunnelRoute', 'true');
