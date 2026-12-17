@@ -1,10 +1,9 @@
-import type { Request } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 import { HTTP_CLIENT } from '@sentry/conventions/op';
 import type { Event, SerializedStreamedSpan } from '@sentry/core';
 import { connect } from 'node:net';
-import { gunzipSync } from 'node:zlib';
 import { getSpanOp, waitForError, waitForRequest } from './event-proxy-server';
+import { getRequestBodyText } from './request-body';
 import { isServerSpanAt, makeClientReportEnvelope, watchForTunnelSpan } from './tunnel';
 
 /** The port `getPlaywrightConfig` serves the app on by default. */
@@ -15,16 +14,6 @@ const TUNNEL_TEST_DSN = 'http://public@localhost:3031/1337';
 
 /** The path the SDK derives from `TUNNEL_TEST_DSN`. */
 const DSN_TUNNEL_PATH = '/qpo967';
-
-/** The body of a request, decompressed if the browser SDK gzipped it. */
-function getRequestBody(request: Request): string {
-  const body = request.postDataBuffer();
-  if (!body) {
-    return '';
-  }
-
-  return (request.headers()['content-encoding'] === 'gzip' ? gunzipSync(body) : body).toString();
-}
 
 /** The message of the error that `{basePath}/api/error` throws. */
 const TUNNEL_TEST_ERROR_MESSAGE = 'Tunnel test error';
@@ -94,7 +83,7 @@ export function runManagedTunnelSuite({
     await page.goto(`${basePath}/`);
     await page.waitForFunction(() => typeof (globalThis as { __SENTRY__?: unknown }).__SENTRY__ === 'object');
     const tunnelRequestPromise = page.waitForRequest(
-      request => isTunnelRequest(request.method(), request.url()) && getRequestBody(request).includes(message),
+      request => isTunnelRequest(request.method(), request.url()) && getRequestBodyText(request).includes(message),
     );
     await page.evaluate(message => {
       setTimeout(() => {
