@@ -9,6 +9,7 @@ import {
   waitForStreamedSpans,
 } from '@sentry-internal/test-utils';
 import { IMPORT_SURFACES } from './importSurfaces';
+import { isViteServer, NITRO_ONLY } from './isViteServer';
 import { SERVER_ORIGIN } from './runtime';
 
 const RENDER_ORIGIN = 'auto.function.nuxt.render';
@@ -81,8 +82,16 @@ test('keeps the ok status of the render span when a page throws a 404 error', as
   expect(renderSpan?.status).toBe('ok');
 });
 
-// Nuxt responds with a 404 before it renders the app (`experimental.early404`), so only the error page renders.
-test('sends only a `renderErrorPage` span for a URL that matches no page', async ({ request }) => {
+// Nitro responds with a 404 before it renders the app (`experimental.early404`), so only the error page renders.
+// The Vite server has no early 404, so it renders the app before the error page.
+test('sends the render spans of a URL that matches no page', async ({ request }) => {
+  const expectedRenderSpans = isViteServer
+    ? [
+        { name: 'renderPage', status: 'ok' },
+        { name: 'renderErrorPage', status: 'ok' },
+      ]
+    : [{ name: 'renderErrorPage', status: 'ok' }];
+
   const spansPromise = collectStreamedSpansUntilSegment(
     'nuxt-5',
     span => span.attributes[URL_PATH]?.value === '/no-page-for-this-url',
@@ -94,9 +103,7 @@ test('sends only a `renderErrorPage` span for a URL that matches no page', async
   const renderSpans = (await spansPromise).filter(span => span.attributes[SENTRY_ORIGIN]?.value === RENDER_ORIGIN);
 
   expect(response.status()).toBe(404);
-  expect(renderSpans.map(({ name, status }) => ({ name, status }))).toEqual([
-    { name: 'renderErrorPage', status: 'ok' },
-  ]);
+  expect(renderSpans.map(({ name, status }) => ({ name, status }))).toEqual(expectedRenderSpans);
 });
 
 [
@@ -131,6 +138,8 @@ test('sends only a `renderErrorPage` span for a URL that matches no page', async
 
 IMPORT_SURFACES.forEach(({ name, apiPrefix }) => {
   test(`captures server API calls made with Nitro $fetch (${name})`, async ({ page }) => {
+    test.skip(isViteServer, NITRO_ONLY);
+
     // The server-side http.client span can flush before its segment. Accumulate until both arrived.
     const spansPromise = collectStreamedSpans('nuxt-5', spans => {
       return (
