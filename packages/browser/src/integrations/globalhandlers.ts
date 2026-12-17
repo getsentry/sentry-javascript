@@ -16,13 +16,26 @@ import { eventFromUnknownInput } from '../eventbuilder';
 import { addGlobalErrorHandler, addGlobalUnhandledRejectionHandler } from '../instrument/globalHandlers';
 import { shouldIgnoreOnError } from '../helpers';
 
-type GlobalHandlersIntegrationsOptionKeys = 'onerror' | 'onunhandledrejection';
+interface GlobalHandlersOptions {
+  /**
+   * Capture uncaught errors, which the browser reports through the global `error` event.
+   *
+   * @default true
+   */
+  onerror?: boolean;
 
-type GlobalHandlersIntegrations = Record<GlobalHandlersIntegrationsOptionKeys, boolean>;
+  /**
+   * Capture promise rejections without a rejection handler, which the browser reports through the
+   * global `unhandledrejection` event.
+   *
+   * @default true
+   */
+  onunhandledrejection?: boolean;
+}
 
 const INTEGRATION_NAME = 'GlobalHandlers' as const;
 
-const _globalHandlersIntegration = ((options: Partial<GlobalHandlersIntegrations> = {}) => {
+const _globalHandlersIntegration = ((options: GlobalHandlersOptions = {}) => {
   const _options = {
     onerror: true,
     onunhandledrejection: true,
@@ -48,11 +61,23 @@ const _globalHandlersIntegration = ((options: Partial<GlobalHandlersIntegrations
 }) satisfies IntegrationFn;
 
 /**
- * Captures uncaught errors and unhandled promise rejections.
+ * Captures uncaught errors and unhandled promise rejections and sends them to Sentry.
  *
- * It registers global handlers, so it captures these from any code on the page, including third-party scripts.
- * Without this integration, uncaught errors are not captured at all, so only remove it if you can't use global
- * handlers.
+ * Requires SDK options: None. If you set
+ * {@link https://docs.sentry.io/platforms/javascript/configuration/options/#sample-rate sampleRate}
+ * to `0`, this integration will not send any errors to Sentry.
+ *
+ * Enabled by default: Yes, in `@sentry/browser` and all SDKs built on it (for example
+ * `@sentry/react`, the browser side of `@sentry/nextjs`).
+ *
+ * Enable when: You want to change its default configuration.
+ *
+ * Disable when: You don't want uncaught errors in Sentry, or you capture them yourself. Sentry then
+ * no longer reports uncaught errors and unhandled rejections, and they no longer count as unhandled
+ * in {@link https://docs.sentry.io/product/releases/health/ release health}. Stack traces can also
+ * get shorter, because this integration raises `Error.stackTraceLimit` to 50.
+ *
+ * @see https://docs.sentry.io/platforms/javascript/configuration/integrations/globalhandlers/
  */
 export const globalHandlersIntegration = defineIntegration(_globalHandlersIntegration);
 
