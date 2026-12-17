@@ -1,5 +1,5 @@
 /* eslint-disable typescript-eslint/no-deprecated */
-import { isObjectLike } from '@sentry/core';
+import { isObjectLike, spanToJSON } from '@sentry/core';
 import type { Span, SpanAttributeValue } from '@sentry/core';
 import {
   GEN_AI_CONVERSATION_ID,
@@ -87,8 +87,12 @@ export function addResponseAttributes(
     attrs[GEN_AI_RESPONSE_MODEL] = response.model;
   }
 
-  // Conversation ID (conversation objects use id as conversation link)
-  if (response.object === 'conversation' && typeof response.id === 'string') {
+  // A session can create a remote conversation after Sentry.setConversationId() set the app's ID.
+  if (
+    response.object === 'conversation' &&
+    typeof response.id === 'string' &&
+    !spanToJSON(span).attributes[GEN_AI_CONVERSATION_ID]
+  ) {
     attrs[GEN_AI_CONVERSATION_ID] = response.id;
   }
 

@@ -89,6 +89,7 @@ export { mysql2Integration } from './integrations/mysql2';
 export { pinoIntegration } from './integrations/pino';
 export { createSentryWinstonTransport } from './integrations/winston';
 export { openAIIntegration } from './integrations/openai';
+export { openAIAgentsIntegration } from './integrations/openai-agents';
 export { postgresIntegration } from './integrations/pg';
 export { postgresJsIntegration } from './integrations/postgresjs';
 export { neonIntegration } from './integrations/neon';

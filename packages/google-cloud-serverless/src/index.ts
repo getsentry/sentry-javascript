@@ -63,6 +63,7 @@ export {
   onUnhandledRejectionIntegration,
   mistralAIIntegration,
   openAIIntegration,
+  openAIAgentsIntegration,
   groqIntegration,
   tanstackAIIntegration,
   togetherAIIntegration,

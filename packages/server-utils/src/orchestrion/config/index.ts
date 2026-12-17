@@ -39,6 +39,7 @@ import { nitroConfig } from './nitro';
 import { nodeCronConfig } from './node-cron';
 import { nodeScheduleConfig } from './node-schedule';
 import { openaiConfig } from './openai';
+import { openAIAgentsConfig } from './openai-agents';
 import { orpcConfig } from './orpc';
 import { pgConfig } from './pg';
 import { postgresJsConfig } from './postgres';
@@ -103,6 +104,7 @@ export const SENTRY_INSTRUMENTATIONS = /* @__PURE__ */ ((): InstrumentationConfi
   ...nodeCronConfig,
   ...nodeScheduleConfig,
   ...openaiConfig,
+  ...openAIAgentsConfig,
   ...orpcConfig,
   ...pgConfig,
   ...piAiConfig,

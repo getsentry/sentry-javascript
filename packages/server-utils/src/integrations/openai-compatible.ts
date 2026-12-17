@@ -6,7 +6,7 @@ import {
   hasSpanStreamingEnabled,
   startInactiveSpan,
 } from '@sentry/core';
-import { GEN_AI_PROVIDER_NAME, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
+import { GEN_AI_CONVERSATION_ID, GEN_AI_PROVIDER_NAME, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { getGenAiSpanOp, getRequestSignal, markCancelledIfAborted, resolveGenAiCallRecording } from '../ai/core/utils';
 import { wrapApiPromiseResponse } from '../ai/core/apiPromise';
 import { type GenAiSpanResult, runGenAiSpanEnd, runGenAiSpanStart } from '../ai/core/span-hooks';
@@ -41,6 +41,8 @@ export interface OpenAiCompatibleProvider {
   channels: { chat: string; embeddings: string; decide?: string };
   /** OpenAI also skips requests already traced by pi-ai or TanStack AI. */
   shouldSkip?: (integrationName: string) => boolean;
+  /** Parent model calls under the agent handling the current turn. */
+  activeRun?: () => { agent: Span; conversationId?: string } | undefined;
 }
 
 /**
@@ -118,7 +120,13 @@ function createGenAiSpan(
   const model = (params?.model as string) || 'unknown';
   const client = getClient();
 
+  const run = provider.activeRun?.();
+  if (run?.conversationId) {
+    attributes[GEN_AI_CONVERSATION_ID] = run.conversationId;
+  }
+
   const span = startInactiveSpan({
+    parentSpan: run?.agent,
     // With span streaming, omit the `'unknown'` model sentinel so the name stays low-cardinality.
     name: model !== 'unknown' || !(client && hasSpanStreamingEnabled(client)) ? `${operation} ${model}` : operation,
     op: getGenAiSpanOp(operation),

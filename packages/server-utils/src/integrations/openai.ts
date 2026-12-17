@@ -1,4 +1,5 @@
 import { defineIntegration } from '@sentry/core';
+import { activeOpenAIRun } from '../ai/openai/agent';
 import { OPENAI_INTEGRATION_NAME } from '../ai/openai/constants';
 import { shouldSkipAiProviderSpan } from '../ai/pi-ai/providers';
 import { CHANNELS } from '../orchestrion/channels';
@@ -20,5 +21,6 @@ export const openAIIntegration = /* @__PURE__ */ (() =>
       moduleNames: openaiModuleNames,
       channels: { chat: CHANNELS.OPENAI_CHAT, embeddings: CHANNELS.OPENAI_EMBEDDINGS, decide: CHANNELS.OPENAI_DECIDE },
       shouldSkip: shouldSkipAiProviderSpan,
+      activeRun: activeOpenAIRun,
     }),
   ))();
