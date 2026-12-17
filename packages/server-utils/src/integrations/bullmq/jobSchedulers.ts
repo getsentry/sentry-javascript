@@ -1,3 +1,4 @@
+/* oxlint-disable max-lines */
 import { createHash } from 'node:crypto';
 import type { InProgressCheckIn, IntegrationFn, MonitorConfig } from '@sentry/core';
 import {
