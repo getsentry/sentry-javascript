@@ -12,6 +12,8 @@ import type { CallHandler, CatchTarget, InjectableTarget, MinimalNestJsExecution
  * Used by the orchestrion channel subscriber.
  */
 
+// NOTE: Not using `markWrapped()`: A Proxy writes the flag through to the original method,
+// so other classes that inherit the method will look wrapped and get no span.
 const methodProxies = new WeakSet<object>();
 
 function createMethodProxy(method: AnyFn, handler: ProxyHandler<AnyFn>): AnyFn {
