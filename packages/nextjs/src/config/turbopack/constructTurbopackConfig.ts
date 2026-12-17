@@ -17,7 +17,7 @@ import type {
   TurbopackOptions,
 } from '../types';
 import { supportsNativeDebugIds, supportsTurbopackRuleCondition } from '../util';
-import { getExcludeTracing, isTracingExcludedAtBuildTime } from '../webpack';
+import { isTracingExcludedAtBuildTime } from '../webpack';
 import { getTunnelRouteInjectedValues } from '../withSentryConfig/tunnel';
 import { generateValueInjectionRules } from './generateValueInjectionRules';
 
@@ -150,48 +150,9 @@ export function constructTurbopackConfig({
     });
   }
 
-  newConfig.rules = maybeAddExcludeClientTracingRule(newConfig.rules, userNextConfig, userSentryOptions, nextJsVersion);
   newConfig.rules = maybeAddOrchestrionRule(newConfig.rules, userSentryOptions, nextJsVersion);
 
   return newConfig;
-}
-
-/**
- * Adds the rule that excludes tracing from the client when it is only excluded there. `compiler.define` applies to
- * every runtime, so it only carries `__SENTRY_TRACING__` when tracing is excluded from both (see
- * `maybeSetTurbopackTreeshakeDefines`).
- */
-function maybeAddExcludeClientTracingRule(
-  rules: TurbopackOptions['rules'],
-  userNextConfig: NextConfigObject,
-  userSentryOptions: SentryBuildOptions | undefined,
-  nextJsVersion: string | undefined,
-): TurbopackOptions['rules'] {
-  const excludeTracing = getExcludeTracing(userSentryOptions);
-  if (
-    !excludeTracing.client ||
-    excludeTracing.server ||
-    userNextConfig.compiler?.define?.__SENTRY_TRACING__ !== undefined
-  ) {
-    return rules;
-  }
-
-  if (!nextJsVersion || !supportsTurbopackRuleCondition(nextJsVersion)) {
-    getBuildLogger(userSentryOptions?.silent).warn(
-      `[@sentry/nextjs] \`bundleSizeOptimizations.excludeTracing\` only removes the tracing code from the client bundle on Turbopack builds from Next.js 16 on${
-        nextJsVersion ? ` (detected ${nextJsVersion})` : ''
-      }. On this version, the code stays in the bundle, but the client SDK still turns tracing off.`,
-    );
-    return rules;
-  }
-
-  return safelyAddTurbopackRule(rules, {
-    matcher: '**/node_modules/**/@sentry/*/build/**/*.js',
-    rule: {
-      condition: 'browser',
-      loaders: [path.resolve(__dirname, '..', 'loaders', 'excludeTracingLoader.js')],
-    },
-  });
 }
 
 /**

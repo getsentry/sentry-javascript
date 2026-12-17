@@ -394,8 +394,8 @@ export function maybeSetTurbopackTreeshakeDefines(
     };
   }
 
-  // Next.js throws when `define` and `defineServer` both set a flag. Excluding tracing only from the client goes
-  // through a Turbopack rule instead, see `constructTurbopackConfig`.
+  // Next.js throws when `define` and `defineServer` both set a flag. There is no define for the client only,
+  // so excluding tracing only there relies on `_sentryTracing`, see `setUpBuildTimeVariables`.
   const excludeTracing = getExcludeTracing(userSentryOptions);
   if (
     excludeTracing.server &&
