@@ -7,6 +7,7 @@ import { debug } from './debug-logger';
 import { makeDsn } from './dsn';
 import type { ServerTunnelOptions } from '../types/options';
 import { DEBUG_BUILD } from '../debug-build';
+import { GLOBAL_OBJ } from './worldwide';
 import { getServedTunnelMatch, matchesTunnel, resolveAllowedDsns, resolveTunnelMatch } from './tunnel';
 
 /**
@@ -288,6 +289,20 @@ export async function forwardTunnelRequest(request: Request, allowedDsns: Array<
  */
 const FORWARD_TIMEOUT_MS = 30_000;
 
+/**
+ * Next.js's edge runtime sandbox replaces `DecompressionStream` with a function that throws, and warns at build time
+ * about code that names the global.
+ */
+function createGunzipStream(): DecompressionStream | undefined {
+  const DecompressionStreamImpl = (GLOBAL_OBJ as { DecompressionStream?: typeof DecompressionStream })
+    .DecompressionStream;
+  try {
+    return DecompressionStreamImpl && new DecompressionStreamImpl('gzip');
+  } catch {
+    return undefined;
+  }
+}
+
 async function forwardEnvelope(request: Request, allowedDsns: Array<string>): Promise<Response> {
   if (allowedDsns.length === 0) {
     return new Response('Tunnel not configured', { status: 500 });
@@ -299,26 +314,45 @@ async function forwardEnvelope(request: Request, allowedDsns: Array<string>): Pr
     return new Response('Length required', { status: 411 });
   }
 
-  const reader = request.body?.getReader();
+  // A gzipped envelope is decompressed only to read its header, and Sentry gets the bytes as the browser sent them.
+  const isGzipped = request.headers.get('content-encoding')?.toLowerCase() === 'gzip';
+  const gunzip = isGzipped ? createGunzipStream() : undefined;
+  if (isGzipped && !gunzip) {
+    request.body?.cancel().catch(() => undefined);
+
+    // The browser SDK sends the envelope again uncompressed.
+    return new Response('Unsupported content encoding', { status: 415 });
+  }
+
+  const [headerSource, gzippedBody] = gunzip && request.body ? request.body.tee() : [request.body];
+  const reader = (gunzip && gzippedBody ? headerSource?.pipeThrough(gunzip) : headerSource)?.getReader();
   // A client aborting mid-upload makes the read throw.
   const head = reader && (await readEnvelopeHeaderLine(reader).catch(() => undefined));
   if (!reader || !head) {
+    gzippedBody?.cancel().catch(() => undefined);
+
     return new Response('Invalid envelope', { status: 400 });
   }
 
   const sentryIngestUrl = resolveIngestUrl(head.line, allowedDsns);
   if (typeof sentryIngestUrl !== 'string') {
     reader.cancel().catch(() => undefined);
+    gzippedBody?.cancel().catch(() => undefined);
 
     return sentryIngestUrl;
+  }
+
+  if (gzippedBody) {
+    // Sentry gets the compressed copy, so the decompression can stop.
+    reader.cancel().catch(() => undefined);
   }
 
   try {
     return await suppressTracing(() =>
       fetch(sentryIngestUrl, {
         method: 'POST',
-        headers: forwardHeaders(request),
-        body: prependToStream(head.read, reader),
+        headers: { ...forwardHeaders(request), ...(gzippedBody && { 'Content-Encoding': 'gzip' }) },
+        body: gzippedBody ?? prependToStream(head.read, reader),
         duplex: 'half',
         // Not the browser's signal: once the envelope is here, it still goes to Sentry after the browser leaves. A
         // browser that leaves mid-upload breaks the body, which fails the forward on its own.
