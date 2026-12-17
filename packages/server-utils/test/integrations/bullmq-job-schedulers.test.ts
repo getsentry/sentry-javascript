@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import * as SentryCore from '@sentry/core';
 import { afterEach, beforeEach, describe, expect, type MockInstance, test, vi } from 'vitest';
+import { BullMQTelemetry } from '../../src/integrations/bullmq';
 import { instrumentWorker } from '../../src/integrations/bullmq/jobSchedulers';
 
 function schedulerJob(id: string, repeat: Record<string, unknown>, attempt: Record<string, unknown> = {}): object {
@@ -414,6 +415,99 @@ describe('bullmqJobSchedulerIntegration', () => {
       ['reports-Shared-Late', 'in_progress'],
       ['reports-Shared-Late', 'ok'],
     ]);
+  });
+
+  describe('traces and errors', () => {
+    const traceId = (): string =>
+      SentryCore.getActiveSpan()?.spanContext().traceId ?? SentryCore.getCurrentScope().getPropagationContext().traceId;
+    let checkInTraces: string[];
+    let captureExceptionSpy: MockInstance;
+
+    beforeEach(() => {
+      checkInTraces = [];
+      captureCheckInSpy.mockImplementation(() => {
+        checkInTraces.push(traceId());
+        return 'check-in-id';
+      });
+      captureExceptionSpy = vi.spyOn(SentryCore, 'captureException').mockImplementation(() => {
+        checkInTraces.push(`exception ${traceId()}`);
+        return 'event-id';
+      });
+    });
+
+    test('runs each run in its own trace and sends both check-ins on it', () => {
+      const worker = createWorker();
+      const processorTraces: string[] = [];
+      vi.mocked(worker.processFn).mockImplementation(() => void processorTraces.push(traceId()));
+      runJob(schedulerJob('my-scheduler', { every: 60_000 }), 'completed', worker);
+      runJob(
+        schedulerJob('my-scheduler', { every: 60_000 }, { id: 'repeat:my-scheduler:1767225660000' }),
+        'completed',
+        worker,
+      );
+
+      const outerTrace = traceId();
+      const [firstRun, , secondRun] = checkInTraces;
+      expect(checkInTraces).toEqual([firstRun, firstRun, secondRun, secondRun]);
+      expect(processorTraces).toEqual([firstRun, secondRun]);
+      expect(new Set([firstRun, secondRun, outerTrace]).size).toBe(3);
+    });
+
+    test('keeps a run on one trace across retries on other workers', () => {
+      const repeat = { every: 60_000 };
+      const firstWorker = createWorker();
+      instrumentWorker(firstWorker, {}, 5);
+      firstWorker.processFn(schedulerJob('my-scheduler', repeat));
+
+      const retry = schedulerJob('my-scheduler', repeat, { attemptsStarted: 2, attemptsMade: 1 });
+      runJob(retry, 'failed');
+
+      const [inProgress] = checkInTraces;
+      expect(checkInTraces).toEqual([inProgress, `exception ${inProgress}`, inProgress]);
+    });
+
+    test('captures the error of the last attempt on the run trace', () => {
+      const worker = createWorker();
+      instrumentWorker(worker, {}, 5);
+      const job = schedulerJob('my-scheduler', { every: 60_000 });
+      worker.processFn(job);
+      const error = new Error('boom');
+      worker.emit('failed', Object.assign(job, { attemptsMade: 1 }), error, 'active');
+      expect(captureExceptionSpy).not.toHaveBeenCalled();
+
+      worker.emit('failed', finalFailure(job), error, 'active');
+      expect(captureExceptionSpy).toHaveBeenCalledTimes(1);
+      expect(captureExceptionSpy).toHaveBeenCalledWith(error, {
+        mechanism: { handled: false, type: 'auto.function.bullmq' },
+      });
+      expect(captureCheckInSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: 'error' }),
+        expect.anything(),
+      );
+      const [inProgress] = checkInTraces;
+      expect(checkInTraces).toEqual([inProgress, `exception ${inProgress}`, inProgress]);
+    });
+
+    test('leaves errors to BullMQTelemetry', () => {
+      runJob(
+        schedulerJob('my-scheduler', { every: 60_000 }),
+        'failed',
+        createWorker({ telemetry: new BullMQTelemetry() }),
+      );
+
+      expect(captureExceptionSpy).not.toHaveBeenCalled();
+      expect(captureCheckInSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: 'error' }),
+        expect.anything(),
+      );
+    });
+
+    test('uses the active span, as with BullMQTelemetry', () => {
+      const span = new SentryCore.SentryNonRecordingSpan({ traceId: 'a'.repeat(32), spanId: 'b'.repeat(16) });
+      SentryCore.withActiveSpan(span, () => runJob(schedulerJob('my-scheduler', { every: 60_000 })));
+
+      expect(checkInTraces).toEqual(['a'.repeat(32), 'a'.repeat(32)]);
+    });
   });
 
   test('calls the processor with the worker and its arguments', () => {

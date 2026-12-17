@@ -2,9 +2,13 @@ import { createHash } from 'node:crypto';
 import type { InProgressCheckIn, IntegrationFn, MonitorConfig } from '@sentry/core';
 import {
   captureCheckIn,
+  captureException,
   debug,
   defineIntegration,
+  getActiveSpan,
   getClient,
+  getCurrentScope,
+  startNewTrace,
   stringMatchesSomePattern,
   timestampInSeconds,
 } from '@sentry/core';
@@ -14,6 +18,7 @@ import { bullmqModuleNames } from '../../orchestrion/config/bullmq';
 import { invokeOrchestrionInstrumentation } from '../../orchestrion/instrumentation';
 import { cronExpressionToMonitorConfig } from '../../utils/cronMonitoring';
 import * as diagnosticsChannel from '../../utils/diagnosticsChannel';
+import { BullMQTelemetry } from './index';
 import { sharesSentrySlug, toSentrySlug } from './sentrySlug';
 
 const INTEGRATION_NAME = 'BullMQJobScheduler' as const;
@@ -85,8 +90,8 @@ interface BullMQJob {
 interface BullMQWorker {
   name?: unknown;
   processFn?: (job: BullMQJob, ...args: unknown[]) => unknown;
-  opts?: { settings?: { repeatStrategy?: unknown; repeatKeyHashAlgorithm?: unknown } };
-  on?: (event: string, listener: (job?: BullMQJob) => void) => unknown;
+  opts?: { settings?: { repeatStrategy?: unknown; repeatKeyHashAlgorithm?: unknown }; telemetry?: unknown };
+  on?: (event: string, listener: (job?: BullMQJob, error?: unknown) => void) => unknown;
 }
 
 interface Monitor {
@@ -142,30 +147,42 @@ export function instrumentWorker(
   // Closes the check-in a run opened, even if its slug has since turned out to be shared.
   const openMonitors = new WeakMap<object, Monitor>();
 
+  // BullMQTelemetry captures the errors of every attempt.
+  const capturesErrors = !(target.opts?.telemetry instanceof BullMQTelemetry);
+
   // Sentry keeps the trace of the `in_progress` check-in. BullMQ emits `active` before the job's trace starts,
   // often inside the previous job's, so send it from the processor instead.
   target.processFn = function (this: unknown, job: BullMQJob, ...args: unknown[]): unknown {
+    const run = (): unknown => processFn.call(this, job, ...args);
+    let monitor: Monitor | undefined;
     try {
-      const monitor = monitorFor(job);
-      if (job && monitor) {
-        openMonitors.set(job, monitor);
-        // Retries and reruns of stalled jobs, which may run on other workers, close the first attempt's check-in.
-        // Another `in_progress` would reset its duration and count against Sentry's check-in rate limit.
-        if (isFirstAttempt(job)) {
-          const { monitorSlug, checkInId, config } = monitor;
-          captureCheckIn({ monitorSlug, status: 'in_progress', checkInId } as InProgressCheckInWithId, config);
-          startTimes.set(job, timestampInSeconds());
-        }
-      }
+      monitor = monitorFor(job);
     } catch (e) {
       DEBUG_BUILD && debug.error(`[${INTEGRATION_NAME}] Failed to send check-in:`, e);
     }
-    return processFn.call(this, job, ...args);
+    if (!job || !monitor) {
+      return run();
+    }
+    openMonitors.set(job, monitor);
+    const { monitorSlug, checkInId, config } = monitor;
+    return withRunTrace(checkInId, () => {
+      try {
+        // Retries and reruns of stalled jobs, which may run on other workers, close the first attempt's check-in.
+        // Another `in_progress` would reset its duration and count against Sentry's check-in rate limit.
+        if (isFirstAttempt(job)) {
+          captureCheckIn({ monitorSlug, status: 'in_progress', checkInId } as InProgressCheckInWithId, config);
+          startTimes.set(job, timestampInSeconds());
+        }
+      } catch (e) {
+        DEBUG_BUILD && debug.error(`[${INTEGRATION_NAME}] Failed to send check-in:`, e);
+      }
+      return run();
+    });
   };
 
   const finish =
     (status: 'ok' | 'error') =>
-    (job?: BullMQJob): void => {
+    (job?: BullMQJob, error?: unknown): void => {
       try {
         // BullMQ emits `failed` for every attempt, and only sets `finishedOn` once it stops retrying.
         if (!job || (status === 'error' && !job.finishedOn)) {
@@ -179,9 +196,14 @@ export function instrumentWorker(
         const start = startTimes.get(job);
         // Retries have no start time, so Sentry measures the duration from the run's `in_progress` check-in.
         const duration = start === undefined ? undefined : timestampInSeconds() - start;
-        // BullMQ fails some jobs, such as ones that started too often, without running the processor, so send the
-        // config in case the check-in doesn't exist yet.
-        captureCheckIn({ monitorSlug, status, checkInId, ...(duration !== undefined && { duration }) }, config);
+        withRunTrace(checkInId, () => {
+          if (status === 'error' && capturesErrors) {
+            captureException(error, { mechanism: { handled: false, type: 'auto.function.bullmq' } });
+          }
+          // BullMQ fails some jobs, such as ones that started too often, without running the processor, so send the
+          // config in case the check-in doesn't exist yet.
+          captureCheckIn({ monitorSlug, status, checkInId, ...(duration !== undefined && { duration }) }, config);
+        });
       } catch (e) {
         DEBUG_BUILD && debug.error(`[${INTEGRATION_NAME}] Failed to send check-in:`, e);
       }
@@ -248,6 +270,24 @@ function getCheckInId(job: BullMQJob): string {
     .update(JSON.stringify([options?.dsn, options?.environment, job.queueQualifiedName, job.id, job.timestamp]))
     .digest('hex')
     .slice(0, 32);
+}
+
+/**
+ * Runs `callback` in the run's own trace if no span is active, as when the worker has no BullMQTelemetry. Every attempt
+ * of a run, on any worker, gets the same trace, so its check-ins and error are on one trace.
+ */
+function withRunTrace<T>(checkInId: string, callback: () => T): T {
+  if (getActiveSpan()) {
+    return callback();
+  }
+  return startNewTrace(() => {
+    const hash = createHash('sha256').update(`trace:${checkInId}`).digest('hex');
+    getCurrentScope().setPropagationContext({
+      traceId: hash.slice(0, 32),
+      sampleRand: parseInt(hash.slice(32, 45), 16) / 2 ** 52,
+    });
+    return callback();
+  });
 }
 
 function isFirstAttempt(job: BullMQJob): boolean {

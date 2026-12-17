@@ -20,9 +20,11 @@ describeWithDockerCompose('bullmq job scheduler check-ins', { workingDirectory: 
       (createRunner, test) => {
         test('sends check-ins with the job scheduler schedule', { timeout: 90_000 }, async () => {
           const checkIns: SerializedCheckIn[] = [];
+          const errors: Event[] = [];
           await createRunner()
             .unordered()
             .expectN(10, { check_in: checkIn => void checkIns.push(checkIn) })
+            .expect({ event: event => void errors.push(event) })
             .start()
             .completed();
 
@@ -77,6 +79,21 @@ describeWithDockerCompose('bullmq job scheduler check-ins', { workingDirectory: 
             expect.objectContaining({ status: 'ok', check_in_id: retryCheckInId, monitor_config: retryConfig }),
           ]);
           expect(retryCheckIns[1]).not.toHaveProperty('duration');
+
+          // Without BullMQTelemetry, each run gets its own trace, and the last failed attempt's error is captured.
+          const traceOf = (checkIn: SerializedCheckIn | undefined): string | undefined =>
+            checkIn?.contexts?.trace?.trace_id;
+          expect(traceOf(everyCheckIns[1])).toBe(traceOf(everyCheckIns[0]));
+          expect(traceOf(everyCheckIns[3])).toBe(traceOf(everyCheckIns[2]));
+          expect(traceOf(everyCheckIns[2])).not.toBe(traceOf(everyCheckIns[0]));
+          expect(traceOf(retryCheckIns[1])).toBe(traceOf(retryCheckIns[0]));
+          expect(traceOf(patternCheckIns[1])).toBe(traceOf(patternCheckIns[0]));
+          expect(errors).toHaveLength(1);
+          expect(errors[0]?.exception?.values?.[0]).toMatchObject({
+            value: 'Error in scheduled job',
+            mechanism: { type: 'auto.function.bullmq', handled: false },
+          });
+          expect(errors[0]?.contexts?.trace?.trace_id).toBe(traceOf(patternCheckIns[0]));
           expect(sandboxedCheckIns).toEqual([
             expect.objectContaining({ status: 'in_progress', monitor_config: everyConfig }),
             expect.objectContaining({ status: 'ok', check_in_id: sandboxedCheckIns[0]?.check_in_id }),
