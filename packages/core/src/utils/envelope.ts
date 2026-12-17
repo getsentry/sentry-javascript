@@ -214,7 +214,6 @@ const DATA_CATEGORY_OVERRIDES: Record<OverriddenItemType, DataCategory> = {
   event: 'error',
   client_report: 'internal',
   user_report: 'default',
-  profile_chunk: 'profile',
   replay_event: 'replay',
   replay_recording: 'replay',
   check_in: 'monitor',
