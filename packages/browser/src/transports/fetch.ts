@@ -18,7 +18,7 @@ export function makeFetchTransport(
   // `Content-Encoding` makes the request need a CORS preflight, which Chrome 80 doesn't send for `keepalive` requests.
   // `Intl.DisplayNames` shipped in Chrome 81, and in Firefox and Safari before `CompressionStream`.
   const canCompress =
-    (options.compression ?? !options.tunnel) && typeof CompressionStream !== 'undefined' && 'DisplayNames' in Intl;
+    options.compression === 'gzip' && typeof CompressionStream !== 'undefined' && 'DisplayNames' in Intl;
 
   async function makeRequest(request: TransportRequest): Promise<TransportMakeRequestResponse> {
     // Binary bodies are mostly replay recordings, which are compressed already. Compression is async, so a page that

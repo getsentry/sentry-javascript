@@ -180,6 +180,8 @@ describe('fetchTransport', () => {
   });
 
   describe('compression', () => {
+    const GZIP_OPTIONS: BrowserTransportOptions = { ...DEFAULT_FETCH_TRANSPORT_OPTIONS, compression: 'gzip' };
+
     function makeMockFetch() {
       return vi.fn(() =>
         Promise.resolve({
@@ -200,7 +202,7 @@ describe('fetchTransport', () => {
 
     it('gzips string bodies', async () => {
       const mockFetch = makeMockFetch();
-      const transport = makeFetchTransport({ ...DEFAULT_FETCH_TRANSPORT_OPTIONS, headers: { foo: 'bar' } }, mockFetch);
+      const transport = makeFetchTransport({ ...GZIP_OPTIONS, headers: { foo: 'bar' } }, mockFetch);
 
       await transport.send(LARGE_ERROR_ENVELOPE);
 
@@ -215,10 +217,7 @@ describe('fetchTransport', () => {
 
     it('keeps the content encoding when `fetchOptions` sets headers', async () => {
       const mockFetch = makeMockFetch();
-      const transport = makeFetchTransport(
-        { ...DEFAULT_FETCH_TRANSPORT_OPTIONS, fetchOptions: { headers: { foo: 'bar' } } },
-        mockFetch,
-      );
+      const transport = makeFetchTransport({ ...GZIP_OPTIONS, fetchOptions: { headers: { foo: 'bar' } } }, mockFetch);
 
       await transport.send(LARGE_ERROR_ENVELOPE);
 
@@ -228,9 +227,10 @@ describe('fetchTransport', () => {
     });
 
     it.each([
-      ['when `compression` is false', { ...DEFAULT_FETCH_TRANSPORT_OPTIONS, compression: false }, LARGE_ERROR_ENVELOPE],
+      ['by default', DEFAULT_FETCH_TRANSPORT_OPTIONS, LARGE_ERROR_ENVELOPE],
+      ['when `compression` is false', { ...GZIP_OPTIONS, compression: false }, LARGE_ERROR_ENVELOPE],
       [
-        'when a tunnel is set',
+        'with a tunnel by default',
         { ...DEFAULT_FETCH_TRANSPORT_OPTIONS, tunnel: 'https://example.com/tunnel' },
         LARGE_ERROR_ENVELOPE,
       ],
@@ -246,10 +246,7 @@ describe('fetchTransport', () => {
 
     it('compresses through a tunnel when `compression` is gzip', async () => {
       const mockFetch = makeMockFetch();
-      const transport = makeFetchTransport(
-        { ...DEFAULT_FETCH_TRANSPORT_OPTIONS, tunnel: 'https://example.com/tunnel', compression: 'gzip' },
-        mockFetch,
-      );
+      const transport = makeFetchTransport({ ...GZIP_OPTIONS, tunnel: 'https://example.com/tunnel' }, mockFetch);
 
       await transport.send(LARGE_ERROR_ENVELOPE);
 
@@ -261,7 +258,7 @@ describe('fetchTransport', () => {
         [{ type: 'replay_recording', length: 2000 }, new Uint8Array(2000)],
       ] as unknown as ReplayEnvelope[1]);
       const mockFetch = makeMockFetch();
-      const transport = makeFetchTransport(DEFAULT_FETCH_TRANSPORT_OPTIONS, mockFetch);
+      const transport = makeFetchTransport(GZIP_OPTIONS, mockFetch);
 
       await transport.send(replayEnvelope);
 
@@ -272,7 +269,7 @@ describe('fetchTransport', () => {
     it('does not compress while the page is hidden', async () => {
       vi.stubGlobal('document', { visibilityState: 'hidden' });
       const mockFetch = makeMockFetch();
-      const transport = makeFetchTransport(DEFAULT_FETCH_TRANSPORT_OPTIONS, mockFetch);
+      const transport = makeFetchTransport(GZIP_OPTIONS, mockFetch);
 
       await transport.send(LARGE_ERROR_ENVELOPE);
 
@@ -282,7 +279,7 @@ describe('fetchTransport', () => {
     it('does not compress without `CompressionStream`', async () => {
       vi.stubGlobal('CompressionStream', undefined);
       const mockFetch = makeMockFetch();
-      const transport = makeFetchTransport(DEFAULT_FETCH_TRANSPORT_OPTIONS, mockFetch);
+      const transport = makeFetchTransport(GZIP_OPTIONS, mockFetch);
 
       await transport.send(LARGE_ERROR_ENVELOPE);
 
@@ -293,7 +290,7 @@ describe('fetchTransport', () => {
       // Chrome 80 has `CompressionStream` but not `Intl.DisplayNames`.
       vi.stubGlobal('Intl', {});
       const mockFetch = makeMockFetch();
-      const transport = makeFetchTransport(DEFAULT_FETCH_TRANSPORT_OPTIONS, mockFetch);
+      const transport = makeFetchTransport(GZIP_OPTIONS, mockFetch);
       vi.unstubAllGlobals();
 
       await transport.send(LARGE_ERROR_ENVELOPE);
@@ -315,7 +312,7 @@ describe('fetchTransport', () => {
         },
       );
       const mockFetch = makeMockFetch();
-      const transport = makeFetchTransport(DEFAULT_FETCH_TRANSPORT_OPTIONS, mockFetch);
+      const transport = makeFetchTransport(GZIP_OPTIONS, mockFetch);
 
       await transport.send(LARGE_ERROR_ENVELOPE);
 
@@ -332,7 +329,7 @@ describe('fetchTransport', () => {
         },
       );
       const mockFetch = makeMockFetch();
-      const transport = makeFetchTransport(DEFAULT_FETCH_TRANSPORT_OPTIONS, mockFetch);
+      const transport = makeFetchTransport(GZIP_OPTIONS, mockFetch);
 
       await transport.send(LARGE_ERROR_ENVELOPE);
 
@@ -350,7 +347,7 @@ describe('fetchTransport', () => {
         },
       );
       const mockFetch = makeMockFetch();
-      const transport = makeFetchTransport(DEFAULT_FETCH_TRANSPORT_OPTIONS, mockFetch);
+      const transport = makeFetchTransport(GZIP_OPTIONS, mockFetch);
 
       await transport.send(LARGE_ERROR_ENVELOPE);
 
