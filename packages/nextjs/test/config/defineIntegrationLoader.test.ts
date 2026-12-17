@@ -2,6 +2,16 @@ import { defineIntegration } from '@sentry/core';
 import { describe, expect, it } from 'vitest';
 import defineIntegrationLoader from '../../src/config/loaders/defineIntegrationLoader';
 
+function runLoader(source: string): Promise<string> {
+  return new Promise(resolve => {
+    const callback = (_error: Error | null, code?: string): void => resolve(String(code));
+    defineIntegrationLoader.call(
+      { resourcePath: '/node_modules/@sentry/core/build/esm/index.js', async: () => callback, callback },
+      source,
+    );
+  });
+}
+
 /**
  * Runs the loader output as a module, with the real `defineIntegration`.
  */
@@ -19,8 +29,8 @@ function evaluate(output: string): Record<string, unknown> {
 }
 
 describe('defineIntegrationLoader', () => {
-  it('moves `defineIntegration(fn)` into an arrow that still records the options', () => {
-    const output = defineIntegrationLoader(
+  it('moves `defineIntegration(fn)` into an arrow that still records the options', async () => {
+    const output = await runLoader(
       [
         'import { defineIntegration } from "@sentry/core";',
         'const _fooIntegration = (options = {}) => ({ name: "Foo" });',
@@ -39,8 +49,8 @@ describe('defineIntegrationLoader', () => {
     });
   });
 
-  it('rewrites `defineIntegration` imported under another name', () => {
-    const output = defineIntegrationLoader(
+  it('rewrites `defineIntegration` imported under another name', async () => {
+    const output = await runLoader(
       [
         'import { defineIntegration as defineIntegration$1 } from "@sentry/core";',
         'export const dedupeIntegration = defineIntegration$1(() => ({ name: "Dedupe" }));',
@@ -52,16 +62,16 @@ describe('defineIntegrationLoader', () => {
     expect(dedupeIntegration()).toEqual({ name: 'Dedupe', _options: undefined, _libraryOptions: undefined });
   });
 
-  it('leaves calls with a computed integration function unchanged, so it is still computed once', () => {
+  it('leaves calls with a computed integration function unchanged, so it is still computed once', async () => {
     const source = [
       'import { defineIntegration } from "@sentry/core";',
       'export const groqIntegration = defineIntegration(createOpenAiCompatibleIntegration({ name: "Groq" }));',
     ].join('\n');
 
-    expect(defineIntegrationLoader(source)).toBe(source);
+    expect(await runLoader(source)).toBe(source);
   });
 
-  it('keeps the lines of the original code in place', () => {
+  it('keeps the lines of the original code in place', async () => {
     const source = [
       'import { defineIntegration } from "@sentry/core";',
       'const _fooIntegration = () => ({ name: "Foo" });',
@@ -69,19 +79,19 @@ describe('defineIntegrationLoader', () => {
       'export const marker = "line 4";',
     ].join('\n');
 
-    expect(defineIntegrationLoader(source).split('\n')[3]).toBe('export const marker = "line 4";');
+    expect((await runLoader(source)).split('\n')[3]).toBe('export const marker = "line 4";');
   });
 
-  it('leaves files without an imported `defineIntegration` unchanged', () => {
+  it('leaves files without an imported `defineIntegration` unchanged', async () => {
     const source =
       'function defineIntegration(fn) { return fn; }\nexport const foo = defineIntegration(() => ({ name: "Foo" }));';
 
-    expect(defineIntegrationLoader(source)).toBe(source);
+    expect(await runLoader(source)).toBe(source);
   });
 
-  it('leaves files it cannot parse unchanged', () => {
+  it('leaves files it cannot parse unchanged', async () => {
     const source = 'import { defineIntegration } from "@sentry/core"; const = ;';
 
-    expect(defineIntegrationLoader(source)).toBe(source);
+    expect(await runLoader(source)).toBe(source);
   });
 });

@@ -1,12 +1,17 @@
-import { parseAst } from 'rollup/parseAst';
+import {
+  type CallExpressionNode,
+  createCallSiteRewriter,
+  createTransformLoader,
+  exportedName,
+  type ImportDeclarationNode,
+  type RewriteRule,
+  walk,
+} from '@sentry/bundler-plugins/rewriter';
 
-type AstNode = {
-  type: string;
-  start: number;
-  end: number;
-  [key: string]: unknown;
-};
+// NOTE: This file must not import anything from outside `src/config/loaders`. See `wrappingLoader.ts`.
 
+// Moving the call into the arrow evaluates its argument on every call instead of once, which only stays the same
+// for a plain reference or an inline function.
 const REWRITABLE_ARGUMENTS = new Set(['Identifier', 'ArrowFunctionExpression', 'FunctionExpression']);
 
 /**
@@ -16,71 +21,43 @@ const REWRITABLE_ARGUMENTS = new Set(['Identifier', 'ArrowFunctionExpression', '
  * Turbopack's minifier cannot drop an unused `defineIntegration(fn)` call, so with `excludeTracing` it kept
  * `browserTracingIntegration` and all the code it uses. It does drop an unused arrow.
  */
-export default function defineIntegrationLoader(source: string): string {
-  if (!source.includes('defineIntegration')) {
-    return source;
-  }
-
-  let ast: AstNode;
-  try {
-    ast = parseAst(source) as unknown as AstNode;
-  } catch {
-    return source;
-  }
-
-  // The bundled SDK can import `defineIntegration` under another name, such as `defineIntegration$1`.
-  const localNames = new Set<string>();
-  for (const node of ast.body as AstNode[]) {
-    if (node.type !== 'ImportDeclaration') {
-      continue;
-    }
-    for (const specifier of node.specifiers as AstNode[]) {
-      const imported = specifier.imported as AstNode | undefined;
-      if (specifier.type === 'ImportSpecifier' && imported?.name === 'defineIntegration') {
-        localNames.add((specifier.local as AstNode).name as string);
+export function defineIntegrationRule(): RewriteRule {
+  return {
+    name: 'nextjs-define-integration',
+    include: { contains: ['defineIntegration'] },
+    apply: ({ ast, state }) => {
+      // The bundled SDK can import `defineIntegration` under another name, such as `defineIntegration$1`.
+      const localNames = new Set<string>();
+      for (const node of ast.body) {
+        if (node.type !== 'ImportDeclaration') continue;
+        for (const specifier of (node as ImportDeclarationNode).specifiers ?? []) {
+          const local = specifier.local?.name;
+          if (
+            specifier.type === 'ImportSpecifier' &&
+            exportedName(specifier.imported) === 'defineIntegration' &&
+            local
+          ) {
+            localNames.add(local);
+          }
+        }
       }
-    }
-  }
+      if (localNames.size === 0) return;
 
-  if (localNames.size === 0) {
-    return source;
-  }
+      walk(ast.body, node => {
+        if (node.type !== 'CallExpression') return;
+        const { callee, arguments: args } = node as CallExpressionNode;
+        if (callee?.type !== 'Identifier' || !localNames.has(callee.name ?? '')) return;
+        if (!REWRITABLE_ARGUMENTS.has(args?.[0]?.type ?? '')) return;
 
-  const calls: AstNode[] = [];
-  const visit = (node: unknown): void => {
-    if (!isNode(node)) {
-      return;
-    }
-
-    const callee = node.callee as AstNode | undefined;
-    if (node.type === 'CallExpression' && callee?.type === 'Identifier' && localNames.has(callee.name as string)) {
-      // Moving the call into the arrow evaluates its argument on every call instead of once, which only stays the same
-      // for a plain reference or an inline function.
-      if (REWRITABLE_ARGUMENTS.has((node.arguments as AstNode[])[0]?.type ?? '')) {
-        calls.push(node);
-      }
-
-      return;
-    }
-
-    for (const value of Object.values(node)) {
-      if (Array.isArray(value)) {
-        value.forEach(visit);
-      } else {
-        visit(value);
-      }
-    }
+        state.insert(node.start, '((...__sentryArgs) => ');
+        state.insert(node.end, '(...__sentryArgs))');
+      });
+    },
   };
-  visit(ast);
-
-  let result = source;
-  for (const { start, end } of calls.sort((a, b) => b.start - a.start)) {
-    result = `${result.slice(0, start)}((...__sentryArgs) => ${source.slice(start, end)}(...__sentryArgs))${result.slice(end)}`;
-  }
-
-  return result;
 }
 
-function isNode(value: unknown): value is AstNode {
-  return typeof value === 'object' && value !== null && typeof (value as AstNode).type === 'string';
-}
+// SWC runs after the loader and takes names only from the map it gets.
+const rewriter = createCallSiteRewriter([defineIntegrationRule()], { mapNames: true });
+
+/** Turbopack loader that runs {@link defineIntegrationRule} on the SDK's build output. */
+export default createTransformLoader<unknown>(() => rewriter);

@@ -11,26 +11,26 @@ Detection: `process.env.TURBOPACK` or `--turbo` CLI flag (see `src/config/util.t
 
 ### Webpack Path (Build-Time Wrapping)
 
-Webpack builds use **loaders and templates** to wrap user code at compile time:
+Webpack builds use **loaders** to wrap user code at compile time:
 
-1. **Wrapping loader** (`src/config/loaders/wrappingLoader.ts`) identifies route handlers, API routes, pages, middleware, and server components by file path patterns
-2. **Templates** (`src/config/templates/`) inject Sentry instrumentation around each export — using Rollup internally to expand `export *` statements
+1. **Wrapping loader** (`src/config/loaders/wrappingLoader.ts`) runs after SWC on route handlers, API routes, pages, middleware, and server components, which webpack picks by file path
+2. **Wrapping rule** (`src/config/loaders/wrappingRule.ts`) wraps the exports of each file in place with the call-site rewriter of `@sentry/bundler-plugins`. All other exports stay as written
 3. **Value injection loader** injects globals (`_sentryNextJsVersion`, route manifest, tunnel path, etc.)
 4. **SentryWebpackPlugin** handles sourcemap upload and release management
 
-Template files and what they wrap:
+What the rule wraps per kind of file:
 
-- `pageWrapperTemplate.ts` — Pages Router pages (`getInitialProps`, `getStaticProps`, `getServerSideProps`)
-- `apiWrapperTemplate.ts` — Pages Router API routes
-- `routeHandlerWrapperTemplate.ts` — App Router route handlers (GET, POST, etc.)
-- `serverComponentWrapperTemplate.ts` — App Router server components, `generateMetadata`, `generateViewport`
-- `middlewareWrapperTemplate.ts` — Edge middleware
+- Pages Router pages — the default export and its `getInitialProps`, `getStaticProps`, `getServerSideProps`
+- Pages Router API routes — the default export. `config` gets `externalResolver`
+- App Router route handlers — `GET`, `POST`, etc.
+- App Router server components — the default export, `generateMetadata`, `generateImageMetadata`, `generateViewport`
+- Middleware — `middleware`, `proxy` or the default export
 
 Config options that control wrapping: `autoInstrument` (targets `serverFunctions`, `middleware`, `appDirectory`) and `excludeServerRoutes`. The `webpack.autoInstrument*` options are deprecated.
 
 ### Turbopack Path (No Build-Time Wrapping)
 
-Turbopack does **NOT** use the wrapping loader or templates. There is no build-time function wrapping.
+Turbopack does **NOT** use the wrapping loader. There is no build-time function wrapping.
 
 What turbopack **does** support:
 
@@ -69,7 +69,7 @@ Routing logic: `src/config/withSentryConfig/getFinalConfigObject.ts`
 | `src/config/webpack.ts`        | Webpack-specific config (loaders, rules, plugins)            |
 | `src/config/turbopack/`        | Turbopack-specific config (value injection rules)            |
 | `src/config/loaders/`          | Webpack loaders (wrapping, value injection, module metadata) |
-| `src/config/templates/`        | Wrapper templates used by wrapping loader (webpack only)     |
+| `src/config/templates/`        | The `RequestAsyncStorage` shim for the wrapping loader       |
 | `src/config/manifest/`         | Route manifest generation for transaction grouping           |
 | `src/config/withSentryConfig/` | Main `withSentryConfig` entry point and bundler routing      |
 | `src/client/`                  | Client-side SDK (browser)                                    |
