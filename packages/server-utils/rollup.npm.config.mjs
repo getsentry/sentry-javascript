@@ -106,7 +106,7 @@ export default configs.map(config =>
               },
               {
                 name: 'channels',
-                test: /[\\/]src[\\/](tracing-channel|orchestrion[\\/](instrumentation|channels))\.ts$/,
+                test: /[\\/]src[\\/](tracing-channel|orchestrion[\\/](instrumentation|channels|config[\\/]index))\.ts$/,
               },
               { name: 'mastra', test: /[\\/]integrations[\\/]mastra\.ts$/ },
             ],

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { build } from 'esbuild';
@@ -23,16 +23,21 @@ describe('server-utils build output', () => {
 
   it('keeps AI integrations out of the orchestrion config import graph', async () => {
     const esmDir = resolve(__dirname, '../build/esm');
+    const entry = 'orchestrion/config/index.js';
     const { metafile } = await build({
       absWorkingDir: esmDir,
-      entryPoints: ['orchestrion/config/index.js'],
+      entryPoints: [entry],
       packages: 'external',
       bundle: true,
       metafile: true,
       write: false,
     });
 
-    const sources = Object.keys(metafile.inputs).flatMap(file => chunkSources(resolve(esmDir, file)));
+    // Rolldown omits the source map when the entry only re-exports a chunk.
+    const sources = Object.keys(metafile.inputs)
+      .filter(file => file !== entry || existsSync(resolve(esmDir, `${file}.map`)))
+      .flatMap(file => chunkSources(resolve(esmDir, file)));
+    expect(sources).toContainEqual(expect.stringContaining('/src/orchestrion/config/index.ts'));
     expect(sources.filter(source => source.includes('/src/ai/'))).toEqual([]);
   });
 
