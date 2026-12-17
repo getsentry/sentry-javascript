@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events';
 import * as SentryCore from '@sentry/core';
 import { afterEach, beforeEach, describe, expect, type MockInstance, test, vi } from 'vitest';
 import { BullMQTelemetry } from '../../src/integrations/bullmq';
-import { instrumentWorker } from '../../src/integrations/bullmq/jobSchedulers';
+import { _INTERNAL_resetBullMQJobSchedulerState, instrumentWorker } from '../../src/integrations/bullmq/jobSchedulers';
 
 function schedulerJob(id: string, repeat: Record<string, unknown>, attempt: Record<string, unknown> = {}): object {
   return {
@@ -28,6 +28,7 @@ describe('bullmqJobSchedulerIntegration', () => {
   let captureCheckInSpy: MockInstance;
 
   beforeEach(() => {
+    _INTERNAL_resetBullMQJobSchedulerState();
     captureCheckInSpy = vi.spyOn(SentryCore, 'captureCheckIn').mockReturnValue('check-in-id');
   });
 
@@ -617,7 +618,6 @@ describe('bullmqJobSchedulerIntegration', () => {
     expect(() => runJob(schedulerJob('my-scheduler', { every: 60_000 }))).not.toThrow();
   });
 
-  // Keep last: it fills the set of logged skips, which lives for the whole file.
   test('logs at most 100 skipped schedulers', () => {
     const logSpy = vi.spyOn(SentryCore.debug, 'log').mockImplementation(() => undefined);
     const worker = createWorker();

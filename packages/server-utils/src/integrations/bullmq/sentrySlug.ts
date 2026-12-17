@@ -32,6 +32,11 @@ export function sharesSentrySlug(monitorSlug: string, key: string, label: string
   return true;
 }
 
+/** Forgets the slugs seen so far. Only for tests. */
+export function _INTERNAL_resetSentrySlugOwners(): void {
+  sentrySlugOwners.clear();
+}
+
 /** The slug Sentry gives a monitor: the first 50 characters, slugified like Django's `slugify`. */
 export function toSentrySlug(monitorSlug: string): string {
   return monitorSlug

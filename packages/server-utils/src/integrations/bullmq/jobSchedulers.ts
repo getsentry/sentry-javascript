@@ -19,7 +19,7 @@ import { invokeOrchestrionInstrumentation } from '../../orchestrion/instrumentat
 import { cronExpressionToMonitorConfig } from '../../utils/cronMonitoring';
 import * as diagnosticsChannel from '../../utils/diagnosticsChannel';
 import { BullMQTelemetry } from './index';
-import { sharesSentrySlug, toSentrySlug } from './sentrySlug';
+import { _INTERNAL_resetSentrySlugOwners, sharesSentrySlug, toSentrySlug } from './sentrySlug';
 
 const INTEGRATION_NAME = 'BullMQJobScheduler' as const;
 
@@ -251,6 +251,12 @@ function getConfigOrSkipReason(
     return "it's a repeatable job added with queue.add, not a job scheduler";
   }
   return getMonitorConfig(job.opts?.repeat, settings);
+}
+
+/** Forgets the logged skips and the slugs seen so far. Only for tests. */
+export function _INTERNAL_resetBullMQJobSchedulerState(): void {
+  loggedSkips.clear();
+  _INTERNAL_resetSentrySlugOwners();
 }
 
 // Logs each reason once per slug. Once the set is full, new ones aren't logged.
