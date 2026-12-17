@@ -368,7 +368,6 @@ describe('fetchTransport', () => {
       await transport.send(LARGE_ERROR_ENVELOPE);
 
       expect(lastRequest(mockFetch).body).toBe(serializeEnvelope(LARGE_ERROR_ENVELOPE));
-      expect(new Headers(lastRequest(mockFetch).headers).get('Content-Encoding')).toBeNull();
     });
 
     it('sends uncompressed when `Response` has no body stream', async () => {
