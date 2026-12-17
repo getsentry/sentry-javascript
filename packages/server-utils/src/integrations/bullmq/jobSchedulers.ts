@@ -43,7 +43,7 @@ const _bullmqJobSchedulerIntegration = ((options: BullMQJobSchedulerIntegrationO
  * Sends Crons check-ins for the jobs a BullMQ 5.16 to 6.x worker runs from job schedulers, with `<queue>-<job scheduler id>`
  * as the monitor slug. Schedulers that end or whose schedule Crons can't express are not monitored.
  */
-export const bullmqJobSchedulerIntegration = defineIntegration(_bullmqJobSchedulerIntegration);
+export const bullmqJobSchedulerIntegration = /* @__PURE__ */ defineIntegration(_bullmqJobSchedulerIntegration);
 
 type BullMQMajor = 5 | 6;
 
