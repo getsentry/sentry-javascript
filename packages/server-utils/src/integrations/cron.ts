@@ -5,13 +5,14 @@ import { cronModuleNames } from '../orchestrion/config/cron';
 import { invokeOrchestrionInstrumentation } from '../orchestrion/instrumentation';
 import type { AnyFn, ScheduleChange } from '../utils/cronMonitoring';
 import {
-  cronExpressionToMonitorConfig,
+  cronExpressionToMonitorConfigOrSkipReason,
   shouldMonitorJob,
   subscribeToJobCreation,
   subscribeToScheduleChange,
   updateMonitorConfig,
   wrapScheduledJob,
 } from '../utils/cronMonitoring';
+import { claimMonitorSlug, configOrLogSkip } from '../utils/cronMonitorSlug';
 
 const INTEGRATION_NAME = 'CronJob' as const;
 
@@ -45,29 +46,40 @@ function subscribe(options: CronJobIntegrationOptions): void {
 
 /** Sets the new time's config after `job.setTime(cronTime)`. Without one, the job doesn't check in. */
 export function onSetTime({ arguments: [cronTime], self }: ScheduleChange): void {
-  const job = self as { cronTime?: unknown; _callbacks?: unknown[] } | undefined;
+  const job = self as { cronTime?: unknown; name?: unknown; _callbacks?: unknown[] } | undefined;
   // `setTime` throws and keeps the old time when it isn't given a `CronTime`.
   if (!job || job.cronTime !== cronTime) {
     return;
   }
   const { source, timeZone, utcOffset } = cronTime as { source?: unknown; timeZone?: unknown; utcOffset?: unknown };
-  const monitorConfig: MonitorConfig | undefined =
-    typeof source === 'string' && utcOffset == null
-      ? cronExpressionToMonitorConfig(source, timeZone, 'cron')
-      : undefined;
-  for (const callback of job._callbacks || []) {
-    updateMonitorConfig(callback, monitorConfig);
+  const config = getMonitorConfigOrSkipReason(source, timeZone, utcOffset);
+  const monitorConfig = typeof config === 'string' ? undefined : config;
+  const updated = (job._callbacks || []).filter(callback => updateMonitorConfig(callback, monitorConfig));
+  if (updated.length) {
+    configOrLogSkip(INTEGRATION_NAME, String(job.name), config);
   }
 }
 
 // `new CronJob(cronTime, onTick, onComplete, start, timeZone, context, runOnInit, utcOffset, ..., name)`
-function wrapJob(args: unknown[], options: CronJobIntegrationOptions): void {
+export function wrapJob(args: unknown[], options: CronJobIntegrationOptions): void {
   const [cronTime, onTick, , , timeZone] = args;
   const utcOffset = args[7];
   const name = args[11];
   if (typeof cronTime !== 'string' || !shouldMonitorJob(name, onTick, options.excludeJobs)) {
     return;
   }
-  const monitorConfig = utcOffset == null ? cronExpressionToMonitorConfig(cronTime, timeZone, 'cron') : undefined;
-  args[1] = wrapScheduledJob(onTick as AnyFn, name, monitorConfig, 'auto.function.cron');
+  const claim = claimMonitorSlug(name, onTick, `job ${JSON.stringify(name)}`, INTEGRATION_NAME, 'excludeJobs');
+  const config = getMonitorConfigOrSkipReason(cronTime, timeZone, utcOffset);
+  const monitorConfig = configOrLogSkip(INTEGRATION_NAME, name, config);
+  args[1] = wrapScheduledJob(onTick as AnyFn, name, monitorConfig, 'auto.function.cron', claim);
+}
+
+function getMonitorConfigOrSkipReason(source: unknown, timeZone: unknown, utcOffset: unknown): MonitorConfig | string {
+  if (typeof source !== 'string') {
+    return 'its cronTime is not a cron expression';
+  }
+  if (utcOffset != null) {
+    return 'it sets a utcOffset, which Sentry has no time zone for';
+  }
+  return cronExpressionToMonitorConfigOrSkipReason(source, timeZone, 'cron');
 }

@@ -1,6 +1,7 @@
 import { FAAS_CRON, FAAS_TRIGGER } from '@sentry/conventions/attributes';
 import type { RequestEventData, Span } from '@sentry/core';
 import {
+  debug,
   getCurrentScope,
   GLOBAL_OBJ,
   setCurrentClient,
@@ -9,8 +10,9 @@ import {
   startSpan,
   withIsolationScope,
 } from '@sentry/core';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_RUNTIME_MINUTES, vercelCronsIntegration } from '../../src/integrations/vercel-crons';
+import { _INTERNAL_resetCronMonitorSlugs } from '../../src/utils/cronMonitorSlug';
 import { getDefaultTestClientOptions, TestClient } from '../mocks/client';
 
 const globalWithVercelCrons = GLOBAL_OBJ as typeof GLOBAL_OBJ & { _sentryVercelCronsConfig?: string };
@@ -24,7 +26,10 @@ const CRON_REQUEST: RequestEventData = {
   headers: { 'user-agent': 'vercel-cron/1.0', 'x-vercel-cron-schedule': '0 5 * * *' },
 };
 
-function setUpClient(cronsJson: string, tracesSampleRate = 1): ReturnType<typeof vi.fn> {
+function setUpClient(
+  cronsJson: string,
+  tracesSampleRate = 1,
+): ReturnType<typeof vi.fn<(checkIn: { monitorSlug: string }) => string>> {
   globalWithVercelCrons._sentryVercelCronsConfig = cronsJson;
 
   const client = new TestClient(
@@ -37,7 +42,7 @@ function setUpClient(cronsJson: string, tracesSampleRate = 1): ReturnType<typeof
   setCurrentClient(client);
   client.init();
 
-  const captureCheckIn = vi.fn(() => CHECK_IN_ID);
+  const captureCheckIn = vi.fn((_checkIn: { monitorSlug: string }) => CHECK_IN_ID);
   Object.assign(client, { captureCheckIn });
   return captureCheckIn;
 }
@@ -54,6 +59,10 @@ function finishedCheckIn(status: 'ok' | 'error'): Record<string, unknown> {
 }
 
 describe('vercelCronsIntegration', () => {
+  beforeEach(() => {
+    _INTERNAL_resetCronMonitorSlugs();
+  });
+
   afterEach(() => {
     delete globalWithVercelCrons._sentryVercelCronsConfig;
     getCurrentScope().setClient(undefined);
@@ -216,6 +225,38 @@ describe('vercelCronsIntegration', () => {
     handleRequest({ ...CRON_REQUEST, url: 'https://my-app.vercel.app/api/cron/cleanup/extra' });
 
     expect(captureCheckIn).not.toHaveBeenCalled();
+  });
+
+  it('sends no check-in for a cron job whose Sentry slug is empty', () => {
+    vi.spyOn(debug, 'log').mockImplementation(() => undefined);
+    const captureCheckIn = setUpClient(JSON.stringify([{ path: '/', schedule: '0 5 * * *' }]));
+
+    handleRequest({ ...CRON_REQUEST, url: 'https://my-app.vercel.app/' });
+
+    expect(captureCheckIn).not.toHaveBeenCalled();
+  });
+
+  it('sends no check-in for two cron jobs that share a Sentry monitor', () => {
+    const warnSpy = vi.spyOn(debug, 'warn').mockImplementation(() => undefined);
+    const captureCheckIn = setUpClient(
+      JSON.stringify([
+        { path: '/api/cleanup', schedule: '0 5 * * *' },
+        { path: '/apicleanup', schedule: '0 6 * * *' },
+        CLEANUP_CRON,
+      ]),
+    );
+
+    handleRequest({ ...CRON_REQUEST, url: 'https://my-app.vercel.app/api/cleanup' });
+    handleRequest({ ...CRON_REQUEST, url: 'https://my-app.vercel.app/apicleanup' });
+    handleRequest(CRON_REQUEST);
+
+    expect(captureCheckIn.mock.calls.map(([checkIn]) => checkIn.monitorSlug)).toEqual([
+      '/api/cron/cleanup',
+      '/api/cron/cleanup',
+    ]);
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('Not monitoring cron job "/api/cleanup" and cron job "/apicleanup"'),
+    );
   });
 
   it('sends one check-in pair when a cron request starts a second root span', () => {

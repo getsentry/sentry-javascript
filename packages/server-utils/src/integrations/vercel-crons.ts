@@ -13,6 +13,7 @@ import {
   stripUrlQueryAndFragment,
 } from '@sentry/core';
 import { DEBUG_BUILD } from '../debug-build';
+import { claimMonitorSlug } from '../utils/cronMonitorSlug';
 
 const INTEGRATION_NAME = 'VercelCrons' as const;
 
@@ -109,7 +110,15 @@ function getInjectedVercelCrons(): MonitoredCron[] {
     return [];
   }
 
-  return Array.isArray(crons) ? crons.filter(isVercelCron).map(toMonitoredCron) : [];
+  if (!Array.isArray(crons)) {
+    return [];
+  }
+  const claimed = crons.filter(isVercelCron).map(cron => ({
+    cron: toMonitoredCron(cron),
+    claim: claimMonitorSlug(cron.path, cron.path, `cron job ${JSON.stringify(cron.path)}`, INTEGRATION_NAME, undefined),
+  }));
+  // Filter after claiming them all, since a later cron job can share the monitor of an earlier one.
+  return claimed.filter(({ claim }) => claim.active).map(({ cron }) => cron);
 }
 
 function isVercelCron(cron: unknown): cron is { path: string; schedule: string } {

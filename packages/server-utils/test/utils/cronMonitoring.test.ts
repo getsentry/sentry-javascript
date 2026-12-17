@@ -1,6 +1,11 @@
 import { getCurrentScope, setCurrentClient } from '@sentry/core';
 import { describe, expect, it, vi } from 'vitest';
-import { cronExpressionToMonitorConfig, shouldMonitorJob, wrapScheduledJob } from '../../src/utils/cronMonitoring';
+import {
+  cronExpressionToMonitorConfig,
+  cronExpressionToMonitorConfigOrSkipReason,
+  shouldMonitorJob,
+  wrapScheduledJob,
+} from '../../src/utils/cronMonitoring';
 import { getDefaultTestClientOptions, TestClient } from '../mocks/client';
 
 const toMonitorConfig = (expression: string, timezone: unknown) =>
@@ -238,6 +243,24 @@ describe('cronExpressionToMonitorConfig with a dropped seconds value', () => {
   });
 });
 
+describe('cronExpressionToMonitorConfigOrSkipReason', () => {
+  it('returns the config', () => {
+    expect(cronExpressionToMonitorConfigOrSkipReason('0 9 * * *', 'UTC', 'cron')).toEqual({
+      schedule: { type: 'crontab', value: '0 9 * * *' },
+      timezone: 'UTC',
+    });
+  });
+
+  it.each([
+    ['*/10 * * * * *', 'UTC', 'Sentry can\'t express its schedule "*/10 * * * * *"'],
+    ['0 22-2 * * *', 'UTC', 'Sentry can\'t express its schedule "0 22-2 * * *"'],
+    ['0 9 * * *', 'Not/AZone', 'its time zone "Not/AZone" is not an IANA time zone name'],
+    ['0 9 * * *', '+02:00', 'its time zone "+02:00" is not an IANA time zone name'],
+  ])('says why %j in %j is skipped', (expression, timezone, reason) => {
+    expect(cronExpressionToMonitorConfigOrSkipReason(expression, timezone, 'cron')).toBe(reason);
+  });
+});
+
 describe('shouldMonitorJob', () => {
   const job = (): void => {};
 
@@ -293,6 +316,23 @@ describe('wrapScheduledJob', () => {
 
     wrapScheduledJob(() => {}, 'job', toMonitorConfig('* * * * *', 'UTC'), 'auto.function.test')();
     expect(captureCheckIn).toHaveBeenCalled();
+  });
+
+  it('sends no check-ins once its claim is inactive', () => {
+    const client = new TestClient(getDefaultTestClientOptions());
+    setCurrentClient(client);
+    client.init();
+    const captureCheckIn = vi.fn(() => 'check-in-id');
+    Object.assign(client, { captureCheckIn });
+    const claim = { active: true };
+    const job = wrapScheduledJob(() => 'done', 'job', toMonitorConfig('* * * * *', 'UTC'), 'auto.function.test', claim);
+
+    job();
+    expect(captureCheckIn).toHaveBeenCalledTimes(2);
+
+    claim.active = false;
+    expect(job()).toBe('done');
+    expect(captureCheckIn).toHaveBeenCalledTimes(2);
   });
 
   it('captures errors from jobs without a monitor config', async () => {
