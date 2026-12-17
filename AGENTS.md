@@ -101,6 +101,17 @@ files. ESLint packages in the repo belong to legacy and E2E test apps.
   as whether an SDK adds an integration by default.
 - **Write few comments; default to none.** Comments explain **why**, never **what** — never add a comment that restates what the code does or narrates the change being made. Only add one when the reasoning isn't clear from the code itself, or to flag a tradeoff or something that would otherwise look surprising to a reader. When in doubt, leave it out.
 
+## Tests
+
+- Test SDK behavior with the real SDK in an integration test (`dev-packages/*-integration-tests`) or an E2E test
+  (`dev-packages/e2e-tests`). Extend an existing suite or app before you add a new one.
+- Write unit tests for pure functions and self-contained logic. Do not write a unit test that mocks the SDK, the
+  instrumented library, or several modules, or that builds a framework's spans or requests by hand. If it needs more
+  than one `vi.mock`, use an integration or E2E test instead.
+- Add few tests, each for a regression that could really ship. Do not add tests for coverage, or test the same behavior
+  at two levels.
+- Use the `write-tests` skill before you write or change tests.
+
 ## Lazy Loading Is a Last Resort
 
 Do NOT "fix" a bundler, runtime, or platform incompatibility by making an import lazy or opaque — `createRequire`, require-inside-a-function, dynamic `import()`, computed specifiers. Not all bundlers understand `createRequire`, and anything opaque to static analysis just moves the breakage to a different consumer (pnpm isolation, workerd, Turbopack, nft tracing) while masking the real defect. SDK code must stay statically analyzable.
