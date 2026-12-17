@@ -7,7 +7,7 @@ import { isThenable } from '../utils/is';
 import { safeDateNow } from '../utils/randomSafeContext';
 import { safeUnref } from '../utils/timer';
 
-export const MIN_DELAY = 100; // 100 ms
+export const QUEUE_SEND_DELAY = 100; // 100 ms
 export const START_DELAY = 5_000; // 5 seconds
 const MAX_DELAY = 3.6e6; // 1 hour
 
@@ -134,7 +134,7 @@ export function makeOfflineTransport<TO>(
       // need to retry them in order.
       if (!isRetry && envelopeContainsItemType(envelope, ['replay_event', 'replay_recording'])) {
         await store.push(envelope);
-        flushIn(MIN_DELAY);
+        flushIn(QUEUE_SEND_DELAY);
         return {};
       }
 
@@ -156,7 +156,7 @@ export function makeOfflineTransport<TO>(
           return result;
         }
 
-        flushIn(MIN_DELAY);
+        flushIn(QUEUE_SEND_DELAY);
         retryDelay = START_DELAY;
         return result;
       } catch (e) {
@@ -188,7 +188,7 @@ export function makeOfflineTransport<TO>(
         // If there's no timeout, we should attempt to flush the offline queue.
         if (timeout === undefined) {
           retryDelay = START_DELAY;
-          flushIn(MIN_DELAY);
+          flushIn(QUEUE_SEND_DELAY);
         }
 
         return transport.flush(timeout);

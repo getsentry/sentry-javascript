@@ -9,7 +9,7 @@ import {
   parseEnvelope,
 } from '../../../src';
 import type { CreateOfflineStore, OfflineTransportOptions } from '../../../src/transports/offline';
-import { makeOfflineTransport, MIN_DELAY, START_DELAY } from '../../../src/transports/offline';
+import { makeOfflineTransport, QUEUE_SEND_DELAY, START_DELAY } from '../../../src/transports/offline';
 import type { ClientReport } from '../../../src/types/clientreport';
 import type { Envelope, EventEnvelope, EventItem, ReplayEnvelope } from '../../../src/types/envelope';
 import type { ReplayEvent } from '../../../src/types/replay';
@@ -461,7 +461,7 @@ describe('makeOfflineTransport', () => {
     expect(result).toEqual({});
     expect(getCalls()).toEqual(['push']);
 
-    await vi.advanceTimersByTimeAsync(START_DELAY + MIN_DELAY * 3);
+    await vi.advanceTimersByTimeAsync(START_DELAY + QUEUE_SEND_DELAY * 3);
 
     expect(getSendCount()).toEqual(3);
     expect(getCalls()).toEqual([
@@ -512,13 +512,13 @@ describe('makeOfflineTransport', () => {
       const transport = makeOfflineTransport(baseTransport)({ createStore: store, recordDroppedEvent });
 
       await transport.send(ERROR_ENVELOPE);
-      await vi.advanceTimersByTimeAsync(MIN_DELAY);
+      await vi.advanceTimersByTimeAsync(QUEUE_SEND_DELAY);
 
       expect(getCalls()).toEqual(['shift']);
       expect(getSendCount()).toEqual(expectedRequests);
       expect(recordDroppedEvent).toHaveBeenCalledTimes(expectedDrops);
 
-      await vi.advanceTimersByTimeAsync(MIN_DELAY);
+      await vi.advanceTimersByTimeAsync(QUEUE_SEND_DELAY);
 
       expect(getCalls()).toEqual(['shift', 'shift']);
     },
