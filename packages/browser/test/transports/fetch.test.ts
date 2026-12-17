@@ -352,5 +352,41 @@ describe('fetchTransport', () => {
 
       expect(lastRequest(mockFetch).body).toBe(serializeEnvelope(LARGE_ERROR_ENVELOPE));
     });
+
+    it('sends uncompressed when `CompressionStream` throws on construction', async () => {
+      vi.stubGlobal(
+        'CompressionStream',
+        class {
+          constructor() {
+            throw new Error('nope');
+          }
+        },
+      );
+      const mockFetch = makeMockFetch();
+      const transport = makeFetchTransport(DEFAULT_FETCH_TRANSPORT_OPTIONS, mockFetch);
+
+      await transport.send(LARGE_ERROR_ENVELOPE);
+
+      expect(lastRequest(mockFetch).body).toBe(serializeEnvelope(LARGE_ERROR_ENVELOPE));
+      expect(new Headers(lastRequest(mockFetch).headers).get('Content-Encoding')).toBeNull();
+    });
+
+    it('sends uncompressed when `Response` has no body stream', async () => {
+      const NativeResponse = Response;
+      vi.stubGlobal(
+        'Response',
+        class extends NativeResponse {
+          get body() {
+            return null;
+          }
+        },
+      );
+      const mockFetch = makeMockFetch();
+      const transport = makeFetchTransport(DEFAULT_FETCH_TRANSPORT_OPTIONS, mockFetch);
+
+      await transport.send(LARGE_ERROR_ENVELOPE);
+
+      expect(lastRequest(mockFetch).body).toBe(serializeEnvelope(LARGE_ERROR_ENVELOPE));
+    });
   });
 });

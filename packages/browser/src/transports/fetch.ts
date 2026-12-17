@@ -92,9 +92,12 @@ export function makeFetchTransport(
   );
 }
 
-function gzip(body: string): Promise<Uint8Array | undefined> {
-  return new Response(new Response(body).body?.pipeThrough(new CompressionStream('gzip'))).arrayBuffer().then(
-    buffer => new Uint8Array(buffer),
-    () => undefined,
-  );
+async function gzip(body: string): Promise<Uint8Array | undefined> {
+  // Workers, extensions and `fetch` polyfills can have a `CompressionStream` or `Response` that throws or has no body.
+  try {
+    const stream = (new Response(body).body as ReadableStream).pipeThrough(new CompressionStream('gzip'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  } catch {
+    return undefined;
+  }
 }
