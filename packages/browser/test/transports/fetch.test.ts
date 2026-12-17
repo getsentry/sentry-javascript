@@ -290,6 +290,18 @@ describe('fetchTransport', () => {
       expect(lastRequest(mockFetch).body).toBe(serializeEnvelope(LARGE_ERROR_ENVELOPE));
     });
 
+    it('does not compress in Chrome 80, which sends no preflight for keepalive requests', async () => {
+      // Chrome 80 has `CompressionStream` but not `Intl.DisplayNames`.
+      vi.stubGlobal('Intl', {});
+      const mockFetch = makeMockFetch();
+      const transport = makeFetchTransport(DEFAULT_FETCH_TRANSPORT_OPTIONS, mockFetch);
+      vi.unstubAllGlobals();
+
+      await transport.send(LARGE_ERROR_ENVELOPE);
+
+      expect(lastRequest(mockFetch).body).toBe(serializeEnvelope(LARGE_ERROR_ENVELOPE));
+    });
+
     it('sends uncompressed when compression fails', async () => {
       vi.stubGlobal(
         'CompressionStream',
