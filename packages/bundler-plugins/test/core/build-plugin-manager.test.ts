@@ -283,6 +283,16 @@ describe('createSentryBuildPluginManager', () => {
     });
   });
 
+  it('keeps tracing when a plugin other than the Vite plugin gets an object for `excludeTracing`', () => {
+    const { bundleSizeOptimizationReplacementValues } = createSentryBuildPluginManager(
+      // @ts-expect-error - only the Vite plugin takes an object
+      { telemetry: false, bundleSizeOptimizations: { excludeTracing: { client: true } } },
+      { buildTool: 'webpack', loggerPrefix: '[sentry-webpack-plugin]' },
+    );
+
+    expect(bundleSizeOptimizationReplacementValues).toEqual({});
+  });
+
   describe('uploadSourcemaps', () => {
     it('uploads in-place when prepareArtifacts is false', async () => {
       mockSourcemapUpload.mockResolvedValue(undefined);
