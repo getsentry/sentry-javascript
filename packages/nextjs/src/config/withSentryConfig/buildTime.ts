@@ -78,7 +78,7 @@ export function setUpBuildTimeVariables(
   }
 
   // See `getDefaultIntegrations` in `client/index.ts`.
-  if (isTracingExcludedAtBuildTime(userNextConfig, userSentryOptions)) {
+  if (isTracingExcludedAtBuildTime(userNextConfig, userSentryOptions, 'client')) {
     buildTimeVariables._sentryTracing = 'false';
   }
 
