@@ -5,7 +5,7 @@ import { sentryOrchestrionPlugin } from '@sentry/server-utils/orchestrion/vite';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { Plugin } from 'vite';
-import { makeAutoInstrumentationPlugin } from './autoInstrument';
+import { AUTO_INSTRUMENT_DEFAULTS, makeAutoInstrumentationPlugin } from './autoInstrument';
 import type { SupportedSvelteKitAdapters } from './detectAdapter';
 import { detectAdapter } from './detectAdapter';
 import { makeGlobalValuesInjectionPlugin } from './injectGlobalValues';
@@ -61,7 +61,7 @@ export async function sentrySvelteKit(options: SentrySvelteKitPluginOptions = {}
   ];
 
   const autoInstrumentationPlugin = makeAutoInstrumentationPlugin({
-    ...resolveAutoInstrument(options.autoInstrument, { load: true, serverLoad: true }),
+    ...resolveAutoInstrument(options.autoInstrument, AUTO_INSTRUMENT_DEFAULTS),
     debug: options.debug || false,
     getKitConfig,
   });

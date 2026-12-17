@@ -10,7 +10,6 @@ Sentry.init({
   tracesSampleRate: 1.0,
 });
 
-// not logging anything to console to avoid noise in the test output
-export const handleError = Sentry.handleErrorWithSentry(() => {});
-
-export const handle = Sentry.sentryHandle();
+// The Sentry Vite plugin wraps `handleError` and adds a `handle` that runs `sentryHandle()`.
+// Not logging anything to console to avoid noise in the test output.
+export const handleError = () => {};
