@@ -123,6 +123,7 @@ export {
   cronJobIntegration,
   nodeCronIntegration,
   nodeScheduleIntegration,
+  bullmqJobSchedulerIntegration,
   graphqlIntegration,
   knexIntegration,
   kafkaIntegration,
