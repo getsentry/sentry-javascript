@@ -7,6 +7,7 @@ export * from '@sentry/browser';
 
 export { init, getDefaultIntegrations } from './sdk';
 export { createErrorHandler, SentryErrorHandler } from './errorhandler';
+export { browserApiErrorsIntegration } from './browserApiErrors';
 export {
   browserTracingIntegration,
   TraceClass,
