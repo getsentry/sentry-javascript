@@ -66,8 +66,11 @@ export interface TracingChannelLifeCycleOptions<TData extends object = object> {
   deferSpanEnd?: (args: {
     span: Span;
     data: TracingChannelPayloadWithSpan<TData>;
-    /** Ends the span: `end()` on success, `end(error)` on failure (which marks `data` as errored). Idempotent. */
-    end: (error?: unknown) => void;
+    /**
+     * Ends the span: `end()` on success, `end(error)` on failure (which marks `data` as errored). Idempotent.
+     * Pass `endTimestamp` when the operation finished before `end` runs.
+     */
+    end: (error?: unknown, endTimestamp?: number) => void;
   }) => boolean;
 }
 
@@ -149,7 +152,7 @@ export function bindTracingChannelToSpan<TData extends object>(
   const makeDeferredEnd = (span: Span, data: TracingChannelPayloadWithSpan<TData>) => {
     let ended = false;
 
-    return (error?: unknown): void => {
+    return (error?: unknown, endTimestamp?: number): void => {
       if (ended) {
         return;
       }
@@ -162,7 +165,7 @@ export function bindTracingChannelToSpan<TData extends object>(
         data.error = error;
       }
 
-      endBoundSpan(data, beforeSpanEnd);
+      endBoundSpan(data, beforeSpanEnd, endTimestamp);
     };
   };
 
@@ -281,13 +284,14 @@ export function bindSpanToChannelStore<TData extends object>(
 function endBoundSpan<TData extends object>(
   data: TracingChannelPayloadWithSpan<TData>,
   beforeSpanEnd: TracingChannelLifeCycleOptions<TData>['beforeSpanEnd'],
+  endTimestamp?: number,
 ): void {
   const span = data._sentrySpan;
   if (!span) {
     return;
   }
   safeChannelCallback(() => beforeSpanEnd?.(span, data));
-  span.end();
+  span.end(endTimestamp);
 }
 
 type ErrorInfo = {

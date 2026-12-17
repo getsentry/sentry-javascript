@@ -14,8 +14,8 @@ const eveRecordingClients = new WeakSet<Client>();
  * on the integration or a `dataCollection.genAI` setting still takes precedence.
  *
  * `ai` >= 7.0.163 strips content from calls with these flags set to false and publishes no channel result. The
- * subscriber then reads the result itself and honors the per-call flags, so this mode only applies to results
- * `ai` publishes. eve 1.0.0-rc.10 to 1.13 sets the flags from `Sentry.eveInstrumentation()`'s `tracePolicy`, and
+ * subscriber then reads the result itself and honors the per-call flags, unless eve sent the call's content to
+ * Sentry's provider. eve 1.0.0-rc.10 to 1.13 sets the flags from `Sentry.eveInstrumentation()`'s `tracePolicy`, and
  * eve >= 1.14 from the app's `otel({ tracePolicy })`.
  */
 export function markEveGenAiRecordingDefault(client: Client): void {

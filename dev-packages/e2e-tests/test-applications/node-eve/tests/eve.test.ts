@@ -5,16 +5,23 @@ import {
   GEN_AI_OPERATION_NAME,
   GEN_AI_OUTPUT_MESSAGES,
   GEN_AI_REQUEST_MODEL,
+  GEN_AI_SYSTEM_INSTRUCTIONS,
   GEN_AI_TOOL_CALL_ARGUMENTS,
   GEN_AI_TOOL_CALL_RESULT,
+  GEN_AI_TOOL_DEFINITIONS,
   GEN_AI_TOOL_NAME,
   GEN_AI_USAGE_INPUT_TOKENS,
   GEN_AI_USAGE_OUTPUT_TOKENS,
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
-import { GEN_AI_DECIDE, GEN_AI_EXECUTE_TOOL, GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
+import {
+  GEN_AI_DECIDE,
+  GEN_AI_EXECUTE_TOOL,
+  GEN_AI_GENERATE_CONTENT,
+  GEN_AI_INVOKE_AGENT,
+} from '@sentry/conventions/op';
 import { collectStreamedSpans, getSpanOp, waitForError } from '@sentry-internal/test-utils';
-import { IS_EVE_0X, runAgentTurn } from './utils';
+import { HAS_EVE_DECISION_EVENTS, IS_EVE_0X, runAgentTurn } from './utils';
 
 const APP = 'node-eve';
 
@@ -110,7 +117,7 @@ test('captures Vercel AI agent spans (invoke_agent, generate_content, execute_to
   }
 });
 
-// The trace policy in `agent/instrumentation/otel.ts` lets content reach `ai`'s channel, so only
+// Without an `otel()` policy, eve >= 1.14 strips content from `ai`'s channel but sends it to Sentry's provider, so only
 // Sentry's `dataCollection.genAI` (`SENTRY_GENAI_CONTENT=off`) turns it off. eve 0.x ignores the trace policy and
 // withholds content in production.
 const genAIContentOff = process.env.SENTRY_GENAI_CONTENT === 'off';
@@ -119,13 +126,16 @@ const expectNoContent = genAIContentOff || (IS_EVE_0X && process.env.TEST_ENV ==
 
 async function runWeatherTurn(baseURL: string) {
   const traceSpansPromise = collectStreamedSpans(APP, spansOfTrace =>
-    [GEN_AI_INVOKE_AGENT, GEN_AI_EXECUTE_TOOL].every(op => spansOfTrace.some(span => getSpanOp(span) === op)),
+    [GEN_AI_INVOKE_AGENT, GEN_AI_GENERATE_CONTENT, GEN_AI_EXECUTE_TOOL].every(op =>
+      spansOfTrace.some(span => getSpanOp(span) === op),
+    ),
   );
   await runAgentTurn(baseURL, 'What is the weather in Paris?');
   const traceSpans = await traceSpansPromise;
 
   return {
     invokeAgent: traceSpans.find(span => getSpanOp(span) === GEN_AI_INVOKE_AGENT),
+    generateContent: traceSpans.find(span => getSpanOp(span) === GEN_AI_GENERATE_CONTENT),
     executeTool: traceSpans.find(span => getSpanOp(span) === GEN_AI_EXECUTE_TOOL),
   };
 }
@@ -133,10 +143,14 @@ async function runWeatherTurn(baseURL: string) {
 test('records input and output messages and tool data when content is allowed', async ({ baseURL }) => {
   test.skip(!expectContent, 'needs gen_ai content');
 
-  const { invokeAgent, executeTool } = await runWeatherTurn(baseURL!);
+  const { invokeAgent, generateContent, executeTool } = await runWeatherTurn(baseURL!);
 
   expect(invokeAgent?.attributes?.[GEN_AI_INPUT_MESSAGES]?.value).toContain('What is the weather in Paris?');
   expect(String(invokeAgent?.attributes?.[GEN_AI_OUTPUT_MESSAGES]?.value ?? '')).not.toBe('');
+  expect(generateContent?.attributes?.[GEN_AI_INPUT_MESSAGES]?.value).toContain('What is the weather in Paris?');
+  expect(generateContent?.attributes?.[GEN_AI_SYSTEM_INSTRUCTIONS]?.value).toContain('get_weather');
+  expect(generateContent?.attributes?.[GEN_AI_TOOL_DEFINITIONS]?.value).toContain('get_weather');
+  expect(String(generateContent?.attributes?.[GEN_AI_OUTPUT_MESSAGES]?.value ?? '')).not.toBe('');
   expect(executeTool?.attributes?.[GEN_AI_TOOL_CALL_ARGUMENTS]?.value).toContain('Paris');
   // The tool returns `{ city, condition: 'Sunny', temperatureC: 22 }`.
   expect(executeTool?.attributes?.[GEN_AI_TOOL_CALL_RESULT]?.value).toContain('Sunny');
@@ -182,12 +196,26 @@ test('captures errors thrown inside an eve tool', async ({ baseURL }) => {
   });
 });
 
+type StreamedSpan = Parameters<typeof getSpanOp>[0];
+
+/** The decide span a given tool started, once both have arrived. */
+function findDecideUnderTool(spans: StreamedSpan[], toolName: string): StreamedSpan | undefined {
+  return spans.find(
+    decide =>
+      getSpanOp(decide) === GEN_AI_DECIDE &&
+      spans.some(
+        tool => tool.span_id === decide.parent_span_id && tool.attributes?.[GEN_AI_TOOL_NAME]?.value === toolName,
+      ),
+  );
+}
+
 test('captures a gen_ai.decide span for a Jev call inside an eve tool', async ({ baseURL }) => {
   // `ai` keeps no usage or input on decide spans for calls with recording off.
   test.skip(genAIContentOff, 'needs gen_ai content');
 
-  const traceSpansPromise = collectStreamedSpans(APP, spansOfTrace =>
-    [GEN_AI_EXECUTE_TOOL, GEN_AI_DECIDE].every(op => spansOfTrace.some(span => getSpanOp(span) === op)),
+  const traceSpansPromise = collectStreamedSpans(
+    APP,
+    spansOfTrace => !!findDecideUnderTool(spansOfTrace, 'classify_ticket'),
   );
 
   const sessionId = await runAgentTurn(
@@ -197,10 +225,8 @@ test('captures a gen_ai.decide span for a Jev call inside an eve tool', async ({
 
   const traceSpans = await traceSpansPromise;
 
-  const executeTool = traceSpans.find(span => getSpanOp(span) === GEN_AI_EXECUTE_TOOL);
-  const decide = traceSpans.find(span => getSpanOp(span) === GEN_AI_DECIDE);
-
-  expect(executeTool?.attributes?.[GEN_AI_TOOL_NAME]?.value).toBe('classify_ticket');
+  const decide = findDecideUnderTool(traceSpans, 'classify_ticket');
+  const parent = traceSpans.find(span => span.span_id === decide?.parent_span_id);
 
   expect(decide?.name).toBe('decide typesafe-ai/jev');
   expect(decide?.status).toBe('ok');
@@ -209,9 +235,37 @@ test('captures a gen_ai.decide span for a Jev call inside an eve tool', async ({
   expect(decide?.attributes?.[GEN_AI_REQUEST_MODEL]?.value).toBe('typesafe-ai/jev');
   expect(decide?.attributes?.[GEN_AI_USAGE_INPUT_TOKENS]?.value).toBe(275);
   expect(decide?.attributes?.[GEN_AI_USAGE_OUTPUT_TOKENS]?.value).toBe(20);
-  expect(decide?.attributes?.[GEN_AI_INPUT_MESSAGES]?.value).toContain('refund for last month');
+  // The questions are fixed in the tool, unlike the ticket text the model passes.
+  expect(decide?.attributes?.[GEN_AI_INPUT_MESSAGES]?.value).toContain('Is a refund requested?');
+  expect(decide?.attributes?.[GEN_AI_OUTPUT_MESSAGES]?.value).toContain('billing');
   expect(decide?.attributes?.[GEN_AI_CONVERSATION_ID]?.value).toBe(sessionId);
 
-  expect(decide?.trace_id).toBe(executeTool?.trace_id);
-  expect(decide?.parent_span_id).toBe(executeTool?.span_id);
+  expect(getSpanOp(parent!)).toBe(GEN_AI_EXECUTE_TOOL);
+  expect(parent?.attributes?.[GEN_AI_TOOL_NAME]?.value).toBe('classify_ticket');
+});
+
+test("records eve's own decide() from its decision events", async ({ baseURL }) => {
+  test.skip(genAIContentOff || !HAS_EVE_DECISION_EVENTS, 'needs gen_ai content and eve >= 1.15');
+
+  const traceSpansPromise = collectStreamedSpans(
+    APP,
+    spansOfTrace => !!findDecideUnderTool(spansOfTrace, 'triage_ticket'),
+  );
+
+  await runAgentTurn(baseURL!, 'Triage this ticket: the checkout page is down for every customer.');
+
+  const traceSpans = await traceSpansPromise;
+
+  const decide = findDecideUnderTool(traceSpans, 'triage_ticket');
+  const parent = traceSpans.find(span => span.span_id === decide?.parent_span_id);
+
+  expect(decide?.name).toBe('decide typesafe-ai/jev');
+  expect(decide?.attributes?.[SENTRY_ORIGIN]?.value).toBe('auto.ai.vercelai');
+  expect(decide?.attributes?.[GEN_AI_USAGE_INPUT_TOKENS]?.value).toBe(120);
+  expect(decide?.attributes?.[GEN_AI_USAGE_OUTPUT_TOKENS]?.value).toBe(8);
+  expect(decide?.attributes?.[GEN_AI_INPUT_MESSAGES]?.value).toContain('Is this ticket urgent?');
+  expect(decide?.attributes?.[GEN_AI_OUTPUT_MESSAGES]?.value).toContain('urgent');
+
+  expect(getSpanOp(parent!)).toBe(GEN_AI_EXECUTE_TOOL);
+  expect(parent?.attributes?.[GEN_AI_TOOL_NAME]?.value).toBe('triage_ticket');
 });

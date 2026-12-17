@@ -1,5 +1,6 @@
-import { type Integration, setConversationId } from '@sentry/core';
-import { eveIntegration, eveTracePolicy } from '@sentry/server-utils';
+import { flush, type Integration, setConversationId } from '@sentry/core';
+import { flushIfServerless } from '@sentry/core/server';
+import { eveContentEvents, eveIntegration, eveTracePolicy } from '@sentry/server-utils';
 import { init } from './sdk';
 import type { NodeOptions } from './types';
 
@@ -23,12 +24,13 @@ export interface EveInstrumentationOptions extends NodeOptions {
  */
 interface EveInstrumentationProvider {
   setup: () => void;
+  flush: () => Promise<void>;
   tracePolicy: () => { emit: true; recordInputs: boolean; recordOutputs: boolean };
   events: {
     'turn.started': (event: { sessionId: string }) => void;
     'step.attempt.started': (event: { scope: { sessionId: string } }) => void;
     'model.started': (event: { scope: { sessionId: string } }) => void;
-  };
+  } & typeof eveContentEvents;
 }
 
 /**
@@ -48,25 +50,17 @@ interface EveInstrumentationProvider {
  * - runs `Sentry.init` with the given options at server startup (`setup`), adding {@link eveIntegration};
  * - asks eve for full gen_ai results ({@link eveTracePolicy}); Sentry filters content by `dataCollection.genAI`
  *   when it builds spans. On eve 1.0.0-rc.10 to 1.13 this also sets the AI SDK's `recordInputs`/`recordOutputs` flags,
- *   which apply to every AI SDK telemetry integration in the app. eve >= 1.14 needs an `otel()` policy, see below;
+ *   which apply to every AI SDK telemetry integration in the app;
+ * - on eve >= 1.14, which strips content from AI SDK calls, records model input and tool data from the events eve
+ *   sends this file ({@link eveContentEvents}), and `decide()` data from eve 1.15;
  * - tags each turn's AI spans with a Sentry conversation id via `turn.started` and `step.attempt.started`
  *   (eve < 0.84) / `model.started` (eve >= 0.84) events — the instrumentation-provider equivalent of `eveConversationHook`. Provider event handlers
  *   receive the session id on the event (`event.sessionId` / `event.scope.sessionId`), unlike hook
  *   handlers, which read it from their context.
  *
- * eve >= 1.14 withholds message and tool content from non-public sessions outside development, unless the app allows
- * it for the whole process:
- *
- * ```ts
- * // agent/instrumentation/otel.ts
- * import { otel } from 'eve/instrumentation/otel';
- *
- * export default otel({
- *   tracePolicy: () => ({ emit: true, recordInputs: true, recordOutputs: true }),
- * });
- * ```
- *
- * This policy also applies to other telemetry destinations, AI Gateway transcripts and eve's workflow data retention.
+ * eve 1.14 sends no events for its own `decide()` calls, so their content and usage need eve 1.15 or an
+ * `agent/instrumentation/otel.ts` file that allows content. That file also applies to other telemetry destinations,
+ * AI Gateway transcripts and eve's workflow data retention.
  */
 export function eveInstrumentation(options: EveInstrumentationOptions = {}): EveInstrumentationProvider {
   const { getConversationId, ...initOptions } = options;
@@ -79,11 +73,17 @@ export function eveInstrumentation(options: EveInstrumentationOptions = {}): Eve
     setup() {
       init({ ...initOptions, integrations: withEveIntegration(initOptions.integrations) });
     },
+    // eve calls this after every session step; on serverless that can be the last chance to send its spans.
+    // `flushIfServerless` leaves Vercel's Node runtime to the SDK's exit hooks, which eve's detached turns outlive.
+    async flush() {
+      await (process.env.VERCEL ? flush(2000) : flushIfServerless());
+    },
     tracePolicy: eveTracePolicy,
     events: {
       'turn.started': event => setConversationIdFromSession(event.sessionId),
       'step.attempt.started': event => setConversationIdFromSession(event.scope.sessionId),
       'model.started': event => setConversationIdFromSession(event.scope.sessionId),
+      ...eveContentEvents,
     },
   };
 }

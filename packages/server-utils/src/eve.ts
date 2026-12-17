@@ -1,5 +1,14 @@
-import { defineIntegration, setConversationId } from '@sentry/core';
+import { defineIntegration, isObjectLike, setConversationId } from '@sentry/core';
+import {
+  eveContentHooks,
+  type EveModelInput,
+  setEveModelInput,
+  settleEveCall,
+  settleEveModelCall,
+  startEveCall,
+} from './integrations/vercel-ai/eve-content';
 import { markEveGenAiRecordingDefault } from './integrations/vercel-ai/gen-ai-recording-mode';
+import { getEveContentHooks, setEveContentHooks } from './integrations/vercel-ai/vercel-ai-dc-subscriber';
 
 /**
  * The subset of eve's hook context (`HookContext` from `eve/hooks`) this helper reads. Typed
@@ -70,9 +79,79 @@ export const eveIntegration = /* @__PURE__ */ defineIntegration(() => {
     name: 'Eve' as const,
     setup(client) {
       markEveGenAiRecordingDefault(client);
+      setEveContentHooks(client, eveContentHooks);
     },
   };
 });
+
+// eve's events reach this file whatever client is current; only a client that set up `eveIntegration()` uses them.
+function whenEve<E>(handler: (event: E) => void): (event: E) => void {
+  return event => {
+    if (getEveContentHooks()) {
+      handler(event);
+    }
+  };
+}
+
+/**
+ * eve provider handlers that keep the model input, tool data and `decide()` data eve sends Sentry's instrumentation
+ * file. eve >= 1.14 strips them from AI SDK calls unless the app has an `otel()` policy, so the Vercel AI spans fall
+ * back to these. eve sends `decide()` events from 1.15.
+ */
+export const eveContentEvents = {
+  'model.call.started': /* @__PURE__ */ whenEve((event: { idempotencyKey: string; input?: EveModelInput }): void => {
+    if (event.input) {
+      setEveModelInput(event.input);
+    }
+  }),
+  'model.call.settled': /* @__PURE__ */ whenEve((event: { idempotencyKey: string; content?: unknown }): void => {
+    settleEveModelCall(event.content !== undefined);
+  }),
+  'call.requested': /* @__PURE__ */ whenEve(
+    (event: { callId: string; idempotencyKey: string; input?: unknown }): void => {
+      startEveCall(event.idempotencyKey, event.input, event.callId);
+    },
+  ),
+  'call.settled': /* @__PURE__ */ whenEve(
+    (event: { idempotencyKey: string; outcome?: string; output?: unknown }): void => {
+      // An output on a failed call would replace the tool error the span reports.
+      settleEveCall(
+        event.idempotencyKey,
+        event.outcome === 'completed' && event.output !== undefined ? { output: event.output } : undefined,
+      );
+    },
+  ),
+  'decision.started': /* @__PURE__ */ whenEve((event: { idempotencyKey: string; input?: unknown }): void => {
+    // Without input when eve withholds it, so the outputs eve still sends reach the span.
+    startEveCall(event.idempotencyKey, isObjectLike(event.input) ? event.input : undefined);
+  }),
+  'decision.settled': /* @__PURE__ */ whenEve(
+    (event: {
+      idempotencyKey: string;
+      outcome?: string;
+      output?: unknown;
+      usage?: unknown;
+      responseId?: string;
+      responseModelId?: string;
+    }): void => {
+      const answers = isObjectLike(event.output) ? event.output.answers : undefined;
+      const cost = isObjectLike(event.usage) ? event.usage.costUsd : undefined;
+      // Usage and the response id are not content, so they come even when eve withholds the answers.
+      settleEveCall(
+        event.idempotencyKey,
+        event.outcome === 'completed'
+          ? {
+              answers,
+              usage: event.usage,
+              response: { id: event.responseId, modelId: event.responseModelId },
+              ...(typeof cost === 'number' && { providerMetadata: { gateway: { cost } } }),
+            }
+          : undefined,
+        answers !== undefined,
+      );
+    },
+  ),
+};
 
 /**
  * The eve `tracePolicy` for Sentry's instrumentation file. It always asks for full results, and Sentry filters content
@@ -80,7 +159,8 @@ export const eveIntegration = /* @__PURE__ */ defineIntegration(() => {
  *
  * On eve 1.0.0-rc.10 to 1.13 this also sets the AI SDK's `recordInputs`/`recordOutputs` flags, which `ai` >= 7.0.163
  * enforces. They apply to every AI SDK telemetry integration in the app, so those filter content with their own
- * settings, as eve documents. On eve >= 1.14 only the app's `otel({ tracePolicy })` sets these flags.
+ * settings, as eve documents. On eve >= 1.14 only the app's `otel({ tracePolicy })` sets these flags, and this policy
+ * decides what eve sends {@link eveContentEvents}.
  */
 export function eveTracePolicy(): { emit: true; recordInputs: true; recordOutputs: true } {
   return { emit: true, recordInputs: true, recordOutputs: true };

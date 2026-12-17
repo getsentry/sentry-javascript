@@ -3,13 +3,18 @@ import { createRequire } from 'node:module';
 
 const { version: eveVersion } = createRequire(import.meta.url)('eve/package.json') as { version: string };
 
+const [eveMajor = 0, eveMinor = 0] = eveVersion.split('.').map(Number);
+
 /** The `node-eve (0.x)` variant installs eve 0.x, which ignores the trace policy. */
-export const IS_EVE_0X = eveVersion.startsWith('0.');
+export const IS_EVE_0X = eveMajor === 0;
+
+/** eve reports its own `decide()` calls to instrumentation providers from 1.15. */
+export const HAS_EVE_DECISION_EVENTS = eveMajor > 1 || (eveMajor === 1 && eveMinor >= 15);
 
 /**
  * Drive one agent turn through eve's default HTTP channel and wait for it to
- * settle, so the agent has finished and its spans have been flushed before we
- * assert. eve runs the turn in a durable workflow, so the POST only needs to be
+ * settle, so the agent has finished before we assert. Its spans may still be
+ * buffered; wait for them with `collectStreamedSpans`. eve runs the turn in a durable workflow, so the POST only needs to be
  * accepted; we drain the event stream to know when the turn is done.
  *
  * Returns the eve session id, which the SDK also records as `gen_ai.conversation.id` on the turn's
