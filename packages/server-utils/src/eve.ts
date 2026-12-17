@@ -99,25 +99,27 @@ function whenEve<E>(handler: (event: E) => void): (event: E) => void {
  * back to these. eve sends `decide()` events from 1.15.
  */
 export const eveContentEvents = {
-  'model.call.started': whenEve((event: { idempotencyKey: string; input?: EveModelInput }): void => {
+  'model.call.started': /* @__PURE__ */ whenEve((event: { idempotencyKey: string; input?: EveModelInput }): void => {
     if (event.input) {
       setEveModelInput(event.input);
     }
   }),
-  'model.call.settled': whenEve((event: { idempotencyKey: string; content?: unknown }): void => {
+  'model.call.settled': /* @__PURE__ */ whenEve((event: { idempotencyKey: string; content?: unknown }): void => {
     settleEveModelCall(event.content !== undefined);
   }),
-  'call.requested': whenEve((event: { callId: string; idempotencyKey: string; input?: unknown }): void => {
-    startEveCall(event.idempotencyKey, event.input, event.callId);
-  }),
-  'call.settled': whenEve((event: { idempotencyKey: string; output?: unknown }): void => {
+  'call.requested': /* @__PURE__ */ whenEve(
+    (event: { callId: string; idempotencyKey: string; input?: unknown }): void => {
+      startEveCall(event.idempotencyKey, event.input, event.callId);
+    },
+  ),
+  'call.settled': /* @__PURE__ */ whenEve((event: { idempotencyKey: string; output?: unknown }): void => {
     settleEveCall(event.idempotencyKey, event.output === undefined ? undefined : { output: event.output });
   }),
-  'decision.started': whenEve((event: { idempotencyKey: string; input?: unknown }): void => {
+  'decision.started': /* @__PURE__ */ whenEve((event: { idempotencyKey: string; input?: unknown }): void => {
     // Without input when eve withholds it, so the outputs eve still sends reach the span.
     startEveCall(event.idempotencyKey, isObjectLike(event.input) ? event.input : undefined);
   }),
-  'decision.settled': whenEve(
+  'decision.settled': /* @__PURE__ */ whenEve(
     (event: {
       idempotencyKey: string;
       outcome?: string;
