@@ -13,8 +13,6 @@ import {
   stripUrlQueryAndFragment,
 } from '@sentry/core';
 import { DEBUG_BUILD } from '../debug-build';
-import type { MonitorSlugClaim } from '../utils/cronMonitorSlug';
-import { claimMonitorSlug } from '../utils/cronMonitorSlug';
 
 const INTEGRATION_NAME = 'VercelCrons' as const;
 
@@ -33,7 +31,6 @@ type MonitoredCron = {
   schedule: string;
   monitorSlug: string;
   monitorConfig: MonitorConfig;
-  claim: MonitorSlugClaim;
 };
 
 type RunningCheckIn = {
@@ -66,7 +63,7 @@ const _vercelCronsIntegration = (() => {
         }
 
         const cron = findCronOfRequest(crons, isolationScope.getScopeData().sdkProcessingMetadata.normalizedRequest);
-        if (!cron?.claim.active) {
+        if (!cron) {
           return;
         }
 
@@ -134,7 +131,6 @@ function toMonitoredCron({ path, schedule }: { path: string; schedule: string })
     // Same slug as in `@sentry/nextjs`.
     monitorSlug: path,
     monitorConfig: { maxRuntime: MAX_RUNTIME_MINUTES, schedule: { type: 'crontab', value: schedule } },
-    claim: claimMonitorSlug(path, path, `cron job ${JSON.stringify(path)}`, INTEGRATION_NAME, undefined),
   };
 }
 

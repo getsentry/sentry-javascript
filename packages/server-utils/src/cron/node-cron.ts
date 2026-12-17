@@ -1,6 +1,12 @@
-import { addNonEnumerableProperty, captureException, type MonitorConfig, startNewTrace } from '@sentry/core';
+import {
+  addNonEnumerableProperty,
+  captureException,
+  type MonitorConfig,
+  startNewTrace,
+  withMonitor,
+} from '@sentry/core';
 import { isReadAlikeByNodeCron3 } from '../integrations/node-cron';
-import { claimInstrumentedMonitorSlug, getCronMonitorConfig, withClaimedMonitor } from './common';
+import { getCronMonitorConfig } from './common';
 
 export interface NodeCronOptions {
   name: string;
@@ -60,12 +66,10 @@ export function instrumentNodeCron<T>(
             // The node-cron version is unknown here, so check for node-cron 3 quirks, which include those before 4.6.
             const cronConfig = getCronMonitorConfig(expression, timezone, 'node-cron', isReadAlikeByNodeCron3);
             const upsertMonitorConfig = cronConfig && { ...cronConfig, ...monitorConfig };
-            const claim = claimInstrumentedMonitorSlug(name, callback);
 
             const monitoredCallback = async (...args: Parameters<typeof callback>): Promise<void> => {
               const runWithMonitor = (): Promise<void> =>
-                withClaimedMonitor(
-                  claim,
+                withMonitor(
                   name,
                   async () => {
                     // We have to manually catch here and capture the exception because node-cron swallows errors

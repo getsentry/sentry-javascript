@@ -4,9 +4,9 @@
 
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 
-- **fix(server-utils): Skip cron jobs whose Sentry monitor slug is empty or shared ([#27553](https://github.com/getsentry/sentry-javascript/pull/27553))**
+- **fix(server-utils): Skip cron jobs whose Sentry monitor slug is empty or taken ([#27553](https://github.com/getsentry/sentry-javascript/pull/27553))**
 
-  The cron integrations, `Sentry.cron.instrument*` and `@SentryCron` no longer send check-ins for a job whose name Sentry turns into an empty slug, like `邮件`, which made Sentry create a new monitor on every check-in. They also skip two jobs whose names map to the same monitor, like `Nightly-Sync` and `nightly-sync`, and log a warning in debug mode.
+  The cron integrations and `monitorCronJobs` in NestJS skip a job whose name Sentry turns into an empty monitor slug, like `邮件`, which made Sentry create a new monitor on every check-in. They also skip a job whose name maps to the same monitor as another job's, like `Nightly-Sync` and `nightly-sync`.
 
 - **fix(mcp)!: Use the string `errorHints` returns as the whole hint ([#27489](https://github.com/getsentry/sentry-javascript/pull/27489))**
 

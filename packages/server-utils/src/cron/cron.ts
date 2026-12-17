@@ -1,5 +1,5 @@
-import { addNonEnumerableProperty, captureException } from '@sentry/core';
-import { claimInstrumentedMonitorSlug, getCronMonitorConfig, withClaimedMonitor } from './common';
+import { addNonEnumerableProperty, captureException, withMonitor } from '@sentry/core';
+import { getCronMonitorConfig } from './common';
 
 export type CronJobParams = {
   cronTime: string | Date;
@@ -79,7 +79,6 @@ const ERROR_TEXT = 'Automatic instrumentation of CronJob only supports crontab s
  */
 export function instrumentCron<T>(lib: T & CronJobConstructor, monitorSlug: string): T {
   let jobScheduled = false;
-  const owner = {};
 
   return new Proxy(lib, {
     construct(target, args: ConstructorParameters<CronJobConstructor>) {
@@ -97,11 +96,9 @@ export function instrumentCron<T>(lib: T & CronJobConstructor, monitorSlug: stri
 
       const utcOffset = args[7];
       const monitorConfig = utcOffset == null ? getCronMonitorConfig(cronTime, timeZone, 'cron') : undefined;
-      const claim = claimInstrumentedMonitorSlug(monitorSlug, owner);
 
       async function monitoredTick(context: unknown, onComplete?: unknown): Promise<void> {
-        return withClaimedMonitor(
-          claim,
+        return withMonitor(
           monitorSlug,
           async () => {
             try {
@@ -141,11 +138,9 @@ export function instrumentCron<T>(lib: T & CronJobConstructor, monitorSlug: stri
           jobScheduled = true;
 
           const monitorConfig = utcOffset == null ? getCronMonitorConfig(cronTime, timeZone, 'cron') : undefined;
-          const claim = claimInstrumentedMonitorSlug(monitorSlug, owner);
 
           param.onTick = async (context: unknown, onComplete?: unknown) => {
-            return withClaimedMonitor(
-              claim,
+            return withMonitor(
               monitorSlug,
               async () => {
                 try {

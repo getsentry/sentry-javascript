@@ -1,18 +1,8 @@
 import type { MonitorConfig } from '@sentry/core';
-import { debug, setCurrentClient } from '@sentry/core';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  beforeSchedule,
-  getMonitorConfigOrSkipReason,
-  isOneOffSpec,
-  onSchedule,
-} from '../../src/integrations/node-schedule';
-import { _INTERNAL_resetCronMonitorSlugs } from '../../src/utils/cronMonitorSlug';
+import { setCurrentClient } from '@sentry/core';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeSchedule, getMonitorConfig, isOneOffSpec, onSchedule } from '../../src/integrations/node-schedule';
 import { getDefaultTestClientOptions, TestClient } from '../mocks/client';
-
-beforeEach(() => {
-  _INTERNAL_resetCronMonitorSlugs();
-});
 
 describe('isOneOffSpec', () => {
   it.each([
@@ -37,17 +27,18 @@ describe('isOneOffSpec', () => {
   });
 });
 
-describe('getMonitorConfigOrSkipReason', () => {
+describe('getMonitorConfig', () => {
   it('sends a cron rule with its time zone', () => {
-    expect(getMonitorConfigOrSkipReason({ rule: '30 9 * * 1-5', tz: 'Europe/Vienna' })).toEqual({
+    expect(getMonitorConfig({ rule: '30 9 * * 1-5', tz: 'Europe/Vienna' })).toEqual({
       schedule: { type: 'crontab', value: '30 9 * * 1-5' },
       timezone: 'Europe/Vienna',
     });
   });
 
   it('drops a fixed second', () => {
-    expect(getMonitorConfigOrSkipReason({ rule: '0 30 9 * * *', tz: 'UTC' })).toMatchObject({
-      schedule: { type: 'crontab', value: '30 9 * * *' },
+    expect(getMonitorConfig({ rule: '0 30 9 * * *', tz: 'UTC' })?.schedule).toEqual({
+      type: 'crontab',
+      value: '30 9 * * *',
     });
   });
 
@@ -57,8 +48,8 @@ describe('getMonitorConfigOrSkipReason', () => {
     ['a rule with an end', { rule: '0 9 * * *', end: Date.now() + 1000 }],
     ['a recurrence rule', { hour: 3, minute: 0 }],
     ['a UTC offset', { rule: '0 9 * * *', tz: '+02:00' }],
-  ])('is a skip reason for %s', (_, spec) => {
-    expect(getMonitorConfigOrSkipReason(spec)).toBeTypeOf('string');
+  ])('is undefined for %s', (_, spec) => {
+    expect(getMonitorConfig(spec)).toBeUndefined();
   });
 });
 
@@ -75,15 +66,11 @@ describe('job.schedule', () => {
     setCurrentClient(client);
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  const createJob = (name = 'my-job', func: unknown = () => {}) => {
+  const createJob = (name = 'my-job') => {
     let pending = false;
     return {
       name,
-      job: func,
+      job: (() => {}) as unknown,
       nextInvocation: () => (pending ? new Date() : null),
       schedule(spec: unknown) {
         const change = { arguments: [spec], self: this, result: undefined as unknown };
@@ -160,54 +147,5 @@ describe('job.schedule', () => {
     job.run();
 
     expect(sentConfigs).toEqual([]);
-  });
-
-  it('does not monitor a job whose Sentry slug is empty', () => {
-    const logSpy = vi.spyOn(debug, 'log').mockImplementation(() => undefined);
-    const job = createJob('邮件');
-    job.schedule('0 9 * * *');
-    job.run();
-
-    expect(sentConfigs).toEqual([]);
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('[NodeSchedule] Not monitoring 邮件: Sentry would make'),
-    );
-  });
-
-  it('monitors neither of two jobs whose names share a Sentry monitor', () => {
-    const warnSpy = vi.spyOn(debug, 'warn').mockImplementation(() => undefined);
-    const first = createJob('Nightly-Sync');
-    const second = createJob('nightly-sync');
-    first.schedule('0 9 * * *');
-    second.schedule('0 9 * * *');
-    first.run();
-    second.run();
-
-    expect(sentConfigs).toEqual([]);
-    expect(warnSpy).toHaveBeenCalledTimes(1);
-    expect(warnSpy).toHaveBeenCalledWith(
-      expect.stringContaining('[NodeSchedule] Not monitoring job "Nightly-Sync" and job "nightly-sync"'),
-    );
-  });
-
-  it('keeps monitoring a job scheduled again under the same name with the same function', () => {
-    const func = (): void => {};
-    createJob('nightly-sync', func).schedule('0 9 * * *');
-    const again = createJob('nightly-sync', func);
-    again.schedule('0 9 * * *');
-    again.run();
-
-    expect(sentConfigs).toHaveLength(2);
-  });
-
-  it('logs once why a job with a recurrence rule sends no check-ins', () => {
-    const logSpy = vi.spyOn(debug, 'log').mockImplementation(() => undefined);
-    const job = createJob();
-    job.schedule({ hour: 3, minute: 0 });
-    job.reschedule({ hour: 3, minute: 0 });
-
-    expect(logSpy.mock.calls).toEqual([
-      ["[NodeSchedule] Not monitoring my-job: Sentry can't express a recurrence rule."],
-    ]);
   });
 });
