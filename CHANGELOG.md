@@ -17,6 +17,10 @@
   });
   ```
 
+- **fix(nuxt): Report middleware span path as `url.path` ([#27502](https://github.com/getsentry/sentry-javascript/pull/27502))**
+
+  Nuxt server middleware spans now report the request path in `url.path`, without the query string. They no longer set `http.route`, which held the raw path instead of a route. If you have alerts, dashboards, or sampling rules that match `http.route` on these spans, update them to use `url.path`.
+
 Work in this release was contributed by @okxint. Thank you for your contribution!
 
 ## 11.27.0
