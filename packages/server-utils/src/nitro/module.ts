@@ -293,6 +293,9 @@ export function onNitroBundlerConfig(
  * `nitro/vite` builds services, such as the `ssr` environment of a framework, before Nitro, and Nitro bundles their
  * output again as plain code, so the source maps of the server would end at that output. Loading each service chunk
  * together with its source map lets the bundler compose both maps down to the original source.
+ *
+ * Nitro >= 3.0.261211-rc does the same, but only when its `sourcemap` option is set, which the Sentry Nitro Vite
+ * plugin leaves unset in `nitro/vite` builds. When both run, they load the same code and map.
  */
 function composeViteServiceSourceMaps(nitro: NitroLike): void {
   const { builder, buildDir, dev } = nitro.options;
