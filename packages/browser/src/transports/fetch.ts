@@ -62,8 +62,9 @@ export function makeFetchTransport(
       // Note: We do not need to suppress tracing here, because we are using the native fetch, instead of our wrapped one.
       const response = await nativeFetch(options.url, requestOptions);
 
-      // A tunnel that can't decompress, such as Next.js edge middleware outside Vercel, asks for the plain envelope.
-      if (compressedBody && response.status === 415) {
+      // A tunnel that can't read gzip answers 415, like Next.js edge middleware outside Vercel, or 400, like older
+      // SDK versions or an API gateway that mangles binary bodies. It gets the plain envelope instead.
+      if (compressedBody && options.tunnel && (response.status === 415 || response.status === 400)) {
         canCompress = false;
         return makeRequest(request);
       }
