@@ -9,6 +9,7 @@ import {
   INTEGRATION_NAME as SPAN_STREAMING_INTEGRATION_NAME,
 } from './integrations/spanStreaming';
 import type { Scope } from './scope';
+import { startBackpressureMonitor } from './tracing/backpressure';
 import { DEFAULT_TRANSPORT_BUFFER_SIZE } from './transports/base';
 import { addUserAgentToTransportHeaders } from './transports/userAgent';
 import type { CheckIn, MonitorConfig, SerializedCheckIn } from './types/checkin';
@@ -60,6 +61,10 @@ export class ServerRuntimeClient<
     }
 
     super(options);
+
+    if ((typeof __SENTRY_TRACING__ === 'undefined' || __SENTRY_TRACING__) && options.enableBackpressureHandling) {
+      startBackpressureMonitor(this);
+    }
 
     applyServerTunnelDefaults(this);
     this._setUpMetricsProcessing();

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getCurrentScope, setCurrentClient, spanToJSON } from '../../../src';
 import { createTransport } from '../../../src/transports/base';
-import { getBackpressureDownsampleFactor } from '../../../src/tracing/backpressure';
+import { getBackpressureDownsampleFactor, startBackpressureMonitor } from '../../../src/tracing/backpressure';
 import { getDynamicSamplingContextFromSpan } from '../../../src/tracing/dynamicSamplingContext';
 import { startInactiveSpan, startSpan } from '../../../src/tracing/trace';
 import type { Transport } from '../../../src/types/transport';
@@ -14,18 +14,15 @@ const HEALTH_CHECK_INTERVAL_MS = 10_000;
 
 function makeClient({
   healthy,
-  enableBackpressureHandling = true,
   withHealthCheck = true,
 }: {
   healthy: { current: boolean };
-  enableBackpressureHandling?: boolean;
   withHealthCheck?: boolean;
 }): TestClient {
   const client = new TestClient(
     getDefaultTestClientOptions({
       dsn: 'https://public@o123.ingest.sentry.io/42',
       tracesSampleRate: 1,
-      enableBackpressureHandling,
       transport: (): Transport => {
         const transport = createTransport({ recordDroppedEvent: () => undefined }, _ => resolvedSyncPromise({}));
         return withHealthCheck
@@ -36,12 +33,11 @@ function makeClient({
   );
   setCurrentClient(client);
   client.init();
+  startBackpressureMonitor(client);
   return client;
 }
 
-/** Reads the factor once to start the first interval, then runs `checks` health checks. */
 function runHealthChecks(client: TestClient, checks: number): number {
-  getBackpressureDownsampleFactor(client);
   for (let i = 0; i < checks; i++) {
     vi.advanceTimersByTime(HEALTH_CHECK_INTERVAL_MS);
     getBackpressureDownsampleFactor(client);
@@ -90,12 +86,6 @@ describe('backpressure', () => {
       healthy.current = true;
 
       expect(runHealthChecks(client, 1)).toBe(0);
-    });
-
-    it('stays 0 when `enableBackpressureHandling` is off', () => {
-      const client = makeClient({ healthy: { current: false }, enableBackpressureHandling: false });
-
-      expect(runHealthChecks(client, 3)).toBe(0);
     });
 
     it('stays 0 when the transport has no health check', () => {

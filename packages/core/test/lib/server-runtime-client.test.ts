@@ -2,6 +2,7 @@ import { describe, expect, it, test, vi } from 'vitest';
 import { applySdkMetadata, createTransport, Scope } from '../../src';
 import { captureMetricEvent, getMetricBuffer } from '../../src/metrics/internal';
 import type { ServerRuntimeClientOptions } from '../../src/server-runtime-client';
+import { getBackpressureDownsampleFactor } from '../../src/tracing/backpressure';
 import { ServerRuntimeClient } from '../../src/server-runtime-client';
 import { wrapMcpServerWithSentry } from '../../src/integrations/mcp-server';
 import { createMockMcpServerWithRegisterApi } from './integrations/mcp-server/testUtils';
@@ -23,6 +24,36 @@ describe('ServerRuntimeClient', () => {
 
   const currentScope = new Scope();
   const isolationScope = new Scope();
+
+  describe('backpressure handling', () => {
+    function getFactorAfterOneUnhealthyCheck(enableBackpressureHandling: boolean): number {
+      vi.useFakeTimers();
+      const client = new ServerRuntimeClient(
+        getDefaultClientOptions({
+          dsn: PUBLIC_DSN,
+          enableBackpressureHandling,
+          transport: () => ({
+            send: () => Promise.resolve({}),
+            flush: () => Promise.resolve(true),
+            isHealthy: () => false,
+          }),
+        }),
+      );
+
+      vi.advanceTimersByTime(10_000);
+      const factor = getBackpressureDownsampleFactor(client);
+      vi.useRealTimers();
+      return factor;
+    }
+
+    test('lowers the sample rate when `enableBackpressureHandling` is on', () => {
+      expect(getFactorAfterOneUnhealthyCheck(true)).toBe(1);
+    });
+
+    test('keeps the sample rate when `enableBackpressureHandling` is off', () => {
+      expect(getFactorAfterOneUnhealthyCheck(false)).toBe(0);
+    });
+  });
 
   describe('_prepareEvent', () => {
     test('adds platform to event', () => {

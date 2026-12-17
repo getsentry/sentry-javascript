@@ -76,10 +76,7 @@ export function sampleSpan(
   const shouldSample = sampleRand < effectiveSampleRate;
 
   if (!shouldSample && sampleRand < parsedSampleRate) {
-    DEBUG_BUILD &&
-      debug.log(
-        `[Tracing] Discarding transaction because of backpressure (sampling rate lowered from ${parsedSampleRate} to ${effectiveSampleRate})`,
-      );
+    DEBUG_BUILD && debug.log('[Tracing] Discarding transaction because of backpressure');
     return [false, effectiveSampleRate, localSampleRateWasApplied, 'backpressure'];
   }
 
