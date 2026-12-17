@@ -208,13 +208,18 @@ export function extractQueueName(arg: unknown): string | undefined {
 
 /**
  * Patch a `@Processor`-decorated class's `prototype.process` with a wrapped
- * version.
+ * version, preserving its name, Reflect metadata, and own properties.
  */
 export function patchProcessorTarget(target: ProcessorTarget | undefined, queueName: string | undefined): void {
   const prototype = target?.prototype;
   const process = prototype?.process;
   if (prototype && process && typeof process === 'function' && !target?.__SENTRY_INTERNAL__ && !isWrapped(process)) {
     const wrapped = wrapBullMQProcess(process, queueName);
+    copyDecoratorState(process, wrapped);
+    Object.defineProperty(wrapped, 'name', {
+      value: process.name || 'process',
+      configurable: true,
+    });
     markWrapped(wrapped);
     prototype.process = wrapped;
   }
