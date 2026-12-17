@@ -3,7 +3,6 @@ import { HTTP_CLIENT } from '@sentry/conventions/op';
 import type { Event, SerializedStreamedSpan } from '@sentry/core';
 import { connect } from 'node:net';
 import { getSpanOp, waitForError, waitForRequest } from './event-proxy-server';
-import { getRequestBodyText } from './request-body';
 import { isServerSpanAt, makeClientReportEnvelope, watchForTunnelSpan } from './tunnel';
 
 /** The port `getPlaywrightConfig` serves the app on by default. */
@@ -83,7 +82,7 @@ export function runManagedTunnelSuite({
     await page.goto(`${basePath}/`);
     await page.waitForFunction(() => typeof (globalThis as { __SENTRY__?: unknown }).__SENTRY__ === 'object');
     const tunnelRequestPromise = page.waitForRequest(
-      request => isTunnelRequest(request.method(), request.url()) && getRequestBodyText(request).includes(message),
+      request => isTunnelRequest(request.method(), request.url()) && !!request.postData()?.includes(message),
     );
     await page.evaluate(message => {
       setTimeout(() => {

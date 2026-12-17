@@ -19,23 +19,12 @@ describe('resolveBrowserTunnelOption', () => {
 
   it('sends to a managed tunnel as application/x-sentry-envelope so CSRF checks do not treat it as a form post', () => {
     expect(resolveBrowserTunnelOption({ dsn: DSN, tunnel: true }).transportOptions).toEqual({
-      compression: 'gzip',
       headers: { 'Content-Type': 'application/x-sentry-envelope' },
     });
     expect(
       resolveBrowserTunnelOption({ dsn: DSN, tunnel: true, transportOptions: { headers: { 'X-Custom': '1' } } })
         .transportOptions,
-    ).toEqual({ compression: 'gzip', headers: { 'Content-Type': 'application/x-sentry-envelope', 'X-Custom': '1' } });
-  });
-
-  it('gzips envelopes to a managed tunnel, unless `compression` says otherwise', () => {
-    expect(
-      resolveBrowserTunnelOption({ dsn: DSN, tunnel: true, transportOptions: { compression: false } }).transportOptions
-        ?.compression,
-    ).toBe(false);
-    expect(
-      resolveBrowserTunnelOption({ dsn: DSN, tunnel: '/my-tunnel' }).transportOptions?.compression,
-    ).toBeUndefined();
+    ).toEqual({ headers: { 'Content-Type': 'application/x-sentry-envelope', 'X-Custom': '1' } });
   });
 
   it('prefixes the base path and appends a trailing slash when asked', () => {
