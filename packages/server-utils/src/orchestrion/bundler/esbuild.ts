@@ -8,6 +8,14 @@ import type { PluginOptions } from './options';
 import { externalEntryMatchesModule, externalizedModulesWarning, orchestrionTransformOptions } from './options';
 import { resolveOrchestrionRuntimeRequest, SNIPPET_IMPORT_SPECIFIER_FILTER } from './resolve';
 
+export type EsbuildPluginOptions = PluginOptions & {
+  /**
+   * Absolute paths that replace `@sentry/server-utils` in the injected code, for SDKs that ship it as part of
+   * their own build. The injected code has to load the same copy as the SDK.
+   */
+  runtimeEntry?: { import: string; require: string };
+};
+
 // esbuild `external` entries may contain `*` wildcards.
 function matchesEsbuildExternal(entry: string, moduleName: string): boolean {
   if (entry.includes('*')) {
@@ -32,7 +40,7 @@ function matchesEsbuildExternal(entry: string, moduleName: string): boolean {
  * await esbuild.build({ plugins: [sentryOrchestrionPlugin()] });
  * ```
  */
-export function sentryOrchestrionPlugin(options: PluginOptions = {}): Plugin {
+export function sentryOrchestrionPlugin(options: EsbuildPluginOptions = {}): Plugin {
   if (options.buildTimeInstrumentation === false) {
     // Inert plugin — no code transform, so no instrumentation lands in the bundle.
     return { name: 'sentry-orchestrion-disabled', setup: () => undefined };
@@ -60,6 +68,9 @@ export function sentryOrchestrionPlugin(options: PluginOptions = {}): Plugin {
       // recursion back into this callback) and fall back to this package's own
       // resolution.
       build.onResolve({ filter: SNIPPET_IMPORT_SPECIFIER_FILTER }, async args => {
+        if (options.runtimeEntry) {
+          return { path: options.runtimeEntry[args.kind === 'require-call' ? 'require' : 'import'] };
+        }
         if (args.pluginData === 'sentry-orchestrion-resolving') {
           return null;
         }

@@ -9,7 +9,7 @@ const ROOT = join(import.meta.dirname, '..');
 const ALLOWED_DEPENDENCIES = {
   '@sentry/angular': ['@angular/common', '@angular/core', '@angular/router', '@sentry/conventions', 'rxjs', 'tslib'],
   '@sentry/astro': ['@sentry/conventions', 'astro'],
-  '@sentry/aws-serverless': ['@sentry/conventions', '@types/aws-lambda'],
+  '@sentry/aws-serverless': ['@opentelemetry/api', '@sentry/conventions', '@types/aws-lambda'],
   '@sentry/browser': ['@sentry/conventions'],
   '@sentry/browser-utils': ['@sentry/conventions', 'web-vitals'],
   '@sentry/bun': ['@sentry/conventions'],

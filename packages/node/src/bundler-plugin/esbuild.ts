@@ -11,6 +11,11 @@ export type SentryEsbuildPluginOptions = SentryEsbuildPluginOptionsBase & {
   instrumentations?: InstrumentationConfig[];
 
   /**
+   * @ignore This is for internal use only by SDKs that ship `@sentry/server-utils` as part of their own build
+   */
+  runtimeEntry?: { import: string; require: string };
+
+  /**
    * Automatic instrumentation of server-side dependencies at build time.
    *
    * Set to `false` to turn it off.

@@ -1097,21 +1097,18 @@ importers:
 
   packages/aws-serverless:
     dependencies:
+      '@opentelemetry/api':
+        specifier: ^1.9.1
+        version: 1.10.0
+      '@sentry/bundler-plugins':
+        specifier: 11.27.0
+        version: link:../bundler-plugins
       '@sentry/conventions':
         specifier: ^0.38.0
         version: 0.38.0
       '@sentry/core':
         specifier: 11.27.0
         version: link:../core
-      '@sentry/node':
-        specifier: 11.27.0
-        version: link:../node
-      '@sentry/server-runtime-injection':
-        specifier: 11.27.0
-        version: link:../server-runtime-injection
-      '@sentry/server-utils':
-        specifier: 11.27.0
-        version: link:../server-utils
       '@types/aws-lambda':
         specifier: ^8.10.164
         version: 8.10.164
@@ -1119,6 +1116,18 @@ importers:
       '@sentry-internal/rollup-utils':
         specifier: 11.27.0
         version: link:../../dev-packages/rollup-utils
+      '@sentry/node':
+        specifier: 11.27.0
+        version: link:../node
+      '@sentry/opentelemetry':
+        specifier: 11.27.0
+        version: link:../opentelemetry
+      '@sentry/server-runtime-injection':
+        specifier: 11.27.0
+        version: link:../server-runtime-injection
+      '@sentry/server-utils':
+        specifier: 11.27.0
+        version: link:../server-utils
       '@types/node':
         specifier: ^20.19.0
         version: 20.19.43

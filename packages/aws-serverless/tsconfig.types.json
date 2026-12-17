@@ -5,7 +5,13 @@
   // no need to build types for it.
   // `run-lambda-handler.ts` is built as a standalone ESM-only artifact with no type
   // output; its top-level await is not compilable under the repo-wide `module: commonjs`.
-  "exclude": ["src/index.awslambda.ts", "src/run-lambda-handler.ts", "scripts/**/*"],
+  "exclude": [
+    "src/index.awslambda.ts",
+    "src/run-lambda-handler.ts",
+    "src/register.ts",
+    "src/server-utils.ts",
+    "scripts/**/*"
+  ],
 
   "compilerOptions": {
     "declaration": true,
