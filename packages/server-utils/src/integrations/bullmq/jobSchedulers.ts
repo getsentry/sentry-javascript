@@ -206,7 +206,9 @@ function getMonitor(job: BullMQJob | undefined, queueName: string, settings: Wor
     DEBUG_BUILD && logSkip(monitorSlug, config);
     return undefined;
   }
-  if (sharesSentrySlug(monitorSlug, INTEGRATION_NAME)) {
+  const queue = typeof job.queueQualifiedName === 'string' ? job.queueQualifiedName : queueName;
+  const label = `job scheduler ${JSON.stringify(schedulerId)} in queue ${JSON.stringify(queueName)}`;
+  if (sharesSentrySlug(monitorSlug, JSON.stringify([queue, schedulerId]), label, INTEGRATION_NAME)) {
     return undefined;
   }
   return { monitorSlug, checkInId: getCheckInId(job), config };

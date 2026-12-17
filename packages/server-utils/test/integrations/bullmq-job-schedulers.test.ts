@@ -367,7 +367,32 @@ describe('bullmqJobSchedulerIntegration', () => {
     expect(captureCheckInSpy.mock.calls.map(([checkIn]) => checkIn.monitorSlug)).toEqual([`reports-${firstId}`]);
     expect(warnSpy).toHaveBeenCalledTimes(1);
     expect(warnSpy).toHaveBeenCalledWith(
-      expect.stringContaining(`Not monitoring reports-${firstId} and reports-${secondId}: both use the Sentry monitor`),
+      expect.stringContaining(
+        `Not monitoring job scheduler "${firstId}" in queue "reports" and job scheduler "${secondId}" in queue "reports": both use the Sentry monitor`,
+      ),
+    );
+  });
+
+  test('monitors neither of two schedulers in different queues whose slugs are the same', () => {
+    const warnSpy = vi.spyOn(SentryCore.debug, 'warn').mockImplementation(() => undefined);
+    const runs = [
+      ['email', 'digest-daily'],
+      ['email-digest', 'daily'],
+      ['email', 'digest-daily'],
+    ] as const;
+    for (const [queue, id] of runs) {
+      const worker = Object.assign(createWorker(), { name: queue });
+      instrumentWorker(worker, {}, 5);
+      const job = schedulerJob(id, { every: 60_000 }, { queueQualifiedName: `bull:${queue}` });
+      worker.emit('completed', job, 'result', 'active');
+    }
+
+    expect(captureCheckInSpy.mock.calls.map(([checkIn]) => checkIn.monitorSlug)).toEqual(['email-digest-daily']);
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining(
+        'Not monitoring job scheduler "digest-daily" in queue "email" and job scheduler "daily" in queue "email-digest": both use the Sentry monitor email-digest-daily.',
+      ),
     );
   });
 

@@ -1,31 +1,32 @@
 import { debug } from '@sentry/core';
 import { DEBUG_BUILD } from '../../debug-build';
 
-// The slug each monitor in Sentry gets, mapped to the one slug that uses it, or to `null` once two do.
-const sentrySlugOwners = new Map<string, string | null>();
+// Each Sentry monitor slug, mapped to the one job scheduler that uses it, or to `null` once two do.
+const sentrySlugOwners = new Map<string, { key: string; label: string } | null>();
 const MAX_SENTRY_SLUGS = 1000;
 
 /**
- * Whether another slug this process has seen gets the same monitor in Sentry. Two schedulers that share a monitor
- * would overwrite each other's schedule and check-ins, so neither is monitored.
+ * Whether another job scheduler this process has seen gets the same monitor in Sentry. `key` identifies the scheduler,
+ * since different queues and scheduler ids can join to the same slug. Two schedulers that share a monitor would
+ * overwrite each other's schedule and check-ins, so neither is monitored.
  */
-export function sharesSentrySlug(monitorSlug: string, integrationName: string): boolean {
+export function sharesSentrySlug(monitorSlug: string, key: string, label: string, integrationName: string): boolean {
   const sentrySlug = toSentrySlug(monitorSlug);
   const owner = sentrySlugOwners.get(sentrySlug);
   if (owner === undefined) {
     if (sentrySlugOwners.size < MAX_SENTRY_SLUGS) {
-      sentrySlugOwners.set(sentrySlug, monitorSlug);
+      sentrySlugOwners.set(sentrySlug, { key, label });
     }
     return false;
   }
-  if (owner === monitorSlug) {
+  if (owner?.key === key) {
     return false;
   }
   if (owner !== null) {
     sentrySlugOwners.set(sentrySlug, null);
     DEBUG_BUILD &&
       debug.warn(
-        `[${integrationName}] Not monitoring ${owner} and ${monitorSlug}: both use the Sentry monitor ${sentrySlug}. Give one scheduler a different id.`,
+        `[${integrationName}] Not monitoring ${owner.label} and ${label}: both use the Sentry monitor ${sentrySlug}. Give one scheduler a different id.`,
       );
   }
   return true;
