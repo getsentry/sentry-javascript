@@ -4,6 +4,25 @@
 
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 
+- **fix(mcp)!: Use the string `errorHints` returns as the whole hint ([#27489](https://github.com/getsentry/sentry-javascript/pull/27489))**
+
+  A string returned from `errorHints` was only used as the hint's condition, so any other text came out garbled. It is now the whole hint.
+
+  This is a breaking change in the beta `@sentry/mcp` package. If you return a condition, wrap it in `feedbackHint`:
+
+  ```ts
+  mcpFeedbackIntegration({
+    // Before: shouldHintFeedback(context) && 'If the order ID is right'
+    errorHints: context => shouldHintFeedback(context) && feedbackHint('If the order ID is right'),
+  });
+  ```
+
+- **fix(nuxt): Report middleware span path as `url.path` ([#27502](https://github.com/getsentry/sentry-javascript/pull/27502))**
+
+  Nuxt server middleware spans now report the request path in `url.path`, without the query string. They no longer set `http.route`, which held the raw path instead of a route. If you have alerts, dashboards, or sampling rules that match `http.route` on these spans, update them to use `url.path`.
+
+Work in this release was contributed by @okxint. Thank you for your contribution!
+
 ## 11.27.0
 
 ### Important Changes

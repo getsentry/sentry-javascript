@@ -4,6 +4,7 @@ import {
   makeEsmVariantsFlat,
   makeNPMConfigVariants,
   makeOrchestrionLoader,
+  plugins,
 } from '@sentry-internal/rollup-utils';
 import { createWorkerCodeBuilder } from './rollup.anr-worker.config.mjs';
 
@@ -30,6 +31,22 @@ function makeLazyReplacePlugin(replacements, { delimiters: [delimiterStart, deli
       );
 
       return replaced === code ? null : { code: replaced };
+    },
+  };
+}
+
+// Turbopack takes the `new Worker()` calls in the runtime entry for unknown
+// paths, and traces every file in and below its directory. The flat builds would put it next to the
+// bundler plugins, so it gets a directory of its own.
+function isolateRuntimeEntry(config) {
+  if (config.output.preserveModules) {
+    return config;
+  }
+  return {
+    ...config,
+    output: {
+      ...config.output,
+      entryFileNames: chunk => (chunk.name === 'index' ? 'runtime/index.js' : '[name].js'),
     },
   };
 }
@@ -63,6 +80,7 @@ export default [
               preserveModules: true,
             },
             plugins: [
+              plugins.makeOmitSourcesContentPlugin(),
               makeLazyReplacePlugin(
                 {
                   AnrWorkerScript: getAnrBase64Code,
@@ -75,5 +93,5 @@ export default [
         }),
       ),
     ),
-  ),
+  ).map(isolateRuntimeEntry),
 ];

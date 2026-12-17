@@ -79,7 +79,7 @@ IMPORT_SURFACES.forEach(({ name, apiPrefix }) => {
               'sentry.op': { type: 'string', value: 'middleware' },
               'sentry.origin': { type: 'string', value: 'auto.middleware.nuxt' },
               'http.request.method': { type: 'string', value: 'GET' },
-              'http.route': { type: 'string', value: path },
+              'url.path': { type: 'string', value: path },
             }),
             parent_span_id: expect.stringMatching(/[a-f0-9]{16}/),
             span_id: expect.stringMatching(/[a-f0-9]{16}/),

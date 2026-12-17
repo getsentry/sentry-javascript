@@ -7,6 +7,7 @@ import {
   waitForStreamedSpans,
 } from '@sentry-internal/test-utils';
 import { isViteServer } from './isViteServer';
+import { waitForHydration } from './waitForHydration';
 
 test('sends a pageload root span with a parameterized URL', async ({ page }) => {
   const pageloadSpanPromise = waitForStreamedSpan('nuxt-4', span => {
@@ -148,6 +149,7 @@ test('does not send a span for the build manifest request', async ({ page }) => 
   const manifestResponsePromise = page.waitForResponse(response => response.url().includes('/_nuxt/builds/meta/'));
 
   await page.goto('/test-param/build-manifest');
+  await waitForHydration(page);
   // Only fetches the manifest if Nuxt has not fetched it already.
   await page.getByText('Fetch App Manifest').click();
   await manifestResponsePromise;

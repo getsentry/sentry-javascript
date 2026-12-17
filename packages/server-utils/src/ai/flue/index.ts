@@ -2,6 +2,7 @@ import type { Scope, Span } from '@sentry/core';
 import {
   consoleSandbox,
   continueTrace,
+  flush,
   getActiveSpan,
   getDefaultIsolationScope,
   getIsolationScope,
@@ -257,13 +258,16 @@ export function createFlueInstrumentation(options: FlueOptions = {}): FlueInstru
     // The agent spans come from `startSpan`, which ends them when its callback settles — ending them
     // here would stamp an early end time on work that is still running, and the later `end()` would
     // be ignored.
-    dispose: () => {
+    dispose: async () => {
       for (const span of toolSpans.values()) {
         span.end();
       }
       agentSpans.clear();
       admissions.clear();
       toolSpans.clear();
+
+      // The Flue CLI exits as soon as instrumentation disposal completes.
+      await flush(2000);
     },
   };
 }

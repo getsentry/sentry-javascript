@@ -237,6 +237,21 @@ jobs:
         with:
           package-path: .
           targets: build:transpile build:types build:bundle
+      # The install size is only a report and must never fail this job.
+      - name: Build tarballs for the install size
+        id: install_size_tarballs
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: ./.github/actions/build-local-sdk
+        with:
+          setup: 'false'
+          package-path: packages/node,packages/aws-serverless
+          targets: build:tarball
+      - name: Measure install size
+        if: steps.install_size_tarballs.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 3
+        run: node dev-packages/size-limit-gh-action/measure-install-size.mjs
       - name: Check bundle sizes
         uses: ./dev-packages/size-limit-gh-action
         with:
@@ -616,6 +631,8 @@ jobs:
         project:
           - chromium
         exclude:
+          - bundle: bundle_tracing
+            project: chromium
           - bundle: bundle_tracing_replay
             project: chromium
           - bundle: bundle_tracing_replay_feedback_logs_metrics
@@ -623,6 +640,18 @@ jobs:
           - bundle: bundle_tracing_replay_feedback_logs_metrics_min
             project: chromium
         include:
+          - bundle: bundle_tracing
+            project: chromium
+            shard: 1
+            shards: 3
+          - bundle: bundle_tracing
+            project: chromium
+            shard: 2
+            shards: 3
+          - bundle: bundle_tracing
+            project: chromium
+            shard: 3
+            shards: 3
           - bundle: bundle_tracing_replay
             project: chromium
             shard: 1
@@ -676,27 +705,35 @@ jobs:
           - bundle: esm
             project: chromium
             shard: 1
-            shards: 6
+            shards: 8
           - bundle: esm
             project: chromium
             shard: 2
-            shards: 6
+            shards: 8
           - bundle: esm
             project: chromium
             shard: 3
-            shards: 6
+            shards: 8
           - bundle: esm
             project: chromium
             shard: 4
-            shards: 6
+            shards: 8
           - bundle: esm
             project: chromium
             shard: 5
-            shards: 6
+            shards: 8
           - bundle: esm
             project: chromium
             shard: 6
-            shards: 6
+            shards: 8
+          - bundle: esm
+            project: chromium
+            shard: 7
+            shards: 8
+          - bundle: esm
+            project: chromium
+            shard: 8
+            shards: 8
           - bundle: bundle_tracing_replay_feedback
             project: chromium
             shard: 1
