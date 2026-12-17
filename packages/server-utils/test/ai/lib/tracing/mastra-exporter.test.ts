@@ -196,6 +196,43 @@ describe('SentryMastraExporter', () => {
     },
   );
 
+  it('records the nearest agent on a classifier evaluation inside a tool, across dropped spans', async () => {
+    const outer = makeSpan({ id: 'outer', entityType: 'agent', entityName: 'router_agent' });
+    const tool = makeSpan({ id: 'tool', parentSpanId: 'outer', type: 'tool_call', entityType: 'tool' });
+    const inner = makeSpan({ id: 'inner', parentSpanId: 'tool', entityType: 'agent', entityName: 'support_agent' });
+    const step = makeSpan({ id: 'step', parentSpanId: 'inner', type: 'processor_run', entityType: 'processor' });
+    const evaluation = makeSpan({
+      id: 'eval-1',
+      parentSpanId: 'step',
+      type: 'classifier_evaluation',
+      entityType: 'processor',
+      entityName: 'moderation',
+    });
+
+    await run(
+      started(outer),
+      started(tool),
+      started(inner),
+      started(step),
+      started(evaluation),
+      // The agent ends first, so the name has to come from the start of the evaluation.
+      ended(step),
+      ended(inner),
+      ended(evaluation),
+    );
+
+    const evaluationSpan = endedSpans.find(span => spanToStaticSpanJSON(span).data[SENTRY_OP] === GEN_AI_DECIDE)!;
+    expect(spanToStaticSpanJSON(evaluationSpan).data[GEN_AI_AGENT_NAME]).toBe('support_agent');
+  });
+
+  it('records no agent name on a classifier evaluation inside a workflow with no agent above it', async () => {
+    const workflow = makeSpan({ id: 'wf', type: 'workflow_run', entityType: 'workflow_run', entityName: 'triage' });
+    const evaluation = makeSpan({ id: 'eval-1', parentSpanId: 'wf', type: 'classifier_evaluation' });
+    await run(started(workflow), started(evaluation), ended(evaluation));
+
+    expect(spanToStaticSpanJSON(endedSpans[0]!).data[GEN_AI_AGENT_NAME]).toBeUndefined();
+  });
+
   it('leaves a classifier evaluation span open for the call to end once it settles', async () => {
     const call: ClassifierEvaluationCall = {};
     const span = makeSpan({ id: 'eval-1', type: 'classifier_evaluation', attributes: { modelId: 'jev-1' } });

@@ -16,7 +16,7 @@ const propagation: PiTelemetryPropagation = {
  * the submission and its tasks, and gives it back to `extract()` when a phase starts, also after a
  * restart.
  */
-export const piDurableTelemetry = createSpan(undefined);
+export const piDurableTelemetry = /* @__PURE__ */ createSpan(undefined);
 
 /** The trace that `context`, the context of a task phase, carries from the submission of its input. */
 export function getTraceCarrier(context: unknown): PiTelemetryCarrier | undefined {
