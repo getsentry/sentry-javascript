@@ -18,9 +18,9 @@ import { CHANNELS } from '../../orchestrion/channels';
 import { bullmqModuleNames } from '../../orchestrion/config/bullmq';
 import { invokeOrchestrionInstrumentation } from '../../orchestrion/instrumentation';
 import { cronExpressionToMonitorConfig } from '../../utils/cronMonitoring';
+import { claimMonitorSlug, logCronSkip } from '../../utils/cronMonitorSlug';
 import * as diagnosticsChannel from '../../utils/diagnosticsChannel';
 import { BullMQTelemetry } from './index';
-import { _INTERNAL_resetSentrySlugOwners, sharesSentrySlug, toSentrySlug } from './sentrySlug';
 
 const INTEGRATION_NAME = 'BullMQJobScheduler' as const;
 
@@ -109,8 +109,6 @@ interface WorkerSettings {
 }
 
 const instrumentedWorkers = new WeakSet<object>();
-const loggedSkips = new Set<string>();
-const MAX_LOGGED_SKIPS = 100;
 
 // `captureCheckIn` keeps a given `checkInId` for `in_progress` check-ins too.
 type InProgressCheckInWithId = InProgressCheckIn & { checkInId: string };
@@ -225,49 +223,26 @@ function getMonitor(job: BullMQJob | undefined, queueName: string, settings: Wor
   }
   // Scheduler ids are only unique within a queue.
   const monitorSlug = `${queueName}-${schedulerId}`;
-  const config = getConfigOrSkipReason(job, schedulerId, monitorSlug, settings);
+  const config = getConfigOrSkipReason(job, schedulerId, settings);
   if (typeof config === 'string') {
-    DEBUG_BUILD && logSkip(monitorSlug, config);
+    DEBUG_BUILD && logCronSkip(INTEGRATION_NAME, monitorSlug, config);
     return undefined;
   }
   const queue = typeof job.queueQualifiedName === 'string' ? job.queueQualifiedName : queueName;
   const label = `job scheduler ${JSON.stringify(schedulerId)} in queue ${JSON.stringify(queueName)}`;
-  if (sharesSentrySlug(monitorSlug, JSON.stringify([queue, schedulerId]), label, INTEGRATION_NAME)) {
+  if (
+    !claimMonitorSlug(monitorSlug, JSON.stringify([queue, schedulerId]), label, INTEGRATION_NAME, 'excludeJobs').active
+  ) {
     return undefined;
   }
   return { monitorSlug, checkInId: getCheckInId(job), config };
 }
 
-function getConfigOrSkipReason(
-  job: BullMQJob,
-  schedulerId: string,
-  monitorSlug: string,
-  settings: WorkerSettings,
-): MonitorConfig | string {
-  // Sentry gives a check-in with an empty slug a new monitor with a random slug every time.
-  if (!toSentrySlug(monitorSlug)) {
-    return 'Sentry would make an empty monitor slug from it, since it keeps only ASCII letters, numbers, - and _';
-  }
+function getConfigOrSkipReason(job: BullMQJob, schedulerId: string, settings: WorkerSettings): MonitorConfig | string {
   if (isLegacyRepeatableJob(job, schedulerId, settings.repeatKeyHashAlgorithm)) {
     return "it's a repeatable job added with queue.add, not a job scheduler";
   }
   return getMonitorConfig(job.opts?.repeat, settings);
-}
-
-/** Forgets the logged skips and the slugs seen so far. Only for tests. */
-export function _INTERNAL_resetBullMQJobSchedulerState(): void {
-  loggedSkips.clear();
-  _INTERNAL_resetSentrySlugOwners();
-}
-
-// Logs each reason once per slug. Once the set is full, new ones aren't logged.
-function logSkip(monitorSlug: string, reason: string): void {
-  const key = `${monitorSlug}\n${reason}`;
-  if (loggedSkips.has(key) || loggedSkips.size >= MAX_LOGGED_SKIPS) {
-    return;
-  }
-  loggedSkips.add(key);
-  debug.log(`[${INTEGRATION_NAME}] Not monitoring ${monitorSlug}: ${reason}.`);
 }
 
 // Check-in ids are global in Sentry, so mix in the DSN and environment, not just the job. A `job.retry()` after the last

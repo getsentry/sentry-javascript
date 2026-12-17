@@ -3,7 +3,8 @@ import { EventEmitter } from 'node:events';
 import * as SentryCore from '@sentry/core';
 import { afterEach, beforeEach, describe, expect, type MockInstance, test, vi } from 'vitest';
 import { BullMQTelemetry } from '../../src/integrations/bullmq';
-import { _INTERNAL_resetBullMQJobSchedulerState, instrumentWorker } from '../../src/integrations/bullmq/jobSchedulers';
+import { instrumentWorker } from '../../src/integrations/bullmq/jobSchedulers';
+import { _INTERNAL_resetCronMonitorSlugs } from '../../src/utils/cronMonitorSlug';
 
 function schedulerJob(id: string, repeat: Record<string, unknown>, attempt: Record<string, unknown> = {}): object {
   return {
@@ -28,7 +29,7 @@ describe('bullmqJobSchedulerIntegration', () => {
   let captureCheckInSpy: MockInstance;
 
   beforeEach(() => {
-    _INTERNAL_resetBullMQJobSchedulerState();
+    _INTERNAL_resetCronMonitorSlugs();
     captureCheckInSpy = vi.spyOn(SentryCore, 'captureCheckIn').mockReturnValue('check-in-id');
   });
 
@@ -355,27 +356,6 @@ describe('bullmqJobSchedulerIntegration', () => {
     );
   });
 
-  test.each([
-    ['Nightly-Sync', 'nightly-sync'],
-    ['nightly.sync', 'nightlysync'],
-    [`${'x'.repeat(50)}-a`, `${'x'.repeat(50)}-b`],
-  ])('monitors neither %j nor %j, which share a Sentry monitor', (firstId, secondId) => {
-    const warnSpy = vi.spyOn(SentryCore.debug, 'warn').mockImplementation(() => undefined);
-    const worker = createWorker();
-    instrumentWorker(worker, {}, 5);
-    for (const id of [firstId, secondId, firstId, secondId]) {
-      worker.emit('completed', schedulerJob(id, { every: 60_000 }), 'result', 'active');
-    }
-
-    expect(captureCheckInSpy.mock.calls.map(([checkIn]) => checkIn.monitorSlug)).toEqual([`reports-${firstId}`]);
-    expect(warnSpy).toHaveBeenCalledTimes(1);
-    expect(warnSpy).toHaveBeenCalledWith(
-      expect.stringContaining(
-        `Not monitoring job scheduler "${firstId}" in queue "reports" and job scheduler "${secondId}" in queue "reports": both use the Sentry monitor`,
-      ),
-    );
-  });
-
   test('monitors neither of two schedulers in different queues whose slugs are the same', () => {
     const warnSpy = vi.spyOn(SentryCore.debug, 'warn').mockImplementation(() => undefined);
     const runs = [
@@ -399,7 +379,7 @@ describe('bullmqJobSchedulerIntegration', () => {
     );
     expect(warnSpy).toHaveBeenCalledWith(
       expect.stringMatching(
-        /If that monitor exists, it reports missed check-ins until you give one scheduler a different id or exclude one with excludeJobs\.$/,
+        /If that monitor exists, it reports missed check-ins until you rename one job or exclude it with excludeJobs\.$/,
       ),
     );
   });
@@ -616,19 +596,5 @@ describe('bullmqJobSchedulerIntegration', () => {
     });
 
     expect(() => runJob(schedulerJob('my-scheduler', { every: 60_000 }))).not.toThrow();
-  });
-
-  test('logs at most 100 skipped schedulers', () => {
-    const logSpy = vi.spyOn(SentryCore.debug, 'log').mockImplementation(() => undefined);
-    const worker = createWorker();
-    instrumentWorker(worker, {}, 5);
-    for (let i = 0; i < 150; i++) {
-      worker.emit('completed', schedulerJob(`capped-${i}`, { every: 30_000 }), 'result', 'active');
-    }
-
-    expect(
-      logSpy.mock.calls.filter(([message]) => String(message).includes('reports-capped-')).length,
-    ).toBeLessThanOrEqual(100);
-    expect(logSpy).not.toHaveBeenCalledWith(expect.stringContaining('reports-capped-149:'));
   });
 });
