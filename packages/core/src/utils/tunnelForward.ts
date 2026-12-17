@@ -7,6 +7,7 @@ import { debug } from './debug-logger';
 import { makeDsn } from './dsn';
 import type { ServerTunnelOptions } from '../types/options';
 import { DEBUG_BUILD } from '../debug-build';
+import { GLOBAL_OBJ } from './worldwide';
 import { getServedTunnelMatch, matchesTunnel, resolveAllowedDsns, resolveTunnelMatch } from './tunnel';
 
 /**
@@ -288,6 +289,20 @@ export async function forwardTunnelRequest(request: Request, allowedDsns: Array<
  */
 const FORWARD_TIMEOUT_MS = 30_000;
 
+/**
+ * Next.js's edge runtime sandbox replaces `DecompressionStream` with a function that throws, and warns at build time
+ * about code that names the global.
+ */
+function createGunzipStream(): DecompressionStream | undefined {
+  const DecompressionStreamImpl = (GLOBAL_OBJ as { DecompressionStream?: typeof DecompressionStream })
+    .DecompressionStream;
+  try {
+    return DecompressionStreamImpl && new DecompressionStreamImpl('gzip');
+  } catch {
+    return undefined;
+  }
+}
+
 async function forwardEnvelope(request: Request, allowedDsns: Array<string>): Promise<Response> {
   if (allowedDsns.length === 0) {
     return new Response('Tunnel not configured', { status: 500 });
@@ -301,8 +316,16 @@ async function forwardEnvelope(request: Request, allowedDsns: Array<string>): Pr
 
   // A gzipped envelope is decompressed only to read its header, and Sentry gets the bytes as the browser sent them.
   const isGzipped = request.headers.get('content-encoding')?.toLowerCase() === 'gzip';
-  const [headerSource, gzippedBody] = isGzipped && request.body ? request.body.tee() : [request.body];
-  const reader = (gzippedBody ? headerSource?.pipeThrough(new DecompressionStream('gzip')) : headerSource)?.getReader();
+  const gunzip = isGzipped ? createGunzipStream() : undefined;
+  if (isGzipped && !gunzip) {
+    request.body?.cancel().catch(() => undefined);
+
+    // The browser SDK sends the envelope again uncompressed.
+    return new Response('Unsupported content encoding', { status: 415 });
+  }
+
+  const [headerSource, gzippedBody] = gunzip && request.body ? request.body.tee() : [request.body];
+  const reader = (gunzip && gzippedBody ? headerSource?.pipeThrough(gunzip) : headerSource)?.getReader();
   // A client aborting mid-upload makes the read throw.
   const head = reader && (await readEnvelopeHeaderLine(reader).catch(() => undefined));
   if (!reader || !head) {
