@@ -500,7 +500,7 @@ describe('Vercel AI content from eve events', () => {
         const tool = startTool('call_weather_1');
         requestTool();
         endEveCall(tool, done);
-        eveContentEvents['call.settled']({ idempotencyKey: key, output: { condition: 'Sunny' } });
+        eveContentEvents['call.settled']({ idempotencyKey: key, outcome: 'completed', output: { condition: 'Sunny' } });
       });
 
       expect(done).toHaveBeenCalledWith({ output: { condition: 'Sunny' } });
@@ -514,7 +514,7 @@ describe('Vercel AI content from eve events', () => {
         requestTool();
         const tool = startTool('call_weather_1');
         endEveCall(tool, done);
-        eveContentEvents['call.settled']({ idempotencyKey: key, output: { condition: 'Sunny' } });
+        eveContentEvents['call.settled']({ idempotencyKey: key, outcome: 'completed', output: { condition: 'Sunny' } });
         requestTool();
         return startTool('call_weather_1');
       });
@@ -547,7 +547,7 @@ describe('Vercel AI content from eve events', () => {
           execute: async () => undefined,
         });
         telemetry.onToolExecutionEnd!({ toolOutput: { type: 'tool-result', toolCallId: 'call_weather_1' } });
-        eveContentEvents['call.settled']({ idempotencyKey: key, output: { condition: 'Sunny' } });
+        eveContentEvents['call.settled']({ idempotencyKey: key, outcome: 'completed', output: { condition: 'Sunny' } });
       });
 
       const tool = endedSpans.find(span => spanToStaticSpanJSON(span).description === 'execute_tool get_weather');
@@ -563,7 +563,11 @@ describe('Vercel AI content from eve events', () => {
         const waiting = inRequest(() => {
           requestTool();
           const waiting = endEveCall(startTool('call_weather_1'), done);
-          eveContentEvents['call.settled']({ idempotencyKey: key, output: { condition: 'Sunny' } });
+          eveContentEvents['call.settled']({
+            idempotencyKey: key,
+            outcome: 'completed',
+            output: { condition: 'Sunny' },
+          });
           return waiting;
         });
 
@@ -579,7 +583,11 @@ describe('Vercel AI content from eve events', () => {
         const waiting = inRequest(() => {
           requestTool();
           const tool = startTool('call_weather_1');
-          eveContentEvents['call.settled']({ idempotencyKey: key, output: { condition: 'Sunny' } });
+          eveContentEvents['call.settled']({
+            idempotencyKey: key,
+            outcome: 'completed',
+            output: { condition: 'Sunny' },
+          });
           return endEveCall(tool, done);
         });
 
@@ -595,10 +603,23 @@ describe('Vercel AI content from eve events', () => {
         inRequest(() => {
           requestTool();
           endEveCall(startTool('call_weather_1'), done);
-          eveContentEvents['call.settled']({ idempotencyKey: key });
+          eveContentEvents['call.settled']({ idempotencyKey: key, outcome: 'completed' });
         });
 
         expect(done).toHaveBeenCalledTimes(1);
+        expect(done).toHaveBeenCalledWith(undefined);
+      });
+
+      it('hands over no output for a failed tool call', () => {
+        setupEveClient();
+        const done = vi.fn();
+
+        inRequest(() => {
+          requestTool();
+          endEveCall(startTool('call_weather_1'), done);
+          eveContentEvents['call.settled']({ idempotencyKey: key, outcome: 'failed', output: { condition: 'Sunny' } });
+        });
+
         expect(done).toHaveBeenCalledWith(undefined);
       });
 
@@ -768,6 +789,7 @@ describe('Vercel AI content from eve events', () => {
           });
           eveContentEvents['call.settled']({
             idempotencyKey: 'action:wrun_1:turn_0:call_weather_1',
+            outcome: 'completed',
             output: { condition: 'Sunny' },
           });
         });
@@ -793,11 +815,46 @@ describe('Vercel AI content from eve events', () => {
               recordOutputs: false,
             },
           });
-          eveContentEvents['call.settled']({ idempotencyKey: 'action:wrun_1:turn_0:call_search_1', output: [] });
+          eveContentEvents['call.settled']({
+            idempotencyKey: 'action:wrun_1:turn_0:call_search_1',
+            outcome: 'completed',
+            output: [],
+          });
         });
 
         const tool = endedSpans.find(span => spanToStaticSpanJSON(span).description === 'execute_tool search');
         expect(attributes(tool!)[GEN_AI_TOOL_CALL_RESULT]).toBe('[]');
+      });
+
+      it('ends a tool span when the tool finished, not when call.settled arrived', async () => {
+        await inTool(async () => {
+          eveContentEvents['call.requested']({
+            callId: 'call_weather_1',
+            idempotencyKey: 'action:wrun_1:turn_0:call_weather_1',
+            input: { city: 'Paris' },
+          });
+          await channel.tracePromise(async () => ({ output: {} }), {
+            type: 'executeTool',
+            event: {
+              toolCallId: 'call_weather_1',
+              toolCall: { toolName: 'get_weather', toolCallId: 'call_weather_1' },
+              recordInputs: false,
+              recordOutputs: false,
+            },
+          });
+          await new Promise(resolve => setTimeout(resolve, 200));
+          eveContentEvents['call.settled']({
+            idempotencyKey: 'action:wrun_1:turn_0:call_weather_1',
+            outcome: 'completed',
+            output: { condition: 'Sunny' },
+          });
+        });
+
+        const tool = spanToStaticSpanJSON(
+          endedSpans.find(span => spanToStaticSpanJSON(span).description === 'execute_tool get_weather')!,
+        );
+        expect(tool.timestamp! - tool.start_timestamp).toBeLessThan(0.1);
+        expect(tool.data?.[GEN_AI_TOOL_CALL_RESULT]).toBe('{"condition":"Sunny"}');
       });
 
       it('records the answers eve sent for a decision whose input it withheld', async () => {

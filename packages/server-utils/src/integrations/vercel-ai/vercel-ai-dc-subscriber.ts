@@ -52,6 +52,7 @@ import {
   spanToTraceContext,
   startInactiveSpan,
   stringify,
+  timestampInSeconds,
   withScope,
 } from '@sentry/core';
 import type { TracingChannel } from 'node:diagnostics_channel';
@@ -408,7 +409,11 @@ function getNonStreamResult(span: Span, data: VercelAiChannelMessage): unknown {
 }
 
 /** `ai` withheld the output of a tool or `decide()` call eve made, so the span waits for the one eve sends. */
-function deferEveSpanEnd(span: Span, data: VercelAiChannelMessage, end: () => void): boolean {
+function deferEveSpanEnd(
+  span: Span,
+  data: VercelAiChannelMessage,
+  end: (error?: unknown, endTimestamp?: number) => void,
+): boolean {
   const eve = getEveContentHooks();
   if (
     !eve ||
@@ -423,12 +428,14 @@ function deferEveSpanEnd(span: Span, data: VercelAiChannelMessage, end: () => vo
   if (!span.isRecording() || 'error' in data || !withheld) {
     return eve.endEveCall(span);
   }
+  // The call finished now; eve's result can arrive up to 5s later.
+  const endTimestamp = timestampInSeconds();
   return eve.endEveCall(span, result => {
     // Keep a fallback the telemetry integration stored, such as a tool error, when eve sends nothing.
     if (result !== undefined) {
       fallbackChannelResults.set(span, result);
     }
-    end();
+    end(undefined, endTimestamp);
   });
 }
 

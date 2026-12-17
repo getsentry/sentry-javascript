@@ -112,9 +112,15 @@ export const eveContentEvents = {
       startEveCall(event.idempotencyKey, event.input, event.callId);
     },
   ),
-  'call.settled': /* @__PURE__ */ whenEve((event: { idempotencyKey: string; output?: unknown }): void => {
-    settleEveCall(event.idempotencyKey, event.output === undefined ? undefined : { output: event.output });
-  }),
+  'call.settled': /* @__PURE__ */ whenEve(
+    (event: { idempotencyKey: string; outcome?: string; output?: unknown }): void => {
+      // An output on a failed call would replace the tool error the span reports.
+      settleEveCall(
+        event.idempotencyKey,
+        event.outcome === 'completed' && event.output !== undefined ? { output: event.output } : undefined,
+      );
+    },
+  ),
   'decision.started': /* @__PURE__ */ whenEve((event: { idempotencyKey: string; input?: unknown }): void => {
     // Without input when eve withholds it, so the outputs eve still sends reach the span.
     startEveCall(event.idempotencyKey, isObjectLike(event.input) ? event.input : undefined);
