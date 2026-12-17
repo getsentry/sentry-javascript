@@ -131,11 +131,13 @@ describe('sentryOnBuildEnd', () => {
       project: 'my-project',
       url: undefined,
       headers: undefined,
+      limitToTarget: false,
     });
     expect(mockSentrySdkInstance.release.create).toHaveBeenCalledWith({ orgVersion: '1.2.3', project: 'my-project' });
     expect(mockSentrySdkInstance.sourcemap.upload).toHaveBeenCalledWith({
       directory: '/build',
       release: '1.2.3',
+      noWait: true,
     });
     expect(globFiles).toHaveBeenCalledWith(['./build/custom/**/*.map']);
   });
@@ -148,6 +150,7 @@ describe('sentryOnBuildEnd', () => {
     expect(mockSentrySdkInstance.sourcemap.upload).toHaveBeenCalledWith({
       directory: '/build',
       release: 'undefined',
+      noWait: true,
     });
   });
 
@@ -183,8 +186,8 @@ describe('sentryOnBuildEnd', () => {
     });
     expect(mockSentrySdkInstance.sourcemap.inject).toHaveBeenCalledExactlyOnceWith({ directory: '/build' });
     expect(upload).toHaveBeenCalledTimes(2);
-    expect(upload).toHaveBeenCalledWith('frontend', { directory: '/build', release: 'v1.0.0' });
-    expect(upload).toHaveBeenCalledWith('backend', { directory: '/build', release: 'v1.0.0' });
+    expect(upload).toHaveBeenCalledWith('frontend', { directory: '/build', release: 'v1.0.0', noWait: true });
+    expect(upload).toHaveBeenCalledWith('backend', { directory: '/build', release: 'v1.0.0', noWait: true });
   });
 
   it('should not upload or inject source maps when disabled via top-level sourcemaps.disable', async () => {
