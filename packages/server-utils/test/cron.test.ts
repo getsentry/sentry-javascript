@@ -338,6 +338,17 @@ describe('cron check-ins', () => {
       );
     });
 
+    test('instrumentNodeSchedule monitors neither of two names that share a monitor and a callback', async () => {
+      vi.spyOn(SentryCore.debug, 'warn').mockImplementation(() => undefined);
+      const scheduleWithCheckIn = cron.instrumentNodeSchedule(nodeSchedule);
+      const callback = (): void => {};
+      const first = scheduleWithCheckIn.scheduleJob('Nightly-Sync', '* * * * *', callback) as () => Promise<void>;
+      scheduleWithCheckIn.scheduleJob('nightly-sync', '* * * * *', callback);
+      await first();
+
+      expect(withMonitorSpy).not.toHaveBeenCalled();
+    });
+
     test('instrumentNodeSchedule keeps monitoring a job scheduled again with the same callback', async () => {
       const scheduleWithCheckIn = cron.instrumentNodeSchedule(nodeSchedule);
       const callback = (): void => {};

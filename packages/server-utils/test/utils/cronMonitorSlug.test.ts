@@ -73,6 +73,14 @@ describe('claimMonitorSlug', () => {
     );
   });
 
+  it('deactivates two names of one owner that share a Sentry monitor', () => {
+    vi.spyOn(SentryCore.debug, 'warn').mockImplementation(() => undefined);
+    const first = claimMonitorSlug('Nightly-Sync', 'a', 'job "Nightly-Sync"', 'Test', 'excludeJobs');
+
+    expect(claimMonitorSlug('nightly-sync', 'a', 'job "nightly-sync"', 'Test', 'excludeJobs').active).toBe(false);
+    expect(first.active).toBe(false);
+  });
+
   it('names the exclude option the integration has, if any', () => {
     const warnSpy = vi.spyOn(SentryCore.debug, 'warn').mockImplementation(() => undefined);
     claimMonitorSlug('a', 1, 'job "a"', 'Test', 'excludeCronJobs');

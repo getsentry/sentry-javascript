@@ -9,6 +9,7 @@ export interface MonitorSlugClaim {
 
 interface SlugOwner {
   owner: unknown;
+  monitorSlug: string;
   label: string;
   active: boolean;
 }
@@ -22,9 +23,9 @@ const loggedSkips = new Set<string>();
 const MAX_LOGGED_SKIPS = 100;
 
 /**
- * Claims the Sentry monitor of a job, which `owner` identifies. The claim is inactive if Sentry would make an empty
- * slug from `monitorSlug`, or once another owner claims the same monitor, since the two would overwrite each other's
- * schedule and check-ins.
+ * Claims the Sentry monitor of a job, which `owner` and `monitorSlug` identify. The claim is inactive if Sentry would
+ * make an empty slug from `monitorSlug`, or once another job claims the same monitor, since the two would overwrite
+ * each other's schedule and check-ins.
  */
 export function claimMonitorSlug(
   monitorSlug: string,
@@ -47,13 +48,13 @@ export function claimMonitorSlug(
 
   const existing = sentrySlugOwners.get(sentrySlug);
   if (!existing) {
-    const claim = { owner, label, active: true };
+    const claim = { owner, monitorSlug, label, active: true };
     if (sentrySlugOwners.size < MAX_SENTRY_SLUGS) {
       sentrySlugOwners.set(sentrySlug, claim);
     }
     return claim;
   }
-  if (!existing.active || existing.owner === owner) {
+  if (!existing.active || (existing.owner === owner && existing.monitorSlug === monitorSlug)) {
     return existing;
   }
 
