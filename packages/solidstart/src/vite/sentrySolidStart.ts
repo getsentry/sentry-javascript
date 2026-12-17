@@ -133,11 +133,11 @@ type ViteConfigWithNitro = UserConfig & {
 };
 
 /**
- * Delivers everything only Nitro can reach — server source maps, runtime hooks, the
- * `sourcemapMinify` opt-out — through Vite's `nitro` key, and the app's base path to the browser SDK.
+ * Delivers everything only Nitro can reach — server source maps and runtime hooks — through Vite's
+ * `nitro` key, and the app's base path to the browser SDK.
  *
- * `setupSentryNitroModule` is handed only the keys it reads, never the user's whole config, so what
- * comes back is purely Sentry's additions. Vite concatenates arrays when merging a `config` return
+ * `setupSentryNitroModule` is handed an empty config, never the user's, so what comes back is purely
+ * Sentry's additions. Vite concatenates arrays when merging a `config` return
  * value, so echoing the user's own `modules`/`plugins` back would duplicate every entry.
  *
  * `enforce: 'pre'` is load-bearing: Nitro creates its instance inside its own `config` hook, so a
@@ -157,13 +157,7 @@ function makeSentryNitroPlugin(options: SentrySolidStartOptions, runtimeRelease:
       return {
         define: { __SENTRY_SOLIDSTART_TUNNEL_BASE_PATH__: stringifyForCodeInjection(tunnelBasePath) },
         nitro: {
-          ...(setupSentryNitroModule(
-            // `sourcemap` decides whether Sentry enables its own; `tracingChannel` is left as the user set it.
-            { sourcemap: userNitro?.sourcemap, tracingChannel: userNitro?.tracingChannel } as Parameters<
-              typeof setupSentryNitroModule
-            >[0],
-            options,
-          ) as Record<string, unknown>),
+          ...(setupSentryNitroModule({}, options) as Record<string, unknown>),
           // The Nitro runtime serves the tunnel under `app.baseURL`. Nitro sets it from Vite's `base` only since
           // `3.0.261103-rc`, and it only feeds the OpenAPI route otherwise, so the app's base path is safe to set.
           ...(tunnelBasePath &&

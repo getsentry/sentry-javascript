@@ -1,7 +1,12 @@
 import type { Integration } from '@sentry/core';
 import { _INTERNAL_captureOptionsSetByUser, applySdkMetadata } from '@sentry/core';
 import type { NodeClient, NodeOptions } from '@sentry/node';
-import { getDefaultIntegrations as getDefaultNodeIntegrations, httpIntegration, init as nodeInit } from '@sentry/node';
+import {
+  getDefaultIntegrations as getDefaultNodeIntegrations,
+  httpIntegration,
+  init as nodeInit,
+  nitroIntegration,
+} from '@sentry/node';
 import { isNitroDevServer } from './devServer';
 
 /**
@@ -43,10 +48,14 @@ export function init(options: NitroOptions | undefined = {}): NodeClient | undef
  *
  *  @returns The default integrations for the Nitro SDK.
  */
-export function getDefaultIntegrations(options: NodeOptions): Integration[] | undefined {
+export function getDefaultIntegrations(options: NitroOptions): Integration[] | undefined {
+  const replaced = ['Http', ...(options.enableNitroErrorHandler === false ? ['Nitro'] : [])];
+
   return [
-    ...getDefaultNodeIntegrations(options).filter(integration => integration.name !== 'Http'),
+    ...getDefaultNodeIntegrations(options).filter(integration => !replaced.includes(integration.name)),
     // Nitro's worker creates the request's `http.server` span, so the dev server in front of it doesn't.
     httpIntegration({ ignoreIncomingRequests: isNitroDevServer }),
+    // The Nitro `error` hook of the Sentry Nitro module reads `shouldHandleError` from this integration.
+    ...(options.enableNitroErrorHandler === false ? [nitroIntegration({ shouldHandleError: false })] : []),
   ];
 }
