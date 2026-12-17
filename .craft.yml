@@ -206,6 +206,7 @@ targets:
         onlyIfPresent: /^sentry-angular-\d.*\.tgz$/
       'npm:@sentry/astro':
         onlyIfPresent: /^sentry-astro-\d.*\.tgz$/
+        metadata: packages/astro/sentry-registry.json
       'npm:@sentry/aws-serverless':
         onlyIfPresent: /^sentry-aws-serverless-\d.*\.tgz$/
       'npm:@sentry/browser':
