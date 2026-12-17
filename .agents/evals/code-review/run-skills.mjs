@@ -4,6 +4,7 @@
 //
 //   node .agents/evals/code-review/run-skills.mjs --dry-run
 //   node .agents/evals/code-review/run-skills.mjs --reviewer sdk-pr-review --reps 1 --max-cost 50
+//   node .agents/evals/code-review/run-skills.mjs --resume 2026-12-16T20-37-04-899Z
 //   node .agents/evals/code-review/run-skills.mjs --show
 //
 // `claude code-review eval run` tests only `/code-review`, with its own judge. This script runs every reviewer in the
@@ -61,6 +62,7 @@ const { values: options } = parseArgs({
     concurrency: { type: 'string', default: '4' },
     'dry-run': { type: 'boolean', default: false },
     show: { type: 'boolean', default: false },
+    resume: { type: 'string' },
   },
 });
 
@@ -83,6 +85,9 @@ const JUDGE_SCHEMA = {
     },
   },
 };
+
+const USAGE_LIMIT = /You've hit your .*limit/;
+class UsageLimitError extends Error {}
 
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 const gh = (...args) => JSON.parse(execFileSync('gh', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 2 ** 26 }));
@@ -266,6 +271,8 @@ function runClaude(args, cwd, env = process.env) {
       const result = events.findLast(({ type }) => type === 'result');
       if (!result) {
         reject(new Error(`claude exited with ${code} and no result: ${(stderr || stdout).trim().slice(-500)}`));
+      } else if (USAGE_LIMIT.test(String(result.result ?? ''))) {
+        reject(new UsageLimitError(String(result.result).trim()));
       } else {
         resolve({ events, result });
       }
@@ -328,7 +335,7 @@ async function reviewCase({ work, plugin, runDir, reviewer, entry, rep, origin, 
   return { comments, reviewCost, judgeCost, seconds: Math.round((Date.now() - started) / 1000) };
 }
 
-function summarize({ started, model, reps, reviewers, rows, spent, skipped }) {
+function summarize({ started, model, reps, reviewers, rows, spent, skipped, stopped }) {
   const lines = [`Run ${started}, ${model}, ${reps} review(s) per PR and reviewer`, ''];
   for (const [reviewer, version] of Object.entries(reviewers)) {
     const own = rows.filter(row => row.reviewer === reviewer);
@@ -364,7 +371,8 @@ function summarize({ started, model, reps, reviewers, rows, spent, skipped }) {
     lines.push('');
   }
   lines.push(`Spent $${spent.toFixed(2)}, judge included.`);
-  if (skipped) lines.push(`PARTIAL: ${skipped} review(s) did not start, because the run reached --max-cost.`);
+  if (skipped) lines.push(`PARTIAL: ${skipped} review(s) did not run, because of --max-cost or a usage limit.`);
+  if (stopped) lines.push(`Stopped: ${stopped}`);
   if (rows.some(row => row.error)) lines.push('PARTIAL: failed reviews are left out of the scores.');
   return lines.join('\n');
 }
@@ -381,6 +389,20 @@ function showLast() {
 
 async function main() {
   if (options.show) return showLast();
+
+  // Finishes an earlier run: the reviews that failed or did not start run again, with the same settings.
+  const resumed = options.resume && JSON.parse(readFileSync(join(RESULTS, `${options.resume}.json`), 'utf8'));
+  if (resumed) {
+    options.reviewer = Object.keys(resumed.reviewers);
+    options.model = resumed.model;
+    options.reps = String(resumed.reps);
+    for (const [name, version] of Object.entries(resumed.reviewers)) {
+      if (hashReviewer(name) !== version) throw new Error(`${name} changed since run ${resumed.started}`);
+    }
+    resumed.rows = resumed.rows.filter(row => !row.error);
+  }
+  const isDone = ({ reviewer, entry, rep }) =>
+    resumed?.rows.some(row => row.reviewer === reviewer && row.name === entry.name && row.rep === rep);
 
   const reps = Number(options.reps);
   const maxCost = Number(options['max-cost']);
@@ -405,6 +427,7 @@ async function main() {
     for (let rep = 1; rep <= reps; rep++) {
       for (const entry of cases) for (const reviewer of options.reviewer) jobs.push({ reviewer, entry, rep });
     }
+    jobs.splice(0, jobs.length, ...jobs.filter(job => !isDone(job)));
     console.log(
       `${jobs.length} reviews: ${cases.length} PRs, ${options.reviewer.length} reviewer(s), ${reps} time(s) each, on ${options.model}.`,
     );
@@ -427,7 +450,7 @@ async function main() {
       return undefined;
     }
 
-    const started = new Date().toISOString().replace(/[:.]/g, '-');
+    const started = resumed?.started ?? new Date().toISOString().replace(/[:.]/g, '-');
     const runDir = join(RESULTS, started);
     mkdirSync(runDir, { recursive: true });
     const run = {
@@ -435,15 +458,19 @@ async function main() {
       model: options.model,
       reps,
       reviewers: Object.fromEntries(options.reviewer.map(name => [name, hashReviewer(name)])),
-      rows: [],
-      spent: 0,
+      rows: resumed?.rows ?? [],
+      spent: resumed?.spent ?? 0,
       skipped: 0,
     };
-    const addCost = cost => (run.spent += cost);
+    let spentNow = 0;
+    const addCost = cost => {
+      run.spent += cost;
+      spentNow += cost;
+    };
 
     const worker = async () => {
       for (let job = jobs.shift(); job; job = jobs.shift()) {
-        if (run.spent >= maxCost) {
+        if (spentNow >= maxCost || run.stopped) {
           run.skipped++;
           continue;
         }
@@ -455,6 +482,11 @@ async function main() {
             await reviewCase({ ...job, work, plugin, runDir, origin: origins.get(entry.name), addCost }),
           );
         } catch (error) {
+          if (error instanceof UsageLimitError) {
+            run.stopped = error.message;
+            run.skipped++;
+            continue;
+          }
           row.error = error.message;
         }
         run.rows.push(row);
