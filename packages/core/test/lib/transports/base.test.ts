@@ -421,6 +421,34 @@ describe('createTransport', () => {
     });
 
     describe('HTTP 413 Content Too Large', () => {
+      it('honors rate-limit headers on 413 responses', async () => {
+        const recordDroppedEvent = vi.fn();
+        const requestExecutor = vi.fn(() =>
+          resolvedSyncPromise({
+            statusCode: 413,
+            headers: {
+              'x-sentry-rate-limits': '60:error',
+              'retry-after': null,
+            },
+          }),
+        );
+        const transport = createTransport({ recordDroppedEvent }, requestExecutor);
+
+        await transport.send(ERROR_ENVELOPE);
+
+        expect(requestExecutor).toHaveBeenCalledTimes(1);
+        expect(recordDroppedEvent).toHaveBeenCalledTimes(1);
+        expect(recordDroppedEvent).toHaveBeenCalledWith('send_error', 'error');
+        requestExecutor.mockClear();
+        recordDroppedEvent.mockClear();
+
+        await transport.send(ERROR_ENVELOPE);
+
+        expect(requestExecutor).not.toHaveBeenCalled();
+        expect(recordDroppedEvent).toHaveBeenCalledTimes(1);
+        expect(recordDroppedEvent).toHaveBeenCalledWith('ratelimit_backoff', 'error');
+      });
+
       it('should record send_error outcome when receiving 413 response', async () => {
         const mockRecordDroppedEventCallback = vi.fn();
 
