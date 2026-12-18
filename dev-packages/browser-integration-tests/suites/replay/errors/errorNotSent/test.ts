@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
 import { sentryTest } from '../../../../utils/fixtures';
+import { getEnvelopeType } from '../../../../utils/helpers';
 import { getReplaySnapshot, shouldSkipReplayTest } from '../../../../utils/replayHelpers';
 
 sentryTest(
@@ -12,7 +13,9 @@ sentryTest(
     let callsToSentry = 0;
 
     await page.route(/^https:\/\/dsn\.ingest\.sentry\.io\//, route => {
-      callsToSentry++;
+      if (getEnvelopeType(route.request()) !== 'client_report') {
+        callsToSentry++;
+      }
 
       return route.fulfill({
         status: 422,
