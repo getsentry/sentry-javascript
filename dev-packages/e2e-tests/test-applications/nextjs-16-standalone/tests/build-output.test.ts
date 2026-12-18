@@ -41,3 +41,15 @@ test('registers the orchestrion loader hook from the standalone output', () => {
   expect(stderr).not.toContain('Failed to register diagnostics-channel injection hooks');
   expect(JSON.parse(stdout)).toEqual({ runtime: [] });
 });
+
+// Regression test for https://github.com/getsentry/sentry-javascript/issues/27517. Turbopack traced
+// from `@sentry/node-native` through `@sentry/node` into the bundler plugins and the Sentry CLI, and
+// failed the build on a type file of the CLI.
+test('does not trace build-time tooling from an external @sentry/node-native', () => {
+  const packages = fs
+    .readdirSync(path.join(process.cwd(), '.next', 'standalone'), { recursive: true, encoding: 'utf8' })
+    .map(file => file.split(path.sep).join('/'));
+
+  expect(packages.some(file => file.endsWith('node_modules/@sentry/node-native/package.json'))).toBe(true);
+  expect(packages.filter(file => /node_modules\/(@sentry\/bundler-plugins|sentry)\//.test(file))).toEqual([]);
+});

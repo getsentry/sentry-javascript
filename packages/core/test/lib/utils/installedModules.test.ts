@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { collectInstalledModules } from '../../../src/utils/installedModules';
+import { collectInstalledModules, collectInstalledModulesAsync } from '../../../src/utils/installedModules';
 
 function makeFs(files: Record<string, unknown>): (path: string) => string | undefined {
   return path => {
@@ -11,8 +11,17 @@ function makeFs(files: Record<string, unknown>): (path: string) => string | unde
   };
 }
 
-describe('collectInstalledModules', () => {
-  it('resolves declared dependencies to their installed versions and keeps the range of the rest', () => {
+type CollectOptions = Parameters<typeof collectInstalledModules>[0];
+
+describe.each([
+  ['collectInstalledModules', async (options: CollectOptions) => collectInstalledModules(options)],
+  [
+    'collectInstalledModulesAsync',
+    ({ readFile, ...options }: CollectOptions) =>
+      collectInstalledModulesAsync({ ...options, readFile: async path => readFile(path) }),
+  ],
+])('%s', (_name, collect) => {
+  it('resolves declared dependencies to their installed versions and keeps the range of the rest', async () => {
     const readFile = makeFs({
       '/app/package.json': {
         name: 'app',
@@ -23,36 +32,36 @@ describe('collectInstalledModules', () => {
       '/app/node_modules/@scope/lib/package.json': { name: '@scope/lib', version: '2.3.4' },
     });
 
-    expect(collectInstalledModules({ readFile, entryPath: '/app/dist/index.js' })).toEqual({
+    expect(await collect({ readFile, entryPath: '/app/dist/index.js' })).toEqual({
       express: '4.21.2',
       '@scope/lib': '2.3.4',
       vitest: '^3.0.0',
     });
   });
 
-  it('resolves packages hoisted to a monorepo root', () => {
+  it('resolves packages hoisted to a monorepo root', async () => {
     const readFile = makeFs({
       '/repo/package.json': { name: 'repo', devDependencies: { turbo: '^2.0.0' } },
       '/repo/apps/api/package.json': { name: 'api', dependencies: { hono: '^4.0.0' } },
       '/repo/node_modules/hono/package.json': { version: '4.6.0' },
     });
 
-    expect(collectInstalledModules({ readFile, entryPath: '/repo/apps/api/dist/server.mjs', cwd: '/repo' })).toEqual({
+    expect(await collect({ readFile, entryPath: '/repo/apps/api/dist/server.mjs', cwd: '/repo' })).toEqual({
       hono: '4.6.0',
     });
   });
 
-  it('skips package.json files that only configure a build output folder', () => {
+  it('skips package.json files that only configure a build output folder', async () => {
     const readFile = makeFs({
       '/app/package.json': { name: 'app', dependencies: { koa: '^2.0.0' } },
       '/app/dist/package.json': { type: 'module' },
       '/app/node_modules/koa/package.json': { version: '2.15.3' },
     });
 
-    expect(collectInstalledModules({ readFile, entryPath: '/app/dist/index.js' })).toEqual({ koa: '2.15.3' });
+    expect(await collect({ readFile, entryPath: '/app/dist/index.js' })).toEqual({ koa: '2.15.3' });
   });
 
-  it('uses cwd when the entry file is inside node_modules', () => {
+  it('uses cwd when the entry file is inside node_modules', async () => {
     const readFile = makeFs({
       '/app/package.json': { name: 'app', dependencies: { next: '^15.0.0', react: '^19.0.0' } },
       '/app/node_modules/next/package.json': { name: 'next', version: '15.1.0' },
@@ -60,35 +69,36 @@ describe('collectInstalledModules', () => {
       '/app/node_modules/next/node_modules/react/package.json': { name: 'react', version: '18.3.1' },
     });
 
-    expect(
-      collectInstalledModules({ readFile, entryPath: '/app/node_modules/next/dist/bin/next', cwd: '/app' }),
-    ).toEqual({ next: '15.1.0', react: '19.1.0' });
+    expect(await collect({ readFile, entryPath: '/app/node_modules/next/dist/bin/next', cwd: '/app' })).toEqual({
+      next: '15.1.0',
+      react: '19.1.0',
+    });
   });
 
-  it('prefers cwd when the entry file is outside of it', () => {
+  it('prefers cwd when the entry file is outside of it', async () => {
     const readFile = makeFs({
       '/var/runtime/package.json': { name: 'lambda-runtime', dependencies: { 'aws-sdk': '^2.0.0' } },
       '/var/task/package.json': { name: 'app', dependencies: { pg: '^8.0.0' } },
       '/var/task/node_modules/pg/package.json': { version: '8.13.1' },
     });
 
-    expect(collectInstalledModules({ readFile, entryPath: '/var/runtime/index.mjs', cwd: '/var/task' })).toEqual({
+    expect(await collect({ readFile, entryPath: '/var/runtime/index.mjs', cwd: '/var/task' })).toEqual({
       pg: '8.13.1',
     });
   });
 
-  it('uses the entry file when cwd has no package.json', () => {
+  it('uses the entry file when cwd has no package.json', async () => {
     const readFile = makeFs({
       '/srv/app/package.json': { name: 'app', dependencies: { pg: '^8.0.0' } },
       '/srv/app/node_modules/pg/package.json': { version: '8.13.1' },
     });
 
-    expect(collectInstalledModules({ readFile, entryPath: '/srv/app/index.js', cwd: '/' })).toEqual({
+    expect(await collect({ readFile, entryPath: '/srv/app/index.js', cwd: '/' })).toEqual({
       pg: '8.13.1',
     });
   });
 
-  it('adds loaded packages from node_modules, including pnpm and Bun stores, and ignores other files', () => {
+  it('adds loaded packages from node_modules, including pnpm and Bun stores, and ignores other files', async () => {
     const readFile = makeFs({
       '/app/package.json': { name: 'app', dependencies: {} },
       '/app/node_modules/.pnpm/debug@4.3.7/node_modules/debug/package.json': { version: '4.3.7' },
@@ -97,7 +107,7 @@ describe('collectInstalledModules', () => {
     });
 
     expect(
-      collectInstalledModules({
+      await collect({
         readFile,
         entryPath: '/app/index.js',
         loadedFiles: [
@@ -111,7 +121,7 @@ describe('collectInstalledModules', () => {
     ).toEqual({ debug: '4.3.7', '@scope/pkg': '1.0.0' });
   });
 
-  it('prefers the version that the app resolves when several versions of a package are loaded', () => {
+  it('prefers the version that the app resolves when several versions of a package are loaded', async () => {
     const readFile = makeFs({
       '/app/package.json': { name: 'app' },
       '/app/node_modules/ms/package.json': { version: '2.1.3' },
@@ -120,7 +130,7 @@ describe('collectInstalledModules', () => {
     });
 
     expect(
-      collectInstalledModules({
+      await collect({
         readFile,
         entryPath: '/app/index.js',
         loadedFiles: [
@@ -131,18 +141,64 @@ describe('collectInstalledModules', () => {
     ).toEqual({ ms: '2.1.3' });
   });
 
-  it('handles Windows paths', () => {
+  it('handles Windows paths', async () => {
     const readFile = makeFs({
       'C:/app/package.json': { name: 'app', dependencies: { express: '^4.0.0' } },
       'C:/app/node_modules/express/package.json': { version: '4.21.2' },
     });
 
-    expect(collectInstalledModules({ readFile, entryPath: 'C:\\app\\index.js' })).toEqual({
+    expect(await collect({ readFile, entryPath: 'C:\\app\\index.js' })).toEqual({
       express: '4.21.2',
     });
   });
 
-  it('returns nothing without a package.json', () => {
-    expect(collectInstalledModules({ readFile: () => undefined, entryPath: '/app/index.js', cwd: '/' })).toEqual({});
+  it('returns nothing without a package.json', async () => {
+    expect(await collect({ readFile: () => undefined, entryPath: '/app/index.js', cwd: '/' })).toEqual({});
+  });
+
+  it('skips packages whose package.json is invalid or cannot be read', async () => {
+    const files = makeFs({
+      '/app/package.json': { name: 'app', dependencies: { koa: '^2.0.0', pg: '^8.0.0', ws: '^8.0.0' } },
+      '/app/node_modules/koa/package.json': '{ invalid',
+      '/app/node_modules/ws/package.json': { version: '8.18.0' },
+    });
+    const readFile = (path: string): string | undefined => {
+      if (path === '/app/node_modules/pg/package.json') {
+        throw new Error('EACCES');
+      }
+      return files(path);
+    };
+
+    expect(await collect({ readFile, entryPath: '/app/index.js' })).toEqual({
+      koa: '^2.0.0',
+      pg: '^8.0.0',
+      ws: '8.18.0',
+    });
+  });
+});
+
+describe('collectInstalledModulesAsync', () => {
+  it('reads all packages, but only a limited number at the same time', async () => {
+    const names = Array.from({ length: 35 }, (_, i) => `package-${i}`);
+    const files = makeFs({
+      '/app/package.json': { name: 'app' },
+      ...Object.fromEntries(names.map(name => [`/app/node_modules/${name}/package.json`, { version: '1.0.0' }])),
+    });
+    let active = 0;
+    let maxActive = 0;
+
+    const modules = await collectInstalledModulesAsync({
+      readFile: async path => {
+        maxActive = Math.max(maxActive, ++active);
+        await new Promise(resolve => setImmediate(resolve));
+        active--;
+        return files(path);
+      },
+      entryPath: '/app/index.js',
+      loadedFiles: names.map(name => `/app/node_modules/${name}/index.js`),
+    });
+
+    expect(Object.keys(modules)).toEqual(names);
+    expect(maxActive).toBe(10);
   });
 });

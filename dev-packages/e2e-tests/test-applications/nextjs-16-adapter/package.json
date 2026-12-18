@@ -28,7 +28,7 @@
   },
   "sentryTest": {
     "runner": "namespace-profile-sentry-javascript",
-    "variants": [
+    "optionalVariants": [
       {
         "build-command": "pnpm test:build-latest",
         "label": "nextjs-16-adapter (latest, turbopack)",

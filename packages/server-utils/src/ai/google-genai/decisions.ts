@@ -2,7 +2,7 @@
 import { GEN_AI_OUTPUT_MESSAGES } from '@sentry/conventions/attributes';
 import type { Span } from '@sentry/core';
 import { isObjectLike } from '@sentry/core';
-import { getEvaluationInputMessages, getEvaluationOutputMessages } from '../core/utils';
+import { getEvaluationInputMessages, getEvaluationOutputMessages } from '../core/decide';
 import type { GenAiMessage, GenAiMessagePart } from '../types';
 import { getInteractionUsageAttributes, interactionContentToPart } from './interactions';
 

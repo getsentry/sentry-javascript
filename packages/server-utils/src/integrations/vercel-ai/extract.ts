@@ -2,8 +2,8 @@
 
 import type { ExtractAnswer, ExtractRequest, ExtractSpan } from '@sentry/conventions/attributes';
 import { isObjectLike, stringify } from '@sentry/core';
-import { BLOB_SUBSTITUTE } from '../../ai/core/utils';
-import { asNumber, mapObjectValues } from './util';
+import { BLOB_SUBSTITUTE, mapObjectValues } from '../../ai/core/utils';
+import { asNumber } from './util';
 
 /**
  * Joins the text of the AI SDK state parts into one Clairic `state` string. The gateway does this join on

@@ -1,7 +1,9 @@
 /* eslint-disable complexity */
 /* eslint-disable max-lines */
 
-import { debug, escapeStringForRegex, parseSemver } from '@sentry/core';
+import { resolveAutoInstrument } from '@sentry/bundler-plugins/core';
+import type { ExcludeTracingOptions } from '@sentry/core';
+import { debug, escapeStringForRegex, parseSemver, resolveExcludeTracing } from '@sentry/core';
 import { loadModule } from '@sentry/core/server';
 import * as fs from 'fs';
 import { createRequire } from 'module';
@@ -16,6 +18,7 @@ import {
   sentryEnablesSourceMaps,
   setSdkDeletesSourceMaps,
 } from './sourceMapOptions';
+import { getClientRouteManifest } from './manifest/createRouteManifest';
 import type { RouteManifest } from './manifest/types';
 import type {
   BuildContext,
@@ -242,7 +245,25 @@ export function constructWebpackConfigFunction({
       );
     };
 
-    if (isServer && userSentryOptions.webpack?.autoInstrumentServerFunctions !== false) {
+    // TODO(v12): remove the deprecated `webpack.autoInstrument*` options
+    /* oxlint-disable typescript/no-deprecated */
+    const deprecatedServerFunctions = userSentryOptions.webpack?.autoInstrumentServerFunctions ?? true;
+    const autoInstrument =
+      userSentryOptions.autoInstrument === undefined
+        ? {
+            serverFunctions: deprecatedServerFunctions,
+            // `webpack.autoInstrumentServerFunctions: false` also turns off the middleware.
+            middleware: deprecatedServerFunctions && (userSentryOptions.webpack?.autoInstrumentMiddleware ?? true),
+            appDirectory: userSentryOptions.webpack?.autoInstrumentAppDirectory ?? true,
+          }
+        : resolveAutoInstrument(userSentryOptions.autoInstrument, {
+            serverFunctions: true,
+            middleware: true,
+            appDirectory: true,
+          });
+    /* oxlint-enable typescript/no-deprecated */
+
+    if (isServer && autoInstrument.serverFunctions) {
       // It is very important that we insert our loaders at the beginning of the array because we expect any sort of transformations/transpilations (e.g. TS -> JS) to already have happened.
 
       // Wrap pages
@@ -273,26 +294,25 @@ export function constructWebpackConfigFunction({
           },
         ],
       });
-
-      // Wrap middleware
-      const canWrapStandaloneMiddleware = userNextConfig.output !== 'standalone' || !major || major < 16;
-      if ((userSentryOptions.webpack?.autoInstrumentMiddleware ?? true) && canWrapStandaloneMiddleware) {
-        newConfig.module.rules.unshift({
-          test: isMiddlewareResource,
-          use: [
-            {
-              loader: path.resolve(__dirname, 'loaders', 'wrappingLoader.js'),
-              options: {
-                ...staticWrappingLoaderOptions,
-                wrappingTargetKind: 'middleware',
-              },
-            },
-          ],
-        });
-      }
     }
 
-    if (isServer && userSentryOptions.webpack?.autoInstrumentAppDirectory !== false) {
+    const canWrapStandaloneMiddleware = userNextConfig.output !== 'standalone' || !major || major < 16;
+    if (isServer && autoInstrument.middleware && canWrapStandaloneMiddleware) {
+      newConfig.module.rules.unshift({
+        test: isMiddlewareResource,
+        use: [
+          {
+            loader: path.resolve(__dirname, 'loaders', 'wrappingLoader.js'),
+            options: {
+              ...staticWrappingLoaderOptions,
+              wrappingTargetKind: 'middleware',
+            },
+          },
+        ],
+      });
+    }
+
+    if (isServer && autoInstrument.appDirectory) {
       // Wrap server components
       newConfig.module.rules.unshift({
         test: isServerComponentResource,
@@ -720,6 +740,8 @@ function addValueInjectionLoader({
     ...isomorphicValues,
     // Without `release.inject`, `env` has no release, so the server SDK reads this one.
     _sentryRelease: releaseName,
+    // Names proxy runs after the route of the request, including route handlers.
+    _sentryRouteManifest: JSON.stringify(routeManifest),
     // Make sure that if we have a windows path, the backslashes are interpreted as such (rather than as escape
     // characters)
     _sentryRewriteFramesDistDir: userNextConfig.distDir?.replace(/\\/g, '\\\\') || '.next',
@@ -742,7 +764,7 @@ function addValueInjectionLoader({
     _sentryExperimentalThirdPartyOriginStackFrames: userSentryOptions._experimental?.thirdPartyOriginStackFrames
       ? 'true'
       : undefined,
-    _sentryRouteManifest: JSON.stringify(routeManifest),
+    _sentryRouteManifest: JSON.stringify(routeManifest && getClientRouteManifest(routeManifest)),
   };
 
   if (buildContext.isServer) {
@@ -872,24 +894,43 @@ function prependOrchestrionRuntimeExternals(newConfig: WebpackConfigObjectWithMo
 }
 
 /**
- * Returns whether the build replaces `__SENTRY_TRACING__` with `false`, through `excludeTracing` or a define the user
- * set themselves.
+ * Returns whether the client and the server builds exclude tracing through `excludeTracing`.
  */
-export function isTracingExcludedAtBuildTime(
-  userNextConfig: NextConfigObject,
-  userSentryOptions: SentryBuildOptions = {},
-): boolean {
-  return (
-    getTreeshakeDefines(userSentryOptions).__SENTRY_TRACING__ === false ||
-    userNextConfig.compiler?.define?.__SENTRY_TRACING__ === false
+export function getExcludeTracing(userSentryOptions: SentryBuildOptions = {}): Required<ExcludeTracingOptions> {
+  return resolveExcludeTracing(
+    userSentryOptions.bundleSizeOptimizations?.excludeTracing ?? userSentryOptions.webpack?.treeshake?.removeTracing,
   );
 }
 
 /**
- * Returns the tree-shaking flags to define, based on the user's configuration.
+ * Returns whether the build replaces `__SENTRY_TRACING__` with `false` for the given runtime, through
+ * `excludeTracing` or a define the user set themselves. Without a runtime, whether it does so for any runtime.
+ */
+export function isTracingExcludedAtBuildTime(
+  userNextConfig: NextConfigObject,
+  userSentryOptions: SentryBuildOptions = {},
+  runtime?: 'client' | 'server',
+): boolean {
+  const excludeTracing = getExcludeTracing(userSentryOptions);
+  const excludedByOption = runtime ? excludeTracing[runtime] : excludeTracing.client || excludeTracing.server;
+  const excludedOnServerByUser = userNextConfig.compiler?.defineServer?.__SENTRY_TRACING__ === false;
+
+  return (
+    excludedByOption ||
+    userNextConfig.compiler?.define?.__SENTRY_TRACING__ === false ||
+    (runtime !== 'client' && excludedOnServerByUser)
+  );
+}
+
+/**
+ * Returns the tree-shaking flags to define for the given runtime, based on the user's configuration. Without a
+ * runtime, the flags that apply to every runtime.
  * https://docs.sentry.io/platforms/javascript/guides/nextjs/configuration/tree-shaking/
  */
-export function getTreeshakeDefines(userSentryOptions: SentryBuildOptions): Record<string, boolean> {
+export function getTreeshakeDefines(
+  userSentryOptions: SentryBuildOptions,
+  runtime?: 'client' | 'server',
+): Record<string, boolean> {
   const defines: Record<string, boolean> = {};
   const bundleSizeOptimizations = userSentryOptions.bundleSizeOptimizations;
   const treeshake = userSentryOptions.webpack?.treeshake;
@@ -898,7 +939,8 @@ export function getTreeshakeDefines(userSentryOptions: SentryBuildOptions): Reco
     defines.__SENTRY_DEBUG__ = false;
   }
 
-  if (bundleSizeOptimizations?.excludeTracing ?? treeshake?.removeTracing) {
+  const excludeTracing = getExcludeTracing(userSentryOptions);
+  if (runtime ? excludeTracing[runtime] : excludeTracing.client && excludeTracing.server) {
     defines.__SENTRY_TRACING__ = false;
   }
 
@@ -925,7 +967,7 @@ function setupTreeshakingFromConfig(
   newConfig: WebpackConfigObjectWithModuleRules,
   buildContext: BuildContext,
 ): void {
-  const defines = getTreeshakeDefines(userSentryOptions);
+  const defines = getTreeshakeDefines(userSentryOptions, buildContext.isServer ? 'server' : 'client');
 
   newConfig.plugins = newConfig.plugins || [];
 

@@ -22,6 +22,7 @@ export type DataCategory =
   | 'internal'
   // Profile event type
   | 'profile'
+  | 'profile_chunk'
   // Check-in event (monitor)
   | 'monitor'
   // Feedback type event (v2)

@@ -3,6 +3,7 @@ import type { Span } from '@sentry/core';
 import type { GenAiSpanResult } from '../core/span-hooks';
 import { endStreamSpan, getErrorStatus } from '../core/utils';
 import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
+import { traceStream } from '../core/trace-stream';
 import type { AnthropicAiStreamingEvent } from './types';
 import { mapAnthropicErrorToStatusMessage } from './utils';
 
@@ -244,7 +245,7 @@ function processEvent(
  * streaming attributes and (optionally) the aggregated output text, and yields
  * each event from the input stream unchanged.
  */
-export async function* instrumentAsyncIterableStream(
+export function instrumentAsyncIterableStream(
   stream: AsyncIterable<AnthropicAiStreamingEvent>,
   span: Span,
   recordOutputs: boolean,
@@ -263,20 +264,16 @@ export async function* instrumentAsyncIterableStream(
     toolCalls: [],
     activeToolBlocks: {},
   };
-  const result: GenAiSpanResult<never> = {};
-
-  try {
-    for await (const event of stream) {
-      processEvent(event, state, recordOutputs, span);
-      yield event;
-    }
-  } catch (error) {
-    span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
-    result.error = error;
-    throw error;
-  } finally {
-    endStreamSpan(span, state, recordOutputs, () => beforeSpanEnd?.(result));
-  }
+  return traceStream(
+    stream,
+    event => processEvent(event, state, recordOutputs, span),
+    result => {
+      if ('error' in result) {
+        span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
+      }
+      endStreamSpan(span, state, recordOutputs, () => beforeSpanEnd?.(result));
+    },
+  );
 }
 
 /**

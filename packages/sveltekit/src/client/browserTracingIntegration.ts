@@ -26,7 +26,7 @@ function _browserTracingIntegration(
 }
 
 /**
- * A custom `BrowserTracing` integration for SvelteKit.
+ * Traces pageloads and navigations in SvelteKit apps, with spans named after the route.
  */
 export const browserTracingIntegration: typeof _browserTracingIntegration =
   defineIntegration(_browserTracingIntegration);

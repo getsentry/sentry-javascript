@@ -36,7 +36,7 @@ import type { StartSpanOptions } from './types/startSpanOptions';
 import type { Transport, TransportMakeRequestResponse } from './types/transport';
 import type { ResolvedDataCollection } from './types/datacollection';
 import { createClientReportEnvelope } from './utils/clientreport';
-import { setDedupeContext } from './utils/dedupeContext';
+import { markAsNeverSent } from './utils/dedupeContext';
 import { consoleSandbox, debug } from './utils/debug-logger';
 import { dsnToString, makeDsn } from './utils/dsn';
 import { addItemToEnvelope, createAttachmentEnvelopeItem, getDataCategoryByType } from './utils/envelope';
@@ -1361,8 +1361,7 @@ export abstract class Client<O extends ClientOptions = ClientOptions> {
       return resolvedSyncPromise();
     }
 
-    // The error is never sent, so it must not make a later copy of it a duplicate.
-    setDedupeContext(hint, { mode: 'ignore' });
+    markAsNeverSent(hint);
     return this._applyFilters(event, hint, currentScope, isolationScope).then(processedEvent => {
       this._updateSessions(processedEvent, currentScope, isolationScope);
       this.recordDroppedEvent('sample_rate', 'error');

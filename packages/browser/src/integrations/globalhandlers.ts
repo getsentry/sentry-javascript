@@ -47,6 +47,13 @@ const _globalHandlersIntegration = ((options: Partial<GlobalHandlersIntegrations
   };
 }) satisfies IntegrationFn;
 
+/**
+ * Captures uncaught errors and unhandled promise rejections.
+ *
+ * It registers global handlers, so it captures these from any code on the page, including third-party scripts.
+ * Without this integration, uncaught errors are not captured at all, so only remove it if you can't use global
+ * handlers.
+ */
 export const globalHandlersIntegration = defineIntegration(_globalHandlersIntegration);
 
 function _installGlobalOnErrorHandler(client: Client): void {

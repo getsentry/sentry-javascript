@@ -1,4 +1,5 @@
 import type { ModuleMetadata, ModuleMetadataCallback, ResolveSourceMapHook } from '@sentry/core';
+import type { AutoInstrumentOption } from './auto-instrument';
 
 export type {
   ModuleMetadata,
@@ -476,6 +477,17 @@ export interface Options {
      */
     _experimentalInjectIntoHtml?: boolean;
   };
+
+  /**
+   * Turns build-time auto-instrumentation of your code on or off.
+   *
+   * - `false` turns all of it off.
+   * - An object turns single targets on or off by name. A target that it does not name keeps its default.
+   *
+   * The targets come from the Sentry SDK that uses this plugin, and the docs of that SDK list their names.
+   * This plugin has no target of its own.
+   */
+  autoInstrument?: AutoInstrumentOption;
 
   /**
    * Metadata that should be associated with the built application.

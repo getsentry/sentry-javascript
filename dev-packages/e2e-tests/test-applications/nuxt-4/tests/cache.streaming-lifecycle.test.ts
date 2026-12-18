@@ -1,3 +1,4 @@
+import { createRequestTrace } from './request-trace';
 import { CACHE_HIT, URL_PATH } from '@sentry/conventions/attributes';
 import { CACHE_GET, CACHE_PUT } from '@sentry/conventions/op';
 import { expect, test } from '@playwright/test';
@@ -10,10 +11,10 @@ test.describe('Cache Instrumentation', () => {
   const SEMANTIC_ATTRIBUTE_CACHE_KEY = 'cache.key';
   const SEMANTIC_ATTRIBUTE_CACHE_HIT = 'cache.hit';
 
-  async function collectCacheSpans() {
+  async function collectCacheSpans(traceId: string) {
     const spans = await collectStreamedSpansUntilSegment(
       'nuxt-4',
-      span => span.attributes['url.path']?.value === '/api/cache-test',
+      span => span.trace_id === traceId && span.attributes['url.path']?.value === '/api/cache-test',
       span => span.attributes['sentry.origin']?.value === 'auto.cache.nuxt',
     );
 
@@ -21,10 +22,10 @@ test.describe('Cache Instrumentation', () => {
   }
 
   /** Every span of the request's trace, whatever created it, so that a second span for one cache access shows up. */
-  function collectRequestSpans() {
+  function collectRequestSpans(traceId: string) {
     return collectStreamedSpansUntilSegment(
       'nuxt-4',
-      span => span.attributes[URL_PATH]?.value === '/api/cache-test',
+      span => span.trace_id === traceId && span.attributes[URL_PATH]?.value === '/api/cache-test',
       span => getSpanOp(span) === CACHE_GET,
     );
   }
@@ -32,9 +33,10 @@ test.describe('Cache Instrumentation', () => {
   test('instruments cachedFunction and cachedEventHandler calls and creates spans with correct attributes', async ({
     request,
   }) => {
-    const cacheSpansPromise = collectCacheSpans();
+    const { traceId, headers } = createRequestTrace();
+    const cacheSpansPromise = collectCacheSpans(traceId);
 
-    const response = await request.get('/api/cache-test');
+    const response = await request.get('/api/cache-test', { headers });
     expect(response.status()).toBe(200);
 
     const allCacheSpans = await cacheSpansPromise;
@@ -124,13 +126,14 @@ test.describe('Cache Instrumentation', () => {
   });
 
   test('correctly tracks cache hits and misses for cachedFunction', async ({ request }) => {
+    const { traceId, headers } = createRequestTrace();
     // Use a unique key for this test to ensure fresh cache state
     const uniqueUser = `test-${Date.now()}`;
     const uniqueData = `data-${Date.now()}`;
 
-    const cacheSpansPromise = collectCacheSpans();
+    const cacheSpansPromise = collectCacheSpans(traceId);
 
-    await request.get(`/api/cache-test?user=${uniqueUser}&data=${uniqueData}`);
+    await request.get(`/api/cache-test?user=${uniqueUser}&data=${uniqueData}`, { headers });
 
     // Get all cache-related spans
     const allCacheSpans = await cacheSpansPromise;
@@ -164,11 +167,12 @@ test.describe('Cache Instrumentation', () => {
   });
 
   test('creates exactly one span for each cache read and write', async ({ request }) => {
+    const { traceId, headers } = createRequestTrace();
     // Unique keys, so that the first call of each cached function is a cache miss.
     const uniqueKey = `count-${Date.now()}`;
-    const spansPromise = collectRequestSpans();
+    const spansPromise = collectRequestSpans(traceId);
 
-    await request.get(`/api/cache-test?user=${uniqueKey}&data=${uniqueKey}`);
+    await request.get(`/api/cache-test?user=${uniqueKey}&data=${uniqueKey}`, { headers });
 
     const spans = await spansPromise;
     const readSpans = spans.filter(span => getSpanOp(span) === CACHE_GET);
@@ -183,10 +187,11 @@ test.describe('Cache Instrumentation', () => {
   });
 
   test('makes each cache span a child of the request root span', async ({ request }) => {
+    const { traceId, headers } = createRequestTrace();
     const uniqueKey = `parent-${Date.now()}`;
-    const spansPromise = collectRequestSpans();
+    const spansPromise = collectRequestSpans(traceId);
 
-    await request.get(`/api/cache-test?user=${uniqueKey}&data=${uniqueKey}`);
+    await request.get(`/api/cache-test?user=${uniqueKey}&data=${uniqueKey}`, { headers });
 
     const spans = await spansPromise;
     const rootSpan = spans.find(span => span.is_segment);

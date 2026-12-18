@@ -1,6 +1,6 @@
 import * as diagnosticsChannel from '../../utils/diagnosticsChannel';
 import type { IntegrationFn, SpanAttributes } from '@sentry/core';
-import { defineIntegration, isObjectLike, startInactiveSpan, waitForTracingChannelBinding } from '@sentry/core';
+import { defineIntegration, isObjectLike, startInactiveSpan } from '@sentry/core';
 import { getSqlQueryAttributes, getSqlSpanName } from '../../utils/sql';
 import { getMysql2QueryLifecycle, subscribeMysql2DiagnosticChannels } from './mysql2-dc-subscriber';
 import type { OrchestrionChannelContext } from '../../orchestrion/types';
@@ -128,9 +128,7 @@ const _mysql2Integration = (() => {
       if (!diagnosticsChannel.tracingChannel) {
         return;
       }
-      waitForTracingChannelBinding(() => {
-        subscribeMysql2DiagnosticChannels(diagnosticsChannel.tracingChannel);
-      });
+      subscribeMysql2DiagnosticChannels(diagnosticsChannel.tracingChannel);
     },
     setup(client) {
       // mysql2 < 3.20.0 orchestrion channels, subscribe lazily
@@ -140,16 +138,8 @@ const _mysql2Integration = (() => {
 }) satisfies IntegrationFn;
 
 /**
- * Diagnostics-channel-based mysql2 integration.
- *
- * Adds Sentry tracing instrumentation for the
- * [mysql2](https://www.npmjs.com/package/mysql2) library via diagnostics-channel
- * injection. See {@link instrumentMysql2} for how the two mysql2 version ranges
- * are covered.
- *
- * Known limitation vs. older OTel integration it replaced: the callback-less
- * streaming form (`connection.query(sql).on('result', ...)`) is not traced.
- * See the `mysql2` transform config for why. The callback and promise forms
- * (the common case) are fully instrumented.
+ * Adds tracing for queries made with MySQL2 (`mysql2` >=1.4.2). Versions before 3.20 require the Sentry runtime hook
+ * (`--import`) or a Sentry bundler plugin, and on those versions queries run with the streaming form
+ * (`connection.query(sql).on('result', …)`) aren't traced.
  */
 export const mysql2Integration = /* @__PURE__ */ defineIntegration(_mysql2Integration);

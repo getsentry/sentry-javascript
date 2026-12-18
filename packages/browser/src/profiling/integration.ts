@@ -58,4 +58,9 @@ const _browserProfilingIntegration = (() => {
   };
 }) satisfies IntegrationFn;
 
+/**
+ * Captures JavaScript profiles in the browser, so you can see which functions are slow. Requires a browser that
+ * supports the JS Self-Profiling API (Chromium-based browsers) and the `Document-Policy: js-profiling` response
+ * header.
+ */
 export const browserProfilingIntegration = defineIntegration(_browserProfilingIntegration);

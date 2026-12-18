@@ -276,6 +276,40 @@ describe('webpack loaders', () => {
   });
 });
 
+describe('route manifest injection', () => {
+  const routeManifest = {
+    staticRoutes: [{ path: '/' }, { path: '/api/health', isRouteHandler: true }],
+    dynamicRoutes: [
+      { path: '/api/users/:id', regex: '^/api/users/([^/]+)$', paramNames: ['id'], isRouteHandler: true },
+    ],
+  };
+
+  it.each([
+    ['server', serverWebpackConfig, serverBuildContext, routeManifest],
+    ['client', clientWebpackConfig, clientBuildContext, { dynamicRoutes: [], staticRoutes: [{ path: '/' }] }],
+  ])(
+    'injects the route manifest for the %s build',
+    async (_, incomingWebpackConfig, incomingWebpackBuildContext, expected) => {
+      const finalWebpackConfig = await materializeFinalWebpackConfig({
+        exportedNextConfig,
+        incomingWebpackConfig,
+        incomingWebpackBuildContext,
+        routeManifest,
+      });
+
+      expect(finalWebpackConfig.module.rules).toContainEqual({
+        test: expect.any(RegExp),
+        use: [
+          {
+            loader: expect.stringMatching(/valueInjectionLoader\.js$/),
+            options: { values: expect.objectContaining({ _sentryRouteManifest: JSON.stringify(expected) }) },
+          },
+        ],
+      });
+    },
+  );
+});
+
 describe('`distDir` value in default server-side `RewriteFrames` integration', () => {
   it('`RewriteFrames` ends up with correct `distDir` value', () => {
     // TODO: this, along with any number of other parts of the build process, should be tested with an integration

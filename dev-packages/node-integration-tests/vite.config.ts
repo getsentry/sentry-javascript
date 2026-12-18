@@ -8,6 +8,11 @@ export default defineConfig({
     isolate: false,
     include: ['./**/test.ts', './suites/**/*.test.ts'],
     testTimeout: 15000,
+    typecheck: {
+      enabled: true,
+      tsconfig: './tsconfig.test.json',
+      ignoreSourceErrors: true,
+    },
     // Ensure we can see debug output when DEBUG=true
     ...(process.env.DEBUG
       ? {

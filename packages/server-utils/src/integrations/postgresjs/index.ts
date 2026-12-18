@@ -9,7 +9,7 @@ import {
 } from '@sentry/conventions/attributes';
 import { DB } from '@sentry/conventions/op';
 import type { IntegrationFn, Span, SpanAttributes } from '@sentry/core';
-import { debug, defineIntegration, startInactiveSpan, waitForTracingChannelBinding } from '@sentry/core';
+import { debug, defineIntegration, startInactiveSpan } from '@sentry/core';
 import { DEBUG_BUILD } from '../../debug-build';
 import { getSqlQueryAttributes, getSqlSpanName } from '../../utils/sql';
 import {
@@ -140,9 +140,7 @@ const _postgresJsIntegration = ((options: PostgresJsIntegrationOptions = {}) => 
       if (!diagnosticsChannel.tracingChannel) {
         return;
       }
-      waitForTracingChannelBinding(() => {
-        subscribePostgresJsDiagnosticChannels(diagnosticsChannel.tracingChannel, options);
-      });
+      subscribePostgresJsDiagnosticChannels(diagnosticsChannel.tracingChannel, options);
     },
     setup(client) {
       // postgres 3.x is covered by the orchestrion-injected channels, subscribed lazily.
@@ -259,15 +257,7 @@ function instrumentPostgresJs(options: PostgresJsIntegrationOptions): void {
 }
 
 /**
- * Diagnostics-channel-based postgres.js integration.
- *
- * - `postgres` 3.x: subscribes to the `orchestrion:postgres:handle` / `:connection` /
- *   `:execute` / `:connect` channels injected into postgres.js' `Query.prototype.handle`
- *   and `Connection`/`execute`/`connect` (in `src/*` and `cjs/src/*`). Requires the
- *   Sentry runtime hook or bundler plugin.
- * - `postgres` >= 4.0.0: subscribes to the `postgres:query` tracing channel the library
- *   publishes natively.
- *
- * Both paths create the same db spans.
+ * Adds tracing for queries made with postgres.js (`postgres` >=3.0.0). Version 3 requires the Sentry runtime hook
+ * (`--import`) or a Sentry bundler plugin.
  */
 export const postgresJsIntegration = /* @__PURE__ */ defineIntegration(_postgresJsIntegration);

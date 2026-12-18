@@ -283,4 +283,25 @@ describe.runIf(supports({ min: 22 }))('Flue integration', () => {
         .completed();
     });
   });
+
+  createEsmTests(__dirname, 'scenario-delegation.mjs', 'instrument.mjs', (createRunner, test) => {
+    test('attributes delegated work to the selected agent', async () => {
+      await createRunner()
+        .expect({
+          span: ({ items }) => {
+            const task = items.find(span => span.name === 'execute_tool task')!;
+            expect(task.status).toBe('ok');
+            const lead = items.find(span => span.span_id === task.parent_span_id)!;
+            const reviewer = items.find(
+              span => span.parent_span_id === task.span_id && span.attributes[SENTRY_OP]?.value === GEN_AI_INVOKE_AGENT,
+            )!;
+            expect(lead.attributes[GEN_AI_AGENT_NAME]?.value).toBe('Lead');
+            expect(reviewer.attributes[GEN_AI_AGENT_NAME]?.value).toBe('reviewer');
+            expect(reviewer.name).toBe('invoke_agent reviewer');
+          },
+        })
+        .start()
+        .completed();
+    });
+  });
 });

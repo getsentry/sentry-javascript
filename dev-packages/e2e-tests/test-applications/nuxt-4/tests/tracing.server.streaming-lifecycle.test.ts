@@ -11,6 +11,7 @@ import {
 import { IMPORT_SURFACES } from './importSurfaces';
 import { isViteServer, NITRO_ONLY } from './isViteServer';
 import { SERVER_ORIGIN } from './runtime';
+import { waitForHydration } from './waitForHydration';
 
 const RENDER_ORIGIN = 'auto.function.nuxt.render';
 
@@ -127,6 +128,7 @@ IMPORT_SURFACES.forEach(({ name, apiPrefix }) => {
     });
 
     await page.goto(`/fetch-server-routes?apiPrefix=${apiPrefix}`);
+    await waitForHydration(page);
     await page.getByText('Fetch Nitro $fetch', { exact: true }).click();
 
     const spans = await spansPromise;

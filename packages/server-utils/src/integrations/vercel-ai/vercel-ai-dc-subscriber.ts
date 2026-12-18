@@ -55,6 +55,7 @@ import {
   withScope,
 } from '@sentry/core';
 import type { TracingChannel } from 'node:diagnostics_channel';
+import { getEvaluationInputMessages, getEvaluationOutputMessages } from '../../ai/core/decide';
 import { GEN_AI_TOOL_CALL_ID_ATTRIBUTE } from '../../ai/core/gen-ai-attributes';
 import {
   type GenAiSpanHooks,
@@ -67,23 +68,14 @@ import {
   BLOB_SUBSTITUTE,
   type GenAiCallOptions,
   type GenAiOptions,
-  getEvaluationInputMessages,
-  getEvaluationOutputMessages,
+  mapObjectValues,
   resolveRecordingOption,
 } from '../../ai/core/utils';
 import { getProviderMetadataAttributes } from '../../ai/vercel-ai';
 import { WORKERS_AI_INTEGRATION_NAME } from '../../ai/workers-ai/constants';
 import { bindTracingChannelToSpan } from '../../tracing-channel';
 import { toExtractAnswers, toExtractFields, toExtractState } from './extract';
-import {
-  asNumber,
-  asString,
-  isReadableStream,
-  mapObjectValues,
-  type StreamedModelCallResult,
-  sum,
-  tapModelCallStream,
-} from './util';
+import { asNumber, asString, isReadableStream, type StreamedModelCallResult, sum, tapModelCallStream } from './util';
 
 /**
  * The single tracing channel the `ai` package (>= 7) publishes all telemetry lifecycle events to
@@ -142,6 +134,10 @@ const invokeAgentSpanByCallId = new Map<string, Span>();
 // Only an operation's start event carries `runtimeContext`; its model-call and tool events copy the
 // resulting attributes from here. Cleared with the operation.
 const runtimeContextAttributesByCallId = new Map<string, SpanAttributes>();
+
+// The `functionId` of the enclosing `generateText`/`streamText`, kept on its `invoke_agent` and tool spans so a
+// decide call inside a tool's `execute` can record the agent it runs under.
+const agentFunctionIdBySpan = new WeakMap<Span, string>();
 
 // Only top-level operations own the `callId` → operationId mapping; `step`/`languageModelCall`/
 // `executeTool` share the parent's `callId`, so they must not clear it.
@@ -213,6 +209,11 @@ function getOpenAiConversationId(providerOptions: unknown): string | undefined {
 function getActiveSpanConversationId(): string | undefined {
   const active = getActiveSpan();
   return active ? asString(spanToJSON(active).attributes[GEN_AI_CONVERSATION_ID]) : undefined;
+}
+
+function getActiveSpanAgentFunctionId(): string | undefined {
+  const active = getActiveSpan();
+  return active ? agentFunctionIdBySpan.get(active) : undefined;
 }
 
 /**
@@ -541,6 +542,9 @@ function startSpanFromEvent(
     getOpenAiConversationId(event.providerOptions) ??
     (ROOT_OPERATION_TYPES.has(type) ? undefined : getActiveSpanConversationId());
 
+  const functionId =
+    asString(event.functionId) ?? (ROOT_OPERATION_TYPES.has(type) ? undefined : getActiveSpanAgentFunctionId());
+
   const runtimeContextAttributes =
     (callId ? runtimeContextAttributesByCallId.get(callId) : undefined) ??
     contextAttributes(event, event.runtimeContext, VERCEL_AI_SETTINGS_CONTEXT_KEY_BASE);
@@ -557,6 +561,7 @@ function startSpanFromEvent(
     [GEN_AI_REQUEST_MODEL]: modelId,
     [VERCEL_AI_SETTINGS_MAX_RETRIES_ATTRIBUTE]: maxRetries,
     [GEN_AI_CONVERSATION_ID]: conversationId,
+    [GEN_AI_FUNCTION_ID]: functionId,
   };
 
   switch (type) {
@@ -578,7 +583,7 @@ function startSpanFromEvent(
 
       return buildModelCallSpan(event, baseAttributes, recordInputs, callId, modelId);
     case 'executeTool':
-      return buildToolSpan(event, recordInputs, conversationId, runtimeContextAttributes);
+      return buildToolSpan(event, recordInputs, conversationId, functionId, runtimeContextAttributes);
     case 'embed':
     case 'embedMany': {
       // `embed` carries a single `value`; `embedMany` a `values` array — both map to the embeddings input.
@@ -680,7 +685,7 @@ function buildInvokeAgentSpan(
   callId: string | undefined,
   isStream: boolean,
 ): Span {
-  const functionId = asString(event.functionId);
+  const functionId = asString(baseAttributes[GEN_AI_FUNCTION_ID]);
   const operationId = asString(event.operationId) ?? (isStream ? 'ai.streamText' : 'ai.generateText');
   if (callId) {
     operationIdByCallId.set(callId, { operationId, isStream });
@@ -689,11 +694,13 @@ function buildInvokeAgentSpan(
     ...baseAttributes,
     [VERCEL_AI_OPERATION_ID_ATTRIBUTE]: operationId,
     [GEN_AI_RESPONSE_STREAMING]: isStream,
-    [GEN_AI_FUNCTION_ID]: functionId,
     ...(recordInputs ? buildInputMessageAttributes(event) : {}),
   });
   if (isStream && callId) {
     invokeAgentSpanByCallId.set(callId, span);
+  }
+  if (functionId) {
+    agentFunctionIdBySpan.set(span, functionId);
   }
 
   return span;
@@ -722,6 +729,7 @@ function buildToolSpan(
   event: Record<string, unknown>,
   recordInputs: boolean,
   conversationId: string | undefined,
+  functionId: string | undefined,
   runtimeContextAttributes: SpanAttributes,
 ): Span {
   const toolCall = isObjectLike(event.toolCall) ? event.toolCall : {};
@@ -732,7 +740,7 @@ function buildToolSpan(
   // Gated on `recordInputs` to match the OTel path (descriptions come from the recorded tools list).
   const description =
     recordInputs && toolName ? resolveToolDescription(asString(event.callId), toolName, event.tools) : undefined;
-  return startGenAiSpan('execute_tool', toolName, {
+  const span = startGenAiSpan('execute_tool', toolName, {
     [SENTRY_ORIGIN]: ORIGIN,
     ...runtimeContextAttributes,
     ...contextAttributes(event, event.toolContext, VERCEL_AI_TOOL_CALL_CONTEXT_KEY_BASE),
@@ -741,7 +749,12 @@ function buildToolSpan(
     [GEN_AI_TOOL_DESCRIPTION]: description,
     ...(recordInputs && toolInput !== undefined ? { [GEN_AI_TOOL_CALL_ARGUMENTS]: stringify(toolInput) } : {}),
     [GEN_AI_CONVERSATION_ID]: conversationId,
+    [GEN_AI_FUNCTION_ID]: functionId,
   });
+  if (functionId) {
+    agentFunctionIdBySpan.set(span, functionId);
+  }
+  return span;
 }
 
 /**

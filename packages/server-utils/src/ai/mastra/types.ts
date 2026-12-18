@@ -83,6 +83,8 @@ export interface MastraExportedSpan {
   endTime?: Date;
   /** Point-in-time marker with no duration; dropped. */
   isEvent?: boolean;
+  /** Kind of the entity this span belongs to, inherited from the parent when the span has none of its own. */
+  entityType?: string;
   entityId?: string;
   entityName?: string;
   input?: unknown;

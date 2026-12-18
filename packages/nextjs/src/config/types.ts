@@ -1,3 +1,4 @@
+import type { AutoInstrumentOption } from '@sentry/bundler-plugins/core';
 import type {
   BuildTimeOptionsBase,
   GLOBAL_OBJ,
@@ -83,18 +84,24 @@ export type SentryBuildWebpackOptions = {
   /**
    * Automatically instrument Next.js data fetching methods and Next.js API routes with error and performance monitoring.
    * Defaults to `true`.
+   *
+   * @deprecated Use `autoInstrument` instead, e.g. `autoInstrument: { serverFunctions: false }`.
    */
-  autoInstrumentServerFunctions?: boolean;
+  autoInstrumentServerFunctions?: boolean; // TODO(v12): remove this option
 
   /**
    * Automatically instrument Next.js middleware with error and performance monitoring. Defaults to `true`.
+   *
+   * @deprecated Use `autoInstrument` instead, e.g. `autoInstrument: { middleware: false }`.
    */
-  autoInstrumentMiddleware?: boolean;
+  autoInstrumentMiddleware?: boolean; // TODO(v12): remove this option
 
   /**
    * Automatically instrument components in the `app` directory with error monitoring. Defaults to `true`.
+   *
+   * @deprecated Use `autoInstrument` instead, e.g. `autoInstrument: { appDirectory: false }`.
    */
-  autoInstrumentAppDirectory?: boolean;
+  autoInstrumentAppDirectory?: boolean; // TODO(v12): remove this option
 
   /**
    * Automatically create cron monitors in Sentry for your Vercel Cron Jobs if configured via `vercel.json`.
@@ -244,6 +251,22 @@ export type SentryBuildOptions = Omit<
   buildTimeInstrumentation?: boolean;
 
   /**
+   * Automatic instrumentation of your app code at build time, by target.
+   *
+   * Turbopack builds do not use these targets yet.
+   *
+   * - `serverFunctions`: pages, data fetching methods and API routes in the `pages` directory
+   * - `middleware`: the middleware
+   * - `appDirectory`: server components and route handlers in the `app` directory
+   *
+   * Set to `false` to turn off all targets, or pass an object to turn single targets on or off.
+   * The targets that the object does not name stay on.
+   *
+   * @default true
+   */
+  autoInstrument?: AutoInstrumentOption<{ serverFunctions: boolean; middleware: boolean; appDirectory: boolean }>;
+
+  /**
    * A key that is used to identify the application in the Sentry bundler plugins.
    * This key is used by the `thirdPartyErrorFilterIntegration` to filter out errors
    * originating from third-party scripts.
@@ -334,9 +357,12 @@ export type SentryBuildOptions = Omit<
   /**
    * Options for the route manifest injection feature.
    *
-   * The route manifest is a build-time generated mapping of your Next.js App Router
+   * The route manifest is a build-time generated mapping of your Next.js App Router and Pages Router
    * routes that enables Sentry to group transactions by parameterized route names
    * (e.g., `/users/:id` instead of `/users/123`, `/users/456`, etc.).
+   *
+   * The server also names proxy runs after the route of the request with it. Only the server gets route handlers
+   * (`route.ts`); the client bundle holds pages only.
    *
    * Set to `false` to disable route manifest injection entirely.
    *

@@ -5,6 +5,7 @@ import { Experimental_DecisionMockModelV4 } from 'ai/test';
 async function run() {
   await Sentry.startSpan({ op: 'function', name: 'main' }, async () => {
     await experimental_decide({
+      telemetry: { functionId: 'ticket-triage' },
       model: new Experimental_DecisionMockModelV4({
         provider: 'gateway',
         modelId: 'typesafe-ai/jev',

@@ -71,9 +71,9 @@ function _browserTracingIntegration(
 }
 
 /**
- * A custom browser tracing integration for Angular.
+ * Traces pageloads and navigations in Angular apps, with spans named after the Angular Router route.
  *
- * Use this integration in combination with `TraceService`
+ * Use this integration in combination with `TraceService`.
  */
 export const browserTracingIntegration: typeof _browserTracingIntegration =
   defineIntegration(_browserTracingIntegration);

@@ -142,7 +142,7 @@ export const EXPECTED_TUNNEL_OUTCOMES: Record<string, string> = {
   'rejected tunnel with a big unread body, then app': '403,200',
   'pipelined app, tunnel, app': '200,200,200',
   'ingest error500': '500',
-  'ingest refused': '500',
+  'ingest refused': '502',
   'ingest earlyReply': '200',
 };
 

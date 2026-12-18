@@ -86,6 +86,7 @@
       "files": ["**/src/**"],
       "rules": {
         "import/no-cycle": ["error", { "ignoreTypes": true }],
+        "sdk/no-impure-module-scope": "error",
         "typescript/no-non-null-assertion": "error"
       }
     },

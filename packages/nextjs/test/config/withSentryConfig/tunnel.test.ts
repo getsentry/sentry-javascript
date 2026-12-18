@@ -15,6 +15,8 @@ const TUNNEL_REWRITE = {
   destination: '/sentry-tunnel',
 };
 
+const PAGES_TUNNEL_REWRITE = { ...TUNNEL_REWRITE, destination: '/api/sentry-tunnel', locale: false };
+
 afterEach(() => {
   removeProjects();
 });
@@ -119,15 +121,67 @@ describe('setUpManagedTunnelVercelRoute', () => {
   it.each([
     ['an App Router page', 'app/sentry-tunnel/page.tsx'],
     ['an App Router page in `src`', 'src/app/sentry-tunnel/page.tsx'],
-    ['a Pages Router page', 'pages/sentry-tunnel.tsx'],
-    ['a Pages Router index page', 'src/pages/sentry-tunnel/index.js'],
-  ])('does nothing when the project has %s at the route path', (_description, file) => {
-    const projectDir = makeProject([file]);
+    ['a Pages Router page', 'pages/sentry-tunnel.tsx', 'app/page.tsx'],
+    ['a Pages Router index page', 'src/pages/sentry-tunnel/index.js', 'src/app/page.tsx'],
+  ])('does nothing when the project has %s at the route path', (_description, ...files) => {
+    const projectDir = makeProject(files);
     const nextConfig: NextConfigObject = {};
 
     setUpManagedTunnelVercelRoute(nextConfig, projectDir);
 
     expect(hasRouteFile(projectDir)).toBe(false);
+    expect(nextConfig.rewrites).toBeUndefined();
+  });
+
+  it.each([
+    ['pages', ['pages/index.tsx'], 'app'],
+    ['src/pages', ['src/pages/index.tsx'], 'src/app'],
+  ])('writes an API route and no `app` directory when the project only has `%s`', async (pagesDir, files, appDir) => {
+    const projectDir = makeProject(files);
+    const nextConfig: NextConfigObject = {};
+
+    setUpManagedTunnelVercelRoute(nextConfig, projectDir);
+
+    const apiRoute = fs.readFileSync(path.join(projectDir, pagesDir, 'api/sentry-tunnel.js'), 'utf8');
+    expect(apiRoute).toContain("export { handleTunnelRequest as default } from '@sentry/nextjs';");
+    expect(apiRoute).toContain('export const config = { api: { bodyParser: false } };');
+    // An `app` directory makes Next.js replace the app's `pages/404`.
+    expect(fs.existsSync(path.join(projectDir, appDir))).toBe(false);
+    await expect(nextConfig.rewrites?.()).resolves.toEqual({ afterFiles: [PAGES_TUNNEL_REWRITE] });
+  });
+
+  it.each(['pages/api/sentry-tunnel.ts', 'pages/api/sentry-tunnel/index.ts'])(
+    'keeps the tunnel API route of the app in %s',
+    async file => {
+      const projectDir = makeProject(['pages/index.tsx', file]);
+      const nextConfig: NextConfigObject = {};
+
+      setUpManagedTunnelVercelRoute(nextConfig, projectDir);
+
+      expect(fs.readFileSync(path.join(projectDir, file), 'utf8')).toBe('');
+      expect(fs.existsSync(path.join(projectDir, 'pages/api/sentry-tunnel.js'))).toBe(false);
+      await expect(nextConfig.rewrites?.()).resolves.toEqual({ afterFiles: [PAGES_TUNNEL_REWRITE] });
+    },
+  );
+
+  it('writes the route handler when the project has both routers', async () => {
+    const projectDir = makeProject(['pages/index.tsx', 'app/page.tsx']);
+    const nextConfig: NextConfigObject = {};
+
+    setUpManagedTunnelVercelRoute(nextConfig, projectDir);
+
+    expect(fs.existsSync(path.join(projectDir, 'app/sentry-tunnel/route.js'))).toBe(true);
+    expect(fs.existsSync(path.join(projectDir, 'pages/api'))).toBe(false);
+    await expect(nextConfig.rewrites?.()).resolves.toEqual({ afterFiles: [TUNNEL_REWRITE] });
+  });
+
+  it('does nothing when the project has no router directory', () => {
+    const projectDir = makeProject(['package.json']);
+    const nextConfig: NextConfigObject = {};
+
+    setUpManagedTunnelVercelRoute(nextConfig, projectDir);
+
+    expect(fs.readdirSync(projectDir)).toEqual(['package.json']);
     expect(nextConfig.rewrites).toBeUndefined();
   });
 

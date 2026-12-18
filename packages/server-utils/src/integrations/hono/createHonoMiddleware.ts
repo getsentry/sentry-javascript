@@ -2,7 +2,7 @@ import { addNonEnumerableProperty, getDefaultIsolationScope, getIsolationScope }
 import type { HonoRuntime } from './connInfo';
 import { SENTRY_HONO_MIDDLEWARE } from './constants';
 import type { Context, MiddlewareHandler } from './honoTypes';
-import { captureContextError, requestHandler, responseHandler } from './middlewareHandlers';
+import { captureContextError, passedRequestHandler, requestHandler, responseHandler } from './middlewareHandlers';
 import type { SentryHonoMiddlewareOptions } from './types';
 
 // `Symbol.for` (global registry) so the markers are shared even if this module is evaluated from more
@@ -11,6 +11,11 @@ const HONO_REQUEST_HANDLED = Symbol.for('sentry.hono.requestHandled');
 // The effective `shouldHandleError` for the request, recorded even by a deduplicated middleware so a
 // user-provided callback wins over the default (see below).
 const HONO_SHOULD_HANDLE_ERROR = Symbol.for('sentry.hono.shouldHandleError');
+// The request and the route of the app that names the request. With them, a deduplicated middleware
+// can tell that a wildcard route passed the request to its app.
+const HONO_REQUEST_OWNER = Symbol.for('sentry.hono.requestOwner');
+
+type RequestOwner = { request: Request; getRoute: () => string | undefined };
 
 export interface CreateHonoRequestMiddlewareOptions {
   /** Selects where the connection info is read from. */
@@ -73,11 +78,29 @@ export function createHonoRequestMiddleware(options: CreateHonoRequestMiddleware
     }
 
     if (scope[HONO_REQUEST_HANDLED]) {
-      await next();
+      const owner = scope[HONO_REQUEST_OWNER] as RequestOwner | undefined;
+      // `app.all('*', c => innerApp.fetch(c.req.raw))`: the route of the app that owns the name says
+      // nothing about the request, so the app that gets the same request names it. That app owns the
+      // name while it runs, so only a wildcard route of it passes the name on again.
+      const namesRequest = owner && owner.request === context.req.raw && owner.getRoute() === '/*';
+      if (namesRequest) {
+        addNonEnumerableProperty(scope, HONO_REQUEST_OWNER, {
+          request: context.req.raw,
+          getRoute: passedRequestHandler(context),
+        });
+      }
+
+      try {
+        await next();
+      } finally {
+        if (namesRequest) {
+          addNonEnumerableProperty(scope, HONO_REQUEST_OWNER, owner);
+        }
+      }
       // A deduplicated middleware still reports errors from its own context — e.g. an inner
       // `.request()` whose route threw but whose failed response the outer handler swallowed, so the
-      // outer context never sees the error. Route naming and request data stay owned by the request
-      // that ran first, so only the error is captured here.
+      // outer context never sees the error. Request data stays owned by the request that ran first, and
+      // so does the route name, unless a wildcard route passed the request on (above).
       const dedupShouldHandleError =
         (scope[HONO_SHOULD_HANDLE_ERROR] as SentryHonoMiddlewareOptions['shouldHandleError']) ?? shouldHandleError;
       captureContextError(context, dedupShouldHandleError);
@@ -86,7 +109,8 @@ export function createHonoRequestMiddleware(options: CreateHonoRequestMiddleware
     addNonEnumerableProperty(scope, HONO_REQUEST_HANDLED, true);
 
     try {
-      requestHandler(context, options.runtime);
+      const getRoute = requestHandler(context, options.runtime);
+      addNonEnumerableProperty(scope, HONO_REQUEST_OWNER, { request: context.req.raw, getRoute });
 
       await next(); // Handler runs in between Request above ⤴ and Response below ⤵
 
@@ -98,6 +122,7 @@ export function createHonoRequestMiddleware(options: CreateHonoRequestMiddleware
       // runtime without per-request isolation) must not dedupe the next request against this one.
       addNonEnumerableProperty(scope, HONO_REQUEST_HANDLED, undefined);
       addNonEnumerableProperty(scope, HONO_SHOULD_HANDLE_ERROR, undefined);
+      addNonEnumerableProperty(scope, HONO_REQUEST_OWNER, undefined);
     }
   };
 

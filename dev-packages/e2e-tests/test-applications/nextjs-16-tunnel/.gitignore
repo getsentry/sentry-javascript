@@ -13,6 +13,9 @@
 # Copied by `test:build-handler*`
 /app/sentry-tunnel/
 
+# Copied by `test:build-pages-router`
+/pages/
+
 # testing
 /coverage
 
