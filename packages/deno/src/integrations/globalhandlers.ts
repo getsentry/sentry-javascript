@@ -45,9 +45,7 @@ const _globalHandlersIntegration = ((options?: GlobalHandlersIntegrations) => {
 }) satisfies IntegrationFn;
 
 /**
- * Instruments global `error` and `unhandledrejection` listeners in Deno.
- *
- * Enabled by default in the Deno SDK.
+ * Instruments global `error` and `unhandledrejection` listeners.
  *
  * ```js
  * Sentry.init({

@@ -1,5 +1,6 @@
 import * as path from 'path';
 import type { VercelCronsConfig } from '../../common/types';
+import { getClientRouteManifest } from '../manifest/createRouteManifest';
 import type { RouteManifest } from '../manifest/types';
 import type { JSONValue, TurbopackMatcherWithRule } from '../types';
 import type { TunnelRouteInjectedValues } from '../withSentryConfig/tunnel';
@@ -42,8 +43,11 @@ export function generateValueInjectionRules({
     isomorphicValues._sentryBasePath = basePath;
   }
 
+  // The client names navigations with it, the server names proxy runs after the route of the request, which can also
+  // be a route handler.
   if (routeManifest) {
-    clientValues._sentryRouteManifest = JSON.stringify(routeManifest);
+    clientValues._sentryRouteManifest = JSON.stringify(getClientRouteManifest(routeManifest));
+    serverValues._sentryRouteManifest = JSON.stringify(routeManifest);
   }
 
   // Inject Vercel crons config for server-side cron auto-instrumentation

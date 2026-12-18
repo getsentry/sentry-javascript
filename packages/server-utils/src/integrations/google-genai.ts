@@ -204,10 +204,7 @@ function wrapStreamResult(span: Span, data: GoogleGenAIChannelContext, operation
 }
 
 /**
- * Diagnostics-channel-based Google GenAI integration. Subscribes to the
- * `orchestrion:@google/genai:*` diagnostics_channels injected into the SDK's `Models`
- * (`generateContent`/`generateContentStream`/`embedContent`), `Chat`
- * (`sendMessage`/`sendMessageStream`), decisions (`create`) and interactions (`create`) methods, so it requires the Sentry
- * runtime hook or bundler plugin.
+ * Adds tracing for calls made with the Google Gen AI SDK (`@google/genai` >=0.10.0 <4), including chats, streaming
+ * and embeddings. Requires the Sentry runtime hook (`--import`) or a Sentry bundler plugin.
  */
 export const googleGenAIIntegration = /* @__PURE__ */ defineIntegration(_googleGenAIIntegration);

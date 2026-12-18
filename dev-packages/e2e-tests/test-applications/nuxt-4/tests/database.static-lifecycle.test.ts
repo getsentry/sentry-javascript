@@ -1,13 +1,17 @@
+import { createRequestTrace } from './request-trace';
 import { expect, test } from '@playwright/test';
 import { waitForError, waitForTransaction } from '@sentry-internal/test-utils';
 
 test.describe('database integration', () => {
   test('captures db.prepare().get() span', async ({ request }) => {
+    const { traceId, headers } = createRequestTrace();
     const transactionPromise = waitForTransaction('nuxt-4', transactionEvent => {
-      return transactionEvent.transaction === 'GET /api/db-test';
+      return (
+        transactionEvent.contexts?.trace?.trace_id === traceId && transactionEvent.transaction === 'GET /api/db-test'
+      );
     });
 
-    await request.get('/api/db-test?method=prepare-get');
+    await request.get('/api/db-test?method=prepare-get', { headers });
 
     const transaction = await transactionPromise;
 
@@ -22,11 +26,14 @@ test.describe('database integration', () => {
   });
 
   test('captures db.prepare().all() span', async ({ request }) => {
+    const { traceId, headers } = createRequestTrace();
     const transactionPromise = waitForTransaction('nuxt-4', transactionEvent => {
-      return transactionEvent.transaction === 'GET /api/db-test';
+      return (
+        transactionEvent.contexts?.trace?.trace_id === traceId && transactionEvent.transaction === 'GET /api/db-test'
+      );
     });
 
-    await request.get('/api/db-test?method=prepare-all');
+    await request.get('/api/db-test?method=prepare-all', { headers });
 
     const transaction = await transactionPromise;
 
@@ -43,11 +50,14 @@ test.describe('database integration', () => {
   });
 
   test('captures db.prepare().run() span', async ({ request }) => {
+    const { traceId, headers } = createRequestTrace();
     const transactionPromise = waitForTransaction('nuxt-4', transactionEvent => {
-      return transactionEvent.transaction === 'GET /api/db-test';
+      return (
+        transactionEvent.contexts?.trace?.trace_id === traceId && transactionEvent.transaction === 'GET /api/db-test'
+      );
     });
 
-    await request.get('/api/db-test?method=prepare-run');
+    await request.get('/api/db-test?method=prepare-run', { headers });
 
     const transaction = await transactionPromise;
 
@@ -64,11 +74,14 @@ test.describe('database integration', () => {
   });
 
   test('captures db.prepare().bind().all() span', async ({ request }) => {
+    const { traceId, headers } = createRequestTrace();
     const transactionPromise = waitForTransaction('nuxt-4', transactionEvent => {
-      return transactionEvent.transaction === 'GET /api/db-test';
+      return (
+        transactionEvent.contexts?.trace?.trace_id === traceId && transactionEvent.transaction === 'GET /api/db-test'
+      );
     });
 
-    await request.get('/api/db-test?method=prepare-bind');
+    await request.get('/api/db-test?method=prepare-bind', { headers });
 
     const transaction = await transactionPromise;
 
@@ -85,11 +98,14 @@ test.describe('database integration', () => {
   });
 
   test('captures db.sql template tag span', async ({ request }) => {
+    const { traceId, headers } = createRequestTrace();
     const transactionPromise = waitForTransaction('nuxt-4', transactionEvent => {
-      return transactionEvent.transaction === 'GET /api/db-test';
+      return (
+        transactionEvent.contexts?.trace?.trace_id === traceId && transactionEvent.transaction === 'GET /api/db-test'
+      );
     });
 
-    await request.get('/api/db-test?method=sql');
+    await request.get('/api/db-test?method=sql', { headers });
 
     const transaction = await transactionPromise;
 
@@ -106,11 +122,14 @@ test.describe('database integration', () => {
   });
 
   test('captures db.exec() span', async ({ request }) => {
+    const { traceId, headers } = createRequestTrace();
     const transactionPromise = waitForTransaction('nuxt-4', transactionEvent => {
-      return transactionEvent.transaction === 'GET /api/db-test';
+      return (
+        transactionEvent.contexts?.trace?.trace_id === traceId && transactionEvent.transaction === 'GET /api/db-test'
+      );
     });
 
-    await request.get('/api/db-test?method=exec');
+    await request.get('/api/db-test?method=exec', { headers });
 
     const transaction = await transactionPromise;
 
@@ -127,17 +146,23 @@ test.describe('database integration', () => {
   });
 
   test('captures database error and marks span as failed', async ({ request }) => {
+    const { traceId, headers } = createRequestTrace();
     const errorPromise = waitForError('nuxt-4', errorEvent => {
-      return !!errorEvent?.exception?.values?.some(
-        value => value.mechanism?.type === 'auto.db.nuxt' && value.value?.includes('no such table'),
+      return (
+        errorEvent.contexts?.trace?.trace_id === traceId &&
+        !!errorEvent?.exception?.values?.some(
+          value => value.mechanism?.type === 'auto.db.nuxt' && value.value?.includes('no such table'),
+        )
       );
     });
 
     const transactionPromise = waitForTransaction('nuxt-4', transactionEvent => {
-      return transactionEvent.transaction === 'GET /api/db-test';
+      return (
+        transactionEvent.contexts?.trace?.trace_id === traceId && transactionEvent.transaction === 'GET /api/db-test'
+      );
     });
 
-    await request.get('/api/db-test?method=error').catch(() => {
+    await request.get('/api/db-test?method=error', { headers }).catch(() => {
       // Expected to fail
     });
 
@@ -166,11 +191,14 @@ test.describe('database integration', () => {
   });
 
   test('captures breadcrumb for db.exec() queries', async ({ request }) => {
+    const { traceId, headers } = createRequestTrace();
     const transactionPromise = waitForTransaction('nuxt-4', transactionEvent => {
-      return transactionEvent.transaction === 'GET /api/db-test';
+      return (
+        transactionEvent.contexts?.trace?.trace_id === traceId && transactionEvent.transaction === 'GET /api/db-test'
+      );
     });
 
-    await request.get('/api/db-test?method=exec');
+    await request.get('/api/db-test?method=exec', { headers });
 
     const transaction = await transactionPromise;
 
@@ -185,11 +213,14 @@ test.describe('database integration', () => {
   });
 
   test('multiple database operations in single request create multiple spans', async ({ request }) => {
+    const { traceId, headers } = createRequestTrace();
     const transactionPromise = waitForTransaction('nuxt-4', transactionEvent => {
-      return transactionEvent.transaction === 'GET /api/db-test';
+      return (
+        transactionEvent.contexts?.trace?.trace_id === traceId && transactionEvent.transaction === 'GET /api/db-test'
+      );
     });
 
-    await request.get('/api/db-test?method=prepare-get');
+    await request.get('/api/db-test?method=prepare-get', { headers });
 
     const transaction = await transactionPromise;
 

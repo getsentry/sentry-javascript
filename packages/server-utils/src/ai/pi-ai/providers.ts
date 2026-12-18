@@ -14,16 +14,17 @@ export function isInsidePiAiSpan(): boolean {
 }
 
 /**
- * Whether the active span is a TanStack AI `chat` span, which is active only while the adapter talks
- * to the provider. A provider call in a tool has the `execute_tool` span active, so it keeps its span.
+ * Whether the active span is a TanStack AI model call span (`chat`, `embeddings` or `decide`), which is
+ * active while the adapter talks to the provider. The other active TanStack AI span is the one of a tool
+ * run, and a provider call in a tool keeps its span.
  */
-function isInsideTanstackAIChatSpan(): boolean {
+function isInsideTanstackAIModelSpan(): boolean {
   const span = getActiveSpan();
   if (!span) {
     return false;
   }
   const { attributes } = spanToJSON(span);
-  return attributes[SENTRY_ORIGIN] === TANSTACK_AI_ORIGIN && attributes[SENTRY_OP] === getGenAiSpanOp('chat');
+  return attributes[SENTRY_ORIGIN] === TANSTACK_AI_ORIGIN && attributes[SENTRY_OP] !== getGenAiSpanOp('execute_tool');
 }
 
 /**
@@ -32,5 +33,5 @@ function isInsideTanstackAIChatSpan(): boolean {
  * are detected per request, by their active span.
  */
 export function shouldSkipAiProviderSpan(integrationName: string): boolean {
-  return _INTERNAL_shouldSkipAiProviderWrapping(integrationName) || isInsidePiAiSpan() || isInsideTanstackAIChatSpan();
+  return _INTERNAL_shouldSkipAiProviderWrapping(integrationName) || isInsidePiAiSpan() || isInsideTanstackAIModelSpan();
 }

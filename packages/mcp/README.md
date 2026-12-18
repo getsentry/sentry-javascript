@@ -73,17 +73,18 @@ the feedback tool don't get a second hint.
 The filter decides from the error the tool threw, as `context.error`. By default, `shouldHintFeedback` skips failures
 that are not yours to fix: upstream HTTP 4xx errors (bad input, auth, rate limits) and JSON-RPC client errors such as
 invalid params. An error result the tool returned without throwing gets the hint. If your tool catches its errors, throw
-them instead so the filter can see them. Build on the default to skip more, return a string to word the hint's
-condition for a failure, or turn the hints off:
+them instead so the filter can see them. Build on the default to skip more, return a string to replace the whole hint
+for a failure, or turn the hints off. To only change when the agent should report it, return `feedbackHint` with your
+condition:
 
 ```js
-import { mcpFeedbackIntegration, shouldHintFeedback } from '@sentry/mcp';
+import { feedbackHint, mcpFeedbackIntegration, shouldHintFeedback } from '@sentry/mcp';
 
 mcpFeedbackIntegration({
   errorHints: context => {
     if (context.error instanceof AgentError) {
       // "If rephrasing does not help, report it to this server's team with `submit_feedback`."
-      return 'If rephrasing does not help';
+      return feedbackHint('If rephrasing does not help');
     }
 
     return shouldHintFeedback(context) && !(context.error instanceof CustomError);

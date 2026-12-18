@@ -1,24 +1,19 @@
-import * as SentryCore from '@sentry/core';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { getAsyncContextStrategy, getMainCarrier, setAsyncContextStrategy } from '@sentry/core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { instrumentDurableObjectNamespace } from '../../src/instrumentations/instrumentDurableObjectNamespace';
+import { initTestClient, resetSdk } from '../testUtils';
 
-const { getTraceDataMock } = vi.hoisted(() => ({
-  getTraceDataMock: vi.fn(),
-}));
-
-/**
- * `_INTERNAL_getTracingHeadersForFetchRequest` imports `getTraceData` from this module, not from the
- * `@sentry/core` barrel — spying on `SentryCore.getTraceData` does not affect it.
- */
-vi.mock('../../../core/build/esm/utils/traceData.js', () => ({
-  getTraceData: getTraceDataMock,
-}));
+const getTraceDataMock = vi.fn();
 
 describe('instrumentDurableObjectNamespace', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    initTestClient();
     getTraceDataMock.mockReturnValue({});
+    setAsyncContextStrategy({ ...getAsyncContextStrategy(getMainCarrier()), getTraceData: getTraceDataMock });
   });
+
+  afterEach(resetSdk);
 
   function createMockNamespace() {
     const mockStub = {
@@ -125,7 +120,7 @@ describe('instrumentDurableObjectNamespace', () => {
     }
 
     it('propagates RPC trace context from stubs of the jurisdiction-restricted namespace', () => {
-      vi.spyOn(SentryCore, 'getTraceData').mockReturnValue({
+      getTraceDataMock.mockReturnValue({
         'sentry-trace': '12345678901234567890123456789012-1234567890123456-1',
         baggage: 'sentry-environment=production',
       });
@@ -147,7 +142,7 @@ describe('instrumentDurableObjectNamespace', () => {
     });
 
     it('does not propagate RPC trace context when propagation is off for the binding', () => {
-      vi.spyOn(SentryCore, 'getTraceData').mockReturnValue({
+      getTraceDataMock.mockReturnValue({
         'sentry-trace': '12345678901234567890123456789012-1234567890123456-1',
       });
       const { namespace, rpcMethod } = createJurisdictionNamespace();
@@ -228,7 +223,7 @@ describe('instrumentDurableObjectNamespace', () => {
 
   describe('RPC method instrumentation', () => {
     it('injects Sentry RPC meta into RPC method calls', () => {
-      vi.spyOn(SentryCore, 'getTraceData').mockReturnValue({
+      getTraceDataMock.mockReturnValue({
         'sentry-trace': '12345678901234567890123456789012-1234567890123456-1',
         baggage: 'sentry-environment=production',
       });
@@ -257,7 +252,7 @@ describe('instrumentDurableObjectNamespace', () => {
     });
 
     it('does not inject meta when no active trace', () => {
-      vi.spyOn(SentryCore, 'getTraceData').mockReturnValue({});
+      getTraceDataMock.mockReturnValue({});
 
       const rpcMethod = vi.fn().mockReturnValue('result');
       const { namespace: originalNamespace } = createMockNamespace();
@@ -278,7 +273,7 @@ describe('instrumentDurableObjectNamespace', () => {
     });
 
     it('does not inject meta when RPC trace propagation is off for the binding', () => {
-      vi.spyOn(SentryCore, 'getTraceData').mockReturnValue({
+      getTraceDataMock.mockReturnValue({
         'sentry-trace': '12345678901234567890123456789012-1234567890123456-1',
       });
 
@@ -301,7 +296,7 @@ describe('instrumentDurableObjectNamespace', () => {
     });
 
     it('does not wrap built-in stub methods (connect, dup)', () => {
-      vi.spyOn(SentryCore, 'getTraceData').mockReturnValue({
+      getTraceDataMock.mockReturnValue({
         'sentry-trace': 'abc-def-1',
       });
 

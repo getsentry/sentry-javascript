@@ -113,6 +113,7 @@ function createGenAiSpan(
 }
 
 /**
- * An integration to instrument @mistralai/mistrailai.
+ * Adds tracing for calls made with the Mistral AI SDK (`@mistralai/mistralai` >=2 <5). Requires the Sentry runtime hook
+ * (`--import`) or a Sentry bundler plugin.
  */
 export const mistralAIIntegration = /* @__PURE__ */ defineIntegration(_mistralAIIntegration);

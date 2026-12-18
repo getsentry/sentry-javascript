@@ -10,8 +10,7 @@ export default definePlugin(nitroApp => {
   nitroApp.hooks.hook('error', captureErrorHook);
   instrumentNitroTasks(tasks);
 
-  // The runtime answers managed tunnel requests, under Nitro's `baseURL` unless a framework serves the app under
-  // another prefix: `@sentry/solidstart` sets `sentryTunnelBasePath` to Vite's `base`.
-  const runtimeConfig = useRuntimeConfig() as { app?: { baseURL?: string }; sentryTunnelBasePath?: string };
-  setTunnelDefaults({ basePath: runtimeConfig.sentryTunnelBasePath || runtimeConfig.app?.baseURL });
+  // The runtime answers managed tunnel requests under the app's base path.
+  const runtimeConfig = useRuntimeConfig() as { app?: { baseURL?: string } };
+  setTunnelDefaults({ basePath: runtimeConfig.app?.baseURL });
 });

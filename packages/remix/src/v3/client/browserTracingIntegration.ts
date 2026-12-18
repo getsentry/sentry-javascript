@@ -47,15 +47,8 @@ function _browserTracingIntegration(options: Options = {}): Integration {
 }
 
 /**
- * Browser tracing for Remix 3.
- *
- * Page loads stay with the upstream integration, because they are ordinary document loads. Navigations
- * do not: `remix/component` intercepts links and form submissions through the Navigation API and never touches
- * History, so the upstream handler never fires.
- *
- * Spans are named through the route provider. Routes reach it from the server, with each HTML
- * response, so a span starts under a low cardinality name when its route is not known yet and is
- * renamed once the response arrives.
+ * Traces pageloads and navigations in Remix 3 apps, including navigations through `remix/component` links and forms,
+ * with spans named after the matched route.
  */
 export const browserTracingIntegration: typeof _browserTracingIntegration =
   defineIntegration(_browserTracingIntegration);

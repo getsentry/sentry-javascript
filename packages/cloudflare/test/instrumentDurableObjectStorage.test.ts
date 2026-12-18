@@ -490,7 +490,7 @@ function createMockStorage(): any {
     deleteAlarm: vi.fn().mockResolvedValue(undefined),
     deleteAll: vi.fn().mockResolvedValue(undefined),
     sync: vi.fn().mockResolvedValue(undefined),
-    transaction: vi.fn().mockImplementation(async (cb: () => unknown) => cb()),
+    transaction: vi.fn().mockImplementation(async (cb: (txn: unknown) => unknown) => cb({})),
     sql: {
       exec: vi.fn().mockReturnValue({ rowsRead: 0, rowsWritten: 0, toArray: () => [] }),
       databaseSize: 0,

@@ -1,3 +1,4 @@
+import type { AutoInstrumentOption } from '@sentry/bundler-plugins/core';
 import type { BuildTimeOptionsBase } from '@sentry/core';
 import type { SentryVitePluginOptions } from '@sentry/bundler-plugins/vite';
 import type { AutoInstrumentSelection } from './autoInstrument';
@@ -18,7 +19,7 @@ export type SentrySvelteKitPluginOptions = BuildTimeOptionsBase & {
    *
    * @default true (meaning, the plugin will instrument all of the above)
    */
-  autoInstrument?: boolean | AutoInstrumentSelection;
+  autoInstrument?: AutoInstrumentOption<AutoInstrumentSelection>;
 
   /**
    * Specify which SvelteKit adapter you're using.
@@ -43,4 +44,19 @@ export type SentrySvelteKitPluginOptions = BuildTimeOptionsBase & {
    * @default true`.
    */
   autoUploadSourceMaps?: boolean;
+
+  /**
+   * Options that are experimental and can change in a minor release.
+   */
+  _experimental?: {
+    /**
+     * Monitors the cron jobs of `vercel.json` with Sentry Crons when the app runs on Vercel.
+     * The monitor slug is the path of the cron job.
+     *
+     * Needs tracing (any sample rate), because a check-in starts and ends with the span of the cron request.
+     *
+     * @default false
+     */
+    vercelCronsMonitoring?: boolean;
+  };
 };

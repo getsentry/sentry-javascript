@@ -463,4 +463,8 @@ export const _nodeProfilingIntegration = ((): ProfilingIntegration<NodeClient> =
   };
 }) satisfies IntegrationFn;
 
+/**
+ * Captures CPU profiles of your Node.js app, so you can see which functions are slow. Not supported in worker
+ * threads.
+ */
 export const nodeProfilingIntegration = defineIntegration(_nodeProfilingIntegration);

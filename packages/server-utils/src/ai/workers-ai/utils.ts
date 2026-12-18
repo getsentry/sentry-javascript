@@ -23,11 +23,11 @@ import {
 import { GEN_AI_CHAT, GEN_AI_EMBEDDINGS, GEN_AI_DECIDE, GEN_AI_EXTRACT } from '@sentry/conventions/op';
 import { isObjectLike, stringify } from '@sentry/core';
 import type { Span, SpanAttributeValue } from '@sentry/core';
+import { getEvaluationInputMessages } from '../core/decide';
 import { GEN_AI_REQUEST_STREAM_ATTRIBUTE } from '../core/gen-ai-attributes';
 import {
   BLOB_SUBSTITUTE,
   extractSystemInstructions,
-  getEvaluationInputMessages,
   getTokenUsageAttributes,
   setOutputMessagesAttribute,
 } from '../core/utils';

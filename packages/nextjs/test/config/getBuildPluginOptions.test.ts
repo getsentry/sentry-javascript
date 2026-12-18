@@ -90,6 +90,17 @@ describe('getBuildPluginOptions', () => {
       expect(result.applicationKey).toBe('my-app-key');
     });
 
+    it('passes the raw `autoInstrument` option to the plugin', () => {
+      const result = getBuildPluginOptions({
+        sentryBuildOptions: { autoInstrument: false },
+        releaseName: mockReleaseName,
+        distDirAbsPath: mockDistDirAbsPath,
+        buildTool: 'webpack-client',
+      });
+
+      expect(result.autoInstrument).toBe(false);
+    });
+
     it.each(['webpack-nodejs', 'webpack-edge'] as const)('does not forward applicationKey for %s builds', buildTool => {
       const result = getBuildPluginOptions({
         sentryBuildOptions: { applicationKey: 'my-app-key' },
@@ -1120,6 +1131,22 @@ describe('getBuildPluginOptions', () => {
           excludeDebugStatements: true,
         },
       });
+    });
+
+    it.each([
+      ['webpack-client', true],
+      ['webpack-nodejs', false],
+      ['webpack-edge', false],
+      ['after-production-compile-webpack', false],
+    ] as const)('resolves `excludeTracing: { client: true }` for %s builds to %s', (buildTool, excludeTracing) => {
+      const result = getBuildPluginOptions({
+        sentryBuildOptions: { bundleSizeOptimizations: { excludeTracing: { client: true } } },
+        releaseName: mockReleaseName,
+        distDirAbsPath: mockDistDirAbsPath,
+        buildTool,
+      });
+
+      expect(result.bundleSizeOptimizations?.excludeTracing).toBe(excludeTracing);
     });
 
     it('passes top-level applicationKey, moduleMetadata and sourcemaps through to the plugin', () => {

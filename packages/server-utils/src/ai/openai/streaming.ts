@@ -4,6 +4,7 @@ import { getToolCallKey } from '../core/streaming-tool-calls';
 import type { GenAiSpanResult } from '../core/span-hooks';
 import { endStreamSpan } from '../core/utils';
 import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
+import { traceStream } from '../core/trace-stream';
 import { RESPONSE_EVENT_TYPES } from './constants';
 import type {
   ChatCompletionChunk,
@@ -243,7 +244,7 @@ function hasOutput(event: unknown): boolean {
  * @param beforeSpanEnd - Runs right before the span ends, with the error when the stream failed.
  * @returns An async generator yielding each event from the input stream.
  */
-export async function* instrumentStream<T>(
+export function instrumentStream<T>(
   stream: AsyncIterable<T>,
   span: Span,
   recordOutputs: boolean,
@@ -264,10 +265,9 @@ export async function* instrumentStream<T>(
     responsesApiToolCalls: [],
   };
 
-  const result: GenAiSpanResult<never> = {};
-
-  try {
-    for await (const event of stream) {
+  return traceStream(
+    stream,
+    event => {
       if (hasOutput(event)) {
         recordTimeToFirstChunk(span);
       }
@@ -276,14 +276,13 @@ export async function* instrumentStream<T>(
       } else if (isResponsesApiStreamEvent(event)) {
         processResponsesApiEvent(event, state, recordOutputs, span);
       }
-      yield event;
-    }
-  } catch (error) {
-    span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
-    result.error = error;
-    throw error;
-  } finally {
-    const allToolCalls = [...state.chatCompletionToolCalls.values(), ...state.responsesApiToolCalls];
-    endStreamSpan(span, { ...state, toolCalls: allToolCalls }, recordOutputs, () => beforeSpanEnd?.(result));
-  }
+    },
+    result => {
+      if ('error' in result) {
+        span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
+      }
+      const allToolCalls = [...state.chatCompletionToolCalls.values(), ...state.responsesApiToolCalls];
+      endStreamSpan(span, { ...state, toolCalls: allToolCalls }, recordOutputs, () => beforeSpanEnd?.(result));
+    },
+  );
 }

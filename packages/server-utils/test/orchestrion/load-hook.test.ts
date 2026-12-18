@@ -42,6 +42,21 @@ describe('createLoadHookTransform', () => {
     expect(code).toContain('orchestrion:@remix-run/component:run');
   });
 
+  it.each([
+    ['1.1.0', 'createRequestListener'],
+    ['1.2.0', 'createInternalRequestListener'],
+  ])('instruments the listener used by serve() in @remix-run/node-fetch-server %s', (version, listener) => {
+    const name = '@remix-run/node-fetch-server';
+    const dir = path.join(root, version, 'node_modules', name);
+    fs.mkdirSync(path.join(dir, 'dist', 'lib'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name, version }));
+    const file = path.join(dir, 'dist', 'lib', 'request-listener.js');
+
+    const code = transform(file, `export function ${listener}(handler, options) { return handler; }`);
+
+    expect(code).toContain('orchestrion:@remix-run/node-fetch-server:createRequestListener');
+  });
+
   it('leaves a file that is not in an instrumented package alone', () => {
     const other = path.join(root, 'node_modules', 'left-pad', 'index.js');
     fs.mkdirSync(path.dirname(other), { recursive: true });

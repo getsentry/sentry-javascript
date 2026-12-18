@@ -6,6 +6,7 @@
   "scripts": {
     "build": "nest build",
     "start": "node --import ./dist/instrument.js dist/main.js",
+    "start:platform-node": "node --import ./dist/instrument.js dist/main.platform-node.js",
     "start:bun": "bun dist-bun/main.js",
     "start:deno": "deno run -A --preload=@sentry/deno/import --preload=./dist/instrument.js dist/main.js",
     "start:cloudflare": "wrangler dev --config ./dist-cloudflare/nestjs_12/wrangler.json --port 3030",
@@ -17,7 +18,8 @@
     "test:build": "pnpm install && pnpm build",
     "test:build:bun": "pnpm install && pnpm build && bun ./bun-build.mjs",
     "test:build:cloudflare": "pnpm install && pnpm build && vite build",
-    "test:assert": "pnpm test"
+    "test:assert": "pnpm test",
+    "test:assert:platform-node": "NEST_ADAPTER=node pnpm test"
   },
   "dependencies": {
     "@nestjs/common": "12.5.1",
@@ -25,6 +27,7 @@
     "@nestjs/microservices": "12.5.1",
     "@nestjs/schedule": "^12.0.0",
     "@nestjs/platform-express": "12.5.1",
+    "@nestjs/platform-node": "12.5.1",
     "@sentry/bun": "file:../../packed/sentry-bun-packed.tgz",
     "@sentry/cloudflare": "file:../../packed/sentry-cloudflare-packed.tgz",
     "@sentry/deno": "file:../../packed/sentry-deno-packed.tgz",
@@ -47,6 +50,10 @@
   },
   "sentryTest": {
     "variants": [
+      {
+        "assert-command": "pnpm test:assert:platform-node",
+        "label": "nestjs-12 (platform-node)"
+      },
       {
         "runtime": "bun",
         "bun-version": "1.4.4",

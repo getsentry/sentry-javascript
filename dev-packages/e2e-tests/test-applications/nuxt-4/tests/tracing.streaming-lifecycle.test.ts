@@ -28,6 +28,7 @@ test.describe('distributed tracing', () => {
   });
 
   test('capture a distributed pageload trace', async ({ page }) => {
+    const PARAM = 'pageload-trace';
     const clientSpanPromise = waitForStreamedSpan('nuxt-4', span => {
       return (
         getSpanOp(span) === 'pageload' &&
@@ -97,6 +98,7 @@ test.describe('distributed tracing', () => {
     }) => {
       test.skip(isViteServer, NITRO_ONLY);
 
+      const PARAM = `client-${apiPrefix.replaceAll('/', '-')}`;
       const API_PATH = `${apiPrefix}/user/${PARAM}`;
 
       // The `http.client` span ends after the pageload segment, so it can be flushed in a later
@@ -110,10 +112,18 @@ test.describe('distributed tracing', () => {
         );
       });
       const ssrSpanPromise = waitForStreamedSpan('nuxt-4', span => {
-        return span.is_segment && span.name.includes('GET /test-param/user');
+        return (
+          span.is_segment &&
+          span.name.includes('GET /test-param/user') &&
+          span.attributes['url.path']?.value === `/test-param/user/${PARAM}`
+        );
       });
       const serverReqSpanPromise = waitForStreamedSpan('nuxt-4', span => {
-        return span.is_segment && span.name.includes(`GET ${apiPrefix}/user/`);
+        return (
+          span.is_segment &&
+          span.name.includes(`GET ${apiPrefix}/user/`) &&
+          span.attributes['url.path']?.value === API_PATH
+        );
       });
 
       // Navigate to the page which will trigger an API call from the client-side

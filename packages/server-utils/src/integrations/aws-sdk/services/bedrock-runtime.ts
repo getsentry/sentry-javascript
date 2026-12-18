@@ -15,6 +15,7 @@ import {
 import { GEN_AI_CHAT, GEN_AI_GENERATE_CONTENT } from '@sentry/conventions/op';
 import type { GenAiSpanHooks, GenAiSpanResult } from '../../../ai/core/span-hooks';
 import { runGenAiSpanEnd, runGenAiSpanStart } from '../../../ai/core/span-hooks';
+import { traceStream } from '../../../ai/core/trace-stream';
 import type { GenAiCallOptions, StreamResponseState } from '../../../ai/core/utils';
 import type { GenAiMessagePart } from '../../../ai/types';
 import {
@@ -539,7 +540,7 @@ function resolveStreamProcessor(modelId: string): StreamProcessor | undefined {
 }
 
 /** Collects the stream items into a state and sets the span attributes from it when the stream ends. */
-async function* instrumentStream<T>(
+function instrumentStream<T>(
   stream: AsyncIterable<T>,
   span: Span,
   abortSignal: AbortSignal | undefined,
@@ -553,22 +554,19 @@ async function* instrumentStream<T>(
     toolCalls: [],
     parts: recordOutputs ? [] : undefined,
   };
-  const result: GenAiSpanResult<never> = {};
-  try {
-    for await (const item of stream) {
-      processItem(item, state);
-      yield item;
-    }
-  } catch (error) {
-    span.setStatus(getErrorStatus(abortSignal));
-    result.error = error;
-    throw error;
-  } finally {
-    if (state.parts) {
-      setOutputMessages(span, state.parts);
-    }
-    endStreamSpan(span, state, false, () => beforeSpanEnd(result));
-  }
+  return traceStream(
+    stream,
+    item => processItem(item, state),
+    result => {
+      if ('error' in result) {
+        span.setStatus(getErrorStatus(abortSignal));
+      }
+      if (state.parts) {
+        setOutputMessages(span, state.parts);
+      }
+      endStreamSpan(span, state, false, () => beforeSpanEnd(result));
+    },
+  );
 }
 
 function processConverseStreamEvent(event: ConverseStreamOutput, state: BedrockStreamState): void {

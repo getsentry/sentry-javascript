@@ -5,6 +5,7 @@ import {
   GEN_AI_CONVERSATION_ID,
   GEN_AI_COST_TOTAL_TOKENS,
   GEN_AI_EMBEDDINGS_INPUT,
+  GEN_AI_FUNCTION_ID,
   GEN_AI_INPUT_MESSAGES,
   GEN_AI_OPERATION_NAME,
   GEN_AI_OUTPUT_MESSAGES,
@@ -645,6 +646,9 @@ export function registerVercelAiGenerationTests(version: '6' | '7', vercelAiVers
                 span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.vercelai',
               );
               expect(spans).toHaveLength(4);
+              for (const span of spans) {
+                expect(span.attributes[GEN_AI_FUNCTION_ID]?.value).toBe('weather_agent');
+              }
               const invokeAgentSpan = spans.find(span => span.name === 'invoke_agent weather_agent')!;
               expect(invokeAgentSpan.status).toBe('ok');
               expect(invokeAgentSpan.attributes[SENTRY_OP]?.value).toBe('gen_ai.invoke_agent');

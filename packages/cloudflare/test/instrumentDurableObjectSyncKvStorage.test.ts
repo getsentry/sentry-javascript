@@ -158,7 +158,7 @@ describe('instrumentDurableObjectSyncKvStorage', () => {
 
       const result = instrumented.list();
 
-      expect(result).toBe(entries);
+      expect([...result]).toEqual(entries);
     });
   });
 

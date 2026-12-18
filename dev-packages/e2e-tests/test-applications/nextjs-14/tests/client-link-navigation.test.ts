@@ -26,7 +26,6 @@ test('Creates a navigation span for `<Link replace />`', async ({ page }) => {
   });
 
   await page.goto('/navigation');
-  await page.waitForTimeout(3000);
   await page.getByText('Link Replace').click();
 
   expect(await navigationSpanPromise).toBeDefined();

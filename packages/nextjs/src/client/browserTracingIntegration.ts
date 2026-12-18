@@ -57,7 +57,7 @@ function _browserTracingIntegration(
 }
 
 /**
- * A custom browser tracing integration for Next.js.
+ * Traces pageloads and navigations in Next.js apps (App Router and Pages Router), with spans named after the route.
  */
 export const browserTracingIntegration: typeof _browserTracingIntegration =
   defineIntegration(_browserTracingIntegration);

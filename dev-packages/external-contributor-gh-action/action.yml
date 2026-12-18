@@ -8,5 +8,5 @@ inputs:
     required: false
     description: 'The association of the author'
 runs:
-  using: 'node20'
+  using: 'node24'
   main: 'index.mjs'

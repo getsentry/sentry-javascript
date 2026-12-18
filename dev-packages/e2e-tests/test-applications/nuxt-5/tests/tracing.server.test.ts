@@ -66,19 +66,37 @@ test('keeps the ok status of the render span when a route middleware redirects',
   expect(renderSpan?.attributes[HTTP_ROUTE]).toBeUndefined();
 });
 
-test('keeps the ok status of the render span for a URL that matches no page', async ({ request }) => {
+test('keeps the ok status of the render span when a page throws a 404 error', async ({ request }) => {
   const spansPromise = collectStreamedSpansUntilSegment(
     'nuxt-5',
-    span => span.attributes[URL_PATH]?.value === '/no-page-for-this-url',
+    span => span.attributes[URL_PATH]?.value === '/not-found-error',
     span => span.name === 'renderPage',
   );
 
-  const response = await request.get('/no-page-for-this-url');
+  const response = await request.get('/not-found-error');
 
   const renderSpan = (await spansPromise).find(span => span.name === 'renderPage');
 
   expect(response.status()).toBe(404);
   expect(renderSpan?.status).toBe('ok');
+});
+
+// Nuxt responds with a 404 before it renders the app (`experimental.early404`), so only the error page renders.
+test('sends only a `renderErrorPage` span for a URL that matches no page', async ({ request }) => {
+  const spansPromise = collectStreamedSpansUntilSegment(
+    'nuxt-5',
+    span => span.attributes[URL_PATH]?.value === '/no-page-for-this-url',
+    span => span.name === 'renderErrorPage',
+  );
+
+  const response = await request.get('/no-page-for-this-url');
+
+  const renderSpans = (await spansPromise).filter(span => span.attributes[SENTRY_ORIGIN]?.value === RENDER_ORIGIN);
+
+  expect(response.status()).toBe(404);
+  expect(renderSpans.map(({ name, status }) => ({ name, status }))).toEqual([
+    { name: 'renderErrorPage', status: 'ok' },
+  ]);
 });
 
 [

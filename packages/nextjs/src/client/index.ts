@@ -64,6 +64,12 @@ export function init(userOptions: BrowserOptions): Client | undefined {
     ...options,
   } satisfies BrowserOptions;
 
+  // Turbopack cannot set `__SENTRY_TRACING__` for the client only, so without this, manual spans would still be sent.
+  if (process.env._sentryTracing === 'false') {
+    delete opts.tracesSampleRate;
+    delete opts.tracesSampler;
+  }
+
   applyTunnelRouteOption(opts);
   // The managed tunnel is served under the app's `basePath` and `trailingSlash`, like every other route. Options the
   // user set win.

@@ -71,6 +71,8 @@ interface TrackedSpan {
   spanType: MastraSpanType;
   usage: SpanAttributes;
   recordingOptions: AttributeRecordingOptions;
+  /** This span's `agent_run` or the nearest one above it, set on start: the agent can end first. */
+  agentName?: string;
   evaluation?: ClassifierEvaluationCall;
 }
 
@@ -176,16 +178,17 @@ export class SentryMastraExporter implements MastraObservabilityExporter {
     const call: MastraCallInfo = { span };
     const recordingOptions = resolveGenAiCallRecording(this._options, call);
     const parentId = this._resolveParentId(span.parentSpanId);
-    const parentSpan = parentId ? this._spans.get(parentId)?.span : undefined;
+    const parentTracked = parentId ? this._spans.get(parentId) : undefined;
     const activeSpan = getActiveSpan();
+    const agentName = span.type === 'agent_run' ? (span.entityName ?? span.entityId) : parentTracked?.agentName;
 
     const sentrySpan = startInactiveSpan({
       name: getSpanName(span),
       startTime: span.startTime,
       // Prefer the Mastra parent so the tree stays together; else the active request span.
-      parentSpan: parentSpan ?? activeSpan,
+      parentSpan: parentTracked?.span ?? activeSpan,
       attributes: {
-        ...getSpanAttributes(span, recordingOptions),
+        ...getSpanAttributes(span, recordingOptions, agentName),
         // Only on start, so the id from `Sentry.setConversationId()`, applied on `spanStart`, is kept.
         [GEN_AI_CONVERSATION_ID]: span.attributes?.conversationId ?? span.metadata?.threadId,
         [SENTRY_OP]: getOperation(span.type)?.op,
@@ -205,7 +208,15 @@ export class SentryMastraExporter implements MastraObservabilityExporter {
       });
     }
 
-    this._trackSpan(span.id, { span: sentrySpan, call, spanType: span.type, usage: {}, recordingOptions, evaluation });
+    this._trackSpan(span.id, {
+      span: sentrySpan,
+      call,
+      spanType: span.type,
+      usage: {},
+      recordingOptions,
+      agentName,
+      evaluation,
+    });
   }
 
   /** Track a started span, ending any Sentry span that would otherwise be dropped without `end()`. */
@@ -247,7 +258,7 @@ export class SentryMastraExporter implements MastraObservabilityExporter {
   private _onSpanUpdated(span: MastraExportedSpan): void {
     const tracked = this._spans.get(span.id);
     if (tracked) {
-      tracked.span.setAttributes(getSpanAttributes(span, tracked.recordingOptions));
+      tracked.span.setAttributes(getSpanAttributes(span, tracked.recordingOptions, tracked.agentName));
     }
   }
 
@@ -258,8 +269,8 @@ export class SentryMastraExporter implements MastraObservabilityExporter {
       return;
     }
 
-    const { span: sentrySpan, recordingOptions } = tracked;
-    sentrySpan.setAttributes(getSpanAttributes(span, recordingOptions));
+    const { span: sentrySpan, recordingOptions, agentName } = tracked;
+    sentrySpan.setAttributes(getSpanAttributes(span, recordingOptions, agentName));
     sentrySpan.updateName(getSpanName(span));
 
     if (MODEL_SPAN_TYPES.has(span.type)) {

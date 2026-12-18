@@ -151,13 +151,11 @@ export function getUpdatedSourceMapSettings(
 
   // Without an upload, Sentry only turns source maps on when `sourcemaps.delete: false` keeps them.
   // TODO(v12): Remove the `disable-upload` case along with `sourcemaps.disable`.
-  if (
-    !(
-      (upload && hasSourceMapUploadCredentials(sentryPluginOptions)) ||
-      legacyDisable === 'disable-upload' ||
-      (sourcemaps?.delete === false && injectDebugIds)
-    )
-  ) {
+  if (!(
+    (upload && hasSourceMapUploadCredentials(sentryPluginOptions)) ||
+    legacyDisable === 'disable-upload' ||
+    (sourcemaps?.delete === false && injectDebugIds)
+  )) {
     return undefined;
   }
 

@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { waitForEnvelopeItem } from '@sentry-internal/test-utils';
+import { getRuntime, waitForEnvelopeItem } from '@sentry-internal/test-utils';
+
+test.skip(getRuntime() === 'cloudflare', 'Vercel Cron Jobs do not call Cloudflare Workers');
 
 test('Sends cron check-in envelope for successful cron job', async ({ request }) => {
   const inProgressEnvelopePromise = waitForEnvelopeItem('nextjs-16', envelope => {

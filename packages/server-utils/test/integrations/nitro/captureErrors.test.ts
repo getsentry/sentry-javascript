@@ -43,6 +43,17 @@ describe('nitro error capture', () => {
       });
     });
 
+    it('captures the path of a relative request URL', async () => {
+      const error = new Error('Database unavailable');
+
+      await captureNitroRequestError(error, { event: { req: { method: 'GET', url: '/users/42?include=profile' } } });
+
+      expect(captureExceptionSpy).toHaveBeenCalledWith(error, {
+        captureContext: { contexts: { nitro: { method: 'GET', path: '/users/42' } } },
+        mechanism: REQUEST_MECHANISM,
+      });
+    });
+
     it('captures the error with an empty nitro context when no context is passed', async () => {
       const error = new Error('Database unavailable');
 
@@ -68,6 +79,17 @@ describe('nitro error capture', () => {
 
     it.each([299, 500, 503])('captures an HTTPError with status %i', async status => {
       const error = makeHTTPError(status);
+
+      await captureNitroRequestError(error);
+
+      expect(captureExceptionSpy).toHaveBeenCalledWith(error, {
+        captureContext: { contexts: { nitro: {} } },
+        mechanism: REQUEST_MECHANISM,
+      });
+    });
+
+    it('captures a 4xx HTTPError that h3 marks as unhandled', async () => {
+      const error = Object.assign(makeHTTPError(401, new Error('Unauthorized')), { unhandled: true });
 
       await captureNitroRequestError(error);
 

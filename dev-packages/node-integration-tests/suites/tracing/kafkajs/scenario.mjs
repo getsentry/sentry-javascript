@@ -1,6 +1,7 @@
 import { Kafka } from 'kafkajs';
 
 async function run() {
+  const topic = process.env.KAFKA_TOPIC;
   const kafka = new Kafka({
     clientId: 'my-app',
     brokers: ['localhost:9092'],
@@ -13,15 +14,15 @@ async function run() {
   await producer.connect();
 
   await admin.createTopics({
-    topics: [{ topic: 'test-topic' }],
+    topics: [{ topic }],
   });
 
   const consumer = kafka.consumer({
-    groupId: 'test-group',
+    groupId: topic,
   });
 
   await consumer.connect();
-  await consumer.subscribe({ topic: 'test-topic', fromBeginning: true });
+  await consumer.subscribe({ topic, fromBeginning: true });
 
   // Resolve once the consumer has actually joined its group. A fixed sleep
   // here was racy on slow CI runners: if the producer sent before the
@@ -42,7 +43,7 @@ async function run() {
   await groupJoined;
 
   await producer.send({
-    topic: 'test-topic',
+    topic,
     messages: [
       {
         value: 'TEST_MESSAGE',

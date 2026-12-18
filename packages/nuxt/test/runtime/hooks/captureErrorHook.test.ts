@@ -1,6 +1,6 @@
 import * as SentryCore from '@sentry/core';
 import * as SentryCoreServer from '@sentry/core/server';
-import { H3Error } from 'h3';
+import { createError, H3Error } from 'h3';
 import { HTTPError } from 'nitro/h3';
 import type { CapturedErrorContext } from 'nitropack/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -38,11 +38,19 @@ const h3Majors = [
       error.statusCode = statusCode;
       return error;
     },
+    // Wraps a thrown error as the h3 v1 adapters do when it is not an `H3Error`
+    wrapThrownError: (thrown: Error): Error => {
+      const error = createError(thrown);
+      error.unhandled = true;
+      return error;
+    },
     event: { method: 'GET', path: '/users/42?include=profile' },
   },
   {
     name: 'h3 v2 (Nitro v3)',
     httpError: (message: string, statusCode: number): Error => new HTTPError({ message, status: statusCode }),
+    // Wraps a thrown error as h3 v2's `prepareResponse` does when it is not an `HTTPError`
+    wrapThrownError: (thrown: Error): Error => Object.assign(new HTTPError(thrown), { unhandled: true }),
     event: {
       req: new Request('http://localhost/users/42?include=profile'),
       url: new URL('http://localhost/users/42?include=profile'),
@@ -66,7 +74,7 @@ function recordTransactionNameOfNextCapture(): Array<string | undefined> {
   return transactionNames;
 }
 
-describe.each(h3Majors)('sentryCaptureErrorHook - $name', ({ httpError, event }) => {
+describe.each(h3Majors)('sentryCaptureErrorHook - $name', ({ httpError, wrapThrownError, event }) => {
   const mockErrorContext = { event } as unknown as CapturedErrorContext;
 
   beforeEach(() => {
@@ -114,6 +122,17 @@ describe.each(h3Majors)('sentryCaptureErrorHook - $name', ({ httpError, event })
     await sentryCaptureErrorHook(httpError('Redirect', 302), mockErrorContext);
 
     expect(SentryCore.captureException).not.toHaveBeenCalled();
+  });
+
+  it('captures a thrown 4xx error that h3 wraps and marks as unhandled', async () => {
+    const error = wrapThrownError(Object.assign(new Error('Upstream API returned 401'), { statusCode: 401 }));
+
+    await sentryCaptureErrorHook(error, mockErrorContext);
+
+    expect(SentryCore.captureException).toHaveBeenCalledWith(error, {
+      captureContext: { contexts: { nuxt: { test: 'context' } } },
+      mechanism: { handled: false, type: 'auto.function.nuxt.nitro' },
+    });
   });
 
   it('should capture HTTP errors with 5xx status codes', async () => {

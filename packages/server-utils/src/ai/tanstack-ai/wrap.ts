@@ -57,7 +57,7 @@ export function wrapAdapter(adapter: object, getChatSpan: () => Span | undefined
   });
 }
 
-function bindAsyncIterable<T>(iterable: AsyncIterable<T>, span: Span): AsyncIterable<T> {
+export function bindAsyncIterable<T>(iterable: AsyncIterable<T>, span: Span): AsyncIterable<T> {
   return {
     [Symbol.asyncIterator]() {
       const iterator = withActiveSpan(span, () => iterable[Symbol.asyncIterator]());

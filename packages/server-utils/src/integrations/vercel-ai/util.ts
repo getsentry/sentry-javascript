@@ -1,7 +1,7 @@
 /** Shared, state-free helpers for the Vercel AI (`ai`) channel subscribers, plus the streamed model-call tap. */
 
 import type { Span } from '@sentry/core';
-import { isObjectLike } from '@sentry/core';
+import { isObjectLike, SPAN_STATUS_ERROR } from '@sentry/core';
 import { recordTimeToFirstChunk } from '../../ai/core/time-to-first-chunk';
 
 /** Narrow to a string, or `undefined` for anything else. */
@@ -71,8 +71,9 @@ export { isReadableStream } from '../../ai/core/utils';
  * Wrap a streamed model call's `ReadableStream` so its chunks are observed as the SDK consumes them,
  * without altering what the SDK sees. Returns a replacement stream to swap onto `result.stream`.
  *
- * `onFinal` runs exactly once when the stream drains cleanly; `onError` runs exactly once if it errors
- * or is cancelled. Reading one source chunk per `pull` preserves the SDK's backpressure. The
+ * Exactly one of `onFinal` and `onError` runs once the stream settles. `onError` runs if reading fails
+ * or the stream carried an `error` chunk and then was cancelled or ended without a `finish` chunk;
+ * otherwise `onFinal` runs. Reading one source chunk per `pull` preserves the SDK's backpressure. The
  * `try/catch` around every read guarantees the owning span is always ended — a leaked open span on a
  * mid-stream failure would be worse than a slightly-less-enriched one.
  */
@@ -86,6 +87,7 @@ export function tapModelCallStream(
   const state: StreamedModelCallResult = { toolCalls: [] };
   let text = '';
   let settled = false;
+  let streamError: { error: unknown } | undefined;
 
   const finalize = (): void => {
     if (settled) {
@@ -111,10 +113,22 @@ export function tapModelCallStream(
       try {
         const { done, value } = await reader.read();
         if (done) {
-          finalize();
+          // We read ahead of the consumer, so a source that closes right after a retryable `error`
+          // chunk can drain before `ai` cancels it. Only a `finish` chunk proves the call completed.
+          if (streamError && state.finishReason === undefined) {
+            fail(streamError.error);
+          } else {
+            if (isErrorFinishReason(state.finishReason)) {
+              span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
+            }
+            finalize();
+          }
           controller.close();
 
           return;
+        }
+        if (isObjectLike(value) && value.type === 'error') {
+          streamError ??= { error: value.error };
         }
         if (hasOutput(value)) {
           recordTimeToFirstChunk(span);
@@ -127,13 +141,23 @@ export function tapModelCallStream(
       }
     },
     cancel(reason) {
-      // Consumer stopped reading early (e.g. a `break` out of `for await`); close out the span with
-      // whatever we have rather than leave it open. A non-error reason is a deliberate stop, not a failure.
-      finalize();
+      // `ai` >= 7.1.5 cancels an attempt that streamed a retryable `error` chunk before retrying it.
+      // Without one, the consumer stopped reading early (e.g. a `break` out of `for await`), so close
+      // out the span with whatever we have rather than leave it open.
+      if (streamError) {
+        fail(streamError.error);
+      } else {
+        finalize();
+      }
 
       return reader.cancel(reason);
     },
   });
+}
+
+/** v4/v5 finish chunks carry the finish reason as a string; v6+ as `{ unified, raw }`. */
+function isErrorFinishReason(finishReason: unknown): boolean {
+  return finishReason === 'error' || (isObjectLike(finishReason) && finishReason.unified === 'error');
 }
 
 /**
@@ -217,14 +241,4 @@ function accumulateChunk(state: StreamedModelCallResult, chunk: unknown): string
     default:
       return undefined;
   }
-}
-
-/** Maps each object value of `record` and keeps the other values as they are. */
-export function mapObjectValues(
-  record: Record<string, unknown>,
-  fn: (value: Record<string, unknown>, key: string) => unknown,
-): Record<string, unknown> {
-  return Object.fromEntries(
-    Object.entries(record).map(([key, value]) => [key, isObjectLike(value) ? fn(value, key) : value]),
-  );
 }

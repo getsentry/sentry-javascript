@@ -1,6 +1,6 @@
 import * as diagnosticsChannel from '../../utils/diagnosticsChannel';
 import type { IntegrationFn } from '@sentry/core';
-import { defineIntegration, waitForTracingChannelBinding } from '@sentry/core';
+import { defineIntegration } from '@sentry/core';
 import { subscribeGraphqlDiagnosticChannels, type GraphQLOptions } from './graphql-dc-subscriber';
 import type { OrchestrionChannelContext } from '../../orchestrion/types';
 import { CHANNELS } from '../../orchestrion/channels';
@@ -69,13 +69,11 @@ function setupNativeGraphQLInstrumentation(options: GraphQLOptions) {
 
   // Subscribe to graphql's native tracing channels (graphql >= 17).
   // This is a no-op on versions that don't publish to the channels, so it is always safe to call.
-  waitForTracingChannelBinding(() => {
-    subscribeGraphqlDiagnosticChannels(diagnosticsChannel.tracingChannel, options);
-  });
+  subscribeGraphqlDiagnosticChannels(diagnosticsChannel.tracingChannel, options);
 }
 
 /**
- * Instrument the graphql library.
- * This works for graphql v14-v17.
+ * Adds tracing for GraphQL operations (`graphql` >=14 <18), including parsing, validation and execution. Versions
+ * before 17 require the Sentry runtime hook (`--import`) or a Sentry bundler plugin.
  */
 export const graphqlIntegration = /* @__PURE__ */ defineIntegration(_graphqlIntegration);

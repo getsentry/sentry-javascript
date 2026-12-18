@@ -196,6 +196,12 @@ describe('makeAddSentryVitePlugin()', () => {
     );
   });
 
+  it('passes the raw `autoInstrument` option to sentryVitePlugin', () => {
+    makeAddSentryVitePlugin({ autoInstrument: false });
+
+    expect(sentryVitePluginSpy).toHaveBeenCalledWith(expect.objectContaining({ autoInstrument: false }));
+  });
+
   it.each([
     { name: 'client', consumer: 'client', expected: true },
     { name: 'ssr', consumer: 'server', expected: false },
