@@ -1,12 +1,9 @@
 ---
 name: write-tests
 description: >
-  Write high-quality unit tests (Vitest) and E2E tests (Playwright) following senior test-engineering
-  practices. Use this skill whenever asked to write tests, add test coverage, create test cases,
-  fix failing tests, add missing assertions, test a new feature, write specs, or cover edge cases.
-  Also trigger when the user says "write tests for", "add tests", "test this", "cover this",
-  "needs tests", "add E2E test", "add unit test", "test coverage", or when reviewing code and
-  noticing missing test coverage.
+  Write high-quality unit tests (Vitest), Node integration tests and E2E tests (Playwright) following
+  senior test-engineering practices. Use when writing, fixing or extending tests, or when a review
+  finds missing test coverage.
 ---
 
 # Write Tests
@@ -53,7 +50,8 @@ Follow these steps in order before writing any test code.
      `streamedAttribute`
    - Streamed spans: `waitForStreamedSpan`, `waitForStreamedSpans`,
      `collectStreamedSpansUntilSegment` and `getSpanOp` from `@sentry-internal/test-utils` (E2E);
-     the same names in `dev-packages/browser-integration-tests/utils/spanUtils.ts`
+     `dev-packages/browser-integration-tests/utils/spanUtils.ts` has its own `waitForStreamedSpan`,
+     `waitForStreamedSpans` and `getSpanOp`
 
 4. **Identify the behaviors that matter most** — edge cases, error paths, boundary conditions.
    Don't aim for quantity; aim for the tests that would catch real regressions.
@@ -109,15 +107,15 @@ checking anything. If a callback receives unexpected input, that's a bug in the 
 should fail, not quietly pass.
 
 ```typescript
-// Bad: silently satisfies the expectation if a non-transaction envelope arrives
+// Bad: silently satisfies the expectation if a non-span envelope arrives
 .expect((envelope: Envelope) => {
-  if (envelopeItemType(envelope) !== 'transaction') return;
+  if (envelopeItemType(envelope) !== 'span') return;
   // ... assertions that never run
 })
 
 // Good: hard-fails so you know the envelope type was wrong
 .expect((envelope: Envelope) => {
-  expect(envelopeItemType(envelope)).toBe('transaction');
+  expect(envelopeItemType(envelope)).toBe('span');
   // ... assertions always run
 })
 ```
@@ -386,25 +384,26 @@ createEsmAndCjsTests(__dirname, 'scenario.mjs', 'instrument.mjs', (createRunner,
 ```typescript
 // Good: one Node process, all combinations asserted in a single test run
 createEsmAndCjsTests(__dirname, 'scenario.mjs', 'instrument.mjs', (createRunner, test) => {
-  test('handles transactions for all route/method/path combinations', async () => {
+  test('creates server spans for all route/method combinations', async () => {
     const runner = createRunner();
-    const requests: Array<{ method: string; url: string }> = [];
-
-    for (const route of ['/sync', '/async']) {
-      for (const method of ['get', 'post', 'put', 'delete', 'patch']) {
-        const fullPath = `${route}${path}`;
-        runner.expect({
-          transaction: { transaction: `${method.toUpperCase()} ${fullPath}` },
-        });
-        requests.push({ method, url: fullPath });
-      }
-    }
+    const requests = ['/sync', '/async'].flatMap(route =>
+      (['get', 'post', 'put', 'delete', 'patch'] as const).map(method => ({
+        method,
+        route,
+        spans: runner.collectStreamedSpansUntilSegment(`${method.toUpperCase()} ${route}`),
+      })),
+    );
 
     const started = runner.start();
-    for (const req of requests) {
-      await started.makeRequest(req.method, req.url);
+    for (const { method, route } of requests) {
+      await started.makeRequest(method, route);
     }
     await started.completed();
+
+    for (const { spans } of requests) {
+      const root = (await spans).find(span => span.is_segment);
+      expect(root?.status).toBe('ok');
+    }
   }, 60_000);
 });
 ```
@@ -482,8 +481,9 @@ unrelated event from a parallel test, causing flaky passes or hangs.
 ### Asserting on spans
 
 With span streaming (the default), wait for the segment span and assert on the spans of its
-trace. The segment span ends last, so `collectStreamedSpansUntilSegment` has the whole trace when
-it resolves. Prefer asserting on the exact span count alongside individual field checks:
+trace. `collectStreamedSpansUntilSegment` resolves when the segment span arrives. If a child span can
+arrive later, pass a third argument that matches it, and the helper also waits for that span.
+Prefer asserting on the exact span count alongside individual field checks:
 
 ```typescript
 import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
@@ -539,11 +539,11 @@ per-case visibility:
 
 ```typescript
 // Bad: all routes tested in one test — a failure on /users skips /posts entirely
-test('captures transactions for all routes', async ({ baseURL }) => {
+test('captures server spans for all routes', async ({ baseURL }) => {
   for (const route of ['/users', '/posts', '/comments']) {
-    const txn = await waitForTransaction(APP_NAME, e => e.transaction === `GET ${route}`);
+    const spanPromise = waitForStreamedSpan(APP_NAME, span => span.is_segment && span.name === `GET ${route}`);
     await fetch(`${baseURL}${route}`);
-    expect(txn.contexts?.trace?.op).toBe('http.server');
+    expect((await spanPromise).status).toBe('ok');
   }
 });
 ```

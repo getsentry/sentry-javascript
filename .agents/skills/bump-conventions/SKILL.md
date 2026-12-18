@@ -20,8 +20,10 @@ npm view @sentry/conventions version
 
 Find every `package.json` that declares `@sentry/conventions` (use the Grep tool so `node_modules` and build output are skipped automatically) and bump each to the new version. There are two pin styles, and **each must keep its style**:
 
-- `packages/*` declare a caret range in `dependencies`, e.g. `"^0.15.1"` → `"^0.16.0"`
-- `dev-packages/*` test suites declare an exact pin in `devDependencies`, e.g. `"0.15.1"` → `"0.16.0"`
+- a caret range, e.g. `"^0.15.1"` → `"^0.16.0"`
+- an exact pin, e.g. `"0.15.1"` → `"0.16.0"`
+
+The style does not follow the directory: `packages/solidstart` has an exact pin, and some `dev-packages/*` have a caret range.
 
 Edit only the version string; leave the caret alone. If a file declares a version that matches neither the current caret nor the exact pin, list it and confirm with the user before touching it. Preserve each file's trailing newline.
 
@@ -41,7 +43,7 @@ grep -n '@sentry/conventions@' pnpm-lock.yaml
 
 ## 4. Check for breaking API changes
 
-A `conventions` bump can rename or remove exported attribute constants. If `pnpm run build:dev` fails, inspect the type errors and update usages in `src/` **and** `test/`. Heaviest consumers: `packages/core`, `packages/opentelemetry`, `packages/aws-serverless`.
+A `conventions` bump can rename or remove exported attribute constants. If `pnpm run build:dev` fails, inspect the type errors and update usages in `src/` **and** `test/`. Heaviest consumers: `packages/server-utils`, `packages/core`, `packages/nextjs`.
 
 Use LSP `findReferences` on the changed export to catch every call site. Do not paper over a rename with a cast.
 

@@ -43,7 +43,7 @@ pnpm run build && pnpm run build:tarball
 cd ../..
 ```
 
-**Option C: User Specifies Packages**
+**If the user names the packages**
 
 If the user says "I changed @sentry/node" or similar, rebuild just that package:
 
@@ -129,7 +129,7 @@ Here are frequently tested applications:
 - `react-create-hash-router` - React with React Router
 - `node-express-esm-loader` - Node.js Express with ESM
 - `sveltekit-2` - SvelteKit 2.x
-- `remix-2` - Remix 2.x
+- `create-remix-app-v2` - Remix 2.x
 - `nuxt-3` - Nuxt 3.x
 
 To see all available test apps:
