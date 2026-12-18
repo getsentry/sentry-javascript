@@ -35,8 +35,7 @@ function subscribe(): void {
 }
 
 /**
- * Auto-instruments `@modelcontextprotocol/sdk` (v1) `Client` instances:
- * outgoing requests get `mcp.client` spans and carry the trace context to the MCP server in `params._meta`.
- * Enabled by default. Requires the runtime hook or a bundler plugin (orchestrion) to inject the constructor channel.
+ * Adds tracing for requests sent by MCP clients (`@modelcontextprotocol/sdk` >=1.9.0 <2), and continues
+ * their traces in MCP servers instrumented with Sentry.
  */
 export const mcpClientIntegration = /* @__PURE__ */ defineIntegration(_mcpClientIntegration);
