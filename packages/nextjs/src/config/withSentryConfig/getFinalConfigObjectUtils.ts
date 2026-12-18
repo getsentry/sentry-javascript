@@ -1,3 +1,4 @@
+import { readVercelCronsJson } from '@sentry/bundler-plugins/core';
 import {
   _INTERNAL_CACHE_ORIGIN_META_TAG_NAME,
   _INTERNAL_RENDER_START_META_TAG_NAME,
@@ -323,30 +324,6 @@ export function getNextMajor(nextJsVersion: string | undefined): number | undefi
   return major;
 }
 
-/**
- * Reads the Vercel crons configuration from vercel.json.
- * Returns undefined if vercel.json doesn't exist or doesn't contain crons.
- */
-function readVercelCronsConfig(): VercelCronsConfig {
-  try {
-    const vercelJsonPath = path.join(process.cwd(), 'vercel.json');
-    const vercelJsonContents = fs.readFileSync(vercelJsonPath, 'utf8');
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-    const cronsConfig = JSON.parse(vercelJsonContents).crons as VercelCronsConfig;
-
-    if (cronsConfig && Array.isArray(cronsConfig) && cronsConfig.length > 0) {
-      return cronsConfig;
-    }
-    return undefined;
-  } catch (e) {
-    if ((e as { code: string }).code === 'ENOENT') {
-      return undefined;
-    }
-    debug.error('[@sentry/nextjs] Failed to read vercel.json for automatic cron job monitoring instrumentation', e);
-    return undefined;
-  }
-}
-
 /** Strategy for Vercel cron monitoring instrumentation */
 export type VercelCronsStrategy = 'spans' | 'wrapper';
 
@@ -385,12 +362,12 @@ export function maybeGetVercelCronsConfig(userSentryOptions: SentryBuildOptions)
     return result;
   }
 
-  const config = readVercelCronsConfig();
-  if (!config) {
+  const cronsJson = readVercelCronsJson(process.cwd());
+  if (!cronsJson) {
     return result;
   }
 
-  result.config = config;
+  result.config = JSON.parse(cronsJson) as VercelCronsConfig;
 
   if (experimentalEnabled && legacyEnabled) {
     debug.warn(
