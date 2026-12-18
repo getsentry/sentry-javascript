@@ -1,6 +1,15 @@
 import { expect, test } from '@playwright/test';
 import { getSpanOp, waitForError, waitForStreamedSpan } from '@sentry-internal/test-utils';
 
+test.use({
+  extraHTTPHeaders: async ({ extraHTTPHeaders }, use) => {
+    await use({
+      ...extraHTTPHeaders,
+      'sentry-trace': `${crypto.randomUUID().replaceAll('-', '')}-1121201211212012-1`,
+    });
+  },
+});
+
 test('Sends a loader error to Sentry', async ({ page }) => {
   const loaderErrorPromise = waitForError('create-remix-app-express', errorEvent => {
     return errorEvent?.exception?.values?.[0]?.value === 'Loader Error';
@@ -178,11 +187,18 @@ test('Reports a thrown plain object from an action', async ({ request }) => {
   expect(errorEvent.exception?.values?.[0]?.mechanism?.data?.function).toBe('remix.server.handleError');
 });
 
-test('Reports an SSR error and applies tags from wrapHandleErrorWithSentry', async ({ page }) => {
+test('Reports an SSR error and applies tags from wrapHandleErrorWithSentry', async ({ page, extraHTTPHeaders }) => {
+  const traceId = extraHTTPHeaders!['sentry-trace']!.split('-')[0];
   const spanPromise = waitForStreamedSpan('create-remix-app-express', span => {
+    if (span.trace_id !== traceId) {
+      return false;
+    }
     return getSpanOp(span) === 'http.server' && span.name === 'GET ssr-error' && span.status === 'error';
   });
   const errorPromise = waitForError('create-remix-app-express', errorEvent => {
+    if (errorEvent.contexts?.trace?.trace_id !== traceId) {
+      return false;
+    }
     return errorEvent.exception?.values?.[0]?.value === 'Sentry SSR Test Error';
   });
 
@@ -201,10 +217,14 @@ test('Reports an SSR error and applies tags from wrapHandleErrorWithSentry', asy
   });
 });
 
-test('Does not report a thrown redirect response on the server', async ({ page }) => {
+test('Does not report a thrown redirect response on the server', async ({ page, extraHTTPHeaders }) => {
+  const traceId = extraHTTPHeaders!['sentry-trace']!.split('-')[0];
   let serverErrorReceived = false;
 
   const errorPromise = waitForError('create-remix-app-express', errorEvent => {
+    if (errorEvent.contexts?.trace?.trace_id !== traceId) {
+      return false;
+    }
     if (errorEvent.platform === 'node') {
       serverErrorReceived = true;
       return true;

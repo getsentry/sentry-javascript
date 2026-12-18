@@ -1,8 +1,21 @@
 import { expect, test } from '@playwright/test';
 import { getSpanOp, waitForStreamedSpan } from '@sentry-internal/test-utils';
 
-test('Sends a pageload span to Sentry', async ({ page }) => {
+test.use({
+  extraHTTPHeaders: async ({ extraHTTPHeaders }, use) => {
+    await use({
+      ...extraHTTPHeaders,
+      'sentry-trace': `${crypto.randomUUID().replaceAll('-', '')}-1121201211212012-1`,
+    });
+  },
+});
+
+test('Sends a pageload span to Sentry', async ({ page, extraHTTPHeaders }) => {
+  const traceId = extraHTTPHeaders!['sentry-trace']!.split('-')[0];
   const spanPromise = waitForStreamedSpan('create-remix-app-express', span => {
+    if (span.trace_id !== traceId) {
+      return false;
+    }
     return getSpanOp(span) === 'pageload' && span.is_segment && span.name === '/';
   });
 
@@ -127,8 +140,12 @@ test('Does not inject sentry-trace and baggage when throwing an external redirec
   expect(baggage).toBeFalsy();
 });
 
-test('Pageload span is parameterized for a dynamic route', async ({ page }) => {
+test('Pageload span is parameterized for a dynamic route', async ({ page, extraHTTPHeaders }) => {
+  const traceId = extraHTTPHeaders!['sentry-trace']!.split('-')[0];
   const spanPromise = waitForStreamedSpan('create-remix-app-express', span => {
+    if (span.trace_id !== traceId) {
+      return false;
+    }
     return getSpanOp(span) === 'pageload' && span.is_segment && span.name === '/error-boundary-capture/:id';
   });
 
@@ -139,8 +156,12 @@ test('Pageload span is parameterized for a dynamic route', async ({ page }) => {
   expect(span.attributes['sentry.segment.name.source']?.value).toBe('route');
 });
 
-test('Pageload span is parameterized for a 2-level nested route', async ({ page }) => {
+test('Pageload span is parameterized for a 2-level nested route', async ({ page, extraHTTPHeaders }) => {
+  const traceId = extraHTTPHeaders!['sentry-trace']!.split('-')[0];
   const spanPromise = waitForStreamedSpan('create-remix-app-express', span => {
+    if (span.trace_id !== traceId) {
+      return false;
+    }
     return getSpanOp(span) === 'pageload' && span.is_segment && span.name === '/users/:userId/posts/:postId';
   });
 
@@ -151,8 +172,12 @@ test('Pageload span is parameterized for a 2-level nested route', async ({ page 
   expect(span.attributes['sentry.segment.name.source']?.value).toBe('route');
 });
 
-test('Pageload span is parameterized for a deeply nested route', async ({ page }) => {
+test('Pageload span is parameterized for a deeply nested route', async ({ page, extraHTTPHeaders }) => {
+  const traceId = extraHTTPHeaders!['sentry-trace']!.split('-')[0];
   const spanPromise = waitForStreamedSpan('create-remix-app-express', span => {
+    if (span.trace_id !== traceId) {
+      return false;
+    }
     return getSpanOp(span) === 'pageload' && span.is_segment && span.name === '/deeply/:nested/:structure/:id';
   });
 
@@ -163,8 +188,12 @@ test('Pageload span is parameterized for a deeply nested route', async ({ page }
   expect(span.attributes['sentry.segment.name.source']?.value).toBe('route');
 });
 
-test('Pageload span is parameterized for a flat dot-notation route', async ({ page }) => {
+test('Pageload span is parameterized for a flat dot-notation route', async ({ page, extraHTTPHeaders }) => {
+  const traceId = extraHTTPHeaders!['sentry-trace']!.split('-')[0];
   const spanPromise = waitForStreamedSpan('create-remix-app-express', span => {
+    if (span.trace_id !== traceId) {
+      return false;
+    }
     return getSpanOp(span) === 'pageload' && span.is_segment && span.name === '/products/:productId/reviews/:reviewId';
   });
 

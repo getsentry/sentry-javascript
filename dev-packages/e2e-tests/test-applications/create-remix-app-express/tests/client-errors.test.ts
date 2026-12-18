@@ -1,8 +1,21 @@
 import { expect, test } from '@playwright/test';
 import { waitForError } from '@sentry-internal/test-utils';
 
-test('Sends a client-side exception to Sentry', async ({ page }) => {
+test.use({
+  extraHTTPHeaders: async ({ extraHTTPHeaders }, use) => {
+    await use({
+      ...extraHTTPHeaders,
+      'sentry-trace': `${crypto.randomUUID().replaceAll('-', '')}-1121201211212012-1`,
+    });
+  },
+});
+
+test('Sends a client-side exception to Sentry', async ({ page, extraHTTPHeaders }) => {
+  const traceId = extraHTTPHeaders!['sentry-trace']!.split('-')[0];
   const errorPromise = waitForError('create-remix-app-express', errorEvent => {
+    if (errorEvent.contexts?.trace?.trace_id !== traceId) {
+      return false;
+    }
     return errorEvent.exception?.values?.[0].value === 'I am an error!';
   });
 
@@ -93,9 +106,13 @@ test('Reports a click error with stacktrace and mechanism', async ({ page }) => 
   expect(frames?.[frames.length - 1]?.function).toBe('onClick');
 });
 
-test('Does not report SSR errors on the client', async ({ page }) => {
+test('Does not report SSR errors on the client', async ({ page, extraHTTPHeaders }) => {
+  const traceId = extraHTTPHeaders!['sentry-trace']!.split('-')[0];
   let clientErrorReceived = false;
   const errorPromise = waitForError('create-remix-app-express', errorEvent => {
+    if (errorEvent.contexts?.trace?.trace_id !== traceId) {
+      return false;
+    }
     // The server SDK emits the same error with `platform: 'node'` — only flag browser envelopes.
     if (errorEvent.platform === 'javascript' && errorEvent.exception?.values?.[0]?.value === 'Sentry SSR Test Error') {
       clientErrorReceived = true;
@@ -113,9 +130,13 @@ test('Does not report SSR errors on the client', async ({ page }) => {
   expect(clientErrorReceived).toBe(false);
 });
 
-test('Does not report thrown redirect responses on the client', async ({ page }) => {
+test('Does not report thrown redirect responses on the client', async ({ page, extraHTTPHeaders }) => {
+  const traceId = extraHTTPHeaders!['sentry-trace']!.split('-')[0];
   let clientErrorReceived = false;
   const errorPromise = waitForError('create-remix-app-express', errorEvent => {
+    if (errorEvent.contexts?.trace?.trace_id !== traceId) {
+      return false;
+    }
     if (errorEvent.platform === 'javascript') {
       clientErrorReceived = true;
       return true;
