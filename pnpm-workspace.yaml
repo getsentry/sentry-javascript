@@ -146,12 +146,6 @@ minimumReleaseAgeExclude:
   - '@rolldown/binding-win32-arm64-msvc@1.5.0'
   - '@rolldown/binding-win32-x64-msvc@1.5.0'
   - rolldown@1.5.0
-  - '@oxlint-tsgolint/darwin-arm64@7.1.2000'
-  - '@oxlint-tsgolint/darwin-x64@7.1.2000'
-  - '@oxlint-tsgolint/linux-arm64@7.1.2000'
-  - '@oxlint-tsgolint/linux-x64@7.1.2000'
-  - '@oxlint-tsgolint/win32-arm64@7.1.2000'
-  - '@oxlint-tsgolint/win32-x64@7.1.2000'
   - '@typescript/typescript-aix-ppc64@7.1.2'
   - '@typescript/typescript-android-arm64@7.1.2'
   - '@typescript/typescript-darwin-arm64@7.1.2'
@@ -173,5 +167,4 @@ minimumReleaseAgeExclude:
   - '@typescript/typescript-sunos-x64@7.1.2'
   - '@typescript/typescript-win32-arm64@7.1.2'
   - '@typescript/typescript-win32-x64@7.1.2'
-  - oxlint-tsgolint@7.1.2000
   - typescript@7.1.2
