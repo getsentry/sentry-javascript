@@ -21,5 +21,4 @@ const config = getPlaywrightConfig({
 export default {
   ...config,
   globalSetup: './global-setup.mjs',
-  globalTeardown: './global-teardown.mjs',
 };
