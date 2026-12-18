@@ -20,5 +20,6 @@ const config = getPlaywrightConfig({
 
 export default {
   ...config,
+  workers: 4,
   globalSetup: './global-setup.mjs',
 };
