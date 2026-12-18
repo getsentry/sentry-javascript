@@ -185,7 +185,8 @@ function enableNitroTracingChannels(nitro: NitroLike): void {
 
 /**
  * Registers the Sentry runtime plugin as the first Nitro plugin. It imports the server config, so `Sentry.init()`
- * runs before the other plugins load, and then captures the errors of the app and its tasks.
+ * runs before the other plugins load, and then captures the errors of the app and its tasks and serves the managed
+ * tunnel under the app's base path.
  *
  * The plugin is a virtual module, so it is always bundled and can import Nitro's virtual modules. The server config
  * needs no `definePlugin` and Nitro needs no `serverDir` to find it.
@@ -198,9 +199,10 @@ function registerRuntimePlugin(nitro: NitroLike, serverConfigFile: string | fals
     [
       importedConfigFile ? `import ${stringifyForCodeInjection(importedConfigFile)};` : '',
       'import { tasks } from "#nitro/virtual/tasks";',
+      'import { useRuntimeConfig } from "nitro/runtime-config";',
       `import { setupSentryNitroApp } from ${stringifyForCodeInjection(getRuntimePluginPath())};`,
       'export default function sentryNitroPlugin(nitroApp) {',
-      '  setupSentryNitroApp(nitroApp, tasks);',
+      '  setupSentryNitroApp(nitroApp, tasks, useRuntimeConfig());',
       '}',
       '',
     ].join('\n');

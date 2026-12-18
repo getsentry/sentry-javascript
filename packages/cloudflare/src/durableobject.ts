@@ -264,17 +264,45 @@ function getRpcMethodDescriptor(
   return descriptor;
 }
 
+// A method that is neither writable nor configurable cannot be replaced on its prototype (Void's
+// `defineDurableState()` defines its methods that way). The wrappers of such methods are on an
+// object that goes between the instance and its prototype, one for each prototype. The runtime
+// finds them there, because it reads an RPC method through the prototype chain of the instance.
+const lockedRpcMethodWrappers = new WeakMap<object, object>();
+
 /**
  * Wraps eligible methods on the instance's prototype chain once per class.
  */
 function instrumentPrototypeRpcMethods(obj: object, excludedMethods?: ReadonlySet<string>): void {
-  let prototype: object | null = Object.getPrototypeOf(obj);
+  const instancePrototype: object | null = Object.getPrototypeOf(obj);
+  let lockedWrappers = instancePrototype ? lockedRpcMethodWrappers.get(instancePrototype) : undefined;
+  const seenNames = new Set<string>();
+  let prototype = instancePrototype;
 
   while (prototype && prototype !== Object.prototype) {
     for (const methodName of Object.getOwnPropertyNames(prototype)) {
+      const isOverridden = seenNames.has(methodName);
+      seenNames.add(methodName);
+
       const descriptor = getRpcMethodDescriptor(obj, prototype, methodName, excludedMethods);
 
       if (!descriptor) {
+        continue;
+      }
+
+      if (!descriptor.writable && !descriptor.configurable) {
+        // A wrapper in front of the prototype chain would hide the method that overrides this one.
+        if (!isOverridden && !(lockedWrappers && Object.prototype.hasOwnProperty.call(lockedWrappers, methodName))) {
+          if (!lockedWrappers) {
+            lockedWrappers = Object.create(instancePrototype) as object;
+            lockedRpcMethodWrappers.set(instancePrototype as object, lockedWrappers);
+          }
+
+          const wrapped = createRpcPrototypeWrapper(methodName, descriptor.value as UncheckedMethod);
+          Object.defineProperty(lockedWrappers, methodName, { ...descriptor, value: wrapped });
+          markAsInstrumented(wrapped);
+        }
+
         continue;
       }
 
@@ -291,6 +319,12 @@ function instrumentPrototypeRpcMethods(obj: object, excludedMethods?: ReadonlySe
     }
 
     prototype = Object.getPrototypeOf(prototype);
+  }
+
+  if (lockedWrappers) {
+    // `Reflect.setPrototypeOf` returns false for an instance that is not extensible. It does not
+    // throw, so construction never fails here.
+    Reflect.setPrototypeOf(obj, lockedWrappers);
   }
 }
 

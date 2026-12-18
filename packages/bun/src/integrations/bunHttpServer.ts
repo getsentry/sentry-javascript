@@ -134,21 +134,8 @@ const _bunHttpServerIntegration = ((options: BunHttpServerOptions = {}) => {
 }) satisfies IntegrationFn;
 
 /**
- * Instruments incoming `node:http`/`node:https` server requests under the Bun runtime.
- *
- * Unlike Node.js, Bun does not emit the `http.server.request.start` diagnostics channel that the
- * Node SDK relies on to isolate each incoming request. As a result, servers built on `node:http`
- * (such as Next.js running via `bun --bun`) do not get a fresh isolation scope and trace per request,
- * so unrelated requests can end up sharing one trace.
- *
- * This closes that gap by patching `http.Server.prototype.emit` and, on the first `'request'` event
- * of each server, handing that server to the same core instrumentation the Node SDK uses
- * (`getHttpServerSubscriptions` → `instrumentServer`). We patch the prototype (not `createServer`)
- * because the server is typically created before Sentry is initialized — e.g. Next.js creates and
- * `listen()`s its server before running the `instrumentation.ts` `register()` hook that loads the
- * Sentry config.
- *
- * This is intended for `node:http`-based servers. For `Bun.serve`, use {@link bunServerIntegration}.
+ * Traces incoming requests to `node:http` servers running on Bun (for example Next.js with `bun --bun`) and keeps
+ * each request in its own trace. For `Bun.serve`, use {@link bunServerIntegration}.
  *
  * ```js
  * Sentry.init({

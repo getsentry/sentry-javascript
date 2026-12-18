@@ -110,7 +110,7 @@ test('captures Vercel AI agent spans (invoke_agent, generate_content, execute_to
   }
 });
 
-// eve >= 1.0.0-rc.10 takes `Sentry.eveInstrumentation()`'s trace policy, so content reaches `ai`'s channel and only
+// The trace policy in `agent/instrumentation/otel.ts` lets content reach `ai`'s channel, so only
 // Sentry's `dataCollection.genAI` (`SENTRY_GENAI_CONTENT=off`) turns it off. eve 0.x ignores the trace policy and
 // withholds content in production.
 const genAIContentOff = process.env.SENTRY_GENAI_CONTENT === 'off';

@@ -42,6 +42,7 @@ local.log
 .rpt2_cache
 
 lint-results.json
+dev-packages/size-limit-gh-action/install-sizes.json
 trace.zip
 
 # legacy

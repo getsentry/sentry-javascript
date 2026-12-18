@@ -136,7 +136,7 @@ export const SENTRY_INSTRUMENTATIONS = /* @__PURE__ */ ((): InstrumentationConfi
  *
  * Excluding them at runtime is correct, not just a way to silence the warning:
  * these libraries publish their own tracing channels, and their integrations
- * subscribe through `setupOnce()` / `waitForTracingChannelBinding`,
+ * subscribe through `setupOnce()`,
  * independently of the module-injected snippet. That snippet only fires
  * `orchestrion.module-injected`, which drives the `setup()` /
  * `invokeOrchestrionInstrumentation` path; for a native-channel version that

@@ -4,9 +4,8 @@ import { togetherAiModuleNames } from '../orchestrion/config/together-ai';
 import { createOpenAiCompatibleIntegration } from './openai-compatible';
 
 /**
- * Instruments the `together-ai` client (chat completions and embeddings). Together speaks the OpenAI wire
- * format, so this reuses the openai span/streaming logic; see `createOpenAiCompatibleIntegration`. Requires
- * the Sentry runtime hook or bundler plugin so the diagnostics channels get injected into `together-ai`.
+ * Adds tracing for chat completions and embeddings made with the `together-ai` SDK (>=0.6.0 <2). Requires the Sentry
+ * runtime hook (`--import`) or a Sentry bundler plugin.
  */
 export const togetherAIIntegration = /* @__PURE__ */ (() =>
   defineIntegration(

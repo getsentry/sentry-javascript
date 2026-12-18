@@ -25,9 +25,9 @@ export function createNitroModule(sentryOptions?: SentryNitroOptions, sentryEnab
           setIsNitroDevServer();
         }
 
-        // `sentryTunnelBasePath` is set by `@sentry/solidstart`, whose app is served under Vite's `base`.
-        const tunnelBasePath = nitro.options.runtimeConfig.sentryTunnelBasePath as string | undefined;
-        setTunnelDefaults({ basePath: tunnelBasePath || nitro.options.baseURL });
+        // Nitro fills `app.baseURL` from `baseURL`, unless a framework such as `@sentry/solidstart` set it.
+        const app = nitro.options.runtimeConfig.app as { baseURL?: string } | undefined;
+        setTunnelDefaults({ basePath: app?.baseURL || nitro.options.baseURL });
       }
     },
   };

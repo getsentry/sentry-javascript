@@ -194,9 +194,18 @@ async function instrumentHandle(
 ): Promise<Response> {
   const requestStart = timestampInSeconds();
   const routeId = event.route?.id;
+  const kitRootSpan = event.tracing?.enabled ? event.tracing.root : undefined;
 
   if (!routeId && !options.handleUnknownRoutes) {
-    return resolve(event);
+    const res = await resolve(event);
+
+    // With SvelteKit's tracing, Kit has already started a root span for this request, and the SDK sends it.
+    // Without the response status, that span reports a 404 as a successful request.
+    if (kitRootSpan) {
+      setHttpStatus(kitRootSpan, res.status);
+    }
+
+    return res;
   }
 
   // caching the result of the version check in `options.injectFetchProxyScript`
@@ -234,7 +243,6 @@ async function instrumentHandle(
         // https://github.com/getsentry/sentry-javascript/issues/14583
         normalizedRequest: winterCGRequestToRequestData(event.request),
       });
-      const kitRootSpan = event.tracing?.enabled ? event.tracing?.root : undefined;
 
       if (kitRootSpan) {
         // Update the root span emitted from SvelteKit to resemble a `http.server` span
@@ -281,8 +289,10 @@ async function instrumentHandle(
         }),
       });
 
-      if (sentrySpan) {
-        setHttpStatus(sentrySpan, res.status);
+      // Kit sets the response status on its `sveltekit.resolve` span only, so its root span gets the status here.
+      const requestSpan = sentrySpan ?? kitRootSpan;
+      if (requestSpan) {
+        setHttpStatus(requestSpan, res.status);
       }
 
       return res;

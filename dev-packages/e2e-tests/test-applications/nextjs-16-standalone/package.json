@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@sentry/nextjs": "file:../../packed/sentry-nextjs-packed.tgz",
+    "@sentry/node-native": "file:../../packed/sentry-node-native-packed.tgz",
     "next": "16.5.1",
     "react": "19.1.0",
     "react-dom": "19.1.0"
@@ -40,17 +41,19 @@
         "build-command": "pnpm test:build-webpack",
         "label": "nextjs-16-standalone (webpack)",
         "assert-command": "pnpm test:assert"
-      },
-      {
-        "build-command": "pnpm test:build-latest",
-        "label": "nextjs-16-standalone (latest, turbopack)",
-        "assert-command": "pnpm test:assert"
       }
     ],
     "canaryVariants": [
       {
         "build-command": "pnpm test:build-canary",
         "label": "nextjs-16-standalone (canary, turbopack)",
+        "assert-command": "pnpm test:assert"
+      }
+    ],
+    "optionalVariants": [
+      {
+        "build-command": "pnpm test:build-latest",
+        "label": "nextjs-16-standalone (latest, turbopack)",
         "assert-command": "pnpm test:assert"
       }
     ]

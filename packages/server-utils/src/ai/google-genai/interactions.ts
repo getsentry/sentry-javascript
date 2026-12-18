@@ -20,6 +20,7 @@ import type { Span, SpanAttributeValue } from '@sentry/core';
 import { isObjectLike, SPAN_STATUS_ERROR, stringify } from '@sentry/core';
 import type { GenAiSpanResult } from '../core/span-hooks';
 import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
+import { traceStream } from '../core/trace-stream';
 import type { StreamResponseState } from '../core/utils';
 import { endStreamSpan, getErrorStatus, getTokenUsageAttributes } from '../core/utils';
 import type { GenAiMessage, GenAiMessagePart } from '../types';
@@ -207,7 +208,7 @@ export function addInteractionResponseAttributes(span: Span, response: unknown, 
 }
 
 /** Collects the streamed events. Usage, id and model arrive on the final `interaction.complete(d)` event. */
-export async function* instrumentInteractionStream(
+export function instrumentInteractionStream(
   stream: AsyncIterable<unknown>,
   span: Span,
   recordOutputs: boolean,
@@ -218,10 +219,9 @@ export async function* instrumentInteractionStream(
   const outputParts: GenAiMessagePart[] = [];
   // From 2.0 a tool call starts with a `step.start` event, and its arguments can follow as `arguments_delta` parts.
   const toolCalls = new Map<unknown, GenAiMessagePart>();
-  const result: GenAiSpanResult<never> = {};
-
-  try {
-    for await (const event of stream) {
+  return traceStream(
+    stream,
+    event => {
       if (isObjectLike(event)) {
         if (event.event_type === 'step.start' && isObjectLike(event.step) && event.step.type === 'function_call') {
           recordTimeToFirstChunk(span);
@@ -252,16 +252,15 @@ export async function* instrumentInteractionStream(
           span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
         }
       }
-      yield event;
-    }
-  } catch (error) {
-    span.setStatus(getErrorStatus(abortSignal));
-    result.error = error;
-    throw error;
-  } finally {
-    if (recordOutputs) {
-      setOutputMessagesAttribute(span, outputParts);
-    }
-    endStreamSpan(span, state, recordOutputs, () => beforeSpanEnd?.(result));
-  }
+    },
+    result => {
+      if ('error' in result) {
+        span.setStatus(getErrorStatus(abortSignal));
+      }
+      if (recordOutputs) {
+        setOutputMessagesAttribute(span, outputParts);
+      }
+      endStreamSpan(span, state, recordOutputs, () => beforeSpanEnd?.(result));
+    },
+  );
 }

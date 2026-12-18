@@ -1,5 +1,6 @@
 import { addNitroPlugin, createResolver } from '@nuxt/kit';
 import type { Nuxt } from '@nuxt/schema';
+import { readVercelCronsJson } from '@sentry/bundler-plugins/core';
 import { consoleSandbox } from '@sentry/core';
 import type { Nitro } from 'nitropack/types';
 import type { SentryNuxtModuleOptions } from '../common/types';
@@ -41,7 +42,10 @@ export function setupNitroServer(
     injectMode === 'top-level-import' || injectMode === 'experimental_dynamic-import' ? injectMode : undefined;
 
   if (serverConfigFile && !deprecatedInjectMode) {
-    addServerConfigPlugin(nuxt, serverConfigFile, !isNitroV3, hasCloudflareOptionsFile);
+    const vercelCronsJson = moduleOptions._experimental?.vercelCronsMonitoring
+      ? readVercelCronsJson(nuxt.options.rootDir)
+      : undefined;
+    addServerConfigPlugin(nuxt, serverConfigFile, !isNitroV3, hasCloudflareOptionsFile, vercelCronsJson);
   }
 
   if (isNitroV3) {

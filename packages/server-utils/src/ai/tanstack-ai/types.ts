@@ -34,7 +34,7 @@ export interface TanstackAITool {
 /** Mirrors `ModelMessage`. */
 export interface TanstackAIModelMessage {
   role: 'user' | 'assistant' | 'tool';
-  content: string | null | Array<{ type: string; content?: string }>;
+  content: string | null | Array<{ type: string; content?: string; source?: unknown }>;
   toolCalls?: Array<{ id: string; function?: { name: string; arguments: string } }>;
   toolCallId?: string;
 }

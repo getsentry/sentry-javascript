@@ -1,4 +1,5 @@
 import * as Sentry from '@sentry/nextjs';
+import { eventLoopBlockIntegration } from '@sentry/node-native';
 
 Sentry.init({
   environment: 'qa', // dynamic sampling bias to keep transactions
@@ -6,5 +7,6 @@ Sentry.init({
   tunnel: `http://localhost:3031/`, // proxy server
   tracesSampleRate: 1.0,
   dataCollection: { userInfo: true },
+  integrations: [eventLoopBlockIntegration()],
   // debug: true,
 });

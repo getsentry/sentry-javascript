@@ -68,7 +68,7 @@ function isCatchResponse(response: Response): boolean {
 }
 
 /**
- * Sentry utility to be used in place of `handleError` function of Remix v2
+ * Sentry utility to be used in place of `handleError` function of Remix 2
  * Remix Docs: https://remix.run/docs/en/main/file-conventions/entry.server#handleerror
  *
  * Should be used in `entry.server` like:

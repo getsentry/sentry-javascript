@@ -36,7 +36,7 @@ import type { StartSpanOptions } from './types/startSpanOptions';
 import type { Transport, TransportMakeRequestResponse } from './types/transport';
 import type { ResolvedDataCollection } from './types/datacollection';
 import { createClientReportEnvelope } from './utils/clientreport';
-import { setDedupeContext } from './utils/dedupeContext';
+import { markAsNeverSent } from './utils/dedupeContext';
 import { consoleSandbox, debug } from './utils/debug-logger';
 import { dsnToString, makeDsn } from './utils/dsn';
 import { addItemToEnvelope, createAttachmentEnvelopeItem, getDataCategoryByType } from './utils/envelope';
@@ -1370,8 +1370,7 @@ export abstract class Client<O extends ClientOptions = ClientOptions> {
       return resolvedSyncPromise();
     }
 
-    // The error is never sent, so it must not make a later copy of it a duplicate.
-    setDedupeContext(hint, { mode: 'ignore' });
+    markAsNeverSent(hint);
     // The `_applyFilters` call below holds a promise buffer slot until it settles. With an async event processor or
     // `beforeSend`, many sampled-out errors at the same time can fill the buffer. The client then drops errors that it
     // would otherwise send, with `queue_overflow`. `ServerRuntimeClient` overrides this method to run the filters

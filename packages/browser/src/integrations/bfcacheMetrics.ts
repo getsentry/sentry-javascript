@@ -52,7 +52,8 @@ interface CollectedReason {
 }
 
 /**
- * Captures bfcache hit/miss counters and Chromium notRestoredReasons when available.
+ * Captures metrics on how often pages are restored from the browser's back/forward cache and, in Chromium-based
+ * browsers, why a page couldn't be restored.
  */
 export const bfcacheMetricsIntegration = defineIntegration(
   (options: Partial<BFCacheMetricsIntegrationOptions> = {}) => {

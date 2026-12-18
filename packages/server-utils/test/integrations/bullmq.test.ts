@@ -657,7 +657,7 @@ describe('SentryBullMQMeter', () => {
   describe('gauge', () => {
     it('delegates record to metrics.gauge', () => {
       const telemetry = new BullMQTelemetry({ enableMetrics: true });
-      const gauge = telemetry.meter!.createGauge!('bullmq.queue.jobs', { unit: '{jobs}' });
+      const gauge = telemetry.meter!.createGauge('bullmq.queue.jobs', { unit: '{jobs}' });
 
       gauge.record(37, { 'queue.name': 'reports' });
 

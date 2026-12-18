@@ -9,7 +9,6 @@ github_orgs = ["getsentry"]
 
 github_repos = ["getsentry/skills", "anthropics/skills"]
 
-
 [[skills]]
 name = "dotagents"
 source = "getsentry/dotagents"

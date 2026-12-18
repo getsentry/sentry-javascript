@@ -1,9 +1,10 @@
 import type { EventEnvelopeHeaders, Span } from '@sentry/core';
-import { SENTRY_SEGMENT_NAME_SOURCE, HTTP_ROUTE } from '@sentry/conventions/attributes';
+import { SENTRY_SEGMENT_NAME_SOURCE, HTTP_RESPONSE_STATUS_CODE, HTTP_ROUTE } from '@sentry/conventions/attributes';
 import { getCapturedScopesOnSpan, getRootSpan, getSpanDescendants, spanIsSampled, spanToJSON } from '@sentry/core';
 import * as SentryCore from '@sentry/core';
 import { NodeClient, serveTunnelIntegration, setCurrentClient } from '@sentry/node';
 import { resetTunnelDefaults } from '@sentry/core/server';
+import { vercelCronsIntegration } from '@sentry/server-utils';
 import { TUNNEL_BASE_PATH_GLOBAL } from '../../src/common/tunnel';
 import type { Handle } from '../../src/server-common/handleTypes';
 import { redirect } from '@sveltejs/kit';
@@ -14,6 +15,7 @@ import {
   isFetchProxyRequired,
   sentryHandle,
 } from '../../src/server-common/handle';
+import type { GlobalWithSentryValues } from '../../src/vite/injectGlobalValues';
 import { getDefaultNodeClientOptions } from '../utils';
 
 const mockCaptureException = vi.spyOn(SentryCore, 'captureException').mockImplementation(() => 'xx');
@@ -544,6 +546,77 @@ describe('sentryHandle', () => {
       expect(withIsolationScopeSpy).not.toHaveBeenCalled();
       expect(continueTraceSpy).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('sentryHandle with Vercel cron jobs', () => {
+  const globalWithVercelCrons = SentryCore.GLOBAL_OBJ as GlobalWithSentryValues;
+
+  afterEach(() => {
+    delete globalWithVercelCrons._sentryVercelCronsConfig;
+  });
+
+  // Without SvelteKit's own tracing, `sentryHandle` starts the root span. `vercelCronsIntegration` reads the
+  // request from the isolation scope when this span starts.
+  it('sends the check-ins of a cron request when sveltekit tracing is off', async () => {
+    globalWithVercelCrons._sentryVercelCronsConfig = JSON.stringify([{ path: '/api/cron', schedule: '0 * * * *' }]);
+    const clientWithVercelCrons = new NodeClient(
+      getDefaultNodeClientOptions({ tracesSampleRate: 1.0, integrations: [vercelCronsIntegration()] }),
+    );
+    setCurrentClient(clientWithVercelCrons);
+    clientWithVercelCrons.init();
+    const captureCheckIn = vi.spyOn(clientWithVercelCrons, 'captureCheckIn').mockReturnValue('check-in-id');
+
+    await sentryHandle()({
+      event: mockEvent({
+        request: new Request('https://my-app.vercel.app/api/cron', { headers: { 'user-agent': 'vercel-cron/1.0' } }),
+        route: { id: '/api/cron' },
+        url: new URL('https://my-app.vercel.app/api/cron'),
+      }),
+      resolve: () => Promise.resolve(new Response('error', { status: 500 })),
+    });
+
+    expect(captureCheckIn.mock.calls.map(([checkIn]) => checkIn)).toEqual([
+      { monitorSlug: '/api/cron', status: 'in_progress' },
+      { checkInId: 'check-in-id', monitorSlug: '/api/cron', status: 'error', duration: expect.any(Number) },
+    ]);
+  });
+});
+
+describe('sentryHandle response status', () => {
+  it.each([
+    { request: 'a failed request with a route', routeId: '/users/[id]', responseStatus: 500, spanStatus: 'error' },
+    { request: 'a request without a route', routeId: null, responseStatus: 404, spanStatus: 'error' },
+    { request: 'a redirect', routeId: '/users/[id]', responseStatus: 303, spanStatus: 'ok' },
+  ])(
+    'sets the response status of $request on the sveltekit root span',
+    async ({ routeId, responseStatus, spanStatus }) => {
+      const kitRootSpan = SentryCore.startInactiveSpan({ name: 'sveltekit.handle.root' });
+
+      await sentryHandle()({
+        event: mockEvent({ route: { id: routeId }, tracing: { enabled: true, root: kitRootSpan } }),
+        resolve: () => Promise.resolve(new Response(null, { status: responseStatus })),
+      });
+      kitRootSpan.end();
+
+      expect(spanToJSON(kitRootSpan).status).toEqual(spanStatus);
+      expect(spanToJSON(kitRootSpan).attributes[HTTP_RESPONSE_STATUS_CODE]).toEqual(responseStatus);
+    },
+  );
+
+  it('sets the response status on the request span of sentryHandle when sveltekit tracing is off', async () => {
+    let requestSpan: Span | undefined;
+    client.on('spanEnd', span => {
+      requestSpan = span;
+    });
+
+    await sentryHandle()({
+      event: mockEvent(),
+      resolve: () => Promise.resolve(new Response(null, { status: 500 })),
+    });
+
+    expect(spanToJSON(requestSpan!).status).toEqual('error');
+    expect(spanToJSON(requestSpan!).attributes[HTTP_RESPONSE_STATUS_CODE]).toEqual(500);
   });
 });
 

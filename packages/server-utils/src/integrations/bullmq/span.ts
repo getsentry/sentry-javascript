@@ -189,7 +189,9 @@ export class SentryBullMQSpan implements TelemetrySpan {
    * retries itself, often several times for one fault, and for the job error right before the `job failed` event.
    * Job failures are captured in `addEvent`.
    */
-  public recordException(exception: Error | string | { code?: number; message?: string; name?: string }): void {
+  public recordException(
+    exception: Error | string | { code?: string | number; message?: string; name?: string },
+  ): void {
     // BullMQ passes the retried errors as strings, so only the job error is kept.
     this._recordedError = exception instanceof Error ? exception : undefined;
     const error =

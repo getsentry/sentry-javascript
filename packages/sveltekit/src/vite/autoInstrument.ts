@@ -23,7 +23,7 @@ export type AutoInstrumentSelection = {
    *
    * @default true
    */
-  load?: boolean;
+  load: boolean;
 
   /**
    * If this flag is `true`, the Sentry plugins will automatically instrument the `load` function of
@@ -32,7 +32,7 @@ export type AutoInstrumentSelection = {
    *
    * @default true
    */
-  serverLoad?: boolean;
+  serverLoad: boolean;
 };
 
 type AutoInstrumentPluginOptions = AutoInstrumentSelection & {

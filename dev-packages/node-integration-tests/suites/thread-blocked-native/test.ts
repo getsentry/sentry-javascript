@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import type { Event } from '@sentry/core';
 import { afterAll, describe, expect, test } from 'vitest';
+import { assertSentryEvent } from '../../utils/assertions';
 import { supports } from '../../utils/index';
 import { cleanupChildProcesses, createRunner } from '../../utils/runner';
 
@@ -106,17 +107,24 @@ describe('Thread Blocked Native', { timeout: 30_000 }, () => {
     await createRunner(__dirname, 'basic.mjs')
       .withMockSentryServer()
       .expect({
-        event: {
-          ...ANR_EVENT_WITH_DEBUG_META('basic'),
-          // Ensures breadcrumbs make it through the poll state rather than via AsyncLocalStorage
-          breadcrumbs: [
-            {
-              timestamp: expect.any(Number),
-              category: 'test',
-              message: 'blocking event loop soon',
-              level: 'info',
-            },
-          ],
+        event: event => {
+          assertSentryEvent(event, {
+            ...ANR_EVENT_WITH_DEBUG_META('basic'),
+            // Ensures breadcrumbs make it through the poll state rather than via AsyncLocalStorage
+            breadcrumbs: [
+              {
+                timestamp: expect.any(Number),
+                category: 'test',
+                message: 'blocking event loop soon',
+                level: 'info',
+              },
+            ],
+          });
+
+          // Source maps are only applied when frame filenames match the debug image code_file
+          const codeFile = event.debug_meta?.images?.[0]?.code_file;
+          const filenames = event.exception?.values?.[0]?.stacktrace?.frames?.map(frame => frame.filename);
+          expect(filenames).toContain(codeFile);
         },
       })
       .start()

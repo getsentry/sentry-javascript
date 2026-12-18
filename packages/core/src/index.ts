@@ -51,7 +51,11 @@ export {
 } from './currentScopes';
 export { getDefaultCurrentScope, getDefaultIsolationScope } from './defaultScopes';
 export { setAsyncContextStrategy, getAsyncContextStrategy } from './asyncContext';
-export { waitForTracingChannelBinding } from './asyncContext/tracing-channel-binding';
+export {
+  hasTracingChannelBinding,
+  // oxlint-disable-next-line typescript/no-deprecated
+  waitForTracingChannelBinding,
+} from './asyncContext/tracing-channel-binding';
 export { getGlobalSingleton, getMainCarrier } from './carrier';
 export { makeSession, closeSession, updateSession } from './session';
 export { Scope } from './scope';
@@ -287,6 +291,7 @@ export {
   createStackParser,
   getFramesFromEvent,
   getFunctionName,
+  normalizeStackTracePath,
   stackParserFromStackParserOptions,
   stripSentryFramesAndReverse,
 } from './utils/stacktrace';
@@ -351,7 +356,9 @@ export {
   mergeBaggageHeaders,
 } from './utils/baggage';
 export {
+  // oxlint-disable-next-line typescript/no-deprecated
   getSanitizedUrlString,
+  // oxlint-disable-next-line typescript/no-deprecated
   parseUrl,
   stripUrlQueryAndFragment,
   parseStringToURLObject,
@@ -571,6 +578,7 @@ export type { ScriptURLPolicy, TrustedScriptURL } from './types/trustedTypes';
 export type { SerializedLog, SerializedLogContainer } from './types/log';
 export type {
   BuildTimeOptionsBase,
+  ExcludeTracingOptions,
   ModuleMetadata,
   ModuleMetadataCallback,
   ModuleMetadataCallbackArgs,
@@ -589,4 +597,5 @@ export type { SourceMapsFeatures } from './build-time-plugins/resolveSourceMapsF
 export { warnOnConflictingSourceMapOptions } from './build-time-plugins/warnOnConflictingSourceMapOptions';
 export type { ConflictingSourceMapOptions } from './build-time-plugins/warnOnConflictingSourceMapOptions';
 export { stringifyForCodeInjection } from './build-time-plugins/stringifyForCodeInjection';
+export { resolveExcludeTracing } from './build-time-plugins/resolveExcludeTracing';
 export { startSpan, startInactiveSpan, startSpanManual } from './tracing/trace';

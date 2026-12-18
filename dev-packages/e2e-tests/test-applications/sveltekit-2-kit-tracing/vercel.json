@@ -1,0 +1,16 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron",
+      "schedule": "0 * * * *"
+    },
+    {
+      "path": "/api/cron-error",
+      "schedule": "30 * * * *"
+    },
+    {
+      "path": "/api/cron-without-route",
+      "schedule": "45 * * * *"
+    }
+  ]
+}

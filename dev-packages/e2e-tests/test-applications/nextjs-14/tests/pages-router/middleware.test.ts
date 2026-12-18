@@ -3,7 +3,7 @@ import { collectStreamedSpans, getSpanOp, waitForError, waitForStreamedSpan } fr
 
 test('Should create a span for middleware', async ({ request }) => {
   const middlewareSpanPromise = waitForStreamedSpan('nextjs-14', span => {
-    return span.name === 'middleware GET' && span.is_segment;
+    return span.name === 'middleware GET /api/endpoint-behind-middleware' && span.is_segment;
   });
 
   const response = await request.get('/api/endpoint-behind-middleware');
@@ -18,7 +18,7 @@ test('Should create a span for middleware', async ({ request }) => {
 
 test('Faulty middlewares', async ({ request }) => {
   const middlewareSpanPromise = waitForStreamedSpan('nextjs-14', span => {
-    return span.name === 'middleware GET' && span.is_segment;
+    return span.name === 'middleware GET /api/endpoint-behind-faulty-middleware' && span.is_segment;
   });
 
   const errorEventPromise = waitForError('nextjs-14', errorEvent => {
@@ -42,7 +42,7 @@ test('Faulty middlewares', async ({ request }) => {
     // Assert that isolation scope works properly
     expect(errorEvent.tags?.['my-isolated-tag']).toBe(true);
     expect(errorEvent.tags?.['my-global-scope-isolated-tag']).not.toBeDefined();
-    expect(errorEvent.transaction).toBe('middleware GET');
+    expect(errorEvent.transaction).toBe('middleware GET /api/endpoint-behind-faulty-middleware');
   });
 });
 
@@ -52,7 +52,7 @@ test('Should trace outgoing fetch requests inside middleware', async ({ request 
   const spansPromise = collectStreamedSpans(
     'nextjs-14',
     spans =>
-      spans.some(span => span.name === 'middleware GET' && span.is_segment) &&
+      spans.some(span => span.name === 'middleware GET /api/endpoint-behind-middleware' && span.is_segment) &&
       spans.some(span => getSpanOp(span) === 'http.client'),
   );
 

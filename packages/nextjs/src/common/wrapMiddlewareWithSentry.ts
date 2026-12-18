@@ -4,11 +4,13 @@ import {
   getCurrentScope,
   getRootSpan,
   handleCallbackErrors,
+  parseStringToURLObject,
   setCapturedScopesOnSpan,
   winterCGRequestToRequestData,
   withIsolationScope,
 } from '@sentry/core';
-import { flushSafelyWithTimeout, waitUntil } from '../common/utils/responseEnd';
+import { getMiddlewareSegmentForPath } from './utils/middlewareSegmentName';
+import { flushSafelyWithTimeout, waitUntil } from './utils/responseEnd';
 import type { EdgeRouteHandler } from '../edge/types';
 
 /**
@@ -35,7 +37,9 @@ export function wrapMiddlewareWithSentry<H extends EdgeRouteHandler>(
           isolationScope.setSDKProcessingMetadata({
             normalizedRequest: winterCGRequestToRequestData(req),
           });
-          currentScope.setTransactionName(`middleware ${req.method}`);
+          currentScope.setTransactionName(
+            getMiddlewareSegmentForPath(req.method, parseStringToURLObject(req.url)?.pathname).name,
+          );
         } else {
           currentScope.setTransactionName('middleware');
         }

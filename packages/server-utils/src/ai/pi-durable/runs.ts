@@ -21,6 +21,7 @@ import type {
   PiProviderState,
   PiSettlement,
   PiTaskRuntime,
+  PiTelemetryCarrier,
   PiToolResultMessage,
 } from './types';
 import { withCleanScopes } from '../../utils/withCleanScopes';
@@ -139,8 +140,11 @@ export async function readProviderSessionId(runtime: PiTaskRuntime, context: unk
   }
 }
 
-/** Start a run of `conversationId`: a new trace, or a child of the tool call that owns the conversation. */
-export function startRun(conversationId: unknown, runs: PiRuns): PiRun {
+/**
+ * Start a run of `conversationId`: a child of the tool call that owns the conversation, a
+ * continuation of the trace in `carrier`, or a new trace.
+ */
+export function startRun(conversationId: unknown, runs: PiRuns, carrier?: PiTelemetryCarrier): PiRun {
   if (runs.active.size >= MAX_TRACKED_PI_RUNS) {
     const oldest = runs.active.keys().next().value;
     runs.active.get(oldest)?.span.end();
@@ -170,8 +174,9 @@ export function startRun(conversationId: unknown, runs: PiRuns): PiRun {
     if (parentSpan) {
       return startRunSpan();
     }
-    return owner
-      ? continueTrace({ sentryTrace: owner.sentryTrace, baggage: owner.baggage }, startRunSpan)
+    const incoming = owner ?? (carrier && { sentryTrace: carrier['sentry-trace'], baggage: carrier.baggage });
+    return incoming
+      ? continueTrace({ sentryTrace: incoming.sentryTrace, baggage: incoming.baggage }, startRunSpan)
       : startNewTrace(startRunSpan);
   });
 

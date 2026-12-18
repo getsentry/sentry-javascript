@@ -147,6 +147,22 @@ app.get('/posts/*', c => {
 app.get('/users/*', c => c.text('users catch-all'));
 app.get('/early/*', c => c.text('never reached'));
 
-serve({ fetch: app.fetch, port: 0 }, info => {
+// The shape of the entry that Void builds for Node.js: a first app with only a wildcard route passes
+// each request to the app that has the routes. The request must get the route of that second app.
+const passedApp = new Hono();
+passedApp.get('/passed/:id', c => c.text(`passed ${c.req.param('id')}`));
+// A third app: only a wildcard route of the second app passes the name on. A specific route keeps it.
+const thirdApp = new Hono();
+thirdApp.get('/passed/chain/:id', c => c.text(`chain ${c.req.param('id')}`));
+thirdApp.all('*', c => c.text('third catch-all'));
+passedApp.get('/passed/specific/:id', c => thirdApp.fetch(c.req.raw));
+passedApp.all('*', c => thirdApp.fetch(c.req.raw));
+const gatewayApp = new Hono();
+gatewayApp.all('*', c => passedApp.fetch(c.req.raw));
+
+const fetch = (request, ...rest) =>
+  (new URL(request.url).pathname.startsWith('/passed/') ? gatewayApp : app).fetch(request, ...rest);
+
+serve({ fetch, port: 0 }, info => {
   sendPortToRunner(info.port);
 });

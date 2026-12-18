@@ -1,5 +1,5 @@
 import type { Client, Span } from '@sentry/core';
-import { getActiveSpan, getRootSpan, GLOBAL_OBJ } from '@sentry/core';
+import { getActiveSpan, getRootSpan, GLOBAL_OBJ, SentryNonRecordingSpan, spanToJSON } from '@sentry/core';
 import type { HttpServerResponse } from '@sentry/core/server';
 import { _INTERNAL_safeUnref } from '@sentry/core/server';
 import { subscribeDiagnosticsChannel } from '@sentry/server-utils';
@@ -67,8 +67,7 @@ function waitForRequestEnd(
 ): Promise<void> {
   return new Promise(resolve => {
     let responseClosed = false;
-    // Ended and unsampled spans are not recording.
-    let rootSpanEnded = !rootSpan?.isRecording();
+    let rootSpanEnded = !rootSpan || !willReportSpanEnd(rootSpan);
 
     const done = (): void => {
       clearTimeout(timer);
@@ -93,4 +92,10 @@ function waitForRequestEnd(
       doneIfRequestEnded();
     });
   });
+}
+
+// `isRecording()` is also `false` for unsampled spans that still run. Their end can send telemetry, e.g. the check-in of
+// a cron job.
+function willReportSpanEnd(span: Span): boolean {
+  return !(span instanceof SentryNonRecordingSpan) && !spanToJSON(span).end_timestamp;
 }
