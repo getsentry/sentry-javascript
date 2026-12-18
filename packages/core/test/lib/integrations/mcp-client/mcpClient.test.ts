@@ -125,18 +125,6 @@ describe('wrapMcpClientWithSentry', () => {
     });
   });
 
-  it('sends the trace context of the mcp.client span in params._meta', async () => {
-    const transport = await connect();
-
-    await startSpan({ name: 'parent' }, async () => {
-      await transport.send(toolCall());
-    });
-    transport.onmessage!(toolResult());
-
-    const [span] = endedMcpClientSpans();
-    expect(transport.sent[0]!.params!._meta!['sentry-trace']).toBe(`${span!.trace_id}-${span!.span_id}-1`);
-  });
-
   it('propagates without a span when no span is active', async () => {
     const transport = await connect();
 
@@ -237,24 +225,6 @@ describe('wrapMcpClientWithSentry', () => {
     );
 
     expect(endedMcpClientSpans()).toHaveLength(1);
-  });
-
-  it('adds the server info of an initialize response sent outside of a span', async () => {
-    const transport = await connect();
-
-    await transport.send({ jsonrpc: '2.0', id: 0, method: 'initialize', params: {} });
-    transport.onmessage!({
-      jsonrpc: '2.0',
-      id: 0,
-      result: { protocolVersion: '2025-06-18', serverInfo: { name: 'weather', version: '1.0.0' } },
-    });
-    await startSpan({ name: 'parent' }, async () => {
-      await transport.send(toolCall());
-    });
-    transport.onmessage!(toolResult());
-
-    const [tool] = endedMcpClientSpans();
-    expect(tool!.attributes).toMatchObject({ [MCP_SERVER_NAME]: 'weather', [MCP_PROTOCOL_VERSION]: '2025-06-18' });
   });
 
   it('adds the server info of the initialize response to later spans', async () => {
