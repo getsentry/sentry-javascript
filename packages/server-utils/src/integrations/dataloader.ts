@@ -199,10 +199,7 @@ function startInactiveSpanFor(loader: DataLoaderInstance | undefined, operation:
 }
 
 /**
- * Diagnostics-channel-based `dataloader` integration.
- *
- * Subscribes to the `orchestrion:dataloader:*` diagnostics_channels that Sentry's code
- * transform injects into `dataloader`'s constructor and prototype methods. Requires the Sentry
- * runtime hook or bundler plugin to be active.
+ * Adds tracing for loads and batches of DataLoader (`dataloader` >=2 <3). Requires the Sentry runtime hook (`--import`)
+ * or a Sentry bundler plugin.
  */
 export const dataloaderIntegration = /* @__PURE__ */ defineIntegration(_dataloaderIntegration);

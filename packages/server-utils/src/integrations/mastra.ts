@@ -391,9 +391,7 @@ function createObservabilityBootstrap(
 }
 
 /**
- * Hooks the `Mastra` constructor and registers a Sentry exporter via `registerExporter()`.
- * Enabled by default. Disable with
- * `defaultIntegrations: integrations => integrations.filter(i => i.name !== 'Mastra')`.
- * Requires the runtime hook or bundler plugin, and `@mastra/core >= 1.63.2`.
+ * Adds tracing for Mastra (`@mastra/core` >=1.63.2 <2) apps by sending Mastra's own AI tracing to Sentry. Requires
+ * the Sentry runtime hook (`--import`) or a Sentry bundler plugin.
  */
 export const mastraIntegration = /* @__PURE__ */ defineIntegration(_mastraIntegration);

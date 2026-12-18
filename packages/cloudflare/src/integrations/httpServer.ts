@@ -135,10 +135,7 @@ const _httpServerIntegration = ((options: HttpServerIntegrationOptions = {}): Ht
 }) satisfies IntegrationFn;
 
 /**
- * Configures incoming HTTP request handling for Cloudflare Workers.
- *
- * This integration controls how incoming HTTP request data is captured,
- * matching the API of `httpServerIntegration` in Node.js.
+ * Attaches the bodies of incoming requests to your Worker to events, and lets you choose which requests get spans.
  *
  * @example
  * ```ts

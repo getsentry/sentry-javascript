@@ -96,8 +96,7 @@ function getFirstArgObject(args: unknown[] | undefined): Record<string, unknown>
 }
 
 /**
- * Diagnostics-channel-based LangGraph integration. Subscribes to the diagnostics_channels
- * injected into `@langchain/langgraph`'s `StateGraph.compile` and `createReactAgent`, so it requires
- * the Sentry runtime hook or bundler plugin.
+ * Adds tracing for LangGraph (`@langchain/langgraph` <2) graphs and agents. Requires the Sentry runtime hook
+ * (`--import`) or a Sentry bundler plugin.
  */
 export const langGraphIntegration = /* @__PURE__ */ defineIntegration(_langGraphIntegration);
