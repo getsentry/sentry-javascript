@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { waitForEnvelopeItem, waitForStreamedSpan } from '@sentry-internal/test-utils';
 
 const PROXY_SERVER_NAME = 'nuxt-3';
+const MONITOR_CONFIG = { schedule: { type: 'crontab', value: '0 * * * *' }, max_runtime: 720 };
 
 function waitForCheckIn(monitorSlug: string, status: string): ReturnType<typeof waitForEnvelopeItem> {
   return waitForEnvelopeItem(PROXY_SERVER_NAME, envelope => {
@@ -19,22 +20,23 @@ test('sends an in_progress and an ok check-in for a successful Vercel cron job',
 
   const [inProgress, ok] = await Promise.all([inProgressPromise, okPromise]);
 
-  expect(inProgress[1]).toEqual(
-    expect.objectContaining({
-      check_in_id: expect.any(String),
-      monitor_slug: '/api/cron',
-      status: 'in_progress',
-      monitor_config: { schedule: { type: 'crontab', value: '0 * * * *' }, max_runtime: 720 },
-    }),
-  );
-  expect(ok[1]).toEqual(
-    expect.objectContaining({
-      check_in_id: (inProgress[1] as { check_in_id: string }).check_in_id,
-      monitor_slug: '/api/cron',
-      status: 'ok',
-      duration: expect.any(Number),
-    }),
-  );
+  expect(inProgress[1]).toEqual({
+    check_in_id: expect.any(String),
+    monitor_slug: '/api/cron',
+    status: 'in_progress',
+    environment: 'qa',
+    monitor_config: MONITOR_CONFIG,
+    contexts: { trace: { trace_id: expect.any(String), span_id: expect.any(String) } },
+  });
+  expect(ok[1]).toEqual({
+    check_in_id: (inProgress[1] as { check_in_id: string }).check_in_id,
+    monitor_slug: '/api/cron',
+    status: 'ok',
+    environment: 'qa',
+    duration: expect.any(Number),
+    monitor_config: MONITOR_CONFIG,
+    contexts: { trace: { trace_id: expect.any(String), span_id: expect.any(String) } },
+  });
 });
 
 test('adds the cron attributes to the root span of a Vercel cron job', async ({ request }) => {
@@ -45,10 +47,9 @@ test('adds the cron attributes to the root span of a Vercel cron job', async ({ 
 
   await request.get('/api/cron', { headers: { 'User-Agent': 'vercel-cron/1.0' } });
 
-  expect((await rootSpanPromise).attributes).toMatchObject({
-    'faas.cron': { value: '0 * * * *', type: 'string' },
-    'faas.trigger': { value: 'timer', type: 'string' },
-  });
+  const { attributes } = await rootSpanPromise;
+  expect(attributes['faas.cron']).toEqual({ value: '0 * * * *', type: 'string' });
+  expect(attributes['faas.trigger']).toEqual({ value: 'timer', type: 'string' });
 });
 
 test('sends an error check-in for a failed Vercel cron job', async ({ request }) => {
@@ -60,12 +61,13 @@ test('sends an error check-in for a failed Vercel cron job', async ({ request })
 
   const [inProgress, error] = await Promise.all([inProgressPromise, errorPromise]);
 
-  expect(error[1]).toEqual(
-    expect.objectContaining({
-      check_in_id: (inProgress[1] as { check_in_id: string }).check_in_id,
-      monitor_slug: '/api/cron-error',
-      status: 'error',
-      duration: expect.any(Number),
-    }),
-  );
+  expect(error[1]).toEqual({
+    check_in_id: (inProgress[1] as { check_in_id: string }).check_in_id,
+    monitor_slug: '/api/cron-error',
+    status: 'error',
+    environment: 'qa',
+    duration: expect.any(Number),
+    monitor_config: { schedule: { type: 'crontab', value: '30 * * * *' }, max_runtime: 720 },
+    contexts: { trace: { trace_id: expect.any(String), span_id: expect.any(String) } },
+  });
 });
