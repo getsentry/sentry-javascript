@@ -67,10 +67,7 @@ const _globalHandlersIntegration = ((options: GlobalHandlersOptions = {}) => {
  * {@link https://docs.sentry.io/platforms/javascript/configuration/options/#sample-rate sampleRate}
  * to `0`, this integration will not send any errors to Sentry.
  *
- * Enabled by default: Yes, in `@sentry/browser` and all SDKs built on it (for example
- * `@sentry/react`, the browser side of `@sentry/nextjs`).
- *
- * Enable when: You want to change its default configuration.
+ * Enabled by default: Yes.
  *
  * Disable when: You don't want uncaught errors in Sentry, or you capture them yourself. Sentry then
  * no longer reports uncaught errors and unhandled rejections, and they no longer count as unhandled
