@@ -29,13 +29,14 @@ const WRAP_FUNCTION = '__sentryDirectoryMiddleware';
 const CHANNEL_IMPORT = 'import { channel as __sentryChannel } from "node:diagnostics_channel";';
 
 // Hono does not see a directory middleware, because Void calls it from the route handler. `honoIntegration` in
-// `@sentry/server-utils` subscribes to the channel and replaces `handler` with one that has a span.
+// `@sentry/server-utils` subscribes to the channel and replaces `handler` with one that has a span. Two files can
+// export the same function, so the name of the span goes on a function of this file.
 const WRAP_FUNCTION_CODE = `
 function ${WRAP_FUNCTION}(handler, span) {
   if (typeof handler !== "function") return handler;
-  ${MARK_FUNCTION}(handler, span);
+  const named = ${MARK_FUNCTION}((c, next) => handler(c, next), span);
   return (c, next) => {
-    const message = { handler };
+    const message = { handler: named };
     __sentryChannel("sentry:hono:middleware").publish(message);
     return message.handler(c, next);
   };
