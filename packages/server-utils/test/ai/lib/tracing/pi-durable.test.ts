@@ -383,13 +383,21 @@ describe('instrumentPiDurableHarnessOptions', () => {
         },
       };
       markBuiltInTool(builtIn);
+      const throwingString: PiTool = {
+        name: 'throwing-string',
+        execute: async () => {
+          throw 'string failure';
+        },
+      };
+      markBuiltInTool(throwingString);
 
       await instrumentTool(erroring, runs, {}).execute({}, {}, undefined);
       await expect(instrumentTool(throwing, runs, {}).execute({}, {}, undefined)).rejects.toThrow('tool failed');
       await expect(instrumentTool(builtIn, runs, {}).execute({}, {}, undefined)).rejects.toThrow('timed out');
+      await expect(instrumentTool(throwingString, runs, {}).execute({}, {}, undefined)).rejects.toBe('string failure');
       await client.flush();
 
-      const [errored, thrown, bash] = endedSpans.map(span => spanToJSON(span));
+      const [errored, thrown, bash, thrownString] = endedSpans.map(span => spanToJSON(span));
       expect(errored!.attributes[SENTRY_STATUS_MESSAGE]).toBe('internal_error');
       expect(errored!.attributes[ERROR_TYPE]).toBe('tool_error');
       expect(errored!.attributes[GEN_AI_TOOL_CALL_RESULT]).toBe('not found');
@@ -397,6 +405,7 @@ describe('instrumentPiDurableHarnessOptions', () => {
       expect(thrown!.attributes[ERROR_TYPE]).toBe('TypeError');
       expect(bash!.attributes[SENTRY_STATUS_MESSAGE]).toBe('internal_error');
       expect(bash!.attributes[ERROR_TYPE]).toBe('Error');
+      expect(thrownString!.attributes[ERROR_TYPE]).toBe('tool_error');
       expect(events.map(event => event.exception?.values?.[0]?.value)).toEqual(['tool failed']);
       expect(events[0]?.exception?.values?.[0]?.mechanism).toEqual({ type: 'auto.ai.pi_durable', handled: false });
     });
