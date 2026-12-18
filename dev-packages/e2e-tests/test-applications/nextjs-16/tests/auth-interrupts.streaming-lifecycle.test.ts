@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test';
 import { collectStreamedSpansUntilSegment, waitForError, waitForStreamedSpan } from '@sentry-internal/test-utils';
 import { isVinext } from './isVinext';
 
+test.describe.configure({ mode: 'parallel' });
+
 const cases = [
   { kind: 'forbidden', label: 'Forbidden', status: 403, statusMessage: 'permission_denied' },
   { kind: 'unauthorized', label: 'Unauthorized', status: 401, statusMessage: 'unauthenticated' },

@@ -3,6 +3,8 @@ import { expect, test } from '@playwright/test';
 import { PAGE_SERVER_RENDERING_AGE, SENTRY_LINK_TYPE } from '@sentry/conventions/attributes';
 import { waitForTransaction } from '@sentry-internal/test-utils';
 
+test.describe.configure({ mode: 'parallel' });
+
 const APP = 'nextjs-16-cacheComponents';
 
 async function getRenderStart(page: Page): Promise<number> {
