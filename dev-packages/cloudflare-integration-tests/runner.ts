@@ -201,6 +201,7 @@ export function createRunner(...paths: string[]) {
   const ignored: Set<EnvelopeItemType> = new Set(['session', 'sessions', 'client_report']);
   let serverUrl: string | undefined;
   const extraWranglerArgs: string[] = [];
+  let viteDev = false;
 
   return {
     withServerUrl: function (url: string) {
@@ -209,6 +210,11 @@ export function createRunner(...paths: string[]) {
     },
     withWranglerArgs: function (...args: string[]) {
       extraWranglerArgs.push(...args);
+      return this;
+    },
+    /** Serves the suite with `vite dev` instead of `wrangler dev`. The suite needs a `vite.config.*`. */
+    withViteDev: function () {
+      viteDev = true;
       return this;
     },
     expect: function (expected: Expected) {
@@ -468,14 +474,18 @@ export function createRunner(...paths: string[]) {
                 if (process.env.DEBUG) process.stdout.write(text);
                 output += text;
 
-                const match = output.match(/Ready on (https?:\/\/[^\s]+)/);
+                const match = output.match(/(?:Ready on|Local:) +(https?:\/\/[^\s]+)/);
                 if (match?.[1]) {
                   resolve(parseInt(new URL(match[1]).port, 10));
                 }
               });
 
               childProcess.on('close', (code, sig) => {
-                reject(new Error(`wrangler exited with code ${code} (signal ${sig}) before becoming ready`));
+                reject(
+                  new Error(
+                    `${viteDev ? 'vite' : 'wrangler'} exited with code ${code} (signal ${sig}) before becoming ready`,
+                  ),
+                );
               });
             });
           }
@@ -517,30 +527,43 @@ export function createRunner(...paths: string[]) {
             }
           }
 
-          child = spawn(
-            'wrangler',
-            [
-              'dev',
-              '--config',
-              resolveWorkerConfig(testPath, 'wrangler.jsonc'),
-              '--show-interactive-dev-session',
-              'false',
-              '--var',
-              `SENTRY_DSN:http://public@localhost:${mockServerPort}/1337`,
-              '--var',
-              `SERVER_URL:${serverUrl}`,
-              // Requests go to `localhost`, which can resolve to `::1`. The IPv4 listener keeps the
-              // client address at `127.0.0.1`, which the event expectations check.
-              '--ip',
-              '127.0.0.1',
-              '--port',
-              '0',
-              '--inspector-port',
-              '0',
-              ...extraWranglerArgs,
-            ],
-            { stdio: ['ignore', 'pipe', 'inherit'], signal },
-          );
+          child = viteDev
+            ? spawn('vite', ['dev', '--host', '127.0.0.1', '--port', '0'], {
+                cwd: testPath,
+                env: {
+                  ...process.env,
+                  // Colors would split the URL that `waitForReady` looks for.
+                  NO_COLOR: '1',
+                  CLOUDFLARE_INCLUDE_PROCESS_ENV: 'true',
+                  SENTRY_DSN: `http://public@localhost:${mockServerPort}/1337`,
+                },
+                stdio: ['ignore', 'pipe', 'inherit'],
+                signal,
+              })
+            : spawn(
+                'wrangler',
+                [
+                  'dev',
+                  '--config',
+                  resolveWorkerConfig(testPath, 'wrangler.jsonc'),
+                  '--show-interactive-dev-session',
+                  'false',
+                  '--var',
+                  `SENTRY_DSN:http://public@localhost:${mockServerPort}/1337`,
+                  '--var',
+                  `SERVER_URL:${serverUrl}`,
+                  // Requests go to `localhost`, which can resolve to `::1`. The IPv4 listener keeps the
+                  // client address at `127.0.0.1`, which the event expectations check.
+                  '--ip',
+                  '127.0.0.1',
+                  '--port',
+                  '0',
+                  '--inspector-port',
+                  '0',
+                  ...extraWranglerArgs,
+                ],
+                { stdio: ['ignore', 'pipe', 'inherit'], signal },
+              );
 
           childSubWorker?.on('error', onChildError);
           child.on('error', onChildError);
