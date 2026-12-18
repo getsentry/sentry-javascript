@@ -11,7 +11,6 @@ test('Creates a navigation span for `router.push()`', async ({ page }) => {
   });
 
   await page.goto('/navigation');
-  await page.waitForTimeout(3000);
   await page.getByText('router.push()').click();
 
   expect(await navigationSpanPromise).toBeDefined();
@@ -27,7 +26,6 @@ test('Creates a navigation span for `router.replace()`', async ({ page }) => {
   });
 
   await page.goto('/navigation');
-  await page.waitForTimeout(3000);
   await page.getByText('router.replace()').click();
 
   expect(await navigationSpanPromise).toBeDefined();
