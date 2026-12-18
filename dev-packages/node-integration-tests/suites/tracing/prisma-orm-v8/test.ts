@@ -60,7 +60,7 @@ describe.runIf(supports({ min: 22 }))('Prisma ORM v8 Tests', () => {
                     'create',
                     'all',
                     'firstOrThrow',
-                    'delete',
+                    'deleteFirst',
                   ]);
                   operationSpans.forEach(span => {
                     const method = span.attributes['method']?.value;
@@ -90,7 +90,7 @@ describe.runIf(supports({ min: 22 }))('Prisma ORM v8 Tests', () => {
                   expect(queriesByOperation('firstOrThrow')).toEqual([
                     expect.stringMatching(/^SELECT .* FROM "public"\."User" WHERE .* LIMIT /),
                   ]);
-                  expect(queriesByOperation('delete')).toEqual(
+                  expect(queriesByOperation('deleteFirst')).toEqual(
                     expect.arrayContaining([expect.stringMatching(/^DELETE FROM "public"\."User" /)]),
                   );
                   expect(querySpans.filter(span => span.parent_span_id === segment.span_id)).toEqual([]);

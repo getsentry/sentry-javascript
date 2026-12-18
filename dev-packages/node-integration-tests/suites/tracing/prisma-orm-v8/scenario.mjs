@@ -29,7 +29,7 @@ async function run() {
 
       await db.orm.public.User.where(user => user.email.like('%sentry.io')).firstOrThrow();
 
-      await db.orm.public.User.where(user => user.email.like('%sentry.io')).delete();
+      await db.orm.public.User.where(user => user.email.like('%sentry.io')).deleteFirst();
     },
   );
 
