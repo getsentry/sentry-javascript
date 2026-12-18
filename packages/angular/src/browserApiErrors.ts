@@ -17,7 +17,12 @@ import { browserApiErrorsIntegration as originalBrowserApiErrorsIntegration } fr
  * third-party scripts. Without this integration, the browser only reports them as `Script error.`,
  * which the SDK drops by default.
  *
- * Disable when: It is off by default.
+ * @example
+ * ```js
+ * Sentry.init({
+ *   integrations: [Sentry.browserApiErrorsIntegration()],
+ * });
+ * ```
  *
  * @see https://docs.sentry.io/platforms/javascript/configuration/integrations/browserapierrors/
  */

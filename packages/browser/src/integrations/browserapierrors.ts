@@ -110,10 +110,7 @@ const _browserApiErrorsIntegration = ((options: BrowserApiErrorsOptions = {}) =>
  * {@link https://docs.sentry.io/platforms/javascript/configuration/options/#sample-rate sampleRate}
  * to `0`, this integration will not send any errors to Sentry.
  *
- * Enabled by default: Yes, in `@sentry/browser` and all SDKs built on it (for example
- * `@sentry/react`, the browser side of `@sentry/nextjs`), except `@sentry/angular`.
- *
- * Enable when: You want to change its default configuration.
+ * Enabled by default: Yes.
  *
  * Disable when: Wrapping these browser APIs causes problems in your app. If event listeners run
  * twice, try the `unregisterOriginalCallbacks` option first. Without this integration, only
