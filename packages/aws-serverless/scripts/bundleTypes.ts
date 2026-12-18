@@ -8,7 +8,12 @@ const BUNDLED_PACKAGES = ['node', 'opentelemetry', 'server-runtime-injection', '
 
 const TYPES_DIR = path.resolve('build/npm/types');
 const PACKAGES_DIR = path.resolve('..');
-const SPECIFIER = /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\bdeclare module\s+)(['"])([^'"]+)\2/g;
+// Comments are matched first and kept as they are, so that `@example` code in JSDoc is not rewritten.
+const SPECIFIER =
+  /\/\*[\s\S]*?\*\/|\/\/[^\n]*|(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*|\bdeclare module\s+)(['"])([^'"]+)\2/g;
+// `/// <reference>` directives are not comments to TypeScript, so the check below must see them.
+const COMMENT = /\/\*[\s\S]*?\*\/|(?<!\/)\/\/(?!\/\s*<reference)[^\n]*/g;
+const BUNDLED_SPECIFIER = new RegExp(`['"]@sentry/(${BUNDLED_PACKAGES.join('|')})(/[^'"]*)?['"]`);
 
 type ExportTarget = string | { [condition: string]: ExportTarget };
 
@@ -67,21 +72,33 @@ for (const file of queue) {
   const outputFile = getOutputFile(file);
   const isCopy = outputFile !== file;
 
-  let code = fs.readFileSync(file, 'utf8').replace(SPECIFIER, (match, prefix: string, quote: string, id: string) => {
-    const target = id.startsWith('.') ? resolveRelativeTypes(id, file) : resolveBundledTypes(id);
-    if (!target) {
-      return match;
-    }
-    if (!seen.has(target)) {
-      seen.add(target);
-      queue.push(target);
-    }
-    const relative = path
-      .relative(path.dirname(outputFile), getOutputFile(target))
-      .replace(/\\/g, '/')
-      .replace(/\.d\.ts$/, '');
-    return `${prefix}${quote}${relative.startsWith('.') ? relative : `./${relative}`}${quote}`;
-  });
+  let code = fs
+    .readFileSync(file, 'utf8')
+    .replace(SPECIFIER, (match, prefix: string | undefined, quote: string, id: string) => {
+      if (prefix === undefined) {
+        return match;
+      }
+      const target = id.startsWith('.') ? resolveRelativeTypes(id, file) : resolveBundledTypes(id);
+      if (!target) {
+        return match;
+      }
+      if (!seen.has(target)) {
+        seen.add(target);
+        queue.push(target);
+      }
+      const relative = path
+        .relative(path.dirname(outputFile), getOutputFile(target))
+        .replace(/\\/g, '/')
+        .replace(/\.d\.ts$/, '');
+      return `${prefix}${quote}${relative.startsWith('.') ? relative : `./${relative}`}${quote}`;
+    });
+
+  // A form of import that `SPECIFIER` does not know (for example `/// <reference types>`) would keep pointing at a
+  // package that users do not install.
+  const leftover = BUNDLED_SPECIFIER.exec(code.replace(COMMENT, ''));
+  if (leftover) {
+    throw new Error(`${leftover[0]} in ${file} still points at a bundled package.`);
+  }
 
   if (isCopy) {
     code = code.replace(/\n?\/\/# sourceMappingURL=.*\s*$/, '\n');
