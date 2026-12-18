@@ -14,7 +14,8 @@ const _mcpServerAndClientIntegration = (() => {
 /**
  * Sets up both `mcpServerIntegration` and `mcpClientIntegration`.
  *
- * Bundler-only SDKs such as `@sentry/cloudflare` install the one subscriber registered for each
- * instrumented module, and `@modelcontextprotocol/sdk` ships both the MCP server and client.
+ * Not meant to be used directly, and SDKs should not re-export it. Bundler plugins inject it, because they
+ * register one integration per instrumented package, and `@modelcontextprotocol/sdk` ships both the MCP
+ * server and the MCP client.
  */
 export const mcpServerAndClientIntegration = /* @__PURE__ */ defineIntegration(_mcpServerAndClientIntegration);
