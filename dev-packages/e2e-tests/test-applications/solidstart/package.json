@@ -9,7 +9,7 @@
     "start:import": "HOST=localhost PORT=3030 node --import ./.output/server/instrument.server.mjs .output/server/index.mjs",
     "test:prod": "TEST_ENV=production playwright test",
     "test:build": "pnpm install && pnpm build",
-    "test:assert": "node assert-build.ts && pnpm test:prod && pnpm test:dev",
+    "test:assert": "node assert-build.ts && node test.mjs",
     "test:dev": "TEST_ENV=development playwright test db",
     "test:build:no-upload": "pnpm install && E2E_NO_UPLOAD=1 pnpm build",
     "test:assert:no-upload": "E2E_NO_UPLOAD=1 node assert-build.ts",
