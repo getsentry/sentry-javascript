@@ -13,7 +13,7 @@
     "build": "pnpm run build:transpile && pnpm run build:types",
     "build:dev": "pnpm run build",
     "build:transpile": "rolldown -c rollup.npm.config.mjs",
-    "build:types": "tsrs --fast -p tsconfig.types.json",
+    "build:types": "tsrs -p tsconfig.types.json",
     "clean": "node scripts/clean.js",
     "lint": "oxlint . --type-aware",
     "lint:fix": "oxlint . --fix --type-aware",
