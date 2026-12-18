@@ -357,7 +357,10 @@ describe('ServerRuntimeClient', () => {
       expect(getIsolationScope().getScopeData().sdkProcessingMetadata.requestSession?.status).toBe('crashed');
     });
 
-    it('records each request that fails with the same error as errored, also when Dedupe drops the error', async () => {
+    it.each([
+      ['sampled in', 1],
+      ['sampled out', 0],
+    ])('records a request as errored when its error is a %s duplicate', async (_, sampleRate) => {
       client = new ServerRuntimeClient(
         getDefaultClientOptions({ dsn: PUBLIC_DSN, integrations: [dedupeIntegration()] }),
       );
@@ -365,9 +368,9 @@ describe('ServerRuntimeClient', () => {
       const sendEventSpy = vi.spyOn(client, 'sendEvent');
       const sendSessionSpy = vi.spyOn(client, 'sendSession');
 
-      for (let i = 0; i < 2; i++) {
-        captureErrorInRequest(client, 'same error');
-      }
+      captureErrorInRequest(client, 'same error');
+      client.getOptions().sampleRate = sampleRate;
+      captureErrorInRequest(client, 'same error');
       await client.flush();
 
       expect(sendEventSpy).toHaveBeenCalledOnce();
@@ -376,7 +379,10 @@ describe('ServerRuntimeClient', () => {
       });
     });
 
-    it('does not count a request whose duplicate error `beforeSend` drops', async () => {
+    it.each([
+      ['sampled in', 1],
+      ['sampled out', 0],
+    ])('does not count a request whose %s duplicate error `beforeSend` drops', async (_, sampleRate) => {
       client = new ServerRuntimeClient(
         getDefaultClientOptions({
           dsn: PUBLIC_DSN,
@@ -388,6 +394,7 @@ describe('ServerRuntimeClient', () => {
       const sendSessionSpy = vi.spyOn(client, 'sendSession');
 
       captureErrorInRequest(client, 'same error', '/users');
+      client.getOptions().sampleRate = sampleRate;
       captureErrorInRequest(client, 'same error', '/health');
       await client.flush();
 
