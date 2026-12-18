@@ -57,7 +57,7 @@ export const CHANNEL_INTEGRATION_DEFINITIONS = [
   { exportName: 'piAiIntegration', modules: ['@earendil-works/pi-ai'] },
   { exportName: 'piDurableIntegration', modules: ['@earendil-works/pi-durable'] },
   {
-    exportName: 'mcpServerAndClientIntegration',
+    exportName: 'mcpServerClientIntegration',
     modules: ['@modelcontextprotocol/server', '@modelcontextprotocol/sdk'],
   },
   { exportName: 'awsIntegration', modules: ['@aws-sdk/smithy-client', '@smithy/core', '@smithy/smithy-client'] },

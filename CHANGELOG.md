@@ -10,7 +10,7 @@
 
   The new `mcpClientIntegration` traces requests sent by MCP clients (`@modelcontextprotocol/sdk` >=1.9.0 <2), and continues their traces in MCP servers instrumented with Sentry. It is enabled by default, like `mcpServerIntegration`.
 
-  With `@sentry/cloudflare/vite`, the MCP integration that is added automatically is now named `McpServerAndClient` instead of `McpServer`, and it covers both the MCP server and the MCP client. If you remove `McpServer` by name in `integrations` to turn off MCP server instrumentation, remove `McpServerAndClient` instead.
+  With `@sentry/cloudflare/vite`, the MCP integration that is added automatically is now named `McpServerClient` instead of `McpServer`, and it covers both the MCP server and the MCP client. If you remove `McpServer` by name in `integrations` to turn off MCP server instrumentation, remove `McpServerClient` instead.
 
 ## 11.28.0
 
