@@ -1,6 +1,6 @@
 import type { EmailMessage } from '@cloudflare/workers-types';
 import type { AnyExportedHandler } from '../../types';
-import type { env as cloudflareEnv, WorkerEntrypoint } from 'cloudflare:workers';
+import type { env as cloudflareEnv } from 'cloudflare:workers';
 import {
   SENTRY_SEGMENT_NAME_SOURCE,
   CODE_FUNCTION_NAME,
@@ -19,6 +19,7 @@ import { init } from '../../sdk';
 import { continueCloudflareTrace } from '../../utils/cloudflareTrace';
 import { instrumentContext } from '../../utils/instrumentContext';
 import { setInvocationState } from '../../utils/invocationContext';
+import type { UncheckedMethod } from '../../wrapMethodWithSentry';
 import { instrumentEnv } from './instrumentEnv';
 
 /**
@@ -95,19 +96,14 @@ export function instrumentExportedHandlerEmail<T extends AnyExportedHandler>(
 }
 
 /**
- * Instruments an email method for WorkerEntrypoint (options/context already available).
+ * Wraps the email method of a WorkerEntrypoint (options/context already available).
  */
-export function instrumentWorkerEntrypointEmail<T extends WorkerEntrypoint>(
-  instance: T,
+export function wrapWorkerEntrypointEmail(
+  email: UncheckedMethod,
   options: CloudflareOptions,
   context: ExecutionContext,
-): void {
-  if (!instance.email) {
-    return;
-  }
-
-  const original = instance.email.bind(instance);
-  instance.email = new Proxy(original, {
+): UncheckedMethod {
+  return new Proxy(email, {
     apply(target, thisArg, args: [EmailMessage]) {
       const [emailMessage] = args;
 
