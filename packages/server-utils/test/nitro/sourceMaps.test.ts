@@ -208,6 +208,23 @@ describe('Nitro module source maps', () => {
     );
   });
 
+  it('leaves the client maps alone when the server is inside the public assets', async () => {
+    // The layout of the `cloudflare-pages` preset.
+    const outputDir = join(rootDir, 'dist');
+    serverDir = join(outputDir, '_worker.js');
+    const { nitro, callCompiled } = createNitro({ output: { dir: outputDir, serverDir, publicDir: outputDir } });
+    const manager = createManager();
+    const sourceMap = writeOutputFile('index.js.map');
+    mkdirSync(join(outputDir, '_nuxt'), { recursive: true });
+    writeFileSync(join(outputDir, '_nuxt/client.js.map'), '');
+
+    setup(nitro, manager);
+    await callCompiled();
+
+    expect(manager.injectDebugIds).toHaveBeenCalledWith([serverDir]);
+    expect(manager.sourceMaps.deleteFromOutput).toHaveBeenCalledWith([sourceMap]);
+  });
+
   it('keeps the maps it turned on when the upload fails', async () => {
     const { nitro, callCompiled } = createNitro();
     const manager = createManager(ENABLE_HIDDEN, { uploaded: false });

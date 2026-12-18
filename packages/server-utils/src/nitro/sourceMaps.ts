@@ -200,7 +200,8 @@ function getSourceMapKind(nitro: NitroLike): SourceMapKind {
  * the functions of `vercel.functionRules`: everything in the output directory except the public assets.
  */
 function findServerOutputDirs({ serverDir, dir, publicDir }: NitroLike['options']['output']): string[] {
-  if (!dir || relative(dir, serverDir) === '' || !isInside(serverDir, dir)) {
+  // Presets such as `cloudflare-pages` put the server inside the public assets, so there is no other server output.
+  if (!dir || relative(dir, serverDir) === '' || !isInside(serverDir, dir) || (publicDir && isInside(dir, publicDir))) {
     return [serverDir];
   }
 
