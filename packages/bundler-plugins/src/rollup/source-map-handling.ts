@@ -129,9 +129,8 @@ export type SourceMapHandling = {
    */
   applyHiddenDecision: (rawOutputOptions: OutputOptions) => OutputOptions | null;
   /**
-   * `generateBundle` with `order: 'pre'`: records the chunks that have a debug ID. Empty chunks,
-   * HTML facades and chunks that plugins add later (for example the polyfills of
-   * `@vitejs/plugin-legacy`) never get one, so failing to prepare them is not an error.
+   * `generateBundle` with `order: 'pre'`: remembers which chunks have a debug ID. Only those are
+   * reported to `errorHandler` when they cannot be uploaded.
    */
   recordChunks: (outputOptions: OutputDestinationOptions, bundle: OutputBundle) => void;
   /**
