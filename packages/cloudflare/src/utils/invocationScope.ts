@@ -9,16 +9,18 @@ const constructionScopes = new WeakSet<Scope>();
  *
  * Async work the constructor starts, such as a `blockConcurrencyWhile` callback, runs after the RPC
  * wrappers are installed and inherits this scope, so the calls it makes to the instance's own methods
- * are not treated as incoming RPC calls. The scope is not an invocation: it has no invocation state,
- * and an instrumented handler that this work calls still forks a scope of its own.
+ * are not treated as incoming RPC calls. The scope is not an invocation: an instrumented handler that
+ * this work calls still forks a scope of its own. No flush follows the constructor, so its telemetry is
+ * sent at once and kept alive by the `waitUntil` of the Durable Object.
  */
-export function withConstructionIsolationScope<T>(callback: () => T): T {
+export function withConstructionIsolationScope<T>(callback: () => T, context?: ExecutionContextCompat): T {
   if (getIsolationScope() !== getDefaultIsolationScope()) {
     return callback();
   }
 
   return withIsolationScope(scope => {
     constructionScopes.add(scope);
+    setInvocationState(scope, { ctx: context, flushPointReached: true });
     return callback();
   });
 }

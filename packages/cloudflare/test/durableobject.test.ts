@@ -3,7 +3,9 @@ import type { Event } from '@sentry/core';
 import * as SentryCore from '@sentry/core';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { instrumentAgentWithSentry, instrumentDurableObjectWithSentry } from '../src';
+import { getCachedClient } from '../src/clientCache';
 import { _INTERNAL_wrapUnlessInstrumented, getInstrumented } from '../src/instrument';
+import { withInvocationIsolationScope } from '../src/utils/invocationScope';
 import { resetSdk } from './testUtils';
 
 describe('instrumentDurableObjectWithSentry', () => {
@@ -258,6 +260,35 @@ describe('instrumentDurableObjectWithSentry', () => {
     );
 
     expect(constructorClient !== undefined).toBe(hasClient);
+  });
+
+  it('sends telemetry of the constructor with its own `waitUntil`, and other invocations do not wait for it', async () => {
+    const flushMock = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise<boolean>(() => undefined))
+      .mockResolvedValue(true);
+    const testClass = class {
+      constructor() {
+        SentryCore.captureMessage('from constructor');
+      }
+    };
+    const context = { waitUntil: vi.fn() };
+    const instrumented = instrumentDurableObjectWithSentry(
+      () => ({
+        dsn: 'https://public@dsn.ingest.sentry.io/1337',
+        transport: () => ({ send: vi.fn().mockResolvedValue({}), flush: flushMock }),
+      }),
+      testClass as any,
+    );
+
+    Reflect.construct(instrumented, [context, {}]);
+    await vi.waitFor(() => expect(flushMock).toHaveBeenCalledTimes(1));
+
+    expect(context.waitUntil).toHaveBeenCalledTimes(1);
+    const otherContext = { waitUntil: vi.fn(), passThroughOnException: vi.fn() };
+    await expect(withInvocationIsolationScope(() => getCachedClient()!.flush(10), otherContext as any)).resolves.toBe(
+      true,
+    );
   });
 
   it('does not apply scope data set in the constructor to later invocations', async () => {
