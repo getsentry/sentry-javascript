@@ -81,13 +81,12 @@ describe('sentrySolidStart()', () => {
     expect(names).toContain('sentry-solidstart-update-source-map-setting');
   });
 
-  it('only adds the bundler plugin for module versions when source maps are disabled', () => {
+  it("leaves Nitro's source maps alone and only adds the bundler plugin for module versions when source maps are disabled", () => {
     const names = sentrySolidStart({ sourcemaps: { disable: true } }).map(plugin => plugin.name);
 
     expect(names).toEqual([
       'sentry-solidstart-nitro',
       'sentry-nitro',
-      'sentry-nitro-source-maps',
       'sentry-solidstart-server-entry',
       'code-transformer',
       'sentry-vite-plugin',

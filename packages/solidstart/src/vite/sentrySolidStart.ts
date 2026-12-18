@@ -53,7 +53,7 @@ export function sentrySolidStart(options: SentrySolidStartOptions = {}): Plugin[
   const runtimeRelease = getRuntimeRelease(options);
   const plugins: Plugin[] = [
     makeSentryNitroPlugin(runtimeRelease),
-    ...sentryNitroVitePlugins(),
+    ...sentryNitroVitePlugins({ sourcemaps: options.sourcemaps }),
     makeServerEntryPlugin(),
   ];
 
