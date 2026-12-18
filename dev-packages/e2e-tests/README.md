@@ -216,7 +216,10 @@ is the reference setup.
   that `npm:@sentry/deno/import` does not resolve. `nuxt-4` starts the Nitro output with no preload:
   `bun .output/server/index.mjs` and `deno run -A .output/server/index.mjs`, and `astro-6` starts the `@astrojs/node`
   output the same way. `express-5` builds CommonJS for Node, so Deno runs its TypeScript sources (`src/main.ts`), and
-  `deno.json` turns on `sloppy-imports` for the relative imports without a file extension.
+  `deno.json` turns on `sloppy-imports` for the relative imports without a file extension. `void` has a build for each
+  runtime, because the Void config selects the target: `void.bun.config.ts` and `void.deno.config.ts` replace
+  `void.config.ts`. The app has `hono` as a dependency, because the Bun and Deno entries that Void generates import
+  `hono/bun` and `hono/deno` from the app, and pnpm does not give the app the Hono of Void.
 - **Cloudflare**: the app has the Cloudflare dependencies installed all the time. The Cloudflare build has its own
   `vite.cloudflare.config.ts` with `@cloudflare/vite-plugin` and `sentryCloudflareVitePlugin` from
   `@sentry/cloudflare/vite`, which the runner uses in place of `vite.config.ts` (see runtime-specific files). List the
@@ -251,7 +254,9 @@ is the reference setup.
   temporary copy of the app, before the build. This needs no framework or bundler config. A build in the app folder
   itself does not get these files, so run a variant with `pnpm run test:run <app> --variant <runtime>`.
 - **Bun and Deno versions**: a variant can pin the Bun or Deno version, for example `"bun-version": "1.4.4"` or
-  `"deno-version": "v2.9.0"`.
+  `"deno-version": "v2.9.0"`. A server build that a Sentry build plugin instruments needs Deno 2.9 or later: the plugin
+  adds `import ... from "diagnostics_channel"`, and earlier Deno versions do not load a Node.js built-in module without
+  the `node:` prefix (`void` fails at server start with "Loading unprepared module").
 - **Bun**: under `bun run` before Bun 1.4.6 the SDK cannot inject diagnostics channels into packages that stay outside
   the build (for example Express behind `react-router-serve`), so those produce no spans on Bun. Where a test depends on them, branch
   on `RUNTIME` and say why in a comment. An app that starts its own server can instead bundle it with
