@@ -3,7 +3,7 @@ import { captureException, SEMANTIC_ATTRIBUTE_SENTRY_OP, SEMANTIC_ATTRIBUTE_SENT
 import * as Sentry from '@sentry/node';
 import { startSpan } from '@sentry/node';
 import { isExpectedError } from './helpers';
-import { copyReflectMetadata } from './integrations/helpers';
+import { copyDecoratorState } from './integrations/helpers';
 
 /**
  * A decorator wrapping the native nest Cron decorator, sending check-ins to Sentry.
@@ -80,8 +80,8 @@ export function SentryExceptionCaptured() {
 }
 
 /**
- * Copies the function name and metadata from the original method to the decorated method.
- * This ensures that the decorated method maintains the same name and metadata as the original.
+ * Copies the function name, Reflect metadata, and own properties (including symbol keys) from the original
+ * method to the decorated method, so decorators below this one keep working.
  *
  * @param {Function} params.originalMethod - The original method being decorated
  * @param {PropertyDescriptor} params.descriptor - The property descriptor containing the decorated method
@@ -101,5 +101,5 @@ function copyFunctionNameAndMetadata({
     writable: true,
   });
 
-  copyReflectMetadata(originalMethod, descriptor.value as object);
+  copyDecoratorState(originalMethod, descriptor.value as object);
 }

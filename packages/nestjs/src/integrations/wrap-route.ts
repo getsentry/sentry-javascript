@@ -2,7 +2,7 @@ import { HTTP_ROUTE } from '@sentry/conventions/attributes';
 import type { SpanAttributes } from '@sentry/core';
 import { SEMANTIC_ATTRIBUTE_SENTRY_ORIGIN, startSpan, filterCollectedUrl } from '@sentry/core';
 import type { AnyFn } from './helpers';
-import { copyReflectMetadata, httpOrigin, isWrapped, markWrapped } from './helpers';
+import { copyDecoratorState, httpOrigin, isWrapped, markWrapped } from './helpers';
 import { AttributeNames, NestType } from './vendored/enums';
 
 /**
@@ -44,8 +44,8 @@ export function getAppCreationSpanOptions(
 
 /**
  * Wrap the route-handler callback so each invocation opens the `handler.nestjs`
- * span (REQUEST_HANDLER). Preserve the original `.name` and reflect-metadata so
- * NestJS reflection is unaffected.
+ * span (REQUEST_HANDLER). Preserve the original `.name`, reflect-metadata, and own
+ * properties so NestJS reflection and other decorators are unaffected.
  */
 export function wrapRouteHandler(callback: AnyFn, moduleVersion?: string): AnyFn {
   if (isWrapped(callback)) {
@@ -67,7 +67,7 @@ export function wrapRouteHandler(callback: AnyFn, moduleVersion?: string): AnyFn
   if (callback.name) {
     Object.defineProperty(wrapped, 'name', { value: callback.name });
   }
-  copyReflectMetadata(callback, wrapped);
+  copyDecoratorState(callback, wrapped);
   markWrapped(wrapped);
   return wrapped;
 }

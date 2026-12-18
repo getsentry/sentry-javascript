@@ -1,3 +1,4 @@
+import 'reflect-metadata';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { tracingChannel } from 'node:diagnostics_channel';
 import type { Scope, Span } from '@sentry/core';
@@ -19,6 +20,7 @@ import {
 } from '@sentry/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nestjsChannels as CHANNELS } from '@sentry/server-utils/orchestrion';
+import { SentryTraced } from '../../src/decorators';
 import { subscribeToNestChannels } from '../../src/integrations/orchestrion-subscriber';
 
 // The subscriber only ever runs when orchestrion has instrumented `@nestjs/*`.
@@ -296,6 +298,24 @@ describe('NestJS orchestrion subscriber: request_context / request_handler', () 
       'nestjs.callback': 'getCats',
       'nestjs.version': '10.4.1',
     });
+  });
+
+  it('keeps own properties (including symbols) of the callback', () => {
+    installTestAsyncContextStrategy();
+    initTestClient();
+    subscribeToNestChannels();
+
+    class CatsController {}
+    const lockSymbol = Symbol('nestjs:locks:one-instance');
+    function getCats(): string {
+      return 'cats';
+    }
+    Object.assign(getCats, { [lockSymbol]: { ttl: 5000 } });
+
+    const { wrappedCallback } = driveCreate(new CatsController(), getCats, '10.4.1', () => () => undefined);
+
+    expect(wrappedCallback).not.toBe(getCats);
+    expect((wrappedCallback as unknown as Record<symbol, unknown>)[lockSymbol]).toEqual({ ttl: 5000 });
   });
 
   it('nests the request_handler span under the request_context span', () => {
@@ -937,5 +957,98 @@ describe('NestJS orchestrion subscriber: schedule / event / bullmq', () => {
     return new ReportsProcessor().process().then(() => {
       expect(spanToJSON(spanInside!).description).toBe('reports process');
     });
+  });
+
+  it('bullmq @Processor: keeps the name, Reflect metadata, and own properties of `process`', () => {
+    installTestAsyncContextStrategy();
+    initTestClient();
+    subscribeToNestChannels();
+
+    class EmailProcessor {
+      public async process(): Promise<void> {}
+    }
+    const originalProcess = EmailProcessor.prototype.process;
+    const lockSymbol = Symbol('nestjs:locks:one-instance');
+    Reflect.defineMetadata('repro:marker', 'set below', originalProcess);
+    Object.assign(originalProcess, { [lockSymbol]: { ttl: 5000 } });
+
+    driveFactory(CHANNELS.NESTJS_PROCESSOR, ['emails'], () => undefined)(EmailProcessor);
+
+    const wrappedProcess = EmailProcessor.prototype.process;
+    expect(wrappedProcess).not.toBe(originalProcess);
+    expect(wrappedProcess.name).toBe('process');
+    expect(Reflect.getMetadata('repro:marker', wrappedProcess)).toBe('set below');
+    expect((wrappedProcess as unknown as Record<symbol, unknown>)[lockSymbol]).toEqual({ ttl: 5000 });
+  });
+
+  it.each([
+    { label: '@Cron', channel: CHANNELS.NESTJS_SCHEDULE_CRON, args: ['*/5 * * * *'] },
+    { label: '@Interval', channel: CHANNELS.NESTJS_SCHEDULE_INTERVAL, args: [1000] },
+    { label: '@Timeout', channel: CHANNELS.NESTJS_SCHEDULE_TIMEOUT, args: [1000] },
+    { label: '@OnEvent', channel: CHANNELS.NESTJS_ONEVENT, args: ['user.created'] },
+  ])(
+    '$label: preserves Reflect metadata and own properties (including symbols) set by decorators below it',
+    ({ channel, args }) => {
+      installTestAsyncContextStrategy();
+      initTestClient();
+      subscribeToNestChannels();
+
+      const lockSymbol = Symbol('nestjs:locks:one-instance');
+      const handler = function scheduledJob(): void {};
+      Reflect.defineMetadata('repro:marker', 'set below', handler);
+      (handler as unknown as Record<string | symbol, unknown>)[lockSymbol] = { ttl: 5000 };
+      (handler as unknown as Record<string, unknown>).customFlag = true;
+
+      const wrappedDecorator = driveFactory(channel, args, (_t, _k, d) => d);
+      const descriptor: PropertyDescriptor = { value: handler, configurable: true };
+      wrappedDecorator({}, 'scheduledJob', descriptor);
+
+      const wrapped = descriptor.value as AnyFn;
+      expect(wrapped).not.toBe(handler);
+      expect(Reflect.getMetadata('repro:marker', wrapped)).toBe('set below');
+      expect((wrapped as unknown as Record<string | symbol, unknown>)[lockSymbol]).toEqual({ ttl: 5000 });
+      expect((wrapped as unknown as Record<string, unknown>).customFlag).toBe(true);
+    },
+  );
+
+  it('@Cron still wraps a method whose inner decorator copied an instrumented @OnEvent handler', () => {
+    installTestAsyncContextStrategy();
+    initTestClient();
+    subscribeToNestChannels();
+
+    const descriptor: PropertyDescriptor = { value: function onUserCreated(): void {}, configurable: true };
+    driveFactory(CHANNELS.NESTJS_ONEVENT, ['user.created'], (_t, _k, d) => d)({}, 'onUserCreated', descriptor);
+    SentryTraced()({}, 'onUserCreated', descriptor);
+    const tracedMethod = descriptor.value as AnyFn;
+
+    driveFactory(CHANNELS.NESTJS_SCHEDULE_CRON, ['*/5 * * * *'], (_t, _k, d) => d)({}, 'onUserCreated', descriptor);
+
+    expect(descriptor.value).not.toBe(tracedMethod);
+  });
+
+  it('@OnEvent: keeps the listeners of every stacked @OnEvent around @SentryTraced', () => {
+    installTestAsyncContextStrategy();
+    initTestClient();
+    subscribeToNestChannels();
+
+    // Appends to the listener metadata of the method like `@OnEvent()` of `@nestjs/event-emitter` does.
+    const nestOnEvent =
+      (event: string): AnyFn =>
+      (_t, _k, descriptor) => {
+        const method = (descriptor as PropertyDescriptor).value as AnyFn;
+        const listeners = (Reflect.getMetadata('EVENT_LISTENER_METADATA', method) as unknown[] | undefined) ?? [];
+        Reflect.defineMetadata('EVENT_LISTENER_METADATA', [...listeners, { event }], method);
+        return descriptor;
+      };
+    const descriptor: PropertyDescriptor = { value: async function onOrder(): Promise<void> {}, configurable: true };
+
+    driveFactory(CHANNELS.NESTJS_ONEVENT, ['order.deleted'], nestOnEvent('order.deleted'))({}, 'onOrder', descriptor);
+    SentryTraced()({}, 'onOrder', descriptor);
+    driveFactory(CHANNELS.NESTJS_ONEVENT, ['order.created'], nestOnEvent('order.created'))({}, 'onOrder', descriptor);
+
+    expect(Reflect.getMetadata('EVENT_LISTENER_METADATA', descriptor.value)).toEqual([
+      { event: 'order.deleted' },
+      { event: 'order.created' },
+    ]);
   });
 });
