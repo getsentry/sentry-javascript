@@ -14,6 +14,12 @@ Work in this release was contributed by @Mathe-S and @hanneslipusch. Thank you f
 
 ### Important Changes
 
+- **feat(server-utils): Instrument MCP SDK v1 clients ([#27531](https://github.com/getsentry/sentry-javascript/pull/27531))**
+
+  The new `mcpClientIntegration` traces requests sent by MCP clients (`@modelcontextprotocol/sdk` >=1.9.0 <2), and continues their traces in MCP servers instrumented with Sentry. It is enabled by default, like `mcpServerIntegration`.
+
+  With `@sentry/cloudflare/vite`, the MCP integration that is added automatically is now named `McpServerAndClient` instead of `McpServer`, and it covers both the MCP server and the MCP client. If you remove `McpServer` by name in `integrations` to turn off MCP server instrumentation, remove `McpServerAndClient` instead.
+
 - **feat(nestjs): Capture unhandled HTTP and RPC errors automatically ([#27723](https://github.com/getsentry/sentry-javascript/pull/27723))**
 
   `@sentry/nestjs` now reports unhandled errors in HTTP and microservice (RPC) handlers without `SentryGlobalFilter`.
