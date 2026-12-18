@@ -3,7 +3,7 @@ import { defineIntegration } from '../integration';
 import type { Event } from '../types/event';
 import type { IntegrationFn } from '../types/integration';
 import { debug } from '../utils/debug-logger';
-import { getDedupeContext } from '../utils/dedupeContext';
+import { isNeverSent } from '../utils/dedupeContext';
 import { getFramesFromEvent } from '../utils/stacktrace';
 
 const INTEGRATION_NAME = 'Dedupe' as const;
@@ -20,8 +20,7 @@ const _dedupeIntegration = (() => {
     processEvent(currentEvent, hint) {
       // We want to ignore any non-error type events, e.g. transactions or replays
       // These should never be deduped, and also not be compared against as the previous event.
-      // Errors that are never sent (e.g. sampled out) must not make a later error a duplicate.
-      if (currentEvent.type || getDedupeContext(hint)?.mode === 'ignore') {
+      if (currentEvent.type) {
         return currentEvent;
       }
 
@@ -31,7 +30,10 @@ const _dedupeIntegration = (() => {
         return null;
       }
 
-      previousSerializedEvent = serializedEvent;
+      // An error that is never sent (e.g. sampled out) must not make a later copy of it a duplicate.
+      if (!isNeverSent(hint)) {
+        previousSerializedEvent = serializedEvent;
+      }
       return currentEvent;
     },
   };

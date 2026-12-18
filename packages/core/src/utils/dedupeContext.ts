@@ -1,20 +1,18 @@
 import type { EventHint } from '../types/event';
 
+const neverSentErrors = new WeakSet<EventHint>();
+
 /**
- * How the Dedupe integration treats an error event. The client sets it before event processors run.
+ * Tells the Dedupe integration that the error event of this hint is never sent (e.g. it is sampled out).
  *
- * - `ignore`: The error is never sent. Dedupe does not compare it and does not remember it.
+ * Dedupe still drops the error if it is a duplicate, so sampling does not change which errors run `beforeSend` and
+ * count in sessions. But Dedupe does not remember the error, so a later copy that is sent is not a duplicate of it.
  */
-export type DedupeContext = { mode: 'ignore' };
-
-const dedupeContexts = new WeakMap<EventHint, DedupeContext>();
-
-/** Sets how the Dedupe integration treats the error event of this hint. */
-export function setDedupeContext(hint: EventHint, context: DedupeContext): void {
-  dedupeContexts.set(hint, context);
+export function markAsNeverSent(hint: EventHint): void {
+  neverSentErrors.add(hint);
 }
 
-/** Gets how the Dedupe integration treats the error event of this hint. */
-export function getDedupeContext(hint: EventHint): DedupeContext | undefined {
-  return dedupeContexts.get(hint);
+/** Whether the client marked the error event of this hint as never sent. */
+export function isNeverSent(hint: EventHint): boolean {
+  return neverSentErrors.has(hint);
 }

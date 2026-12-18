@@ -410,5 +410,19 @@ describe('Dedupe', () => {
 
       expect(sendEventCalled).toHaveBeenCalledOnce();
     });
+
+    it('drops a sampled-out duplicate of a sent error before `beforeSend` and the session update', () => {
+      const beforeSend = vi.fn(event => event);
+      const client = initClient({ beforeSend });
+      client.captureException(new Error('duplicate'));
+      const session = makeSession();
+      getCurrentScope().setSession(session);
+      client.getOptions().sampleRate = 0;
+
+      client.captureException(new Error('duplicate'));
+
+      expect(beforeSend).toHaveBeenCalledOnce();
+      expect(session.errors).toBe(0);
+    });
   });
 });
