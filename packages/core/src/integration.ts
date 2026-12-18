@@ -58,10 +58,10 @@ export function getIntegrationsToSetup(
   let integrations: Integration[];
 
   if (Array.isArray(userIntegrations)) {
-    integrations = [...defaultIntegrations, ...userIntegrations];
+    integrations = [...defaultIntegrations, ...userIntegrations.flat()];
   } else if (typeof userIntegrations === 'function') {
-    const resolvedUserIntegrations = userIntegrations(defaultIntegrations);
-    integrations = Array.isArray(resolvedUserIntegrations) ? resolvedUserIntegrations : [resolvedUserIntegrations];
+    // The function can also return a single integration.
+    integrations = [userIntegrations(defaultIntegrations)].flat(2);
   } else {
     integrations = defaultIntegrations;
   }
@@ -152,12 +152,18 @@ export function setupIntegration(client: Client, integration: Integration, integ
   DEBUG_BUILD && debug.log(`Integration installed: ${integration.name}`);
 }
 
-/** Add an integration to the current scope's client. */
-export function addIntegration(integration: Integration): void {
+/** Add an integration, or several integrations at once, to the current scope's client. */
+export function addIntegration(integration: Integration | Integration[]): void {
   const client = getClient();
 
   if (!client) {
-    DEBUG_BUILD && debug.warn(`Cannot add integration "${integration.name}" because no SDK Client is available.`);
+    DEBUG_BUILD &&
+      debug.warn(
+        `Cannot add integration "${[integration]
+          .flat()
+          .map(({ name }) => name)
+          .join('", "')}" because no SDK Client is available.`,
+      );
     return;
   }
 
