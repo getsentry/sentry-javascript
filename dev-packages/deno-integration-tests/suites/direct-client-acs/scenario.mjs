@@ -4,7 +4,7 @@
 // This builds a `DenoClient` DIRECTLY — `new DenoClient(...)` + `client.init()`
 // instead of calling `Sentry.init()`, then drives the mysql orchestrion channel
 // The mysql subscriber only binds once the ALS context strategy is installed
-// (it waits for the tracing-channel binding), so a nested db span here proves
+// (it needs the tracing-channel binding), so a nested db span here proves
 // `DenoClient.init()` installs that strategy on the direct-construction path.
 // Without it, the subscriber never binds and no span is produced.
 import { createStackParser } from '@sentry/core';
