@@ -23,7 +23,7 @@ export function captureOptionsSetByUser<T extends Pick<CoreOptions, '_metadata' 
 
   // SDKs merge their defaults into `integrations` before the client gets it.
   if (Array.isArray(integrations)) {
-    metadata.integrationsSetByUser = uniq(integrations.map(integration => integration.name));
+    metadata.integrationsSetByUser = uniq(integrations.flat().map(integration => integration.name));
   }
 
   return {
@@ -37,7 +37,7 @@ export function captureOptionsSetByUser<T extends Pick<CoreOptions, '_metadata' 
         const passedIn = new Set(defaults);
         const result = integrations(defaults);
         // `getIntegrationsToSetup` also accepts a single integration.
-        const resolved: Integration[] = Array.isArray(result) ? result : [result];
+        const resolved: Integration[] = [result].flat(2);
 
         const resolvedNames = new Set<string>();
         const setByUser = new Set<string>();

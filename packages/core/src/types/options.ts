@@ -718,8 +718,11 @@ export interface CoreOptions<TO extends BaseTransportOptions = BaseTransportOpti
    * List of integrations that should be installed after SDK was initialized.
    * Accepts either a list of integrations or a function that receives
    * default integrations and returns a new, updated list.
+   * The list can also hold arrays of integrations, for functions that return several integrations at once.
    */
-  integrations?: Integration[] | ((integrations: Integration[]) => Integration[]);
+  integrations?:
+    | Array<Integration | Integration[]>
+    | ((integrations: Integration[]) => Array<Integration | Integration[]>);
 
   /**
    * A function that takes transport options and returns the Transport object which is used to send events to Sentry.
