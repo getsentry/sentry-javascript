@@ -30,7 +30,8 @@ test('sends a request span with middleware spans for a Void route', async ({ bas
   // Only the options file of the runtime (`instrument.*`) sets this environment.
   expect(segment.attributes[SENTRY_ENVIRONMENT]?.value).toBe('qa');
 
-  // Void's own middleware gets no span. The span of `middleware/01.pass.ts` has the name of the file.
+  // Void's own middleware gets no span. The span of `middleware/01.pass.ts` has the name of the file. Void calls the
+  // directory middleware `routes/api/users/_middleware.ts` from the route handler, and its span has the path of the file.
   expect(
     spans
       .filter(
@@ -39,8 +40,9 @@ test('sends a request span with middleware spans for a Void route', async ({ bas
           span.attributes[SENTRY_ORIGIN]?.value === 'auto.middleware.hono' &&
           span.attributes[SENTRY_SEGMENT_ID]?.value === segment.span_id,
       )
-      .map(span => span.name),
-  ).toEqual(['01.pass']);
+      .map(span => span.name)
+      .sort(),
+  ).toEqual(['01.pass', 'routes/api/users/_middleware']);
 });
 
 test('captures an error that a Void route throws', async ({ baseURL }) => {

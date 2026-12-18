@@ -12,7 +12,7 @@ import { invokeOrchestrionInstrumentation } from '../../orchestrion/instrumentat
 import { bindTracingChannelToSpan, safeChannelCallback } from '../../tracing-channel';
 import { isBun, isCloudflareWorkers, isDeno } from '../../utils/runtime';
 import { applyPatches } from './applyPatches';
-import { INTERNAL_REQUEST_ORIGIN } from './constants';
+import { INTERNAL_REQUEST_ORIGIN, MIDDLEWARE_CHANNEL } from './constants';
 import { createHonoRequestMiddleware } from './createHonoMiddleware';
 import { getMiddlewareFlags } from './isMiddleware';
 import { isMatchedHandlerList, wrapRouteHandlers } from './matchResult';
@@ -149,6 +149,13 @@ function instrumentHono(options: HonoIntegrationOptions): void {
     safeChannelCallback(() =>
       injectHonoInstrumentation(message as OrchestrionChannelContext, requestMiddleware, injectedHandlerLists),
     );
+  });
+
+  diagnosticsChannel.subscribe(MIDDLEWARE_CHANNEL, message => {
+    safeChannelCallback(() => {
+      const data = message as { handler: MiddlewareHandler };
+      data.handler = wrapMiddlewareWithSpan(data.handler);
+    });
   });
 
   instrumentInternalRequests();
