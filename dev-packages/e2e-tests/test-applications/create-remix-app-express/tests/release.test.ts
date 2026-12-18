@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { createTestTrace } from './trace';
 import { waitForError } from '@sentry-internal/test-utils';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -14,17 +15,8 @@ function listFiles(dir: string): string[] {
     .flatMap(entry => (entry.isDirectory() ? listFiles(path.join(dir, entry.name)) : [path.join(dir, entry.name)]));
 }
 
-test.use({
-  extraHTTPHeaders: async ({ extraHTTPHeaders }, use) => {
-    await use({
-      ...extraHTTPHeaders,
-      'sentry-trace': `${crypto.randomUUID().replaceAll('-', '')}-1121201211212012-1`,
-    });
-  },
-});
-
-test('Sends the release with client-side errors', async ({ page, extraHTTPHeaders }) => {
-  const traceId = extraHTTPHeaders!['sentry-trace']!.split('-')[0];
+test('Sends the release with client-side errors', async ({ page }) => {
+  const { traceId } = await createTestTrace(page);
   const errorPromise = waitForError('create-remix-app-express', errorEvent => {
     if (errorEvent.contexts?.trace?.trace_id !== traceId) {
       return false;

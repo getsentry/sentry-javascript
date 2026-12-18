@@ -1,17 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { createTestTrace } from './trace';
 import { waitForError } from '@sentry-internal/test-utils';
 
-test.use({
-  extraHTTPHeaders: async ({ extraHTTPHeaders }, use) => {
-    await use({
-      ...extraHTTPHeaders,
-      'sentry-trace': `${crypto.randomUUID().replaceAll('-', '')}-1121201211212012-1`,
-    });
-  },
-});
-
-test('Sends a client-side exception to Sentry', async ({ page, extraHTTPHeaders }) => {
-  const traceId = extraHTTPHeaders!['sentry-trace']!.split('-')[0];
+test('Sends a client-side exception to Sentry', async ({ page }) => {
+  const { traceId } = await createTestTrace(page);
   const errorPromise = waitForError('create-remix-app-express', errorEvent => {
     if (errorEvent.contexts?.trace?.trace_id !== traceId) {
       return false;
@@ -106,8 +98,8 @@ test('Reports a click error with stacktrace and mechanism', async ({ page }) => 
   expect(frames?.[frames.length - 1]?.function).toBe('onClick');
 });
 
-test('Does not report SSR errors on the client', async ({ page, extraHTTPHeaders }) => {
-  const traceId = extraHTTPHeaders!['sentry-trace']!.split('-')[0];
+test('Does not report SSR errors on the client', async ({ page }) => {
+  const { traceId } = await createTestTrace(page);
   let clientErrorReceived = false;
   const errorPromise = waitForError('create-remix-app-express', errorEvent => {
     if (errorEvent.contexts?.trace?.trace_id !== traceId) {
@@ -130,8 +122,8 @@ test('Does not report SSR errors on the client', async ({ page, extraHTTPHeaders
   expect(clientErrorReceived).toBe(false);
 });
 
-test('Does not report thrown redirect responses on the client', async ({ page, extraHTTPHeaders }) => {
-  const traceId = extraHTTPHeaders!['sentry-trace']!.split('-')[0];
+test('Does not report thrown redirect responses on the client', async ({ page }) => {
+  const { traceId } = await createTestTrace(page);
   let clientErrorReceived = false;
   const errorPromise = waitForError('create-remix-app-express', errorEvent => {
     if (errorEvent.contexts?.trace?.trace_id !== traceId) {
