@@ -569,6 +569,17 @@ describe('withNuxtTracingChannelIntegration', () => {
     expect(integrations.map(integration => integration.name)).toEqual(['Http', 'NuxtTracingChannel', 'AppIntegration']);
   });
 
+  it('flattens arrays of integrations in a user array', () => {
+    const integrations = withNuxtTracingChannelIntegration([[appIntegration, { name: 'Other' }]])([httpIntegration]);
+
+    expect(integrations.map(integration => integration.name)).toEqual([
+      'Http',
+      'NuxtTracingChannel',
+      'AppIntegration',
+      'Other',
+    ]);
+  });
+
   it('passes the integration to a user function, which can remove it', () => {
     const removeNuxtIntegration = (defaults: Integration[]): Integration[] =>
       defaults.filter(integration => integration.name !== 'NuxtTracingChannel');
