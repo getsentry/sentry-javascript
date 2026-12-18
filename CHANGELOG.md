@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Important Changes
+
+- **docs(effect): Promote SDK status to stable**
+
+  The `@sentry/effect` SDK is now stable. It supports Effect v3 and v4. See the [Sentry Effect SDK docs](https://docs.sentry.io/platforms/javascript/guides/effect/) to get started.
+
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 
 ## 11.28.0
