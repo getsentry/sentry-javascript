@@ -27,8 +27,11 @@ function getBuildDir(): string {
  * ```
  */
 export function sentryEsbuildPlugin(options?: SentryEsbuildPluginOptions): ReturnType<typeof sentryNodeEsbuildPlugin> {
-  // `@sentry/server-utils` is part of this package's build and is not installed, so the imports that the plugin
-  // injects into instrumented packages must resolve to the copy that the SDK uses.
+  // A plain re-export of the `@sentry/node` plugin is not enough. The plugin injects
+  // `import '@sentry/server-utils'` into each instrumented package, and esbuild resolves that import from the
+  // app. `@sentry/server-utils` is part of this package's build and is not installed, so the build fails with
+  // `Could not resolve "@sentry/server-utils"`. `runtimeEntry` points the import at our copy, which is also the
+  // copy that the SDK uses at runtime.
   const buildDir = getBuildDir();
 
   return sentryNodeEsbuildPlugin({
