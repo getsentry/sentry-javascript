@@ -123,6 +123,23 @@ describe('Thread Blocked Native', { timeout: 30_000 }, () => {
       .completed();
   });
 
+  test('ESM frame filenames match the debug image code_file', async () => {
+    await createRunner(__dirname, 'basic.mjs')
+      .withMockSentryServer()
+      .expect({
+        event: event => {
+          const filenames = event.exception?.values?.[0]?.stacktrace?.frames?.map(frame => frame.filename);
+          const codeFile = join(__dirname, 'basic.mjs');
+
+          expect(event.debug_meta?.images).toEqual([expect.objectContaining({ code_file: codeFile })]);
+          expect(filenames).toContain(codeFile);
+          expect(filenames).not.toContainEqual(expect.stringMatching(/^file:/));
+        },
+      })
+      .start()
+      .completed();
+  });
+
   test('Custom appRootPath', async () => {
     const ANR_EVENT_WITH_SPECIFIC_DEBUG_META: Event = {
       ...ANR_EVENT(),

@@ -126,6 +126,9 @@ function prepareStackFrames(stackFrames: StackFrame[] | undefined): StackFrame[]
     if (appRootPath) {
       frame.filename = normalizeUrlToBase(frame.filename, appRootPath);
     }
+
+    // ESM frames have file:// URLs, but debug images use plain paths. They must match for source maps to be applied
+    frame.filename = stripFileProtocol(frame.filename);
   }
 
   return strippedFrames;
