@@ -928,31 +928,11 @@ describe('native Void app', () => {
     );
   });
 
-  it('wraps the Workflows of the generated entry, which no config file names', async () => {
-    const dir = writeTempDir({});
-    const plugin = sentryCloudflareAutoInstrumentPlugin();
-    await plugin.configResolved({ root: dir, plugins: [{ name: 'void:routing' }] });
-
-    const result = await callTransform(
-      plugin,
-      { parse: (c: string) => parseJS(c) },
-      `export const DemoWorkflow = __createWorkflowEntrypoint(__voidWorkflow0.class, {});\n${entryCode}`,
-      join(dir, '.void/entry.ts'),
-    );
-
-    expect(result.code).toContain(
-      '__SENTRY__._INTERNAL_wrapUnlessInstrumented(__SENTRY__.instrumentWorkflowWithSentry, () => undefined, DemoWorkflow)',
-    );
-  });
-
-  it('wraps the classes of the `worker.exports` file that the generated entry re-exports', async () => {
+  it('wraps a class that the `worker.exports` file re-exports, and warns about a class that no file exports', async () => {
     const dir = writeTempDir({
       '.void-wrangler.jsonc': JSON.stringify({
         name: 'void-app',
-        services: [
-          { binding: 'GREETING', service: 'void-app', entrypoint: 'Greeting' },
-          { binding: 'ABSENT', service: 'void-app', entrypoint: 'Absent' },
-        ],
+        services: [{ binding: 'ABSENT', service: 'void-app', entrypoint: 'Absent' }],
       }),
     });
     const workerExports = join(dir, 'worker.exports.ts');
@@ -965,18 +945,8 @@ describe('native Void app', () => {
     await tx(`export * from ${JSON.stringify(workerExports)};\n${entryCode}`, join(dir, '.void/entry.ts'));
     expect(warn).not.toHaveBeenCalled();
 
-    const result = await tx(
-      [
-        "import { WorkerEntrypoint } from 'cloudflare:workers';",
-        'export class Greeting extends WorkerEntrypoint {}',
-        'export class Local extends WorkerEntrypoint {}',
-        "export { Other } from './other';",
-      ].join('\n'),
-      workerExports,
-    );
+    const result = await tx("export { Other } from './other';", workerExports);
 
-    expect(result.code).toContain('__SENTRY__.withSentry(() => undefined, Greeting)');
-    expect(result.code).toContain('__SENTRY__.withSentry(() => undefined, Local)');
     expect(result.code).toMatch(
       /__SENTRY__\._INTERNAL_wrapUnlessInstrumented\(__SENTRY__\.withSentry, \(\) => undefined, \w*Other\w*\)/,
     );

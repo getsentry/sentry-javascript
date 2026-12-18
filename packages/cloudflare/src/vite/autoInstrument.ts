@@ -262,6 +262,10 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
     // `withSentry` would start a second trace for each request.
     const reexportsEntry = reexportsAllFromSameFile(ast, normalizedId);
 
+    // The entry of a Void app re-exports everything from the `worker.exports` file of the app, by its absolute
+    // path. That module is transformed after this one, and its classes are wrapped there.
+    const workerExports = isVoid ? starReexportSources(ast).filter(source => isAbsolute(source)) : [];
+
     // No registration import is injected here: the orchestrion plugin's
     // subscribe-injection makes each bundled package self-register its channel
     // subscriber on the global marker, so wrapping the entry with `withSentry`
@@ -275,6 +279,7 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
         optionsFn,
         optionsImport,
         sameWorkerBindings: config.sameWorkerBindings,
+        separatelyWrappedModules: workerExports,
         sentryModule,
         workerInfo: { name: config.name, compatibilityDate: config.compatibilityDate },
         wrapDefault: !reexportsEntry,
@@ -285,9 +290,6 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
     const wrappedClasses = result?.wrappedClasses ?? new Set<string>();
     const missing = [...classWrappers.keys()].filter(name => !wrappedClasses.has(name));
 
-    // The entry of a Void app re-exports everything from the `worker.exports` file of the app, by its absolute
-    // path. That module is transformed after this one, and its classes are wrapped there.
-    const workerExports = isVoid ? starReexportSources(ast).filter(source => isAbsolute(source)) : [];
     for (const source of workerExports) {
       voidWorkerExports.set(normalizePath(source), missing);
     }

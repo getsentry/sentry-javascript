@@ -7,8 +7,6 @@ export default defineCloudflareOptions((env: { E2E_TEST_DSN: string }) => ({
   environment: 'qa',
   tunnel: 'http://localhost:3031/',
   tracesSampleRate: 1.0,
-  // The plugin adds the Durable Object bindings, but not the binding to the named Worker export.
-  rpcTracePropagationBindings: ['GREETING'],
   transportOptions: {
     bufferSize: 1000,
   },
