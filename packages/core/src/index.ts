@@ -291,6 +291,7 @@ export {
   createStackParser,
   getFramesFromEvent,
   getFunctionName,
+  normalizeStackTracePath,
   stackParserFromStackParserOptions,
   stripSentryFramesAndReverse,
 } from './utils/stacktrace';
