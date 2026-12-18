@@ -101,7 +101,7 @@ export function getNestScheduleVersion(cronOptions: object): string | undefined 
  * (param decorators, guards, `@EventPattern`, ...) that read it keep working
  * No-op when `reflect-metadata` isn't loaded.
  */
-export function copyReflectMetadata(from: object, to: object): void {
+function copyReflectMetadata(from: object, to: object): void {
   const R = Reflect as ReflectWithMetadata;
   if (
     typeof R.getMetadataKeys !== 'function' ||
