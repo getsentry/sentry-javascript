@@ -125,8 +125,6 @@ const _bunServerIntegration = ((options: BunServerIntegrationOptions = {}): BunS
  *
  * Does not support instrumenting static routes.
  *
- * Enabled by default in the Bun SDK.
- *
  * ```js
  * Sentry.init({
  *   integrations: [

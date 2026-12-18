@@ -52,8 +52,7 @@ const _modulesIntegration = (() => {
 }) satisfies IntegrationFn;
 
 /**
- * Adds the app's packages to the event. Versions injected at build time (e.g. by the Next.js SDK) are used as is.
- * Otherwise, it uses exact installed versions where they resolve from the entry file, and declared ranges for the rest.
+ * Adds the names and versions of your app's installed packages to events.
  */
 export const modulesIntegration = /* @__PURE__ */ defineIntegration(_modulesIntegration);
 
