@@ -145,12 +145,15 @@ describe('esbuild + orchestrion build-time instrumentation', () => {
     expect(sentryWarnings(stderr)).toEqual([]);
   });
 
-  // `@sentry/aws-serverless` ships `@sentry/server-utils` in its own build, so the imports that the plugin injects
-  // into instrumented packages must resolve to that copy. If they do not, the build fails.
+  // `@sentry/aws-serverless` ships `@sentry/server-utils` in its own build, and users do not install the package. So
+  // the imports that the plugin injects into instrumented packages must resolve to that copy. This workspace has
+  // `@sentry/server-utils` installed, so the build would also work with the wrong copy, and the test checks the
+  // resolved files.
   test('instruments a bundled dependency with the `@sentry/aws-serverless` plugin', async () => {
     const outfile = join(OUT_DIR, 'aws-serverless', 'app.cjs');
 
-    await build({
+    const { metafile } = await build({
+      metafile: true,
       entryPoints: [join(__dirname, 'app-aws-serverless.mjs')],
       outfile,
       platform: 'node',
@@ -165,6 +168,10 @@ describe('esbuild + orchestrion build-time instrumentation', () => {
         }) as Plugin,
       ],
     });
+
+    const inputs = Object.keys(metafile.inputs);
+    expect(inputs.some(input => /aws-serverless\/build\/npm\/(esm|cjs)\/server-utils\.js$/.test(input))).toBe(true);
+    expect(inputs.filter(input => input.includes('packages/server-utils/'))).toEqual([]);
 
     const { stdout, status } = run(outfile);
 
