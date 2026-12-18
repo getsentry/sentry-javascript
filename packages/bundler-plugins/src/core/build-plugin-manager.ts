@@ -429,7 +429,8 @@ export function createSentryBuildPluginManager(
     if (bundleSizeOptimizations.excludeDebugStatements) {
       bundleSizeOptimizationReplacementValues['__SENTRY_DEBUG__'] = false;
     }
-    if (bundleSizeOptimizations.excludeTracing) {
+    // Only the Vite plugin takes an object. It is truthy, so without the check it would drop tracing from every build.
+    if (bundleSizeOptimizations.excludeTracing && typeof bundleSizeOptimizations.excludeTracing !== 'object') {
       bundleSizeOptimizationReplacementValues['__SENTRY_TRACING__'] = false;
     }
     if (bundleSizeOptimizations.excludeChannelInjection) {

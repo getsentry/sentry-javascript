@@ -5,10 +5,8 @@ import { OBSERVE } from 'solid-js';
 const INTEGRATION_NAME = 'SolidServerTracePropagation';
 
 /**
- * Hands Sentry's trace to Solid's runtime on observe and dev builds. The runtime then sends `sentry-trace` and
- * `baggage` to the browser on every response, as `Server-Timing` entries and `<meta>` tags, so the pageload
- * continues the server's trace. Production builds have no trace provider: there, `init` adds the `Server-Timing`
- * header to document responses itself.
+ * Continues the server's trace in the browser, so pageloads link to the request that rendered them. Works with
+ * Solid's observe and dev builds; on production builds, `init` handles this itself.
  */
 export const solidServerTracePropagationIntegration = defineIntegration(() => {
   return {

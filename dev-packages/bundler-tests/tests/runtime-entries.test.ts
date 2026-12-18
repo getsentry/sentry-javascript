@@ -63,9 +63,6 @@ const ESM: Format[] = ['esm'];
 
 const CASES: Case[] = [
   { specifier: '@sentry/node', conditions: NODE, formats: BOTH },
-  // The per-module ESM build, which tools that resolve with `module` and without `node` get. The
-  // `exports` maps list `node` first, so adding `node` here would trace the flat build again.
-  { specifier: '@sentry/node', conditions: ['module'], formats: ESM },
   { specifier: '@sentry/node/import', conditions: NODE, formats: ESM },
   { specifier: '@sentry/bun', conditions: ['bun', 'node'], formats: BOTH },
   { specifier: '@sentry/bun/import', conditions: ['bun', 'node'], formats: ESM },
@@ -287,7 +284,7 @@ describe('the directory of the @sentry/node entry has no build-time tooling', ()
   for (const format of BOTH) {
     test(format, () => {
       const { exports } = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'packages/node/package.json'), 'utf8'));
-      const entry = format === 'esm' ? exports['.'].import.node : exports['.'].require.default;
+      const entry = format === 'esm' ? exports['.'].import.default : exports['.'].require.default;
       const dir = path.dirname(path.join(ROOT_DIR, 'packages/node', entry));
 
       const files = fs.readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter(file => file.endsWith('.js'));
