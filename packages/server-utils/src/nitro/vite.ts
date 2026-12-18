@@ -1,3 +1,4 @@
+import { resolveSourceMapsFeatures } from '@sentry/core';
 import type { VitePlugin } from '../orchestrion/bundler/vite';
 import { createSentryNitroModule } from './module';
 import type { SentryNitroModule, SentryNitroOptions } from './module';
@@ -8,7 +9,13 @@ export type SentryNitroVitePluginOptions = Pick<SentryNitroOptions, 'serverConfi
  * The Vite plugins that set up Sentry in a Nitro app (`nitro/vite`), mostly through the `nitro` modules that
  * `nitro/vite` installs.
  */
-export function sentryNitroVitePlugins(options?: SentryNitroVitePluginOptions): VitePlugin[] {
+export function sentryNitroVitePlugins(
+  options?: SentryNitroVitePluginOptions & { sourcemaps?: Parameters<typeof resolveSourceMapsFeatures>[0] },
+): VitePlugin[] {
+  // TODO(v12): Add the source maps plugin with `sourcemaps.disable: true` too, like with the options that replace it.
+  if (resolveSourceMapsFeatures(options?.sourcemaps).legacyDisable === true) {
+    return [sentryNitroVitePlugin(options)];
+  }
   return [sentryNitroVitePlugin(options), sentryNitroSourceMapsVitePlugin()];
 }
 
