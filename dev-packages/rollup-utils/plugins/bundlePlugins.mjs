@@ -108,6 +108,8 @@ export function makeMinifierOptions() {
       reserved: [
         // ...except for `_experiments`, which we want to remain usable from the outside
         '_experiments',
+        // Browser test fixtures configure this option from outside the minified bundle.
+        '_flushInterval',
         // We want to keep some replay fields unmangled to enable integration tests to access them
         '_replay',
         '_canvas',
