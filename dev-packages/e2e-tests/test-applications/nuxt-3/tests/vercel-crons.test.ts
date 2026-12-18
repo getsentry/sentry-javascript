@@ -20,23 +20,28 @@ test('sends an in_progress and an ok check-in for a successful Vercel cron job',
 
   const [inProgress, ok] = await Promise.all([inProgressPromise, okPromise]);
 
-  expect(inProgress[1]).toEqual({
-    check_in_id: expect.any(String),
-    monitor_slug: '/api/cron',
-    status: 'in_progress',
-    environment: 'qa',
-    monitor_config: MONITOR_CONFIG,
-    contexts: { trace: { trace_id: expect.any(String), span_id: expect.any(String) } },
-  });
-  expect(ok[1]).toEqual({
-    check_in_id: (inProgress[1] as { check_in_id: string }).check_in_id,
-    monitor_slug: '/api/cron',
-    status: 'ok',
-    environment: 'qa',
-    duration: expect.any(Number),
-    monitor_config: MONITOR_CONFIG,
-    contexts: { trace: { trace_id: expect.any(String), span_id: expect.any(String) } },
-  });
+  // Not exact, because CI also adds a `release`.
+  expect(inProgress[1]).toEqual(
+    expect.objectContaining({
+      check_in_id: expect.any(String),
+      monitor_slug: '/api/cron',
+      status: 'in_progress',
+      environment: 'qa',
+      monitor_config: MONITOR_CONFIG,
+      contexts: { trace: { trace_id: expect.any(String), span_id: expect.any(String) } },
+    }),
+  );
+  expect(ok[1]).toEqual(
+    expect.objectContaining({
+      check_in_id: (inProgress[1] as { check_in_id: string }).check_in_id,
+      monitor_slug: '/api/cron',
+      status: 'ok',
+      environment: 'qa',
+      duration: expect.any(Number),
+      monitor_config: MONITOR_CONFIG,
+      contexts: { trace: { trace_id: expect.any(String), span_id: expect.any(String) } },
+    }),
+  );
 });
 
 test('adds the cron attributes to the root span of a Vercel cron job', async ({ request }) => {
@@ -61,13 +66,15 @@ test('sends an error check-in for a failed Vercel cron job', async ({ request })
 
   const [inProgress, error] = await Promise.all([inProgressPromise, errorPromise]);
 
-  expect(error[1]).toEqual({
-    check_in_id: (inProgress[1] as { check_in_id: string }).check_in_id,
-    monitor_slug: '/api/cron-error',
-    status: 'error',
-    environment: 'qa',
-    duration: expect.any(Number),
-    monitor_config: { schedule: { type: 'crontab', value: '30 * * * *' }, max_runtime: 720 },
-    contexts: { trace: { trace_id: expect.any(String), span_id: expect.any(String) } },
-  });
+  expect(error[1]).toEqual(
+    expect.objectContaining({
+      check_in_id: (inProgress[1] as { check_in_id: string }).check_in_id,
+      monitor_slug: '/api/cron-error',
+      status: 'error',
+      environment: 'qa',
+      duration: expect.any(Number),
+      monitor_config: { schedule: { type: 'crontab', value: '30 * * * *' }, max_runtime: 720 },
+      contexts: { trace: { trace_id: expect.any(String), span_id: expect.any(String) } },
+    }),
+  );
 });
