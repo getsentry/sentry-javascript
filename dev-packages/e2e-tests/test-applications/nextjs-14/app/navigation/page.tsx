@@ -18,7 +18,8 @@ export default function Page() {
         <button
           disabled={!hydrated}
           onClick={() => {
-            router.push('/navigation/42/router-push');
+            const target = new URLSearchParams(window.location.search).get('target') ?? '42';
+            router.push(`/navigation/${target}/router-push`);
           }}
         >
           router.push()
