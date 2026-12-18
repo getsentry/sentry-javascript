@@ -6,6 +6,10 @@ import type { Event } from '@sentry/core';
 import * as SentryCore from '@sentry/core';
 import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { CloudflareClient } from '../../../src/client';
+import {
+  instrumentWorkerEntrypoint,
+  type WorkerEntrypointConstructor,
+} from '../../../src/instrumentations/instrumentWorkerEntrypoint';
 import { withSentry } from '../../../src/withSentry';
 import { resetSdk } from '../../testUtils';
 
@@ -231,6 +235,28 @@ describe('instrumentEmail', () => {
       }
 
       expect(thrownError).toBe(error);
+    });
+
+    test('captures errors thrown by the email method of a WorkerEntrypoint', async () => {
+      const captureExceptionSpy = vi.spyOn(SentryCore, 'captureException');
+      const error = new Error('test');
+      const TestEntrypoint = class {
+        email() {
+          throw error;
+        }
+      };
+      const instrumented = instrumentWorkerEntrypoint(
+        () => ({ dsn: MOCK_ENV.SENTRY_DSN }),
+        TestEntrypoint as unknown as WorkerEntrypointConstructor,
+      );
+      const entrypoint = Reflect.construct(instrumented, [createMockExecutionContext(), MOCK_ENV]);
+
+      await expect(entrypoint.email(createMockEmailMessage())).rejects.toBe(error);
+
+      expect(captureExceptionSpy).toHaveBeenCalledTimes(1);
+      expect(captureExceptionSpy).toHaveBeenLastCalledWith(error, {
+        mechanism: { handled: false, type: 'auto.faas.cloudflare.email' },
+      });
     });
   });
 

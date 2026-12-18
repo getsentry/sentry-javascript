@@ -7,6 +7,7 @@ import { getFinalOptions } from '../options';
 import type { DefaultEnv, ResolveEnv, StrictCloudflareOptions } from '../types';
 import { instrumentContext } from '../utils/instrumentContext';
 import { type UncheckedMethod, wrapMethodWithSentry } from '../wrapMethodWithSentry';
+import { instrumentWorkerEntrypointEmail } from './worker/instrumentEmail';
 import { instrumentEnv } from './worker/instrumentEnv';
 import { instrumentWorkerEntrypointFetch } from './worker/instrumentFetch';
 import { instrumentWorkerEntrypointQueue } from './worker/instrumentQueue';
@@ -200,6 +201,7 @@ export function instrumentWorkerEntrypoint<
       instrumentWorkerEntrypointFetch(entrypoint, options, context);
       instrumentWorkerEntrypointScheduled(entrypoint, options, context);
       instrumentWorkerEntrypointQueue(entrypoint, options, context);
+      instrumentWorkerEntrypointEmail(entrypoint, options, context);
       instrumentWorkerEntrypointTail(entrypoint, options, context);
 
       // workerd resolves RPC methods through property access.

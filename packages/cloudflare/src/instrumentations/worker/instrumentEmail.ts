@@ -1,6 +1,6 @@
 import type { EmailMessage } from '@cloudflare/workers-types';
 import type { AnyExportedHandler } from '../../types';
-import type { env as cloudflareEnv } from 'cloudflare:workers';
+import type { env as cloudflareEnv, WorkerEntrypoint } from 'cloudflare:workers';
 import {
   SENTRY_SEGMENT_NAME_SOURCE,
   CODE_FUNCTION_NAME,
@@ -92,4 +92,26 @@ export function instrumentExportedHandlerEmail<T extends AnyExportedHandler>(
         },
       }),
   );
+}
+
+/**
+ * Instruments an email method for WorkerEntrypoint (options/context already available).
+ */
+export function instrumentWorkerEntrypointEmail<T extends WorkerEntrypoint>(
+  instance: T,
+  options: CloudflareOptions,
+  context: ExecutionContext,
+): void {
+  if (!instance.email) {
+    return;
+  }
+
+  const original = instance.email.bind(instance);
+  instance.email = new Proxy(original, {
+    apply(target, thisArg, args: [EmailMessage]) {
+      const [emailMessage] = args;
+
+      return wrapEmailHandler(emailMessage, options, context, () => Reflect.apply(target, thisArg, args));
+    },
+  });
 }
