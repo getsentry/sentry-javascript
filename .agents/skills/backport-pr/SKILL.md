@@ -1,6 +1,6 @@
 ---
 name: backport-pr
-description: Backport a merged PR to a maintenance major branch (v10 by default) in getsentry/sentry-javascript. Cherry-picks the PR's squash-merge commit onto the target branch, namespaces the commit/PR title scope (e.g. fix(core) -> fix(v10/core)), opens a draft backport PR, and documents any deviation from the original PR in its body. Use when asked to bring a merged change to v10 or an older major like v9.
+description: Backport a merged PR to a maintenance major branch (v10 by default) in getsentry/sentry-javascript. Cherry-picks the PR's squash-merge commit onto the target branch, namespaces the commit/PR title scope (e.g. fix(core) -> fix(v10/core)), opens a draft backport PR, and documents any deviation from the original PR in its body. Use when asked to backport, port or release a merged change on v10 or an older major like v9.
 argument-hint: '<pr-number-or-url> [target-major]  # e.g. 18211 v10; target defaults to v10'
 ---
 
