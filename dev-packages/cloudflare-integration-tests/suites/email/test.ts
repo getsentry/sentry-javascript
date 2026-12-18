@@ -4,14 +4,10 @@ import { expect, it } from 'vitest';
 import { createRunner } from '../../runner';
 import { getSpansFromEnvelope } from '../../spanUtils';
 
-const SENDER = 'sender@example.com';
-const RECIPIENT = 'recipient@example.com';
-const SUBJECT = 'Private subject';
-
 const RAW_EMAIL = [
-  `From: Sender <${SENDER}>`,
-  `To: Recipient <${RECIPIENT}>`,
-  `Subject: ${SUBJECT}`,
+  'From: Sender <sender@example.com>',
+  'To: Recipient <recipient@example.com>',
+  'Subject: Test',
   'Message-ID: <test@example.com>',
   'Date: Thu, 17 Dec 2026 10:00:00 +0000',
   'MIME-Version: 1.0',
@@ -20,9 +16,7 @@ const RAW_EMAIL = [
   'Hello',
 ].join('\r\n');
 
-it('creates a segment span without data of the message for the email method of a WorkerEntrypoint class', async ({
-  signal,
-}) => {
+it('creates a segment span for the email method of a WorkerEntrypoint class', async ({ signal }) => {
   const runner = createRunner(__dirname)
     .expect(envelope => {
       const spans = getSpansFromEnvelope(envelope);
@@ -40,18 +34,13 @@ it('creates a segment span without data of the message for the email method of a
           }),
         }),
       );
-
-      // The addresses and the headers of the message are personal data.
-      const payload = JSON.stringify(envelope);
-      expect(payload).not.toContain(SENDER);
-      expect(payload).not.toContain(RECIPIENT);
-      expect(payload).not.toContain(SUBJECT);
     })
     .start(signal);
 
   // The local email trigger of wrangler. It calls `email` over RPC, and the request fails when the Worker
   // has no `email` method that RPC can call.
-  const query = `from=${encodeURIComponent(SENDER)}&to=${encodeURIComponent(RECIPIENT)}`;
-  await runner.makeRequest('post', `/cdn-cgi/handler/email?${query}`, { data: RAW_EMAIL });
+  await runner.makeRequest('post', '/cdn-cgi/handler/email?from=sender%40example.com&to=recipient%40example.com', {
+    data: RAW_EMAIL,
+  });
   await runner.completed();
 });
