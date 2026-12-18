@@ -862,6 +862,25 @@ describe('cloudflare.config.ts', () => {
   });
 });
 
+describe('Void app that keeps the entry of an existing Worker', () => {
+  it('wraps the entry that the wrangler config of Void names', async () => {
+    const dir = writeTempDir({ '.void-wrangler.jsonc': JSON.stringify({ main: 'src/index.ts' }) });
+    const warn = vi.fn();
+    const plugin = sentryCloudflareAutoInstrumentPlugin();
+    await plugin.configResolved({ root: dir, logger: { warn } });
+
+    const result = await callTransform(
+      plugin,
+      { parse: (c: string) => parseJS(c) },
+      'export default { fetch() { return new Response("ok"); } };',
+      join(dir, 'src/index.ts'),
+    );
+
+    expect(warn).not.toHaveBeenCalled();
+    expect(result.code).toContain('__SENTRY__.withSentry(');
+  });
+});
+
 describe('native Void app', () => {
   const entryCode = 'export default class extends WorkerEntrypoint { fetch(request) { return handle(request); } }';
 
