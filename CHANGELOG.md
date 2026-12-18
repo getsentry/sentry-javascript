@@ -4,7 +4,7 @@
 
 ### Important Changes
 
-- **docs(effect): Promote SDK status to stable**
+- **docs(effect): Promote SDK status to stable ([#27613](https://github.com/getsentry/sentry-javascript/pull/27613))**
 
   The `@sentry/effect` SDK is now stable. It supports Effect v3 and v4. See the [Sentry Effect SDK docs](https://docs.sentry.io/platforms/javascript/guides/effect/) to get started.
 
