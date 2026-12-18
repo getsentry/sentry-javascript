@@ -29,13 +29,12 @@ export function parseRetryAfterHeader(header: string, now: number = safeDateNow(
 
 /**
  * Gets the time that the given category is disabled until for rate limiting.
- * In case no category-specific limit is set but a general rate limit across all categories is active,
- * that time is returned.
+ * Returns the later of the category-specific and global rate limit deadlines.
  *
  * @return the time in ms that the category is disabled until or 0 if there's no active rate limit.
  */
 export function disabledUntil(limits: RateLimits, dataCategory: DataCategory): number {
-  return limits[dataCategory] || limits.all || 0;
+  return Math.max(limits[dataCategory] || 0, limits.all || 0);
 }
 
 /**
