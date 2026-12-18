@@ -6,7 +6,7 @@ import { defineConfig } from 'rolldown';
 // uses into its build. Users then install neither their other builds (per-module ESM, flat ESM and CJS) nor their
 // source maps, which count towards the 250 MB limit of a Lambda function.
 // `@sentry/core` stays a dependency, because `@sentry/bundler-plugins` installs it anyway.
-const BUNDLED_FILE = /^(node|opentelemetry|server-runtime-injection|server-utils)\/build\/esm-flat\//;
+const BUNDLED_FILE = /^(node|opentelemetry|server-runtime-injection|server-utils)\/build\/[^/]+\//;
 
 // With `preserveModules`, each file of a bundled package stays a separate file. The runtime injection needs that:
 // `register.js` finds `hook.js` by path, and app bundlers can only drop the vendored parser if it has its own file.
