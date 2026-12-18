@@ -312,6 +312,7 @@ describe('Vercel AI integration (v5)', () => {
 
         const toolSpan = spans.find(span => span.name === 'execute_tool getWeather');
         expect(toolSpan!.status).toBe('error');
+        expect(toolSpan!.attributes[ERROR_TYPE]?.value).toBe('Error');
         expect(toolSpan!.attributes[SENTRY_OP].value).toBe('gen_ai.execute_tool');
         expect(toolSpan!.attributes[GEN_AI_TOOL_NAME].value).toBe('getWeather');
 

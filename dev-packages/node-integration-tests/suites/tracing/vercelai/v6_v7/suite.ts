@@ -573,6 +573,7 @@ export function registerVercelAiGenerationTests(version: '6' | '7', vercelAiVers
         expect(toolSpan!.attributes[GEN_AI_OPERATION_NAME]).toEqual({ type: 'string', value: 'execute_tool' });
         expect(toolSpan!.attributes[GEN_AI_TOOL_CALL_ID_ATTRIBUTE]).toEqual({ type: 'string', value: 'call-1' });
         expect(toolSpan.status).toBe('error');
+        expect(toolSpan.attributes[ERROR_TYPE]?.value).toBe('Error');
         expect(toolSpan.attributes[SENTRY_OP]?.value).toBe('gen_ai.execute_tool');
         expect(toolSpan.attributes[GEN_AI_TOOL_NAME]?.value).toBe('getWeather');
 

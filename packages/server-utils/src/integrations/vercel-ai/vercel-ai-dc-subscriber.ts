@@ -46,6 +46,7 @@ import {
   captureException,
   getActiveSpan,
   getClient,
+  isError,
   isObjectLike,
   isPlainObject,
   SPAN_STATUS_ERROR,
@@ -1076,11 +1077,17 @@ function partsFromTextAndToolCalls(text: unknown, toolCalls: unknown): Array<Rec
   return parts;
 }
 
-export function captureToolError(span: Span, data: VercelAiChannelMessage, error: unknown): void {
+/** Marks the span of a tool that threw as failed, with the error's name as `error.type`. */
+export function setThrownToolErrorStatus(span: Span, error: unknown): void {
+  span.setAttribute(ERROR_TYPE, isError(error) && error.name ? error.name : 'tool_error');
   span.setStatus({
     code: SPAN_STATUS_ERROR,
     message: error instanceof Error ? error.message : 'tool_error',
   });
+}
+
+export function captureToolError(span: Span, data: VercelAiChannelMessage, error: unknown): void {
+  setThrownToolErrorStatus(span, error);
 
   const toolCall = isObjectLike(data.event.toolCall) ? data.event.toolCall : {};
   const toolName = asString(toolCall.toolName);
