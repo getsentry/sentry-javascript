@@ -31,6 +31,7 @@ export interface NitroIntegrationOptions {
 
   /**
    * Callback deciding whether an error that reaches Nitro's `error` hook should be captured and sent to Sentry.
+   * Not read by `@sentry/nuxt` yet.
    * The second argument is Nitro's error context, with the request `event` when the error came from a request.
    * An error thrown in a route arrives wrapped in h3's `HTTPError`, with the thrown error in `cause`.
    *
@@ -114,7 +115,7 @@ const _nitroIntegration = ((options: NitroIntegrationOptions = {}) => {
 }) satisfies IntegrationFn;
 
 /**
- * Adds tracing for Nitro apps (`h3` >=2.0.0), covering requests, middleware and cache operations, and continues server
- * traces in the browser. Errors are captured by the Nitro plugin of `@sentry/nitro` or `@sentry/nuxt`.
+ * Adds tracing for Nitro apps (`h3` >=2.0.0-0), covering requests, middleware and cache operations, and continues
+ * server traces in the browser. Errors are captured by the Nitro plugin of `@sentry/nitro` or `@sentry/nuxt`.
  */
 export const nitroIntegration = /* @__PURE__ */ defineIntegration(_nitroIntegration);

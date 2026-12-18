@@ -43,7 +43,7 @@ const _breadcrumbsIntegration = ((options: Partial<BreadcrumbsOptions> = {}) => 
 }) satisfies IntegrationFn;
 
 /**
- * Records breadcrumbs for console calls and Sentry events.
+ * Records a breadcrumb for each event that Sentry sends. Console breadcrumbs come from `consoleIntegration`.
  *
  * ```js
  * Sentry.init({
