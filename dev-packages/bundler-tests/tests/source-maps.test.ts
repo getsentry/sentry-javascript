@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PACKAGES_DIR = path.join(__dirname, '../../../packages');
-const BUILDS = ['cjs', 'esm', 'esm-flat'];
+const BUILDS = ['cjs', 'esm'];
 
 interface SourceMap {
   sources: string[];

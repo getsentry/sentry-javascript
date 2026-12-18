@@ -121,7 +121,7 @@ describe.runIf(supports({ min: 22 }))('Mastra integration', () => {
     'scenario-classifier-agent.mjs',
     'instrument.mjs',
     (createRunner, test) => {
-      test('records the agent name only for a classifier evaluation that runs directly under the agent', async () => {
+      test('records the agent name for classifier evaluations under the agent and inside its tool', async () => {
         await createRunner()
           .unordered()
           .expect({
@@ -133,9 +133,9 @@ describe.runIf(supports({ min: 22 }))('Mastra integration', () => {
               const approvalSpan = decideSpans.find(span => spanName(span.parent_span_id) === 'chat gpt-4o-mini')!;
               expect(approvalSpan.attributes[GEN_AI_AGENT_NAME].value).toBe('weather_agent');
 
-              // Mastra gives a classifier inside a tool the tool's entity, so the agent is unknown there.
+              // Mastra gives a classifier inside a tool the tool's entity, so the agent comes from an ancestor.
               const toolSpan = decideSpans.find(span => spanName(span.parent_span_id) === 'execute_tool get_weather')!;
-              expect(toolSpan.attributes[GEN_AI_AGENT_NAME]).toBeUndefined();
+              expect(toolSpan.attributes[GEN_AI_AGENT_NAME].value).toBe('weather_agent');
             },
           })
           .start()
