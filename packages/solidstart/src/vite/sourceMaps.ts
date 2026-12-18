@@ -27,8 +27,8 @@ type SourceMapsOptions = SentrySolidStartPluginOptions['sourcemaps'];
 /**
  * The bundler plugin calls `sdkDeleteSourceMaps` when it decides, after `makeEnableSourceMapsVitePlugin`
  * ran. It passes the name of an environment with its own `build.sourcemap`, and `undefined` for the
- * top-level setting. The SDK only turns on the top-level maps. Nitro's environments inherit them unless
- * Nitro's `sourcemap` is set, which gives them their own (see `sentryNitroVitePlugins`).
+ * top-level setting. The SDK only turns on the top-level maps. On SolidStart 2, Nitro's `sourcemap` decides the
+ * maps of the server instead, and the Sentry Nitro module handles them (see `sentryNitroVitePlugins`).
  *
  * With `keepWhenUploadDisabled`, maps the SDK turned on stay with `disable: 'disable-upload'`.
  * A user's own `filesToDeleteAfterUpload` replaces the SDK's deletion.

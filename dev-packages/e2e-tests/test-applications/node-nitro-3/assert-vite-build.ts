@@ -1,6 +1,7 @@
 import * as assert from 'node:assert/strict';
 import {
   assertSourceMapUpload,
+  findDebugIdsInFilesWithGlobCharacters,
   findDebugIdsWithConflictingSourcemaps,
   findFilesWithForeignSourcemaps,
   findFilesWithMultipleDebugIds,
@@ -10,12 +11,13 @@ import {
 
 const SERVER_OUTPUT = '.output/server';
 
-// The app sets neither Vite's `build.sourcemap` nor Nitro's `sourcemap`, so `sentryVitePlugin` turns on hidden source
-// maps for Nitro's environment, uploads them and removes them from the output. Chunks without a source map are read
-// from `.tmp_debug_ids_without_source_map`, see `vite.config.ts`.
+// The app sets neither Vite's `build.sourcemap` nor Nitro's `sourcemap`, so the Sentry Nitro module turns on Nitro's
+// hidden source maps, uploads them on `compiled` and removes them from the output, like with the Nitro CLI.
 const { sourcemaps } = assertSourceMapUpload({
   outputDirs: [SERVER_OUTPUT],
   markers: { 'server source': 'SOURCEMAP_MARKER_SERVER', 'service source': 'SOURCEMAP_MARKER_SERVICE' },
+  // The upload matches files with a glob, so it skips a file with glob characters in its name, such as `[id].mjs`.
+  debugIdsWithoutSourceMap: findDebugIdsInFilesWithGlobCharacters({ outputDir: SERVER_OUTPUT }),
 });
 
 // Nitro bundles the output of the `worker` service again. Each file of its output must carry only its own debug ID,

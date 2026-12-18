@@ -1,6 +1,5 @@
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { BuildTimeOptionsBase } from '@sentry/core';
 import { stringifyForCodeInjection } from '@sentry/core';
@@ -47,8 +46,6 @@ type NitroBuildConfig = { builder?: string; rollup?: NitroBundlerConfig; rolldow
 export interface NitroLike {
   options: {
     rootDir: string;
-    buildDir?: string;
-    builder?: string;
     dev?: boolean;
     preset?: string;
     modules?: unknown[];
@@ -86,8 +83,8 @@ interface CreateSentryNitroModuleOptions {
    */
   installedBy?: 'module' | 'vite';
   /**
-   * `createSentryBuildPluginManager` from `@sentry/bundler-plugins/core`, which the module uploads source maps with.
-   * Without it, the module leaves source maps alone, as `sentryVitePlugin` needs, because it uploads them itself.
+   * `createSentryBuildPluginManager` from `@sentry/bundler-plugins/core`, which the module uploads the server source
+   * maps with. Without it, the module leaves source maps and the release alone.
    */
   createBuildPluginManager?: CreateNitroBuildPluginManager;
 }
@@ -102,6 +99,7 @@ interface SentryNitroInstance {
 const SENTRY_NITRO_INSTANCE = Symbol.for('sentry.nitro.instance');
 
 const RUNTIME_PLUGIN_ID = '#sentry/nitro-plugin';
+const RELEASE_MODULE_ID = '#sentry/nitro-release';
 const SERVER_CONFIG_FILE_NAME = 'sentry.server.config';
 const SERVER_CONFIG_FILE_EXTENSIONS = ['ts', 'js', 'mjs', 'cjs', 'mts', 'cts'];
 // The names `sentryOrchestrionPlugin` returns, with and without `buildTimeInstrumentation`.
@@ -127,17 +125,15 @@ export function createSentryNitroModule(
       }
 
       enableNitroTracingChannels(nitro);
-      registerRuntimePlugin(nitro, options.serverConfigFile);
 
       if (installedBy === 'module' && options.buildTimeInstrumentation !== false) {
         addOrchestrionTransform(nitro);
       }
 
-      composeViteServiceSourceMaps(nitro);
-
-      if (createBuildPluginManager) {
-        setupNitroSourceMaps(nitro, options, createBuildPluginManager);
-      }
+      const release = createBuildPluginManager
+        ? setupNitroSourceMaps(nitro, options, createBuildPluginManager)
+        : undefined;
+      registerRuntimePlugin(nitro, options.serverConfigFile, release);
     },
   } as SentryNitroModule;
 }
@@ -195,13 +191,25 @@ function enableNitroTracingChannels(nitro: NitroLike): void {
  *
  * The plugin is a virtual module, so it is always bundled and can import Nitro's virtual modules. The server config
  * needs no `definePlugin` and Nitro needs no `serverDir` to find it.
+ *
+ * A `release` is set in a module that the plugin imports before the server config, so `Sentry.init()` picks it up.
  */
-function registerRuntimePlugin(nitro: NitroLike, serverConfigFile: string | false | undefined): void {
+function registerRuntimePlugin(
+  nitro: NitroLike,
+  serverConfigFile: string | false | undefined,
+  release: string | undefined,
+): void {
   const configFile = serverConfigFile === false ? undefined : findServerConfigFile(nitro, serverConfigFile);
   const importedConfigFile = configFile && !isNitroPlugin(nitro, configFile) ? configFile : undefined;
 
+  if (release) {
+    nitro.options.virtual[RELEASE_MODULE_ID] = () =>
+      `globalThis.SENTRY_RELEASE = { id: ${stringifyForCodeInjection(release)} };\n`;
+  }
+
   nitro.options.virtual[RUNTIME_PLUGIN_ID] = () =>
     [
+      ...(release ? [`import ${stringifyForCodeInjection(RELEASE_MODULE_ID)};`] : []),
       importedConfigFile ? `import ${stringifyForCodeInjection(importedConfigFile)};` : '',
       'import { tasks } from "#nitro/virtual/tasks";',
       'import { useRuntimeConfig } from "nitro/runtime-config";',
@@ -286,45 +294,6 @@ export function onNitroBundlerConfig(
     } else {
       onUnsupportedBuilder?.(buildConfig.builder ?? 'unknown');
     }
-  });
-}
-
-/**
- * `nitro/vite` builds services, such as the `ssr` environment of a framework, before Nitro, and Nitro bundles their
- * output again as plain code, so the source maps of the server would end at that output. Loading each service chunk
- * together with its source map lets the bundler compose both maps down to the original source.
- *
- * Nitro >= 3.0.261211-rc does the same, but only when its `sourcemap` option is set, which the Sentry Nitro Vite
- * plugin leaves unset in `nitro/vite` builds. When both run, they load the same code and map.
- */
-function composeViteServiceSourceMaps(nitro: NitroLike): void {
-  const { builder, buildDir, dev } = nitro.options;
-  if (builder !== 'vite' || !buildDir || dev) {
-    return;
-  }
-
-  const servicesDir = join(buildDir, 'vite', 'services');
-  onNitroBundlerConfig(nitro, bundlerConfig => {
-    bundlerConfig.plugins = [
-      ...flattenPlugins(bundlerConfig.plugins),
-      {
-        name: 'sentry-nitro-service-source-maps',
-        async load(id: string) {
-          const relativePath = relative(servicesDir, id);
-          if (!relativePath || relativePath.startsWith('..') || isAbsolute(relativePath)) {
-            return null;
-          }
-
-          try {
-            const [code, map] = await Promise.all([readFile(id, 'utf8'), readFile(`${id}.map`, 'utf8')]);
-            return { code, map };
-          } catch {
-            // A chunk without a source map: let Nitro load the code as usual.
-            return null;
-          }
-        },
-      },
-    ];
   });
 }
 

@@ -53,8 +53,12 @@ function createNitro(options: Partial<NitroLike['options']> = {}) {
   };
 }
 
-function createManager(decision: Decision = ENABLE_HIDDEN, { uploaded = true, uploadPossible = true } = {}) {
+function createManager(
+  decision: Decision = ENABLE_HIDDEN,
+  { uploaded = true, uploadPossible = true, release = { name: 'my-release', inject: true as boolean | 'html' } } = {},
+) {
   return {
+    normalizedOptions: { release },
     logger: { debug: vi.fn(), error: vi.fn() },
     telemetry: { emitBundlerPluginExecutionSignal: vi.fn(async () => undefined) },
     createRelease: vi.fn(async () => undefined),
@@ -318,10 +322,24 @@ describe('Nitro module source maps', () => {
     expect(nitro.options.sourcemap).toBe(false);
   });
 
-  it('does nothing without `createBuildPluginManager`, as when a Vite plugin installed the module', () => {
+  it('sets the release on the server before the server config runs, unless `release.inject` is false', async () => {
+    const { nitro } = createNitro();
+    setup(nitro, createManager());
+    const virtual = nitro.options.virtual as Record<string, () => string>;
+
+    expect(virtual['#sentry/nitro-plugin']!().split('\n')[0]).toBe('import "#sentry/nitro-release";');
+    expect(virtual['#sentry/nitro-release']!()).toBe('globalThis.SENTRY_RELEASE = { id: "my-release" };\n');
+
+    const { nitro: nitroWithoutInjection } = createNitro();
+    setup(nitroWithoutInjection, createManager(ENABLE_HIDDEN, { release: { name: 'my-release', inject: false } }));
+
+    expect(nitroWithoutInjection.options.virtual).not.toHaveProperty('#sentry/nitro-release');
+  });
+
+  it('does nothing without `createBuildPluginManager`', () => {
     const { nitro, compiledHooks } = createNitro();
 
-    createSentryNitroModule({}, { installedBy: 'vite' }).setup(nitro);
+    createSentryNitroModule({}).setup(nitro);
 
     expect(compiledHooks).toHaveLength(0);
     expect(nitro.options.sourcemap).toBe(false);

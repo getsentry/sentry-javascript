@@ -31,6 +31,7 @@ type NitroBuildPluginOptions = Pick<
 
 /** The parts of `@sentry/bundler-plugins/core`'s `SentryBuildPluginManager` that the Nitro module uses. */
 interface NitroBuildPluginManager {
+  normalizedOptions: { release: { name: string | undefined; inject: boolean | 'html' } };
   logger: { debug(message: string): void; error(message: string): void };
   telemetry: { emitBundlerPluginExecutionSignal(): Promise<void> };
   createRelease(): Promise<void>;
@@ -56,6 +57,7 @@ export type CreateNitroBuildPluginManager = (
 
 /**
  * Makes Nitro emit the server source maps Sentry needs, and uploads them from Nitro's server output on `compiled`.
+ * Returns the release to set on the server, unless `release.inject` is `false`.
  *
  * The build plugin manager decides with the rules of the bundler plugins: Sentry turns hidden source maps on only
  * when Nitro's `sourcemap` is unset and the maps can be uploaded (or `sourcemaps.delete: false` keeps them), and
@@ -65,7 +67,7 @@ export function setupNitroSourceMaps(
   nitro: NitroLike,
   options: SentryNitroOptions,
   createBuildPluginManager: CreateNitroBuildPluginManager,
-): void {
+): string | undefined {
   // `compiled` fires on every rebuild under `nitro dev`, and the prerenderer builds a second Nitro app.
   if (
     nitro.options.dev ||
@@ -133,6 +135,9 @@ export function setupNitroSourceMaps(
       await manager.deleteArtifacts();
     }
   });
+
+  const { name, inject } = manager.normalizedOptions.release;
+  return inject === false ? undefined : name;
 }
 
 function getBuildPluginOptions(options: SentryNitroOptions): NitroBuildPluginOptions {

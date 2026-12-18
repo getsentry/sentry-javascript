@@ -5,7 +5,7 @@ import {
   stringifyForCodeInjection,
   warnOnRemovedBuildOptions,
 } from '@sentry/core';
-import { getDisabledSourcemapsOptions } from '@sentry/bundler-plugins/core';
+import { createSentryBuildPluginManager, getDisabledSourcemapsOptions } from '@sentry/bundler-plugins/core';
 import { sentryVitePlugin } from '@sentry/bundler-plugins/vite';
 import { sentryNitroVitePlugins } from '@sentry/server-utils/nitro/vite';
 import { sentryOrchestrionPlugin } from '@sentry/server-utils/orchestrion/vite';
@@ -53,7 +53,7 @@ export function sentrySolidStart(options: SentrySolidStartOptions = {}): Plugin[
   const runtimeRelease = getRuntimeRelease(options);
   const plugins: Plugin[] = [
     makeSentryNitroPlugin(runtimeRelease),
-    ...sentryNitroVitePlugins({ sourcemaps: options.sourcemaps }),
+    ...sentryNitroVitePlugins(options, createSentryBuildPluginManager),
     makeServerEntryPlugin(),
   ];
 

@@ -278,60 +278,6 @@ describe('createSentryNitroModule', () => {
     });
   });
 
-  describe('service source maps', () => {
-    type LoadPlugin = { name: string; load: (id: string) => Promise<unknown> };
-
-    function setupViteBuild(options: Partial<NitroLike['options']> = {}): LoadPlugin | undefined {
-      const { nitro, callBuildConfig } = createNitro({
-        builder: 'vite',
-        buildDir: join(rootDir, '.nitro'),
-        ...options,
-      });
-      const rolldown = { plugins: [] as unknown[] };
-
-      createSentryNitroModule({}, { installedBy: 'vite' }).setup(nitro);
-      callBuildConfig({ builder: 'vite', rolldown });
-
-      return (rolldown.plugins as LoadPlugin[]).find(plugin => plugin.name === 'sentry-nitro-service-source-maps');
-    }
-
-    function writeServiceFile(relativePath: string, contents: string): string {
-      const file = join(rootDir, '.nitro/vite/services', relativePath);
-      mkdirSync(join(file, '..'), { recursive: true });
-      writeFileSync(file, contents);
-      return file;
-    }
-
-    // Nitro bundles the output of its services again, so its source maps would end at that output.
-    it('loads a chunk of a service together with its source map', async () => {
-      const map = '{"version":3,"sources":["../../../../src/entry-server.tsx"],"mappings":"AAAA"}';
-      const chunk = writeServiceFile('ssr/assets/index-BKeMB_FB.js', 'export const handler = () => {};');
-      writeServiceFile('ssr/assets/index-BKeMB_FB.js.map', map);
-
-      await expect(setupViteBuild()!.load(chunk)).resolves.toEqual({ code: 'export const handler = () => {};', map });
-    });
-
-    it('leaves a service chunk without a source map to Nitro', async () => {
-      const chunk = writeServiceFile('ssr/assets/empty-BJX69BzA.js', 'export {};');
-
-      await expect(setupViteBuild()!.load(chunk)).resolves.toBeNull();
-    });
-
-    it('leaves modules outside the service output to Nitro', async () => {
-      const file = writeFile('server/routes/index.ts');
-      writeFileSync(`${file}.map`, '{"version":3,"sources":[],"mappings":""}');
-
-      await expect(setupViteBuild()!.load(file)).resolves.toBeNull();
-    });
-
-    it.each([
-      { label: 'with another builder', options: { builder: 'rolldown' } },
-      { label: 'in development', options: { dev: true } },
-    ])('adds no plugin $label, where Nitro builds no service output', ({ options }) => {
-      expect(setupViteBuild(options)).toBeUndefined();
-    });
-  });
-
   describe('more than one instance', () => {
     it('sets Sentry up only from the first instance in `modules`, and the others warn', () => {
       const first = createSentryNitroModule({});
