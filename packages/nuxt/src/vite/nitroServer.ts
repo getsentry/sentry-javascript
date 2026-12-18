@@ -1,5 +1,6 @@
 import { addNitroPlugin, createResolver } from '@nuxt/kit';
 import type { Nuxt } from '@nuxt/schema';
+import { readVercelCronsJson } from '@sentry/bundler-plugins/core';
 import { consoleSandbox } from '@sentry/core';
 import type { Nitro } from 'nitropack/types';
 import type { SentryNuxtModuleOptions } from '../common/types';
@@ -13,7 +14,6 @@ import {
 import { addDatabaseInstrumentation } from './databaseConfig';
 import { addMiddlewareImports, addMiddlewareInstrumentation } from './middlewareConfig';
 import { addCacheStorageInstrumentation, addStorageInstrumentation } from './storageConfig';
-import { readVercelCronsJson } from '@sentry/bundler-plugins/core';
 import { addRuntimeInjectionTraceDep, type ServerApi } from './utils';
 
 type NitroModuleOptions = Omit<SentryNuxtModuleOptions, 'experimental_entrypointWrappedFunctions'> &

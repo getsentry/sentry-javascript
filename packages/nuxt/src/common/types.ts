@@ -102,7 +102,7 @@ export type SentryNuxtModuleOptions = BuildTimeOptionsBase & {
    */
   _experimental?: {
     /**
-     * Monitors the cron jobs of `vercel.json` with Sentry Crons when the app runs on Vercel.
+     * Monitors the cron jobs of `vercel.json` with Sentry Crons when the app is built on Vercel.
      * The monitor slug is the path of the cron job.
      *
      * Needs tracing (any sample rate), because a check-in starts and ends with the span of the cron request.
