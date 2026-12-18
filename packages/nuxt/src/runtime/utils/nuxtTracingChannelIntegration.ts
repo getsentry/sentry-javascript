@@ -190,12 +190,13 @@ export const nuxtTracingChannelIntegration = defineIntegration(() => ({
 /** Adds the integration next to the defaults, so that an `integrations` function of the user can remove it. */
 export function withNuxtTracingChannelIntegration(
   userIntegrations: Options['integrations'],
-): (defaultIntegrations: Integration[]) => Array<Integration | Integration[]> {
+): (defaultIntegrations: Integration[]) => Integration[] {
   return defaultIntegrations => {
     const integrations = [...defaultIntegrations, nuxtTracingChannelIntegration()];
 
     return typeof userIntegrations === 'function'
-      ? userIntegrations(integrations)
-      : [...integrations, ...(userIntegrations ?? [])];
+      ? // The function can also return a single integration.
+        [userIntegrations(integrations)].flat(2)
+      : [...integrations, ...(userIntegrations ?? []).flat()];
   };
 }
