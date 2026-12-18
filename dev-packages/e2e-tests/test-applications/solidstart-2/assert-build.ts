@@ -3,7 +3,6 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
   assertSourceMapUpload,
-  findDebugIdsInFilesWithGlobCharacters,
   findDebugIdsWithConflictingSourcemaps,
   findFilesWithForeignSourcemaps,
   findFilesWithMultipleDebugIds,
@@ -24,7 +23,6 @@ const debugIdsWithoutSourceMap = [
   ...(fs.existsSync('.tmp_debug_ids_without_source_map')
     ? fs.readFileSync('.tmp_debug_ids_without_source_map', 'utf8').split('\n').filter(Boolean)
     : []),
-  ...findDebugIdsInFilesWithGlobCharacters({ outputDir: SERVER_OUTPUT }),
 ];
 
 // The app does not set `build.sourcemap`, so the SDK enables hidden maps and asks the bundler plugin to

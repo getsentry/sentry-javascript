@@ -55,7 +55,9 @@ export function sentryVitePlugin(options?: SentryVitePluginOptions): VitePlugin[
     ...bundlerPlugins,
     sentryOrchestrionPlugin(options),
     createTransformPlugin('vite', [voidMiddlewareRule]) as VitePlugin,
-    ...sentryNitroVitePlugins(getNitroOptions(options), createSentryBuildPluginManager),
+    // Without a build plugin manager, the Nitro module leaves the server source maps and release alone, like
+    // `disable: true` does for the client.
+    ...sentryNitroVitePlugins(getNitroOptions(options), options?.disable ? undefined : createSentryBuildPluginManager),
   ];
 }
 

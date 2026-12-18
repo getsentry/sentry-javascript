@@ -63,6 +63,12 @@ describe('@sentry/node bundler plugins', () => {
     expect(plugins.map(p => p.name)).toContain('sentry-nitro');
   });
 
+  it('vite gives the Nitro module no build plugin manager with `disable: true`, so it uploads no server source maps', () => {
+    sentryVitePlugin({ disable: true });
+
+    expect(sentryNitroVitePlugins).toHaveBeenCalledWith(expect.anything(), undefined);
+  });
+
   it('rollup includes the orchestrion plugin', () => {
     const plugins = sentryRollupPlugin();
     expect(plugins.map(p => p.name)).toContain('sentry-orchestrion-rollup');

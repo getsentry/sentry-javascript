@@ -15,7 +15,7 @@ export type SentryNitroVitePluginOptions = Pick<SentryNitroOptions, 'serverConfi
  */
 export function sentryNitroVitePlugins(
   options: SentryNitroOptions,
-  createBuildPluginManager: CreateNitroBuildPluginManager,
+  createBuildPluginManager: CreateNitroBuildPluginManager | undefined,
 ): VitePlugin[] {
   const nitroPlugin: VitePlugin & { nitro: SentryNitroModule } = {
     name: 'sentry-nitro',

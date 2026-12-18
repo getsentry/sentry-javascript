@@ -56,7 +56,7 @@ export interface NitroLike {
     // Nitro types it as `boolean`, but passes it on to the bundler, which also takes `'hidden'` and `'inline'`.
     sourcemap?: unknown;
     experimental?: { sourcemapMinify?: false };
-    output: { serverDir: string };
+    output: { serverDir: string; dir?: string; publicDir?: string };
     // The result of c12's `loadConfig`, which Nitro loads its config with: one layer per config source, such as the
     // overrides passed to `createNitro`, `nitro.config.ts` and presets, before Nitro merges in its defaults.
     // A narrower `config` type fails TypeScript's weak type check for the `Nitro` that `@sentry/nuxt` passes in.

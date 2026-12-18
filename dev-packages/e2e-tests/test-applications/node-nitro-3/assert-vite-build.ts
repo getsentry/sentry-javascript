@@ -1,7 +1,6 @@
 import * as assert from 'node:assert/strict';
 import {
   assertSourceMapUpload,
-  findDebugIdsInFilesWithGlobCharacters,
   findDebugIdsWithConflictingSourcemaps,
   findFilesWithForeignSourcemaps,
   findFilesWithMultipleDebugIds,
@@ -16,8 +15,6 @@ const SERVER_OUTPUT = '.output/server';
 const { sourcemaps } = assertSourceMapUpload({
   outputDirs: [SERVER_OUTPUT],
   markers: { 'server source': 'SOURCEMAP_MARKER_SERVER', 'service source': 'SOURCEMAP_MARKER_SERVICE' },
-  // The upload matches files with a glob, so it skips a file with glob characters in its name, such as `[id].mjs`.
-  debugIdsWithoutSourceMap: findDebugIdsInFilesWithGlobCharacters({ outputDir: SERVER_OUTPUT }),
 });
 
 // Nitro bundles the output of the `worker` service again. Each file of its output must carry only its own debug ID,

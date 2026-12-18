@@ -180,6 +180,34 @@ describe('Nitro module source maps', () => {
     expect(manager.deleteArtifacts).toHaveBeenCalled();
   });
 
+  it('adds debug IDs to the copies that presets make of the server output, and removes their maps', async () => {
+    // The layout of the `vercel` preset with `vercel.functionRules` and `baseURL: '/app/'`.
+    const outputDir = join(rootDir, '.vercel/output');
+    serverDir = join(outputDir, 'functions/__server.func');
+    const { nitro, callCompiled } = createNitro({
+      output: { dir: outputDir, serverDir, publicDir: join(outputDir, 'static/app') },
+    });
+    const manager = createManager();
+    const sourceMap = writeOutputFile('index.mjs.map');
+    const copiedSourceMap = join(outputDir, 'functions/api/foo.func/index.mjs.map');
+    mkdirSync(join(copiedSourceMap, '..'), { recursive: true });
+    writeFileSync(copiedSourceMap, '');
+    mkdirSync(join(outputDir, 'static/app'), { recursive: true });
+    writeFileSync(join(outputDir, 'static/app/client.js.map'), '');
+
+    setup(nitro, manager);
+    await callCompiled();
+
+    expect(manager.injectDebugIds).toHaveBeenCalledWith([join(outputDir, 'functions')]);
+    expect(manager.uploadSourcemaps).toHaveBeenCalledWith([serverDir], { prepareArtifacts: false });
+    expect(manager.sourceMaps.deleteFromOutput).toHaveBeenCalledWith(
+      expect.arrayContaining([sourceMap, copiedSourceMap]),
+    );
+    expect(manager.sourceMaps.deleteFromOutput).toHaveBeenCalledWith(
+      expect.not.arrayContaining([join(outputDir, 'static/app/client.js.map')]),
+    );
+  });
+
   it('keeps the maps it turned on when the upload fails', async () => {
     const { nitro, callCompiled } = createNitro();
     const manager = createManager(ENABLE_HIDDEN, { uploaded: false });
