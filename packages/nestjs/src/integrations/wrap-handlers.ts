@@ -1,6 +1,12 @@
 import { captureException, isObjectLike, isThenable, startSpan, withIsolationScope } from '@sentry/core';
 import type { AnyFn, ReflectWithMetadata } from './helpers';
-import { getBullMQProcessSpanOptions, getEventSpanOptions, isWrapped, markWrapped } from './helpers';
+import {
+  copyDecoratorState,
+  getBullMQProcessSpanOptions,
+  getEventSpanOptions,
+  isWrapped,
+  markWrapped,
+} from './helpers';
 
 /**
  * Span-emitting / error-capturing logic for the `@Cron`/`@Interval`/
@@ -133,9 +139,9 @@ export function wrapBullMQProcess(process: AnyFn, queueName: string): AnyFn {
 
 /**
  * Replace a method decorator's `descriptor.value` with a wrapped handler (via
- * `wrapHandler`), preserving the handler name and marking it wrapped. Shared
- * by the OTel schedule/event decorator wraps and the orchestrion factory
- * subscriber.
+ * `wrapHandler`), preserving the handler name, Reflect metadata, and own
+ * properties (including symbol keys) while marking it wrapped. Shared by the
+ * OTel schedule/event decorator wraps and the orchestrion factory subscriber.
  */
 export function patchMethodDescriptor(
   target: { __SENTRY_INTERNAL__?: boolean } | undefined,
@@ -146,6 +152,7 @@ export function patchMethodDescriptor(
   const handler = descriptor?.value as AnyFn | undefined;
   if (descriptor && handler && typeof handler === 'function' && !target?.__SENTRY_INTERNAL__ && !isWrapped(handler)) {
     const wrapped = wrapHandler(handler);
+    copyDecoratorState(handler, wrapped);
     Object.defineProperty(wrapped, 'name', {
       value: handler.name || String(propertyKey),
       configurable: true,
@@ -170,13 +177,18 @@ export function extractQueueName(arg: unknown): string {
 
 /**
  * Patch a `@Processor`-decorated class's `prototype.process` with a wrapped
- * version.
+ * version, preserving its name, Reflect metadata, and own properties.
  */
 export function patchProcessorTarget(target: ProcessorTarget | undefined, queueName: string): void {
   const prototype = target?.prototype;
   const process = prototype?.process;
   if (prototype && process && typeof process === 'function' && !target?.__SENTRY_INTERNAL__ && !isWrapped(process)) {
     const wrapped = wrapBullMQProcess(process, queueName);
+    copyDecoratorState(process, wrapped);
+    Object.defineProperty(wrapped, 'name', {
+      value: process.name || 'process',
+      configurable: true,
+    });
     markWrapped(wrapped);
     prototype.process = wrapped;
   }

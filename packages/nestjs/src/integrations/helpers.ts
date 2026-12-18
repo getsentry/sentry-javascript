@@ -43,7 +43,7 @@ export interface ReflectWithMetadata {
  * (param decorators, guards, `@EventPattern`, ...) that read it keep working
  * No-op when `reflect-metadata` isn't loaded.
  */
-export function copyReflectMetadata(from: object, to: object): void {
+function copyReflectMetadata(from: object, to: object): void {
   const R = Reflect as ReflectWithMetadata;
   if (
     typeof R.getMetadataKeys !== 'function' ||
@@ -54,6 +54,30 @@ export function copyReflectMetadata(from: object, to: object): void {
   }
   for (const key of R.getMetadataKeys(from)) {
     R.defineMetadata(key, R.getMetadata(key, from), to);
+  }
+}
+
+// Set on every function by the language, or our own marker, which must only be on functions we instrumented.
+const UNCOPIED_FUNCTION_KEYS = new Set<string | symbol>([
+  'length',
+  'name',
+  'prototype',
+  'arguments',
+  'caller',
+  SENTRY_WRAPPED,
+]);
+
+/**
+ * Carry over what decorators left on `from` to the function that replaces it: reflect-metadata and own
+ * properties, including symbol keys.
+ */
+export function copyDecoratorState(from: object, to: object): void {
+  copyReflectMetadata(from, to);
+  for (const key of Reflect.ownKeys(from)) {
+    const propDescriptor = Object.getOwnPropertyDescriptor(from, key);
+    if (propDescriptor && !UNCOPIED_FUNCTION_KEYS.has(key)) {
+      Object.defineProperty(to, key, propDescriptor);
+    }
   }
 }
 
