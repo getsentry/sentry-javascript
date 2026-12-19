@@ -1,6 +1,7 @@
 import type { DataCategory } from './datacategory';
 
 export type EventDropReason =
+  | 'backpressure'
   | 'before_send'
   | 'callback_error'
   | 'event_processor'

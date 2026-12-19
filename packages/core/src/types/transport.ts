@@ -40,6 +40,11 @@ export interface BaseTransportOptions extends InternalBaseTransportOptions {
 export interface Transport {
   send(request: Envelope): PromiseLike<TransportMakeRequestResponse>;
   flush(timeout?: number): PromiseLike<boolean>;
+  /**
+   * Returns `false` while a rate limit is active, or when the send buffer overflowed since the previous call.
+   * Backpressure handling calls this periodically to lower the trace sample rate.
+   */
+  isHealthy?(): boolean;
 }
 
 export type TransportRequestExecutor = (request: TransportRequest) => PromiseLike<TransportMakeRequestResponse>;
