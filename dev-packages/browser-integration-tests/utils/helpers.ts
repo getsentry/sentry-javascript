@@ -1,4 +1,5 @@
 /* eslint-disable max-lines */
+import { gunzipSync } from 'node:zlib';
 import type { Page, Request } from '@playwright/test';
 import type {
   ClientReport,
@@ -23,9 +24,25 @@ export const MAX_FLAGS_PER_SPAN = 10;
 
 export const envelopeUrlRegex = /\.sentry\.io\/api\/\d+\/envelope\//;
 
+/**
+ * Returns the body of an envelope request, decompressed if the SDK gzipped it.
+ */
+export function getEnvelopeBytes(request: Request | null): Buffer | undefined {
+  const body = request?.postDataBuffer();
+  if (!body) {
+    return undefined;
+  }
+
+  return request?.headers()['content-encoding'] === 'gzip' ? gunzipSync(body) : body;
+}
+
+function getEnvelopeString(request: Request | null): string {
+  return getEnvelopeBytes(request)?.toString() || '';
+}
+
 export const envelopeParser = (request: Request | null): unknown[] => {
   // https://develop.sentry.dev/sdk/envelopes/
-  const envelope = request?.postData() || '';
+  const envelope = getEnvelopeString(request);
 
   // Third row of the envelop is the event payload.
   return envelope.split('\n').map(line => {
@@ -52,7 +69,7 @@ export const envelopeRequestParser = <T = SentryEvent>(request: Request | null, 
  */
 export const properEnvelopeParser = (request: Request | null): EnvelopeItem[] => {
   // https://develop.sentry.dev/sdk/envelopes/
-  const envelope = request?.postData() || '';
+  const envelope = getEnvelopeString(request);
 
   const [, items] = parseEnvelope(envelope);
 
@@ -72,7 +89,7 @@ export const eventAndTraceHeaderRequestParser = (request: Request | null): Event
 
 export const properFullEnvelopeParser = <T extends Envelope>(request: Request | null): T => {
   // https://develop.sentry.dev/sdk/envelopes/
-  const envelope = request?.postData() || '';
+  const envelope = getEnvelopeString(request);
 
   return parseEnvelope(envelope) as T;
 };
@@ -98,21 +115,21 @@ export const properEnvelopeRequestParser = <T = SentryEvent>(
 
 export const properFullEnvelopeRequestParser = <T extends Envelope>(request: Request | null): T => {
   // https://develop.sentry.dev/sdk/envelopes/
-  const envelope = request?.postData() || '';
+  const envelope = getEnvelopeString(request);
 
   return parseEnvelope(envelope) as T;
 };
 
 export const envelopeHeaderRequestParser = (request: Request | null): EventEnvelopeHeaders => {
   // https://develop.sentry.dev/sdk/envelopes/
-  const envelope = request?.postData() || '';
+  const envelope = getEnvelopeString(request);
 
   // First row of the envelop is the event payload.
   return envelope.split('\n').map(line => JSON.parse(line))[0];
 };
 
 export const getEnvelopeType = (request: Request | null): EnvelopeItemType => {
-  const envelope = request?.postData() || '';
+  const envelope = getEnvelopeString(request);
 
   return (envelope.split('\n').map(line => JSON.parse(line))[1] as Record<string, unknown>).type as EnvelopeItemType;
 };

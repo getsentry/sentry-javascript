@@ -1,7 +1,7 @@
 import type { Transport, TransportMakeRequestResponse, TransportRequest } from '@sentry/core';
 import { createTransport, makePromiseBuffer } from '@sentry/core';
 import { clearCachedImplementation, getNativeImplementation } from '@sentry/browser-utils';
-import type { WINDOW } from '../helpers';
+import { WINDOW } from '../helpers';
 import type { BrowserTransportOptions } from './types';
 
 const DEFAULT_BROWSER_TRANSPORT_BUFFER_SIZE = 40;
@@ -15,14 +15,25 @@ export function makeFetchTransport(
 ): Transport {
   let pendingBodySize = 0;
   let pendingCount = 0;
+  // `Content-Encoding` makes the request need a CORS preflight, which Chrome 80 doesn't send for `keepalive` requests.
+  // `Intl.DisplayNames` shipped in Chrome 81, and in Firefox and Safari before `CompressionStream`.
+  const canCompress =
+    options.compression === 'gzip' && typeof CompressionStream !== 'undefined' && 'DisplayNames' in Intl;
 
   async function makeRequest(request: TransportRequest): Promise<TransportMakeRequestResponse> {
-    const requestSize = request.body.length;
+    // Binary bodies are mostly replay recordings, which are compressed already. Compression is async, so a page that
+    // is hidden, and may be unloading, sends uncompressed to start the request right away.
+    const compressedBody =
+      canCompress && typeof request.body === 'string' && WINDOW.document?.visibilityState !== 'hidden'
+        ? await gzip(request.body)
+        : undefined;
+    const body = compressedBody || request.body;
+    const requestSize = body.length;
     pendingBodySize += requestSize;
     pendingCount++;
 
     const requestOptions: RequestInit = {
-      body: request.body as BodyInit,
+      body: body as BodyInit,
       method: 'POST',
       referrerPolicy: 'strict-origin',
       headers: options.headers,
@@ -40,6 +51,12 @@ export function makeFetchTransport(
       keepalive: pendingBodySize <= 60_000 && pendingCount < 15,
       ...options.fetchOptions,
     };
+
+    if (compressedBody) {
+      const headers = new Headers(requestOptions.headers);
+      headers.set('Content-Encoding', 'gzip');
+      requestOptions.headers = headers;
+    }
 
     try {
       // Note: We do not need to suppress tracing here, because we are using the native fetch, instead of our wrapped one.
@@ -66,4 +83,14 @@ export function makeFetchTransport(
     makeRequest,
     makePromiseBuffer(options.bufferSize || DEFAULT_BROWSER_TRANSPORT_BUFFER_SIZE),
   );
+}
+
+async function gzip(body: string): Promise<Uint8Array | undefined> {
+  // Workers, extensions and `fetch` polyfills can have a `CompressionStream` or `Response` that throws or has no body.
+  try {
+    const stream = (new Response(body).body as ReadableStream).pipeThrough(new CompressionStream('gzip'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  } catch {
+    return undefined;
+  }
 }
