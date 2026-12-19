@@ -36,6 +36,7 @@
     "vite": "^8.4.2"
   },
   "sentryTest": {
+    "needs-browser": false,
     "baseVariant": {
       "build-command": "pnpm test:build",
       "assert-command": "pnpm test:assert",

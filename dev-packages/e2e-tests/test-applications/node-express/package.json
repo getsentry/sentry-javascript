@@ -29,6 +29,7 @@
     "@sentry/core": "file:../../packed/sentry-core-packed.tgz"
   },
   "sentryTest": {
+    "needs-browser": false,
     "variants": [
       {
         "build-command": "E2E_TEST_OTEL_SETUP=true pnpm test:build",

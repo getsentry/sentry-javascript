@@ -25,6 +25,7 @@
     "vite": "8.3.7"
   },
   "sentryTest": {
+    "needs-browser": false,
     "variants": [
       {
         "label": "tanstackstart-react-tunnel (static)",

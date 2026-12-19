@@ -7,7 +7,7 @@ inputs:
   cwd:
     description:
       'The directory whose package.json declares the `@playwright/test` version to install. Nothing is installed if it
-      does not depend on `@playwright/test`.'
+      does not depend on `@playwright/test` or sets `sentryTest.needs-browser` to false.'
     required: true
 
 runs:
@@ -18,7 +18,8 @@ runs:
       id: playwright-version
       run: |
         version=$(node -e "
-          const { dependencies, devDependencies } = require('./package.json');
+          const { dependencies, devDependencies, sentryTest } = require('./package.json');
+          if (sentryTest?.['needs-browser'] === false) process.exit(0);
           const range = devDependencies?.['@playwright/test'] ?? dependencies?.['@playwright/test'] ?? '';
           process.stdout.write(range.replace(/^[~^=]/, ''));
         ")
