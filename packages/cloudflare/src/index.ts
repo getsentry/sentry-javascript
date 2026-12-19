@@ -86,6 +86,7 @@ export {
   rewriteFramesIntegration,
   captureConsoleIntegration,
   moduleMetadataIntegration,
+  graphqlClientIntegration,
   supabaseIntegration,
   instrumentSupabaseClient,
   zodErrorsIntegration,

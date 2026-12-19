@@ -182,6 +182,7 @@ export {
   spanToTraceHeader,
   spanToBaggageHeader,
   updateSpanName,
+  graphqlClientIntegration,
   supabaseIntegration,
   instrumentSupabaseClient,
   zodErrorsIntegration,

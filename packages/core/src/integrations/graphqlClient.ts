@@ -1,14 +1,3 @@
-import type { Client, IntegrationFn } from '@sentry/core';
-import {
-  defineIntegration,
-  hasSpanStreamingEnabled,
-  isObjectLike,
-  isString,
-  spanToJSON,
-  stringMatchesSomePattern,
-} from '@sentry/core';
-import type { FetchHint, XhrHint } from '@sentry/browser-utils';
-import { getBodyString, getFetchRequestArgBody, SENTRY_XHR_DATA_KEY } from '@sentry/browser-utils';
 import {
   GRAPHQL_DOCUMENT,
   GRAPHQL_OPERATION_NAME,
@@ -18,8 +7,22 @@ import {
   SENTRY_OP,
   URL_FULL,
 } from '@sentry/conventions/attributes';
+import type { Client } from '../client';
+import { defineIntegration } from '../integration';
+import { hasSpanStreamingEnabled } from '../tracing/spans/hasSpanStreamingEnabled';
+import type { FetchBreadcrumbHint, XhrBreadcrumbHint } from '../types/breadcrumb';
+import type { Integration, IntegrationFn } from '../types/integration';
+import { getFetchRequestArgBody } from '../utils/fetchRequestBody';
+import { isObjectLike, isString } from '../utils/is';
+import { spanToJSON } from '../utils/spanUtils';
+import { stringMatchesSomePattern } from '../utils/string';
 
 interface GraphQLClientOptions {
+  endpoints: Array<string | RegExp>;
+}
+
+export interface GraphQLClientIntegration extends Integration {
+  /** Read by SDKs that have to buffer the request body themselves before they can hand it to this integration. */
   endpoints: Array<string | RegExp>;
 }
 
@@ -55,12 +58,13 @@ const INTEGRATION_NAME = 'GraphQLClient' as const;
 const _graphqlClientIntegration = ((options: GraphQLClientOptions) => {
   return {
     name: INTEGRATION_NAME,
+    endpoints: options.endpoints,
     setup(client: Client) {
       _updateSpanWithGraphQLData(client, options);
       _updateBreadcrumbWithGraphQLData(client, options);
     },
   };
-}) satisfies IntegrationFn;
+}) satisfies IntegrationFn<GraphQLClientIntegration>;
 
 function _updateSpanWithGraphQLData(client: Client, options: GraphQLClientOptions): void {
   client.on('beforeOutgoingRequestSpan', (span, hint) => {
@@ -85,7 +89,7 @@ function _updateSpanWithGraphQLData(client: Client, options: GraphQLClientOption
 
     const { endpoints } = options;
     const isTracedGraphqlEndpoint = stringMatchesSomePattern(httpUrl, endpoints);
-    const payload = getRequestPayloadXhrOrFetch(hint as XhrHint | FetchHint);
+    const payload = getRequestPayloadXhrOrFetch(hint);
 
     if (isTracedGraphqlEndpoint && payload) {
       const graphqlBody = getGraphQLRequestPayload(payload);
@@ -129,7 +133,7 @@ function _updateBreadcrumbWithGraphQLData(client: Client, options: GraphQLClient
       const { endpoints } = options;
 
       const isTracedGraphqlEndpoint = stringMatchesSomePattern(httpUrl, endpoints);
-      const payload = getRequestPayloadXhrOrFetch(handlerData as XhrHint | FetchHint);
+      const payload = getRequestPayloadXhrOrFetch(handlerData);
 
       if (isTracedGraphqlEndpoint && data && payload) {
         const graphqlBody = getGraphQLRequestPayload(payload);
@@ -192,24 +196,14 @@ export function _getGraphQLOperation(requestBody: GraphQLRequestPayload): string
 }
 
 /**
- * Get the request body/payload based on the shape of the hint.
+ * Get the request body/payload based on the shape of the hint. Only string bodies can hold a JSON
+ * GraphQL request, so other body types are skipped.
  *
  * Exported for tests only.
  */
-export function getRequestPayloadXhrOrFetch(hint: XhrHint | FetchHint): string | undefined {
-  const isXhr = 'xhr' in hint;
-
-  let body: string | undefined;
-
-  if (isXhr) {
-    const sentryXhrData = hint.xhr[SENTRY_XHR_DATA_KEY];
-    body = sentryXhrData && getBodyString(sentryXhrData.body)[0];
-  } else {
-    const sentryFetchData = getFetchRequestArgBody(hint.input);
-    body = getBodyString(sentryFetchData)[0];
-  }
-
-  return body;
+export function getRequestPayloadXhrOrFetch(hint: XhrBreadcrumbHint | FetchBreadcrumbHint): string | undefined {
+  const body = 'xhr' in hint ? hint.input : getFetchRequestArgBody(hint.input);
+  return isString(body) ? body : undefined;
 }
 
 /**
@@ -291,7 +285,7 @@ export function getGraphQLRequestPayload(payload: string): GraphQLRequestPayload
 }
 
 /**
- * This integration ensures that GraphQL requests made in the browser
- * have their GraphQL-specific data captured and attached to spans and breadcrumbs.
+ * This integration ensures that outgoing GraphQL requests have their GraphQL-specific data captured
+ * and attached to spans and breadcrumbs.
  */
 export const graphqlClientIntegration = defineIntegration(_graphqlClientIntegration);
