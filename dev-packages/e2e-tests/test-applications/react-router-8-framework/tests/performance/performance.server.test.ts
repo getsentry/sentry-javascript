@@ -1,18 +1,25 @@
+import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { getSpanOp, waitForStreamedSpan } from '@sentry-internal/test-utils';
 import { APP_NAME, RUNTIME } from '../constants';
 
 test.describe('server - performance', () => {
   test('should send server span on pageload', async ({ page }) => {
+    const traceId = randomUUID().replaceAll('-', '');
+    await page.route('http://localhost:3030/performance', route =>
+      route.continue({
+        headers: {
+          ...route.request().headers(),
+          'sentry-trace': `${traceId}-1121201211212012-1`,
+        },
+      }),
+    );
+
     const spanPromise = waitForStreamedSpan(APP_NAME, span => {
-      return (
-        span.name === 'GET /performance' &&
-        span.is_segment &&
-        span.attributes['url.full']?.value === 'http://localhost:3030/performance?test=server-pageload'
-      );
+      return span.name === 'GET /performance' && span.is_segment && span.trace_id === traceId;
     });
 
-    await page.goto(`/performance?test=server-pageload`);
+    await page.goto(`/performance`);
 
     const span = await spanPromise;
 
