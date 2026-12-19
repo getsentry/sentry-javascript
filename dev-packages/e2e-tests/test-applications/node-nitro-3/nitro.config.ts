@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
-import { sentryNitro } from '@sentry/node/nitro';
 import { defineConfig } from 'nitro';
+import { sentryNitro } from './sentry-nitro.ts';
 
 // `E2E_SENTRY_SETUP=vite` sets Sentry up with `sentryVitePlugin` alone, see `vite.config.ts`.
 export default defineConfig({
