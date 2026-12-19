@@ -13,23 +13,54 @@ const INTEGRATION_NAME = 'BrowserApiErrors' as const;
 type XMLHttpRequestProp = 'onload' | 'onerror' | 'onprogress' | 'onreadystatechange';
 
 interface BrowserApiErrorsOptions {
-  setTimeout: boolean;
-  setInterval: boolean;
-  requestAnimationFrame: boolean;
-  XMLHttpRequest: boolean;
-  eventTarget: boolean | string[];
+  /**
+   * Capture errors thrown in `setTimeout` callbacks.
+   *
+   * @default true
+   */
+  setTimeout?: boolean;
 
   /**
-   * If you experience issues with this integration causing double-invocations of event listeners,
-   * try setting this option to `true`. It will unregister the original callbacks from the event targets
-   * before adding the instrumented callback.
+   * Capture errors thrown in `setInterval` callbacks.
+   *
+   * @default true
+   */
+  setInterval?: boolean;
+
+  /**
+   * Capture errors thrown in `requestAnimationFrame` callbacks.
+   *
+   * @default true
+   */
+  requestAnimationFrame?: boolean;
+
+  /**
+   * Capture errors thrown in the `onload`, `onerror`, `onprogress` and `onreadystatechange`
+   * callbacks of `XMLHttpRequest`.
+   *
+   * @default true
+   */
+  XMLHttpRequest?: boolean;
+
+  /**
+   * Capture errors thrown in event listeners added with `addEventListener`. An array of global
+   * class names limits this to listeners on those classes. Only classes that define
+   * `addEventListener` themselves count, which in modern browsers is mainly `EventTarget`.
+   *
+   * @default true
+   */
+  eventTarget?: boolean | string[];
+
+  /**
+   * Remove the original listener before adding the wrapped one. Set this to `true` if event
+   * listeners run twice.
    *
    * @default false
    */
-  unregisterOriginalCallbacks: boolean;
+  unregisterOriginalCallbacks?: boolean;
 }
 
-const _browserApiErrorsIntegration = ((options: Partial<BrowserApiErrorsOptions> = {}) => {
+const _browserApiErrorsIntegration = ((options: BrowserApiErrorsOptions = {}) => {
   const _options = {
     XMLHttpRequest: true,
     eventTarget: true,
@@ -71,11 +102,23 @@ const _browserApiErrorsIntegration = ((options: Partial<BrowserApiErrorsOptions>
 }) satisfies IntegrationFn;
 
 /**
- * Captures errors thrown in timers, `requestAnimationFrame` callbacks, event listeners and XHR callbacks, with
- * context about where they were thrown.
+ * Captures errors thrown in callbacks of `setTimeout`, `setInterval`, `requestAnimationFrame`,
+ * event listeners and `XMLHttpRequest`, and sends them to Sentry with the name of the callback and
+ * the event target.
  *
- * It hooks into these browser APIs globally, so it captures errors from any code on the page, including third-party
- * scripts.
+ * Requires SDK options: None. If you set
+ * {@link https://docs.sentry.io/platforms/javascript/configuration/options/#sample-rate sampleRate}
+ * to `0`, this integration will not send any errors to Sentry.
+ *
+ * Enabled by default: Yes.
+ *
+ * Disable when: Wrapping these browser APIs causes problems in your app. If event listeners run
+ * twice, try the `unregisterOriginalCallbacks` option first. Without this integration, only
+ * `globalHandlersIntegration` captures these errors. For scripts from another origin without CORS,
+ * the browser then hides the error as `Script error.`, which the SDK drops by default. Events also
+ * lose the callback name and event target.
+ *
+ * @see https://docs.sentry.io/platforms/javascript/configuration/integrations/browserapierrors/
  */
 export const browserApiErrorsIntegration = defineIntegration(_browserApiErrorsIntegration);
 
