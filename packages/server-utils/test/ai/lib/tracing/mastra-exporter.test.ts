@@ -261,17 +261,61 @@ describe('SentryMastraExporter', () => {
   it('records the agent-level prompt and response as gen_ai messages', async () => {
     const span = makeSpan({
       entityName: 'agent',
-      input: [{ role: 'user', content: 'hi' }],
-      output: { text: 'hello' },
+      input: 'hi',
+      output: { text: 'hello', files: [] },
       attributes: { instructions: 'be brief' },
     });
     await run(started(span), ended(span));
 
     const json = spanToStaticSpanJSON(endedSpans[0]!);
-    expect(json.data[GEN_AI_INPUT_MESSAGES]).toBe('[{"role":"user","content":"hi"}]');
-    expect(json.data[GEN_AI_OUTPUT_MESSAGES]).toBe('{"text":"hello"}');
+    expect(JSON.parse(String(json.data[GEN_AI_INPUT_MESSAGES]))).toEqual([
+      { role: 'user', parts: [{ type: 'text', content: 'hi' }] },
+    ]);
+    expect(JSON.parse(String(json.data[GEN_AI_OUTPUT_MESSAGES]))).toEqual([
+      { role: 'assistant', parts: [{ type: 'text', content: 'hello' }] },
+    ]);
     expect(json.data[GEN_AI_RESPONSE_TEXT]).toBe('hello');
     expect(json.data[GEN_AI_SYSTEM_INSTRUCTIONS]).toBe('be brief');
+  });
+
+  it('keeps reasoning, tool calls and the final answer when a model reports a warning', async () => {
+    const span = makeSpan({
+      type: 'model_generation',
+      attributes: { model: 'gpt-5' },
+      output: {
+        text: 'hello',
+        reasoning: [
+          { type: 'reasoning', runId: 'run-1', from: 'AGENT', payload: { id: 'r1', text: 'use the weather tool' } },
+        ],
+        reasoningText: 'use the weather tool',
+        warnings: [{ type: 'unsupported-setting', setting: 'temperature' }],
+        toolCalls: [{ toolCallId: 'call-1', toolName: 'weather', args: { city: 'Paris' } }],
+      },
+    });
+    await run(started(span), ended(span));
+
+    const json = spanToStaticSpanJSON(endedSpans[0]!);
+    expect(JSON.parse(String(json.data[GEN_AI_OUTPUT_MESSAGES]))).toEqual([
+      {
+        role: 'assistant',
+        parts: [
+          { type: 'reasoning', content: 'use the weather tool' },
+          { type: 'tool_call', name: 'weather', arguments: { city: 'Paris' } },
+          { type: 'text', content: 'hello' },
+        ],
+      },
+    ]);
+  });
+
+  it('keeps structured content when text alone would lose part of the response', async () => {
+    const output = { text: 'forecast', object: { temperature: 22 }, files: [{ name: 'forecast.csv' }] };
+    const input = { messages: [{ role: 'user', content: 'hi' }], files: [{ name: 'readings.csv' }] };
+    const span = makeSpan({ input, output });
+    await run(started(span), ended(span));
+
+    const json = spanToStaticSpanJSON(endedSpans[0]!);
+    expect(JSON.parse(String(json.data[GEN_AI_INPUT_MESSAGES]))).toEqual(input);
+    expect(JSON.parse(String(json.data[GEN_AI_OUTPUT_MESSAGES]))).toEqual(output);
   });
 
   it.each([
