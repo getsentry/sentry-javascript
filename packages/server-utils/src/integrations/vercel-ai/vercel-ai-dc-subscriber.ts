@@ -1085,7 +1085,7 @@ export function setThrownToolErrorStatus(span: Span, error: unknown): void {
   span.setAttribute(ERROR_TYPE, isError(error) && error.name ? error.name : 'tool_error');
   span.setStatus({
     code: SPAN_STATUS_ERROR,
-    message: error instanceof Error ? error.message : 'tool_error',
+    message: isError(error) ? error.message : 'tool_error',
   });
 }
 
@@ -1105,12 +1105,9 @@ export function captureToolError(span: Span, data: VercelAiChannelMessage, error
       scope.setTag('vercel.ai.tool.callId', toolCallId);
     }
     scope.setLevel('error');
-    captureException(
-      error instanceof Error ? error : new Error(typeof error === 'string' ? error : 'Tool execution failed'),
-      {
-        mechanism: { type: 'auto.ai.vercelai', handled: false },
-      },
-    );
+    captureException(isError(error) ? error : new Error(typeof error === 'string' ? error : 'Tool execution failed'), {
+      mechanism: { type: 'auto.ai.vercelai', handled: false },
+    });
   });
 }
 
