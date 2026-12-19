@@ -48,6 +48,7 @@ import {
   isObjectLike,
   isPlainObject,
   SPAN_STATUS_ERROR,
+  SPAN_STATUS_UNSET,
   spanToJSON,
   spanToTraceContext,
   startInactiveSpan,
@@ -374,6 +375,13 @@ export function subscribeVercelAiTracingChannel(
           span,
           'error' in data ? { error: data.error } : { response: getNonStreamResult(span, data) },
         );
+        if (data.type === 'languageModelCall') {
+          const callId = asString(data.event.callId);
+          const invokeAgentSpan = callId ? invokeAgentSpanByCallId.get(callId) : undefined;
+          if (invokeAgentSpan) {
+            copyModelCallStatus(span, invokeAgentSpan);
+          }
+        }
         // The result can hold the provider request and response bodies, and spans outlive the call.
         fallbackChannelResults.delete(span);
         clearOperationId(data);
@@ -430,6 +438,22 @@ function deferStreamedModelCallEnd(span: Span, data: VercelAiChannelMessage, end
   );
 
   return true;
+}
+
+/**
+ * `ai` resolves a streamed operation even when its last model call failed, so that call's outcome is the operation's.
+ * A clean call clears the failure of an attempt before it, such as a retried one.
+ */
+export function copyModelCallStatus(modelCallSpan: Span, operationSpan: Span): void {
+  // A stream cancelled after its operation settled must not overwrite the operation's final status.
+  if (!operationSpan.isRecording()) {
+    return;
+  }
+  operationSpan.setStatus(
+    spanToJSON(modelCallSpan).status === 'error'
+      ? { code: SPAN_STATUS_ERROR, message: 'internal_error' }
+      : { code: SPAN_STATUS_UNSET },
+  );
 }
 
 /** Map the tapped stream aggregate onto the `languageModelCall` result shape `enrichSpanOnEnd` reads. */
