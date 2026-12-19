@@ -2,6 +2,7 @@ import type { SerializedStreamedSpanContainer } from '@sentry/core';
 import type { Event } from '@sentry/node';
 import { afterAll, describe, expect } from 'vitest';
 import {
+  ERROR_TYPE,
   GEN_AI_INPUT_MESSAGES,
   GEN_AI_OUTPUT_MESSAGES,
   GEN_AI_PROVIDER_NAME,
@@ -21,7 +22,7 @@ import {
 } from '@sentry/conventions/attributes';
 import { GEN_AI_GENERATE_CONTENT, GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
 import { GEN_AI_TOOL_CALL_ID_ATTRIBUTE } from '../../../../../../packages/server-utils/src/ai/core/gen-ai-attributes';
-import { cleanupChildProcesses, createEsmAndCjsTests } from '../../../../utils/runner';
+import { cleanupChildProcesses, createEsmAndCjsTests, createEsmTests } from '../../../../utils/runner';
 import { getStringAttributeValue } from '../../../../utils';
 
 describe('Vercel AI integration (v5)', () => {
@@ -322,6 +323,37 @@ describe('Vercel AI integration (v5)', () => {
 
         // Trace id should be the same for the segment and error event
         expect(segment!.trace_id).toBe(errorEvent!.contexts!.trace!.trace_id);
+      });
+    },
+    {
+      additionalDependencies: {
+        ai: '5.0.30',
+      },
+    },
+  );
+
+  createEsmTests(
+    __dirname,
+    'scenario-mcp-tool-error.mjs',
+    'instrument-with-pii.mjs',
+    (createRunner, test) => {
+      test('marks the tool span as failed when an MCP tool returns `isError: true`', async () => {
+        // The runner fails on envelopes it does not expect, so this also checks that no error event is sent.
+        await createRunner()
+          .expect({
+            span: container => {
+              const failedSpan = container.items.find(span => span.name === 'execute_tool failingTool')!;
+              expect(failedSpan.status).toBe('error');
+              expect(failedSpan.attributes[ERROR_TYPE]?.value).toBe('tool_error');
+              expect(failedSpan.attributes[GEN_AI_TOOL_CALL_RESULT]?.value).toContain('Upstream returned 502');
+
+              const succeededSpan = container.items.find(span => span.name === 'execute_tool succeedingTool')!;
+              expect(succeededSpan.status).toBe('ok');
+              expect(succeededSpan.attributes[ERROR_TYPE]).toBeUndefined();
+            },
+          })
+          .start()
+          .completed();
       });
     },
     {
