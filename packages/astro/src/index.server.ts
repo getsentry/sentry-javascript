@@ -115,6 +115,7 @@ export {
   mastraIntegration,
   piAiIntegration,
   piDurableIntegration,
+  mcpClientIntegration,
   mcpServerIntegration,
   SentryMastraExporter,
   parameterize,

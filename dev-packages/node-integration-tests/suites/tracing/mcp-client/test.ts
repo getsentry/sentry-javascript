@@ -1,0 +1,58 @@
+import {
+  MCP_METHOD_NAME,
+  MCP_SERVER_NAME,
+  MCP_TOOL_RESULT_CONTENT,
+  SENTRY_OP,
+  SENTRY_ORIGIN,
+} from '@sentry/conventions/attributes';
+import { MCP_SERVER } from '@sentry/conventions/op';
+import type { SerializedStreamedSpanContainer } from '@sentry/core';
+import { afterAll, describe, expect } from 'vitest';
+import { cleanupChildProcesses, createEsmAndCjsTests } from '../../../utils/runner';
+
+type SpanItem = SerializedStreamedSpanContainer['items'][number];
+
+function findSpan(spans: SpanItem[], op: string): SpanItem {
+  const span = spans.find(
+    item => item.attributes[SENTRY_OP]?.value === op && item.attributes[MCP_METHOD_NAME]?.value === 'tools/call',
+  );
+  expect(span, `expected an ${op} span for tools/call`).toBeDefined();
+  return span!;
+}
+
+describe('MCP client spans (auto-instrumentation)', () => {
+  afterAll(() => {
+    cleanupChildProcesses();
+  });
+
+  for (const version of ['v1']) {
+    createEsmAndCjsTests(__dirname, `scenario-${version}.mjs`, 'instrument.mjs', (createTestRunner, test) => {
+      test(`${version}: records tool calls and continues the trace on the server`, async () => {
+        const runner = createTestRunner();
+        const hasToolCall = (op: string) => (spans: SpanItem[]) =>
+          spans.some(
+            span =>
+              span.attributes[SENTRY_OP]?.value === op && span.attributes[MCP_METHOD_NAME]?.value === 'tools/call',
+          );
+        const clientSpansPromise = runner.collectStreamedSpans(hasToolCall('mcp.client'));
+        const serverSpansPromise = runner.collectStreamedSpans(hasToolCall(MCP_SERVER));
+
+        await runner.start().completed();
+
+        const [clientSpans, serverSpans] = await Promise.all([clientSpansPromise, serverSpansPromise]);
+        const clientSpan = findSpan(clientSpans, 'mcp.client');
+        const agentRun = clientSpans.find(span => span.name === 'agent run');
+
+        expect(clientSpan.name).toBe('tools/call echo');
+        expect(clientSpan.parent_span_id).toBe(agentRun?.span_id);
+        expect(clientSpan.attributes[SENTRY_ORIGIN]?.value).toBe('auto.mcp.mcp_client');
+        expect(clientSpan.attributes[MCP_SERVER_NAME]?.value).toBe('Echo');
+        expect(clientSpan.attributes[MCP_TOOL_RESULT_CONTENT]?.value).toBe('Tool echo');
+
+        const serverSpan = findSpan(serverSpans, MCP_SERVER);
+        expect(serverSpan.trace_id).toBe(clientSpan.trace_id);
+        expect(serverSpan.parent_span_id).toBe(clientSpan.span_id);
+      });
+    });
+  }
+});
