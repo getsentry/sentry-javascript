@@ -5,10 +5,14 @@ import { APP_NAME, RUNTIME } from '../constants';
 test.describe('server - performance', () => {
   test('should send server span on pageload', async ({ page }) => {
     const spanPromise = waitForStreamedSpan(APP_NAME, span => {
-      return span.name === 'GET /performance' && span.is_segment;
+      return (
+        span.name === 'GET /performance' &&
+        span.is_segment &&
+        span.attributes['url.full']?.value === 'http://localhost:3030/performance?test=server-pageload'
+      );
     });
 
-    await page.goto(`/performance`);
+    await page.goto(`/performance?test=server-pageload`);
 
     const span = await spanPromise;
 
