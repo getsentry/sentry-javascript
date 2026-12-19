@@ -11,6 +11,7 @@ import {
 } from '@sentry/core';
 import { wrapApiPromiseResponse } from '../ai/core/apiPromise';
 import { getGenAiSpanOp, markCancelledIfAborted, resolveGenAiCallRecording } from '../ai/core/utils';
+import { captureGenAiCallSite } from '../ai/core/call-site';
 import { type GenAiSpanResult, runGenAiSpanEnd, runGenAiSpanStart } from '../ai/core/span-hooks';
 import {
   addPrivateRequestAttributes,
@@ -160,6 +161,7 @@ function createGenAiSpan(
   }
 
   runGenAiSpanStart(options, span, call);
+  captureGenAiCallSite(span);
   data._sentryOnSpanEnd = result => runGenAiSpanEnd(options, span, call, result);
 
   return span;
