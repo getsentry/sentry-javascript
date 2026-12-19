@@ -449,9 +449,10 @@ export function copyModelCallStatus(modelCallSpan: Span, operationSpan: Span): v
   if (!operationSpan.isRecording()) {
     return;
   }
-  const status = spanToJSON(modelCallSpan).status;
   operationSpan.setStatus(
-    status && status !== 'ok' ? { code: SPAN_STATUS_ERROR, message: status } : { code: SPAN_STATUS_UNSET },
+    spanToJSON(modelCallSpan).status === 'error'
+      ? { code: SPAN_STATUS_ERROR, message: 'internal_error' }
+      : { code: SPAN_STATUS_UNSET },
   );
 }
 

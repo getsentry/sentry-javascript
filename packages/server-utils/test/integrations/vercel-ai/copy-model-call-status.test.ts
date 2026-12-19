@@ -32,6 +32,7 @@ describe('copyModelCallStatus', () => {
     copyModelCallStatus(modelCall, operation);
 
     expect(spanToJSON(operation).status).toBe('error');
+    expect(spanToJSON(operation).attributes?.['sentry.status.message']).toBe('internal_error');
   });
 
   it('clears an earlier failure when a later model call is clean', () => {

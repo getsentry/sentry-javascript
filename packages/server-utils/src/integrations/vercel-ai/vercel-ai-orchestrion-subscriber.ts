@@ -561,6 +561,14 @@ function wrapModelMethod(
       return Promise.resolve(original.apply(this, args));
     }
 
+    // Only streamed operations, as on the v7 path: a failed `doGenerate` already rejects its operation.
+    const endModelCallSpan = (result: GenAiSpanResult<unknown>): void => {
+      endSpan(span, result);
+      if (method === 'doStream') {
+        copyModelCallStatus(span, parent);
+      }
+    };
+
     // `streamText` ends its operation span synchronously, so its `callId` entry was deliberately left in
     // place for this later model call; drop it now that we've used it.
     const clearStreamCallId = (): void => {
@@ -573,7 +581,7 @@ function wrapModelMethod(
     // error status (an `async` `doGenerate`/`doStream` that throws rejects rather than throwing here).
     const failSpan = (error: unknown): never => {
       span.setStatus({ code: SPAN_STATUS_ERROR, message: error instanceof Error ? error.message : 'unknown_error' });
-      endModelCallSpan(span, parent, { error });
+      endModelCallSpan({ error });
       clearStreamCallId();
       throw error;
     };
@@ -592,7 +600,7 @@ function wrapModelMethod(
             final => {
               message.result = { ...value, ...streamedResultToChannelResult(final) };
               enrichSpanOnEnd(span, message);
-              endModelCallSpan(span, parent, {});
+              endModelCallSpan({});
               clearStreamCallId();
             },
             error => {
@@ -600,7 +608,7 @@ function wrapModelMethod(
                 code: SPAN_STATUS_ERROR,
                 message: error instanceof Error ? error.message : 'unknown_error',
               });
-              endModelCallSpan(span, parent, { error });
+              endModelCallSpan({ error });
               clearStreamCallId();
             },
           );
@@ -611,7 +619,7 @@ function wrapModelMethod(
         // bracket the call to match the channel timing.
         message.result = value;
         enrichSpanOnEnd(span, message);
-        endModelCallSpan(span, parent, { response: value });
+        endModelCallSpan({ response: value });
         clearStreamCallId();
 
         return value;
@@ -717,11 +725,6 @@ function patchToolExecute(
 function endSpan(span: Span, result: GenAiSpanResult<unknown>): void {
   runVercelAiSpanEnd(span, result);
   span.end();
-}
-
-function endModelCallSpan(span: Span, operationSpan: Span, result: GenAiSpanResult<unknown>): void {
-  endSpan(span, result);
-  copyModelCallStatus(span, operationSpan);
 }
 
 function buildTextMessage(type: 'generateText' | 'streamText' | 'streamObject' | 'generateObject'): MessageBuilder {

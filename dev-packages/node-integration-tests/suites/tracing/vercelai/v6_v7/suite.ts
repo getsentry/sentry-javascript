@@ -27,6 +27,7 @@ import {
   GEN_AI_USAGE_TOTAL_TOKENS,
   SENTRY_OP,
   SENTRY_ORIGIN,
+  SENTRY_STATUS_MESSAGE,
 } from '@sentry/conventions/attributes';
 import { GEN_AI_EXECUTE_TOOL, GEN_AI_GENERATE_CONTENT, GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
 import { GEN_AI_TOOL_CALL_ID_ATTRIBUTE } from '../../../../../../packages/server-utils/src/ai/core/gen-ai-attributes';
@@ -1464,6 +1465,11 @@ export function registerVercelAiStreamingTests(version: '6' | '7', vercelAiVersi
                 span => span.attributes[SENTRY_OP]?.value === GEN_AI_INVOKE_AGENT,
               );
               expect(invokeAgents.map(span => span.status)).toEqual(['error', 'error', 'error']);
+              expect(invokeAgents.map(span => span.attributes[SENTRY_STATUS_MESSAGE]?.value)).toEqual([
+                'internal_error',
+                'internal_error',
+                'internal_error',
+              ]);
             },
           })
           .unordered()
