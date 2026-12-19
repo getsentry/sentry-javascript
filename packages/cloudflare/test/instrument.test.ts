@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { _INTERNAL_wrapUnlessInstrumented, getInstrumented, markAsInstrumented } from '../src/instrument';
+import {
+  _INTERNAL_instrumentedBindings,
+  _INTERNAL_wrapUnlessInstrumented,
+  getInstrumented,
+  markAsInstrumented,
+} from '../src/instrument';
 
 // Clean up the global WeakMap between tests to avoid cross-test pollution
 const GLOBAL_KEY = '__SENTRY_INSTRUMENTED_MAP__' as const;
@@ -219,6 +224,25 @@ describe('instrument', () => {
       markAsInstrumented(Original, class {});
 
       expect(_INTERNAL_wrapUnlessInstrumented(wrap, () => ({}), Original)).not.toBe(Original);
+    });
+  });
+
+  // A receiver that is not instrumented gets the trace argument of an RPC call as a real argument.
+  describe('_INTERNAL_instrumentedBindings', () => {
+    it('returns only the bindings whose class a module exports as an instrumented wrapper', () => {
+      const Wrapped = class {};
+      markAsInstrumented(Wrapped);
+
+      expect(
+        _INTERNAL_instrumentedBindings(
+          [
+            ['WRAPPED', 'Wrapped'],
+            ['PLAIN', 'Plain'],
+            ['ABSENT', 'Absent'],
+          ],
+          { Wrapped, Plain: class {} },
+        ),
+      ).toEqual(['WRAPPED']);
     });
   });
 });
