@@ -3,11 +3,14 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
   assertSourceMapUpload,
-  findDebugIdsInFilesWithGlobCharacters,
+  findDebugIdsWithConflictingSourcemaps,
+  findFilesWithForeignSourcemaps,
+  findFilesWithMultipleDebugIds,
   findInjectedDebugIds,
   findSourceMapFiles,
   findSourceMappingUrlComments,
   getChunkUploadPosts,
+  getSourcemapSources,
   loadMockServerResults,
 } from '@sentry-internal/test-utils';
 
@@ -20,7 +23,6 @@ const debugIdsWithoutSourceMap = [
   ...(fs.existsSync('.tmp_debug_ids_without_source_map')
     ? fs.readFileSync('.tmp_debug_ids_without_source_map', 'utf8').split('\n').filter(Boolean)
     : []),
-  ...findDebugIdsInFilesWithGlobCharacters({ outputDir: SERVER_OUTPUT }),
 ];
 
 // The app does not set `build.sourcemap`, so the SDK enables hidden maps and asks the bundler plugin to
@@ -66,11 +68,39 @@ if (process.env.E2E_NO_UPLOAD) {
   }
 } else {
   // Also covers the `delete-all` variant: the maps the app turned on are uploaded and removed.
-  assertSourceMapUpload({
+  const { sourcemaps } = assertSourceMapUpload({
     outputDirs: [CLIENT_OUTPUT, SERVER_OUTPUT],
     markers: { 'client source': 'SOURCEMAP_MARKER_CLIENT', 'server source': 'SOURCEMAP_MARKER_SERVER' },
     debugIdsWithoutSourceMap,
   });
+
+  // Nitro bundles the output of the `ssr` service again. Each file of its output must carry only its own debug ID,
+  // and its source map must lead through the service's output to the original source.
+  assert.deepEqual(
+    findFilesWithMultipleDebugIds({ outputDir: SERVER_OUTPUT }),
+    [],
+    `Expected at most one debug ID per file in ${SERVER_OUTPUT}`,
+  );
+  assert.deepEqual(
+    findFilesWithForeignSourcemaps({ outputDir: SERVER_OUTPUT }, sourcemaps),
+    [],
+    `Expected the source map uploaded for each file in ${SERVER_OUTPUT} to be generated for that file`,
+  );
+  assert.deepEqual(
+    findDebugIdsWithConflictingSourcemaps(sourcemaps),
+    [],
+    'Expected every uploaded debug ID to resolve to exactly one source map',
+  );
+
+  const serverDebugIds = new Set(findInjectedDebugIds({ outputDir: SERVER_OUTPUT }));
+  const serverEntrySources = sourcemaps
+    .filter(map => map.debugId && serverDebugIds.has(map.debugId))
+    .filter(map => map.sourcemap.sourcesContent?.some(source => source?.includes('SOURCEMAP_MARKER_SERVER')))
+    .flatMap(map => getSourcemapSources(map.sourcemap));
+  assert.ok(
+    serverEntrySources.some(source => source.endsWith('src/entry-server.tsx')),
+    `Expected a server source map to resolve to src/entry-server.tsx, got: ${serverEntrySources.join(', ')}`,
+  );
 }
 
 // The server adds the release to the page, so no content-hashed client file may contain it.

@@ -57,7 +57,7 @@ describe('sentrySolidStart()', () => {
     expect(names).toEqual([
       'sentry-solidstart-nitro',
       'sentry-nitro',
-      'sentry-nitro-source-maps',
+      'sentry-nitro-skip-environments',
       'sentry-solidstart-server-entry',
       // `sentryOrchestrionPlugin` spreads the upstream code-transformer plugin, which brings its name.
       'code-transformer',
@@ -112,7 +112,7 @@ describe('sentrySolidStart()', () => {
     expect(names).toEqual([
       'sentry-solidstart-nitro',
       'sentry-nitro',
-      'sentry-nitro-source-maps',
+      'sentry-nitro-skip-environments',
       'sentry-solidstart-server-entry',
     ]);
   });

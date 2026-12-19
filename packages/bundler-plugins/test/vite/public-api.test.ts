@@ -1,4 +1,4 @@
-import { sentryVitePlugin } from '../../src/vite';
+import { sentryVitePlugin, type SentryVitePluginApi } from '../../src/vite';
 import type { Plugin, SourceMap } from 'rollup';
 import { runInNewContext } from 'node:vm';
 import { describe, it, expect, test, beforeEach, vi } from 'vitest';
@@ -39,6 +39,28 @@ describe('sentryVitePlugin', () => {
     expect(moduleVersions.transform.filter.code).toBe('__SENTRY_SERVER_MODULES__');
     expect(moduleVersions.applyToEnvironment({ config: { consumer: 'server' } })).toBe(true);
     expect(moduleVersions.applyToEnvironment({ config: { consumer: 'client' } })).toBe(false);
+  });
+
+  it('injects debug IDs and uploads in no environment that a plugin skips through `api.skipEnvironment`', () => {
+    type Environment = { name: string; config: object };
+    const plugins = sentryVitePlugin({ telemetry: false, reactComponentAnnotation: { enabled: true } });
+    const pluginNamed = (name: string) =>
+      plugins.find(plugin => plugin.name === name) as unknown as {
+        api?: SentryVitePluginApi;
+        applyToEnvironment?: (environment: Environment) => boolean;
+      };
+    const ssr = { name: 'ssr', config: { consumer: 'server' } };
+    const client = { name: 'client', config: { consumer: 'client' } };
+
+    expect(pluginNamed('sentry-vite-plugin').applyToEnvironment!(ssr)).toBe(true);
+
+    pluginNamed('sentry-vite-plugin').api!.skipEnvironment(environment => environment.name === 'ssr');
+
+    for (const name of ['sentry-vite-plugin', 'sentry-vite-upload-staging']) {
+      expect(pluginNamed(name).applyToEnvironment!(ssr)).toBe(false);
+      expect(pluginNamed(name).applyToEnvironment!(client)).toBe(true);
+    }
+    expect(pluginNamed('sentry-vite-transform')).not.toHaveProperty('applyToEnvironment');
   });
 
   it('applies the module versions plugin to every environment with `injectModuleVersions: true`', () => {
