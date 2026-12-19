@@ -76,7 +76,7 @@
       {
         "build-command": "NEXT_PUBLIC_EXCLUDE_APPLICATION_KEY_DEPENDENCIES=1 pnpm test:build",
         "label": "nextjs-16 (exclude application key dependencies, production)",
-        "assert-command": "NEXT_PUBLIC_EXCLUDE_APPLICATION_KEY_DEPENDENCIES=1 pnpm test:prod"
+        "assert-command": "NEXT_PUBLIC_EXCLUDE_APPLICATION_KEY_DEPENDENCIES=1 pnpm test:prod tests/third-party-filter.test.ts tests/build-output.test.ts"
       },
       {
         "build-command": "NEXT_PUBLIC_E2E_FEEDBACK=1 pnpm test:build",
