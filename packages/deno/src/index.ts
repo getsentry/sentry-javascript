@@ -196,6 +196,7 @@ export {
   mistralAIIntegration,
   orpcIntegration,
   openAIIntegration,
+  openAIAgentsIntegration,
   pinoIntegration,
   groqIntegration,
   tanstackAIIntegration,

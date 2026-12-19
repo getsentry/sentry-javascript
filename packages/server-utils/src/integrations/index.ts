@@ -22,6 +22,7 @@ import { tanstackAIIntegration } from './tanstack-ai';
 import { mcpServerIntegration } from './mcp-server';
 import { vercelAIIntegration } from './vercel-ai';
 import { openAIIntegration } from './openai';
+import { openAIAgentsIntegration } from './openai-agents';
 import { anthropicAIIntegration } from './anthropic';
 import { googleGenAIIntegration } from './google-genai';
 import { mistralAIIntegration } from './mistral';
@@ -71,6 +72,7 @@ export function getTracingIntegrations(): Integration[] {
     tanstackAIIntegration(),
     vercelAIIntegration(),
     openAIIntegration(),
+    openAIAgentsIntegration(),
     anthropicAIIntegration(),
     googleGenAIIntegration(),
     mistralAIIntegration(),

@@ -197,6 +197,7 @@ export {
   clickhouseIntegration,
   nitroIntegration,
   openAIIntegration,
+  openAIAgentsIntegration,
   orpcIntegration,
   piAiIntegration,
   piDurableIntegration,
