@@ -14,8 +14,8 @@ const DEFAULT_LIMIT = 5;
 const INTEGRATION_NAME = 'LinkedErrors' as const;
 
 const _linkedErrorsIntegration = ((options: LinkedErrorsOptions = {}) => {
-  const limit = options.limit || DEFAULT_LIMIT;
-  const key = options.key || DEFAULT_KEY;
+  const limit = options.limit ?? DEFAULT_LIMIT;
+  const key = options.key ?? DEFAULT_KEY;
 
   return {
     name: INTEGRATION_NAME,
