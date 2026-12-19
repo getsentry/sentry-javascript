@@ -9,6 +9,7 @@ import {
   withMonitor,
 } from '@sentry/core';
 import { DEBUG_BUILD } from '../debug-build';
+import { isMonitorSlugUsable } from './cronMonitorSlug';
 import * as diagnosticsChannel from './diagnosticsChannel';
 
 export type AnyFn = (this: unknown, ...args: unknown[]) => unknown;
@@ -66,7 +67,10 @@ export function subscribeToScheduleChange(
   channel.end.subscribe(handle(onChange));
 }
 
-/** Whether a job is named, not excluded, and not already monitored by `Sentry.cron.instrument*` or `wrapScheduledJob`. */
+/**
+ * Whether a job is named, not excluded, not already monitored by `Sentry.cron.instrument*` or `wrapScheduledJob`, and
+ * has a monitor slug no other job uses.
+ */
 export function shouldMonitorJob(
   name: unknown,
   job: unknown,
@@ -77,7 +81,8 @@ export function shouldMonitorJob(
     !!name &&
     typeof job === 'function' &&
     !(job as { [MONITORED]?: boolean })[MONITORED] &&
-    !stringMatchesSomePattern(name, excludeJobs, true)
+    !stringMatchesSomePattern(name, excludeJobs, true) &&
+    isMonitorSlugUsable(name)
   );
 }
 

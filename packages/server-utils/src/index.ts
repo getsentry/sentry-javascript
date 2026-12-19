@@ -45,6 +45,7 @@ export type { NodeCronIntegrationOptions } from './integrations/node-cron';
 export { nodeScheduleIntegration } from './integrations/node-schedule';
 export type { NodeScheduleIntegrationOptions } from './integrations/node-schedule';
 export { cronExpressionToMonitorConfig as _INTERNAL_cronExpressionToMonitorConfig } from './utils/cronMonitoring';
+export { isMonitorSlugUsable as _INTERNAL_isMonitorSlugUsable } from './utils/cronMonitorSlug';
 export { cron } from './cron';
 export { BullMQTelemetry } from './integrations/bullmq';
 export { googleGenAIIntegration } from './integrations/google-genai';

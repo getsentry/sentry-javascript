@@ -1,5 +1,6 @@
 import type { Client, MonitorConfig } from '@sentry/core';
 import { debug, getClient, stringMatchesSomePattern } from '@sentry/core';
+import { _INTERNAL_isMonitorSlugUsable as isMonitorSlugUsable } from '@sentry/server-utils';
 import { DEBUG_BUILD } from '../debug-build';
 import { nestCronOptionsToMonitorConfig } from '../decorators';
 import { getCronOptions, isSentryCronMethod, markSentryCronMethod } from './helpers';
@@ -89,7 +90,11 @@ function makeCronMonitorResolver(
       }
     }
 
-    if (!monitor || stringMatchesSomePattern(monitor.slug, options.excludeCronJobs, true)) {
+    if (
+      !monitor ||
+      stringMatchesSomePattern(monitor.slug, options.excludeCronJobs, true) ||
+      !isMonitorSlugUsable(monitor.slug)
+    ) {
       return undefined;
     }
     return monitor;
