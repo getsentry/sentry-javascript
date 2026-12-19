@@ -12,9 +12,9 @@
 
 ### Important Changes
 
-- **feat(server-utils): Instrument MCP SDK v1 clients ([#27531](https://github.com/getsentry/sentry-javascript/pull/27531))**
+- **feat(server-utils): Instrument MCP clients ([#27531](https://github.com/getsentry/sentry-javascript/pull/27531), [#27523](https://github.com/getsentry/sentry-javascript/pull/27523))**
 
-  The new `mcpClientIntegration` traces requests sent by MCP clients (`@modelcontextprotocol/sdk` >=1.9.0 <2), and continues their traces in MCP servers instrumented with Sentry. It is enabled by default, like `mcpServerIntegration`.
+  The new `mcpClientIntegration` traces requests sent by MCP clients (`@modelcontextprotocol/client` >=2.0.0 <3, `@modelcontextprotocol/sdk` >=1.9.0 <2), and continues their traces in MCP servers instrumented with Sentry. It is enabled by default, like `mcpServerIntegration`.
 
   With `@sentry/cloudflare/vite`, the MCP integration that is added automatically is now named `McpServerClient` instead of `McpServer`, and it covers both the MCP server and the MCP client. If you remove `McpServer` by name in `integrations` to turn off MCP server instrumentation, remove `McpServerClient` instead.
 
