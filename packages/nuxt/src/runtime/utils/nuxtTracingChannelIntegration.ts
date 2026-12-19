@@ -195,7 +195,8 @@ export function withNuxtTracingChannelIntegration(
     const integrations = [...defaultIntegrations, nuxtTracingChannelIntegration()];
 
     return typeof userIntegrations === 'function'
-      ? userIntegrations(integrations)
-      : [...integrations, ...(userIntegrations ?? [])];
+      ? // The function can also return a single integration.
+        [userIntegrations(integrations)].flat(2)
+      : [...integrations, ...(userIntegrations ?? []).flat()];
   };
 }

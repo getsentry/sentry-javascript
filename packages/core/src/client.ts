@@ -506,23 +506,30 @@ export abstract class Client<O extends ClientOptions = ClientOptions> {
   /**
    * Add an integration to the client.
    * This can be used to e.g. lazy load integrations.
+   *
    * In most cases, this should not be necessary,
    * and you're better off just passing the integrations via `integrations: []` at initialization time.
    * However, if you find the need to conditionally load & add an integration, you can use `addIntegration` to do so.
+   *
+   * Pass an array to add several integrations that depend on each other.
+   *
+   * @example
+   * ```ts
+   * client.addIntegration(myIntegration());
+   * client.addIntegration([myIntegration(), anotherIntegration()]);
+   * ```
    */
-  public addIntegration(integration: Integration): void {
-    const isAlreadyInstalled = this._integrations[integration.name];
+  public addIntegration(integration: Integration | Integration[]): void {
+    const integrations = [integration].flat();
+    // An integration that is already installed, or repeated in the array, is set up only once.
+    const newIntegrations = integrations.filter(
+      ({ name }, index) => !this._integrations[name] && integrations.findIndex(other => other.name === name) === index,
+    );
 
-    if (!isAlreadyInstalled && integration.beforeSetup) {
-      integration.beforeSetup(this);
-    }
-
-    // This hook takes care of only installing if not already installed
-    setupIntegration(this, integration, this._integrations);
-    // Here we need to check manually to make sure to not run this multiple times
-    if (!isAlreadyInstalled) {
-      afterSetupIntegrations(this, [integration]);
-    }
+    // Run each hook for all new integrations before the next hook, the same way `init` does.
+    newIntegrations.forEach(newIntegration => newIntegration.beforeSetup?.(this));
+    integrations.forEach(each => setupIntegration(this, each, this._integrations));
+    afterSetupIntegrations(this, newIntegrations);
   }
 
   /**
