@@ -21,7 +21,6 @@
     "wrangler": "^4.72.0"
   },
   "sentryTest": {
-    "needs-browser": false,
     "variants": [
       {
         "runtime": "cloudflare",

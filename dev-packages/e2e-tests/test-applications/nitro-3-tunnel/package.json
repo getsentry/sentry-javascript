@@ -19,8 +19,5 @@
     "@sentry-internal/test-utils": "file:../../packed/sentry-internal-test-utils-packed.tgz",
     "nitro": "^3.0.260522-beta",
     "vite": "latest"
-  },
-  "sentryTest": {
-    "needs-browser": false
   }
 }
