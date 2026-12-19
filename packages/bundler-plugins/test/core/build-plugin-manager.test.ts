@@ -949,6 +949,40 @@ describe('createSentryBuildPluginManager', () => {
     });
   });
 
+  describe('createRelease deduplication', () => {
+    beforeEach(() => {
+      vi.clearAllMocks();
+      _resetDeployedReleasesForTesting();
+    });
+
+    function createManager(project: string) {
+      return createSentryBuildPluginManager(
+        {
+          authToken: 'test-token',
+          org: 'test-org',
+          project,
+          release: { name: 'test-release', setCommits: { commit: 'abc', repo: 'org/repo' } },
+        },
+        { buildTool: 'vite', loggerPrefix: '[sentry-vite-plugin]' },
+      );
+    }
+
+    it('creates, sets commits and finalizes a release once per project, across calls and plugin instances', async () => {
+      const manager = createManager('test-project');
+
+      await Promise.all([
+        manager.createRelease(),
+        manager.createRelease(),
+        createManager('test-project').createRelease(),
+      ]);
+      await createManager('other-project').createRelease();
+
+      expect(mockReleaseCreate).toHaveBeenCalledTimes(2);
+      expect(mockReleaseSetCommits).toHaveBeenCalledTimes(2);
+      expect(mockReleaseFinalize).toHaveBeenCalledTimes(2);
+    });
+  });
+
   describe('createRelease deploy deduplication', () => {
     beforeEach(() => {
       vi.clearAllMocks();
