@@ -12,6 +12,7 @@ function database(name: string, binding: string) {
 }
 
 export default defineNuxtConfig({
+  devtools: { enabled: false },
   compatibilityDate: '2025-07-15',
   imports: { autoImport: false },
 
