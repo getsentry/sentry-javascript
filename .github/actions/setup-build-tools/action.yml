@@ -39,7 +39,9 @@ runs:
       uses: ./.github/actions/install-pnpm
 
     - name: Save Node.js and pnpm
-      if: steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/develop'
+      if:
+        steps.cache.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/develop' || github.event_name ==
+        'pull_request')
       uses: actions/cache/save@v6.1.0
       with:
         path: |

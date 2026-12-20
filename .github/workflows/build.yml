@@ -89,8 +89,8 @@ jobs:
         with:
           ref: ${{ env.HEAD_COMMIT }}
 
-      - name: Set up Node
-        uses: ./.github/actions/setup-node
+      - name: Set up build tools
+        uses: ./.github/actions/setup-build-tools
 
       - name: Install Dependencies
         uses: ./.github/actions/install-dependencies
@@ -347,8 +347,8 @@ jobs:
         with:
           ref: ${{ env.HEAD_COMMIT }}
 
-      - name: Set up Node
-        uses: ./.github/actions/setup-node
+      - name: Set up build tools
+        uses: ./.github/actions/setup-build-tools
 
       - name: Install Dependencies
         uses: ./.github/actions/install-dependencies
@@ -424,8 +424,8 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
-      - name: Set up repository-pinned Node.js for building
-        uses: ./.github/actions/setup-node
+      - name: Set up build tools
+        uses: ./.github/actions/setup-build-tools
       - name: Restore workspace dependencies
         uses: ./.github/actions/install-dependencies
       - name: Build selected unit-test dependencies
@@ -459,8 +459,8 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
-      - name: Set up repository-pinned Node.js for building
-        uses: ./.github/actions/setup-node
+      - name: Set up build tools
+        uses: ./.github/actions/setup-build-tools
       - name: Restore workspace dependencies
         uses: ./.github/actions/install-dependencies
       - name: Run affected tests
@@ -549,8 +549,8 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
-      - name: Set up repository-pinned Node.js for building
-        uses: ./.github/actions/setup-node
+      - name: Set up build tools
+        uses: ./.github/actions/setup-build-tools
       - name: Restore workspace dependencies
         uses: ./.github/actions/install-dependencies
       - name: Build selected unit-test dependencies
@@ -764,8 +764,8 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
-      - name: Set up repository-pinned Node.js for building
-        uses: ./.github/actions/setup-node
+      - name: Set up build tools
+        uses: ./.github/actions/setup-build-tools
       - name: Restore workspace dependencies
         uses: ./.github/actions/install-dependencies
       - name: Select SDK packages
@@ -836,8 +836,8 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
-      - name: Set up repository-pinned Node.js for building
-        uses: ./.github/actions/setup-node
+      - name: Set up build tools
+        uses: ./.github/actions/setup-build-tools
       - name: Restore workspace dependencies
         uses: ./.github/actions/install-dependencies
       - name: Select SDK packages
