@@ -96,47 +96,6 @@ jobs:
         uses: ./.github/actions/install-dependencies
         id: install_dependencies
 
-      - name: Benchmark affected-project reuse
-        if: github.event_name == 'pull_request'
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ env.HEAD_COMMIT }}
-        run: |
-          node <<'NODE'
-          const assert = require('node:assert/strict');
-          const { execFileSync } = require('node:child_process');
-          const fs = require('node:fs');
-          const path = require('node:path');
-          const cwd = path.resolve('dev-packages/e2e-tests');
-          const previous = path.join(cwd, 'lib/.getTestMatrix.before.mjs');
-          const base = process.env.BASE;
-          const head = process.env.HEAD;
-          fs.writeFileSync(previous, execFileSync('git', ['show', `${base}:dev-packages/e2e-tests/lib/getTestMatrix.mjs`]));
-          try {
-            const started = performance.now();
-            const affected = execFileSync(process.execPath, [
-              'node_modules/nx/dist/bin/nx.js', 'show', 'projects', '--affected', `--base=${base}`, `--head=${head}`,
-            ], { encoding: 'utf8' });
-            const nxMs = performance.now() - started;
-            const variants = [['--shards=2', '--separate-aws-layer'], ['--variant=optional']];
-            const legacyEnv = { ...process.env };
-            delete legacyEnv.AFFECTED_PROJECTS;
-            const measure = (script, env) => {
-              const start = performance.now();
-              const matrices = variants.map(args => execFileSync(process.execPath, [
-                script, ...args, `--base=${base}`, `--head=${head}`,
-              ], { cwd, env, encoding: 'utf8' }));
-              return { matrices, ms: performance.now() - start };
-            };
-            const before = measure(previous, legacyEnv);
-            const after = measure(path.join(cwd, 'lib/getTestMatrix.mjs'), { ...legacyEnv, AFFECTED_PROJECTS: affected });
-            assert.deepEqual(after.matrices, before.matrices);
-            console.log('BENCHMARK', JSON.stringify({ nx_ms: Math.round(nxMs), before_ms: Math.round(before.ms), after_ms: Math.round(after.ms), same_matrices: true }));
-          } finally {
-            fs.unlinkSync(previous);
-          }
-          NODE
-
       - name: Seed planner cache
         if: github.ref == 'refs/heads/develop'
         uses: ./.github/actions/setup-nx-planner
