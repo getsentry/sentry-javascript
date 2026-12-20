@@ -212,7 +212,7 @@ function createCheckout(work, origin, { name, pr }, reviewer, rep) {
 
   cpSync(join(HERE, 'gh-offline.mjs'), join(bin, 'gh-offline.mjs'));
   cpSync(join(RESULTS, 'fixtures', `${name}.json`), join(bin, 'fixture.json'));
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh\nexec "${process.execPath}" "${join(bin, 'gh-offline.mjs')}" "$@"\n`);
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\nexec "${join(work, 'node')}" "${join(bin, 'gh-offline.mjs')}" "$@"\n`);
   chmodSync(join(bin, 'gh'), 0o755);
   return { checkout, bin };
 }
@@ -417,6 +417,8 @@ async function main() {
   try {
     const plugin = createPlugin(work, options.reviewer);
     createLibraries(work);
+    // A copy, because a Node upgrade during the run deletes the versioned path of the running binary.
+    cpSync(process.execPath, join(work, 'node'), { mode: constants.COPYFILE_FICLONE });
     const origins = new Map();
     for (const entry of cases) {
       loadFixture(entry);
