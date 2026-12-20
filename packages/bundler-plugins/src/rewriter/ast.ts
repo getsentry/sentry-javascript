@@ -220,17 +220,6 @@ function collectPatternNames(pattern: BaseNode | null | undefined, names: string
   }
 }
 
-/** The names that an assignment in `node` or below it sets, also through a destructuring pattern. */
-export function collectAssignedNames(node: unknown): Set<string> {
-  const names: string[] = [];
-  walk(node, child => {
-    if (child.type === 'AssignmentExpression') {
-      collectPatternNames((child as BaseNode & { left?: BaseNode }).left, names);
-    }
-  });
-  return new Set(names);
-}
-
 /** Visit `node` and every node below it, parents first. */
 export function walk(node: unknown, visit: (node: BaseNode) => void): void {
   if (Array.isArray(node)) {

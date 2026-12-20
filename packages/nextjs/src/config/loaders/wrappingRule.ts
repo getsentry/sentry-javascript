@@ -115,19 +115,13 @@ export function wrappingRule(options: WrappingLoaderOptions): RewriteRule {
         // wraps the exports. Text at the start can come before a directive.
         state.append(`\nvar ${SDK} = require('@sentry/nextjs');`);
         if (plan.usesAsyncStorage) state.append(`\nvar ${ASYNC_STORAGE_MODULE} = require(${asyncStorageModule});`);
+        wrapped = wrapExports(ctx, plan.wrappers);
         if (isApiRoute) {
+          // `module.exports` is now an object of this module only, so the
+          // `config` does not go to another module.
           state.append(
             '\nif (Object(module.exports) === module.exports && !("config" in module.exports)) ' +
               `module.exports.config = ${EXTERNAL_RESOLVER_CONFIG};`,
-          );
-        }
-        wrapped = wrapExports(ctx, plan.wrappers);
-        if (isApiRoute) {
-          // Next.js reads the handler from the `default` property of the
-          // module, also when the module is the handler.
-          state.append(
-            "\nif (typeof module.exports === 'function' && !('default' in module.exports)) " +
-              'try { module.exports.default = module.exports; } catch (e) {}',
           );
         }
       } else {

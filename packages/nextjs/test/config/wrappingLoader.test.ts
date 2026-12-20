@@ -173,6 +173,16 @@ describe('wrappingLoader', () => {
       expect(exports.config).toEqual({ api: { bodyParser: false, externalResolver: true }, maxDuration: 5 });
     });
 
+    it('keeps a change that the module makes to the config after its declaration', async () => {
+      const { exports } = await wrap(
+        'export const config = { api: {} };\nconfig.api.bodyParser = false;\nexport default (req, res) => {};',
+        '/my/pages/api/webhook.ts',
+        { wrappingTargetKind: 'api-route' },
+      );
+
+      expect(exports.config).toEqual({ api: { bodyParser: false, externalResolver: true } });
+    });
+
     it('exports a config from a route that has none', async () => {
       const { exports } = await wrap('export default (req, res) => {};', '/my/pages/api/a.ts', {
         wrappingTargetKind: 'api-route',
@@ -244,12 +254,22 @@ describe('wrappingLoader', () => {
         { wrappingTargetKind: 'api-route' },
       );
 
-      const handler = exports as unknown as Wrapped & { target: { config: unknown }; default: unknown };
-      expect(handler.wrappedBy).toBe('wrapApiHandlerWithSentry');
-      expect(handler.wrapperArgs).toEqual(['/api/legacy']);
-      expect(handler()).toBe('response');
-      expect(handler.target.config).toEqual({ api: { bodyParser: false, externalResolver: true } });
-      expect(handler.default).toBe(handler);
+      expect(exports.default?.wrappedBy).toBe('wrapApiHandlerWithSentry');
+      expect(exports.default?.wrapperArgs).toEqual(['/api/legacy']);
+      expect(exports.default?.()).toBe('response');
+      expect(exports.config).toEqual({ api: { bodyParser: false, externalResolver: true } });
+    });
+
+    it('gives each CommonJS route its own wrapper of a handler that they share', async () => {
+      fs.writeFileSync(path.join(directory, 'shared-handler.cjs'), 'module.exports = function handler() {};');
+      const userCode = "module.exports = require('./shared-handler.cjs');";
+      const first = await wrap(userCode, '/my/pages/api/first.js', { wrappingTargetKind: 'api-route' });
+      const second = await wrap(userCode, '/my/pages/api/second.js', { wrappingTargetKind: 'api-route' });
+      const shared = createRequire(path.join(directory, 'index.cjs'))('./shared-handler.cjs');
+
+      expect(first.exports.default?.wrapperArgs).toEqual(['/api/first']);
+      expect(second.exports.default?.wrapperArgs).toEqual(['/api/second']);
+      expect(Object.keys(shared)).toEqual([]);
     });
 
     it('wraps the `default` property of a CommonJS module', async () => {
@@ -386,7 +406,7 @@ export default wrapped;`,
     it('wraps a function that a CommonJS module exports', async () => {
       const { exports } = await wrap('module.exports = function middleware() {};', '/my/middleware.js', middleware);
 
-      expect((exports as unknown as Wrapped).wrappedBy).toBe('wrapMiddlewareWithSentry');
+      expect(exports.default?.wrappedBy).toBe('wrapMiddlewareWithSentry');
     });
   });
 
@@ -488,6 +508,21 @@ export const dynamic = 'force-static';`;
       );
       expect(code).toContain('import * as __SENTRY_ASYNC_STORAGE_MODULE__ from');
       expect(Object.keys(exports).sort()).toEqual(['GET', 'POST', 'PUT', 'dynamic']);
+    });
+
+    it('wraps the function that the module assigns to a handler after its declaration', async () => {
+      const { exports } = await wrap(
+        "export async function GET(request) { return 'get ' + request; }\n" +
+          "const withAuth = handler => request => 'authorized ' + request;\nGET = withAuth(GET);",
+        '/my/app/api/private/route.ts',
+        routeHandler,
+      );
+
+      expect((exports.GET as Wrapped)('request')).toBe('authorized request');
+      const calls = (await sdkCalls()).filter(call => call.name === 'wrapRouteHandlerWithSentry');
+      expect(calls.at(-1)?.args).toEqual([
+        { method: 'GET', parameterizedRoute: '/api/private', headers: expect.any(Headers) },
+      ]);
     });
 
     it('wraps handlers that a destructuring pattern declares', async () => {
