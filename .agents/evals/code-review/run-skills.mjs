@@ -43,7 +43,9 @@ const REVIEWERS = {
   'code-review': { prompt: pr => `/code-review high ${pr}` },
   'sdk-pr-review': {
     skill: join(ROOT, '.agents/skills/sdk-pr-review'),
-    prompt: pr => `/review-eval:sdk-pr-review ${pr}`,
+    // A file, because a background task can end after the review and leave a note as the last message.
+    prompt: pr => `/review-eval:sdk-pr-review ${pr}, and write the review to review-${pr}.md`,
+    reportFile: pr => `review-${pr}.md`,
   },
   'pr-review': {
     skill: join(CONFIG_DIR, 'skills/pr-review'),
@@ -320,6 +322,8 @@ async function reviewCase({ work, plugin, runDir, reviewer, entry, rep, origin, 
   const { events, result } = await runClaude(reviewArgs(reviewer, entry.pr, plugin), checkout, env);
   const reviewCost = result.total_cost_usd ?? 0;
   addCost(reviewCost);
+  const session = events.map(event => JSON.stringify(event)).join('\n');
+  writeFileSync(join(runDir, `${reviewer}-${entry.name}-${rep}.jsonl`), `${session}\n`);
   if (result.is_error)
     throw new Error(`the review failed: ${result.subtype} ${String(result.result ?? '').slice(0, 300)}`);
 
