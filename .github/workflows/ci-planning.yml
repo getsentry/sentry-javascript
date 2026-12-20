@@ -172,6 +172,8 @@ jobs:
       - name: Determine which test applications should be run
         id: matrix
         if: steps.plan.outputs.enabled == 'true'
+        env:
+          AFFECTED_PROJECTS: ${{ steps.checkForAffected.outputs.affected }}
         run:
           node ./lib/getTestMatrix.mjs --shards=2 --separate-aws-layer --base=${{ (github.event_name == 'pull_request'
           && steps.changed.outputs.workflow != 'true' && github.event.pull_request.base.sha) || '' }} >> $GITHUB_OUTPUT
@@ -180,6 +182,8 @@ jobs:
       - name: Determine which optional E2E test applications should be run
         id: matrix-optional
         if: steps.plan.outputs.enabled == 'true'
+        env:
+          AFFECTED_PROJECTS: ${{ steps.checkForAffected.outputs.affected }}
         run:
           node ./lib/getTestMatrix.mjs --variant=optional --base=${{ (github.event_name == 'pull_request' &&
           steps.changed.outputs.workflow != 'true' && github.event.pull_request.base.sha) || '' }} >> $GITHUB_OUTPUT
