@@ -189,7 +189,7 @@ runs:
         NODE_OPTIONS: --require ${{ github.workspace }}/scripts/disable-cache-debug.cjs
       if:
         steps.playwright-version.outputs.version != '' && steps.playwright-cache.outputs.cache-hit != 'true' &&
-        (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/develop'))
+        github.event_name == 'push' && github.ref == 'refs/heads/develop'
       with:
         path: |
           ~/.cache/ms-playwright/${{ steps.playwright-version.outputs.directory }}-*
@@ -201,8 +201,7 @@ runs:
     - name: Store full Chromium
       if:
         steps.playwright-version.outputs.full-chromium == 'true' && steps.full-chromium-cache.outputs.cache-hit !=
-        'true' && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref ==
-        'refs/heads/develop'))
+        'true' && github.event_name == 'push' && github.ref == 'refs/heads/develop'
       uses: actions/cache/save@v6.1.0
       env:
         NODE_OPTIONS: --require ${{ github.workspace }}/scripts/disable-cache-debug.cjs
