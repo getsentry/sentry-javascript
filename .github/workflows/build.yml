@@ -52,7 +52,7 @@ jobs:
           if os.environ['VARIANT'] == 'before':
               p.write_text(Path('scripts/cache-writer-before.yml').read_text())
           text = p.read_text()
-          text = text.replace("\nruns:\n", "\n  benchmark-cache-hit:\n    description: Exact cache hit for the benchmark\n    value: ${{ steps.cache_dependencies.outputs.cache-hit }}\n\nruns:\n")
+          text = text.replace("\nruns:\n", "\n  benchmark-cache-hit:\n    description: Exact cache hit for the benchmark\n    value: " + chr(36) + "{{ steps.cache_dependencies.outputs.cache-hit }}\n\nruns:\n")
           p.write_text(text)
           PYTHON
       - name: Set up build tools
