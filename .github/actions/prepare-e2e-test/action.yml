@@ -34,8 +34,7 @@ inputs:
 runs:
   using: 'composite'
   steps:
-    # Uses the repo's root node pin for the steps before the app is copied (installing pnpm, `test:prepare`,
-    # `test:validate`, `ci:copy-to-temp`). The app's own node version is set up after the copy below.
+    # Repository helpers use the root Node pin; the copied app uses its own pin below.
     - name: Set up Node
       uses: ./.github/actions/setup-node
     - name: Set up Bun
@@ -112,31 +111,31 @@ runs:
         github-token: ${{ inputs.github-token }}
 
     - name: Prepare E2E tests
-      run: pnpm run test:prepare
+      run: node prepare.mjs
       shell: bash
       working-directory: dev-packages/e2e-tests
 
     - name: Validate E2E test setup
-      run: pnpm run test:validate
+      run: node validate-packed-tarball-setup.mjs
       shell: bash
       working-directory: dev-packages/e2e-tests
 
     - name: Copy to temp
       env:
         TEST_APPLICATION: ${{ inputs.test-application }}
-      run: pnpm run ci:copy-to-temp "./test-applications/$TEST_APPLICATION" "$RUNNER_TEMP/test-application"
+      run: node ciCopyToTemp.mjs "./test-applications/$TEST_APPLICATION" "$RUNNER_TEMP/test-application"
       shell: bash
       working-directory: dev-packages/e2e-tests
 
-    # Reads the node version that `ci:copy-to-temp` wrote into the copied app's `devEngines.runtime`: the app's own pin
+    - name: Add pnpm overrides
+      run: node ciPnpmOverrides.mjs "$RUNNER_TEMP/test-application" "$GITHUB_WORKSPACE/dev-packages/e2e-tests/packed"
+      shell: bash
+      working-directory: dev-packages/e2e-tests
+
+    # Reads the node version that `ciCopyToTemp.mjs` wrote into the copied app's `devEngines.runtime`: the app's own pin
     # if it has one, otherwise the one inherited from the repo root. setup-node can't look up parent directories, so the
     # temp copy has to carry the resolved version.
     - name: Set up Node for the E2E app
       uses: actions/setup-node@v7
       with:
         node-version-file: '${{ runner.temp }}/test-application/package.json'
-
-    - name: Add pnpm overrides
-      run: pnpm run ci:pnpm-overrides "$RUNNER_TEMP/test-application" "$GITHUB_WORKSPACE/dev-packages/e2e-tests/packed"
-      shell: bash
-      working-directory: dev-packages/e2e-tests
