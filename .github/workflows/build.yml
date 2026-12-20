@@ -788,6 +788,8 @@ jobs:
         uses: ./.github/actions/install-playwright
         with:
           browsers: ${{ matrix.project }}
+          full-chromium: >-
+            ${{ matrix.project == 'chromium' && (contains(matrix.bundle, 'replay') || matrix.bundle == 'esm') }}
           cwd: dev-packages/browser-integration-tests
 
       - wait-all:
