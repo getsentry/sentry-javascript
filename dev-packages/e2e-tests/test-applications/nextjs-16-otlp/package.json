@@ -14,7 +14,7 @@
     "test:dev": "TEST_ENV=development playwright test",
     "test:dev-webpack": "TEST_ENV=development-webpack playwright test",
     "test:build": "pnpm install && pnpm build",
-    "test:build:otel-v2": "pnpm remove @opentelemetry/context-async-hooks @opentelemetry/core @opentelemetry/sdk-trace && pnpm add @opentelemetry/api@1.9.1 @opentelemetry/exporter-trace-otlp-http@^0.220.0 @opentelemetry/resources@^2.9.0 @opentelemetry/sdk-trace-base@^2.9.0 @opentelemetry/sdk-trace-node@^2.9.0 && pnpm dedupe && cp otel-v2/otel-tracer-provider.ts otel-tracer-provider.ts && pnpm build",
+    "test:build:otel-v2": "pnpm pkg delete 'dependencies[\"@opentelemetry/context-async-hooks\"]' 'dependencies[\"@opentelemetry/core\"]' 'dependencies[\"@opentelemetry/sdk-trace\"]' && pnpm pkg set 'dependencies[\"@opentelemetry/api\"]=1.9.1' 'dependencies[\"@opentelemetry/exporter-trace-otlp-http\"]=^0.220.0' 'dependencies[\"@opentelemetry/resources\"]=^2.9.0' 'dependencies[\"@opentelemetry/sdk-trace-base\"]=^2.9.0' 'dependencies[\"@opentelemetry/sdk-trace-node\"]=^2.9.0' && pnpm dedupe && cp otel-v2/otel-tracer-provider.ts otel-tracer-provider.ts && pnpm build",
     "test:build-webpack": "pnpm install && pnpm build-webpack",
     "test:assert": "pnpm test:prod && pnpm test:dev",
     "test:assert-webpack": "pnpm test:prod && pnpm test:dev-webpack"

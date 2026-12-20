@@ -8,7 +8,7 @@
     "test": "playwright test",
     "clean": "npx rimraf node_modules pnpm-lock.yaml",
     "test:build": "pnpm install && pnpm build",
-    "test:build:otel-v2": "pnpm remove @opentelemetry/context-async-hooks @opentelemetry/core @opentelemetry/sdk-trace && pnpm add @opentelemetry/api@1.9.1 @opentelemetry/exporter-trace-otlp-http@^0.220.0 @opentelemetry/sdk-trace-base@^2.9.0 @opentelemetry/sdk-trace-node@^2.9.0 && pnpm dedupe && cp otel-v2/tracer-provider.ts src/tracer-provider.ts && pnpm build",
+    "test:build:otel-v2": "pnpm pkg delete 'dependencies[\"@opentelemetry/context-async-hooks\"]' 'dependencies[\"@opentelemetry/core\"]' 'dependencies[\"@opentelemetry/sdk-trace\"]' && pnpm pkg set 'dependencies[\"@opentelemetry/api\"]=1.9.1' 'dependencies[\"@opentelemetry/exporter-trace-otlp-http\"]=^0.220.0' 'dependencies[\"@opentelemetry/sdk-trace-base\"]=^2.9.0' 'dependencies[\"@opentelemetry/sdk-trace-node\"]=^2.9.0' && pnpm dedupe && cp otel-v2/tracer-provider.ts src/tracer-provider.ts && pnpm build",
     "test:assert": "pnpm test"
   },
   "dependencies": {
