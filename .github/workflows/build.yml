@@ -44,7 +44,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ matrix.variant == 'after' && '5d0c6a42c0' || 'c1af3050631e281728b4aadec5501c6d8579be69' }}
+          ref:
+            ${{ matrix.variant == 'after' && '5d0c6a42c0329a6c5f326d36418fb0256256d315' ||
+            'c1af3050631e281728b4aadec5501c6d8579be69' }}
       - name: Disable nice-napi for the intermediate baseline
         if: matrix.variant == 'nice-only'
         run: |
@@ -123,7 +125,7 @@ jobs:
       - name: Run existing Angular unit tests
         run: pnpm --filter @sentry/angular test
       - name: Upload artifact manifest
-        uses: actions/upload-artifact@v8
+        uses: actions/upload-artifact@v7
         with:
           name: angular-${{ inputs.phase }}-${{ matrix.variant }}-${{ runner.arch }}-${{ matrix.sample }}
           path: ${{ runner.temp }}/angular-artifacts.json
