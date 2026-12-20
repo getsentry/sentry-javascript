@@ -41,28 +41,39 @@ describe('wrapCommonJsExports', () => {
   }
 
   /** Runs the module as CommonJS and returns its `module.exports`. */
-  function run(code: string): any {
+  function run(code: string, scope: Record<string, unknown> = {}): any {
     const state = createRewriteState(code);
     wrapCommonJsExports(state, wrappers);
     const output = applyEdits(code, state.edits).toString();
     const module = { exports: {} };
     // oxlint-disable-next-line typescript/no-implied-eval
-    new Function('module', 'exports', 'tag', output)(module, module.exports, tag);
+    new Function('module', 'exports', 'tag', ...Object.keys(scope), output)(
+      module,
+      module.exports,
+      tag,
+      ...Object.values(scope),
+    );
     return module.exports;
   }
 
-  it('wraps a function as the default export, after the module set it', () => {
+  it('exports a function as the wrapped default export, after the module set it', () => {
     const exported = run('"use strict";\nmodule.exports = function first() {};\nmodule.exports = () => "last"');
 
-    expect(exported.wrappedAs).toBe('default');
-    expect(exported()).toBe('last');
+    expect(exported.__esModule).toBe(true);
+    expect(Object.keys(exported)).toEqual(['default']);
+    expect(exported.default.wrappedAs).toBe('default');
+    expect(exported.default()).toBe('last');
   });
 
   it('wraps properties of a function that the module exports', () => {
-    const exported = run('function handler() {}\nhandler.GET = () => "get";\nmodule.exports = handler;');
+    const exported = run(
+      'function handler() {}\nhandler.GET = () => "get";\nhandler.other = 1;\nmodule.exports = handler;',
+    );
 
-    expect(exported.wrappedAs).toBe('default');
-    expect(exported.target.GET.wrappedAs).toBe('GET');
+    expect(exported.default.wrappedAs).toBe('default');
+    expect(exported.GET.wrappedAs).toBe('GET');
+    expect(exported.default.target.GET.wrappedAs).toBeUndefined();
+    expect(exported.other).toBe(1);
   });
 
   it('wraps the listed properties of `exports` and leaves the others', () => {
@@ -72,14 +83,46 @@ describe('wrapCommonJsExports', () => {
     expect(exported.GET()).toBe('get');
     expect(exported.default.wrappedAs).toBe('default');
     expect(exported.other.wrappedAs).toBeUndefined();
+    expect(exported.__esModule).toBeUndefined();
   });
 
-  it('leaves an export that has only a getter', () => {
+  it.each([
+    ['a function', () => 'shared'],
+    ['an object', { default: () => 'shared', GET: () => 'get' }],
+  ])('does not change %s that another module also exports', (_name, shared) => {
+    const before = Object.getOwnPropertyDescriptors(shared);
+    const first = run('module.exports = shared;', { shared });
+    const second = run('module.exports = shared;', { shared });
+
+    expect(Object.getOwnPropertyDescriptors(shared)).toEqual(before);
+    expect(first).not.toBe(second);
+    expect(first.default).not.toBe(second.default);
+    expect(first.default.wrappedAs).toBe('default');
+    expect(first.default()).toBe('shared');
+  });
+
+  it('wraps the exports of an ES module that a bundler gives as an object with getters', () => {
+    const namespace = Object.defineProperties(Object.create(null), {
+      __esModule: { value: true },
+      default: { enumerable: true, get: () => () => 'default' },
+      other: { enumerable: true, get: () => 1 },
+    });
+    const exported = run('"use strict";\nmodule.exports = namespace;', { namespace });
+
+    expect(exported.default.wrappedAs).toBe('default');
+    expect(exported.default()).toBe('default');
+    expect(exported.other).toBe(1);
+    expect(exported.__esModule).toBe(true);
+    expect(namespace.default.wrappedAs).toBeUndefined();
+  });
+
+  it('wraps an export that has only a getter', () => {
     const exported = run(
-      '"use strict";\nObject.defineProperty(exports, "GET", { enumerable: true, get: function () { return 1; } });',
+      '"use strict";\nObject.defineProperty(exports, "GET", { enumerable: true, get: function () { return () => 1; } });',
     );
 
-    expect(exported.GET).toBe(1);
+    expect(exported.GET.wrappedAs).toBe('GET');
+    expect(exported.GET()).toBe(1);
   });
 
   it('adds no export that the module does not have', () => {

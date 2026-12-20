@@ -31,37 +31,45 @@ export function isCommonJsModule(ast: ProgramBody): boolean {
 
 /**
  * Wraps exports of a CommonJS module at the end of the module, when
- * `module.exports` has its last value. A function as `module.exports` is
- * the default export, as it is for a bundler that imports the module.
+ * `module.exports` has its last value. The module then exports a new
+ * object. The object that it exported can belong to another module, and
+ * can have exports with only a getter, so it stays as it is.
+ *
+ * A function as `module.exports` becomes the default export of the new
+ * object, as it is for a bundler that imports the module.
  *
  * @param wrappers export name → the expression that wraps it
  */
 export function wrapCommonJsExports(state: RewriteState, wrappers: ReadonlyMap<string, WrapExpression>): void {
   const exported = '__SENTRY_EXPORTS__';
+  const properties = '__SENTRY_EXPORT_PROPERTIES__';
+  const isFunction = '__SENTRY_EXPORTS_FUNCTION__';
   const set = '__SENTRY_SET_EXPORT__';
-  const lines: string[] = [];
+  const wrapDefault = wrappers.get('default') ?? (target => target);
 
+  const lines = [
+    `  if (${isFunction}) { ${properties}.__esModule = { value: true }; ${set}('default', ${wrapDefault(exported)}); }`,
+  ];
+  if (wrappers.has('default')) {
+    lines.push(`  else if ('default' in ${exported}) ${set}('default', ${wrapDefault(`${exported}.default`)});`);
+  }
   for (const [name, wrap] of wrappers) {
     if (name === 'default') continue;
     const key = JSON.stringify(name);
     lines.push(`  if (${key} in ${exported}) ${set}(${key}, ${wrap(`${exported}[${key}]`)});`);
   }
 
-  const wrapDefault = wrappers.get('default');
-  if (wrapDefault) {
-    lines.push(
-      `  if (typeof ${exported} === 'function') module.exports = ${wrapDefault(exported)};`,
-      `  else if ('default' in ${exported}) ${set}('default', ${wrapDefault(`${exported}.default`)});`,
-    );
-  }
-
-  // A compiler can define an export with only a getter. In strict mode, an
-  // assignment to it throws, so such an export stays as it is.
+  // Only the enumerable properties of a function are exports.
   state.append(
     `\n;(function () {\n  var ${exported} = module.exports;\n` +
       `  if (Object(${exported}) !== ${exported}) return;\n` +
-      `  function ${set}(name, value) { try { ${exported}[name] = value; } catch (e) {} }\n` +
-      `${lines.join('\n')}\n})();\n`,
+      `  var ${isFunction} = typeof ${exported} === 'function';\n` +
+      `  var ${properties} = Object.getOwnPropertyDescriptors(${isFunction} ? Object.assign({}, ${exported}) : ${exported});\n` +
+      `  function ${set}(name, value) {\n` +
+      `    ${properties}[name] = { value: value, enumerable: true, writable: true, configurable: true };\n  }\n` +
+      `${lines.join('\n')}\n` +
+      `  module.exports = Object.create(${isFunction} ? Object.prototype : Object.getPrototypeOf(${exported}), ${properties});\n` +
+      `})();\n`,
   );
   state.needsImport = true;
 }

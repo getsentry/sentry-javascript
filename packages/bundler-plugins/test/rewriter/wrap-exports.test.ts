@@ -59,7 +59,8 @@ describe('wrapExports', () => {
 
     expect(output).toBe(
       'export { __SENTRY_WRAPPED_GET__ as GET };\nasync function GET() {}\n' +
-        'const __SENTRY_WRAPPED_GET__ = wrapGet(GET);\n\nexport const dynamic = "force-static";',
+        'var __SENTRY_WRAPPED_GET__ = GET;\n\nexport const dynamic = "force-static";\n' +
+        '__SENTRY_WRAPPED_GET__ = wrapGet(GET);',
     );
     expect(wrapped).toEqual(['GET']);
   });
@@ -68,8 +69,8 @@ describe('wrapExports', () => {
     const { output, wrapped } = rewrite('export const GET = handler, POST = handler, other = 1;');
 
     expect(output).toContain('export { __SENTRY_WRAPPED_GET__ as GET, __SENTRY_WRAPPED_POST__ as POST, other };');
-    expect(output).toContain('const __SENTRY_WRAPPED_GET__ = wrapGet(GET);');
-    expect(output).toContain('const __SENTRY_WRAPPED_POST__ = wrapPost(POST);');
+    expect(output).toContain('\n__SENTRY_WRAPPED_GET__ = wrapGet(GET);');
+    expect(output).toContain('\n__SENTRY_WRAPPED_POST__ = wrapPost(POST);');
     expect(wrapped).toEqual(['GET', 'POST']);
   });
 
@@ -80,41 +81,45 @@ describe('wrapExports', () => {
 
     expect(output).toBe(
       'const handler = () => {};\n' +
-        'const __SENTRY_WRAPPED_GET__ = wrapGet(handler);\n\n' +
-        'const __SENTRY_WRAPPED_POST__ = wrapPost(handler);\n\n' +
-        'export { __SENTRY_WRAPPED_GET__ as GET, __SENTRY_WRAPPED_POST__ as POST };\nexport { handler };',
+        'var __SENTRY_WRAPPED_GET__ = handler;\n\n' +
+        'var __SENTRY_WRAPPED_POST__ = handler;\n\n' +
+        'export { __SENTRY_WRAPPED_GET__ as GET, __SENTRY_WRAPPED_POST__ as POST };\nexport { handler };\n' +
+        '__SENTRY_WRAPPED_GET__ = wrapGet(handler);\n' +
+        '__SENTRY_WRAPPED_POST__ = wrapPost(handler);',
     );
     expect(wrapped).toEqual(['GET', 'POST']);
   });
 
   it.each([
     ['export let GET;\nGET = handler;', 'GET'],
-    ['export var GET;\nif (condition) GET = a;\nelse GET = b;', 'GET'],
-    ['let handler;\nhandler = fn;\nexport { handler as GET };', 'handler'],
+    ['export async function GET() {}\nGET = withAuth(GET);', 'GET'],
+    ['async function handler() {}\nhandler = withAuth(handler);\nexport { handler as GET };', 'handler'],
+    ['class Handler {}\nHandler = decorate(Handler);\nexport { Handler as GET };', 'Handler'],
     ['let handler;\n({ handler } = handlers);\nexport { handler as GET };', 'handler'],
-  ])('wraps the last value of `%s`, which is assigned after its declaration', (code, local) => {
+    ['export const GET = { api: {} };\nGET.api.bodyParser = false;', 'GET'],
+  ])('wraps the last value of `%s`', (code, local) => {
     const { output, wrapped } = rewrite(code);
 
-    expect(output).toContain(`let __SENTRY_WRAPPED_GET__ = wrapGet(${local});`);
+    expect(output).toContain(`var __SENTRY_WRAPPED_GET__ = ${local};`);
     expect(output.endsWith(`\n__SENTRY_WRAPPED_GET__ = wrapGet(${local});`)).toBe(true);
+    expect(output.match(/wrapGet\(/g)).toHaveLength(1);
     expect(output).toContain('export { __SENTRY_WRAPPED_GET__ as GET };');
     expect(wrapped).toEqual(['GET']);
   });
 
-  it.each(['export let GET = handler;', 'let handler = fn;\nother = 1;\nexport { handler as GET };'])(
-    'binds the wrapper of `%s` once, as nothing assigns the binding later',
-    code => {
-      const { output } = rewrite(code);
+  it('exports the binding of a wrapper that is also the default export', () => {
+    const { output, wrapped } = rewrite('export function GET() {}\nexport default GET;');
 
-      expect(output).toContain('const __SENTRY_WRAPPED_GET__ = wrapGet(');
-      expect(output.match(/__SENTRY_WRAPPED_GET__ = /g)).toHaveLength(1);
-    },
-  );
+    expect(output).toContain('export { __SENTRY_WRAPPED_GET__ as default };');
+    expect(output).not.toContain('export default');
+    expect(wrapped).toEqual(['GET', 'default']);
+  });
 
   it('wraps a binding that the module imports', () => {
     const { output } = rewrite("import { GET } from './handlers';\nexport { GET };");
 
-    expect(output).toContain("import { GET } from './handlers';\nconst __SENTRY_WRAPPED_GET__ = wrapGet(GET);");
+    expect(output).toContain("import { GET } from './handlers';\nvar __SENTRY_WRAPPED_GET__ = GET;");
+    expect(output.endsWith('\n__SENTRY_WRAPPED_GET__ = wrapGet(GET);')).toBe(true);
     expect(output).toContain('export { __SENTRY_WRAPPED_GET__ as GET };');
   });
 
@@ -210,7 +215,7 @@ describe('wrapExports', () => {
   it('wraps the exports of a CommonJS module when the module ends', () => {
     const { output, wrapped } = rewrite('module.exports = function handler() {};', 'module.js');
 
-    expect(output).toContain("if (typeof __SENTRY_EXPORTS__ === 'function') module.exports = wrapDefault(");
+    expect(output).toContain("__SENTRY_SET_EXPORT__('default', wrapDefault(__SENTRY_EXPORTS__));");
     expect(output).toContain('if ("GET" in __SENTRY_EXPORTS__) __SENTRY_SET_EXPORT__("GET", wrapGet(');
     expect(wrapped).toEqual(['default', 'GET', 'POST']);
   });
