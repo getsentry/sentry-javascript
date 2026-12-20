@@ -23,7 +23,7 @@ on:
         description: 'Whether any non-markdown files changed'
         value: ${{ jobs.plan_ci.outputs.changed_any_code }}
       changed_deps:
-        description: 'Whether any package.json, pnpm-lock.yaml or pnpm-workspace.yaml changed'
+        description: 'Whether workspace package.json files, pnpm-lock.yaml or pnpm-workspace.yaml changed'
         value: ${{ jobs.plan_ci.outputs.changed_deps }}
       is_gitflow_sync:
         description: 'Whether this is a gitflow sync (master merge)'
@@ -136,7 +136,9 @@ jobs:
             any_code:
               - '!**/*.md'
             deps:
-              - '**/package.json'
+              - 'package.json'
+              - 'packages/*/package.json'
+              - 'dev-packages/*/package.json'
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
 
