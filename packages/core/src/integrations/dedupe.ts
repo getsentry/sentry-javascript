@@ -3,12 +3,11 @@ import { defineIntegration } from '../integration';
 import type { Event } from '../types/event';
 import type { IntegrationFn } from '../types/integration';
 import { debug } from '../utils/debug-logger';
-import { getFramesFromEvent } from '../utils/stacktrace';
 
 const INTEGRATION_NAME = 'Dedupe' as const;
 
-// The compared fields as JSON: the message and the first exception, each with fingerprint and stack frames.
-type SerializedEvent = [messageWithStack?: string, exceptionWithStack?: string];
+// The compared fields as JSON: the message and all exceptions, each with fingerprint and stack frames.
+type SerializedEvent = [messageWithStack?: string, exceptionsWithStack?: string];
 
 const _dedupeIntegration = (() => {
   // Strings instead of the event itself, so later processors and `beforeSend` cannot change them by mutating the event.
@@ -51,15 +50,20 @@ function _isSameEvent(serializedEvent: SerializedEvent, previousSerializedEvent:
 }
 
 function _serializeEvent(event: Event): SerializedEvent {
-  const exception = event.exception?.values?.[0];
+  // Linked errors add an exception each, the innermost cause first, so the first one alone doesn't identify the event.
+  const exceptions = event.exception?.values;
   try {
     const fingerprintAndFrames = JSON.stringify([
       event.fingerprint,
-      getFramesFromEvent(event)?.map(frame => [frame.filename, frame.lineno, frame.colno, frame.function]),
+      exceptions?.map(({ stacktrace }) =>
+        stacktrace?.frames?.map(frame => [frame.filename, frame.lineno, frame.colno, frame.function]),
+      ),
     ]);
     return [
       event.message ? JSON.stringify(event.message) + fingerprintAndFrames : undefined,
-      exception ? JSON.stringify([exception.type, exception.value]) + fingerprintAndFrames : undefined,
+      exceptions?.length
+        ? JSON.stringify(exceptions.map(({ type, value }) => [type, value])) + fingerprintAndFrames
+        : undefined,
     ];
   } catch {
     return [];
