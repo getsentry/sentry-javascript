@@ -54,10 +54,10 @@ describe('createNitroModule', () => {
     expect(options._managedTunnel).toEqual({});
   });
 
-  it("serves the dev server's managed tunnel under a framework's `sentryTunnelBasePath`", () => {
+  it("serves the dev server's managed tunnel under the runtime config's `app.baseURL`", () => {
     const options = setClient({});
 
-    setup({ dev: true, baseURL: '/', runtimeConfig: { sentryTunnelBasePath: '/app' } });
+    setup({ dev: true, baseURL: '/', runtimeConfig: { app: { baseURL: '/app/' } } });
 
     expect(options._managedTunnel).toEqual({ basePath: '/app' });
   });

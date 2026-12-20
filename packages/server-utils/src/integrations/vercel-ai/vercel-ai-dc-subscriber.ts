@@ -48,6 +48,7 @@ import {
   isObjectLike,
   isPlainObject,
   SPAN_STATUS_ERROR,
+  SPAN_STATUS_UNSET,
   spanToJSON,
   spanToTraceContext,
   startInactiveSpan,
@@ -374,6 +375,13 @@ export function subscribeVercelAiTracingChannel(
           span,
           'error' in data ? { error: data.error } : { response: getNonStreamResult(span, data) },
         );
+        if (data.type === 'languageModelCall') {
+          const callId = asString(data.event.callId);
+          const invokeAgentSpan = callId ? invokeAgentSpanByCallId.get(callId) : undefined;
+          if (invokeAgentSpan) {
+            copyModelCallStatus(span, invokeAgentSpan);
+          }
+        }
         // The result can hold the provider request and response bodies, and spans outlive the call.
         fallbackChannelResults.delete(span);
         clearOperationId(data);
@@ -430,6 +438,22 @@ function deferStreamedModelCallEnd(span: Span, data: VercelAiChannelMessage, end
   );
 
   return true;
+}
+
+/**
+ * `ai` resolves a streamed operation even when its last model call failed, so that call's outcome is the operation's.
+ * A clean call clears the failure of an attempt before it, such as a retried one.
+ */
+export function copyModelCallStatus(modelCallSpan: Span, operationSpan: Span): void {
+  // A stream cancelled after its operation settled must not overwrite the operation's final status.
+  if (!operationSpan.isRecording()) {
+    return;
+  }
+  operationSpan.setStatus(
+    spanToJSON(modelCallSpan).status === 'error'
+      ? { code: SPAN_STATUS_ERROR, message: 'internal_error' }
+      : { code: SPAN_STATUS_UNSET },
+  );
 }
 
 /** Map the tapped stream aggregate onto the `languageModelCall` result shape `enrichSpanOnEnd` reads. */
@@ -542,6 +566,9 @@ function startSpanFromEvent(
     getOpenAiConversationId(event.providerOptions) ??
     (ROOT_OPERATION_TYPES.has(type) ? undefined : getActiveSpanConversationId());
 
+  const functionId =
+    asString(event.functionId) ?? (ROOT_OPERATION_TYPES.has(type) ? undefined : getActiveSpanAgentFunctionId());
+
   const runtimeContextAttributes =
     (callId ? runtimeContextAttributesByCallId.get(callId) : undefined) ??
     contextAttributes(event, event.runtimeContext, VERCEL_AI_SETTINGS_CONTEXT_KEY_BASE);
@@ -558,6 +585,7 @@ function startSpanFromEvent(
     [GEN_AI_REQUEST_MODEL]: modelId,
     [VERCEL_AI_SETTINGS_MAX_RETRIES_ATTRIBUTE]: maxRetries,
     [GEN_AI_CONVERSATION_ID]: conversationId,
+    [GEN_AI_FUNCTION_ID]: functionId,
   };
 
   switch (type) {
@@ -579,7 +607,7 @@ function startSpanFromEvent(
 
       return buildModelCallSpan(event, baseAttributes, recordInputs, callId, modelId);
     case 'executeTool':
-      return buildToolSpan(event, recordInputs, conversationId, runtimeContextAttributes);
+      return buildToolSpan(event, recordInputs, conversationId, functionId, runtimeContextAttributes);
     case 'embed':
     case 'embedMany': {
       // `embed` carries a single `value`; `embedMany` a `values` array — both map to the embeddings input.
@@ -596,7 +624,6 @@ function startSpanFromEvent(
     case 'experimental_decide':
       return startGenAiSpan('decide', modelId, {
         ...baseAttributes,
-        [GEN_AI_FUNCTION_ID]: asString(event.functionId) ?? getActiveSpanAgentFunctionId(),
         ...(recordInputs && !(isStrippedInput(event.state) && isStrippedInput(event.questions))
           ? {
               [GEN_AI_INPUT_MESSAGES]: getEvaluationInputMessages({
@@ -682,7 +709,7 @@ function buildInvokeAgentSpan(
   callId: string | undefined,
   isStream: boolean,
 ): Span {
-  const functionId = asString(event.functionId);
+  const functionId = asString(baseAttributes[GEN_AI_FUNCTION_ID]);
   const operationId = asString(event.operationId) ?? (isStream ? 'ai.streamText' : 'ai.generateText');
   if (callId) {
     operationIdByCallId.set(callId, { operationId, isStream });
@@ -691,7 +718,6 @@ function buildInvokeAgentSpan(
     ...baseAttributes,
     [VERCEL_AI_OPERATION_ID_ATTRIBUTE]: operationId,
     [GEN_AI_RESPONSE_STREAMING]: isStream,
-    [GEN_AI_FUNCTION_ID]: functionId,
     ...(recordInputs ? buildInputMessageAttributes(event) : {}),
   });
   if (isStream && callId) {
@@ -727,6 +753,7 @@ function buildToolSpan(
   event: Record<string, unknown>,
   recordInputs: boolean,
   conversationId: string | undefined,
+  functionId: string | undefined,
   runtimeContextAttributes: SpanAttributes,
 ): Span {
   const toolCall = isObjectLike(event.toolCall) ? event.toolCall : {};
@@ -746,10 +773,10 @@ function buildToolSpan(
     [GEN_AI_TOOL_DESCRIPTION]: description,
     ...(recordInputs && toolInput !== undefined ? { [GEN_AI_TOOL_CALL_ARGUMENTS]: stringify(toolInput) } : {}),
     [GEN_AI_CONVERSATION_ID]: conversationId,
+    [GEN_AI_FUNCTION_ID]: functionId,
   });
-  const agentFunctionId = getActiveSpanAgentFunctionId();
-  if (agentFunctionId) {
-    agentFunctionIdBySpan.set(span, agentFunctionId);
+  if (functionId) {
+    agentFunctionIdBySpan.set(span, functionId);
   }
   return span;
 }

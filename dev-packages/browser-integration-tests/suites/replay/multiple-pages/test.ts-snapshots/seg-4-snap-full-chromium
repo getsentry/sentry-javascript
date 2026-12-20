@@ -52,7 +52,9 @@
                   {
                     "type": 2,
                     "tagName": "h1",
-                    "attributes": {},
+                    "attributes": {
+                      "style": "line-height: 38px; margin: 20px 0"
+                    },
                     "childNodes": [
                       {
                         "type": 3,
@@ -71,6 +73,7 @@
                     "type": 2,
                     "tagName": "button",
                     "attributes": {
+                      "style": "display: block; width: 180px; height: 24px",
                       "id": "go-background"
                     },
                     "childNodes": [
@@ -91,6 +94,7 @@
                     "type": 2,
                     "tagName": "button",
                     "attributes": {
+                      "style": "display: block; width: 180px; height: 24px",
                       "id": "spa-navigation"
                     },
                     "childNodes": [

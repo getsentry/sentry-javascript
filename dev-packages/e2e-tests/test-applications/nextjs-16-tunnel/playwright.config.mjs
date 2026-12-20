@@ -26,4 +26,8 @@ const config = getPlaywrightConfig({
   port: 3030,
 });
 
-export default config;
+export default {
+  ...config,
+  fullyParallel: true,
+  workers: 4,
+};

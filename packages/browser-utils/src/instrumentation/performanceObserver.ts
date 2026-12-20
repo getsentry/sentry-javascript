@@ -408,7 +408,13 @@ function addMetricObserver(
     // synchronous, so every `enable*Reporting()` call has landed by the time this runs, and the
     // observers are buffered so no entries are missed in the meantime.
     void Promise.resolve().then(() => {
-      stopListeners[type] = instrumentFn();
+      // web-vitals can throw while setting a metric up, e.g. `WeakMap keys must be objects` on iOS
+      // Safari (#27390). Uncaught, that is an unhandled rejection reported to the user's own project.
+      try {
+        stopListeners[type] = instrumentFn();
+      } catch (e) {
+        DEBUG_BUILD && debug.error(`Failed to start the ${type} web vital observer:`, e);
+      }
     });
   }
 

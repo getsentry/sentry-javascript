@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAsyncContextStrategy, setAsyncContextStrategy } from '../../../src/asyncContext';
-import { waitForTracingChannelBinding } from '../../../src/asyncContext/tracing-channel-binding';
+import {
+  hasTracingChannelBinding,
+  // oxlint-disable-next-line typescript/no-deprecated
+  waitForTracingChannelBinding,
+} from '../../../src/asyncContext/tracing-channel-binding';
 import type { TracingChannelBinding } from '../../../src/asyncContext/types';
 import { getMainCarrier } from '../../../src/carrier';
 
@@ -8,7 +12,6 @@ const FAKE_BINDING: TracingChannelBinding = {
   asyncLocalStorage: {},
 };
 
-/** Install an async context strategy whose `getTracingChannelBinding` is driven by `provider`. */
 function setBindingProvider(provider: (() => TracingChannelBinding | undefined) | undefined): void {
   setAsyncContextStrategy({
     ...getAsyncContextStrategy(getMainCarrier()),
@@ -16,6 +19,31 @@ function setBindingProvider(provider: (() => TracingChannelBinding | undefined) 
   });
 }
 
+describe('hasTracingChannelBinding', () => {
+  afterEach(() => {
+    setAsyncContextStrategy(undefined);
+  });
+
+  it('returns true when the strategy exposes a binding', () => {
+    setBindingProvider(() => FAKE_BINDING);
+
+    expect(hasTracingChannelBinding()).toBe(true);
+  });
+
+  it('returns false when the strategy returns no binding', () => {
+    setBindingProvider(() => undefined);
+
+    expect(hasTracingChannelBinding()).toBe(false);
+  });
+
+  it('returns false when the strategy exposes no `getTracingChannelBinding`', () => {
+    setAsyncContextStrategy(undefined);
+
+    expect(hasTracingChannelBinding()).toBe(false);
+  });
+});
+
+/* oxlint-disable typescript/no-deprecated */
 describe('waitForTracingChannelBinding', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -120,3 +148,4 @@ describe('waitForTracingChannelBinding', () => {
     expect(callback).not.toHaveBeenCalled();
   });
 });
+/* oxlint-enable typescript/no-deprecated */

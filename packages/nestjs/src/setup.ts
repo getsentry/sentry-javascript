@@ -1,11 +1,4 @@
-import type {
-  ArgumentsHost,
-  CallHandler,
-  DynamicModule,
-  ExecutionContext,
-  HttpServer,
-  NestInterceptor,
-} from '@nestjs/common';
+import type { ArgumentsHost, CallHandler, DynamicModule, ExecutionContext, NestInterceptor } from '@nestjs/common';
 import { Catch, Global, HttpException, Injectable, Logger, Module } from '@nestjs/common';
 import { APP_INTERCEPTOR, BaseExceptionFilter } from '@nestjs/core';
 import { SENTRY_OP, SENTRY_ORIGIN, WEBSOCKET_EVENT_NAME, WEBSOCKET_NAMESPACE } from '@sentry/conventions/attributes';
@@ -168,14 +161,9 @@ Injectable()(SentryTracingInterceptor);
  * Global filter to handle exceptions and report them to Sentry.
  */
 class SentryGlobalFilter extends BaseExceptionFilter {
-  public readonly __SENTRY_INTERNAL__: boolean;
-  private readonly _logger: Logger;
-
-  public constructor(applicationRef?: HttpServer) {
-    super(applicationRef);
-    this.__SENTRY_INTERNAL__ = true;
-    this._logger = new Logger('ExceptionsHandler');
-  }
+  // No constructor with parameters: the build emits no `design:paramtypes`, so Nest >=12.4.1 would warn on boot.
+  public readonly __SENTRY_INTERNAL__: boolean = true;
+  private readonly _logger: Logger = new Logger('ExceptionsHandler');
 
   /**
    * Catches exceptions and reports them to Sentry unless they are expected errors.

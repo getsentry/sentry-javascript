@@ -5,6 +5,7 @@ import {
   HTTP_ROUTE,
   SENTRY_OP,
   SENTRY_ORIGIN,
+  URL_TEMPLATE,
 } from '@sentry/conventions/attributes';
 import { MIDDLEWARE } from '@sentry/conventions/op';
 import type { Client, Options, Span } from '@sentry/core';
@@ -16,7 +17,7 @@ import {
   spanToJSON,
 } from '@sentry/core';
 import { enhanceMiddlewareRootSpan } from '../common/enhanceMiddlewareRootSpan';
-import { getMiddlewareSegmentName } from '../common/utils/middlewareSegmentName';
+import { getMiddlewareSegment } from '../common/utils/middlewareSegmentName';
 import { ATTR_NEXT_ROUTE, ATTR_NEXT_SPAN_NAME, ATTR_NEXT_SPAN_TYPE } from '../common/nextSpanAttributes';
 import { TRANSACTION_ATTR_SHOULD_DROP_TRANSACTION } from '../common/span-attributes-with-logic-attached';
 import { addHeadersAsAttributes } from '../common/utils/addHeadersAsAttributes';
@@ -27,7 +28,6 @@ import { maybeForkIsolationScopeForRootSpan } from '../common/utils/forkIsolatio
 import { setUrlProcessingMetadata } from '../common/utils/setUrlProcessingMetadata';
 import { maybeEnhanceServerComponentSpanName } from '../common/utils/tracingUtils';
 import { enhanceHandleRequestRootSpan } from './enhanceHandleRequestRootSpan';
-import { maybeCompleteCronCheckIn, maybeStartCronCheckIn } from './vercelCronsMonitoring';
 import {
   maybeCleanupQueueSpan,
   maybeEnrichQueueConsumerSpan,
@@ -60,7 +60,7 @@ export function addNextjsServerSpanHooks(client: Client): void {
 
   // Normalize name/op/source/status on the request root span at span end, before it is serialized into
   // a transaction event (legacy) or streamed span JSON. Running on the live span means both lifecycles
-  // pick up the changes from one place, and the cron/queue hooks below see the finalized status.
+  // pick up the changes from one place, and the queue hook below sees the finalized status.
   client.on('spanEnd', span => {
     if (span !== getRootSpan(span)) {
       return;
@@ -72,7 +72,6 @@ export function addNextjsServerSpanHooks(client: Client): void {
     backfillHttpServerStatus(span);
   });
 
-  client.on('spanEnd', maybeCompleteCronCheckIn);
   client.on('spanEnd', maybeCleanupQueueSpan);
 
   client.on('preprocessEvent', event => {
@@ -124,9 +123,6 @@ function maybeHoistRouteToRootSpan(
   // (e.g. captureMessage, captureException) also get the parameterized route.
   getIsolationScope().setTransactionName(name);
 
-  // Check if this is a Vercel cron request and start a check-in
-  maybeStartCronCheckIn(rootSpan, route);
-
   // Enrich queue consumer spans (Vercel Queue push delivery via CloudEvent)
   maybeEnrichQueueConsumerSpan(rootSpan);
 }
@@ -145,14 +141,16 @@ function handleMiddlewareSpanStart(
     // `@sentry/cloudflare`. That span gets the middleware name until a route span hoists its route, so a request
     // that the middleware answers is named like the middleware segment on Node.js.
     if (typeof middlewareName === 'string' && !rootSpanAttributes?.[HTTP_ROUTE]) {
-      rootSpan.updateName(getMiddlewareSegmentName(spanAttributes) ?? middlewareName);
+      rootSpan.updateName(getMiddlewareSegment(spanAttributes)?.name ?? middlewareName);
       rootSpan.setAttribute(SENTRY_SEGMENT_NAME_SOURCE, 'route');
     }
   } else if (typeof middlewareName === 'string') {
-    rootSpan.updateName(getMiddlewareSegmentName(spanAttributes) ?? middlewareName);
+    const segment = getMiddlewareSegment(spanAttributes);
+    rootSpan.updateName(segment?.name ?? middlewareName);
     rootSpan.setAttributes({
       [ATTR_NEXT_SPAN_NAME]: middlewareName,
       [SENTRY_SEGMENT_NAME_SOURCE]: 'route',
+      [URL_TEMPLATE]: segment?.route,
     });
   }
   span.setAttribute(SENTRY_ORIGIN, 'auto');
@@ -191,10 +189,10 @@ export function handleOnSpanStart(span: Span, client: Client): void {
   // Next.js reads the trace context it hands over to the render inside this span, before the middleware span starts.
   // Named here, the dynamic sampling context of the trace carries the route.
   if (isRootSpan && spanAttributes?.[ATTR_NEXT_SPAN_TYPE] === 'Next.request') {
-    const segmentName = getMiddlewareSegmentName(spanAttributes);
-    if (segmentName) {
-      createLiveRootSpanAdapter(span).setName(segmentName);
-      span.setAttribute(SENTRY_SEGMENT_NAME_SOURCE, 'route');
+    const segment = getMiddlewareSegment(spanAttributes);
+    if (segment) {
+      createLiveRootSpanAdapter(span).setName(segment.name);
+      span.setAttributes({ [SENTRY_SEGMENT_NAME_SOURCE]: 'route', [URL_TEMPLATE]: segment.route });
     }
   }
 

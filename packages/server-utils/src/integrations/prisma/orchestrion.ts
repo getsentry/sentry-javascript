@@ -13,7 +13,7 @@ import { shouldIgnoreSpan } from './tracing-helper';
 const OPERATION_SPAN_NAME = 'prisma:client:operation';
 const PRISMA_ORIGIN = 'auto.db.prisma';
 
-// Terminals call each other (`delete` reads the row through `first`); only the outermost call is the operation.
+// A custom collection's terminal can call another terminal; only the outermost call is the operation.
 const operationSpans = new WeakSet<Span>();
 
 interface PrismaCollection {

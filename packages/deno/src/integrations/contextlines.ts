@@ -65,8 +65,6 @@ const _contextLinesIntegration = ((options: ContextLinesOptions = {}) => {
 /**
  * Adds source context to event stacktraces.
  *
- * Enabled by default in the Deno SDK.
- *
  * ```js
  * Sentry.init({
  *   integrations: [

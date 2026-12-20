@@ -32,9 +32,9 @@ const _cronJobIntegration = ((options: CronJobIntegrationOptions = {}) => {
 }) satisfies IntegrationFn;
 
 /**
- * Sends Crons check-ins for every `CronJob` of the `cron` package (4.3+) that has a `name`.
- * The monitor slug is the job name. Jobs without a name, one-off jobs, and jobs with a schedule Crons can't express
- * are not monitored.
+ * Sends Crons check-ins for every `CronJob` (`cron` >=4.3 <6) that has a `name`. The monitor slug is the job name.
+ * Jobs without a name, one-off jobs, and jobs with a schedule Crons can't express are not monitored. Requires the
+ * Sentry runtime hook (`--import`) or a Sentry bundler plugin.
  */
 export const cronJobIntegration = /* @__PURE__ */ defineIntegration(_cronJobIntegration);
 

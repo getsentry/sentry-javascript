@@ -8,6 +8,7 @@ import {
   resolveAutoInstrument,
   warnOnIgnoredAutoInstrumentOption,
 } from '@sentry/bundler-plugins/core';
+import { createTransformPlugin, type TransformPlugin, voidMiddlewareRule } from '@sentry/bundler-plugins/rewriter';
 import { sentryOrchestrionPlugin } from '@sentry/server-utils/orchestrion/vite';
 import { sentryCloudflareAutoInstrumentPlugin } from './autoInstrument';
 import { sentryMastraObservabilityProviderPlugin } from './mastraObservability';
@@ -53,6 +54,9 @@ export interface SentryCloudflareVitePluginOptions {
    *   `instrumentDurableObjectWithSentry`. Both `vite build` and `vite dev`
    *   are instrumented. Already-wrapped entries are left alone, so this is
    *   safe alongside manual instrumentation.
+   *   A native Void app needs no wrangler config: the plugin wraps the
+   *   Worker entry that Void generates and reads the options from an
+   *   `instrument.server.*` file in the Vite root.
    *
    * Set to `false` to turn off all targets, or pass an object to turn single
    * targets on or off. The targets that the object does not name stay on.
@@ -129,6 +133,7 @@ export function sentryCloudflareVitePlugin(options: SentryCloudflareVitePluginOp
       selfProvidedModules: ['@flue/runtime'],
     }),
     sentryMastraObservabilityProviderPlugin(),
+    createTransformPlugin('vite', [voidMiddlewareRule]) as TransformPlugin,
     ...(autoInstrument.worker
       ? [sentryCloudflareAutoInstrumentPlugin({ wranglerConfigPath: options.wranglerConfigPath })]
       : []),

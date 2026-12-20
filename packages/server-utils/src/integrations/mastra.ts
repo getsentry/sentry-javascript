@@ -67,13 +67,13 @@ const _mastraIntegration = ((options: MastraOptions = {}) => {
   return {
     name: MASTRA_INTEGRATION_NAME,
     setup(client) {
-      // Attaching the exporter and capturing errors open no spans, so a missing async-context binding
-      // must not defer them.
+      // Attaching the exporter and capturing errors open no spans, so they subscribe without the
+      // async-context binding.
       invokeOrchestrionInstrumentation(client, mastraModuleNames, instrumentExporter, [options], {
         requiresTracingChannelBinding: false,
       });
-      // The `executeWithContext` bridge binds spans into the async context, so it must wait for the
-      // async-context binding (e.g. a custom OpenTelemetry setup wires it up late).
+      // The `executeWithContext` bridge binds spans into the async context, so it needs the
+      // async-context binding.
       invokeOrchestrionInstrumentation(client, mastraModuleNames, instrumentExecuteWithContext, []);
     },
   };
@@ -391,9 +391,7 @@ function createObservabilityBootstrap(
 }
 
 /**
- * Hooks the `Mastra` constructor and registers a Sentry exporter via `registerExporter()`.
- * Enabled by default. Disable with
- * `defaultIntegrations: integrations => integrations.filter(i => i.name !== 'Mastra')`.
- * Requires the runtime hook or bundler plugin, and `@mastra/core >= 1.63.2`.
+ * Adds tracing for Mastra (`@mastra/core` >=1.63.2 <2) apps by sending Mastra's own AI tracing to Sentry. Requires
+ * the Sentry runtime hook (`--import`) or a Sentry bundler plugin.
  */
 export const mastraIntegration = /* @__PURE__ */ defineIntegration(_mastraIntegration);

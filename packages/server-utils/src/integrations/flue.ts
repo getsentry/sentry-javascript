@@ -61,4 +61,11 @@ const _flueIntegration = ((options: FlueOptions = {}) => {
   };
 }) satisfies IntegrationFn;
 
+/**
+ * Adds tracing for the turns and tool calls of Flue agents (`@flue/runtime` >=2 <3) in Cloudflare Workers built with
+ * `@sentry/cloudflare/vite`.
+ *
+ * Everywhere else this integration does nothing. Instead, call `instrument(Sentry.createFlueInstrumentation())`, using
+ * `instrument` from `@flue/runtime`.
+ */
 export const flueIntegration = /* @__PURE__ */ defineIntegration(_flueIntegration);

@@ -132,6 +132,10 @@ const _feedbackModalIntegration = ((): FeedbackModalIntegration => {
   };
 }) satisfies IntegrationFn;
 
+/**
+ * Adds the form of the user feedback widget. `feedbackIntegration` loads it for you, so you only need it for a
+ * custom feedback setup.
+ */
 export const feedbackModalIntegration = defineIntegration(
   _feedbackModalIntegration,
 ) as typeof _feedbackModalIntegration;

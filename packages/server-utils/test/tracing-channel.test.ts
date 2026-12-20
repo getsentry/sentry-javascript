@@ -748,6 +748,25 @@ describe('bindTracingChannelToSpan', () => {
       expect(spanToJSON(span).attributes.enriched).toBe(true);
     });
 
+    it('still ends the span when it throws', () => {
+      installTestAsyncContextStrategy();
+      initTestClient();
+
+      const span = startInactiveSpan({ name: 'channel-span' });
+      const { channel } = bindTracingChannelToSpan(
+        tracingChannel<{ operation: string }>('test:beforeSpanEnd:throws'),
+        () => span,
+        {
+          beforeSpanEnd() {
+            throw new Error('boom');
+          },
+        },
+      );
+
+      expect(channel.traceSync(() => 'ok', { operation: 'read' })).toBe('ok');
+      expect(spanToJSON(span).end_timestamp).toBeDefined();
+    });
+
     it('runs before the span is ended on async completion', async () => {
       installTestAsyncContextStrategy();
       initTestClient();
@@ -894,7 +913,7 @@ describe('bindTracingChannelToSpan', () => {
     });
   });
 
-  it('returns the channel unchanged when no async context binding is available', () => {
+  it('returns the channel unchanged and does not subscribe when no async context binding is available', () => {
     // No async context strategy is installed, so the binding cannot be resolved.
     const span = startInactiveSpan({ name: 'channel-span' });
     const endSpy = vi.spyOn(span, 'end');
@@ -904,6 +923,7 @@ describe('bindTracingChannelToSpan', () => {
     const { channel } = bindTracingChannelToSpan(rawChannel, getSpan);
 
     expect(channel).toBe(rawChannel);
+    expect(rawChannel.hasSubscribers).toBe(false);
 
     channel.traceSync(() => undefined, { operation: 'read' });
 
