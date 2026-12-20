@@ -115,7 +115,7 @@ allowBuilds:
   esbuild: true
   mongodb-memory-server-global: true
   msgpackr-extract: true
-  nice-napi: true
+  nice-napi: false
   nx: true
   prisma: true
   protobufjs: false
