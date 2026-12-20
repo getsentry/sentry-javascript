@@ -220,7 +220,9 @@ function createCheckout(work, origin, { name, pr }, reviewer, rep) {
 }
 
 function reviewArgs(reviewer, pr, plugin) {
-  const hidden = [realpathSync(ROOT), join(CONFIG_DIR, 'projects')];
+  // From a worktree, the main checkout holds the later commits too.
+  const main = dirname(realpathSync(git(ROOT, 'rev-parse', '--path-format=absolute', '--git-common-dir').trim()));
+  const hidden = [...new Set([realpathSync(ROOT), main])].concat(join(CONFIG_DIR, 'projects'));
   const settings = {
     sandbox: {
       enabled: true,
