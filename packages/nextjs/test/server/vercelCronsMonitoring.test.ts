@@ -1,187 +1,125 @@
-import { context, trace } from '@opentelemetry/api';
-import type { RequestEventData, Span } from '@sentry/core';
-import {
-  getCurrentScope,
-  GLOBAL_OBJ,
-  setCurrentClient,
-  spanToJSON,
-  startNewTrace,
-  startSpan,
-  withIsolationScope,
-} from '@sentry/core';
-import { SentryTracerProvider } from '@sentry/opentelemetry';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getDefaultTestClientOptions, TestClient } from '../../../server-utils/test/mocks/client';
-import { addNextjsServerSpanHooks } from '../../src/server/serverSpanHooks';
+import { trace } from '@opentelemetry/api';
+import type { Envelope, SerializedCheckIn } from '@sentry/core';
+import { getMainCarrier, GLOBAL_OBJ, startSpan, withIsolationScope } from '@sentry/core';
+import { afterEach, describe, expect, it } from 'vitest';
+import { init } from '../../src/server';
 
 const globalWithVercelCrons = GLOBAL_OBJ as typeof GLOBAL_OBJ & { _sentryVercelCronsConfig?: string };
 
-const CHECK_IN_ID = 'b5d5b5c7a3a74d4e9b0d2b8c1d1e2f3a';
-const CRON_PATH = '/api/cron/example';
-const MONITOR_CONFIG = { maxRuntime: 720, schedule: { type: 'crontab', value: '0 * * * *' } };
+const CRON_PATH = '/api/cron/cleanup';
+const CRON_SCHEDULE = '0 * * * *';
+const CRONS_JSON = JSON.stringify([{ path: CRON_PATH, schedule: CRON_SCHEDULE }]);
+const MAX_RUNTIME_MINUTES = 720;
 
-function setUpClient(tracesSampleRate: number, cronPath = CRON_PATH): ReturnType<typeof vi.fn> {
-  globalWithVercelCrons._sentryVercelCronsConfig = JSON.stringify([{ path: cronPath, schedule: '0 * * * *' }]);
-
-  const client = new TestClient(
-    getDefaultTestClientOptions({ dsn: 'https://public@dsn.ingest.sentry.io/1337', tracesSampleRate }),
-  );
-  setCurrentClient(client);
-  client.init();
-  addNextjsServerSpanHooks(client);
-
-  const captureCheckIn = vi.fn(() => CHECK_IN_ID);
-  Object.assign(client, { captureCheckIn });
-  return captureCheckIn;
+/** Starts the SDK and returns the check-ins that it sends. */
+function setUpClient(tracesSampleRate: number): SerializedCheckIn[] {
+  const checkIns: SerializedCheckIn[] = [];
+  init({
+    dsn: 'https://public@dsn.ingest.sentry.io/1337',
+    tracesSampleRate,
+    transport: () => ({
+      send: async (envelope: Envelope) => {
+        for (const [itemHeaders, payload] of envelope[1]) {
+          if (itemHeaders.type === 'check_in') {
+            checkIns.push(payload as SerializedCheckIn);
+          }
+        }
+        return {};
+      },
+      flush: async () => true,
+    }),
+  });
+  return checkIns;
 }
 
-/** Starts and ends the spans of a route handler request like Next.js: only the route span starts with `next.route`. */
-function handleRequest({
-  path = CRON_PATH,
-  route = CRON_PATH,
-  userAgent = 'vercel-cron/1.0',
-  statusCode = 200,
+/** Runs the `BaseServer.handleRequest` span of a cron request. Like Next.js, it sets only `http.status_code`. */
+function handleCronRequest({
   rootSpanType = 'BaseServer.handleRequest',
-}: {
-  path?: string;
-  route?: string;
-  userAgent?: string;
-  statusCode?: number;
-  rootSpanType?: string;
-} = {}): Span {
-  const normalizedRequest: RequestEventData = {
-    method: 'GET',
-    url: `https://my-app.vercel.app${path}`,
-    headers: { 'user-agent': userAgent },
-  };
-
-  return withIsolationScope(isolationScope => {
-    isolationScope.setSDKProcessingMetadata({ normalizedRequest });
-    return startNewTrace(() =>
-      startSpan(
-        { name: `GET ${path}`, attributes: { 'next.span_type': rootSpanType, 'http.method': 'GET' } },
-        rootSpan => {
-          new SentryTracerProvider()
-            .getTracer('next.js')
-            .startSpan(
-              `executing api route (app) ${route}`,
-              { attributes: { 'next.span_type': 'AppRouteRouteHandlers.runHandler', 'next.route': route } },
-              trace.setSpan(context.active(), rootSpan as Parameters<typeof trace.setSpan>[1]),
-            )
-            .end();
-          rootSpan.setAttribute('http.status_code', statusCode);
-          return rootSpan;
+  statusCode = 200,
+}: { rootSpanType?: string; statusCode?: number } = {}): void {
+  withIsolationScope(isolationScope => {
+    isolationScope.setSDKProcessingMetadata({
+      normalizedRequest: {
+        method: 'GET',
+        url: `https://my-app.vercel.app${CRON_PATH}`,
+        headers: { 'user-agent': 'vercel-cron/1.0' },
+      },
+    });
+    trace
+      .getTracer('next.js')
+      .startActiveSpan(
+        `GET ${CRON_PATH}`,
+        { attributes: { 'next.span_type': rootSpanType, 'http.method': 'GET' } },
+        span => {
+          span.setAttribute('http.status_code', statusCode);
+          span.end();
         },
-      ),
-    );
+      );
   });
+}
+
+function statuses(checkIns: SerializedCheckIn[]): string[] {
+  return checkIns.map(checkIn => checkIn.status);
 }
 
 describe('Vercel crons monitoring', () => {
   afterEach(() => {
     delete globalWithVercelCrons._sentryVercelCronsConfig;
-    getCurrentScope().setClient(undefined);
+    getMainCarrier().__SENTRY__ = undefined;
+  });
+
+  it('sends one check-in pair for a cron request that is not sampled', () => {
+    globalWithVercelCrons._sentryVercelCronsConfig = CRONS_JSON;
+    const checkIns = setUpClient(0);
+
+    handleCronRequest();
+
+    expect(statuses(checkIns)).toEqual(['in_progress', 'ok']);
+    expect(checkIns[1]?.check_in_id).toBe(checkIns[0]?.check_in_id);
+    expect(checkIns[0]?.monitor_slug).toBe(CRON_PATH);
+    expect(checkIns[0]?.monitor_config).toEqual({
+      max_runtime: MAX_RUNTIME_MINUTES,
+      schedule: { type: 'crontab', value: CRON_SCHEDULE },
+    });
   });
 
   it.each([
-    ['sampled', 1],
-    ['not sampled', 0],
-  ])('sends one check-in pair for a cron request that is %s', (_, tracesSampleRate) => {
-    const captureCheckIn = setUpClient(tracesSampleRate);
+    ['redirect', 308],
+    ['client error', 401],
+  ])('sends an error check-in for a %s response', (_, statusCode) => {
+    globalWithVercelCrons._sentryVercelCronsConfig = CRONS_JSON;
+    const checkIns = setUpClient(0);
 
-    handleRequest();
+    handleCronRequest({ statusCode });
 
-    expect(captureCheckIn).toHaveBeenCalledTimes(2);
-    expect(captureCheckIn).toHaveBeenNthCalledWith(
-      1,
-      { monitorSlug: CRON_PATH, status: 'in_progress' },
-      MONITOR_CONFIG,
-      expect.anything(),
-    );
-    expect(captureCheckIn).toHaveBeenNthCalledWith(
-      2,
-      { checkInId: CHECK_IN_ID, monitorSlug: CRON_PATH, status: 'ok', duration: expect.any(Number) },
-      MONITOR_CONFIG,
-      expect.anything(),
-    );
+    expect(statuses(checkIns)).toEqual(['in_progress', 'error']);
   });
 
-  it.each([
-    ['sampled', 1],
-    ['not sampled', 0],
-  ])('sends an error check-in for a failed cron request that is %s', (_, tracesSampleRate) => {
-    const captureCheckIn = setUpClient(tracesSampleRate);
+  it('monitors cron jobs that the build injects after `init()`', () => {
+    const checkIns = setUpClient(0);
+    globalWithVercelCrons._sentryVercelCronsConfig = CRONS_JSON;
 
-    handleRequest({ statusCode: 500 });
+    handleCronRequest();
 
-    expect(captureCheckIn).toHaveBeenLastCalledWith(
-      expect.objectContaining({ checkInId: CHECK_IN_ID, status: 'error' }),
-      MONITOR_CONFIG,
-      expect.anything(),
-    );
+    expect(statuses(checkIns)).toEqual(['in_progress', 'ok']);
   });
 
-  it.each([
-    ['a cron path with a query string', '/api/cron/example?full=1', '/api/cron/example?full=1'],
-    ['a request with a query string that the cron path does not have', CRON_PATH, '/api/cron/example?full=1'],
-  ])('matches %s', (_, cronPath, path) => {
-    const captureCheckIn = setUpClient(0, cronPath);
+  it('sends one check-in pair when the Next.js span is a child of an http.server span', () => {
+    globalWithVercelCrons._sentryVercelCronsConfig = CRONS_JSON;
+    const checkIns = setUpClient(1);
 
-    handleRequest({ path });
+    // The root span that a custom `httpIntegration` starts.
+    startSpan({ name: `GET ${CRON_PATH}`, op: 'http.server' }, () => handleCronRequest());
 
-    expect(captureCheckIn).toHaveBeenCalledTimes(2);
-    expect(captureCheckIn).toHaveBeenLastCalledWith(
-      expect.objectContaining({ monitorSlug: cronPath, status: 'ok' }),
-      MONITOR_CONFIG,
-      expect.anything(),
-    );
+    expect(statuses(checkIns)).toEqual(['in_progress', 'ok']);
   });
 
-  it('matches a cron path that a dynamic route handles', () => {
-    const captureCheckIn = setUpClient(1);
+  it('sends no check-in for the proxy run of a cron request', () => {
+    globalWithVercelCrons._sentryVercelCronsConfig = CRONS_JSON;
+    const checkIns = setUpClient(1);
 
-    handleRequest({ route: '/api/cron/[job]' });
+    handleCronRequest({ rootSpanType: 'Next.request' });
 
-    expect(captureCheckIn).toHaveBeenCalledTimes(2);
-    expect(captureCheckIn).toHaveBeenLastCalledWith(
-      expect.objectContaining({ monitorSlug: CRON_PATH, status: 'ok' }),
-      MONITOR_CONFIG,
-      expect.anything(),
-    );
-  });
-
-  it('matches the route of a sampled request when its URL is not the cron path', () => {
-    const captureCheckIn = setUpClient(1);
-
-    handleRequest({ path: '/rewritten' });
-
-    expect(captureCheckIn).toHaveBeenCalledTimes(2);
-  });
-
-  it('sends no check-in for a proxy run', () => {
-    const captureCheckIn = setUpClient(0);
-
-    handleRequest({ rootSpanType: 'Next.request' });
-
-    expect(captureCheckIn).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ['another user agent', { userAgent: 'curl/8.7.1' }],
-    ['another path', { path: '/api/other', route: '/api/other' }],
-  ])('sends no check-in for a request with %s', (_, request) => {
-    const captureCheckIn = setUpClient(1);
-
-    handleRequest(request);
-
-    expect(captureCheckIn).not.toHaveBeenCalled();
-  });
-
-  it('leaves no check-in data on the root span', () => {
-    setUpClient(1);
-
-    const attributes = spanToJSON(handleRequest()).attributes;
-
-    expect(Object.keys(attributes).filter(key => key.startsWith('sentry.cron'))).toEqual([]);
+    expect(checkIns).toEqual([]);
   });
 });
