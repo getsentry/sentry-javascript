@@ -6,7 +6,6 @@ import { type GenAiSpanResult, runGenAiSpanEnd, runGenAiSpanStart } from '../ai/
 import { OPENROUTER_INTEGRATION_NAME } from '../ai/openrouter/constants';
 import type { OpenRouterCallInfo, OpenRouterOptions } from '../ai/openrouter/types';
 import {
-  addRequestAttributes,
   addResponseAttributes,
   extractRequestAttributes,
   getChatRequest,
@@ -72,10 +71,6 @@ function createChatSpan(data: OpenRouterChannelContext, options: OpenRouterOptio
     op: getGenAiSpanOp(operation),
     attributes,
   });
-
-  if (recordInputs && request) {
-    addRequestAttributes(span, request);
-  }
 
   runGenAiSpanStart(options, span, call);
   data._sentryOnSpanEnd = result => runGenAiSpanEnd(options, span, call, result);

@@ -22,6 +22,7 @@ import {
   SENTRY_OP,
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
+import { GEN_AI_CHAT } from '@sentry/conventions/op';
 import { afterAll, describe, expect } from 'vitest';
 import { cleanupChildProcesses, createEsmTests } from '../../../utils/runner';
 
@@ -56,7 +57,7 @@ describe('OpenRouter integration', () => {
             expect(chatSpan!.name).toBe('chat openai/gpt-4o-mini');
             expect(chatSpan!.status).toBe('ok');
             expect(getAttributeValues(chatSpan)).toMatchObject({
-              [SENTRY_OP]: 'gen_ai.chat',
+              [SENTRY_OP]: GEN_AI_CHAT,
               [GEN_AI_OPERATION_NAME]: 'chat',
               [GEN_AI_PROVIDER_NAME]: 'openrouter',
               [GEN_AI_REQUEST_TEMPERATURE]: 0.7,

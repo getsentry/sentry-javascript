@@ -82,25 +82,21 @@ export function extractRequestAttributes(
   }
   if (typeof request.seed === 'number') attributes[GEN_AI_REQUEST_SEED] = request.seed;
 
-  if (recordInputs && Array.isArray(request.tools) && request.tools.length > 0) {
-    attributes[GEN_AI_TOOL_DEFINITIONS] = stringify(request.tools);
+  if (recordInputs) {
+    if (Array.isArray(request.tools) && request.tools.length > 0) {
+      attributes[GEN_AI_TOOL_DEFINITIONS] = stringify(request.tools);
+    }
+
+    if (Array.isArray(request.messages) && request.messages.length > 0) {
+      const { systemInstructions, filteredMessages } = extractSystemInstructions(request.messages);
+      if (systemInstructions) {
+        attributes[GEN_AI_SYSTEM_INSTRUCTIONS] = systemInstructions;
+      }
+      attributes[GEN_AI_INPUT_MESSAGES] = stringify(filteredMessages);
+    }
   }
 
   return attributes as Record<string, SpanAttributeValue>;
-}
-
-/** Records the request messages, with system messages split out into the system instructions. */
-export function addRequestAttributes(span: Span, request: Record<string, unknown>): void {
-  const messages = request.messages;
-  if (!Array.isArray(messages) || messages.length === 0) {
-    return;
-  }
-
-  const { systemInstructions, filteredMessages } = extractSystemInstructions(messages);
-  if (systemInstructions) {
-    span.setAttribute(GEN_AI_SYSTEM_INSTRUCTIONS, systemInstructions);
-  }
-  span.setAttribute(GEN_AI_INPUT_MESSAGES, stringify(filteredMessages));
 }
 
 /** Records a chat completion as the SDK returns it, with camelCase fields. */
