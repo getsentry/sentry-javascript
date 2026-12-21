@@ -193,8 +193,8 @@ function instrumentLifecyclePhase(
 }
 
 /**
- * Integrate Sentry with an Elysia app for error handling, request context,
- * and tracing. Returns the app instance for chaining.
+ * Adds error handling, request context, and tracing to an Elysia app
+ * (elysia ^1.4.0 || ^2.0.0-rc.10) on Bun or Node.js. Returns the app instance for chaining.
  *
  * Should be called at the **start** of the chain before defining routes.
  *
