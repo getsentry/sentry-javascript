@@ -94,7 +94,7 @@ runs:
 
     - name: Resolve headless WebKit system dependencies
       id: webkit-dependencies
-      if: steps.playwright-version.outputs.version != '' && contains(inputs.browsers, 'webkit')
+      if: steps.playwright-version.outputs.version != '' && inputs.browsers == 'webkit'
       run: |
         packages=(
           gstreamer1.0-plugins-base
@@ -194,9 +194,7 @@ runs:
         path: |
           ~/.cache/ms-playwright/${{ steps.playwright-version.outputs.directory }}-*
           ~/.cache/ms-playwright/ffmpeg-*
-        key:
-          playwright-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright-version.outputs.version }}-${{
-          steps.playwright-version.outputs.directory }}
+        key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
 
     - name: Store full Chromium
       if:
