@@ -129,6 +129,11 @@ export type SourceMapHandling = {
    */
   applyHiddenDecision: (rawOutputOptions: OutputOptions) => OutputOptions | null;
   /**
+   * `generateBundle` with `order: 'pre'`: remembers which chunks have a debug ID. Only those are
+   * reported to `errorHandler` when they cannot be uploaded.
+   */
+  recordChunks: (outputOptions: OutputDestinationOptions, bundle: OutputBundle) => void;
+  /**
    * `generateBundle` with `order: 'post'`: copies each chunk and its source map into a staging folder
    * and drops the map asset from the bundle, so the bundler never writes it.
    */
@@ -151,6 +156,7 @@ export type SourceMapHandling = {
 export function createSourceMapHandling(sentryBuildPluginManager: SentryBuildPluginManager): SourceMapHandling {
   const decisions = new Map<string, DecisionRecord[]>();
   const pendingStagings = new Map<string, PendingStaging[]>();
+  const chunksWithDebugId = new Set<string>();
 
   function setDecision(destination: string, record: DecisionRecord): void {
     const records = decisions.get(destination) ?? [];
@@ -225,6 +231,22 @@ export function createSourceMapHandling(sentryBuildPluginManager: SentryBuildPlu
       return { ...rawOutputOptions, sourcemap: 'hidden' };
     },
 
+    recordChunks: (outputOptions, bundle) => {
+      const destination = getOutputDestination(outputOptions);
+      for (const output of Object.values(bundle)) {
+        if (output.type !== 'chunk') {
+          continue;
+        }
+        const chunkPath = path.join(destination, output.fileName);
+        if (DEBUG_ID_PATTERN.test(output.code)) {
+          chunksWithDebugId.add(chunkPath);
+        } else {
+          // A rebuild in watch mode can empty a chunk.
+          chunksWithDebugId.delete(chunkPath);
+        }
+      }
+    },
+
     stageSourceMaps: async (outputOptions, bundle, isWrite) => {
       const destination = getOutputDestination(outputOptions);
       const record = findDecision(destination, outputOptions);
@@ -279,11 +301,14 @@ export function createSourceMapHandling(sentryBuildPluginManager: SentryBuildPlu
             continue;
           }
 
+          const chunkPath = path.join(destination, output.fileName);
           const result = await staging.stage({
             code: output.code,
             mapSource: mapAsset.source,
             mapDir: path.join(destination, path.dirname(mapFileName)),
-            chunkPath: path.join(destination, output.fileName),
+            chunkPath,
+            lostMapPath:
+              removeAll && chunksWithDebugId.has(chunkPath) ? path.join(destination, mapFileName) : undefined,
           });
 
           // A map the plugin or the SDK turned on never reaches the output,

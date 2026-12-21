@@ -33,9 +33,25 @@ import { LIB_VERSION } from './version';
 // for client, server, and edge). Keyed by release name.
 const _deployedReleases = new Set<string>();
 
+// Builds with several outputs, such as the environments of a Vite build, call `createRelease` once per output, also at
+// the same time, and so do separate plugin instances. Each release step only needs to run once per release.
+const _releaseSteps = new Map<string, Promise<void>>();
+
+function runOncePerRelease(key: unknown[], step: () => Promise<void>): Promise<void> {
+  const stepKey = JSON.stringify(key);
+  let promise = _releaseSteps.get(stepKey);
+  if (!promise) {
+    promise = step();
+    _releaseSteps.set(stepKey, promise);
+    promise.catch(() => _releaseSteps.delete(stepKey));
+  }
+  return promise;
+}
+
 /** @internal Exported for testing only. */
 export function _resetDeployedReleasesForTesting(): void {
   _deployedReleases.clear();
+  _releaseSteps.clear();
 }
 
 /**
@@ -61,13 +77,18 @@ export type UploadStaging = {
    * `mapSource` is `undefined` when the chunk has no separate source map. `mapDir` is the directory
    * the map would be written to and is passed to the `rewriteSources` hook. `chunkPath` is where
    * the chunk is written; `sourcemaps.assets` and `sourcemaps.ignore` are matched against it.
+   *
+   * Set `lostMapPath` to the path of the source map when the caller removes it from the output even
+   * if the chunk is skipped. A skipped chunk then goes to `errorHandler`, if there is one, and
+   * resolves to `'reported'`.
    */
   stage(input: {
     code: string;
     mapSource: string | undefined;
     mapDir: string;
     chunkPath: string;
-  }): Promise<'staged' | 'skipped' | 'excluded' | 'failed'>;
+    lostMapPath?: string;
+  }): Promise<'staged' | 'skipped' | 'reported' | 'excluded' | 'failed'>;
   /** Removes the folder. Call this when no upload will consume it. */
   discard(): Promise<void>;
   /**
@@ -583,12 +604,17 @@ export function createSentryBuildPluginManager(
       // Guaranteed to be set by the guard clause above.
       const releaseName = options.release.name;
 
+      // Another project or org still gets the release.
+      const releaseKey = [options.url, options.org, options.project, releaseName];
+
       try {
         const cliInstance = new SentryCliAdapter(options);
 
         if (options.release.create) {
-          const releaseOutput = await cliInstance.createRelease(releaseName);
-          logger.debug('Release created:', releaseOutput);
+          await runOncePerRelease(['create', ...releaseKey], async () => {
+            const releaseOutput = await cliInstance.createRelease(releaseName);
+            logger.debug('Release created:', releaseOutput);
+          });
         }
 
         if (options.release.uploadLegacySourcemaps) {
@@ -615,34 +641,39 @@ export function createSentryBuildPluginManager(
           warnAboutDirectoriesWithoutSourcemaps(logger, await cliInstance.uploadSourcemaps(releaseName, uploadTargets));
         }
 
-        if (options.release.setCommits !== false) {
-          try {
-            await cliInstance.setCommits(
-              releaseName,
-              // set commits always exists due to the normalize function
-              // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-              options.release.setCommits!,
-            );
-          } catch (e) {
-            // shouldNotThrowOnFailure being present means that the plugin defaulted to `{ auto: true }` for the setCommitsOptions, meaning that wee should not throw when CLI throws because there is no repo
-            if (
-              options.release.setCommits &&
-              'shouldNotThrowOnFailure' in options.release.setCommits &&
-              options.release.setCommits.shouldNotThrowOnFailure
-            ) {
-              logger.debug(
-                'An error occurred setting commits on release (this message can be ignored unless you want commits set on the release):',
-                e,
-              );
-            } else {
-              throw e;
+        await runOncePerRelease(
+          ['finish', ...releaseKey, options.release.setCommits, options.release.finalize],
+          async () => {
+            if (options.release.setCommits !== false) {
+              try {
+                await cliInstance.setCommits(
+                  releaseName,
+                  // set commits always exists due to the normalize function
+                  // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+                  options.release.setCommits!,
+                );
+              } catch (e) {
+                // shouldNotThrowOnFailure being present means that the plugin defaulted to `{ auto: true }` for the setCommitsOptions, meaning that wee should not throw when CLI throws because there is no repo
+                if (
+                  options.release.setCommits &&
+                  'shouldNotThrowOnFailure' in options.release.setCommits &&
+                  options.release.setCommits.shouldNotThrowOnFailure
+                ) {
+                  logger.debug(
+                    'An error occurred setting commits on release (this message can be ignored unless you want commits set on the release):',
+                    e,
+                  );
+                } else {
+                  throw e;
+                }
+              }
             }
-          }
-        }
 
-        if (options.release.finalize) {
-          await cliInstance.finalizeRelease(releaseName);
-        }
+            if (options.release.finalize) {
+              await cliInstance.finalizeRelease(releaseName);
+            }
+          },
+        );
 
         if (options.release.deploy && !_deployedReleases.has(releaseName)) {
           await cliInstance.newDeploy(releaseName, options.release.deploy);
@@ -960,7 +991,16 @@ export function createSentryBuildPluginManager(
 
           if (!result.ok) {
             logger.debug(`Not staging ${chunkName} for upload: ${result.reason}`);
-            return 'skipped';
+            if (input.lostMapPath === undefined || !options.errorHandler) {
+              return 'skipped';
+            }
+            handleRecoverableError(
+              new Error(
+                `Could not prepare ${path.relative(process.cwd(), chunkPath)} for upload (${result.reason}), so it is not uploaded and its source map was removed from the build output (${path.relative(process.cwd(), input.lostMapPath)}).`,
+              ),
+              false,
+            );
+            return 'reported';
           }
 
           const index = count++;
