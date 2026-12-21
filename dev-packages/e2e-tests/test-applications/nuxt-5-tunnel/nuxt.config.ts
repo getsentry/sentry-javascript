@@ -1,4 +1,5 @@
 export default defineNuxtConfig({
+  devtools: { enabled: false },
   compatibilityDate: '2025-07-15',
   modules: ['@sentry/nuxt/module'],
   app: { baseURL: '/app/' },
