@@ -1,7 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { voidMiddlewareRule } from '../../src/core/void-middleware';
+import { createVoidMiddlewareRule } from '../../src/core/void-middleware';
 import { loadParser } from '../../src/rewriter/parse';
 import { createCallSiteRewriter } from '../../src/rewriter/rewriter';
+
+const voidMiddlewareRule = createVoidMiddlewareRule('@sentry/node');
 
 beforeAll(async () => {
   await loadParser();
