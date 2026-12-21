@@ -53,6 +53,12 @@ jobs:
               "@sentry.deno": {
                 "label": "Deno"
               },
+              "@sentry.effect": {
+                "label": "Effect.ts"
+              },
+              "@sentry.elysia": {
+                "label": "Elysia"
+              },
               "@sentry.ember": {
                 "label": "Ember"
               },
@@ -61,6 +67,9 @@ jobs:
               },
               "@sentry.google-cloud-serverless": {
                 "label": "Google Cloud Functions"
+              },
+              "@sentry.mcp": {
+                "label": "Package: mcp"
               },
               "@sentry.nestjs": {
                 "label": "Nest.js"
@@ -83,9 +92,6 @@ jobs:
               "@sentry.node.-.hapi": {
                 "label": "Hapi"
               },
-              "@sentry.node.-.connect": {
-                "label": "Connect"
-              },
               "@sentry.node": {
                 "label": "Node.js"
               },
@@ -101,11 +107,11 @@ jobs:
               "@sentry.remix": {
                 "label": "Remix"
               },
-              "@sentry.solid": {
-                "label": "Solid"
-              },
               "@sentry.solidstart": {
                 "label": "SolidStart"
+              },
+              "@sentry.solid": {
+                "label": "Solid"
               },
               "@sentry.sveltekit": {
                 "label": "SvelteKit"
@@ -161,7 +167,7 @@ jobs:
           map: |
             {
               "Sentry.Browser.Loader": {
-                "label": "Loader Script"
+                "label": "Package-Meta: Loader"
               },
               "Sentry.Browser.CDN.bundle": {
                 "label": "CDN Bundle"

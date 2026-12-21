@@ -58,7 +58,11 @@ differ slightly for other SDKs depending on how they are structured and how they
 
 - [ ] Add the new package to the GitHub Issue bug template.
 
-- [ ] Create label inside the GitHub repo named "Package: foobar".
+- [ ] Create a label inside the GitHub repo with the plain name of the framework or runtime (e.g. `Node.js`, `Nuxt`),
+      not "Package: foobar".
+
+- [ ] Add the package and its label to the map in `.github/workflows/issue-package-label.yml`. The keys are regexes and
+      the first match wins, so put a longer name before its prefix (e.g. `solidstart` before `solid`).
 
 ## Cutting the Release
 
