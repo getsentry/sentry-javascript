@@ -88,6 +88,23 @@ function isNonRetryableError(error: unknown): boolean {
   );
 }
 
+// The engine stores each step result. When it cannot, it errors and aborts the instance, and `run()` may
+// never see a rejection, so the failure has to be reported before the result is handed back.
+function isStorable(value: unknown): boolean {
+  if (typeof value === 'function') {
+    return false;
+  }
+  if (value === null || typeof value !== 'object') {
+    return true;
+  }
+  try {
+    structuredClone(value);
+    return true;
+  } catch (error) {
+    return !(isError(error) && error.name === 'DataCloneError');
+  }
+}
+
 class WrappedWorkflowStep implements WorkflowStep {
   public constructor(
     private _instanceId: string,
@@ -129,6 +146,7 @@ class WrappedWorkflowStep implements WorkflowStep {
       | undefined;
 
     let capturedByCallback = false;
+    let resultNotStorable = false;
 
     const instrumentedCallback = async (...args: unknown[]): Promise<T> => {
       // Feature detection: Cloudflare Workflows (April 2026+) pass a step context
@@ -175,7 +193,16 @@ class WrappedWorkflowStep implements WorkflowStep {
           async span => {
             try {
               const result = await (userCallback as (...args: unknown[]) => Promise<T>)(...args);
-              span.setStatus({ code: 1 });
+              if (isStorable(result)) {
+                span.setStatus({ code: 1 });
+              } else {
+                span.setStatus({ code: 2, message: 'internal_error' });
+                captureException(new Error(`Value returned from step "${name}" is not serialisable`), {
+                  mechanism: { handled: false, type: 'auto.faas.cloudflare.workflow' },
+                });
+                capturedByCallback = true;
+                resultNotStorable = true;
+              }
               return result;
             } catch (error) {
               if (isFinalAttempt || isNonRetryableError(error)) {
@@ -192,7 +219,11 @@ class WrappedWorkflowStep implements WorkflowStep {
         // neither the client nor the run's trace, and envelopes without a DSC are dropped by Relay.
         return stepResult.then(
           result => {
-            this._waitUntil(withScope(scopeForStep, () => flush(2000)));
+            const flushed = withScope(scopeForStep, () => flush(2000));
+            if (resultNotStorable) {
+              return flushed.then(() => result);
+            }
+            this._waitUntil(flushed);
             return result;
           },
           error => {
