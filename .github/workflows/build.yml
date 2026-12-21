@@ -1,11 +1,11 @@
-name: 'CI: workspace cache writer comparison'
+name: 'CI: workspace cache early-save comparison'
 on:
   workflow_dispatch:
     inputs:
       cache-key:
         description: Isolated cache namespace, reuse for the warm run
         required: true
-        default: dec20-01
+        default: dec21-early-01
       phase:
         description: Cold seeds caches; warm asserts exact hits
         type: choice
@@ -32,13 +32,12 @@ jobs:
     timeout-minutes: 15
     env:
       CACHE_BENCHMARK_VARIANT: ${{ matrix.variant }}
-      SAVE_WORKSPACE_DEPENDENCY_CACHE: ${{ matrix.role == 'writer' && 'true' || 'false' }}
     strategy:
       fail-fast: false
       matrix:
         variant: [before, after]
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
-        role: [writer, reader-1, reader-2]
+        role: [job-1, job-2, job-3]
     steps:
       - uses: actions/checkout@v7
       - name: Select cache implementation
@@ -53,6 +52,8 @@ jobs:
               p.write_text(Path('scripts/cache-writer-before.yml').read_text())
           text = p.read_text()
           text = text.replace("\nruns:\n", "\n  benchmark-cache-hit:\n    description: Exact cache hit for the benchmark\n    value: " + chr(36) + "{{ steps.cache_dependencies.outputs.cache-hit }}\n\nruns:\n")
+          text = text.replace("    - name: Save dependency cache\n", "    - name: Save dependency cache\n      id: cache_save\n")
+          text = text.replace("\nruns:\n", "\n  benchmark-recheck-hit:\n    description: Exact cache hit after installation\n    value: " + chr(36) + "{{ steps.cache_after_install.outputs.cache-hit }}\n  benchmark-save-outcome:\n    description: Save step outcome\n    value: " + chr(36) + "{{ steps.cache_save.outcome }}\n\nruns:\n")
           p.write_text(text)
           PYTHON
       - name: Set up build tools
@@ -63,12 +64,14 @@ jobs:
       - name: Check cache outcome and installed tools
         env:
           CACHE_HIT: ${{ steps.dependencies.outputs.benchmark-cache-hit }}
+          RECHECK_HIT: ${{ steps.dependencies.outputs.benchmark-recheck-hit }}
+          SAVE_OUTCOME: ${{ steps.dependencies.outputs.benchmark-save-outcome }}
           PHASE: ${{ inputs.phase }}
           VARIANT: ${{ matrix.variant }}
           ROLE: ${{ matrix.role }}
           ARCH: ${{ runner.arch }}
         run: |
-          echo "CACHE_WRITER_RESULT variant=$VARIANT arch=$ARCH role=$ROLE phase=$PHASE hit=$CACHE_HIT key=${{ steps.dependencies.outputs.cache_key }}"
+          echo "CACHE_EARLY_SAVE_RESULT variant=$VARIANT arch=$ARCH role=$ROLE phase=$PHASE hit=$CACHE_HIT recheck=$RECHECK_HIT save=$SAVE_OUTCOME key=${{ steps.dependencies.outputs.cache_key }}"
           if [ "$PHASE" = warm ] && [ "$CACHE_HIT" != true ]; then
             echo 'Warm comparison unexpectedly missed its cache'
             exit 1

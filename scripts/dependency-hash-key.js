@@ -39,7 +39,7 @@ function outputDependencyCacheKey() {
   // We prefix it with `dependencies-` so it is easier to identify in the logs
   // eslint-disable-next-line no-console
   console.log(
-    `hash=cache-writer-experiment-${process.env.CACHE_BENCHMARK_KEY}-${process.env.CACHE_BENCHMARK_VARIANT}-${hash}`,
+    `hash=cache-early-save-experiment-${process.env.CACHE_BENCHMARK_KEY}-${process.env.CACHE_BENCHMARK_VARIANT}-${hash}`,
   );
 }
 
