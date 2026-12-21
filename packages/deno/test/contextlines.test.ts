@@ -25,3 +25,22 @@ Deno.test('does not add an empty line after the last line of a file to the conte
   assertEquals(frame?.context_line, lines[lastLine - 1]);
   assertEquals(frame?.post_context, []);
 });
+
+Deno.test('reads the file without the query of the frame filename', async () => {
+  const filename = new URL(import.meta.url).pathname;
+  const lines = (await Deno.readTextFile(filename)).split('\n');
+
+  const event: Event = {
+    exception: {
+      values: [{ stacktrace: { frames: [{ filename: `${filename}?v=abc123`, lineno: 1, colno: 1, in_app: true }] } }],
+    },
+  };
+
+  const processed = await contextLinesIntegration({ frameContextLines: 1 }).processEvent?.(
+    event,
+    {},
+    undefined as unknown as Client,
+  );
+
+  assertEquals(processed?.exception?.values?.[0]?.stacktrace?.frames?.[0]?.context_line, lines[0]);
+});
