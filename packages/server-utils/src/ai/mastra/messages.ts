@@ -79,18 +79,11 @@ export function outputMessages(output: unknown): string | undefined {
     }
   }
   const parts: Array<Record<string, unknown>> = [];
+  // Mastra puts the summary in reasoningText. Its reasoning array can contain only metadata.
   if ('reasoningText' in output && typeof output.reasoningText === 'string' && output.reasoningText) {
     parts.push({ type: 'reasoning', content: output.reasoningText });
-  } else if ('reasoning' in output && output.reasoning != null) {
-    if (typeof output.reasoning === 'string') {
-      parts.push({ type: 'reasoning', content: output.reasoning });
-    } else {
-      const reasoning = messageParts(output.reasoning);
-      if (!reasoning) {
-        return serialize(output);
-      }
-      parts.push(...reasoning);
-    }
+  } else if ('reasoning' in output && typeof output.reasoning === 'string' && output.reasoning) {
+    parts.push({ type: 'reasoning', content: output.reasoning });
   }
   if ('toolCalls' in output && output.toolCalls != null) {
     if (!Array.isArray(output.toolCalls)) {

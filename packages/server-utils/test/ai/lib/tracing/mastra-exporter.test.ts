@@ -270,6 +270,23 @@ describe('SentryMastraExporter', () => {
     ]);
   });
 
+  it('records the answer when OpenAI streams a reasoning item without a summary', async () => {
+    const span = makeSpan({
+      type: 'model_generation',
+      attributes: { model: 'gpt-5' },
+      output: {
+        reasoning: [{ type: 'reasoning', runId: 'run-1', from: 'AGENT', payload: { id: 'rs_1:0', text: '' } }],
+        text: 'It is 22C.',
+      },
+    });
+    await run(started(span), ended(span));
+
+    const json = spanToStaticSpanJSON(endedSpans[0]!);
+    expect(JSON.parse(String(json.data[GEN_AI_OUTPUT_MESSAGES]))).toEqual([
+      { role: 'assistant', parts: [{ type: 'text', content: 'It is 22C.' }] },
+    ]);
+  });
+
   it('keeps structured content when text alone would lose part of the response', async () => {
     const output = { text: 'forecast', object: { temperature: 22 }, files: [{ name: 'forecast.csv' }] };
     const input = { messages: [{ role: 'user', content: 'hi' }], files: [{ name: 'readings.csv' }] };
