@@ -1,7 +1,6 @@
 {
   "$schema": "../../../node_modules/wrangler/config-schema.json",
   "name": "cloudflare-vite-autoinstrument-durableobject-rpc-ctx-exports",
-  // `main` points at the source entry so the auto-instrument transform runs during the build.
   "main": "index.ts",
   "compatibility_date": "2025-06-17",
   "compatibility_flags": ["nodejs_compat", "enable_ctx_exports"],
