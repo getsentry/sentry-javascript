@@ -250,8 +250,8 @@ is the reference setup.
   `tests/isVinext.ts`). It sets `runtime` only to run on another runtime, for example `nextjs-16 (vinext, bun)`.
   `void (cloudflare, existing worker)` builds `void` as an existing Worker that keeps its entry (`cloudflare.main` in
   `void.existing-worker.config.ts`). Void uses that entry only when the app has none of the Void conventions, so the
-  build command deletes `routes/`, `middleware/` and `durable-objects/`, and the assert script (`EXISTING_WORKER=1`)
-  runs only `tests/existing-worker.test.ts`.
+  build command deletes `routes/`, `middleware/`, `durable-objects/`, `workflows/` and `worker.exports.ts`, and the
+  assert script (`EXISTING_WORKER=1`) runs only `tests/existing-worker.test.ts`.
 - **Runtime-specific files**: a file that has the runtime as a part of its name replaces the existing file without that
   part, for example `app/entry.server.cloudflare.tsx` replaces `app/entry.server.tsx` and `vite.cloudflare.config.ts`
   replaces `vite.config.ts`. For a variant with `runtime`, the runner copies these files over the others in the
