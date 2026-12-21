@@ -18,12 +18,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [baseline, bundles, server]
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        variant: [baseline, bundles, server]
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 4
+          fetch-depth: 6
       - name: Select experiment
         env:
           VARIANT: ${{ matrix.variant }}
