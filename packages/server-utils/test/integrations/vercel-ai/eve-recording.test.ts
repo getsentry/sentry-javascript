@@ -764,7 +764,7 @@ describe('Vercel AI content from eve events', () => {
           settleDecision();
         });
 
-        const decide = endedSpans.find(span => spanToStaticSpanJSON(span).op === 'gen_ai.decide');
+        const decide = endedSpans.find(span => spanToStaticSpanJSON(span).op === GEN_AI_DECIDE);
         expect(attributes(decide!)[GEN_AI_OUTPUT_MESSAGES]).toBe(
           '[{"type":"evaluation","answers":{"urgent":{"type":"noul","noul":0.82}}}]',
         );
