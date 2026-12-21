@@ -43,7 +43,7 @@ grep -n '@sentry/conventions@' pnpm-lock.yaml
 
 ## 4. Check for breaking API changes
 
-A `conventions` bump can rename or remove exported attribute constants. If `pnpm run build:dev` fails, inspect the type errors and update usages in `src/` **and** `test/`. Heaviest consumers: `packages/server-utils`, `packages/core`, `packages/nextjs`.
+A `conventions` bump can rename or remove exported attribute constants. If `pnpm run build:dev` fails, inspect the type errors and update usages in `src/` **and** `test/`.
 
 Use LSP `findReferences` on the changed export to catch every call site. Do not paper over a rename with a cast.
 
