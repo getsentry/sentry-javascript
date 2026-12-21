@@ -54,7 +54,7 @@ export {
   // oxlint-disable-next-line typescript/no-deprecated
   setupHapiErrorHandler,
 } from './integrations/hapi';
-export { honoIntegration, honoMiddleware } from './integrations/hono';
+export { honoIntegration, honoMiddleware, _INTERNAL_wrapMiddlewareWithNamedSpan } from './integrations/hono';
 export type { HonoIntegrationOptions } from './integrations/hono';
 export { koaIntegration } from './integrations/koa';
 export { orpcIntegration } from './integrations/orpc';

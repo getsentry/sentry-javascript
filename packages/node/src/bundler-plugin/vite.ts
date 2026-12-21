@@ -1,4 +1,4 @@
-import { createTransformPlugin, voidMiddlewareRule } from '@sentry/bundler-plugins/rewriter';
+import { createTransformPlugin, createVoidMiddlewareRule } from '@sentry/bundler-plugins/rewriter';
 import { sentryVitePlugin as sentryViteBundlerPlugin } from '@sentry/bundler-plugins/vite';
 import type { SentryVitePluginOptions as SentryVitePluginOptionsBase } from '@sentry/bundler-plugins/vite';
 import type { InstrumentationConfig } from '@sentry/server-utils';
@@ -52,7 +52,7 @@ export function sentryVitePlugin(options?: SentryVitePluginOptions): VitePlugin[
   return [
     ...bundlerPlugins,
     sentryOrchestrionPlugin(options),
-    createTransformPlugin('vite', [voidMiddlewareRule]) as VitePlugin,
+    createTransformPlugin('vite', [createVoidMiddlewareRule('@sentry/node')]) as VitePlugin,
     ...sentryNitroVitePlugins(options?.nitro),
   ];
 }
