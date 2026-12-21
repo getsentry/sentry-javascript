@@ -85,7 +85,6 @@
   },
   "dependencies": {
     "@sentry/core": "11.28.0",
-    "@sentry/nitro": "11.28.0",
     "@sentry/node": "11.28.0",
     "@sentry/server-utils": "11.28.0",
     "@sentry/solid": "11.28.0",

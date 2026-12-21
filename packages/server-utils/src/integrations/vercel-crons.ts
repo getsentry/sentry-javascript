@@ -16,7 +16,7 @@ import { DEBUG_BUILD } from '../debug-build';
 
 const INTEGRATION_NAME = 'VercelCrons' as const;
 
-// Same as in `@sentry/nextjs`. The integration does not know the `maxDuration` of the function, so the limit is high.
+// High, because the integration does not know the `maxDuration` of the function.
 export const MAX_RUNTIME_MINUTES = 60 * 12;
 
 type GlobalWithVercelCrons = typeof GLOBAL_OBJ & {
@@ -39,21 +39,31 @@ type RunningCheckIn = {
   startTimeInSeconds: number;
 };
 
-const _vercelCronsIntegration = (() => {
+type VercelCronsOptions = {
+  /**
+   * Selects the span that starts the check-in, for frameworks where the first root span of a request is not always the
+   * cron run (e.g. Next.js). The check-in always finishes with the root span.
+   *
+   * @default the first root span of the request
+   */
+  isRequestSpan?: (span: Span) => boolean;
+};
+
+const _vercelCronsIntegration = ((options: VercelCronsOptions = {}) => {
+  const { isRequestSpan = span => getRootSpan(span) === span } = options;
+
   return {
     name: INTEGRATION_NAME,
     setup(client) {
-      const crons = getInjectedVercelCrons();
-      if (!crons.length) {
-        return;
-      }
-
+      let crons: MonitoredCron[] | undefined;
       const runningCheckIns = new WeakMap<Span, RunningCheckIn>();
       // A request can start more than one root span (e.g. with `startNewTrace`). A cron run gets one check-in.
       const monitoredRequests = new WeakSet<Scope>();
 
       client.on('spanStart', span => {
-        if (getRootSpan(span) !== span) {
+        // Read lazily: in Next.js, `Sentry.init()` can run before the injected code sets the global.
+        const cronsJson = (GLOBAL_OBJ as GlobalWithVercelCrons)._sentryVercelCronsConfig;
+        if (!cronsJson || !isRequestSpan(span)) {
           return;
         }
 
@@ -62,17 +72,20 @@ const _vercelCronsIntegration = (() => {
           return;
         }
 
+        crons ??= parseVercelCrons(cronsJson);
         const cron = findCronOfRequest(crons, isolationScope.getScopeData().sdkProcessingMetadata.normalizedRequest);
         if (!cron) {
           return;
         }
 
         monitoredRequests.add(isolationScope);
-        span.setAttributes({ [FAAS_CRON]: cron.schedule, [FAAS_TRIGGER]: 'timer' });
-        runningCheckIns.set(span, startCheckIn(cron));
+        const rootSpan = getRootSpan(span);
+        rootSpan.setAttributes({ [FAAS_CRON]: cron.schedule, [FAAS_TRIGGER]: 'timer' });
+        runningCheckIns.set(rootSpan, startCheckIn(cron));
       });
 
-      client.on('spanEnd', span => {
+      // Not `spanEnd`: other `spanEnd` hooks can still set the final status, e.g. in Next.js.
+      client.on('afterSpanEnd', span => {
         const checkIn = runningCheckIns.get(span);
         if (!checkIn) {
           return;
@@ -90,17 +103,12 @@ const _vercelCronsIntegration = (() => {
  * user agent. The monitor slug is the path of the cron job, and its schedule is the monitor config.
  * The root span of the request gets the `faas.cron` and `faas.trigger` attributes.
  *
- * A check-in starts and finishes with the root span of the request, so tracing must be enabled (any sample rate).
+ * A check-in covers the whole request, so tracing must be enabled (any sample rate).
  * The SDK build plugin injects the cron jobs. Without them, this integration does nothing.
  */
 export const vercelCronsIntegration = /* @__PURE__ */ defineIntegration(_vercelCronsIntegration);
 
-function getInjectedVercelCrons(): MonitoredCron[] {
-  const cronsJson = (GLOBAL_OBJ as GlobalWithVercelCrons)._sentryVercelCronsConfig;
-  if (!cronsJson) {
-    return [];
-  }
-
+function parseVercelCrons(cronsJson: string): MonitoredCron[] {
   let crons: unknown;
   try {
     crons = JSON.parse(cronsJson);
@@ -128,7 +136,7 @@ function toMonitoredCron({ path, schedule }: { path: string; schedule: string })
     path,
     pathname: stripUrlQueryAndFragment(path),
     schedule,
-    // Same slug as in `@sentry/nextjs`.
+    // Same slug as in `wrapApiHandlerWithSentryVercelCrons` of `@sentry/nextjs`, so a migration keeps the monitors.
     monitorSlug: path,
     monitorConfig: { maxRuntime: MAX_RUNTIME_MINUTES, schedule: { type: 'crontab', value: schedule } },
   };

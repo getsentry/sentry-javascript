@@ -151,6 +151,8 @@ describe('SentryTraced decorator', () => {
     const defineMetadataSpy = vi.spyOn(Reflect, 'defineMetadata').mockImplementation(() => {});
 
     const originalMethod = () => 'result';
+    const lockSymbol = Symbol('nestjs:locks:one-instance');
+    Object.assign(originalMethod, { customFlag: true, [lockSymbol]: { ttl: 5000 } });
     const descriptor = {
       value: originalMethod,
       writable: true,
@@ -160,6 +162,9 @@ describe('SentryTraced decorator', () => {
 
     const decoratedDescriptor = SentryTraced()({}, 'metadataMethod', descriptor);
     decoratedDescriptor.value();
+
+    expect(decoratedDescriptor.value.customFlag).toBe(true);
+    expect(decoratedDescriptor.value[lockSymbol]).toEqual({ ttl: 5000 });
 
     expect(getMetadataKeysSpy).toHaveBeenCalled();
     expect(getMetadataSpy).toHaveBeenCalled();
@@ -243,6 +248,8 @@ describe('SentryCron decorator', () => {
     const defineMetadataSpy = vi.spyOn(Reflect, 'defineMetadata').mockImplementation(() => {});
 
     const originalMethod = () => 'cron result';
+    const lockSymbol = Symbol('nestjs:locks:one-instance');
+    Object.assign(originalMethod, { customFlag: true, [lockSymbol]: { ttl: 5000 } });
     const descriptor = {
       value: originalMethod,
       writable: true,
@@ -252,6 +259,10 @@ describe('SentryCron decorator', () => {
 
     const decoratedDescriptor = SentryCron('monitor-slug')({}, 'cronMethod', descriptor);
     typeof decoratedDescriptor?.value === 'function' && decoratedDescriptor.value();
+
+    const decoratedMethod = decoratedDescriptor?.value as unknown as Record<string | symbol, unknown>;
+    expect(decoratedMethod.customFlag).toBe(true);
+    expect(decoratedMethod[lockSymbol]).toEqual({ ttl: 5000 });
 
     expect(getMetadataKeysSpy).toHaveBeenCalled();
     expect(getMetadataSpy).toHaveBeenCalled();
@@ -619,6 +630,8 @@ describe('SentryExceptionCaptured decorator', () => {
     const defineMetadataSpy = vi.spyOn(Reflect, 'defineMetadata').mockImplementation(() => {});
 
     const originalMethod = () => ({ handled: true });
+    const lockSymbol = Symbol('nestjs:locks:one-instance');
+    Object.assign(originalMethod, { customFlag: true, [lockSymbol]: { ttl: 5000 } });
     const descriptor = {
       value: originalMethod,
       writable: true,
@@ -630,6 +643,9 @@ describe('SentryExceptionCaptured decorator', () => {
     vi.spyOn(helpers, 'isExpectedError').mockReturnValue(true);
 
     decoratedDescriptor.value(new Error(), {});
+
+    expect(decoratedDescriptor.value.customFlag).toBe(true);
+    expect(decoratedDescriptor.value[lockSymbol]).toEqual({ ttl: 5000 });
 
     expect(getMetadataKeysSpy).toHaveBeenCalled();
     expect(getMetadataSpy).toHaveBeenCalled();

@@ -46,6 +46,7 @@ function recordChunksWithoutSourceMap() {
 }
 
 export default defineNuxtConfig({
+  devtools: { enabled: false },
   compatibilityDate: '2025-06-06',
   imports: { autoImport: false },
 
