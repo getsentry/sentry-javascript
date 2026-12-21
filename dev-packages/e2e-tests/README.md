@@ -250,8 +250,8 @@ is the reference setup.
   `tests/isVinext.ts`). It sets `runtime` only to run on another runtime, for example `nextjs-16 (vinext, bun)`.
   `void (cloudflare, existing worker)` builds `void` as an existing Worker that keeps its entry (`cloudflare.main` in
   `void.existing-worker.config.ts`). Void uses that entry only when the app has none of the Void conventions, so the
-  build command deletes `routes/`, `middleware/` and `durable-objects/`, and the assert script (`EXISTING_WORKER=1`)
-  runs only `tests/existing-worker.test.ts`.
+  build command deletes `routes/`, `middleware/`, `durable-objects/`, `workflows/` and `worker.exports.ts`, and the
+  assert script (`EXISTING_WORKER=1`) runs only `tests/existing-worker.test.ts`.
 - **Runtime-specific files**: a file that has the runtime as a part of its name replaces the existing file without that
   part, for example `app/entry.server.cloudflare.tsx` replaces `app/entry.server.tsx` and `vite.cloudflare.config.ts`
   replaces `vite.config.ts`. For a variant with `runtime`, the runner copies these files over the others in the
@@ -261,7 +261,7 @@ is the reference setup.
   `"deno-version": "v2.9.0"`. A server build that a Sentry build plugin instruments needs Deno 2.9 or later: the plugin
   adds `import ... from "diagnostics_channel"`, and earlier Deno versions do not load a Node.js built-in module without
   the `node:` prefix (`void` fails at server start with "Loading unprepared module").
-- **Bun**: under `bun run` before Bun 1.4.6 the SDK cannot inject diagnostics channels into packages that stay outside
+- **Bun**: under `bun run` before Bun 1.5 the SDK cannot inject diagnostics channels into packages that stay outside
   the build (for example Express behind `react-router-serve`), so those produce no spans on Bun. Where a test depends on them, branch
   on `RUNTIME` and say why in a comment. An app that starts its own server can instead bundle it with
   `@sentry/bun/plugin`, as `nestjs-12/bun-build.mjs` and `express-5/bun-build.mjs` do. Bun 1.3 renames classes in
