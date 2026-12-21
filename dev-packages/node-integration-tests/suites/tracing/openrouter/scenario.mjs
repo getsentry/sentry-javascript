@@ -1,0 +1,126 @@
+import { OpenRouter } from '@openrouter/sdk';
+import * as Sentry from '@sentry/node';
+import express from 'express';
+import { openAiChatCompletionChunks, startMockServer, streamSseEvents } from '@sentry-internal/node-integration-tests';
+
+const weatherTool = {
+  type: 'function',
+  function: {
+    name: 'get_weather',
+    description: 'Get the current weather for a city',
+    parameters: { type: 'object', properties: { city: { type: 'string' } }, required: ['city'] },
+  },
+};
+
+function chatCompletion(model, message, finishReason, usage) {
+  return {
+    id: `gen-${model.replace('/', '-')}`,
+    object: 'chat.completion',
+    created: 1677652288,
+    model,
+    system_fingerprint: null,
+    choices: [{ index: 0, message: { role: 'assistant', ...message }, finish_reason: finishReason }],
+    usage: {
+      prompt_tokens: 20,
+      completion_tokens: 10,
+      total_tokens: 30,
+      prompt_tokens_details: { cached_tokens: 5, cache_write_tokens: 3 },
+      completion_tokens_details: { reasoning_tokens: 4 },
+      ...usage,
+    },
+  };
+}
+
+function startMockApi() {
+  const app = express();
+  app.use(express.json());
+
+  app.post('/chat/completions', (req, res) => {
+    const { model, stream } = req.body;
+
+    if (model === 'error/model') {
+      // 404 is not retried by the SDK.
+      res.status(404).json({ error: { code: 404, message: 'Model not found' } });
+      return;
+    }
+
+    if (stream) {
+      streamSseEvents(res, openAiChatCompletionChunks(model, { id: 'gen-stream' }), { done: true });
+      return;
+    }
+
+    if (model === 'openai/gpt-byok') {
+      res.send(
+        chatCompletion(model, { content: 'Hello with your own key!' }, 'stop', {
+          cost: 0.25,
+          is_byok: true,
+          cost_details: {
+            upstream_inference_cost: 0.5,
+            upstream_inference_prompt_cost: 0.2,
+            upstream_inference_completions_cost: 0.3,
+          },
+        }),
+      );
+      return;
+    }
+
+    res.send(
+      chatCompletion(
+        model,
+        {
+          content: 'Let me check the weather.',
+          tool_calls: [
+            { id: 'call_1', type: 'function', function: { name: 'get_weather', arguments: '{"city":"Paris"}' } },
+          ],
+        },
+        'tool_calls',
+        { cost: 0.5 },
+      ),
+    );
+  });
+
+  return startMockServer(app);
+}
+
+async function run() {
+  const server = await startMockApi();
+
+  await Sentry.startSpan({ op: 'function', name: 'main' }, async () => {
+    const client = new OpenRouter({ apiKey: 'mock-api-key', serverURL: server.url });
+
+    await client.chat.send({
+      chatRequest: {
+        model: 'openai/gpt-4o-mini',
+        messages: [
+          { role: 'system', content: 'You are a helpful assistant.' },
+          { role: 'user', content: 'What is the weather in Paris?' },
+        ],
+        tools: [weatherTool],
+        temperature: 0.7,
+        maxCompletionTokens: 100,
+      },
+    });
+
+    await client.chat.send({
+      chatRequest: { model: 'openai/gpt-byok', messages: [{ role: 'user', content: 'Hi' }] },
+    });
+
+    try {
+      await client.chat.send({ chatRequest: { model: 'error/model', messages: [{ role: 'user', content: 'Hi' }] } });
+    } catch {
+      // expected
+    }
+
+    const stream = await client.chat.send({
+      chatRequest: { model: 'openai/gpt-stream', messages: [{ role: 'user', content: 'Hi' }], stream: true },
+    });
+    for await (const _chunk of stream) {
+      // drain the stream
+    }
+  });
+
+  await Sentry.flush(2000);
+  server.close();
+}
+
+run();

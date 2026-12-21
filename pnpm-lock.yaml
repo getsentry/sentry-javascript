@@ -687,6 +687,9 @@ importers:
       '@neondatabase/serverless':
         specifier: 1.2.0
         version: 1.2.0
+      '@openrouter/sdk':
+        specifier: 1.5.207
+        version: 1.5.207
       '@orpc/client':
         specifier: 2.0.0-beta.51
         version: 2.0.0-beta.51
@@ -6373,6 +6376,9 @@ packages:
 
   '@open-draft/until@2.1.0':
     resolution: {integrity: sha512-U69T3ItWHvLwGg5eJ0n3I62nWuE6ilHlmz7zM0npLBRvPRd7e6NYmg54vvRtP5mZG7kZqZCFVdsTWo7BPtBujg==}
+
+  '@openrouter/sdk@1.5.207':
+    resolution: {integrity: sha512-H2YdDsQBfHE0p2go+8iO6PUWqelr17RZlCRS+J7aTHYTYK90WzLhBZhYhV4kaaZ5PKoUZMfWO7FYxmQg6mC/1A==}
 
   '@opentelemetry/api@1.10.0':
     resolution: {integrity: sha512-lMkyes8iHrG+mk6WH7X70MdCLI2RS0FwNBY1PyQ8UemaijE2m5mv5A0Niy3HtbYTFrgkUEQjFMXmSAk2hQDuPQ==}
@@ -24382,6 +24388,10 @@ snapshots:
       outvariant: 1.4.3
 
   '@open-draft/until@2.1.0': {}
+
+  '@openrouter/sdk@1.5.207':
+    dependencies:
+      zod: 4.6.7
 
   '@opentelemetry/api@1.10.0': {}
 

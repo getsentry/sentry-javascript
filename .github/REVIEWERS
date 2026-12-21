@@ -118,6 +118,7 @@
 +/packages/server-utils/*/integrations/mastra* @RulaKhaled
 +/packages/server-utils/*/integrations/mistral* @RulaKhaled
 +/packages/server-utils/*/integrations/openai* @RulaKhaled
++/packages/server-utils/*/integrations/openrouter* @RulaKhaled
 +/packages/server-utils/*/integrations/pi-* @RulaKhaled
 +/packages/server-utils/*/integrations/together-ai* @RulaKhaled
 +/packages/server-utils/*/integrations/typesafe* @RulaKhaled
@@ -141,6 +142,7 @@
 +/dev-packages/node-integration-tests/suites/tracing/mcp-server/ @RulaKhaled
 +/dev-packages/node-integration-tests/suites/tracing/mistral/ @RulaKhaled
 +/dev-packages/node-integration-tests/suites/tracing/openai/ @RulaKhaled
++/dev-packages/node-integration-tests/suites/tracing/openrouter/ @RulaKhaled
 +/dev-packages/node-integration-tests/suites/tracing/pi-ai/ @RulaKhaled
 +/dev-packages/node-integration-tests/suites/tracing/pi-durable/ @RulaKhaled
 +/dev-packages/node-integration-tests/suites/tracing/together-ai/ @RulaKhaled
