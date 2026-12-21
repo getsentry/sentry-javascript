@@ -981,6 +981,19 @@ describe('createSentryBuildPluginManager', () => {
       expect(mockReleaseSetCommits).toHaveBeenCalledTimes(2);
       expect(mockReleaseFinalize).toHaveBeenCalledTimes(2);
     });
+
+    it('retries release steps that failed on a later call', async () => {
+      mockReleaseCreate.mockRejectedValueOnce(new Error('Sentry API returned 503'));
+      const manager = createManager('test-project');
+
+      await manager.createRelease();
+      await manager.createRelease();
+      await manager.createRelease();
+
+      expect(mockReleaseCreate).toHaveBeenCalledTimes(2);
+      expect(mockReleaseSetCommits).toHaveBeenCalledTimes(1);
+      expect(mockReleaseFinalize).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('createRelease deploy deduplication', () => {
