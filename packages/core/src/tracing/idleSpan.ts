@@ -1,4 +1,4 @@
-import { SENTRY_IDLE_SPAN_FINISH_REASON } from '@sentry/conventions/attributes';
+import { SENTRY_CANCELLATION_REASON, SENTRY_IDLE_SPAN_FINISH_REASON } from '@sentry/conventions/attributes';
 import { getClient, getCurrentScope, getIsolationScope } from '../currentScopes';
 import { DEBUG_BUILD } from '../debug-build';
 import type { Span } from '../types/span';
@@ -340,9 +340,15 @@ export function startIdleSpan(startSpanOptions: StartSpanOptions, options: Parti
 
     // With span streaming, every span is sent on its own when it ends, so children still running when the idle span
     // is cut short can end on their own. If it ended because we stopped waiting for them, they're likely stuck.
+    // If the page was hidden, it may be unloading and children ending later would be lost.
     // Children that never end are cancelled once the final timeout has passed.
+    const finishReason = attributes[SENTRY_IDLE_SPAN_FINISH_REASON] || _finishReason;
     const letRunningChildrenEnd =
-      streamSpans && _finishReason !== FINISH_REASON_HEARTBEAT_FAILED && _finishReason !== FINISH_REASON_FINAL_TIMEOUT;
+      streamSpans &&
+      finishReason !== FINISH_REASON_HEARTBEAT_FAILED &&
+      finishReason !== FINISH_REASON_FINAL_TIMEOUT &&
+      finishReason !== FINISH_REASON_DOCUMENT_HIDDEN &&
+      attributes[SENTRY_CANCELLATION_REASON] !== 'document.hidden';
     const runningChildSpans: Span[] = [];
 
     let discardedSpans = 0;
@@ -391,6 +397,7 @@ export function startIdleSpan(startSpanOptions: StartSpanOptions, options: Parti
     }
 
     if (runningChildSpans.length) {
+      // oxlint-disable-next-line sdk/require-timer-unref -- idle spans are only ever started from browser code
       setTimeout(() => {
         runningChildSpans.forEach(childSpan => {
           if (childSpan.isRecording()) {

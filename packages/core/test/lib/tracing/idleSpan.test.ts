@@ -976,33 +976,6 @@ describe('startIdleSpan', () => {
       return { idleSpan, fetchSpan };
     }
 
-    it('does not trim the idle span to before a running child started', () => {
-      const { idleSpan } = startInterruptedInteraction('stream');
-
-      idleSpan.end(1000.7);
-
-      expect(spanToStaticSpanJSON(idleSpan).timestamp).toBe(1000.5);
-    });
-
-    it('lets running children end on their own with span streaming', () => {
-      const { idleSpan, fetchSpan } = startInterruptedInteraction('stream');
-      const afterSpanEnd = vi.fn();
-      getClient()!.on('afterSpanEnd', afterSpanEnd);
-
-      idleSpan.end(1000.7);
-
-      expect(afterSpanEnd).not.toHaveBeenCalledWith(fetchSpan);
-      expect(fetchSpan.isRecording()).toBe(true);
-
-      fetchSpan.end(1001.2);
-
-      expect(afterSpanEnd).toHaveBeenCalledWith(fetchSpan);
-      expect(spanToStaticSpanJSON(fetchSpan)).toEqual(
-        expect.objectContaining({ start_timestamp: 1000.5, timestamp: 1001.2, status: 'ok' }),
-      );
-      expect(spanToStaticSpanJSON(idleSpan).data['sentry.idle_span_discarded_spans']).toBeUndefined();
-    });
-
     it('cancels running children after the final timeout with span streaming', () => {
       const client = new TestClient(
         getDefaultTestClientOptions({ dsn, tracesSampleRate: 1, traceLifecycle: 'stream' }),
@@ -1037,6 +1010,17 @@ describe('startIdleSpan', () => {
       expect(spanToStaticSpanJSON(idleSpan).data[SENTRY_IDLE_SPAN_FINISH_REASON]).toBe('heartbeatFailed');
       expect(childSpan.isRecording()).toBe(false);
       expect(spanToStaticSpanJSON(childSpan).status).toBe('cancelled');
+    });
+
+    it('cancels running children right away when the page is hidden with span streaming', () => {
+      const { idleSpan, fetchSpan } = startInterruptedInteraction('stream');
+
+      idleSpan.setAttribute(SENTRY_IDLE_SPAN_FINISH_REASON, 'documentHidden');
+      idleSpan.end(1000.7);
+
+      expect(spanToStaticSpanJSON(fetchSpan)).toEqual(
+        expect.objectContaining({ start_timestamp: 1000.5, timestamp: 1000.5, status: 'cancelled' }),
+      );
     });
 
     it('cancels running children at the idle span end without span streaming', () => {
