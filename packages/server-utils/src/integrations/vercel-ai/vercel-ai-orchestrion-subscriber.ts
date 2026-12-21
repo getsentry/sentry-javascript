@@ -15,6 +15,7 @@ import { bindTracingChannelToSpan, type TracingChannelPayloadWithSpan } from '..
 import type { GenAiSpanResult } from '../../ai/core/span-hooks';
 import {
   captureToolError,
+  setThrownToolErrorStatus,
   clearOperationCallId,
   clearOperationId,
   copyModelCallStatus,
@@ -699,7 +700,7 @@ function patchToolExecute(
     // still produces its `tool-error` result (v5) and the rejection propagates (v4).
     const failSpan = (error: unknown): never => {
       if (operationErrorInfoBySpan.get(parent)?.toolErrorsBubbleToCaller) {
-        span.setStatus({ code: SPAN_STATUS_ERROR, message: error instanceof Error ? error.message : 'tool_error' });
+        setThrownToolErrorStatus(span, error);
       } else {
         captureToolError(span, message, error);
       }
