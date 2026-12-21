@@ -54,7 +54,7 @@ jobs:
                 "label": "Deno"
               },
               "@sentry.effect": {
-                "label": "Effect.ts"
+                "label": "Effect"
               },
               "@sentry.elysia": {
                 "label": "Elysia"
@@ -69,7 +69,7 @@ jobs:
                 "label": "Google Cloud Functions"
               },
               "@sentry.mcp": {
-                "label": "Package: mcp"
+                "label": "MCP SDK"
               },
               "@sentry.nestjs": {
                 "label": "Nest.js"
