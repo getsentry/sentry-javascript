@@ -63,6 +63,11 @@
         "label": "nuxt-5 (development)"
       },
       {
+        "build-command": "E2E_TEST_VITE_SERVER=true pnpm test:build",
+        "assert-command": "E2E_TEST_VITE_SERVER=true pnpm test:prod",
+        "label": "nuxt-5 (Vite server)"
+      },
+      {
         "build-command": "pnpm test:build:kv-cache",
         "assert-command": "pnpm test:assert:kv-cache",
         "label": "nuxt-5 (kv-cache)"
