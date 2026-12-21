@@ -28,7 +28,6 @@ concurrency:
 
 env:
   HEAD_COMMIT: ${{ github.event.inputs.commit || github.sha }}
-  SAVE_WORKSPACE_DEPENDENCY_CACHE: 'false'
 
   CACHED_DEPENDENCY_PATHS: |
     ${{ github.workspace }}/node_modules
@@ -78,8 +77,6 @@ jobs:
       needs.job_plan_ci.outputs.is_base_branch == 'true' ||
       needs.job_plan_ci.outputs.is_release == 'true' ||
       (needs.job_plan_ci.outputs.is_gitflow_sync == 'false' && needs.job_plan_ci.outputs.has_gitflow_label == 'false' && needs.job_plan_ci.outputs.changed_any_code == 'true')
-    env:
-      SAVE_WORKSPACE_DEPENDENCY_CACHE: 'true'
     steps:
       - name: Check out base commit (${{ github.event.pull_request.base.sha }})
         uses: actions/checkout@v7
@@ -344,8 +341,6 @@ jobs:
     needs: job_plan_ci
     timeout-minutes: 10
     runs-on: ubuntu-24.04
-    env:
-      SAVE_WORKSPACE_DEPENDENCY_CACHE: 'true'
     steps:
       - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
