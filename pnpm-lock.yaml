@@ -532,6 +532,9 @@ importers:
       '@sentry/mcp':
         specifier: 11.28.0
         version: link:../../packages/mcp
+      '@tanstack/ai':
+        specifier: ^1.8.0
+        version: 1.8.0(@opentelemetry/api@1.10.0)(zod@4.6.7)
       ai:
         specifier: ^6.0.0
         version: 6.0.218(zod@4.6.7)
@@ -26027,6 +26030,20 @@ snapshots:
       '@tanstack/devtools-event-client': 0.4.4
 
   '@tanstack/ai-utils@1.1.0': {}
+
+  '@tanstack/ai@1.8.0(@opentelemetry/api@1.10.0)(zod@4.6.7)':
+    dependencies:
+      '@ag-ui/core': 1.0.0(zod@4.6.7)
+      '@cfworker/json-schema': 4.1.1
+      '@standard-schema/spec': 1.1.0
+      '@tanstack/ai-event-client': 1.1.0
+      '@tanstack/ai-utils': 1.1.0
+      fast-json-patch: 3.1.2
+      partial-json: 0.1.7
+    optionalDependencies:
+      '@opentelemetry/api': 1.10.0
+    transitivePeerDependencies:
+      - zod
 
   '@tanstack/ai@1.8.0(@opentelemetry/api@1.9.0)(zod@4.6.7)':
     dependencies:
