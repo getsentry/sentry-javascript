@@ -376,6 +376,10 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
         return;
       }
 
+      // A Void app that keeps the entry of an existing Worker (`cloudflare.main`) has no `void:routing`. The
+      // config that `voidPlugin()` writes names that entry.
+      result ??= await resolveWranglerConfig(config.root, VOID_WRANGLER_CONFIG);
+
       if (!result) {
         // An explicit path that fails is a misconfiguration worth naming;
         // without one, hint at the option so custom-named configs (e.g. a

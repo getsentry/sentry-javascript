@@ -12,7 +12,9 @@
     "test": "playwright test",
     "test:build": "rm -r durable-objects workflows worker.exports.ts routes/api/native-counter.ts routes/api/workflow.ts routes/api/greeting.ts routes/ws && pnpm install && pnpm build",
     "test:build:cloudflare": "pnpm install && pnpm build",
-    "test:assert": "pnpm test"
+    "test:build:existing-worker": "rm -r durable-objects routes middleware && cp void.existing-worker.config.ts void.config.ts && pnpm install && pnpm build",
+    "test:assert": "pnpm test",
+    "test:assert:existing-worker": "EXISTING_WORKER=1 playwright test tests/existing-worker.test.ts"
   },
   "dependencies": {
     "@hono/node-server": "^1.19.0",
@@ -36,6 +38,12 @@
         "runtime": "cloudflare",
         "build-command": "pnpm test:build:cloudflare",
         "label": "void (cloudflare)"
+      },
+      {
+        "runtime": "cloudflare",
+        "build-command": "pnpm test:build:existing-worker",
+        "assert-command": "pnpm test:assert:existing-worker",
+        "label": "void (cloudflare, existing worker)"
       }
     ],
     "optionalVariants": [
