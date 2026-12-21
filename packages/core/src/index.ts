@@ -165,7 +165,7 @@ export { experimentalReportSdkConfigIntegration } from './integrations/reportSdk
 export { rewriteFramesIntegration } from './integrations/rewriteframes';
 export { supabaseIntegration, instrumentSupabaseClient } from './integrations/supabase';
 export { graphqlClientIntegration } from './integrations/graphqlClient';
-export type { GraphQLClientIntegration } from './integrations/graphqlClient';
+export type { GraphQLClientOptions } from './integrations/graphqlClient';
 export { zodErrorsIntegration } from './integrations/zoderrors';
 export { thirdPartyErrorFilterIntegration } from './integrations/third-party-errors-filter';
 export { consoleIntegration } from './integrations/console';

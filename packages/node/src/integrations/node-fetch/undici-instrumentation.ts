@@ -18,7 +18,7 @@
 
 import { URL } from 'url';
 
-import type { GraphQLClientIntegration, Span, SpanAttributes } from '@sentry/core';
+import type { Span, SpanAttributes } from '@sentry/core';
 import {
   debug,
   getClient,
@@ -42,7 +42,6 @@ import {
   httpHeadersToSpanAttributes,
   MAX_BODY_BYTE_LENGTH,
   spanToJSON,
-  stringMatchesSomePattern,
 } from '@sentry/core';
 import { subscribeDiagnosticsChannel } from '@sentry/server-utils';
 import { addFetchRequestBreadcrumb, addTracePropagationHeadersToFetchRequest } from '../../utils/outgoingFetchRequest';
@@ -86,9 +85,9 @@ const spanFromReq = new WeakMap<UndiciRequest, Span>();
 // We evaluate this at request-creation time because the active context is no longer correct by the
 // time the response-headers event fires.
 const ignoreRequestMap = new WeakMap<UndiciRequest, boolean>();
-// Request body chunks of requests to a `graphqlClientIntegration` endpoint, collected as undici sends
-// them, because the body handed to undici is a stream that we can't read without consuming it.
-const graphqlRequestBodies = new WeakMap<UndiciRequest, { chunks: Uint8Array[]; size: number }>();
+// Request body chunks that a `shouldCollectOutgoingRequestBody` listener asked for, collected as undici
+// sends them, because the body handed to undici is a stream that we can't read without consuming it.
+const collectedRequestBodies = new WeakMap<UndiciRequest, { chunks: Uint8Array[]; size: number }>();
 // Caches trace-propagation decisions per URL so we don't recompute the `tracePropagationTargets` regexes per request.
 const propagationDecisionMap = /* @__PURE__ */ new LRUMap<string, boolean>(100);
 
@@ -311,14 +310,17 @@ function onRequestCreated(config: NodeFetchOptions, { request }: RequestMessage)
 
   spanFromReq.set(request, span);
 
-  const graphqlEndpoints = client?.getIntegrationByName<GraphQLClientIntegration>('GraphQLClient')?.endpoints;
-  if (graphqlEndpoints && span.isRecording() && stringMatchesSomePattern(url, graphqlEndpoints)) {
-    graphqlRequestBodies.set(request, { chunks: [], size: 0 });
+  if (client && span.isRecording()) {
+    const decision = { collect: false };
+    client.emit('shouldCollectOutgoingRequestBody', url, decision);
+    if (decision.collect) {
+      collectedRequestBodies.set(request, { chunks: [], size: 0 });
+    }
   }
 }
 
 function onBodyChunkSent({ request, chunk }: RequestBodyChunkSentMessage): void {
-  const body = graphqlRequestBodies.get(request);
+  const body = collectedRequestBodies.get(request);
   if (!body) {
     return;
   }
@@ -326,23 +328,22 @@ function onBodyChunkSent({ request, chunk }: RequestBodyChunkSentMessage): void 
   const bytes = typeof chunk === 'string' ? Buffer.from(chunk) : chunk;
   body.size += bytes.byteLength;
   if (body.size > MAX_BODY_BYTE_LENGTH) {
-    graphqlRequestBodies.delete(request);
+    collectedRequestBodies.delete(request);
     return;
   }
   body.chunks.push(bytes);
 }
 
 function onBodySent({ request }: RequestMessage): void {
-  const body = graphqlRequestBodies.get(request);
+  const body = collectedRequestBodies.get(request);
   const span = spanFromReq.get(request);
-  graphqlRequestBodies.delete(request);
+  collectedRequestBodies.delete(request);
   const client = getClient();
 
   if (!body?.chunks.length || !span || !client) {
     return;
   }
 
-  // The graphqlClientIntegration reads the request body from fetch arguments.
   client.emit('beforeOutgoingRequestSpan', span, {
     input: [
       getAbsoluteUrl(request.origin, request.path),

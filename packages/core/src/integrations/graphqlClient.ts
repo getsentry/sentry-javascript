@@ -11,18 +11,13 @@ import type { Client } from '../client';
 import { defineIntegration } from '../integration';
 import { hasSpanStreamingEnabled } from '../tracing/spans/hasSpanStreamingEnabled';
 import type { FetchBreadcrumbHint, XhrBreadcrumbHint } from '../types/breadcrumb';
-import type { Integration, IntegrationFn } from '../types/integration';
+import type { IntegrationFn } from '../types/integration';
 import { getFetchRequestArgBody } from '../utils/fetchRequestBody';
 import { isObjectLike, isString } from '../utils/is';
 import { spanToJSON } from '../utils/spanUtils';
 import { stringMatchesSomePattern } from '../utils/string';
 
-interface GraphQLClientOptions {
-  endpoints: Array<string | RegExp>;
-}
-
-export interface GraphQLClientIntegration extends Integration {
-  /** Read by SDKs that have to buffer the request body themselves before they can hand it to this integration. */
+export interface GraphQLClientOptions {
   endpoints: Array<string | RegExp>;
 }
 
@@ -58,13 +53,12 @@ const INTEGRATION_NAME = 'GraphQLClient' as const;
 const _graphqlClientIntegration = ((options: GraphQLClientOptions) => {
   return {
     name: INTEGRATION_NAME,
-    endpoints: options.endpoints,
     setup(client: Client) {
       _updateSpanWithGraphQLData(client, options);
       _updateBreadcrumbWithGraphQLData(client, options);
     },
   };
-}) satisfies IntegrationFn<GraphQLClientIntegration>;
+}) satisfies IntegrationFn;
 
 function _updateSpanWithGraphQLData(client: Client, options: GraphQLClientOptions): void {
   client.on('beforeOutgoingRequestSpan', (span, hint) => {
