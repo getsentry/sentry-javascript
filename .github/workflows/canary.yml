@@ -38,8 +38,8 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
-      - name: Set up Node
-        uses: ./.github/actions/setup-node
+      - name: Set up build tools
+        uses: ./.github/actions/setup-build-tools
       - name: Set up Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
