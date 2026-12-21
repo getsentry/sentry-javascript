@@ -132,8 +132,6 @@ export default defineConfig({
                 // The auto-instrumentation and Express suites, run unbuilt with `@sentry/bun/import`
                 // preloaded.
                 name: 'node-suites-bun-run',
-                // The bundled project uses the same Docker fixtures.
-                sequence: { groupOrder: 2 },
                 include: [...AUTO_INSTRUMENTATION_SUITES, ...NO_EXPRESS_INSTRUMENTATION],
                 exclude: BUN_RUN_EXCLUDE,
                 env: {
