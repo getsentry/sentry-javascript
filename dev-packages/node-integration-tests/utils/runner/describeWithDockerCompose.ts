@@ -9,7 +9,6 @@ import { afterAll, beforeAll, describe } from 'vitest';
 type DefineTests = () => void;
 
 const SLOW_START_MS = 60_000;
-const FIXTURE_LOCK_TIMEOUT_MS = 120_000;
 
 // The pull time depends on the image registry, which this repo does not control. The slowest pull in CI took 237s.
 const PULL_TIMEOUT_MS = 300_000;
@@ -82,7 +81,7 @@ export function describeWithDockerCompose(
         releaseFixture = undefined;
         throw error;
       }
-    }, START_TIMEOUT_MS + FIXTURE_LOCK_TIMEOUT_MS);
+    }, START_TIMEOUT_MS);
 
     afterAll(() => {
       try {
@@ -102,7 +101,7 @@ export function describeWithDockerCompose(
 async function lockDockerFixture(cwd: string): Promise<() => void> {
   const key = createHash('sha1').update(cwd).digest('hex');
   const lockPath = join(tmpdir(), `sentry-it-${process.pid}-${key}.lock`);
-  const deadline = Date.now() + FIXTURE_LOCK_TIMEOUT_MS;
+  const deadline = Date.now() + START_TIMEOUT_MS;
   while (true) {
     try {
       mkdirSync(lockPath);
