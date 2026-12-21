@@ -993,9 +993,8 @@ function modelCallUsage(usage: unknown, providerMetadata: unknown): TokenUsage {
   const { cacheRead: usageCacheRead, cacheWrite: usageCacheWrite } = cacheTokens(counts);
   const cacheRead = asNumber(derived[GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS]) ?? usageCacheRead;
   const cacheWrite = asNumber(derived[GEN_AI_USAGE_CACHE_CREATION_INPUT_TOKENS]) ?? usageCacheWrite;
-  // v5's Anthropic provider reports `inputTokens` without the cache reads and writes (v6+ includes them). The
-  // conventions, and the cost calculation, count them as part of the input, so add them back.
-  const inputExcludesCache = isV5AnthropicUsage(counts, providerMetadata);
+  // The conventions, and the cost calculation, count cache reads and writes as part of the input.
+  const inputExcludesCache = usageInputExcludesCache(counts, providerMetadata);
   const input = inputExcludesCache ? sum(sum(reportedInput, cacheRead), cacheWrite) : reportedInput;
   return {
     input,
@@ -1030,15 +1029,16 @@ function operationUsage(result: Record<string, unknown>, providerMetadata: unkno
 }
 
 /**
- * Whether a model call's usage comes from AI SDK v5's Anthropic provider, whose flat `inputTokens` leaves out the
- * cache reads and writes. v6 adds `inputTokenDetails` and v7 makes `inputTokens` an object; both include the cache.
+ * Whether a model call's input count leaves out the cache reads and writes. Before v6, the AI SDK passes on the
+ * provider's own input count, and Anthropic's and Bedrock's leave out the cache. v6 adds `inputTokenDetails` and v7
+ * makes `inputTokens` an object; both include the cache.
  */
-function isV5AnthropicUsage(usage: Record<string, unknown>, providerMetadata: unknown): boolean {
+function usageInputExcludesCache(usage: Record<string, unknown>, providerMetadata: unknown): boolean {
   return (
-    typeof usage.inputTokens === 'number' &&
+    !isObjectLike(usage.inputTokens) &&
     usage.inputTokenDetails === undefined &&
     isObjectLike(providerMetadata) &&
-    isObjectLike(providerMetadata.anthropic)
+    (isObjectLike(providerMetadata.anthropic) || isObjectLike(providerMetadata.bedrock))
   );
 }
 
