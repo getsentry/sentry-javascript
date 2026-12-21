@@ -3,6 +3,14 @@
 const runtime = process.env.RUNTIME || 'node';
 const cloudflare = runtime === 'cloudflare';
 
+// The SDK reads the cron jobs only in a Vercel build. Only the production build for Node acts as one: the builds for
+// the other runtimes keep their preset, and in dev this config runs in the server process, where `VERCEL` would make
+// the SDK flush after each response.
+const vercelBuild = runtime === 'node' && process.env.TEST_ENV !== 'development';
+if (vercelBuild) {
+  process.env.VERCEL = '1';
+}
+
 // `node:sqlite` is not available on Bun, which has its own SQLite module, and on Cloudflare, which has D1.
 function database(name: string, binding: string) {
   if (cloudflare) {
@@ -26,6 +34,11 @@ export default defineNuxtConfig({
   },
 
   modules: ['@pinia/nuxt', '@sentry/nuxt/module'],
+  sentry: {
+    _experimental: {
+      vercelCronsMonitoring: true,
+    },
+  },
   runtimeConfig: {
     public: {
       sentry: {
@@ -35,6 +48,11 @@ export default defineNuxtConfig({
     },
   },
   nitro: {
+    ...(vercelBuild && {
+      // `VERCEL` would otherwise select the Vercel preset.
+      preset: 'node-server',
+      vercel: { config: { version: 3, crons: [{ path: '/api/cron-nitro-config', schedule: '15 * * * *' }] } },
+    }),
     ...(cloudflare && {
       // Like `cloudflare_module`, and also exports the `$DurableObject` class from the Worker. The Sentry module sets
       // up the SDK from `sentry.cloudflare.config.ts`, because the Nitro preset does not use `sentry.server.config.ts`.
