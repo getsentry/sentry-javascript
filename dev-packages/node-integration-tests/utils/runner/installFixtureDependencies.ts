@@ -1,7 +1,8 @@
 import { execFile } from 'child_process';
-import { rmSync } from 'fs';
-import { cp, mkdtemp, rm, writeFile } from 'fs/promises';
-import { join } from 'path';
+import { createHash } from 'crypto';
+import { existsSync, rmSync } from 'fs';
+import { cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'fs/promises';
+import { basename, dirname, join } from 'path';
 import { promisify } from 'util';
 import { PACKAGE_ROOT } from './createRunner';
 
@@ -16,9 +17,8 @@ process.once('exit', () => {
   }
 });
 
-// Install each dependency set once per worker, then copy it into each scenario's directory.
-// Sharing the promise also deduplicates concurrent requests. Scenarios can modify or delete
-// their copies independently; the original installs are kept until the worker exits.
+// Copy isolated dependencies into every scenario. The promise deduplicates requests within a
+// worker; completed installs can also be reused by later workers and Vitest projects in the job.
 export async function installFixtureDependencies(
   directory: string,
   dependencies: Record<string, string>,
@@ -73,6 +73,19 @@ function getOrCreateDependencyInstall(
   if (existing) return existing;
 
   const installPromise = (async () => {
+    const sharedIndex = process.env.RUNNER_TEMP
+      ? join(
+          process.env.RUNNER_TEMP,
+          'sentry-fixture-dependencies',
+          `${process.version}-${process.arch}`,
+          createHash('sha256').update(key).digest('hex'),
+        )
+      : undefined;
+    if (sharedIndex) {
+      const sharedDirectory = await readSharedDependencyInstall(sharedIndex);
+      if (sharedDirectory) return sharedDirectory;
+    }
+
     const directory = await mkdtemp(join(PACKAGE_ROOT, 'tmp_dependencies_'));
     dependencyDirectories.add(directory);
     await writeFile(
@@ -80,6 +93,9 @@ function getOrCreateDependencyInstall(
       JSON.stringify({ name: 'tmp-integration-test', private: true, version: '0.0.0', dependencies }),
     );
     await npmInstallWithRetry(directory, dependencySpecs);
+    if (sharedIndex) {
+      await publishSharedDependencyInstall(sharedIndex, directory);
+    }
     return directory;
   })();
 
@@ -90,6 +106,37 @@ function getOrCreateDependencyInstall(
     }
   });
   return installPromise;
+}
+
+async function readSharedDependencyInstall(index: string): Promise<string | undefined> {
+  try {
+    const directory = await readFile(index, 'utf8');
+    if (existsSync(join(directory, 'node_modules')) && existsSync(join(directory, 'package-lock.json'))) {
+      return directory;
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      // oxlint-disable-next-line no-console
+      console.warn('Could not read shared dependency install:', error);
+    }
+  }
+  return undefined;
+}
+
+async function publishSharedDependencyInstall(index: string, directory: string): Promise<void> {
+  const temporaryIndex = join(dirname(index), basename(directory));
+  try {
+    await mkdir(dirname(index), { recursive: true });
+    await writeFile(temporaryIndex, directory);
+    // Publish only completed installs. Concurrent publishers are safe because every source stays alive.
+    await rename(temporaryIndex, index);
+    // Other workers still need this directory after its creator exits; CI cleans it with the checkout.
+    dependencyDirectories.delete(directory);
+  } catch (error) {
+    // oxlint-disable-next-line no-console
+    console.warn('Could not share dependency install:', error);
+    await rm(temporaryIndex, { force: true }).catch(() => {});
+  }
 }
 
 const NPM_INSTALL_MAX_RETRIES = 3;
