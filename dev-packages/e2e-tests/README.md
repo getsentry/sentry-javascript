@@ -95,7 +95,7 @@ A variant runs its `build-command` and `assert-command`. Without them, it runs t
 For apps whose tests and build assertions never launch a browser, set `"needs-browser": false` in `sentryTest`.
 CI still installs the Playwright test runner, but skips browser cache restoration, downloads and system dependencies
 for all of the app's variants. Leave it unset if any variant needs a browser. Chromium uses the headless shell by default;
-set `"needs-full-chromium": true` in `sentryTest` if an app needs full Chromium, such as for BFCache tests.
+set `"browser": "chromium-full"` in `sentryTest` if an app needs full Chromium, such as for BFCache tests.
 
 ## How they work
 

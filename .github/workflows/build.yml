@@ -787,9 +787,9 @@ jobs:
       - name: Install Playwright
         uses: ./.github/actions/install-playwright
         with:
-          browsers: ${{ matrix.project }}
-          full-chromium: >-
-            ${{ matrix.project == 'chromium' && (contains(matrix.bundle, 'replay') || matrix.bundle == 'esm') }}
+          browsers: >-
+            ${{ matrix.project == 'chromium' && (contains(matrix.bundle, 'replay') || matrix.bundle == 'esm') &&
+            'chromium-full' || matrix.project }}
           cwd: dev-packages/browser-integration-tests
 
       - wait-all:
