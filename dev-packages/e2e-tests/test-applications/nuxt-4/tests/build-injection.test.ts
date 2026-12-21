@@ -1,7 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
-import { isViteServer, NITRO_ONLY, NO_IMPORT_CONFIG } from './isViteServer';
 import { RUNTIME } from './runtime';
 
 function readServerBundle(): string {
@@ -44,9 +43,6 @@ test.describe('Orchestrion build-time injection', () => {
   });
 
   test('injects diagnostics-channel publishers into ioredis', () => {
-    // Only a server route imports ioredis.
-    test.skip(isViteServer, NITRO_ONLY);
-
     expect(serverBundle).toMatch(tracingChannelCall('orchestrion:ioredis:command'));
     expect(serverBundle).toMatch(tracingChannelCall('orchestrion:ioredis:connect'));
   });
@@ -61,7 +57,6 @@ const NO_SERVER_CONFIG = 'Cloudflare: `sentry.cloudflare.config.ts` sets up the 
 
 test.describe('Sentry server config injection', () => {
   test('evaluates Sentry.init before nitro runs its plugins', () => {
-    test.skip(isViteServer, NITRO_ONLY);
     test.skip(RUNTIME === 'cloudflare', NO_SERVER_CONFIG);
 
     const nitroChunk = readFileSync(path.join(process.cwd(), '.output/server/chunks/nitro/nitro.mjs'), 'utf8');
@@ -77,8 +72,6 @@ test.describe('Sentry server config injection', () => {
   });
 
   test('emits the `--import` compatibility shim at the former config path', () => {
-    test.skip(isViteServer, NO_IMPORT_CONFIG);
-
     const shimPath = path.join(process.cwd(), '.output/server/sentry.server.config.mjs');
 
     if (RUNTIME === 'cloudflare') {

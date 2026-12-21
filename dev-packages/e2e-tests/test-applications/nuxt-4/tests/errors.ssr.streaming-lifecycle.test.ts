@@ -8,15 +8,12 @@ import {
   waitForStreamedSpan,
 } from '@sentry-internal/test-utils';
 import type { SerializedStreamedSpan } from '@sentry-internal/test-utils';
-import { isViteServer } from './isViteServer';
 
 type EnvelopeItem = Parameters<Parameters<typeof waitForEnvelopeItem>[1]>[0];
 type SentryErrorEvent = Awaited<ReturnType<typeof waitForError>>;
 
 const SSR_ERROR_PATH = '/ssr-error';
 const SSR_ERROR_MESSAGE = 'Nuxt 4 SSR error';
-// The Vite server has no Nitro error hook, so an app plugin reports the error.
-const ERROR_MECHANISM = isViteServer ? 'auto.function.nuxt.render' : 'auto.function.nuxt.nitro';
 
 function getErrorEvents([header, payload]: EnvelopeItem): SentryErrorEvent[] {
   return header.type === 'event' ? [payload as SentryErrorEvent] : [];
@@ -80,7 +77,7 @@ test.describe('page that fails during SSR', () => {
     expect(errorEvent.transaction).toBe(`GET ${SSR_ERROR_PATH}`);
     expect(errorEvent.exception?.values?.map(value => value.mechanism)).toEqual([
       { handled: true, type: 'chained', exception_id: 1, parent_id: 0, source: 'cause' },
-      { handled: false, type: ERROR_MECHANISM, exception_id: 0 },
+      { handled: false, type: 'auto.function.nuxt.nitro', exception_id: 0 },
     ]);
   });
 
@@ -141,7 +138,7 @@ test.describe('page that fails during SSR', () => {
   test('names the root span after the page route', async ({ request }) => {
     test.fail(
       true,
-      'Known bug: the root span of a failed render gets no page route. On Nitro, it takes the name of the internal `/__nuxt_error` request. On the Vite server, the name is `GET`',
+      'Known bug: the root span of a failed render gets no page route, but the name of the internal `/__nuxt_error` request',
     );
 
     const rootSpanPromise = waitForRootSpan();
