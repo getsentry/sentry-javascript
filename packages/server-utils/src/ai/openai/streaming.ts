@@ -1,8 +1,8 @@
-import { captureException, SPAN_STATUS_ERROR } from '@sentry/core';
-import type { Span } from '@sentry/core';
+import { captureException, isObjectLike, SPAN_STATUS_ERROR } from '@sentry/core';
+import type { Span, SpanStatus } from '@sentry/core';
 import { getToolCallKey } from '../core/streaming-tool-calls';
 import type { GenAiSpanResult } from '../core/span-hooks';
-import { endStreamSpan } from '../core/utils';
+import { endStreamSpan, getErrorStatus } from '../core/utils';
 import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
 import { traceStream } from '../core/trace-stream';
 import { RESPONSE_EVENT_TYPES } from './constants';
@@ -233,6 +233,43 @@ function hasOutput(event: unknown): boolean {
   return false;
 }
 
+interface StreamWithController {
+  controller?: AbortController;
+}
+
+/**
+ * openai ends a stream without an error when its connection drops mid-response, and only aborts the stream's
+ * controller. So a stream that was read to the end with an aborted controller was cut off, unless the caller
+ * stopped it with the `signal` request option or `stream.controller.abort()`. Call this before the stream is
+ * read. The returned check gives the span status for such a stream, or `undefined` when nothing aborted it.
+ */
+export function watchStreamAbort(
+  stream: unknown,
+  requestSignal: AbortSignal | undefined,
+): () => SpanStatus | undefined {
+  const controller = isObjectLike(stream) ? (stream as StreamWithController).controller : undefined;
+  if (!controller?.signal) {
+    return () => undefined;
+  }
+
+  let stoppedByCaller = false;
+  const abort = (reason?: unknown): void => {
+    stoppedByCaller = true;
+    controller.abort(reason);
+  };
+  // The SDK's reader aborts the controller it captured, so only stops through `stream.controller` reach `abort`.
+  (stream as StreamWithController).controller = new Proxy(controller, {
+    get: (target, prop) => (prop === 'abort' ? abort : Reflect.get(target, prop)),
+  });
+
+  return () => {
+    if (!controller.signal.aborted) {
+      return undefined;
+    }
+    return stoppedByCaller ? { code: SPAN_STATUS_ERROR, message: 'cancelled' } : getErrorStatus(requestSignal);
+  };
+}
+
 /**
  * Instruments a stream of OpenAI events, updating the provided span with relevant attributes and
  * optionally recording output text. This function yields each event from the input stream as it is processed.
@@ -242,6 +279,7 @@ function hasOutput(event: unknown): boolean {
  * @param span - The span to add attributes to and to finish at the end of the stream.
  * @param recordOutputs - Whether to record output text fragments in the span.
  * @param beforeSpanEnd - Runs right before the span ends, with the error when the stream failed.
+ * @param getAbortStatus - The check returned by {@link watchStreamAbort}.
  * @returns An async generator yielding each event from the input stream.
  */
 export function instrumentStream<T>(
@@ -249,6 +287,7 @@ export function instrumentStream<T>(
   span: Span,
   recordOutputs: boolean,
   beforeSpanEnd?: (result: GenAiSpanResult<never>) => void,
+  getAbortStatus?: () => SpanStatus | undefined,
 ): AsyncGenerator<T, void, unknown> {
   const state: StreamingState = {
     eventTypes: [],
@@ -277,9 +316,14 @@ export function instrumentStream<T>(
         processResponsesApiEvent(event, state, recordOutputs, span);
       }
     },
-    result => {
+    (result, readToEnd) => {
       if ('error' in result) {
         span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
+      } else if (readToEnd) {
+        const abortStatus = getAbortStatus?.();
+        if (abortStatus) {
+          span.setStatus(abortStatus);
+        }
       }
       const allToolCalls = [...state.chatCompletionToolCalls.values(), ...state.responsesApiToolCalls];
       endStreamSpan(span, { ...state, toolCalls: allToolCalls }, recordOutputs, () => beforeSpanEnd?.(result));

@@ -38,6 +38,31 @@ function startMockApi() {
   return startMockServer(app);
 }
 
+// A transport that gives up on the response body with an `AbortError`, which openai reads as a stop and ends the
+// stream without an error.
+async function interruptedFetch() {
+  const encoder = new TextEncoder();
+  const events = [
+    {
+      id: 'chatcmpl-interrupted',
+      object: 'chat.completion.chunk',
+      model: 'interrupted',
+      choices: [{ index: 0, delta: { role: 'assistant', content: 'This stream will ' } }],
+    },
+  ];
+  const body = new ReadableStream({
+    pull(controller) {
+      const event = events.shift();
+      if (event) {
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+      } else {
+        controller.error(new DOMException('The operation was aborted.', 'AbortError'));
+      }
+    },
+  });
+  return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } });
+}
+
 async function run() {
   const server = await startMockApi();
 
@@ -67,6 +92,25 @@ async function run() {
     });
     for await (const _ of stream) {
       break;
+    }
+
+    const stoppedStream = await client.chat.completions.create({
+      model: 'controller-abort',
+      messages: [{ role: 'user', content: 'The caller stops the request after the first chunk' }],
+      stream: true,
+    });
+    for await (const _ of stoppedStream) {
+      stoppedStream.controller.abort();
+    }
+
+    const interruptedClient = new OpenAI({ apiKey: 'mock-api-key', fetch: interruptedFetch });
+    const interruptedStream = await interruptedClient.chat.completions.create({
+      model: 'interrupted',
+      messages: [{ role: 'user', content: 'The connection drops midway' }],
+      stream: true,
+    });
+    for await (const _ of interruptedStream) {
+      void _;
     }
   });
 

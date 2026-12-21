@@ -1092,13 +1092,13 @@ describe('OpenAI integration', () => {
     'scenario-stream-midway-error.mjs',
     'instrument-with-pii.mjs',
     (createRunner, test) => {
-      test('marks the span as errored when the stream fails midway, but not when the caller breaks early', async () => {
+      test('marks the span as errored when the stream fails or is cut off midway, but not when the caller stops it', async () => {
         await createRunner()
           .unordered()
           .expect({
             span: container => {
               const spans = container.items.filter(span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.openai');
-              expect(spans).toHaveLength(2);
+              expect(spans).toHaveLength(4);
 
               const midwaySpan = spans.find(span => span.attributes[GEN_AI_REQUEST_MODEL]?.value === 'midway-error');
               expect(midwaySpan!.status).toBe('error');
@@ -1109,6 +1109,18 @@ describe('OpenAI integration', () => {
               const earlyBreakSpan = spans.find(span => span.attributes[GEN_AI_REQUEST_MODEL]?.value === 'early-break');
               expect(earlyBreakSpan!.status).toBe('ok');
               expect(earlyBreakSpan!.attributes[GEN_AI_RESPONSE_TEXT]?.value).toBe('This stream will ');
+
+              // Span streaming sends `cancelled` as `ok`.
+              const controllerAbortSpan = spans.find(
+                span => span.attributes[GEN_AI_REQUEST_MODEL]?.value === 'controller-abort',
+              );
+              expect(controllerAbortSpan!.status).toBe('ok');
+
+              const interruptedSpan = spans.find(
+                span => span.attributes[GEN_AI_REQUEST_MODEL]?.value === 'interrupted',
+              );
+              expect(interruptedSpan!.status).toBe('error');
+              expect(interruptedSpan!.attributes[GEN_AI_RESPONSE_TEXT]?.value).toBe('This stream will ');
             },
           })
           .start()
