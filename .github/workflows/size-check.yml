@@ -31,10 +31,8 @@ jobs:
         with:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
-      - name: Set up Node
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: 'package.json'
+      - name: Set up build tools
+        uses: ./.github/actions/setup-build-tools
       - name: Install dependencies
         uses: ./.github/actions/install-dependencies
       - name: Rerun Size Check
