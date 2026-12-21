@@ -94,9 +94,8 @@ function nameRequestAfterRenderRoute({ route }: RenderEvent): void {
 }
 
 /**
- * Turns the records of Solid's observe and dev builds into Sentry data: a span for every server function execution,
- * and the route of a render as the name of its request span, with any router. Production builds have no records, so
- * this does nothing there.
+ * Traces Solid server function executions and names request spans after the rendered route, with any router. Only
+ * works with Solid's observe and dev builds.
  */
 export const solidServerObserveIntegration = defineIntegration(() => {
   return {

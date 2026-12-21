@@ -1,5 +1,6 @@
 /* eslint-disable max-lines */
 import {
+  ERROR_TYPE,
   GEN_AI_CONVERSATION_ID,
   GEN_AI_COST_TOTAL_TOKENS,
   GEN_AI_EMBEDDINGS_INPUT,
@@ -45,9 +46,11 @@ import {
   captureException,
   getActiveSpan,
   getClient,
+  isError,
   isObjectLike,
   isPlainObject,
   SPAN_STATUS_ERROR,
+  SPAN_STATUS_UNSET,
   spanToJSON,
   spanToTraceContext,
   startInactiveSpan,
@@ -391,6 +394,13 @@ export function subscribeVercelAiTracingChannel(
           span,
           'error' in data ? { error: data.error } : { response: getNonStreamResult(span, data) },
         );
+        if (data.type === 'languageModelCall') {
+          const callId = asString(data.event.callId);
+          const invokeAgentSpan = callId ? invokeAgentSpanByCallId.get(callId) : undefined;
+          if (invokeAgentSpan) {
+            copyModelCallStatus(span, invokeAgentSpan);
+          }
+        }
         // The result can hold the provider request and response bodies, and spans outlive the call.
         fallbackChannelResults.delete(span);
         clearOperationId(data);
@@ -480,6 +490,22 @@ function deferStreamedModelCallEnd(span: Span, data: VercelAiChannelMessage, end
   );
 
   return true;
+}
+
+/**
+ * `ai` resolves a streamed operation even when its last model call failed, so that call's outcome is the operation's.
+ * A clean call clears the failure of an attempt before it, such as a retried one.
+ */
+export function copyModelCallStatus(modelCallSpan: Span, operationSpan: Span): void {
+  // A stream cancelled after its operation settled must not overwrite the operation's final status.
+  if (!operationSpan.isRecording()) {
+    return;
+  }
+  operationSpan.setStatus(
+    spanToJSON(modelCallSpan).status === 'error'
+      ? { code: SPAN_STATUS_ERROR, message: 'internal_error' }
+      : { code: SPAN_STATUS_UNSET },
+  );
 }
 
 /** Map the tapped stream aggregate onto the `languageModelCall` result shape `enrichSpanOnEnd` reads. */
@@ -592,6 +618,9 @@ function startSpanFromEvent(
     getOpenAiConversationId(event.providerOptions) ??
     (ROOT_OPERATION_TYPES.has(type) ? undefined : getActiveSpanConversationId());
 
+  const functionId =
+    asString(event.functionId) ?? (ROOT_OPERATION_TYPES.has(type) ? undefined : getActiveSpanAgentFunctionId());
+
   const runtimeContextAttributes =
     (callId ? runtimeContextAttributesByCallId.get(callId) : undefined) ??
     contextAttributes(event, event.runtimeContext, VERCEL_AI_SETTINGS_CONTEXT_KEY_BASE);
@@ -608,6 +637,7 @@ function startSpanFromEvent(
     [GEN_AI_REQUEST_MODEL]: modelId,
     [VERCEL_AI_SETTINGS_MAX_RETRIES_ATTRIBUTE]: maxRetries,
     [GEN_AI_CONVERSATION_ID]: conversationId,
+    [GEN_AI_FUNCTION_ID]: functionId,
   };
 
   switch (type) {
@@ -629,7 +659,7 @@ function startSpanFromEvent(
 
       return buildModelCallSpan(event, baseAttributes, recordInputs, callId, modelId);
     case 'executeTool':
-      return buildToolSpan(event, recordInputs, conversationId, runtimeContextAttributes);
+      return buildToolSpan(event, recordInputs, conversationId, functionId, runtimeContextAttributes);
     case 'embed':
     case 'embedMany': {
       // `embed` carries a single `value`; `embedMany` a `values` array — both map to the embeddings input.
@@ -721,7 +751,7 @@ function buildInvokeAgentSpan(
   callId: string | undefined,
   isStream: boolean,
 ): Span {
-  const functionId = asString(event.functionId);
+  const functionId = asString(baseAttributes[GEN_AI_FUNCTION_ID]);
   const operationId = asString(event.operationId) ?? (isStream ? 'ai.streamText' : 'ai.generateText');
   if (callId) {
     operationIdByCallId.set(callId, { operationId, isStream });
@@ -730,7 +760,6 @@ function buildInvokeAgentSpan(
     ...baseAttributes,
     [VERCEL_AI_OPERATION_ID_ATTRIBUTE]: operationId,
     [GEN_AI_RESPONSE_STREAMING]: isStream,
-    [GEN_AI_FUNCTION_ID]: functionId,
     ...(recordInputs ? buildInputMessageAttributes(event) : {}),
   });
   if (isStream && callId) {
@@ -797,7 +826,6 @@ function buildDecideSpan(
   const input = (eveCall?.input as Record<string, unknown> | undefined) ?? event;
   const span = startGenAiSpan('decide', modelId, {
     ...baseAttributes,
-    [GEN_AI_FUNCTION_ID]: asString(event.functionId) ?? getActiveSpanAgentFunctionId(),
     ...(recordInputs && !(isStrippedInput(input.state) && isStrippedInput(input.questions))
       ? {
           [GEN_AI_INPUT_MESSAGES]: getEvaluationInputMessages({
@@ -817,6 +845,7 @@ function buildToolSpan(
   event: Record<string, unknown>,
   recordInputs: boolean,
   conversationId: string | undefined,
+  functionId: string | undefined,
   runtimeContextAttributes: SpanAttributes,
 ): Span {
   const toolCall = isObjectLike(event.toolCall) ? event.toolCall : {};
@@ -840,13 +869,13 @@ function buildToolSpan(
     [GEN_AI_TOOL_DESCRIPTION]: description,
     ...(recordInputs && toolInput !== undefined ? { [GEN_AI_TOOL_CALL_ARGUMENTS]: stringify(toolInput) } : {}),
     [GEN_AI_CONVERSATION_ID]: conversationId,
+    [GEN_AI_FUNCTION_ID]: functionId,
   });
   if (eveCall) {
     eve?.bindEveCall(span, eveCall);
   }
-  const agentFunctionId = getActiveSpanAgentFunctionId();
-  if (agentFunctionId) {
-    agentFunctionIdBySpan.set(span, agentFunctionId);
+  if (functionId) {
+    agentFunctionIdBySpan.set(span, functionId);
   }
   return span;
 }
@@ -881,7 +910,10 @@ export function enrichSpanOnEnd(span: Span, data: VercelAiChannelMessage): void 
     const output = isObjectLike(result.output) ? result.output : undefined;
     if (output?.type === 'tool-error') {
       captureToolError(span, data, output.error);
-    } else if (recordOutputs) {
+      return;
+    }
+    markMcpToolError(span, output);
+    if (recordOutputs) {
       span.setAttribute(GEN_AI_TOOL_CALL_RESULT, stringify(result.output ?? result));
     }
     return;
@@ -922,6 +954,19 @@ export function enrichSpanOnEnd(span: Span, data: VercelAiChannelMessage): void 
     if (outputMessages) {
       span.setAttribute(GEN_AI_OUTPUT_MESSAGES, outputMessages);
     }
+  }
+}
+
+/**
+ * Marks the span as failed when the tool returned an MCP error result. MCP tools report failures as a regular
+ * result, so nothing was thrown and there is no exception to capture.
+ */
+export function markMcpToolError(span: Span, output: unknown): void {
+  // Newer `ai` versions wrap the tool's return value in a `tool-result` part, older ones pass it as is.
+  const toolResult = isObjectLike(output) && output.type === 'tool-result' ? output.output : output;
+  if (isObjectLike(toolResult) && toolResult.isError === true) {
+    span.setAttribute(ERROR_TYPE, 'tool_error');
+    span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
   }
 }
 
@@ -1161,11 +1206,17 @@ function partsFromTextAndToolCalls(text: unknown, toolCalls: unknown): Array<Rec
   return parts;
 }
 
-export function captureToolError(span: Span, data: VercelAiChannelMessage, error: unknown): void {
+/** Marks the span of a tool that threw as failed, with the error's name as `error.type`. */
+export function setThrownToolErrorStatus(span: Span, error: unknown): void {
+  span.setAttribute(ERROR_TYPE, isError(error) && error.name ? error.name : 'tool_error');
   span.setStatus({
     code: SPAN_STATUS_ERROR,
-    message: error instanceof Error ? error.message : 'tool_error',
+    message: isError(error) ? error.message : 'tool_error',
   });
+}
+
+export function captureToolError(span: Span, data: VercelAiChannelMessage, error: unknown): void {
+  setThrownToolErrorStatus(span, error);
 
   const toolCall = isObjectLike(data.event.toolCall) ? data.event.toolCall : {};
   const toolName = asString(toolCall.toolName);
@@ -1180,12 +1231,9 @@ export function captureToolError(span: Span, data: VercelAiChannelMessage, error
       scope.setTag('vercel.ai.tool.callId', toolCallId);
     }
     scope.setLevel('error');
-    captureException(
-      error instanceof Error ? error : new Error(typeof error === 'string' ? error : 'Tool execution failed'),
-      {
-        mechanism: { type: 'auto.ai.vercelai', handled: false },
-      },
-    );
+    captureException(isError(error) ? error : new Error(typeof error === 'string' ? error : 'Tool execution failed'), {
+      mechanism: { type: 'auto.ai.vercelai', handled: false },
+    });
   });
 }
 

@@ -10,11 +10,11 @@
     "clean": "npx rimraf node_modules pnpm-lock.yaml",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
-    "test:prod": "TEST_ENV=production playwright test",
+    "test:prod": "node test.mjs production",
     "test:build": "pnpm install && pnpm build",
     "test:build:svelte-5": "pnpm add -D svelte@^5 && pnpm build",
-    "test:assert": "pnpm test:prod && pnpm test:dev",
-    "test:dev": "TEST_ENV=development playwright test db"
+    "test:assert": "node test.mjs",
+    "test:dev": "node test.mjs development"
   },
   "//": [
     "Need to use ioredis 5.10.1 because that's the last version before they support tracing channels",

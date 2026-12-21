@@ -19,6 +19,7 @@ import { init } from '../../sdk';
 import { continueCloudflareTrace } from '../../utils/cloudflareTrace';
 import { instrumentContext } from '../../utils/instrumentContext';
 import { setInvocationState } from '../../utils/invocationContext';
+import type { UncheckedMethod } from '../../wrapMethodWithSentry';
 import { instrumentEnv } from './instrumentEnv';
 
 /**
@@ -92,4 +93,21 @@ export function instrumentExportedHandlerEmail<T extends AnyExportedHandler>(
         },
       }),
   );
+}
+
+/**
+ * Wraps the email method of a WorkerEntrypoint (options/context already available).
+ */
+export function wrapWorkerEntrypointEmail(
+  email: UncheckedMethod,
+  options: CloudflareOptions,
+  context: ExecutionContext,
+): UncheckedMethod {
+  return new Proxy(email, {
+    apply(target, thisArg, args: [EmailMessage]) {
+      const [emailMessage] = args;
+
+      return wrapEmailHandler(emailMessage, options, context, () => Reflect.apply(target, thisArg, args));
+    },
+  });
 }

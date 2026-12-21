@@ -10,7 +10,13 @@ import { waitForInitialPageload } from './utils';
 test.describe('performance events', () => {
   test('capture a distributed pageload trace', async ({ page }) => {
     const traceSpansPromise = collectStreamedSpans('sveltekit-2', spansOfTrace => {
-      const hasClientSegment = spansOfTrace.some(span => span.name === '/users/[id]' && span.is_segment);
+      const hasClientSegment = spansOfTrace.some(
+        span =>
+          span.name === '/users/[id]' &&
+          span.is_segment &&
+          getSpanOp(span) === 'pageload' &&
+          span.attributes['url.path']?.value === '/users/123xyz',
+      );
       const hasServerSegment = spansOfTrace.some(span => span.name === 'GET /users/[id]' && span.is_segment);
       return hasClientSegment && hasServerSegment;
     });
@@ -221,12 +227,15 @@ test.describe('performance events', () => {
   });
 
   test('captures one navigation span per redirect', async ({ page }) => {
-    const collectNavigationTrace = (route: string) =>
-      collectStreamedSpansUntilSegment('sveltekit-2', span => getSpanOp(span) === 'navigation' && span.name === route);
+    const collectNavigationTrace = (route: string, path = route) =>
+      collectStreamedSpansUntilSegment(
+        'sveltekit-2',
+        span => getSpanOp(span) === 'navigation' && span.name === route && span.attributes['url.path']?.value === path,
+      );
 
     const redirect1TraceSpansPromise = collectNavigationTrace('/redirect1');
     const redirect2TraceSpansPromise = collectNavigationTrace('/redirect2');
-    const redirect3TraceSpansPromise = collectNavigationTrace('/users/[id]');
+    const redirect3TraceSpansPromise = collectNavigationTrace('/users/[id]', '/users/789');
 
     await waitForInitialPageload(page, { route: '/' });
 

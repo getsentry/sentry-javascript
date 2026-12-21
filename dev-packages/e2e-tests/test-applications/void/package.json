@@ -6,6 +6,8 @@
   "scripts": {
     "build": "vite build",
     "start": "PORT=3030 node --import ./instrument.mjs dist/ssr/index.js",
+    "start:bun": "PORT=3030 bun --preload ./instrument.bun.mjs dist/ssr/index.js",
+    "start:deno": "PORT=3030 deno run -A --preload=./instrument.deno.mjs dist/ssr/index.js",
     "start:cloudflare": "vite preview --port 3030 --strictPort",
     "test": "playwright test",
     "test:build": "rm -r durable-objects routes/api/native-counter.ts routes/ws && pnpm install && pnpm build",
@@ -14,8 +16,11 @@
   },
   "dependencies": {
     "@hono/node-server": "^1.19.0",
+    "@sentry/bun": "file:../../packed/sentry-bun-packed.tgz",
     "@sentry/cloudflare": "file:../../packed/sentry-cloudflare-packed.tgz",
+    "@sentry/deno": "file:../../packed/sentry-deno-packed.tgz",
     "@sentry/node": "file:../../packed/sentry-node-packed.tgz",
+    "hono": "^4.13.26",
     "void": "^1.12.2"
   },
   "devDependencies": {
@@ -31,6 +36,17 @@
         "runtime": "cloudflare",
         "build-command": "pnpm test:build:cloudflare",
         "label": "void (cloudflare)"
+      }
+    ],
+    "optionalVariants": [
+      {
+        "runtime": "bun",
+        "label": "void (bun)"
+      },
+      {
+        "runtime": "deno",
+        "deno-version": "v2.9.0",
+        "label": "void (deno)"
       }
     ]
   }

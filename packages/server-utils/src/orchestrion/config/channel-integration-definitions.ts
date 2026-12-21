@@ -53,6 +53,7 @@ export const CHANNEL_INTEGRATION_DEFINITIONS = [
   },
   { exportName: 'langGraphIntegration', modules: ['@langchain/langgraph'] },
   { exportName: 'mastraIntegration', modules: ['@mastra/core'] },
+  { exportName: 'tanstackAIIntegration', modules: ['@tanstack/ai'] },
   { exportName: 'flueIntegration', modules: ['@flue/runtime'] },
   { exportName: 'piAiIntegration', modules: ['@earendil-works/pi-ai'] },
   { exportName: 'piDurableIntegration', modules: ['@earendil-works/pi-durable'] },

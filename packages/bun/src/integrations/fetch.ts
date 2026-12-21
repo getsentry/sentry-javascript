@@ -1,8 +1,7 @@
 import { createFetchIntegration } from '@sentry/core';
 
 /**
- * Instruments outgoing `fetch` requests in Bun: creates spans, records breadcrumbs and
- * attaches trace propagation headers.
+ * Traces outgoing `fetch` requests, records breadcrumbs for them, and attaches trace propagation headers.
  */
 export const fetchIntegration = createFetchIntegration({
   name: 'Fetch',

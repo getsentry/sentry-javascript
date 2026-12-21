@@ -8,3 +8,7 @@ export const INTERNAL_REQUEST_ORIGIN = 'auto.http.hono.internal_request';
 // mounted into a parent and `wrapSubAppMiddleware` wraps its handlers. Read by `wrapMiddlewareWithSpan`
 // and `resolveRouteName`.
 export const SENTRY_HONO_MIDDLEWARE = '__SENTRY_HONO_MIDDLEWARE__';
+
+// A Sentry bundler plugin sets this property on the middleware that a framework registers (Void): `false` for
+// no span, a string for the name of the span. Read by `wrapMiddlewareWithSpan`.
+export const SENTRY_MIDDLEWARE_SPAN = '__SENTRY_MIDDLEWARE_SPAN__';

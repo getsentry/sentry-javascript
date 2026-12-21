@@ -58,9 +58,7 @@ const _langChainIntegration = ((options: LangChainOptions = {}) => {
     name: INTEGRATION_NAME,
     setup(client) {
       // Chat models only mutate the call args, so they subscribe without the
-      // async-context binding. Kept separate so a missing binding never defers
-      // them: on the bundler path the wait would push subscription past
-      // `Sentry.init()` and early calls would run with no subscriber.
+      // async-context binding.
       invokeOrchestrionInstrumentation(client, langchainModuleNames, instrumentChatModels, [options], {
         requiresTracingChannelBinding: false,
       });
@@ -149,8 +147,7 @@ function createEmbeddingsSpan(data: EmbeddingsChannelContext, options: LangChain
 }
 
 /**
- * Diagnostics-channel-based LangChain integration. Subscribes to the diagnostics_channels
- * injected into `@langchain/core`'s `BaseChatModel` (to inject the Sentry callback handler) and into
- * `@langchain/openai`'s embedding methods, so it requires the Sentry runtime hook or bundler plugin.
+ * Adds tracing for LangChain (`@langchain/core` >=0.1.0 <2) chat models, chains and tools, and for embeddings.
+ * Requires the Sentry runtime hook (`--import`) or a Sentry bundler plugin.
  */
 export const langChainIntegration = /* @__PURE__ */ defineIntegration(_langChainIntegration);
