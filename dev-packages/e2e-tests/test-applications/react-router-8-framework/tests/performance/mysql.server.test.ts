@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { collectStreamedSpans, getSpanOp } from '@sentry-internal/test-utils';
 import { APP_NAME } from '../constants';
@@ -6,14 +7,17 @@ import { APP_NAME } from '../constants';
 // `SELECT`. `db.query.text` is what tells them apart.
 test.describe('server - mysql db spans', () => {
   test('a real mysql query emits a db span with orchestrion-channel attributes', async ({ request }) => {
+    const traceId = randomUUID().replaceAll('-', '');
     const spansPromise = collectStreamedSpans(
       APP_NAME,
       spansOfTrace =>
-        spansOfTrace.some(span => getSpanOp(span) === 'http.server' && span.is_segment) &&
+        spansOfTrace.some(span => getSpanOp(span) === 'http.server' && span.is_segment && span.trace_id === traceId) &&
         spansOfTrace.some(span => getSpanOp(span) === 'db'),
     );
 
-    const res = await request.get('/performance/db-mysql');
+    const res = await request.get('/performance/db-mysql', {
+      headers: { 'sentry-trace': `${traceId}-1121201211212012-1` },
+    });
     expect(res.status()).toBe(200);
 
     const spans = await spansPromise;
@@ -30,14 +34,17 @@ test.describe('server - mysql db spans', () => {
   });
 
   test('a nested query lands on the same segment (async context restored)', async ({ request }) => {
+    const traceId = randomUUID().replaceAll('-', '');
     const spansPromise = collectStreamedSpans(
       APP_NAME,
       spansOfTrace =>
-        spansOfTrace.some(span => getSpanOp(span) === 'http.server' && span.is_segment) &&
+        spansOfTrace.some(span => getSpanOp(span) === 'http.server' && span.is_segment && span.trace_id === traceId) &&
         spansOfTrace.filter(span => getSpanOp(span) === 'db').length >= 2,
     );
 
-    const res = await request.get('/performance/db-mysql');
+    const res = await request.get('/performance/db-mysql', {
+      headers: { 'sentry-trace': `${traceId}-1121201211212012-1` },
+    });
     expect(res.status()).toBe(200);
 
     const spans = await spansPromise;

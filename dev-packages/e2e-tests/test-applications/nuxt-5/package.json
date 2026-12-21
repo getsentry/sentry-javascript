@@ -39,6 +39,7 @@
     "@sentry/nuxt": "file:../../packed/sentry-nuxt-packed.tgz",
     "db0": "^0.4.2",
     "mongoose": "^9.10.2",
+    "mysql": "^2.18.1",
     "nitro": "latest",
     "ofetch": "^2.0.0-alpha.3",
     "nuxt": "npm:nuxt-nightly@5x",
@@ -61,6 +62,11 @@
         "build-command": "pnpm install",
         "assert-command": "pnpm test:dev",
         "label": "nuxt-5 (development)"
+      },
+      {
+        "build-command": "E2E_TEST_VITE_SERVER=true pnpm test:build",
+        "assert-command": "E2E_TEST_VITE_SERVER=true pnpm test:prod",
+        "label": "nuxt-5 (Vite server)"
       },
       {
         "build-command": "pnpm test:build:kv-cache",

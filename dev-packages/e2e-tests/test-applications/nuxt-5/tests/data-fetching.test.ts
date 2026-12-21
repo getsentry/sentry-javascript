@@ -4,6 +4,7 @@ import { CACHE_PUT, DB_QUERY, FUNCTION, MIDDLEWARE } from '@sentry/conventions/o
 import { expect, test } from '@playwright/test';
 import { collectStreamedSpans, getSpanOp } from '@sentry-internal/test-utils';
 import type { SerializedStreamedSpan } from '@sentry-internal/test-utils';
+import { isViteServer, NITRO_ONLY } from './isViteServer';
 import { DB_ORIGIN } from './runtime';
 
 const DATA_ORIGIN = 'auto.function.nuxt.data';
@@ -32,6 +33,7 @@ async function requestPage(
   return spansPromise;
 }
 
+/** On the Vite server, the fetch of an API route renders a page inside the data span, so the name alone is not enough. */
 function getPageRenderSpan(spans: SerializedStreamedSpan[]): SerializedStreamedSpan | undefined {
   const rootSpan = spans.find(span => span.is_segment);
 
@@ -97,6 +99,8 @@ test('makes each `useFetch` span a child of the render span', async ({ request }
 });
 
 test.describe('spans of the API route that a `useFetch` call fetches on the server', () => {
+  test.skip(isViteServer, NITRO_ONLY);
+
   test('makes the storage span a child of the `useFetch` span', async ({ request }) => {
     const spans = await requestPage(
       request,

@@ -132,7 +132,7 @@ export function supportsReferrerPolicy(): boolean {
 
   try {
     new Request('_', {
-      referrerPolicy: 'origin' as ReferrerPolicy,
+      referrerPolicy: 'origin',
     });
     return true;
   } catch {

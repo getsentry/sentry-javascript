@@ -1,6 +1,6 @@
 {
   "name": "@sentry/nestjs",
-  "version": "11.28.0",
+  "version": "11.29.0",
   "description": "Official Sentry SDK for NestJS",
   "repository": "git://github.com/getsentry/sentry-javascript.git",
   "homepage": "https://github.com/getsentry/sentry-javascript/tree/master/packages/nestjs",
@@ -55,14 +55,14 @@
   },
   "dependencies": {
     "@sentry/conventions": "^0.38.0",
-    "@sentry/core": "11.28.0",
-    "@sentry/node": "11.28.0",
-    "@sentry/server-utils": "11.28.0"
+    "@sentry/core": "11.29.0",
+    "@sentry/node": "11.29.0",
+    "@sentry/server-utils": "11.29.0"
   },
   "devDependencies": {
     "@nestjs/common": "^10.4.22",
     "@nestjs/core": "^10.4.22",
-    "@sentry-internal/rollup-utils": "11.28.0",
+    "@sentry-internal/rollup-utils": "11.29.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2"
   },
@@ -75,8 +75,8 @@
     "build:dev": "pnpm run build",
     "build:transpile": "rolldown -c rollup.npm.config.mjs",
     "build:types": "pnpm run build:types:core && pnpm run build:types:setup",
-    "build:types:core": "tsc -p tsconfig.types.json",
-    "build:types:setup": "tsc -p tsconfig.setup-types.json",
+    "build:types:core": "tsrs -p tsconfig.types.json",
+    "build:types:setup": "tsrs -p tsconfig.setup-types.json",
     "build:tarball": "pnpm pack",
     "clean": "node ../../scripts/rm.mjs build coverage sentry-nestjs-*.tgz ./*.d.ts ./*.d.ts.map",
     "lint:fix": "oxlint . --fix --type-aware",
