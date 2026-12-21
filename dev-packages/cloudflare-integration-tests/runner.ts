@@ -233,6 +233,12 @@ export function createRunner(...paths: string[]) {
       types.forEach(t => ignored.add(t));
       return this;
     },
+    unignore: function (...types: EnvelopeItemType[]) {
+      for (const t of types) {
+        ignored.delete(t);
+      }
+      return this;
+    },
     start: function (signal?: AbortSignal): StartResult {
       let child: ReturnType<typeof spawn> | undefined;
       let childSubWorker: ReturnType<typeof spawn> | undefined;
