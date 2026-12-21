@@ -189,34 +189,38 @@ describeWithDockerCompose('neon auto instrumentation', { workingDirectory: [__di
 
   describe('websocket pool', () => {
     createEsmAndCjsTests(__dirname, 'scenario-pool.mjs', 'instrument.mjs', (createTestRunner, test) => {
-      // On Bun and Deno the pool's connect callback runs outside the segment's async context, so
+      // On Deno and Bun 1.3 the pool's connect callback runs outside the segment's async context, so
       // the queries it issues have no parent span.
-      test.runIf(supports({ runtimes: ['node'] }))('instruments `Pool` queries', { timeout: 90_000 }, async () => {
-        const runner = createTestRunner();
-        const spansPromise = runner.collectStreamedSpansUntilSegment('Test Span');
+      test.runIf(supports({ runtimes: ['node', 'bun'], bunMin: '1.4.5' }))(
+        'instruments `Pool` queries',
+        { timeout: 90_000 },
+        async () => {
+          const runner = createTestRunner();
+          const spansPromise = runner.collectStreamedSpansUntilSegment('Test Span');
 
-        await runner.start().completed();
+          await runner.start().completed();
 
-        const spans = await spansPromise;
-        const segment = spans.find(span => span.is_segment && span.name === 'Test Span');
-        expect(segment).toBeDefined();
+          const spans = await spansPromise;
+          const segment = spans.find(span => span.is_segment && span.name === 'Test Span');
+          expect(segment).toBeDefined();
 
-        const neonSpans = getNeonSpans(spans);
-        expect(neonSpans.every(span => span.parent_span_id === segment!.span_id)).toBe(true);
-        expect(neonSpans).toEqual([
-          expectedDbSpan({
-            name: 'SELECT pg_catalog.pg_user',
-            operation: 'SELECT',
-            statement: 'SELECT "email", "name" FROM pg_catalog.pg_user LIMIT ?',
-            status: 'error',
-          }),
-          expectedDbSpan({
-            name: 'SELECT pg_catalog.pg_user',
-            operation: 'SELECT',
-            statement: 'SELECT "usename" FROM pg_catalog.pg_user',
-          }),
-        ]);
-      });
+          const neonSpans = getNeonSpans(spans);
+          expect(neonSpans.every(span => span.parent_span_id === segment!.span_id)).toBe(true);
+          expect(neonSpans).toEqual([
+            expectedDbSpan({
+              name: 'SELECT pg_catalog.pg_user',
+              operation: 'SELECT',
+              statement: 'SELECT "email", "name" FROM pg_catalog.pg_user LIMIT ?',
+              status: 'error',
+            }),
+            expectedDbSpan({
+              name: 'SELECT pg_catalog.pg_user',
+              operation: 'SELECT',
+              statement: 'SELECT "usename" FROM pg_catalog.pg_user',
+            }),
+          ]);
+        },
+      );
     });
   });
 });

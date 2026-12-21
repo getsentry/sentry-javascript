@@ -3,17 +3,16 @@
 // Node suite, and a suite or test that fails only on older Bun versions runs with
 // `supports({ bunMin })`. Neither is listed here.
 
-// Node-only features: ANR and native thread watchdogs, child processes, the AWS Lambda Node runtime,
-// `node:sqlite`, which `flue` needs, and the Vercel keep-alive, which needs `http.server.response.finish`.
+// Node-only features: ANR and native thread watchdogs, child processes and the AWS Lambda Node
+// runtime. On Bun the AWS SDK spans also have an error status and miss the response attributes.
 const NODE_ONLY = [
   'suites/anr/test.ts',
   'suites/aws-lambda-web/**',
-  'suites/aws-serverless/**',
+  'suites/aws-serverless/aws-integration/test.ts',
+  'suites/aws-serverless/bedrock/test.ts',
   'suites/breadcrumbs/**',
   'suites/child-process/test.ts',
   'suites/thread-blocked-native/test.ts',
-  'suites/tracing/flue/test.ts',
-  'suites/vercel/keep-alive/test.ts',
 ];
 
 // Bun does not publish `http.server.request.start`, so `@sentry/node` creates no `http.server`
@@ -68,6 +67,7 @@ const NO_FETCH_INSTRUMENTATION = [
 // The `node-suites-bun-build` and `node-suites-bun-run` projects run these suites.
 // See https://github.com/getsentry/sentry-javascript/issues/23882
 export const NO_AUTO_INSTRUMENTATION = [
+  'suites/aws-serverless/graphql/**',
   'suites/cron/cron-integration/test.ts',
   'suites/cron/node-cron/integration/test.ts',
   'suites/cron/node-schedule-integration/test.ts',
@@ -85,6 +85,7 @@ export const NO_AUTO_INSTRUMENTATION = [
   'suites/tracing/clickhouse/test.ts',
   'suites/tracing/dataloader/test.ts',
   'suites/tracing/fastify/test.ts',
+  'suites/tracing/flue/test.ts',
   'suites/tracing/genericPool-v2/test.ts',
   'suites/tracing/genericPool/test.ts',
   'suites/tracing/is-localhost/test.ts',
@@ -159,13 +160,8 @@ const NO_NATIVE_NODE_FETCH_INTEGRATION = [
 
 // `@sentry/bun` creates `http.server` spans with `bunHttpServerIntegration`, not `httpIntegration`.
 // Its spans differ: response headers become attributes, there is no `http.response.status_text`,
-// and the span name has no route. A server that sets `emit` back to the `emit` it had before its
-// first request gets no spans after that. And an error that reaches the server does not mark
-// the request session as crashed.
-const HTTP_SERVER_SPANS_DIFFER = [
-  'suites/sessions/server-without-process-session/test.ts',
-  'suites/tracing/httpIntegration/test.ts',
-];
+// and the span name has no route.
+const HTTP_SERVER_SPANS_DIFFER = ['suites/tracing/httpIntegration/test.ts'];
 
 // With `@sentry/bun`, these suites fail only because they need Express spans or route names,
 // which `bun run` creates only with `@sentry/bun/import` on Bun 1.5 or later. The
@@ -210,6 +206,10 @@ export const SENTRY_BUN_BEFORE_1_4_EXCLUDE = [
   'suites/tracing/ignoreSpans/continued-trace-http-client/test.ts',
 ];
 
+// Excluded in `node-suites-sentry-bun` only before Bun 1.5, where an error that reaches the server
+// does not mark the request session as crashed.
+export const SENTRY_BUN_BEFORE_1_5_EXCLUDE = ['suites/sessions/server-without-process-session/test.ts'];
+
 export const SENTRY_BUN_EXCLUDE = [
   ...BUN_DROPS_PIPELINED_REQUESTS,
   ...HTTP_SERVER_SPANS_DIFFER,
@@ -224,10 +224,16 @@ export const SENTRY_BUN_EXCLUDE = [
 // they wait until their module loads.
 const BUN_BUILD_EAGER_SUBSCRIPTION = ['suites/tracing/orchestrion-lazy-registration/test.ts'];
 
-// The first `init()` has no DSN, so `bunHttpServerIntegration` is not set up, and the suite then
-// adds only `httpIntegration`. On Bun that does not isolate requests, because Bun does not publish
-// `http.server.request.start`.
-const BUN_BUILD_NO_HTTP_SERVER_INTEGRATION = ['suites/express/multiple-init/test.ts'];
+// Before Bun 1.5, Bun does not publish `http.server.request.start`, so only
+// `bunHttpServerIntegration` creates `http.server` spans and isolates requests.
+// - `multiple-init`: the first `init()` has no DSN, so that integration is not set up, and the suite
+//   then adds only `httpIntegration`.
+// - `hono-sdk`: the suite tests `@sentry/hono/node`, which builds on `@sentry/node`.
+const BUN_1_4_NO_HTTP_SERVER_CHANNEL = ['suites/express/multiple-init/test.ts', 'suites/hono-sdk/test.ts'];
+
+// LangChain `initChatModel` calls `import(config.package)` to load the provider at runtime, so the
+// bundle does not contain it. Before Bun 1.5, `init()` cannot inject the channels into it either.
+const BUN_1_4_RUNTIME_LOADED_MODULE = ['suites/tracing/langchain/v1/tracing/test.ts'];
 
 // `@mistralai/mistralai` v3+ statically imports its optional peer `@livekit/rtc-node`, so Bun cannot
 // bundle the scenarios. `mistral-v2` still covers Mistral here.
@@ -247,19 +253,9 @@ const BUN_BUILD_UNBUNDLEABLE_DEPENDENCY = [
   'suites/tracing/together-ai/test.ts',
 ];
 
-// The library loads a module at runtime, which the bundle does not contain, so the build plugin
-// does not instrument it. LangChain `initChatModel` calls `import(config.package)` to load the
-// provider. The Mastra integration loads `@mastra/observability` when the app configures no
-// observability.
-const BUN_BUILD_RUNTIME_LOADED_MODULE = [
-  'suites/tracing/langchain/v1/tracing/test.ts',
-  'suites/tracing/mastra/core/observability/test.ts',
-];
-
-// The suite tests `@sentry/hono/node`, which builds on `@sentry/node` and creates no `http.server`
-// spans on Bun. `@sentry/hono/bun` takes its options in `sentry(app, options)` instead of a separate
-// `init()`, so the scenario cannot use it. `suites/hono-sdk` in this package tests `@sentry/hono/bun`.
-const HONO_NODE_SDK = ['suites/hono-sdk/test.ts'];
+// The Mastra integration loads `@mastra/observability` at runtime when the app configures no
+// observability. The bundle does not contain it, so the build plugin does not instrument it.
+const BUN_BUILD_RUNTIME_LOADED_MODULE = ['suites/tracing/mastra/core/observability/test.ts'];
 
 // Before Bun 1.4, Bun does not publish `http.client.request.created`, and `@sentry/node` picks the
 // channel from the Node version that Bun reports. So outgoing `node:http` requests get no
@@ -282,22 +278,27 @@ const BUN_1_3_NO_V8_IS_BUILDING_SNAPSHOT = [
   'suites/tracing/mongoose-v9/test.ts',
 ];
 
+// Bun 1.3 has no `node:sqlite`, which `flue` needs.
+const BUN_1_3_NO_SQLITE = ['suites/tracing/flue/test.ts'];
+
 // Excluded in `node-suites-bun-build` only before Bun 1.4.
 export const BUN_BUILD_BEFORE_1_4_EXCLUDE = [
   ...BUN_1_3_NO_HTTP_CLIENT_CHANNEL,
   ...BUN_1_3_BUNDLES_CJS_OUT_OF_ORDER,
   ...BUN_1_3_NO_V8_IS_BUILDING_SNAPSHOT,
+  ...BUN_1_3_NO_SQLITE,
 ];
+
+// Excluded in `node-suites-bun-build` only before Bun 1.5.
+export const BUN_BUILD_BEFORE_1_5_EXCLUDE = [...BUN_1_4_NO_HTTP_SERVER_CHANNEL, ...BUN_1_4_RUNTIME_LOADED_MODULE];
 
 export const BUN_BUILD_EXCLUDE = [
   '**/node_modules/**',
   // SQL Server runs in the dedicated Node/x86 CI job.
   'suites/tracing/tedious/test.ts',
   ...BUN_BUILD_EAGER_SUBSCRIPTION,
-  ...BUN_BUILD_NO_HTTP_SERVER_INTEGRATION,
   ...BUN_BUILD_UNBUNDLEABLE_DEPENDENCY,
   ...BUN_BUILD_RUNTIME_LOADED_MODULE,
-  ...HONO_NODE_SDK,
 ];
 
 // The `bun run` project (`node-suites-bun-run`) runs the suites of `NO_AUTO_INSTRUMENTATION` and
