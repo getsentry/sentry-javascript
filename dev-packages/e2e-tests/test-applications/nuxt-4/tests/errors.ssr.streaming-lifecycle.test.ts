@@ -97,7 +97,7 @@ test.describe('page that fails during SSR', () => {
   test('does not capture the 404 of a URL that matches no page', async ({ request }) => {
     const receivedErrors = await collectErrorsDuringRequest(request, '/products/unknown');
 
-    expect(receivedErrors.filter(errorEvent => hasErrorMessage(errorEvent, 'Page not found'))).toEqual([]);
+    expect(receivedErrors.filter(errorEvent => errorEvent.request?.url?.endsWith('/products/unknown'))).toEqual([]);
   });
 
   test('marks the root span as errored', async ({ request }) => {
