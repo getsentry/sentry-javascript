@@ -6,7 +6,7 @@
 
 ### Important Changes
 
-- **feat(nestjs): Capture unhandled HTTP and RPC errors automatically ([#27559](https://github.com/getsentry/sentry-javascript/issues/27559))**
+- **feat(nestjs): Capture unhandled HTTP and RPC errors automatically ([#27723](https://github.com/getsentry/sentry-javascript/pull/27723))**
 
   `@sentry/nestjs` now reports unhandled errors in HTTP and microservice (RPC) handlers without `SentryGlobalFilter`.
   `HttpException`, `RpcException` and errors that Nest answers with a 4xx status are not reported.
