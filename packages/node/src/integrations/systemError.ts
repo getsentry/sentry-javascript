@@ -39,7 +39,7 @@ type Options = {
 };
 
 /**
- * Captures context for Node.js SystemError errors.
+ * Adds the details of Node.js system errors (such as `ECONNREFUSED`), like the error code and syscall, to events.
  */
 export const systemErrorIntegration = /* @__PURE__ */ defineIntegration((options: Options = {}) => {
   return {

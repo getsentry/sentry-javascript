@@ -74,7 +74,7 @@ function warnIfPiAiNotInstrumented(): void {
 
 function getPiAiInstrumentationHint(): string {
   if (isBun()) {
-    return 'On Bun 1.4.6 or later, run your app with `bun --preload @sentry/bun/import app.ts`. Or build it with `sentryBunPlugin()` from `@sentry/bun/plugin`.';
+    return 'On Bun 1.5 or later, run your app with `bun --preload @sentry/bun/import app.ts`. Or build it with `sentryBunPlugin()` from `@sentry/bun/plugin`.';
   }
   if (isDeno()) {
     return 'Run your app with `deno run --preload=npm:@sentry/deno/import app.ts`.';
@@ -130,6 +130,7 @@ export function createFlueInstrumentation(options: FlueOptions = {}): FlueInstru
   // A plain map: the entry is removed in a `finally`, so it is bounded by concurrent agent runs.
   const agentSpans = new Map<string, Span>();
   // Capped, unlike the above: these are keyed off ids that only a matching end observation removes.
+  const taskAgents = new LRUMap<string, string>(MAX_TRACKED_FLUE_SPANS);
   const toolSpans: SpanTracker = new LRUMap(MAX_TRACKED_FLUE_SPANS);
   // Capped: a submission admitted here but run by another process never settles here.
   const admissions = new LRUMap<string, Admission>(MAX_TRACKED_FLUE_SPANS);
@@ -174,15 +175,16 @@ export function createFlueInstrumentation(options: FlueOptions = {}): FlueInstru
         return next();
       }
 
+      const agentName = ctx.taskId ? (taskAgents.get(ctx.taskId) ?? ctx.agentName) : ctx.agentName;
       const openAgentSpan = () =>
         startSpan(
           {
-            name: `invoke_agent ${ctx.agentName ?? 'agent'}`,
+            name: `invoke_agent ${agentName ?? 'agent'}`,
             op: getGenAiSpanOp('invoke_agent'),
             attributes: {
               [SENTRY_ORIGIN]: FLUE_ORIGIN,
               [GEN_AI_OPERATION_NAME]: 'invoke_agent',
-              [GEN_AI_AGENT_NAME]: ctx.agentName,
+              [GEN_AI_AGENT_NAME]: agentName,
               [GEN_AI_CONVERSATION_ID]: ctx.conversationId,
             },
           },
@@ -222,7 +224,8 @@ export function createFlueInstrumentation(options: FlueOptions = {}): FlueInstru
         if (observation.conversationId) {
           agentSpan.setAttribute(GEN_AI_CONVERSATION_ID, observation.conversationId);
         }
-        if (observation.agentName) {
+        // Flue reports the root name even on observations for a delegated task.
+        if (observation.agentName && !observation.taskId) {
           agentSpan.setAttribute(GEN_AI_AGENT_NAME, observation.agentName);
           agentSpan.updateName(`invoke_agent ${observation.agentName}`);
         }
@@ -241,6 +244,16 @@ export function createFlueInstrumentation(options: FlueOptions = {}): FlueInstru
         case 'submission_settled':
           if (observation.submissionId) {
             admissions.remove(observation.submissionId);
+          }
+          return;
+        case 'task_start':
+          if (observation.taskId && observation.agent) {
+            taskAgents.set(observation.taskId, observation.agent);
+          }
+          return;
+        case 'task':
+          if (observation.taskId) {
+            taskAgents.remove(observation.taskId);
           }
           return;
         case 'tool_start':
@@ -262,6 +275,7 @@ export function createFlueInstrumentation(options: FlueOptions = {}): FlueInstru
       for (const span of toolSpans.values()) {
         span.end();
       }
+      taskAgents.clear();
       agentSpans.clear();
       admissions.clear();
       toolSpans.clear();

@@ -1,5 +1,5 @@
 import * as diagnosticsChannel from 'node:diagnostics_channel';
-import { addNonEnumerableProperty, debug, startInactiveSpan, waitForTracingChannelBinding } from '@sentry/core';
+import { addNonEnumerableProperty, debug, startInactiveSpan } from '@sentry/core';
 import type { OrchestrionChannelContext } from '@sentry/server-utils';
 import { bindTracingChannelToSpan } from '@sentry/server-utils';
 import { nestjsChannels as CHANNELS } from '@sentry/server-utils/orchestrion/config';
@@ -120,22 +120,13 @@ export function subscribeToNestChannels(): void {
   // App-creation span: `bindTracingChannelToSpan` opens the span on
   // `start`, makes it the active context for the bootstrap, and ends it
   // on `asyncEnd` (or `end` if `create` throws synchronously).
-  //
-  // `bindTracingChannelToSpan` uses `bindStore`, which needs the
-  // async-context binding registered after integration `setupOnce`; defer
-  // until it's available. Only this bind is deferred (it fires at
-  // `NestFactory.create`, so a retry tick is fine); the plain `.subscribe`
-  // calls below stay synchronous because the decorator channels fire at
-  // module-load time, which a deferred subscription could miss.
-  waitForTracingChannelBinding(() => {
-    bindTracingChannelToSpan(
-      diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.NESTJS_APP_CREATION),
-      data => {
-        const moduleCls = data.arguments?.[0] as { name?: string } | undefined;
-        return startInactiveSpan(getAppCreationSpanOptions(data.moduleVersion, moduleCls?.name));
-      },
-    );
-  });
+  bindTracingChannelToSpan(
+    diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.NESTJS_APP_CREATION),
+    data => {
+      const moduleCls = data.arguments?.[0] as { name?: string } | undefined;
+      return startInactiveSpan(getAppCreationSpanOptions(data.moduleVersion, moduleCls?.name));
+    },
+  );
 
   // request_context + request_handler. `RouterExecutionContext.create`
   // runs once per route at setup: it receives `(instance, callback, ...)`

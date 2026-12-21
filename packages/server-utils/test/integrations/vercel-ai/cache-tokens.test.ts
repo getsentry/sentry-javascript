@@ -69,6 +69,75 @@ describe('Vercel AI SDK cache tokens', () => {
     expect(data[GEN_AI_USAGE_CACHE_CREATION_INPUT_TOKENS]).toBeUndefined();
   });
 
+  it('adds the cache to v5 Anthropic `inputTokens`, which leaves it out', () => {
+    const data = runSpan('languageModelCall', {
+      usage: { inputTokens: 40, outputTokens: 120, totalTokens: 160, cachedInputTokens: 2048 },
+      providerMetadata: {
+        anthropic: {
+          usage: {
+            input_tokens: 40,
+            cache_read_input_tokens: 2048,
+            cache_creation_input_tokens: 512,
+            output_tokens: 120,
+          },
+          cacheCreationInputTokens: 512,
+        },
+      },
+    });
+
+    expect(data[GEN_AI_USAGE_INPUT_TOKENS]).toBe(2600);
+    expect(data[GEN_AI_USAGE_OUTPUT_TOKENS]).toBe(120);
+    expect(data[GEN_AI_USAGE_TOTAL_TOKENS]).toBe(2720);
+    expect(data[GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS]).toBe(2048);
+    expect(data[GEN_AI_USAGE_CACHE_CREATION_INPUT_TOKENS]).toBe(512);
+  });
+
+  it.each([
+    {
+      name: 'v4 Anthropic `promptTokens`',
+      usage: { promptTokens: 40, completionTokens: 120, totalTokens: 160 },
+      providerMetadata: { anthropic: { cacheCreationInputTokens: 512, cacheReadInputTokens: 2048 } },
+    },
+    {
+      name: 'v5 Bedrock `inputTokens`',
+      usage: { inputTokens: 40, outputTokens: 120, totalTokens: 160, cachedInputTokens: 2048 },
+      providerMetadata: { bedrock: { usage: { cacheWriteInputTokens: 512 } } },
+    },
+  ])('adds the cache to $name, which leaves it out', ({ usage, providerMetadata }) => {
+    const data = runSpan('languageModelCall', { usage, providerMetadata });
+
+    expect(data[GEN_AI_USAGE_INPUT_TOKENS]).toBe(2600);
+    expect(data[GEN_AI_USAGE_TOTAL_TOKENS]).toBe(2720);
+    expect(data[GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS]).toBe(2048);
+    expect(data[GEN_AI_USAGE_CACHE_CREATION_INPUT_TOKENS]).toBe(512);
+  });
+
+  it('does not add the cache again to v6 Anthropic `inputTokens`, which already include it', () => {
+    const data = runSpan('languageModelCall', {
+      usage: {
+        inputTokens: 2600,
+        inputTokenDetails: { noCacheTokens: 40, cacheReadTokens: 2048, cacheWriteTokens: 512 },
+        outputTokens: 120,
+        totalTokens: 2720,
+        cachedInputTokens: 2048,
+      },
+      providerMetadata: {
+        anthropic: {
+          usage: {
+            input_tokens: 40,
+            cache_read_input_tokens: 2048,
+            cache_creation_input_tokens: 512,
+            output_tokens: 120,
+          },
+          cacheCreationInputTokens: 512,
+        },
+      },
+    });
+
+    expect(data[GEN_AI_USAGE_INPUT_TOKENS]).toBe(2600);
+    expect(data[GEN_AI_USAGE_TOTAL_TOKENS]).toBe(2720);
+  });
+
   it('reads v6 `inputTokenDetails` cache read and write counts', () => {
     const data = runSpan('languageModelCall', {
       usage: {
