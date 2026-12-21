@@ -195,6 +195,15 @@ describe('@Cron() monitoring', () => {
     expect(sentCheckIns().map(([slug]) => slug)).toEqual(['job-2', 'job-2']);
   });
 
+  it('skips a job whose name maps to the same Sentry monitor as another job', () => {
+    initClient({ monitorCronJobs: true });
+    vi.spyOn(SentryCore.debug, 'warn').mockImplementation(() => undefined);
+    decorate('Jobs', [cron('* * * * *', { name: 'Nightly-Sync', timeZone: 'UTC' })])();
+    decorate('Jobs', [cron('* * * * *', { name: 'nightly-sync', timeZone: 'UTC' })])();
+
+    expect(sentCheckIns().map(([slug]) => slug)).toEqual(['Nightly-Sync', 'Nightly-Sync']);
+  });
+
   it('skips one-off jobs', () => {
     initClient({ monitorCronJobs: true });
     decorate('Jobs', [cron(new Date(), { name: 'once' })])();

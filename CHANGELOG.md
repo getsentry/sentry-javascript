@@ -10,6 +10,10 @@
 
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 
+- **fix(server-utils): Skip cron jobs whose Sentry monitor slug is empty or taken ([#27553](https://github.com/getsentry/sentry-javascript/pull/27553))**
+
+  The cron integrations and `monitorCronJobs` in NestJS skip a job whose name Sentry turns into an empty monitor slug, like `邮件`, which made Sentry create a new monitor on every check-in. They also skip a job whose name maps to the same monitor as another job's, like `Nightly-Sync` and `nightly-sync`.
+
 ## 11.28.0
 
 ### Important Changes

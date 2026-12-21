@@ -1,4 +1,4 @@
-import { getCurrentScope, setCurrentClient } from '@sentry/core';
+import { debug, getCurrentScope, setCurrentClient } from '@sentry/core';
 import { describe, expect, it, vi } from 'vitest';
 import { cronExpressionToMonitorConfig, shouldMonitorJob, wrapScheduledJob } from '../../src/utils/cronMonitoring';
 import { getDefaultTestClientOptions, TestClient } from '../mocks/client';
@@ -260,6 +260,12 @@ describe('shouldMonitorJob', () => {
   it('skips jobs that `Sentry.cron.instrument*` already monitors', () => {
     const monitored = Object.assign((): void => {}, { [Symbol.for('sentry.cron.monitored')]: true });
     expect(shouldMonitorJob('job', monitored, undefined)).toBe(false);
+  });
+  it('skips a job whose name maps to the same Sentry monitor as another job', () => {
+    vi.spyOn(debug, 'warn').mockImplementation(() => undefined);
+    expect(shouldMonitorJob('Nightly-Sync', job, undefined)).toBe(true);
+    expect(shouldMonitorJob('nightly-sync', job, undefined)).toBe(false);
+    expect(shouldMonitorJob('邮件', job, undefined)).toBe(false);
   });
 });
 
