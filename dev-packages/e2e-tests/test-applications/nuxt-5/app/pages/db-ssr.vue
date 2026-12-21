@@ -3,7 +3,7 @@ import { useAsyncData } from '#imports';
 
 // Server routes do not exist on the Vite server, so the page queries the database while it renders.
 const { data: solution } = await useAsyncData('db-ssr', async () => {
-  // `mysql` only runs on Node, so it must stay out of the client bundle.
+  // `mysql` only runs on the server, so it must stay out of the client bundle.
   if (!import.meta.server) {
     return null;
   }

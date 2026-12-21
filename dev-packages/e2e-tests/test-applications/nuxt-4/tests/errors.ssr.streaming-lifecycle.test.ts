@@ -7,15 +7,14 @@ import {
   waitForStreamedSpan,
 } from '@sentry-internal/test-utils';
 import type { SerializedStreamedSpan } from '@sentry-internal/test-utils';
-import { isViteServer, NITRO_ONLY } from './isViteServer';
 
 type EnvelopeItem = Parameters<Parameters<typeof waitForEnvelopeItem>[1]>[0];
 type SentryErrorEvent = Awaited<ReturnType<typeof waitForError>>;
 
 const SSR_ERROR_PATH = '/ssr-error';
 const SSR_ERROR_MESSAGE = 'Nuxt 4 SSR error';
-// A page that every server API renders. The test requests it after the failing page, so its root span arrives
-// after every event of the failing request.
+// The test requests this page after the failing page, so its root span arrives after every event of the failing
+// request.
 const BARRIER_PATH = '/test-param/ssr-error-barrier';
 
 function getErrorEvents([header, payload]: EnvelopeItem): SentryErrorEvent[] {
@@ -39,8 +38,6 @@ function waitForRootSpan() {
 
 test.describe('page that fails during SSR', () => {
   test('captures the error exactly once', async ({ request }) => {
-    test.fail(isViteServer, 'Known bug: the Vite server has no error hook, so the SDK captures no SSR error');
-
     const requestId = `${Date.now()}`;
     // One listener for events and spans, so it has every event that the proxy received before the barrier span.
     const receivedErrors: SentryErrorEvent[] = [];
@@ -63,8 +60,6 @@ test.describe('page that fails during SSR', () => {
   });
 
   test('reports the error through the Nitro error hook', async ({ request }) => {
-    test.skip(isViteServer, NITRO_ONLY);
-
     const errorPromise = waitForError('nuxt-4', errorEvent => hasErrorMessage(errorEvent, SSR_ERROR_MESSAGE));
 
     await request.get(SSR_ERROR_PATH);
@@ -119,7 +114,7 @@ test.describe('page that fails during SSR', () => {
   test('names the root span after the page route', async ({ request }) => {
     test.fail(
       true,
-      'Known bug: the root span of a failed render gets no page route. On Nitro, it takes the name of the internal `/__nuxt_error` request. On the Vite server, the name is `GET`',
+      'Known bug: the root span of a failed render gets no page route, but the name of the internal `/__nuxt_error` request',
     );
 
     const rootSpanPromise = waitForRootSpan();

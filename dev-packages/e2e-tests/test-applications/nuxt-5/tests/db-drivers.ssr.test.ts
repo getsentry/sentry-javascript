@@ -3,7 +3,7 @@ import { collectStreamedSpansUntilSegment } from '@sentry-internal/test-utils';
 
 test('Instruments mysql in a page that queries the database while it renders', async ({ baseURL }) => {
   const spansPromise = collectStreamedSpansUntilSegment(
-    'nuxt-4',
+    'nuxt-5',
     span => span.attributes['url.path']?.value === '/db-ssr',
   );
 
