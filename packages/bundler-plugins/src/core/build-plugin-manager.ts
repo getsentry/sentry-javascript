@@ -969,7 +969,7 @@ export function createSentryBuildPluginManager(
             }
             handleRecoverableError(
               new Error(
-                `Could not prepare ${path.relative(process.cwd(), chunkPath)} for upload (${result.reason}), so it is not uploaded and its source map ${path.relative(process.cwd(), input.lostMapPath)} was removed from the build output.`,
+                `Could not prepare ${path.relative(process.cwd(), chunkPath)} for upload (${result.reason}), so it is not uploaded and its source map was removed from the build output (${path.relative(process.cwd(), input.lostMapPath)}).`,
               ),
               false,
             );
