@@ -28,4 +28,4 @@ const _graphqlClientIntegration = ((options: GraphQLClientOptions) =>
  * });
  * ```
  */
-export const graphqlClientIntegration = defineIntegration(_graphqlClientIntegration);
+export const graphqlClientIntegration = /* @__PURE__ */ defineIntegration(_graphqlClientIntegration);
