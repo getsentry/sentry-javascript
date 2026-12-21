@@ -3,8 +3,7 @@
 // Node suite, and a suite or test that fails only on older Bun versions runs with
 // `supports({ bunMin })`. Neither is listed here.
 
-// Node-only features: ANR and native thread watchdogs, child processes and the AWS Lambda Node
-// runtime. On Bun the AWS SDK spans also have an error status and miss the response attributes.
+// Node-only features: ANR and native thread watchdogs, child processes and the AWS Lambda Node runtime.
 const NODE_ONLY = [
   'suites/anr/test.ts',
   'suites/aws-lambda-web/**',
@@ -13,6 +12,17 @@ const NODE_ONLY = [
   'suites/breadcrumbs/**',
   'suites/child-process/test.ts',
   'suites/thread-blocked-native/test.ts',
+];
+
+// Excluded only before Bun 1.5, which has the `node:http` server diagnostics channels and lets
+// `init()` instrument modules that load at runtime. `flue` needs `node:sqlite`.
+export const BEFORE_1_5_EXCLUDE = [
+  'suites/express/multiple-init/test.ts',
+  'suites/hono-sdk/test.ts',
+  'suites/sessions/server-without-process-session/test.ts',
+  'suites/tracing/flue/test.ts',
+  'suites/tracing/langchain/v1/tracing/test.ts',
+  'suites/vercel/keep-alive/test.ts',
 ];
 
 // Bun does not publish `http.server.request.start`, so `@sentry/node` creates no `http.server`
@@ -62,7 +72,7 @@ const NO_FETCH_INSTRUMENTATION = [
   'suites/tracing/requests/traceparent/test.ts',
 ];
 
-// Before Bun 1.4.6, `bun run` cannot inject the diagnostics channels into libraries, so framework,
+// Before Bun 1.5, `bun run` cannot inject the diagnostics channels into libraries, so framework,
 // database and AI instrumentation creates no spans. Apps must be built with `@sentry/bun/plugin`.
 // The `node-suites-bun-build` and `node-suites-bun-run` projects run these suites.
 // See https://github.com/getsentry/sentry-javascript/issues/23882
@@ -206,10 +216,6 @@ export const SENTRY_BUN_BEFORE_1_4_EXCLUDE = [
   'suites/tracing/ignoreSpans/continued-trace-http-client/test.ts',
 ];
 
-// Excluded in `node-suites-sentry-bun` only before Bun 1.5, where an error that reaches the server
-// does not mark the request session as crashed.
-export const SENTRY_BUN_BEFORE_1_5_EXCLUDE = ['suites/sessions/server-without-process-session/test.ts'];
-
 export const SENTRY_BUN_EXCLUDE = [
   ...BUN_DROPS_PIPELINED_REQUESTS,
   ...HTTP_SERVER_SPANS_DIFFER,
@@ -223,17 +229,6 @@ export const SENTRY_BUN_EXCLUDE = [
 // On Bun the channel integrations subscribe at `init()` by design, and this suite checks that
 // they wait until their module loads.
 const BUN_BUILD_EAGER_SUBSCRIPTION = ['suites/tracing/orchestrion-lazy-registration/test.ts'];
-
-// Before Bun 1.5, Bun does not publish `http.server.request.start`, so only
-// `bunHttpServerIntegration` creates `http.server` spans and isolates requests.
-// - `multiple-init`: the first `init()` has no DSN, so that integration is not set up, and the suite
-//   then adds only `httpIntegration`.
-// - `hono-sdk`: the suite tests `@sentry/hono/node`, which builds on `@sentry/node`.
-const BUN_1_4_NO_HTTP_SERVER_CHANNEL = ['suites/express/multiple-init/test.ts', 'suites/hono-sdk/test.ts'];
-
-// LangChain `initChatModel` calls `import(config.package)` to load the provider at runtime, so the
-// bundle does not contain it. Before Bun 1.5, `init()` cannot inject the channels into it either.
-const BUN_1_4_RUNTIME_LOADED_MODULE = ['suites/tracing/langchain/v1/tracing/test.ts'];
 
 // `@mistralai/mistralai` v3+ statically imports its optional peer `@livekit/rtc-node`, so Bun cannot
 // bundle the scenarios. `mistral-v2` still covers Mistral here.
@@ -253,8 +248,9 @@ const BUN_BUILD_UNBUNDLEABLE_DEPENDENCY = [
   'suites/tracing/together-ai/test.ts',
 ];
 
-// The Mastra integration loads `@mastra/observability` at runtime when the app configures no
-// observability. The bundle does not contain it, so the build plugin does not instrument it.
+// The library loads a module at runtime, which the bundle does not contain, so the build plugin
+// does not instrument it. The Mastra integration loads `@mastra/observability` when the app
+// configures no observability.
 const BUN_BUILD_RUNTIME_LOADED_MODULE = ['suites/tracing/mastra/core/observability/test.ts'];
 
 // Before Bun 1.4, Bun does not publish `http.client.request.created`, and `@sentry/node` picks the
@@ -278,19 +274,12 @@ const BUN_1_3_NO_V8_IS_BUILDING_SNAPSHOT = [
   'suites/tracing/mongoose-v9/test.ts',
 ];
 
-// Bun 1.3 has no `node:sqlite`, which `flue` needs.
-const BUN_1_3_NO_SQLITE = ['suites/tracing/flue/test.ts'];
-
 // Excluded in `node-suites-bun-build` only before Bun 1.4.
 export const BUN_BUILD_BEFORE_1_4_EXCLUDE = [
   ...BUN_1_3_NO_HTTP_CLIENT_CHANNEL,
   ...BUN_1_3_BUNDLES_CJS_OUT_OF_ORDER,
   ...BUN_1_3_NO_V8_IS_BUILDING_SNAPSHOT,
-  ...BUN_1_3_NO_SQLITE,
 ];
-
-// Excluded in `node-suites-bun-build` only before Bun 1.5.
-export const BUN_BUILD_BEFORE_1_5_EXCLUDE = [...BUN_1_4_NO_HTTP_SERVER_CHANNEL, ...BUN_1_4_RUNTIME_LOADED_MODULE];
 
 export const BUN_BUILD_EXCLUDE = [
   '**/node_modules/**',

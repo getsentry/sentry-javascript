@@ -3,15 +3,14 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 import baseConfig from '../../vite/vite.config';
 import {
+  BEFORE_1_5_EXCLUDE,
   BUN_BUILD_BEFORE_1_4_EXCLUDE,
-  BUN_BUILD_BEFORE_1_5_EXCLUDE,
   BUN_BUILD_EXCLUDE,
   BUN_RUN_EXCLUDE,
   NO_AUTO_INSTRUMENTATION,
   NO_EXPRESS_INSTRUMENTATION,
   NODE_SUITES_EXCLUDE,
   SENTRY_BUN_BEFORE_1_4_EXCLUDE,
-  SENTRY_BUN_BEFORE_1_5_EXCLUDE,
   SENTRY_BUN_EXCLUDE,
   SENTRY_NODE_EXCLUDE,
 } from './node-suites/excludes';
@@ -21,14 +20,14 @@ const NODE_SUITES_ROOT = fileURLToPath(new URL('../node-integration-tests', impo
 // All Node suites also run on Bun. The scenarios stay in `node-integration-tests`.
 const NODE_SUITES = ['suites/**/test.ts', 'suites/**/*.test.ts'];
 
-// Before Bun 1.4.6, `bun run` cannot load the modules that the instrumentation transforms.
-const [bunMajor = 0, bunMinor = 0, bunPatch = 0] = execFileSync('bun', ['--version'], { encoding: 'utf8' })
+const [bunMajor = 0, bunMinor = 0] = execFileSync('bun', ['--version'], { encoding: 'utf8' })
   .trim()
   .split(/[.-]/)
   .map(Number);
 const BUN_BEFORE_1_4 = bunMajor < 1 || (bunMajor === 1 && bunMinor < 4);
+// Before Bun 1.5, `bun run` cannot load the modules that the instrumentation transforms.
 const BUN_BEFORE_1_5 = bunMajor < 1 || (bunMajor === 1 && bunMinor < 5);
-const BUN_RUN_INSTRUMENTS = bunMajor > 1 || (bunMajor === 1 && (bunMinor > 4 || (bunMinor === 4 && bunPatch >= 6)));
+const EXCLUDE_BEFORE_1_5 = BUN_BEFORE_1_5 ? BEFORE_1_5_EXCLUDE : [];
 
 const AUTO_INSTRUMENTATION_SUITES = NO_AUTO_INSTRUMENTATION.flatMap(glob =>
   glob.endsWith('/**') ? [`${glob}/test.ts`, `${glob}/*.test.ts`] : glob,
@@ -77,7 +76,7 @@ export default defineConfig({
         test: {
           ...nodeSuitesTest,
           name: 'node-suites',
-          exclude: [...NODE_SUITES_EXCLUDE, ...SENTRY_NODE_EXCLUDE],
+          exclude: [...NODE_SUITES_EXCLUDE, ...SENTRY_NODE_EXCLUDE, ...EXCLUDE_BEFORE_1_5],
           env: { RUNTIME: 'bun' },
         },
       },
@@ -89,8 +88,8 @@ export default defineConfig({
           exclude: [
             ...NODE_SUITES_EXCLUDE,
             ...SENTRY_BUN_EXCLUDE,
+            ...EXCLUDE_BEFORE_1_5,
             ...(BUN_BEFORE_1_4 ? SENTRY_BUN_BEFORE_1_4_EXCLUDE : []),
-            ...(BUN_BEFORE_1_5 ? SENTRY_BUN_BEFORE_1_5_EXCLUDE : []),
             // `@sentry/bun` has `bunRuntimeMetricsIntegration` instead of `nodeRuntimeMetricsIntegration`.
             'suites/node-runtime-metrics/test.ts',
           ],
@@ -112,8 +111,8 @@ export default defineConfig({
           include: AUTO_INSTRUMENTATION_SUITES,
           exclude: [
             ...BUN_BUILD_EXCLUDE,
+            ...EXCLUDE_BEFORE_1_5,
             ...(BUN_BEFORE_1_4 ? BUN_BUILD_BEFORE_1_4_EXCLUDE : []),
-            ...(BUN_BEFORE_1_5 ? BUN_BUILD_BEFORE_1_5_EXCLUDE : []),
           ],
           env: {
             RUNTIME: 'bun',
@@ -123,8 +122,9 @@ export default defineConfig({
           },
         },
       },
-      ...(BUN_RUN_INSTRUMENTS
-        ? [
+      ...(BUN_BEFORE_1_5
+        ? []
+        : [
             {
               extends: true,
               test: {
@@ -143,8 +143,7 @@ export default defineConfig({
                 },
               },
             },
-          ]
-        : []),
+          ]),
     ],
   },
 });

@@ -46,17 +46,18 @@ describe('fs instrumentation', () => {
       (createTestRunner, test, mode, cwd) => {
         const createRunner = (): ReturnType<typeof createTestRunner> =>
           createTestRunner().withEnv({ FIXTURES_DIR: join(cwd, 'fixtures') });
-        // On Deno and before Bun 1.5 the ESM `node:fs` exports are not tied to the `fs` object we patch, so only `fs.promises` is traced there.
-        const tracesFsExports = mode === 'cjs' || supports({ runtimes: ['node', 'bun'], bunMin: '1.5.0' });
-        const testIfFsExportsTraced = test.runIf(tracesFsExports);
+        // On Bun and Deno the ESM `node:fs` exports are not tied to the `fs` object we patch, so only `fs.promises` is traced there.
+        const testUnlessNonNodeEsm = test.runIf(mode === 'cjs' || supports({ runtimes: ['node'] }));
 
         let scenario: ReturnType<typeof runScenario> | undefined;
         async function runScenario() {
           const paths = [
             '/readFile-error',
             '/mkdtemp',
-            ...(tracesFsExports ? ['/readFile', '/copyFile', '/link', '/symlink', '/exists'] : []),
-            ...(mode === 'esm' && tracesFsExports ? ['/named-imports'] : []),
+            ...(mode === 'cjs' || supports({ runtimes: ['node'] })
+              ? ['/readFile', '/copyFile', '/link', '/symlink', '/exists']
+              : []),
+            ...(mode === 'esm' && supports({ runtimes: ['node'] }) ? ['/named-imports'] : []),
           ];
           const runner = createRunner();
           const collectors = paths.map(path => [path, runner.collectStreamedSpansUntilSegment(`GET ${path}`)] as const);
@@ -101,7 +102,7 @@ describe('fs instrumentation', () => {
           expect(result).toEqual('done');
         });
 
-        testIfFsExportsTraced('should create spans for fs operations that take one path', async () => {
+        testUnlessNonNodeEsm('should create spans for fs operations that take one path', async () => {
           const { result, container } = await getScenario('/readFile');
           expectFileSpans('GET /readFile', [
             {
@@ -140,7 +141,7 @@ describe('fs instrumentation', () => {
         });
 
         // CJS destructuring copies the functions at require time, before the instrumentation patches them.
-        test.runIf(mode === 'esm' && tracesFsExports)(
+        test.runIf(mode === 'esm' && supports({ runtimes: ['node'] }))(
           'should create spans for named imports from fs and fs/promises',
           async () => {
             const { result, container } = await getScenario('/named-imports');
@@ -172,7 +173,7 @@ describe('fs instrumentation', () => {
           },
         );
 
-        testIfFsExportsTraced('should create spans for fs operations that take src and dest arguments', async () => {
+        testUnlessNonNodeEsm('should create spans for fs operations that take src and dest arguments', async () => {
           const { result, container } = await getScenario('/copyFile');
           expectFileSpans('GET /copyFile', [
             {
@@ -216,7 +217,7 @@ describe('fs instrumentation', () => {
           expect(result).toEqual('done');
         });
 
-        testIfFsExportsTraced(
+        testUnlessNonNodeEsm(
           'should create spans for fs operations that take existing path and new path arguments',
           async () => {
             const { result, container } = await getScenario('/link');
@@ -310,7 +311,7 @@ describe('fs instrumentation', () => {
           expect(result).toEqual('done');
         });
 
-        testIfFsExportsTraced('should create spans for fs symlink operations that take target argument', async () => {
+        testUnlessNonNodeEsm('should create spans for fs symlink operations that take target argument', async () => {
           const { result, container } = await getScenario('/symlink');
           expectFileSpans('GET /symlink', [
             {
@@ -360,7 +361,7 @@ describe('fs instrumentation', () => {
           expect(result).toEqual('done');
         });
 
-        testIfFsExportsTraced('should create spans for fs.exists callback and promisified versions', async () => {
+        testUnlessNonNodeEsm('should create spans for fs.exists callback and promisified versions', async () => {
           const { result, container } = await getScenario('/exists');
           expectFileSpans('GET /exists', [
             {
