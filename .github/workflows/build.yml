@@ -107,6 +107,7 @@ jobs:
           package-path: .
 
       - name: Compute build artifact paths from Nx
+        if: needs.job_plan_ci.outputs.is_release == 'true'
         id: nx_build_paths
         run: |
           {
@@ -116,6 +117,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Upload build artifacts
+        if: needs.job_plan_ci.outputs.is_release == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: build-output
@@ -135,6 +137,7 @@ jobs:
           targets: build:tarball build:bundle
 
       - name: Upload tarball artifacts
+        if: needs.job_plan_ci.outputs.is_release == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: build-tarball-output
@@ -145,6 +148,7 @@ jobs:
           overwrite: true
 
       - name: Upload test-utils tarball artifact
+        if: needs.job_plan_ci.outputs.is_release == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: build-test-utils-tarball-output
@@ -155,6 +159,7 @@ jobs:
           overwrite: true
 
       - name: Upload bundle artifacts
+        if: needs.job_plan_ci.outputs.is_release == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: build-bundle-output
