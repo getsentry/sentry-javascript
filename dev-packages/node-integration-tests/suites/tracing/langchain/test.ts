@@ -24,7 +24,7 @@ import {
   SENTRY_OP,
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
-import { GEN_AI_EMBEDDINGS } from '@sentry/conventions/op';
+import { GEN_AI_EMBEDDINGS, GEN_AI_EXECUTE_TOOL } from '@sentry/conventions/op';
 import {
   GEN_AI_REQUEST_DIMENSIONS_ATTRIBUTE,
   GEN_AI_RESPONSE_STOP_REASON_ATTRIBUTE,
@@ -242,7 +242,7 @@ describe('LangChain integration', () => {
           .expect({
             span: container => {
               const toolSpans = container.items.filter(
-                span => span.attributes[SENTRY_OP]?.value === 'gen_ai.execute_tool',
+                span => span.attributes[SENTRY_OP]?.value === GEN_AI_EXECUTE_TOOL,
               );
               expect(toolSpans).toHaveLength(2);
 

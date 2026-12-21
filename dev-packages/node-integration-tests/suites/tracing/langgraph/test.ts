@@ -367,7 +367,7 @@ describe('LangGraph integration', () => {
           .expect({
             span: container => {
               const toolSpans = container.items.filter(
-                span => span.attributes[SENTRY_OP]?.value === 'gen_ai.execute_tool',
+                span => span.attributes[SENTRY_OP]?.value === GEN_AI_EXECUTE_TOOL,
               );
               expect(toolSpans).toHaveLength(2);
 
