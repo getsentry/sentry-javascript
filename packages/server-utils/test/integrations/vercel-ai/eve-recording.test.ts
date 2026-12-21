@@ -10,6 +10,7 @@ import {
   GEN_AI_TOOL_DESCRIPTION,
   GEN_AI_USAGE_INPUT_TOKENS,
 } from '@sentry/conventions/attributes';
+import { GEN_AI_DECIDE } from '@sentry/conventions/op';
 import { type TracingChannel, tracingChannel } from 'node:diagnostics_channel';
 import {
   getClient,
@@ -904,7 +905,7 @@ describe('Vercel AI content from eve events', () => {
             .catch(() => undefined);
         });
 
-        expect(endedSpans.map(span => spanToStaticSpanJSON(span).op)).toEqual(['gen_ai.decide', undefined]);
+        expect(endedSpans.map(span => spanToStaticSpanJSON(span).op)).toEqual([GEN_AI_DECIDE, undefined]);
       });
     });
 
