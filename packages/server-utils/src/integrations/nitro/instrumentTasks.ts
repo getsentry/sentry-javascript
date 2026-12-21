@@ -1,6 +1,7 @@
-import { getActiveSpan, startNewTrace, withIsolationScope } from '@sentry/core';
+import { getActiveSpan, startNewTrace, withIsolationScope, withMonitor } from '@sentry/core';
+import { isVercelCronRequestMonitored } from '../vercel-crons';
 import { captureNitroTaskError } from './captureErrors';
-import type { NitroTaskEvent, NitroTaskRegistry } from './nitroTypes';
+import type { NitroTaskEvent, NitroTaskRegistry, NitroTaskSchedules } from './nitroTypes';
 
 /**
  * Wraps the `run` function of every registered Nitro task to capture errors it throws.
@@ -9,7 +10,16 @@ import type { NitroTaskEvent, NitroTaskRegistry } from './nitroTypes';
  * A run outside a span, such as a scheduled run, gets its own isolation scope and trace, so its errors and scope data
  * are not shared with other runs or with anything else outside a request.
  */
-export function instrumentNitroTasks(tasks: NitroTaskRegistry): void {
+export function instrumentNitroTasks(tasks: NitroTaskRegistry, scheduledTasks: NitroTaskSchedules = false): void {
+  const schedulesByTask = new Map<string, Set<string>>();
+  for (const { cron, tasks: names } of scheduledTasks || []) {
+    for (const name of names) {
+      const schedules = schedulesByTask.get(name) ?? new Set<string>();
+      schedules.add(cron);
+      schedulesByTask.set(name, schedules);
+    }
+  }
+
   for (const task of Object.values(tasks)) {
     const originalResolve = task.resolve;
     if (!originalResolve) {
@@ -34,7 +44,19 @@ export function instrumentNitroTasks(tasks: NitroTaskRegistry): void {
               throw error;
             }
           };
-          return getActiveSpan() ? runAndCapture() : withIsolationScope(() => startNewTrace(runAndCapture));
+          const schedules = schedulesByTask.get(event.name);
+          const isScheduled = typeof event.payload.scheduledTime === 'number' || !!event.context.cloudflare;
+          const cron = schedules?.size === 1 ? schedules.values().next().value : undefined;
+          const run =
+            isScheduled && schedules?.size && !isVercelCronRequestMonitored()
+              ? () =>
+                  withMonitor(
+                    event.name,
+                    runAndCapture,
+                    cron ? { schedule: { type: 'crontab', value: cron } } : undefined,
+                  )
+              : runAndCapture;
+          return getActiveSpan() ? run() : withIsolationScope(() => startNewTrace(run));
         },
       };
     };

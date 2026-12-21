@@ -76,6 +76,8 @@ export interface NitroTask {
   run: (event: NitroTaskEvent) => unknown;
 }
 
+export type NitroTaskSchedules = false | readonly { cron: string; tasks: readonly string[] }[];
+
 /** Minimal shape of the `tasks` registry that `#nitro/virtual/tasks` exports. */
 export type NitroTaskRegistry = Record<string, { resolve?: () => Promise<NitroTask> }>;
 

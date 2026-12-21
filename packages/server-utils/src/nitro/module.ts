@@ -211,11 +211,11 @@ function registerRuntimePlugin(
     [
       ...(release ? [`import ${stringifyForCodeInjection(RELEASE_MODULE_ID)};`] : []),
       importedConfigFile ? `import ${stringifyForCodeInjection(importedConfigFile)};` : '',
-      'import { tasks } from "#nitro/virtual/tasks";',
+      'import { scheduledTasks, tasks } from "#nitro/virtual/tasks";',
       'import { useRuntimeConfig } from "nitro/runtime-config";',
       `import { setupSentryNitroApp } from ${stringifyForCodeInjection(getRuntimePluginPath())};`,
       'export default function sentryNitroPlugin(nitroApp) {',
-      '  setupSentryNitroApp(nitroApp, tasks, useRuntimeConfig());',
+      '  setupSentryNitroApp(nitroApp, tasks, useRuntimeConfig(), scheduledTasks);',
       '}',
       '',
     ].join('\n');
