@@ -1,15 +1,28 @@
 import { expect, test } from '@playwright/test';
 import { getSpanOp, waitForStreamedSpan } from '@sentry-internal/test-utils';
 import { APP_NAME } from '../constants';
+import { setTestUser } from '../helpers';
+
+test.beforeEach(setTestUser);
 
 test.describe('client - navigation performance', () => {
-  test('should create navigation span', async ({ page }) => {
+  test('should create navigation span', async ({ page }, testInfo) => {
     const navigationSpanPromise = waitForStreamedSpan(APP_NAME, span => {
-      return span.name === '/performance/ssr' && getSpanOp(span) === 'navigation' && span.is_segment;
+      return (
+        span.attributes['user.id']?.value === testInfo.testId &&
+        span.name === '/performance/ssr' &&
+        getSpanOp(span) === 'navigation' &&
+        span.is_segment
+      );
     });
 
     const pageloadSpanPromise = waitForStreamedSpan(APP_NAME, span => {
-      return span.name === '/performance' && getSpanOp(span) === 'pageload' && span.is_segment;
+      return (
+        span.attributes['user.id']?.value === testInfo.testId &&
+        span.name === '/performance' &&
+        getSpanOp(span) === 'pageload' &&
+        span.is_segment
+      );
     });
 
     await page.goto(`/performance`); // pageload
@@ -41,13 +54,23 @@ test.describe('client - navigation performance', () => {
     });
   });
 
-  test('should create navigation span when navigating with object `to` prop', async ({ page }) => {
+  test('should create navigation span when navigating with object `to` prop', async ({ page }, testInfo) => {
     const navigationSpanPromise = waitForStreamedSpan(APP_NAME, span => {
-      return span.name === '/performance/with/:param' && getSpanOp(span) === 'navigation' && span.is_segment;
+      return (
+        span.attributes['user.id']?.value === testInfo.testId &&
+        span.name === '/performance/with/:param' &&
+        getSpanOp(span) === 'navigation' &&
+        span.is_segment
+      );
     });
 
     const pageloadSpanPromise = waitForStreamedSpan(APP_NAME, span => {
-      return span.name === '/performance' && getSpanOp(span) === 'pageload' && span.is_segment;
+      return (
+        span.attributes['user.id']?.value === testInfo.testId &&
+        span.name === '/performance' &&
+        getSpanOp(span) === 'pageload' &&
+        span.is_segment
+      );
     });
 
     await page.goto(`/performance`); // pageload
@@ -69,13 +92,25 @@ test.describe('client - navigation performance', () => {
     });
   });
 
-  test('should create navigation span when navigating with search-only object `to` prop', async ({ page }) => {
+  test('should create navigation span when navigating with search-only object `to` prop', async ({
+    page,
+  }, testInfo) => {
     const navigationSpanPromise = waitForStreamedSpan(APP_NAME, span => {
-      return span.name === '/performance' && getSpanOp(span) === 'navigation' && span.is_segment;
+      return (
+        span.attributes['user.id']?.value === testInfo.testId &&
+        span.name === '/performance' &&
+        getSpanOp(span) === 'navigation' &&
+        span.is_segment
+      );
     });
 
     const pageloadSpanPromise = waitForStreamedSpan(APP_NAME, span => {
-      return span.name === '/performance' && getSpanOp(span) === 'pageload' && span.is_segment;
+      return (
+        span.attributes['user.id']?.value === testInfo.testId &&
+        span.name === '/performance' &&
+        getSpanOp(span) === 'pageload' &&
+        span.is_segment
+      );
     });
 
     await page.goto(`/performance/`); // pageload
@@ -96,13 +131,23 @@ test.describe('client - navigation performance', () => {
     });
   });
 
-  test('should update navigation span for dynamic routes', async ({ page }) => {
+  test('should update navigation span for dynamic routes', async ({ page }, testInfo) => {
     const navigationSpanPromise = waitForStreamedSpan(APP_NAME, span => {
-      return span.name === '/performance/with/:param' && getSpanOp(span) === 'navigation' && span.is_segment;
+      return (
+        span.attributes['user.id']?.value === testInfo.testId &&
+        span.name === '/performance/with/:param' &&
+        getSpanOp(span) === 'navigation' &&
+        span.is_segment
+      );
     });
 
     const pageloadSpanPromise = waitForStreamedSpan(APP_NAME, span => {
-      return span.name === '/performance' && getSpanOp(span) === 'pageload' && span.is_segment;
+      return (
+        span.attributes['user.id']?.value === testInfo.testId &&
+        span.name === '/performance' &&
+        getSpanOp(span) === 'pageload' &&
+        span.is_segment
+      );
     });
 
     await page.goto(`/performance`); // pageload
@@ -137,23 +182,38 @@ test.describe('client - navigation performance', () => {
     });
   });
 
-  test('should create navigation span for navigate(-1) with correct url attributes', async ({ page }) => {
+  test('should create navigation span for navigate(-1) with correct url attributes', async ({ page }, testInfo) => {
     const pageloadSpanPromise = waitForStreamedSpan(APP_NAME, span => {
-      return span.name === '/performance' && getSpanOp(span) === 'pageload' && span.is_segment;
+      return (
+        span.attributes['user.id']?.value === testInfo.testId &&
+        span.name === '/performance' &&
+        getSpanOp(span) === 'pageload' &&
+        span.is_segment
+      );
     });
 
     await page.goto(`/performance/`);
     await pageloadSpanPromise;
 
     const forwardNavPromise = waitForStreamedSpan(APP_NAME, span => {
-      return span.name === '/performance/ssr' && getSpanOp(span) === 'navigation' && span.is_segment;
+      return (
+        span.attributes['user.id']?.value === testInfo.testId &&
+        span.name === '/performance/ssr' &&
+        getSpanOp(span) === 'navigation' &&
+        span.is_segment
+      );
     });
 
     await page.getByRole('link', { name: 'SSR Page' }).click();
     await forwardNavPromise;
 
     const backNavPromise = waitForStreamedSpan(APP_NAME, span => {
-      return span.name === '/performance' && getSpanOp(span) === 'navigation' && span.is_segment;
+      return (
+        span.attributes['user.id']?.value === testInfo.testId &&
+        span.name === '/performance' &&
+        getSpanOp(span) === 'navigation' &&
+        span.is_segment
+      );
     });
 
     await page.getByRole('button', { name: 'History Back Navigate' }).click();

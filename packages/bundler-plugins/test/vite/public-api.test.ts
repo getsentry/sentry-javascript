@@ -1,4 +1,4 @@
-import { sentryVitePlugin } from '../../src/vite';
+import { sentryVitePlugin, type SentryVitePluginApi } from '../../src/vite';
 import type { Plugin, SourceMap } from 'rollup';
 import { runInNewContext } from 'node:vm';
 import { describe, it, expect, test, beforeEach, vi } from 'vitest';
@@ -41,6 +41,28 @@ describe('sentryVitePlugin', () => {
     expect(moduleVersions.applyToEnvironment({ config: { consumer: 'client' } })).toBe(false);
   });
 
+  it('injects debug IDs and uploads in no environment that a plugin skips through `api.skipEnvironment`', () => {
+    type Environment = { name: string; config: object };
+    const plugins = sentryVitePlugin({ telemetry: false, reactComponentAnnotation: { enabled: true } });
+    const pluginNamed = (name: string) =>
+      plugins.find(plugin => plugin.name === name) as unknown as {
+        api?: SentryVitePluginApi;
+        applyToEnvironment?: (environment: Environment) => boolean;
+      };
+    const ssr = { name: 'ssr', config: { consumer: 'server' } };
+    const client = { name: 'client', config: { consumer: 'client' } };
+
+    expect(pluginNamed('sentry-vite-plugin').applyToEnvironment!(ssr)).toBe(true);
+
+    pluginNamed('sentry-vite-plugin').api!.skipEnvironment(environment => environment.name === 'ssr');
+
+    for (const name of ['sentry-vite-plugin', 'sentry-vite-upload-staging']) {
+      expect(pluginNamed(name).applyToEnvironment!(ssr)).toBe(false);
+      expect(pluginNamed(name).applyToEnvironment!(client)).toBe(true);
+    }
+    expect(pluginNamed('sentry-vite-transform')).not.toHaveProperty('applyToEnvironment');
+  });
+
   it('applies the module versions plugin to every environment with `injectModuleVersions: true`', () => {
     const plugins = sentryVitePlugin({ telemetry: false, injectModuleVersions: true });
 
@@ -72,14 +94,53 @@ describe('sentryVitePlugin', () => {
     const [plugin] = sentryVitePlugin({
       telemetry: false,
       bundleSizeOptimizations: { excludeDebugStatements: true, excludeReplayIframe: true },
-    }) as Array<Plugin & { config?: () => unknown }>;
+    }) as Array<Plugin & { config?: { order: string; handler: () => unknown } }>;
 
-    expect(plugin?.config?.()).toEqual({ define: { __SENTRY_DEBUG__: false, __RRWEB_EXCLUDE_IFRAME__: true } });
+    expect(plugin?.config?.handler()).toEqual({ define: { __SENTRY_DEBUG__: false, __RRWEB_EXCLUDE_IFRAME__: true } });
     expect(plugin?.transform).toBeUndefined();
   });
 
+  it('defines `__SENTRY_TRACING__` for each environment, as `false` only where it is excluded', () => {
+    type DefineHooks = {
+      config?: { order: string; handler: () => unknown };
+      configEnvironment: (name: string, config: { consumer?: string }) => unknown;
+    };
+    const [plugin] = sentryVitePlugin({
+      telemetry: false,
+      bundleSizeOptimizations: { excludeDebugStatements: true, excludeTracing: { client: true } },
+    }) as unknown as DefineHooks[];
+
+    expect(plugin?.config?.handler()).toEqual({ define: { __SENTRY_DEBUG__: false } });
+    expect(plugin?.configEnvironment('client', {})).toEqual({ define: { __SENTRY_TRACING__: false } });
+    expect(plugin?.configEnvironment('ssr', {})).toEqual({ define: { __SENTRY_TRACING__: true } });
+    expect(plugin?.configEnvironment('browser', { consumer: 'client' })).toEqual({
+      define: { __SENTRY_TRACING__: false },
+    });
+
+    const [serverPlugin] = sentryVitePlugin({
+      telemetry: false,
+      bundleSizeOptimizations: { excludeTracing: { server: true } },
+    }) as unknown as DefineHooks[];
+
+    expect(serverPlugin?.config?.handler()).toBeUndefined();
+    expect(serverPlugin?.configEnvironment('client', {})).toEqual({ define: { __SENTRY_TRACING__: true } });
+    expect(serverPlugin?.configEnvironment('ssr', {})).toEqual({ define: { __SENTRY_TRACING__: false } });
+  });
+
+  it('defines `__SENTRY_TRACING__` for every environment when it is excluded from all of them', () => {
+    const [plugin] = sentryVitePlugin({
+      telemetry: false,
+      bundleSizeOptimizations: { excludeTracing: { client: true, server: true } },
+    }) as Array<Plugin & { config?: { order: string; handler: () => unknown } }>;
+
+    expect(plugin?.config?.handler()).toEqual({ define: { __SENTRY_TRACING__: false } });
+    expect(plugin).not.toHaveProperty('configEnvironment');
+  });
+
   it('adds no `define` without bundle size flags', () => {
-    const [plugin] = sentryVitePlugin({ telemetry: false }) as Array<Plugin & { config?: () => unknown }>;
+    const [plugin] = sentryVitePlugin({ telemetry: false }) as Array<
+      Plugin & { config?: { order: string; handler: () => unknown } }
+    >;
 
     expect(plugin?.config).toBeUndefined();
   });

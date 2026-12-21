@@ -1,6 +1,6 @@
 import type { InternalOptions as BundlerPluginOptions } from '@sentry/bundler-plugins/core';
 import { createSentryBuildPluginManager } from '@sentry/bundler-plugins/core';
-import { resolveSourceMapsFeatures, warnOnConflictingSourceMapOptions } from '@sentry/core';
+import { resolveExcludeTracing, resolveSourceMapsFeatures, warnOnConflictingSourceMapOptions } from '@sentry/core';
 import type { Nitro, NitroConfig } from 'nitro/types';
 import type { SentryNitroOptions } from './config';
 
@@ -146,7 +146,10 @@ export function getPluginOptions(
       rewriteSources: options?.sourcemaps?.rewriteSources ?? ((source: string) => normalizePath(source)),
     },
     release: options?.release,
-    bundleSizeOptimizations: options?.bundleSizeOptimizations,
+    bundleSizeOptimizations: options?.bundleSizeOptimizations && {
+      ...options.bundleSizeOptimizations,
+      excludeTracing: resolveExcludeTracing(options.bundleSizeOptimizations.excludeTracing).server,
+    },
     _metaOptions: {
       telemetry: {
         metaFramework: 'nitro',

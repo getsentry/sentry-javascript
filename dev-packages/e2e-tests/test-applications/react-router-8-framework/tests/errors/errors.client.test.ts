@@ -1,12 +1,15 @@
 import { expect, test } from '@playwright/test';
 import { waitForError } from '@sentry-internal/test-utils';
 import { APP_NAME } from '../constants';
+import { setTestUser } from '../helpers';
+
+test.beforeEach(setTestUser);
 
 test.describe('client-side errors', () => {
   const errorMessage = '¡Madre mía!';
-  test('captures error thrown on click', async ({ page }) => {
+  test('captures error thrown on click', async ({ page }, testInfo) => {
     const errorPromise = waitForError(APP_NAME, async errorEvent => {
-      return errorEvent?.exception?.values?.[0]?.value === errorMessage;
+      return errorEvent.user?.id === testInfo.testId && errorEvent.exception?.values?.[0]?.value === errorMessage;
     });
 
     await page.goto(`/errors/client`);
@@ -55,10 +58,10 @@ test.describe('client-side errors', () => {
     });
   });
 
-  test('captures error thrown on click from a parameterized route', async ({ page }) => {
+  test('captures error thrown on click from a parameterized route', async ({ page }, testInfo) => {
     const errorMessage = '¡Madre mía de churros!';
     const errorPromise = waitForError(APP_NAME, async errorEvent => {
-      return errorEvent?.exception?.values?.[0]?.value === errorMessage;
+      return errorEvent.user?.id === testInfo.testId && errorEvent.exception?.values?.[0]?.value === errorMessage;
     });
 
     await page.goto('/errors/client/churros');
@@ -83,10 +86,10 @@ test.describe('client-side errors', () => {
     });
   });
 
-  test('captures error thrown in a clientLoader', async ({ page }) => {
+  test('captures error thrown in a clientLoader', async ({ page }, testInfo) => {
     const errorMessage = '¡Madre mía del client loader!';
     const errorPromise = waitForError(APP_NAME, async errorEvent => {
-      return errorEvent?.exception?.values?.[0]?.value === errorMessage;
+      return errorEvent.user?.id === testInfo.testId && errorEvent.exception?.values?.[0]?.value === errorMessage;
     });
 
     await page.goto('/errors/client-loader');
@@ -110,10 +113,10 @@ test.describe('client-side errors', () => {
     });
   });
 
-  test('captures error thrown in a clientAction', async ({ page }) => {
+  test('captures error thrown in a clientAction', async ({ page }, testInfo) => {
     const errorMessage = 'Madonna mia! Che casino nella Client Action!';
     const errorPromise = waitForError(APP_NAME, async errorEvent => {
-      return errorEvent?.exception?.values?.[0]?.value === errorMessage;
+      return errorEvent.user?.id === testInfo.testId && errorEvent.exception?.values?.[0]?.value === errorMessage;
     });
 
     await page.goto('/errors/client-action');

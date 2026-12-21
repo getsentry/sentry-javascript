@@ -297,8 +297,7 @@ function wrapStreamResult(span: Span, data: AnthropicChannelContext, stream: Str
 }
 
 /**
- * Diagnostics-channel-based Anthropic integration. Subscribes to the `orchestrion:@anthropic-ai/sdk:*`
- * diagnostics_channels injected into the SDK's chat (`messages`/`completions`/beta `messages`) and
- * `messages.stream()` methods, so it requires the Sentry runtime hook or bundler plugin.
+ * Adds tracing for calls made with the Anthropic SDK (`@anthropic-ai/sdk` >=0.19.2 <2), including streamed messages.
+ * Requires the Sentry runtime hook (`--import`) or a Sentry bundler plugin.
  */
 export const anthropicAIIntegration = /* @__PURE__ */ defineIntegration(_anthropicAIIntegration);

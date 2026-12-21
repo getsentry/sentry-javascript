@@ -2,8 +2,8 @@
 import type { Nuxt } from '@nuxt/schema';
 import { getDisabledSourcemapsOptions, type InternalOptions, resolveReleaseName } from '@sentry/bundler-plugins/core';
 import { sentryRollupPlugin } from '@sentry/bundler-plugins/rollup';
-import { sentryVitePlugin } from '@sentry/bundler-plugins/vite';
-import { resolveSourceMapsFeatures, warnOnRemovedBuildOptions } from '@sentry/core';
+import { sentryVitePlugin, type SentryVitePluginInternalOptions } from '@sentry/bundler-plugins/vite';
+import { resolveExcludeTracing, resolveSourceMapsFeatures, warnOnRemovedBuildOptions } from '@sentry/core';
 import type { NitroConfig } from 'nitropack';
 import type { Plugin } from 'vite';
 import type { SentryNuxtModuleOptions } from '../common/types';
@@ -89,7 +89,10 @@ export function setupSourceMaps(
       build: true,
     });
 
-    const clientPluginOptions = getPluginOptions(moduleOptions);
+    const clientPluginOptions: SentryVitePluginInternalOptions = {
+      ...getPluginOptions(moduleOptions),
+      bundleSizeOptimizations: moduleOptions.bundleSizeOptimizations,
+    };
     addVitePlugin(
       sentryVitePlugin(
         withClientSourceMapDeletion(
@@ -203,8 +206,8 @@ export function setupSourceMaps(
 function moveClientReleaseToRuntimeConfig(
   nuxt: Nuxt,
   moduleOptions: SentryNuxtModuleOptions,
-  pluginOptions: InternalOptions,
-): InternalOptions {
+  pluginOptions: SentryVitePluginInternalOptions,
+): SentryVitePluginInternalOptions {
   if (moduleOptions.release?.inject === false) {
     return pluginOptions;
   }
@@ -248,7 +251,12 @@ export function getPluginOptions(
     debug: moduleOptions.debug ?? false,
     silent: moduleOptions.silent ?? false,
     errorHandler: moduleOptions.errorHandler,
-    bundleSizeOptimizations: moduleOptions.bundleSizeOptimizations, // todo: test if this can be overridden by the user
+    // todo: test if this can be overridden by the user
+    bundleSizeOptimizations: moduleOptions.bundleSizeOptimizations && {
+      ...moduleOptions.bundleSizeOptimizations,
+      // Only the Vite plugin can tell the client and the server apart, the other callers run on the server build.
+      excludeTracing: resolveExcludeTracing(moduleOptions.bundleSizeOptimizations.excludeTracing).server,
+    },
     release: {
       name: moduleOptions.release?.name,
       // Support all release options from BuildTimeOptionsBase
