@@ -261,7 +261,7 @@ is the reference setup.
   `"deno-version": "v2.9.0"`. A server build that a Sentry build plugin instruments needs Deno 2.9 or later: the plugin
   adds `import ... from "diagnostics_channel"`, and earlier Deno versions do not load a Node.js built-in module without
   the `node:` prefix (`void` fails at server start with "Loading unprepared module").
-- **Bun**: under `bun run` before Bun 1.4.6 the SDK cannot inject diagnostics channels into packages that stay outside
+- **Bun**: under `bun run` before Bun 1.5 the SDK cannot inject diagnostics channels into packages that stay outside
   the build (for example Express behind `react-router-serve`), so those produce no spans on Bun. Where a test depends on them, branch
   on `RUNTIME` and say why in a comment. An app that starts its own server can instead bundle it with
   `@sentry/bun/plugin`, as `nestjs-12/bun-build.mjs` and `express-5/bun-build.mjs` do. Bun 1.3 renames classes in
