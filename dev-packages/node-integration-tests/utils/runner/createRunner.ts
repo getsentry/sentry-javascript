@@ -150,12 +150,14 @@ function getRuntime(): Runtime {
 }
 
 export const CLEANUP_STEPS = new Set<VoidFunction>();
+const scenarioBuilds = new Map<string, string>();
 
 export function cleanupChildProcesses(): void {
   for (const step of CLEANUP_STEPS) {
     step();
   }
   CLEANUP_STEPS.clear();
+  scenarioBuilds.clear();
 }
 
 /** Creates a test runner */
@@ -968,8 +970,8 @@ function buildAutoFlushFlags(existingFlags: readonly string[], testPath: string,
  * Returns the file the runtime runs for `testPath`. When `RUNTIME_BUILD_SCRIPT` is set, that
  * script is run by the same runtime with `testPath`, builds the scenario, and prints
  * `BUILD_OK <output path>`. The Bun package uses it to bundle scenarios with `@sentry/bun/plugin`.
- * Scenarios are built right before they start, because `createEsmAndCjsTests` writes the CJS
- * variant of a scenario only while the tests run.
+ * Scenarios are built on first use, after `createEsmAndCjsTests` prepares their isolated files
+ * and dependencies. Reusing the bundle still starts a fresh process for every runner.
  */
 function buildScenario(runtime: Runtime, testPath: string): string {
   const buildScript = process.env.RUNTIME_BUILD_SCRIPT;
@@ -977,11 +979,18 @@ function buildScenario(runtime: Runtime, testPath: string): string {
     return testPath;
   }
 
+  const key = JSON.stringify([runtime, buildScript, testPath]);
+  const cachedOutput = scenarioBuilds.get(key);
+  if (cachedOutput && existsSync(cachedOutput)) {
+    return cachedOutput;
+  }
+
   const result = spawnSync(runtime, [buildScript, testPath], { cwd: PACKAGE_ROOT, encoding: 'utf8' });
   const outputPath = result.stdout?.match(/^BUILD_OK (.+)$/m)?.[1];
   if (!outputPath) {
     throw new Error(`Building ${testPath} with ${buildScript} failed:\n${result.stderr}${result.stdout}`);
   }
+  scenarioBuilds.set(key, outputPath);
   return outputPath;
 }
 
