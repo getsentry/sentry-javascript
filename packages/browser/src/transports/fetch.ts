@@ -19,13 +19,39 @@ export function makeFetchTransport(
   // `Intl.DisplayNames` shipped in Chrome 81, and in Firefox and Safari before `CompressionStream`.
   const canCompress =
     options.compression === 'gzip' && typeof CompressionStream !== 'undefined' && 'DisplayNames' in Intl;
+  // `pagehide` fires while the page is still visible, and the page is gone before a running compression ends. Until
+  // `pageshow`, plain bodies go out, including those of compressions that are still running.
+  let isLeaving = false;
+  const leaveListeners = new Set<(compressed: undefined) => void>();
+  if (canCompress) {
+    WINDOW.addEventListener?.(
+      'pagehide',
+      () => {
+        isLeaving = true;
+        leaveListeners.forEach(resolve => resolve(undefined));
+      },
+      true,
+    );
+    WINDOW.addEventListener?.('pageshow', () => (isLeaving = false), true);
+  }
+
+  function gzipUntilPagehide(body: string): Promise<Uint8Array | undefined> {
+    let resolveLeft: (compressed: undefined) => void = () => undefined;
+    const left = new Promise<undefined>(resolve => {
+      resolveLeft = resolve;
+      leaveListeners.add(resolve);
+    });
+    return Promise.race([gzip(body), left]).then(compressed => {
+      leaveListeners.delete(resolveLeft);
+      return compressed;
+    });
+  }
 
   async function makeRequest(request: TransportRequest): Promise<TransportMakeRequestResponse> {
-    // Binary bodies are mostly replay recordings, which are compressed already. Compression is async, so a page that
-    // is hidden, and may be unloading, sends uncompressed to start the request right away.
+    // Binary bodies are mostly replay recordings, which are compressed already. A hidden page may be unloading.
     const compressedBody =
-      canCompress && typeof request.body === 'string' && WINDOW.document?.visibilityState !== 'hidden'
-        ? await gzip(request.body)
+      canCompress && !isLeaving && typeof request.body === 'string' && WINDOW.document?.visibilityState !== 'hidden'
+        ? await gzipUntilPagehide(request.body)
         : undefined;
     const body = compressedBody || request.body;
     const requestSize = body.length;
