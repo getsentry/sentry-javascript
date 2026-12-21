@@ -15,8 +15,8 @@ export type InstrumentHandlerType =
 export type InstrumentHandlerCallback = (data: any) => void;
 
 // We keep the handlers globally
-const handlers: { [key in InstrumentHandlerType]?: InstrumentHandlerCallback[] } = {};
-const instrumented: { [key in InstrumentHandlerType]?: boolean } = {};
+const handlers: { [key in InstrumentHandlerType]?: InstrumentHandlerCallback[] } = Object.create(null);
+const instrumented: { [key in InstrumentHandlerType]?: boolean } = Object.create(null);
 
 /** Add a handler function. Returns a function to remove the handler. */
 export function addHandler(type: InstrumentHandlerType, handler: InstrumentHandlerCallback): () => void {
