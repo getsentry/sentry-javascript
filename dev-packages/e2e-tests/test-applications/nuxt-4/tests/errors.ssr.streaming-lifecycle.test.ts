@@ -39,8 +39,6 @@ function waitForRootSpan() {
 
 test.describe('page that fails during SSR', () => {
   test('captures the error exactly once', async ({ request }) => {
-    test.fail(isViteServer, 'Known bug: the Vite server has no error hook, so the SDK captures no SSR error');
-
     const requestId = `${Date.now()}`;
     // One listener for events and spans, so it has every event that the proxy received before the barrier span.
     const receivedErrors: SentryErrorEvent[] = [];
@@ -76,6 +74,32 @@ test.describe('page that fails during SSR', () => {
       { handled: true, type: 'chained', exception_id: 1, parent_id: 0, source: 'cause' },
       { handled: false, type: 'auto.function.nuxt.nitro', exception_id: 0 },
     ]);
+  });
+
+  test('reports the error from the failed render on the Vite server', async ({ request }) => {
+    test.skip(!isViteServer, 'Vite server only: Nitro reports the error through its error hook');
+
+    const errorPromise = waitForError('nuxt-4', errorEvent => hasErrorMessage(errorEvent, SSR_ERROR_MESSAGE));
+
+    await request.get(SSR_ERROR_PATH);
+
+    const errorEvent = await errorPromise;
+
+    expect(errorEvent.transaction).toBe(`GET ${SSR_ERROR_PATH}`);
+    expect(errorEvent.exception?.values?.map(value => value.mechanism)).toEqual([
+      { handled: true, type: 'chained', exception_id: 1, parent_id: 0, source: 'cause' },
+      { handled: false, type: 'auto.function.nuxt.render', exception_id: 0 },
+    ]);
+  });
+
+  test('captures a 4xx error that the app does not throw on purpose', async ({ request }) => {
+    const errorPromise = waitForError('nuxt-4', errorEvent => hasErrorMessage(errorEvent, 'Nuxt 4 upstream 401'));
+
+    const response = await request.get('/ssr-upstream-401');
+    const errorEvent = await errorPromise;
+
+    expect(response.status()).toBe(401);
+    expect(errorEvent.transaction).toBe('GET /ssr-upstream-401');
   });
 
   test('marks the root span as errored', async ({ request }) => {

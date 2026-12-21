@@ -6,8 +6,10 @@ import { setupViteServer } from '../../src/vite/viteServer';
 
 const addVitePluginMock = vi.hoisted(() => vi.fn());
 const addTemplateMock = vi.hoisted(() => vi.fn());
+const addPluginMock = vi.hoisted(() => vi.fn());
 
 vi.mock('@nuxt/kit', () => ({
+  addPlugin: addPluginMock,
   addVitePlugin: addVitePluginMock,
   addTemplate: addTemplateMock,
   createResolver: (base: string) => ({ resolve: (input: string) => `${base}/${input}` }),
@@ -20,7 +22,8 @@ vi.mock('@sentry/server-utils/orchestrion/vite', () => ({
 const APP_ROOT = '/my/app';
 const FLAGS_PATH = `${APP_ROOT}/.nuxt/sentry-runtime-flags.mjs`;
 const CONFIG_PATH = `${APP_ROOT}/sentry.server.config.ts`;
-const META_TAGS_PATH = `${pathToFileURL('src/vite/viteServer.ts').href}/./runtime/vite-server`;
+const MODULE_DIR = pathToFileURL('src/vite/viteServer.ts').href;
+const META_TAGS_PATH = `${MODULE_DIR}/./runtime/vite-server`;
 const SERVER_ENTRY_ID = 'virtual:nuxt:.nuxt%2Fvite-server%2Fserver-handler.mjs';
 const EXPERIMENTAL_WARNING =
   "[Sentry] Support for the Nuxt Vite server (`server.builder: 'vite'`) is experimental and can change in a minor release. The server SDK starts only in production builds that run on Node.js.";
@@ -112,6 +115,18 @@ describe('setupViteServer', () => {
     expect(results).toEqual([applies, applies]);
   });
 
+  it('adds the server-only app plugin that captures render errors', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    setupViteServer(createFakeNuxt().nuxt, 'sentry.server.config.ts', {});
+
+    expect(addPluginMock).toHaveBeenCalledTimes(1);
+    expect(addPluginMock).toHaveBeenCalledWith({
+      src: `${MODULE_DIR}/./runtime/plugins/render-error.server`,
+      mode: 'server',
+    });
+  });
+
   it('adds no orchestrion plugin when build-time instrumentation is off', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
 
@@ -137,6 +152,7 @@ describe('setupViteServer', () => {
     expect(consoleWarnSpy).toHaveBeenCalledTimes(1);
     expect(consoleWarnSpy).toHaveBeenCalledWith(EXPERIMENTAL_WARNING);
     expect(addVitePluginMock).not.toHaveBeenCalled();
+    expect(addPluginMock).not.toHaveBeenCalled();
   });
 
   it('does nothing while Nuxt prepares types', () => {

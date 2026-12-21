@@ -7,7 +7,7 @@ export default defineNuxtPlugin(nuxtApp => {
   nuxtApp.hook('vue:error', (error, instance, info) => {
     if (!isIgnoredNuxtError(error)) caught.push({ error, instance, info });
   });
-  // The Nitro `error` hook reports errors that end on the error page.
+  // The Nitro `error` hook or, on the Vite server, `render-error.server.ts` reports errors that end on the error page.
   nuxtApp.hook('app:rendered', () => {
     if (!nuxtApp.payload.error) caught.forEach(reportNuxtError);
   });

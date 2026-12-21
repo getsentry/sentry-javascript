@@ -1,7 +1,7 @@
 import { captureException, getClient, stripUrlQueryAndFragment, withScope } from '@sentry/core';
 import { flushIfServerless } from '@sentry/core/server';
 import type { CapturedErrorContext } from 'nitropack/types';
-import { extractErrorContext, getEventRequestInfo } from '../utils';
+import { extractErrorContext, getEventRequestInfo, isExpectedHttpError } from '../utils';
 
 /**
  * Returns the status code of an error thrown by h3, or `undefined` for any other error.
@@ -41,9 +41,7 @@ export async function sentryCaptureErrorHook(error: Error, errorContext: Capture
   const statusCode = getH3ErrorStatusCode(error);
 
   if (statusCode !== undefined) {
-    // Skip only 3xx or 4xx errors that the app throws. h3 wraps a thrown error that is not an h3 error, copies its
-    // status and sets `unhandled: true`. So a 401 from an upstream API is still sent.
-    if (statusCode >= 300 && statusCode < 500 && !(error as { unhandled?: boolean }).unhandled) {
+    if (isExpectedHttpError(error)) {
       return;
     }
 

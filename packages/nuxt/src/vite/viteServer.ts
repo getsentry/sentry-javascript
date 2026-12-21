@@ -1,4 +1,4 @@
-import { addVitePlugin, createResolver } from '@nuxt/kit';
+import { addPlugin, addVitePlugin, createResolver } from '@nuxt/kit';
 import type { Nuxt } from '@nuxt/schema';
 import { consoleSandbox, stringifyForCodeInjection } from '@sentry/core';
 import { sentryOrchestrionPlugin } from '@sentry/server-utils/orchestrion/vite';
@@ -12,7 +12,7 @@ const SERVER_ENTRY_ALIAS = '#server-entry';
 /**
  * Sets up the server SDK on the Vite server (`server.builder: 'vite'`), which runs no Nitro. The
  * `ssr` build imports the Sentry server config and the meta tag hook at the top of the server entry,
- * and orchestrion instruments the dependencies in that build.
+ * orchestrion instruments the dependencies in that build, and an app plugin captures render errors.
  */
 export function setupViteServer(nuxt: Nuxt, serverConfigFile: string, moduleOptions: SentryNuxtModuleOptions): void {
   // `nuxt prepare` (often a `postinstall` script) only generates types, so it needs no plugins and no warnings.
@@ -29,8 +29,9 @@ export function setupViteServer(nuxt: Nuxt, serverConfigFile: string, moduleOpti
     return;
   }
 
+  const moduleDirResolver = createResolver(import.meta.url);
   const configPath = createResolver(nuxt.options.rootDir).resolve(serverConfigFile);
-  const metaTagsPath = createResolver(import.meta.url).resolve('./runtime/vite-server');
+  const metaTagsPath = moduleDirResolver.resolve('./runtime/vite-server');
   const importPaths = [addRuntimeFlagsTemplate(() => getLayerPublicFilePaths(nuxt)).dst, configPath, metaTagsPath];
   let isConfigBundled = false;
 
@@ -40,6 +41,8 @@ export function setupViteServer(nuxt: Nuxt, serverConfigFile: string, moduleOpti
     }),
     { client: false },
   );
+
+  addPlugin({ src: moduleDirResolver.resolve('./runtime/plugins/render-error.server'), mode: 'server' });
 
   if (moduleOptions.buildTimeInstrumentation !== false) {
     addVitePlugin({ ...sentryOrchestrionPlugin(), applyToEnvironment: isSsrEnvironment }, { client: false });
