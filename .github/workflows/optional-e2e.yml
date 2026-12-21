@@ -108,7 +108,7 @@ jobs:
         background: true
         uses: ./.github/actions/install-playwright
         with:
-          browsers: chromium
+          browsers: chromium-headless
           cwd: dev-packages/e2e-tests/test-applications/${{ matrix.test-application }}
 
       - name: Build E2E app

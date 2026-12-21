@@ -788,8 +788,8 @@ jobs:
         uses: ./.github/actions/install-playwright
         with:
           browsers: >-
-            ${{ matrix.project == 'chromium' && (contains(matrix.bundle, 'replay') || matrix.bundle == 'esm') &&
-            'chromium-full' || matrix.project }}
+            ${{ matrix.project == 'chromium' && !contains(matrix.bundle, 'replay') && matrix.bundle != 'esm' &&
+            'chromium-headless' || matrix.project }}
           cwd: dev-packages/browser-integration-tests
 
       - wait-all:
@@ -861,7 +861,7 @@ jobs:
       - name: Install Playwright
         uses: ./.github/actions/install-playwright
         with:
-          browsers: chromium
+          browsers: chromium-headless
           cwd: dev-packages/browser-integration-tests
 
       - wait-all:
@@ -1262,7 +1262,7 @@ jobs:
         background: true
         uses: ./.github/actions/install-playwright
         with:
-          browsers: chromium
+          browsers: chromium-headless
           cwd: dev-packages/e2e-tests/test-applications/${{ matrix.test-application }}
 
       - name: Build E2E app

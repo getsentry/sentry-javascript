@@ -2,8 +2,8 @@ name: 'Install Playwright dependencies'
 description: 'Installs Playwright dependencies and caches them.'
 inputs:
   browsers:
-    description: 'Browser to install: chromium, chromium-full, firefox or webkit.'
-    default: 'chromium'
+    description: 'Browser to install: chromium-headless, chromium, firefox or webkit.'
+    default: 'chromium-headless'
   cwd:
     description:
       'The directory whose package.json declares the `@playwright/test` version to install. Nothing is installed if it
@@ -26,8 +26,8 @@ runs:
         if (!version) process.exit(0);
         const browser = sentryTest?.browser ?? process.env.BROWSER;
         const directories = {
-          chromium: 'chromium_headless_shell',
-          'chromium-full': 'chromium*',
+          'chromium-headless': 'chromium_headless_shell',
+          chromium: 'chromium*',
           firefox: 'firefox',
           webkit: 'webkit',
         };
@@ -63,11 +63,7 @@ runs:
         BROWSER: ${{ steps.playwright-version.outputs.browser }}
       run: |
         args=("$BROWSER")
-        if [ "$BROWSER" = chromium-full ]; then
-          args=(chromium)
-        elif [ "$BROWSER" = chromium ]; then
-          args+=(--only-shell)
-        fi
+        if [ "$BROWSER" = chromium-headless ]; then args=(chromium --only-shell); fi
         npx -y "playwright@$PLAYWRIGHT_VERSION" install "${args[@]}"
       if: steps.playwright-version.outputs.version != '' && steps.playwright-cache.outputs.cache-hit != 'true'
       shell: bash
