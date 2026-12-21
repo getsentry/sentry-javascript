@@ -27,6 +27,7 @@ afterEach(() => {
 const mockedSentryVitePlugin = {
   name: 'sentry-vite-debug-id-upload-plugin',
   writeBundle: vi.fn(),
+  api: { skipEnvironment: vi.fn() },
 };
 
 let sentryVitePluginOptions: SentryVitePluginInternalOptions | undefined;
@@ -203,19 +204,20 @@ describe('makeAddSentryVitePlugin()', () => {
   });
 
   it.each([
-    { name: 'client', consumer: 'client', expected: true },
-    { name: 'ssr', consumer: 'server', expected: false },
-    { name: 'nitro', consumer: 'server', expected: true },
+    { name: 'client', consumer: 'client', expected: false },
+    { name: 'ssr', consumer: 'server', expected: true },
+    { name: 'nitro', consumer: 'server', expected: false },
   ] as const)(
-    'applies the Sentry Vite plugin to the $name environment of a Nitro build: $expected',
+    'skips the $name environment of a Nitro build in the Sentry Vite plugin: $expected',
     ({ name, consumer, expected }) => {
-      const sentryPlugin = makeAddSentryVitePlugin({}).find(plugin => plugin.name === mockedSentryVitePlugin.name);
+      makeAddSentryVitePlugin({});
       const environment = { name, config: { consumer, environments: { client: {}, ssr: {}, nitro: {} } } };
 
-      expect(sentryPlugin).toBeDefined();
-      expect((sentryPlugin?.applyToEnvironment as unknown as (env: typeof environment) => boolean)(environment)).toBe(
-        expected,
-      );
+      expect(mockedSentryVitePlugin.api.skipEnvironment).toHaveBeenCalledTimes(1);
+      const isSkipped = mockedSentryVitePlugin.api.skipEnvironment.mock.calls[0]![0] as (
+        env: typeof environment,
+      ) => boolean;
+      expect(isSkipped(environment)).toBe(expected);
     },
   );
 

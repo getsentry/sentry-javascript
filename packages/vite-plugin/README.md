@@ -41,6 +41,26 @@ export default defineConfig({
 });
 ```
 
+## Plugin API
+
+The plugin named `sentry-vite-plugin` exposes an `api` for other Vite plugins. `api.skipEnvironment(predicate)` turns
+off debug ID injection and the source map upload in the Vite environments that `predicate` matches, such as an
+environment whose output another environment bundles again. Call it before Vite resolves the plugins of each
+environment, at the latest in a `configResolved` hook:
+
+```js
+const myPlugin = {
+  name: 'my-plugin',
+  configResolved(config) {
+    for (const plugin of config.plugins) {
+      if (plugin.name === 'sentry-vite-plugin') {
+        plugin.api?.skipEnvironment(environment => environment.name === 'intermediate');
+      }
+    }
+  },
+};
+```
+
 ## Documentation
 
 - [Uploading source maps](https://docs.sentry.io/platforms/javascript/sourcemaps/uploading/)
