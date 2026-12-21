@@ -17,7 +17,7 @@ runs:
   using: 'composite'
   steps:
     # Read from package.json rather than node_modules, so this can run before dependencies are installed.
-    - name: Resolve Playwright browser cache
+    - name: Determine Playwright browser configuration
       id: playwright-version
       env:
         BROWSER: ${{ inputs.browsers }}
