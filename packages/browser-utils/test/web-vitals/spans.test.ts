@@ -855,6 +855,7 @@ describe('_sendInpSpan', () => {
     } as any);
     vi.spyOn(inpModule, 'getCachedInteractionContext').mockReturnValue({
       elementName: 'body > CachedButton',
+      componentName: null,
       span: mockRootSpan as any,
       interactionId: 42,
       latency: 100,

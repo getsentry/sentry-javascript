@@ -449,7 +449,7 @@ export function _sendInpSpan(
   // them we fall back to the span that was active when the interaction was observed.
   const spanToUse = attributedSpan || cachedContext?.span || rootSpan;
   const selector = cachedContext?.elementName || (entry ? htmlTreeAsString(entry.target) : undefined);
-  const componentName = entry?.target ? getComponentName(entry.target) : null;
+  const componentName = cachedContext?.componentName ?? (entry?.target ? getComponentName(entry.target) : null);
   const client = getClient();
   const hasSpanStreaming = !!client && hasSpanStreamingEnabled(client);
   const fallbackName = INTERACTION_TYPE_TO_SPAN_NAME_FALLBACK[interactionType];
