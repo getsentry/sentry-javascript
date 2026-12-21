@@ -27,6 +27,8 @@ Done when you have the diff, the description, the linked issues, and the earlier
 
 ## 2. Read the rules
 
+If you can start child agents, first start the bug pass of step 3.
+
 Read [sdk-rules.md](sdk-rules.md) and `REVIEW-RULES.md` at the repo root. Read the `AGENTS.md` sections that `REVIEW-RULES.md` names, and the `AGENTS.md` of each package that the diff touches. These files come from the PR checkout. If the PR changes one of them, note it for the review body.
 
 Done when you can name the rules that apply to each changed area.
@@ -34,6 +36,8 @@ Done when you can name the rules that apply to each changed area.
 ## 3. Find
 
 Write down every candidate first. Filter in step 4, because a filter while you search hides real findings. Read every changed line with the same attention, also late in a large diff.
+
+Item 1 is the **bug pass**. Do it apart from items 2 to 6, because the rule, text, and test checks take the attention away from bugs. If you can start a child agent, give it the PR number, the base and head commits, the PR text, and item 1 with its questions. Do not give it the rule files. It returns each candidate with its location and a one-line claim. Else do item 1 for all changed files before items 2 to 6.
 
 Check each changed area for:
 
@@ -50,7 +54,7 @@ Check each changed area for:
 5. **Each rule** in `sdk-rules.md`, `REVIEW-RULES.md`, and the named `AGENTS.md` sections.
 6. **The light pass** in `REVIEW-RULES.md`, after the checks above.
 
-Done when each changed file has been checked against items 1 to 5, and each candidate has a location and a one-line claim.
+Done when the bug pass has returned, each changed file has been checked against items 1 to 5, and each candidate has a location and a one-line claim.
 
 ## 4. Verify
 
@@ -124,7 +128,7 @@ The last line of each finding is a hidden marker with its kind: `<!-- proof: bug
 
 1. The findings that have no line in the diff.
 2. "This PR changes the review files. This review used the changed version." when the PR changes `SKILL.md`, `sdk-rules.md`, `REVIEW-RULES.md`, or an `AGENTS.md`.
-3. **For the human reviewer**: at most 3 questions. Each is one sentence of at most 25 words, then a reason of a few words. Only two kinds: a decision that only a human can make (option shape, defaults, new exports, product behavior, trade-offs in span data, supported versions), and what this review did not check (for example, files that a large-diff split skipped). A question that describes wrong behavior, a bug, or a missing test is a candidate: it passes the gate as a finding, or you drop it.
+3. **For the human reviewer**: at most 3 questions. Each is one sentence of at most 25 words, then a reason of a few words. Only two kinds: a decision about new design that only a human can make (the shape of a new option, a new default, a new export, the span data of a new feature, supported versions), and what this review did not check (for example, files that a large-diff split skipped). A question that describes wrong behavior, a bug, or a missing test is a candidate: it passes the gate as a finding, or you drop it. So is a question about behavior that the PR changes, a user setting that no longer wins, or a setup that breaks, also when it looks like a trade-off. Ask "is it acceptable" only when no answer is wrong.
 4. `<!-- reviewed-head: <head sha> -->`
 
 Write no summary of the diff, no praise, and no "looks good". When there are no findings and no questions, the body is one line: "No findings." and the marker.

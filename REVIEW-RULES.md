@@ -73,7 +73,7 @@ At most 3 findings, each `l` and optional, each with proof:
 ## Skip
 
 - What Oxlint, Oxfmt, TypeScript, size-limit, and CI enforce. Bundle size is for the size-limit check.
-- Naming, multiple loops over one array, `any` and type casts, other code smells, and option or API design. Put a design question for a human into the questions for the human reviewer.
+- Naming, multiple loops over one array, `any` and type casts, other code smells, and the design of a new option or API. Put a design question for a human into the questions for the human reviewer. A change to existing behavior is not design: check it as a candidate.
 - Secrets, ReDoS, injection, and GitHub Actions security. Other review bots check them.
 - The PR title format. CI checks it. A title type that does not match the change is still a finding.
 - Markdown files, except the `MIGRATION.md` check above.
