@@ -33,6 +33,7 @@ async function requestPage(
   return spansPromise;
 }
 
+/** On the Vite server, the fetch of an API route renders a page inside the data span, so the name alone is not enough. */
 function getPageRenderSpan(spans: SerializedStreamedSpan[]): SerializedStreamedSpan | undefined {
   const rootSpan = spans.find(span => span.is_segment);
 
