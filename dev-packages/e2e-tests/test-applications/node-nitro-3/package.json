@@ -86,6 +86,7 @@
       },
       {
         "runtime": "deno",
+        "deno-version": "v2.9.0",
         "build-command": "pnpm test:build:vite:deno",
         "assert-command": "pnpm test:assert:vite",
         "label": "node-nitro-3 (deno, vite, production)"
