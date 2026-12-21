@@ -770,19 +770,19 @@ describe('addIntegration', () => {
 
     const installedAgain = new CustomIntegration('installed');
     const first = new CustomIntegration('new');
-    const repeated = new CustomIntegration('new');
-    addIntegration([installedAgain, first, repeated]);
+    const last = new CustomIntegration('new');
+    addIntegration([installedAgain, first, last]);
 
     expect(client.getIntegrationByName('installed')).toBe(installed);
-    expect(client.getIntegrationByName('new')).toBe(first);
-    for (const skipped of [installedAgain, repeated]) {
+    expect(client.getIntegrationByName('new')).toBe(last);
+    for (const skipped of [installedAgain, first]) {
       expect(skipped.beforeSetup).not.toHaveBeenCalled();
       expect(skipped.setup).not.toHaveBeenCalled();
       expect(skipped.afterAllSetup).not.toHaveBeenCalled();
     }
-    expect(first.beforeSetup).toHaveBeenCalledTimes(1);
-    expect(first.setup).toHaveBeenCalledTimes(1);
-    expect(first.afterAllSetup).toHaveBeenCalledTimes(1);
+    expect(last.beforeSetup).toHaveBeenCalledTimes(1);
+    expect(last.setup).toHaveBeenCalledTimes(1);
+    expect(last.afterAllSetup).toHaveBeenCalledTimes(1);
   });
 
   it('names all integrations of an array when there is no client', () => {

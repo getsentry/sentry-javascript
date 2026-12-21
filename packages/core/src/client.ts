@@ -5,7 +5,7 @@ import { getCurrentScope, getIsolationScope, getTraceContextFromScope } from './
 import { DEBUG_BUILD } from './debug-build';
 import { createEventEnvelope, createSessionEnvelope } from './envelope';
 import type { IntegrationIndex } from './integration';
-import { afterSetupIntegrations, setupIntegration, setupIntegrations } from './integration';
+import { afterSetupIntegrations, filterDuplicates, setupIntegrations } from './integration';
 import type { Scope } from './scope';
 import { updateSession } from './session';
 import { getDynamicSamplingContextFromScope } from './tracing/dynamicSamplingContext';
@@ -520,15 +520,13 @@ export abstract class Client<O extends ClientOptions = ClientOptions> {
    * ```
    */
   public addIntegration(integration: Integration | Integration[]): void {
-    const integrations = [integration].flat();
-    // An integration that is already installed, or repeated in the array, is set up only once.
-    const newIntegrations = integrations.filter(
-      ({ name }, index) => !this._integrations[name] && integrations.findIndex(other => other.name === name) === index,
-    );
+    const newIntegrations = filterDuplicates([integration].flat()).filter(({ name }) => {
+      const isInstalled = !!this._integrations[name];
+      DEBUG_BUILD && isInstalled && debug.log(`Integration skipped because it was already installed: ${name}`);
+      return !isInstalled;
+    });
 
-    // Run each hook for all new integrations before the next hook, the same way `init` does.
-    newIntegrations.forEach(newIntegration => newIntegration.beforeSetup?.(this));
-    integrations.forEach(each => setupIntegration(this, each, this._integrations));
+    Object.assign(this._integrations, setupIntegrations(this, newIntegrations));
     afterSetupIntegrations(this, newIntegrations);
   }
 

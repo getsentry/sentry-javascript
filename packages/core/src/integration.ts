@@ -23,7 +23,7 @@ type IntegrationWithDefaultInstance = Integration & { isDefaultInstance?: true }
  *
  * @private
  */
-function filterDuplicates(integrations: Integration[]): Integration[] {
+export function filterDuplicates(integrations: Integration[]): Integration[] {
   const integrationsByName: { [key: string]: Integration } = {};
 
   integrations.forEach((currentInstance: IntegrationWithDefaultInstance) => {
