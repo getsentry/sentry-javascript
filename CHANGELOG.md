@@ -8,6 +8,10 @@
 
   The `@sentry/effect` SDK is now stable. It supports Effect v3 and v4. See the [Sentry Effect SDK docs](https://docs.sentry.io/platforms/javascript/guides/effect/) to get started.
 
+- **fix(nuxt): Capture SSR errors on the Vite server ([#27691](https://github.com/getsentry/sentry-javascript/pull/27691))**
+
+  Errors from pages that fail to render on the Nuxt Vite server (`server.builder: 'vite'`) are now sent to Sentry. To turn this off, set `enableNitroErrorHandler: false` in the server config.
+
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 
 ## 11.28.0
