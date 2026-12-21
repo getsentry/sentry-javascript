@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 6
+          fetch-depth: 8
       - name: Select experiment
         env:
           VARIANT: ${{ matrix.variant }}
@@ -35,6 +35,9 @@ jobs:
             git show c702d411a8:dev-packages/node-integration-tests/suites/express/tracing/routing/test.ts > dev-packages/node-integration-tests/suites/express/tracing/routing/test.ts
           fi
           python3 scripts/instrument-bun-build-benchmark.py
+          python3 scripts/instrument-bun-dependencies-benchmark.py
+      - name: Record runner hardware
+        run: lscpu --json > "$RUNNER_TEMP/bun-hardware.json"
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
         with:
@@ -46,6 +49,7 @@ jobs:
       - name: Run integration tests
         working-directory: dev-packages/bun-integration-tests
         env:
+          BUN_DEPENDENCY_PROFILE: ${{ runner.temp }}/bun-dependency-profile.jsonl
           BUN_BUILD_PROFILE: ${{ runner.temp }}/bun-build-profile.jsonl
           BUN_BENCHMARK_REPORT: ${{ runner.temp }}/bun-profile.json
         run: >-
@@ -59,4 +63,6 @@ jobs:
           path: |
             ${{ runner.temp }}/bun-profile.json
             ${{ runner.temp }}/bun-build-profile.jsonl
+            ${{ runner.temp }}/bun-dependency-profile.jsonl
+            ${{ runner.temp }}/bun-hardware.json
           retention-days: 2
