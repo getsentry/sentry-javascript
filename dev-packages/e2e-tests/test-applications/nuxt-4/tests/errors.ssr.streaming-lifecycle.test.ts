@@ -1,5 +1,6 @@
 import { HTTP_RESPONSE_STATUS_CODE, SENTRY_ORIGIN, URL_PATH } from '@sentry/conventions/attributes';
-import { expect, test } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { type APIRequestContext, expect, test } from '@playwright/test';
 import {
   collectStreamedSpansUntilSegment,
   waitForEnvelopeItem,
@@ -14,9 +15,6 @@ type SentryErrorEvent = Awaited<ReturnType<typeof waitForError>>;
 
 const SSR_ERROR_PATH = '/ssr-error';
 const SSR_ERROR_MESSAGE = 'Nuxt 4 SSR error';
-// A page that every server API renders. The test requests it after the failing page, so its root span arrives
-// after every event of the failing request.
-const BARRIER_PATH = '/test-param/ssr-error-barrier';
 
 function getErrorEvents([header, payload]: EnvelopeItem): SentryErrorEvent[] {
   return header.type === 'event' ? [payload as SentryErrorEvent] : [];
@@ -37,21 +35,31 @@ function waitForRootSpan() {
   );
 }
 
+/** Requests `url` and returns the error events that arrive until the SDK is done with that request. */
+async function collectErrorsDuringRequest(request: APIRequestContext, url: string): Promise<SentryErrorEvent[]> {
+  // The root span of this second request arrives after every event of the first one. The path is unique, because tests
+  // run in parallel.
+  const barrierPath = `/test-param/${randomUUID()}`;
+  const receivedErrors: SentryErrorEvent[] = [];
+  const barrierPromise = waitForEnvelopeItem('nuxt-4', envelopeItem => {
+    receivedErrors.push(...getErrorEvents(envelopeItem));
+    return getStreamedSpans(envelopeItem).some(
+      span => span.is_segment && span.attributes[URL_PATH]?.value === barrierPath,
+    );
+  });
+
+  await request.get(url);
+  await request.get(barrierPath);
+  await barrierPromise;
+
+  return receivedErrors;
+}
+
 test.describe('page that fails during SSR', () => {
   test('captures the error exactly once', async ({ request }) => {
     const requestId = `${Date.now()}`;
-    // One listener for events and spans, so it has every event that the proxy received before the barrier span.
-    const receivedErrors: SentryErrorEvent[] = [];
-    const barrierPromise = waitForEnvelopeItem('nuxt-4', envelopeItem => {
-      receivedErrors.push(...getErrorEvents(envelopeItem));
-      return getStreamedSpans(envelopeItem).some(
-        span => span.is_segment && span.attributes[URL_PATH]?.value === BARRIER_PATH,
-      );
-    });
 
-    await request.get(`${SSR_ERROR_PATH}?id=${requestId}`);
-    await request.get(BARRIER_PATH);
-    await barrierPromise;
+    const receivedErrors = await collectErrorsDuringRequest(request, `${SSR_ERROR_PATH}?id=${requestId}`);
 
     const errorsOfRequest = receivedErrors.filter(errorEvent =>
       hasErrorMessage(errorEvent, `${SSR_ERROR_MESSAGE} ${requestId}`),
@@ -100,6 +108,12 @@ test.describe('page that fails during SSR', () => {
 
     expect(response.status()).toBe(401);
     expect(errorEvent.transaction).toBe('GET /ssr-upstream-401');
+  });
+
+  test('does not capture the 404 of a URL that matches no page', async ({ request }) => {
+    const receivedErrors = await collectErrorsDuringRequest(request, '/products/unknown');
+
+    expect(receivedErrors.filter(errorEvent => hasErrorMessage(errorEvent, 'Page not found'))).toEqual([]);
   });
 
   test('marks the root span as errored', async ({ request }) => {

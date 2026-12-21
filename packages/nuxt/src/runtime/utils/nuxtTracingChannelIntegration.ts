@@ -22,6 +22,7 @@ import {
 } from '@sentry/core';
 import type { TracingChannelPayloadWithSpan } from '@sentry/server-utils';
 import { bindTracingChannelToSpan, diagnosticsTracingChannel } from '@sentry/server-utils';
+import { isExpectedHttpError } from '../utils';
 
 /** Nuxt marks the channels as experimental, so every field is optional. */
 interface NuxtRenderPayload {
@@ -85,16 +86,11 @@ function isSkippedRender(data: TracingChannelPayloadWithSpan<NuxtRenderPayload>)
 
 /**
  * A component error does not reject the render. Nuxt keeps the error in the payload and throws it after the render.
- * A 3xx or 4xx error is not a failure, as in `sentryCaptureErrorHook`.
+ * A 3xx or 4xx error that the SDK does not report is not a failure.
  */
 function isFailedPageRender(payload: NuxtRenderPayload): boolean {
   const error = payload.ssrContext?.payload?.error;
-  if (!error || isErrorPageRender(payload)) {
-    return false;
-  }
-
-  const statusCode = Number(error.status ?? error.statusCode);
-  return !(statusCode >= 300 && statusCode < 500);
+  return !!error && !isErrorPageRender(payload) && !isExpectedHttpError(error);
 }
 
 function setRenderResult(span: Span, data: TracingChannelPayloadWithSpan<NuxtRenderPayload>): void {
