@@ -208,17 +208,17 @@ function getAffectedTestApplications(testApplications, { base = 'develop', head 
 
   let affectedProjects = [];
   try {
-    affectedProjects = execFileSync(process.execPath, [
-      path.resolve(__dirname, '../../../node_modules/nx/dist/bin/nx.js'),
-      'show',
-      'projects',
-      '--affected',
-      ...additionalArgs,
-    ])
-      .toString()
-      .split('\n')
-      .map(line => line.trim())
-      .filter(Boolean);
+    const affectedProjectsOutput =
+      process.env.AFFECTED_PROJECTS ??
+      execFileSync(process.execPath, [
+        path.resolve(__dirname, '../../../node_modules/nx/dist/bin/nx.js'),
+        'show',
+        'projects',
+        '--affected',
+        ...additionalArgs,
+      ]).toString();
+
+    affectedProjects = affectedProjectsOutput.split(/\s+/).filter(Boolean);
   } catch (error) {
     // eslint-disable-next-line no-console
     console.error('Failed to compute affected projects via Nx. Running all tests instead.', error);
