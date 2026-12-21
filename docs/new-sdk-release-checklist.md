@@ -62,7 +62,7 @@ differ slightly for other SDKs depending on how they are structured and how they
       not "Package: foobar".
 
 - [ ] Add the package and its label to the map in `.github/workflows/issue-package-label.yml`. The keys are regexes and
-      the first match wins, so put a longer name before its prefix (e.g. `solidstart` before `solid`).
+      the first match wins, so put a longer name before its prefix (e.g. `react-router` before `react`).
 
 ## Cutting the Release
 

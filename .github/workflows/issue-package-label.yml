@@ -107,11 +107,11 @@ jobs:
               "@sentry.remix": {
                 "label": "Remix"
               },
-              "@sentry.solidstart": {
-                "label": "SolidStart"
-              },
               "@sentry.solid": {
                 "label": "Solid"
+              },
+              "@sentry.solidstart": {
+                "label": "SolidStart"
               },
               "@sentry.sveltekit": {
                 "label": "SvelteKit"
@@ -167,7 +167,7 @@ jobs:
           map: |
             {
               "Sentry.Browser.Loader": {
-                "label": "Package-Meta: Loader"
+                "label": "Loader Script"
               },
               "Sentry.Browser.CDN.bundle": {
                 "label": "CDN Bundle"
