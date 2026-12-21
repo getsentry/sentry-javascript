@@ -1,4 +1,3 @@
-import { Suspense } from 'react';
 import * as Sentry from '@sentry/nextjs';
 
 export default function Page() {
