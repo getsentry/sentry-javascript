@@ -11,7 +11,7 @@ describeWithDockerCompose('kafkajs', { workingDirectory: [__dirname] }, () => {
   });
 
   createEsmAndCjsTests(__dirname, 'scenario.mjs', 'instrument.mjs', (createRunner, test, mode) => {
-    test('traces producers and consumers', { timeout: 90_000 }, async () => {
+    test('traces producers and consumers', async () => {
       // The producer and consumer transactions can arrive in any order,
       // so we collect them and assert after both have been received.
       const receivedTransactions: TransactionEvent[] = [];
@@ -87,7 +87,7 @@ describeWithDockerCompose('kafkajs', { workingDirectory: [__dirname] }, () => {
   });
 
   createEsmAndCjsTests(__dirname, 'scenario-error.mjs', 'instrument.mjs', (createRunner, test) => {
-    test('marks the producer span as errored when a send fails', { timeout: 90_000 }, async () => {
+    test('marks the producer span as errored when a send fails', async () => {
       await createRunner()
         .expect({
           transaction: (transaction: TransactionEvent) => {

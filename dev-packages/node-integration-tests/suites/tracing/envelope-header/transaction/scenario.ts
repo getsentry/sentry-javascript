@@ -6,7 +6,6 @@ Sentry.init({
   release: '1.0',
   tracePropagationTargets: [/\/v0/, 'v1'],
   tracesSampleRate: 1,
-  integrations: [],
   transport: loggingTransport,
 });
 

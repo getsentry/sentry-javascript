@@ -125,8 +125,6 @@ async function run() {
     mappedLogger.customWarning('This is a warning message');
     mappedLogger.customNotice('This is a notice message');
   }
-
-  await Sentry.flush();
 }
 
 // eslint-disable-next-line @typescript-eslint/no-floating-promises
