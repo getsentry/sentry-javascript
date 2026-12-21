@@ -2,8 +2,8 @@
 name: write-tests
 description: >
   Write integration tests, E2E tests (Playwright), and unit tests (Vitest), and pick the right level
-  for each behavior. Use when writing, fixing or extending tests, or when a review finds missing test
-  coverage.
+  for each behavior. Use when writing new tests, fixing broken tests, or extending existing tests,
+  or when a review finds missing test coverage.
 ---
 
 # Write Tests
