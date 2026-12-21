@@ -13,7 +13,8 @@
   "module": "build/esm/index.server.js",
   "types": "build/types/index.types.d.ts",
   "files": [
-    "/build"
+    "/build",
+    "/SETUP_CHECKLIST.md"
   ],
   "exports": {
     "./package.json": "./package.json",
