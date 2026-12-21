@@ -150,6 +150,10 @@ export const SENTRY_INSTRUMENTATIONS = /* @__PURE__ */ ((): InstrumentationConfi
 export const SENTRY_RUNTIME_INSTRUMENTATIONS = /* @__PURE__ */ ((): InstrumentationConfig[] =>
   SENTRY_INSTRUMENTATIONS.filter(config => !config.transform))();
 
+// `@nestjs/microservices` imports packages like `kafkajs` and `mqtt`, which most apps don't have installed.
+// Bundling it would then fail the build.
+const NOT_FORCE_BUNDLED_MODULE_NAMES = ['@nestjs/microservices'];
+
 /**
  * The unique set of package names instrumented by `SENTRY_INSTRUMENTATIONS`
  * merged with any caller-provided `instrumentations` (e.g. `['mysql']`).
@@ -163,7 +167,9 @@ export const SENTRY_RUNTIME_INSTRUMENTATIONS = /* @__PURE__ */ ((): Instrumentat
  */
 export function instrumentedModuleNames(instrumentations: InstrumentationConfig[] = []): string[] {
   return [
-    ...uniq([...SENTRY_INSTRUMENTATIONS, ...instrumentations].map(i => i.module.name)),
+    ...uniq([...SENTRY_INSTRUMENTATIONS, ...instrumentations].map(i => i.module.name)).filter(
+      name => !NOT_FORCE_BUNDLED_MODULE_NAMES.includes(name),
+    ),
     // Additional things that need to be bundled but are not covered by the above
     // Remix needs to bundle this so @remix-run/server-runtime is _also_ bundled
     '@remix-run/node',

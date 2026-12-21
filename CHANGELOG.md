@@ -4,6 +4,13 @@
 
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 
+### Important Changes
+
+- **feat(nestjs): Capture unhandled HTTP and RPC errors automatically ([#27559](https://github.com/getsentry/sentry-javascript/issues/27559))**
+
+  `@sentry/nestjs` now reports unhandled errors in HTTP and microservice (RPC) handlers without `SentryGlobalFilter`.
+  `HttpException`, `RpcException` and errors that Nest answers with a 4xx status are not reported.
+
 ## 11.29.0
 
 ### Important Changes

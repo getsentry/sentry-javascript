@@ -4,6 +4,7 @@ import { AppService } from './app.service';
 import { ExampleExceptionLocalFilter } from './example-local.exception';
 import { ExampleLocalFilter } from './example-local.filter';
 import { ExampleExceptionSpecificFilter } from './example-specific.exception';
+import { ExampleSuperFilter } from './example-super.filter';
 
 @Controller()
 @UseFilters(ExampleLocalFilter)
@@ -13,6 +14,12 @@ export class AppController {
   @Get('test-exception/:id')
   async testException(@Param('id') id: string) {
     return this.appService.testException(id);
+  }
+
+  @Get('test-string-exception-super-filter')
+  @UseFilters(ExampleSuperFilter)
+  testStringExceptionSuperFilter() {
+    throw 'This is a thrown string';
   }
 
   @Get('test-expected-exception/:id')

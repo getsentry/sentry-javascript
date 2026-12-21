@@ -1,5 +1,5 @@
 import { Controller, UseGuards, UseInterceptors, UsePipes } from '@nestjs/common';
-import { MessagePattern } from '@nestjs/microservices';
+import { MessagePattern, RpcException } from '@nestjs/microservices';
 import * as Sentry from '@sentry/nestjs';
 import { ExampleGuard } from './example.guard';
 import { ExampleInterceptor } from './example.interceptor';
@@ -17,6 +17,11 @@ export class MicroserviceController {
   @MessagePattern({ cmd: 'exception' })
   exception(data: { id: string }): never {
     throw new Error(`Microservice exception with id ${data.id}`);
+  }
+
+  @MessagePattern({ cmd: 'rpc-exception' })
+  rpcException(data: { id: string }): never {
+    throw new RpcException(`Expected RPC exception with id ${data.id}`);
   }
 
   @MessagePattern({ cmd: 'manual-capture' })
