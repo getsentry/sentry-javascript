@@ -15,9 +15,6 @@ export type SentryNuxtServerOptions = Parameters<typeof initNode>[0] & {
    * If you need a custom implementation, disable this option and refer to the default handler as a reference:
    * https://github.com/getsentry/sentry-javascript/blob/da8ba8d77a28b43da5014acc8dd98906d2180cc1/packages/nuxt/src/runtime/plugins/sentry.server.ts#L20-L46
    *
-   * On the Nuxt Vite server (`server.builder: 'vite'`), this option controls the capture of failed page renders.
-   * It does not affect errors caught by `<NuxtErrorBoundary>`.
-   *
    * @default true
    */
   enableNitroErrorHandler?: boolean;

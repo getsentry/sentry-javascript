@@ -1,5 +1,4 @@
-import type { Client, ClientOptions } from '@sentry/core';
-import { captureException, getClient } from '@sentry/core';
+import { captureException } from '@sentry/core';
 import { defineNuxtPlugin } from 'nuxt/app';
 import { isIgnoredNuxtError } from '../utils/isIgnoredNuxtError';
 
@@ -9,11 +8,6 @@ export default defineNuxtPlugin(nuxtApp => {
     const error = ssrContext?.payload.error;
     // `ssrContext.error` marks the render of the error page, which has the same error in its payload.
     if (!error || ssrContext.error || isIgnoredNuxtError(error)) {
-      return;
-    }
-
-    const client = getClient<Client<ClientOptions & { enableNitroErrorHandler?: boolean }>>();
-    if (client?.getOptions().enableNitroErrorHandler === false) {
       return;
     }
 
