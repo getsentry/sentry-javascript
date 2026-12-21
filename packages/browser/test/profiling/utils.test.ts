@@ -73,4 +73,17 @@ describe('createProfileChunkPayload', () => {
     expect(profile.stacks[3]).toEqual([]);
     expect(profile.samples.map(sample => sample.stack_id)).toEqual([3, 0]);
   });
+
+  it('drops samples that are later than 60 seconds after the first sample', () => {
+    const input: JSSelfProfile = {
+      frames: [{ name: 'startRequest' }],
+      stacks: [{ frameId: 0 }],
+      samples: [{ timestamp: 5_000 }, { timestamp: 65_000, stackId: 0 }, { timestamp: 65_010, stackId: 0 }],
+      resources: [],
+    };
+
+    const { profile } = createProfileChunkPayload(input, client);
+
+    expect(profile.samples.map(sample => sample.stack_id)).toEqual([1, 0]);
+  });
 });

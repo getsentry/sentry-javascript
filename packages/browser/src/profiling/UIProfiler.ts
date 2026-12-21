@@ -19,7 +19,8 @@ import {
   validateProfileChunk,
 } from './utils';
 
-const CHUNK_INTERVAL_MS = 60_000; // 1 minute
+/** Exported only for tests. */
+export const CHUNK_INTERVAL_MS = 30_000; // 30s
 // Maximum length for trace lifecycle profiling per root span (e.g. if spanEnd never fires)
 const MAX_ROOT_SPAN_PROFILE_MS = 300_000; // 5 minutes max per root span in trace mode
 
@@ -31,7 +32,7 @@ const MAX_ROOT_SPAN_PROFILE_MS = 300_000; // 5 minutes max per root span in trac
  *
  * Profiles are emitted as standalone `profile_chunk` envelopes either when:
  * - there are no more sampled root spans, or
- * - the 60s chunk timer elapses while profiling is running.
+ * - the 30s chunk timer elapses while profiling is running.
  */
 export class UIProfiler implements ContinuousProfiler<Client> {
   private _client: Client | undefined;
@@ -309,8 +310,8 @@ export class UIProfiler implements ContinuousProfiler<Client> {
   }
 
   /**
-   * Schedule the next 60s chunk while running.
-   * Each tick collects a chunk and restarts the profiler.
+   * Schedule the next 30s chunk while running.
+   * Each tick starts the next profiler instance and collects the chunk of the current one.
    * A chunk should be closed when there are no active root spans anymore OR when the maximum chunk interval is reached.
    */
   private _startPeriodicChunking(): void {
@@ -319,21 +320,21 @@ export class UIProfiler implements ContinuousProfiler<Client> {
     }
 
     this._chunkTimer = setTimeout(() => {
+      // The next profiler instance must start before the current one stops. With `js-profiling-mode=lazy`, the browser
+      // discards its code map when the last instance stops, and rebuilding it on the next start blocks the main thread.
+      const nextProfiler = startJSSelfProfile();
+
       this._collectCurrentChunk().catch(e => {
         DEBUG_BUILD && debug.error('[Profiling] Failed to collect current profile chunk during periodic chunking:', e);
       });
 
-      if (this._isRunning) {
-        this._startProfilerInstance();
-
-        if (!this._profiler) {
-          // If restart failed, stop scheduling further chunks and reset context.
-          this._resetProfilerInfo();
-          return;
-        }
-
-        this._startPeriodicChunking();
+      if (!nextProfiler) {
+        this._resetProfilerInfo();
+        return;
       }
+
+      this._profiler = nextProfiler;
+      this._startPeriodicChunking();
     }, CHUNK_INTERVAL_MS);
   }
 
