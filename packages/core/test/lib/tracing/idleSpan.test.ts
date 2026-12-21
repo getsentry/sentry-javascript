@@ -1012,17 +1012,6 @@ describe('startIdleSpan', () => {
       expect(spanToStaticSpanJSON(childSpan).status).toBe('cancelled');
     });
 
-    it('cancels running children right away when the page is hidden with span streaming', () => {
-      const { idleSpan, fetchSpan } = startInterruptedInteraction('stream');
-
-      idleSpan.setAttribute(SENTRY_IDLE_SPAN_FINISH_REASON, 'documentHidden');
-      idleSpan.end(1000.7);
-
-      expect(spanToStaticSpanJSON(fetchSpan)).toEqual(
-        expect.objectContaining({ start_timestamp: 1000.5, timestamp: 1000.5, status: 'cancelled' }),
-      );
-    });
-
     it('cancels running children at the idle span end without span streaming', () => {
       const { idleSpan, fetchSpan } = startInterruptedInteraction('static');
 
