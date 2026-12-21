@@ -7,6 +7,7 @@ import {
   waitForStreamedSpan,
 } from '@sentry-internal/test-utils';
 import type { SerializedStreamedSpan } from '@sentry-internal/test-utils';
+import { isViteServer, NITRO_ONLY } from './isViteServer';
 
 type EnvelopeItem = Parameters<Parameters<typeof waitForEnvelopeItem>[1]>[0];
 type SentryErrorEvent = Awaited<ReturnType<typeof waitForError>>;
@@ -38,6 +39,8 @@ function waitForRootSpan() {
 
 test.describe('page that fails during SSR', () => {
   test('captures the error exactly once', async ({ request }) => {
+    test.fail(isViteServer, 'Known bug: the Vite server has no error hook, so the SDK captures no SSR error');
+
     const requestId = `${Date.now()}`;
     // One listener for events and spans, so it has every event that the proxy received before the barrier span.
     const receivedErrors: SentryErrorEvent[] = [];
@@ -60,6 +63,8 @@ test.describe('page that fails during SSR', () => {
   });
 
   test('reports the error through the Nitro error hook', async ({ request }) => {
+    test.skip(isViteServer, NITRO_ONLY);
+
     const errorPromise = waitForError('nuxt-5', errorEvent => hasErrorMessage(errorEvent, SSR_ERROR_MESSAGE));
 
     await request.get(SSR_ERROR_PATH);
