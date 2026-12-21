@@ -1,5 +1,6 @@
 /* eslint-disable max-lines */
 import {
+  ERROR_TYPE,
   GEN_AI_CONVERSATION_ID,
   GEN_AI_COST_TOTAL_TOKENS,
   GEN_AI_EMBEDDINGS_INPUT,
@@ -806,7 +807,10 @@ export function enrichSpanOnEnd(span: Span, data: VercelAiChannelMessage): void 
     const output = isObjectLike(result.output) ? result.output : undefined;
     if (output?.type === 'tool-error') {
       captureToolError(span, data, output.error);
-    } else if (recordOutputs) {
+      return;
+    }
+    markMcpToolError(span, output);
+    if (recordOutputs) {
       span.setAttribute(GEN_AI_TOOL_CALL_RESULT, stringify(result.output ?? result));
     }
     return;
@@ -847,6 +851,19 @@ export function enrichSpanOnEnd(span: Span, data: VercelAiChannelMessage): void 
     if (outputMessages) {
       span.setAttribute(GEN_AI_OUTPUT_MESSAGES, outputMessages);
     }
+  }
+}
+
+/**
+ * Marks the span as failed when the tool returned an MCP error result. MCP tools report failures as a regular
+ * result, so nothing was thrown and there is no exception to capture.
+ */
+export function markMcpToolError(span: Span, output: unknown): void {
+  // Newer `ai` versions wrap the tool's return value in a `tool-result` part, older ones pass it as is.
+  const toolResult = isObjectLike(output) && output.type === 'tool-result' ? output.output : output;
+  if (isObjectLike(toolResult) && toolResult.isError === true) {
+    span.setAttribute(ERROR_TYPE, 'tool_error');
+    span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
   }
 }
 
