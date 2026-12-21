@@ -2,9 +2,12 @@ import { expect, test } from '@playwright/test';
 import type { SerializedStreamedSpan } from '@sentry-internal/test-utils';
 import { getSpanOp, waitForStreamedSpan, waitForStreamedSpans } from '@sentry-internal/test-utils';
 import { APP_NAME, RUNTIME } from '../constants';
+import { setTestUser } from '../helpers';
+
+test.beforeEach(setTestUser);
 
 test.describe('low-quality span filter', () => {
-  test('does not send a server span for /__manifest? requests', async ({ page }) => {
+  test('does not send a server span for /__manifest? requests', async ({ page }, testInfo) => {
     test.skip(
       RUNTIME !== 'node',
       "The filter is a default integration of `@sentry/react-router`'s `init()`, which only Node uses; the other runtimes init their own SDK",
@@ -13,7 +16,12 @@ test.describe('low-quality span filter', () => {
     const streamedSpans: SerializedStreamedSpan[] = [];
 
     const navigationPromise = waitForStreamedSpan(APP_NAME, span => {
-      return span.name === '/performance/ssr' && getSpanOp(span) === 'navigation' && span.is_segment;
+      return (
+        span.attributes['user.id']?.value === testInfo.testId &&
+        span.name === '/performance/ssr' &&
+        getSpanOp(span) === 'navigation' &&
+        span.is_segment
+      );
     });
 
     waitForStreamedSpans(APP_NAME, spans => {

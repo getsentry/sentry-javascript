@@ -31,8 +31,6 @@ async function waitForWorkflowStatus(
   return undefined;
 }
 
-// The flush marker is sent after the instance has ended and must arrive directly after the expected
-// error event. A second error event for the same failure would arrive in its place and fail the test.
 const flushMarkerMatcher = (envelope: Envelope): void => {
   const [, items] = envelope;
   const [itemHeader, itemBody] = items[0] as [{ type: string }, Record<string, unknown>];
@@ -40,6 +38,34 @@ const flushMarkerMatcher = (envelope: Envelope): void => {
   expect(itemHeader.type).toBe('event');
   expect(itemBody.message).toBe('flush-marker');
 };
+
+async function expectWorkflowErrors(
+  signal: AbortSignal,
+  mode: string,
+  status: 'errored' | 'complete',
+  ...errors: SentException[]
+): Promise<void> {
+  const runner = createRunner(__dirname).expect(flushMarkerMatcher).start(signal);
+
+  // The workflow can finish before waitUntil flushes its errors. Wait for each error before
+  // sending the marker so a duplicate in between fails the marker expectation.
+  const trigger = await runner.makeRequestAndWaitForEnvelope<TriggerResponse>(
+    'get',
+    `/trigger-workflow?mode=${mode}`,
+    errors.map(expected => (envelope: Envelope) => {
+      const [header, event] = envelope[1][0] as [{ type: string }, { exception?: { values?: SentException[] } }];
+      expect(header.type).toBe('event');
+      expect(event.exception?.values?.[0]).toMatchObject(expected);
+    }),
+  );
+  expect(trigger?.id).toBeDefined();
+
+  const result = await waitForWorkflowStatus(runner.makeRequest.bind(runner), trigger!.id);
+  expect(result?.status?.status).toBe(status);
+
+  await runner.makeRequest('get', '/flush-marker');
+  await runner.completed();
+}
 
 it.for([
   { mode: 'throw-before-step', type: 'TypeError', value: 'Thrown before any step' },
@@ -51,115 +77,38 @@ it.for([
 ])(
   'captures one unhandled error when run() fails outside a step callback ($mode)',
   async ({ mode, type, value }, { signal }) => {
-    const runner = createRunner(__dirname)
-      .expect((envelope: Envelope): void => {
-        const [, items] = envelope;
-        const [itemHeader, itemBody] = items[0] as [{ type: string }, { exception?: { values?: SentException[] } }];
-
-        expect(itemHeader.type).toBe('event');
-        expect(itemBody.exception?.values?.[0]).toMatchObject({
-          type,
-          value,
-          mechanism: { handled: false, type: 'auto.faas.cloudflare.workflow' },
-        });
-      })
-      .expect(flushMarkerMatcher)
-      .start(signal);
-
-    const trigger = await runner.makeRequest<TriggerResponse>('get', `/trigger-workflow?mode=${mode}`);
-    expect(trigger?.id).toBeDefined();
-
-    const status = await waitForWorkflowStatus(runner.makeRequest.bind(runner), trigger!.id);
-    expect(status?.status?.status).toBe('errored');
-
-    await runner.makeRequest('get', '/flush-marker');
-    await runner.completed();
+    await expectWorkflowErrors(signal, mode, 'errored', {
+      type,
+      value,
+      mechanism: { handled: false, type: 'auto.faas.cloudflare.workflow' },
+    });
   },
 );
 
 it('captures an error thrown inside a step callback only one time', async ({ signal }) => {
-  const runner = createRunner(__dirname)
-    .expect((envelope: Envelope): void => {
-      const [, items] = envelope;
-      const [itemHeader, itemBody] = items[0] as [{ type: string }, { exception?: { values?: SentException[] } }];
-
-      expect(itemHeader.type).toBe('event');
-      expect(itemBody.exception?.values?.[0]).toMatchObject({
-        type: 'Error',
-        value: 'Thrown inside the step callback',
-        mechanism: { handled: true, type: 'auto.faas.cloudflare.workflow' },
-      });
-    })
-    .expect(flushMarkerMatcher)
-    .start(signal);
-
-  const trigger = await runner.makeRequest<TriggerResponse>('get', '/trigger-workflow?mode=throw-in-step');
-  expect(trigger?.id).toBeDefined();
-
-  const status = await waitForWorkflowStatus(runner.makeRequest.bind(runner), trigger!.id);
-  expect(status?.status?.status).toBe('errored');
-
-  await runner.makeRequest('get', '/flush-marker');
-  await runner.completed();
+  await expectWorkflowErrors(signal, 'throw-in-step', 'errored', {
+    type: 'Error',
+    value: 'Thrown inside the step callback',
+    mechanism: { handled: true, type: 'auto.faas.cloudflare.workflow' },
+  });
 });
 
 it('captures no second error when run() catches a failed step', async ({ signal }) => {
-  const runner = createRunner(__dirname)
-    .expect((envelope: Envelope): void => {
-      const [, items] = envelope;
-      const [itemHeader, itemBody] = items[0] as [{ type: string }, { exception?: { values?: SentException[] } }];
-
-      expect(itemHeader.type).toBe('event');
-      expect(itemBody.exception?.values?.[0]?.value).toBe('Thrown inside the step callback');
-    })
-    .expect(flushMarkerMatcher)
-    .start(signal);
-
-  const trigger = await runner.makeRequest<TriggerResponse>('get', '/trigger-workflow?mode=caught-step-error');
-  expect(trigger?.id).toBeDefined();
-
-  const status = await waitForWorkflowStatus(runner.makeRequest.bind(runner), trigger!.id);
-  expect(status?.status?.status).toBe('complete');
-
-  await runner.makeRequest('get', '/flush-marker');
-  await runner.completed();
+  await expectWorkflowErrors(signal, 'caught-step-error', 'complete', { value: 'Thrown inside the step callback' });
 });
 
 it('captures the step error and the new error when run() replaces a failed step error', async ({ signal }) => {
-  // The step error and the run() error are flushed concurrently, so they can arrive in either order.
-  // `failOnUnexpected` keeps the duplicate check: a second copy of either error matches no expectation.
-  const runner = createRunner(__dirname)
-    .unordered()
-    .failOnUnexpected()
-    .expect((envelope: Envelope): void => {
-      const [, items] = envelope;
-      const [itemHeader, itemBody] = items[0] as [{ type: string }, { exception?: { values?: SentException[] } }];
-
-      expect(itemHeader.type).toBe('event');
-      expect(itemBody.exception?.values?.[0]).toMatchObject({
-        value: 'Thrown inside the step callback',
-        mechanism: { handled: true, type: 'auto.faas.cloudflare.workflow' },
-      });
-    })
-    .expect((envelope: Envelope): void => {
-      const [, items] = envelope;
-      const [itemHeader, itemBody] = items[0] as [{ type: string }, { exception?: { values?: SentException[] } }];
-
-      expect(itemHeader.type).toBe('event');
-      expect(itemBody.exception?.values?.[0]).toMatchObject({
-        value: 'Thrown by run() after the failed step',
-        mechanism: { handled: false, type: 'auto.faas.cloudflare.workflow' },
-      });
-    })
-    .expect(flushMarkerMatcher)
-    .start(signal);
-
-  const trigger = await runner.makeRequest<TriggerResponse>('get', '/trigger-workflow?mode=rethrow-new-error');
-  expect(trigger?.id).toBeDefined();
-
-  const status = await waitForWorkflowStatus(runner.makeRequest.bind(runner), trigger!.id);
-  expect(status?.status?.status).toBe('errored');
-
-  await runner.makeRequest('get', '/flush-marker');
-  await runner.completed();
+  await expectWorkflowErrors(
+    signal,
+    'rethrow-new-error',
+    'errored',
+    {
+      value: 'Thrown inside the step callback',
+      mechanism: { handled: true, type: 'auto.faas.cloudflare.workflow' },
+    },
+    {
+      value: 'Thrown by run() after the failed step',
+      mechanism: { handled: false, type: 'auto.faas.cloudflare.workflow' },
+    },
+  );
 });

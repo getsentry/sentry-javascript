@@ -35,6 +35,7 @@
     "@sentry/core": "11.28.0",
     "@sentry/hono": "11.28.0",
     "@sentry/mcp": "11.28.0",
+    "@tanstack/ai": "^1.8.0",
     "ai": "^6.0.0",
     "hono": "^4.13.7",
     "openai": "5.18.1",

@@ -1,8 +1,14 @@
 import { Link, useSearchParams } from '@remix-run/react';
 import * as Sentry from '@sentry/remix';
+import { useEffect, useState } from 'react';
 
 export default function Index() {
   const [searchParams] = useSearchParams();
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    setHydrated(true);
+  }, []);
 
   if (searchParams.get('tag')) {
     Sentry.setTags({
@@ -16,6 +22,7 @@ export default function Index() {
         type="button"
         value="Capture Exception"
         id="exception-button"
+        disabled={!hydrated}
         onClick={() => {
           throw new Error('I am an error!');
         }}
