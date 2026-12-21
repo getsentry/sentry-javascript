@@ -43,6 +43,7 @@ function runOncePerRelease(key: unknown[], step: () => Promise<void>): Promise<v
   if (!promise) {
     promise = step();
     _releaseSteps.set(stepKey, promise);
+    promise.catch(() => _releaseSteps.delete(stepKey));
   }
   return promise;
 }
