@@ -31,8 +31,12 @@ async function waitForWorkflowStatus(
   return undefined;
 }
 
-// The flush marker is sent after the instance has ended and must arrive directly after the expected
-// error event. A second error event for the same failure would arrive in its place and fail the test.
+function createWorkflowRunner() {
+  // The workflow can finish before waitUntil flushes its errors, so the marker can arrive first.
+  // Each expectation matches once, and failOnUnexpected rejects duplicate errors.
+  return createRunner(__dirname).unordered().failOnUnexpected();
+}
+
 const flushMarkerMatcher = (envelope: Envelope): void => {
   const [, items] = envelope;
   const [itemHeader, itemBody] = items[0] as [{ type: string }, Record<string, unknown>];
@@ -51,7 +55,7 @@ it.for([
 ])(
   'captures one unhandled error when run() fails outside a step callback ($mode)',
   async ({ mode, type, value }, { signal }) => {
-    const runner = createRunner(__dirname)
+    const runner = createWorkflowRunner()
       .expect((envelope: Envelope): void => {
         const [, items] = envelope;
         const [itemHeader, itemBody] = items[0] as [{ type: string }, { exception?: { values?: SentException[] } }];
@@ -78,7 +82,7 @@ it.for([
 );
 
 it('captures an error thrown inside a step callback only one time', async ({ signal }) => {
-  const runner = createRunner(__dirname)
+  const runner = createWorkflowRunner()
     .expect((envelope: Envelope): void => {
       const [, items] = envelope;
       const [itemHeader, itemBody] = items[0] as [{ type: string }, { exception?: { values?: SentException[] } }];
@@ -104,7 +108,7 @@ it('captures an error thrown inside a step callback only one time', async ({ sig
 });
 
 it('captures no second error when run() catches a failed step', async ({ signal }) => {
-  const runner = createRunner(__dirname)
+  const runner = createWorkflowRunner()
     .expect((envelope: Envelope): void => {
       const [, items] = envelope;
       const [itemHeader, itemBody] = items[0] as [{ type: string }, { exception?: { values?: SentException[] } }];
@@ -126,11 +130,7 @@ it('captures no second error when run() catches a failed step', async ({ signal 
 });
 
 it('captures the step error and the new error when run() replaces a failed step error', async ({ signal }) => {
-  // The step error and the run() error are flushed concurrently, so they can arrive in either order.
-  // `failOnUnexpected` keeps the duplicate check: a second copy of either error matches no expectation.
-  const runner = createRunner(__dirname)
-    .unordered()
-    .failOnUnexpected()
+  const runner = createWorkflowRunner()
     .expect((envelope: Envelope): void => {
       const [, items] = envelope;
       const [itemHeader, itemBody] = items[0] as [{ type: string }, { exception?: { values?: SentException[] } }];
