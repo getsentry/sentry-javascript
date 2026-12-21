@@ -8,13 +8,15 @@ import {
   waitForStreamedSpan,
 } from '@sentry-internal/test-utils';
 import type { SerializedStreamedSpan } from '@sentry-internal/test-utils';
-import { isViteServer, NITRO_ONLY } from './isViteServer';
+import { isViteServer } from './isViteServer';
 
 type EnvelopeItem = Parameters<Parameters<typeof waitForEnvelopeItem>[1]>[0];
 type SentryErrorEvent = Awaited<ReturnType<typeof waitForError>>;
 
 const SSR_ERROR_PATH = '/ssr-error';
 const SSR_ERROR_MESSAGE = 'Nuxt 4 SSR error';
+// The Vite server has no Nitro error hook, so an app plugin reports the error.
+const ERROR_MECHANISM = isViteServer ? 'auto.function.nuxt.render' : 'auto.function.nuxt.nitro';
 
 function getErrorEvents([header, payload]: EnvelopeItem): SentryErrorEvent[] {
   return header.type === 'event' ? [payload as SentryErrorEvent] : [];
@@ -68,9 +70,7 @@ test.describe('page that fails during SSR', () => {
     expect(errorsOfRequest).toHaveLength(1);
   });
 
-  test('reports the error through the Nitro error hook', async ({ request }) => {
-    test.skip(isViteServer, NITRO_ONLY);
-
+  test('reports the error as unhandled, with the original error as its cause', async ({ request }) => {
     const errorPromise = waitForError('nuxt-4', errorEvent => hasErrorMessage(errorEvent, SSR_ERROR_MESSAGE));
 
     await request.get(SSR_ERROR_PATH);
@@ -80,23 +80,7 @@ test.describe('page that fails during SSR', () => {
     expect(errorEvent.transaction).toBe(`GET ${SSR_ERROR_PATH}`);
     expect(errorEvent.exception?.values?.map(value => value.mechanism)).toEqual([
       { handled: true, type: 'chained', exception_id: 1, parent_id: 0, source: 'cause' },
-      { handled: false, type: 'auto.function.nuxt.nitro', exception_id: 0 },
-    ]);
-  });
-
-  test('reports the error from the failed render on the Vite server', async ({ request }) => {
-    test.skip(!isViteServer, 'Vite server only: Nitro reports the error through its error hook');
-
-    const errorPromise = waitForError('nuxt-4', errorEvent => hasErrorMessage(errorEvent, SSR_ERROR_MESSAGE));
-
-    await request.get(SSR_ERROR_PATH);
-
-    const errorEvent = await errorPromise;
-
-    expect(errorEvent.transaction).toBe(`GET ${SSR_ERROR_PATH}`);
-    expect(errorEvent.exception?.values?.map(value => value.mechanism)).toEqual([
-      { handled: true, type: 'chained', exception_id: 1, parent_id: 0, source: 'cause' },
-      { handled: false, type: 'auto.function.nuxt.render', exception_id: 0 },
+      { handled: false, type: ERROR_MECHANISM, exception_id: 0 },
     ]);
   });
 
