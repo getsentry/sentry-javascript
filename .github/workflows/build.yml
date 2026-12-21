@@ -107,6 +107,7 @@ jobs:
           package-path: .
 
       - name: Compute build artifact paths from Nx
+        if: needs.job_plan_ci.outputs.is_release == 'true'
         id: nx_build_paths
         run: |
           {
