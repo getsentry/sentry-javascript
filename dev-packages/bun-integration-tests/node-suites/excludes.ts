@@ -308,8 +308,5 @@ export const BUN_RUN_EXCLUDE = [
   '**/node_modules/**',
   // SQL Server runs in the dedicated Node/x86 CI job.
   'suites/tracing/tedious/test.ts',
-  // These fail for the same reasons as with the bundled scenarios.
   ...BUN_BUILD_EAGER_SUBSCRIPTION,
-  ...BUN_BUILD_NO_HTTP_SERVER_INTEGRATION,
-  ...HONO_NODE_SDK,
 ];
