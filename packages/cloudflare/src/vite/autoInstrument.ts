@@ -11,6 +11,7 @@ import { collectAgentCandidates, detectAgentClasses } from './agentClass';
 import { buildOptionsImport, ENV_FALLBACK_OPTIONS_FN, resolveInstrumentFile } from './instrumentFile';
 import { applyAutoInstrumentTransforms, type BaseNode, type ClassWrapperKind, type ProgramBody } from './transform';
 import { resolveCloudflareConfig } from './cloudflareConfig';
+import { voidWorkflowExports } from './voidEntry';
 import { type ResolvedWorkerConfig, resolveWranglerConfig, type WorkerConfig } from './wranglerConfig';
 
 // Vite normalizes module IDs to posix separators even on Windows, while
@@ -51,11 +52,10 @@ function isCloudflareWorkerEntry(id: string): boolean {
 }
 
 /**
- * Exported names of the `export { A, B } from "..."` statements other plugins append to the
- * worker-entry facade, such as vinext's Workers Cache response stages. `default` is the user entry,
- * which the entry transform wraps.
+ * Exported names of the `export { A, B }` statements of a module, without `default`. With `reexportsOnly`,
+ * only the statements with a `from` clause count.
  */
-function appendedNamedReexports(ast: ProgramBody): string[] {
+function specifierExports(ast: ProgramBody, reexportsOnly: boolean): string[] {
   const names: string[] = [];
   for (const node of ast.body) {
     if (node.type !== 'ExportNamedDeclaration') continue;
@@ -63,7 +63,7 @@ function appendedNamedReexports(ast: ProgramBody): string[] {
       source?: { value?: unknown } | null;
       specifiers?: Array<{ exported?: { name?: string } }>;
     };
-    if (typeof source?.value !== 'string') continue;
+    if (reexportsOnly && typeof source?.value !== 'string') continue;
     for (const specifier of specifiers ?? []) {
       const exported = specifier.exported?.name;
       if (exported && exported !== 'default') names.push(exported);
@@ -78,12 +78,32 @@ function appendedNamedReexports(ast: ProgramBody): string[] {
  * That module is transformed as the entry too, and its classes are wrapped there.
  */
 function reexportsAllFromSameFile(ast: ProgramBody, normalizedId: string): boolean {
-  return ast.body.some(node => {
-    if (node.type !== 'ExportAllDeclaration') return false;
+  return starReexportSources(ast).some(source => normalizePath(source.replace(/[?#].*$/, '')) === normalizedId);
+}
+
+/** Sources of the `export * from "..."` statements of a module. */
+function starReexportSources(ast: ProgramBody): string[] {
+  const sources: string[] = [];
+  for (const node of ast.body) {
+    if (node.type !== 'ExportAllDeclaration') continue;
     const { exported, source } = node as BaseNode & { exported?: unknown; source?: { value?: unknown } };
-    const value = source?.value;
-    return !exported && typeof value === 'string' && normalizePath(value.replace(/[?#].*$/, '')) === normalizedId;
-  });
+    if (!exported && typeof source?.value === 'string') sources.push(source.value);
+  }
+  return sources;
+}
+
+function configuredClassWrappers(config: WorkerConfig): Map<string, ClassWrapperKind> {
+  const classWrappers = new Map<string, ClassWrapperKind>();
+  for (const { className } of config.durableObjects) {
+    classWrappers.set(className, 'durableObject');
+  }
+  for (const { className } of config.workflows) {
+    classWrappers.set(className, 'workflow');
+  }
+  for (const className of config.workerEntrypoints) {
+    classWrappers.set(className, 'workerEntrypoint');
+  }
+  return classWrappers;
 }
 
 type PluginContext = PluginContextLike & {
@@ -104,6 +124,9 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
 
   let instrumentFilePath: string | undefined;
   let isVinext = false;
+  let isVoid = false;
+  // The `worker.exports` file of a Void app, with the configured classes that the entry does not export itself.
+  const voidWorkerExports = new Map<string, string[]>();
 
   function resolveEntrySpecifier(plugin: PluginContext | undefined, specifier: string): Promise<string | undefined> {
     const environment = plugin?.environment;
@@ -122,7 +145,9 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
   }
 
   async function instrumentFacadeEntrypoints({ ast, code, state, plugin }: RuleContext): Promise<void> {
-    const names = appendedNamedReexports(ast);
+    // Other plugins append these to the facade, such as vinext's Workers Cache response stages. `default` is
+    // the user entry, which the entry transform wraps.
+    const names = specifierExports(ast, true);
     if (names.length === 0) return;
 
     // A virtual module has no directory. Resolve options and `@sentry/nextjs/cloudflare` from a real file.
@@ -147,6 +172,38 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
     );
   }
 
+  function instrumentVoidWorkerExports(ctx: RuleContext, config: WorkerConfig, expected: string[]): void {
+    const { ast, code, id, state, plugin } = ctx;
+
+    const classWrappers = configuredClassWrappers(config);
+    // The file exists for the named entrypoints of the Worker, and a class can come from another module.
+    // `withSentry` checks at run time whether the value extends `WorkerEntrypoint`, and returns any other
+    // value unchanged.
+    for (const name of specifierExports(ast, false)) {
+      if (!classWrappers.has(name)) classWrappers.set(name, 'workerEntrypoint');
+    }
+
+    const { optionsFn, importStmt: optionsImport } = instrumentFilePath
+      ? buildOptionsImport(normalizePath(id.replace(/[?#].*$/, '')), instrumentFilePath)
+      : { optionsFn: ENV_FALLBACK_OPTIONS_FN, importStmt: undefined };
+
+    const result = applyAutoInstrumentTransforms(
+      code,
+      ast,
+      { classWrappers, optionsFn, optionsImport, wrapDefault: false },
+      state,
+    );
+
+    const missing = expected.filter(name => !result?.wrappedClasses.has(name));
+    if (missing.length > 0) {
+      plugin?.warn?.(
+        `[sentry] Could not auto-instrument ${missing.join(', ')}. ` +
+          'Neither the worker entry nor the `worker.exports` file has an export matching them. ' +
+          'Export them by name or wrap them manually with corresponding `instrument*WithSentry` helpers.',
+      );
+    }
+  }
+
   async function instrumentEntry(ctx: RuleContext, config: WorkerConfig): Promise<void> {
     const { code, id, state } = ctx;
     const plugin = ctx.plugin as PluginContext | undefined;
@@ -168,15 +225,11 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
     // Read only now, so that no other module is parsed.
     const ast = ctx.ast;
 
-    const classWrappers = new Map<string, ClassWrapperKind>();
-    for (const { className } of config.durableObjects) {
-      classWrappers.set(className, 'durableObject');
-    }
-    for (const { className } of config.workflows) {
-      classWrappers.set(className, 'workflow');
-    }
-    for (const className of config.workerEntrypoints) {
-      classWrappers.set(className, 'workerEntrypoint');
+    const classWrappers = configuredClassWrappers(config);
+    if (isVoid) {
+      for (const className of voidWorkflowExports(ast)) {
+        classWrappers.set(className, 'workflow');
+      }
     }
 
     // An `agents` Agent is a Durable Object, so wrangler lists it among the DO bindings and only
@@ -209,6 +262,10 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
     // `withSentry` would start a second trace for each request.
     const reexportsEntry = reexportsAllFromSameFile(ast, normalizedId);
 
+    // The entry of a Void app re-exports everything from the `worker.exports` file of the app, by its absolute
+    // path. That module is transformed after this one, and its classes are wrapped there.
+    const workerExports = isVoid ? starReexportSources(ast).filter(source => isAbsolute(source)) : [];
+
     // No registration import is injected here: the orchestrion plugin's
     // subscribe-injection makes each bundled package self-register its channel
     // subscriber on the global marker, so wrapping the entry with `withSentry`
@@ -222,6 +279,7 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
         optionsFn,
         optionsImport,
         sameWorkerBindings: config.sameWorkerBindings,
+        separatelyWrappedModules: workerExports,
         sentryModule,
         workerInfo: { name: config.name, compatibilityDate: config.compatibilityDate },
         wrapDefault: !reexportsEntry,
@@ -231,7 +289,12 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
 
     const wrappedClasses = result?.wrappedClasses ?? new Set<string>();
     const missing = [...classWrappers.keys()].filter(name => !wrappedClasses.has(name));
-    if (missing.length > 0 && !reexportsEntry) {
+
+    for (const source of workerExports) {
+      voidWorkerExports.set(normalizePath(source), missing);
+    }
+
+    if (missing.length > 0 && !reexportsEntry && workerExports.length === 0) {
       plugin?.warn?.(
         `[sentry] Could not auto-instrument ${missing.join(', ')}. ` +
           'The worker entry has no export matching them. ' +
@@ -254,7 +317,10 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
 
       // Named entrypoints appended to this facade are invoked through `ctx.exports` and never run
       // the wrapped default export, so `Sentry.init` does not run in that invocation.
-      return isCloudflareWorkerEntry(ctx.id) ? instrumentFacadeEntrypoints(ctx) : instrumentEntry(ctx, workerConfig);
+      if (isCloudflareWorkerEntry(ctx.id)) return instrumentFacadeEntrypoints(ctx);
+
+      const expected = voidWorkerExports.get(normalizePath(ctx.id.replace(/[?#].*$/, '')));
+      return expected ? instrumentVoidWorkerExports(ctx, workerConfig, expected) : instrumentEntry(ctx, workerConfig);
     },
   };
 
@@ -294,6 +360,7 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
       // A native Void app. `void:routing` writes the Worker entry, and Void gives it to
       // `@cloudflare/vite-plugin` in code, so a config file is optional and its entry is not used.
       if (config.plugins?.some(plugin => plugin.name === 'void:routing')) {
+        isVoid = true;
         // `voidPlugin()` writes the bindings of the app to this file when it is called, for example
         // the Durable Objects of `durable-objects/`.
         result ??= await resolveWranglerConfig(config.root, VOID_WRANGLER_CONFIG);

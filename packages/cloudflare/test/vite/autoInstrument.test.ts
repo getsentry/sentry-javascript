@@ -927,6 +927,32 @@ describe('native Void app', () => {
       '__SENTRY__._INTERNAL_wrapUnlessInstrumented(__SENTRY__.instrumentDurableObjectWithSentry, __SENTRY_OPTIONS__, CounterDurableObject)',
     );
   });
+
+  it('wraps a class that the `worker.exports` file re-exports, and warns about a class that no file exports', async () => {
+    const dir = writeTempDir({
+      '.void-wrangler.jsonc': JSON.stringify({
+        name: 'void-app',
+        services: [{ binding: 'ABSENT', service: 'void-app', entrypoint: 'Absent' }],
+      }),
+    });
+    const workerExports = join(dir, 'worker.exports.ts');
+    const warn = vi.fn();
+    const plugin = sentryCloudflareAutoInstrumentPlugin();
+    await plugin.configResolved({ root: dir, plugins: [{ name: 'void:routing' }] });
+    const tx = (code: string, id: string) =>
+      callTransform(plugin, { parse: (c: string) => parseJS(c), warn }, code, id);
+
+    await tx(`export * from ${JSON.stringify(workerExports)};\n${entryCode}`, join(dir, '.void/entry.ts'));
+    expect(warn).not.toHaveBeenCalled();
+
+    const result = await tx("export { Other } from './other';", workerExports);
+
+    expect(result.code).toMatch(
+      /__SENTRY__\._INTERNAL_wrapUnlessInstrumented\(__SENTRY__\.withSentry, \(\) => undefined, \w*Other\w*\)/,
+    );
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toContain('Could not auto-instrument Absent.');
+  });
 });
 
 describe('package specifier as wrangler `main`', () => {
