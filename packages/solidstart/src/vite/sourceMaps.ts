@@ -27,8 +27,8 @@ type SourceMapsOptions = SentrySolidStartPluginOptions['sourcemaps'];
 /**
  * The bundler plugin calls `sdkDeleteSourceMaps` when it decides, after `makeEnableSourceMapsVitePlugin`
  * ran. It passes the name of an environment with its own `build.sourcemap`, and `undefined` for the
- * top-level setting. The SDK only turns on the top-level maps: Nitro's environments get their
- * setting from Nitro, and `@sentry/nitro` handles their maps.
+ * top-level setting. The SDK only turns on the top-level maps. Nitro's environments inherit them unless
+ * Nitro's `sourcemap` is set, which gives them their own (see `sentryNitroVitePlugins`).
  *
  * With `keepWhenUploadDisabled`, maps the SDK turned on stay with `disable: 'disable-upload'`.
  * A user's own `filesToDeleteAfterUpload` replaces the SDK's deletion.
@@ -134,9 +134,6 @@ export function makeAddSentryVitePlugin(
  * SolidStart 2 counterpart of `makeAddSentryVitePlugin`, reading the flat `BuildTimeOptionsBase`
  * fields rather than the nested `sourceMapsUploadOptions`.
  *
- * Covers the Vite-built client assets only; Nitro emits the server bundle outside Vite's output dir
- * and the Sentry Nitro module uploads that.
- *
  * @param runtimeRelease The release the server adds to the page (see `getRuntimeRelease`). When set, the release is
  * only injected into the server environments.
  */
@@ -169,7 +166,7 @@ export function makeAddSentryVitePluginSolidStart2(
     url: sentryUrl,
     sourcemaps: {
       ...sourcemaps,
-      // `@sentry/nitro` keeps the server maps with `disable-upload`, so the client maps stay too.
+      // With `disable-upload`, the maps Sentry turned on stay in the client and server output.
       ...makeSourceMapDeletionOptions(sourcemaps, state, { keepWhenUploadDisabled: true }),
     },
     _metaOptions: {

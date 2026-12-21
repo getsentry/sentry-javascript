@@ -7,7 +7,7 @@ import {
 } from '@sentry/core';
 import { getDisabledSourcemapsOptions } from '@sentry/bundler-plugins/core';
 import { sentryVitePlugin } from '@sentry/bundler-plugins/vite';
-import { setupSentryNitroModule } from '@sentry/nitro';
+import { sentryNitroVitePlugins } from '@sentry/server-utils/nitro/vite';
 import { sentryOrchestrionPlugin } from '@sentry/server-utils/orchestrion/vite';
 import type { Plugin, UserConfig } from 'vite';
 import { getNitroRuntimeFilePath, getRuntimeRelease } from './release';
@@ -51,7 +51,11 @@ export function sentrySolidStart(options: SentrySolidStartOptions = {}): Plugin[
   warnOnRemovedBuildOptions(options, ['unstable_sentryVitePluginOptions']);
 
   const runtimeRelease = getRuntimeRelease(options);
-  const plugins: Plugin[] = [makeSentryNitroPlugin(options, runtimeRelease), makeServerEntryPlugin()];
+  const plugins: Plugin[] = [
+    makeSentryNitroPlugin(runtimeRelease),
+    ...sentryNitroVitePlugins({ sourcemaps: options.sourcemaps }),
+    makeServerEntryPlugin(),
+  ];
 
   // Only the Nitro and server entry plugins are dev-safe; the Nitro module handles `dev` itself.
   if (process.env.NODE_ENV === 'development') {
@@ -125,25 +129,19 @@ function makeReleaseDefinePlugin(release: string): Plugin {
   };
 }
 
-// Nitro's `NitroConfig` only matches `@sentry/nitro`'s when both resolve the same `nitro` install,
-// which is not guaranteed, so the key stays opaque rather than coupling the two copies.
 type ViteConfigWithNitro = UserConfig & {
-  nitro?: Record<string, unknown> & { baseURL?: string; runtimeConfig?: { app?: { baseURL?: string } } };
+  nitro?: { baseURL?: string; runtimeConfig?: { app?: { baseURL?: string } } };
   server?: UserConfig['server'] & { baseURL?: string };
 };
 
 /**
- * Delivers everything only Nitro can reach — server source maps, runtime hooks, the
- * `sourcemapMinify` opt-out — through Vite's `nitro` key, and the app's base path to the browser SDK.
- *
- * `setupSentryNitroModule` is handed only the keys it reads, never the user's whole config, so what
- * comes back is purely Sentry's additions. Vite concatenates arrays when merging a `config` return
- * value, so echoing the user's own `modules`/`plugins` back would duplicate every entry.
+ * Gives Nitro what only SolidStart knows: the base path the app is served under, for the managed tunnel, and the
+ * middleware that adds the release to the pages. `sentryNitroVitePlugins` sets up the rest of Sentry on Nitro.
  *
  * `enforce: 'pre'` is load-bearing: Nitro creates its instance inside its own `config` hook, so a
  * normal-priority hook sorting after it would be read too late and silently ignored.
  */
-function makeSentryNitroPlugin(options: SentrySolidStartOptions, runtimeRelease: string | undefined): Plugin {
+function makeSentryNitroPlugin(runtimeRelease: string | undefined): Plugin {
   return {
     name: 'sentry-solidstart-nitro',
     enforce: 'pre',
@@ -157,13 +155,6 @@ function makeSentryNitroPlugin(options: SentrySolidStartOptions, runtimeRelease:
       return {
         define: { __SENTRY_SOLIDSTART_TUNNEL_BASE_PATH__: stringifyForCodeInjection(tunnelBasePath) },
         nitro: {
-          ...(setupSentryNitroModule(
-            // `sourcemap` decides whether Sentry enables its own; `tracingChannel` is left as the user set it.
-            { sourcemap: userNitro?.sourcemap, tracingChannel: userNitro?.tracingChannel } as Parameters<
-              typeof setupSentryNitroModule
-            >[0],
-            options,
-          ) as Record<string, unknown>),
           // The Nitro runtime serves the tunnel under `app.baseURL`. Nitro sets it from Vite's `base` only since
           // `3.0.261103-rc`, and it only feeds the OpenAPI route otherwise, so the app's base path is safe to set.
           ...(tunnelBasePath &&

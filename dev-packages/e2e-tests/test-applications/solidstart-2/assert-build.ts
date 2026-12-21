@@ -24,7 +24,7 @@ const debugIdsWithoutSourceMap = [
 ];
 
 // The app does not set `build.sourcemap`, so the SDK enables hidden maps and asks the bundler plugin to
-// remove them from the client output, also when no upload runs. `@sentry/nitro` handles the server output.
+// remove them from the client output, also when no upload runs.
 if (process.env.E2E_NO_UPLOAD) {
   assert.deepEqual(findSourceMapFiles({ outputDir: CLIENT_OUTPUT }), [], `Expected no source maps in ${CLIENT_OUTPUT}`);
   assert.deepEqual(

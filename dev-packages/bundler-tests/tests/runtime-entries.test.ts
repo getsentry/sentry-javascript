@@ -42,8 +42,6 @@ const KNOWN_RUNTIME_INJECTION_VIOLATIONS = new Set([
   // `getSentryRelease`
   '@sentry/nextjs/config',
   '@sentry/sveltekit/vite',
-  // `setupSentryNitroModule`, through the `@sentry/nitro` root
-  '@sentry/solidstart/vite',
 ]);
 
 type Format = 'esm' | 'cjs';
