@@ -159,7 +159,7 @@ export {
   vercelAIIntegration,
   honoIntegration,
   honoMiddleware,
-  _INTERNAL_wrapMiddlewareWithNamedSpan,
+  wrapMiddlewareWithNamedSpan as _INTERNAL_wrapMiddlewareWithNamedSpan,
   eveConversationHook,
   eveIntegration,
   getInstrumentedModuleNames,

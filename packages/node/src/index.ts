@@ -28,7 +28,7 @@ export {
   hapiIntegration,
   honoIntegration,
   honoMiddleware,
-  _INTERNAL_wrapMiddlewareWithNamedSpan,
+  wrapMiddlewareWithNamedSpan as _INTERNAL_wrapMiddlewareWithNamedSpan,
   kafkaIntegration,
   knexIntegration,
   koaIntegration,
