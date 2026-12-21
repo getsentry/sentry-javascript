@@ -167,28 +167,6 @@ export function findInjectedDebugIds({ outputDir, extensions = JS_EXTENSIONS }: 
 }
 
 /**
- * Returns the debug IDs of emitted files whose path has glob characters, such as Nitro 3's
- * `_libs/_sentry/node+[...].mjs`.
- *
- * TODO: The uploader passes the emitted file paths to `glob` as patterns, so it skips these files.
- * Remove this when the uploader matches paths literally.
- */
-export function findDebugIdsInFilesWithGlobCharacters({
-  outputDir,
-  extensions = JS_EXTENSIONS,
-}: OutputScanOptions): string[] {
-  const debugIds = new Set<string>();
-
-  for (const file of walkFiles(outputDir, extensions)) {
-    if (/[[\]{}()*?]/.test(path.relative(outputDir, file))) {
-      readDebugIds(file).forEach(debugId => debugIds.add(debugId));
-    }
-  }
-
-  return [...debugIds];
-}
-
-/**
  * Returns `<file> → <debug IDs>` for each file with more than one debug ID.
  * The uploader reads the first ID, but the SDK can report any of them.
  */
