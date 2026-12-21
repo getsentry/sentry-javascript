@@ -1318,7 +1318,7 @@ importers:
         specifier: ^1.9.1
         version: 1.10.0
       '@sentry/bundler-plugins':
-        specifier: 11.28.0
+        specifier: 11.29.0
         version: link:../bundler-plugins
       '@sentry/conventions':
         specifier: ^0.38.0
