@@ -111,6 +111,20 @@ function collectSpans(): Array<{ name: string; spanId: string; parentSpanId: str
   return spans;
 }
 
+type InstanceDecorator = (instance: unknown) => unknown;
+
+async function createNestApp(args: unknown[]) {
+  const ctx = {arguments: args};
+  let decorate: InstanceDecorator | undefined;
+
+  await tracingChannel<OrchestrionChannelContext>(CHANNELS.NESTJS_APP_CREATION).tracePromise(async () => {
+    const options = ctx.arguments.find(a => (a as any)?.instrument) as any;
+    decorate = options?.instrument?.instanceDecorator;
+  }, ctx)
+
+  return { args: ctx.arguments, decorate}
+}
+
 describe('NestJS orchestrion subscriber: app_creation', () => {
   afterEach(() => {
     setAsyncContextStrategy(undefined);
@@ -541,6 +555,41 @@ describe('NestJS orchestrion subscriber: request_context / request_handler', () 
     });
   });
 });
+
+describe('NestJS orchestrion subscriber: instance discovery', () => {
+  afterEach(() => {
+    setAsyncContextStrategy(undefined);
+    SentryCore.getMainCarrier().__SENTRY__ = undefined;
+  });
+
+  it('adds an instance decorator to the options passed to NestFactory.create', async () => {
+    installTestAsyncContextStrategy();
+    initTestClient();
+    subscribeToNestChannels();
+
+    const { args, decorate } = await createNestApp([class AppModule {}, { logger: false}])
+
+    expect(decorate).toBeTypeOf('function')
+  })
+
+  it('opens a span for a guard that has no @Injectable()', async () => {
+    installTestAsyncContextStrategy();
+    initTestClient();
+    subscribeToNestChannels();
+
+    const { decorate } = await createNestApp([class AppModule{}]);
+
+    let spanInside: ReturnType<typeof getActiveSpan>;
+    class PlainGuard { canActivate(_ctx: unknown) { spanInside = getActiveSpan(); return true}}
+    const guard = new PlainGuard();
+
+    expect(decorate!(guard)).toBe(guard);
+    expect(guard.canActivate({})).toBe(true);
+    expect(spanToJSON(spanInside!).name).toBe('PlainGuard')
+    expect(spanToJSON(spanInside!).attributes['sentry.origin']).toBe('auto.middleware.nestjs.guard');
+
+  })
+})
 
 describe('NestJS orchestrion subscriber: @Injectable (middleware/guard/pipe/interceptor)', () => {
   afterEach(() => {
