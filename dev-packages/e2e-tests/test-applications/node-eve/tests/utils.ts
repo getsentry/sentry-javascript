@@ -58,3 +58,47 @@ export async function runAgentTurn(baseURL: string, message: string): Promise<st
 
   return sessionId;
 }
+
+/** Drive one agent turn whose tool call needs approval, and approve it. The call then runs in a new request. */
+export async function runApprovedAgentTurn(baseURL: string, message: string): Promise<void> {
+  const postJson = async (path: string, body: unknown): Promise<{ sessionId: string }> => {
+    const res = await fetch(`${baseURL}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    expect(res.status).toBe(202);
+    return (await res.json()) as { sessionId: string };
+  };
+
+  const { sessionId } = await postJson('/eve/v1/session', { message });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 45_000);
+  try {
+    const streamRes = await fetch(`${baseURL}/eve/v1/session/${sessionId}/stream`, { signal: controller.signal });
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let interactionId: string | undefined;
+    // Leaving the loop cancels the stream, which eve keeps open after the turn.
+    for await (const chunk of streamRes.body!) {
+      const lines = (buffer + decoder.decode(chunk, { stream: true })).split('\n');
+      buffer = lines.pop() ?? '';
+      const facts = lines.flatMap(
+        line =>
+          (JSON.parse(line || '{}') as { facts?: { type: string; data: { interactionId?: string } }[] }).facts ?? [],
+      );
+      for (const { type, data } of facts) {
+        if (type === 'interaction.opened') {
+          interactionId = data.interactionId;
+        } else if (type === 'turn.paused') {
+          await postJson(`/eve/v1/session/${sessionId}`, { answers: [{ interactionId, optionId: 'approve' }] });
+        } else if (type === 'turn.settled') {
+          return;
+        }
+      }
+    }
+    throw new Error('The eve session stream ended before the turn settled');
+  } finally {
+    clearTimeout(timer);
+  }
+}

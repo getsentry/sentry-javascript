@@ -24,6 +24,13 @@ interface EveCall {
   waiter?: (result: unknown) => void;
 }
 
+/** Saved in eve's session state, so it has to be JSON. */
+export interface WaitingEveToolCall {
+  idempotencyKey: string;
+  toolCallId: string;
+  input?: unknown;
+}
+
 interface EveRequest {
   calls: Map<string, EveCall>;
   // Keys of finished calls, so a redelivered start event does not start them again.
@@ -180,6 +187,18 @@ export function claimEveToolCall(toolCallId: string | undefined): EveCall | unde
   return call;
 }
 
+/** What to keep for a tool call that waits for a person, so the request that resumes it can start it again. */
+export function getWaitingEveToolCall(toolCallId: string): WaitingEveToolCall | undefined {
+  const call = getEveRequest(getActiveSpan())?.callByToolCallId.get(toolCallId);
+  return (
+    call && {
+      idempotencyKey: call.idempotencyKey,
+      toolCallId,
+      ...(call.input !== undefined && { input: call.input }),
+    }
+  );
+}
+
 /** The oldest decision eve started under the active span that is still waiting for its `decide` span. */
 export function claimEveDecision(): EveCall | undefined {
   const parentSpan = getActiveSpan();
@@ -223,6 +242,17 @@ export function endEveCall(span: Span, done?: (result: unknown) => void): boolea
   timer = _INTERNAL_safeUnref(setTimeout(() => finish(undefined), EVE_SETTLED_TIMEOUT_MS));
   call.waiter = finish;
   return true;
+}
+
+/**
+ * End the spans of the active request that still wait for eve's result. A tool that asks for a sign-in or moves to the
+ * background settles in a later request, and serverless may freeze this one before the wait times out.
+ */
+export function endWaitingEveCalls(): void {
+  const calls = getEveRequest(getActiveSpan())?.calls.values() ?? [];
+  for (const call of [...calls]) {
+    call.waiter?.(undefined);
+  }
 }
 
 function finishEveCall(request: EveRequest, call: EveCall): void {

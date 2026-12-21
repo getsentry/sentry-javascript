@@ -21,7 +21,7 @@ import {
   GEN_AI_INVOKE_AGENT,
 } from '@sentry/conventions/op';
 import { collectStreamedSpans, getSpanOp, waitForError } from '@sentry-internal/test-utils';
-import { HAS_EVE_DECISION_EVENTS, IS_EVE_0X, runAgentTurn } from './utils';
+import { HAS_EVE_DECISION_EVENTS, IS_EVE_0X, runAgentTurn, runApprovedAgentTurn } from './utils';
 
 const APP = 'node-eve';
 
@@ -154,6 +154,23 @@ test('records input and output messages and tool data when content is allowed', 
   expect(executeTool?.attributes?.[GEN_AI_TOOL_CALL_ARGUMENTS]?.value).toContain('Paris');
   // The tool returns `{ city, condition: 'Sunny', temperatureC: 22 }`.
   expect(executeTool?.attributes?.[GEN_AI_TOOL_CALL_RESULT]?.value).toContain('Sunny');
+});
+
+test('records tool data for a call that ran after a person approved it', async ({ baseURL }) => {
+  test.skip(!expectContent, 'needs gen_ai content');
+
+  const findRefund = (spans: StreamedSpan[]): StreamedSpan | undefined =>
+    spans.find(
+      span => getSpanOp(span) === GEN_AI_EXECUTE_TOOL && span.attributes?.[GEN_AI_TOOL_NAME]?.value === 'issue_refund',
+    );
+  const traceSpansPromise = collectStreamedSpans(APP, spansOfTrace => !!findRefund(spansOfTrace));
+
+  await runApprovedAgentTurn(baseURL!, 'Refund order A17.');
+
+  const refund = findRefund(await traceSpansPromise);
+
+  expect(refund?.attributes?.[GEN_AI_TOOL_CALL_ARGUMENTS]?.value).toBe('{"orderId":"A17"}');
+  expect(refund?.attributes?.[GEN_AI_TOOL_CALL_RESULT]?.value).toBe('{"orderId":"A17","refund":"issued"}');
 });
 
 test('records usage but no messages when content is not allowed', async ({ baseURL }) => {

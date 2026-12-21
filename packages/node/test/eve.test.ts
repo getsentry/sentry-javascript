@@ -40,6 +40,8 @@ describe('eveInstrumentation', () => {
       'call.settled',
       'decision.settled',
       'decision.started',
+      'interaction.opened',
+      'interaction.settled',
       'model.call.settled',
       'model.call.started',
       'model.started',

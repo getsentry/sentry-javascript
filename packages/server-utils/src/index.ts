@@ -19,6 +19,7 @@ export {
   tracingChannel as diagnosticsTracingChannel,
 } from './utils/diagnosticsChannel';
 export { eveContentEvents, eveConversationHook, eveIntegration, eveTracePolicy } from './eve';
+export { endWaitingEveCalls } from './integrations/vercel-ai/eve-content';
 export { getInstrumentedModuleNames } from './orchestrion/config';
 export {
   fastifyIntegration,

@@ -1,6 +1,6 @@
 import { flush, type Integration, setConversationId } from '@sentry/core';
 import { flushIfServerless } from '@sentry/core/server';
-import { eveContentEvents, eveIntegration, eveTracePolicy } from '@sentry/server-utils';
+import { endWaitingEveCalls, eveContentEvents, eveIntegration, eveTracePolicy } from '@sentry/server-utils';
 import { init } from './sdk';
 import type { NodeOptions } from './types';
 
@@ -76,6 +76,7 @@ export function eveInstrumentation(options: EveInstrumentationOptions = {}): Eve
     // eve calls this after every session step; on serverless that can be the last chance to send its spans.
     // `flushIfServerless` leaves Vercel's Node runtime to the SDK's exit hooks, which eve's detached turns outlive.
     async flush() {
+      endWaitingEveCalls();
       await (process.env.VERCEL ? flush(2000) : flushIfServerless());
     },
     tracePolicy: eveTracePolicy,

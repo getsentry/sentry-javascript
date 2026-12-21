@@ -2,10 +2,12 @@ import { defineIntegration, isObjectLike, setConversationId } from '@sentry/core
 import {
   eveContentHooks,
   type EveModelInput,
+  getWaitingEveToolCall,
   setEveModelInput,
   settleEveCall,
   settleEveModelCall,
   startEveCall,
+  type WaitingEveToolCall,
 } from './integrations/vercel-ai/eve-content';
 import { markEveGenAiRecordingDefault } from './integrations/vercel-ai/gen-ai-recording-mode';
 import { getEveContentHooks, setEveContentHooks } from './integrations/vercel-ai/vercel-ai-dc-subscriber';
@@ -85,12 +87,17 @@ export const eveIntegration = /* @__PURE__ */ defineIntegration(() => {
 });
 
 // eve's events reach this file whatever client is current; only a client that set up `eveIntegration()` uses them.
-function whenEve<E>(handler: (event: E) => void): (event: E) => void {
-  return event => {
+function whenEve<A extends unknown[]>(handler: (...args: A) => void): (...args: A) => void {
+  return (...args) => {
     if (getEveContentHooks()) {
-      handler(event);
+      handler(...args);
     }
   };
+}
+
+/** eve keeps this per interaction while the session waits for a person, also across requests and processes. */
+interface EveInteractionContext {
+  state: { get(): unknown; set(value: unknown): void };
 }
 
 /**
@@ -121,6 +128,21 @@ export const eveContentEvents = {
       );
     },
   ),
+  // A call that needs approval is requested in one request and runs in the one that resumes the session.
+  'interaction.opened': /* @__PURE__ */ whenEve(
+    (event: { call?: { callId: string } }, { state }: EveInteractionContext): void => {
+      const call = event.call && getWaitingEveToolCall(event.call.callId);
+      if (call) {
+        state.set(call);
+      }
+    },
+  ),
+  'interaction.settled': /* @__PURE__ */ whenEve((_event: object, { state }: EveInteractionContext): void => {
+    const call = state.get() as WaitingEveToolCall | undefined;
+    if (call) {
+      startEveCall(call.idempotencyKey, call.input, call.toolCallId);
+    }
+  }),
   'decision.started': /* @__PURE__ */ whenEve((event: { idempotencyKey: string; input?: unknown }): void => {
     // Without input when eve withholds it, so the outputs eve still sends reach the span.
     startEveCall(event.idempotencyKey, isObjectLike(event.input) ? event.input : undefined);
