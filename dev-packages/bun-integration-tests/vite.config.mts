@@ -7,6 +7,7 @@ import {
   BUN_BUILD_EXCLUDE,
   BUN_RUN_EXCLUDE,
   NO_AUTO_INSTRUMENTATION,
+  NO_EXPRESS_INSTRUMENTATION,
   NODE_SUITES_EXCLUDE,
   SENTRY_BUN_BEFORE_1_4_EXCLUDE,
   SENTRY_BUN_EXCLUDE,
@@ -120,11 +121,12 @@ export default defineConfig({
               extends: true,
               test: {
                 ...nodeSuitesTest,
-                // The auto-instrumentation suites, run unbuilt with `@sentry/bun/import` preloaded.
+                // The auto-instrumentation and Express suites, run unbuilt with `@sentry/bun/import`
+                // preloaded.
                 name: 'node-suites-bun-run',
                 // The bundled project uses the same Docker fixtures.
                 sequence: { groupOrder: 2 },
-                include: AUTO_INSTRUMENTATION_SUITES,
+                include: [...AUTO_INSTRUMENTATION_SUITES, ...NO_EXPRESS_INSTRUMENTATION],
                 exclude: BUN_RUN_EXCLUDE,
                 env: {
                   RUNTIME: 'bun',

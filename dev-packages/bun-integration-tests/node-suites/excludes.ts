@@ -168,9 +168,10 @@ const HTTP_SERVER_SPANS_DIFFER = [
 ];
 
 // With `@sentry/bun`, these suites fail only because they need Express spans or route names,
-// which `bun run` does not create.
+// which `bun run` creates only with `@sentry/bun/import` on Bun 1.4.6 or later. The
+// `node-suites-bun-run` project runs them.
 // See https://github.com/getsentry/sentry-javascript/issues/23882
-const NO_EXPRESS_INSTRUMENTATION = [
+export const NO_EXPRESS_INSTRUMENTATION = [
   'suites/sessions/crashed-session-aggregate/test.ts',
   'suites/sessions/errored-session-aggregate/test.ts',
   'suites/tracing/httpIntegration-streamed/test.ts',
@@ -299,8 +300,9 @@ export const BUN_BUILD_EXCLUDE = [
   ...HONO_NODE_SDK,
 ];
 
-// The `bun run` project (`node-suites-bun-run`) runs the suites of `NO_AUTO_INSTRUMENTATION` with
-// `@sentry/bun/import` preloaded, on Bun 1.4.6 or later. These do not run there.
+// The `bun run` project (`node-suites-bun-run`) runs the suites of `NO_AUTO_INSTRUMENTATION` and
+// `NO_EXPRESS_INSTRUMENTATION` with `@sentry/bun/import` preloaded, on Bun 1.4.6 or later. These
+// do not run there.
 
 export const BUN_RUN_EXCLUDE = [
   '**/node_modules/**',
