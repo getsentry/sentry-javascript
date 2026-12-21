@@ -1,5 +1,7 @@
 import { spawnSync } from 'child_process';
 import { createHash } from 'crypto';
+import { mkdirSync, rmdirSync } from 'fs';
+import { tmpdir } from 'os';
 import { join } from 'path';
 import type { TestOptions } from 'vitest';
 import { afterAll, beforeAll, describe } from 'vitest';
@@ -7,6 +9,7 @@ import { afterAll, beforeAll, describe } from 'vitest';
 type DefineTests = () => void;
 
 const SLOW_START_MS = 60_000;
+const FIXTURE_LOCK_TIMEOUT_MS = 120_000;
 
 // The pull time depends on the image registry, which this repo does not control. The slowest pull in CI took 237s.
 const PULL_TIMEOUT_MS = 300_000;
@@ -67,18 +70,53 @@ export function describeWithDockerCompose(
 
   describe(name, options, () => {
     let dockerDown: (() => void) | undefined;
+    let releaseFixture: (() => void) | undefined;
 
     // Bring the container up once for the whole group.
     beforeAll(async () => {
-      dockerDown = await runDockerCompose(dockerOptions);
-    }, START_TIMEOUT_MS);
+      releaseFixture = await lockDockerFixture(join(...dockerOptions.workingDirectory));
+      try {
+        dockerDown = await runDockerCompose(dockerOptions);
+      } catch (error) {
+        releaseFixture();
+        releaseFixture = undefined;
+        throw error;
+      }
+    }, START_TIMEOUT_MS + FIXTURE_LOCK_TIMEOUT_MS);
 
     afterAll(() => {
-      dockerDown?.();
+      try {
+        dockerDown?.();
+      } finally {
+        releaseFixture?.();
+        releaseFixture = undefined;
+      }
     }, DOWN_TIMEOUT_MS + HOOK_MARGIN_MS);
 
     callback();
   });
+}
+
+// Vitest projects can run the same suite in different threads. Hold its fixture through teardown
+// so only suites sharing a database wait for each other.
+async function lockDockerFixture(cwd: string): Promise<() => void> {
+  const key = createHash('sha1').update(cwd).digest('hex');
+  const lockPath = join(tmpdir(), `sentry-it-${process.pid}-${key}.lock`);
+  const deadline = Date.now() + FIXTURE_LOCK_TIMEOUT_MS;
+  while (true) {
+    try {
+      mkdirSync(lockPath);
+      return () => rmdirSync(lockPath);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
+        throw error;
+      }
+      if (Date.now() >= deadline) {
+        throw new Error(`Timed out waiting for Docker fixture in ${cwd}`);
+      }
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+  }
 }
 
 /**
