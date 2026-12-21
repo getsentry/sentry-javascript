@@ -5,8 +5,6 @@
   "main": "index.ts",
   "compatibility_date": "2025-06-17",
   "compatibility_flags": ["nodejs_compat", "enable_ctx_exports"],
-  // The Worker never reads this binding, it reaches `Counter` through `ctx.exports`. The binding
-  // name differs from the class name, so only the derived export name matches `ctx.exports.Counter`.
   "durable_objects": {
     "bindings": [{ "name": "COUNTER_NAMESPACE", "class_name": "Counter" }],
   },
