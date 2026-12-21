@@ -6,6 +6,39 @@ import { instrumentObservable } from '../observable';
 import { getMiddlewareSpanOptions, getNextProxy, isTargetPatched } from './helpers';
 import type { CallHandler, CatchTarget, InjectableTarget, MinimalNestJsExecutionContext } from './types';
 
+
+const INJECTABLE_METHODS = ['use', 'canActivate', 'transform', 'intercept'] as const;
+
+export function createSentryInstanceDecorator(seenContexts: WeakSet<MinimalNestJsExecutionContext>) {
+  return function sentryInstanceDecorator(instance: unknown): unknown {
+    try {
+      if(!instance || typeof instance !== 'object') return instance
+      if('then' in instance &&
+    typeof (instance as { then?: unknown }).then === 'function') return instance;
+
+    const proto = Object.getPrototypeOf(instance);
+
+    if(!proto || proto === Object.prototype) return instance;
+
+    const target = proto.constructor;
+
+    if(INJECTABLE_METHODS.some(method => typeof proto[method] === 'function')) {
+        patchInjectableTarget(target, seenContexts)
+    }
+
+    if(typeof proto.catch === 'function') { patchCatchTarget(target)}
+
+    } catch {
+      // Prevent failures from modifying the behavior
+    }
+
+
+    return instance
+  }
+
+}
+
+
 /**
  * Shared span-emitting logic for `@Injectable`
  * (middleware/guard/pipe/interceptor) and `@Catch` (exception filter) classes.

@@ -10,7 +10,7 @@ import { registerCronMonitor } from './cron-monitoring';
 import type { AnyFn } from './helpers';
 import { isWrapped, markWrapped, setNestScheduleVersion } from './helpers';
 import type { CatchTarget, InjectableTarget, MinimalNestJsExecutionContext } from './types';
-import { patchCatchTarget, patchInjectableTarget } from './wrap-components';
+import { createSentryInstanceDecorator, patchCatchTarget, patchInjectableTarget } from './wrap-components';
 import {
   extractQueueName,
   MECHANISM_INTERVAL,
@@ -200,6 +200,11 @@ function subscribeDefaultFilterChannel(
 export function subscribeToNestChannels(): void {
   DEBUG_BUILD && debug.log('[instrumentation:nestjs] subscribing to @nestjs channels');
 
+  // @Injectable (middleware/guard/pipe/interceptor) and @Catch
+  // (exception filter): both decorators share the
+  // `(target) => {...}` inner-arrow shape.
+  const seenInterceptorContexts = new WeakSet<MinimalNestJsExecutionContext>();
+
   // App-creation span: `bindTracingChannelToSpan` opens the span on
   // `start`, makes it the active context for the bootstrap, and ends it
   // on `asyncEnd` (or `end` if `create` throws synchronously).
@@ -210,6 +215,34 @@ export function subscribeToNestChannels(): void {
       return startInactiveSpan(getAppCreationSpanOptions(data.moduleVersion, moduleCls?.name));
     },
   );
+
+  const sentryInstanceDecorator = createSentryInstanceDecorator(seenInterceptorContexts);
+  diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.NESTJS_APP_CREATION)
+  .subscribe({
+    start(data) {
+
+      const args = data.arguments;
+      if(!args) return;
+
+    const hasAdapter = typeof (args[1] as { patch?: unknown } | undefined)?.patch === 'function';
+    const index = hasAdapter ? 2 : 1;
+
+    const options = (args[index] ?? {}) as { instrument?: { instanceDecorator?: (i: unknown) => unknown } };
+    const userDecorator = options.instrument?.instanceDecorator;
+
+      args[index] = {
+        ...options,
+        instrument: {
+          ...options.instrument,
+          instanceDecorator: (instance: unknown) => sentryInstanceDecorator(userDecorator ? userDecorator(instance) : instance)
+        }
+      }
+    },
+    end: NOOP,
+    asyncStart: NOOP,
+    asyncEnd: NOOP,
+    error: NOOP
+  })
 
   // request_context + request_handler. `RouterExecutionContext.create`
   // runs once per route at setup: it receives `(instance, callback, ...)`
@@ -264,7 +297,6 @@ export function subscribeToNestChannels(): void {
   // @Injectable (middleware/guard/pipe/interceptor) and @Catch
   // (exception filter): both decorators share the
   // `(target) => {...}` inner-arrow shape.
-  const seenInterceptorContexts = new WeakSet<MinimalNestJsExecutionContext>();
   subscribeDecoratorChannel<InjectableTarget>(CHANNELS.NESTJS_INJECTABLE, target => {
     // `@nestjs/common` is loaded when one of its decorators runs.
     loadIntrinsicException();
