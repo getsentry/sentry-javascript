@@ -435,7 +435,7 @@ interface BaseCloudflareOptions {
    *
    * When you build with the Sentry Cloudflare Vite plugin, bindings that resolve to *this* worker
    * (its own Durable Objects, its self service bindings) and the export names of its Durable
-   * Objects are added for you, because the plugin instruments those receivers itself. Whatever
+   * Objects and named entrypoints are added for you, because the plugin instruments those receivers itself. Whatever
    * you list here is added on top of them.
    *
    * @default []

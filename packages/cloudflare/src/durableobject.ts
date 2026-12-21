@@ -183,6 +183,11 @@ function resolveFrameworkManagedMethods(
 type RpcInstanceState = {
   options: CloudflareOptions;
   context: InstrumentedDurableObjectContext;
+  origin: string;
+  /** The object that the methods run on, when the RPC receiver is a proxy of that object. */
+  target?: object;
+  /** Whether a call without Sentry metadata runs in a trace of its own. */
+  startsNewTraceWithoutRpcMeta: boolean;
   /** Per-instance cache of the instrumented method wrappers, keyed by method name. Created on first use. */
   instrumentedMethods?: Map<string, UncheckedMethod>;
 };
@@ -231,11 +236,45 @@ export function finalizeWithRpcInstrumentation<T extends object>(
   context: InstrumentedDurableObjectContext,
   excludedMethods?: ReadonlySet<string>,
 ): T {
-  rpcInstanceStates.set(obj, { options, context });
+  rpcInstanceStates.set(obj, {
+    options,
+    context,
+    origin: 'auto.faas.cloudflare.durable_object',
+    startsNewTraceWithoutRpcMeta: true,
+  });
 
-  instrumentPrototypeRpcMethods(obj, excludedMethods);
+  instrumentPrototypeRpcMethods(obj, RESERVED_RPC_METHOD_NAMES, excludedMethods);
 
   return obj;
+}
+
+/**
+ * Instruments the RPC methods of a constructed WorkerEntrypoint, on its prototype.
+ *
+ * A call has one of two receivers. It is `obj` when workerd reads the method through `proxy`, the
+ * object that the constructor returns. It is `proxy` when the dev runner of `@cloudflare/vite-plugin`
+ * reads the method from the class prototype and binds it.
+ *
+ * @internal
+ */
+export function instrumentWorkerEntrypointRpcMethods(
+  obj: object,
+  proxy: object,
+  options: CloudflareOptions,
+  context: ExecutionContext,
+  reservedMethods: ReadonlySet<string>,
+): void {
+  const state: RpcInstanceState = {
+    options,
+    context,
+    origin: 'auto.faas.cloudflare.worker_entrypoint',
+    target: obj,
+    startsNewTraceWithoutRpcMeta: false,
+  };
+  rpcInstanceStates.set(obj, state);
+  rpcInstanceStates.set(proxy, state);
+
+  instrumentPrototypeRpcMethods(obj, reservedMethods);
 }
 
 /**
@@ -245,10 +284,11 @@ function getRpcMethodDescriptor(
   obj: object,
   prototype: object,
   methodName: string,
+  reservedMethods: ReadonlySet<string>,
   excludedMethods?: ReadonlySet<string>,
 ): PropertyDescriptor | undefined {
   if (
-    RESERVED_RPC_METHOD_NAMES.has(methodName) ||
+    reservedMethods.has(methodName) ||
     Object.prototype.hasOwnProperty.call(obj, methodName) ||
     excludedMethods?.has(methodName)
   ) {
@@ -273,7 +313,11 @@ const lockedRpcMethodWrappers = new WeakMap<object, object>();
 /**
  * Wraps eligible methods on the instance's prototype chain once per class.
  */
-function instrumentPrototypeRpcMethods(obj: object, excludedMethods?: ReadonlySet<string>): void {
+function instrumentPrototypeRpcMethods(
+  obj: object,
+  reservedMethods: ReadonlySet<string>,
+  excludedMethods?: ReadonlySet<string>,
+): void {
   const instancePrototype: object | null = Object.getPrototypeOf(obj);
   let lockedWrappers = instancePrototype ? lockedRpcMethodWrappers.get(instancePrototype) : undefined;
   const seenNames = new Set<string>();
@@ -284,7 +328,7 @@ function instrumentPrototypeRpcMethods(obj: object, excludedMethods?: ReadonlySe
       const isOverridden = seenNames.has(methodName);
       seenNames.add(methodName);
 
-      const descriptor = getRpcMethodDescriptor(obj, prototype, methodName, excludedMethods);
+      const descriptor = getRpcMethodDescriptor(obj, prototype, methodName, reservedMethods, excludedMethods);
 
       if (!descriptor) {
         continue;
@@ -346,7 +390,7 @@ function getInstrumentedRpcMethod(
         context: state.context,
         spanName: rpcMeta => (rpcMeta ? methodName : undefined),
         spanOp: RPC,
-        origin: 'auto.faas.cloudflare.durable_object',
+        origin: state.origin,
       },
       originalMethod,
       undefined,
@@ -391,14 +435,15 @@ function createRpcPrototypeWrapper(
     }
 
     const instrumented = getInstrumentedRpcMethod(state, methodName, originalMethod);
+    const target = state.target ?? this;
 
-    if (traced) {
-      return Reflect.apply(instrumented, this, args);
+    if (traced || !state.startsNewTraceWithoutRpcMeta) {
+      return Reflect.apply(instrumented, target, args);
     }
 
     // Unlike a WorkerEntrypoint, a Durable Object instance is long-lived and serves overlapping
     // calls. Without a new trace, every untraced call would share the trace of the default scope.
-    return startNewTrace(() => Reflect.apply(instrumented, this, args));
+    return startNewTrace(() => Reflect.apply(instrumented, target, args));
   };
 
   const wrapper = isAsync

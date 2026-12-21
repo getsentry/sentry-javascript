@@ -8,4 +8,11 @@
     "bindings": [{ "name": "COUNTER_NAMESPACE", "class_name": "Counter" }],
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Counter"] }],
+  "services": [
+    {
+      "binding": "GREETER_SERVICE",
+      "service": "cloudflare-vite-autoinstrument-durableobject-rpc-ctx-exports",
+      "entrypoint": "Greeter",
+    },
+  ],
 }

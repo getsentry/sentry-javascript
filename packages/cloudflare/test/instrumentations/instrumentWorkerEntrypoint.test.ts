@@ -373,6 +373,63 @@ describe('instrumentWorkerEntrypoint', () => {
       expect(obj.inspect(rpcMeta)).toEqual([]);
     });
 
+    it('strips RPC metadata when the method is read from the class prototype', () => {
+      const rpcMeta = { __sentry_rpc_meta__: { 'sentry-trace': 'trace-data' } };
+      const TestClass = class extends WorkerEntrypoint {
+        inspect(...args: unknown[]) {
+          return args;
+        }
+      };
+      const Instrumented = instrumentWorkerEntrypoint(() => ({}), TestClass as unknown as WorkerEntrypointConstructor);
+      const obj = Reflect.construct(Instrumented, [createMockExecutionContext(), {}]);
+
+      const inspect = Reflect.get(Instrumented.prototype, 'inspect', obj).bind(obj);
+
+      expect(inspect('order-42', rpcMeta)).toEqual(['order-42']);
+    });
+
+    it('keeps private fields when the method is read from the class prototype', () => {
+      class TestClass extends WorkerEntrypoint {
+        #value = 'secret';
+
+        readValue() {
+          return this.#value;
+        }
+      }
+      const Instrumented = instrumentWorkerEntrypoint(() => ({}), TestClass as unknown as WorkerEntrypointConstructor);
+      const obj = Reflect.construct(Instrumented, [createMockExecutionContext(), {}]);
+
+      const readValue = Reflect.get(Instrumented.prototype, 'readValue', obj).bind(obj);
+
+      expect(readValue({ __sentry_rpc_meta__: { 'sentry-trace': 'trace-data' } })).toBe('secret');
+    });
+
+    it('starts an RPC span when the method is read from the class prototype', () => {
+      const startSpanSpy = vi.spyOn(SentryCore, 'startSpan');
+      const TestClass = class extends WorkerEntrypoint {
+        greet(name: string) {
+          return `hello ${name}`;
+        }
+      };
+      const Instrumented = instrumentWorkerEntrypoint(() => ({}), TestClass as unknown as WorkerEntrypointConstructor);
+      const obj = Reflect.construct(Instrumented, [createMockExecutionContext(), {}]);
+
+      const greet = Reflect.get(Instrumented.prototype, 'greet', obj).bind(obj);
+      greet('docs', { __sentry_rpc_meta__: { 'sentry-trace': '12312012123120121231201212312012-1121201211212012-1' } });
+
+      expect(startSpanSpy).toHaveBeenCalledTimes(1);
+      expect(startSpanSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'greet',
+          attributes: expect.objectContaining({
+            [SentryCore.SEMANTIC_ATTRIBUTE_SENTRY_OP]: 'rpc',
+            [SentryCore.SEMANTIC_ATTRIBUTE_SENTRY_ORIGIN]: 'auto.faas.cloudflare.worker_entrypoint',
+          }),
+        }),
+        expect.any(Function),
+      );
+    });
+
     it('flushes repeated calls on the same instance', async () => {
       const events: Event[] = [];
       const waits: Promise<unknown>[] = [];

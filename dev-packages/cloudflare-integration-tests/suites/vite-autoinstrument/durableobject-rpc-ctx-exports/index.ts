@@ -1,7 +1,18 @@
-import { DurableObject } from 'cloudflare:workers';
+import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
 
 interface Env {
   SENTRY_DSN: string;
+}
+
+interface CtxExports {
+  Counter: DurableObjectNamespace<Counter>;
+  Greeter: Service<Greeter>;
+}
+
+export class Greeter extends WorkerEntrypoint<Env> {
+  async greet(name: string, _unused?: number): Promise<{ greeting: string; argumentCount: number }> {
+    return { greeting: `hello ${name}`, argumentCount: arguments.length };
+  }
 }
 
 export class Counter extends DurableObject<Env> {
@@ -16,9 +27,14 @@ export default {
   async fetch(request: Request, _env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
 
+    const exports = (ctx as unknown as { exports: CtxExports }).exports;
+
     if (url.pathname === '/increment') {
-      const namespace = (ctx as unknown as { exports: { Counter: DurableObjectNamespace<Counter> } }).exports.Counter;
-      return Response.json(await namespace.getByName('e2e').increment(1));
+      return Response.json(await exports.Counter.getByName('e2e').increment(1));
+    }
+
+    if (url.pathname === '/greet') {
+      return Response.json(await exports.Greeter.greet('docs'));
     }
 
     return new Response('Not found', { status: 404 });

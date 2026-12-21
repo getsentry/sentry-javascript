@@ -823,7 +823,7 @@ describe('cloudflare.config.ts', () => {
     );
   });
 
-  it('does not add the export names of a workflow and a named entrypoint to rpcTracePropagationBindings', async () => {
+  it('adds the export name of a named entrypoint, not of a workflow, to rpcTracePropagationBindings', async () => {
     const dir = writeTempDir({ 'cloudflare.config.ts': '' });
     loadAndParseConfig.mockResolvedValue({
       config: {
@@ -844,9 +844,11 @@ describe('cloudflare.config.ts', () => {
       join(dir, 'src/index.ts'),
     );
 
-    expect(result.code).toContain('__SENTRY__.instrumentWorkflowWithSentry(() => undefined, OrderWorkflow);');
-    expect(result.code).toContain('__SENTRY__.withSentry(() => undefined, Greeter);');
-    expect(result.code).not.toContain('rpcTracePropagationBindings');
+    expect(result.code).toContain(
+      'const __SENTRY_OPTIONS__ = (env) => { const opts = (() => undefined)(env); return { ...opts, rpcTracePropagationBindings: ["Greeter", ...(opts?.rpcTracePropagationBindings ?? [])] }; };',
+    );
+    expect(result.code).toContain('__SENTRY__.instrumentWorkflowWithSentry(__SENTRY_OPTIONS__, OrderWorkflow);');
+    expect(result.code).toContain('__SENTRY__.withSentry(__SENTRY_OPTIONS__, Greeter);');
   });
 
   it('prefers cloudflare.config.ts over a wrangler config', async () => {

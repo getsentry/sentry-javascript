@@ -1,20 +1,18 @@
 import type { RpcStub, WorkerEntrypoint } from 'cloudflare:workers';
-import { RPC } from '@sentry/conventions/op';
 import { setAsyncLocalStorageAsyncContextStrategyForWorker } from '../utils/asyncContextStrategy';
+import { instrumentWorkerEntrypointRpcMethods } from '../durableobject';
 import type { CloudflareOptions } from '../client';
 import { markAsInstrumented } from '../instrument';
 import { getFinalOptions } from '../options';
 import type { DefaultEnv, ResolveEnv, StrictCloudflareOptions } from '../types';
 import { instrumentContext } from '../utils/instrumentContext';
-import { type UncheckedMethod, wrapMethodWithSentry } from '../wrapMethodWithSentry';
+import type { UncheckedMethod } from '../wrapMethodWithSentry';
 import { wrapWorkerEntrypointEmail } from './worker/instrumentEmail';
 import { instrumentEnv } from './worker/instrumentEnv';
 import { instrumentWorkerEntrypointFetch } from './worker/instrumentFetch';
 import { instrumentWorkerEntrypointQueue } from './worker/instrumentQueue';
 import { instrumentWorkerEntrypointScheduled } from './worker/instrumentScheduled';
 import { instrumentWorkerEntrypointTail } from './worker/instrumentTail';
-
-const WORKER_ENTRYPOINT_ORIGIN = 'auto.faas.cloudflare.worker_entrypoint';
 
 type ReservedMethod =
   | Exclude<Extract<keyof WorkerEntrypoint, string>, '__WORKER_ENTRYPOINT_BRAND'>
@@ -48,20 +46,6 @@ export type WorkerEntrypointConstructor<Env = unknown, Props = {}> = new (
   env: any,
 ) => InstanceType<typeof WorkerEntrypoint<Env, Props>>;
 
-function isPrototypeMethod(instance: object, prop: string, method: UncheckedMethod): boolean {
-  let prototype = Object.getPrototypeOf(instance);
-
-  while (prototype && prototype !== Object.prototype) {
-    const descriptor = Object.getOwnPropertyDescriptor(prototype, prop);
-    if (descriptor) {
-      return descriptor.value === method;
-    }
-    prototype = Object.getPrototypeOf(prototype);
-  }
-
-  return false;
-}
-
 function bindToInstance(instance: object, proxy: object, method: UncheckedMethod): UncheckedMethod {
   return new Proxy(method, {
     apply(target, thisArg, args) {
@@ -91,22 +75,7 @@ function instrumentMethod(
     return wrapWorkerEntrypointEmail(boundMethod, options, context);
   }
 
-  if (typeof prop !== 'string' || RESERVED_METHODS.has(prop) || !isPrototypeMethod(instance, prop, method)) {
-    return boundMethod;
-  }
-
-  return wrapMethodWithSentry(
-    {
-      options,
-      context,
-      spanName: rpcMeta => (rpcMeta ? prop : undefined),
-      spanOp: RPC,
-      origin: WORKER_ENTRYPOINT_ORIGIN,
-    },
-    boundMethod,
-    undefined,
-    true,
-  );
+  return boundMethod;
 }
 
 /**
@@ -232,6 +201,8 @@ export function instrumentWorkerEntrypoint<
           return wrapped;
         },
       });
+
+      instrumentWorkerEntrypointRpcMethods(obj, proxy, options, context, RESERVED_METHODS);
 
       return proxy;
     },
