@@ -38,9 +38,6 @@ export interface NodeTransportOptions extends BaseTransportOptions {
 // What older SDK versions sent to tunnels, so tunnels written for them keep working.
 const TUNNEL_GZIP_THRESHOLD = 1024 * 32;
 
-// Node.js has zstd from 22.15 and 23.8 on.
-const createZstdCompress = (zlib as { createZstdCompress?: () => Transform }).createZstdCompress;
-
 /**
  * Gets a stream from a Uint8Array or string
  * Readable.from is ideal but was added in node.js v12.3.0 and v10.17.0
@@ -138,7 +135,8 @@ function createRequestExecutor(
   const { hostname, pathname, port, protocol, search } = new URL(options.url);
   const useTunnelDefault = options.compression === undefined && !!options.tunnel;
   const compression = useTunnelDefault ? 'gzip' : (options.compression ?? 'zstd');
-  const zstdCompress = compression === 'zstd' && createZstdCompress;
+  // Node.js has zstd from 22.15 and 23.8 on.
+  const zstdCompress = compression === 'zstd' && (zlib as { createZstdCompress?: () => Transform }).createZstdCompress;
   const encoding = zstdCompress ? 'zstd' : compression && 'gzip';
   const createCompressStream = zstdCompress || zlib.createGzip;
   const threshold = useTunnelDefault ? TUNNEL_GZIP_THRESHOLD : 0;
