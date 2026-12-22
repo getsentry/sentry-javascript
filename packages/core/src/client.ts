@@ -9,6 +9,7 @@ import { afterSetupIntegrations, setupIntegration, setupIntegrations } from './i
 import type { Scope } from './scope';
 import { updateSession } from './session';
 import { getDynamicSamplingContextFromScope } from './tracing/dynamicSamplingContext';
+import type { SamplingDecision } from './tracing/sampling';
 import { isStaticBeforeSendSpanCallback } from './tracing/spans/beforeSendSpan';
 import { extractGenAiSpansFromEvent } from './tracing/spans/extractGenAiSpans';
 import { DEFAULT_TRANSPORT_BUFFER_SIZE } from './transports/base';
@@ -641,6 +642,15 @@ export abstract class Client<O extends ClientOptions = ClientOptions> {
   ): void;
 
   /**
+   * Register a callback for after a root span is sampled. The callback can change the passed decision.
+   * @returns {() => void} A function that, when executed, removes the registered callback.
+   */
+  public on(
+    hook: 'afterSampling',
+    callback: (decision: SamplingDecision, parentSampled: boolean | undefined, sampleRand: number) => void,
+  ): () => void;
+
+  /**
    * Register a callback for after a span is ended.
    * NOTE: The span cannot be mutated anymore in this callback.
    * Receives the span as argument.
@@ -1001,6 +1011,14 @@ export abstract class Client<O extends ClientOptions = ClientOptions> {
       parentContext?: SpanContextData;
     },
     samplingDecision: { decision: boolean },
+  ): void;
+
+  /** A hook that is called after a root span is sampled; listeners can mutate the decision. */
+  public emit(
+    hook: 'afterSampling',
+    decision: SamplingDecision,
+    parentSampled: boolean | undefined,
+    sampleRand: number,
   ): void;
 
   /** Fire a hook whenever a span ends. */

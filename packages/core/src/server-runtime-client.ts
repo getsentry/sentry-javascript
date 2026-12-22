@@ -9,15 +9,18 @@ import {
   INTEGRATION_NAME as SPAN_STREAMING_INTEGRATION_NAME,
 } from './integrations/spanStreaming';
 import type { Scope } from './scope';
-import { startBackpressureMonitor } from './tracing/backpressure';
+import { type BackpressureMonitor, startBackpressureMonitor } from './tracing/backpressure';
 import { DEFAULT_TRANSPORT_BUFFER_SIZE } from './transports/base';
 import { addUserAgentToTransportHeaders } from './transports/userAgent';
 import type { CheckIn, MonitorConfig, SerializedCheckIn } from './types/checkin';
+import type { EventDropReason } from './types/clientreport';
+import type { DataCategory } from './types/datacategory';
+import type { Envelope } from './types/envelope';
 import type { Event, EventHint } from './types/event';
 import type { ClientOptions } from './types/options';
 import type { ParameterizedString } from './types/parameterize';
 import type { SeverityLevel } from './types/severity';
-import type { BaseTransportOptions, Transport } from './types/transport';
+import type { BaseTransportOptions, Transport, TransportMakeRequestResponse } from './types/transport';
 import { debug } from './utils/debug-logger';
 import { eventFromMessage, eventFromUnknownInput } from './utils/eventbuilder';
 import { uuid4 } from './utils/misc';
@@ -41,6 +44,7 @@ export class ServerRuntimeClient<
   O extends ClientOptions & ServerRuntimeClientOptions = ServerRuntimeClientOptions,
 > extends Client<O> {
   private _disposeCallbacks: (() => void)[] = [];
+  private _backpressureMonitor: BackpressureMonitor | undefined;
 
   /**
    * Creates a new Edge SDK instance.
@@ -63,7 +67,7 @@ export class ServerRuntimeClient<
     super(options);
 
     if ((typeof __SENTRY_TRACING__ === 'undefined' || __SENTRY_TRACING__) && options.enableBackpressureHandling) {
-      startBackpressureMonitor(this);
+      this._backpressureMonitor = startBackpressureMonitor(this);
     }
 
     applyServerTunnelDefaults(this);
@@ -77,6 +81,24 @@ export class ServerRuntimeClient<
     super.init();
 
     emitMcpServersWrappedBeforeInit(this);
+  }
+
+  /**
+   * @inheritDoc
+   */
+  // @ts-expect-error - PromiseLike is a subset of Promise
+  public async sendEnvelope(envelope: Envelope): PromiseLike<TransportMakeRequestResponse> {
+    const response = await super.sendEnvelope(envelope);
+    this._backpressureMonitor?.onResponse(response);
+    return response;
+  }
+
+  /**
+   * @inheritDoc
+   */
+  public recordDroppedEvent(reason: EventDropReason, category: DataCategory, count?: number): void {
+    this._backpressureMonitor?.onDroppedEvent(reason);
+    super.recordDroppedEvent(reason, category, count);
   }
 
   /**

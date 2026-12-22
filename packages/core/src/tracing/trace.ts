@@ -32,10 +32,9 @@ import {
   spanToStaticSpanJSON,
 } from '../utils/spanUtils';
 import { propagationContextFromHeaders, shouldContinueTrace } from '../utils/tracing';
-import { getBackpressureDownsampleFactor } from './backpressure';
 import { freezeDscOnSpan, getDynamicSamplingContextFromSpan } from './dynamicSamplingContext';
 import { logSpanStart } from './logSpans';
-import { sampleSpan } from './sampling';
+import { sampleSpan, type SamplingDecision } from './sampling';
 import { SentryNonRecordingSpan, spanIsNonRecordingSpan } from './sentryNonRecordingSpan';
 import { SentrySpan } from './sentrySpan';
 import { SPAN_STATUS_ERROR } from './spanstatus';
@@ -471,8 +470,6 @@ function getAcs(): AsyncContextStrategy {
   return getAsyncContextStrategy(carrier);
 }
 
-const backpressureDroppedRootSpans = new WeakSet<Span>();
-
 /**
  * Runs the callback with the span active. When the async context strategy bridges to an ambient
  * context (OTel), activation must go through it so the span lands on that context and
@@ -501,7 +498,7 @@ function _startRootSpan(
   const currentPropagationContext = scope.getPropagationContext();
   const _isTracingSuppressed = isTracingSuppressed(scope);
 
-  const [sampled, sampleRate, localSampleRateWasApplied, dropReason] = _isTracingSuppressed
+  const decision: SamplingDecision = _isTracingSuppressed
     ? [false]
     : sampleSpan(
         options,
@@ -513,8 +510,11 @@ function _startRootSpan(
           parentSampleRate: parseSampleRate(currentPropagationContext.dsc?.sample_rate),
         },
         currentPropagationContext.sampleRand,
-        client ? getBackpressureDownsampleFactor(client) : 0,
       );
+
+  client?.emit('afterSampling', decision, finalParentSampled, currentPropagationContext.sampleRand);
+
+  const [sampled, sampleRate, localSampleRateWasApplied, dropReason] = decision;
 
   const rootSpan = new SentrySpan({
     ...spanArguments,
@@ -537,9 +537,7 @@ function _startRootSpan(
     }
     // Child spans of this root record their own `span` outcome in `_startChildSpan`.
     client.recordDroppedEvent(outcomeReason, 'span');
-    if (dropReason === 'backpressure') {
-      backpressureDroppedRootSpans.add(rootSpan);
-    }
+    rootSpan.dropReason = dropReason;
   }
 
   setCapturedScopesOnSpan(rootSpan, scope, isolationScope);
@@ -592,10 +590,9 @@ function _startChildSpan(
       client.recordDroppedEvent(parentSpan.dropReason, 'span');
     } else if (!_isTracingSuppressed) {
       // Otherwise, the child is not sampled due to sampling of the parent span,
-      // hence we record the parent's sampling outcome for the child.
-      const dropReason = backpressureDroppedRootSpans.has(parentSpan) ? 'backpressure' : 'sample_rate';
-      childSpan.dropReason = dropReason;
-      client.recordDroppedEvent(dropReason, 'span');
+      // hence we record the sampling outcome of the parent for the child.
+      childSpan.dropReason = (parentSpan as SentrySpan).dropReason || 'sample_rate';
+      client.recordDroppedEvent(childSpan.dropReason, 'span');
     }
   }
 

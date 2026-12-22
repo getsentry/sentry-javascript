@@ -204,7 +204,6 @@ export function makeOfflineTransport<TO>(
 
         return transport.flush(timeout);
       },
-      isHealthy: () => transport.isHealthy?.() ?? true,
     };
   };
 }

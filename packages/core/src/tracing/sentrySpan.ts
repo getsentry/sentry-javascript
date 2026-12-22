@@ -10,6 +10,7 @@ import {
 } from '@sentry/conventions/attributes';
 import { SEMANTIC_ATTRIBUTE_SENTRY_CUSTOM_SPAN_NAME } from '../semanticAttributes';
 import type { Client } from '../client';
+import type { EventDropReason } from '../types/clientreport';
 import type { TransactionEvent } from '../types/event';
 import type { SpanLink } from '../types/link';
 import type {
@@ -61,6 +62,12 @@ const MAX_SPAN_COUNT = 1000;
  * Span contains all data about a span
  */
 export class SentrySpan implements Span {
+  /**
+   * Why this root span was dropped, if not for its sample rate. Its children are dropped for the same reason.
+   * @internal
+   */
+  public dropReason?: EventDropReason | undefined;
+
   protected _traceId: string;
   protected _spanId: string;
   protected _parentSpanId?: string | undefined;

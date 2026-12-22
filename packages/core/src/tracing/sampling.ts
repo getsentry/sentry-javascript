@@ -6,26 +6,24 @@ import { hasSpansEnabled } from '../utils/hasSpansEnabled';
 import { parseSampleRate } from '../utils/parseSampleRate';
 import { safeCallback } from '../utils/safeCallback';
 
+export type SamplingDecision = [
+  sampled: boolean,
+  sampleRate?: number,
+  localSampleRateWasApplied?: boolean,
+  dropReason?: 'callback_error' | 'backpressure',
+];
+
 /**
  * Makes a sampling decision for the given options.
  *
  * Called every time a root span is created. Only root spans which emerge with a `sampled` value of `true` will be
  * sent to Sentry.
- *
- * `downsampleFactor` comes from backpressure handling. It divides the sample rate by `2^downsampleFactor` when this SDK
- * starts the trace. A sampling decision inherited from an upstream service is kept, so distributed traces stay whole.
  */
 export function sampleSpan(
   options: Pick<CoreOptions, 'tracesSampleRate' | 'tracesSampler'>,
   samplingContext: SamplingContext,
   sampleRand: number,
-  downsampleFactor: number = 0,
-): [
-  sampled: boolean,
-  sampleRate?: number,
-  localSampleRateWasApplied?: boolean,
-  dropReason?: 'callback_error' | 'backpressure',
-] {
+): SamplingDecision {
   // nothing to do if span recording is not enabled
   if (!hasSpansEnabled(options)) {
     return [false];
@@ -66,19 +64,9 @@ export function sampleSpan(
     return [false, parsedSampleRate, localSampleRateWasApplied];
   }
 
-  const effectiveSampleRate =
-    downsampleFactor > 0 && samplingContext.parentSampled === undefined
-      ? parsedSampleRate / 2 ** downsampleFactor
-      : parsedSampleRate;
-
   // We always compare the sample rand for the current execution context against the chosen sample rate.
   // Read more: https://develop.sentry.dev/sdk/telemetry/traces/#propagated-random-value
-  const shouldSample = sampleRand < effectiveSampleRate;
-
-  if (!shouldSample && sampleRand < parsedSampleRate) {
-    DEBUG_BUILD && debug.log('[Tracing] Discarding transaction because of backpressure');
-    return [false, effectiveSampleRate, localSampleRateWasApplied, 'backpressure'];
-  }
+  const shouldSample = sampleRand < parsedSampleRate;
 
   // if we're not going to keep it, we're done
   if (!shouldSample) {
@@ -90,7 +78,7 @@ export function sampleSpan(
       );
   }
 
-  return [shouldSample, effectiveSampleRate, localSampleRateWasApplied];
+  return [shouldSample, parsedSampleRate, localSampleRateWasApplied];
 }
 
 /**
