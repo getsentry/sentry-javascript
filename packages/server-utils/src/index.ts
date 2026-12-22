@@ -35,6 +35,7 @@ export const attachHapiErrorHandler = _attachHapiErrorHandler;
 export { prismaIntegration } from './integrations/prisma';
 export { amqplibIntegration } from './integrations/amqplib';
 export { anthropicAIIntegration } from './integrations/anthropic';
+export { claudeAgentSDKIntegration } from './integrations/claude-agent-sdk';
 export { awsIntegration } from './integrations/aws-sdk';
 export { dataloaderIntegration } from './integrations/dataloader';
 export { genericPoolIntegration } from './integrations/generic-pool';

@@ -202,6 +202,7 @@ export {
   amqplibIntegration,
   BullMQTelemetry,
   anthropicAIIntegration,
+  claudeAgentSDKIntegration,
   googleGenAIIntegration,
   vercelAIIntegration,
   logger,

@@ -1,0 +1,101 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { query } from '@anthropic-ai/claude-agent-sdk';
+import * as Sentry from '@sentry/node';
+import { anthropicMessageStream, startMockServer, streamSseEvents } from '@sentry-internal/node-integration-tests';
+import express from 'express';
+
+const abortController = new AbortController();
+
+let onNativeTrace;
+const nativeTrace = new Promise(resolve => (onNativeTrace = resolve));
+
+function mockAnthropicApi() {
+  const app = express();
+  app.use(express.json({ limit: '10mb' }));
+  app.post('/v1/messages', (req, res) => {
+    const messages = JSON.stringify(req.body.messages);
+    if (messages.includes('Fail please')) {
+      res.status(400).json({ type: 'error', error: { type: 'invalid_request_error', message: 'Mock API error' } });
+    } else if (messages.includes('Never answer')) {
+      abortController.abort();
+    } else {
+      streamSseEvents(
+        res,
+        anthropicMessageStream(req.body.model, { content: 'Paris', usage: { input_tokens: 10, output_tokens: 7 } }),
+        { eventNames: true },
+      );
+    }
+  });
+  app.post('/api/1/integration/otlp/v1/traces', (_req, res) => {
+    res.json({});
+    onNativeTrace();
+  });
+  return app;
+}
+
+async function run() {
+  const server = await startMockServer(mockAnthropicApi());
+  // The CLI must not read or change the settings of the user who runs the tests.
+  const home = mkdtempSync(join(tmpdir(), 'claude-agent-sdk-'));
+  const env = {
+    PATH: process.env.PATH,
+    HOME: home,
+    CLAUDE_CONFIG_DIR: home,
+    ANTHROPIC_API_KEY: 'mock-api-key',
+    ANTHROPIC_BASE_URL: server.url,
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+  };
+
+  async function runAgent(name, prompt, options) {
+    await Sentry.startSpan({ name }, async () => {
+      try {
+        for await (const message of query({
+          prompt,
+          options: { cwd: home, env, model: 'claude-haiku-5-5', settingSources: [], title: 'Test', ...options },
+        })) {
+          if (message.type === 'result') {
+            Sentry.getActiveSpan().setAttribute('app.result', message.result);
+          }
+        }
+      } catch (error) {
+        Sentry.getActiveSpan().setAttribute('app.error', error.message);
+      }
+    });
+  }
+
+  await Sentry.startSpan({ name: 'main' }, async () => {
+    await runAgent('success', 'What is the capital of France?', {
+      systemPrompt: 'You are a geography teacher.',
+      hooks: {
+        UserPromptSubmit: [{ hooks: [async () => Sentry.startSpan({ name: 'app hook' }, () => ({}))] }],
+      },
+    });
+    await runAgent('error', 'Fail please');
+    await Sentry.withIsolationScope(() => {
+      Sentry.setConversationId('set-by-app');
+      return runAgent('app conversation', 'What is the capital of France?');
+    });
+    await runAgent('aborted', 'Never answer', { abortController });
+    await runAgent('native telemetry', 'What is the capital of France?', {
+      env: { ...env, CLAUDE_CODE_ENABLE_TELEMETRY: '1', CLAUDE_CODE_ENHANCED_TELEMETRY_BETA: '1' },
+      settings: {
+        env: {
+          OTEL_TRACES_EXPORTER: 'otlp',
+          OTEL_EXPORTER_OTLP_PROTOCOL: 'http/json',
+          OTEL_EXPORTER_OTLP_ENDPOINT: `${server.url}/api/1/integration/otlp`,
+        },
+      },
+    });
+    await nativeTrace;
+  });
+
+  await Sentry.flush(2000);
+  server.close();
+  rmSync(home, { recursive: true, force: true, maxRetries: 3 });
+  // The mock API never answers the aborted request.
+  process.exit();
+}
+
+run();

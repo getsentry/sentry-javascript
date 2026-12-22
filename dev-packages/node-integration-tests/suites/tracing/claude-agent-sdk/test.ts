@@ -1,0 +1,133 @@
+import type { SerializedStreamedSpan } from '@sentry/core';
+import {
+  ERROR_TYPE,
+  GEN_AI_CONVERSATION_ID,
+  GEN_AI_INPUT_MESSAGES,
+  GEN_AI_OPERATION_NAME,
+  GEN_AI_OUTPUT_MESSAGES,
+  GEN_AI_PROVIDER_NAME,
+  GEN_AI_REQUEST_MODEL,
+  GEN_AI_SYSTEM_INSTRUCTIONS,
+  GEN_AI_USAGE_INPUT_TOKENS,
+  GEN_AI_USAGE_OUTPUT_TOKENS,
+  GEN_AI_USAGE_TOTAL_TOKENS,
+  SENTRY_OP,
+  SENTRY_ORIGIN,
+} from '@sentry/conventions/attributes';
+import { GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
+import { afterAll, describe, expect } from 'vitest';
+import type { createRunner } from '../../../utils/runner';
+import { cleanupChildProcesses, createEsmTests } from '../../../utils/runner';
+
+const ORIGIN = 'auto.ai.claude_agent_sdk';
+
+// The package downloads a CLI of more than 200 MB, so only this suite installs it.
+const OPTIONS = {
+  additionalDependencies: { '@anthropic-ai/claude-agent-sdk': '0.3.356' },
+};
+
+// The requests to the mock API have traces of their own, which can arrive first.
+async function collectSpans(runner: ReturnType<typeof createRunner>): Promise<SerializedStreamedSpan[]> {
+  const spans = runner.collectStreamedSpansUntilSegment('main');
+  await runner.start().completed();
+  return spans;
+}
+
+function findSpan(spans: SerializedStreamedSpan[], name: string): SerializedStreamedSpan {
+  const span = spans.find(span => span.name === name);
+  expect(span, `span "${name}"`).toBeDefined();
+  return span!;
+}
+
+/** The spans that the integration created directly under the span named `parentName`. */
+function getChildren(spans: SerializedStreamedSpan[], parentName: string): SerializedStreamedSpan[] {
+  const parent = findSpan(spans, parentName);
+  return spans.filter(
+    span => span.parent_span_id === parent.span_id && span.attributes[SENTRY_ORIGIN]?.value === ORIGIN,
+  );
+}
+
+function getAttributeValues(span: SerializedStreamedSpan | undefined): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(span?.attributes ?? {}).map(([key, { value }]) => [key, value]));
+}
+
+// Each run starts Claude Code, which takes a while on a slow machine.
+describe('Claude Agent SDK integration', { timeout: 60_000 }, () => {
+  afterAll(() => {
+    cleanupChildProcesses();
+  });
+
+  // The package is ESM-only, and Node before 24.13 cannot instrument a file that `require()` loads as ESM.
+  createEsmTests(
+    __dirname,
+    'scenario.mjs',
+    'instrument.mjs',
+    (createRunner, test) => {
+      test('creates a span for each agent run, without inputs and outputs when `dataCollection` turns them off', async () => {
+        const spans = await collectSpans(createRunner());
+
+        const main = findSpan(spans, 'main');
+        expect(new Set(spans.map(span => span.trace_id))).toEqual(new Set([main.trace_id]));
+
+        const successRuns = getChildren(spans, 'success');
+        expect(successRuns).toHaveLength(1);
+        expect(successRuns[0]!.name).toBe('invoke_agent');
+        expect(successRuns[0]!.status).toBe('ok');
+        expect(getAttributeValues(successRuns[0])).toMatchObject({
+          [SENTRY_OP]: GEN_AI_INVOKE_AGENT,
+          [GEN_AI_OPERATION_NAME]: 'invoke_agent',
+          [GEN_AI_PROVIDER_NAME]: 'anthropic',
+          [GEN_AI_REQUEST_MODEL]: 'claude-haiku-5-5',
+          [GEN_AI_CONVERSATION_ID]: expect.any(String),
+          [GEN_AI_USAGE_INPUT_TOKENS]: 10,
+          [GEN_AI_USAGE_OUTPUT_TOKENS]: 7,
+          [GEN_AI_USAGE_TOTAL_TOKENS]: 17,
+        });
+        expect(successRuns[0]!.attributes[GEN_AI_INPUT_MESSAGES]).toBeUndefined();
+        expect(successRuns[0]!.attributes[GEN_AI_SYSTEM_INSTRUCTIONS]).toBeUndefined();
+        expect(successRuns[0]!.attributes[GEN_AI_OUTPUT_MESSAGES]).toBeUndefined();
+        // The app still gets its messages, and its own callbacks run inside the agent run.
+        expect(findSpan(spans, 'success').attributes['app.result']?.value).toBe('Paris');
+        expect(findSpan(spans, 'app hook').parent_span_id).toBe(successRuns[0]!.span_id);
+
+        const failedRuns = getChildren(spans, 'error');
+        expect(failedRuns).toHaveLength(1);
+        expect(failedRuns[0]!.status).toBe('error');
+        expect(failedRuns[0]!.attributes[ERROR_TYPE]?.value).toBe('api_error');
+
+        const [appConversationRun] = getChildren(spans, 'app conversation');
+        expect(appConversationRun!.attributes[GEN_AI_CONVERSATION_ID]?.value).toBe('set-by-app');
+
+        const abortedRuns = getChildren(spans, 'aborted');
+        expect(abortedRuns).toHaveLength(1);
+        // Span streaming sends `cancelled` as `ok`.
+        expect(abortedRuns[0]!.status).toBe('ok');
+        expect(findSpan(spans, 'aborted').attributes['app.error']?.value).toContain('aborted');
+
+        // Claude Code already reports this run to Sentry itself.
+        expect(getChildren(spans, 'native telemetry')).toHaveLength(0);
+        expect(findSpan(spans, 'native telemetry').attributes['app.result']?.value).toBe('Paris');
+      });
+    },
+    OPTIONS,
+  );
+
+  createEsmTests(
+    __dirname,
+    'scenario.mjs',
+    'instrument-with-options.mjs',
+    (createRunner, test) => {
+      test('records inputs and outputs when the integration options ask for it', async () => {
+        const spans = await collectSpans(createRunner());
+
+        const [run] = getChildren(spans, 'success');
+        expect(getAttributeValues(run)).toMatchObject({
+          [GEN_AI_SYSTEM_INSTRUCTIONS]: '[{"type":"text","content":"You are a geography teacher."}]',
+          [GEN_AI_INPUT_MESSAGES]: '[{"role":"user","content":"What is the capital of France?"}]',
+          [GEN_AI_OUTPUT_MESSAGES]: '[{"role":"assistant","parts":[{"type":"text","content":"Paris"}]}]',
+        });
+      });
+    },
+    OPTIONS,
+  );
+});

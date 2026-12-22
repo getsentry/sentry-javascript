@@ -1,6 +1,7 @@
 import { amqplibChannels } from './config/amqplib';
 import { anthropicAiChannels } from './config/anthropic-ai';
 import { awsSdkChannels } from './config/aws-sdk';
+import { claudeAgentSdkChannels } from './config/claude-agent-sdk';
 import { clickhouseChannels } from './config/clickhouse';
 import { cronChannels } from './config/cron';
 import { dataloaderChannels } from './config/dataloader';
@@ -67,6 +68,7 @@ export const CHANNELS = /* @__PURE__ */ (() =>
     ...amqplibChannels,
     ...anthropicAiChannels,
     ...awsSdkChannels,
+    ...claudeAgentSdkChannels,
     ...clickhouseChannels,
     ...cronChannels,
     ...dataloaderChannels,

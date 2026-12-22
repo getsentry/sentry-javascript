@@ -180,6 +180,7 @@ export {
   amqplibIntegration,
   BullMQTelemetry,
   anthropicAIIntegration,
+  claudeAgentSDKIntegration,
   googleGenAIIntegration,
   childProcessIntegration,
   workerThreadsIntegration,

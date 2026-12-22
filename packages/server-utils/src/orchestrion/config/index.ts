@@ -5,6 +5,7 @@ import { uniq } from '@sentry/core';
 import { awsSdkConfig } from './aws-sdk';
 import { amqplibConfig } from './amqplib';
 import { anthropicAiConfig } from './anthropic-ai';
+import { claudeAgentSdkConfig } from './claude-agent-sdk';
 import { clickhouseConfig } from './clickhouse';
 import { cronConfig } from './cron';
 import { dataloaderConfig } from './dataloader';
@@ -72,6 +73,7 @@ export const SENTRY_INSTRUMENTATIONS = /* @__PURE__ */ ((): InstrumentationConfi
   ...amqplibConfig,
   ...anthropicAiConfig,
   ...awsSdkConfig,
+  ...claudeAgentSdkConfig,
   ...clickhouseConfig,
   ...cronConfig,
   ...dataloaderConfig,
@@ -153,8 +155,9 @@ export const SENTRY_RUNTIME_INSTRUMENTATIONS = /* @__PURE__ */ ((): Instrumentat
   SENTRY_INSTRUMENTATIONS.filter(config => !config.transform))();
 
 // `@nestjs/microservices` imports packages like `kafkajs` and `mqtt`, which most apps don't have installed.
-// Bundling it would then fail the build.
-const NOT_FORCE_BUNDLED_MODULE_NAMES = ['@nestjs/microservices'];
+// Bundling it would then fail the build. `@anthropic-ai/claude-agent-sdk` finds the CLI it starts relative to its own
+// file, so it cannot run from a bundle.
+const NOT_FORCE_BUNDLED_MODULE_NAMES = ['@anthropic-ai/claude-agent-sdk', '@nestjs/microservices'];
 
 /**
  * The unique set of package names instrumented by `SENTRY_INSTRUMENTATIONS`

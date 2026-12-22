@@ -93,6 +93,7 @@ export const NO_AUTO_INSTRUMENTATION = [
   'suites/tracing/anthropic/v0.129/test.ts',
   'suites/tracing/anthropic/v1/test.ts',
   'suites/tracing/apollo-graphql/**',
+  'suites/tracing/claude-agent-sdk/test.ts',
   'suites/tracing/clickhouse/test.ts',
   'suites/tracing/dataloader/test.ts',
   'suites/tracing/fastify/test.ts',
@@ -243,7 +244,10 @@ const BUN_BUILD_EAGER_SUBSCRIPTION = ['suites/tracing/orchestrion-lazy-registrat
 //
 // The CommonJS build of `together-ai` 0.x requires its optional peer `parquetjs`, so Bun cannot
 // bundle the CJS scenario. `together-ai/v1` still covers Together here.
+//
+// `@anthropic-ai/claude-agent-sdk` finds its CLI relative to its own file, so it fails once bundled.
 const BUN_BUILD_UNBUNDLEABLE_DEPENDENCY = [
+  'suites/tracing/claude-agent-sdk/test.ts',
   'suites/tracing/mistral-v3/test.ts',
   'suites/tracing/mistral/test.ts',
   'suites/tracing/mongodb/test.ts',

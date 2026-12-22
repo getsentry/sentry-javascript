@@ -7,6 +7,7 @@ export { expressErrorHandler, setupExpressErrorHandler } from '@sentry/server-ut
 export {
   amqplibIntegration,
   anthropicAIIntegration,
+  claudeAgentSDKIntegration,
   awsIntegration,
   BullMQTelemetry,
   createSentryWinstonTransport,

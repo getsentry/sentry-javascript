@@ -23,6 +23,7 @@ import { mcpServerIntegration } from './mcp-server';
 import { vercelAIIntegration } from './vercel-ai';
 import { openAIIntegration } from './openai';
 import { anthropicAIIntegration } from './anthropic';
+import { claudeAgentSDKIntegration } from './claude-agent-sdk';
 import { googleGenAIIntegration } from './google-genai';
 import { mistralAIIntegration } from './mistral';
 import { openRouterIntegration } from './openrouter';
@@ -73,6 +74,7 @@ export function getTracingIntegrations(): Integration[] {
     vercelAIIntegration(),
     openAIIntegration(),
     anthropicAIIntegration(),
+    claudeAgentSDKIntegration(),
     googleGenAIIntegration(),
     mistralAIIntegration(),
     openRouterIntegration(),

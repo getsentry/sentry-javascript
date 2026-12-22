@@ -1,0 +1,70 @@
+import * as diagnosticsChannel from '../utils/diagnosticsChannel';
+import type { IntegrationFn } from '@sentry/core';
+import { defineIntegration } from '@sentry/core';
+import { CLAUDE_AGENT_SDK_INTEGRATION_NAME } from '../ai/claude-agent-sdk/constants';
+import { observeClaudeMessages } from '../ai/claude-agent-sdk/messages';
+import { recordRunMessage, startRunSpan } from '../ai/claude-agent-sdk/run';
+import { sendsClaudeTelemetryToSentry } from '../ai/claude-agent-sdk/telemetry-env';
+import type { ClaudeQueryParams } from '../ai/claude-agent-sdk/types';
+import type { GenAiOptions } from '../ai/core/utils';
+import { markCancelledIfAborted, resolveAIRecordingOptions } from '../ai/core/utils';
+import { CHANNELS } from '../orchestrion/channels';
+import { claudeAgentSdkModuleNames } from '../orchestrion/config/claude-agent-sdk';
+import { invokeOrchestrionInstrumentation } from '../orchestrion/instrumentation';
+import type { OrchestrionChannelContext } from '../orchestrion/types';
+import { bindTracingChannelToSpan } from '../tracing-channel';
+
+const _claudeAgentSDKIntegration = ((options: GenAiOptions = {}) => {
+  return {
+    name: CLAUDE_AGENT_SDK_INTEGRATION_NAME,
+    setup(client) {
+      invokeOrchestrionInstrumentation(client, claudeAgentSdkModuleNames, instrumentClaudeAgentSdk, [options]);
+    },
+  };
+}) satisfies IntegrationFn;
+
+function instrumentClaudeAgentSdk(options: GenAiOptions): void {
+  bindTracingChannelToSpan(
+    diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.CLAUDE_AGENT_SDK_QUERY),
+    data => {
+      const params = getQueryParams(data);
+      return sendsClaudeTelemetryToSentry(params.options)
+        ? undefined
+        : startRunSpan(params, resolveAIRecordingOptions(options).recordInputs);
+    },
+    {
+      beforeSpanEnd: (span, data) => {
+        if ('error' in data) {
+          markCancelledIfAborted(span, getQueryParams(data).options?.abortController?.signal);
+        }
+      },
+      // The run goes on after `query()` returned, for as long as it sends messages.
+      deferSpanEnd: ({ span, data, end }) => {
+        if (!span.isRecording()) {
+          return false;
+        }
+        const recording = resolveAIRecordingOptions(options);
+        return observeClaudeMessages(
+          data.result,
+          message => {
+            if (recordRunMessage(span, message, recording)) {
+              end();
+            }
+          },
+          end,
+        );
+      },
+    },
+  );
+}
+
+function getQueryParams(data: OrchestrionChannelContext): ClaudeQueryParams {
+  return (data.arguments[0] as ClaudeQueryParams | undefined) ?? {};
+}
+
+/**
+ * Adds tracing for agent runs started with `query()` of the Claude Agent SDK (`@anthropic-ai/claude-agent-sdk` >=0.1.0
+ * <1). Requires the Sentry runtime hook (`--import`). Keep the package external when you bundle your app, because it cannot
+ * run from a bundle.
+ */
+export const claudeAgentSDKIntegration = /* @__PURE__ */ defineIntegration(_claudeAgentSDKIntegration);

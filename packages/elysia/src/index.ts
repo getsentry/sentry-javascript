@@ -170,6 +170,7 @@ export {
   profiler,
   amqplibIntegration,
   anthropicAIIntegration,
+  claudeAgentSDKIntegration,
   googleGenAIIntegration,
   vercelAIIntegration,
   logger,

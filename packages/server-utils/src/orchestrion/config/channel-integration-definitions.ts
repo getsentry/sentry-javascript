@@ -34,6 +34,7 @@ export const CHANNEL_INTEGRATION_DEFINITIONS = [
   { exportName: 'lruMemoizerIntegration', modules: ['lru-memoizer'] },
   { exportName: 'openAIIntegration', modules: ['openai'] },
   { exportName: 'anthropicAIIntegration', modules: ['@anthropic-ai/sdk'] },
+  { exportName: 'claudeAgentSDKIntegration', modules: ['@anthropic-ai/claude-agent-sdk'] },
   { exportName: 'googleGenAIIntegration', modules: ['@google/genai'] },
   { exportName: 'mistralAIIntegration', modules: ['@mistralai/mistralai'] },
   { exportName: 'openRouterIntegration', modules: ['@openrouter/sdk'] },
