@@ -17,16 +17,8 @@ import { setPiAiDriverOptions } from '../pi-ai/recording';
 import type { PiAssistantMessage } from '../pi-ai/types';
 import { PI_DURABLE_ORIGIN, PI_TASK } from './constants';
 import type { PiRuns } from './runs';
-import {
-  createRuns,
-  endRun,
-  observeRunControl,
-  readProviderSessionId,
-  resolveRunSetting,
-  startRun,
-  toSentryConversationId,
-} from './runs';
-import { getTraceCarrier, piDurableTelemetry } from './telemetry';
+import { createRuns, endRun, observeRunControl, readProviderSessionId, startRun, toSentryConversationId } from './runs';
+import { getAppConversationId, getTraceCarrier, piDurableTelemetry, setPiConversationId } from './telemetry';
 import { instrumentTool, instrumentToolPhase } from './tools';
 import type {
   PiDurableCallInfo,
@@ -75,10 +67,14 @@ const RUNS = Symbol.for('sentry.pi-durable.runs');
  * request. Every phase therefore runs in its run's own scopes and trace, never in the ones it
  * inherits.
  *
- * An app that passes its own `telemetry` keeps it, and its runs start new traces.
- * pi-durable has no agent name. An app sets one with `harnessOptions.sentry`. `agentName` is the name
- * a framework on top of it, such as Flue, gives the agent. `origin` is the origin of that framework,
- * for the run and tool spans and for the errors captured in the Harness.
+ * An input also carries the conversation id that the app set with `Sentry.setConversationId()` where
+ * it submitted the input. Its run uses that id instead of the session id of pi-durable.
+ *
+ * An app that passes its own `telemetry` keeps it. Its runs start new traces and do not get the
+ * conversation id of the app.
+ * pi-durable has no agent name. `agentName` is the name a framework on top of it, such as Flue,
+ * gives the agent of the conversations that no tool call created. `origin` is the origin of that
+ * framework, for the run and tool spans and for the errors captured in the Harness.
  */
 export function instrumentPiDurableHarnessOptions<T extends PiHarnessOptions>(
   harnessOptions: T,
@@ -90,7 +86,7 @@ export function instrumentPiDurableHarnessOptions<T extends PiHarnessOptions>(
     return harnessOptions;
   }
 
-  const runs = createRuns({ agentName, ...harnessOptions.sentry }, origin);
+  const runs = createRuns(agentName, origin);
   const own = (value: unknown): PropertyDescriptor => ({ value, enumerable: true, configurable: true, writable: true });
   const instrumented: T = Object.create(harnessOptions, {
     ...(harnessOptions.registry ? { registry: own(instrumentRegistry(harnessOptions.registry, options, runs)) } : {}),
@@ -262,19 +258,22 @@ function runPhase(
   }
 
   const runInScope = async (scope: Scope): Promise<unknown> => {
-    // Read at the first phase of a run, which is a `pi.tool` phase when a restarted Harness reruns a
-    // tool call, and at each phase outside a run, such as an idle compaction or a task of an extension.
-    let sessionId = run
-      ? run.sessionId
-      : resolveRunSetting(runs, 'conversationId', { conversationId, isSubagent: runs.owners.has(conversationId) });
-    if (!sessionId) {
-      sessionId = await readProviderSessionId(runtime, context);
-      if (run && sessionId) {
-        run.sessionId = sessionId;
-        run.span.setAttribute(GEN_AI_CONVERSATION_ID, sessionId);
+    const appConversationId = run ? run.appConversationId : getAppConversationId(getTraceCarrier(context));
+    if (appConversationId) {
+      scope.setConversationId(appConversationId);
+    } else {
+      // Read at the first phase of a run, which is a `pi.tool` phase when a restarted Harness reruns a
+      // tool call, and at each phase outside a run, such as an idle compaction or a task of an extension.
+      let sessionId = run?.sessionId;
+      if (!sessionId) {
+        sessionId = await readProviderSessionId(runtime, context);
+        if (run && sessionId) {
+          run.sessionId = sessionId;
+          run.span.setAttribute(GEN_AI_CONVERSATION_ID, sessionId);
+        }
       }
+      setPiConversationId(scope, sessionId ?? toSentryConversationId(runs, conversationId));
     }
-    scope.setConversationId(sessionId ?? toSentryConversationId(runs, conversationId));
     setPiAiDriverOptions(scope, options, { operation: 'chat', runtime, context });
     try {
       return await phase();

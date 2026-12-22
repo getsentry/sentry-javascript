@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/node';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { Type } from '@earendil-works/pi-ai';
 import { createModels } from '@earendil-works/pi-ai/models';
@@ -128,7 +129,12 @@ registry.install(
 const harness = await Harness.open(new MemoryStorage(), { models, registry }, context);
 const root = await harness.root(context, { agent: { model: { provider: 'faux', modelId: 'faux-model' } } });
 for (const content of ['Delegate the weather question.', 'Fork a helper.', 'Run the batch.', 'Relay the call.']) {
-  await (await root.submit({ type: 'input', content }, context)).wait(context);
+  await Sentry.withIsolationScope(async () => {
+    if (content === 'Fork a helper.') {
+      Sentry.setConversationId('TICKET-1');
+    }
+    await (await root.submit({ type: 'input', content }, context)).wait(context);
+  });
 }
 await harness.waitForIdle(context);
 await harness.close(context);

@@ -26,6 +26,13 @@ export const piDurableConfig = /* @__PURE__ */ (() =>
       module: { ...module, filePath: `dist/tools/${file}.js` },
       functionQuery: { functionName: functionName as string, kind: 'Sync' as const },
     })),
+    // `PiHarness` of Cloudflare's Agents SDK opens a Harness in a Durable Object. Its constructor gets the
+    // agent name, which pi-durable does not know. 0.35.0 added that option.
+    {
+      channelName: 'piHarness',
+      module: { name: 'agents', versionRange: '>=0.35.0 <1.0.0', filePath: 'dist/harness/pi/index.js' },
+      functionQuery: { className: 'PiHarness' },
+    },
   ] satisfies InstrumentationConfig[])();
 
 export const piDurableModuleNames = /* @__PURE__ */ getModuleNames(piDurableConfig);
@@ -33,4 +40,5 @@ export const piDurableModuleNames = /* @__PURE__ */ getModuleNames(piDurableConf
 export const piDurableChannels = {
   PI_DURABLE_HARNESS_OPEN: 'orchestrion:@earendil-works/pi-durable:harnessOpen',
   PI_DURABLE_CODING_TOOL: 'orchestrion:@earendil-works/pi-durable:codingTool',
+  CLOUDFLARE_PI_HARNESS: 'orchestrion:agents:piHarness',
 } as const;

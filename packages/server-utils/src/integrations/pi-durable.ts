@@ -40,6 +40,31 @@ function instrumentPiDurable(options: PiDurableOptions): void {
     }
   });
 
+  // `PiHarness` of Cloudflare's Agents SDK calls the `harness` function of its options to open the
+  // Harness. The storage it passes is the one thing that function has to hand to `Harness.open()`.
+  const cloudflareAgentNames = new WeakMap<object, string>();
+  diagnosticsChannel
+    .tracingChannel<OrchestrionChannelContext>(CHANNELS.CLOUDFLARE_PI_HARNESS)
+    .start.subscribe(message => {
+      const args = (message as OrchestrionChannelContext).arguments;
+      const piHarnessOptions = args?.[0];
+      if (!args || !isObjectLike(piHarnessOptions)) {
+        return;
+      }
+      const { agentName, harness } = piHarnessOptions;
+      if (typeof agentName === 'string' && typeof harness === 'function') {
+        args[0] = {
+          ...piHarnessOptions,
+          harness: (setup: unknown) => {
+            if (isObjectLike(setup) && isObjectLike(setup.storage)) {
+              cloudflareAgentNames.set(setup.storage, agentName);
+            }
+            return harness.call(piHarnessOptions, setup);
+          },
+        };
+      }
+    });
+
   harnessOpen.start.subscribe(message => {
     const args = (message as OrchestrionChannelContext).arguments;
     try {
@@ -49,7 +74,7 @@ function instrumentPiDurable(options: PiDurableOptions): void {
         args[1] = instrumentPiDurableHarnessOptions(
           args[1] as PiHarnessOptions,
           options,
-          flueAgentName,
+          flueAgentName ?? (isObjectLike(args[0]) ? cloudflareAgentNames.get(args[0]) : undefined),
           flueAgentName === undefined ? undefined : FLUE_ORIGIN,
         );
       }
@@ -79,17 +104,14 @@ function instrumentPiDurable(options: PiDurableOptions): void {
  * Model calls are traced by `piAiIntegration`. Requires the Sentry runtime hook (`--import`) or a Sentry bundler
  * plugin.
  *
- * To name the agent of a Harness, or to group its runs into a conversation of your own, add a `sentry` key to the
- * options of `Harness.open()`. Each value is a string, or a function that is called once per run.
+ * To group runs into a conversation of your own, call `Sentry.setConversationId()` before you submit an input
+ * (`@earendil-works/pi-durable` >=1.4 <2). Agents that run on the `PiHarness` of Cloudflare's Agents SDK
+ * (`agents` >=0.35 <1) get the `agentName` you give it.
  *
  * @example
  * ```ts
- * const options = {
- *   models,
- *   registry,
- *   sentry: { agentName: 'reviewer', conversationId: ticketKey },
- * };
- * const harness = await Harness.open(storage, options, context);
+ * Sentry.setConversationId(ticketKey);
+ * await conversation.submit({ type: 'input', content: 'Review the fix.' }, context);
  * ```
  */
 export const piDurableIntegration = /* @__PURE__ */ defineIntegration(_piDurableIntegration);

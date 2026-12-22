@@ -1,7 +1,10 @@
-import { getActiveSpan, getTraceData } from '@sentry/core';
+import type { Scope } from '@sentry/core';
+import { getActiveSpan, getCurrentScope, getIsolationScope, getTraceData } from '@sentry/core';
 import type { PiTelemetryCarrier, PiTelemetryPropagation, PiTelemetrySpan } from './types';
 
 const SUBMIT_SPAN = 'pi.durable.submit';
+const CONVERSATION_ID = 'sentry-conversation-id';
+const PI_CONVERSATION_ID = 'piConversationId';
 
 const carriers = new WeakMap<object, PiTelemetryCarrier>();
 
@@ -12,9 +15,9 @@ const propagation: PiTelemetryPropagation = {
 
 /**
  * A pi-telemetry adapter that records nothing. It only carries the Sentry trace of the code that
- * submits an input to the task phases that run it: pi-durable stores what `inject()` returns with
- * the submission and its tasks, and gives it back to `extract()` when a phase starts, also after a
- * restart.
+ * submits an input, and the conversation id the app set there, to the task phases that run it:
+ * pi-durable stores what `inject()` returns with the submission and its tasks, and gives it back to
+ * `extract()` when a phase starts, also after a restart.
  */
 export const piDurableTelemetry = /* @__PURE__ */ createSpan(undefined);
 
@@ -22,6 +25,20 @@ export const piDurableTelemetry = /* @__PURE__ */ createSpan(undefined);
 export function getTraceCarrier(context: unknown): PiTelemetryCarrier | undefined {
   const telemetry = (context as { telemetry?: object } | undefined)?.telemetry;
   return telemetry ? carriers.get(telemetry) : undefined;
+}
+
+/** The id that the app set with `Sentry.setConversationId()` in the code that submitted the input. */
+export function getAppConversationId(carrier: PiTelemetryCarrier | undefined): string | undefined {
+  return carrier?.[CONVERSATION_ID];
+}
+
+/**
+ * Set the conversation id that pi-durable, not the app, chose. An input that a tool submits under
+ * `scope` starts a conversation of its own and must not take this id over.
+ */
+export function setPiConversationId(scope: Scope, conversationId: string): void {
+  scope.setConversationId(conversationId);
+  scope.setSDKProcessingMetadata({ [PI_CONVERSATION_ID]: conversationId });
 }
 
 function createSpan(carrier: PiTelemetryCarrier | undefined): PiTelemetrySpan {
@@ -47,5 +64,15 @@ function captureCarrier(): PiTelemetryCarrier | undefined {
   // that have nothing in common would end up in one trace.
   const span = getActiveSpan();
   const { 'sentry-trace': sentryTrace, baggage } = span ? getTraceData({ span }) : {};
-  return sentryTrace ? { 'sentry-trace': sentryTrace, ...(baggage ? { baggage } : {}) } : undefined;
+  const { conversationId: scopeId, sdkProcessingMetadata } = getCurrentScope().getScopeData();
+  const conversationId =
+    (scopeId !== sdkProcessingMetadata[PI_CONVERSATION_ID] && scopeId) ||
+    getIsolationScope().getScopeData().conversationId;
+  return sentryTrace || conversationId
+    ? {
+        ...(sentryTrace ? { 'sentry-trace': sentryTrace } : {}),
+        ...(sentryTrace && baggage ? { baggage } : {}),
+        ...(conversationId ? { [CONVERSATION_ID]: conversationId } : {}),
+      }
+    : undefined;
 }
