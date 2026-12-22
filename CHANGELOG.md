@@ -8,7 +8,7 @@
 
   If your app uses the experimental Nuxt Vite server (`server.builder: 'vite'`), Sentry now receives errors that make a page fail during server-side rendering. With the default Nitro server, this already worked.
 
-- **fix(nuxt): Name server spans of all Nuxt pages after their route**
+- **fix(nuxt): Name server spans of all Nuxt pages after their route ([#27765](https://github.com/getsentry/sentry-javascript/pull/27765), [#27766](https://github.com/getsentry/sentry-javascript/pull/27766))**
 
   The `http.server` root span of every server-rendered page now has the route of the page in its name. For example, pages without a parameter and nested pages were named `GET` before, and are now `GET /about` and `GET /user/:id()`. On Nuxt 3 and 4 with Nitro, a page that fails during server-side rendering also keeps its route. Before, all of these pages had the name `GET /__nuxt_error`.
 
