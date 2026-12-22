@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { getSpanOp, waitForError, waitForStreamedSpan } from '@sentry-internal/test-utils';
+import { waitForError, waitForStreamedSpan } from '@sentry-internal/test-utils';
 
 test('Captures an error thrown in a route handler', async ({ baseURL, request }) => {
-  const errorEventPromise = waitForError('elysia-2-bun', event => {
+  const errorEventPromise = waitForError('elysia-2', event => {
     return !event.type && event.exception?.values?.[0]?.value === 'This is an exception with id 123';
   });
 
@@ -30,7 +30,7 @@ test('Captures an error thrown in a route handler', async ({ baseURL, request })
 });
 
 test('Error event includes request metadata', async ({ baseURL, request }) => {
-  const errorEventPromise = waitForError('elysia-2-bun', event => {
+  const errorEventPromise = waitForError('elysia-2', event => {
     return !event.type && event.exception?.values?.[0]?.value === 'This is an exception with id 456';
   });
 
@@ -48,19 +48,20 @@ test('Error event includes request metadata', async ({ baseURL, request }) => {
 });
 
 test('Does not capture errors for 4xx responses', async ({ baseURL, request }) => {
-  const spanPromise = waitForStreamedSpan('elysia-2-bun', span => {
-    return getSpanOp(span) === 'http.server' && span.name === 'GET /test-4xx' && span.is_segment;
-  });
+  const segmentPromise = waitForStreamedSpan(
+    'elysia-2',
+    segment => segment.is_segment && segment.name === 'GET /test-4xx',
+  );
 
   const response = await request.get(`${baseURL}/test-4xx`);
-  // Wait for the segment span to ensure the request was processed
-  await spanPromise;
+  // Wait for the segment to ensure the request was processed
+  await segmentPromise;
 
   expect(response.status()).toBe(400);
 });
 
 test('Captures errors even when status is <= 299 in error handler', async ({ baseURL, request }) => {
-  const errorEventPromise = waitForError('elysia-2-bun', event => {
+  const errorEventPromise = waitForError('elysia-2', event => {
     return !event.type && event.exception?.values?.[0]?.value === 'Error with 200 status';
   });
 
@@ -76,7 +77,7 @@ test('Captures errors even when status is <= 299 in error handler', async ({ bas
 });
 
 test('Captures POST route errors', async ({ baseURL, request }) => {
-  const errorEventPromise = waitForError('elysia-2-bun', event => {
+  const errorEventPromise = waitForError('elysia-2', event => {
     return !event.type && event.exception?.values?.[0]?.value === 'Post error';
   });
 
@@ -92,7 +93,7 @@ test('Captures POST route errors', async ({ baseURL, request }) => {
 });
 
 test('Captures thrown string errors', async ({ baseURL, request }) => {
-  const errorEventPromise = waitForError('elysia-2-bun', event => {
+  const errorEventPromise = waitForError('elysia-2', event => {
     return !event.type && event.exception?.values?.[0]?.value === 'String error message';
   });
 

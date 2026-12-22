@@ -19,13 +19,15 @@ test('Includes sentry-trace and baggage in response headers', async ({ baseURL }
 // is what creates the spans and injects sentry-trace/baggage headers below.
 
 test('Propagates trace for outgoing fetch requests', async ({ baseURL }) => {
+  test.fixme(process.env.RUNTIME !== 'bun', 'Outgoing fetch propagation is skipped in the existing Node suite.');
+
   const id = randomUUID();
 
-  const inboundSpanPromise = waitForStreamedSpan('elysia-2-bun', span => {
+  const inboundSpanPromise = waitForStreamedSpan('elysia-2', span => {
     return getSpanOp(span) === 'http.server' && span.name === 'GET /test-inbound-headers/:id' && span.is_segment;
   });
 
-  const outboundSpanPromise = waitForStreamedSpan('elysia-2-bun', span => {
+  const outboundSpanPromise = waitForStreamedSpan('elysia-2', span => {
     return getSpanOp(span) === 'http.server' && span.name === 'GET /test-outgoing-fetch/:id' && span.is_segment;
   });
 
@@ -59,7 +61,9 @@ test('Propagates trace for outgoing fetch requests', async ({ baseURL }) => {
 });
 
 test('Propagates trace for outgoing fetch to external allowed URL', async ({ baseURL }) => {
-  const inboundSpanPromise = waitForStreamedSpan('elysia-2-bun', span => {
+  test.fixme(process.env.RUNTIME !== 'bun', 'Outgoing fetch propagation is skipped in the existing Node suite.');
+
+  const inboundSpanPromise = waitForStreamedSpan('elysia-2', span => {
     return (
       getSpanOp(span) === 'http.server' && span.name === 'GET /test-outgoing-fetch-external-allowed' && span.is_segment
     );
@@ -88,7 +92,7 @@ test('Propagates trace for outgoing fetch to external allowed URL', async ({ bas
 });
 
 test('Does not propagate outgoing fetch requests not covered by tracePropagationTargets', async ({ baseURL }) => {
-  const inboundSpanPromise = waitForStreamedSpan('elysia-2-bun', span => {
+  const inboundSpanPromise = waitForStreamedSpan('elysia-2', span => {
     return (
       getSpanOp(span) === 'http.server' &&
       span.name === 'GET /test-outgoing-fetch-external-disallowed' &&

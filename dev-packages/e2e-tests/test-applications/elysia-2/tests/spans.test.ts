@@ -3,7 +3,7 @@ import { waitForStreamedSpan, getSpanOp, collectStreamedSpansUntilSegment } from
 
 test('Sends a span for a successful route', async ({ baseURL, request }) => {
   const segmentEventPromise = waitForStreamedSpan(
-    'elysia-2-node',
+    'elysia-2',
     segment => segment.is_segment && getSpanOp(segment) === 'http.server' && segment.name === 'GET /test-success',
   );
 
@@ -27,11 +27,15 @@ test('Sends a span for a successful route', async ({ baseURL, request }) => {
       attributes: expect.objectContaining({ 'sentry.op': { value: 'http.server', type: 'string' } }),
     }),
   );
+  expect(segmentEvent.attributes['http.route']?.value).toBe('/test-success');
+  if (process.env.RUNTIME === 'bun') {
+    expect(segmentEvent.attributes['sentry.origin']?.value).toBe('auto.http.elysia');
+  }
 });
 
 test('Sends a span with parameterized route name', async ({ baseURL, request }) => {
   const segmentEventPromise = waitForStreamedSpan(
-    'elysia-2-node',
+    'elysia-2',
     segment => segment.is_segment && getSpanOp(segment) === 'http.server' && segment.name === 'GET /test-param/:param',
   );
 
@@ -45,7 +49,7 @@ test('Sends a span with parameterized route name', async ({ baseURL, request }) 
 
 test('Sends a span with multiple parameterized segments', async ({ baseURL, request }) => {
   const segmentEventPromise = waitForStreamedSpan(
-    'elysia-2-node',
+    'elysia-2',
     segment =>
       segment.is_segment &&
       getSpanOp(segment) === 'http.server' &&
@@ -62,7 +66,7 @@ test('Sends a span with multiple parameterized segments', async ({ baseURL, requ
 
 test('Sends a span for an errored route', async ({ baseURL, request }) => {
   const segmentEventPromise = waitForStreamedSpan(
-    'elysia-2-node',
+    'elysia-2',
     segment => segment.is_segment && getSpanOp(segment) === 'http.server' && segment.name === 'GET /test-exception/:id',
   );
 
@@ -76,7 +80,7 @@ test('Sends a span for an errored route', async ({ baseURL, request }) => {
 
 test('Includes manually started spans with parent-child relationship', async ({ baseURL, request }) => {
   const segmentEventPromise = collectStreamedSpansUntilSegment(
-    'elysia-2-node',
+    'elysia-2',
     segment => getSpanOp(segment) === 'http.server' && segment.name === 'GET /test-transaction',
   );
 
@@ -111,7 +115,7 @@ test('Includes manually started spans with parent-child relationship', async ({ 
 
 test('Creates lifecycle spans for Elysia hooks', async ({ baseURL, request }) => {
   const segmentEventPromise = collectStreamedSpansUntilSegment(
-    'elysia-2-node',
+    'elysia-2',
     segment => getSpanOp(segment) === 'http.server' && segment.name === 'GET /test-success',
   );
 
@@ -144,7 +148,7 @@ test('Creates lifecycle spans for Elysia hooks', async ({ baseURL, request }) =>
 
 test('Names middleware "anonymous" and handlers after their route', async ({ baseURL, request }) => {
   const segmentEventPromise = collectStreamedSpansUntilSegment(
-    'elysia-2-node',
+    'elysia-2',
     segment => getSpanOp(segment) === 'http.server' && segment.name === 'GET /with-middleware/test',
   );
 
@@ -174,7 +178,7 @@ test('Names middleware "anonymous" and handlers after their route', async ({ bas
 
 test('Creates lifecycle spans for route-specific middleware', async ({ baseURL, request }) => {
   const segmentEventPromise = collectStreamedSpansUntilSegment(
-    'elysia-2-node',
+    'elysia-2',
     segment => getSpanOp(segment) === 'http.server' && segment.name === 'GET /with-middleware/test',
   );
 
@@ -203,7 +207,7 @@ test('Creates lifecycle spans for route-specific middleware', async ({ baseURL, 
 
 test('Captures request metadata for POST requests', async ({ baseURL, request }) => {
   const segmentEventPromise = waitForStreamedSpan(
-    'elysia-2-node',
+    'elysia-2',
     segment => segment.is_segment && getSpanOp(segment) === 'http.server' && segment.name === 'POST /test-post',
   );
 
@@ -218,6 +222,7 @@ test('Captures request metadata for POST requests', async ({ baseURL, request })
   const segmentEvent = await segmentEventPromise;
 
   expect(segmentEvent.attributes['http.request.method']?.value).toEqual('POST');
+  expect(segmentEvent.attributes['url.path']?.value).toBe('/test-post');
   expect(segmentEvent.attributes['url.full']?.value).toEqual(expect.stringContaining('/test-post'));
   expect(segmentEvent.attributes['http.request.header.content-type']?.value).toEqual(['application/json']);
 });
