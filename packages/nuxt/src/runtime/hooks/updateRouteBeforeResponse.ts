@@ -13,13 +13,13 @@ function getMatchedRoutePath(event: EventWithMatchedRoute): string | undefined {
   return matchedRoute?.path ?? matchedRoute?.route;
 }
 
+// `object`, because the event type of the Nitro v3 `request` hook has no `context`.
+function getRequestContext(event: object | undefined): Record<string, unknown> | undefined {
+  return event && 'context' in event && isObjectLike(event.context) ? event.context : undefined;
+}
+
 const rootSpanRequests = new WeakMap<Span, object>();
 const resentRequests = new WeakSet<object>();
-
-function getActiveRootSpan(): Span | undefined {
-  const activeSpan = getActiveSpan();
-  return activeSpan && getRootSpan(activeSpan);
-}
 
 /**
  * With `experimental.runtimeBaseURL`, Nuxt removes the app base URL from the URL of a request and sends the request
@@ -45,17 +45,27 @@ export function isResentWithoutBaseURL(
   return firstPathname === `${base}${pathname}` || (firstPathname === base && pathname === '/');
 }
 
+function markAsInternalRequest(event: object): void {
+  // On the context and not on the event: for a cached route, Nitro copies the event and shares only the context.
+  const context = getRequestContext(event);
+
+  if (context) {
+    context._sentryInternalRequest = true;
+  }
+}
+
 /**
- * Remembers the request that started the active root span.
+ * Marks each request that runs in the active root span but did not start it.
  *
  * Nuxt and the app can make more requests in-process, for example for the error page or with `$fetch` to an API route.
- * These requests run in the same root span, and `updateRouteBeforeResponse` ignores them.
+ * These requests run in the same root span, and they must not name it.
  *
  * The first request that reaches this hook counts as the one that started the root span. So this hook must run before
  * any hook that makes an in-process request.
  */
 export function trackRootSpanRequest(event: object, appBaseURL?: string): void {
-  const rootSpan = getActiveRootSpan();
+  const activeSpan = getActiveSpan();
+  const rootSpan = activeSpan && getRootSpan(activeSpan);
 
   if (!rootSpan) {
     return;
@@ -68,6 +78,10 @@ export function trackRootSpanRequest(event: object, appBaseURL?: string): void {
     return;
   }
 
+  if (rootSpanRequest === event) {
+    return;
+  }
+
   // Only one time for each root span: a later request can have the same path by chance.
   if (
     !resentRequests.has(rootSpanRequest) &&
@@ -75,20 +89,23 @@ export function trackRootSpanRequest(event: object, appBaseURL?: string): void {
   ) {
     rootSpanRequests.set(rootSpan, event);
     resentRequests.add(event);
+    markAsInternalRequest(rootSpanRequest);
+    return;
   }
+
+  markAsInternalRequest(event);
+}
+
+/** Is `true` for an in-process request that must not name the root span. */
+export function isInternalRequest(event: object | undefined): boolean {
+  return getRequestContext(event)?._sentryInternalRequest === true;
 }
 
 /**
  * Update the root span (transaction) name for routes with parameters based on the matched route.
  */
 export function updateRouteBeforeResponse(event: EventWithMatchedRoute): void {
-  if (!event.context.matchedRoute) {
-    return;
-  }
-
-  const activeRootSpan = getActiveRootSpan();
-  const rootSpanRequest = activeRootSpan && rootSpanRequests.get(activeRootSpan);
-  if (rootSpanRequest && rootSpanRequest !== event) {
+  if (!event.context.matchedRoute || isInternalRequest(event)) {
     return;
   }
 
