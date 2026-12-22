@@ -199,6 +199,98 @@ describe('Dedupe', () => {
       eventB.message = 'EvilMorty';
       expect(_shouldDropEvent(eventA, eventB)).toBe(true);
     });
+
+    it('should not drop linked errors that share a cause but differ in the captured error', () => {
+      const cause: Exception = {
+        type: 'Error',
+        value: 'ENOENT: no such file or directory, open missing.json',
+      };
+      const eventA: SentryEvent = {
+        exception: {
+          values: [
+            cause,
+            {
+              type: 'Error',
+              value: 'Could not load settings',
+              stacktrace: {
+                frames: [{ filename: 'settings.js', function: 'loadSettings', lineno: 10, colno: 3 }],
+              },
+            },
+          ],
+        },
+      };
+      const eventB: SentryEvent = {
+        exception: {
+          values: [
+            { ...cause },
+            {
+              type: 'TypeError',
+              value: 'Export failed',
+              stacktrace: {
+                frames: [{ filename: 'export.js', function: 'startExport', lineno: 20, colno: 5 }],
+              },
+            },
+          ],
+        },
+      };
+
+      expect(_shouldDropEvent(eventA, eventB)).toBe(false);
+    });
+
+    it('should drop linked errors when every exception type, value and stacktrace match', () => {
+      const event: SentryEvent = {
+        exception: {
+          values: [
+            {
+              type: 'Error',
+              value: 'ENOENT: no such file or directory, open missing.json',
+            },
+            {
+              type: 'Error',
+              value: 'Could not load settings',
+              stacktrace: {
+                frames: [{ filename: 'settings.js', function: 'loadSettings', lineno: 10, colno: 3 }],
+              },
+            },
+          ],
+        },
+      };
+
+      expect(_shouldDropEvent(clone(event), clone(event))).toBe(true);
+    });
+
+    it('should not drop when a shared cause has no stack and the captured error stacks differ', () => {
+      const eventA: SentryEvent = {
+        exception: {
+          values: [
+            { type: 'Error', value: 'ENOENT: no such file or directory, open missing.json' },
+            {
+              type: 'Error',
+              value: 'Could not load settings',
+              stacktrace: {
+                frames: [{ filename: 'settings.js', function: 'loadSettings', lineno: 10, colno: 3 }],
+              },
+            },
+          ],
+        },
+      };
+      const eventB: SentryEvent = {
+        exception: {
+          values: [
+            { type: 'Error', value: 'ENOENT: no such file or directory, open missing.json' },
+            {
+              type: 'Error',
+              value: 'Could not load settings',
+              stacktrace: {
+                frames: [{ filename: 'settings.js', function: 'loadSettings', lineno: 11, colno: 3 }],
+              },
+            },
+          ],
+        },
+      };
+
+      expect(_shouldDropEvent(eventA, eventB)).toBe(false);
+    });
   });
 
   describe('processEvent', () => {
