@@ -4174,16 +4174,11 @@ describe('Client', () => {
       await expect(promise).resolves.toEqual(result);
     });
 
-    // This test is skipped because jest keeps retrying ad infinitum
-    // when encountering an unhandled rejections.
-    // We could set "NODE_OPTIONS='--unhandled-rejections=warn' but it
-    // would affect the entire test suite.
-    // Maybe this can be re-enabled when switching to vitest.
-    test.skip('handles asynchronous errors', async () => {
+    test('handles asynchronous errors', async () => {
       const error = new Error('Test error');
       const callback = vi.fn().mockRejectedValue(error);
 
-      const promise = await withMonitor('test-monitor', callback);
+      const promise = withMonitor('test-monitor', callback);
       await expect(promise).rejects.toThrowError(error);
     });
 

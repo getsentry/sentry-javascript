@@ -29,6 +29,7 @@ import {
   extractMessageTokenUsageAttributes,
   getConversationIdFromMetadata,
   getLangGraphRunRecording,
+  markToolMessageError,
   normalizeLangChainMessages,
 } from '../langchain/utils';
 import { LANGGRAPH_ORIGIN } from './constants';
@@ -141,6 +142,7 @@ export function wrapToolsWithSpans(tools: unknown[], options: LangGraphOptions, 
           async span => {
             try {
               const result = await Reflect.apply(target, thisArg, args);
+              markToolMessageError(span, result);
 
               if (recordOutputs) {
                 try {

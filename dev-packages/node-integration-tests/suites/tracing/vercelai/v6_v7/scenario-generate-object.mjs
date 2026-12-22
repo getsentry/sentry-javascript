@@ -28,8 +28,6 @@ async function run() {
       prompt: 'Generate a person object',
     });
   });
-
-  await Sentry.flush(2000);
 }
 
 run();

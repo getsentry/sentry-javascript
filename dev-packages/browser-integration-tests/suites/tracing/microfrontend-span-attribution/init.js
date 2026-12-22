@@ -7,7 +7,6 @@ Sentry.init({
   integrations: [Sentry.browserTracingIntegration()],
   tracePropagationTargets: ['http://sentry-test-site.example'],
   tracesSampleRate: 1,
-  autoSessionTracking: false,
 });
 
 // Propagate MFE identity from current scope to span attributes.

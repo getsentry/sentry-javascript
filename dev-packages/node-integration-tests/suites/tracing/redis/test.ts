@@ -85,34 +85,30 @@ describeWithDockerCompose('redis auto instrumentation', { workingDirectory: [__d
   }
 
   createEsmAndCjsTests(__dirname, 'scenario-ioredis.mjs', 'instrument.mjs', (createTestRunner, test) => {
-    test(
-      'should auto-instrument `ioredis` package when using redis.set() and redis.get()',
-      { timeout: 75_000 },
-      async () => {
-        await createTestRunner()
-          .expect({
-            span: container => {
-              const segmentSpan = container.items.find(item => item.is_segment);
-              expect(segmentSpan?.name).toBe('Test Span');
+    test('should auto-instrument `ioredis` package when using redis.set() and redis.get()', async () => {
+      await createTestRunner()
+        .expect({
+          span: container => {
+            const segmentSpan = container.items.find(item => item.is_segment);
+            expect(segmentSpan?.name).toBe('Test Span');
 
-              const dbSpans = container.items.filter(item => item.attributes[SENTRY_OP]?.value === redisSpanOp);
+            const dbSpans = container.items.filter(item => item.attributes[SENTRY_OP]?.value === redisSpanOp);
 
-              expect(dbSpans).toEqual([
-                expectedDbSpan({ operation: 'set', statement: 'set test-key [1 other arguments]' }),
-                expectedDbSpan({ operation: 'get', statement: 'get test-key' }),
-                // a failing command produces a span with an error status
-                expectedDbSpan({
-                  operation: 'incr',
-                  statement: 'incr test-key',
-                  status: 'error',
-                  errorMessage: 'ERR value is not an integer or out of range',
-                }),
-              ]);
-            },
-          })
-          .start()
-          .completed();
-      },
-    );
+            expect(dbSpans).toEqual([
+              expectedDbSpan({ operation: 'set', statement: 'set test-key [1 other arguments]' }),
+              expectedDbSpan({ operation: 'get', statement: 'get test-key' }),
+              // a failing command produces a span with an error status
+              expectedDbSpan({
+                operation: 'incr',
+                statement: 'incr test-key',
+                status: 'error',
+                errorMessage: 'ERR value is not an integer or out of range',
+              }),
+            ]);
+          },
+        })
+        .start()
+        .completed();
+    });
   });
 });

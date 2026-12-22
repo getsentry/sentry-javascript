@@ -39,7 +39,7 @@ describeWithDockerCompose(
     createEsmAndCjsTests(__dirname, 'scenario-redis-5-tracing.mjs', 'instrument.mjs', (createTestRunner, test) => {
       // `ignoreSpans` is evaluated at span start under streaming, so this only passes because the
       // span starts as a cache span — a db span renamed at response time would slip through.
-      test('drops cache spans matching an ignoreSpans op filter at span start', { timeout: 60_000 }, async () => {
+      test('drops cache spans matching an ignoreSpans op filter at span start', async () => {
         await createTestRunner()
           .withEnv({ IGNORE_CACHE_GET: 'true' })
           .unignore('client_report')
@@ -122,7 +122,7 @@ describeWithDockerCompose(
     ): unknown => streamedSpan(op, op, { ...PEER, [CACHE_OPERATION]: op.slice('cache.'.length), ...attributes });
 
     createEsmAndCjsTests(__dirname, 'scenario-redis-5-tracing.mjs', 'instrument.mjs', (createTestRunner, test) => {
-      test('should create spans for redis v5 commands via diagnostics_channel', { timeout: 60_000 }, async () => {
+      test('should create spans for redis v5 commands via diagnostics_channel', async () => {
         await createTestRunner()
           .expect({
             span: container => {

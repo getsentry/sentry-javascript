@@ -23,14 +23,6 @@ app1.use(bodyParser());
 
 const router1 = new Router();
 
-router1.get('/test-success', ctx => {
-  ctx.body = { version: 'v1' };
-});
-
-router1.get('/test-param/:param', ctx => {
-  ctx.body = { paramWas: ctx.params.param };
-});
-
 router1.get('/test-inbound-headers/:id', ctx => {
   const headers = ctx.request.headers;
 
@@ -61,14 +53,6 @@ router1.get('/test-transaction', ctx => {
   });
 
   ctx.body = {};
-});
-
-router1.get('/test-error', async ctx => {
-  const exceptionId = Sentry.captureException(new Error('This is an error'));
-
-  await Sentry.flush(2000);
-
-  ctx.body = { exceptionId };
 });
 
 router1.get('/test-exception', async ctx => {

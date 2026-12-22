@@ -45,8 +45,6 @@ sentryTest(
 
     const eventsPromise = waitForErrorRequest(page, e => e.message === 'Test error from manual session');
 
-    await page.waitForSelector('#navigate');
-
     await page.locator('#navigate').click();
     await page.locator('#navigate').click();
     await page.locator('#navigate').click();

@@ -6,18 +6,6 @@ import { getFirstSentryEnvelopeRequest } from '../../../../../utils/helpers';
 sentryTest('captures Breadcrumb for clicks & debounces them for a second', async ({ getLocalTestUrl, page }) => {
   const url = await getLocalTestUrl({ testDir: __dirname });
 
-  await page.route('**/foo', route => {
-    return route.fulfill({
-      status: 200,
-      body: JSON.stringify({
-        userNames: ['John', 'Jane'],
-      }),
-      headers: {
-        'Content-Type': 'application/json',
-      },
-    });
-  });
-
   const promise = getFirstSentryEnvelopeRequest<Event>(page);
 
   await page.goto(url);
@@ -60,18 +48,6 @@ sentryTest(
   'uses the annotated component name in the breadcrumb messages and adds it to the data object',
   async ({ getLocalTestUrl, page }) => {
     const url = await getLocalTestUrl({ testDir: __dirname });
-
-    await page.route('**/foo', route => {
-      return route.fulfill({
-        status: 200,
-        body: JSON.stringify({
-          userNames: ['John', 'Jane'],
-        }),
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      });
-    });
 
     const promise = getFirstSentryEnvelopeRequest<Event>(page);
 

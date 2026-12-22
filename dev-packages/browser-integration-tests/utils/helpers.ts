@@ -103,14 +103,6 @@ export const properFullEnvelopeRequestParser = <T extends Envelope>(request: Req
   return parseEnvelope(envelope) as T;
 };
 
-export const envelopeHeaderRequestParser = (request: Request | null): EventEnvelopeHeaders => {
-  // https://develop.sentry.dev/sdk/envelopes/
-  const envelope = request?.postData() || '';
-
-  // First row of the envelop is the event payload.
-  return envelope.split('\n').map(line => JSON.parse(line))[0];
-};
-
 export const getEnvelopeType = (request: Request | null): EnvelopeItemType => {
   const envelope = request?.postData() || '';
 
@@ -167,7 +159,7 @@ export const countEnvelopes = async (
  * Run script inside the test environment.
  * This is useful for throwing errors in the test environment.
  *
- * Errors thrown from this function are not guaranteed to be captured by Sentry, especially in Webkit.
+ * Errors thrown from this function are not guaranteed to be captured by Sentry.
  *
  * @param {Page} page
  * @param {{ path?: string; content?: string }} impl
@@ -185,22 +177,6 @@ export async function runScriptInSandbox(
   } catch {
     // no-op
   }
-}
-
-/**
- * Get Sentry events at the given URL, or the current page.
- *
- * @param {Page} page
- * @param {string} [url]
- * @return {*}  {Promise<Array<SentryEvent>>}
- */
-export async function getSentryEvents(page: Page, url?: string): Promise<Array<SentryEvent>> {
-  if (url) {
-    await page.goto(url);
-  }
-  const eventsHandle = await page.evaluateHandle<Array<SentryEvent>>('window.events');
-
-  return eventsHandle.jsonValue();
 }
 
 export async function waitForErrorRequestOnUrl(page: Page, url: string): Promise<Request> {

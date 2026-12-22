@@ -118,7 +118,7 @@
   },
   "dependencies": {
     "@opentelemetry/api": "^1.9.1",
-    "@sentry/conventions": "^0.38.0",
+    "@sentry/conventions": "^0.39.0",
     "@sentry/core": "11.29.0"
   },
   "devDependencies": {

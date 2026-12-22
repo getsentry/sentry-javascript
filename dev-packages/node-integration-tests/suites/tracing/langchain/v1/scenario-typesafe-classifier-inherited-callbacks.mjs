@@ -50,8 +50,6 @@ async function run() {
 
     span.setAttribute('test.recorded_runs', recorder.runs.join(','));
   });
-
-  await Sentry.flush(2000);
   server.close();
 }
 

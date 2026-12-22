@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import type { SerializedStreamedSpan } from '@sentry/core';
+import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { createRunner } from '../../../runner';
 import { getSpanOp, getSpansFromEnvelope } from '../../../spanUtils';
 
@@ -21,7 +22,7 @@ it('alarm links to the trace that scheduled it via sentry.previous_trace', async
 
       expect(segmentSpan?.name).toBe('setAlarm');
       expect(getSpanOp(segmentSpan!)).toBe('rpc');
-      expect(segmentSpan?.attributes['sentry.origin']).toEqual({
+      expect(segmentSpan?.attributes[SENTRY_ORIGIN]).toEqual({
         type: 'string',
         value: 'auto.faas.cloudflare.durable_object',
       });
@@ -32,7 +33,7 @@ it('alarm links to the trace that scheduled it via sentry.previous_trace', async
 
       expect(segmentSpan?.name).toBe('alarm');
       expect(getSpanOp(segmentSpan!)).toBe('function');
-      expect(segmentSpan?.attributes['sentry.origin']).toEqual({
+      expect(segmentSpan?.attributes[SENTRY_ORIGIN]).toEqual({
         type: 'string',
         value: 'auto.faas.cloudflare.durable_object',
       });

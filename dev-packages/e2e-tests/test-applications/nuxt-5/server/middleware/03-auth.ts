@@ -1,5 +1,5 @@
 import { defineHandler } from 'nitro';
-import { getQuery, HTTPError } from 'nitro/h3';
+import { getQuery } from 'nitro/h3';
 
 export default defineHandler(async event => {
   // Check if we should throw an error

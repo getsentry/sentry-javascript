@@ -3,8 +3,11 @@ import { rewriteFramesIntegration } from '@sentry/react';
 
 // The 8 hex char names come from Next.js' `lib` split chunks cache group, which only holds single large
 // `node_modules` modules. App Router builds ship React DOM in such a chunk instead of the `framework` chunk.
+// `turbopack-` chunks only hold the Turbopack runtime. The characters of their hash depend on the Next.js version.
+// They are in `immutable/` with `supportsImmutableAssets`, which is on by default on Vercel.
+// Chunk URLs have a `?dpl=` query if the app has a `deploymentId`, for example with Vercel's skew protection.
 const NEXTJS_INTERNAL_CHUNK_REGEX =
-  /\/_next\/static\/chunks\/(?:(?:main-|main-app-|polyfills-|webpack-|framework-|framework\.)[0-9a-f]+|[0-9a-f]{8}[-.][0-9a-f]+)\.js(:\d+)*$/;
+  /\/_next\/static\/(?:immutable\/)?chunks\/(?:(?:main-|main-app-|polyfills-|webpack-|framework-|framework\.)[0-9a-f]+|[0-9a-f]{8}[-.][0-9a-f]+|turbopack-[\w.~-]+)\.js(?:\?[^:]*)?(:\d+)*$/;
 
 /**
  * Normalizes the stack frame paths of client-side errors, so they match your uploaded source maps.
