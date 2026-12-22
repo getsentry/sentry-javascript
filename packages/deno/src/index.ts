@@ -194,6 +194,7 @@ export {
   mysql2Integration,
   nitroIntegration,
   mistralAIIntegration,
+  openRouterIntegration,
   orpcIntegration,
   openAIIntegration,
   pinoIntegration,

@@ -96,7 +96,7 @@ describeWithDockerCompose('clickhouse auto instrumentation', { workingDirectory:
   // envelope ahead of it and fail the run, so this also checks that handled failures aren't captured.
   describe('@clickhouse/client >=1.23', () => {
     createEsmAndCjsTests(__dirname, 'scenario.mjs', 'instrument.mjs', (createTestRunner, test) => {
-      test('instruments `query`, `command`, `exec` and `insert`', { timeout: 90_000 }, async () => {
+      test('instruments `query`, `command`, `exec` and `insert`', async () => {
         await createTestRunner().expect({ span: assertClickhouseSpans }).start().completed();
       });
     });
@@ -109,7 +109,7 @@ describeWithDockerCompose('clickhouse auto instrumentation', { workingDirectory:
       'scenario.mjs',
       'instrument.mjs',
       (createTestRunner, test) => {
-        test('instruments `query`, `command`, `exec` and `insert`', { timeout: 90_000 }, async () => {
+        test('instruments `query`, `command`, `exec` and `insert`', async () => {
           await createTestRunner().expect({ span: assertClickhouseSpans }).start().completed();
         });
       },

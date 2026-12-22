@@ -11,14 +11,13 @@ Sentry.init({
 async function run() {
   const apolloServer = require('./apollo-server')();
 
-  await Sentry.startSpan({ name: 'Test Transaction' }, async span => {
+  await Sentry.startSpan({ name: 'Test Transaction' }, async () => {
     // Ref: https://www.apollographql.com/docs/apollo-server/testing/testing/#testing-using-executeoperation
     await apolloServer.executeOperation({
       query: 'query GetHello {hello}',
     });
 
     setTimeout(() => {
-      span.end();
       apolloServer.stop();
     }, 500);
   });

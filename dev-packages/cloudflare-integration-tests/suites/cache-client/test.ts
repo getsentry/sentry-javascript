@@ -112,23 +112,15 @@ it('cacheClient: true - detached work events ARE captured', async ({ signal }) =
 it('cacheClient: false - repro #22545: detached work events are silently dropped', async ({ signal }) => {
   const runner = createRunner(__dirname).ignore('span').start(signal);
 
-  // Make the request that spawns detached work
   await runner.makeRequest('get', '/no-cache/detached?id=repro-1');
+  await runner.makeRequest('get', '/no-cache/detached?id=repro-2');
 
-  // With cacheClient: false, the client is disposed after the handler returns,
-  // so the detached work's captureException (3s later) is silently dropped.
-  // We verify by waiting for the event with a timeout — if it doesn't arrive,
-  // the event was silently dropped as expected.
-  const result = await Promise.race([
-    runner.makeRequestAndWaitForEnvelope('get', '/no-cache/detached?id=repro-2', () => {
-      throw new Error('Received an event that should have been dropped with cacheClient: false');
-    }),
-    // Timeout: resolve with 'timeout' if no event arrives within 5s
-    new Promise<string>(resolve => setTimeout(() => resolve('timeout'), 5000)),
-  ]);
+  // With cacheClient: false, the client is disposed after the handler returns, so the
+  // detached work's captureException (3s later) is dropped. Wait past that point.
+  await new Promise(resolve => setTimeout(resolve, 5000));
 
-  // The event should NOT have been received (timeout should win the race)
-  expect(result).toBe('timeout');
+  const events = runner.getReceivedEnvelopes().filter(envelope => envelope[1][0]?.[0].type === 'event');
+  expect(events).toHaveLength(0);
 });
 
 it('cacheClient: true - dedupe drops the same error across invocations', async ({ signal }) => {

@@ -10,6 +10,5 @@ Sentry.init({
   release: '1.0',
   ...(tracesSampleRate !== undefined ? { tracesSampleRate: Number(tracesSampleRate) } : {}),
   traceLifecycle: process.env.TRACE_LIFECYCLE === 'static' ? 'static' : 'stream',
-  integrations: [],
   transport: loggingTransport,
 });

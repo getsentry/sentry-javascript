@@ -11,6 +11,3 @@ Sentry.addEventProcessor(async () => {
 });
 
 Sentry.captureException(new Error('this should get dropped because the async event processor rejects'));
-
-// eslint-disable-next-line @typescript-eslint/no-floating-promises
-Sentry.flush();

@@ -54,7 +54,7 @@ export {
   // oxlint-disable-next-line typescript/no-deprecated
   setupHapiErrorHandler,
 } from './integrations/hapi';
-export { honoIntegration, honoMiddleware } from './integrations/hono';
+export { honoIntegration, honoMiddleware, wrapMiddlewareWithNamedSpan } from './integrations/hono';
 export type { HonoIntegrationOptions } from './integrations/hono';
 export { koaIntegration } from './integrations/koa';
 export { orpcIntegration } from './integrations/orpc';
@@ -81,6 +81,7 @@ export { lruMemoizerIntegration } from './integrations/lru-memoizer';
 export { mongoIntegration } from './integrations/mongodb';
 export { mongooseIntegration } from './integrations/mongoose';
 export { mistralAIIntegration } from './integrations/mistral';
+export { openRouterIntegration } from './integrations/openrouter';
 export { groqIntegration } from './integrations/groq';
 export { togetherAIIntegration } from './integrations/together-ai';
 export { typesafeIntegration } from './integrations/typesafe';

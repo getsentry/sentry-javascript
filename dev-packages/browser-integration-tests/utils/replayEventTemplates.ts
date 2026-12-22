@@ -160,19 +160,6 @@ export const expectedCLSPerformanceSpan = {
   },
 };
 
-export const expectedINPPerformanceSpan = {
-  op: 'web-vital',
-  description: 'interaction-to-next-paint',
-  startTimestamp: expect.any(Number),
-  endTimestamp: expect.any(Number),
-  data: {
-    value: expect.any(Number),
-    rating: expect.any(String),
-    size: expect.any(Number),
-    nodeIds: expect.any(Array),
-  },
-};
-
 export const expectedFCPPerformanceSpan = {
   op: 'paint',
   description: 'first-contentful-paint',
