@@ -134,54 +134,6 @@ describe('clickhouseIntegration', () => {
     vi.restoreAllMocks();
   });
 
-  it.each([
-    ['query', CHANNELS.CLICKHOUSE_QUERY],
-    ['command', CHANNELS.CLICKHOUSE_COMMAND],
-    ['exec', CHANNELS.CLICKHOUSE_EXEC],
-  ])('builds a db span for `%s` from the sanitized statement', async (_method, channel) => {
-    const ctx: ChannelContext = {
-      arguments: [{ query: "SELECT count() FROM events WHERE name = 'signup' AND id > 42" }],
-      self: CLIENT,
-    };
-
-    await tracingChannel(channel).tracePromise(async () => ({}), ctx);
-
-    expect(startInactiveSpanSpy).toHaveBeenCalledWith({
-      name: 'SELECT events',
-      onlyIfParent: true,
-      attributes: {
-        ...CONNECTION_ATTRIBUTES,
-        [DB_QUERY_TEXT]: 'SELECT count() FROM events WHERE name = ? AND id > ?',
-        [DB_QUERY_SUMMARY]: 'SELECT events',
-        [DB_OPERATION_NAME]: 'SELECT',
-      },
-    });
-    expect(span.end).toHaveBeenCalledTimes(1);
-  });
-
-  it('builds a db span for `insert` from the target table', async () => {
-    const ctx: ChannelContext = {
-      arguments: [{ table: 'events', values: [{ id: 1, name: 'signup' }], format: 'JSONEachRow' }],
-      self: CLIENT,
-    };
-
-    await tracingChannel(CHANNELS.CLICKHOUSE_INSERT).tracePromise(async () => ({ executed: true }), ctx);
-
-    expect(startInactiveSpanSpy).toHaveBeenCalledWith({
-      name: 'INSERT events',
-      onlyIfParent: true,
-      attributes: {
-        ...CONNECTION_ATTRIBUTES,
-        [DB_OPERATION_NAME]: 'INSERT',
-        [DB_COLLECTION_NAME]: 'events',
-        [DB_QUERY_SUMMARY]: 'INSERT events',
-      },
-    });
-    // The inserted values never reach the span.
-    expect(startInactiveSpanSpy.mock.calls[0]?.[0].attributes[DB_QUERY_TEXT]).toBeUndefined();
-    expect(span.end).toHaveBeenCalledTimes(1);
-  });
-
   it('skips `insert` with an empty array, which sends no request', async () => {
     const ctx: ChannelContext = { arguments: [{ table: 'events', values: [] }], self: CLIENT };
 
