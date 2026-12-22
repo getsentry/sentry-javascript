@@ -4,17 +4,17 @@ import type { AnyFn } from './helpers';
 import type { Observable } from '../observable';
 import { instrumentObservable } from '../observable';
 import { getMiddlewareSpanOptions, getNextProxy, isTargetPatched } from './helpers';
-import type { CallHandler, CatchTarget, InjectableTarget, MinimalNestJsExecutionContext } from './types';
+import type { CallHandler, CatchTarget, ComponentProtoype, InjectableTarget, MinimalNestJsExecutionContext } from './types';
 
 const INJECTABLE_METHODS = ['use', 'canActivate', 'transform', 'intercept'] as const;
 
-export function createSentryInstanceDecorator(seenContexts: WeakSet<MinimalNestJsExecutionContext>) {
-  return function sentryInstanceDecorator(instance: unknown): unknown {
+export function createSentryInstanceDecorator(seenContexts: WeakSet<MinimalNestJsExecutionContext>): <T>(instance: T) => T {
+  return function sentryInstanceDecorator<T>(instance: T): T {
     try {
       if (!instance || typeof instance !== 'object') return instance;
-      if ('then' in instance && typeof (instance as { then?: unknown }).then === 'function') return instance;
+      if (isThenable(instance)) return instance;
 
-      const proto = Object.getPrototypeOf(instance);
+      const proto: ComponentProtoype | null = Object.getPrototypeOf(instance);
 
       if (!proto || proto === Object.prototype) return instance;
 

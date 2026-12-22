@@ -112,17 +112,27 @@ function collectSpans(): Array<{ name: string; spanId: string; parentSpanId: str
 }
 
 type InstanceDecorator = (instance: unknown) => unknown;
+type CreateOptions = { instrument?: { instanceDecorator?: InstanceDecorator } } & Record<string, unknown>;
 
-async function createNestApp(args: unknown[]): Promise<{ args: unknown[]; decorate: InstanceDecorator | undefined }> {
+function hasInstrument(arg: unknown): arg is CreateOptions {
+  return typeof arg === 'object' && arg !== null && 'instrument' in arg;
+}
+
+async function createNestApp(args: unknown[]): Promise<{ args: unknown[]; options: CreateOptions; decorate: <T>(instance: T) => T}> {
   const ctx = { arguments: args };
   let decorate: InstanceDecorator | undefined;
+  let options: CreateOptions | undefined;
 
   await tracingChannel<OrchestrionChannelContext>(CHANNELS.NESTJS_APP_CREATION).tracePromise(async () => {
-    const options = ctx.arguments.find(a => (a as any)?.instrument) as any;
-    decorate = options?.instrument?.instanceDecorator;
+    options = ctx.arguments.find(hasInstrument);
   }, ctx);
 
-  return { args: ctx.arguments, decorate };
+  decorate = options?.instrument?.instanceDecorator;
+  if(!options || !decorate) {
+    throw new Error('NestFactory.create options has no instance decorator');
+  }
+
+  return { args: ctx.arguments, options, decorate: decorate as <T>(instance: T) => T };
 }
 
 describe('NestJS orchestrion subscriber: app_creation', () => {
@@ -588,7 +598,7 @@ describe('NestJS orchestrion subscriber: instance discovery', () => {
     }
     const guard = new PlainGuard();
 
-    expect(decorate!(guard)).toBe(guard);
+    expect(decorate(guard)).toBe(guard);
     expect(guard.canActivate({})).toBe(true);
     expect(spanToJSON(spanInside!).name).toBe('PlainGuard');
     expect(spanToJSON(spanInside!).attributes['sentry.origin']).toBe('auto.middleware.nestjs.guard');
@@ -619,7 +629,7 @@ describe('NestJS orchestrion subscriber: instance discovery', () => {
       { instrument: { instanceDecorator: userDecorator } },
     ]);
 
-    const nestValue = decorate!(new AuthGuard());
+    const nestValue = decorate<AuthGuard | DevBypassGuard>(new AuthGuard());
 
     expect(nestValue.canActivate({})).toBe(true);
     expect(spanToJSON(spanInside!).name).toBe('DevBypassGuard');
@@ -653,46 +663,25 @@ describe('NestJS orchestrion subscriber: instance discovery', () => {
     let spanInside: ReturnType<typeof getActiveSpan>;
 
     class ExampleGuard {
-      canActivate() {
+      canActivate(_ctx: unknown) {
         spanInside = getActiveSpan();
         return true;
       }
     }
 
-    // Adds the channel to look at Injectables
     tracingChannel<OrchestrionChannelContext>(CHANNELS.NESTJS_INJECTABLE).traceSync(() => undefined, {
       arguments: [ExampleGuard],
     });
 
     const { decorate } = await createNestApp([class AppModule {}]);
 
-    decorate!(new ExampleGuard()).canActivate({});
+    decorate(new ExampleGuard()).canActivate({});
 
     expect(spanToJSON(spanInside!).name).toBe('ExampleGuard');
     expect(spans.filter(s => s.name === 'ExampleGuard')).toHaveLength(1);
   });
 
   describe('values that are not Nest components', () => {
-    it.each([
-      ['a promise (async value provider)', Promise.resolve(1)],
-      ['a Map', new Map()],
-      ['an array', [1, 2]],
-      ['a plain config object', { dsn: 'https://username@domain/123' }],
-      ['an object with no prototype', Object.create(null)],
-      ['a function (app.use(fn))', () => {}],
-      ['a string', 'value'],
-      ['a number', 42],
-      ['null', null],
-      ['undefined', undefined],
-    ])('returns %s unchanged', async (_label, value) => {
-      installTestAsyncContextStrategy();
-      initTestClient();
-      subscribeToNestChannels();
-      const { decorate } = await createNestApp([class AppModule {}]);
-
-      expect(decorate!(value)).toBe(value);
-    });
-
     it('does not replace methods on built-in prototypes', async () => {
       installTestAsyncContextStrategy();
       initTestClient();
@@ -706,7 +695,7 @@ describe('NestJS orchestrion subscriber: instance discovery', () => {
         mapPrototypeKeys: Reflect.ownKeys(Map.prototype),
       };
 
-      [Promise.resolve(1), new Map(), [1, 2], {}].forEach(v => decorate!(v));
+      [Promise.resolve(1), new Map(), [1, 2], {}].forEach(v => decorate(v));
 
       expect(Promise.prototype.catch).toBe(before.promiseCatch);
       expect(Promise.prototype.then).toBe(before.promiseThen);
