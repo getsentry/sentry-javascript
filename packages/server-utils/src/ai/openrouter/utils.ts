@@ -23,8 +23,8 @@ import {
 } from '@sentry/conventions/attributes';
 import { GEN_AI_REQUEST_STREAM_ATTRIBUTE } from '../core/gen-ai-attributes';
 import type { GenAiOutputMessage } from '../core/utils';
+import { contentToString } from '../core/message-content';
 import { extractSystemInstructions, getTokenUsageAttributes, setOutputMessagesAttribute } from '../core/utils';
-import { contentToString } from '../mistral/utils';
 import { OPENROUTER_ORIGIN, OPENROUTER_PROVIDER_NAME } from './constants';
 
 /**
