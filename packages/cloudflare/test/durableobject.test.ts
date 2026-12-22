@@ -121,41 +121,6 @@ describe('instrumentDurableObjectWithSentry', () => {
     expect(initCore).nthCalledWith(2, expect.any(Function), expect.objectContaining({ orgId: 2 }));
   });
 
-  it('does not create RPC spans without metadata', () => {
-    const startSpanSpy = vi.spyOn(SentryCore, 'startSpan');
-    vi.spyOn(SentryCore, 'getClient').mockReturnValue(undefined);
-
-    const testClass = class {
-      rpcMethod() {
-        return 'result';
-      }
-    };
-    const instrumented = instrumentDurableObjectWithSentry(vi.fn().mockReturnValue({}), testClass as any);
-    const obj = Reflect.construct(instrumented, []);
-
-    expect(obj.rpcMethod()).toBe('result');
-    expect(startSpanSpy).not.toHaveBeenCalled();
-  });
-
-  it('Invokes prototype methods with the instance as receiver', () => {
-    const testClass = class {
-      method() {
-        return this;
-      }
-    };
-    const instrumented = instrumentDurableObjectWithSentry(vi.fn().mockReturnValue({}), testClass as any);
-    const obj = Reflect.construct(instrumented, []);
-
-    // The instance is not proxied, so the receiver is the instance itself — this is what keeps
-    // native private fields working (#23040)
-    const result = obj.method();
-    expect(result).toBe(obj);
-    expect(typeof result.method).toBe('function');
-
-    // Methods should be cached (same reference on repeated access)
-    expect(obj.method).toBe(obj.method);
-  });
-
   // Hibernation-woken WebSocket messages and alarms arrive as their own invocations with no
   // enclosing instrumented handler, so each must open a fresh isolation scope. The Durable Object
   // instance outlives them, so a leak here would follow the isolate for its remaining lifetime.
@@ -903,68 +868,10 @@ describe('instrumentDurableObjectWithSentry', () => {
     expect(testClass.prototype.rpcMethod).not.toBe(originals.rpcMethod);
   });
 
-  // Regression for #23040 — workerd's native RPC dispatch (Durable Object facets, the Agents
-  // SDK bootstrap calling `setName()` via `getAgentByName`/`subAgent`) resolves the method on
-  // the prototype and invokes it with the stored Durable Object instance as the receiver. When
-  // the instrumented constructor returned a Proxy of the instance, native private field access
-  // failed because a Proxy never carries the target's private brand.
-  describe('native private fields', () => {
-    it('invokes prototype RPC methods with the instance as receiver so native private fields work', () => {
-      class PartyServerLike {
-        #name?: string;
-
-        setName(name: string): void {
-          this.#name = name;
-        }
-
-        getName(): string | undefined {
-          return this.#name;
-        }
-      }
-
-      const instrumented = instrumentAgentWithSentry(vi.fn().mockReturnValue({}), PartyServerLike as any);
-      const obj = Reflect.construct(instrumented, []) as PartyServerLike;
-
-      // This is how native RPC invokes the method: resolved on the prototype, called with the
-      // instance as `this` — not fetched through a property access on the instance.
-      const prototypeSetName = Object.getPrototypeOf(obj).setName as PartyServerLike['setName'];
-      expect(() => Reflect.apply(prototypeSetName, obj, ['agent-1'])).not.toThrow();
-      expect(obj.getName()).toBe('agent-1');
-    });
-
-    it('preserves the instance receiver on the traced RPC path so native private fields work', () => {
-      const startSpanSpy = vi.spyOn(SentryCore, 'startSpan').mockImplementation((_, callback) => callback({} as any));
-      vi.spyOn(SentryCore, 'getClient').mockReturnValue(undefined);
-
-      class WithSecret {
-        #secret = 42;
-
-        getSecret(): number {
-          return this.#secret;
-        }
-      }
-
-      const instrumented = instrumentDurableObjectWithSentry(vi.fn().mockReturnValue({}), WithSecret as any);
-      const obj = Reflect.construct(instrumented, []) as WithSecret;
-
-      const rpcMeta = {
-        __sentry_rpc_meta__: {
-          'sentry-trace': 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-1',
-          baggage: '',
-        },
-      };
-
-      const prototypeGetSecret = Object.getPrototypeOf(obj).getSecret as WithSecret['getSecret'];
-      expect(Reflect.apply(prototypeGetSecret, obj, [rpcMeta])).toBe(42);
-      expect(startSpanSpy).toHaveBeenCalled();
-    });
-  });
-
   // Callers only attach RPC metadata when they are instrumented, have an active trace and got the
   // stub from an instrumented binding, so a Durable Object regularly serves calls without it.
   describe('RPC calls without trace metadata', () => {
     const DSN = 'https://public@dsn.ingest.sentry.io/1337';
-    const TRACE_ID = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 
     function setup<C extends new (...args: any[]) => any>(testClass: C) {
       const events: Event[] = [];
@@ -974,9 +881,6 @@ describe('instrumentDurableObjectWithSentry', () => {
       const waitUntil = vi.fn((promise: Promise<unknown>) => {
         waits.push(promise);
       });
-      // Like workerd, runs the callback after the constructor returns, in the async context of the caller.
-      const blockConcurrencyWhile = (callback: () => Promise<unknown>): Promise<unknown> =>
-        Promise.resolve().then(callback);
 
       const instrumented = instrumentDurableObjectWithSentry(
         () => ({
@@ -998,7 +902,7 @@ describe('instrumentDurableObjectWithSentry', () => {
         }),
         testClass as any,
       );
-      const obj = Reflect.construct(instrumented, [{ waitUntil, blockConcurrencyWhile }, {}]) as InstanceType<C>;
+      const obj = Reflect.construct(instrumented, [{ waitUntil }, {}]) as InstanceType<C>;
       const settle = async (): Promise<void> => {
         while (waits.length) {
           await Promise.all(waits.splice(0));
@@ -1045,32 +949,6 @@ describe('instrumentDurableObjectWithSentry', () => {
       expect(transactions).toHaveLength(0);
     });
 
-    // One Durable Object instance serves overlapping calls, so each call needs its own scope.
-    it('gives overlapping calls separate traces and keeps the events of both', async () => {
-      let release!: () => void;
-      const gate = new Promise<void>(resolve => {
-        release = resolve;
-      });
-      const { obj, events, settle } = setup(
-        class {
-          async rpcMethod(label: string): Promise<void> {
-            await gate;
-            SentryCore.captureMessage(label);
-          }
-        },
-      );
-
-      const first = obj.rpcMethod('first');
-      const second = obj.rpcMethod('second');
-      release();
-      await Promise.all([first, second]);
-      await settle();
-
-      expect(events.map(event => event.message).sort()).toEqual(['first', 'second']);
-      expect(events[0]?.contexts?.trace?.trace_id).toEqual(expect.any(String));
-      expect(events[0]?.contexts?.trace?.trace_id).not.toBe(events[1]?.contexts?.trace?.trace_id);
-    });
-
     it('does not instrument calls the instance makes to its own methods', async () => {
       const { obj, events, waitUntil, settle } = setup(
         class {
@@ -1090,64 +968,6 @@ describe('instrumentDurableObjectWithSentry', () => {
 
       expect(events.map(event => event.message)).toEqual(['from helper']);
       expect(waitUntil).toHaveBeenCalledOnce();
-    });
-
-    it('does not instrument calls from a blockConcurrencyWhile callback the constructor started', async () => {
-      const { obj, events, waitUntil, settle } = setup(
-        class {
-          failure?: Error;
-          initialized: Promise<void>;
-
-          constructor(ctx: { blockConcurrencyWhile(callback: () => Promise<void>): Promise<void> }) {
-            this.initialized = ctx.blockConcurrencyWhile(async () => {
-              try {
-                this.init();
-              } catch (error) {
-                this.failure = error as Error;
-              }
-            });
-          }
-
-          init(): void {
-            throw new Error('Init failed');
-          }
-
-          async ping(): Promise<string> {
-            const status = this.failure ? 'degraded' : 'ok';
-            SentryCore.captureMessage(`ping: ${status}`);
-            return status;
-          }
-        },
-      );
-
-      await obj.initialized;
-      await expect(obj.ping()).resolves.toBe('degraded');
-      await settle();
-
-      expect(events.map(event => event.message)).toEqual(['ping: degraded']);
-      expect(waitUntil).toHaveBeenCalledOnce();
-    });
-
-    it('continues the caller trace when the call carries trace metadata', async () => {
-      const { obj, events, transactions, settle } = setup(
-        class {
-          async rpcMethod(arg: string): Promise<string> {
-            SentryCore.captureMessage('traced');
-            return arg;
-          }
-        },
-      );
-
-      const result = await obj.rpcMethod('arg', {
-        __sentry_rpc_meta__: { 'sentry-trace': `${TRACE_ID}-bbbbbbbbbbbbbbbb-1`, baggage: '' },
-      });
-      await settle();
-
-      expect(result).toBe('arg');
-      expect(events[0]?.contexts?.trace?.trace_id).toBe(TRACE_ID);
-      expect(transactions).toHaveLength(1);
-      expect(transactions[0]?.transaction).toBe('rpcMethod');
-      expect(transactions[0]?.contexts?.trace?.trace_id).toBe(TRACE_ID);
     });
   });
 

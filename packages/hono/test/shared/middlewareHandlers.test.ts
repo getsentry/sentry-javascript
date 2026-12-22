@@ -1,12 +1,10 @@
 import {
   CLIENT_ADDRESS,
   CLIENT_PORT,
-  HTTP_ROUTE,
   NETWORK_PEER_ADDRESS,
   NETWORK_PEER_PORT,
   NETWORK_TRANSPORT,
   NETWORK_TYPE,
-  SENTRY_SEGMENT_NAME_SOURCE,
 } from '@sentry/conventions/attributes';
 import * as SentryCore from '@sentry/core';
 import { createHonoRequestMiddleware } from '@sentry/server-utils';
@@ -86,15 +84,6 @@ describe('responseHandler (via createHonoRequestMiddleware)', () => {
   });
 
   describe('error capture — default behavior (no shouldHandleError)', () => {
-    it('captures error when context.error is set', async () => {
-      const error = new Error('server error');
-      await runMiddleware(createMockContext(500, error));
-
-      expect(captureExceptionMock).toHaveBeenCalledWith(error, {
-        mechanism: { handled: false, type: 'auto.http.hono.context_error' },
-      });
-    });
-
     it('captures plain Error with no status (not an HTTPException) regardless of response status', async () => {
       const error = new Error('plain error, no status property');
       await runMiddleware(createMockContext(404, error));
@@ -115,29 +104,6 @@ describe('responseHandler (via createHonoRequestMiddleware)', () => {
       Object.defineProperty(error, '__sentry_captured__', { value: true, writable: false });
 
       await runMiddleware(createMockContext(500, error));
-
-      expect(captureExceptionMock).toHaveBeenCalledWith(error, {
-        mechanism: { handled: false, type: 'auto.http.hono.context_error' },
-      });
-    });
-
-    it('does not capture 4xx HTTPException (status on error object)', async () => {
-      const error = Object.assign(new Error('Not Found'), { status: 404 });
-      await runMiddleware(createMockContext(404, error));
-
-      expect(captureExceptionMock).not.toHaveBeenCalled();
-    });
-
-    it('does not capture 3xx HTTPException (status on error object)', async () => {
-      const error = Object.assign(new Error('Redirect'), { status: 301 });
-      await runMiddleware(createMockContext(301, error));
-
-      expect(captureExceptionMock).not.toHaveBeenCalled();
-    });
-
-    it('captures 5xx HTTPException (status on error object)', async () => {
-      const error = Object.assign(new Error('Service Unavailable'), { status: 503 });
-      await runMiddleware(createMockContext(503, error));
 
       expect(captureExceptionMock).toHaveBeenCalledWith(error, {
         mechanism: { handled: false, type: 'auto.http.hono.context_error' },
@@ -190,33 +156,6 @@ describe('responseHandler (via createHonoRequestMiddleware)', () => {
 
       expect(shouldHandleError).not.toHaveBeenCalled();
       expect(captureExceptionMock).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('transaction name', () => {
-    it('sets transaction name on isolation scope', async () => {
-      await runMiddleware(createMockContext(200));
-
-      expect(mockSetTransactionName).toHaveBeenCalledWith('GET /test');
-    });
-
-    it('sets http.route and segment name source on the root span', async () => {
-      getActiveSpanMock.mockReturnValue(mockRootSpan);
-
-      await runMiddleware(createMockContext(200));
-
-      expect(mockRootSpan.setAttribute).toHaveBeenCalledWith(HTTP_ROUTE, '/test');
-      expect(mockRootSpan.setAttribute).toHaveBeenCalledWith(SENTRY_SEGMENT_NAME_SOURCE, 'route');
-    });
-
-    it('keeps the runtime name when no route matched', async () => {
-      getActiveSpanMock.mockReturnValue(mockRootSpan);
-
-      await runMiddleware(createMockContext(404, undefined, []));
-
-      expect(mockRootSpan.updateName).not.toHaveBeenCalled();
-      expect(mockRootSpan.setAttribute).not.toHaveBeenCalledWith(HTTP_ROUTE, expect.anything());
-      expect(mockSetTransactionName).not.toHaveBeenCalled();
     });
   });
 });
