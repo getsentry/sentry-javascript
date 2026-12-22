@@ -210,7 +210,7 @@ export type SentryBuildPluginManager = {
      */
     deleteFromOutput(sourceMapPaths: string[]): Promise<void>;
     /**
-     * Passes each unprepared bundle to `errorHandler` if its source map is one of the deleted maps.
+     * Passes each unprepared bundle to `errorHandler` if its source map was deleted from the output.
      * Does nothing without an `errorHandler`. Call this after the deletion, because a handler that
      * throws would otherwise leave the maps in the output.
      */
@@ -1095,8 +1095,13 @@ export function createSentryBuildPluginManager(
         // The upload globs its paths, so they can differ from the bundler's in their separators.
         const deleted = new Set(deletedSourceMapPaths.map(sourceMapPath => path.resolve(sourceMapPath)));
         for (const { bundlePath, sourceMapPath, failure } of unpreparedBundles) {
-          if (deleted.has(path.resolve(sourceMapPath))) {
-            handleRecoverableError(createLostSourceMapError(bundlePath, sourceMapPath, failure), false);
+          // `resolveSourceMap` can point to a map outside the output, while the emitted map is deleted.
+          const lostMapPath = [sourceMapPath, `${bundlePath}.map`].find(
+            // A map that could not be deleted is still in the output and was already reported.
+            candidate => deleted.has(path.resolve(candidate)) && !fs.existsSync(candidate),
+          );
+          if (lostMapPath !== undefined) {
+            handleRecoverableError(createLostSourceMapError(bundlePath, lostMapPath, failure), false);
           }
         }
       },

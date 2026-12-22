@@ -348,6 +348,37 @@ describe('sourcemaps.deleteSourcemapsAfterUpload (esbuild)', () => {
     expect(errorHandler).not.toHaveBeenCalled();
   });
 
+  it('reports the deleted map when `resolveSourceMap` points to a broken map outside the output', async () => {
+    const errorHandler = vi.fn();
+    const resolvedMap = path.join(tmpDir, 'resolved.js.map');
+    fs.writeFileSync(resolvedMap, '{broken');
+    await build({ sourcemaps: { delete: true, resolveSourceMap: () => resolvedMap }, errorHandler });
+
+    expect(fs.readdirSync(outDir)).toEqual(['entry.js']);
+    expect(errorHandler).toHaveBeenCalledTimes(1);
+    expect(errorHandler.mock.calls[0]![0].message).toContain('entry.js.map');
+  });
+
+  it('only reports the failed delete for a broken map that could not be deleted', async () => {
+    const error = new Error('EBUSY');
+    const rm = fs.promises.rm;
+    vi.spyOn(fs.promises, 'rm').mockImplementation((file, options) =>
+      String(file).endsWith('entry.js.map') ? Promise.reject(error) : rm(file, options),
+    );
+    const errorHandler = vi.fn();
+    await build(
+      {},
+      {
+        plugins: [
+          breakSourceMaps(/^entry\.js\.map$/),
+          sentryEsbuildPlugin({ ...credentials, sourcemaps: { delete: true }, errorHandler }),
+        ],
+      },
+    );
+
+    expect(errorHandler.mock.calls).toEqual([[error]]);
+  });
+
   it('does not call the `errorHandler` for a shared chunk, which has no debug ID', async () => {
     const errorHandler = vi.fn();
     await build(
