@@ -1,13 +1,7 @@
 import { expect } from '@playwright/test';
-import type { SerializedSession } from '@sentry/core';
+import type * as Sentry from '@sentry/browser';
 import { sentryTest } from '../../../utils/fixtures';
-import {
-  envelopeRequestParser,
-  envelopeUrlRegex,
-  getEnvelopeType,
-  waitForErrorRequest,
-  waitForSession,
-} from '../../../utils/helpers';
+import { envelopeRequestParser, waitForErrorRequest, waitForSession } from '../../../utils/helpers';
 
 sentryTest('starts a session on pageload with page lifecycle (default).', async ({ getLocalTestUrl, page }) => {
   const url = await getLocalTestUrl({ testDir: __dirname });
@@ -38,35 +32,29 @@ sentryTest(
   async ({ getLocalTestUrl, page }) => {
     const url = await getLocalTestUrl({ testDir: __dirname });
 
-    const initSessionIds: string[] = [];
-    page.on('request', req => {
-      if (envelopeUrlRegex.test(req.url()) && getEnvelopeType(req) === 'session') {
-        const session = envelopeRequestParser<SerializedSession>(req);
-        if (session.init) {
-          initSessionIds.push(session.sid);
-        }
-      }
-    });
-
     const pageloadSessionPromise = waitForSession(page, session => !!session.init);
     const eventsPromise = waitForErrorRequest(page, e => e.message === 'Test error from manual session');
 
     await page.goto(url);
     const pageloadSession = await pageloadSessionPromise;
 
+    const nextSessionPromise = waitForSession(page, session => !!session.init && session.sid !== pageloadSession.sid);
+
     await page.locator('#navigate').click();
     await page.locator('#navigate').click();
     await page.locator('#navigate').click();
 
     // Starting a session manually should create a different session.
-    const manualSessionPromise = waitForSession(page, session => !!session.init && session.sid !== pageloadSession.sid);
     await page.locator('#manual-session').click();
+    const manualSessionId = await page.evaluate(
+      () => (window as unknown as { Sentry: typeof Sentry }).Sentry.getIsolationScope().getSession()?.sid,
+    );
 
-    const manualSession = await manualSessionPromise;
+    // If a navigation started a session, that one would be sent first.
+    const nextSession = await nextSessionPromise;
+    expect(nextSession.sid).toBe(manualSessionId);
+
     const event = envelopeRequestParser(await eventsPromise);
-
-    // A session from a navigation would be sent before the manual session.
-    expect(initSessionIds).toEqual([pageloadSession.sid, manualSession.sid]);
     expect(event).toEqual(
       expect.objectContaining({
         level: 'error',

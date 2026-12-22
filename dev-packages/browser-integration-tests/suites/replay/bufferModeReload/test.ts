@@ -1,5 +1,4 @@
 import { expect } from '@playwright/test';
-import type { ReplayContainer } from '@sentry/replay/build/npm/types/types';
 import { sentryTest } from '../../../utils/fixtures';
 import {
   getReplaySnapshot,
@@ -21,14 +20,10 @@ sentryTest('continues buffer session in session mode after error & reload', asyn
   await page.locator('#buttonError').click();
   await reqPromise1;
 
-  // Replay switches to session mode only after it sent the buffer
-  await page.waitForFunction(() => {
-    const replay = (window as unknown as Window & { Replay: { _replay: ReplayContainer } }).Replay._replay;
-    return replay.isEnabled() && replay.recordingMode === 'session';
-  });
+  // `waitForReplayRunning` is already true while buffering, so wait for the switch, which happens after the buffer is sent
+  await expect.poll(async () => (await getReplaySnapshot(page)).recordingMode).toBe('session');
   const replay1 = await getReplaySnapshot(page);
 
-  expect(replay1.recordingMode).toEqual('session');
   expect(replay1.session?.sampled).toEqual('buffer');
   expect(replay1.session?.segmentId).toBeGreaterThan(0);
 
