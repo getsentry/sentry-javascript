@@ -369,7 +369,7 @@ export function sentryEsbuildPlugin(userOptions: InternalOptions = {}): any {
           } else if (uploadEnabled) {
             // The upload globs the paths, and glob reads backslashes as escapes.
             // When no upload can run, this logs why.
-            const { uploaded, uploadedSourceMapPaths } = await upload(
+            const { uploaded, uploadedSourceMapPaths, unpreparedBundles } = await upload(
               buildArtifacts.map(artifact => artifact.split(path.sep).join('/')),
             );
 
@@ -383,6 +383,7 @@ export function sentryEsbuildPlugin(userOptions: InternalOptions = {}): any {
 
               if (uploaded || options.sourcemaps?.delete === true) {
                 await sourceMaps.deleteFromOutput(mapsToDelete);
+                sourceMaps.reportLost(unpreparedBundles, mapsToDelete);
               } else if (mapsToDelete.length > 0) {
                 logger.error('The source maps were not uploaded, so they stay in the build output.');
               }

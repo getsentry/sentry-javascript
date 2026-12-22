@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as esbuild from 'esbuild';
-import type { BuildOptions } from 'esbuild';
+import type { BuildOptions, Plugin } from 'esbuild';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { sentryEsbuildPlugin } from '../../src/esbuild';
 import type { InternalOptions, Options } from '../../src/core';
@@ -290,6 +290,79 @@ describe('sourcemaps.deleteSourcemapsAfterUpload (esbuild)', () => {
 
     expect(uploads).toHaveLength(1);
     expect(errorHandler).toHaveBeenCalledWith(error);
+  });
+
+  function breakSourceMaps(pattern: RegExp): Plugin {
+    return {
+      name: 'break-source-maps',
+      setup({ onEnd }) {
+        onEnd(() => {
+          const maps = fs.readdirSync(outDir).filter(file => pattern.test(file));
+          expect(maps).toHaveLength(1);
+          fs.writeFileSync(path.join(outDir, maps[0]!), '{broken');
+        });
+      },
+    };
+  }
+
+  it('deletes the map it turned on and fails the build when the `errorHandler` throws for a bundle it could not prepare', async () => {
+    const other = path.join(tmpDir, 'other.js');
+    fs.writeFileSync(other, 'console.log("other");\n');
+    const errorHandler = vi.fn((error: Error) => {
+      throw error;
+    });
+
+    await expect(
+      build(
+        {},
+        {
+          entryPoints: [entry, other],
+          plugins: [breakSourceMaps(/^entry\.js\.map$/), sentryEsbuildPlugin({ ...credentials, errorHandler })],
+          logLevel: 'silent',
+        },
+      ),
+    ).rejects.toThrow('entry.js for upload (invalid-source-map)');
+
+    expect(errorHandler).toHaveBeenCalledTimes(1);
+    expect(uploads).toHaveLength(1);
+    expect(fs.readdirSync(outDir).sort()).toEqual(['entry.js', 'other.js']);
+  });
+
+  it('does not call the `errorHandler` for a broken map that stays in the output', async () => {
+    const errorHandler = vi.fn();
+    const other = path.join(tmpDir, 'other.js');
+    fs.writeFileSync(other, 'console.log("other");\n');
+    await build(
+      {},
+      {
+        entryPoints: [entry, other],
+        sourcemap: 'external',
+        plugins: [
+          breakSourceMaps(/^entry\.js\.map$/),
+          sentryEsbuildPlugin({ ...credentials, sourcemaps: { deleteSourcemapsAfterUpload: true }, errorHandler }),
+        ],
+      },
+    );
+
+    expect(fs.readdirSync(outDir).sort()).toEqual(['entry.js', 'entry.js.map', 'other.js']);
+    expect(errorHandler).not.toHaveBeenCalled();
+  });
+
+  it('does not call the `errorHandler` for a shared chunk, which has no debug ID', async () => {
+    const errorHandler = vi.fn();
+    await build(
+      {},
+      {
+        ...writeSplitBuild(),
+        plugins: [
+          breakSourceMaps(/^chunk-.*\.js\.map$/),
+          sentryEsbuildPlugin({ ...credentials, sourcemaps: { delete: true }, errorHandler }),
+        ],
+      },
+    );
+
+    expect(fs.readdirSync(outDir).filter(file => file.endsWith('.map'))).toEqual([]);
+    expect(errorHandler).not.toHaveBeenCalled();
   });
 
   it('leaves "disable-upload" builds untouched', async () => {

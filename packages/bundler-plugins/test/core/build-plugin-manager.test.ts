@@ -377,7 +377,7 @@ describe('createSentryBuildPluginManager', () => {
       expect(warnSpy).toHaveBeenCalledOnce();
       expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('  - .next/server\n'));
       expect(infoSpy).toHaveBeenCalledWith('Successfully uploaded source maps to Sentry');
-      expect(result).toEqual({ uploaded: true, uploadedSourceMapPaths: [] });
+      expect(result).toEqual({ uploaded: true, uploadedSourceMapPaths: [], unpreparedBundles: [] });
 
       vi.restoreAllMocks();
     });
@@ -416,7 +416,7 @@ describe('createSentryBuildPluginManager', () => {
       const result = await manager.uploadSourcemaps(['.next/server'], { prepareArtifacts: false });
 
       expect(infoSpy).not.toHaveBeenCalledWith('Successfully uploaded source maps to Sentry');
-      expect(result).toEqual({ uploaded: false, uploadedSourceMapPaths: [] });
+      expect(result).toEqual({ uploaded: false, uploadedSourceMapPaths: [], unpreparedBundles: [] });
 
       vi.restoreAllMocks();
     });
@@ -486,7 +486,7 @@ describe('createSentryBuildPluginManager', () => {
 
       // Should call prepare for each JS chunk discovered by glob
       expect(mockPrepareBundleForDebugIdUpload).toHaveBeenCalled();
-      expect(result).toEqual({ uploaded: true, uploadedSourceMapPaths: ['/app/dist/a.js.map'] });
+      expect(result).toEqual({ uploaded: true, uploadedSourceMapPaths: ['/app/dist/a.js.map'], unpreparedBundles: [] });
       // Should upload from the temp folder, where debug IDs are already injected
       expect(mockSourcemapUpload).toHaveBeenCalledWith({
         directory: '/tmp/sentry-upload-xyz',

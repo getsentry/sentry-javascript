@@ -23,7 +23,14 @@ export function createDebugIdUploadFunction({ sentryBuildPluginManager }: DebugI
 /** The source map of a prepared bundle. `sourceMapPath` is `undefined` for an inline map. */
 export type PreparedBundle = { sourceMapPath: string | undefined };
 
-/** Resolves to `undefined` when the bundle was skipped. */
+/** A bundle with a debug ID whose source map exists but cannot be uploaded. */
+export type UnpreparedBundle = {
+  bundlePath: string;
+  sourceMapPath: string;
+  failure: 'unreadable-source-map' | 'invalid-source-map';
+};
+
+/** Resolves to `undefined` when the bundle was skipped because it has no debug ID or no source map. */
 export async function prepareBundleForDebugIdUpload(
   bundleFilePath: string,
   uploadFolder: string,
@@ -31,7 +38,7 @@ export async function prepareBundleForDebugIdUpload(
   logger: Logger,
   rewriteSourcesHook: RewriteSourcesHook,
   resolveSourceMapHook: ResolveSourceMapHook | undefined,
-): Promise<PreparedBundle | undefined> {
+): Promise<PreparedBundle | UnpreparedBundle | undefined> {
   let bundleContent: string;
   try {
     bundleContent = await fs.promises.readFile(bundleFilePath, 'utf8');
@@ -60,7 +67,7 @@ export async function prepareBundleForDebugIdUpload(
       sourceMapSource = await fs.promises.readFile(sourceMapPath, 'utf8');
     } catch (e) {
       logger.error(`Failed to read source map for debug ID upload: ${sourceMapPath}`, e);
-      return;
+      return { bundlePath: bundleFilePath, sourceMapPath, failure: 'unreadable-source-map' };
     }
   }
 
@@ -72,15 +79,15 @@ export async function prepareBundleForDebugIdUpload(
   });
 
   if (!result.ok) {
-    if (result.reason === 'invalid-source-map') {
+    if (sourceMapPath && result.reason === 'invalid-source-map') {
       logger.error(`Failed to parse source map for debug ID upload: ${sourceMapPath}`);
-    } else {
-      // A chunk with a debug ID but no resolvable source map
-      // (e.g. framework-generated stub chunks that never emit one) can't be
-      // symbolicated, so uploading its minified source alone accomplishes
-      // nothing and only makes the uploader warn about a missing source map ref.
-      logger.debug(`Not uploading bundle without a source map: ${bundleFilePath}`);
+      return { bundlePath: bundleFilePath, sourceMapPath, failure: result.reason };
     }
+    // A chunk with a debug ID but no resolvable source map
+    // (e.g. framework-generated stub chunks that never emit one) can't be
+    // symbolicated, so uploading its minified source alone accomplishes
+    // nothing and only makes the uploader warn about a missing source map ref.
+    logger.debug(`Not uploading bundle without a source map: ${bundleFilePath}`);
     return;
   }
 

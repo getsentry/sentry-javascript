@@ -61,7 +61,7 @@ describe('sentryBunPlugin', () => {
 
   beforeEach(() => {
     uploadSpy.mockReset();
-    uploadSpy.mockResolvedValue({ uploaded: true, uploadedSourceMapPaths: [] });
+    uploadSpy.mockResolvedValue({ uploaded: true, uploadedSourceMapPaths: [], unpreparedBundles: [] });
     outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sentry-bun-plugin-'));
   });
 
@@ -348,6 +348,26 @@ describe('sentryBunPlugin', () => {
       expect(fs.existsSync(`${entry}.map`)).toBe(false);
     });
 
+    it('deletes the source map and reports a bundle that could not be prepared to the `errorHandler`', async () => {
+      const errorHandler = vi.fn((error: Error) => {
+        throw error;
+      });
+      const config: Config = { outdir: outDir };
+      const { end } = setupPlugin(sentryBunPlugin({ ...uploadOptions, errorHandler }) as BunPlugin, config);
+
+      const { entry, outputs } = writeBuild(config.banner!);
+      uploadSpy.mockResolvedValue({
+        uploaded: true,
+        uploadedSourceMapPaths: [],
+        unpreparedBundles: [{ bundlePath: entry, sourceMapPath: `${entry}.map`, failure: 'invalid-source-map' }],
+      });
+
+      await expect(end(outputs)).rejects.toThrow('index.js for upload (invalid-source-map)');
+
+      expect(errorHandler).toHaveBeenCalledTimes(1);
+      expect(fs.existsSync(`${entry}.map`)).toBe(false);
+    });
+
     it('keeps source maps the user turned on when `sourcemaps.delete` is unset', async () => {
       const config: Config = { sourcemap: 'linked', outdir: outDir };
       const { end } = setupPlugin(sentryBunPlugin(uploadOptions) as BunPlugin, config);
@@ -361,7 +381,7 @@ describe('sentryBunPlugin', () => {
     });
 
     it('keeps the source maps the plugin turned on when the upload does not run', async () => {
-      uploadSpy.mockResolvedValue({ uploaded: false, uploadedSourceMapPaths: [] });
+      uploadSpy.mockResolvedValue({ uploaded: false, uploadedSourceMapPaths: [], unpreparedBundles: [] });
       const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
       const config: Config = { outdir: outDir };
       const { end } = setupPlugin(sentryBunPlugin(uploadOptions) as BunPlugin, config);
