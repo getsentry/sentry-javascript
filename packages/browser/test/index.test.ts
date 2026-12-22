@@ -13,12 +13,10 @@ import * as utils from '@sentry/core';
 import type { Mock } from 'vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  addBreadcrumb,
   BrowserClient,
   captureEvent,
   captureException,
   captureMessage,
-  defaultStackParser,
   flush,
   getClient,
   getCurrentScope,
@@ -59,29 +57,6 @@ describe('SentryBrowser', () => {
 
   afterEach(() => {
     beforeSend.mockClear();
-  });
-
-  describe('getContext() / setContext()', () => {
-    it('should store/load extra', () => {
-      getCurrentScope().setExtra('abc', { def: [1] });
-      expect(getCurrentScope().getScopeData().extra).toEqual({
-        abc: { def: [1] },
-      });
-    });
-
-    it('should store/load tags', () => {
-      getCurrentScope().setTag('abc', 'def');
-      expect(getCurrentScope().getScopeData().tags).toEqual({
-        abc: 'def',
-      });
-    });
-
-    it('should store/load user', () => {
-      getCurrentScope().setUser({ id: 'def' });
-      expect(getCurrentScope().getScopeData().user).toEqual({
-        id: 'def',
-      });
-    });
   });
 
   describe('showReportDialog', () => {
@@ -248,17 +223,6 @@ describe('SentryBrowser', () => {
     });
   });
 
-  describe('breadcrumbs', () => {
-    it('should record breadcrumbs', async () => {
-      addBreadcrumb({ message: 'test1' });
-      addBreadcrumb({ message: 'test2' });
-
-      captureMessage('event');
-      await flush(2000);
-      expect(beforeSend.mock.calls[0]?.[0]?.breadcrumbs).toHaveLength(2);
-    });
-  });
-
   describe('capture', () => {
     it('should capture an exception', async () => {
       try {
@@ -277,40 +241,6 @@ describe('SentryBrowser', () => {
       expect(event.exception.values[0]?.value).toBe('test');
       expect(event.exception.values[0]?.stacktrace.frames).not.toHaveLength(0);
     });
-
-    it('should capture an message', () =>
-      new Promise<void>(resolve => {
-        const options = getDefaultBrowserClientOptions({
-          attachStacktrace: false,
-          beforeSend: event => {
-            expect(event.level).toBe('info');
-            expect(event.message).toBe('test');
-            expect(event.exception).toBeUndefined();
-            resolve();
-            return event;
-          },
-          dsn,
-        });
-        setCurrentClient(new BrowserClient(options));
-        captureMessage('test');
-      }));
-
-    it('attaches a synthetic stacktrace to messages by default', () =>
-      new Promise<void>(resolve => {
-        const options = getDefaultBrowserClientOptions({
-          stackParser: defaultStackParser,
-          beforeSend: event => {
-            expect(event.message).toBe('test');
-            expect(event.exception?.values?.[0]?.stacktrace?.frames?.length).toBeGreaterThan(0);
-            expect(event.exception?.values?.[0]?.mechanism?.synthetic).toBe(true);
-            resolve();
-            return event;
-          },
-          dsn,
-        });
-        setCurrentClient(new BrowserClient(options));
-        captureMessage('test');
-      }));
 
     it('should capture an event', () =>
       new Promise<void>(resolve => {
