@@ -162,14 +162,10 @@ describe('OpenRouter integration', () => {
                 },
               ]),
             );
-            // Audio output has no `content`; its transcript is the text of the answer.
+            // Audio output is recorded by modality only, without its data or transcript.
             expect(spans['openai/gpt-audio']!.attributes[GEN_AI_OUTPUT_MESSAGES]?.value).toBe(
               JSON.stringify([
-                {
-                  role: 'assistant',
-                  parts: [{ type: 'text', content: 'It is sunny in Paris.' }],
-                  finish_reason: 'stop',
-                },
+                { role: 'assistant', parts: [{ type: 'blob', modality: 'audio' }], finish_reason: 'stop' },
               ]),
             );
             expect(spans['openai/gpt-stream']!.attributes['test.end']?.value).toBe('no response');

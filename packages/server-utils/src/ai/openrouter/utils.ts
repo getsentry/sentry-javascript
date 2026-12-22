@@ -132,10 +132,10 @@ export function addResponseAttributes(span: Span, result: unknown, recordOutputs
 
 function toOutputMessage(choice: Record<string, unknown>): GenAiOutputMessage {
   const message = isObjectLike(choice.message) ? choice.message : undefined;
-  // With audio output, the text of the answer is the audio transcript.
-  const transcript = isObjectLike(message?.audio) ? message.audio.transcript : undefined;
   return {
-    responseText: contentToString(message?.content) || (typeof transcript === 'string' ? transcript : ''),
+    responseText: contentToString(message?.content),
+    // The conventions record media output by modality only, and leave out audio transcripts for now.
+    parts: isObjectLike(message?.audio) ? [{ type: 'blob', modality: 'audio' }] : undefined,
     toolCalls: Array.isArray(message?.toolCalls) ? message.toolCalls : undefined,
     finishReason: typeof choice.finishReason === 'string' ? choice.finishReason : undefined,
   };
