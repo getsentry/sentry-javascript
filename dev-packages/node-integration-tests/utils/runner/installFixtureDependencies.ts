@@ -1,5 +1,6 @@
 import { execFile } from 'child_process';
-import { rmSync } from 'fs';
+import { appendFileSync, rmSync } from 'fs';
+import { threadId } from 'worker_threads';
 import { cp, mkdtemp, rm, writeFile } from 'fs/promises';
 import { join } from 'path';
 import { promisify } from 'util';
@@ -16,10 +17,44 @@ process.once('exit', () => {
   }
 });
 
+function profileFixture(event: Record<string, unknown>): void {
+  const file = process.env.SENTRY_FIXTURE_INSTALL_PROFILE;
+  if (file)
+    appendFileSync(file, JSON.stringify({ timestamp: Date.now(), threadId, node: process.version, ...event }) + '\n');
+}
+
+export async function installFixtureDependencies(
+  directory: string,
+  dependencies: Record<string, string>,
+  reuseAllowed: boolean,
+): Promise<void> {
+  const started = Date.now();
+  const key = JSON.stringify(Object.entries(dependencies).sort(([a], [b]) => a.localeCompare(b)));
+  profileFixture({
+    kind: 'fixture-start',
+    directory,
+    dependencies,
+    reuseAllowed,
+    existing: dependencyInstalls.has(key),
+  });
+  try {
+    await installFixtureDependenciesUnprofiled(directory, dependencies, reuseAllowed);
+  } finally {
+    profileFixture({
+      kind: 'fixture-end',
+      directory,
+      dependencies,
+      reuseAllowed,
+      started,
+      durationMs: Date.now() - started,
+    });
+  }
+}
+
 // Install each dependency set once per worker, then copy it into each scenario's directory.
 // Sharing the promise also deduplicates concurrent requests. Scenarios can modify or delete
 // their copies independently; the original installs are kept until the worker exits.
-export async function installFixtureDependencies(
+async function installFixtureDependenciesUnprofiled(
   directory: string,
   dependencies: Record<string, string>,
   reuseAllowed: boolean,
@@ -54,6 +89,15 @@ export async function installFixtureDependencies(
 }
 
 async function copyDependencyInstall(source: string, destination: string): Promise<void> {
+  const started = Date.now();
+  try {
+    await copyDependencyInstallUnprofiled(source, destination);
+  } finally {
+    profileFixture({ kind: 'copy-end', source, destination, started, durationMs: Date.now() - started });
+  }
+}
+
+async function copyDependencyInstallUnprofiled(source: string, destination: string): Promise<void> {
   // Native copying avoids the per-file overhead of fs.cp for large dependency trees.
   await execFilePromise('cp', [
     '-a',
@@ -99,6 +143,16 @@ const NPM_INSTALL_RETRY_DELAY_MS = 2_000;
 const NPM_INSTALL_TIMEOUT_MS = 60_000;
 
 async function npmInstallWithRetry(cwd: string, deps: string[]): Promise<void> {
+  const started = Date.now();
+  profileFixture({ kind: 'install-start', cwd, deps });
+  try {
+    await npmInstallWithRetryUnprofiled(cwd, deps);
+  } finally {
+    profileFixture({ kind: 'install-end', cwd, deps, started, durationMs: Date.now() - started });
+  }
+}
+
+async function npmInstallWithRetryUnprofiled(cwd: string, deps: string[]): Promise<void> {
   for (let attempt = 1; attempt <= NPM_INSTALL_MAX_RETRIES; attempt++) {
     try {
       // Use SIGKILL because npm can catch SIGTERM and keep waiting on a stalled download, preventing retries.
