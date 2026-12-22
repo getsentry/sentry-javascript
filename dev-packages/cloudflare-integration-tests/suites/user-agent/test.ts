@@ -13,13 +13,13 @@ it('sends a user-agent header with the SDK name and version', async ({ signal })
     resolveUserAgent(req.headers['user-agent']);
     res.end();
   });
-  await new Promise<void>(resolve => server.listen(0, resolve));
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   onTestFinished(() => {
     server.close();
   });
 
   const runner = createRunner(__dirname)
-    .withServerUrl(`http://localhost:${(server.address() as AddressInfo).port}`)
+    .withServerUrl(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)
     .start(signal);
   await runner.makeRequest('get', '/', { expectError: true });
 

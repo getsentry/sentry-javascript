@@ -6,5 +6,6 @@ interface Env {
 
 export default defineCloudflareOptions((env: Env) => ({
   dsn: env.SENTRY_DSN,
-  tracesSampleRate: 1.0,
+  tracesSampleRate: 1,
+  dataCollection: { genAI: { inputs: false, outputs: false } },
 }));

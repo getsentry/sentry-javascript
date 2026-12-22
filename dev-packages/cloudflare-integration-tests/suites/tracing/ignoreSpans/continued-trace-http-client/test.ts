@@ -13,7 +13,7 @@ it('preserves a positive sampling decision when the outgoing fetch span is ignor
         'sentry-trace_id=12345678901234567890123456789012,sentry-sample_rate=1,sentry-sampled=true,sentry-public_key=public,sentry-sample_rand=0.5',
       );
     })
-    .start();
+    .start('127.0.0.1');
 
   const runner = createRunner(__dirname)
     .withServerUrl(serverUrl)
