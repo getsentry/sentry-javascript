@@ -63,6 +63,17 @@ function toolCallStream(model) {
   ];
 }
 
+// Audio output streams its transcript next to the audio data, with no `content`.
+function audioStream(model) {
+  return [
+    streamChunk(model, {
+      delta: { role: 'assistant', audio: { id: 'audio_1', data: 'UklGRg==', transcript: 'It is ' } },
+    }),
+    streamChunk(model, { delta: { audio: { data: 'AAAA', transcript: 'sunny in Paris.' } } }),
+    streamChunk(model, { delta: {}, finish_reason: 'stop' }),
+  ];
+}
+
 // OpenRouter reports an error after the stream started as a chunk, not as an HTTP error.
 function failingStream(model) {
   return [
@@ -89,9 +100,13 @@ function startMockApi() {
     }
 
     if (stream) {
-      streamSseEvents(res, model === 'openai/gpt-stream-error' ? failingStream(model) : toolCallStream(model), {
-        done: true,
-      });
+      const events =
+        model === 'openai/gpt-stream-error'
+          ? failingStream(model)
+          : model === 'openai/gpt-audio'
+            ? audioStream(model)
+            : toolCallStream(model);
+      streamSseEvents(res, events, { done: true });
       return;
     }
 
@@ -157,7 +172,7 @@ async function run() {
       // expected
     }
 
-    for (const model of ['openai/gpt-stream', 'openai/gpt-stream-error']) {
+    for (const model of ['openai/gpt-stream', 'openai/gpt-stream-error', 'openai/gpt-audio']) {
       const stream = await client.chat.send({
         chatRequest: {
           model,

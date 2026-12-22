@@ -16,6 +16,7 @@ interface StreamToolCall {
 
 interface StreamChoice {
   content: string;
+  transcript: string;
   toolCalls: Map<string, StreamToolCall>;
   keyByIndex: Map<number, string>;
   lastToolCallKey?: string;
@@ -70,7 +71,7 @@ function processChunk(chunk: Record<string, unknown>, state: StreamState, record
     const index = typeof delta.index === 'number' ? delta.index : 0;
     let choice = state.choices.get(index);
     if (!choice) {
-      choice = { content: '', toolCalls: new Map(), keyByIndex: new Map() };
+      choice = { content: '', transcript: '', toolCalls: new Map(), keyByIndex: new Map() };
       state.choices.set(index, choice);
     }
 
@@ -79,11 +80,22 @@ function processChunk(chunk: Record<string, unknown>, state: StreamState, record
     const toolCalls = Array.isArray(message.toolCalls) ? message.toolCalls : [];
     // Reasoning and refusals are output too, and reasoning can stream for a long time before the answer.
     const reasoningDetails = Array.isArray(message.reasoningDetails) ? message.reasoningDetails : [];
-    if (content || toolCalls.length || message.reasoning || message.refusal || reasoningDetails.length) {
+    const audio = isObjectLike(message.audio) ? message.audio : {};
+    const transcript = typeof audio.transcript === 'string' ? audio.transcript : '';
+    if (
+      content ||
+      toolCalls.length ||
+      message.reasoning ||
+      message.refusal ||
+      reasoningDetails.length ||
+      audio.data ||
+      transcript
+    ) {
       recordTimeToFirstChunk(span);
     }
     if (recordOutputs) {
       choice.content += content;
+      choice.transcript += transcript;
       processToolCalls(toolCalls, choice);
     }
     if (typeof delta.finishReason === 'string') {
@@ -104,6 +116,7 @@ function toChatResult(state: StreamState): Record<string, unknown> {
         finishReason: choice.finishReason,
         message: {
           content: choice.content || undefined,
+          audio: choice.transcript ? { transcript: choice.transcript } : undefined,
           toolCalls: choice.toolCalls.size ? [...choice.toolCalls.values()] : undefined,
         },
       })),

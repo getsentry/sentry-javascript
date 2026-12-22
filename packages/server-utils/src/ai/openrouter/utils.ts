@@ -132,8 +132,10 @@ export function addResponseAttributes(span: Span, result: unknown, recordOutputs
 
 function toOutputMessage(choice: Record<string, unknown>): GenAiOutputMessage {
   const message = isObjectLike(choice.message) ? choice.message : undefined;
+  // With audio output, the text of the answer is the audio transcript.
+  const transcript = isObjectLike(message?.audio) ? message.audio.transcript : undefined;
   return {
-    responseText: contentToString(message?.content),
+    responseText: contentToString(message?.content) || (typeof transcript === 'string' ? transcript : ''),
     toolCalls: Array.isArray(message?.toolCalls) ? message.toolCalls : undefined,
     finishReason: typeof choice.finishReason === 'string' ? choice.finishReason : undefined,
   };

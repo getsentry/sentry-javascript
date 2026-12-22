@@ -55,6 +55,7 @@ describe('OpenRouter integration', () => {
             expect(Object.keys(spans).sort()).toEqual([
               'error/model',
               'openai/gpt-4o-mini',
+              'openai/gpt-audio',
               'openai/gpt-byok',
               'openai/gpt-stream',
               'openai/gpt-stream-error',
@@ -112,6 +113,9 @@ describe('OpenRouter integration', () => {
             expect(failedStreamSpan!.attributes[GEN_AI_RESPONSE_TIME_TO_FIRST_CHUNK]?.value).toEqual(
               expect.any(Number),
             );
+            expect(spans['openai/gpt-audio']!.attributes[GEN_AI_RESPONSE_TIME_TO_FIRST_CHUNK]?.value).toEqual(
+              expect.any(Number),
+            );
           },
         })
         .start()
@@ -155,6 +159,16 @@ describe('OpenRouter integration', () => {
                     { type: 'tool_call', id: 'call_1', name: 'get_weather', arguments: '{"city":"Paris"}' },
                   ],
                   finish_reason: 'tool_calls',
+                },
+              ]),
+            );
+            // Audio output has no `content`; its transcript is the text of the answer.
+            expect(spans['openai/gpt-audio']!.attributes[GEN_AI_OUTPUT_MESSAGES]?.value).toBe(
+              JSON.stringify([
+                {
+                  role: 'assistant',
+                  parts: [{ type: 'text', content: 'It is sunny in Paris.' }],
+                  finish_reason: 'stop',
                 },
               ]),
             );
