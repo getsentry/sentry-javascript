@@ -109,8 +109,8 @@ export async function wrapServerRequestHandler<R extends Response | undefined = 
   isolationScope.setContext('response', null);
 
   const urlObject = parseStringToURLObject(request.url);
-  // Errors take their `transaction` from the isolation scope. Like core's `node:http` server code, fall back to the
-  // URL path, which a framework integration that knows the route replaces.
+  // Gives errors a `transaction`. Routing information replaces the URL path if it exists.
+  // Known limitation: without it, the name is not parametrized (`GET /users/123`, not `GET /users/:id`).
   isolationScope.setTransactionName(`${method} ${config.routeName ?? urlObject?.pathname ?? '/'}`);
 
   // Tunnel requests get no session, body or span, whether the SDK or the app answers them. The app answers them with

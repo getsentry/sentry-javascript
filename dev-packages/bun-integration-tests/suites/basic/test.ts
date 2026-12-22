@@ -62,6 +62,24 @@ test('names an error thrown in a Bun.serve route after the route', async () => {
   await runner.completed();
 });
 
+test('does not parametrize the transaction of an error when the route is unknown', async () => {
+  const runner = createRunner(__dirname, 'index.ts')
+    .withMockSentryServer()
+    .ignore('span')
+    .expect({
+      event: {
+        transaction: 'GET /orders/123/error',
+        exception: {
+          values: [expect.objectContaining({ value: 'This is a test error from the Bun integration tests' })],
+        },
+      },
+    })
+    .start();
+
+  await runner.makeRequest('get', '/orders/123/error', { expectError: true });
+  await runner.completed();
+});
+
 test('sends the error with a sampled trace envelope header', async () => {
   const runner = createRunner(__dirname, 'index.ts')
     .withMockSentryServer()

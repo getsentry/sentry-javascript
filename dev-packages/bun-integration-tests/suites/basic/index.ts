@@ -16,7 +16,7 @@ const server = Bun.serve({
   fetch(request) {
     const url = new URL(request.url);
 
-    if (url.pathname === '/error') {
+    if (url.pathname.endsWith('/error')) {
       throw new Error('This is a test error from the Bun integration tests');
     }
 
