@@ -57,6 +57,7 @@ describe('OpenRouter integration', () => {
               'openai/gpt-4o-mini',
               'openai/gpt-audio',
               'openai/gpt-byok',
+              'openai/gpt-signature',
               'openai/gpt-stream',
               'openai/gpt-stream-error',
             ]);
@@ -116,6 +117,8 @@ describe('OpenRouter integration', () => {
             expect(spans['openai/gpt-audio']!.attributes[GEN_AI_RESPONSE_TIME_TO_FIRST_CHUNK]?.value).toEqual(
               expect.any(Number),
             );
+            // A reasoning signature alone is not output.
+            expect(spans['openai/gpt-signature']!.attributes[GEN_AI_RESPONSE_TIME_TO_FIRST_CHUNK]).toBeUndefined();
           },
         })
         .start()

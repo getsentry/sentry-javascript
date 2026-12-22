@@ -74,6 +74,19 @@ function audioStream(model) {
   ];
 }
 
+// With hidden reasoning, a reasoning signature can arrive without any output.
+function signatureOnlyStream(model) {
+  return [
+    streamChunk(model, {
+      delta: {
+        role: 'assistant',
+        reasoning_details: [{ type: 'reasoning.text', text: '', signature: 'c2lnbmF0dXJl' }],
+      },
+    }),
+    streamChunk(model, { delta: {}, finish_reason: 'stop' }),
+  ];
+}
+
 // OpenRouter reports an error after the stream started as a chunk, not as an HTTP error.
 function failingStream(model) {
   return [
@@ -105,7 +118,9 @@ function startMockApi() {
           ? failingStream(model)
           : model === 'openai/gpt-audio'
             ? audioStream(model)
-            : toolCallStream(model);
+            : model === 'openai/gpt-signature'
+              ? signatureOnlyStream(model)
+              : toolCallStream(model);
       streamSseEvents(res, events, { done: true });
       return;
     }
@@ -172,7 +187,7 @@ async function run() {
       // expected
     }
 
-    for (const model of ['openai/gpt-stream', 'openai/gpt-stream-error', 'openai/gpt-audio']) {
+    for (const model of ['openai/gpt-stream', 'openai/gpt-stream-error', 'openai/gpt-audio', 'openai/gpt-signature']) {
       const stream = await client.chat.send({
         chatRequest: {
           model,

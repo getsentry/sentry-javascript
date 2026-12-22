@@ -86,7 +86,8 @@ function processChunk(chunk: Record<string, unknown>, state: StreamState, record
       toolCalls.length ||
       message.reasoning ||
       message.refusal ||
-      reasoningDetails.length ||
+      // A signature alone is not output.
+      reasoningDetails.some(detail => isObjectLike(detail) && (detail.type !== 'reasoning.text' || detail.text)) ||
       audio?.data ||
       audio?.transcript
     ) {
