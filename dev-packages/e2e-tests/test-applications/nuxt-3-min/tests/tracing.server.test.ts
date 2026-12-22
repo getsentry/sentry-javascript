@@ -1,3 +1,4 @@
+import { SENTRY_SEGMENT_NAME_SOURCE } from '@sentry/conventions/attributes';
 import { expect, test } from '@playwright/test';
 import { getSpanOp, waitForStreamedSpan } from '@sentry-internal/test-utils';
 
@@ -43,5 +44,5 @@ test('does not send spans for build asset folder "_nuxt"', async ({ baseURL }) =
   expect(buildAssetFolderOccurred).toBe(false);
 
   expect(serverSpan.name).toBe('GET /test-param/:param()');
-  expect(serverSpan.attributes['sentry.segment.name.source']?.value).toBe('route');
+  expect(serverSpan.attributes[SENTRY_SEGMENT_NAME_SOURCE]?.value).toBe('route');
 });
