@@ -5,7 +5,7 @@ import type { GenAiCallOptions } from '../core/utils';
 export interface OpenRouterCallInfo {
   /** The gen_ai operation of the call, such as `chat`. */
   operation: string;
-  /** The request body, such as the `chatRequest` passed to `chat.send`. */
+  /** The request body, such as the `chatRequest` passed to `chat.send` or the `responsesRequest` of `responses.send`. */
   request: Record<string, unknown> | undefined;
 }
 

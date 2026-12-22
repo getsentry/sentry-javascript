@@ -56,7 +56,11 @@ describe('OpenRouter integration', () => {
               'error/model',
               'openai/gpt-4o-mini',
               'openai/gpt-audio',
+              'openai/gpt-beta-responses',
               'openai/gpt-byok',
+              'openai/gpt-responses',
+              'openai/gpt-responses-failed',
+              'openai/gpt-responses-stream',
               'openai/gpt-signature',
               'openai/gpt-stream',
               'openai/gpt-stream-error',
@@ -119,6 +123,43 @@ describe('OpenRouter integration', () => {
             );
             // A reasoning signature alone is not output.
             expect(spans['openai/gpt-signature']!.attributes[GEN_AI_RESPONSE_TIME_TO_FIRST_CHUNK]).toBeUndefined();
+
+            const responsesSpan = spans['openai/gpt-responses'];
+            expect(responsesSpan!.name).toBe('chat openai/gpt-responses');
+            expect(responsesSpan!.status).toBe('ok');
+            expect(getAttributeValues(responsesSpan)).toMatchObject({
+              [SENTRY_OP]: GEN_AI_CHAT,
+              [GEN_AI_OPERATION_NAME]: 'chat',
+              [GEN_AI_REQUEST_MAX_TOKENS]: 100,
+              [GEN_AI_RESPONSE_ID]: 'resp-openai-gpt-responses',
+              [GEN_AI_RESPONSE_MODEL]: 'openai/gpt-responses',
+              [GEN_AI_RESPONSE_FINISH_REASONS]: '["completed"]',
+              [GEN_AI_USAGE_INPUT_TOKENS]: 12,
+              [GEN_AI_USAGE_OUTPUT_TOKENS]: 8,
+              [GEN_AI_USAGE_TOTAL_TOKENS]: 20,
+              [GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS]: 2,
+              [GEN_AI_USAGE_REASONING_OUTPUT_TOKENS]: 3,
+              [GEN_AI_COST_TOTAL_TOKENS]: 0.2,
+            });
+            expect(responsesSpan!.attributes[GEN_AI_OUTPUT_MESSAGES]).toBeUndefined();
+            expect(spans['openai/gpt-beta-responses']!.attributes[GEN_AI_RESPONSE_ID]?.value).toBe(
+              'resp-openai-gpt-beta-responses',
+            );
+
+            const responsesStreamSpan = spans['openai/gpt-responses-stream'];
+            expect(responsesStreamSpan!.status).toBe('ok');
+            expect(getAttributeValues(responsesStreamSpan)).toMatchObject({
+              [GEN_AI_RESPONSE_STREAMING]: true,
+              [GEN_AI_RESPONSE_TIME_TO_FIRST_CHUNK]: expect.any(Number),
+              [GEN_AI_RESPONSE_ID]: 'resp-openai-gpt-responses-stream',
+              [GEN_AI_RESPONSE_FINISH_REASONS]: '["completed"]',
+              [GEN_AI_USAGE_TOTAL_TOKENS]: 20,
+              [GEN_AI_COST_TOTAL_TOKENS]: 0.2,
+            });
+
+            const failedResponsesSpan = spans['openai/gpt-responses-failed'];
+            expect(failedResponsesSpan!.status).toBe('error');
+            expect(failedResponsesSpan!.attributes[GEN_AI_RESPONSE_FINISH_REASONS]?.value).toBe('["failed"]');
           },
         })
         .start()
@@ -169,6 +210,27 @@ describe('OpenRouter integration', () => {
             );
             expect(spans['openai/gpt-stream']!.attributes['test.end']?.value).toBe('no response');
             expect(spans['openai/gpt-stream-error']!.attributes['test.end']?.value).toBe('error');
+
+            const responsesOutputMessages = JSON.stringify([
+              {
+                role: 'assistant',
+                parts: [
+                  { type: 'text', content: 'Let me check the weather.' },
+                  { type: 'tool_call', id: 'call_1', name: 'get_weather', arguments: '{"city":"Paris"}' },
+                ],
+              },
+            ]);
+            expect(getAttributeValues(spans['openai/gpt-responses'])).toMatchObject({
+              [GEN_AI_SYSTEM_INSTRUCTIONS]: '[{"type":"text","content":"You are a helpful assistant."}]',
+              [GEN_AI_INPUT_MESSAGES]: '[{"role":"user","content":"What is the weather in Paris?"}]',
+              [GEN_AI_TOOL_DEFINITIONS]: expect.stringContaining('get_weather'),
+              [GEN_AI_OUTPUT_MESSAGES]: responsesOutputMessages,
+              'test.end': 'resp-openai-gpt-responses',
+            });
+            expect(spans['openai/gpt-responses-stream']!.attributes[GEN_AI_OUTPUT_MESSAGES]?.value).toBe(
+              responsesOutputMessages,
+            );
+            expect(spans['openai/gpt-responses-failed']!.attributes['test.end']?.value).toBe('error');
           },
         })
         .start()

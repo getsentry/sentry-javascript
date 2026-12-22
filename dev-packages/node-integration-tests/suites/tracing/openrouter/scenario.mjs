@@ -99,6 +99,107 @@ function failingStream(model) {
   ];
 }
 
+const responsesTool = {
+  type: 'function',
+  name: 'get_weather',
+  description: 'Get the current weather for a city',
+  parameters: { type: 'object', properties: { city: { type: 'string' } }, required: ['city'] },
+};
+
+const responsesOutput = [
+  {
+    type: 'message',
+    id: 'msg_1',
+    role: 'assistant',
+    status: 'completed',
+    content: [{ type: 'output_text', text: 'Let me check the weather.', annotations: [] }],
+  },
+  {
+    type: 'function_call',
+    id: 'fc_1',
+    call_id: 'call_1',
+    name: 'get_weather',
+    arguments: '{"city":"Paris"}',
+    status: 'completed',
+  },
+];
+
+function responsesResult(model, fields) {
+  return {
+    id: `resp-${model.replace('/', '-')}`,
+    object: 'response',
+    created_at: 1677652288,
+    completed_at: 1677652290,
+    model,
+    status: 'completed',
+    output: responsesOutput,
+    usage: {
+      input_tokens: 12,
+      output_tokens: 8,
+      total_tokens: 20,
+      input_tokens_details: { cached_tokens: 2 },
+      output_tokens_details: { reasoning_tokens: 3 },
+      cost: 0.2,
+    },
+    error: null,
+    incomplete_details: null,
+    instructions: null,
+    metadata: {},
+    parallel_tool_calls: true,
+    frequency_penalty: null,
+    presence_penalty: null,
+    temperature: null,
+    top_p: null,
+    tool_choice: 'auto',
+    tools: [],
+    ...fields,
+  };
+}
+
+// The text and the tool call stream as deltas; the last event carries the whole response.
+function responsesStream(model) {
+  const pending = { status: 'in_progress', output: [], usage: null, completed_at: null };
+  const event = (type, fields) => ({ type, ...fields });
+  return [
+    event('response.created', { response: responsesResult(model, pending) }),
+    event('response.output_item.added', {
+      output_index: 0,
+      item: { ...responsesOutput[0], status: 'in_progress', content: [] },
+    }),
+    event('response.output_text.delta', {
+      item_id: 'msg_1',
+      output_index: 0,
+      content_index: 0,
+      delta: 'Let me check the weather.',
+      logprobs: [],
+    }),
+    event('response.output_item.added', {
+      output_index: 1,
+      item: { ...responsesOutput[1], status: 'in_progress', arguments: '' },
+    }),
+    event('response.function_call_arguments.delta', { item_id: 'fc_1', output_index: 1, delta: '{"city":"Paris"}' }),
+    event('response.completed', { response: responsesResult(model) }),
+  ].map((e, index) => ({ ...e, sequence_number: index }));
+}
+
+// A provider failure after the stream started ends it with `response.failed`, not with an HTTP error.
+function failedResponsesStream(model) {
+  const failed = {
+    status: 'failed',
+    output: [],
+    completed_at: null,
+    error: { code: 'server_error', message: 'Provider disconnected' },
+  };
+  return [
+    {
+      type: 'response.created',
+      sequence_number: 0,
+      response: responsesResult(model, { status: 'in_progress', output: [], usage: null, completed_at: null }),
+    },
+    { type: 'response.failed', sequence_number: 1, response: responsesResult(model, failed) },
+  ];
+}
+
 function startMockApi() {
   const app = express();
   app.use(express.json());
@@ -155,6 +256,18 @@ function startMockApi() {
     );
   });
 
+  app.post('/responses', (req, res) => {
+    const { model, stream } = req.body;
+    if (stream) {
+      streamSseEvents(
+        res,
+        model === 'openai/gpt-responses-failed' ? failedResponsesStream(model) : responsesStream(model),
+      );
+      return;
+    }
+    res.send(responsesResult(model));
+  });
+
   return startMockServer(app);
 }
 
@@ -197,6 +310,23 @@ async function run() {
         },
       });
       for await (const _chunk of stream) {
+        // drain the stream
+      }
+    }
+
+    const responsesRequest = {
+      model: 'openai/gpt-responses',
+      instructions: 'You are a helpful assistant.',
+      input: 'What is the weather in Paris?',
+      tools: [responsesTool],
+      maxOutputTokens: 100,
+    };
+    await client.responses.send({ responsesRequest });
+    await client.beta.responses.send({ responsesRequest: { ...responsesRequest, model: 'openai/gpt-beta-responses' } });
+
+    for (const model of ['openai/gpt-responses-stream', 'openai/gpt-responses-failed']) {
+      const stream = await client.responses.send({ responsesRequest: { ...responsesRequest, model, stream: true } });
+      for await (const _event of stream) {
         // drain the stream
       }
     }

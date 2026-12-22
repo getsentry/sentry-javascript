@@ -4,12 +4,13 @@ import { defineIntegration, startInactiveSpan } from '@sentry/core';
 import { getGenAiSpanOp, markCancelledIfAborted, resolveGenAiCallRecording } from '../ai/core/utils';
 import { type GenAiSpanResult, runGenAiSpanEnd, runGenAiSpanStart } from '../ai/core/span-hooks';
 import { OPENROUTER_INTEGRATION_NAME } from '../ai/openrouter/constants';
+import { instrumentResponsesStream } from '../ai/openrouter/responses-streaming';
 import { instrumentChatStream } from '../ai/openrouter/streaming';
 import type { OpenRouterCallInfo, OpenRouterOptions } from '../ai/openrouter/types';
 import {
   addResponseAttributes,
   extractRequestAttributes,
-  getChatRequest,
+  getRequestBody,
   getOpenRouterRequestSignal,
   getSpanName,
 } from '../ai/openrouter/utils';
@@ -37,10 +38,23 @@ const _openRouterIntegration = ((options: OpenRouterOptions = {}) => {
   };
 }) satisfies IntegrationFn;
 
+type InstrumentStream = typeof instrumentChatStream;
+
 function instrumentOpenRouter(options: OpenRouterOptions): void {
+  instrumentSendMethod(CHANNELS.OPENROUTER_CHAT, 'chatRequest', instrumentChatStream, options);
+  instrumentSendMethod(CHANNELS.OPENROUTER_RESPONSES, 'responsesRequest', instrumentResponsesStream, options);
+}
+
+/** Traces a `send` method whose request body is nested under `requestKey`. */
+function instrumentSendMethod(
+  channelName: string,
+  requestKey: string,
+  instrumentStream: InstrumentStream,
+  options: OpenRouterOptions,
+): void {
   bindTracingChannelToSpan(
-    diagnosticsChannel.tracingChannel<OpenRouterChannelContext>(CHANNELS.OPENROUTER_CHAT),
-    data => createChatSpan(data, options),
+    diagnosticsChannel.tracingChannel<OpenRouterChannelContext>(channelName),
+    data => createSpan(data, getRequestBody(data.arguments, requestKey), options),
     {
       beforeSpanEnd: (span, data) => {
         if ('error' in data) {
@@ -49,10 +63,10 @@ function instrumentOpenRouter(options: OpenRouterOptions): void {
         addResponseAttributes(span, data.result, !!data._sentryRecordOutputs);
         data._sentryOnSpanEnd?.('error' in data ? { error: data.error } : { response: data.result });
       },
-      // A streamed response is read after `chat.send` resolves, so the stream ends the span.
+      // A streamed response is read after `send` resolves, so the stream ends the span.
       deferSpanEnd: ({ span, data }) =>
-        getChatRequest(data.arguments)?.stream === true &&
-        instrumentChatStream(
+        getRequestBody(data.arguments, requestKey)?.stream === true &&
+        instrumentStream(
           data.result,
           span,
           !!data._sentryRecordOutputs,
@@ -64,8 +78,11 @@ function instrumentOpenRouter(options: OpenRouterOptions): void {
 }
 
 /** Returning `undefined` opts the call out, so no span is opened. */
-function createChatSpan(data: OpenRouterChannelContext, options: OpenRouterOptions): Span | undefined {
-  const request = getChatRequest(data.arguments);
+function createSpan(
+  data: OpenRouterChannelContext,
+  request: Record<string, unknown> | undefined,
+  options: OpenRouterOptions,
+): Span | undefined {
   if (shouldSkipAiProviderSpan(INTEGRATION_NAME)) {
     return undefined;
   }
@@ -89,7 +106,7 @@ function createChatSpan(data: OpenRouterChannelContext, options: OpenRouterOptio
 }
 
 /**
- * Adds tracing for chat completions made with the OpenRouter SDK (`@openrouter/sdk` >=0.11.2 <2). Requires the Sentry
+ * Adds tracing for chat completions and Responses API calls made with the OpenRouter SDK (`@openrouter/sdk` >=0.11.2 <2). Requires the Sentry
  * runtime hook (`--import`) or a Sentry bundler plugin.
  */
 export const openRouterIntegration = /* @__PURE__ */ defineIntegration(_openRouterIntegration);
