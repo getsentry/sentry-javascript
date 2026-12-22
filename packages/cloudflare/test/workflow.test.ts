@@ -13,8 +13,6 @@ vi.mock('../src/instrumentations/worker/instrumentEnv', () => ({
 
 import { instrumentEnv } from '../src/instrumentations/worker/instrumentEnv';
 
-const NODE_MAJOR_VERSION = parseInt(process.versions.node.split('.')[0]!);
-
 const MOCK_STEP_CTX = { attempt: 1, config: { retries: { limit: 3 }, timeout: 60000 } };
 
 const mockStep: WorkflowStep = {
@@ -105,7 +103,7 @@ async function drainWaitUntilLikeCloudflareVitestPool(
   }
 }
 
-describe.skipIf(NODE_MAJOR_VERSION < 20)('workflows', () => {
+describe('workflows', () => {
   beforeEach(() => {
     resetSdk();
     vi.clearAllMocks();
