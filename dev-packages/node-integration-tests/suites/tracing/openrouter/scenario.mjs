@@ -1,7 +1,7 @@
 import { OpenRouter } from '@openrouter/sdk';
 import * as Sentry from '@sentry/node';
 import express from 'express';
-import { openAiChatCompletionChunks, startMockServer, streamSseEvents } from '@sentry-internal/node-integration-tests';
+import { startMockServer, streamSseEvents } from '@sentry-internal/node-integration-tests';
 
 const weatherTool = {
   type: 'function',
@@ -31,6 +31,50 @@ function chatCompletion(model, message, finishReason, usage) {
   };
 }
 
+function streamChunk(model, choice, extra = {}) {
+  return {
+    id: `gen-${model.replace('/', '-')}`,
+    object: 'chat.completion.chunk',
+    created: 1677652300,
+    model,
+    choices: [{ index: 0, finish_reason: null, ...choice }],
+    ...extra,
+  };
+}
+
+// The tool call arguments arrive in two fragments, as providers stream them.
+function toolCallStream(model) {
+  return [
+    streamChunk(model, { delta: { role: 'assistant', content: 'Let me check ' } }),
+    streamChunk(model, { delta: { content: 'the weather.' } }),
+    streamChunk(model, {
+      delta: {
+        tool_calls: [
+          { index: 0, id: 'call_1', type: 'function', function: { name: 'get_weather', arguments: '{"city":' } },
+        ],
+      },
+    }),
+    streamChunk(model, { delta: { tool_calls: [{ index: 0, function: { arguments: '"Paris"}' } }] } }),
+    streamChunk(
+      model,
+      { delta: {}, finish_reason: 'tool_calls' },
+      { usage: { prompt_tokens: 20, completion_tokens: 10, total_tokens: 30, cost: 0.5 } },
+    ),
+  ];
+}
+
+// OpenRouter reports an error after the stream started as a chunk, not as an HTTP error.
+function failingStream(model) {
+  return [
+    streamChunk(model, { delta: { role: 'assistant', reasoning: 'The user asks about the weather.' } }),
+    streamChunk(
+      model,
+      { delta: {}, finish_reason: 'error' },
+      { error: { code: 502, message: 'Provider disconnected' } },
+    ),
+  ];
+}
+
 function startMockApi() {
   const app = express();
   app.use(express.json());
@@ -45,7 +89,9 @@ function startMockApi() {
     }
 
     if (stream) {
-      streamSseEvents(res, openAiChatCompletionChunks(model, { id: 'gen-stream' }), { done: true });
+      streamSseEvents(res, model === 'openai/gpt-stream-error' ? failingStream(model) : toolCallStream(model), {
+        done: true,
+      });
       return;
     }
 
@@ -111,11 +157,18 @@ async function run() {
       // expected
     }
 
-    const stream = await client.chat.send({
-      chatRequest: { model: 'openai/gpt-stream', messages: [{ role: 'user', content: 'Hi' }], stream: true },
-    });
-    for await (const _chunk of stream) {
-      // drain the stream
+    for (const model of ['openai/gpt-stream', 'openai/gpt-stream-error']) {
+      const stream = await client.chat.send({
+        chatRequest: {
+          model,
+          messages: [{ role: 'user', content: 'What is the weather in Paris?' }],
+          tools: [weatherTool],
+          stream: true,
+        },
+      });
+      for await (const _chunk of stream) {
+        // drain the stream
+      }
     }
   });
 
