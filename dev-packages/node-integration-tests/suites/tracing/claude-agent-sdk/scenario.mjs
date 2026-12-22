@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { query } from '@anthropic-ai/claude-agent-sdk';
@@ -12,6 +12,11 @@ const abortController = new AbortController();
 let onNativeTrace;
 const nativeTrace = new Promise(resolve => (onNativeTrace = resolve));
 
+const TOOL_CALLS = [
+  { type: 'tool_use', id: 'read', name: 'Read', input: { file_path: 'capital.txt' } },
+  { type: 'tool_use', id: 'read-missing', name: 'Read', input: { file_path: 'missing.txt' } },
+];
+
 function mockAnthropicApi() {
   const app = express();
   app.use(express.json({ limit: '10mb' }));
@@ -22,11 +27,12 @@ function mockAnthropicApi() {
     } else if (messages.includes('Never answer')) {
       abortController.abort();
     } else {
+      const content = messages.includes('Use tools') && !messages.includes('tool_result') ? TOOL_CALLS : 'Paris';
       streamSseEvents(
         res,
         anthropicMessageStream(req.body.model, {
           id: randomUUID(),
-          content: 'Paris',
+          content,
           usage: { input_tokens: 10, output_tokens: 7 },
         }),
         { eventNames: true },
@@ -62,6 +68,7 @@ async function run() {
   const server = await startMockServer(mockAnthropicApi());
   // The CLI must not read or change the settings of the user who runs the tests.
   const home = mkdtempSync(join(tmpdir(), 'claude-agent-sdk-'));
+  writeFileSync(join(home, 'capital.txt'), 'Paris');
   const env = {
     PATH: process.env.PATH,
     HOME: home,
@@ -100,6 +107,7 @@ async function run() {
       },
     });
     await runAgent('partial messages', 'What is the capital of France?', { includePartialMessages: true });
+    await runAgent('tools', 'Use tools', { allowedTools: ['Read'] });
     await runAgent('chat', chat('First question', 'Second question'), {
       hooks: { Stop: [{ hooks: [async () => Sentry.startSpan({ name: 'chat hook' }, () => ({}))] }] },
     });

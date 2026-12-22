@@ -50,3 +50,14 @@ export interface ClaudeMessage {
     cache_read_input_tokens?: number;
   };
 }
+
+/** The parts of a `tool_use` or `tool_result` content block of the Anthropic API. */
+export interface ClaudeContentBlock {
+  type?: string;
+  id?: string;
+  name?: string;
+  input?: unknown;
+  tool_use_id?: string;
+  content?: unknown;
+  is_error?: boolean;
+}

@@ -5,6 +5,7 @@ import type { GenAiOptions } from '../core/utils';
 import { getErrorStatus } from '../core/utils';
 import { traceModelCalls } from './model-calls';
 import { recordRunMessage, startRunSpan } from './run';
+import { traceTools } from './tools';
 import type { ClaudeMessage, ClaudeQueryParams } from './types';
 
 /**
@@ -23,10 +24,12 @@ export function traceRuns(
   // The SDK calls all hooks and in-process tools in this context, so its span has to be the current run.
   const queryScope = getCurrentScope();
   const modelCalls = traceModelCalls(params, recording);
+  const tools = traceTools(params, recording);
   let run: Span | undefined = firstRun;
 
   function endRun(error?: unknown): void {
     modelCalls.onRunEnd();
+    tools.onRunEnd();
     if (run === firstRun) {
       endFirstRun(error);
     } else if (run) {
@@ -58,6 +61,7 @@ export function traceRuns(
       }
       if (run) {
         modelCalls.onMessage(message, run);
+        tools.onMessage(message, run);
       }
       if (run && recordRunMessage(run, message, recording)) {
         endRun();

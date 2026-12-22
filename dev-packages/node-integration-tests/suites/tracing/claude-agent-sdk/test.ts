@@ -10,13 +10,16 @@ import {
   GEN_AI_RESPONSE_FINISH_REASONS,
   GEN_AI_RESPONSE_MODEL,
   GEN_AI_SYSTEM_INSTRUCTIONS,
+  GEN_AI_TOOL_CALL_ARGUMENTS,
+  GEN_AI_TOOL_CALL_RESULT,
+  GEN_AI_TOOL_NAME,
   GEN_AI_USAGE_INPUT_TOKENS,
   GEN_AI_USAGE_OUTPUT_TOKENS,
   GEN_AI_USAGE_TOTAL_TOKENS,
   SENTRY_OP,
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
-import { GEN_AI_CHAT, GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
+import { GEN_AI_CHAT, GEN_AI_EXECUTE_TOOL, GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
 import { afterAll, describe, expect } from 'vitest';
 import type { createRunner } from '../../../utils/runner';
 import { cleanupChildProcesses, createEsmTests } from '../../../utils/runner';
@@ -48,6 +51,12 @@ function getChildren(
 ): SerializedStreamedSpan[] {
   const { span_id: parentId } = typeof parent === 'string' ? findSpan(spans, parent) : parent;
   return spans.filter(span => span.parent_span_id === parentId && span.attributes[SENTRY_ORIGIN]?.value === ORIGIN);
+}
+
+function findToolSpan(spans: SerializedStreamedSpan[], toolCallId: string): SerializedStreamedSpan {
+  const span = spans.find(span => span.attributes['gen_ai.tool.call.id']?.value === toolCallId);
+  expect(span, `span of tool call "${toolCallId}"`).toBeDefined();
+  return span!;
 }
 
 function getAttributeValues(span: SerializedStreamedSpan | undefined): Record<string, unknown> {
@@ -161,6 +170,30 @@ describe('Claude Agent SDK integration', { timeout: 60_000 }, () => {
         expect(failedCalls).toHaveLength(1);
         expect(failedCalls[0]!.status).toBe('error');
       });
+
+      test('creates a span for each tool call', async () => {
+        const spans = await collectSpans(createRunner());
+
+        const [run] = getChildren(spans, 'tools');
+        const children = getChildren(spans, run!);
+        expect(children.filter(span => span.attributes[SENTRY_OP]?.value === GEN_AI_CHAT)).toHaveLength(2);
+
+        const read = findToolSpan(children, 'read');
+        expect(read.name).toBe('execute_tool Read');
+        expect(read.status).toBe('ok');
+        expect(getAttributeValues(read)).toMatchObject({
+          [SENTRY_OP]: GEN_AI_EXECUTE_TOOL,
+          [GEN_AI_OPERATION_NAME]: 'execute_tool',
+          [GEN_AI_TOOL_NAME]: 'Read',
+          [GEN_AI_CONVERSATION_ID]: run!.attributes[GEN_AI_CONVERSATION_ID]?.value,
+        });
+        expect(read.attributes[GEN_AI_TOOL_CALL_ARGUMENTS]).toBeUndefined();
+        expect(read.attributes[GEN_AI_TOOL_CALL_RESULT]).toBeUndefined();
+
+        const failedRead = findToolSpan(children, 'read-missing');
+        expect(failedRead.status).toBe('error');
+        expect(failedRead.attributes[ERROR_TYPE]?.value).toBe('tool_error');
+      });
     },
     OPTIONS,
   );
@@ -178,6 +211,11 @@ describe('Claude Agent SDK integration', { timeout: 60_000 }, () => {
           [GEN_AI_SYSTEM_INSTRUCTIONS]: '[{"type":"text","content":"You are a geography teacher."}]',
           [GEN_AI_INPUT_MESSAGES]: '[{"role":"user","content":"What is the capital of France?"}]',
           [GEN_AI_OUTPUT_MESSAGES]: '[{"role":"assistant","parts":[{"type":"text","content":"Paris"}]}]',
+        });
+
+        expect(getAttributeValues(findToolSpan(spans, 'read'))).toMatchObject({
+          [GEN_AI_TOOL_CALL_ARGUMENTS]: '{"file_path":"capital.txt"}',
+          [GEN_AI_TOOL_CALL_RESULT]: expect.stringContaining('Paris'),
         });
 
         // A model call has the whole conversation as its input.
