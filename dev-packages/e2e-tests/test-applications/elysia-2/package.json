@@ -6,9 +6,7 @@
   "scripts": {
     "test:build": "pnpm install && pnpm typecheck",
     "typecheck": "tsc --noEmit",
-    "test:build:aot": "pnpm test:build && bun build.ts",
-    "test:assert": "playwright test",
-    "test:assert:aot": "ELYSIA_AOT=1 playwright test"
+    "test:assert": "playwright test"
   },
   "dependencies": {
     "@sentry/elysia": "latest || *",
@@ -26,17 +24,6 @@
       {
         "runtime": "bun",
         "label": "elysia-2 (bun)"
-      },
-      {
-        "build-command": "pnpm test:build:aot",
-        "assert-command": "pnpm test:assert:aot",
-        "label": "elysia-2 (node, AOT)"
-      },
-      {
-        "runtime": "bun",
-        "build-command": "pnpm test:build:aot",
-        "assert-command": "pnpm test:assert:aot",
-        "label": "elysia-2 (bun, AOT)"
       }
     ]
   }

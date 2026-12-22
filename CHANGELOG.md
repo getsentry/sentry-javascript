@@ -6,7 +6,7 @@
 
 - **feat(elysia): Support Elysia 2 ([#27702](https://github.com/getsentry/sentry-javascript/pull/27702))**
 
-  `@sentry/elysia` now supports Elysia 2 starting with `2.0.0-rc.9` on Bun and Node.js, including ahead-of-time compiled apps. Elysia 1.4 remains supported.
+  `@sentry/elysia` now supports Elysia 2 starting with `2.0.0-rc.9` on Bun and Node.js. Elysia 1.4 remains supported.
 
 - **docs(effect): Promote SDK status to stable ([#27613](https://github.com/getsentry/sentry-javascript/pull/27613))**
 
