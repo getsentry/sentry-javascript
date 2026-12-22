@@ -6,7 +6,7 @@ export interface BunTransportOptions extends BaseTransportOptions {
   /**
    * Compresses envelopes. Set `false` to send them uncompressed.
    *
-   * Defaults to `'zstd'`, or to `false` when the `tunnel` option is set, because a tunnel has to accept the encoding.
+   * @default `'zstd'`, or `false` when the `tunnel` option is set, because a tunnel has to accept the encoding.
    */
   compression?: 'zstd' | 'gzip' | false;
 }

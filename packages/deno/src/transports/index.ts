@@ -6,8 +6,8 @@ export interface DenoTransportOptions extends BaseTransportOptions {
   /**
    * Compresses envelopes. Set `false` to send them uncompressed.
    *
-   * Defaults to `'zstd'`, or to `'gzip'` on Deno versions without zstd support. Defaults to `false` when the `tunnel`
-   * option is set, because a tunnel has to accept the encoding.
+   * @default `'zstd'`, or `'gzip'` on Deno versions without zstd support. `false` when the `tunnel` option is set,
+   * because a tunnel has to accept the encoding.
    */
   compression?: 'zstd' | 'gzip' | false;
 }

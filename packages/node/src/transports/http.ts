@@ -29,8 +29,8 @@ export interface NodeTransportOptions extends BaseTransportOptions {
   /**
    * Compresses envelopes. Set `false` to send them uncompressed.
    *
-   * Defaults to `'zstd'`, or to `'gzip'` on Node.js versions without zstd support (before 22.15 and 23.8). With the
-   * `tunnel` option, defaults to gzipping envelopes larger than 32KB only, because a tunnel has to accept the encoding.
+   * @default `'zstd'`, or `'gzip'` on Node.js versions without zstd support (before 22.15 and 23.8). With the `tunnel`
+   * option, gzips envelopes larger than 32KB only, because a tunnel has to accept the encoding.
    */
   compression?: 'zstd' | 'gzip' | false;
 }
