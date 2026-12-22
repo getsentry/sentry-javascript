@@ -97,9 +97,8 @@ function configFacts(appDir: string, files: RegExp, parse: ModuleParser): Config
       walk(parse(readFileSync(join(folder, file), 'utf8'), join(folder, file)), node => {
         if (node.type === 'CallExpression') {
           const callee = node.callee as Node;
-          const member = callee.type === 'MemberExpression';
-          const called = nameOf(member ? callee.property : callee);
-          if (called === 'init' && member) {
+          const called = nameOf(callee.type === 'MemberExpression' ? callee.property : callee);
+          if (memberPath(callee) === 'Sentry.init') {
             facts.init = true;
             readOptions((node.arguments as Node[])[0], facts);
           } else if (called && LOG_SETUP_CALLS.includes(called)) {
@@ -158,8 +157,8 @@ export async function showCodingAgentBuildHint(cwd: string): Promise<void> {
         }
         const envRate = parseFloat(process.env.SENTRY_TRACES_SAMPLE_RATE || '');
         const tracing = facts.tracing || (!facts.tracingInCode && envRate > 0);
-        const off = facts.unknownOptions ? undefined : false;
-        writeHint(codingAgentHint(appDir, tracing || off, facts.logs || off));
+        const notSeen = facts.unknownOptions ? undefined : false;
+        writeHint(codingAgentHint(appDir, tracing || notSeen, facts.logs || notSeen));
       }),
     );
   } catch {

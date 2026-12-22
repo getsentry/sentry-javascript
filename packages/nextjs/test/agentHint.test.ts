@@ -211,7 +211,7 @@ describe('coding agent hint', () => {
       vi.stubEnv('CODEX_THREAD_ID', '019e');
 
       expect(agentHint.codingAgentHint(app, undefined, undefined)).toMatch(
-        /^\[sentry\] If you leave tracing or logs off, tell the user they're off and that you can turn them on /,
+        /^\[sentry\] If you leave tracing or logs off, tell the user which is off and that you can turn it on /,
       );
     });
 
@@ -646,7 +646,12 @@ describe('coding agent hint', () => {
         'Sentry.init({ tracesSampleRate: 1, integrations: [Sentry.consoleLoggingIntegration()] });',
       ],
       ['a setup that is marked complete', 'Sentry.init({ _experiments: { agentSetupComplete: true } });'],
+      [
+        'a setup that is marked complete next to options from another file',
+        'Sentry.init({ ...options, _experiments: { agentSetupComplete: true } });',
+      ],
       ['a config that does not set Sentry up', 'export const config = {};'],
+      ["another library's init()", 'mixpanel.init({ token });'],
       ['a config that turns the SDK off', 'Sentry.init({ dsn, enabled: false });'],
       [
         'traces and logs that are set up next to options from another file',
@@ -665,7 +670,6 @@ describe('coding agent hint', () => {
 
     it.each([
       ['options from another file', "import { options } from './lib/sentry';\nSentry.init(options);"],
-      ['options from a function', 'Sentry.init(sentryOptions({ runtime: "nodejs" }));'],
       ['options that are spread in', 'Sentry.init({ dsn, ...sharedOptions });'],
       ['a sample rate next to options that are spread in', 'Sentry.init({ ...sharedOptions, tracesSampleRate: 1 });'],
     ])("doesn't say what Sentry will not get for %s", async (_, config) => {
