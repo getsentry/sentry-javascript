@@ -1,3 +1,4 @@
+/* eslint-disable max-lines */
 import type { Client, ContinuousProfiler, ProfileChunk, ProfileChunkEnvelope, Span } from '@sentry/core';
 import {
   createEnvelope,
@@ -10,6 +11,7 @@ import {
 } from '@sentry/core';
 import type { BrowserOptions } from '../client';
 import { DEBUG_BUILD } from './../debug-build';
+import { WINDOW } from '../helpers';
 import type { JSSelfProfiler } from './jsSelfProfiling';
 import {
   createProfileChunkPayload,
@@ -89,6 +91,13 @@ export class UIProfiler implements ContinuousProfiler<Client> {
     client.on('spanStart', span => {
       if (this._isRunning) {
         setThreadAttributes(span);
+      }
+    });
+
+    // The chunk timer starts no profiler instance in a hidden tab, so continue here when the tab is visible again
+    WINDOW.document?.addEventListener('visibilitychange', () => {
+      if (this._isRunning && !this._profiler && !WINDOW.document.hidden) {
+        this._startRecording();
       }
     });
   }
@@ -176,6 +185,11 @@ export class UIProfiler implements ContinuousProfiler<Client> {
     // Expose profiler_id to match root spans with profiles
     getGlobalScope().setContext('profile', { profiler_id: this._profilerId });
 
+    this._startRecording();
+  }
+
+  /** Start a profiler instance and the chunk timer. */
+  private _startRecording(): void {
     this._startProfilerInstance();
 
     if (!this._profiler) {
@@ -320,13 +334,20 @@ export class UIProfiler implements ContinuousProfiler<Client> {
     }
 
     this._chunkTimer = setTimeout(() => {
+      // A hidden tab is not recorded after its current chunk. The `visibilitychange` listener continues the recording.
+      const isHidden = WINDOW.document?.hidden;
+
       // The next profiler instance must start before the current one stops. With `js-profiling-mode=lazy`, the browser
       // discards its code map when the last instance stops, and rebuilding it on the next start blocks the main thread.
-      const nextProfiler = startJSSelfProfile();
+      const nextProfiler = isHidden ? undefined : startJSSelfProfile();
 
       this._collectCurrentChunk().catch(e => {
         DEBUG_BUILD && debug.error('[Profiling] Failed to collect current profile chunk during periodic chunking:', e);
       });
+
+      if (isHidden) {
+        return;
+      }
 
       if (!nextProfiler) {
         this._resetProfilerInfo();
