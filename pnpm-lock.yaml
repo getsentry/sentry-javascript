@@ -1910,8 +1910,8 @@ importers:
         specifier: 11.29.0
         version: link:../node
       '@sentry/node-cpu-profiler':
-        specifier: ^2.4.6
-        version: 2.4.6
+        specifier: ^2.5.0
+        version: 2.5.0
     devDependencies:
       '@sentry-internal/rollup-utils':
         specifier: 11.29.0
@@ -7282,8 +7282,8 @@ packages:
     resolution: {integrity: sha512-w1PE4ItpDwltvbxpmy8gHSwZwgKAt6z1+xJboFSPbHcnL71oeFDDKVQxXmzQiP09UDwOVxu4WIZl74fI/+NwBQ==}
     engines: {node: '>=14'}
 
-  '@sentry/node-cpu-profiler@2.4.6':
-    resolution: {integrity: sha512-2IH068hTT1enda2vS30DFxVjLA69RBYSGyZNlxDgn6X0Ls8w+xB2LsQ3F4cGGgjf+lgvYeOECs48JEJt2AdThg==}
+  '@sentry/node-cpu-profiler@2.5.0':
+    resolution: {integrity: sha512-meePImElzf1YOde/zItq4DrJonj8ewUJv2Ixof9pwoG9dCz9/jxYQTEy8tAjF6aaOwx8DRtzfA6xsecdCzJPtg==}
     engines: {node: '>=18'}
 
   '@sentry/node-native-stacktrace@0.5.1':
@@ -23120,10 +23120,9 @@ snapshots:
 
   '@sentry/conventions@0.39.0': {}
 
-  '@sentry/node-cpu-profiler@2.4.6':
+  '@sentry/node-cpu-profiler@2.5.0':
     dependencies:
       detect-libc: 2.1.2
-      node-abi: 3.89.0
 
   '@sentry/node-native-stacktrace@0.5.1':
     dependencies:
