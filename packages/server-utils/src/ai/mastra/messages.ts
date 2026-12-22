@@ -7,6 +7,11 @@ export function serialize(value: unknown): string | undefined {
   return typeof value === 'string' ? value : stringify(value);
 }
 
+/** AI SDK v5 wraps a tool result as `{ type: 'json' | 'text' | ..., value }`. */
+function toolResponse(output: unknown): unknown {
+  return isPlainObject(output) && typeof output.type === 'string' && 'value' in output ? output.value : output;
+}
+
 function messageParts(content: unknown): Array<Record<string, unknown>> | undefined {
   if (typeof content === 'string') {
     return [{ type: 'text', content }];
@@ -24,7 +29,7 @@ function messageParts(content: unknown): Array<Record<string, unknown>> | undefi
     } else if (part.type === 'tool-call' && typeof part.toolName === 'string') {
       parts.push({ type: 'tool_call', name: part.toolName, arguments: part.input ?? part.args });
     } else if (part.type === 'tool-result') {
-      parts.push({ type: 'tool_call_response', response: part.output ?? part.result });
+      parts.push({ type: 'tool_call_response', response: toolResponse(part.output ?? part.result) });
     } else {
       return undefined;
     }

@@ -287,6 +287,33 @@ describe('SentryMastraExporter', () => {
     ]);
   });
 
+  it('records the tool results of the model input without the AI SDK wrapper', async () => {
+    const span = makeSpan({
+      type: 'model_generation',
+      attributes: { model: 'gpt-5' },
+      input: {
+        messages: [
+          {
+            role: 'assistant',
+            content: [{ type: 'tool-call', toolCallId: 'call-1', toolName: 'weather', input: { city: 'Berlin' } }],
+          },
+          {
+            role: 'tool',
+            content: [
+              { type: 'tool-result', toolCallId: 'call-1', toolName: 'weather', output: { type: 'json', value: 22 } },
+            ],
+          },
+        ],
+      },
+    });
+    await run(started(span), ended(span));
+
+    expect(JSON.parse(String(spanToStaticSpanJSON(endedSpans[0]!).data[GEN_AI_INPUT_MESSAGES]))).toEqual([
+      { role: 'assistant', parts: [{ type: 'tool_call', name: 'weather', arguments: { city: 'Berlin' } }] },
+      { role: 'tool', parts: [{ type: 'tool_call_response', response: 22 }] },
+    ]);
+  });
+
   it('keeps structured content when text alone would lose part of the response', async () => {
     const output = { text: 'forecast', object: { temperature: 22 }, files: [{ name: 'forecast.csv' }] };
     const input = { messages: [{ role: 'user', content: 'hi' }], files: [{ name: 'readings.csv' }] };
