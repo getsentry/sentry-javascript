@@ -28,5 +28,8 @@
     "@types/node": "^18.19.1",
     "ts-loader": "^9.4.3",
     "typescript": "~5.0.0"
+  },
+  "sentryTest": {
+    "needs-browser": false
   }
 }

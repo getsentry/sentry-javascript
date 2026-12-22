@@ -7,5 +7,4 @@ Sentry.init({
   integrations: [Sentry.browserTracingIntegration(), Sentry.fetchStreamPerformanceIntegration()],
   tracePropagationTargets: ['http://sentry-test-site.example'],
   tracesSampleRate: 1,
-  autoSessionTracking: false,
 });

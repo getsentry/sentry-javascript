@@ -1,5 +1,6 @@
 /* eslint-disable max-lines */
 import {
+  ERROR_TYPE,
   GEN_AI_CONVERSATION_ID,
   GEN_AI_COST_TOTAL_TOKENS,
   GEN_AI_EMBEDDINGS_INPUT,
@@ -45,6 +46,7 @@ import {
   captureException,
   getActiveSpan,
   getClient,
+  isError,
   isObjectLike,
   isPlainObject,
   SPAN_STATUS_ERROR,
@@ -806,7 +808,10 @@ export function enrichSpanOnEnd(span: Span, data: VercelAiChannelMessage): void 
     const output = isObjectLike(result.output) ? result.output : undefined;
     if (output?.type === 'tool-error') {
       captureToolError(span, data, output.error);
-    } else if (recordOutputs) {
+      return;
+    }
+    markMcpToolError(span, output);
+    if (recordOutputs) {
       span.setAttribute(GEN_AI_TOOL_CALL_RESULT, stringify(result.output ?? result));
     }
     return;
@@ -847,6 +852,19 @@ export function enrichSpanOnEnd(span: Span, data: VercelAiChannelMessage): void 
     if (outputMessages) {
       span.setAttribute(GEN_AI_OUTPUT_MESSAGES, outputMessages);
     }
+  }
+}
+
+/**
+ * Marks the span as failed when the tool returned an MCP error result. MCP tools report failures as a regular
+ * result, so nothing was thrown and there is no exception to capture.
+ */
+export function markMcpToolError(span: Span, output: unknown): void {
+  // Newer `ai` versions wrap the tool's return value in a `tool-result` part, older ones pass it as is.
+  const toolResult = isObjectLike(output) && output.type === 'tool-result' ? output.output : output;
+  if (isObjectLike(toolResult) && toolResult.isError === true) {
+    span.setAttribute(ERROR_TYPE, 'tool_error');
+    span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
   }
 }
 
@@ -985,18 +1003,26 @@ const TOKEN_KEYS = /* @__PURE__ */ Object.keys(TOKEN_ATTRIBUTES) as Array<keyof 
 function modelCallUsage(usage: unknown, providerMetadata: unknown): TokenUsage {
   const derived = getProviderMetadataAttributes(providerMetadata);
   const counts = isObjectLike(usage) ? usage : {};
-  const input = tokenCount(counts.inputTokens) ?? tokenCount(counts.promptTokens) ?? tokenCount(counts.tokens);
+  const reportedInput = tokenCount(counts.inputTokens) ?? tokenCount(counts.promptTokens) ?? tokenCount(counts.tokens);
   const output =
     asNumber(derived[GEN_AI_USAGE_OUTPUT_TOKENS]) ??
     tokenCount(counts.outputTokens) ??
     tokenCount(counts.completionTokens);
-  const { cacheRead, cacheWrite } = cacheTokens(counts);
+  const { cacheRead: usageCacheRead, cacheWrite: usageCacheWrite } = cacheTokens(counts);
+  const cacheRead = asNumber(derived[GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS]) ?? usageCacheRead;
+  const cacheWrite = asNumber(derived[GEN_AI_USAGE_CACHE_CREATION_INPUT_TOKENS]) ?? usageCacheWrite;
+  // The conventions, and the cost calculation, count cache reads and writes as part of the input.
+  const inputExcludesCache = usageInputExcludesCache(counts, providerMetadata);
+  const input = inputExcludesCache ? sum(sum(reportedInput, cacheRead), cacheWrite) : reportedInput;
   return {
     input,
     output,
-    total: asNumber(derived[GEN_AI_USAGE_TOTAL_TOKENS]) ?? tokenCount(counts.totalTokens) ?? sum(input, output),
-    cacheRead: asNumber(derived[GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS]) ?? cacheRead,
-    cacheWrite: asNumber(derived[GEN_AI_USAGE_CACHE_CREATION_INPUT_TOKENS]) ?? cacheWrite,
+    total:
+      asNumber(derived[GEN_AI_USAGE_TOTAL_TOKENS]) ??
+      (inputExcludesCache ? undefined : tokenCount(counts.totalTokens)) ??
+      sum(input, output),
+    cacheRead,
+    cacheWrite,
     reasoning: reasoningTokens(counts, providerMetadata) ?? asNumber(derived[GEN_AI_USAGE_REASONING_OUTPUT_TOKENS]),
   };
 }
@@ -1018,6 +1044,20 @@ function operationUsage(result: Record<string, unknown>, providerMetadata: unkno
     }
   }
   return total;
+}
+
+/**
+ * Whether a model call's input count leaves out the cache reads and writes. Before v6, the AI SDK passes on the
+ * provider's own input count, and Anthropic's and Bedrock's leave out the cache. v6 adds `inputTokenDetails` and v7
+ * makes `inputTokens` an object; both include the cache.
+ */
+function usageInputExcludesCache(usage: Record<string, unknown>, providerMetadata: unknown): boolean {
+  return (
+    !isObjectLike(usage.inputTokens) &&
+    usage.inputTokenDetails === undefined &&
+    isObjectLike(providerMetadata) &&
+    (isObjectLike(providerMetadata.anthropic) || isObjectLike(providerMetadata.bedrock))
+  );
 }
 
 /**
@@ -1086,11 +1126,17 @@ function partsFromTextAndToolCalls(text: unknown, toolCalls: unknown): Array<Rec
   return parts;
 }
 
-export function captureToolError(span: Span, data: VercelAiChannelMessage, error: unknown): void {
+/** Marks the span of a tool that threw as failed, with the error's name as `error.type`. */
+export function setThrownToolErrorStatus(span: Span, error: unknown): void {
+  span.setAttribute(ERROR_TYPE, isError(error) && error.name ? error.name : 'tool_error');
   span.setStatus({
     code: SPAN_STATUS_ERROR,
-    message: error instanceof Error ? error.message : 'tool_error',
+    message: isError(error) ? error.message : 'tool_error',
   });
+}
+
+export function captureToolError(span: Span, data: VercelAiChannelMessage, error: unknown): void {
+  setThrownToolErrorStatus(span, error);
 
   const toolCall = isObjectLike(data.event.toolCall) ? data.event.toolCall : {};
   const toolName = asString(toolCall.toolName);
@@ -1105,12 +1151,9 @@ export function captureToolError(span: Span, data: VercelAiChannelMessage, error
       scope.setTag('vercel.ai.tool.callId', toolCallId);
     }
     scope.setLevel('error');
-    captureException(
-      error instanceof Error ? error : new Error(typeof error === 'string' ? error : 'Tool execution failed'),
-      {
-        mechanism: { type: 'auto.ai.vercelai', handled: false },
-      },
-    );
+    captureException(isError(error) ? error : new Error(typeof error === 'string' ? error : 'Tool execution failed'), {
+      mechanism: { type: 'auto.ai.vercelai', handled: false },
+    });
   });
 }
 

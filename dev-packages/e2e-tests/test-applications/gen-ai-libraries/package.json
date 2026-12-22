@@ -42,6 +42,7 @@
     "wrangler": "^4.86.0"
   },
   "sentryTest": {
+    "needs-browser": false,
     "needsSecrets": true,
     "variants": [
       {
