@@ -3,6 +3,7 @@ import {
   ERROR_TYPE,
   GEN_AI_AGENT_NAME,
   GEN_AI_CONVERSATION_ID,
+  GEN_AI_COST_TOTAL_TOKENS,
   GEN_AI_INPUT_MESSAGES,
   GEN_AI_OPERATION_NAME,
   GEN_AI_OUTPUT_MESSAGES,
@@ -49,6 +50,8 @@ import { setStartingClassifierEvaluation } from '../../../../src/ai/mastra/class
 import type { MastraExportedSpan, MastraSpanType, MastraTracingEvent } from '../../../../src/ai/mastra/types';
 import { OPENAI_INTEGRATION_NAME } from '../../../../src/ai/openai/constants';
 import { getDefaultTestClientOptions, TestClient } from '../../../mocks/client';
+
+const REPORTED_COST = { estimatedCost: 0.0123, costUnit: 'USD', costMetadata: { source: 'provider_reported' } };
 
 function makeSpan(overrides: Partial<MastraExportedSpan> = {}): MastraExportedSpan {
   return {
@@ -157,6 +160,44 @@ describe('SentryMastraExporter', () => {
     expect(json.data['gen_ai.usage.reasoning_tokens']).toBeUndefined();
     expect(json.data[GEN_AI_RESPONSE_TEXT]).toBeUndefined();
     expect(json.data[GEN_AI_RESPONSE_TOOL_CALLS]).toBeUndefined();
+  });
+
+  it('records the provider-reported cost on the generation span only', async () => {
+    const agent = makeSpan({ id: 'agent-1', entityName: 'agent' });
+    const gen = makeSpan({
+      id: 'gen-1',
+      type: 'model_generation',
+      parentSpanId: 'agent-1',
+      attributes: { model: 'gpt-5', costContext: REPORTED_COST },
+    });
+    await run(started(agent), started(gen), ended(gen), ended(agent));
+
+    const spans = endedSpans.map(span => spanToStaticSpanJSON(span));
+    expect(spans.find(span => span.description === 'chat gpt-5')!.data[GEN_AI_COST_TOTAL_TOKENS]).toBe(0.0123);
+    expect(
+      spans.find(span => span.description === 'invoke_agent agent')!.data[GEN_AI_COST_TOTAL_TOKENS],
+    ).toBeUndefined();
+  });
+
+  it('records a reported cost of 0', async () => {
+    const span = makeSpan({
+      id: 'gen-1',
+      type: 'model_generation',
+      attributes: { model: 'gpt-5', costContext: { ...REPORTED_COST, estimatedCost: 0 } },
+    });
+    await run(started(span), ended(span));
+
+    expect(spanToStaticSpanJSON(endedSpans[0]!).data[GEN_AI_COST_TOTAL_TOKENS]).toBe(0);
+  });
+
+  it.each([
+    ['a cost that is not provider-reported', { ...REPORTED_COST, costMetadata: { source: 'estimated' } }],
+    ['a cost in another unit', { ...REPORTED_COST, costUnit: 'EUR' }],
+  ])('records no cost for %s', async (_, costContext) => {
+    const span = makeSpan({ id: 'gen-1', type: 'model_generation', attributes: { model: 'gpt-5', costContext } });
+    await run(started(span), ended(span));
+
+    expect(spanToStaticSpanJSON(endedSpans[0]!).data[GEN_AI_COST_TOTAL_TOKENS]).toBeUndefined();
   });
 
   it('maps classifier evaluations to `evaluate {model}` spans', async () => {
