@@ -9,6 +9,7 @@ import { getSpanOp, waitForStreamedSpan } from '../../../../utils/spanUtils';
 sentryTest.skip(shouldSkipTracingTest());
 
 const IDLE_TIMEOUT_SECONDS = 1;
+const PRODUCTS_URL = 'http://sentry-test-site.example/api/products?category=shoes';
 
 // Navigates to /products, which loads the product list with an XHR that fails after 0.5s. Before it does, the user
 // navigates on to /products/42.
@@ -16,10 +17,13 @@ async function navigateAwayFromRunningRequest(
   page: Page,
   url: string,
 ): Promise<{ first: SerializedStreamedSpan; second: SerializedStreamedSpan; request: SerializedStreamedSpan }> {
-  await page.route('http://sentry-test-site.example/api/products', async route => {
-    await new Promise(resolve => setTimeout(resolve, 500));
-    await route.fulfill({ status: 404, body: 'not found' });
-  });
+  await page.route(
+    url => url.href === PRODUCTS_URL,
+    async route => {
+      await new Promise(resolve => setTimeout(resolve, 500));
+      await route.fulfill({ status: 404, body: '{"error":"unknown category"}' });
+    },
+  );
 
   const pageloadPromise = waitForStreamedSpan(page, span => span.is_segment && getSpanOp(span) === 'pageload');
   await page.goto(url);
@@ -35,13 +39,13 @@ async function navigateAwayFromRunningRequest(
   const requestPromise = waitForStreamedSpan(page, span => getSpanOp(span) === 'http.client');
 
   await Promise.all([
-    page.waitForRequest('http://sentry-test-site.example/api/products'),
-    page.evaluate(() => {
+    page.waitForRequest(request => request.url() === PRODUCTS_URL),
+    page.evaluate(url => {
       window.history.pushState({}, '', '/products');
       const xhr = new XMLHttpRequest();
-      xhr.open('GET', 'http://sentry-test-site.example/api/products');
+      xhr.open('GET', url);
       xhr.send();
-    }),
+    }, PRODUCTS_URL),
   ]);
   await page.evaluate(() => window.history.pushState({}, '', '/products/42'));
 

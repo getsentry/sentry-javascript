@@ -7,9 +7,9 @@ import { getSpanOp, waitForStreamedSpan } from '../../../../utils/spanUtils';
 sentryTest.skip(shouldSkipTracingTest());
 
 sentryTest(
-  'lets a request end on its own when a second click interrupts the interaction',
+  'lets a request end on its own when a second click on the same button interrupts the interaction',
   async ({ getLocalTestUrl, page }) => {
-    await page.route('http://sentry-test-site.example/api/data', async route => {
+    await page.route('http://sentry-test-site.example/api/cart', async route => {
       await new Promise(resolve => setTimeout(resolve, 500));
       await route.fulfill({ body: 'ok' });
     });
@@ -28,9 +28,9 @@ sentryTest(
     );
     const requestPromise = waitForStreamedSpan(page, span => getSpanOp(span) === 'http.client');
 
-    await page.locator('[data-test-id=load-button]').click();
-    await page.waitForRequest('http://sentry-test-site.example/api/data');
-    await page.locator('[data-test-id=other-button]').click();
+    await page.locator('[data-test-id=add-to-cart]').click();
+    await page.waitForRequest('http://sentry-test-site.example/api/cart');
+    await page.locator('[data-test-id=add-to-cart]').click();
 
     const interaction = await interactionPromise;
     const request = await requestPromise;
@@ -45,7 +45,7 @@ sentryTest(
 sentryTest(
   'ends a running request with the interaction when the page goes to the background',
   async ({ getLocalTestUrl, page }) => {
-    await page.route('http://sentry-test-site.example/api/data', async route => {
+    await page.route('http://sentry-test-site.example/api/cart', async route => {
       await new Promise(resolve => setTimeout(resolve, 2000));
       await route.fulfill({ body: 'ok' });
     });
@@ -61,8 +61,8 @@ sentryTest(
     );
     const requestPromise = waitForStreamedSpan(page, span => getSpanOp(span) === 'http.client');
 
-    await page.locator('[data-test-id=load-button]').click();
-    await page.waitForRequest('http://sentry-test-site.example/api/data');
+    await page.locator('[data-test-id=add-to-cart]').click();
+    await page.waitForRequest('http://sentry-test-site.example/api/cart');
     await page.evaluate(() => {
       Object.defineProperty(document, 'hidden', { value: true, writable: true });
       document.dispatchEvent(new Event('visibilitychange'));
