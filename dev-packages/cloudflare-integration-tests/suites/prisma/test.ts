@@ -6,7 +6,7 @@ import { createRunner } from '../../runner';
 import { getSpanOp } from '../../spanUtils';
 
 beforeAll(() => {
-  // Generate the Prisma client (including the WASM query engine used on Workers) before wrangler
+  // Generate the Prisma client (including the WASM query engine used on Workers) before Vite
   // bundles the worker. The generated client (output: "./generated") is gitignored.
   execSync(`pnpm exec prisma generate --schema ${join(__dirname, 'schema.prisma')}`, {
     cwd: __dirname,

@@ -54,7 +54,7 @@ describe.for(['stream', 'static'] as const)('traceLifecycle: %s', traceLifecycle
         .get('/outgoing', requestHeaders => {
           outgoingHeaders = requestHeaders;
         })
-        .start();
+        .start('127.0.0.1');
       onTestFinished(closeTestServer);
 
       const isError = path === '/error';
@@ -63,7 +63,7 @@ describe.for(['stream', 'static'] as const)('traceLifecycle: %s', traceLifecycle
 
       const runner = createRunner(__dirname)
         .withServerUrl(serverUrl)
-        .withWranglerArgs(...(traceLifecycle === 'static' ? ['--var', 'SENTRY_TRACE_LIFECYCLE:static'] : []))
+        .withVars(traceLifecycle === 'static' ? { SENTRY_TRACE_LIFECYCLE: 'static' } : {})
         .start(signal);
       await runner.makeRequestAndWaitForEnvelope(
         'get',

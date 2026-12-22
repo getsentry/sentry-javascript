@@ -21,13 +21,13 @@ async function startSilentIngest(): Promise<{ url: string; result: Promise<unkno
       resolveResult(JSON.parse(body));
     });
   });
-  await new Promise<void>(resolve => server.listen(0, resolve));
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   onTestFinished(() => {
     server.closeAllConnections();
     server.close();
   });
 
-  return { url: `http://localhost:${(server.address() as AddressInfo).port}`, result };
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, result };
 }
 
 it.for([true, false])(
@@ -37,7 +37,7 @@ it.for([true, false])(
 
     const runner = createRunner(__dirname)
       .withServerUrl(ingest.url)
-      .withWranglerArgs('--var', 'SLOW_INGEST:true', '--var', `CACHE_CLIENT:${cacheClient}`)
+      .withVars({ SLOW_INGEST: 'true', CACHE_CLIENT: String(cacheClient) })
       .start(signal);
 
     const result = await runner.makeRequest('get', '/flush-with-timeout');
@@ -54,7 +54,7 @@ it('cacheClient: false - the Workflow from #24482 aborts the pending send of a s
 
   const runner = createRunner(__dirname)
     .withServerUrl(ingest.url)
-    .withWranglerArgs('--var', 'SLOW_INGEST:true', '--var', 'CACHE_CLIENT:false', '--var', 'TRACING:true')
+    .withVars({ SLOW_INGEST: 'true', CACHE_CLIENT: 'false', TRACING: 'true' })
     .start(signal);
 
   await runner.makeRequest('get', '/workflow/trigger');
@@ -63,7 +63,7 @@ it('cacheClient: false - the Workflow from #24482 aborts the pending send of a s
 
 it('cacheClient: false - delivers events while a user waitUntil task is still running', async ({ signal }) => {
   const runner = createRunner(__dirname)
-    .withWranglerArgs('--var', 'CACHE_CLIENT:false')
+    .withVars({ CACHE_CLIENT: 'false' })
     .expect((envelope: Envelope) => {
       const event = envelope[1]?.[0]?.[1] as Event;
       expect(event.exception?.values?.[0]?.value).toBe('Captured on /pending-wait-until');
