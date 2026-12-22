@@ -153,11 +153,13 @@ export async function showCodingAgentBuildHint(cwd: string): Promise<void> {
         const facts = server.init ? server : all;
         // The server config only runs when an instrumentation file loads it.
         const serverRuns = !server.init || [appDir, join(appDir, 'src')].some(folder => instrumentationIn(folder));
-        if (!all.init || all.setupComplete || facts.unknownOptions || facts.disabled || !serverRuns) {
+        if (!all.init || all.setupComplete || facts.disabled || !serverRuns) {
           return;
         }
         const envRate = parseFloat(process.env.SENTRY_TRACES_SAMPLE_RATE || '');
-        writeHint(codingAgentHint(appDir, facts.tracing || (!facts.tracingInCode && envRate > 0), facts.logs));
+        const tracing = facts.tracing || (!facts.tracingInCode && envRate > 0);
+        const off = facts.unknownOptions ? undefined : false;
+        writeHint(codingAgentHint(appDir, tracing || off, facts.logs || off));
       }),
     );
   } catch {
