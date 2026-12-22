@@ -1,5 +1,6 @@
 import { setHttpServerSpanRouteAttribute } from '@sentry/server-utils';
 import { defineNuxtPlugin, useRouter } from 'nuxt/app';
+import { isInternalRequest } from '../hooks/updateRouteBeforeResponse';
 
 export default defineNuxtPlugin(nuxtApp => {
   const router = useRouter();
@@ -7,6 +8,11 @@ export default defineNuxtPlugin(nuxtApp => {
   nuxtApp.hook('app:rendered', ({ ssrContext }) => {
     // The error page of a failed API route and a server component also render with a page URL, but are no page request.
     if (!ssrContext || ssrContext.error || ssrContext.islandContext) {
+      return;
+    }
+
+    // Another request renders this page in-process, for example an API route that calls `$fetch('/about')`.
+    if (isInternalRequest(ssrContext.event)) {
       return;
     }
 

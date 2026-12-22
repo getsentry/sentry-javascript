@@ -131,6 +131,35 @@ test('does not name the root span of a page after an API route that the page fet
   expect(Object.keys(rootSpan.attributes).filter(key => key.endsWith('.userId'))).toEqual([]);
 });
 
+test('keeps the route of a page that an API route renders off the root span of the API route', async ({ request }) => {
+  const rootSpanPromise = waitForStreamedSpan('nuxt-4', span => {
+    return span.is_segment && span.attributes[URL_PATH]?.value === '/api/rendered-page';
+  });
+
+  const response = await request.get('/api/rendered-page');
+  expect(await response.text()).toContain('The URL of this page also matches the pattern of its parametrized sibling.');
+
+  const rootSpan = await rootSpanPromise;
+
+  expect(rootSpan.name).toBe('GET');
+});
+
+test('does not name the root span of a failed server route after a page that matches its URL too', async ({
+  request,
+}) => {
+  const rootSpanPromise = waitForStreamedSpan('nuxt-4', span => {
+    return span.is_segment && span.attributes[URL_PATH]?.value === '/catch-all/server-error';
+  });
+
+  // Nuxt renders its error page only for a request that accepts HTML.
+  const response = await request.get('/catch-all/server-error', { headers: { accept: 'text/html' } });
+  expect(response.status()).toBe(500);
+
+  const rootSpan = await rootSpanPromise;
+
+  expect(rootSpan.name).toBe('GET');
+});
+
 test('names the root span of a failed API route after its route', async ({ request }) => {
   const rootSpanPromise = waitForStreamedSpan('nuxt-4', span => {
     return span.is_segment && span.attributes[URL_PATH]?.value === '/api/param-error/1234';

@@ -157,6 +157,21 @@ test('does not name the root span of a page after an API route that the page fet
   expect(Object.keys(rootSpan.attributes).filter(key => key.endsWith('.userId'))).toEqual([]);
 });
 
+test('keeps the route of a page that an API route renders off the root span of the API route', async ({ request }) => {
+  test.skip(isViteServer, NITRO_ONLY);
+
+  const rootSpanPromise = waitForStreamedSpan('nuxt-5', span => {
+    return span.is_segment && span.attributes[URL_PATH]?.value === '/api/rendered-page';
+  });
+
+  const response = await request.get('/api/rendered-page');
+  expect(await response.text()).toContain('The URL of this page also matches the pattern of its parametrized sibling.');
+
+  const rootSpan = await rootSpanPromise;
+
+  expect(rootSpan.name).toBe('GET');
+});
+
 test('names the root span of a failed API route after its route', async ({ request }) => {
   test.skip(isViteServer, NITRO_ONLY);
 
