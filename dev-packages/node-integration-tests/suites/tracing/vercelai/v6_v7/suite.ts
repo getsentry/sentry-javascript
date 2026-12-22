@@ -1532,12 +1532,20 @@ export function registerVercelAiStreamingTests(version: '6' | '7', vercelAiVersi
           events.push(event);
         };
 
-        await createRunner().ignore('span').expect({ event: collect }).expect({ event: collect }).start().completed();
+        await createRunner()
+          .ignore('span')
+          .expect({ event: collect })
+          .expect({ event: collect })
+          .expect({ event: collect })
+          .start()
+          .completed();
 
-        const [error, done] = events;
+        const [error, reportedByApp, done] = events;
         expect(error?.exception?.values).toHaveLength(1);
         expect(error?.exception?.values?.[0]?.value).toBe('Provider is down');
         expect(error?.exception?.values?.[0]?.mechanism).toEqual({ type: 'auto.ai.vercelai', handled: false });
+        expect(reportedByApp?.exception?.values?.[0]?.value).toBe('Reported by the app');
+        expect(reportedByApp?.tags).toEqual({ reportedBy: 'app' });
         // Any other captured error would arrive in place of this message.
         expect(done?.message).toBe('done');
         expect(error?.contexts?.trace?.trace_id).toBe(done?.contexts?.trace?.trace_id);

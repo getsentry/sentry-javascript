@@ -44,7 +44,10 @@ export function subscribeStreamTextErrors(tracingChannel: VercelAiTracingChannel
       const onError = ({ error }: { error: unknown }): void => {
         if (!isCallerAbort(options.abortSignal as AbortSignal | undefined)) {
           capture.captured = true;
-          captureStreamTextError(error, span);
+          // An app can also report the error from the stream, which it reads after `onError` ran. Its event is the
+          // better one, and once it is captured, the client drops ours.
+          // oxlint-disable-next-line sdk/require-timer-unref -- the process must not exit before the capture
+          setTimeout(() => captureStreamTextError(error, span), 0);
         }
         if (!isV4) {
           // oxlint-disable-next-line no-console, sdk/no-unsandboxed-console -- this is the log of the app, not of the SDK
