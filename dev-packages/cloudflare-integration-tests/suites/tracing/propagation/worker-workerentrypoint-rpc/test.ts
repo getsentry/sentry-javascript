@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Event, SerializedStreamedSpan } from '@sentry/core';
+import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { createRunner } from '../../../../runner';
 import { getSpanOp, getSpansFromEnvelope } from '../../../../spanUtils';
 
@@ -18,7 +19,7 @@ it('propagates trace from Worker (ExportedHandler) to WorkerEntrypoint via servi
 
       // Main worker HTTP server segment span
       expect(getSpanOp(segmentSpan!)).toBe('http.server');
-      expect(segmentSpan?.attributes['sentry.origin']).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
+      expect(segmentSpan?.attributes[SENTRY_ORIGIN]).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
       expect(segmentSpan?.attributes['url.path']).toEqual({ type: 'string', value: '/call-entrypoint' });
       workerSpan = segmentSpan;
     })
@@ -27,7 +28,7 @@ it('propagates trace from Worker (ExportedHandler) to WorkerEntrypoint via servi
 
       // WorkerEntrypoint HTTP server segment span (from service binding fetch)
       expect(getSpanOp(segmentSpan!)).toBe('http.server');
-      expect(segmentSpan?.attributes['sentry.origin']).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
+      expect(segmentSpan?.attributes[SENTRY_ORIGIN]).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
       expect(segmentSpan?.attributes['url.path']).toEqual({ type: 'string', value: '/answer' });
       entrypointSpan = segmentSpan;
     })
@@ -88,7 +89,7 @@ it('instruments inherited custom WorkerEntrypoint RPC methods and strips metadat
       const segmentSpan = getSpansFromEnvelope(envelope).find(span => span.is_segment);
 
       expect(getSpanOp(segmentSpan!)).toBe('http.server');
-      expect(segmentSpan?.attributes['sentry.origin']).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
+      expect(segmentSpan?.attributes[SENTRY_ORIGIN]).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
       expect(segmentSpan?.attributes['url.path']).toEqual({ type: 'string', value: '/call-entrypoint-rpc' });
       callerSpan = segmentSpan;
     })
@@ -97,7 +98,7 @@ it('instruments inherited custom WorkerEntrypoint RPC methods and strips metadat
 
       expect(segmentSpan?.name).toBe('get');
       expect(getSpanOp(segmentSpan!)).toBe('rpc');
-      expect(segmentSpan?.attributes['sentry.origin']).toEqual({
+      expect(segmentSpan?.attributes[SENTRY_ORIGIN]).toEqual({
         type: 'string',
         value: 'auto.faas.cloudflare.worker_entrypoint',
       });
@@ -108,7 +109,7 @@ it('instruments inherited custom WorkerEntrypoint RPC methods and strips metadat
 
       expect(segmentSpan?.name).toBe('inherited');
       expect(getSpanOp(segmentSpan!)).toBe('rpc');
-      expect(segmentSpan?.attributes['sentry.origin']).toEqual({
+      expect(segmentSpan?.attributes[SENTRY_ORIGIN]).toEqual({
         type: 'string',
         value: 'auto.faas.cloudflare.worker_entrypoint',
       });
@@ -186,7 +187,7 @@ it('does not inject RPC trace metadata into receiver calls when rpcTracePropagat
       const segmentSpan = getSpansFromEnvelope(envelope).find(span => span.is_segment);
 
       expect(getSpanOp(segmentSpan!)).toBe('http.server');
-      expect(segmentSpan?.attributes['sentry.origin']).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
+      expect(segmentSpan?.attributes[SENTRY_ORIGIN]).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
       expect(segmentSpan?.attributes['url.path']).toEqual({
         type: 'string',
         value: '/call-entrypoint-rpc-no-propagation',

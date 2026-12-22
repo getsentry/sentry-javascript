@@ -19,12 +19,14 @@ import {
   GEN_AI_USAGE_INPUT_TOKENS,
   GEN_AI_USAGE_OUTPUT_TOKENS,
   GEN_AI_USAGE_TOTAL_TOKENS,
+  SENTRY_ENVIRONMENT,
+  SENTRY_OP,
+  SENTRY_ORIGIN,
   SENTRY_SDK_NAME,
   SENTRY_SDK_VERSION,
   SENTRY_SEGMENT_ID,
   SENTRY_SEGMENT_NAME,
   SENTRY_TRACE_LIFECYCLE,
-  SENTRY_ENVIRONMENT,
 } from '@sentry/conventions/attributes';
 import { SDK_VERSION } from '@sentry/core';
 import { createRunner } from '../../../runner';
@@ -58,8 +60,8 @@ it('traces Google GenAI chat, generateContent, and embedContent calls', async ({
         status: 'ok',
         is_segment: false,
         attributes: {
-          'sentry.origin': { value: 'auto.ai.google_genai', type: 'string' },
-          'sentry.op': { value: 'gen_ai.chat', type: 'string' },
+          [SENTRY_ORIGIN]: { value: 'auto.ai.google_genai', type: 'string' },
+          [SENTRY_OP]: { value: 'gen_ai.chat', type: 'string' },
           [GEN_AI_PROVIDER_NAME]: { value: 'google_genai', type: 'string' },
           [GEN_AI_OPERATION_NAME]: { value: 'chat', type: 'string' },
           [GEN_AI_REQUEST_MODEL]: { value: 'gemini-1.5-pro', type: 'string' },
@@ -113,8 +115,8 @@ it('traces Google GenAI chat, generateContent, and embedContent calls', async ({
         status: 'ok',
         is_segment: false,
         attributes: {
-          'sentry.origin': { value: 'auto.ai.google_genai', type: 'string' },
-          'sentry.op': { value: 'gen_ai.generate_content', type: 'string' },
+          [SENTRY_ORIGIN]: { value: 'auto.ai.google_genai', type: 'string' },
+          [SENTRY_OP]: { value: 'gen_ai.generate_content', type: 'string' },
           [GEN_AI_PROVIDER_NAME]: { value: 'google_genai', type: 'string' },
           [GEN_AI_OPERATION_NAME]: { value: 'generate_content', type: 'string' },
           [GEN_AI_REQUEST_MODEL]: { value: 'gemini-1.5-flash', type: 'string' },
@@ -153,8 +155,8 @@ it('traces Google GenAI chat, generateContent, and embedContent calls', async ({
         status: 'ok',
         is_segment: false,
         attributes: {
-          'sentry.origin': { value: 'auto.ai.google_genai', type: 'string' },
-          'sentry.op': { value: 'gen_ai.embeddings', type: 'string' },
+          [SENTRY_ORIGIN]: { value: 'auto.ai.google_genai', type: 'string' },
+          [SENTRY_OP]: { value: 'gen_ai.embeddings', type: 'string' },
           [GEN_AI_PROVIDER_NAME]: { value: 'google_genai', type: 'string' },
           [GEN_AI_OPERATION_NAME]: { value: 'embeddings', type: 'string' },
           [GEN_AI_REQUEST_MODEL]: { value: 'text-embedding-004', type: 'string' },
