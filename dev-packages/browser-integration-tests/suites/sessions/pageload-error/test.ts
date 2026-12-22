@@ -17,8 +17,11 @@ sentryTest('sends an unhandled session only once', async ({ getLocalTestUrl, pag
   await page.goto(url);
   const erroredSession = await erroredSessionPromise;
 
-  // Idle callbacks run in order, so the SDK's deferred initial send has happened once this resolves.
-  await page.evaluate(() => new Promise<void>(resolve => requestIdleCallback(() => resolve())));
+  // Callbacks run in order, so the SDK's deferred initial send has happened once this resolves.
+  // Like the SDK, fall back to `setTimeout` because WebKit has no `requestIdleCallback`.
+  await page.evaluate(
+    () => new Promise<void>(resolve => (window.requestIdleCallback || window.setTimeout)(() => resolve())),
+  );
   await page.locator('#set-user').click();
 
   // The navigation session is sent after the errored session was ended.
