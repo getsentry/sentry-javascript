@@ -59,6 +59,9 @@ import { applyBeforeSendSpanCallback } from './tracing/spans/beforeSendSpan';
 const ALREADY_SEEN_ERROR = "Not capturing exception because it's already been captured.";
 const MISSING_RELEASE_FOR_SESSION_ERROR = 'Discarded session because of missing or non-string release';
 
+// Sentry counts every update with a terminal status, so a session must not be sent again after it.
+const TERMINATED_SESSIONS = new WeakSet<Session>();
+
 const INTERNAL_ERROR_SYMBOL = Symbol.for('SentryInternalError');
 const DO_NOT_SEND_EVENT_SYMBOL = Symbol.for('SentryDoNotSendEventError');
 
@@ -351,9 +354,17 @@ export abstract class Client<O extends ClientOptions = ClientOptions> {
    * Captures a session.
    */
   public captureSession(session: Session): void {
+    if (TERMINATED_SESSIONS.has(session)) {
+      return;
+    }
+
     this.sendSession(session);
     // After sending, we set init false to indicate it's not the first occurrence
     updateSession(session, { init: false });
+
+    if (session.status !== 'ok') {
+      TERMINATED_SESSIONS.add(session);
+    }
   }
 
   /**
