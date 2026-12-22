@@ -39,9 +39,9 @@ export class LRUMap<K, V> {
   /** Remove an entry and return the entry if it was in the cache */
   public remove(key: K): V | undefined {
     const value = this._cache.get(key);
-    if (value) {
-      this._cache.delete(key);
-    }
+    // Delete unconditionally: Map.delete is a no-op for a missing key, and a
+    // truthiness check would leave entries holding falsy values in the cache.
+    this._cache.delete(key);
     return value;
   }
 
