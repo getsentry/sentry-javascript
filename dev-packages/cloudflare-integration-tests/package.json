@@ -11,12 +11,15 @@
     "lint:fix": "oxlint . --fix --type-aware",
     "lint:types": "tsc --noEmit && tsc --noEmit -p suites/types/tsconfig.v4.json && tsc --noEmit -p suites/types/tsconfig.v5.json && tsc --noEmit -p suites/types/typegen/tsconfig.v4.json && tsc --noEmit -p suites/types/typegen/tsconfig.v5.json",
     "test": "vitest run",
+    "test:cf": "vitest run --project cf",
+    "test:wrangler": "vitest run --project wrangler",
     "test:watch": "pnpm run test --watch"
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "0.133.0",
     "@clickhouse/client-web": "^1.25.0",
     "@cloudflare/vite-plugin": "1.66.0",
+    "@cloudflare/vite-plugin-v2": "npm:@cloudflare/vite-plugin@2.2.0",
     "@cloudflare/workers-types": "^4.20260426.0",
     "@cloudflare/workers-types-v5": "npm:@cloudflare/workers-types@5.20260710.1",
     "@google/genai": "^1.20.0",
@@ -39,6 +42,7 @@
     "@tanstack/ai": "^1.8.0",
     "ai": "^7.1.14",
     "ai-v6": "npm:ai@^6.0.0",
+    "cf": "^1.2.0",
     "hono": "^4.13.7",
     "openai": "5.18.1",
     "prisma": "6.15.0",

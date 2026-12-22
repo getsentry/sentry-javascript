@@ -8,8 +8,14 @@ import type { AddressInfo } from 'net';
  *
  * This does no checks on the envelope, it just calls the callback if it managed to parse an envelope from the raw POST
  * body data.
+ *
+ * `host` is the address to listen on. Without it, the server listens on all interfaces, and another process can listen on
+ * the same port of `127.0.0.1` and get the requests.
  */
-export function createBasicSentryServer(onEnvelope: (env: Envelope) => void): Promise<[number, () => void]> {
+export function createBasicSentryServer(
+  onEnvelope: (env: Envelope) => void,
+  host?: string,
+): Promise<[number, () => void]> {
   const app = express();
 
   app.use(express.raw({ type: () => true, inflate: true, limit: '100mb' }));
@@ -28,7 +34,7 @@ export function createBasicSentryServer(onEnvelope: (env: Envelope) => void): Pr
   });
 
   return new Promise(resolve => {
-    const server = app.listen(0, () => {
+    const server = app.listen({ port: 0, host }, () => {
       const address = server.address() as AddressInfo;
       resolve([
         address.port,
@@ -44,7 +50,8 @@ type HeaderAssertCallback = (headers: Record<string, string | string[] | undefin
 
 interface TestServer {
   get: (path: string, callback: HeaderAssertCallback, result?: number) => TestServer;
-  start: () => Promise<[string, () => void]>;
+  /** `host` is the address to listen on, and the host of the returned URL. The default is all interfaces. */
+  start: (host?: string) => Promise<[string, () => void]>;
 }
 
 /** Creates a test server that can be used to check headers */
@@ -57,7 +64,7 @@ export function createTestServer(): TestServer {
       gets.push([path, callback, result]);
       return server;
     },
-    start: async (): Promise<[string, () => void]> => {
+    start: async (host?: string): Promise<[string, () => void]> => {
       const app = express();
 
       for (const [path, callback, result] of gets) {
@@ -73,10 +80,10 @@ export function createTestServer(): TestServer {
       }
 
       return new Promise(resolve => {
-        const server = app.listen(0, () => {
+        const server = app.listen({ port: 0, host }, () => {
           const address = server.address() as AddressInfo;
           resolve([
-            `http://localhost:${address.port}`,
+            `http://${host ?? 'localhost'}:${address.port}`,
             () => {
               server.close();
               if (error) {

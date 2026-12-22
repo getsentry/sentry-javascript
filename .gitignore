@@ -65,6 +65,7 @@ packages/gatsby/gatsby-node.d.ts
 # intellij
 *.iml
 /**/.wrangler/*
+/**/.cloudflare/*
 
 
 # Local Claude Code settings that should not be committed
