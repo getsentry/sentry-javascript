@@ -9,9 +9,6 @@ outputs:
 runs:
   using: 'composite'
   steps:
-    - name: Install pnpm
-      uses: ./.github/actions/install-pnpm
-
     - name: Compute dependency cache key
       id: compute_lockfile_hash
       run: node ./scripts/dependency-hash-key.js >> "$GITHUB_OUTPUT"

@@ -43,7 +43,7 @@ pnpm run build && pnpm run build:tarball
 cd ../..
 ```
 
-**Option C: User Specifies Packages**
+**If the user names the packages**
 
 If the user says "I changed @sentry/node" or similar, rebuild just that package:
 
@@ -119,24 +119,6 @@ All tests completed successfully. Your SDK changes work correctly with this test
 - **Packed tarballs missing**: Run `pnpm run build:tarball` at the repo root, then `pnpm run test:prepare` in `dev-packages/e2e-tests`
 - **Build failures**: Fix build errors before running tests
 - **`ERR_PNPM_IGNORED_BUILDS`**: A dependency has a build script that the app's `allowBuilds` does not list. Add it to the app's `pnpm-workspace.yaml`: `true` if the app needs the script, `false` if the script only prints a message. `pnpm approve-builds <pkg>` (or `!<pkg>` for `false`) in the app's temp copy writes the entry there, so copy it back to the app
-
-## Common Test Applications
-
-Here are frequently tested applications:
-
-- `nextjs-14` - Next.js 14 App Router
-- `nextjs-15` - Next.js 15.x
-- `react-create-hash-router` - React with React Router
-- `node-express-esm-loader` - Node.js Express with ESM
-- `sveltekit-2` - SvelteKit 2.x
-- `remix-2` - Remix 2.x
-- `nuxt-3` - Nuxt 3.x
-
-To see all available test apps:
-
-```bash
-ls dev-packages/e2e-tests/test-applications/
-```
 
 ## Example Workflows
 

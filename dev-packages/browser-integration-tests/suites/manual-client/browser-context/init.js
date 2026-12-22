@@ -24,7 +24,6 @@ const client = new BrowserClient({
   dsn: 'https://public@dsn.ingest.sentry.io/1337',
   release: '0.0.1',
   environment: 'local',
-  sampleRate: 1.0,
   tracesSampleRate: 0.0,
   transport: makeFetchTransport,
   stackParser: defaultStackParser,
