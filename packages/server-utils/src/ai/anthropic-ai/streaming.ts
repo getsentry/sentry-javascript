@@ -10,7 +10,7 @@ import { mapAnthropicErrorToStatusMessage } from './utils';
 /**
  * State object used to accumulate information from a stream of Anthropic AI events.
  */
-interface StreamingState {
+export interface StreamingState {
   /** Collected response text fragments (for output recording). */
   responseTexts: string[];
   /** Reasons for finishing the response, as reported by the API. */
@@ -40,6 +40,22 @@ interface StreamingState {
       inputJsonParts: string[];
     }
   >;
+}
+
+export function createStreamingState(): StreamingState {
+  return {
+    responseTexts: [],
+    finishReasons: [],
+    responseId: '',
+    responseModel: '',
+    inputTokens: undefined,
+    promptTokens: undefined,
+    completionTokens: undefined,
+    cacheCreationInputTokens: undefined,
+    cacheReadInputTokens: undefined,
+    toolCalls: [],
+    activeToolBlocks: {},
+  };
 }
 
 /**
@@ -211,7 +227,7 @@ function hasOutput(event: AnthropicAiStreamingEvent): boolean {
  * @param recordOutputs - Whether to record outputs
  * @param span - The span to update
  */
-function processEvent(
+export function processEvent(
   event: AnthropicAiStreamingEvent,
   state: StreamingState,
   recordOutputs: boolean,
@@ -251,19 +267,7 @@ export function instrumentAsyncIterableStream(
   recordOutputs: boolean,
   beforeSpanEnd?: (result: GenAiSpanResult<never>) => void,
 ): AsyncGenerator<AnthropicAiStreamingEvent, void, unknown> {
-  const state: StreamingState = {
-    responseTexts: [],
-    finishReasons: [],
-    responseId: '',
-    responseModel: '',
-    inputTokens: undefined,
-    promptTokens: undefined,
-    completionTokens: undefined,
-    cacheCreationInputTokens: undefined,
-    cacheReadInputTokens: undefined,
-    toolCalls: [],
-    activeToolBlocks: {},
-  };
+  const state = createStreamingState();
   return traceStream(
     stream,
     event => processEvent(event, state, recordOutputs, span),
@@ -286,19 +290,7 @@ export function instrumentMessageStream<R extends { on: (...args: unknown[]) => 
   abortSignal?: AbortSignal,
   beforeSpanEnd?: (result: GenAiSpanResult<never>) => void,
 ): R {
-  const state: StreamingState = {
-    responseTexts: [],
-    finishReasons: [],
-    responseId: '',
-    responseModel: '',
-    inputTokens: undefined,
-    promptTokens: undefined,
-    completionTokens: undefined,
-    cacheCreationInputTokens: undefined,
-    cacheReadInputTokens: undefined,
-    toolCalls: [],
-    activeToolBlocks: {},
-  };
+  const state = createStreamingState();
 
   stream.on('streamEvent', (event: unknown) => {
     processEvent(event as AnthropicAiStreamingEvent, state, recordOutputs, span);

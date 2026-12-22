@@ -3,6 +3,7 @@ import { _INTERNAL_setSpanForScope, getCurrentScope, isObjectLike, stringify } f
 import { GEN_AI_INPUT_MESSAGES } from '@sentry/conventions/attributes';
 import type { GenAiOptions } from '../core/utils';
 import { getErrorStatus } from '../core/utils';
+import { traceModelCalls } from './model-calls';
 import { recordRunMessage, startRunSpan } from './run';
 import type { ClaudeMessage, ClaudeQueryParams } from './types';
 
@@ -21,9 +22,11 @@ export function traceRuns(
 ): { onMessage: (message: ClaudeMessage) => void; onEnd: (error?: unknown) => void } {
   // The SDK calls all hooks and in-process tools in this context, so its span has to be the current run.
   const queryScope = getCurrentScope();
+  const modelCalls = traceModelCalls(params, recording);
   let run: Span | undefined = firstRun;
 
   function endRun(error?: unknown): void {
+    modelCalls.onRunEnd();
     if (run === firstRun) {
       endFirstRun(error);
     } else if (run) {
@@ -37,6 +40,9 @@ export function traceRuns(
 
   return {
     onMessage(message) {
+      if (message.type === 'conversation_reset' || message.subtype === 'compact_boundary') {
+        modelCalls.onHistoryReset(message);
+      }
       // Every run begins with an `init` message.
       if (message.type === 'system' && message.subtype === 'init') {
         if (!run) {
@@ -48,6 +54,10 @@ export function traceRuns(
         if (inputs.length) {
           run.setAttribute(GEN_AI_INPUT_MESSAGES, stringify(inputs));
         }
+        modelCalls.onRunStart(message, inputs);
+      }
+      if (run) {
+        modelCalls.onMessage(message, run);
       }
       if (run && recordRunMessage(run, message, recording)) {
         endRun();

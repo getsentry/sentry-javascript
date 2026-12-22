@@ -7,6 +7,8 @@ import {
   GEN_AI_OUTPUT_MESSAGES,
   GEN_AI_PROVIDER_NAME,
   GEN_AI_REQUEST_MODEL,
+  GEN_AI_RESPONSE_FINISH_REASONS,
+  GEN_AI_RESPONSE_MODEL,
   GEN_AI_SYSTEM_INSTRUCTIONS,
   GEN_AI_USAGE_INPUT_TOKENS,
   GEN_AI_USAGE_OUTPUT_TOKENS,
@@ -14,7 +16,7 @@ import {
   SENTRY_OP,
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
-import { GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
+import { GEN_AI_CHAT, GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
 import { afterAll, describe, expect } from 'vitest';
 import type { createRunner } from '../../../utils/runner';
 import { cleanupChildProcesses, createEsmTests } from '../../../utils/runner';
@@ -39,12 +41,13 @@ function findSpan(spans: SerializedStreamedSpan[], name: string): SerializedStre
   return span!;
 }
 
-/** The spans that the integration created directly under the span named `parentName`. */
-function getChildren(spans: SerializedStreamedSpan[], parentName: string): SerializedStreamedSpan[] {
-  const parent = findSpan(spans, parentName);
-  return spans.filter(
-    span => span.parent_span_id === parent.span_id && span.attributes[SENTRY_ORIGIN]?.value === ORIGIN,
-  );
+/** The spans that the integration created directly under `parent`, which is a span or the name of one. */
+function getChildren(
+  spans: SerializedStreamedSpan[],
+  parent: SerializedStreamedSpan | string,
+): SerializedStreamedSpan[] {
+  const { span_id: parentId } = typeof parent === 'string' ? findSpan(spans, parent) : parent;
+  return spans.filter(span => span.parent_span_id === parentId && span.attributes[SENTRY_ORIGIN]?.value === ORIGIN);
 }
 
 function getAttributeValues(span: SerializedStreamedSpan | undefined): Record<string, unknown> {
@@ -90,6 +93,12 @@ describe('Claude Agent SDK integration', { timeout: 60_000 }, () => {
         expect(findSpan(spans, 'success').attributes['app.result']?.value).toBe('Paris');
         expect(findSpan(spans, 'app hook').parent_span_id).toBe(successRuns[0]!.span_id);
 
+        // Tracing turns on partial messages, but only an app that asks for them gets them.
+        expect(findSpan(spans, 'success').attributes['app.messages']?.value).toBe(
+          'session_title_changed init assistant success',
+        );
+        expect(findSpan(spans, 'partial messages').attributes['app.messages']?.value).toContain('stream_event');
+
         const failedRuns = getChildren(spans, 'error');
         expect(failedRuns).toHaveLength(1);
         expect(failedRuns[0]!.status).toBe('error');
@@ -121,6 +130,37 @@ describe('Claude Agent SDK integration', { timeout: 60_000 }, () => {
         const hookParents = spans.filter(span => span.name === 'chat hook').map(span => span.parent_span_id);
         expect(hookParents).toEqual(runs.map(run => run.span_id));
       });
+
+      test('creates a span for each model call', async () => {
+        const spans = await collectSpans(createRunner());
+
+        const [run] = getChildren(spans, 'success');
+        const calls = getChildren(spans, run!);
+        expect(calls).toHaveLength(1);
+        expect(calls[0]!.name).toBe('chat claude-haiku-5-5');
+        expect(calls[0]!.status).toBe('ok');
+        expect(getAttributeValues(calls[0])).toMatchObject({
+          [SENTRY_OP]: GEN_AI_CHAT,
+          [GEN_AI_OPERATION_NAME]: 'chat',
+          [GEN_AI_PROVIDER_NAME]: 'anthropic',
+          [GEN_AI_REQUEST_MODEL]: 'claude-haiku-5-5',
+          [GEN_AI_RESPONSE_MODEL]: 'claude-haiku-5-5',
+          [GEN_AI_RESPONSE_FINISH_REASONS]: '["end_turn"]',
+          [GEN_AI_CONVERSATION_ID]: run!.attributes[GEN_AI_CONVERSATION_ID]?.value,
+          [GEN_AI_USAGE_INPUT_TOKENS]: 10,
+          [GEN_AI_USAGE_OUTPUT_TOKENS]: 7,
+        });
+        expect(calls[0]!.attributes[GEN_AI_INPUT_MESSAGES]).toBeUndefined();
+        expect(calls[0]!.attributes[GEN_AI_OUTPUT_MESSAGES]).toBeUndefined();
+
+        const chatCalls = getChildren(spans, 'chat').map(chatRun => getChildren(spans, chatRun).length);
+        expect(chatCalls).toEqual([1, 1]);
+
+        const [failedRun] = getChildren(spans, 'error');
+        const failedCalls = getChildren(spans, failedRun!);
+        expect(failedCalls).toHaveLength(1);
+        expect(failedCalls[0]!.status).toBe('error');
+      });
     },
     OPTIONS,
   );
@@ -139,6 +179,30 @@ describe('Claude Agent SDK integration', { timeout: 60_000 }, () => {
           [GEN_AI_INPUT_MESSAGES]: '[{"role":"user","content":"What is the capital of France?"}]',
           [GEN_AI_OUTPUT_MESSAGES]: '[{"role":"assistant","parts":[{"type":"text","content":"Paris"}]}]',
         });
+
+        // A model call has the whole conversation as its input.
+        const [, secondRun] = getChildren(spans, 'chat');
+        expect(getAttributeValues(getChildren(spans, secondRun!)[0])).toMatchObject({
+          [GEN_AI_INPUT_MESSAGES]:
+            '[{"role":"user","content":"First question"},{"role":"assistant","content":[{"type":"text","text":"Paris"}]},{"role":"user","content":"Second question"}]',
+          [GEN_AI_OUTPUT_MESSAGES]:
+            '[{"role":"assistant","parts":[{"type":"text","content":"Paris"}],"finish_reason":"end_turn"}]',
+        });
+
+        // `/clear` and `/compact` are runs without a model call.
+        const [, , clearedRun] = getChildren(spans, 'cleared chat');
+        expect(getChildren(spans, clearedRun!)[0]!.attributes[GEN_AI_INPUT_MESSAGES]?.value).toBe(
+          '[{"role":"user","content":"/clear"},{"role":"user","content":"Second question"}]',
+        );
+        const [, , , compactedRun] = getChildren(spans, 'compacted chat');
+        const compactedInput = getChildren(spans, compactedRun!)[0]!.attributes[GEN_AI_INPUT_MESSAGES]?.value;
+        expect(JSON.parse(compactedInput as string)).toEqual([
+          { role: 'user', content: expect.stringContaining('continued from a previous conversation') },
+          // Claude Code keeps the last answer.
+          { role: 'assistant', content: [{ type: 'text', text: 'Paris' }] },
+          { role: 'user', content: expect.stringContaining('Compacted') },
+          { role: 'user', content: 'Third question' },
+        ]);
 
         expect(getChildren(spans, 'chat').map(run => run.attributes[GEN_AI_INPUT_MESSAGES]?.value)).toEqual([
           '[{"role":"user","content":"First question"}]',

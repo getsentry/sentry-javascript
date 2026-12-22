@@ -2,11 +2,11 @@ import * as diagnosticsChannel from '../utils/diagnosticsChannel';
 import type { IntegrationFn } from '@sentry/core';
 import { defineIntegration } from '@sentry/core';
 import { CLAUDE_AGENT_SDK_INTEGRATION_NAME } from '../ai/claude-agent-sdk/constants';
-import { observeClaudeMessages } from '../ai/claude-agent-sdk/messages';
+import { isPartialMessage, observeClaudeMessages } from '../ai/claude-agent-sdk/messages';
 import { startRunSpan } from '../ai/claude-agent-sdk/run';
 import { sendsClaudeTelemetryToSentry } from '../ai/claude-agent-sdk/telemetry-env';
 import { observePrompt, traceRuns } from '../ai/claude-agent-sdk/trace-runs';
-import type { ClaudeQueryParams } from '../ai/claude-agent-sdk/types';
+import type { ClaudeMessage, ClaudeQueryParams } from '../ai/claude-agent-sdk/types';
 import type { GenAiOptions } from '../ai/core/utils';
 import { markCancelledIfAborted, resolveAIRecordingOptions } from '../ai/core/utils';
 import { CHANNELS } from '../orchestrion/channels';
@@ -27,6 +27,8 @@ const _claudeAgentSDKIntegration = ((options: GenAiOptions = {}) => {
 interface ClaudeQueryContext extends OrchestrionChannelContext {
   /** The messages read from an iterable prompt that no run has as its input yet. */
   _sentryPrompts?: unknown[];
+  /** Whether we turned on `includePartialMessages`, so the app must not get the messages that it adds. */
+  _sentryHidePartialMessages?: boolean;
 }
 
 function instrumentClaudeAgentSdk(options: GenAiOptions): void {
@@ -40,9 +42,15 @@ function instrumentClaudeAgentSdk(options: GenAiOptions): void {
 
       const { recordInputs } = resolveAIRecordingOptions(options);
       const span = startRunSpan(params, recordInputs);
-      if (recordInputs && span.isRecording()) {
+      if (span.isRecording()) {
         data._sentryPrompts = [];
-        data.arguments[0] = { ...params, prompt: observePrompt(params.prompt, data._sentryPrompts) };
+        data._sentryHidePartialMessages = !params.options?.includePartialMessages;
+        data.arguments[0] = {
+          ...params,
+          prompt: recordInputs ? observePrompt(params.prompt, data._sentryPrompts) : params.prompt,
+          // Only partial messages have the output tokens of each model call, which Sentry needs to add up the cost.
+          options: { ...params.options, includePartialMessages: true },
+        };
       }
       return span;
     },
@@ -64,7 +72,9 @@ function instrumentClaudeAgentSdk(options: GenAiOptions): void {
           resolveAIRecordingOptions(options),
           data._sentryPrompts ?? [],
         );
-        return observeClaudeMessages(data.result, onMessage, onEnd);
+        const isHidden = (message: ClaudeMessage): boolean =>
+          !!data._sentryHidePartialMessages && isPartialMessage(message);
+        return observeClaudeMessages(data.result, isHidden, onMessage, onEnd);
       },
     },
   );

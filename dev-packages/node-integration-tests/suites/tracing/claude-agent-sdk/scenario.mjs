@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -23,7 +24,11 @@ function mockAnthropicApi() {
     } else {
       streamSseEvents(
         res,
-        anthropicMessageStream(req.body.model, { content: 'Paris', usage: { input_tokens: 10, output_tokens: 7 } }),
+        anthropicMessageStream(req.body.model, {
+          id: randomUUID(),
+          content: 'Paris',
+          usage: { input_tokens: 10, output_tokens: 7 },
+        }),
         { eventNames: true },
       );
     }
@@ -42,6 +47,17 @@ async function* chat(...questions) {
   }
 }
 
+let onAnswer;
+
+// Waits for each answer before it sends the next message.
+async function* conversation(...questions) {
+  for await (const message of chat(...questions)) {
+    const answer = new Promise(resolve => (onAnswer = resolve));
+    yield message;
+    await answer;
+  }
+}
+
 async function run() {
   const server = await startMockServer(mockAnthropicApi());
   // The CLI must not read or change the settings of the user who runs the tests.
@@ -57,13 +73,17 @@ async function run() {
 
   async function runAgent(name, prompt, options) {
     await Sentry.startSpan({ name }, async () => {
+      const messages = [];
       try {
         for await (const message of query({
           prompt,
           options: { cwd: home, env, model: 'claude-haiku-5-5', settingSources: [], title: 'Test', ...options },
         })) {
+          messages.push(message.status ?? message.subtype ?? message.type);
           if (message.type === 'result') {
             Sentry.getActiveSpan().setAttribute('app.result', message.result);
+            Sentry.getActiveSpan().setAttribute('app.messages', messages.join(' '));
+            onAnswer?.();
           }
         }
       } catch (error) {
@@ -79,9 +99,12 @@ async function run() {
         UserPromptSubmit: [{ hooks: [async () => Sentry.startSpan({ name: 'app hook' }, () => ({}))] }],
       },
     });
+    await runAgent('partial messages', 'What is the capital of France?', { includePartialMessages: true });
     await runAgent('chat', chat('First question', 'Second question'), {
       hooks: { Stop: [{ hooks: [async () => Sentry.startSpan({ name: 'chat hook' }, () => ({}))] }] },
     });
+    await runAgent('cleared chat', conversation('First question', '/clear', 'Second question'));
+    await runAgent('compacted chat', conversation('First question', 'Second question', '/compact', 'Third question'));
     await runAgent('error', 'Fail please');
     await Sentry.withIsolationScope(() => {
       Sentry.setConversationId('set-by-app');

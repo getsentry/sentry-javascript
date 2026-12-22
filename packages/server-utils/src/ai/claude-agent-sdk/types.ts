@@ -1,3 +1,5 @@
+import type { AnthropicAiStreamingEvent } from '../anthropic-ai/types';
+
 /** Structural types for the parts of `@anthropic-ai/claude-agent-sdk` that we read. */
 
 export interface ClaudeQueryParams {
@@ -10,6 +12,7 @@ export interface ClaudeQueryOptions {
   /** The name of the agent that runs the main thread. */
   agent?: string;
   env?: Record<string, string | undefined>;
+  includePartialMessages?: boolean;
   model?: string;
   /** The path of a settings file, or settings. */
   settings?: string | { env?: Record<string, string | undefined> };
@@ -19,9 +22,20 @@ export interface ClaudeQueryOptions {
 export interface ClaudeMessage {
   type?: string;
   subtype?: string;
+  uuid?: string;
   session_id?: string;
+  /** Set on the messages of a subagent: the tool call that started it. */
+  parent_tool_use_id?: string | null;
+  /** On `stream_event` messages. */
+  event?: AnthropicAiStreamingEvent;
   /** On `assistant` and `user` messages, in the format of the Anthropic API. */
   message?: { role?: string; content?: unknown };
+  /** On the `assistant` message that stands in for a failed model call. */
+  error?: string;
+  /** On `system` messages with subtype `status`. */
+  status?: string | null;
+  /** On `system` messages with subtype `compact_boundary`: the messages that stay, after the summary (the anchor). */
+  compact_metadata?: { preserved_messages?: { anchor_uuid?: string; uuids?: string[] } };
   /** On `system` messages with subtype `init`. */
   model?: string;
   /** On `result` messages. */
