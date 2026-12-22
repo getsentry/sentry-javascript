@@ -1,5 +1,5 @@
 /* eslint-disable max-lines */
-import type { Page, Request } from '@playwright/test';
+import { expect, type Page, type Request } from '@playwright/test';
 import type {
   ClientReport,
   Envelope,
@@ -154,6 +154,52 @@ export const countEnvelopes = async (
 
   return countPromise;
 };
+
+/**
+ * Starts to count envelopes of a type, and returns a function that reads the current count.
+ *
+ * To check that nothing was sent, flush the client before you read the count. The flush only resolves after all
+ * requests got their response, so the count includes every request that was started before it.
+ */
+export function startCountingEnvelopes(page: Page, envelopeType: EnvelopeItemType): () => number {
+  let count = 0;
+
+  page.on('request', request => {
+    if (envelopeUrlRegex.test(request.url()) && getEnvelopeType(request) === envelopeType) {
+      count++;
+    }
+  });
+
+  return () => count;
+}
+
+/**
+ * Wait until the browser offline transport has stored this number of envelopes in its queue.
+ */
+export async function waitForOfflineQueueLength(page: Page, length: number): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          new Promise<number>((resolve, reject) => {
+            const openRequest = indexedDB.open('sentry-offline');
+            // The SDK may not have created the database yet, so create it in the same way.
+            openRequest.onupgradeneeded = () => openRequest.result.createObjectStore('queue');
+            openRequest.onerror = () => reject(openRequest.error);
+            openRequest.onsuccess = () => {
+              const db = openRequest.result;
+              const countRequest = db.transaction('queue').objectStore('queue').count();
+              countRequest.onerror = () => reject(countRequest.error);
+              countRequest.onsuccess = () => {
+                db.close();
+                resolve(countRequest.result);
+              };
+            };
+          }),
+      ),
+    )
+    .toBe(length);
+}
 
 /**
  * Run script inside the test environment.

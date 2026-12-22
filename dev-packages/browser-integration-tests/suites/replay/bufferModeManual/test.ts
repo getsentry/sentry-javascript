@@ -1,4 +1,5 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import type * as Sentry from '@sentry/browser';
 import type { replayIntegration as actualReplayIntegration } from '@sentry/replay';
 import type { ReplayContainer } from '@sentry/replay/build/npm/types/types';
 import { sentryTest } from '../../../utils/fixtures';
@@ -13,6 +14,25 @@ import {
 } from '../../../utils/replayHelpers';
 
 sentryTest.skip(shouldSkipReplayTest());
+
+type WindowWithSentEvents = Window & { Sentry: typeof Sentry; _sentEvents: number };
+
+async function trackSentEvents(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const win = window as unknown as WindowWithSentEvents;
+    win._sentEvents = 0;
+    win.Sentry.getClient()!.on('afterSendEvent', () => {
+      win._sentEvents++;
+    });
+  });
+}
+
+/**
+ * Replay links an error only after the response arrives, so it is not enough to wait for the request.
+ */
+async function waitForSentEvents(page: Page, count: number): Promise<void> {
+  await page.waitForFunction(count => (window as unknown as WindowWithSentEvents)._sentEvents >= count, count);
+}
 
 sentryTest(
   '[buffer-mode] manually start buffer mode and capture buffer',
@@ -49,9 +69,10 @@ sentryTest(
     const url = await getLocalTestUrl({ testDir: __dirname, skipDsnRouteHandler: true });
 
     await page.goto(url);
+    await trackSentEvents(page);
     await page.locator('#go-background').click();
     await page.locator('#error').click();
-    await new Promise(resolve => setTimeout(resolve, 1000));
+    await waitForSentEvents(page, 1);
 
     // error, no replays
     await reqErrorPromise;
@@ -80,7 +101,7 @@ sentryTest(
     await page.locator('#log').click();
     await page.locator('#go-background').click();
     await page.locator('#error2').click();
-    await new Promise(resolve => setTimeout(resolve, 1000));
+    await waitForSentEvents(page, 2);
 
     // 2 errors
     await reqErrorPromise;
@@ -194,9 +215,10 @@ sentryTest(
     const url = await getLocalTestUrl({ testDir: __dirname, skipDsnRouteHandler: true });
 
     await page.goto(url);
+    await trackSentEvents(page);
     await page.locator('#go-background').click();
     await page.locator('#error').click();
-    await new Promise(resolve => setTimeout(resolve, 1000));
+    await waitForSentEvents(page, 1);
 
     // error, no replays
     await reqErrorPromise;
@@ -224,7 +246,7 @@ sentryTest(
     await page.locator('#log').click();
     await page.locator('#go-background').click();
     await page.locator('#error2').click();
-    await new Promise(resolve => setTimeout(resolve, 1000));
+    await waitForSentEvents(page, 2);
 
     // 2 errors
     await reqErrorPromise;
@@ -424,6 +446,7 @@ sentryTest('[buffer-mode] can sample on each error event', async ({ getLocalTest
   const url = await getLocalTestUrl({ testDir: __dirname, skipDsnRouteHandler: true });
 
   await page.goto(url);
+  await trackSentEvents(page);
   // Start buffering and assert that it is enabled
   expect(
     await page.evaluate(() => {
@@ -437,7 +460,7 @@ sentryTest('[buffer-mode] can sample on each error event', async ({ getLocalTest
 
   await page.locator('#go-background').click();
   await page.locator('#error').click();
-  await new Promise(resolve => setTimeout(resolve, 1000));
+  await waitForSentEvents(page, 1);
 
   // 1 unsampled error, no replay
   const reqError0 = await reqErrorPromise0;
