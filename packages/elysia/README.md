@@ -14,7 +14,7 @@
 [![npm dm](https://img.shields.io/npm/dm/@sentry/elysia.svg)](https://www.npmjs.com/package/@sentry/elysia)
 [![npm dt](https://img.shields.io/npm/dt/@sentry/elysia.svg)](https://www.npmjs.com/package/@sentry/elysia)
 
-The official Sentry SDK for monitoring Elysia applications on Bun and Node.js. Supports Elysia 1.4 and newer 1.x releases, and Elysia 2 starting with `2.0.0-rc.10`.
+The official Sentry SDK for monitoring Elysia applications.
 
 > NOTICE: This package is in alpha state and may be subject to breaking changes.
 

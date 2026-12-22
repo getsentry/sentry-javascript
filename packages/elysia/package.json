@@ -37,7 +37,7 @@
     "@sentry/conventions": "^0.38.0"
   },
   "peerDependencies": {
-    "elysia": "^1.4.0 || ^2.0.0-rc.10"
+    "elysia": "^1.4.0 || ^2.0.0-rc.9"
   },
   "devDependencies": {
     "@sentry-internal/rollup-utils": "11.28.0",

@@ -13,7 +13,7 @@
   "dependencies": {
     "@sentry/elysia": "latest || *",
     "@elysia/node": "2.0.0-rc.2",
-    "elysia": "2.0.0-rc.10"
+    "elysia": "2.0.0-rc.9"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",
