@@ -15,7 +15,6 @@ import {
   _INTERNAL_captureOptionsSetByUser,
   applySdkMetadata,
   consoleIntegration,
-  conversationIdIntegration,
   debug,
   dedupeIntegration,
   eventFiltersIntegration,
@@ -38,7 +37,6 @@ export function getDefaultIntegrations(_options: BrowserOptions = {}): Integrati
   return [
     eventFiltersIntegration(),
     functionToStringIntegration(),
-    conversationIdIntegration(),
     breadcrumbsIntegration(),
     consoleIntegration(),
     globalHandlersIntegration(),

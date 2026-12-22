@@ -2,7 +2,6 @@ import type { Client, Integration, Options } from '@sentry/core';
 import {
   _INTERNAL_captureOptionsSetByUser,
   consoleIntegration,
-  conversationIdIntegration,
   dedupeIntegration,
   eventFiltersIntegration,
   functionToStringIntegration,
@@ -36,7 +35,6 @@ export function getDefaultIntegrations(_options: Options): Integration[] {
   return [
     eventFiltersIntegration(),
     functionToStringIntegration(),
-    conversationIdIntegration(),
     browserApiErrorsIntegration(),
     breadcrumbsIntegration(),
     consoleIntegration(),
