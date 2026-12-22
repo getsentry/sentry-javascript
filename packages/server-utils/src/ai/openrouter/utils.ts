@@ -137,7 +137,6 @@ function toOutputMessage(choice: Record<string, unknown>): GenAiOutputMessage {
     // The conventions record media output by modality only, and leave out audio transcripts for now.
     parts: isObjectLike(message?.audio) ? [{ type: 'blob', modality: 'audio' }] : undefined,
     toolCalls: Array.isArray(message?.toolCalls) ? message.toolCalls : undefined,
-    finishReason: typeof choice.finishReason === 'string' ? choice.finishReason : undefined,
   };
 }
 

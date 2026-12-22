@@ -142,7 +142,6 @@ describe('OpenRouter integration', () => {
                     { type: 'text', content: 'Let me check the weather.' },
                     { type: 'tool_call', id: 'call_1', name: 'get_weather', arguments: '{"city":"Paris"}' },
                   ],
-                  finish_reason: 'tool_calls',
                 },
               ]),
               'test.start': 'openai/gpt-4o-mini',
@@ -158,15 +157,12 @@ describe('OpenRouter integration', () => {
                     { type: 'text', content: 'Let me check the weather.' },
                     { type: 'tool_call', id: 'call_1', name: 'get_weather', arguments: '{"city":"Paris"}' },
                   ],
-                  finish_reason: 'tool_calls',
                 },
               ]),
             );
             // Audio output is recorded by modality only, without its data or transcript.
             expect(spans['openai/gpt-audio']!.attributes[GEN_AI_OUTPUT_MESSAGES]?.value).toBe(
-              JSON.stringify([
-                { role: 'assistant', parts: [{ type: 'blob', modality: 'audio' }], finish_reason: 'stop' },
-              ]),
+              JSON.stringify([{ role: 'assistant', parts: [{ type: 'blob', modality: 'audio' }] }]),
             );
             expect(spans['openai/gpt-stream']!.attributes['test.end']?.value).toBe('no response');
             expect(spans['openai/gpt-stream-error']!.attributes['test.end']?.value).toBe('error');
