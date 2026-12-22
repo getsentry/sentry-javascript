@@ -1,4 +1,4 @@
-import { addPlugin, addPluginTemplate, addTemplate, addVitePlugin, createResolver, defineNuxtModule } from '@nuxt/kit';
+import { addPlugin, addPluginTemplate, addVitePlugin, createResolver, defineNuxtModule } from '@nuxt/kit';
 // Needed to make TS evaluate the augmentation of Nitro types (https://github.com/nuxt/nuxt/pull/34039)
 import type {} from '@nuxt/nitro-server';
 
@@ -13,10 +13,9 @@ import { NUXT_RELEASE_RUNTIME_CONFIG_KEY, setupSourceMaps } from './vite/sourceM
 import { enableNuxtTracingChannels } from './vite/tracingChannel';
 import { findCloudflareOptionsFile, findDefaultSdkInitFile, resolveServerApi } from './vite/utils';
 import { setupViteServer } from './vite/viteServer';
-import { stringifyForCodeInjection, warnOnConflictingSourceMapOptions } from '@sentry/core';
+import { warnOnConflictingSourceMapOptions } from '@sentry/core';
 
 export type ModuleOptions = SentryNuxtModuleOptions;
-type NuxtPageSubset = { file?: string; path: string };
 
 export default defineNuxtModule<ModuleOptions>({
   meta: {
@@ -90,8 +89,6 @@ export default defineNuxtModule<ModuleOptions>({
 
     const serverConfigFile = await findDefaultSdkInitFile('server', nuxt, moduleOptions);
     const cloudflareOptionsFile = await findCloudflareOptionsFile(nuxt, moduleOptions);
-    const nuxtMajor = parseInt((nuxt as unknown as { _version: string })._version?.split('.')[0] ?? '3', 10);
-    const isMinNuxtV4 = nuxtMajor >= 4;
 
     // Only when the module also sets up the server SDK, which subscribes to the channels.
     if (serverConfigFile || cloudflareOptionsFile) {
@@ -120,11 +117,7 @@ export default defineNuxtModule<ModuleOptions>({
 
     // Names the server spans of pages after their route, with the SDK set up from the server config, from
     // `sentry.cloudflare.config.ts` or from `sentryCloudflareNitroPlugin`.
-    if (isMinNuxtV4) {
-      addPlugin({ src: moduleDirResolver.resolve('./runtime/plugins/route-detector.server'), mode: 'server' });
-    } else {
-      addPlugin({ src: moduleDirResolver.resolve('./runtime/plugins/route-detector-legacy.server'), mode: 'server' });
-    }
+    addPlugin({ src: moduleDirResolver.resolve('./runtime/plugins/route-detector.server'), mode: 'server' });
 
     if ((nuxt.options.experimental as { ssrErrorBoundary?: boolean }).ssrErrorBoundary) {
       addPlugin({ src: moduleDirResolver.resolve('./runtime/plugins/error-boundary.server'), mode: 'server' });
@@ -134,37 +127,6 @@ export default defineNuxtModule<ModuleOptions>({
       // The bundler plugins do not get `sourcemaps.delete`.
       warnOnConflictingSourceMapOptions(moduleOptions.sourcemaps);
       setupSourceMaps(moduleOptions, nuxt, addVitePlugin, !!clientConfigFile, serverApi === 'nuxt');
-    }
-
-    let pagesData: NuxtPageSubset[] = [];
-
-    nuxt.hooks.hook('pages:extend', pages => {
-      pagesData = pages
-        .map(page => ({ file: page.file, path: page.path }))
-        .filter(page => {
-          // Check for dynamic parameter (e.g., :userId or [userId])
-          return page.path.includes(':') || page?.file?.includes('[');
-        });
-    });
-
-    if (isMinNuxtV4) {
-      const pagesDataVirtualModuleId = '#sentry/nuxt-pages-data.mjs';
-
-      // Vite virtual plugin (for the Vite SSR build, where addPlugin mode:'server' plugins are bundled)
-      addVitePlugin({
-        name: 'sentry-nuxt-pages-data-virtual',
-        resolveId: (id: string) => (id === pagesDataVirtualModuleId ? `\0${pagesDataVirtualModuleId}` : null),
-        load: (id: string) =>
-          id === `\0${pagesDataVirtualModuleId}`
-            ? `export default ${stringifyForCodeInjection(pagesData, null, 2)};`
-            : undefined,
-      });
-    } else {
-      // Nuxt v3: register as a build template (accessible via #build/)
-      addTemplate({
-        filename: 'sentry--nuxt-pages-data.mjs',
-        getContents: () => `export default ${stringifyForCodeInjection(pagesData, null, 2)};`,
-      });
     }
 
     // Add the sentry config file to the include array

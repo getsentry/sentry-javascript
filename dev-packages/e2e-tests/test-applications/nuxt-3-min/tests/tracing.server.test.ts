@@ -1,9 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { getSpanOp, waitForStreamedSpan } from '@sentry-internal/test-utils';
 
-// Parametrization does not work in Nuxt 3.7 yet, so server segments keep a method-only name and
-// have to be selected via their `url.path` attribute.
-
 test('sends a server root span on pageload', async ({ page }) => {
   const serverSpanPromise = waitForStreamedSpan('nuxt-3-min', span => {
     return (
@@ -45,6 +42,6 @@ test('does not send spans for build asset folder "_nuxt"', async ({ baseURL }) =
 
   expect(buildAssetFolderOccurred).toBe(false);
 
-  expect(serverSpan.name).toBe('GET'); // method-only because the URL cannot be parametrized in Nuxt 3.7
-  expect(serverSpan.attributes['sentry.segment.name.source']?.value).toBe('url');
+  expect(serverSpan.name).toBe('GET /test-param/:param()');
+  expect(serverSpan.attributes['sentry.segment.name.source']?.value).toBe('route');
 });
