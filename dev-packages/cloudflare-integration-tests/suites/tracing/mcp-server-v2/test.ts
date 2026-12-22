@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { SENTRY_OP, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { createRunner } from '../../../runner';
 import { getSpanOp } from '../../../spanUtils';
 
@@ -52,8 +53,8 @@ it('sends spans for MCP 2026-07-28 tool calls', async ({ signal }) => {
   expect(mcpSpan?.parent_span_id).toBe(requestSpan?.span_id);
   expect(mcpSpan?.status).toBe('ok');
   expect(mcpSpan?.attributes).toMatchObject({
-    'sentry.op': { type: 'string', value: 'mcp.server' },
-    'sentry.origin': { type: 'string', value: 'auto.function.mcp_server' },
+    [SENTRY_OP]: { type: 'string', value: 'mcp.server' },
+    [SENTRY_ORIGIN]: { type: 'string', value: 'auto.function.mcp_server' },
     'mcp.transport': { type: 'string', value: 'PerRequestHTTPServerTransport' },
     'network.transport': { type: 'string', value: 'tcp' },
     'mcp.protocol.version': { type: 'string', value: '2026-07-28' },
@@ -88,7 +89,7 @@ it('sends spans for tool calls of clients without the MCP 2026-07-28 headers', a
 
   expect(mcpSpan?.status).toBe('ok');
   expect(mcpSpan?.attributes).toMatchObject({
-    'sentry.op': { type: 'string', value: 'mcp.server' },
+    [SENTRY_OP]: { type: 'string', value: 'mcp.server' },
     'mcp.transport': { type: 'string', value: 'WebStandardStreamableHTTPServerTransport' },
     'mcp.method.name': { type: 'string', value: 'tools/call' },
     'mcp.request.id': { type: 'string', value: 'legacy-tool-call' },
