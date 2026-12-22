@@ -121,27 +121,11 @@ describe('Vercel AI integration (v5)', () => {
               expect(firstGenerateContentSpan!.attributes[SENTRY_OP].value).toBe('gen_ai.generate_content');
               expect(firstGenerateContentSpan!.attributes[GEN_AI_PROVIDER_NAME].value).toBe('mock-provider');
 
-              const secondInvokeAgentSpan = spans.find(
-                span =>
-                  span.name === 'invoke_agent' &&
-                  span.attributes[GEN_AI_INPUT_MESSAGES]?.value ===
-                    '[{"role":"user","content":"Where is the second span?"}]',
-              );
-              expect(secondInvokeAgentSpan!.status).toBe('ok');
-              expect(secondInvokeAgentSpan!.attributes[SENTRY_OP].value).toBe('gen_ai.invoke_agent');
-              expect(secondInvokeAgentSpan!.attributes[GEN_AI_OUTPUT_MESSAGES].value).toBe(
-                '[{"role":"assistant","parts":[{"type":"text","content":"Second span here!"}],"finish_reason":"stop"}]',
-              );
-
-              const secondGenerateContentSpan = spans.find(
-                span =>
-                  span.name === 'generate_content mock-model-id' &&
-                  getStringAttributeValue(span.attributes[GEN_AI_OUTPUT_MESSAGES]?.value)?.includes(
-                    'Second span here!',
-                  ),
-              );
-              expect(secondGenerateContentSpan!.status).toBe('ok');
-              expect(secondGenerateContentSpan!.attributes[SENTRY_OP].value).toBe('gen_ai.generate_content');
+              // `isEnabled: true` on the second call turns on tracing, not content recording.
+              for (const span of spans) {
+                expect(span.attributes[GEN_AI_INPUT_MESSAGES]).toBeUndefined();
+                expect(span.attributes[GEN_AI_OUTPUT_MESSAGES]).toBeUndefined();
+              }
 
               const toolInvokeAgentSpan = spans.find(
                 span => span.name === 'invoke_agent' && span.attributes[GEN_AI_USAGE_INPUT_TOKENS]?.value === 15,
