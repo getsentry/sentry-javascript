@@ -22,8 +22,10 @@ import { MAX_TRACKED_PI_RUNS, PI_DURABLE_ORIGIN, PI_LIVE_DOC_KIND, PI_PROVIDER_D
 import type {
   PiCommitChange,
   PiDocToken,
+  PiHarnessSentryOptions,
   PiLiveState,
   PiProviderState,
+  PiRunInfo,
   PiSettlement,
   PiTaskRuntime,
   PiTelemetryCarrier,
@@ -52,7 +54,7 @@ export interface PiRun {
   isolationScope: Scope;
   /** The run's first input submission, which identifies the run in `pi.live`. */
   firstInput?: unknown;
-  /** The conversation's provider session id, read by the first phase of the run. */
+  /** The conversation id the app set, or the conversation's provider session id, read by the first phase of the run. */
   sessionId?: string;
   /**
    * The status the run ends with, set while the commit that ends it is in flight. `harness.close()`
@@ -69,8 +71,8 @@ export interface PiRuns {
    * would merge the root conversations of every Harness into one Sentry conversation.
    */
   harnessId: string;
-  /** The name of the agent that the conversations no tool call created run, when a framework gave one. */
-  agentName?: string;
+  /** The agent name and conversation id that the app, or a framework, set for this Harness. */
+  settings: PiHarnessSentryOptions;
   /** The origin of the run and tool spans, and the mechanism type of the errors captured in the Harness. */
   origin: string;
   active: Map<unknown, PiRun>;
@@ -116,15 +118,31 @@ export interface PiToolCall {
   returned?: PiToolResultMessage;
 }
 
-export function createRuns(agentName?: string, origin: string = PI_DURABLE_ORIGIN): PiRuns {
+export function createRuns(settings: PiHarnessSentryOptions = {}, origin: string = PI_DURABLE_ORIGIN): PiRuns {
   return {
     harnessId: uuid4(),
-    agentName,
+    settings,
     origin,
     active: new Map(),
     owners: new Map(),
     toolCalls: new Map(),
   };
+}
+
+/** Read a setting of the Harness for one run. An app function that throws must not fail the run. */
+export function resolveRunSetting(
+  runs: PiRuns,
+  name: keyof PiHarnessSentryOptions,
+  run: PiRunInfo,
+): string | undefined {
+  const setting = runs.settings[name];
+  try {
+    const value = typeof setting === 'function' ? setting(run) : setting;
+    return typeof value === 'string' && value ? value : undefined;
+  } catch (error) {
+    DEBUG_BUILD && debug.error(`[pi-durable] the \`sentry.${name}\` function threw`, error);
+    return undefined;
+  }
 }
 
 export function toSentryConversationId(runs: PiRuns, conversationId: unknown): string {
@@ -170,7 +188,10 @@ export function startRun(conversationId: unknown, runs: PiRuns, carrier?: PiTele
   const parentSpan = ownerSpan && getRootSpan(ownerSpan).isRecording() ? ownerSpan : undefined;
 
   const isolationScope = getDefaultIsolationScope().clone();
-  const agentName = owner ? undefined : runs.agentName;
+  const runInfo: PiRunInfo = { conversationId, isSubagent: !!owner };
+  const agentName =
+    owner && typeof runs.settings.agentName !== 'function' ? undefined : resolveRunSetting(runs, 'agentName', runInfo);
+  const sessionId = resolveRunSetting(runs, 'conversationId', runInfo);
   const startRunSpan = (): Span =>
     startInactiveSpan({
       name: agentName ? `invoke_agent ${agentName}` : 'invoke_agent',
@@ -180,7 +201,7 @@ export function startRun(conversationId: unknown, runs: PiRuns, carrier?: PiTele
         [SENTRY_ORIGIN]: runs.origin,
         [GEN_AI_OPERATION_NAME]: 'invoke_agent',
         ...(agentName ? { [GEN_AI_AGENT_NAME]: agentName } : {}),
-        [GEN_AI_CONVERSATION_ID]: toSentryConversationId(runs, conversationId),
+        [GEN_AI_CONVERSATION_ID]: sessionId ?? toSentryConversationId(runs, conversationId),
       },
     });
   const span = withCleanScopes(isolationScope, () => {
@@ -193,7 +214,7 @@ export function startRun(conversationId: unknown, runs: PiRuns, carrier?: PiTele
       : startNewTrace(startRunSpan);
   });
 
-  const run: PiRun = { conversationId, span, isolationScope };
+  const run: PiRun = { conversationId, span, isolationScope, sessionId };
   runs.active.set(conversationId, run);
   DEBUG_BUILD && debug.log(`[pi-durable] run of conversation ${String(conversationId)} started`);
   return run;

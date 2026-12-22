@@ -462,7 +462,7 @@ describe('instrumentPiDurableHarnessOptions', () => {
     });
 
     it('names the runs of the agent a framework named, but not the runs of the conversations its tools created', () => {
-      const runs = createRuns('Support');
+      const runs = createRuns({ agentName: 'Support' });
       const call = startInactiveSpan({ name: 'execute_tool task' });
       runs.owners.set(2, { span: makeWeakRef(call), sentryTrace: spanToTraceHeader(call), baggage: undefined });
 
@@ -479,7 +479,7 @@ describe('instrumentPiDurableHarnessOptions', () => {
       const instrumented = instrumentPiDurableHarnessOptions({}, {}, 'Support', 'auto.ai.flue');
       instrumented.onReport!({ kind: 'extension_error', error: new Error('hook failed') });
 
-      const runs = createRuns('Support', 'auto.ai.flue');
+      const runs = createRuns({ agentName: 'Support' }, 'auto.ai.flue');
       const run = spanToJSON(startRun(1, runs).span);
       const throwing: PiTool = {
         name: 'throwing',

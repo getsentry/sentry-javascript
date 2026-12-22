@@ -1,4 +1,6 @@
 import {
+  GEN_AI_AGENT_NAME,
+  GEN_AI_CONVERSATION_ID,
   GEN_AI_INPUT_MESSAGES,
   GEN_AI_OUTPUT_MESSAGES,
   GEN_AI_SYSTEM_INSTRUCTIONS,
@@ -130,4 +132,41 @@ describe.runIf(supports({ min: 22 }))('pi-durable integration', () => {
       });
     },
   );
+
+  createEsmTests(__dirname, 'scenario-agent-settings.mjs', 'instrument.mjs', (createRunner, test) => {
+    test('uses the agent name and conversation ID from the options of each Harness', async () => {
+      const summarize = (items: { name: string; attributes: Record<string, { value: unknown } | undefined> }[]) =>
+        items
+          .map(({ name, attributes }) => [
+            name,
+            attributes[GEN_AI_AGENT_NAME]?.value,
+            attributes[GEN_AI_CONVERSATION_ID]?.value,
+          ])
+          .sort();
+
+      await createRunner()
+        .expect({
+          span: container => {
+            expect(summarize(container.items)).toEqual([
+              ['chat faux-model', undefined, 'TICKET-1'],
+              ['chat faux-model', undefined, 'TICKET-1'],
+              ['chat faux-model', undefined, 'TICKET-1'],
+              ['execute_tool delegate', undefined, 'TICKET-1'],
+              ['invoke_agent fixer', 'fixer', 'TICKET-1'],
+              ['invoke_agent reader', 'reader', 'TICKET-1'],
+            ]);
+          },
+        })
+        .expect({
+          span: container => {
+            expect(summarize(container.items)).toEqual([
+              ['chat faux-model', undefined, 'TICKET-1'],
+              ['invoke_agent reviewer', 'reviewer', 'TICKET-1'],
+            ]);
+          },
+        })
+        .start()
+        .completed();
+    });
+  });
 });

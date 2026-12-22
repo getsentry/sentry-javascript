@@ -17,7 +17,15 @@ import { setPiAiDriverOptions } from '../pi-ai/recording';
 import type { PiAssistantMessage } from '../pi-ai/types';
 import { PI_DURABLE_ORIGIN, PI_TASK } from './constants';
 import type { PiRuns } from './runs';
-import { createRuns, endRun, observeRunControl, readProviderSessionId, startRun, toSentryConversationId } from './runs';
+import {
+  createRuns,
+  endRun,
+  observeRunControl,
+  readProviderSessionId,
+  resolveRunSetting,
+  startRun,
+  toSentryConversationId,
+} from './runs';
 import { getTraceCarrier, piDurableTelemetry } from './telemetry';
 import { instrumentTool, instrumentToolPhase } from './tools';
 import type {
@@ -68,9 +76,9 @@ const RUNS = Symbol.for('sentry.pi-durable.runs');
  * inherits.
  *
  * An app that passes its own `telemetry` keeps it, and its runs start new traces.
- * pi-durable has no agent name. `agentName` is the name a framework on top of it, such as Flue,
- * gives the agent of the conversations that no tool call created. `origin` is the origin of that
- * framework, for the run and tool spans and for the errors captured in the Harness.
+ * pi-durable has no agent name. An app sets one with `harnessOptions.sentry`. `agentName` is the name
+ * a framework on top of it, such as Flue, gives the agent. `origin` is the origin of that framework,
+ * for the run and tool spans and for the errors captured in the Harness.
  */
 export function instrumentPiDurableHarnessOptions<T extends PiHarnessOptions>(
   harnessOptions: T,
@@ -82,7 +90,7 @@ export function instrumentPiDurableHarnessOptions<T extends PiHarnessOptions>(
     return harnessOptions;
   }
 
-  const runs = createRuns(agentName, origin);
+  const runs = createRuns({ agentName, ...harnessOptions.sentry }, origin);
   const own = (value: unknown): PropertyDescriptor => ({ value, enumerable: true, configurable: true, writable: true });
   const instrumented: T = Object.create(harnessOptions, {
     ...(harnessOptions.registry ? { registry: own(instrumentRegistry(harnessOptions.registry, options, runs)) } : {}),
@@ -256,7 +264,9 @@ function runPhase(
   const runInScope = async (scope: Scope): Promise<unknown> => {
     // Read at the first phase of a run, which is a `pi.tool` phase when a restarted Harness reruns a
     // tool call, and at each phase outside a run, such as an idle compaction or a task of an extension.
-    let sessionId = run?.sessionId;
+    let sessionId = run
+      ? run.sessionId
+      : resolveRunSetting(runs, 'conversationId', { conversationId, isSubagent: runs.owners.has(conversationId) });
     if (!sessionId) {
       sessionId = await readProviderSessionId(runtime, context);
       if (run && sessionId) {

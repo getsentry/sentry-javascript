@@ -124,7 +124,26 @@ export interface PiTelemetrySpan extends PiTelemetryContext {
   setStatus(status: unknown): void;
 }
 
+/** The run that a function in {@link PiHarnessSentryOptions} is called for. */
+export interface PiRunInfo {
+  /** The pi-durable id of the conversation that runs. */
+  conversationId: unknown;
+  /** Whether a tool call created the conversation. */
+  isSubagent: boolean;
+}
+
+type PiRunSetting = string | ((run: PiRunInfo) => string | undefined);
+
+/** The `sentry` key that an app can add to the options of `Harness.open()`. */
+export interface PiHarnessSentryOptions {
+  /** The agent name of the runs. A string does not name the runs of subagents, a function is also called for them. */
+  agentName?: PiRunSetting;
+  /** The conversation id of the runs, instead of the session id that pi-durable makes. */
+  conversationId?: PiRunSetting;
+}
+
 export interface PiHarnessOptions {
+  sentry?: PiHarnessSentryOptions;
   registry?: PiRegistryReader;
   onReport?: (report: unknown, ...rest: unknown[]) => void;
   /** Read by pi-durable 1.4.0 and later. */

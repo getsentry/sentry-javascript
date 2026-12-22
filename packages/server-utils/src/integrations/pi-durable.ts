@@ -78,5 +78,18 @@ function instrumentPiDurable(options: PiDurableOptions): void {
  * Adds tracing for pi-durable (`@earendil-works/pi-durable` >=1 <2, experimental API) agent runs and their tool calls.
  * Model calls are traced by `piAiIntegration`. Requires the Sentry runtime hook (`--import`) or a Sentry bundler
  * plugin.
+ *
+ * To name the agent of a Harness, or to group its runs into a conversation of your own, add a `sentry` key to the
+ * options of `Harness.open()`. Each value is a string, or a function that is called once per run.
+ *
+ * @example
+ * ```ts
+ * const options = {
+ *   models,
+ *   registry,
+ *   sentry: { agentName: 'reviewer', conversationId: ticketKey },
+ * };
+ * const harness = await Harness.open(storage, options, context);
+ * ```
  */
 export const piDurableIntegration = /* @__PURE__ */ defineIntegration(_piDurableIntegration);
