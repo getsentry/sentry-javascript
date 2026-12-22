@@ -77,6 +77,8 @@ describe('ContextLines', () => {
       'file:///var/task/config.json',
       'file:///var/task/index.js.bak',
       'file:///var/task/index.min.js?v=abc',
+      '\\\\fileserver\\share\\index.js',
+      '//fileserver/share/index.js',
     ])('does not read non-source file %s', async filename => {
       expect.assertions(1);
       const frames: StackFrame[] = [{ colno: 1, filename, lineno: 1, function: 'fxn1' }];
@@ -104,6 +106,20 @@ describe('ContextLines', () => {
       const readStreamSpy = vi.spyOn(fs, 'createReadStream');
       await addContext(frames);
       expect(readStreamSpy).toHaveBeenCalledTimes(1);
+    });
+
+    test.each([
+      ['/var/task/index.js?v=abc123', '/var/task/index.js'],
+      ['C:\\app\\index.js?\\..\\.env', 'C:\\app\\index.js'],
+      ['C:\\app\\index.js#\\..\\.env', 'C:\\app\\index.js'],
+    ])('reads %s without its query or hash', async (filename, expectedPath) => {
+      const frames: StackFrame[] = [{ colno: 1, filename, lineno: 1, function: 'fxn1' }];
+      const readStreamSpy = vi.spyOn(fs, 'createReadStream');
+
+      await addContext(frames);
+
+      expect(readStreamSpy).toHaveBeenCalledTimes(1);
+      expect(readStreamSpy).toHaveBeenCalledWith(expectedPath);
     });
   });
 
