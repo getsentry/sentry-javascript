@@ -1,11 +1,10 @@
 import { FAAS_CRON, FAAS_TRIGGER, HTTP_RESPONSE_STATUS_CODE } from '@sentry/conventions/attributes';
-import type { Client, IntegrationFn, MonitorConfig, RequestEventData, Scope, Span } from '@sentry/core';
+import type { IntegrationFn, MonitorConfig, RequestEventData, Scope, Span } from '@sentry/core';
 import {
   _INTERNAL_safeDateNow,
   captureCheckIn,
   debug,
   defineIntegration,
-  getClient,
   getIsolationScope,
   getRootSpan,
   GLOBAL_OBJ,
@@ -14,16 +13,9 @@ import {
   stripUrlQueryAndFragment,
 } from '@sentry/core';
 import { DEBUG_BUILD } from '../debug-build';
+import { monitoredVercelCronRequests } from '../utils/vercelCronMonitoring';
 
 const INTEGRATION_NAME = 'VercelCrons' as const;
-const monitoredRequests = new WeakMap<Client, WeakSet<Scope>>();
-
-/** Whether the current request already has a Vercel cron check-in. */
-export function isVercelCronRequestMonitored(): boolean {
-  const client = getClient();
-  return !!client && monitoredRequests.get(client)?.has(getIsolationScope()) === true;
-}
-
 // High, because the integration does not know the `maxDuration` of the function.
 export const MAX_RUNTIME_MINUTES = 60 * 12;
 
@@ -67,7 +59,7 @@ const _vercelCronsIntegration = ((options: VercelCronsOptions = {}) => {
       const runningCheckIns = new WeakMap<Span, RunningCheckIn>();
       // A request can start more than one root span (e.g. with `startNewTrace`). A cron run gets one check-in.
       const requests = new WeakSet<Scope>();
-      monitoredRequests.set(client, requests);
+      monitoredVercelCronRequests.set(client, requests);
 
       client.on('spanStart', span => {
         // Read lazily: in Next.js, `Sentry.init()` can run before the injected code sets the global.

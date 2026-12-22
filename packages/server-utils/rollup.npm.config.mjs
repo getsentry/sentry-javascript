@@ -96,6 +96,10 @@ export default configs.map(config =>
             groups: [
               // Keep runtime detection separate so orchestrion/config doesn't load the AI integrations.
               { name: 'runtime-detection', test: /[\\/]src[\\/]orchestrion[\\/]detect\.ts$/ },
+              {
+                name: 'shared-runtime',
+                test: /[\\/]src[\\/](debug-build|utils[\\/]vercelCronMonitoring)\.ts$/,
+              },
               // Claim shared dependencies before Mastra so other integrations don't pull in
               // the observability provider that Cloudflare injects into the Mastra chunk.
               {

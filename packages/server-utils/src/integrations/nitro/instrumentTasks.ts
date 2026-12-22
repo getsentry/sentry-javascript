@@ -1,7 +1,7 @@
 import { debug, getActiveSpan, startNewTrace, withIsolationScope, withMonitor } from '@sentry/core';
 import { getCronMonitorConfig } from '../../cron/common';
 import { DEBUG_BUILD } from '../../debug-build';
-import { isVercelCronRequestMonitored } from '../vercel-crons';
+import { isVercelCronRequestMonitored } from '../../utils/vercelCronMonitoring';
 import { captureNitroTaskError } from './captureErrors';
 import type { NitroTaskEvent, NitroTaskRegistry, NitroTaskSchedules } from './nitroTypes';
 

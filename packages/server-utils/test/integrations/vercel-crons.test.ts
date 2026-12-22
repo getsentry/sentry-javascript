@@ -3,14 +3,19 @@ import type { RequestEventData, Span } from '@sentry/core';
 import {
   getCurrentScope,
   GLOBAL_OBJ,
+  setAsyncContextStrategy,
   setCurrentClient,
   setHttpStatus,
   spanToJSON,
   startSpan,
   withIsolationScope,
 } from '@sentry/core';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { setAsyncLocalStorageAsyncContextStrategy } from '../../src/async-context';
+import { instrumentNitroTasks } from '../../src/integrations/nitro/instrumentTasks';
+import type { NitroTaskEvent } from '../../src/integrations/nitro/nitroTypes';
 import { MAX_RUNTIME_MINUTES, vercelCronsIntegration } from '../../src/integrations/vercel-crons';
+import { isVercelCronRequestMonitored } from '../../src/utils/vercelCronMonitoring';
 import { getDefaultTestClientOptions, TestClient } from '../mocks/client';
 
 const globalWithVercelCrons = GLOBAL_OBJ as typeof GLOBAL_OBJ & { _sentryVercelCronsConfig?: string };
@@ -72,6 +77,29 @@ describe('vercelCronsIntegration', () => {
       expect.anything(),
     );
     expect(captureCheckIn).toHaveBeenNthCalledWith(2, finishedCheckIn('ok'), CLEANUP_MONITOR_CONFIG, expect.anything());
+  });
+
+  it('shares the request marker with Nitro tasks without creating duplicate check-ins', async () => {
+    setAsyncLocalStorageAsyncContextStrategy();
+    onTestFinished(() => setAsyncContextStrategy(undefined));
+    const captureCheckIn = setUpClient(JSON.stringify([CLEANUP_CRON]));
+    const tasks = { cleanup: { resolve: async () => ({ run: async (_event: NitroTaskEvent) => ({ result: 'ok' }) }) } };
+    instrumentNitroTasks(tasks, [{ cron: CLEANUP_CRON.schedule, tasks: ['cleanup'] }]);
+    const handler = await tasks.cleanup.resolve();
+
+    expect(isVercelCronRequestMonitored()).toBe(false);
+    await withIsolationScope(async isolationScope => {
+      isolationScope.setSDKProcessingMetadata({ normalizedRequest: CRON_REQUEST });
+      await startSpan({ name: 'GET /api/cron/cleanup', op: 'http.server' }, async () => {
+        expect(isVercelCronRequestMonitored()).toBe(true);
+        await expect(handler.run({ name: 'cleanup', payload: { scheduledTime: 123 }, context: {} })).resolves.toEqual({
+          result: 'ok',
+        });
+      });
+    });
+    expect(isVercelCronRequestMonitored()).toBe(false);
+    expect(captureCheckIn).toHaveBeenCalledTimes(2);
+    expect(captureCheckIn).toHaveBeenLastCalledWith(finishedCheckIn('ok'), CLEANUP_MONITOR_CONFIG, expect.anything());
   });
 
   it('adds the cron attributes to the root span of a cron request', () => {
