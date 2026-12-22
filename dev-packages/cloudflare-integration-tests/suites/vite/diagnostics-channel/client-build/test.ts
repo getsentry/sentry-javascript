@@ -18,16 +18,16 @@ function readBundles(dir: string): string {
 it('injects diagnostics_channel calls into the server bundle only, not the client bundle', async ({ signal }) => {
   const runner = createRunner(__dirname).start(signal);
 
-  // Waits for `vite build` + wrangler boot and proves the instrumented worker
-  // still runs.
+  // Waits for `vite build` and the start of the Worker, and proves the instrumented worker still runs.
   const response = await runner.makeRequest<string>('get', '/worker');
   expect(response).toBe('streamText: function');
 
   // The worker imports `ai`, so the server bundle must actually be
   // instrumented — otherwise a plugin that never runs would also pass.
-  const workerBundle = readBundles(join(__dirname, 'dist', 'cloudflare_vite_dc_client_build'));
+  const outputDir = join(__dirname, '.cloudflare', 'output', 'v1', 'workers', 'default');
+  const workerBundle = readBundles(join(outputDir, 'bundle'));
   expect(workerBundle).toContain('orchestrion:ai:streamText');
 
-  const clientBundle = readBundles(join(__dirname, 'dist', 'client'));
+  const clientBundle = readBundles(join(outputDir, 'assets'));
   expect(clientBundle).not.toContain('orchestrion:ai');
 });

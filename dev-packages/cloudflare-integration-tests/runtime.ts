@@ -1,9 +1,14 @@
 import { parseSemver } from '@sentry/core';
+import { realpathSync } from 'fs';
 import { createRequire } from 'module';
+import { join } from 'path';
 
-// `wrangler dev` runs the workerd that its own miniflare depends on.
-const wranglerRequire = createRequire(createRequire(__filename).resolve('wrangler/package.json'));
-const miniflareRequire = createRequire(wranglerRequire.resolve('miniflare/package.json'));
+// `vite preview` runs the workerd that the miniflare of `@cloudflare/vite-plugin` depends on. The plugin does not
+// export its `package.json`, so `require.resolve` cannot find its folder.
+const vitePluginRequire = createRequire(
+  realpathSync(join(__dirname, 'node_modules', '@cloudflare', 'vite-plugin', 'package.json')),
+);
+const miniflareRequire = createRequire(vitePluginRequire.resolve('miniflare/package.json'));
 const WORKERD_VERSION = parseSemver((miniflareRequire('workerd/package.json') as { version: string }).version);
 
 export type Requirements = {
@@ -12,9 +17,9 @@ export type Requirements = {
 };
 
 /**
- * Whether the workerd that runs the Workers meets the requirements of the tests, for use in `it.runIf` and
- * `it.skipIf`. The pinned wrangler of the required CI job runs an older workerd than the latest wrangler of the
- * optional CI job.
+ * Whether the workerd that runs the Worker of a suite with a `cloudflare.config.ts` meets the requirements of the
+ * tests, for use in `it.runIf` and `it.skipIf`. The pinned `@cloudflare/vite-plugin` of the required CI job runs an
+ * older workerd than the latest one of the optional CI job. A suite that runs on `wrangler dev` has another workerd.
  */
 export function supports({ minWorkerd }: Requirements): boolean {
   if (!minWorkerd) {

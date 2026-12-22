@@ -2,7 +2,7 @@ import type { Envelope, EnvelopeItemType, SerializedStreamedSpan } from '@sentry
 import { normalize } from '@sentry/core';
 import { createBasicSentryServer } from '@sentry-internal/test-utils';
 import { spawn, spawnSync } from 'child_process';
-import { existsSync, lstatSync, readdirSync, readFileSync, rmSync, symlinkSync } from 'fs';
+import { existsSync, lstatSync, readdirSync, rmSync, symlinkSync } from 'fs';
 import { join } from 'path';
 import { inspect, stripVTControlCharacters } from 'util';
 import { expect, inject, onTestFinished } from 'vitest';
@@ -120,57 +120,42 @@ function startViteDevServer(
 }
 
 /**
- * Resolve the wrangler config `wrangler dev` should serve for a worker.
- *
- * Most suites run straight from source (`wrangler dev --config <name>.jsonc`).
- * A suite that opts into the Sentry Vite plugin instead ships a `vite.config.*`
- * (and no top-level `main` in its wrangler config): for those we run `vite build`
- * first — so the plugin's build-time auto-instrumentation transform runs — and
- * point wrangler at the generated config under `dist/<worker>/wrangler.json`.
- *
- * `wranglerConfigName` selects which source config the Vite build corresponds to
- * (`wrangler.jsonc` for the main worker, `wrangler-sub-worker.jsonc` for a sub),
- * so a Vite suite's generated output is matched to the right worker.
+ * Starts the Worker of a suite with a `wrangler.jsonc`, the config file of `@cloudflare/vite-plugin` v1. The plugin
+ * writes the build output with a resolved `wrangler.json` to `dist/<worker>/`, and `wrangler dev` serves it.
  */
-function resolveWorkerConfig(testPath: string, wranglerConfigName: string): string {
-  const sourceConfig = join(testPath, wranglerConfigName);
-  const viteConfig = ['vite.config.ts', 'vite.config.mts', 'vite.config.js', 'vite.config.mjs']
-    .map(name => join(testPath, name))
-    .find(existsSync);
+function startWranglerWorker(
+  testPath: string,
+  vars: Record<string, string>,
+  signal: AbortSignal | undefined,
+): ReturnType<typeof spawn> {
+  runViteBuild(testPath, process.env);
 
-  // No Vite config → serve the source wrangler config unchanged (existing path).
-  if (!viteConfig) {
-    return sourceConfig;
-  }
-
-  const result = spawnSync('vite', ['build'], { cwd: testPath, stdio: process.env.DEBUG ? 'inherit' : 'ignore' });
-  if (result.status !== 0) {
-    throw new Error(`vite build failed for ${testPath} (exit code ${result.status})`);
-  }
-
-  // `@cloudflare/vite-plugin` emits one directory per worker under `dist/`, each
-  // containing a resolved `wrangler.json`. Match the one whose original config is
-  // this worker's source config so multi-worker suites map correctly.
   const distDir = join(testPath, 'dist');
-  const builtConfig = readdirSync(distDir, { withFileTypes: true })
-    .filter(entry => entry.isDirectory())
-    .map(entry => join(distDir, entry.name, 'wrangler.json'))
-    .find(configPath => existsSync(configPath) && builtFromSource(configPath, sourceConfig));
-
+  const builtConfig = readdirSync(distDir)
+    .map(name => join(distDir, name, 'wrangler.json'))
+    .find(existsSync);
   if (!builtConfig) {
-    throw new Error(`Could not locate a Vite-built wrangler config for ${sourceConfig} under ${distDir}`);
+    throw new Error(`Could not locate a Vite-built wrangler config under ${distDir}`);
   }
-  return builtConfig;
-}
 
-/** Whether a generated `wrangler.json` was built from the given source config. */
-function builtFromSource(builtConfigPath: string, sourceConfigPath: string): boolean {
-  try {
-    const built = JSON.parse(readFileSync(builtConfigPath, 'utf8')) as { userConfigPath?: string; configPath?: string };
-    return built.userConfigPath === sourceConfigPath || built.configPath === sourceConfigPath;
-  } catch {
-    return false;
-  }
+  return spawn(
+    'wrangler',
+    [
+      'dev',
+      '--config',
+      builtConfig,
+      '--show-interactive-dev-session',
+      'false',
+      ...Object.entries(vars).flatMap(([name, value]) => ['--var', `${name}:${value}`]),
+      '--ip',
+      '127.0.0.1',
+      '--port',
+      '0',
+      '--inspector-port',
+      '0',
+    ],
+    { stdio: ['ignore', 'pipe', 'inherit'], signal },
+  );
 }
 
 type RetryOptions = { maxRetries?: number; retryDelayMs?: number };
@@ -301,22 +286,11 @@ export function createRunner(...paths: string[]) {
   const ignored: Set<EnvelopeItemType> = new Set(['session', 'sessions', 'client_report']);
   let serverUrl: string | undefined;
   const extraVars: Record<string, string> = {};
-  const extraWranglerArgs: string[] = [];
-  let inspectorPort = 0;
   let viteDev = false;
 
   return {
     withServerUrl: function (url: string) {
       serverUrl = url;
-      return this;
-    },
-    withWranglerArgs: function (...args: string[]) {
-      extraWranglerArgs.push(...args);
-      return this;
-    },
-    /** Serves the V8 inspector of the main worker on this port, instead of on a random one. */
-    withInspectorPort: function (port: number) {
-      inspectorPort = port;
       return this;
     },
     /** Serves the Worker with `vite dev`, without a build. The suite needs its own `vite.config.mts`. */
@@ -359,7 +333,6 @@ export function createRunner(...paths: string[]) {
     },
     start: function (signal?: AbortSignal): StartResult {
       let child: ReturnType<typeof spawn> | undefined;
-      let childSubWorker: ReturnType<typeof spawn> | undefined;
       let closeMockServer: (() => void) | undefined;
       // True after `cleanupThisRunner` ran. The async startup below checks it, so a mock server that
       // comes up after the teardown is closed and no Worker is started.
@@ -369,7 +342,6 @@ export function createRunner(...paths: string[]) {
         disposed = true;
         CLEANUP_STEPS.delete(cleanupThisRunner);
         child?.kill();
-        childSubWorker?.kill();
         closeMockServer?.();
         closeMockServer = undefined;
       }
@@ -605,73 +577,9 @@ export function createRunner(...paths: string[]) {
             ...extraVars,
           };
 
-          if (viteDev) {
-            child = startViteDevServer(testPath, vars, signal);
-          } else if (inject('setup') === 'cf') {
-            child = startCfWorker(testPath, vars, signal);
-          } else {
-            if (existsSync(join(testPath, 'wrangler-sub-worker.jsonc'))) {
-              childSubWorker = spawn(
-                'wrangler',
-                [
-                  'dev',
-                  '--config',
-                  resolveWorkerConfig(testPath, 'wrangler-sub-worker.jsonc'),
-                  '--show-interactive-dev-session',
-                  'false',
-                  '--var',
-                  `SENTRY_DSN:http://public@127.0.0.1:${mockServerPort}/1337`,
-                  '--ip',
-                  '127.0.0.1',
-                  '--port',
-                  '0',
-                  '--inspector-port',
-                  '0',
-                ],
-                { stdio: ['ignore', 'pipe', 'inherit'], signal },
-              );
-
-              childSubWorker.on('error', onChildError);
-              childSubWorker.on('exit', code => {
-                // The teardown stops the sub-worker.
-                if (disposed) {
-                  return;
-                }
-                onChildError(new Error(`Sub-worker exited with code ${code}`));
-              });
-
-              await waitForReady(childSubWorker);
-
-              if (disposed) {
-                return;
-              }
-            }
-
-            child = spawn(
-              'wrangler',
-              [
-                'dev',
-                '--config',
-                resolveWorkerConfig(testPath, 'wrangler.jsonc'),
-                '--show-interactive-dev-session',
-                'false',
-                '--var',
-                `SENTRY_DSN:http://public@127.0.0.1:${mockServerPort}/1337`,
-                '--var',
-                `SERVER_URL:${serverUrl}`,
-                // Requests go to `localhost`, which can resolve to `::1`. The IPv4 listener keeps the
-                // client address at `127.0.0.1`, which the event expectations check.
-                '--ip',
-                '127.0.0.1',
-                '--port',
-                '0',
-                '--inspector-port',
-                `${inspectorPort}`,
-                ...extraWranglerArgs,
-              ],
-              { stdio: ['ignore', 'pipe', 'inherit'], signal },
-            );
-          }
+          child = viteDev
+            ? startViteDevServer(testPath, vars, signal)
+            : (inject('setup') === 'wrangler' ? startWranglerWorker : startCfWorker)(testPath, vars, signal);
           child.on('error', onChildError);
 
           setWorkerPort(await waitForReady(child));

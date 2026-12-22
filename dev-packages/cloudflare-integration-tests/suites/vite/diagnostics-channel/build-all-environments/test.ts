@@ -26,9 +26,10 @@ it('builds when buildApp builds every Vite environment', async ({ signal }) => {
   expect(response).toBe('streamText: function');
   await runner.completed();
 
-  expect(readdirSync(join(__dirname, 'dist')).sort()).toEqual(['client', 'cloudflare_vite_dc_build_all_environments']);
+  const outputDir = join(__dirname, '.cloudflare', 'output', 'v1', 'workers', 'default');
+  expect(readdirSync(outputDir).sort()).toEqual(['assets', 'bundle', 'worker.config.json']);
 
-  const workerDir = join(__dirname, 'dist', 'cloudflare_vite_dc_build_all_environments');
+  const workerDir = join(outputDir, 'bundle');
   const workerBundle = readdirSync(workerDir)
     .filter(name => /\.m?js$/.test(name))
     .map(name => readFileSync(join(workerDir, name), 'utf8'))

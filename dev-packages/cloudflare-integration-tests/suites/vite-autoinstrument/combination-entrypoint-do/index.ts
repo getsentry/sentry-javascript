@@ -9,7 +9,7 @@ interface Env {
 // A single worker exporting both a plain `WorkerEntrypoint` and a plain
 // `DurableObject` alongside a plain default handler — none manually wrapped. The
 // `@sentry/cloudflare/vite` plugin's auto-instrumentation must wrap all three at
-// build time: `GreeterEntrypoint` (self-bound in wrangler.jsonc), `Counter` via
+// build time: `GreeterEntrypoint` (self-bound in cloudflare.config.ts), `Counter` via
 // `instrumentDurableObjectWithSentry`, and the default export via `withSentry`.
 export class GreeterEntrypoint extends WorkerEntrypoint<Env> {
   async fetch(request: Request): Promise<Response> {

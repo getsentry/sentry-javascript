@@ -6,7 +6,7 @@ interface Env {
   COUNTER_B: DurableObjectNamespace;
 }
 
-// Two Durable Object classes are configured in wrangler and both exported
+// Two Durable Object classes are configured in `cloudflare.config.ts` and both exported
 // inline. The auto-instrument transform must wrap each of them — not just the
 // first match.
 export class CounterA extends DurableObject<Env> {

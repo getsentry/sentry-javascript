@@ -12,12 +12,14 @@ it('reclaims the memory of handled requests', async ({ signal }) => {
     });
   });
 
-  const runner = createRunner(__dirname).withInspectorPort(inspectorPort).start(signal);
+  const runner = createRunner(__dirname)
+    .withVars({ INSPECTOR_PORT: `${inspectorPort}` })
+    .start(signal);
   for (let i = 0; i < 50; i++) {
     await runner.makeRequest('get', '/');
   }
 
-  const profiler = new MemoryProfiler({ port: inspectorPort });
+  const profiler = new MemoryProfiler({ port: inspectorPort, path: '/memory' });
   onTestFinished(() => profiler.close());
   await profiler.connect();
   const baselineSnapshot = await profiler.takeHeapSnapshot();

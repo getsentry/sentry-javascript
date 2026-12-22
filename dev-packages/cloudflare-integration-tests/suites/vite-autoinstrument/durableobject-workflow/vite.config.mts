@@ -6,5 +6,5 @@ export default defineConfig({
   // The Sentry plugin runs first so its build-time transform wraps the worker
   // entry, the `Counter` Durable Object, and the `MyWorkflow` Workflow before the
   // Cloudflare plugin bundles it.
-  plugins: [cloudflare(), sentryCloudflareVitePlugin()],
+  plugins: [cloudflare({ inspectorPort: false }), sentryCloudflareVitePlugin()],
 });

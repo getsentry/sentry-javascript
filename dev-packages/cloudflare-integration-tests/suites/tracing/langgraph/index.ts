@@ -1,69 +1,59 @@
 import { END, MessagesAnnotation, START, StateGraph } from '@langchain/langgraph';
 import * as Sentry from '@sentry/cloudflare';
 
-interface Env {
-  SENTRY_DSN: string;
-}
-
-export default Sentry.withSentry(
-  (env: Env) => ({
-    dsn: env.SENTRY_DSN,
-    tracesSampleRate: 1.0,
-  }),
-  {
-    async fetch(_request, _env, _ctx) {
-      // Define simple mock LLM function
-      const mockLlm = (): {
-        messages: {
-          role: string;
-          content: string;
-          response_metadata: {
-            model_name: string;
-            finish_reason: string;
-            tokenUsage: { promptTokens: number; completionTokens: number; totalTokens: number };
-          };
-          tool_calls: never[];
-        }[];
-      } => {
-        return {
-          messages: [
-            {
-              role: 'assistant',
-              content: 'Mock response from LangGraph agent',
-              response_metadata: {
-                model_name: 'mock-model',
-                finish_reason: 'stop',
-                tokenUsage: {
-                  promptTokens: 20,
-                  completionTokens: 10,
-                  totalTokens: 30,
-                },
-              },
-              tool_calls: [],
-            },
-          ],
+export default {
+  async fetch(_request, _env, _ctx) {
+    // Define simple mock LLM function
+    const mockLlm = (): {
+      messages: {
+        role: string;
+        content: string;
+        response_metadata: {
+          model_name: string;
+          finish_reason: string;
+          tokenUsage: { promptTokens: number; completionTokens: number; totalTokens: number };
         };
+        tool_calls: never[];
+      }[];
+    } => {
+      return {
+        messages: [
+          {
+            role: 'assistant',
+            content: 'Mock response from LangGraph agent',
+            response_metadata: {
+              model_name: 'mock-model',
+              finish_reason: 'stop',
+              tokenUsage: {
+                promptTokens: 20,
+                completionTokens: 10,
+                totalTokens: 30,
+              },
+            },
+            tool_calls: [],
+          },
+        ],
       };
+    };
 
-      // Create and instrument the graph
-      const graph = new StateGraph(MessagesAnnotation)
-        .addNode('agent', mockLlm)
-        .addEdge(START, 'agent')
-        .addEdge('agent', END);
+    // Create and instrument the graph
+    const graph = new StateGraph(MessagesAnnotation)
+      .addNode('agent', mockLlm)
+      .addEdge(START, 'agent')
+      .addEdge('agent', END);
 
-      Sentry.instrumentStateGraph(graph);
+    Sentry.instrumentStateGraph(graph);
 
-      const compiled = graph.compile({ name: 'weather_assistant' });
+    const compiled = graph.compile({ name: 'weather_assistant' });
 
-      await compiled.invoke({
-        messages: [{ role: 'user', content: 'What is the weather in SF?' }],
-      });
+    await compiled.invoke({
+      messages: [{ role: 'user', content: 'What is the weather in SF?' }],
+    });
 
-      const stream = await compiled.stream(
-        { messages: [{ role: 'user', content: 'Stream the weather in SF' }] },
-        { encoding: 'text/event-stream' },
-      );
-      return new Response(stream as unknown as ReadableStream, { headers: { 'content-type': 'text/event-stream' } });
-    },
+    const stream = await compiled.stream(
+      { messages: [{ role: 'user', content: 'Stream the weather in SF' }] },
+      { encoding: 'text/event-stream' },
+    );
+    return new Response(stream as unknown as ReadableStream, { headers: { 'content-type': 'text/event-stream' } });
   },
-);
+} satisfies ExportedHandler;

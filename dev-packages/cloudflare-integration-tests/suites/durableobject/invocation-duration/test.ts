@@ -1,4 +1,3 @@
-import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { createRunner } from '../../../runner';
 
@@ -13,10 +12,7 @@ const INVOCATIONS_PER_TRIGGER = 5;
 // workerd keeps a Durable Object invocation open until its pending timers fire, so an SDK timer
 // that is still pending when the method returns makes the invocation longer, and billed.
 it('does not keep Durable Object invocations open after the method returns', async ({ signal }) => {
-  // The tail worker must run in the same `wrangler dev` process to receive the tail events.
-  const runner = createRunner(__dirname)
-    .withWranglerArgs('--config', join(__dirname, 'wrangler-tail.jsonc'))
-    .start(signal);
+  const runner = createRunner(__dirname).start(signal);
 
   // A pending SDK timer delays every invocation. A busy CI machine delays only some of them, by as
   // much as the timer does. Only the fastest of several invocations tells the two apart.

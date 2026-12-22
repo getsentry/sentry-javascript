@@ -3,7 +3,7 @@ import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { createRunner } from '../../../runner';
 import { getSpanOp } from '../../../spanUtils';
 
-// Two Durable Object classes are bound in wrangler. Hitting both must produce a
+// Two Durable Object classes are bound in `cloudflare.config.ts`. Hitting both must produce a
 // storage-bearing DO segment span for each, proving the transform wrapped every
 // configured class rather than stopping after the first match.
 it('auto-instruments multiple Durable Object classes in one entry', async ({ signal }) => {

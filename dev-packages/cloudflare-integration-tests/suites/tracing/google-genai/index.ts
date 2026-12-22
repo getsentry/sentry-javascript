@@ -1,10 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import * as Sentry from '@sentry/cloudflare';
 
-interface Env {
-  SENTRY_DSN: string;
-}
-
 // `@google/genai` has no per-client fetch option — it calls the global `fetch`
 // directly. Override it (gated to the Gemini host) so the SDK runs on
 // workerd without hitting the network, while Sentry envelope delivery still
@@ -39,81 +35,75 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   );
 }) as typeof fetch;
 
-export default Sentry.withSentry(
-  (env: Env) => ({
-    dsn: env.SENTRY_DSN,
-    tracesSampleRate: 1.0,
-  }),
-  {
-    async fetch(_request, _env, _ctx) {
-      // Wrapped in-request so the SDK is initialized when recording options are resolved, which is
-      // also the only place a real Worker can read its API key from `env`.
-      const client = Sentry.instrumentGoogleGenAIClient(new GoogleGenAI({ apiKey: 'mock-api-key' }));
+export default {
+  async fetch(_request, _env, _ctx) {
+    // Wrapped in-request so the SDK is initialized when recording options are resolved, which is
+    // also the only place a real Worker can read its API key from `env`.
+    const client = Sentry.instrumentGoogleGenAIClient(new GoogleGenAI({ apiKey: 'mock-api-key' }));
 
-      // Test 1: chats.create and sendMessage flow
-      // Every field here is read back off the chat instance for each message the chat sends, so
-      // the create config covers all of them at once.
-      const chat = client.chats.create({
-        model: 'gemini-1.5-pro',
-        config: {
-          temperature: 0.8,
-          topP: 0.9,
-          topK: 40,
-          maxOutputTokens: 150,
-          frequencyPenalty: 0.5,
-          presencePenalty: 0.3,
-          systemInstruction: 'You are a friendly robot.',
-          tools: [
-            {
-              functionDeclarations: [
-                {
-                  name: 'controlLight',
-                  parametersJsonSchema: {
-                    type: 'object',
-                    properties: {
-                      brightness: { type: 'number' },
-                      colorTemperature: { type: 'string' },
-                    },
-                    required: ['brightness', 'colorTemperature'],
+    // Test 1: chats.create and sendMessage flow
+    // Every field here is read back off the chat instance for each message the chat sends, so
+    // the create config covers all of them at once.
+    const chat = client.chats.create({
+      model: 'gemini-1.5-pro',
+      config: {
+        temperature: 0.8,
+        topP: 0.9,
+        topK: 40,
+        maxOutputTokens: 150,
+        frequencyPenalty: 0.5,
+        presencePenalty: 0.3,
+        systemInstruction: 'You are a friendly robot.',
+        tools: [
+          {
+            functionDeclarations: [
+              {
+                name: 'controlLight',
+                parametersJsonSchema: {
+                  type: 'object',
+                  properties: {
+                    brightness: { type: 'number' },
+                    colorTemperature: { type: 'string' },
                   },
+                  required: ['brightness', 'colorTemperature'],
                 },
-              ],
-            },
-          ],
-        },
-        history: [
-          {
-            role: 'user',
-            parts: [{ text: 'Hello, how are you?' }],
+              },
+            ],
           },
         ],
-      });
-
-      await chat.sendMessage({ message: 'Tell me a joke' });
-
-      // Test 2: models.generateContent
-      await client.models.generateContent({
-        model: 'gemini-1.5-flash',
-        config: {
-          temperature: 0.7,
-          topP: 0.9,
-          maxOutputTokens: 100,
+      },
+      history: [
+        {
+          role: 'user',
+          parts: [{ text: 'Hello, how are you?' }],
         },
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: 'What is the capital of France?' }],
-          },
-        ],
-      });
+      ],
+    });
 
-      // Test 3: models.embedContent
-      await client.models.embedContent({
-        model: 'text-embedding-004',
-        contents: 'Hello world',
-      });
+    await chat.sendMessage({ message: 'Tell me a joke' });
 
-      return new Response(JSON.stringify({ success: true }));
-    },
+    // Test 2: models.generateContent
+    await client.models.generateContent({
+      model: 'gemini-1.5-flash',
+      config: {
+        temperature: 0.7,
+        topP: 0.9,
+        maxOutputTokens: 100,
+      },
+      contents: [
+        {
+          role: 'user',
+          parts: [{ text: 'What is the capital of France?' }],
+        },
+      ],
+    });
+
+    // Test 3: models.embedContent
+    await client.models.embedContent({
+      model: 'text-embedding-004',
+      contents: 'Hello world',
+    });
+
+    return new Response(JSON.stringify({ success: true }));
   },
-);
+} satisfies ExportedHandler;
