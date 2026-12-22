@@ -1,4 +1,4 @@
-import { HTTP_RESPONSE_STATUS_CODE, SENTRY_ORIGIN, URL_PATH } from '@sentry/conventions/attributes';
+import { HTTP_RESPONSE_STATUS_CODE, HTTP_ROUTE, SENTRY_ORIGIN, URL_PATH } from '@sentry/conventions/attributes';
 import { randomUUID } from 'node:crypto';
 import { type APIRequestContext, expect, test } from '@playwright/test';
 import {
@@ -30,11 +30,8 @@ function hasErrorMessage(errorEvent: SentryErrorEvent, message: string): boolean
   return !!errorEvent.exception?.values?.some(value => value.value?.startsWith(message));
 }
 
-function waitForRootSpan() {
-  return waitForStreamedSpan(
-    'nuxt-5',
-    span => !!span.is_segment && span.attributes[URL_PATH]?.value === SSR_ERROR_PATH,
-  );
+function waitForRootSpan(path: string) {
+  return waitForStreamedSpan('nuxt-5', span => !!span.is_segment && span.attributes[URL_PATH]?.value === path);
 }
 
 /** Requests `url` and returns the error events that arrive until the SDK is done with that request. */
@@ -101,7 +98,7 @@ test.describe('page that fails during SSR', () => {
   });
 
   test('marks the root span as errored', async ({ request }) => {
-    const rootSpanPromise = waitForRootSpan();
+    const rootSpanPromise = waitForRootSpan(SSR_ERROR_PATH);
 
     await request.get(SSR_ERROR_PATH);
 
@@ -139,14 +136,25 @@ test.describe('page that fails during SSR', () => {
   });
 
   test('names the root span after the page route', async ({ request }) => {
-    test.fail(true, 'Known bug: the root span of a failed render gets no page route, so its name is `GET`');
+    test.fail(true, 'Known bug: a page without a parameter gets no route, so the name of its root span is `GET`');
 
-    const rootSpanPromise = waitForRootSpan();
+    const rootSpanPromise = waitForRootSpan(SSR_ERROR_PATH);
 
     await request.get(SSR_ERROR_PATH);
 
     const rootSpan = await rootSpanPromise;
 
     expect(rootSpan.name).toBe(`GET ${SSR_ERROR_PATH}`);
+  });
+
+  test('names the root span of a page with a parameter after the page route', async ({ request }) => {
+    const rootSpanPromise = waitForRootSpan('/ssr-error-param/42');
+
+    await request.get('/ssr-error-param/42');
+
+    const rootSpan = await rootSpanPromise;
+
+    expect(rootSpan.name).toBe('GET /ssr-error-param/:id()');
+    expect(rootSpan.attributes[HTTP_ROUTE]).toEqual({ type: 'string', value: '/ssr-error-param/:id()' });
   });
 });

@@ -106,6 +106,22 @@ test('sends the render spans of a URL that matches no page', async ({ request })
   expect(renderSpans.map(({ name, status }) => ({ name, status }))).toEqual(expectedRenderSpans);
 });
 
+test('keeps the parameters of an internal `$fetch` off the root span of the page', async ({ request }) => {
+  test.skip(isViteServer, NITRO_ONLY);
+
+  const rootSpanPromise = waitForStreamedSpan('nuxt-5', span => {
+    return span.is_segment && span.attributes[URL_PATH]?.value === '/ssr-fetch-param/42';
+  });
+
+  const response = await request.get('/ssr-fetch-param/42');
+  expect(await response.text()).toContain('UserId Param: 42!');
+
+  const rootSpan = await rootSpanPromise;
+
+  expect(rootSpan.name).toBe('GET /ssr-fetch-param/:id()');
+  expect(Object.keys(rootSpan.attributes).filter(key => key.endsWith('.userId'))).toEqual([]);
+});
+
 [
   // Nuxt build output that the HTTP integration does not ignore.
   '/_nuxt/builds/latest.json',
