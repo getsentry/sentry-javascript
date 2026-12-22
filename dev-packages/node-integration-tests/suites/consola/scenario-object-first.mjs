@@ -11,8 +11,6 @@ async function run() {
 
   // Object-first: args = [object] only — object keys become attributes, message is stringified object
   consola.info({ event: 'click', count: 2 });
-
-  await Sentry.flush();
 }
 
 // eslint-disable-next-line @typescript-eslint/no-floating-promises

@@ -46,6 +46,7 @@ export {
   mongooseIntegration,
   mysqlIntegration,
   mistralAIIntegration,
+  openRouterIntegration,
   mysql2Integration,
   nitroIntegration,
   openAIIntegration,

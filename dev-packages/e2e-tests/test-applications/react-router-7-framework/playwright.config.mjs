@@ -7,7 +7,6 @@ process.env.E2E_TEST_TRACE_LIFECYCLE ??= 'stream';
 const config = getPlaywrightConfig(
   {
     startCommand: `PORT=3030 pnpm start`,
-    port: 3030,
   },
   // Boot Redis before the tests run, outside the webServer startup-timeout window.
   {

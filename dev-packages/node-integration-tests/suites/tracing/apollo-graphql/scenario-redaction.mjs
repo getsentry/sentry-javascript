@@ -10,7 +10,7 @@ async function run() {
       name: 'Test Transaction',
       op: 'transaction',
     },
-    async span => {
+    async () => {
       // Inline string literal (not a variable) so we can assert it gets redacted out of `graphql.source`.
       await server.executeOperation({
         query: gql`
@@ -21,7 +21,6 @@ async function run() {
       });
 
       setTimeout(() => {
-        span.end();
         server.stop();
       }, 500);
     },

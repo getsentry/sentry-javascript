@@ -5,7 +5,9 @@ import { registrationOnly } from './registration-only';
 
 export const vercelAiConfig = /* @__PURE__ */ (() =>
   [
-    ...['dist/index.js', 'dist/index.mjs'].map(filePath =>
+    // Since 7.1.14, `dist/index.js` only re-exports from hash-named chunks. `ai` is `sideEffects: false`, so bundlers
+    // drop the code of that file, and the registration has to go into the `core` chunk that publishes the channel.
+    ...['dist/index.js', 'dist/index.mjs', /^dist\/core-[\w-]+\.js$/].map(filePath =>
       registrationOnly({ name: 'ai', versionRange: '>=7.0.0', filePath }),
     ),
     // Vercel AI v6: mirror the v7 native `ai:telemetry` channel by injecting

@@ -115,12 +115,6 @@ app.get('/test-isolation/:userId', async ({ params }) => {
   };
 });
 
-// Flush route for waiting on events
-app.get('/flush', async () => {
-  await Sentry.flush();
-  return { ok: true };
-});
-
 app.listen(3030, () => {
   console.log('Elysia app listening on port 3030');
 });

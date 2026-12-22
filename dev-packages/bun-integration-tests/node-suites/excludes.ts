@@ -121,6 +121,7 @@ export const NO_AUTO_INSTRUMENTATION = [
   'suites/tracing/mongodb-v5/test.ts',
   'suites/tracing/mongodb-v6/test.ts',
   'suites/tracing/mongodb-v7/test.ts',
+  'suites/tracing/mongodb-v8/test.ts',
   'suites/tracing/mongodb/test.ts',
   'suites/tracing/mongoose-tracing-channel/test.ts',
   'suites/tracing/mongoose-v5/test.ts',
@@ -135,6 +136,7 @@ export const NO_AUTO_INSTRUMENTATION = [
   'suites/tracing/openai/v5/**',
   'suites/tracing/openai/v6/*.test.ts',
   'suites/tracing/openai/v7/test.ts',
+  'suites/tracing/openrouter/test.ts',
   'suites/tracing/orchestrion-lazy-registration/test.ts',
   'suites/tracing/orpc/test.ts',
   'suites/tracing/pi-ai/test.ts',
@@ -266,10 +268,11 @@ const BUN_1_3_BUNDLES_CJS_OUT_OF_ORDER = [
   'suites/tracing/langgraph/v1/test.ts',
 ];
 
-// `mongodb` v7 (also a dependency of `mongoose` v9) calls `isBuildingSnapshot()` from `node:v8`,
-// which Bun 1.3 does not implement, so the scenario throws `NotImplementedError`.
+// `mongodb` v7 (also a dependency of `mongoose` v9) and v8 call `isBuildingSnapshot()` from
+// `node:v8`, which Bun 1.3 does not implement, so the scenario throws `NotImplementedError`.
 const BUN_1_3_NO_V8_IS_BUILDING_SNAPSHOT = [
   'suites/tracing/mongodb-v7/test.ts',
+  'suites/tracing/mongodb-v8/test.ts',
   'suites/tracing/mongoose-tracing-channel/test.ts',
   'suites/tracing/mongoose-v9/test.ts',
 ];

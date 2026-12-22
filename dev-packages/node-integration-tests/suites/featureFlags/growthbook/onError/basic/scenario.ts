@@ -60,7 +60,6 @@ class GrowthBookWrapper {
 Sentry.init({
   traceLifecycle: 'static',
   dsn: 'https://public@dsn.ingest.sentry.io/1337',
-  sampleRate: 1.0,
   transport: loggingTransport,
   integrations: [Sentry.growthbookIntegration({ growthbookClass: GrowthBookWrapper })],
 });
