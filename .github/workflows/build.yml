@@ -1266,6 +1266,7 @@ jobs:
       # composite action's steps from the job's shared `github` context, which fails with "Collection was modified" if
       # a foreground step starts at that moment. Starting next to `download-artifact` also made it fail to read the event file.
       - name: Install Playwright
+        if: matrix.needs-browser != false
         id: install-playwright
         background: true
         uses: ./.github/actions/install-playwright

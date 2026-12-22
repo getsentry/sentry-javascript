@@ -92,6 +92,10 @@ To run one of them, pass its full label: `pnpm run test:run nextjs-16 --variant 
 
 A variant runs its `build-command` and `assert-command`. Without them, it runs the app's `test:build` and `test:assert` scripts, like the app's default job.
 
+For apps whose tests and build assertions never launch a browser, set `"needs-browser": false` in `sentryTest`.
+CI still installs the Playwright test runner, but skips browser cache restoration, downloads and system dependencies
+for all of the app's variants. Leave it unset if any variant needs a browser.
+
 ## How they work
 
 We build our packages, pack them into tarballs (`pnpm run build:tarball`), and create symlinks in the `packed/` directory
