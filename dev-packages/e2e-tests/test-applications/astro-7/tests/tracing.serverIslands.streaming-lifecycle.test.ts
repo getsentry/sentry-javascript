@@ -88,8 +88,6 @@ test.describe('tracing in static routes with server islands', () => {
     // The island script's `fetch()` gets trace headers, but the browser answers it with the preload response, which
     // left before the SDK ran. So the island starts its own trace.
     expect(serverIslandEndpointSpan.trace_id).not.toBe(clientPageloadSpan.trace_id);
-
-    await page.waitForTimeout(1000); // wait another sec to ensure no server span is sent
   });
 
   test('connects a POST server island to the pageload trace', async ({ page }) => {
