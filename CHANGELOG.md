@@ -4,6 +4,10 @@
 
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 
+- **fix(server-utils): Respect `dataCollection.genAI` for Vercel AI calls with `isEnabled: true` ([#27787](https://github.com/getsentry/sentry-javascript/pull/27787))**
+
+  With `ai` v4 to v6, `experimental_telemetry: { isEnabled: true }` no longer records prompts and replies when `dataCollection.genAI` is off. To record them for a single call, set `recordInputs: true` and `recordOutputs: true` on that call.
+
 Work in this release was contributed by @anonrig and @alanchan-io. Thank you for your contributions!
 
 ## 11.29.0
