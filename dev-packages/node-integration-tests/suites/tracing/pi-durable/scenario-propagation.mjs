@@ -32,14 +32,12 @@ const open = async () => Harness.open(await openNodeJsonlStorage(directory, cont
 
 const first = await open();
 const root = await first.root(context, { agent: { model: { provider: 'faux', modelId: 'faux-model' } } });
-const submission = await Sentry.withIsolationScope(() =>
-  Sentry.startNewTrace(() =>
-    Sentry.startSpan({ name: 'submit-request', op: 'http.server' }, () => {
-      Sentry.setConversationId('TICKET-1');
-      return root.submit({ type: 'input', content: 'Answer slowly.' }, context);
-    }),
-  ),
-);
+const submission = await Sentry.withIsolationScope(() => {
+  Sentry.setConversationId('TICKET-1');
+  return Sentry.startSpan({ name: 'submit-request', op: 'http.server' }, () =>
+    root.submit({ type: 'input', content: 'Answer slowly.' }, context),
+  );
+});
 await requestInFlight;
 await first.close(context);
 
