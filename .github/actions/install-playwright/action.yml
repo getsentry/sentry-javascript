@@ -2,8 +2,8 @@ name: 'Install Playwright dependencies'
 description: 'Installs Playwright dependencies and caches them.'
 inputs:
   browsers:
-    description: 'What browsers to install.'
-    default: 'chromium webkit firefox'
+    description: 'Browser to install: chromium-headless, chromium, firefox or webkit.'
+    default: 'chromium-headless'
   cwd:
     description:
       'The directory whose package.json declares the `@playwright/test` version to install. Nothing is installed if it
@@ -14,15 +14,31 @@ runs:
   using: 'composite'
   steps:
     # Read from package.json rather than node_modules, so this can run before dependencies are installed.
-    - name: Get Playwright version
+    - name: Determine Playwright browser configuration
       id: playwright-version
+      env:
+        BROWSER: ${{ inputs.browsers }}
       run: |
-        version=$(node -e "
-          const { dependencies, devDependencies } = require('./package.json');
-          const range = devDependencies?.['@playwright/test'] ?? dependencies?.['@playwright/test'] ?? '';
-          process.stdout.write(range.replace(/^[~^=]/, ''));
-        ")
-        echo "version=$version" >> "$GITHUB_OUTPUT"
+        node <<'NODE'
+        const fs = require('node:fs');
+        const { dependencies, devDependencies, sentryTest } = require('./package.json');
+        const version = (devDependencies?.['@playwright/test'] ?? dependencies?.['@playwright/test'] ?? '').replace(/^[~^=]/, '');
+        if (!version) process.exit(0);
+        const browser = sentryTest?.browser ?? process.env.BROWSER;
+        const directories = {
+          'chromium-headless': 'chromium_headless_shell',
+          chromium: 'chromium*',
+          firefox: 'firefox',
+          webkit: 'webkit',
+        };
+        if (!Object.hasOwn(directories, browser)) throw new Error(`Unknown browser: ${browser}`);
+        fs.appendFileSync(process.env.GITHUB_OUTPUT, [
+          `version=${version}`,
+          `browser=${browser}`,
+          `directory=${directories[browser]}`,
+          '',
+        ].join('\n'));
+        NODE
       shell: bash
       working-directory: ${{ inputs.cwd }}
 
@@ -34,23 +50,28 @@ runs:
       if: steps.playwright-version.outputs.version != ''
       with:
         path: |
-          ~/.cache/ms-playwright
-        # Bump the iteration when bumping runner images to use a new cache
-        key: playwright-${{ runner.os }}-${{ runner.arch }}-iteration-1-${{ steps.playwright-version.outputs.version }}
+          ~/.cache/ms-playwright/${{ steps.playwright-version.outputs.directory }}-*
+          ~/.cache/ms-playwright/ffmpeg-*
+        key:
+          playwright-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright-version.outputs.version }}-${{
+          steps.playwright-version.outputs.browser }}
 
-    # We always install all browsers, if uncached
     # `npx` runs outside the repo, so it can't pick up a `playwright` that a parallel `pnpm install` is still linking.
     - name: Install Playwright browsers (uncached)
       env:
         PLAYWRIGHT_VERSION: ${{ steps.playwright-version.outputs.version }}
-      run: npx -y "playwright@$PLAYWRIGHT_VERSION" install chromium webkit firefox
+        BROWSER: ${{ steps.playwright-version.outputs.browser }}
+      run: |
+        args=("$BROWSER")
+        if [ "$BROWSER" = chromium-headless ]; then args=(chromium --only-shell); fi
+        npx -y "playwright@$PLAYWRIGHT_VERSION" install "${args[@]}"
       if: steps.playwright-version.outputs.version != '' && steps.playwright-cache.outputs.cache-hit != 'true'
       shell: bash
       working-directory: ${{ runner.temp }}
 
     - name: Resolve headless WebKit system dependencies
       id: webkit-dependencies
-      if: steps.playwright-version.outputs.version != '' && contains(inputs.browsers, 'webkit')
+      if: steps.playwright-version.outputs.version != '' && steps.playwright-version.outputs.browser == 'webkit'
       run: |
         packages=(
           gstreamer1.0-plugins-base
@@ -148,6 +169,6 @@ runs:
         github.event_name == 'push' && github.ref == 'refs/heads/develop'
       with:
         path: |
-          ~/.cache/ms-playwright
-        # Bump the iteration when bumping runner images to use a new cache
-        key: playwright-${{ runner.os }}-${{ runner.arch }}-iteration-1-${{ steps.playwright-version.outputs.version }}
+          ~/.cache/ms-playwright/${{ steps.playwright-version.outputs.directory }}-*
+          ~/.cache/ms-playwright/ffmpeg-*
+        key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
