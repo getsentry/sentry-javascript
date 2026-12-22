@@ -16,26 +16,13 @@ import { waitForTransaction } from '@sentry-internal/test-utils';
  * and hence eliminates a lot of flakiness.
  *
  */
-export async function waitForInitialPageload(
-  page: Page,
-  opts?: { route?: string; parameterizedRoute?: string; debug?: boolean },
-) {
+export async function waitForInitialPageload(page: Page, opts?: { route?: string; parameterizedRoute?: string }) {
   const route = opts?.route ?? '/';
   const txnName = opts?.parameterizedRoute ?? route;
-  const debug = opts?.debug ?? false;
 
   const traceHeaderPromise = page.locator('meta[name="sentry-trace"]').getAttribute('content');
 
   const clientPageloadTxnEventPromise = waitForTransaction('sveltekit-2', async txnEvent => {
-    debug &&
-      console.log({
-        txn: txnEvent?.transaction,
-        op: txnEvent.contexts?.trace?.op,
-        trace: txnEvent.contexts?.trace?.trace_id,
-        span: txnEvent.contexts?.trace?.span_id,
-        parent: txnEvent.contexts?.trace?.parent_span_id,
-      });
-
     return (
       txnEvent?.transaction === txnName &&
       txnEvent.contexts?.trace?.op === 'pageload' &&
@@ -50,6 +37,4 @@ export async function waitForInitialPageload(
     // also waiting for the initial pageload txn so that later navigations don't interfere
     clientPageloadTxnEventPromise,
   ]);
-
-  debug && console.log('hydrated');
 }
