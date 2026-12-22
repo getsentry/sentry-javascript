@@ -8,5 +8,4 @@ Sentry.init({
   tracesSampleRate: 1.0,
   dataCollection: { userInfo: true },
   integrations: [eventLoopBlockIntegration()],
-  // debug: true,
 });
