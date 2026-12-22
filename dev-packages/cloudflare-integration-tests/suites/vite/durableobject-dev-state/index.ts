@@ -10,7 +10,6 @@ export class Room extends DurableObject<Env> {
 
   public constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    // The storage spans end outside an invocation.
     void ctx.blockConcurrencyWhile(async () => {
       await ctx.storage.put('opened', (await ctx.storage.get<number>('opened')) ?? Date.now());
     });

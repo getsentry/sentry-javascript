@@ -218,7 +218,6 @@ export function createRunner(...paths: string[]) {
       inspectorPort = port;
       return this;
     },
-    /** Serves the suite with `vite dev` instead of `wrangler dev`. The suite needs a `vite.config.*`. */
     withViteDev: function () {
       viteDev = true;
       return this;

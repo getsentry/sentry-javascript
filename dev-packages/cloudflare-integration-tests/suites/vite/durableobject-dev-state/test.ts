@@ -4,8 +4,6 @@ import { createRunner } from '../../../runner';
 const ROOMS = 50;
 const MESSAGES_PER_ROOM = 20;
 
-// All Durable Objects share one client. `vite dev` recreates an object that waits for a fetch which another object
-// started, and its in-memory state is lost.
 it('keeps the in-memory state of Durable Objects that handle calls at the same time in `vite dev`', async ({
   signal,
 }) => {
