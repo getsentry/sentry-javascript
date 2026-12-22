@@ -238,10 +238,6 @@ export function withElysia<T extends AnyElysia>(app: T, options: ElysiaHandlerOp
 
     return (request: Request, ...args: unknown[]) => {
       if (isBun()) {
-        if (rootSpanForRequest.has(request)) {
-          return handler(request, ...args);
-        }
-
         // On Bun there is no HTTP instrumentation, so we create a root span ourselves.
         // Scope setup must happen inside the returned function so that it's active
         // when Elysia calls the handler (not during .wrap() registration).
