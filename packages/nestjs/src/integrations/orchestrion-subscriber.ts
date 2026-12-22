@@ -179,32 +179,31 @@ export function subscribeToNestChannels(): void {
   );
 
   const sentryInstanceDecorator = createSentryInstanceDecorator(seenInterceptorContexts);
-  diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.NESTJS_APP_CREATION)
-  .subscribe({
+  diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.NESTJS_APP_CREATION).subscribe({
     start(data) {
-
       const args = data.arguments;
-      if(!args) return;
+      if (!args) return;
 
-    const hasAdapter = typeof (args[1] as { patch?: unknown } | undefined)?.patch === 'function';
-    const index = hasAdapter ? 2 : 1;
+      const hasAdapter = typeof (args[1] as { patch?: unknown } | undefined)?.patch === 'function';
+      const index = hasAdapter ? 2 : 1;
 
-    const options = (args[index] ?? {}) as { instrument?: { instanceDecorator?: (i: unknown) => unknown } };
-    const userDecorator = options.instrument?.instanceDecorator;
+      const options = (args[index] ?? {}) as { instrument?: { instanceDecorator?: (i: unknown) => unknown } };
+      const userDecorator = options.instrument?.instanceDecorator;
 
       args[index] = {
         ...options,
         instrument: {
           ...options.instrument,
-          instanceDecorator: (instance: unknown) => sentryInstanceDecorator(userDecorator ? userDecorator(instance) : instance)
-        }
-      }
+          instanceDecorator: (instance: unknown) =>
+            sentryInstanceDecorator(userDecorator ? userDecorator(instance) : instance),
+        },
+      };
     },
     end: NOOP,
     asyncStart: NOOP,
     asyncEnd: NOOP,
-    error: NOOP
-  })
+    error: NOOP,
+  });
 
   // request_context + request_handler. `RouterExecutionContext.create`
   // runs once per route at setup: it receives `(instance, callback, ...)`
@@ -253,9 +252,6 @@ export function subscribeToNestChannels(): void {
 
   subscribeDefaultFilterChannel(CHANNELS.NESTJS_RPC_EXCEPTION, 'auto.rpc.nestjs.default_filter');
 
-  // @Injectable (middleware/guard/pipe/interceptor) and @Catch
-  // (exception filter): both decorators share the
-  // `(target) => {...}` inner-arrow shape.
   subscribeDecoratorChannel<InjectableTarget>(CHANNELS.NESTJS_INJECTABLE, target =>
     patchInjectableTarget(target, seenInterceptorContexts),
   );
