@@ -197,6 +197,7 @@ export {
   openRouterIntegration,
   orpcIntegration,
   openAIIntegration,
+  openAIAgentsIntegration,
   pinoIntegration,
   groqIntegration,
   tanstackAIIntegration,

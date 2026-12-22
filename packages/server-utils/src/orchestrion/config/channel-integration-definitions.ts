@@ -33,6 +33,7 @@ export const CHANNEL_INTEGRATION_DEFINITIONS = [
   { exportName: 'genericPoolIntegration', modules: ['generic-pool'] },
   { exportName: 'lruMemoizerIntegration', modules: ['lru-memoizer'] },
   { exportName: 'openAIIntegration', modules: ['openai'] },
+  { exportName: 'openAIAgentsIntegration', modules: ['@openai/agents-core'] },
   { exportName: 'anthropicAIIntegration', modules: ['@anthropic-ai/sdk'] },
   { exportName: 'googleGenAIIntegration', modules: ['@google/genai'] },
   { exportName: 'mistralAIIntegration', modules: ['@mistralai/mistralai'] },
