@@ -13,13 +13,14 @@ it('Tracing headers', async ({ signal }) => {
       expect(headers['sentry-trace']).not.toEqual('00000000000000000000000000000000-0000000000000000');
       expect(headers['traceparent']).toEqual(expect.stringMatching(/^00-([a-f\d]{32})-([a-f\d]{16})-00$/));
     })
-    .start();
+    .start('127.0.0.1');
 
   const runner = createRunner(__dirname)
     .withServerUrl(SERVER_URL)
     .expect(
       eventEnvelope(
         {
+          server_name: 'headers',
           transaction: 'GET /',
           level: 'error',
           exception: {
@@ -41,7 +42,7 @@ it('Tracing headers', async ({ signal }) => {
                 method: 'GET',
                 'http.request.method': 'GET',
                 status_code: 200,
-                url: expect.stringContaining('http://localhost:'),
+                url: expect.stringContaining('http://127.0.0.1:'),
               },
               timestamp: expect.any(Number),
               type: 'http',

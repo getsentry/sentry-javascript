@@ -10,6 +10,7 @@ it('omits the span name from the DSC for url-source spans when tracing is enable
     .expect(
       eventEnvelope(
         {
+          server_name: 'dsc-url-source',
           transaction: 'GET /error',
           level: 'error',
           exception: {

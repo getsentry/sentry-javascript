@@ -9,6 +9,7 @@ it('Hono app captures parametrized errors (Hono SDK)', async ({ signal }) => {
     .expect(
       eventEnvelope(
         {
+          server_name: 'hono-sdk',
           level: 'error',
           transaction: 'GET /error/:param',
           exception: {
