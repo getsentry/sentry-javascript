@@ -151,11 +151,11 @@
 +/dev-packages/cloudflare-integration-tests/suites/tracing/langgraph/ @RulaKhaled
 +/dev-packages/cloudflare-integration-tests/suites/tracing/openai/ @RulaKhaled
 +/dev-packages/cloudflare-integration-tests/suites/tracing/workers-ai/ @RulaKhaled
++/dev-packages/cloudflare-integration-tests/suites/vite/diagnostics-channel/vercelai-7/ @RulaKhaled
 +/dev-packages/e2e-tests/test-applications/gen-ai-libraries/ @RulaKhaled
 +/dev-packages/e2e-tests/test-applications/node-openai-decisions/ @RulaKhaled
 +/dev-packages/e2e-tests/test-applications/node-mastra/ @RulaKhaled
 +/dev-packages/e2e-tests/test-applications/cloudflare-mastra/ @RulaKhaled
-+/dev-packages/e2e-tests/test-applications/cloudflare-vercelai-v7/ @RulaKhaled
 +/dev-packages/e2e-tests/test-applications/*nextjs*/app/ai-*/ @RulaKhaled
 +/dev-packages/e2e-tests/test-applications/*nextjs*/app/api/openai/ @RulaKhaled
 +/.agents/skills/add-ai-integration/ @RulaKhaled
