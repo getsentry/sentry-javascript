@@ -23,6 +23,13 @@ import { SDK_VERSION } from '@sentry/core';
 import { createRunner } from '../../../runner';
 import { getSpanOp, getSpansFromEnvelope } from '../../../spanUtils';
 
+// The Worker's `fetch` handler made the request.
+const CALL_SITE_ATTRIBUTES = {
+  'code.file.path': { value: expect.stringMatching(/index\.js$/), type: 'string' },
+  'code.function.name': { value: 'Object.fetch', type: 'string' },
+  'code.line.number': { value: expect.any(Number), type: 'integer' },
+};
+
 // This test runs the `openai` SDK on the Workers runtime (with a canned
 // fetch) to verify the instrumentation works end-to-end on Cloudflare, not just
 // against a hand-written mock client.
@@ -50,6 +57,7 @@ it('traces a basic chat completion request with the openai SDK', async ({ signal
         attributes: {
           'sentry.origin': { value: 'auto.ai.openai', type: 'string' },
           'sentry.op': { value: 'gen_ai.chat', type: 'string' },
+          ...CALL_SITE_ATTRIBUTES,
           [GEN_AI_PROVIDER_NAME]: { value: 'openai', type: 'string' },
           [GEN_AI_OPERATION_NAME]: { value: 'chat', type: 'string' },
           [GEN_AI_REQUEST_MODEL]: { value: 'gpt-3.5-turbo', type: 'string' },
