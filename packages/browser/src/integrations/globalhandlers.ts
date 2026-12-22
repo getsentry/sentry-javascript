@@ -63,8 +63,6 @@ const _globalHandlersIntegration = ((options: GlobalHandlersOptions = {}) => {
 /**
  * Captures uncaught errors and unhandled promise rejections and sends them to Sentry.
  *
- * Requires SDK options: None.
- *
  * Enabled by default: Yes.
  *
  * Disable when: You don't want uncaught errors in Sentry, or you capture them yourself. Sentry then
