@@ -1,5 +1,5 @@
 import test, { expect } from '@playwright/test';
-import { waitForError } from '@sentry-internal/test-utils';
+import { getRuntime, waitForError } from '@sentry-internal/test-utils';
 import { isTurbopackDevMode } from './isDevMode';
 
 // Regression test for https://github.com/getsentry/sentry-javascript/issues/23176
@@ -16,7 +16,11 @@ test('Turbopack dev: server stack frames are classified in_app correctly', async
   );
 
   const errorPromise = waitForError('nextjs-16', errorEvent => {
-    return !!errorEvent?.exception?.values?.some(value => value.value === 'Error in a callback of a bundled package');
+    // In development, the browser reports the same error under a transaction name without the method.
+    return (
+      errorEvent.transaction === 'GET /bundled-package-error' &&
+      !!errorEvent.exception?.values?.some(value => value.value?.includes('Error in a callback of a bundled package'))
+    );
   });
 
   await page.goto('/bundled-package-error');
@@ -38,7 +42,10 @@ test('Turbopack dev: server stack frames are classified in_app correctly', async
   // Vendor frames must not be `in_app`. This needs a package with source maps, such as `openai`: without them, the
   // frames keep the name of the Turbopack chunk and do not go through the code that this test is for.
   const vendorFrames = frames.filter(frame => frame.filename?.includes('node_modules'));
-  expect(vendorFrames.some(frame => frame.filename?.includes('/node_modules/openai/'))).toBe(true);
+  // On Bun, Next.js does not resolve the `openai` frame to its source file.
+  if (getRuntime() !== 'bun') {
+    expect(vendorFrames.some(frame => frame.filename?.includes('/node_modules/openai/'))).toBe(true);
+  }
   for (const vendorFrame of vendorFrames) {
     expect(vendorFrame.in_app, `vendor frame ${vendorFrame.filename} should not be in_app`).toBe(false);
   }
