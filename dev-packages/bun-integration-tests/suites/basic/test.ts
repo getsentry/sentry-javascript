@@ -14,6 +14,7 @@ test('captures an error thrown in Bun.serve fetch handler', async () => {
       event: {
         level: 'error',
         platform: 'node',
+        transaction: 'GET /error',
         exception: {
           values: [
             {
@@ -41,7 +42,23 @@ test('captures an error thrown in Bun.serve fetch handler', async () => {
     })
     .start();
 
-  await runner.makeRequest('get', '/error', { expectError: true });
+  await runner.makeRequest('get', '/error?id=1', { expectError: true });
+  await runner.completed();
+});
+
+test('names an error thrown in a Bun.serve route after the route', async () => {
+  const runner = createRunner(__dirname, 'index.ts')
+    .withMockSentryServer()
+    .ignore('span')
+    .expect({
+      event: {
+        transaction: 'GET /users/:id/error',
+        exception: { values: [expect.objectContaining({ value: 'This is a test error from a Bun route' })] },
+      },
+    })
+    .start();
+
+  await runner.makeRequest('get', '/users/123/error', { expectError: true });
   await runner.completed();
 });
 

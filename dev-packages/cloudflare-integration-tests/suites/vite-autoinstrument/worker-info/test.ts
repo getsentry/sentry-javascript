@@ -7,6 +7,7 @@ it('uses the wrangler name as server_name and the compatibility date as runtime 
     .expect(
       eventEnvelope(
         {
+          transaction: 'GET /',
           level: 'error',
           server_name: 'cloudflare-vite-autoinstrument-worker-info',
           contexts: { runtime: { name: 'cloudflare', version: '2025-06-17' } },

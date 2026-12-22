@@ -108,6 +108,11 @@ export async function wrapServerRequestHandler<R extends Response | undefined = 
   });
   isolationScope.setContext('response', null);
 
+  const urlObject = parseStringToURLObject(request.url);
+  // Errors take their `transaction` from the isolation scope. Like core's `node:http` server code, fall back to the
+  // URL path, which a framework integration that knows the route replaces.
+  isolationScope.setTransactionName(`${method} ${config.routeName ?? urlObject?.pathname ?? '/'}`);
+
   // Tunnel requests get no session, body or span, whether the SDK or the app answers them. The app answers them with
   // `intercept: false`, from its own code, so its errors are still captured.
   if (isServedTunnelRequest(request, client)) {
@@ -171,7 +176,6 @@ export async function wrapServerRequestHandler<R extends Response | undefined = 
     await captureBodyFromWinterCGRequest(request, isolationScope, effectiveBodySize);
   }
 
-  const urlObject = parseStringToURLObject(request.url);
   const urlPath = urlObject ? `${urlObject.pathname}${urlObject.search}` : '/';
   const createSpan = shouldCreateSpan(client, options, request, urlPath);
 
