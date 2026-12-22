@@ -72,33 +72,49 @@ describe('getAdapterOutputDir', () => {
     expect(outputDir).toEqual('customBuildDir');
   });
 
-  it("doesn't let the Node adapter delete the real output directory", async () => {
-    const actualFs = await vi.importActual<typeof FsModule>('fs');
-    const originalCwd = process.cwd();
-    const projectDir = actualFs.mkdtempSync(path.join(os.tmpdir(), 'sentry-sveltekit-test-'));
-    actualFs.mkdirSync(path.join(projectDir, 'customOut'));
-    actualFs.writeFileSync(path.join(projectDir, 'customOut', 'index.js'), '');
+  it.each([false, true])(
+    "doesn't let the Node adapter delete the real output directory (absolute paths: %s)",
+    async absolutePaths => {
+      const actualFs = await vi.importActual<typeof FsModule>('fs');
+      const originalCwd = process.cwd();
+      const projectDir = actualFs.mkdtempSync(path.join(os.tmpdir(), 'sentry-sveltekit-test-'));
+      actualFs.mkdirSync(path.join(projectDir, 'customOut'));
+      actualFs.writeFileSync(path.join(projectDir, 'customOut', 'index.js'), '');
 
-    // Like `@sveltejs/adapter-node` v6, which removes its output dir itself instead of via `builder.rimraf`
+      // Like `@sveltejs/adapter-node` v6, which removes its output dir itself instead of via `builder.rimraf`
+      const nodeAdapter = {
+        name: '@sveltejs/adapter-node',
+        async adapt(builder: any) {
+          const out = absolutePaths ? path.resolve('customOut') : 'customOut';
+          actualFs.rmSync(out, { force: true, recursive: true });
+          builder.writeClient(`${out}/client${builder.config.paths.base}`);
+        },
+      };
+
+      process.chdir(projectDir);
+      try {
+        const outputDir = await getAdapterOutputDir({ adapter: nodeAdapter }, 'node');
+
+        expect(outputDir).toEqual('customOut');
+        expect(process.cwd()).toEqual(actualFs.realpathSync(projectDir));
+        expect(actualFs.readdirSync(path.join(projectDir, 'customOut'))).toEqual(['index.js']);
+      } finally {
+        process.chdir(originalCwd);
+        actualFs.rmSync(projectDir, { force: true, recursive: true });
+      }
+    },
+  );
+
+  it('preserves absolute output paths outside the sandbox', async () => {
+    const absoluteOutput = path.resolve('custom-output');
     const nodeAdapter = {
       name: '@sveltejs/adapter-node',
-      async adapt(builder: any) {
-        actualFs.rmSync('customOut', { force: true, recursive: true });
-        builder.writeClient(`customOut/client${builder.config.paths.base}`);
+      adapt(builder: any) {
+        builder.writeClient(`${absoluteOutput}/client`);
       },
     };
 
-    process.chdir(projectDir);
-    try {
-      const outputDir = await getAdapterOutputDir({ adapter: nodeAdapter }, 'node');
-
-      expect(outputDir).toEqual('customOut');
-      expect(process.cwd()).toEqual(actualFs.realpathSync(projectDir));
-      expect(actualFs.readdirSync(path.join(projectDir, 'customOut'))).toEqual(['index.js']);
-    } finally {
-      process.chdir(originalCwd);
-      actualFs.rmSync(projectDir, { force: true, recursive: true });
-    }
+    expect(await getAdapterOutputDir({ adapter: nodeAdapter }, 'node')).toEqual(absoluteOutput);
   });
 
   it('returns the output directory of the Cloudflare adapter', async () => {

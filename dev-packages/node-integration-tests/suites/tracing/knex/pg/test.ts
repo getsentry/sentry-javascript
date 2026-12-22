@@ -21,7 +21,7 @@ describe('knex auto instrumentation', () => {
 
   describeWithDockerCompose('with `pg` client', { workingDirectory: [__dirname] }, () => {
     createEsmAndCjsTests(__dirname, 'scenario.mjs', 'instrument.mjs', (createRunner, test) => {
-      test('should auto-instrument `knex` package', { timeout: 60_000 }, async () => {
+      test('should auto-instrument `knex` package', async () => {
         const EXPECTED_SPANS = [
           expect.objectContaining({
             attributes: expect.objectContaining({

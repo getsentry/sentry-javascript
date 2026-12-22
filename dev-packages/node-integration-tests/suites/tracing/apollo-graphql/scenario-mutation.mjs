@@ -10,7 +10,7 @@ async function run() {
       name: 'Test Transaction',
       op: 'transaction',
     },
-    async span => {
+    async () => {
       // Ref: https://www.apollographql.com/docs/apollo-server/testing/testing/#testing-using-executeoperation
       await server.executeOperation({
         query: gql`
@@ -22,7 +22,6 @@ async function run() {
       });
 
       setTimeout(() => {
-        span.end();
         server.stop();
       }, 500);
     },

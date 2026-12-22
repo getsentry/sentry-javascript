@@ -290,7 +290,6 @@ describeWithDockerCompose('postgresjs auto instrumentation', { workingDirectory:
     createEsmAndCjsTests(__dirname, 'scenario.mjs', 'instrument.mjs', (createTestRunner, test, mode) => {
       test.runIf(mode === 'esm' || supports({ runtimes: ['node', 'deno'] }))(
         'should auto-instrument `postgres` package',
-        { timeout: 60_000 },
         async () => {
           let receivedSpans: SerializedStreamedSpanContainer['items'] = [];
           let errorEvent: Event | undefined;
@@ -430,7 +429,6 @@ describeWithDockerCompose('postgresjs auto instrumentation', { workingDirectory:
       (createTestRunner, test, mode) => {
         test.runIf(mode === 'esm' || supports({ runtimes: ['node', 'deno'] }))(
           'should call requestHook when provided',
-          { timeout: 60_000 },
           async () => {
             await createTestRunner().expect({ span: EXPECTED_SPANS }).start().completed();
           },
@@ -517,7 +515,6 @@ describeWithDockerCompose('postgresjs auto instrumentation', { workingDirectory:
     createEsmAndCjsTests(__dirname, 'scenario-url.mjs', 'instrument.mjs', (createTestRunner, test, mode) => {
       test.runIf(mode === 'esm' || supports({ runtimes: ['node', 'deno'] }))(
         'should instrument postgres package with URL initialization',
-        { timeout: 90_000 },
         async () => {
           await createTestRunner().ignore('event').expect({ span: EXPECTED_SPANS }).start().completed();
         },
@@ -533,7 +530,6 @@ describeWithDockerCompose('postgresjs auto instrumentation', { workingDirectory:
       (createTestRunner, test, mode) => {
         test.runIf(mode === 'esm' || supports({ runtimes: ['node', 'deno'] }))(
           'should set the connection attributes of the endpoint each query ran on',
-          { timeout: 90_000 },
           async () => {
             let receivedSpans: SerializedStreamedSpanContainer['items'] = [];
             await createTestRunner()
@@ -639,7 +635,6 @@ describeWithDockerCompose('postgresjs auto instrumentation', { workingDirectory:
     createEsmAndCjsTests(__dirname, 'scenario-unsafe.mjs', 'instrument.mjs', (createTestRunner, test, mode) => {
       test.runIf(mode === 'esm' || supports({ runtimes: ['node', 'deno'] }))(
         'should instrument sql.unsafe() queries',
-        { timeout: 90_000 },
         async () => {
           // The last query fails on purpose, and its unhandled rejection also sends an error event, which can
           // arrive before the transaction.
