@@ -1,0 +1,21 @@
+{
+  "name": "worker-name",
+  "main": "index.ts",
+  "compatibility_date": "2025-06-17",
+  "compatibility_flags": ["nodejs_compat"],
+  "queues": {
+    "producers": [
+      {
+        "queue": "test-queue",
+        "binding": "MY_QUEUE",
+      },
+    ],
+    "consumers": [
+      {
+        "queue": "test-queue",
+        "max_batch_timeout": 1,
+        "max_retries": 0,
+      },
+    ],
+  },
+}

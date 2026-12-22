@@ -1,0 +1,14 @@
+{
+  "name": "d1-test-worker",
+  "main": "index.ts",
+  "compatibility_date": "2025-06-17",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": { "SENTRY_TRACES_SAMPLE_RATE": "1" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "test-db",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+    },
+  ],
+}

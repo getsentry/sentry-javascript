@@ -1009,8 +1009,8 @@ jobs:
         working-directory: dev-packages/node-integration-tests
         run: pnpm run test suites/tracing/tedious/test.ts
 
-  # Runs the `cf` and the `wrangler` Vitest project on the versions pinned in the package, so the required run stays on
-  # fixed, older runtimes.
+  # Runs the `cf` and the `wrangler` Vitest project on the versions pinned in the package. The pinned wrangler and
+  # `@cloudflare/vite-plugin-v1` are the oldest versions that support Vite 8.
   job_cloudflare_integration_tests:
     name: Cloudflare Integration Tests (${{ matrix.shard }}/${{ matrix.shards }})
     needs: job_plan_ci
