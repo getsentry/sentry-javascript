@@ -3,9 +3,6 @@ import { MIDDLEWARE as MIDDLEWARE_OP } from '@sentry/conventions/op';
 import { expect, test } from '@playwright/test';
 import { collectStreamedSpansUntilSegment, getSpanOp, waitForError } from '@sentry-internal/test-utils';
 import { IMPORT_SURFACES } from './importSurfaces';
-import { isViteServer, NITRO_ONLY } from './isViteServer';
-
-test.skip(isViteServer, NITRO_ONLY);
 
 // Nitro runs every file in `server/middleware/` on every request, so each surface tells its spans apart by
 // middleware name. `nuxt/server` has no object syntax (`onRequest`, `onBeforeResponse`) and no `eventHandler`
@@ -79,7 +76,7 @@ IMPORT_SURFACES.forEach(({ name, apiPrefix }) => {
               'sentry.op': { type: 'string', value: 'middleware' },
               'sentry.origin': { type: 'string', value: 'auto.middleware.nuxt' },
               'http.request.method': { type: 'string', value: 'GET' },
-              'http.route': { type: 'string', value: path },
+              'url.path': { type: 'string', value: path },
             }),
             parent_span_id: expect.stringMatching(/[a-f0-9]{16}/),
             span_id: expect.stringMatching(/[a-f0-9]{16}/),

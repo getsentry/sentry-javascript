@@ -56,7 +56,7 @@ export interface NitroLike {
     // Nitro types it as `boolean`, but passes it on to the bundler, which also takes `'hidden'` and `'inline'`.
     sourcemap?: unknown;
     experimental?: { sourcemapMinify?: false };
-    output: { serverDir: string };
+    output: { serverDir: string; dir?: string; publicDir?: string };
     // The result of c12's `loadConfig`, which Nitro loads its config with: one layer per config source, such as the
     // overrides passed to `createNitro`, `nitro.config.ts` and presets, before Nitro merges in its defaults.
     // A narrower `config` type fails TypeScript's weak type check for the `Nitro` that `@sentry/nuxt` passes in.
@@ -83,8 +83,8 @@ interface CreateSentryNitroModuleOptions {
    */
   installedBy?: 'module' | 'vite';
   /**
-   * `createSentryBuildPluginManager` from `@sentry/bundler-plugins/core`, which the module uploads source maps with.
-   * Without it, the module leaves source maps alone, as `sentryVitePlugin` needs, because it uploads them itself.
+   * `createSentryBuildPluginManager` from `@sentry/bundler-plugins/core`, which the module uploads the server source
+   * maps with. Without it, the module leaves source maps and the release alone.
    */
   createBuildPluginManager?: CreateNitroBuildPluginManager;
 }
@@ -99,6 +99,7 @@ interface SentryNitroInstance {
 const SENTRY_NITRO_INSTANCE = Symbol.for('sentry.nitro.instance');
 
 const RUNTIME_PLUGIN_ID = '#sentry/nitro-plugin';
+const RELEASE_MODULE_ID = '#sentry/nitro-release';
 const SERVER_CONFIG_FILE_NAME = 'sentry.server.config';
 const SERVER_CONFIG_FILE_EXTENSIONS = ['ts', 'js', 'mjs', 'cjs', 'mts', 'cts'];
 // The names `sentryOrchestrionPlugin` returns, with and without `buildTimeInstrumentation`.
@@ -124,15 +125,15 @@ export function createSentryNitroModule(
       }
 
       enableNitroTracingChannels(nitro);
-      registerRuntimePlugin(nitro, options.serverConfigFile);
 
       if (installedBy === 'module' && options.buildTimeInstrumentation !== false) {
         addOrchestrionTransform(nitro);
       }
 
-      if (createBuildPluginManager) {
-        setupNitroSourceMaps(nitro, options, createBuildPluginManager);
-      }
+      const release = createBuildPluginManager
+        ? setupNitroSourceMaps(nitro, options, createBuildPluginManager)
+        : undefined;
+      registerRuntimePlugin(nitro, options.serverConfigFile, release);
     },
   } as SentryNitroModule;
 }
@@ -190,13 +191,25 @@ function enableNitroTracingChannels(nitro: NitroLike): void {
  *
  * The plugin is a virtual module, so it is always bundled and can import Nitro's virtual modules. The server config
  * needs no `definePlugin` and Nitro needs no `serverDir` to find it.
+ *
+ * A `release` is set in a module that the plugin imports before the server config, so `Sentry.init()` picks it up.
  */
-function registerRuntimePlugin(nitro: NitroLike, serverConfigFile: string | false | undefined): void {
+function registerRuntimePlugin(
+  nitro: NitroLike,
+  serverConfigFile: string | false | undefined,
+  release: string | undefined,
+): void {
   const configFile = serverConfigFile === false ? undefined : findServerConfigFile(nitro, serverConfigFile);
   const importedConfigFile = configFile && !isNitroPlugin(nitro, configFile) ? configFile : undefined;
 
+  if (release) {
+    nitro.options.virtual[RELEASE_MODULE_ID] = () =>
+      `globalThis.SENTRY_RELEASE = { id: ${stringifyForCodeInjection(release)} };\n`;
+  }
+
   nitro.options.virtual[RUNTIME_PLUGIN_ID] = () =>
     [
+      ...(release ? [`import ${stringifyForCodeInjection(RELEASE_MODULE_ID)};`] : []),
       importedConfigFile ? `import ${stringifyForCodeInjection(importedConfigFile)};` : '',
       'import { tasks } from "#nitro/virtual/tasks";',
       'import { useRuntimeConfig } from "nitro/runtime-config";',

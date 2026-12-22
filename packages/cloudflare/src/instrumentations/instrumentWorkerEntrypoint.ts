@@ -7,6 +7,7 @@ import { getFinalOptions } from '../options';
 import type { DefaultEnv, ResolveEnv, StrictCloudflareOptions } from '../types';
 import { instrumentContext } from '../utils/instrumentContext';
 import { type UncheckedMethod, wrapMethodWithSentry } from '../wrapMethodWithSentry';
+import { wrapWorkerEntrypointEmail } from './worker/instrumentEmail';
 import { instrumentEnv } from './worker/instrumentEnv';
 import { instrumentWorkerEntrypointFetch } from './worker/instrumentFetch';
 import { instrumentWorkerEntrypointQueue } from './worker/instrumentQueue';
@@ -83,6 +84,12 @@ function instrumentMethod(
   }
 
   const boundMethod = bindToInstance(instance, proxy, method);
+
+  // The local email trigger of wrangler calls `email` over RPC, and RPC does not expose a method that is
+  // assigned on the instance. So `email` is wrapped on property access, not on the instance.
+  if (prop === 'email') {
+    return wrapWorkerEntrypointEmail(boundMethod, options, context);
+  }
 
   if (typeof prop !== 'string' || RESERVED_METHODS.has(prop) || !isPrototypeMethod(instance, prop, method)) {
     return boundMethod;

@@ -14,50 +14,53 @@ describe('sentryNitroVitePlugins', () => {
     vi.clearAllMocks();
   });
 
-  it('installs the Sentry Nitro module through its `nitro` property', () => {
-    const nitroPlugin = sentryNitroVitePlugins({ serverConfigFile: 'server/sentry.ts' }).find(
+  it('installs the Sentry Nitro module, which handles the server source maps, through its `nitro` property', () => {
+    const createBuildPluginManager = vi.fn();
+    const nitroPlugin = sentryNitroVitePlugins({ serverConfigFile: 'server/sentry.ts' }, createBuildPluginManager).find(
       p => p.name === 'sentry-nitro',
     );
 
     expect(createSentryNitroModule).toHaveBeenCalledWith(
       { serverConfigFile: 'server/sentry.ts' },
-      { installedBy: 'vite' },
+      { installedBy: 'vite', createBuildPluginManager },
     );
     expect(nitroPlugin).toHaveProperty('nitro', sentryNitroModule);
   });
 
-  describe('source maps', () => {
-    function setupNitroSourceMaps(layers: { config?: Record<string, unknown> | null }[] | undefined) {
-      const plugin = sentryNitroVitePlugins().find(p => p.name === 'sentry-nitro-source-maps') as unknown as {
-        nitro: { setup: (nitro: unknown) => void };
-      };
-      const options = { sourcemap: false as boolean | undefined, experimental: {}, _c12: layers && { layers } };
-      plugin.nitro.setup({ options });
-      return options;
-    }
+  it('keeps debug ID injection and upload of the Sentry Vite plugin out of Nitro and its services', () => {
+    const skipEnvironment = vi.fn();
+    const plugin = sentryNitroVitePlugins({}, vi.fn()).find(
+      p => p.name === 'sentry-nitro-skip-environments',
+    ) as unknown as {
+      configResolved: (config: unknown) => void;
+    };
 
-    it("unsets Nitro's `sourcemap` so that the Vite config controls it", () => {
-      expect(setupNitroSourceMaps([{ config: { preset: 'node-server' } }, { config: null }]).sourcemap).toBeUndefined();
+    plugin.configResolved({
+      plugins: [
+        { name: 'other-plugin', api: { skipEnvironment: vi.fn() } },
+        { name: 'sentry-vite-plugin', api: { skipEnvironment } },
+      ],
     });
 
-    it.each([
-      { sourcemap: false },
-      { sourcemap: true },
-      { rollupConfig: { output: { sourcemap: 'hidden' } } },
-      { rolldownConfig: { output: { sourcemap: false } } },
-    ])("keeps Nitro's `sourcemap` when a Nitro config source sets %o", config => {
-      expect(setupNitroSourceMaps([{ config: {} }, { config }]).sourcemap).toBe(false);
+    expect(skipEnvironment).toHaveBeenCalledTimes(1);
+    const isSkipped = skipEnvironment.mock.calls[0]![0] as (environment: unknown) => boolean;
+    const environments = { client: {}, ssr: {}, worker: {}, nitro: {} };
+    const environment = (name: string, outDir: string, names: object = environments) => ({
+      name,
+      config: { consumer: name === 'client' ? 'client' : 'server', environments: names, build: { outDir } },
     });
+    expect(isSkipped(environment('nitro', '/app/.output/server'))).toBe(true);
+    expect(isSkipped(environment('ssr', '/app/node_modules/.nitro/vite/services/ssr'))).toBe(true);
+    expect(isSkipped(environment('ssr', 'C:\\app\\node_modules\\.nitro\\vite\\services\\ssr'))).toBe(true);
+    expect(isSkipped(environment('client', '/app/.output/public'))).toBe(false);
+    // A server environment that Nitro does not bundle again, such as one with its own output.
+    expect(isSkipped(environment('worker', '/app/dist/worker'))).toBe(false);
+    expect(isSkipped(environment('ssr', '/app/vite/services/ssr', { client: {}, ssr: {} }))).toBe(false);
+  });
 
-    it("keeps Nitro's `sourcemap` without the Nitro config sources", () => {
-      expect(setupNitroSourceMaps(undefined).sourcemap).toBe(false);
-    });
+  it('leaves the Sentry Vite plugin alone with `sourcemaps.disable: true`', () => {
+    const names = sentryNitroVitePlugins({ sourcemaps: { disable: true } }, vi.fn()).map(p => p.name);
 
-    it.each([[[{ config: {} }]], [[{ config: { sourcemap: true } }]], [undefined]])(
-      'keeps `sourcesContent` in the source maps of Nitro (layers: %o)',
-      layers => {
-        expect(setupNitroSourceMaps(layers).experimental).toEqual({ sourcemapMinify: false });
-      },
-    );
+    expect(names).toEqual(['sentry-nitro']);
   });
 });

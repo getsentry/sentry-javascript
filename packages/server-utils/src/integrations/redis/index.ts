@@ -19,7 +19,6 @@ import {
   SPAN_STATUS_ERROR,
   startInactiveSpan,
   withActiveSpan,
-  waitForTracingChannelBinding,
 } from '@sentry/core';
 import type { OrchestrionChannelContext } from '../../orchestrion/types';
 import { CHANNELS } from '../../orchestrion/channels';
@@ -285,9 +284,7 @@ const _redisIntegration = ((options: RedisIntegrationOptions = {}) => {
     name: INTEGRATION_NAME,
     setup(client) {
       // redis v2-v3 uses a nested callback, not `bindStore`, so it subscribes
-      // without the async-context binding. Kept separate so a missing binding
-      // never defers it: on the bundler path the wait would push subscription
-      // past `Sentry.init()` and early commands would emit with no subscriber
+      // without the async-context binding.
       invokeOrchestrionInstrumentation(client, redisModuleNames, instrumentLegacyRedis, [options], {
         requiresTracingChannelBinding: false,
       });
@@ -301,9 +298,7 @@ const _redisIntegration = ((options: RedisIntegrationOptions = {}) => {
         return;
       }
 
-      waitForTracingChannelBinding(() => {
-        subscribeRedisDiagnosticChannels(diagnosticsChannel.tracingChannel, options);
-      });
+      subscribeRedisDiagnosticChannels(diagnosticsChannel.tracingChannel, options);
     },
   };
 }) satisfies IntegrationFn;
@@ -324,13 +319,9 @@ function instrumentNodeRedis(options: RedisIntegrationOptions): void {
 }
 
 /**
- * Adds Sentry tracing instrumentation for the [redis](https://www.npmjs.com/package/redis) and
- * [ioredis](https://www.npmjs.com/package/ioredis) libraries.
- *
- * A single integration covers every client version: `redis` v2-v3, node-redis v4/v5 (`@redis/client`)
- * and ioredis `<5.11.0` via injected channels, and node-redis `>=5.12.0` / ioredis `>=5.11.0` via
- * their native `diagnostics_channel`. Captures single commands, `connect`, and multi/pipeline batches,
- * plus cache spans for keys matching the configured `cachePrefixes`.
+ * Adds tracing for commands sent with Redis clients (`redis` >=2.6 <6, `ioredis` >=2), including multi/pipeline
+ * batches. Set `cachePrefixes` to also record cache hits and misses. `redis` before 5.12 and `ioredis` before 5.11
+ * require the Sentry runtime hook (`--import`) or a Sentry bundler plugin.
  *
  * @example
  * ```javascript

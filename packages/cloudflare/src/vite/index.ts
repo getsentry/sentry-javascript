@@ -8,6 +8,11 @@ import {
   resolveAutoInstrument,
   warnOnIgnoredAutoInstrumentOption,
 } from '@sentry/bundler-plugins/core';
+import {
+  createTransformPlugin,
+  type TransformPlugin,
+  createVoidMiddlewareRule,
+} from '@sentry/bundler-plugins/rewriter';
 import { sentryOrchestrionPlugin } from '@sentry/server-utils/orchestrion/vite';
 import { sentryCloudflareAutoInstrumentPlugin } from './autoInstrument';
 import { sentryMastraObservabilityProviderPlugin } from './mastraObservability';
@@ -132,6 +137,7 @@ export function sentryCloudflareVitePlugin(options: SentryCloudflareVitePluginOp
       selfProvidedModules: ['@flue/runtime'],
     }),
     sentryMastraObservabilityProviderPlugin(),
+    createTransformPlugin('vite', [createVoidMiddlewareRule('@sentry/cloudflare')]) as TransformPlugin,
     ...(autoInstrument.worker
       ? [sentryCloudflareAutoInstrumentPlugin({ wranglerConfigPath: options.wranglerConfigPath })]
       : []),

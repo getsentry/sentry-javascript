@@ -1,21 +1,36 @@
 import { expect, test } from '@playwright/test';
-import { collectStreamedSpansUntilSegment, getSpanOp } from '@sentry-internal/test-utils';
+import { collectStreamedSpans, getSpanOp } from '@sentry-internal/test-utils';
+import type { SerializedStreamedSpan } from '@sentry-internal/test-utils';
+import { isViteServer, NITRO_ONLY } from './isViteServer';
 import { DB_ORIGIN, DB_SYSTEM_NAME, RUNTIME } from './runtime';
 
-async function collectDbSpans() {
-  const spans = await collectStreamedSpansUntilSegment(
-    'nuxt-5',
-    span => span.attributes['url.path']?.value === '/api/db-multi-test',
-    span => getSpanOp(span) === 'db.query',
-  );
-  const rootSpan = spans.find(span => span.is_segment && span.attributes['url.path']?.value === '/api/db-multi-test');
+test.skip(isViteServer, NITRO_ONLY);
 
-  return spans.filter(span => span.trace_id === rootSpan?.trace_id && getSpanOp(span) === 'db.query');
+/**
+ * On Cloudflare, the spans of one request can arrive in more than one envelope and in any order, so each test names
+ * the db spans that it waits for.
+ */
+async function collectDbSpans(
+  hasSpansUnderTest: (dbSpans: SerializedStreamedSpan[]) => boolean,
+): Promise<SerializedStreamedSpan[]> {
+  const spans = await collectStreamedSpans(
+    'nuxt-5',
+    spansOfTrace =>
+      spansOfTrace.some(span => span.is_segment && span.attributes['url.path']?.value === '/api/db-multi-test') &&
+      hasSpansUnderTest(spansOfTrace.filter(span => getSpanOp(span) === 'db.query')),
+  );
+
+  return spans.filter(span => getSpanOp(span) === 'db.query');
 }
+
+const hasSpanNames =
+  (...names: string[]) =>
+  (dbSpans: SerializedStreamedSpan[]) =>
+    names.every(name => dbSpans.some(span => span.name === name));
 
 test.describe('multiple database instances', () => {
   test('instruments default database instance', async ({ request }) => {
-    const dbSpansPromise = collectDbSpans();
+    const dbSpansPromise = collectDbSpans(hasSpanNames('SELECT default_table'));
 
     await request.get('/api/db-multi-test?method=default-db');
 
@@ -34,7 +49,7 @@ test.describe('multiple database instances', () => {
   });
 
   test('instruments named database instance (users)', async ({ request }) => {
-    const dbSpansPromise = collectDbSpans();
+    const dbSpansPromise = collectDbSpans(hasSpanNames('SELECT user_profiles'));
 
     await request.get('/api/db-multi-test?method=users-db');
 
@@ -53,7 +68,7 @@ test.describe('multiple database instances', () => {
   });
 
   test('instruments named database instance (analytics)', async ({ request }) => {
-    const dbSpansPromise = collectDbSpans();
+    const dbSpansPromise = collectDbSpans(hasSpanNames('SELECT events'));
 
     await request.get('/api/db-multi-test?method=analytics-db');
 
@@ -72,7 +87,7 @@ test.describe('multiple database instances', () => {
   });
 
   test('instruments multiple database instances in single request', async ({ request }) => {
-    const dbSpansPromise = collectDbSpans();
+    const dbSpansPromise = collectDbSpans(hasSpanNames('SELECT sessions', 'SELECT accounts', 'SELECT metrics'));
 
     await request.get('/api/db-multi-test?method=multiple-dbs');
 
@@ -112,7 +127,7 @@ test.describe('multiple database instances', () => {
   });
 
   test('instruments SQL template tag across multiple databases', async ({ request }) => {
-    const dbSpansPromise = collectDbSpans();
+    const dbSpansPromise = collectDbSpans(hasSpanNames('INSERT logs', 'INSERT audit_logs'));
 
     await request.get('/api/db-multi-test?method=sql-template-multi');
 
@@ -142,7 +157,7 @@ test.describe('multiple database instances', () => {
   });
 
   test('creates correct span count for multiple database operations', async ({ request }) => {
-    const dbSpansPromise = collectDbSpans();
+    const dbSpansPromise = collectDbSpans(dbSpans => dbSpans.length >= 9);
 
     await request.get('/api/db-multi-test?method=multiple-dbs');
 

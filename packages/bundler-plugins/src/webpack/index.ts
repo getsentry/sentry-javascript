@@ -129,6 +129,7 @@ type WebpackCompilation = {
     contentHash?: { javascript?: string };
     canBeInitial?: () => boolean;
   }>;
+  children?: WebpackCompilation[];
   outputOptions: {
     path?: string;
   };
@@ -286,6 +287,22 @@ function dropSourceMaps(compilation: WebpackCompilation, shouldUpload: UploadFil
   }
 }
 
+/** The files of all chunks, also those of child compilations. Only these get a debug ID. */
+function getChunkFiles(compilation: WebpackCompilation): Set<string> {
+  const files = new Set<string>();
+  for (const chunk of compilation.chunks) {
+    for (const file of chunk.files) {
+      files.add(file);
+    }
+  }
+  for (const child of compilation.children ?? []) {
+    for (const file of getChunkFiles(child)) {
+      files.add(file);
+    }
+  }
+  return files;
+}
+
 /**
  * Copies each JS asset and its source map into the upload staging folder and drops the source map
  * assets (and their compressed variants) from the compilation, so webpack never emits them.
@@ -301,6 +318,7 @@ async function stageSourceMaps(
   pluginEnabledMaps: boolean,
 ): Promise<void> {
   const outputPath = compilation.outputOptions.path ?? path.resolve();
+  const chunkFiles = getChunkFiles(compilation);
 
   for (const asset of compilation.getAssets()) {
     const relatedSourceMap = asset.info.related?.sourceMap;
@@ -322,6 +340,9 @@ async function stageSourceMaps(
       mapSource: sourceMapAsset.source.source().toString(),
       mapDir: path.join(outputPath, path.dirname(sourceMapName)),
       chunkPath: path.join(outputPath, asset.name),
+      // Files that other plugins emit, for example `CopyPlugin`, have no debug ID, so failing to
+      // prepare them is not an error.
+      lostMapPath: pluginEnabledMaps && chunkFiles.has(asset.name) ? path.join(outputPath, sourceMapName) : undefined,
     });
 
     if (result === 'skipped' || result === 'failed') {

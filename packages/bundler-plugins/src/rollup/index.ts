@@ -24,7 +24,7 @@ import MagicString from 'magic-string';
 import * as path from 'node:path';
 import { createRequire } from 'node:module';
 import { finalizeRolldownDebugIds, getDebugIdForChunk, hasExistingDebugID } from './debug-id-injection';
-import { createFlagReplacement } from './flag-replacement';
+import { createFlagReplacement, type RuntimeFlagValues } from './flag-replacement';
 import { stampDebugIds, type OutputBundle } from './debug-id-stamping';
 import { createSourceMapHandling, type OutputDestinationOptions } from './source-map-handling';
 import { createViteSourceMapHooks, type ViteResolvedConfig } from '../vite/source-map-hooks';
@@ -76,6 +76,7 @@ export function _createRollupPluginInternals(
   userOptions: InternalOptions = {},
   buildTool: 'rollup' | 'vite',
   buildToolMajorVersion?: string,
+  runtimeReplacementValues?: RuntimeFlagValues,
 ) {
   const sentryBuildPluginManager = createSentryBuildPluginManager(userOptions, {
     loggerPrefix: userOptions._metaOptions?.loggerPrefixOverride ?? `[sentry-${buildTool}-plugin]`,
@@ -142,7 +143,7 @@ export function _createRollupPluginInternals(
     );
   }
 
-  const flagReplacement = createFlagReplacement(buildTool, replacementValues);
+  const flagReplacement = createFlagReplacement(buildTool, replacementValues, runtimeReplacementValues);
   const annotation = options.reactComponentAnnotation;
   const transformPlugin = createTransformPlugin(
     buildTool,
@@ -230,10 +231,16 @@ export function _createRollupPluginInternals(
    * after it would strip the comment. Rollup computes `[hash]` file names before this hook, so only
    * plugins that hash the final assets afterwards (e.g. subresource integrity) see the stamped content.
    */
-  function generateBundle(this: PluginContext | undefined, _outputOptions: unknown, bundle: OutputBundle): void {
+  function generateBundle(
+    this: PluginContext | undefined,
+    outputOptions: OutputDestinationOptions,
+    bundle: OutputBundle,
+  ): void {
     if (this?.meta?.rolldownVersion) {
       finalizeRolldownDebugIds(bundle);
     }
+
+    sourceMapHandling.recordChunks(outputOptions, bundle);
 
     if (!stampEmittedFiles) {
       return;

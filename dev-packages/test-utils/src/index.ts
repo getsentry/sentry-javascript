@@ -13,7 +13,6 @@ export {
   waitForStreamedSpanEnvelope,
   collectStreamedSpans,
   collectStreamedSpansUntilSegment,
-  collectSpanNamesUntilSegment,
   getSpanOp,
 } from './event-proxy-server';
 export type { SerializedStreamedSpan } from '@sentry/core';
@@ -26,7 +25,6 @@ export {
   findSourceMapFiles,
   findSourceMappingUrlComments,
   findInjectedDebugIds,
-  findDebugIdsInFilesWithGlobCharacters,
   findFilesWithMultipleDebugIds,
   findFilesWithForeignSourcemaps,
   bundleReferencesModule,

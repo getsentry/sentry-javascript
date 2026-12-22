@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { waitForError, waitForStreamedSpan, getSpanOp } from '@sentry-internal/test-utils';
 
-test('Sends correct error event', async ({ page, baseURL }) => {
+test('Sends correct error event', async ({ page }) => {
   const errorEventPromise = waitForError('react-router-7-spa-streaming', event => {
     return !event.type && event.exception?.values?.[0]?.value === 'I am an error!' && event.request?.url === page.url();
   });

@@ -21,7 +21,7 @@ describe('Mongoose experimental Test', () => {
   beforeAll(async () => {
     mongoServer = await createMongoMemoryServer('mongoose');
     process.env.MONGO_URL = mongoServer.getUri();
-  }, 10000);
+  });
 
   afterAll(async () => {
     if (mongoServer) {

@@ -20,6 +20,23 @@ describe('maybeInstrument', () => {
   test('does not throw when instrumenting fn is not a function', () => {
     maybeInstrument('xhr', undefined as any);
   });
+
+  test('runs instrumentFn when Object.prototype has a matching property', () => {
+    const instrumentFn = vi.fn();
+    Object.defineProperty(Object.prototype, 'history', {
+      configurable: true,
+      enumerable: true,
+      writable: true,
+      value: { push: vi.fn() },
+    });
+
+    try {
+      maybeInstrument('history', instrumentFn);
+      expect(instrumentFn).toHaveBeenCalledTimes(1);
+    } finally {
+      Reflect.deleteProperty(Object.prototype, 'history');
+    }
+  });
 });
 
 describe('addHandler', () => {
@@ -105,5 +122,37 @@ describe('addHandler', () => {
 
     triggerHandlers('fetch', { url: 'test3' });
     expect(fetchHandler).toHaveBeenCalledTimes(2);
+  });
+
+  test('ignores properties inherited from Object.prototype', () => {
+    const pollutedPush = vi.fn(() => {
+      throw new TypeError('polluted push called');
+    });
+    Object.defineProperty(Object.prototype, 'history', {
+      configurable: true,
+      enumerable: true,
+      writable: true,
+      value: { push: pollutedPush },
+    });
+
+    try {
+      expect(() => triggerHandlers('history', { from: '/', to: '/a' })).not.toThrow();
+
+      const handler = vi.fn();
+      const unsubscribe = addHandler('history', handler);
+
+      expect(pollutedPush).not.toHaveBeenCalled();
+
+      triggerHandlers('history', { from: '/', to: '/b' });
+      expect(handler).toHaveBeenCalledTimes(1);
+      expect(handler).toHaveBeenCalledWith({ from: '/', to: '/b' });
+
+      unsubscribe();
+
+      triggerHandlers('history', { from: '/b', to: '/c' });
+      expect(handler).toHaveBeenCalledTimes(1);
+    } finally {
+      Reflect.deleteProperty(Object.prototype, 'history');
+    }
   });
 });

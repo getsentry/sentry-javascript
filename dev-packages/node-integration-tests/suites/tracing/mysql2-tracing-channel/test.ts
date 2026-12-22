@@ -92,7 +92,7 @@ describe('mysql2 tracing channel Test', () => {
             }
           }
         }
-      }, 30_000);
+      });
     });
   });
 });

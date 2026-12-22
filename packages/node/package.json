@@ -1,6 +1,6 @@
 {
   "name": "@sentry/node",
-  "version": "11.27.0",
+  "version": "11.29.0",
   "description": "Sentry Node SDK using OpenTelemetry for performance instrumentation",
   "repository": "git://github.com/getsentry/sentry-javascript.git",
   "homepage": "https://github.com/getsentry/sentry-javascript/tree/master/packages/node",
@@ -10,23 +10,18 @@
     "node": ">=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0"
   },
   "files": [
-    "/build"
+    "/build",
+    "/src/**/*.ts"
   ],
   "main": "build/cjs/runtime/index.js",
-  "module": "build/esm/index.js",
+  "module": "build/esm/runtime/index.js",
   "types": "build/types/index.d.ts",
   "exports": {
     "./package.json": "./package.json",
     ".": {
       "import": {
         "types": "./build/types/index.d.ts",
-        "workerd": "./build/esm/index.js",
-        "worker": "./build/esm/index.js",
-        "edge-light": "./build/esm/index.js",
-        "node": "./build/esm-flat/runtime/index.js",
-        "browser": "./build/esm/index.js",
-        "module": "./build/esm/index.js",
-        "default": "./build/esm-flat/runtime/index.js"
+        "default": "./build/esm/runtime/index.js"
       },
       "require": {
         "types": "./build/types/index.d.ts",
@@ -41,13 +36,7 @@
     "./vite": {
       "import": {
         "types": "./build/types/bundler-plugin/vite.d.ts",
-        "workerd": "./build/esm/bundler-plugin/vite.js",
-        "worker": "./build/esm/bundler-plugin/vite.js",
-        "edge-light": "./build/esm/bundler-plugin/vite.js",
-        "node": "./build/esm-flat/bundler-plugin/vite.js",
-        "browser": "./build/esm/bundler-plugin/vite.js",
-        "module": "./build/esm/bundler-plugin/vite.js",
-        "default": "./build/esm-flat/bundler-plugin/vite.js"
+        "default": "./build/esm/bundler-plugin/vite.js"
       },
       "require": {
         "types": "./build/types/bundler-plugin/vite.d.ts",
@@ -57,13 +46,7 @@
     "./rollup": {
       "import": {
         "types": "./build/types/bundler-plugin/rollup.d.ts",
-        "workerd": "./build/esm/bundler-plugin/rollup.js",
-        "worker": "./build/esm/bundler-plugin/rollup.js",
-        "edge-light": "./build/esm/bundler-plugin/rollup.js",
-        "node": "./build/esm-flat/bundler-plugin/rollup.js",
-        "browser": "./build/esm/bundler-plugin/rollup.js",
-        "module": "./build/esm/bundler-plugin/rollup.js",
-        "default": "./build/esm-flat/bundler-plugin/rollup.js"
+        "default": "./build/esm/bundler-plugin/rollup.js"
       },
       "require": {
         "types": "./build/types/bundler-plugin/rollup.d.ts",
@@ -73,13 +56,7 @@
     "./webpack": {
       "import": {
         "types": "./build/types/bundler-plugin/webpack.d.ts",
-        "workerd": "./build/esm/bundler-plugin/webpack.js",
-        "worker": "./build/esm/bundler-plugin/webpack.js",
-        "edge-light": "./build/esm/bundler-plugin/webpack.js",
-        "node": "./build/esm-flat/bundler-plugin/webpack.js",
-        "browser": "./build/esm/bundler-plugin/webpack.js",
-        "module": "./build/esm/bundler-plugin/webpack.js",
-        "default": "./build/esm-flat/bundler-plugin/webpack.js"
+        "default": "./build/esm/bundler-plugin/webpack.js"
       },
       "require": {
         "types": "./build/types/bundler-plugin/webpack.d.ts",
@@ -89,13 +66,7 @@
     "./esbuild": {
       "import": {
         "types": "./build/types/bundler-plugin/esbuild.d.ts",
-        "workerd": "./build/esm/bundler-plugin/esbuild.js",
-        "worker": "./build/esm/bundler-plugin/esbuild.js",
-        "edge-light": "./build/esm/bundler-plugin/esbuild.js",
-        "node": "./build/esm-flat/bundler-plugin/esbuild.js",
-        "browser": "./build/esm/bundler-plugin/esbuild.js",
-        "module": "./build/esm/bundler-plugin/esbuild.js",
-        "default": "./build/esm-flat/bundler-plugin/esbuild.js"
+        "default": "./build/esm/bundler-plugin/esbuild.js"
       },
       "require": {
         "types": "./build/types/bundler-plugin/esbuild.d.ts",
@@ -105,13 +76,7 @@
     "./nitro": {
       "import": {
         "types": "./build/types/nitro.d.ts",
-        "workerd": "./build/esm/nitro.js",
-        "worker": "./build/esm/nitro.js",
-        "edge-light": "./build/esm/nitro.js",
-        "node": "./build/esm-flat/nitro.js",
-        "browser": "./build/esm/nitro.js",
-        "module": "./build/esm/nitro.js",
-        "default": "./build/esm-flat/nitro.js"
+        "default": "./build/esm/nitro.js"
       }
     }
   },
@@ -120,22 +85,22 @@
   },
   "dependencies": {
     "@opentelemetry/api": "^1.9.1",
-    "@sentry/conventions": "^0.38.0",
-    "@sentry/core": "11.27.0",
-    "@sentry/opentelemetry": "11.27.0",
-    "@sentry/server-runtime-injection": "11.27.0",
-    "@sentry/server-utils": "11.27.0",
-    "@sentry/bundler-plugins": "11.27.0"
+    "@sentry/conventions": "^0.39.0",
+    "@sentry/core": "11.29.0",
+    "@sentry/opentelemetry": "11.29.0",
+    "@sentry/server-runtime-injection": "11.29.0",
+    "@sentry/server-utils": "11.29.0",
+    "@sentry/bundler-plugins": "11.29.0"
   },
   "devDependencies": {
-    "@sentry-internal/rollup-utils": "11.27.0",
+    "@sentry-internal/rollup-utils": "11.29.0",
     "@types/node": "^20.19.0"
   },
   "scripts": {
     "build": "pnpm run \"/^build:(transpile|types)$/\"",
     "build:dev": "pnpm run build",
     "build:transpile": "rolldown -c rollup.npm.config.mjs",
-    "build:types": "tsc -p tsconfig.types.json",
+    "build:types": "tsrs -p tsconfig.types.json",
     "build:tarball": "pnpm pack",
     "clean": "node ../../scripts/rm.mjs build coverage sentry-node-*.tgz",
     "lint:fix": "oxlint . --fix --type-aware",
@@ -153,7 +118,6 @@
       "build:transpile": {
         "outputs": [
           "{projectRoot}/build/esm",
-          "{projectRoot}/build/esm-flat",
           "{projectRoot}/build/cjs",
           "{projectRoot}/build/npm/esm",
           "{projectRoot}/build/npm/cjs",

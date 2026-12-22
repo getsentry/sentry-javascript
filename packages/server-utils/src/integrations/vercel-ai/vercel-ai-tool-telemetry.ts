@@ -1,11 +1,13 @@
 import { SENTRY_OP } from '@sentry/conventions/attributes';
 import { GEN_AI_GENERATE_CONTENT } from '@sentry/conventions/op';
+import type { Span } from '@sentry/core';
 import { getActiveSpan, handleCallbackErrors, spanToJSON } from '@sentry/core';
 import { GEN_AI_TOOL_CALL_ID_ATTRIBUTE } from '../../ai/core/gen-ai-attributes';
 import * as dc from '../../utils/diagnosticsChannel';
 import {
   AI_SDK_TELEMETRY_TRACING_CHANNEL,
   fallbackChannelResults,
+  markMcpToolError,
   type VercelAiChannelMessage,
 } from './vercel-ai-dc-subscriber';
 
@@ -32,6 +34,11 @@ function isRecordingOff(event: Record<string, unknown>): boolean {
   return event.recordInputs === false || event.recordOutputs === false;
 }
 
+function getActiveToolCallSpan(toolCallId: string): Span | undefined {
+  const span = getActiveSpan();
+  return span && spanToJSON(span).attributes?.[GEN_AI_TOOL_CALL_ID_ATTRIBUTE] === toolCallId ? span : undefined;
+}
+
 /**
  * Register a global `ai` (>= 7) telemetry integration that covers what the `ai:telemetry` channel misses.
  * Frameworks such as eve (>= 0.84) run tools outside `ai`'s tool loop, so `ai` publishes nothing for them,
@@ -55,8 +62,8 @@ export function registerVercelAiToolTelemetry(): void {
 
     executeTool({ execute, ...event }) {
       // `ai`'s own tool loop calls this inside its own `executeTool` channel span.
-      const activeSpan = getActiveSpan();
-      if (activeSpan && spanToJSON(activeSpan).attributes?.[GEN_AI_TOOL_CALL_ID_ATTRIBUTE] === event.toolCallId) {
+      const activeSpan = getActiveToolCallSpan(event.toolCallId);
+      if (activeSpan) {
         return isRecordingOff(event)
           ? handleCallbackErrors(execute, error => {
               fallbackChannelResults.set(activeSpan, { output: { type: 'tool-error', error } });
@@ -84,6 +91,11 @@ export function registerVercelAiToolTelemetry(): void {
     onToolExecutionEnd({ toolOutput }) {
       const call = openToolCalls.get(toolOutput.toolCallId);
       if (!call) {
+        // With only `recordInputs: false`, `ai` withholds the channel `result` but still passes the output here.
+        const activeSpan = getActiveToolCallSpan(toolOutput.toolCallId);
+        if (activeSpan) {
+          markMcpToolError(activeSpan, toolOutput);
+        }
         return;
       }
       openToolCalls.delete(toolOutput.toolCallId);

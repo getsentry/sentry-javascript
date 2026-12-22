@@ -26,28 +26,13 @@ const DEFAULT_SENTRY_ORG_SLUG = 'sentry-javascript-sdks';
 const DEFAULT_SENTRY_PROJECT = 'sentry-javascript-e2e-tests';
 
 /**
- * @param {string | string[]} command
+ * @param {string} command
  * @param {{ env: Record<string, string | undefined>; cwd: string }} options
  * @returns {Promise<void>}
  */
 function asyncExec(command, options) {
   return new Promise((resolve, reject) => {
-    // If command is an array, use spawn with separate command and args (safer)
-    // If command is a string, maintain backward compatibility with shell: true
-    /** @type {ReturnType<typeof spawn>} */
-    let process;
-    if (typeof command === 'string') {
-      process = spawn(command, { ...options, shell: true });
-    } else {
-      if (command.length === 0) {
-        return reject(new Error('Command array cannot be empty'));
-      }
-      const cmd = command[0];
-      if (!cmd) {
-        return reject(new Error('Command array cannot be empty'));
-      }
-      process = spawn(cmd, command.slice(1), { ...options, shell: false });
-    }
+    const process = spawn(command, { ...options, shell: true });
 
     if (process.stdout) {
       process.stdout.on('data', data => {

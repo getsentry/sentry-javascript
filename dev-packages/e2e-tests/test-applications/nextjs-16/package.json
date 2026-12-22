@@ -50,7 +50,7 @@
   "devDependencies": {
     "@playwright/test": "1.64.1",
     "@sentry-internal/test-utils": "file:../../packed/sentry-internal-test-utils-packed.tgz",
-    "@sentry/conventions": "0.38.0",
+    "@sentry/conventions": "0.39.0",
     "@types/node": "^20",
     "@types/pg": "^8.11.10",
     "@types/react": "^19",
@@ -76,7 +76,7 @@
       {
         "build-command": "NEXT_PUBLIC_EXCLUDE_APPLICATION_KEY_DEPENDENCIES=1 pnpm test:build",
         "label": "nextjs-16 (exclude application key dependencies, production)",
-        "assert-command": "NEXT_PUBLIC_EXCLUDE_APPLICATION_KEY_DEPENDENCIES=1 pnpm test:prod"
+        "assert-command": "NEXT_PUBLIC_EXCLUDE_APPLICATION_KEY_DEPENDENCIES=1 pnpm test:prod tests/third-party-filter.test.ts tests/build-output.test.ts"
       },
       {
         "build-command": "NEXT_PUBLIC_E2E_FEEDBACK=1 pnpm test:build",
@@ -92,6 +92,11 @@
         "build-command": "E2E_EXCLUDE_TRACING=1 pnpm test:build",
         "label": "nextjs-16 (turbopack, exclude tracing, production)",
         "assert-command": "E2E_EXCLUDE_TRACING=1 pnpm test:prod tests/exclude-tracing.test.ts tests/build-output.test.ts --grep \"browserTracingIntegration|with tracing excluded\""
+      },
+      {
+        "build-command": "E2E_EXCLUDE_TRACING=client pnpm test:build",
+        "label": "nextjs-16 (turbopack, exclude client tracing, production)",
+        "assert-command": "E2E_EXCLUDE_TRACING=client pnpm test:prod tests/exclude-tracing.test.ts tests/build-output.test.ts --grep \"browserTracingIntegration|tracing excluded\""
       },
       {
         "build-command": "pnpm test:build-webpack",

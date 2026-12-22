@@ -10,6 +10,3 @@ Sentry.init({
 });
 
 Sentry.captureException(new Error('this should get dropped because beforeSend throws'));
-
-// eslint-disable-next-line @typescript-eslint/no-floating-promises
-Sentry.flush();

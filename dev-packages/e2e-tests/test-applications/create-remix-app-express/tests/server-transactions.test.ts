@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { createTestTrace } from './trace';
 import type { SerializedStreamedSpan } from '@sentry-internal/test-utils';
 import {
   collectStreamedSpansUntilSegment,
@@ -22,7 +23,11 @@ function isDataFunction(name: 'action' | 'loader', routeId?: string): (span: Ser
 }
 
 test('Sends a parameterized span name to Sentry', async ({ page }) => {
-  const spanPromise = waitForStreamedSpan(APP_NAME, isSegmentNamed('GET user/:id'));
+  const { traceId } = await createTestTrace(page);
+  const spanPromise = waitForStreamedSpan(
+    APP_NAME,
+    span => span.trace_id === traceId && isSegmentNamed('GET user/:id')(span),
+  );
 
   await page.goto('/user/123');
 
@@ -58,11 +63,13 @@ test('Sends form data with the action span', async ({ page }) => {
 });
 
 test('Sends a loader span to Sentry', async ({ page }) => {
+  const { traceId } = await createTestTrace(page);
   // The index route has no path of its own, so the segment is named after the method alone; its
   // `url.path` is what tells this request apart.
   const spansPromise = collectStreamedSpansUntilSegment(
     APP_NAME,
-    span => getSpanOp(span) === 'http.server' && span.attributes['url.path']?.value === '/',
+    span =>
+      span.trace_id === traceId && getSpanOp(span) === 'http.server' && span.attributes['url.path']?.value === '/',
   );
 
   await page.goto('/');
@@ -118,7 +125,11 @@ test('Propagates the trace when the ErrorBoundary is triggered', async ({ page }
 });
 
 test('Parameterizes a 2-level nested route on the server', async ({ page }) => {
-  const spansPromise = collectStreamedSpansUntilSegment(APP_NAME, 'GET users/:userId/posts/:postId');
+  const { traceId } = await createTestTrace(page);
+  const spansPromise = collectStreamedSpansUntilSegment(
+    APP_NAME,
+    span => span.trace_id === traceId && isSegmentNamed('GET users/:userId/posts/:postId')(span),
+  );
 
   await page.goto('/users/user123/posts/post456');
 
@@ -140,7 +151,11 @@ test('Parameterizes a 3-level nested API route on the server', async ({ page }) 
 });
 
 test('Parameterizes a deeply nested route on the server', async ({ page }) => {
-  const spanPromise = waitForStreamedSpan(APP_NAME, isSegmentNamed('GET deeply/:nested/:structure/:id'));
+  const { traceId } = await createTestTrace(page);
+  const spanPromise = waitForStreamedSpan(
+    APP_NAME,
+    span => span.trace_id === traceId && isSegmentNamed('GET deeply/:nested/:structure/:id')(span),
+  );
 
   await page.goto('/deeply/level1/level2/level3');
 
@@ -150,7 +165,11 @@ test('Parameterizes a deeply nested route on the server', async ({ page }) => {
 });
 
 test('Parameterizes a flat dot-notation route on the server', async ({ page }) => {
-  const spanPromise = waitForStreamedSpan(APP_NAME, isSegmentNamed('GET products/:productId/reviews/:reviewId'));
+  const { traceId } = await createTestTrace(page);
+  const spanPromise = waitForStreamedSpan(
+    APP_NAME,
+    span => span.trace_id === traceId && isSegmentNamed('GET products/:productId/reviews/:reviewId')(span),
+  );
 
   await page.goto('/products/prod789/reviews/rev101');
 
@@ -160,10 +179,14 @@ test('Parameterizes a flat dot-notation route on the server', async ({ page }) =
 });
 
 test('Records action and loader spans on a parameterized action route', async ({ request }) => {
+  const { traceId, headers } = await createTestTrace();
   const routeId = 'routes/action-json-response.$id';
-  const spansPromise = collectStreamedSpansUntilSegment(APP_NAME, 'POST action-json-response/:id');
+  const spansPromise = collectStreamedSpansUntilSegment(
+    APP_NAME,
+    span => span.trace_id === traceId && isSegmentNamed('POST action-json-response/:id')(span),
+  );
 
-  await request.post('/action-json-response/123123');
+  await request.post('/action-json-response/123123', { headers });
 
   const spans = await spansPromise;
   const actionSpan = spans.find(isDataFunction('action', routeId))!;
@@ -180,8 +203,12 @@ test('Records action and loader spans on a parameterized action route', async ({
 });
 
 test('Records loader spans on a deferred loader response', async ({ page }) => {
+  const { traceId } = await createTestTrace(page);
   const routeId = 'routes/loader-defer-response.$id';
-  const spansPromise = collectStreamedSpansUntilSegment(APP_NAME, 'GET loader-defer-response/:id');
+  const spansPromise = collectStreamedSpansUntilSegment(
+    APP_NAME,
+    span => span.trace_id === traceId && isSegmentNamed('GET loader-defer-response/:id')(span),
+  );
 
   await page.goto('/loader-defer-response/123123');
 

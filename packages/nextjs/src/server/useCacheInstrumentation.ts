@@ -425,9 +425,7 @@ export function _instrumentUseCacheHandlers(): void {
 }
 
 /**
- * Wraps Next.js' `use cache` handlers with `cache.get`/`cache.put` spans, so cached function
- * reads and fills show up in traces with hit/miss information.
- * A hit also adds a `cache_origin` span link to the `cache.put` span of the trace that filled the entry.
+ * Traces reads and writes of Next.js `use cache` functions, including whether a read was a cache hit or miss.
  */
 export const nextjsUseCacheIntegration = defineIntegration(() => {
   return {

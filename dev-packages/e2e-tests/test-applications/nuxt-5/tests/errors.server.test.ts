@@ -1,11 +1,14 @@
 import { expect, test } from '@playwright/test';
 import { waitForError } from '@sentry-internal/test-utils';
 import { IMPORT_SURFACES } from './importSurfaces';
+import { isViteServer, NITRO_ONLY } from './isViteServer';
 import { RUNTIME } from './runtime';
 import { waitForHydration } from './waitForHydration';
 
 IMPORT_SURFACES.forEach(({ name, apiPrefix }) => {
   test.describe(`server-side errors (${name})`, () => {
+    test.skip(isViteServer, NITRO_ONLY);
+
     test('captures api fetch error (fetched on click)', async ({ page }) => {
       const errorPromise = waitForError('nuxt-5', async errorEvent => {
         return errorEvent?.exception?.values?.[0]?.value === 'Nuxt 5 Server error';

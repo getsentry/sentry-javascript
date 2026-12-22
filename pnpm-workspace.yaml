@@ -106,6 +106,7 @@ allowBuilds:
   '@apollo/protobufjs': true
   '@google/genai': false
   '@nestjs/core': false
+  '@openrouter/sdk': false
   '@parcel/watcher': true
   '@prisma/client': true
   '@prisma/engines': true
@@ -146,3 +147,8 @@ minimumReleaseAgeExclude:
   - '@rolldown/binding-win32-arm64-msvc@1.5.0'
   - '@rolldown/binding-win32-x64-msvc@1.5.0'
   - rolldown@1.5.0
+  - '@prisma/orm-family-sql@8.0.0-rc.29'
+  - '@prisma/orm-framework@8.0.0-rc.29'
+  - '@prisma/orm-postgres@8.0.0-rc.29'
+  - '@prisma/orm-target-postgres@8.0.0-rc.29'
+  - '@prisma/orm-toolchain@8.0.0-rc.29'
