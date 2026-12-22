@@ -5,6 +5,7 @@ import { collectStreamedSpansUntilSegment, getSpanOp, waitForError } from '@sent
 [
   { path: '/health', route: '/health', body: 'ok' },
   { path: '/users/alex', route: '/users/:id', body: 'alex' },
+  { path: '/teams/engineering/users/alex', route: '/teams/:team/users/:id', body: 'alex' },
 ].forEach(({ path, route, body }) => {
   test(`continues the incoming trace and names lifecycle spans for ${route}`, async ({ request }) => {
     const traceId = randomBytes(16).toString('hex');
@@ -24,9 +25,14 @@ import { collectStreamedSpansUntilSegment, getSpanOp, waitForError } from '@sent
     expect(roots).toHaveLength(1);
     const root = roots[0]!;
     expect(root.name).toBe(`GET ${route}`);
+    expect(root.status).toBe('ok');
+    expect(getSpanOp(root)).toBe('http.server');
+    expect(root.attributes['sentry.segment.name.source']?.value).toBe('route');
     expect(root.parent_span_id).toBe(parentSpanId);
     expect(root.attributes['http.route']?.value).toBe(route);
     expect(response.headers()['sentry-trace']).toBe(`${traceId}-${root.span_id}-1`);
+    expect(response.headers().baggage).toContain(`sentry-trace_id=${traceId}`);
+    expect(response.headers().baggage).toContain('sentry-environment=qa');
 
     const handlers = spans.filter(span => getSpanOp(span) === 'handler');
     expect(handlers).toHaveLength(2);
@@ -60,6 +66,9 @@ test('captures errors with request context and marks the request span as errored
   expect(root.status).toBe('error');
   expect(event.transaction).toBe('GET /errors/:id');
   expect(event.request?.url).toBe(response.url());
+  expect(event.request?.method).toBe('GET');
+  expect(event.request?.headers).toBeDefined();
+  expect(event.sdk?.name).toBe('sentry.javascript.elysia');
   expect(event.contexts?.trace?.trace_id).toBe(root.trace_id);
   expect(event.exception?.values).toHaveLength(1);
   expect(event.exception?.values?.[0]?.mechanism).toEqual({ type: 'auto.http.elysia.on_error', handled: false });

@@ -40,8 +40,8 @@ runs:
       uses: ./.github/actions/setup-node
     - name: Set up Bun
       if:
-        inputs.test-application == 'node-exports-test-app' || contains(inputs.test-application, 'bun') || inputs.runtime
-        == 'bun'
+        inputs.test-application == 'node-exports-test-app' || inputs.test-application == 'elysia-2' ||
+        contains(inputs.test-application, 'bun') || inputs.runtime == 'bun'
       uses: oven-sh/setup-bun@v2
       with:
         bun-version: ${{ inputs.bun-version || '1.4.2' }}

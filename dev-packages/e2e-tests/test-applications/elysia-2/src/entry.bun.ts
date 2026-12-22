@@ -1,5 +1,6 @@
 import './instrument.ts';
 import { Elysia } from 'elysia';
-import { createApp } from './app.ts';
+import { createApp, createExternalApp } from './app.ts';
 
-export const app = createApp(new Elysia()).listen(3030);
+export const app = createApp(new Elysia({ name: 'app' })).listen(3030);
+export const externalApp = createExternalApp(new Elysia({ name: 'external' })).listen(3040);
