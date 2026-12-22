@@ -2,6 +2,9 @@ import { CACHE_HIT, URL_PATH } from '@sentry/conventions/attributes';
 import { CACHE_GET, CACHE_PUT } from '@sentry/conventions/op';
 import { expect, test } from '@playwright/test';
 import { collectStreamedSpansUntilSegment, getSpanOp } from '@sentry-internal/test-utils';
+import { isViteServer, NITRO_ONLY } from './isViteServer';
+
+test.skip(isViteServer, NITRO_ONLY);
 
 // Nitro v3 only routes cached functions and handlers through KV storage with the `kv` cache driver,
 // so the default (`memory`) driver is traced through ocache's storage instead.

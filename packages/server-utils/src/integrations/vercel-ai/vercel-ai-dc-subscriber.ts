@@ -1003,18 +1003,26 @@ const TOKEN_KEYS = /* @__PURE__ */ Object.keys(TOKEN_ATTRIBUTES) as Array<keyof 
 function modelCallUsage(usage: unknown, providerMetadata: unknown): TokenUsage {
   const derived = getProviderMetadataAttributes(providerMetadata);
   const counts = isObjectLike(usage) ? usage : {};
-  const input = tokenCount(counts.inputTokens) ?? tokenCount(counts.promptTokens) ?? tokenCount(counts.tokens);
+  const reportedInput = tokenCount(counts.inputTokens) ?? tokenCount(counts.promptTokens) ?? tokenCount(counts.tokens);
   const output =
     asNumber(derived[GEN_AI_USAGE_OUTPUT_TOKENS]) ??
     tokenCount(counts.outputTokens) ??
     tokenCount(counts.completionTokens);
-  const { cacheRead, cacheWrite } = cacheTokens(counts);
+  const { cacheRead: usageCacheRead, cacheWrite: usageCacheWrite } = cacheTokens(counts);
+  const cacheRead = asNumber(derived[GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS]) ?? usageCacheRead;
+  const cacheWrite = asNumber(derived[GEN_AI_USAGE_CACHE_CREATION_INPUT_TOKENS]) ?? usageCacheWrite;
+  // The conventions, and the cost calculation, count cache reads and writes as part of the input.
+  const inputExcludesCache = usageInputExcludesCache(counts, providerMetadata);
+  const input = inputExcludesCache ? sum(sum(reportedInput, cacheRead), cacheWrite) : reportedInput;
   return {
     input,
     output,
-    total: asNumber(derived[GEN_AI_USAGE_TOTAL_TOKENS]) ?? tokenCount(counts.totalTokens) ?? sum(input, output),
-    cacheRead: asNumber(derived[GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS]) ?? cacheRead,
-    cacheWrite: asNumber(derived[GEN_AI_USAGE_CACHE_CREATION_INPUT_TOKENS]) ?? cacheWrite,
+    total:
+      asNumber(derived[GEN_AI_USAGE_TOTAL_TOKENS]) ??
+      (inputExcludesCache ? undefined : tokenCount(counts.totalTokens)) ??
+      sum(input, output),
+    cacheRead,
+    cacheWrite,
     reasoning: reasoningTokens(counts, providerMetadata) ?? asNumber(derived[GEN_AI_USAGE_REASONING_OUTPUT_TOKENS]),
   };
 }
@@ -1036,6 +1044,20 @@ function operationUsage(result: Record<string, unknown>, providerMetadata: unkno
     }
   }
   return total;
+}
+
+/**
+ * Whether a model call's input count leaves out the cache reads and writes. Before v6, the AI SDK passes on the
+ * provider's own input count, and Anthropic's and Bedrock's leave out the cache. v6 adds `inputTokenDetails` and v7
+ * makes `inputTokens` an object; both include the cache.
+ */
+function usageInputExcludesCache(usage: Record<string, unknown>, providerMetadata: unknown): boolean {
+  return (
+    !isObjectLike(usage.inputTokens) &&
+    usage.inputTokenDetails === undefined &&
+    isObjectLike(providerMetadata) &&
+    (isObjectLike(providerMetadata.anthropic) || isObjectLike(providerMetadata.bedrock))
+  );
 }
 
 /**

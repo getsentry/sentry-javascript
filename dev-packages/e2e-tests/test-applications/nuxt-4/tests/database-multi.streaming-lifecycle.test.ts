@@ -2,10 +2,7 @@ import { createRequestTrace } from './request-trace';
 import { expect, test } from '@playwright/test';
 import { collectStreamedSpans, getSpanOp } from '@sentry-internal/test-utils';
 import type { SerializedStreamedSpan } from '@sentry-internal/test-utils';
-import { isViteServer, NITRO_ONLY } from './isViteServer';
 import { DB_ORIGIN, DB_SYSTEM_NAME, RUNTIME } from './runtime';
-
-test.skip(isViteServer, NITRO_ONLY);
 
 /**
  * On Cloudflare, the spans of one request can arrive in more than one envelope and in any order, so each test names

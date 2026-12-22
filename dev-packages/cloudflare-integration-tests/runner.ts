@@ -542,7 +542,6 @@ export function createRunner(...paths: string[]) {
             { stdio: ['ignore', 'pipe', 'inherit'], signal },
           );
 
-          childSubWorker?.on('error', onChildError);
           child.on('error', onChildError);
 
           const workerPort = await waitForReady(child);

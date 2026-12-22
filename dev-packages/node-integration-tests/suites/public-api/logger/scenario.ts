@@ -39,8 +39,6 @@ async function run(): Promise<void> {
       Sentry.logger.info('log_with_scope_2', { log_attr: 'log_attr_5' }, {});
     });
   });
-
-  await Sentry.flush();
 }
 
 // eslint-disable-next-line @typescript-eslint/no-floating-promises

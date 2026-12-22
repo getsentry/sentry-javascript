@@ -1,10 +1,8 @@
 import { spawn } from 'node:child_process';
 import { expect, test } from '@playwright/test';
 import { waitForError, waitForSession } from '@sentry-internal/test-utils';
-import { isViteServer, NITRO_ONLY } from './isViteServer';
 import { getServerCommand, NO_PROCESS, RUNTIME } from './runtime';
 
-test.skip(isViteServer, NITRO_ONLY);
 test.skip(RUNTIME === 'cloudflare', NO_PROCESS);
 
 // Errors thrown between server start and `listen` (module evaluation, nitro plugin runs) must be

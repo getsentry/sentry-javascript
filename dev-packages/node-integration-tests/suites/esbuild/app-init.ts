@@ -7,7 +7,6 @@ import * as Sentry from '@sentry/node';
 Sentry.init({
   dsn: 'https://public@dsn.ingest.sentry.io/1337',
   tracesSampleRate: 0,
-  autoSessionTracking: false,
 });
 
 // eslint-disable-next-line no-console

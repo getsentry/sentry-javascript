@@ -32,6 +32,7 @@
     "wrangler": "^4.61.0"
   },
   "sentryTest": {
+    "needs-browser": false,
     "variants": [
       {
         "assert-command": "RUNTIME=node pnpm test:assert",

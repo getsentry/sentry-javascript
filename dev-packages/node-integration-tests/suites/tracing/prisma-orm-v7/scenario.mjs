@@ -11,7 +11,7 @@ async function run() {
       name: 'Test Transaction',
       op: 'transaction',
     },
-    async span => {
+    async () => {
       const adapter = new PrismaPg({ connectionString });
       const client = new PrismaClient({ adapter });
 
@@ -33,7 +33,6 @@ async function run() {
       });
 
       setTimeout(async () => {
-        span.end();
         await client.$disconnect();
       }, 500);
     },

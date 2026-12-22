@@ -1,6 +1,6 @@
 {
   "name": "@sentry/bun",
-  "version": "11.28.0",
+  "version": "11.29.0",
   "description": "Official Sentry SDK for bun",
   "repository": "git://github.com/getsentry/sentry-javascript.git",
   "homepage": "https://github.com/getsentry/sentry-javascript/tree/master/packages/bun",
@@ -46,22 +46,22 @@
     "access": "public"
   },
   "dependencies": {
-    "@sentry/bundler-plugins": "11.28.0",
-    "@sentry/core": "11.28.0",
-    "@sentry/conventions": "^0.38.0",
-    "@sentry/node": "11.28.0",
-    "@sentry/server-runtime-injection": "11.28.0",
-    "@sentry/server-utils": "11.28.0"
+    "@sentry/bundler-plugins": "11.29.0",
+    "@sentry/core": "11.29.0",
+    "@sentry/conventions": "^0.39.0",
+    "@sentry/node": "11.29.0",
+    "@sentry/server-runtime-injection": "11.29.0",
+    "@sentry/server-utils": "11.29.0"
   },
   "devDependencies": {
-    "@sentry-internal/rollup-utils": "11.28.0",
+    "@sentry-internal/rollup-utils": "11.29.0",
     "bun-types": "^1.2.9"
   },
   "scripts": {
     "build": "pnpm run \"/^build:(transpile|types)$/\"",
     "build:dev": "pnpm run build",
     "build:transpile": "rolldown -c rollup.npm.config.mjs",
-    "build:types": "tsc -p tsconfig.types.json",
+    "build:types": "tsrs -p tsconfig.types.json",
     "build:tarball": "pnpm pack",
     "clean": "node ../../scripts/rm.mjs build coverage sentry-bun-*.tgz",
     "lint:fix": "oxlint . --fix --type-aware",

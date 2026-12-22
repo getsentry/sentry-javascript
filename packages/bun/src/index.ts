@@ -87,6 +87,7 @@ export {
   onUncaughtExceptionIntegration,
   onUnhandledRejectionIntegration,
   mistralAIIntegration,
+  openRouterIntegration,
   openAIIntegration,
   groqIntegration,
   tanstackAIIntegration,
