@@ -43,6 +43,7 @@
     "typescript": "^5"
   },
   "sentryTest": {
+    "needs-browser": false,
     "variants": [
       {
         "build-command": "pnpm test:build-webpack",
