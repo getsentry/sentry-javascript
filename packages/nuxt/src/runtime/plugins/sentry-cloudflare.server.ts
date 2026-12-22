@@ -17,7 +17,7 @@ import type { H3Event } from 'h3';
 import type { NitroApp, NitroAppPlugin } from 'nitropack';
 import type { NuxtRenderHTMLContext } from 'nuxt/app';
 import { sentryCaptureErrorHook } from '../hooks/captureErrorHook';
-import { updateRouteBeforeResponse } from '../hooks/updateRouteBeforeResponse';
+import { trackRootSpanRequest, updateRouteBeforeResponse } from '../hooks/updateRouteBeforeResponse';
 import { isCloudflareEntryWrapped } from '../utils/cloudflare-entry';
 import { getCfProperties, getCloudflareProperties, hasCfProperty, isEventType } from '../utils/event-type-check';
 import { withNuxtTracingChannelIntegration } from '../utils/nuxtTracingChannelIntegration';
@@ -194,6 +194,7 @@ export const sentryCloudflareNitroPlugin =
       },
     });
 
+    nitroApp.hooks.hook('request', trackRootSpanRequest);
     nitroApp.hooks.hook('beforeResponse', updateRouteBeforeResponse);
 
     nitroApp.hooks.hook('request', recordRequestStart);
