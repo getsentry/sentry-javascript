@@ -1,5 +1,4 @@
 import Anthropic from '@anthropic-ai/sdk';
-import * as Sentry from '@sentry/node';
 import express from 'express';
 import { tmpdir } from 'node:os';
 import { startMockServer, streamSseEvents } from '@sentry-internal/node-integration-tests';
