@@ -170,7 +170,7 @@ async function getNodeAdapterOutputDir(kitConfig: ResolvedKitConfig): Promise<st
     // Newer Node adapters return absolute paths, so strip the sandbox prefix before resolving against the real app.
     const sandboxRoot = fs.realpathSync(sandboxDir);
     if (outputDir.startsWith(`${sandboxRoot}${path.sep}`)) {
-      outputDir = path.relative(sandboxRoot, outputDir);
+      outputDir = path.relative(sandboxRoot, outputDir).split(path.sep).join('/');
     }
     fs.rmSync(sandboxDir, { recursive: true, force: true });
   }
