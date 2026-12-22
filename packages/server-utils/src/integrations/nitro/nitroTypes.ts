@@ -76,6 +76,7 @@ export interface NitroTask {
   run: (event: NitroTaskEvent) => unknown;
 }
 
+/** Scheduled tasks grouped by cron expression in Nitro's virtual task module. */
 export type NitroTaskSchedules = false | readonly { cron: string; tasks: readonly string[] }[];
 
 /** Minimal shape of the `tasks` registry that `#nitro/virtual/tasks` exports. */

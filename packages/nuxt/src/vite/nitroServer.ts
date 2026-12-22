@@ -72,7 +72,7 @@ export function setupNitroServer(
       return;
     }
 
-    if (nitro.options.experimental?.tasks && Object.keys(nitro.options.scheduledTasks ?? {}).length) {
+    if (nitro.options.experimental?.tasks) {
       const pluginId = '#sentry/nuxt-nitro-tasks';
       const taskModule = isNitroV3 ? '#nitro/virtual/tasks' : '#nitro-internal-virtual/tasks';
       const serverUtils = fileURLToPath(import.meta.resolve('@sentry/server-utils')).replace(/\\/g, '/');

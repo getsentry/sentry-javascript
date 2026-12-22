@@ -1,16 +1,21 @@
 import * as SentryCore from '@sentry/core';
 import * as SentryCoreServer from '@sentry/core/server';
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
-import type { NitroTask, NitroTaskRegistry } from '../../../src/integrations/nitro/nitroTypes';
+import type {
+  NitroCapturedErrorContext,
+  NitroTask,
+  NitroTaskRegistry,
+} from '../../../src/integrations/nitro/nitroTypes';
 import { setupSentryNitroApp } from '../../../src/integrations/nitro/runtimePlugin';
 
 const taskEvent = { name: 'db:cleanup', payload: {}, context: {} };
 
 function createNitroApp() {
-  const hooks: Record<string, (...args: unknown[]) => unknown> = {};
+  type ErrorHook = (error: unknown, context: NitroCapturedErrorContext) => unknown;
+  const hooks: Record<string, ErrorHook> = {};
   return {
-    hooks: { hook: vi.fn((name: string, callback: (...args: unknown[]) => unknown) => (hooks[name] = callback)) },
-    callHook: (name: string, ...args: unknown[]) => hooks[name]?.(...args),
+    hooks: { hook: vi.fn((name: string, callback: ErrorHook) => (hooks[name] = callback)) },
+    callHook: (name: string, error: unknown, context: NitroCapturedErrorContext) => hooks[name]?.(error, context),
   };
 }
 
@@ -112,6 +117,49 @@ describe('setupSentryNitroApp', () => {
     await expect(handler.run(taskEvent)).resolves.toEqual({ result: 'ok' });
     expect(withIsolationScopeSpy).not.toHaveBeenCalled();
     expect(startNewTraceSpy).not.toHaveBeenCalled();
+  });
+
+  it('uses the server timezone and a normalized cron config for a scheduled task', async () => {
+    const monitor = vi.spyOn(SentryCore, 'withMonitor').mockImplementation((_slug, callback) => callback());
+    const tasks = createTasks({ run: () => Promise.resolve({ result: 'ok' }) });
+    setupSentryNitroApp(createNitroApp(), tasks, {}, [{ cron: '@daily', tasks: ['db:cleanup'] }]);
+
+    const handler = await tasks['db:cleanup'].resolve();
+    await expect(handler.run({ ...taskEvent, payload: { scheduledTime: 123 } })).resolves.toEqual({ result: 'ok' });
+    expect(monitor).toHaveBeenCalledWith('db:cleanup', expect.any(Function), {
+      schedule: { type: 'crontab', value: '0 0 * * *' },
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    });
+    monitor.mockClear();
+    await handler.run(taskEvent);
+    expect(monitor).not.toHaveBeenCalled();
+  });
+
+  it('warns and sends no monitor config for a task with multiple schedules', async () => {
+    const monitor = vi.spyOn(SentryCore, 'withMonitor').mockImplementation((_slug, callback) => callback());
+    const warn = vi.spyOn(SentryCore.debug, 'warn').mockImplementation(() => undefined);
+    const tasks = createTasks({ run: () => Promise.resolve({ result: 'ok' }) });
+    setupSentryNitroApp(createNitroApp(), tasks, {}, [
+      { cron: '0 0 * * *', tasks: ['db:cleanup'] },
+      { cron: '0 12 * * *', tasks: ['db:cleanup'] },
+    ]);
+
+    const handler = await tasks['db:cleanup'].resolve();
+    await handler.run({ ...taskEvent, payload: { scheduledTime: 123 } });
+    expect(monitor).toHaveBeenCalledWith('db:cleanup', expect.any(Function), undefined);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('has multiple schedules'));
+  });
+
+  it('warns and sends no monitor config for an incompatible cron expression', async () => {
+    const monitor = vi.spyOn(SentryCore, 'withMonitor').mockImplementation((_slug, callback) => callback());
+    const warn = vi.spyOn(SentryCore.debug, 'warn').mockImplementation(() => undefined);
+    const tasks = createTasks({ run: () => Promise.resolve({ result: 'ok' }) });
+    setupSentryNitroApp(createNitroApp(), tasks, {}, [{ cron: '0 9 */2 * 1', tasks: ['db:cleanup'] }]);
+
+    const handler = await tasks['db:cleanup'].resolve();
+    await handler.run({ ...taskEvent, payload: { scheduledTime: 123 } });
+    expect(monitor).toHaveBeenCalledWith('db:cleanup', expect.any(Function), undefined);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("Can't convert"));
   });
 
   it('skips tasks without a handler', () => {

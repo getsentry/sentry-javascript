@@ -47,7 +47,9 @@ export default defineNuxtConfig({
     ...(process.env.E2E_TEST_CACHE_DRIVER && { cache: { driver: process.env.E2E_TEST_CACHE_DRIVER } }),
     experimental: {
       database: true,
+      tasks: true,
     },
+    scheduledTasks: { '0 5 * * *': ['test-scheduled-success', 'test-scheduled-error'] },
     database: {
       default: database('db', 'DB'),
       users: database('users_db', 'USERS_DB'),

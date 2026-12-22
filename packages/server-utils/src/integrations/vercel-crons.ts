@@ -18,6 +18,7 @@ import { DEBUG_BUILD } from '../debug-build';
 const INTEGRATION_NAME = 'VercelCrons' as const;
 const monitoredRequests = new WeakMap<Client, WeakSet<Scope>>();
 
+/** Whether the current request already has a Vercel cron check-in. */
 export function isVercelCronRequestMonitored(): boolean {
   const client = getClient();
   return !!client && monitoredRequests.get(client)?.has(getIsolationScope()) === true;
