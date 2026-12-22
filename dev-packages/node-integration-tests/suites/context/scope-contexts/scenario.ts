@@ -17,5 +17,3 @@ Sentry.withIsolationScope(isolationScope => {
     // noop
   });
 });
-
-void Sentry.flush();

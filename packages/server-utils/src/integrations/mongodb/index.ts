@@ -158,7 +158,7 @@ function bindV3(channelName: string, extract: (args: unknown[]) => V3CallInfo | 
 }
 
 /**
- * Adds tracing for operations run with the `mongodb` driver (>=3.3.0 <8). Query values are scrubbed. Requires the
+ * Adds tracing for operations run with the `mongodb` driver (>=3.3.0 <9). Query values are scrubbed. Requires the
  * Sentry runtime hook (`--import`) or a Sentry bundler plugin.
  */
 export const mongoIntegration = /* @__PURE__ */ defineIntegration(_mongoIntegration);

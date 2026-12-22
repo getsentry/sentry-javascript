@@ -7,8 +7,6 @@ const config = {
   preprocess: vitePreprocess(),
 };
 
-const configWithSentry = withSentryConfig(config, {
-  componentTracking: { trackComponents: true, trackInit: true },
-});
+const configWithSentry = withSentryConfig(config);
 
 export default configWithSentry;

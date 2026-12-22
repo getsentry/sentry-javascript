@@ -35,7 +35,7 @@ describe('MongoDB auto-instrumentation', () => {
   beforeAll(async () => {
     mongoServer = await createMongoMemoryServer('mongodb');
     process.env.MONGO_URL = mongoServer.getUri();
-  }, 10000);
+  });
 
   afterAll(async () => {
     if (mongoServer) {

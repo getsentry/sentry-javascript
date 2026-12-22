@@ -25,8 +25,6 @@ async function run(): Promise<void> {
   Sentry.setAttribute('scope_attribute_1', 1);
   Sentry.setAttributes({ scope_attribute_2: { value: 'test' }, scope_attribute_3: { value: 38, unit: 'gigabyte' } });
   Sentry.metrics.count('test.scope.attributes.counter', 1, { attributes: { action: 'click' } });
-
-  await Sentry.flush();
 }
 
 // eslint-disable-next-line @typescript-eslint/no-floating-promises

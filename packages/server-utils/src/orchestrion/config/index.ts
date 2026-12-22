@@ -29,6 +29,7 @@ import { piAiConfig } from './pi-ai';
 import { piDurableConfig } from './pi-durable';
 import { mcpServerConfig } from './mcp-server';
 import { mistralConfig } from './mistral';
+import { openRouterConfig } from './openrouter';
 import { mongodbConfig } from './mongodb';
 import { mongooseConfig } from './mongoose';
 import { mysql2Config } from './mysql2';
@@ -93,6 +94,7 @@ export const SENTRY_INSTRUMENTATIONS = /* @__PURE__ */ ((): InstrumentationConfi
   ...mastraConfig,
   ...mcpServerConfig,
   ...mistralConfig,
+  ...openRouterConfig,
   ...mongodbConfig,
   ...mongooseConfig,
   ...mysql2Config,
