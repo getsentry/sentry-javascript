@@ -845,17 +845,6 @@ export abstract class Client<O extends ClientOptions = ClientOptions> {
   ): () => void;
 
   /**
-   * A hook for SDKs that can only read an outgoing request body while it is sent. Listeners set
-   * `decision.collect` to have the body of a request to `url` collected and passed to
-   * `beforeOutgoingRequestSpan` once it is sent.
-   * @returns A function that, when executed, removes the registered callback.
-   */
-  public on(
-    hook: 'shouldCollectOutgoingRequestBody',
-    callback: (url: string, decision: { collect: boolean }) => void,
-  ): () => void;
-
-  /**
    * A hook that is called when an incoming request starts being tracked as a request session.
    * @returns {() => void} A function that, when executed, removes the registered callback.
    */
@@ -1179,9 +1168,6 @@ export abstract class Client<O extends ClientOptions = ClientOptions> {
     breadcrumb: Breadcrumb,
     hint: XhrBreadcrumbHint | FetchBreadcrumbHint,
   ): void;
-
-  /** Emit a hook event to ask whether the body of an outgoing request to `url` should be collected. */
-  public emit(hook: 'shouldCollectOutgoingRequestBody', url: string, decision: { collect: boolean }): void;
 
   /**
    * Emit a hook event when an incoming request starts being tracked as a request session.
