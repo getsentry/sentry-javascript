@@ -59,8 +59,8 @@ export const NEXTJS_SERVER_IGNORE_SPANS: NonNullable<Options['ignoreSpans']> = [
  * Registers the hooks that name, enrich and filter the spans and events of the Next.js server on `client`.
  */
 export function addNextjsServerSpanHooks(client: Client): void {
-  // `next start` registers `instrumentation.ts` at boot, outside of a request, so its spans would become segments of
-  // their own. `ignoreSpans` cannot match only root spans, and the spans have to stay in a request that covers them.
+  // Drops the setup spans that `next start` creates at boot, which would become segments of their own. This hook only
+  // runs for spans without a local parent, so setup spans inside a request are kept. `ignoreSpans` would drop both.
   client.on('beforeSampling', samplingData => {
     if (INSTRUMENTATION_SPAN_TYPES.includes(samplingData.spanAttributes[ATTR_NEXT_SPAN_TYPE])) {
       samplingData.parentSampled = false;
