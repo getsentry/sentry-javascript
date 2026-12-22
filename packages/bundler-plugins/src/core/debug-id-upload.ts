@@ -30,7 +30,7 @@ export type UnpreparedBundle = {
   failure: 'unreadable-source-map' | 'invalid-source-map';
 };
 
-/** Resolves to `undefined` when the bundle was skipped because it has no debug ID or no source map. */
+/** Resolves to `undefined` when the bundle was skipped because it cannot be read, or has no debug ID or no source map. */
 export async function prepareBundleForDebugIdUpload(
   bundleFilePath: string,
   uploadFolder: string,

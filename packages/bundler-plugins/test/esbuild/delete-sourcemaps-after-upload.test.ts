@@ -348,16 +348,23 @@ describe('sourcemaps.deleteSourcemapsAfterUpload (esbuild)', () => {
     expect(errorHandler).not.toHaveBeenCalled();
   });
 
-  it('reports the deleted map when `resolveSourceMap` points to a broken map outside the output', async () => {
-    const errorHandler = vi.fn();
-    const resolvedMap = path.join(tmpDir, 'resolved.js.map');
-    fs.writeFileSync(resolvedMap, '{broken');
-    await build({ sourcemaps: { delete: true, resolveSourceMap: () => resolvedMap }, errorHandler });
+  it.each([
+    { failure: 'invalid-source-map', writeMap: (file: string) => fs.writeFileSync(file, '{broken') },
+    { failure: 'unreadable-source-map', writeMap: (file: string) => fs.mkdirSync(file) },
+  ])(
+    'reports the deleted map when `resolveSourceMap` points to an $failure outside the output',
+    async ({ failure, writeMap }) => {
+      const errorHandler = vi.fn();
+      const resolvedMap = path.join(tmpDir, 'resolved.js.map');
+      writeMap(resolvedMap);
+      await build({ sourcemaps: { delete: true, resolveSourceMap: () => resolvedMap }, errorHandler });
 
-    expect(fs.readdirSync(outDir)).toEqual(['entry.js']);
-    expect(errorHandler).toHaveBeenCalledTimes(1);
-    expect(errorHandler.mock.calls[0]![0].message).toContain('entry.js.map');
-  });
+      expect(fs.readdirSync(outDir)).toEqual(['entry.js']);
+      expect(errorHandler).toHaveBeenCalledTimes(1);
+      expect(errorHandler.mock.calls[0]![0].message).toContain(`entry.js for upload (${failure})`);
+      expect(errorHandler.mock.calls[0]![0].message).toContain('entry.js.map');
+    },
+  );
 
   it('only reports the failed delete for a broken map that could not be deleted', async () => {
     const error = new Error('EBUSY');
