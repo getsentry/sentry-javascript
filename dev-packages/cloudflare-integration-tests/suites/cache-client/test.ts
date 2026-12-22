@@ -1,5 +1,6 @@
 import type { Envelope, Event } from '@sentry/core';
 import { describe, expect, it } from 'vitest';
+import { SENTRY_OP } from '@sentry/conventions/attributes';
 import { createRunner } from '../../runner';
 
 type Mechanism = { type: string; handled: boolean };
@@ -295,7 +296,7 @@ it('cacheClient: true - burst DO RPC spans share the worker request trace', asyn
     expect(echoSpans.length).toBeGreaterThan(0);
 
     for (const span of echoSpans) {
-      expect(span.attributes?.['sentry.op']?.value).toBe('rpc');
+      expect(span.attributes?.[SENTRY_OP]?.value).toBe('rpc');
       expect(span.trace_id).toBeDefined();
       echoTraceIds.add(span.trace_id!);
       echoSpanCount++;
@@ -312,7 +313,7 @@ it('cacheClient: true - burst DO RPC spans share the worker request trace', asyn
   const started = runner
     .expect((envelope: Envelope) => {
       const payload = envelope[1]?.[0]?.[1] as SpanV2Payload;
-      const root = payload.items?.find(span => span.attributes?.['sentry.op']?.value === 'http.server');
+      const root = payload.items?.find(span => span.attributes?.[SENTRY_OP]?.value === 'http.server');
       expect(root).toBeDefined();
       // `/burst` resolves no route, so with span streaming the name is the request method.
       expect(root?.name).toBe('GET');

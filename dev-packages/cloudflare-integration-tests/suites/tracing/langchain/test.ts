@@ -11,12 +11,14 @@ import {
   GEN_AI_USAGE_INPUT_TOKENS,
   GEN_AI_USAGE_OUTPUT_TOKENS,
   GEN_AI_USAGE_TOTAL_TOKENS,
+  SENTRY_ENVIRONMENT,
+  SENTRY_OP,
+  SENTRY_ORIGIN,
   SENTRY_SDK_NAME,
   SENTRY_SDK_VERSION,
   SENTRY_SEGMENT_ID,
   SENTRY_SEGMENT_NAME,
   SENTRY_TRACE_LIFECYCLE,
-  SENTRY_ENVIRONMENT,
 } from '@sentry/conventions/attributes';
 import { SDK_VERSION } from '@sentry/core';
 import { GEN_AI_RESPONSE_STOP_REASON_ATTRIBUTE } from '../../../../../packages/server-utils/src/ai/core/gen-ai-attributes';
@@ -48,8 +50,8 @@ it('traces a LangChain chat model invocation', async ({ signal }) => {
         status: 'ok',
         is_segment: false,
         attributes: {
-          'sentry.origin': { value: 'auto.ai.langchain', type: 'string' },
-          'sentry.op': { value: 'gen_ai.chat', type: 'string' },
+          [SENTRY_ORIGIN]: { value: 'auto.ai.langchain', type: 'string' },
+          [SENTRY_OP]: { value: 'gen_ai.chat', type: 'string' },
           [GEN_AI_PROVIDER_NAME]: { value: 'openai', type: 'string' },
           [GEN_AI_OPERATION_NAME]: { value: 'chat', type: 'string' },
           [GEN_AI_REQUEST_MODEL]: { value: 'gpt-3.5-turbo', type: 'string' },

@@ -4,6 +4,8 @@ import {
   GEN_AI_USAGE_INPUT_TOKENS,
   GEN_AI_USAGE_OUTPUT_TOKENS,
   GEN_AI_USAGE_TOTAL_TOKENS,
+  SENTRY_OP,
+  SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
 import { createRunner } from '../../../../runner';
 
@@ -26,8 +28,8 @@ it('captures Vercel AI v6 spans via @sentry/cloudflare vercelAIIntegration', asy
         is_segment: false,
         status: 'ok',
         attributes: expect.objectContaining({
-          'sentry.op': { type: 'string', value: 'gen_ai.invoke_agent' },
-          'sentry.origin': { type: 'string', value: 'auto.ai.vercelai' },
+          [SENTRY_OP]: { type: 'string', value: 'gen_ai.invoke_agent' },
+          [SENTRY_ORIGIN]: { type: 'string', value: 'auto.ai.vercelai' },
           [GEN_AI_OPERATION_NAME]: { type: 'string', value: 'invoke_agent' },
           [GEN_AI_USAGE_INPUT_TOKENS]: { type: 'integer', value: 10 },
           [GEN_AI_USAGE_OUTPUT_TOKENS]: { type: 'integer', value: 20 },
@@ -39,8 +41,8 @@ it('captures Vercel AI v6 spans via @sentry/cloudflare vercelAIIntegration', asy
         is_segment: false,
         status: 'ok',
         attributes: expect.objectContaining({
-          'sentry.op': { type: 'string', value: 'gen_ai.generate_content' },
-          'sentry.origin': { type: 'string', value: 'auto.ai.vercelai' },
+          [SENTRY_OP]: { type: 'string', value: 'gen_ai.generate_content' },
+          [SENTRY_ORIGIN]: { type: 'string', value: 'auto.ai.vercelai' },
           [GEN_AI_OPERATION_NAME]: { type: 'string', value: 'generate_content' },
         }),
       }),
