@@ -405,7 +405,9 @@ describe('sentryMiddleware', () => {
 
       // @ts-expect-error, a partial ctx object is fine here
       await middleware(ctx, async () => {
-        expect(SentryCore.getIsolationScope().getScopeData().user?.ip_address).toBeUndefined();
+        const { user, sdkProcessingMetadata } = SentryCore.getIsolationScope().getScopeData();
+        expect(user?.ip_address).toBeUndefined();
+        expect(sdkProcessingMetadata.collectClientIp).toBe(false);
         return nextResult;
       });
     });

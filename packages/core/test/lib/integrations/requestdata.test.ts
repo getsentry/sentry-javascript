@@ -204,6 +204,17 @@ describe('requestDataIntegration', () => {
   });
 
   describe('user.ip_address', () => {
+    it('does not collect the client IP when `collectClientIp` is false', () => {
+      const integration = requestDataIntegration({ include: { ip: true } });
+      const event = baseEvent();
+      event.sdkProcessingMetadata!.collectClientIp = false;
+
+      integration.processEvent?.(event, {}, mockClient({ userInfo: true }));
+
+      expect(event.user?.ip_address).toBeUndefined();
+      expect(event.request?.headers).toEqual({ Host: 'example.com' });
+    });
+
     it('does not set user.ip_address when userInfo is false', () => {
       const integration = requestDataIntegration();
       const event = baseEvent();

@@ -68,6 +68,10 @@ export interface SdkProcessingMetadata {
   spanCountBeforeProcessing?: number;
   ipAddress?: string;
   /**
+   * `false` stops `requestDataIntegration` from collecting the client IP address of this request.
+   */
+  collectClientIp?: boolean;
+  /**
    * Set on `captureMessage` events whose stack trace exists only because `attachStacktrace`
    * defaults to `true`, so Replay does not treat them as errors in buffer mode.
    */

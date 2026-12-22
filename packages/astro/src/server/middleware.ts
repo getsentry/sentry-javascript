@@ -54,6 +54,9 @@ type MiddlewareOptions = {
    *
    * Only set this to `true` if you're fine with collecting potentially personally identifiable information (PII).
    *
+   * If false, `user.ip_address` is not set on the events and spans of the request, also when `dataCollection.userInfo`
+   * is `true`.
+   *
    * @default `dataCollection.userInfo` (`true` unless disabled)
    */
   trackClientIp?: boolean;
@@ -113,6 +116,9 @@ export const handleRequest: (options?: MiddlewareOptions) => MiddlewareHandler =
 
     // if there is an active span, we just want to enhance it with routing data etc.
     if (rootSpan && spanToJSON(rootSpan).attributes[SENTRY_OP] === 'http.server') {
+      if (handlerOptions.trackClientIp === false) {
+        stopClientIpCollection(ctx);
+      }
       return enhanceHttpServerSpan(ctx, next, rootSpan);
     }
 
@@ -183,6 +189,9 @@ async function instrumentRequestStartHttpServerSpan(
   // Make sure we don't accidentally double wrap (e.g. user added middleware and integration auto added it)
   const locals = ctx.locals as AstroLocalsWithSentry | undefined;
   if (locals?.__sentry_wrapped__) {
+    if (options.trackClientIp === false) {
+      stopClientIpCollection(ctx);
+    }
     return next();
   }
   if (locals) {
@@ -215,6 +224,8 @@ async function instrumentRequestStartHttpServerSpan(
         // The integration option wins when set; otherwise `dataCollection.userInfo` decides.
         if (options.trackClientIp ?? client.getDataCollectionOptions().userInfo) {
           isolationScope.setUser({ ip_address: getClientAddress(ctx) });
+        } else if (options.trackClientIp === false) {
+          stopClientIpCollection(ctx);
         }
 
         try {
@@ -417,6 +428,20 @@ function isPrerenderedRequest(context: APIContext & { isPrerendered?: boolean })
     return context.isPrerendered;
   }
   return getClientAddress(context) == null;
+}
+
+/**
+ * Keeps the client IP address out of all events and spans of the current request. An `ip_address` that the app set
+ * itself, for example an anonymized one, stays.
+ */
+function stopClientIpCollection(ctx: APIContext): void {
+  const isolationScope = getIsolationScope();
+  isolationScope.setSDKProcessingMetadata({ collectClientIp: false });
+
+  const user = isolationScope.getUser();
+  if (user?.ip_address && user.ip_address === getClientAddress(ctx)) {
+    isolationScope.setUser({ ...user, ip_address: undefined });
+  }
 }
 
 function getClientAddress(context: APIContext): string | undefined {

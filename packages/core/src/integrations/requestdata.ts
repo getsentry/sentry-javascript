@@ -56,7 +56,7 @@ type ResolvedRequestDataOptions = {
 const INTEGRATION_NAME = 'RequestData' as const;
 
 const _requestDataIntegration = ((options: RequestDataIntegrationOptions = {}) => {
-  function resolveRequestDataOptions(client: Client): ResolvedRequestDataOptions {
+  function resolveRequestDataOptions(client: Client, collectClientIp?: boolean): ResolvedRequestDataOptions {
     const dataCollection = client.getDataCollectionOptions();
     const include = {
       // oxlint-disable-next-line typescript/no-deprecated
@@ -67,7 +67,7 @@ const _requestDataIntegration = ((options: RequestDataIntegrationOptions = {}) =
       // oxlint-disable-next-line typescript/no-deprecated
       headers: options.include?.headers ?? dataCollection.httpHeaders.request !== false,
       // oxlint-disable-next-line typescript/no-deprecated
-      ip: options.include?.ip ?? dataCollection.userInfo,
+      ip: collectClientIp !== false && (options.include?.ip ?? dataCollection.userInfo),
       // oxlint-disable-next-line typescript/no-deprecated
       query_string: options.include?.query_string ?? dataCollection.urlQueryParams !== false,
       // No dataCollection equivalent — URL is always included
@@ -93,13 +93,13 @@ const _requestDataIntegration = ((options: RequestDataIntegrationOptions = {}) =
     name: INTEGRATION_NAME,
     processEvent(event, _hint, client) {
       const { sdkProcessingMetadata = {} } = event;
-      const { normalizedRequest, ipAddress } = sdkProcessingMetadata;
+      const { normalizedRequest, ipAddress, collectClientIp } = sdkProcessingMetadata;
 
       if (!normalizedRequest) {
         return event;
       }
 
-      const { include, dataCollection } = resolveRequestDataOptions(client);
+      const { include, dataCollection } = resolveRequestDataOptions(client, collectClientIp);
       addNormalizedRequestDataToEvent(event, normalizedRequest, { ipAddress }, include, dataCollection);
 
       return event;
@@ -115,13 +115,13 @@ const _requestDataIntegration = ((options: RequestDataIntegrationOptions = {}) =
     },
     processSegmentSpan(span, client) {
       const { sdkProcessingMetadata = {} } = getIsolationScope().getScopeData();
-      const { normalizedRequest, ipAddress } = sdkProcessingMetadata;
+      const { normalizedRequest, ipAddress, collectClientIp } = sdkProcessingMetadata;
 
       if (!normalizedRequest) {
         return;
       }
 
-      const { include, dataCollection } = resolveRequestDataOptions(client);
+      const { include, dataCollection } = resolveRequestDataOptions(client, collectClientIp);
 
       addNormalizedRequestDataToSpan(span, normalizedRequest, ipAddress, include, dataCollection);
     },
