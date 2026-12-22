@@ -265,9 +265,9 @@ export interface ClientOptions<TO extends BaseTransportOptions = BaseTransportOp
    *
    * See https://develop.sentry.dev/sdk/telemetry/traces/backpressure/
    *
-   * Only server SDKs support this. It is on by default in Node.js, Bun and Deno.
+   * Only the Node.js, Bun and Deno SDKs, and SDKs that are based on them, support this.
    *
-   * @default false
+   * @default true
    */
   enableBackpressureHandling?: boolean;
 

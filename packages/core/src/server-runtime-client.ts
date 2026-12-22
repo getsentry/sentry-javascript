@@ -9,7 +9,7 @@ import {
   INTEGRATION_NAME as SPAN_STREAMING_INTEGRATION_NAME,
 } from './integrations/spanStreaming';
 import type { Scope } from './scope';
-import { type BackpressureMonitor, startBackpressureMonitor } from './tracing/backpressure';
+import type { BackpressureMonitor } from './tracing/backpressure';
 import { DEFAULT_TRANSPORT_BUFFER_SIZE } from './transports/base';
 import { addUserAgentToTransportHeaders } from './transports/userAgent';
 import type { CheckIn, MonitorConfig, SerializedCheckIn } from './types/checkin';
@@ -44,7 +44,8 @@ export class ServerRuntimeClient<
   O extends ClientOptions & ServerRuntimeClientOptions = ServerRuntimeClientOptions,
 > extends Client<O> {
   private _disposeCallbacks: (() => void)[] = [];
-  private _backpressureMonitor: BackpressureMonitor | undefined;
+  /** Set by the SDKs that support backpressure handling, so the others do not bundle it. */
+  protected _backpressureMonitor: BackpressureMonitor | undefined;
 
   /**
    * Creates a new Edge SDK instance.
@@ -65,10 +66,6 @@ export class ServerRuntimeClient<
     }
 
     super(options);
-
-    if ((typeof __SENTRY_TRACING__ === 'undefined' || __SENTRY_TRACING__) && options.enableBackpressureHandling) {
-      this._backpressureMonitor = startBackpressureMonitor(this);
-    }
 
     applyServerTunnelDefaults(this);
     this._setUpMetricsProcessing();

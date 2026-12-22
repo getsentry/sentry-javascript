@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { captureException, getCurrentScope, setCurrentClient, spanToJSON } from '../../../src';
-import { ServerRuntimeClient } from '../../../src/server-runtime-client';
+import { ServerRuntimeClient, type ServerRuntimeClientOptions } from '../../../src/server-runtime-client';
+import { _INTERNAL_startBackpressureMonitor } from '../../../src/tracing/backpressure';
 import { getDynamicSamplingContextFromSpan } from '../../../src/tracing/dynamicSamplingContext';
 import { startInactiveSpan, startSpan } from '../../../src/tracing/trace';
 import { createTransport } from '../../../src/transports/base';
@@ -18,23 +19,28 @@ function rateLimitedFor(seconds: number): TransportMakeRequestResponse {
   };
 }
 
+class BackpressureClient extends ServerRuntimeClient {
+  public constructor(options: ServerRuntimeClientOptions) {
+    super(options);
+    this._backpressureMonitor = _INTERNAL_startBackpressureMonitor(this);
+  }
+}
+
 function initClient({
   respond = () => Promise.resolve({ statusCode: 200 }),
   ...options
 }: {
   respond?: () => Promise<TransportMakeRequestResponse>;
   bufferSize?: number;
-  enableBackpressureHandling?: boolean;
   tracesSampleRate?: number;
 } = {}): ServerRuntimeClient {
-  const client = new ServerRuntimeClient({
+  const client = new BackpressureClient({
     dsn: 'https://public@o123.ingest.sentry.io/42',
     integrations: [],
     stackParser: () => [],
     sendClientReports: true,
     traceLifecycle: 'static',
     tracesSampleRate: 1,
-    enableBackpressureHandling: true,
     transport: transportOptions =>
       createTransport({ ...transportOptions, bufferSize: options.bufferSize }, () => respond()),
     ...options,
@@ -108,15 +114,6 @@ describe('backpressure handling', () => {
     await runHealthChecks(1);
 
     expect(rateAfterOverflow).toBe(0.5);
-    expect(getSampleRate()).toBe(1);
-  });
-
-  it('keeps the sample rate when `enableBackpressureHandling` is off', async () => {
-    initClient({ enableBackpressureHandling: false, respond: () => Promise.resolve(rateLimitedFor(3600)) });
-    await sendError();
-
-    await runHealthChecks(3);
-
     expect(getSampleRate()).toBe(1);
   });
 

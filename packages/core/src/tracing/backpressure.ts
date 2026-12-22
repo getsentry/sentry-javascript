@@ -15,6 +15,8 @@ export interface BackpressureMonitor {
 }
 
 /**
+ * @private Private API with no semver guarantees!
+ *
  * Lowers the sample rate of traces that the client starts while it is rate limited or drops events on a full buffer.
  *
  * The health check runs when a root span is sampled, at most once per interval, instead of on a timer, so clients that
@@ -22,7 +24,7 @@ export interface BackpressureMonitor {
  *
  * See https://develop.sentry.dev/sdk/telemetry/traces/backpressure/
  */
-export function startBackpressureMonitor(client: Client): BackpressureMonitor {
+export function _INTERNAL_startBackpressureMonitor(client: Client): BackpressureMonitor {
   let rateLimits: RateLimits = {};
   let droppedSinceLastCheck = false;
   let nextHealthCheck = safeDateNow() + HEALTH_CHECK_INTERVAL_MS;
