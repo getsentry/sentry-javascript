@@ -16,6 +16,7 @@ import {
   spanToStaticSpanJSON,
 } from '../utils/spanUtils';
 import { timestampInSeconds } from '../utils/time';
+import { safeUnref } from '../utils/timer';
 import { _INTERNAL_ensureBrowserSpanStreaming } from './browserSpanApi';
 import { SentryNonRecordingSpan, spanIsNonRecordingSpan } from './sentryNonRecordingSpan';
 import { SentrySpan } from './sentrySpan';
@@ -400,15 +401,7 @@ export function startIdleSpan(startSpanOptions: StartSpanOptions, options: Parti
     }
 
     if (runningChildSpans.length) {
-      // oxlint-disable-next-line sdk/require-timer-unref -- idle spans are only ever started from browser code
-      setTimeout(() => {
-        runningChildSpans.forEach(childSpan => {
-          if (childSpan.isRecording()) {
-            childSpan.setStatus({ code: SPAN_STATUS_ERROR, message: 'cancelled' });
-            childSpan.end();
-          }
-        });
-      }, finalTimeout);
+      safeUnref(setTimeout(() => runningChildSpans.forEach(cancelRunningSpan), finalTimeout));
     }
   }
 
@@ -478,4 +471,11 @@ export function startIdleSpan(startSpanOptions: StartSpanOptions, options: Parti
   }, finalTimeout);
 
   return span;
+}
+
+function cancelRunningSpan(span: Span): void {
+  if (span.isRecording()) {
+    span.setStatus({ code: SPAN_STATUS_ERROR, message: 'cancelled' });
+    span.end();
+  }
 }
