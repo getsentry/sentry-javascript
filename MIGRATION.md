@@ -183,13 +183,14 @@ We've replaced `sendDefaultPii` with `dataCollection`, which controls each categ
 | Category              | v10 default (`sendDefaultPii` off) | v11 default          |
 | --------------------- | ---------------------------------- | -------------------- |
 | `userInfo`            | `false`                            | `true`               |
-| `cookies`             | not collected                      | `true`               |
+| `cookies`             | collected on servers               | `true`               |
 | `httpHeaders`         | request + response, PII scrubbed   | request + response   |
 | `httpBodies`          | not collected (size only)          | all request/response |
 | `urlQueryParams`      | `true`                             | `true`               |
 | `genAI`               | inputs + outputs not collected     | inputs + outputs     |
 | `databaseQueryData`   | `false`                            | `true`               |
 | `queues`              | not collected                      | `true`               |
+| `graphQL`             | `document` collected               | `document` collected |
 | `stackFrameVariables` | `true`                             | `true`               |
 | `frameContextLines`   | `7`                                | `5`                  |
 
@@ -216,7 +217,7 @@ Set the baseline explicitly. **Don't leave `dataCollection` unset** — that now
 Sentry.init({
   dataCollection: {
     userInfo: false,
-    cookies: false,
+    cookies: { deny: ['forwarded', '-ip', 'remote-', 'via', '-user'] },
     httpHeaders: {
       request: { deny: ['forwarded', '-ip', 'remote-', 'via', '-user'] },
       response: { deny: ['forwarded', '-ip', 'remote-', 'via', '-user'] },
@@ -226,13 +227,18 @@ Sentry.init({
     genAI: { inputs: false, outputs: false },
     databaseQueryData: false,
     queues: false,
-    graphQL: { document: false, variables: false },
+    graphQL: { document: true, variables: false },
+    frameContextLines: 7,
   },
 });
 ```
 
 Each key-value field (`cookies`, `urlQueryParams`, `httpHeaders.request`, `httpHeaders.response`) accepts
 `true`, `false`, `{ allow: string[] }`, or `{ deny: string[] }` for fine-grained control.
+
+In the browser, v10 did not attach cookies by default. Set `cookies: false` there.
+
+On Cloudflare, v10 attached cookies to request spans but not to errors. No single setting matches that: the snippet's value attaches them to both, and `cookies: false` removes them from both.
 
 See the [`dataCollection` docs](https://docs.sentry.io/platforms/javascript/configuration/options/#dataCollection) for the full option list.
 
