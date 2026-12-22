@@ -4,7 +4,9 @@ import type { PiTelemetryCarrier, PiTelemetryPropagation, PiTelemetrySpan } from
 
 const SUBMIT_SPAN = 'pi.durable.submit';
 const CONVERSATION_ID = 'sentry-conversation-id';
-const PI_CONVERSATION_ID = 'piConversationId';
+// The scope metadata key of a conversation id that the SDK chose. `@sentry/cloudflare` sets it too, for
+// the id it gives each `Agent` of Cloudflare's Agents SDK.
+const INFERRED_CONVERSATION_ID = 'inferredConversationId';
 
 const carriers = new WeakMap<object, PiTelemetryCarrier>();
 
@@ -38,7 +40,12 @@ export function getAppConversationId(carrier: PiTelemetryCarrier | undefined): s
  */
 export function setPiConversationId(scope: Scope, conversationId: string): void {
   scope.setConversationId(conversationId);
-  scope.setSDKProcessingMetadata({ [PI_CONVERSATION_ID]: conversationId });
+  scope.setSDKProcessingMetadata({ [INFERRED_CONVERSATION_ID]: conversationId });
+}
+
+function readAppConversationId(scope: Scope): string | undefined {
+  const { conversationId, sdkProcessingMetadata } = scope.getScopeData();
+  return conversationId === sdkProcessingMetadata[INFERRED_CONVERSATION_ID] ? undefined : conversationId;
 }
 
 function createSpan(carrier: PiTelemetryCarrier | undefined): PiTelemetrySpan {
@@ -64,10 +71,7 @@ function captureCarrier(): PiTelemetryCarrier | undefined {
   // that have nothing in common would end up in one trace.
   const span = getActiveSpan();
   const { 'sentry-trace': sentryTrace, baggage } = span ? getTraceData({ span }) : {};
-  const { conversationId: scopeId, sdkProcessingMetadata } = getCurrentScope().getScopeData();
-  const conversationId =
-    (scopeId !== sdkProcessingMetadata[PI_CONVERSATION_ID] && scopeId) ||
-    getIsolationScope().getScopeData().conversationId;
+  const conversationId = readAppConversationId(getCurrentScope()) ?? readAppConversationId(getIsolationScope());
   return sentryTrace || conversationId
     ? {
         ...(sentryTrace ? { 'sentry-trace': sentryTrace } : {}),
