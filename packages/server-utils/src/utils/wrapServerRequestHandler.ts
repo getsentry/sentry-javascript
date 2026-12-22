@@ -39,7 +39,7 @@ import {
   startRequestSession,
 } from '@sentry/core/server';
 import { DEBUG_BUILD } from '../debug-build';
-import { monitorStream } from './monitorStream';
+import { onResponseDone } from './monitorStream';
 import { withServerTimingTraceHeader } from './serverTimingTraceHeader';
 
 export interface ServerRequestHandlerConfig {
@@ -347,30 +347,6 @@ function shouldCreateSpan(
       () => false,
     )
   );
-}
-
-/**
- * Calls `onDone` when the response is done: at once, or when a streamed body finishes.
- * Returns the response to send.
- */
-function onResponseDone<R extends Response | undefined>(
-  response: R,
-  isStreaming: boolean,
-  onDone: () => void,
-  onStreamError: (error: unknown) => void,
-): R {
-  if (isStreaming && response?.body && !response.body.locked) {
-    try {
-      // Passing the original response as the init keeps its status, status text and headers, and
-      // on Cloudflare also `encodeBody: 'manual'`, so workerd does not compress a compressed body again.
-      return new Response(monitorStream(response.body, onDone, onStreamError), response) as R;
-    } catch {
-      // Workers with a compatibility date before 2022-11-30 and without the
-      // `streams_enable_constructors` flag cannot construct a `ReadableStream`, so end at once.
-    }
-  }
-  onDone();
-  return response;
 }
 
 // `Headers.forEach` lists each `Set-Cookie` header on its own, so a plain dict keeps only the last one.
