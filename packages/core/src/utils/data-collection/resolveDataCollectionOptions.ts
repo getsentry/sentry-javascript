@@ -5,20 +5,12 @@ import type {
   ResolvedDataCollection,
 } from '../../types/datacollection';
 
-const DEFAULTS: ResolvedDataCollection = {
-  userInfo: true,
-  cookies: true,
-  httpHeaders: { request: true, response: true },
-  httpBodies: ['incomingRequest', 'outgoingRequest', 'incomingResponse', 'outgoingResponse'],
-  urlQueryParams: true,
-  graphQL: { document: true, variables: true },
-  genAI: { inputs: true, outputs: true },
-  mcp: { inputs: true, outputs: true },
-  databaseQueryData: true,
-  queues: true,
-  stackFrameVariables: true,
-  frameContextLines: 5,
-};
+const DEFAULT_HTTP_BODIES: ResolvedDataCollection['httpBodies'] = [
+  'incomingRequest',
+  'outgoingRequest',
+  'incomingResponse',
+  'outgoingResponse',
+];
 
 function isCollectBehavior(value: CollectBehavior | HttpHeadersCollection): value is CollectBehavior {
   return typeof value === 'boolean' || 'allow' in value || 'deny' in value;
@@ -26,7 +18,7 @@ function isCollectBehavior(value: CollectBehavior | HttpHeadersCollection): valu
 
 function resolveHttpHeaders(httpHeaders: DataCollection['httpHeaders']): ResolvedDataCollection['httpHeaders'] {
   if (httpHeaders === undefined) {
-    return { ...DEFAULTS.httpHeaders };
+    return { request: true, response: true };
   }
 
   if (isCollectBehavior(httpHeaders)) {
@@ -34,8 +26,8 @@ function resolveHttpHeaders(httpHeaders: DataCollection['httpHeaders']): Resolve
   }
 
   return {
-    request: httpHeaders.request ?? DEFAULTS.httpHeaders.request,
-    response: httpHeaders.response ?? DEFAULTS.httpHeaders.response,
+    request: httpHeaders.request ?? true,
+    response: httpHeaders.response ?? true,
   };
 }
 
@@ -50,26 +42,26 @@ export function resolveDataCollectionOptions(options: { dataCollection?: DataCol
   const dc = options.dataCollection ?? {};
 
   return {
-    userInfo: dc.userInfo ?? DEFAULTS.userInfo,
-    cookies: dc.cookies ?? DEFAULTS.cookies,
+    userInfo: dc.userInfo ?? true,
+    cookies: dc.cookies ?? true,
     httpHeaders: resolveHttpHeaders(dc.httpHeaders),
-    httpBodies: dc.httpBodies ?? DEFAULTS.httpBodies,
-    urlQueryParams: dc.urlQueryParams ?? DEFAULTS.urlQueryParams,
+    httpBodies: dc.httpBodies ?? DEFAULT_HTTP_BODIES,
+    urlQueryParams: dc.urlQueryParams ?? true,
     graphQL: {
-      document: dc.graphQL?.document ?? DEFAULTS.graphQL.document,
-      variables: dc.graphQL?.variables ?? DEFAULTS.graphQL.variables,
+      document: dc.graphQL?.document ?? true,
+      variables: dc.graphQL?.variables ?? true,
     },
     genAI: {
-      inputs: dc.genAI?.inputs ?? DEFAULTS.genAI.inputs,
-      outputs: dc.genAI?.outputs ?? DEFAULTS.genAI.outputs,
+      inputs: dc.genAI?.inputs ?? true,
+      outputs: dc.genAI?.outputs ?? true,
     },
     mcp: {
-      inputs: dc.mcp?.inputs ?? DEFAULTS.mcp.inputs,
-      outputs: dc.mcp?.outputs ?? DEFAULTS.mcp.outputs,
+      inputs: dc.mcp?.inputs ?? true,
+      outputs: dc.mcp?.outputs ?? true,
     },
-    databaseQueryData: dc.databaseQueryData ?? DEFAULTS.databaseQueryData,
-    queues: dc.queues ?? DEFAULTS.queues,
-    stackFrameVariables: dc.stackFrameVariables ?? DEFAULTS.stackFrameVariables,
-    frameContextLines: dc.frameContextLines ?? DEFAULTS.frameContextLines,
+    databaseQueryData: dc.databaseQueryData ?? true,
+    queues: dc.queues ?? true,
+    stackFrameVariables: dc.stackFrameVariables ?? true,
+    frameContextLines: dc.frameContextLines ?? 5,
   };
 }
