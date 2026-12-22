@@ -39,10 +39,27 @@ test('Automatically captures unexpected errors in WebSocket gateway handlers', a
   expect(error.exception?.values?.[0]?.value).toBe('This is an exception in a WebSocket handler');
   expect(error.exception?.values?.[0]?.mechanism).toEqual({
     handled: false,
-    type: 'auto.ws.nestjs.global_filter',
+    type: 'auto.websocket.nestjs.default_filter',
   });
 
   socket.disconnect();
+});
+
+test('Captures an unexpected error in a context that is not HTTP, RPC or WebSocket', async ({ baseURL }) => {
+  const errorPromise = waitForError('nestjs-websockets', event => {
+    return event.exception?.values?.[0]?.value === 'This is an exception in an external context';
+  });
+
+  const response = await fetch(`${baseURL}/test-external-context-exception`);
+  expect(await response.json()).toEqual({ toolError: 'This is an exception in an external context' });
+
+  const error = await errorPromise;
+
+  expect(error.exception?.values?.[0]?.mechanism).toEqual({
+    handled: false,
+    type: 'auto.function.nestjs.default_filter',
+    data: { context_type: 'mcp' },
+  });
 });
 
 // There is no good mechanism to verify that an event was NOT sent to Sentry.

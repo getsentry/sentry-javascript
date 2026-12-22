@@ -18,7 +18,7 @@ test('Sends exception to Sentry', async ({ baseURL }) => {
 
   expect(errorEvent.exception?.values?.[0]?.mechanism).toEqual({
     handled: false,
-    type: 'auto.http.nestjs.global_filter',
+    type: 'auto.http.nestjs.default_filter',
   });
 
   expect(errorEvent.request).toEqual({
@@ -109,7 +109,7 @@ test('Sends graphql exception to Sentry', async ({ baseURL }) => {
 
   expect(errorEvent.exception?.values?.[0]?.mechanism).toEqual({
     handled: false,
-    type: 'auto.graphql.nestjs.global_filter',
+    type: 'auto.graphql.nestjs.default_filter',
   });
 
   expect(errorEvent.request).toEqual({
@@ -127,4 +127,27 @@ test('Sends graphql exception to Sentry', async ({ baseURL }) => {
     span_id: expect.stringMatching(/[a-f0-9]{16}/),
     parent_span_id: expect.stringMatching(/[a-f0-9]{16}/),
   });
+});
+
+test('Does not send an HttpException thrown in a resolver to Sentry', async ({ baseURL }) => {
+  const errorValues: (string | undefined)[] = [];
+
+  const nextErrorPromise = waitForError(APP_NAME, event => {
+    const value = event.exception?.values?.[0]?.value;
+    errorValues.push(value);
+    return value === 'This is an exception with id after-expected-graphql-error';
+  });
+
+  const response = await fetch(`${baseURL}/graphql`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query: 'query { expectedError }' }),
+  });
+  const json = await response.json();
+  expect(json?.errors[0]?.message).toBe('This is an expected exception!');
+
+  await fetch(`${baseURL}/test-exception/after-expected-graphql-error`);
+  await nextErrorPromise;
+
+  expect(errorValues).toEqual(['This is an exception with id after-expected-graphql-error']);
 });

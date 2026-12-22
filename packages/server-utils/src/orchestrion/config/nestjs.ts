@@ -56,6 +56,26 @@ export const nestjsConfig = /* @__PURE__ */ (() =>
       },
       functionQuery: { className: 'BaseRpcExceptionFilter', methodName: 'catch', kind: 'Sync' },
     },
+    {
+      // Not `handleUnknownError`, for the same reason as for RPC (`new WsException(error)`).
+      channelName: 'wsExceptionFilterHandleError',
+      module: {
+        name: '@nestjs/websockets',
+        versionRange: '>=8.0.0 <13',
+        filePath: 'exceptions/base-ws-exception-filter.js',
+      },
+      functionQuery: { className: 'BaseWsExceptionFilter', methodName: 'handleError', kind: 'Sync' },
+    },
+    {
+      // The filter for contexts that are not HTTP, RPC or WebSocket, such as GraphQL.
+      channelName: 'externalExceptionFilterCatch',
+      module: {
+        name: '@nestjs/core',
+        versionRange: '>=8.0.0 <13',
+        filePath: 'exceptions/external-exception-filter.js',
+      },
+      functionQuery: { className: 'ExternalExceptionFilter', methodName: 'catch', kind: 'Sync' },
+    },
     astQueryInstrumentation({
       // `@nestjs/common/decorators/core/injectable.decorator.js`:
       //   `function Injectable(options) { return (target) => { ... }; }`
@@ -160,6 +180,8 @@ export const nestjsChannels = {
   NESTJS_ROUTER_CONTEXT: 'orchestrion:@nestjs/core:routerExecutionContextCreate',
   NESTJS_HTTP_UNKNOWN_ERROR: 'orchestrion:@nestjs/core:handleUnknownHttpError',
   NESTJS_RPC_EXCEPTION: 'orchestrion:@nestjs/microservices:rpcExceptionFilterCatch',
+  NESTJS_WS_EXCEPTION: 'orchestrion:@nestjs/websockets:wsExceptionFilterHandleError',
+  NESTJS_EXTERNAL_EXCEPTION: 'orchestrion:@nestjs/core:externalExceptionFilterCatch',
   NESTJS_INJECTABLE: 'orchestrion:@nestjs/common:injectableDecorator',
   NESTJS_CATCH: 'orchestrion:@nestjs/common:catchDecorator',
   NESTJS_SCHEDULE_CRON: 'orchestrion:@nestjs/schedule:cronDecorator',
