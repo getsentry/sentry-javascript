@@ -258,7 +258,9 @@ User IP address inference, which was previously gated on `sendDefaultPii`, is no
 
 `trackClientIp` no longer defaults to `false`. When you leave it unset, `handleRequest` now follows
 `dataCollection.userInfo`, which defaults to `true`, so Astro apps that set neither option start
-reporting `user.ip_address`. Pass `trackClientIp: false` to keep the v10 behaviour.
+reporting `user.ip_address`. Set `dataCollection: { userInfo: false }` in your server `Sentry.init()` to keep
+the v10 behaviour. `trackClientIp: false` is not enough, and the option is
+[deprecated](#trackclientip-is-deprecated-in-sentryastro).
 
 #### Remix action form data
 
@@ -2441,6 +2443,24 @@ These options still work and will be removed in v12:
 `autoInstrument: false` turns off every target. When you set `autoInstrument`, the SDK ignores the deprecated options and logs a warning for each one that is also set.
 
 In `@sentry/nextjs`, `webpack.autoInstrumentServerFunctions: false` also turns off the middleware wrapping. `autoInstrument: { serverFunctions: false }` does not. To keep the middleware unwrapped, set `autoInstrument: { serverFunctions: false, middleware: false }`.
+
+### `trackClientIp` is deprecated in `@sentry/astro`
+
+Affected SDKs: `@sentry/astro`.
+
+The `trackClientIp` option of `handleRequest` still works and will be removed in v12. Use `dataCollection.userInfo` in your server `Sentry.init()` instead:
+
+```js
+// before
+export const onRequest = Sentry.handleRequest({ trackClientIp: false });
+
+// after
+Sentry.init({
+  dataCollection: { userInfo: false },
+});
+```
+
+`trackClientIp` only controls whether the middleware sets the client IP address with `setUser`. With `trackClientIp: false`, the SDK can still collect the IP address in other places. `dataCollection.userInfo` covers those too, and it also controls the other `user.*` fields that the SDK fills in automatically.
 
 ## No Version Support Timeline
 
