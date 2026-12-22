@@ -3,7 +3,7 @@ import { sentryCloudflareVitePlugin } from '@sentry/cloudflare/vite';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-  plugins: [cloudflare(), sentryCloudflareVitePlugin()],
+  plugins: [cloudflare({ inspectorPort: false }), sentryCloudflareVitePlugin()],
   // Builds every Vite environment, as `vite build --app` does.
   builder: {
     async buildApp(builder) {

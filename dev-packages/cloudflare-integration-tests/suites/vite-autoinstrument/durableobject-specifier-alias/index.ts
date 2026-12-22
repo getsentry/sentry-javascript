@@ -5,7 +5,7 @@ interface Env {
   COUNTER: DurableObjectNamespace;
 }
 
-// The Durable Object's local class name differs from the name the wrangler
+// The Durable Object's local class name differs from the name the
 // binding references: `Counter` here is only the *exported* alias of the local
 // `CounterImpl` class. The auto-instrument transform resolves the aliased
 // specifier, renames the local class, and rebinds it to the wrapped class.

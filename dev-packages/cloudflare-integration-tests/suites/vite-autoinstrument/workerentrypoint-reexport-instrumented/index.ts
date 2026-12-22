@@ -7,7 +7,7 @@ interface Env {
 
 // `GreeterEntrypoint` was already wrapped by hand in `./greeter`. The
 // auto-instrument transform cannot see that from this entry (it only knows the
-// class from the self service binding in wrangler.jsonc), so it emits its
+// class from the self service binding in cloudflare.config.ts), so it emits its
 // wrapper behind `_INTERNAL_wrapUnlessInstrumented`, which hands the manual
 // wrap back unchanged instead of nesting a second wrapper around it.
 export { GreeterEntrypoint };

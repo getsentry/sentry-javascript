@@ -3,7 +3,7 @@ import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { createRunner } from '../../../runner';
 import { getSpanOp } from '../../../spanUtils';
 
-// The wrangler binding references `Counter`, which is only an exported *alias*
+// The binding references `Counter`, which is only an exported *alias*
 // of the local `CounterImpl` class (`export { CounterImpl as Counter }`). The
 // transform resolves the alias and wraps the local class, so the DO storage
 // spans only arrive if the aliased-specifier form was handled.

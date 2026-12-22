@@ -6,10 +6,6 @@ import * as Sentry from '@sentry/cloudflare';
 import { addFeedbackTool, createFeedbackTool, feedbackHint } from '@sentry/mcp';
 import * as z from 'zod';
 
-interface Env {
-  SENTRY_DSN: string;
-}
-
 function registerTools(server: McpServer, serverName: string): void {
   const feedbackTool = createFeedbackTool({ serverName });
   server.registerTool(feedbackTool.name, feedbackTool.config, feedbackTool.handler);
@@ -43,43 +39,38 @@ async function hint(client: Client, delay: number): Promise<unknown> {
   return result.content;
 }
 
-export default Sentry.withSentry(
-  (env: Env) => ({
-    dsn: env.SENTRY_DSN,
-  }),
-  {
-    async fetch(_request, _env, _ctx) {
-      // Tools registered before the server is wrapped
-      const orders = new McpServer({ name: 'orders', version: '1.0.0' });
-      registerTools(orders, 'Orders');
-      Sentry.wrapMcpServerWithSentry(orders);
+export default {
+  async fetch(_request, _env, _ctx) {
+    // Tools registered before the server is wrapped
+    const orders = new McpServer({ name: 'orders', version: '1.0.0' });
+    registerTools(orders, 'Orders');
+    Sentry.wrapMcpServerWithSentry(orders);
 
-      // Tools registered after, so they get the wrapper's error capture
-      const billing = Sentry.wrapMcpServerWithSentry(new McpServer({ name: 'billing', version: '1.0.0' }));
-      registerTools(billing, 'Billing');
+    // Tools registered after, so they get the wrapper's error capture
+    const billing = Sentry.wrapMcpServerWithSentry(new McpServer({ name: 'billing', version: '1.0.0' }));
+    registerTools(billing, 'Billing');
 
-      // The path `mcpFeedbackIntegration` takes
-      const shipping = Sentry.wrapMcpServerWithSentry(new McpServer({ name: 'shipping', version: '1.0.0' }));
-      addFeedbackTool(shipping, { serverName: 'Shipping' });
-      registerHintTool(shipping);
+    // The path `mcpFeedbackIntegration` takes
+    const shipping = Sentry.wrapMcpServerWithSentry(new McpServer({ name: 'shipping', version: '1.0.0' }));
+    addFeedbackTool(shipping, { serverName: 'Shipping' });
+    registerHintTool(shipping);
 
-      // Never connected, but its feedback tool is the last one created
-      registerTools(new McpServer({ name: 'payments', version: '1.0.0' }), 'Payments');
+    // Never connected, but its feedback tool is the last one created
+    registerTools(new McpServer({ name: 'payments', version: '1.0.0' }), 'Payments');
 
-      const clients = await Promise.all([connect(orders), connect(billing), connect(shipping)]);
-      // Interleaved, so each hint is made while the other servers' calls are in flight
-      const [ordersHint, billingHint, shippingHint] = await Promise.all([
-        hint(clients[0], 30),
-        hint(clients[1], 20),
-        hint(clients[2], 10),
-      ]);
+    const clients = await Promise.all([connect(orders), connect(billing), connect(shipping)]);
+    // Interleaved, so each hint is made while the other servers' calls are in flight
+    const [ordersHint, billingHint, shippingHint] = await Promise.all([
+      hint(clients[0], 30),
+      hint(clients[1], 20),
+      hint(clients[2], 10),
+    ]);
 
-      return Response.json({
-        orders: ordersHint,
-        billing: billingHint,
-        shipping: shippingHint,
-        outsideRequest: feedbackHint(),
-      });
-    },
+    return Response.json({
+      orders: ordersHint,
+      billing: billingHint,
+      shipping: shippingHint,
+      outsideRequest: feedbackHint(),
+    });
   },
-);
+} satisfies ExportedHandler;

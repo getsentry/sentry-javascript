@@ -3,5 +3,5 @@ import { sentryCloudflareVitePlugin } from '@sentry/cloudflare/vite';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-  plugins: [cloudflare(), sentryCloudflareVitePlugin()],
+  plugins: [cloudflare({ inspectorPort: Number(process.env.INSPECTOR_PORT) }), sentryCloudflareVitePlugin()],
 });
