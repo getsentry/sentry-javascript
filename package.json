@@ -147,7 +147,7 @@
     "jsdom": "^21.1.2",
     "nx": "24.0.3",
     "oxfmt": "^0.82.0",
-    "oxlint": "^1.98.0",
+    "oxlint": "^1.99.0",
     "rolldown": "^1.5.0",
     "rollup": "^4.60.3",
     "rollup-plugin-license": "^3.7.1",
