@@ -1,3 +1,4 @@
+import { SENTRY_SEGMENT_NAME_SOURCE } from '@sentry/conventions/attributes';
 import { expect, test } from '@playwright/test';
 import { collectStreamedSpans, getSpanOp, waitForStreamedSpan } from '@sentry-internal/test-utils';
 
@@ -50,7 +51,7 @@ test.describe('distributed tracing', () => {
       attributes: expect.objectContaining({
         'sentry.op': { type: 'string', value: 'pageload' },
         'sentry.origin': { type: 'string', value: 'auto.pageload.vue' },
-        'sentry.segment.name.source': { type: 'string', value: 'route' },
+        [SENTRY_SEGMENT_NAME_SOURCE]: { type: 'string', value: 'route' },
       }),
     });
 
@@ -60,7 +61,7 @@ test.describe('distributed tracing', () => {
       attributes: expect.objectContaining({
         'sentry.op': { type: 'string', value: 'http.server' },
         'sentry.origin': { type: 'string', value: 'auto.http.http_server' },
-        'sentry.segment.name.source': { type: 'string', value: 'route' },
+        [SENTRY_SEGMENT_NAME_SOURCE]: { type: 'string', value: 'route' },
       }),
     });
 
@@ -112,7 +113,7 @@ test.describe('distributed tracing', () => {
       attributes: expect.objectContaining({
         'sentry.op': { type: 'string', value: 'pageload' },
         'sentry.origin': { type: 'string', value: 'auto.pageload.vue' },
-        'sentry.segment.name.source': { type: 'string', value: 'route' },
+        [SENTRY_SEGMENT_NAME_SOURCE]: { type: 'string', value: 'route' },
       }),
     });
 
@@ -137,7 +138,7 @@ test.describe('distributed tracing', () => {
       attributes: expect.objectContaining({
         'sentry.op': { type: 'string', value: 'http.server' },
         'sentry.origin': { type: 'string', value: 'auto.http.http_server' },
-        'sentry.segment.name.source': { type: 'string', value: 'route' },
+        [SENTRY_SEGMENT_NAME_SOURCE]: { type: 'string', value: 'route' },
       }),
     });
 
