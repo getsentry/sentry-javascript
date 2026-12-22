@@ -792,7 +792,9 @@ jobs:
       - name: Install Playwright
         uses: ./.github/actions/install-playwright
         with:
-          browsers: ${{ matrix.project }}
+          browsers: >-
+            ${{ matrix.project == 'chromium' && !contains(matrix.bundle, 'replay') && matrix.bundle != 'esm' &&
+            'chromium-headless' || matrix.project }}
           cwd: dev-packages/browser-integration-tests
 
       - wait-all:
@@ -864,7 +866,6 @@ jobs:
       - name: Install Playwright
         uses: ./.github/actions/install-playwright
         with:
-          browsers: chromium
           cwd: dev-packages/browser-integration-tests
 
       - wait-all:
@@ -1266,11 +1267,11 @@ jobs:
       # composite action's steps from the job's shared `github` context, which fails with "Collection was modified" if
       # a foreground step starts at that moment. Starting next to `download-artifact` also made it fail to read the event file.
       - name: Install Playwright
+        if: matrix.needs-browser != false
         id: install-playwright
         background: true
         uses: ./.github/actions/install-playwright
         with:
-          browsers: chromium
           cwd: dev-packages/e2e-tests/test-applications/${{ matrix.test-application }}
 
       - name: Build E2E app

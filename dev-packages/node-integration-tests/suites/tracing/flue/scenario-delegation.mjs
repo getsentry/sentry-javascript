@@ -35,5 +35,3 @@ await Sentry.startSpan({ name: 'review', op: 'function' }, async () => {
   await agent.read(await agent.dispatch('Review this change.'));
   await flue[Symbol.asyncDispose]?.();
 });
-
-await Sentry.flush(2000);

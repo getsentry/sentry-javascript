@@ -5,10 +5,6 @@ class MyDurableObjectBase extends DurableObject<Env> {
   async fetch(request: Request) {
     const url = new URL(request.url);
     switch (url.pathname) {
-      case '/storage/put': {
-        await this.ctx.storage.put('test-key', 'test-value');
-        return new Response('Stored');
-      }
       case '/storage/get': {
         const value = await this.ctx.storage.get('test-key');
         return new Response(`Got: ${value}`);

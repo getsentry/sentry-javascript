@@ -34,7 +34,7 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.47.0",
-    "@sentry/conventions": "0.38.0",
+    "@sentry/conventions": "0.39.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@types/node": "^24.10.0",

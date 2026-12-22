@@ -17,7 +17,7 @@
   },
   "devDependencies": {
     "@sentry-internal/node-integration-tests": "11.29.0",
-    "@sentry/conventions": "^0.38.0",
+    "@sentry/conventions": "^0.39.0",
     "@sentry/core": "11.29.0",
     "@sentry/deno": "11.29.0",
     "mysql": "^2.18.1",

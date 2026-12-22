@@ -4,6 +4,4 @@
 
 <h1>Server Route error</h1>
 
-<p>
-  Message: {data.msg}
-</p>
+<p>Message: {data.msg}</p>

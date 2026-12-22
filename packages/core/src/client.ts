@@ -40,6 +40,7 @@ import { consoleSandbox, debug } from './utils/debug-logger';
 import { dsnToString, makeDsn } from './utils/dsn';
 import { addItemToEnvelope, createAttachmentEnvelopeItem, getDataCategoryByType } from './utils/envelope';
 import { getPossibleEventMessages, isInternalException } from './utils/eventUtils';
+import { hasSpotlight } from './utils/hasSpotlight';
 import { isObjectLike, isParameterizedString, isPlainObject, isPrimitive } from './utils/is';
 import { merge } from './utils/merge';
 import { checkOrSetAlreadyCaught, uuid4 } from './utils/misc';
@@ -479,7 +480,7 @@ export abstract class Client<O extends ClientOptions = ClientOptions> {
       // don't support the `spotlight` option there and rely on the users
       // adding the `spotlightBrowserIntegration()` to their integrations which
       // wouldn't get initialized with the check below when there's no DSN set.
-      this._options.integrations.some(({ name }) => name.startsWith('Spotlight'))
+      hasSpotlight(this._options)
     ) {
       this._setupIntegrations();
 

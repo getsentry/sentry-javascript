@@ -17,6 +17,6 @@
     "@sentry/aws-serverless": "file:../../packed/sentry-aws-serverless-packed.tgz",
     "aws-cdk-lib": "^2.210.0",
     "constructs": "^10.4.2",
-    "rimraf": "^5.0.10"
+    "rimraf": "^6.1.6"
   }
 }

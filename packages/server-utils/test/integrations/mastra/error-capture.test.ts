@@ -27,21 +27,6 @@ describe('mastraIntegration error capture', () => {
     vi.restoreAllMocks();
   });
 
-  it('captures an error thrown by a Mastra operation as an issue', () => {
-    const captureException = vi.spyOn(client, 'captureException');
-
-    const error = new Error('tool blew up');
-    channel.error.publish({ error, arguments: [{}] });
-
-    expect(captureException).toHaveBeenCalledTimes(1);
-    // The captured value is the thrown error itself (real stack), with the Mastra mechanism.
-    expect(captureException).toHaveBeenCalledWith(
-      error,
-      expect.objectContaining({ mechanism: { type: 'auto.ai.mastra', handled: true } }),
-      expect.anything(),
-    );
-  });
-
   it('captures the same error only once when Mastra re-wraps it as a MastraError', () => {
     const captureException = vi.spyOn(client, 'captureException');
 

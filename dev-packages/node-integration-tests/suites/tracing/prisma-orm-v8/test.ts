@@ -41,7 +41,7 @@ describe.runIf(supports({ min: 22 }))('Prisma ORM v8 Tests', () => {
       'instrument.mjs',
       (createRunner, test) => {
         const testInstrumentedOperations = (): void => {
-          test('should instrument Prisma ORM operations and nest their queries', { timeout: 75_000 }, async () => {
+          test('should instrument Prisma ORM operations and nest their queries', async () => {
             await createRunner()
               .unordered()
               .expect({

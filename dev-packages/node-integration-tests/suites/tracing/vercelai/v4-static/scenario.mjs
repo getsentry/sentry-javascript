@@ -75,8 +75,6 @@ async function run() {
       prompt: 'Where is the third span?',
     });
   });
-
-  await Sentry.flush(2000);
 }
 
 run();

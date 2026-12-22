@@ -34,7 +34,7 @@ test('server pageload request span has nested request span for sub request', asy
   );
 });
 
-test('extracts HTTP request headers as span attributes', async ({ page, baseURL }) => {
+test('extracts HTTP request headers as span attributes', async ({ baseURL }) => {
   const traceId = randomUUID().replaceAll('-', '');
   const serverTxnEventPromise = waitForTransaction('sveltekit-2', txnEvent => {
     return txnEvent?.transaction === 'GET /api/users' && txnEvent.contexts?.trace?.trace_id === traceId;

@@ -48,10 +48,6 @@ const app = fastify();
 const port = 3030;
 const port2 = 3040;
 
-app.get('/test-success', function (_req, res) {
-  res.send({ version: 'v1' });
-});
-
 app.get<{ Params: { param: string } }>('/test-param/:param', function (req, res) {
   res.send({ paramWas: req.params.param });
 });
