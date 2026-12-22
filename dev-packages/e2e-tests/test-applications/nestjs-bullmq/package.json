@@ -10,6 +10,7 @@
     "clean": "npx rimraf node_modules pnpm-lock.yaml",
     "test": "playwright test",
     "test:build": "pnpm install && pnpm build",
+    "test:build-bullmq-6": "pnpm add bullmq@^6.0.0 ioredis@^5.0.0 && pnpm build",
     "test:assert": "pnpm test"
   },
   "dependencies": {
@@ -31,6 +32,12 @@
     "typescript": "~5.0.0"
   },
   "sentryTest": {
-    "needs-browser": false
+    "needs-browser": false,
+    "variants": [
+      {
+        "build-command": "pnpm test:build-bullmq-6",
+        "label": "nestjs-bullmq (bullmq 6)"
+      }
+    ]
   }
 }
