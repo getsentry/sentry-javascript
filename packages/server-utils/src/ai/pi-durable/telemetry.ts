@@ -35,10 +35,11 @@ export function getAppConversationId(carrier: PiTelemetryCarrier | undefined): s
 }
 
 /**
- * Set the conversation id that pi-durable, not the app, chose. An input that a tool submits under
- * `scope` starts a conversation of its own and must not take this id over.
+ * Set the conversation id of a phase on its current scope. An input that a tool submits there does not
+ * take this id over: an id of the app is on the isolation scope, where the tool can also set another
+ * one, and an id of pi-durable belongs to one conversation only.
  */
-export function setPiConversationId(scope: Scope, conversationId: string): void {
+export function setInferredConversationId(scope: Scope, conversationId: string): void {
   scope.setConversationId(conversationId);
   scope.setSDKProcessingMetadata({ [INFERRED_CONVERSATION_ID]: conversationId });
 }

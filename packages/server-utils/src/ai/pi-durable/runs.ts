@@ -77,6 +77,8 @@ export interface PiRuns {
   /** The origin of the run and tool spans, and the mechanism type of the errors captured in the Harness. */
   origin: string;
   active: Map<unknown, PiRun>;
+  /** The `appConversationId` of the last run of each conversation that had one. */
+  appConversationIds: Map<unknown, string>;
   /**
    * Tool calls that created a conversation they own, keyed by that conversation. The child's first
    * run becomes a child of the call while the call's trace is in progress, and otherwise continues
@@ -125,6 +127,7 @@ export function createRuns(agentName?: string, origin: string = PI_DURABLE_ORIGI
     agentName,
     origin,
     active: new Map(),
+    appConversationIds: new Map(),
     owners: new Map(),
     toolCalls: new Map(),
   };
@@ -204,6 +207,11 @@ export function startRun(conversationId: unknown, runs: PiRuns, carrier?: PiTele
 
   const run: PiRun = { conversationId, span, isolationScope, appConversationId };
   runs.active.set(conversationId, run);
+  if (appConversationId) {
+    runs.appConversationIds.set(conversationId, appConversationId);
+  } else {
+    runs.appConversationIds.delete(conversationId);
+  }
   DEBUG_BUILD && debug.log(`[pi-durable] run of conversation ${String(conversationId)} started`);
   return run;
 }

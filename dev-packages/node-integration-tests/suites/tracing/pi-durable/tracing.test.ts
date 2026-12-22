@@ -218,6 +218,16 @@ describe.runIf(supports({ min: 22 }))('pi-durable integration', () => {
         })
         .expect({
           span: container => {
+            // An id that a tool sets before it submits wins over the one of its run.
+            const [parent, child] = [true, false].map(isSegment =>
+              container.items.find(span => span.name === 'invoke_agent' && span.is_segment === isSegment),
+            );
+            expect(parent?.attributes[GEN_AI_CONVERSATION_ID]?.value).toBe('TICKET-1');
+            expect(child?.attributes[GEN_AI_CONVERSATION_ID]?.value).toBe('TICKET-2');
+          },
+        })
+        .expect({
+          span: container => {
             const spans = container.items;
             const batch = spans.find(span => span.name === 'execute_tool batch')!;
             const inner = spans.find(span => span.name === 'execute_tool inner')!;
@@ -265,11 +275,12 @@ describe.runIf(supports({ min: 22 }))('pi-durable integration', () => {
         .expect(expectRun)
         .expect(expectRun)
         .expect(expectRun)
+        .expect(expectRun)
         .start()
         .completed();
 
-      // `delegate` and `fork_delegate` each start one subagent.
-      expect(subagents).toHaveLength(2);
+      // Two `delegate` calls and one `fork_delegate` call each start one subagent.
+      expect(subagents).toHaveLength(3);
       for (const { parentSpanId, segmentSpanId } of subagents) {
         expect(parentSpanId).toBe(segmentSpanId);
       }

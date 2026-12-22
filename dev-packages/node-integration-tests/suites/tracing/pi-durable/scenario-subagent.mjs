@@ -14,8 +14,9 @@ import {
 
 const context = BACKGROUND_CONTEXT;
 
-// Four runs of the root conversation, each with one tool round:
-// - `delegate` creates a conversation it owns and waits for its answer, the subagent pattern;
+// Five runs of the root conversation, each with one tool round:
+// - `delegate` creates a conversation it owns and waits for its answer, the subagent pattern. It runs
+//   a second time with a Sentry conversation id of its own for the subagent;
 // - `fork_delegate` does the same with a fork of the current conversation;
 // - `batch` runs the `inner` tool of its agent itself, passing its own api on;
 // - `relay` calls the `inner` tool with `api.executeTool()`, as a code mode script does.
@@ -33,6 +34,12 @@ const respond = transcript => {
       stopReason: 'toolUse',
     });
   }
+  if (text === 'Delegate to another ticket.') {
+    return fauxAssistantMessage(
+      fauxToolCall('delegate', { task: 'Weather in Graz?', ticket: 'TICKET-2' }, { id: 'call_ticket' }),
+      { stopReason: 'toolUse' },
+    );
+  }
   if (text === 'Fork a helper.') {
     return fauxAssistantMessage(fauxToolCall('fork_delegate', {}, { id: 'call_fork' }), { stopReason: 'toolUse' });
   }
@@ -47,7 +54,7 @@ const respond = transcript => {
 const faux = fauxProvider({ provider: 'faux', models: [{ id: 'faux-model' }] });
 const models = createModels();
 models.setProvider(faux.provider);
-faux.setResponses(Array.from({ length: 14 }, () => respond));
+faux.setResponses(Array.from({ length: 17 }, () => respond));
 
 const answerText = async (api, settled, toolContext) => {
   const answer = await api.commit(tx => tx.entry(AssistantEntry, settled.answer), toolContext);
@@ -65,13 +72,16 @@ registry.install(
       defineTool({
         name: 'delegate',
         description: 'Delegates a task to a subagent.',
-        parameters: Type.Object({ task: Type.String() }),
+        parameters: Type.Object({ task: Type.String(), ticket: Type.Optional(Type.String()) }),
         execute: async (args, api, toolContext) => {
           const childId = await api.commit(
             async tx => (await tx.createConversation({ ownership: { kind: 'task', taskId: api.taskId } })).id,
             toolContext,
           );
           const child = await api.conversation(childId, toolContext);
+          if (args.ticket) {
+            Sentry.setConversationId(args.ticket);
+          }
           const settled = await (
             await child.submit({ type: 'input', content: args.task }, toolContext)
           ).wait(toolContext);
@@ -128,9 +138,15 @@ registry.install(
 
 const harness = await Harness.open(new MemoryStorage(), { models, registry }, context);
 const root = await harness.root(context, { agent: { model: { provider: 'faux', modelId: 'faux-model' } } });
-for (const content of ['Delegate the weather question.', 'Fork a helper.', 'Run the batch.', 'Relay the call.']) {
+for (const content of [
+  'Delegate the weather question.',
+  'Fork a helper.',
+  'Delegate to another ticket.',
+  'Run the batch.',
+  'Relay the call.',
+]) {
   await Sentry.withIsolationScope(async () => {
-    if (content === 'Fork a helper.') {
+    if (content === 'Fork a helper.' || content === 'Delegate to another ticket.') {
       Sentry.setConversationId('TICKET-1');
     }
     await (await root.submit({ type: 'input', content }, context)).wait(context);

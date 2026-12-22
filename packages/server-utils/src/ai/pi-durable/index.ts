@@ -18,7 +18,7 @@ import type { PiAssistantMessage } from '../pi-ai/types';
 import { PI_DURABLE_ORIGIN, PI_TASK } from './constants';
 import type { PiRuns } from './runs';
 import { createRuns, endRun, observeRunControl, readProviderSessionId, startRun, toSentryConversationId } from './runs';
-import { getAppConversationId, getTraceCarrier, piDurableTelemetry, setPiConversationId } from './telemetry';
+import { getAppConversationId, getTraceCarrier, piDurableTelemetry, setInferredConversationId } from './telemetry';
 import { instrumentTool, instrumentToolPhase } from './tools';
 import type {
   PiDurableCallInfo,
@@ -257,23 +257,23 @@ function runPhase(
     finishPhase = instrumentToolPhase(runtime, runs, wrapTool, input?.kind === 'nested');
   }
 
+  // An idle compaction has no input that carries an id, so it joins the last run of its conversation.
+  const appConversationId = run
+    ? run.appConversationId
+    : (getAppConversationId(getTraceCarrier(context)) ?? runs.appConversationIds.get(conversationId));
+
   const runInScope = async (scope: Scope): Promise<unknown> => {
-    const appConversationId = run ? run.appConversationId : getAppConversationId(getTraceCarrier(context));
-    if (appConversationId) {
-      scope.setConversationId(appConversationId);
-    } else {
-      // Read at the first phase of a run, which is a `pi.tool` phase when a restarted Harness reruns a
-      // tool call, and at each phase outside a run, such as an idle compaction or a task of an extension.
-      let sessionId = run?.sessionId;
-      if (!sessionId) {
-        sessionId = await readProviderSessionId(runtime, context);
-        if (run && sessionId) {
-          run.sessionId = sessionId;
-          run.span.setAttribute(GEN_AI_CONVERSATION_ID, sessionId);
-        }
+    // Read at the first phase of a run, which is a `pi.tool` phase when a restarted Harness reruns a
+    // tool call, and at each phase outside a run, such as an idle compaction or a task of an extension.
+    let sentryConversationId = appConversationId ?? run?.sessionId;
+    if (!sentryConversationId) {
+      sentryConversationId = await readProviderSessionId(runtime, context);
+      if (run && sentryConversationId) {
+        run.sessionId = sentryConversationId;
+        run.span.setAttribute(GEN_AI_CONVERSATION_ID, sentryConversationId);
       }
-      setPiConversationId(scope, sessionId ?? toSentryConversationId(runs, conversationId));
     }
+    setInferredConversationId(scope, sentryConversationId ?? toSentryConversationId(runs, conversationId));
     setPiAiDriverOptions(scope, options, { operation: 'chat', runtime, context });
     try {
       return await phase();
@@ -293,7 +293,7 @@ function runPhase(
   };
 
   if (!run) {
-    return withCleanScopes(getDefaultIsolationScope().clone(), () =>
+    return withCleanScopes(getDefaultIsolationScope().clone().setConversationId(appConversationId), () =>
       startNewTrace(() => runInScope(getCurrentScope())),
     );
   }
