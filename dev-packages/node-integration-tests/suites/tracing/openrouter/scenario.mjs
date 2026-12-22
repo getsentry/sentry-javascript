@@ -215,6 +215,19 @@ function erroringResponsesStream(model) {
       delta: 'Let me check',
       logprobs: [],
     },
+    // Items may come without an `id`.
+    {
+      type: 'response.output_item.added',
+      output_index: 1,
+      item: { type: 'function_call', call_id: 'call_1', name: 'get_weather', arguments: '' },
+    },
+    { type: 'response.function_call_arguments.delta', item_id: 'fc_1', output_index: 1, delta: '{"city":"Paris"}' },
+    {
+      type: 'response.output_item.added',
+      output_index: 2,
+      item: { type: 'custom_tool_call', call_id: 'call_2', name: 'run_query', input: '' },
+    },
+    { type: 'response.custom_tool_call_input.delta', item_id: 'ctc_1', output_index: 2, delta: 'weather Paris' },
     { type: 'error', code: 'server_error', message: 'Provider disconnected', param: null },
   ].map((event, index) => ({ ...event, sequence_number: index }));
 }

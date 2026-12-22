@@ -178,7 +178,11 @@ function addResponsesOutput(
     // Custom tools take free-form `input` instead of JSON `arguments`.
     const toolCalls = items
       .filter(item => item.type === 'function_call' || item.type === 'custom_tool_call')
-      .map(item => ({ id: item.callId, name: item.name, arguments: item.arguments ?? item.input }));
+      .map(item => ({
+        id: item.callId,
+        name: item.name,
+        arguments: item.type === 'custom_tool_call' ? item.input : item.arguments,
+      }));
     setOutputMessagesAttribute(span, { responseText, toolCalls });
   }
 }

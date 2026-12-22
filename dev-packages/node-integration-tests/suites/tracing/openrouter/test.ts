@@ -242,7 +242,14 @@ describe('OpenRouter integration', () => {
             // The output that arrived before the `error` event.
             expect(getAttributeValues(spans['openai/gpt-responses-error'])).toMatchObject({
               [GEN_AI_OUTPUT_MESSAGES]: JSON.stringify([
-                { role: 'assistant', parts: [{ type: 'text', content: 'Let me check' }] },
+                {
+                  role: 'assistant',
+                  parts: [
+                    { type: 'text', content: 'Let me check' },
+                    { type: 'tool_call', id: 'call_1', name: 'get_weather', arguments: '{"city":"Paris"}' },
+                    { type: 'tool_call', id: 'call_2', name: 'run_query', arguments: 'weather Paris' },
+                  ],
+                },
               ]),
               'test.end': 'error',
             });

@@ -8,6 +8,7 @@ import { getErrorStatus } from '../core/utils';
 import { addResponseAttributes } from './utils';
 
 const FINAL_EVENTS = ['response.completed', 'response.incomplete', 'response.failed'];
+const TOOL_CALLS = ['function_call', 'custom_tool_call'];
 
 interface StreamState {
   /** The response of the last event, which carries the whole response. */
@@ -15,7 +16,7 @@ interface StreamState {
   /** The response of an earlier event, such as `response.created`, which still has no output. */
   partial?: Record<string, unknown>;
   text: string;
-  /** Output items by id, with the arguments streamed so far. */
+  /** Tool calls by output index, with the arguments or input streamed so far. */
   items: Map<unknown, Record<string, unknown>>;
   error?: Record<string, unknown>;
 }
@@ -53,15 +54,26 @@ function processEvent(event: Record<string, unknown>, state: StreamState, record
   if (!recordOutputs) {
     return;
   }
-  if (type === 'response.output_text.delta' && typeof delta === 'string') {
+  if (type === 'response.output_item.added') {
+    const { item } = event;
+    if (isObjectLike(item) && TOOL_CALLS.includes(item.type as string)) {
+      state.items.set(event.outputIndex, { ...item, arguments: '', input: '' });
+    }
+    return;
+  }
+  if (typeof delta !== 'string') {
+    return;
+  }
+  // A refusal is the model's answer too, so it is recorded as text.
+  if (type === 'response.output_text.delta' || type === 'response.refusal.delta') {
     state.text += delta;
   }
-  if (type === 'response.output_item.added' && isObjectLike(event.item)) {
-    state.items.set(event.item.id, { ...event.item, arguments: '' });
-  }
-  const item = state.items.get(event.itemId);
-  if (type === 'response.function_call_arguments.delta' && item && typeof delta === 'string') {
+  const item = state.items.get(event.outputIndex);
+  if (item && type === 'response.function_call_arguments.delta') {
     item.arguments += delta;
+  }
+  if (item && type === 'response.custom_tool_call_input.delta') {
+    item.input += delta;
   }
 }
 
@@ -70,10 +82,7 @@ function toPartialResponse(state: StreamState): Record<string, unknown> {
   return {
     id: state.partial?.id,
     model: state.partial?.model,
-    output: [
-      { type: 'message', content: [{ type: 'output_text', text: state.text }] },
-      ...[...state.items.values()].filter(item => item.type === 'function_call'),
-    ],
+    output: [{ type: 'message', content: [{ type: 'output_text', text: state.text }] }, ...state.items.values()],
   };
 }
 
