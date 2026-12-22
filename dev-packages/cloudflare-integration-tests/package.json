@@ -31,7 +31,7 @@
     "@prisma/client": "6.15.0",
     "@sentry-internal/test-utils": "11.29.0",
     "@sentry/cloudflare": "11.29.0",
-    "@sentry/conventions": "0.38.0",
+    "@sentry/conventions": "0.39.0",
     "@sentry/core": "11.29.0",
     "@sentry/hono": "11.29.0",
     "@sentry/mcp": "11.29.0",

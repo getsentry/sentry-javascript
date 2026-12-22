@@ -284,8 +284,8 @@ importers:
         specifier: 11.29.0
         version: link:../../packages/browser-utils
       '@sentry/conventions':
-        specifier: 0.38.0
-        version: 0.38.0
+        specifier: 0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: link:../../packages/core
@@ -344,8 +344,8 @@ importers:
         specifier: 11.29.0
         version: link:../../packages/bun
       '@sentry/conventions':
-        specifier: 0.38.0
-        version: 0.38.0
+        specifier: 0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: link:../../packages/core
@@ -521,8 +521,8 @@ importers:
         specifier: 11.29.0
         version: link:../../packages/cloudflare
       '@sentry/conventions':
-        specifier: 0.38.0
-        version: 0.38.0
+        specifier: 0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: link:../../packages/core
@@ -566,8 +566,8 @@ importers:
         specifier: 11.29.0
         version: link:../node-integration-tests
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: link:../../packages/core
@@ -724,8 +724,8 @@ importers:
         specifier: 11.29.0
         version: link:../../packages/aws-serverless
       '@sentry/conventions':
-        specifier: 0.38.0
-        version: 0.38.0
+        specifier: 0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: link:../../packages/core
@@ -972,8 +972,8 @@ importers:
   dev-packages/test-utils:
     dependencies:
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
       express:
         specifier: ^4.22.3
         version: 4.22.3(supports-color@10.0.0)
@@ -1003,8 +1003,8 @@ importers:
         specifier: 11.29.0
         version: link:../browser
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: link:../core
@@ -1061,8 +1061,8 @@ importers:
         specifier: 11.29.0
         version: link:../cloudflare
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: link:../core
@@ -1095,8 +1095,8 @@ importers:
   packages/aws-serverless:
     dependencies:
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: link:../core
@@ -1129,8 +1129,8 @@ importers:
         specifier: 11.29.0
         version: link:../browser-utils
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: link:../core
@@ -1157,8 +1157,8 @@ importers:
   packages/browser-utils:
     dependencies:
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: link:../core
@@ -1176,8 +1176,8 @@ importers:
         specifier: 11.29.0
         version: link:../bundler-plugins
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: link:../core
@@ -1259,8 +1259,8 @@ importers:
         specifier: 11.29.0
         version: link:../bundler-plugins
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: link:../core
@@ -1296,8 +1296,8 @@ importers:
   packages/core:
     dependencies:
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
     devDependencies:
       '@sentry-internal/rollup-utils':
         specifier: 11.29.0
@@ -1312,8 +1312,8 @@ importers:
         specifier: ^1.9.1
         version: 1.10.0
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: link:../core
@@ -1334,8 +1334,8 @@ importers:
         specifier: 11.29.0
         version: link:../browser
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: link:../core
@@ -1359,8 +1359,8 @@ importers:
         specifier: 11.29.0
         version: link:../bun
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: link:../core
@@ -1387,8 +1387,8 @@ importers:
         specifier: 11.29.0
         version: link:../browser
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: link:../core
@@ -1527,8 +1527,8 @@ importers:
   packages/google-cloud-serverless:
     dependencies:
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: link:../core
@@ -1580,8 +1580,8 @@ importers:
         specifier: 11.29.0
         version: link:../cloudflare
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
       '@sentry/deno':
         specifier: 11.29.0
         version: link:../deno
@@ -1611,8 +1611,8 @@ importers:
   packages/mcp:
     dependencies:
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
     devDependencies:
       '@sentry-internal/rollup-utils':
         specifier: 11.29.0
@@ -1627,8 +1627,8 @@ importers:
   packages/nestjs:
     dependencies:
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: link:../core
@@ -1673,8 +1673,8 @@ importers:
         specifier: 11.29.0
         version: link:../cloudflare
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: link:../core
@@ -1762,8 +1762,8 @@ importers:
         specifier: 11.29.0
         version: link:../bundler-plugins
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: link:../core
@@ -1818,8 +1818,8 @@ importers:
         specifier: 11.29.0
         version: link:../cloudflare
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: link:../core
@@ -1876,8 +1876,8 @@ importers:
   packages/opentelemetry:
     dependencies:
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: link:../core
@@ -1892,8 +1892,8 @@ importers:
   packages/profiling-node:
     dependencies:
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: link:../core
@@ -1917,8 +1917,8 @@ importers:
         specifier: 11.29.0
         version: link:../browser
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: link:../core
@@ -1981,8 +1981,8 @@ importers:
         specifier: 11.29.0
         version: link:../bundler-plugins
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: link:../core
@@ -2039,8 +2039,8 @@ importers:
         specifier: 11.29.0
         version: link:../bundler-plugins
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: link:../core
@@ -2129,8 +2129,8 @@ importers:
         specifier: 11.29.0
         version: link:../../dev-packages/rollup-utils
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
       '@sentry/rrweb':
         specifier: 2.48.2
         version: 2.48.2
@@ -2201,8 +2201,8 @@ importers:
         specifier: ^1.9.1
         version: 1.10.0
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: link:../core
@@ -2235,8 +2235,8 @@ importers:
         specifier: 11.29.0
         version: link:../browser
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: link:../core
@@ -2293,8 +2293,8 @@ importers:
         specifier: 11.29.0
         version: link:../bundler-plugins
       '@sentry/conventions':
-        specifier: 0.38.0
-        version: 0.38.0
+        specifier: 0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: link:../core
@@ -2354,8 +2354,8 @@ importers:
         specifier: 11.29.0
         version: link:../browser
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: link:../core
@@ -2391,8 +2391,8 @@ importers:
         specifier: 11.29.0
         version: link:../cloudflare
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: link:../core
@@ -2440,8 +2440,8 @@ importers:
         specifier: 11.29.0
         version: link:../bundler-plugins
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: link:../core
@@ -2508,8 +2508,8 @@ importers:
         specifier: 11.29.0
         version: link:../browser
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: link:../core
@@ -7250,8 +7250,8 @@ packages:
   '@rtsao/scc@1.1.0':
     resolution: {integrity: sha512-zt6OdqaDoOnJ1ZYsCYGt9YmWzDXl4vQdKTyJev62gFhRGKdx7mcT54V9KIjg+d2wi9EXsPvAPKe7i7WjfVWB8g==}
 
-  '@sentry/conventions@0.38.0':
-    resolution: {integrity: sha512-JMjECG8vRRZUffebxoqx9BVorVd0J0u4t9xJGY3E2VAGce47v/C6JutV+5muoEXHgDrx68OnMFaQA8qNeD/0tw==}
+  '@sentry/conventions@0.39.0':
+    resolution: {integrity: sha512-w1PE4ItpDwltvbxpmy8gHSwZwgKAt6z1+xJboFSPbHcnL71oeFDDKVQxXmzQiP09UDwOVxu4WIZl74fI/+NwBQ==}
     engines: {node: '>=14'}
 
   '@sentry/node-cpu-profiler@2.4.6':
@@ -23039,7 +23039,7 @@ snapshots:
 
   '@rtsao/scc@1.1.0': {}
 
-  '@sentry/conventions@0.38.0': {}
+  '@sentry/conventions@0.39.0': {}
 
   '@sentry/node-cpu-profiler@2.4.6':
     dependencies:
