@@ -1,13 +1,14 @@
-import { debug, getActiveSpan, startNewTrace, withIsolationScope, withMonitor } from '@sentry/core';
+import { debug, getActiveSpan, getClient, startNewTrace, withIsolationScope, withMonitor } from '@sentry/core';
 import { getCronMonitorConfig } from '../../cron/common';
 import { DEBUG_BUILD } from '../../debug-build';
 import { isVercelCronRequestMonitored } from '../../utils/vercelCronMonitoring';
 import { captureNitroTaskError } from './captureErrors';
 import type { NitroTaskEvent, NitroTaskRegistry, NitroTaskSchedules } from './nitroTypes';
+import { SCHEDULED_TASKS_INTEGRATION_NAME } from './utils';
 
 /**
  * Wraps the `run` function of every registered Nitro task to capture errors it throws.
- * Scheduled runs also send Sentry Crons check-ins.
+ * Scheduled runs also send Sentry Crons check-ins when nitroScheduledTasksIntegration is enabled.
  *
  * Nitro's scheduler catches task errors and only logs them, so they never reach the `error` hook.
  * A run outside a span, such as a scheduled run, gets its own isolation scope and trace, so its errors and scope data
@@ -50,7 +51,10 @@ export function instrumentNitroTasks(tasks: NitroTaskRegistry, scheduledTasks: N
           const schedules = schedulesByTask.get(event.name);
           const isScheduled = typeof event.payload.scheduledTime === 'number' || !!event.context.cloudflare;
           const run =
-            isScheduled && schedules?.size && !isVercelCronRequestMonitored()
+            isScheduled &&
+            schedules?.size &&
+            getClient()?.getIntegrationByName(SCHEDULED_TASKS_INTEGRATION_NAME) &&
+            !isVercelCronRequestMonitored()
               ? () => {
                   const cron = schedules.size === 1 ? schedules.values().next().value : undefined;
                   if (!cron) {

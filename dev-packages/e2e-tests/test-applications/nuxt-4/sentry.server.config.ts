@@ -7,5 +7,8 @@ Sentry.init({
   enableLogs: true,
   tunnel: 'http://localhost:3031/', // proxy server
   // Several tests trigger the same server error one after another, which Dedupe would drop.
-  integrations: integrations => [...integrations.filter(integration => integration.name !== 'Dedupe')],
+  integrations: integrations => [
+    ...integrations.filter(integration => integration.name !== 'Dedupe'),
+    Sentry.nitroScheduledTasksIntegration(),
+  ],
 });

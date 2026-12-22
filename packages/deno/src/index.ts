@@ -193,6 +193,7 @@ export {
   mysqlIntegration,
   mysql2Integration,
   nitroIntegration,
+  nitroScheduledTasksIntegration,
   mistralAIIntegration,
   orpcIntegration,
   openAIIntegration,

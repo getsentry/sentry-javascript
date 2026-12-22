@@ -1,4 +1,5 @@
 export const INTEGRATION_NAME = 'Nitro' as const;
+export const SCHEDULED_TASKS_INTEGRATION_NAME = 'NitroScheduledTasks' as const;
 
 interface H3HTTPError extends Error {
   status: number;

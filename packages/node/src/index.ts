@@ -48,6 +48,7 @@ export {
   mistralAIIntegration,
   mysql2Integration,
   nitroIntegration,
+  nitroScheduledTasksIntegration,
   openAIIntegration,
   pinoIntegration,
   tanstackAIIntegration,

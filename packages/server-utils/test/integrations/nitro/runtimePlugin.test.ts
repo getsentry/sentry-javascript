@@ -1,6 +1,7 @@
 import * as SentryCore from '@sentry/core';
 import * as SentryCoreServer from '@sentry/core/server';
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
+import { nitroScheduledTasksIntegration } from '../../../src/integrations/nitro';
 import type {
   NitroCapturedErrorContext,
   NitroTask,
@@ -25,13 +26,20 @@ function createTasks(task: NitroTask): NitroTaskRegistry & { 'db:cleanup': { res
 
 describe('setupSentryNitroApp', () => {
   let captureExceptionSpy: MockInstance;
+  let getIntegrationByName: ReturnType<typeof vi.fn>;
+
+  function enableCronMonitoring(): void {
+    const integration = nitroScheduledTasksIntegration();
+    getIntegrationByName.mockImplementation((name: string) => (name === integration.name ? integration : undefined));
+  }
 
   beforeEach(() => {
     captureExceptionSpy = vi.spyOn(SentryCore, 'captureException').mockImplementation(() => 'id');
     vi.spyOn(SentryCoreServer, 'flushIfServerless').mockResolvedValue(undefined);
+    getIntegrationByName = vi.fn(() => undefined);
     vi.spyOn(SentryCore, 'getClient').mockReturnValue({
       getOptions: () => ({}),
-      getIntegrationByName: () => undefined,
+      getIntegrationByName,
     } as unknown as SentryCore.Client);
   });
 
@@ -119,7 +127,34 @@ describe('setupSentryNitroApp', () => {
     expect(startNewTraceSpy).not.toHaveBeenCalled();
   });
 
+  it('does not monitor scheduled tasks by default and still captures task errors', async () => {
+    const monitor = vi.spyOn(SentryCore, 'withMonitor');
+    const error = new Error('Task failed');
+    const tasks = createTasks({ run: () => Promise.reject(error) });
+    setupSentryNitroApp(createNitroApp(), tasks, {}, [{ cron: '@daily', tasks: ['db:cleanup'] }]);
+
+    const handler = await tasks['db:cleanup'].resolve();
+    await expect(handler.run({ ...taskEvent, payload: { scheduledTime: 123 } })).rejects.toBe(error);
+    expect(monitor).not.toHaveBeenCalled();
+    expect(captureExceptionSpy).toHaveBeenCalledWith(error, {
+      captureContext: { contexts: { nitro: { task: 'db:cleanup' } } },
+      mechanism: { handled: false, type: 'auto.function.nitro.task' },
+    });
+  });
+
+  it('checks for the integration when a scheduled task runs, not when the plugin is installed', async () => {
+    const monitor = vi.spyOn(SentryCore, 'withMonitor').mockImplementation((_slug, callback) => callback());
+    const tasks = createTasks({ run: () => Promise.resolve({ result: 'ok' }) });
+    setupSentryNitroApp(createNitroApp(), tasks, {}, [{ cron: '@daily', tasks: ['db:cleanup'] }]);
+    const handler = await tasks['db:cleanup'].resolve();
+
+    enableCronMonitoring();
+    await handler.run({ ...taskEvent, payload: { scheduledTime: 123 } });
+    expect(monitor).toHaveBeenCalledOnce();
+  });
+
   it('uses the server timezone and a normalized cron config for a scheduled task', async () => {
+    enableCronMonitoring();
     const monitor = vi.spyOn(SentryCore, 'withMonitor').mockImplementation((_slug, callback) => callback());
     const tasks = createTasks({ run: () => Promise.resolve({ result: 'ok' }) });
     setupSentryNitroApp(createNitroApp(), tasks, {}, [{ cron: '@daily', tasks: ['db:cleanup'] }]);
@@ -136,6 +171,7 @@ describe('setupSentryNitroApp', () => {
   });
 
   it('warns and sends no monitor config for a task with multiple schedules', async () => {
+    enableCronMonitoring();
     const monitor = vi.spyOn(SentryCore, 'withMonitor').mockImplementation((_slug, callback) => callback());
     const warn = vi.spyOn(SentryCore.debug, 'warn').mockImplementation(() => undefined);
     const tasks = createTasks({ run: () => Promise.resolve({ result: 'ok' }) });
@@ -151,6 +187,7 @@ describe('setupSentryNitroApp', () => {
   });
 
   it('warns and sends no monitor config for an incompatible cron expression', async () => {
+    enableCronMonitoring();
     const monitor = vi.spyOn(SentryCore, 'withMonitor').mockImplementation((_slug, callback) => callback());
     const warn = vi.spyOn(SentryCore.debug, 'warn').mockImplementation(() => undefined);
     const tasks = createTasks({ run: () => Promise.resolve({ result: 'ok' }) });

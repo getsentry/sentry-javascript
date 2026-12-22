@@ -12,6 +12,7 @@ import {
 } from '@sentry/core';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { setAsyncLocalStorageAsyncContextStrategy } from '../../src/async-context';
+import { nitroScheduledTasksIntegration } from '../../src/integrations/nitro';
 import { instrumentNitroTasks } from '../../src/integrations/nitro/instrumentTasks';
 import type { NitroTaskEvent } from '../../src/integrations/nitro/nitroTypes';
 import { MAX_RUNTIME_MINUTES, vercelCronsIntegration } from '../../src/integrations/vercel-crons';
@@ -29,14 +30,14 @@ const CRON_REQUEST: RequestEventData = {
   headers: { 'user-agent': 'vercel-cron/1.0', 'x-vercel-cron-schedule': '0 5 * * *' },
 };
 
-function setUpClient(cronsJson: string, tracesSampleRate = 1): ReturnType<typeof vi.fn> {
+function setUpClient(cronsJson: string, tracesSampleRate = 1, monitorNitroTasks = false): ReturnType<typeof vi.fn> {
   globalWithVercelCrons._sentryVercelCronsConfig = cronsJson;
 
   const client = new TestClient(
     getDefaultTestClientOptions({
       dsn: 'https://public@dsn.ingest.sentry.io/1337',
       tracesSampleRate,
-      integrations: [vercelCronsIntegration()],
+      integrations: [vercelCronsIntegration(), ...(monitorNitroTasks ? [nitroScheduledTasksIntegration()] : [])],
     }),
   );
   setCurrentClient(client);
@@ -82,7 +83,7 @@ describe('vercelCronsIntegration', () => {
   it('shares the request marker with Nitro tasks without creating duplicate check-ins', async () => {
     setAsyncLocalStorageAsyncContextStrategy();
     onTestFinished(() => setAsyncContextStrategy(undefined));
-    const captureCheckIn = setUpClient(JSON.stringify([CLEANUP_CRON]));
+    const captureCheckIn = setUpClient(JSON.stringify([CLEANUP_CRON]), 1, true);
     const tasks = { cleanup: { resolve: async () => ({ run: async (_event: NitroTaskEvent) => ({ result: 'ok' }) }) } };
     instrumentNitroTasks(tasks, [{ cron: CLEANUP_CRON.schedule, tasks: ['cleanup'] }]);
     const handler = await tasks.cleanup.resolve();
