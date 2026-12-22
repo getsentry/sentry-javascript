@@ -108,6 +108,19 @@ describe('Claude Agent SDK integration', { timeout: 60_000 }, () => {
         expect(getChildren(spans, 'native telemetry')).toHaveLength(0);
         expect(findSpan(spans, 'native telemetry').attributes['app.result']?.value).toBe('Paris');
       });
+
+      test('creates a span for each run of a query with several user messages', async () => {
+        const spans = await collectSpans(createRunner());
+
+        const runs = getChildren(spans, 'chat');
+        expect(runs).toHaveLength(2);
+        expect(runs.map(run => run.attributes[GEN_AI_USAGE_TOTAL_TOKENS]?.value)).toEqual([17, 17]);
+        expect(runs[1]!.attributes[GEN_AI_CONVERSATION_ID]).toEqual(runs[0]!.attributes[GEN_AI_CONVERSATION_ID]);
+        expect(runs[1]!.start_timestamp).toBeGreaterThanOrEqual(runs[0]!.end_timestamp);
+
+        const hookParents = spans.filter(span => span.name === 'chat hook').map(span => span.parent_span_id);
+        expect(hookParents).toEqual(runs.map(run => run.span_id));
+      });
     },
     OPTIONS,
   );
@@ -126,6 +139,11 @@ describe('Claude Agent SDK integration', { timeout: 60_000 }, () => {
           [GEN_AI_INPUT_MESSAGES]: '[{"role":"user","content":"What is the capital of France?"}]',
           [GEN_AI_OUTPUT_MESSAGES]: '[{"role":"assistant","parts":[{"type":"text","content":"Paris"}]}]',
         });
+
+        expect(getChildren(spans, 'chat').map(run => run.attributes[GEN_AI_INPUT_MESSAGES]?.value)).toEqual([
+          '[{"role":"user","content":"First question"}]',
+          '[{"role":"user","content":"Second question"}]',
+        ]);
       });
     },
     OPTIONS,

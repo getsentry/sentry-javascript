@@ -35,6 +35,13 @@ function mockAnthropicApi() {
   return app;
 }
 
+// Sends all messages at once, so they wait while Claude Code answers the first one.
+async function* chat(...questions) {
+  for (const content of questions) {
+    yield { type: 'user', message: { role: 'user', content }, parent_tool_use_id: null };
+  }
+}
+
 async function run() {
   const server = await startMockServer(mockAnthropicApi());
   // The CLI must not read or change the settings of the user who runs the tests.
@@ -71,6 +78,9 @@ async function run() {
       hooks: {
         UserPromptSubmit: [{ hooks: [async () => Sentry.startSpan({ name: 'app hook' }, () => ({}))] }],
       },
+    });
+    await runAgent('chat', chat('First question', 'Second question'), {
+      hooks: { Stop: [{ hooks: [async () => Sentry.startSpan({ name: 'chat hook' }, () => ({}))] }] },
     });
     await runAgent('error', 'Fail please');
     await Sentry.withIsolationScope(() => {

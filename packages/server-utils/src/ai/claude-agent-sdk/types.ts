@@ -20,6 +20,8 @@ export interface ClaudeMessage {
   type?: string;
   subtype?: string;
   session_id?: string;
+  /** On `assistant` and `user` messages, in the format of the Anthropic API. */
+  message?: { role?: string; content?: unknown };
   /** On `system` messages with subtype `init`. */
   model?: string;
   /** On `result` messages. */

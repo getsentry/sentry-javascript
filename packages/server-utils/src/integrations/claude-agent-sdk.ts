@@ -3,8 +3,9 @@ import type { IntegrationFn } from '@sentry/core';
 import { defineIntegration } from '@sentry/core';
 import { CLAUDE_AGENT_SDK_INTEGRATION_NAME } from '../ai/claude-agent-sdk/constants';
 import { observeClaudeMessages } from '../ai/claude-agent-sdk/messages';
-import { recordRunMessage, startRunSpan } from '../ai/claude-agent-sdk/run';
+import { startRunSpan } from '../ai/claude-agent-sdk/run';
 import { sendsClaudeTelemetryToSentry } from '../ai/claude-agent-sdk/telemetry-env';
+import { observePrompt, traceRuns } from '../ai/claude-agent-sdk/trace-runs';
 import type { ClaudeQueryParams } from '../ai/claude-agent-sdk/types';
 import type { GenAiOptions } from '../ai/core/utils';
 import { markCancelledIfAborted, resolveAIRecordingOptions } from '../ai/core/utils';
@@ -23,14 +24,27 @@ const _claudeAgentSDKIntegration = ((options: GenAiOptions = {}) => {
   };
 }) satisfies IntegrationFn;
 
+interface ClaudeQueryContext extends OrchestrionChannelContext {
+  /** The messages read from an iterable prompt that no run has as its input yet. */
+  _sentryPrompts?: unknown[];
+}
+
 function instrumentClaudeAgentSdk(options: GenAiOptions): void {
   bindTracingChannelToSpan(
-    diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.CLAUDE_AGENT_SDK_QUERY),
+    diagnosticsChannel.tracingChannel<ClaudeQueryContext>(CHANNELS.CLAUDE_AGENT_SDK_QUERY),
     data => {
       const params = getQueryParams(data);
-      return sendsClaudeTelemetryToSentry(params.options)
-        ? undefined
-        : startRunSpan(params, resolveAIRecordingOptions(options).recordInputs);
+      if (sendsClaudeTelemetryToSentry(params.options)) {
+        return undefined;
+      }
+
+      const { recordInputs } = resolveAIRecordingOptions(options);
+      const span = startRunSpan(params, recordInputs);
+      if (recordInputs && span.isRecording()) {
+        data._sentryPrompts = [];
+        data.arguments[0] = { ...params, prompt: observePrompt(params.prompt, data._sentryPrompts) };
+      }
+      return span;
     },
     {
       beforeSpanEnd: (span, data) => {
@@ -43,16 +57,14 @@ function instrumentClaudeAgentSdk(options: GenAiOptions): void {
         if (!span.isRecording()) {
           return false;
         }
-        const recording = resolveAIRecordingOptions(options);
-        return observeClaudeMessages(
-          data.result,
-          message => {
-            if (recordRunMessage(span, message, recording)) {
-              end();
-            }
-          },
+        const { onMessage, onEnd } = traceRuns(
+          span,
           end,
+          getQueryParams(data),
+          resolveAIRecordingOptions(options),
+          data._sentryPrompts ?? [],
         );
+        return observeClaudeMessages(data.result, onMessage, onEnd);
       },
     },
   );
