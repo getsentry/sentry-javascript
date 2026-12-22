@@ -15,6 +15,7 @@ export class Assistant extends Agent<Env> {
   public registry = createRegistry();
 
   public harness = new PiHarness({
+    agentName: 'weather-assistant',
     harness: ({ storage, context }) => {
       // pi-ai reads provider keys from `process.env` by default, so the Worker hands over its secret.
       const models = createModels({
