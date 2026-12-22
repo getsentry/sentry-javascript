@@ -1012,15 +1012,14 @@ describe('startIdleSpan', () => {
       expect(spanToStaticSpanJSON(childSpan).status).toBe('cancelled');
     });
 
-    it('cancels running children at the idle span end without span streaming', () => {
+    it('trims to the last finished child and discards running children that started later without span streaming', () => {
       const { idleSpan, fetchSpan } = startInterruptedInteraction('static');
 
       idleSpan.end(1000.7);
 
-      expect(spanToStaticSpanJSON(fetchSpan)).toEqual(
-        expect.objectContaining({ start_timestamp: 1000.5, timestamp: 1000.5, status: 'cancelled' }),
-      );
-      expect(spanToStaticSpanJSON(idleSpan).data['sentry.idle_span_discarded_spans']).toBeUndefined();
+      expect(spanToStaticSpanJSON(idleSpan).timestamp).toBe(1000.016);
+      expect(spanToStaticSpanJSON(idleSpan).data['sentry.idle_span_discarded_spans']).toBe(1);
+      expect(spanToStaticSpanJSON(fetchSpan).status).toBe('cancelled');
     });
   });
 });

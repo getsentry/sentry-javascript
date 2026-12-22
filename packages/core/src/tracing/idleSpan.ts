@@ -201,8 +201,11 @@ export function startIdleSpan(startSpanOptions: StartSpanOptions, options: Parti
         }
       }
 
-      // Never trim to before a still running child started. Otherwise, that child would start after its parent ended.
-      const trimTimestamp = Math.max(latestSpanEndTimestamp || Infinity, latestRunningSpanStartTimestamp || -Infinity);
+      // With span streaming, never trim to before a still running child started. Otherwise, that child would start
+      // after its parent ended.
+      const trimTimestamp = streamSpans
+        ? Math.max(latestSpanEndTimestamp || Infinity, latestRunningSpanStartTimestamp || -Infinity)
+        : latestSpanEndTimestamp || Infinity;
 
       // In reality this should always exist here, but type-wise it may be undefined...
       const spanStartTimestamp = spanJson.start_timestamp;
@@ -436,11 +439,14 @@ export function startIdleSpan(startSpanOptions: StartSpanOptions, options: Parti
 
   _cleanupHooks.push(
     client.on('spanEnd', endedSpan => {
-      if (_finished) {
+      const spanId = endedSpan.spanContext().spanId;
+      // With span streaming, children of an earlier, cancelled idle span may still be running. When they end, they
+      // must not restart this span's idle timeout.
+      if (_finished || (streamSpans && !activities.has(spanId))) {
         return;
       }
 
-      _popActivity(endedSpan.spanContext().spanId);
+      _popActivity(spanId);
     }),
   );
 
