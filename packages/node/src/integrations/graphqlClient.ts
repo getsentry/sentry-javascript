@@ -1,7 +1,9 @@
-import type { Client, GraphQLClientOptions, IntegrationFn, Span } from '@sentry/core';
+import type { Client, GraphQLClientOptions, IntegrationFn } from '@sentry/core';
 import {
+  _INTERNAL_addGraphQLDataToSpan,
   defineIntegration,
   extendIntegration,
+  getClient,
   graphqlClientIntegration as coreGraphqlClientIntegration,
   MAX_BODY_BYTE_LENGTH,
   stringMatchesSomePattern,
@@ -9,69 +11,58 @@ import {
 import { subscribeDiagnosticsChannel } from '@sentry/server-utils';
 import { getAbsoluteUrl } from '../utils/outgoingFetchRequest';
 import type { RequestBodyChunkSentMessage, RequestMessage, UndiciRequest } from './node-fetch/types';
+import { getUndiciRequestSpan } from './node-fetch/undici-instrumentation';
 
-interface PendingRequest {
-  span: Span;
-  url: string;
-  startTimestamp: number;
-  chunks: Uint8Array[];
-  size: number;
-}
-
+// The core integration stays for `@sentry/bun`, whose fetch instrumentation has the body up front.
 const _graphqlClientIntegration = ((options: GraphQLClientOptions) =>
   extendIntegration(coreGraphqlClientIntegration(options), {
     setup(client: Client) {
-      collectFetchRequestBodies(client, options.endpoints);
+      instrumentUndiciGraphQLRequests(client, options);
     },
   })) satisfies IntegrationFn;
 
 /**
  * undici gets the body as a stream that we can't read without consuming it, so we collect the chunks
- * while they are sent and then emit `beforeOutgoingRequestSpan` again, this time with the body.
+ * while they are sent.
  */
-function collectFetchRequestBodies(client: Client, endpoints: GraphQLClientOptions['endpoints']): void {
-  const pendingRequests = new WeakMap<UndiciRequest, PendingRequest>();
+function instrumentUndiciGraphQLRequests(client: Client, options: GraphQLClientOptions): void {
+  const requestBodies = new WeakMap<UndiciRequest, { chunks: Uint8Array[]; size: number }>();
 
-  client.on('beforeOutgoingRequestSpan', (span, { input, startTimestamp }) => {
-    const request = Array.isArray(input) ? (input[0] as UndiciRequest | string) : undefined;
-    if (!request || typeof request === 'string') {
-      return;
-    }
-
-    const url = getAbsoluteUrl(request.origin, request.path);
-    if (stringMatchesSomePattern(url, endpoints)) {
-      pendingRequests.set(request, { span, url, startTimestamp, chunks: [], size: 0 });
+  subscribeDiagnosticsChannel('undici:request:create', message => {
+    const { request } = message as RequestMessage;
+    if (
+      getClient() === client &&
+      stringMatchesSomePattern(getAbsoluteUrl(request.origin, request.path), options.endpoints)
+    ) {
+      requestBodies.set(request, { chunks: [], size: 0 });
     }
   });
 
   // Only published by undici >= 7.11 (Node.js >= 24.4)
   subscribeDiagnosticsChannel('undici:request:bodyChunkSent', message => {
     const { request, chunk } = message as RequestBodyChunkSentMessage;
-    const pending = pendingRequests.get(request);
-    if (!pending) {
+    const body = requestBodies.get(request);
+    if (!body || !getUndiciRequestSpan(request)?.isRecording()) {
       return;
     }
 
     const bytes = typeof chunk === 'string' ? Buffer.from(chunk) : chunk;
-    pending.size += bytes.byteLength;
-    if (pending.size > MAX_BODY_BYTE_LENGTH) {
-      pendingRequests.delete(request);
+    body.size += bytes.byteLength;
+    if (body.size > MAX_BODY_BYTE_LENGTH) {
+      requestBodies.delete(request);
       return;
     }
-    pending.chunks.push(bytes);
+    body.chunks.push(bytes);
   });
 
   subscribeDiagnosticsChannel('undici:request:bodySent', message => {
     const { request } = message as RequestMessage;
-    const pending = pendingRequests.get(request);
-    pendingRequests.delete(request);
+    const body = requestBodies.get(request);
+    const span = getUndiciRequestSpan(request);
+    requestBodies.delete(request);
 
-    if (pending?.chunks.length) {
-      const { span, url, startTimestamp, chunks } = pending;
-      client.emit('beforeOutgoingRequestSpan', span, {
-        input: [url, { method: request.method, body: Buffer.concat(chunks).toString('utf8') }],
-        startTimestamp,
-      });
+    if (span && body?.chunks.length) {
+      _INTERNAL_addGraphQLDataToSpan(client, options, span, Buffer.concat(body.chunks).toString('utf8'));
     }
   });
 }

@@ -164,7 +164,10 @@ export { extraErrorDataIntegration } from './integrations/extraerrordata';
 export { experimentalReportSdkConfigIntegration } from './integrations/reportSdkConfig';
 export { rewriteFramesIntegration } from './integrations/rewriteframes';
 export { supabaseIntegration, instrumentSupabaseClient } from './integrations/supabase';
-export { graphqlClientIntegration } from './integrations/graphqlClient';
+export {
+  graphqlClientIntegration,
+  addGraphQLDataToSpan as _INTERNAL_addGraphQLDataToSpan,
+} from './integrations/graphqlClient';
 export type { GraphQLClientOptions } from './integrations/graphqlClient';
 export { zodErrorsIntegration } from './integrations/zoderrors';
 export { thirdPartyErrorFilterIntegration } from './integrations/third-party-errors-filter';

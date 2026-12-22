@@ -19,7 +19,7 @@ import type { Mock } from 'vitest';
 import type { UndiciRequest } from '../../src/integrations/node-fetch/types';
 
 const { span, startInactiveSpan, getClient } = vi.hoisted(() => ({
-  span: { isRecording: () => false },
+  span: {},
   startInactiveSpan: vi.fn(),
   getClient: vi.fn(),
 }));

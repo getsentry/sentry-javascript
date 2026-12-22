@@ -12,6 +12,7 @@ import { defineIntegration } from '../integration';
 import { hasSpanStreamingEnabled } from '../tracing/spans/hasSpanStreamingEnabled';
 import type { FetchBreadcrumbHint, XhrBreadcrumbHint } from '../types/breadcrumb';
 import type { IntegrationFn } from '../types/integration';
+import type { Span } from '../types/span';
 import { getFetchRequestArgBody } from '../utils/fetchRequestBody';
 import { isObjectLike, isString } from '../utils/is';
 import { spanToJSON } from '../utils/spanUtils';
@@ -62,56 +63,64 @@ const _graphqlClientIntegration = ((options: GraphQLClientOptions) => {
 
 function _updateSpanWithGraphQLData(client: Client, options: GraphQLClientOptions): void {
   client.on('beforeOutgoingRequestSpan', (span, hint) => {
-    const spanJSON = spanToJSON(span);
+    addGraphQLDataToSpan(client, options, span, getRequestPayloadXhrOrFetch(hint));
+  });
+}
 
-    const spanAttributes = spanJSON.attributes;
-    const spanOp = spanAttributes[SENTRY_OP];
+/** Adds the GraphQL data of a request body to its `http.client` span, if it went to a configured endpoint. */
+export function addGraphQLDataToSpan(
+  client: Client,
+  { endpoints }: GraphQLClientOptions,
+  span: Span,
+  payload: string | undefined,
+): void {
+  const spanJSON = spanToJSON(span);
 
-    const isHttpClientSpan = spanOp === 'http.client';
+  const spanAttributes = spanJSON.attributes;
+  const spanOp = spanAttributes[SENTRY_OP];
 
-    if (!isHttpClientSpan) {
-      return;
-    }
+  const isHttpClientSpan = spanOp === 'http.client';
 
-    const httpUrl = spanAttributes[URL_FULL];
-    // oxlint-disable-next-line typescript/no-deprecated
-    const httpMethod = spanAttributes[HTTP_REQUEST_METHOD] || spanAttributes[HTTP_METHOD];
+  if (!isHttpClientSpan) {
+    return;
+  }
 
-    if (!isString(httpUrl) || !isString(httpMethod)) {
-      return;
-    }
+  const httpUrl = spanAttributes[URL_FULL];
+  // oxlint-disable-next-line typescript/no-deprecated
+  const httpMethod = spanAttributes[HTTP_REQUEST_METHOD] || spanAttributes[HTTP_METHOD];
 
-    const { endpoints } = options;
-    const isTracedGraphqlEndpoint = stringMatchesSomePattern(httpUrl, endpoints);
-    const payload = getRequestPayloadXhrOrFetch(hint);
+  if (!isString(httpUrl) || !isString(httpMethod)) {
+    return;
+  }
 
-    if (isTracedGraphqlEndpoint && payload) {
-      const graphqlBody = getGraphQLRequestPayload(payload);
+  const isTracedGraphqlEndpoint = stringMatchesSomePattern(httpUrl, endpoints);
 
-      if (graphqlBody) {
-        // With span streaming the span already carries a low-cardinality name, so it must not be
-        // renamed back to one containing the URL. The operation stays reachable as an attribute.
-        if (!hasSpanStreamingEnabled(client)) {
-          span.updateName(`${httpMethod} ${httpUrl} (${_getGraphQLOperation(graphqlBody)})`);
-        }
+  if (isTracedGraphqlEndpoint && payload) {
+    const graphqlBody = getGraphQLRequestPayload(payload);
 
-        const { operationName, operationType } = _getGraphQLOperationDetails(graphqlBody);
-        span.setAttribute(GRAPHQL_OPERATION_NAME, operationName);
-        span.setAttribute(GRAPHQL_OPERATION_TYPE, operationType);
+    if (graphqlBody) {
+      // With span streaming the span already carries a low-cardinality name, so it must not be
+      // renamed back to one containing the URL. The operation stays reachable as an attribute.
+      if (!hasSpanStreamingEnabled(client)) {
+        span.updateName(`${httpMethod} ${httpUrl} (${_getGraphQLOperation(graphqlBody)})`);
+      }
 
-        // Handle standard requests - capture the query document when enabled via dataCollection (default true)
-        if (isStandardRequest(graphqlBody) && client.getDataCollectionOptions().graphQL.document === true) {
-          span.setAttribute(GRAPHQL_DOCUMENT, graphqlBody.query);
-        }
+      const { operationName, operationType } = _getGraphQLOperationDetails(graphqlBody);
+      span.setAttribute(GRAPHQL_OPERATION_NAME, operationName);
+      span.setAttribute(GRAPHQL_OPERATION_TYPE, operationType);
 
-        // Handle persisted operations - capture hash for debugging
-        if (isPersistedRequest(graphqlBody)) {
-          span.setAttribute('graphql.persisted_query.hash.sha256', graphqlBody.extensions.persistedQuery.sha256Hash);
-          span.setAttribute('graphql.persisted_query.version', graphqlBody.extensions.persistedQuery.version);
-        }
+      // Handle standard requests - capture the query document when enabled via dataCollection (default true)
+      if (isStandardRequest(graphqlBody) && client.getDataCollectionOptions().graphQL.document === true) {
+        span.setAttribute(GRAPHQL_DOCUMENT, graphqlBody.query);
+      }
+
+      // Handle persisted operations - capture hash for debugging
+      if (isPersistedRequest(graphqlBody)) {
+        span.setAttribute('graphql.persisted_query.hash.sha256', graphqlBody.extensions.persistedQuery.sha256Hash);
+        span.setAttribute('graphql.persisted_query.version', graphqlBody.extensions.persistedQuery.version);
       }
     }
-  });
+  }
 }
 
 function _updateBreadcrumbWithGraphQLData(client: Client, options: GraphQLClientOptions): void {

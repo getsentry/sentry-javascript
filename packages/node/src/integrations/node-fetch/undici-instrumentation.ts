@@ -40,7 +40,6 @@ import {
   filterCollectedUrlFragment,
   filterCollectedUrlQuery,
   httpHeadersToSpanAttributes,
-  _INTERNAL_safeDateNow,
 } from '@sentry/core';
 import { subscribeDiagnosticsChannel } from '@sentry/server-utils';
 import { addFetchRequestBreadcrumb, addTracePropagationHeadersToFetchRequest } from '../../utils/outgoingFetchRequest';
@@ -85,6 +84,11 @@ const spanFromReq = new WeakMap<UndiciRequest, Span>();
 const ignoreRequestMap = new WeakMap<UndiciRequest, boolean>();
 // Caches trace-propagation decisions per URL so we don't recompute the `tracePropagationTargets` regexes per request.
 const propagationDecisionMap = /* @__PURE__ */ new LRUMap<string, boolean>(100);
+
+/** Get the `http.client` span of a request that is still in flight. */
+export function getUndiciRequestSpan(request: UndiciRequest): Span | undefined {
+  return spanFromReq.get(request);
+}
 
 /**
  * Instrument outgoing HTTP requests made through `undici` or the global `fetch` API: emit `http.client`
@@ -299,10 +303,6 @@ function onRequestCreated(config: NodeFetchOptions, { request }: RequestMessage)
   addTracePropagationHeadersToFetchRequest(request, propagationDecisionMap, span);
 
   spanFromReq.set(request, span);
-
-  if (client && span.isRecording()) {
-    client.emit('beforeOutgoingRequestSpan', span, { input: [request], startTimestamp: _INTERNAL_safeDateNow() });
-  }
 }
 
 // This is the 2nd message we receive for each request. It is fired when connection with
