@@ -1,7 +1,7 @@
-import { GoBackHomeLink } from '../go-back-home-link';
+import Link from 'next/link';
 
 export const dynamic = 'force-dynamic';
 
 export default function Page() {
-  return <GoBackHomeLink />;
+  return <Link href="/navigation">Go back home</Link>;
 }

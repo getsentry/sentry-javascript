@@ -8,6 +8,3 @@ Sentry.init({
 });
 
 export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;
-
-// Lets the tests wait until the idle span of a page load or navigation ended.
-Object.assign(window, { __SENTRY_ACTIVE_SPAN__: () => !!Sentry.getActiveSpan() });

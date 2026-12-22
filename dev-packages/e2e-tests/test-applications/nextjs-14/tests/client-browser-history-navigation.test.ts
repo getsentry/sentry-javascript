@@ -1,11 +1,10 @@
 import { expect, type Page, test } from '@playwright/test';
-import { getSpanOp, waitForStreamedSpan } from '@sentry-internal/test-utils';
+import { getSpanOp, waitForNextjsHydration, waitForStreamedSpan } from '@sentry-internal/test-utils';
 
-// While the idle span of a push is open, going back only renames it, and no `browser.popstate` span starts.
-function waitForIdleSpanEnd(page: Page) {
-  return page.waitForFunction(
-    () => !(window as unknown as { __SENTRY_ACTIVE_SPAN__: () => boolean }).__SENTRY_ACTIVE_SPAN__(),
-  );
+// Going back or forward while the span of the previous navigation is open only renames that span, so the tests wait
+// until the page has sent it.
+function waitForNavigationSpanSent(page: Page, navigationType: string) {
+  return page.waitForRequest(request => !!request.postData()?.includes(`"${navigationType}"`));
 }
 
 test('Creates a navigation span for browser-back', async ({ page }) => {
@@ -18,10 +17,12 @@ test('Creates a navigation span for browser-back', async ({ page }) => {
   });
 
   await page.goto('/navigation/42/browser-back');
+  await waitForNextjsHydration(page);
+  const pushSpanSentPromise = waitForNavigationSpanSent(page, 'router.push');
   await page.getByText('Go back home').click();
   await page.waitForURL('**/navigation', { waitUntil: 'commit' });
-  await expect(page.getByText('router.push()', { exact: true })).toBeEnabled();
-  await waitForIdleSpanEnd(page);
+  await expect(page.getByText('router.push()', { exact: true })).toBeVisible();
+  await pushSpanSentPromise;
   await page.goBack({ waitUntil: 'commit' });
 
   expect(await navigationSpanPromise).toBeDefined();
@@ -37,14 +38,17 @@ test('Creates a navigation span for browser-forward', async ({ page }) => {
   });
 
   await page.goto('/navigation');
+  await waitForNextjsHydration(page);
+  const pushSpanSentPromise = waitForNavigationSpanSent(page, 'router.push');
   await page.getByText('router.push()').click();
   await page.waitForURL('**/navigation/42/router-push', { waitUntil: 'commit' });
   await expect(page.getByText('hello world', { exact: true })).toBeVisible();
-  await waitForIdleSpanEnd(page);
+  await pushSpanSentPromise;
+  const backSpanSentPromise = waitForNavigationSpanSent(page, 'browser.popstate');
   await page.goBack({ waitUntil: 'commit' });
   await page.waitForURL('**/navigation', { waitUntil: 'commit' });
-  await expect(page.getByText('router.push()', { exact: true })).toBeEnabled();
-  await waitForIdleSpanEnd(page);
+  await expect(page.getByText('router.push()', { exact: true })).toBeVisible();
+  await backSpanSentPromise;
   await page.goForward({ waitUntil: 'commit' });
 
   expect(await navigationSpanPromise).toBeDefined();
