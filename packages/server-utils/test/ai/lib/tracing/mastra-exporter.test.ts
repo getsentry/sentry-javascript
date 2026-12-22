@@ -238,7 +238,7 @@ describe('SentryMastraExporter', () => {
       { role: 'assistant', parts: [{ type: 'text', content: 'hello' }] },
     ]);
     expect(json.data[GEN_AI_RESPONSE_TEXT]).toBe('hello');
-    expect(json.data[GEN_AI_SYSTEM_INSTRUCTIONS]).toBe('be brief');
+    expect(JSON.parse(String(json.data[GEN_AI_SYSTEM_INSTRUCTIONS]))).toEqual([{ type: 'text', content: 'be brief' }]);
   });
 
   it('keeps reasoning, tool calls and the final answer when a model reports a warning', async () => {

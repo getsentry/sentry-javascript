@@ -181,7 +181,10 @@ function addAgentAttributes(
 
   if (options.recordInputs) {
     // `prompt` is Mastra's legacy alias for the system prompt.
-    attributes[GEN_AI_SYSTEM_INSTRUCTIONS] = attrs.instructions ?? attrs.prompt;
+    const instructions = attrs.instructions ?? attrs.prompt;
+    attributes[GEN_AI_SYSTEM_INSTRUCTIONS] = instructions
+      ? JSON.stringify([{ type: 'text', content: instructions }])
+      : undefined;
     attributes[GEN_AI_INPUT_MESSAGES] = inputMessages(span.input, attrs.provider);
   }
   if (options.recordOutputs) {

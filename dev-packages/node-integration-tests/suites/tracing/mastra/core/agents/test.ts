@@ -102,7 +102,9 @@ describe.runIf(supports({ min: 22 }))('Mastra integration', () => {
               expect(container.items.find(span => span.is_segment && span.name === 'mastra-test')).toBeDefined();
               const spans = container.items.filter(span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.mastra');
               const agentSpan = spans.find(span => span.name === 'invoke_agent weather_agent')!;
-              expect(agentSpan.attributes[GEN_AI_SYSTEM_INSTRUCTIONS].value).toBe('You report the weather.');
+              expect(JSON.parse(String(agentSpan.attributes[GEN_AI_SYSTEM_INSTRUCTIONS].value))).toEqual([
+                { type: 'text', content: 'You report the weather.' },
+              ]);
 
               const chatSpan = spans.find(span => span.name === 'chat gpt-4o-mini')!;
               const prompt = { role: 'user', parts: [{ type: 'text', content: 'What is the weather in Berlin?' }] };
