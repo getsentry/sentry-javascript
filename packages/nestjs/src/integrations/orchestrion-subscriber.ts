@@ -162,10 +162,11 @@ export function subscribeToNestChannels(): void {
 
   DEBUG_BUILD && debug.log('[instrumentation:nestjs] subscribing to @nestjs channels');
 
+  const seenInterceptorContexts = new WeakSet<MinimalNestJsExecutionContext>();
+
   // @Injectable (middleware/guard/pipe/interceptor) and @Catch
   // (exception filter): both decorators share the
   // `(target) => {...}` inner-arrow shape.
-  const seenInterceptorContexts = new WeakSet<MinimalNestJsExecutionContext>();
 
   // App-creation span: `bindTracingChannelToSpan` opens the span on
   // `start`, makes it the active context for the bootstrap, and ends it
@@ -182,7 +183,6 @@ export function subscribeToNestChannels(): void {
   diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.NESTJS_APP_CREATION).subscribe({
     start(data) {
       const args = data.arguments;
-      if (!args) return;
 
       const hasAdapter = typeof (args[1] as { patch?: unknown } | undefined)?.patch === 'function';
       const index = hasAdapter ? 2 : 1;
