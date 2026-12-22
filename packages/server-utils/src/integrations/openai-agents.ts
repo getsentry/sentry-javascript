@@ -1,6 +1,7 @@
 import {
   ERROR_TYPE,
   GEN_AI_AGENT_NAME,
+  GEN_AI_CONVERSATION_ID,
   GEN_AI_OPERATION_NAME,
   GEN_AI_PIPELINE_NAME,
   GEN_AI_TOOL_CALL_ARGUMENTS,
@@ -15,6 +16,8 @@ import {
   captureException,
   defineIntegration,
   getActiveSpan,
+  getCurrentScope,
+  getIsolationScope,
   isError,
   startInactiveSpan,
   stringify,
@@ -35,7 +38,7 @@ interface Agent {
 }
 
 interface Runner {
-  config: { workflowName?: string };
+  config: { workflowName?: string; groupId?: string };
   on(event: 'agent_handoff', listener: (context: unknown, from: Agent, to: Agent) => void): void;
 }
 
@@ -89,7 +92,7 @@ function instrumentOpenAIAgents(options: GenAiOptions): void {
 function instrumentRuns(): void {
   const observedRunners = new WeakSet<Runner>();
 
-  bindTracingChannelToSpan(
+  const { channel } = bindTracingChannelToSpan(
     diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.OPENAI_AGENTS_RUN),
     data => {
       const runner = data.self as Runner;
@@ -102,6 +105,7 @@ function instrumentRuns(): void {
       const [agent, input] = data.arguments as [Agent, { currentAgent?: Agent } | undefined];
       const { workflowName } = runner.config;
       const span = startAgentSpan(input?.currentAgent ?? agent, {
+        [GEN_AI_CONVERSATION_ID]: getConversationId(data),
         [GEN_AI_PIPELINE_NAME]: workflowName === DEFAULT_WORKFLOW_NAME ? undefined : workflowName,
       });
       agentRuns.set(span, undefined);
@@ -128,6 +132,25 @@ function instrumentRuns(): void {
       },
     },
   );
+
+  // This runs in the async context of the run, so the scope is its own and gives the id to all its spans.
+  channel.start.subscribe(message => {
+    const scope = getCurrentScope();
+    // An id from `Sentry.setConversationId()` or from an outer run wins.
+    if (!scope.getScopeData().conversationId && !getIsolationScope().getScopeData().conversationId) {
+      scope.setConversationId(getConversationId(message as OrchestrionChannelContext));
+    }
+  });
+}
+
+function getConversationId(data: OrchestrionChannelContext): string | undefined {
+  const [, input, options] = data.arguments as [
+    Agent,
+    { _conversationId?: string } | undefined,
+    { conversationId?: string } | undefined,
+  ];
+  // A run that resumes from its `RunState`, for example after an approval, stays in the conversation of that state.
+  return options?.conversationId ?? input?._conversationId ?? (data.self as Runner).config.groupId;
 }
 
 function instrumentTools(options: GenAiOptions): void {
@@ -231,7 +254,7 @@ function handOff(agent: Agent): void {
 /**
  * Adds tracing for agent runs, handoffs and function tool calls made with the OpenAI Agents SDK (`@openai/agents`
  * >=0.5.0 <1). The model calls of an agent are nested in its span when their client is traced too, for example by
- * `openAIIntegration`.
+ * `openAIIntegration`. Runs with the same `conversationId`, or `groupId` on their `Runner`, share a conversation.
  *
  * Errors that a tool throws are reported when the SDK gives them to the model instead of the app. Tool arguments and
  * results are recorded according to `dataCollection.genAI`, unless `recordInputs` or `recordOutputs` is set.
