@@ -213,6 +213,8 @@ export interface GenAiOutputMessage {
   toolCalls?: unknown[];
   /** Recorded as `finish_reason` on the message, per the `gen_ai.output.messages` schema. */
   finishReason?: string;
+  /** Parts recorded as they are, after the text, such as a `blob` part for media output. */
+  parts?: Array<Record<string, unknown>>;
 }
 
 /**
@@ -240,12 +242,14 @@ function buildOutputMessage({
   responseText,
   toolCalls,
   finishReason,
+  parts: extraParts,
 }: GenAiOutputMessage): Record<string, unknown> | undefined {
   const parts: Array<Record<string, unknown>> = [];
 
   if (typeof responseText === 'string' && responseText.length > 0) {
     parts.push({ type: 'text', content: responseText });
   }
+  parts.push(...(extraParts ?? []));
 
   if (Array.isArray(toolCalls)) {
     for (const toolCall of toolCalls) {
