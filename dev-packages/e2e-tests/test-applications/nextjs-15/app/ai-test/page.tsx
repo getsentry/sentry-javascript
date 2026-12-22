@@ -1,76 +1,87 @@
-import { generateText } from 'ai';
-import { MockLanguageModelV1 } from 'ai/test';
+import { generateText, tool } from 'ai';
+import { MockLanguageModelV4 } from 'ai/test';
 import { z } from 'zod';
 import * as Sentry from '@sentry/nextjs';
 
 export const dynamic = 'force-dynamic';
 
 async function runAITest() {
-  // First span - telemetry should be enabled automatically but no input/output recorded by default
   const result1 = await generateText({
-    model: new MockLanguageModelV1({
+    model: new MockLanguageModelV4({
       doGenerate: async () => ({
-        rawCall: { rawPrompt: null, rawSettings: {} },
-        finishReason: 'stop',
-        usage: { promptTokens: 10, completionTokens: 20 },
-        text: 'First span here!',
+        finishReason: { unified: 'stop', raw: 'stop' },
+        usage: {
+          inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
+          outputTokens: { total: 20, text: 20, reasoning: 0 },
+        },
+        content: [{ type: 'text', text: 'First span here!' }],
+        warnings: [],
       }),
     }),
     prompt: 'Where is the first span?',
   });
 
-  // Second span - explicitly enabled telemetry, should record inputs/outputs
+  // Telemetry explicitly enabled
   const result2 = await generateText({
-    experimental_telemetry: { isEnabled: true },
-    model: new MockLanguageModelV1({
+    telemetry: { isEnabled: true },
+    model: new MockLanguageModelV4({
       doGenerate: async () => ({
-        rawCall: { rawPrompt: null, rawSettings: {} },
-        finishReason: 'stop',
-        usage: { promptTokens: 10, completionTokens: 20 },
-        text: 'Second span here!',
+        finishReason: { unified: 'stop', raw: 'stop' },
+        usage: {
+          inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
+          outputTokens: { total: 20, text: 20, reasoning: 0 },
+        },
+        content: [{ type: 'text', text: 'Second span here!' }],
+        warnings: [],
       }),
     }),
     prompt: 'Where is the second span?',
   });
 
-  // Third span - with tool calls and tool results
+  // With tool calls and tool results
   const result3 = await generateText({
-    model: new MockLanguageModelV1({
+    model: new MockLanguageModelV4({
       doGenerate: async () => ({
-        rawCall: { rawPrompt: null, rawSettings: {} },
-        finishReason: 'tool-calls',
-        usage: { promptTokens: 15, completionTokens: 25 },
-        text: 'Tool call completed!',
-        toolCalls: [
+        finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
+        usage: {
+          inputTokens: { total: 15, noCache: 15, cacheRead: 0, cacheWrite: 0 },
+          outputTokens: { total: 25, text: 25, reasoning: 0 },
+        },
+        content: [
+          { type: 'text', text: 'Tool call completed!' },
           {
-            toolCallType: 'function',
+            type: 'tool-call',
             toolCallId: 'call-1',
             toolName: 'getWeather',
-            args: '{ "location": "San Francisco" }',
+            input: JSON.stringify({ location: 'San Francisco' }),
           },
         ],
+        warnings: [],
       }),
     }),
     tools: {
-      getWeather: {
-        parameters: z.object({ location: z.string() }),
-        execute: async args => {
-          return `Weather in ${args.location}: Sunny, 72°F`;
+      getWeather: tool({
+        inputSchema: z.object({ location: z.string() }),
+        execute: async ({ location }) => {
+          return `Weather in ${location}: Sunny, 72°F`;
         },
-      },
+      }),
     },
     prompt: 'What is the weather in San Francisco?',
   });
 
-  // Fourth span - explicitly disabled telemetry, should not be captured
+  // Telemetry explicitly disabled, should not be captured
   const result4 = await generateText({
-    experimental_telemetry: { isEnabled: false },
-    model: new MockLanguageModelV1({
+    telemetry: { isEnabled: false },
+    model: new MockLanguageModelV4({
       doGenerate: async () => ({
-        rawCall: { rawPrompt: null, rawSettings: {} },
-        finishReason: 'stop',
-        usage: { promptTokens: 10, completionTokens: 20 },
-        text: 'Third span here!',
+        finishReason: { unified: 'stop', raw: 'stop' },
+        usage: {
+          inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
+          outputTokens: { total: 20, text: 20, reasoning: 0 },
+        },
+        content: [{ type: 'text', text: 'Third span here!' }],
+        warnings: [],
       }),
     }),
     prompt: 'Where is the third span?',

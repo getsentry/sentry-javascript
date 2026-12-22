@@ -1,5 +1,5 @@
-import { generateText } from 'ai';
-import { MockLanguageModelV1 } from 'ai/test';
+import { generateText, tool } from 'ai';
+import { MockLanguageModelV4 } from 'ai/test';
 import { z } from 'zod';
 import * as Sentry from '@sentry/nextjs';
 
@@ -7,31 +7,33 @@ export const dynamic = 'force-dynamic';
 
 // Error trace handling in tool calls
 async function runAITest() {
-  const result = await generateText({
-    experimental_telemetry: { isEnabled: true },
-    model: new MockLanguageModelV1({
+  await generateText({
+    model: new MockLanguageModelV4({
       doGenerate: async () => ({
-        rawCall: { rawPrompt: null, rawSettings: {} },
-        finishReason: 'tool-calls',
-        usage: { promptTokens: 15, completionTokens: 25 },
-        text: 'Tool call completed!',
-        toolCalls: [
+        finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
+        usage: {
+          inputTokens: { total: 15, noCache: 15, cacheRead: 0, cacheWrite: 0 },
+          outputTokens: { total: 25, text: 25, reasoning: 0 },
+        },
+        content: [
+          { type: 'text', text: 'Tool call completed!' },
           {
-            toolCallType: 'function',
+            type: 'tool-call',
             toolCallId: 'call-1',
             toolName: 'getWeather',
-            args: '{ "location": "San Francisco" }',
+            input: JSON.stringify({ location: 'San Francisco' }),
           },
         ],
+        warnings: [],
       }),
     }),
     tools: {
-      getWeather: {
-        parameters: z.object({ location: z.string() }),
-        execute: async args => {
+      getWeather: tool({
+        inputSchema: z.object({ location: z.string() }),
+        execute: async (): Promise<string> => {
           throw new Error('Tool call failed');
         },
-      },
+      }),
     },
     prompt: 'What is the weather in San Francisco?',
   });
