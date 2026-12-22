@@ -287,12 +287,20 @@ describe('SentryMastraExporter', () => {
     ]);
   });
 
-  it('records the tool results of the model input without the AI SDK wrapper', async () => {
+  it('records media, tool results and unknown parts of the model input as gen_ai parts', async () => {
     const span = makeSpan({
       type: 'model_generation',
-      attributes: { model: 'gpt-5' },
+      attributes: { model: 'gpt-5', provider: 'openai' },
       input: {
         messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'image', image: new URL('https://example.com/map.png') },
+              { type: 'file', data: new Uint8Array([1, 2]), mediaType: 'application/pdf' },
+              { type: 'image', image: 'data:image/png;base64,AAAA' },
+            ],
+          },
           {
             role: 'assistant',
             content: [{ type: 'tool-call', toolCallId: 'call-1', toolName: 'weather', input: { city: 'Berlin' } }],
@@ -301,6 +309,7 @@ describe('SentryMastraExporter', () => {
             role: 'tool',
             content: [
               { type: 'tool-result', toolCallId: 'call-1', toolName: 'weather', output: { type: 'json', value: 22 } },
+              { type: 'tool-approval-response', approvalId: 'a-1', approved: true },
             ],
           },
         ],
@@ -309,15 +318,60 @@ describe('SentryMastraExporter', () => {
     await run(started(span), ended(span));
 
     expect(JSON.parse(String(spanToStaticSpanJSON(endedSpans[0]!).data[GEN_AI_INPUT_MESSAGES]))).toEqual([
+      {
+        role: 'user',
+        parts: [
+          { type: 'uri', modality: 'image', uri: 'https://example.com/map.png' },
+          { type: 'blob', mime_type: 'application/pdf' },
+          { type: 'blob', modality: 'image', mime_type: 'image/png' },
+        ],
+      },
       { role: 'assistant', parts: [{ type: 'tool_call', name: 'weather', arguments: { city: 'Berlin' } }] },
-      { role: 'tool', parts: [{ type: 'tool_call_response', response: 22 }] },
+      {
+        role: 'tool',
+        parts: [
+          { type: 'tool_call_response', response: 22 },
+          { type: 'openai.tool-approval-response', approvalId: 'a-1', approved: true },
+        ],
+      },
     ]);
   });
 
-  it('keeps structured content when text alone would lose part of the response', async () => {
-    const output = { text: 'forecast', object: { temperature: 22 }, files: [{ name: 'forecast.csv' }] };
-    const input = { messages: [{ role: 'user', content: 'hi' }], files: [{ name: 'readings.csv' }] };
-    const span = makeSpan({ input, output });
+  it('records structured output, files and sources of a reply as gen_ai parts', async () => {
+    const span = makeSpan({
+      type: 'model_generation',
+      attributes: { model: 'gpt-5', provider: 'openai' },
+      output: {
+        text: '',
+        object: { temperature: 22 },
+        files: [{ type: 'file', runId: 'run-1', payload: { data: 'AAAA', mimeType: 'image/png' } }],
+        sources: [
+          {
+            type: 'source',
+            runId: 'run-1',
+            payload: { id: 's-1', sourceType: 'url', url: 'https://example.com', providerMetadata: {} },
+          },
+        ],
+      },
+    });
+    await run(started(span), ended(span));
+
+    expect(JSON.parse(String(spanToStaticSpanJSON(endedSpans[0]!).data[GEN_AI_OUTPUT_MESSAGES]))).toEqual([
+      {
+        role: 'assistant',
+        parts: [
+          { type: 'text', content: '{"temperature":22}' },
+          { type: 'blob', modality: 'image', mime_type: 'image/png' },
+          { type: 'openai.source', id: 's-1', sourceType: 'url', url: 'https://example.com' },
+        ],
+      },
+    ]);
+  });
+
+  it('keeps the record of a workflow, which is not a chat message', async () => {
+    const input = { city: 'Berlin' };
+    const output = { text: 'forecast', temperature: 22 };
+    const span = makeSpan({ type: 'workflow_run', entityName: 'weather_workflow', input, output });
     await run(started(span), ended(span));
 
     const json = spanToStaticSpanJSON(endedSpans[0]!);

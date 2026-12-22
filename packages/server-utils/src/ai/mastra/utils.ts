@@ -182,10 +182,10 @@ function addAgentAttributes(
   if (options.recordInputs) {
     // `prompt` is Mastra's legacy alias for the system prompt.
     attributes[GEN_AI_SYSTEM_INSTRUCTIONS] = attrs.instructions ?? attrs.prompt;
-    attributes[GEN_AI_INPUT_MESSAGES] = inputMessages(span.input);
+    attributes[GEN_AI_INPUT_MESSAGES] = inputMessages(span.input, attrs.provider);
   }
   if (options.recordOutputs) {
-    attributes[GEN_AI_OUTPUT_MESSAGES] = outputMessages(span.output);
+    attributes[GEN_AI_OUTPUT_MESSAGES] = outputMessages(span.output, attrs.provider);
     // oxlint-disable-next-line typescript/no-deprecated -- still emitted by the other AI integrations
     attributes[GEN_AI_RESPONSE_TEXT] = responseText(span.output);
   }
@@ -222,10 +222,10 @@ function addModelAttributes(
   Object.assign(attributes, getUsageAttributes(attrs.usage));
 
   if (options.recordInputs) {
-    attributes[GEN_AI_INPUT_MESSAGES] = inputMessages(span.input);
+    attributes[GEN_AI_INPUT_MESSAGES] = inputMessages(span.input, attrs.provider);
   }
   if (options.recordOutputs) {
-    attributes[GEN_AI_OUTPUT_MESSAGES] = outputMessages(span.output);
+    attributes[GEN_AI_OUTPUT_MESSAGES] = outputMessages(span.output, attrs.provider);
     // oxlint-disable-next-line typescript/no-deprecated -- still emitted by the other AI integrations
     attributes[GEN_AI_RESPONSE_TEXT] = responseText(span.output);
   }
