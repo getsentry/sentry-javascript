@@ -12,7 +12,6 @@ export default Sentry.withSentry(
     tunnel: `http://localhost:3031/`, // proxy server
     tracesSampleRate: 1.0,
     tracePropagationTargets: ['http://localhost:3030/propagation/test-outgoing-fetch/check'],
-    integrations: [Sentry.vercelAIIntegration()],
   }),
   handler,
 );
