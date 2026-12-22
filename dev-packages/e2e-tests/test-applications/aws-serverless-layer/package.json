@@ -17,8 +17,8 @@
     "@sentry/aws-serverless": "link:../../../../packages/aws-serverless/build/aws/dist-serverless/",
     "aws-cdk-lib": "^2.210.0",
     "constructs": "^10.4.2",
-    "glob": "^11.0.3",
-    "rimraf": "^5.0.10"
+    "glob": "^15.0.9",
+    "rimraf": "^6.1.6"
   },
   "sentryTest": {
     "needs-browser": false,
