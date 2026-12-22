@@ -141,7 +141,7 @@ sentryTest(
 );
 
 sentryTest(
-  'captures INP with unknown target name when navigation removes element from DOM',
+  'captures INP with the component name when navigation removes element from DOM',
   async ({ browserName, getLocalTestUrl, page }) => {
     if (!supportedBrowsers.includes(browserName)) {
       sentryTest.skip();
@@ -199,7 +199,7 @@ sentryTest(
     const pageloadSpanId = inpSpan.parent_span_id;
 
     expect(inpSpan).toEqual({
-      name: 'Click',
+      name: 'NavigationLink',
       span_id: expect.stringMatching(/^[\da-f]{16}$/),
       trace_id: expect.stringMatching(/^[\da-f]{32}$/),
       parent_span_id: expect.stringMatching(/^[\da-f]{16}$/),
@@ -212,6 +212,7 @@ sentryTest(
         [SENTRY_ORIGIN]: { value: 'auto.ui.browser.inp', type: 'string' },
         [SENTRY_OP]: { value: UI_INTERACTION_CLICK, type: 'string' },
         [BROWSER_WEB_VITAL_INP_TARGET]: { value: 'body > nav#navigation > NavigationLink', type: 'string' },
+        [UI_COMPONENT_NAME]: { value: 'NavigationLink', type: 'string' },
         [SENTRY_EXCLUSIVE_TIME]: { value: inpValue, type: expect.stringMatching(/^(integer)|(double)$/) },
         [BROWSER_WEB_VITAL_INP_VALUE]: { value: inpValue, type: expect.stringMatching(/^(integer)|(double)$/) },
         [BROWSER_WEB_VITAL_INP_INTERACTION_TYPE]: { value: 'click', type: 'string' },
