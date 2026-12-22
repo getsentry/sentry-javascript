@@ -13,7 +13,7 @@ export const openRouterConfig = /* @__PURE__ */ (() =>
       module: { ...MODULE, filePath: 'esm/sdk/chat.js' },
       functionQuery: { className: 'Chat', methodName: 'send', kind: 'Auto' as const },
     },
-    // Before 1.2, `responses.js` held `beta.responses`; it now holds the top-level `responses`.
+    // Before 1.1, `responses.js` held `beta.responses`; it now holds the top-level `responses`.
     {
       channelName: 'responses',
       module: { ...MODULE, filePath: 'esm/sdk/responses.js' },

@@ -59,6 +59,7 @@ describe('OpenRouter integration', () => {
               'openai/gpt-beta-responses',
               'openai/gpt-byok',
               'openai/gpt-responses',
+              'openai/gpt-responses-error',
               'openai/gpt-responses-failed',
               'openai/gpt-responses-stream',
               'openai/gpt-signature',
@@ -160,6 +161,12 @@ describe('OpenRouter integration', () => {
             const failedResponsesSpan = spans['openai/gpt-responses-failed'];
             expect(failedResponsesSpan!.status).toBe('error');
             expect(failedResponsesSpan!.attributes[GEN_AI_RESPONSE_FINISH_REASONS]?.value).toBe('["failed"]');
+
+            // An `error` event ends the stream before its last event, so the response never reached a status.
+            const erroredResponsesSpan = spans['openai/gpt-responses-error'];
+            expect(erroredResponsesSpan!.status).toBe('error');
+            expect(erroredResponsesSpan!.attributes[GEN_AI_RESPONSE_ID]?.value).toBe('resp-openai-gpt-responses-error');
+            expect(erroredResponsesSpan!.attributes[GEN_AI_RESPONSE_FINISH_REASONS]).toBeUndefined();
           },
         })
         .start()
@@ -231,6 +238,31 @@ describe('OpenRouter integration', () => {
               responsesOutputMessages,
             );
             expect(spans['openai/gpt-responses-failed']!.attributes['test.end']?.value).toBe('error');
+
+            // The output that arrived before the `error` event.
+            expect(getAttributeValues(spans['openai/gpt-responses-error'])).toMatchObject({
+              [GEN_AI_OUTPUT_MESSAGES]: JSON.stringify([
+                { role: 'assistant', parts: [{ type: 'text', content: 'Let me check' }] },
+              ]),
+              'test.end': 'error',
+            });
+
+            expect(getAttributeValues(spans['openai/gpt-beta-responses'])).toMatchObject({
+              [GEN_AI_SYSTEM_INSTRUCTIONS]: JSON.stringify([
+                { type: 'text', content: 'You are a helpful assistant.' },
+                { type: 'text', content: 'Answer in one sentence.' },
+              ]),
+              [GEN_AI_INPUT_MESSAGES]: '[{"role":"user","content":"What is the weather in Paris?"}]',
+              [GEN_AI_OUTPUT_MESSAGES]: JSON.stringify([
+                {
+                  role: 'assistant',
+                  parts: [
+                    { type: 'text', content: 'I cannot share the weather.' },
+                    { type: 'tool_call', id: 'call_2', name: 'run_query', arguments: 'weather Paris' },
+                  ],
+                },
+              ]),
+            });
           },
         })
         .start()

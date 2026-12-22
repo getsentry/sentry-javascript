@@ -7,6 +7,19 @@ import { traceEventStream } from '../core/trace-event-stream';
 import { getErrorStatus } from '../core/utils';
 import { addResponseAttributes } from './utils';
 
+const FINAL_EVENTS = ['response.completed', 'response.incomplete', 'response.failed'];
+
+interface StreamState {
+  /** The response of the last event, which carries the whole response. */
+  final?: Record<string, unknown>;
+  /** The response of an earlier event, such as `response.created`, which still has no output. */
+  partial?: Record<string, unknown>;
+  text: string;
+  /** Output items by id, with the arguments streamed so far. */
+  items: Map<unknown, Record<string, unknown>>;
+  error?: Record<string, unknown>;
+}
+
 /** Text, reasoning and tool-call arguments stream as `*.delta` events; a tool call's name comes with its output item. */
 function isOutputEvent(event: Record<string, unknown>): boolean {
   const { type, item } = event;
@@ -20,6 +33,48 @@ function isOutputEvent(event: Record<string, unknown>): boolean {
     return isObjectLike(item) && item.type === 'function_call' && !!item.name;
   }
   return type === 'response.image_generation_call.partial_image';
+}
+
+function processEvent(event: Record<string, unknown>, state: StreamState, recordOutputs: boolean): void {
+  const { type, response, delta } = event;
+  if (isObjectLike(response)) {
+    if (FINAL_EVENTS.includes(type as string)) {
+      state.final = response;
+    } else {
+      state.partial = response;
+    }
+    if (type === 'response.failed') {
+      state.error = isObjectLike(response.error) ? response.error : event;
+    }
+  }
+  if (type === 'error') {
+    state.error = event;
+  }
+  if (!recordOutputs) {
+    return;
+  }
+  if (type === 'response.output_text.delta' && typeof delta === 'string') {
+    state.text += delta;
+  }
+  if (type === 'response.output_item.added' && isObjectLike(event.item)) {
+    state.items.set(event.item.id, { ...event.item, arguments: '' });
+  }
+  const item = state.items.get(event.itemId);
+  if (type === 'response.function_call_arguments.delta' && item && typeof delta === 'string') {
+    item.arguments += delta;
+  }
+}
+
+/** A stream that stopped before its last event: the output that arrived, in the shape of a response. */
+function toPartialResponse(state: StreamState): Record<string, unknown> {
+  return {
+    id: state.partial?.id,
+    model: state.partial?.model,
+    output: [
+      { type: 'message', content: [{ type: 'output_text', text: state.text }] },
+      ...[...state.items.values()].filter(item => item.type === 'function_call'),
+    ],
+  };
 }
 
 /**
@@ -36,8 +91,7 @@ export function instrumentResponsesStream(
   abortSignal: AbortSignal | undefined,
   onEnd: (result: GenAiSpanResult<unknown>) => void,
 ): boolean {
-  let response: unknown;
-  let error: Record<string, unknown> | undefined;
+  const state: StreamState = { text: '', items: new Map() };
 
   return traceEventStream(
     stream,
@@ -48,20 +102,13 @@ export function instrumentResponsesStream(
       if (isOutputEvent(event)) {
         recordTimeToFirstChunk(span);
       }
-      if (isObjectLike(event.response)) {
-        response = event.response;
-        if (event.type === 'response.failed') {
-          error = isObjectLike(event.response.error) ? event.response.error : event;
-        }
-      }
-      if (event.type === 'error') {
-        error = event;
-      }
+      processEvent(event, state, recordOutputs);
     },
     result => {
       span.setAttribute(GEN_AI_RESPONSE_STREAMING, true);
-      addResponseAttributes(span, response, recordOutputs);
+      addResponseAttributes(span, state.final ?? toPartialResponse(state), recordOutputs);
 
+      const { error } = state;
       if ('error' in result) {
         span.setStatus(getErrorStatus(abortSignal));
       } else if (error) {

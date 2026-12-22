@@ -200,6 +200,37 @@ function failedResponsesStream(model) {
   ];
 }
 
+// An `error` event can end the stream before the last event, after some output arrived.
+function erroringResponsesStream(model) {
+  return [
+    {
+      type: 'response.created',
+      response: responsesResult(model, { status: 'in_progress', output: [], usage: null, completed_at: null }),
+    },
+    {
+      type: 'response.output_text.delta',
+      item_id: 'msg_1',
+      output_index: 0,
+      content_index: 0,
+      delta: 'Let me check',
+      logprobs: [],
+    },
+    { type: 'error', code: 'server_error', message: 'Provider disconnected', param: null },
+  ].map((event, index) => ({ ...event, sequence_number: index }));
+}
+
+// A refusal and a call of a tool with `type: 'custom'`, which takes free-form input.
+const refusalOutput = [
+  {
+    type: 'message',
+    id: 'msg_1',
+    role: 'assistant',
+    status: 'completed',
+    content: [{ type: 'refusal', refusal: 'I cannot share the weather.' }],
+  },
+  { type: 'custom_tool_call', id: 'ctc_1', call_id: 'call_2', name: 'run_query', input: 'weather Paris' },
+];
+
 function startMockApi() {
   const app = express();
   app.use(express.json());
@@ -259,13 +290,16 @@ function startMockApi() {
   app.post('/responses', (req, res) => {
     const { model, stream } = req.body;
     if (stream) {
-      streamSseEvents(
-        res,
-        model === 'openai/gpt-responses-failed' ? failedResponsesStream(model) : responsesStream(model),
-      );
+      const events =
+        model === 'openai/gpt-responses-failed'
+          ? failedResponsesStream(model)
+          : model === 'openai/gpt-responses-error'
+            ? erroringResponsesStream(model)
+            : responsesStream(model);
+      streamSseEvents(res, events);
       return;
     }
-    res.send(responsesResult(model));
+    res.send(responsesResult(model, model === 'openai/gpt-beta-responses' ? { output: refusalOutput } : {}));
   });
 
   return startMockServer(app);
@@ -322,9 +356,19 @@ async function run() {
       maxOutputTokens: 100,
     };
     await client.responses.send({ responsesRequest });
-    await client.beta.responses.send({ responsesRequest: { ...responsesRequest, model: 'openai/gpt-beta-responses' } });
+    // A system message in `input` adds to `instructions`.
+    await client.beta.responses.send({
+      responsesRequest: {
+        ...responsesRequest,
+        model: 'openai/gpt-beta-responses',
+        input: [
+          { role: 'system', content: 'Answer in one sentence.' },
+          { role: 'user', content: 'What is the weather in Paris?' },
+        ],
+      },
+    });
 
-    for (const model of ['openai/gpt-responses-stream', 'openai/gpt-responses-failed']) {
+    for (const model of ['openai/gpt-responses-stream', 'openai/gpt-responses-failed', 'openai/gpt-responses-error']) {
       const stream = await client.responses.send({ responsesRequest: { ...responsesRequest, model, stream: true } });
       for await (const _event of stream) {
         // drain the stream

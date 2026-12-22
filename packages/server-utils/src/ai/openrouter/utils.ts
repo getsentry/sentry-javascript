@@ -95,15 +95,19 @@ export function extractRequestAttributes(
     // The Responses API takes `input`, as a string or a list of items, and its system prompt as `instructions`.
     const input = typeof request.input === 'string' ? [{ role: 'user', content: request.input }] : request.input;
     const messages = request.messages ?? input;
+    const instructions: unknown[] =
+      typeof request.instructions === 'string' && request.instructions
+        ? [{ type: 'text', content: request.instructions }]
+        : [];
     if (Array.isArray(messages) && messages.length > 0) {
       const { systemInstructions, filteredMessages } = extractSystemInstructions(messages);
       if (systemInstructions) {
-        attributes[GEN_AI_SYSTEM_INSTRUCTIONS] = systemInstructions;
+        instructions.push(...(JSON.parse(systemInstructions) as unknown[]));
       }
       attributes[GEN_AI_INPUT_MESSAGES] = stringify(filteredMessages);
     }
-    if (typeof request.instructions === 'string' && request.instructions) {
-      attributes[GEN_AI_SYSTEM_INSTRUCTIONS] = JSON.stringify([{ type: 'text', content: request.instructions }]);
+    if (instructions.length > 0) {
+      attributes[GEN_AI_SYSTEM_INSTRUCTIONS] = JSON.stringify(instructions);
     }
   }
 
@@ -165,13 +169,16 @@ function addResponsesOutput(
 
   if (recordOutputs) {
     const items = output.filter(isObjectLike);
+    // A refusal is the model's answer too, so it is recorded as text.
     const responseText = items
-      .filter(item => item.type === 'message')
-      .map(item => contentToString(item.content))
+      .filter(item => item.type === 'message' && Array.isArray(item.content))
+      .flatMap(item => (item.content as unknown[]).filter(isObjectLike))
+      .map(part => (typeof part.text === 'string' ? part.text : typeof part.refusal === 'string' ? part.refusal : ''))
       .join('');
+    // Custom tools take free-form `input` instead of JSON `arguments`.
     const toolCalls = items
-      .filter(item => item.type === 'function_call')
-      .map(item => ({ id: item.callId, name: item.name, arguments: item.arguments }));
+      .filter(item => item.type === 'function_call' || item.type === 'custom_tool_call')
+      .map(item => ({ id: item.callId, name: item.name, arguments: item.arguments ?? item.input }));
     setOutputMessagesAttribute(span, { responseText, toolCalls });
   }
 }
