@@ -19,6 +19,29 @@ test('Should create a span for node route handlers', async ({ request }) => {
   expect(routehandlerSpan.attributes['http.request.header.x-charly']?.value).toEqual(['gomez']);
 });
 
+test('Should create a span for edge route handlers', async ({ request }) => {
+  test.skip(getRuntime() === 'cloudflare', 'OpenNext runs no edge runtime routes on Workers');
+  test.skip(
+    isTurbopackDevMode,
+    'With `experimental.sri`, the Next.js Turbopack dev server fails to run edge routes: it cannot find `subresource-integrity-manifest.js`',
+  );
+
+  // Turbopack builds don't wrap edge route handlers, so the handler runs in the root span Next.js starts for it
+  const routehandlerSpanPromise = waitForStreamedSpan('nextjs-16', span => {
+    const name = span.attributes['turbopack']?.value
+      ? 'executing api route (app) /route-handler/[xoxo]/edge'
+      : 'GET /route-handler/[xoxo]/edge';
+    return span.name === name && span.is_segment;
+  });
+
+  const response = await request.get('/route-handler/123/edge');
+  expect(await response.json()).toStrictEqual({ message: 'Hello Edge Route Handler' });
+
+  const routehandlerSpan = await routehandlerSpanPromise;
+
+  expect(routehandlerSpan.status).toBe('ok');
+});
+
 test('Should report an error with a parameterized span name for a throwing route handler', async ({ request }) => {
   test.skip(isTurbopackDevMode, 'Turbopack intermittently returns 404 for dynamic routes in dev mode');
 
