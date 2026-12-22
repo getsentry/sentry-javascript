@@ -126,7 +126,7 @@ export interface PiTelemetrySpan extends PiTelemetryContext {
 
 export interface PiHarnessOptions {
   registry?: PiRegistryReader;
-  onReport?: (report: unknown, ...rest: unknown[]) => void;
+  onReport?: (error: unknown) => void;
   /** Read by pi-durable 1.4.0 and later. */
   telemetry?: PiTelemetryContext;
 }

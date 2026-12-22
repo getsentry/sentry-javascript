@@ -74,8 +74,6 @@ export interface PiRuns {
   harnessId: string;
   /** The name of the agent that the conversations no tool call created run, when a framework gave one. */
   agentName?: string;
-  /** The origin of the run and tool spans, and the mechanism type of the errors captured in the Harness. */
-  origin: string;
   active: Map<unknown, PiRun>;
   /** The `appConversationId` of the last run of each conversation that had one. */
   appConversationIds: Map<unknown, string>;
@@ -121,11 +119,10 @@ export interface PiToolCall {
   returned?: PiToolResultMessage;
 }
 
-export function createRuns(agentName?: string, origin: string = PI_DURABLE_ORIGIN): PiRuns {
+export function createRuns(agentName?: string): PiRuns {
   return {
     harnessId: uuid4(),
     agentName,
-    origin,
     active: new Map(),
     appConversationIds: new Map(),
     owners: new Map(),
@@ -187,7 +184,7 @@ export function startRun(conversationId: unknown, runs: PiRuns, carrier?: PiTele
       op: GEN_AI_INVOKE_AGENT,
       ...(parentSpan ? { parentSpan } : {}),
       attributes: {
-        [SENTRY_ORIGIN]: runs.origin,
+        [SENTRY_ORIGIN]: PI_DURABLE_ORIGIN,
         [GEN_AI_OPERATION_NAME]: 'invoke_agent',
         ...(agentName ? { [GEN_AI_AGENT_NAME]: agentName } : {}),
         [GEN_AI_CONVERSATION_ID]: appConversationId ?? toSentryConversationId(runs, conversationId),

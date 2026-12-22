@@ -6,7 +6,6 @@ import { cronChannels } from './config/cron';
 import { dataloaderChannels } from './config/dataloader';
 import { expressChannels } from './config/express';
 import { firebaseChannels } from './config/firebase';
-import { flueChannels } from './config/flue';
 import { genericPoolChannels } from './config/generic-pool';
 import { googleGenAiChannels } from './config/google-genai';
 import { graphqlChannels } from './config/graphql';
@@ -73,7 +72,6 @@ export const CHANNELS = /* @__PURE__ */ (() =>
     ...dataloaderChannels,
     ...expressChannels,
     ...firebaseChannels,
-    ...flueChannels,
     ...genericPoolChannels,
     ...googleGenAiChannels,
     ...graphqlChannels,
