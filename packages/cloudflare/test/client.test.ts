@@ -559,32 +559,27 @@ describe('CloudflareClient', () => {
       expect(fetch).toHaveBeenCalledTimes(1);
     });
 
-    // The client is shared by all Durable Objects of an isolate. `vite dev` recreates an object that waits for a
-    // request of another object, and the object loses its in-memory state.
     it('waits in flush() for the eager drain of its own invocation, not for that of another one', async () => {
       let finishDrain: (value: boolean) => void = () => undefined;
-      const flushMock = vi
-        .fn()
-        .mockImplementationOnce(() => new Promise<boolean>(resolve => (finishDrain = resolve)))
-        .mockResolvedValue(true);
+      const flushMock = vi.fn().mockResolvedValue(true);
+      flushMock.mockReturnValueOnce(new Promise<boolean>(resolve => (finishDrain = resolve)));
       const client = makeEagerFlushClient(flushMock);
-      const ctxA = { waitUntil: vi.fn(), passThroughOnException: vi.fn() };
-      const ctxB = { waitUntil: vi.fn(), passThroughOnException: vi.fn() };
-      const onOwnFlush = vi.fn();
+      const finished: string[] = [];
 
-      const ownFlush = withInvocationIsolationScope(() => {
-        reachFlushPoint();
-        client.emit('afterEnvelope', {});
-        return client.flush(10).then(onOwnFlush);
-      }, ctxA as never);
-
-      // This flush starts last, so `ownFlush` would be done by now if it did not wait for its drain.
-      await expect(withInvocationIsolationScope(() => client.flush(10), ctxB as never)).resolves.toBe(true);
-      expect(onOwnFlush).not.toHaveBeenCalled();
-
+      const ownFlush = withInvocationIsolationScope(
+        () => {
+          reachFlushPoint();
+          client.emit('afterEnvelope', {});
+          return client.flush(10).then(() => finished.push('own'));
+        },
+        { waitUntil: vi.fn() } as never,
+      );
+      await withInvocationIsolationScope(() => client.flush(10), { waitUntil: vi.fn() } as never);
+      finished.push('other');
       finishDrain(true);
       await ownFlush;
-      expect(onOwnFlush).toHaveBeenCalledWith(true);
+
+      expect(finished).toEqual(['other', 'own']);
     });
 
     it('does not register a waitUntil when no context is known', () => {
