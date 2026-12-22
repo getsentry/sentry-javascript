@@ -19,24 +19,6 @@ test('Should create a span for node route handlers', async ({ request }) => {
   expect(routehandlerSpan.attributes['http.request.header.x-charly']?.value).toEqual(['gomez']);
 });
 
-test('Should create a span for edge route handlers', async ({ request }) => {
-  // This test only works for webpack builds on non-async param extraction
-  // todo: check if we can set request headers for edge on sdkProcessingMetadata
-  test.skip();
-  const routehandlerSpanPromise = waitForStreamedSpan('nextjs-16', span => {
-    return span.name === 'GET /route-handler/[xoxo]/edge' && span.is_segment;
-  });
-
-  const response = await request.get('/route-handler/123/edge', { headers: { 'x-charly': 'gomez' } });
-  expect(await response.json()).toStrictEqual({ message: 'Hello Edge Route Handler' });
-
-  const routehandlerSpan = await routehandlerSpanPromise;
-
-  expect(routehandlerSpan.status).toBe('ok');
-  expect(getSpanOp(routehandlerSpan)).toBe('http.server');
-  expect(routehandlerSpan.attributes['http.request.header.x-charly']?.value).toEqual(['gomez']);
-});
-
 test('Should report an error with a parameterized span name for a throwing route handler', async ({ request }) => {
   test.skip(isTurbopackDevMode, 'Turbopack intermittently returns 404 for dynamic routes in dev mode');
 
