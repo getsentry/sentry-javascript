@@ -43,9 +43,9 @@ sentryTest('should queue and retry events when they fail to send', async ({ getL
   expect(events).toHaveLength(2);
 
   // The next two events will be message events starting with 'foo'
-  expect(events[0].message?.startsWith('foo'));
-  expect(events[1].message?.startsWith('foo'));
+  expect(events[0].message).toMatch(/^foo /);
+  expect(events[1].message).toMatch(/^foo /);
 
   // But because these are two different events, they should have different random numbers in the message
-  expect(events[0].message !== events[1].message);
+  expect(events[0].message).not.toBe(events[1].message);
 });
