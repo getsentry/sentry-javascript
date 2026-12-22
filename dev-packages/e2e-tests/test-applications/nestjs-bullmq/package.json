@@ -32,6 +32,7 @@
     "typescript": "~5.0.0"
   },
   "sentryTest": {
+    "needs-browser": false,
     "variants": [
       {
         "build-command": "pnpm test:build-bullmq-6",

@@ -1,9 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { URL_PATH } from '@sentry/conventions/attributes';
 import { waitForEnvelopeItem, waitForStreamedSpan } from '@sentry-internal/test-utils';
-import { isViteServer, NITRO_ONLY } from './isViteServer';
-
-test.skip(isViteServer, NITRO_ONLY);
 
 interface LogContainer {
   items: { trace_id?: string; body: string; level: string; attributes?: Record<string, unknown> }[];

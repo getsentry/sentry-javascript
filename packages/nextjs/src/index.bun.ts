@@ -10,7 +10,7 @@ export function init(options: NodeOptions): NodeClient | undefined {
   const userOptions = _INTERNAL_captureOptionsSetByUser(options);
   const userIntegrations = userOptions.integrations;
   return initServer({
-    runtime: { name: 'bun', version: process.versions.bun as string },
+    runtime: { name: 'bun', version: process.versions.bun },
     ...userOptions,
     integrations: defaults => {
       const integrations = [

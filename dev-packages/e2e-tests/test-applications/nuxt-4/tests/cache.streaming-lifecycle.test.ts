@@ -3,9 +3,6 @@ import { CACHE_HIT, URL_PATH } from '@sentry/conventions/attributes';
 import { CACHE_GET, CACHE_PUT } from '@sentry/conventions/op';
 import { expect, test } from '@playwright/test';
 import { collectStreamedSpansUntilSegment, getSpanOp } from '@sentry-internal/test-utils';
-import { isViteServer, NITRO_ONLY } from './isViteServer';
-
-test.skip(isViteServer, NITRO_ONLY);
 
 test.describe('Cache Instrumentation', () => {
   const SEMANTIC_ATTRIBUTE_CACHE_KEY = 'cache.key';

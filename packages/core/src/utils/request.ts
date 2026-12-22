@@ -8,7 +8,11 @@ import type { WebFetchHeaders, WebFetchRequest } from '../types/webfetchapi';
 import type { CookiePair } from './cookie';
 import { parseCookieHeader } from './cookie';
 import { debug } from './debug-logger';
-import { FILTERED_VALUE, SENSITIVE_COOKIE_NAME_SNIPPETS } from './data-collection/filtering-snippets';
+import {
+  FILTERED_VALUE,
+  SENSITIVE_COOKIE_NAME_SNIPPETS,
+  SENSITIVE_HEADER_NAME_SNIPPETS,
+} from './data-collection/filtering-snippets';
 import { shouldFilterDataKey } from './data-collection/filterKeyValueData';
 import { safeUnref } from './timer';
 import { getUrlQuery } from './url';
@@ -337,7 +341,11 @@ export function httpHeadersToSpanAttributes(
 
     if (headerBehavior !== false) {
       for (const [headerKey, headerValues] of Object.entries(regularHeaders)) {
-        spanAttributes[`${prefix}${headerKey}`] = shouldFilterDataKey(headerKey, headerBehavior)
+        spanAttributes[`${prefix}${headerKey}`] = shouldFilterDataKey(
+          headerKey,
+          headerBehavior,
+          SENSITIVE_HEADER_NAME_SNIPPETS,
+        )
           ? [FILTERED_VALUE]
           : headerValues;
       }

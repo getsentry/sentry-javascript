@@ -27,6 +27,7 @@
     "node": "24.x"
   },
   "sentryTest": {
+    "needs-browser": false,
     "needsSecrets": true,
     "optionalVariants": [
       {

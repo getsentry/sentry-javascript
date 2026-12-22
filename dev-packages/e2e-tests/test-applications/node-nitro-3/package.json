@@ -24,7 +24,7 @@
     "@sentry/node": "latest || *",
     "generic-pool": "^3.9.0",
     "h3": "^2.0.8",
-    "nitro": "^3.0.261103-rc",
+    "nitro": "^3.0.261211-rc",
     "unstorage": "^2.0.0-beta.0"
   },
   "devDependencies": {
@@ -36,6 +36,7 @@
     "vite": "^8.4.2"
   },
   "sentryTest": {
+    "needs-browser": false,
     "baseVariant": {
       "build-command": "pnpm test:build",
       "assert-command": "pnpm test:assert",

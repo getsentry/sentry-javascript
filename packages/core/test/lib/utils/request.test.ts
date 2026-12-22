@@ -664,6 +664,22 @@ describe('request utils', () => {
     });
 
     describe('PII/Sensitive data filtering', () => {
+      it('filters the headers of an inbound email request of a Void app', () => {
+        const headers = {
+          'X-Void-Email-Recipient': 'recipient@example.com',
+          'x-void-email-receipt': 'receipt-value',
+          'x-void-other': 'keep',
+        };
+
+        const result = httpHeadersToSpanAttributes(headers, resolveDataCollectionOptions({}));
+
+        expect(result).toEqual({
+          'http.request.header.x-void-email-recipient': ['[Filtered]'],
+          'http.request.header.x-void-email-receipt': ['[Filtered]'],
+          'http.request.header.x-void-other': ['keep'],
+        });
+      });
+
       it('filters sensitive headers case-insensitively', () => {
         const headers = {
           AUTHORIZATION: 'Bearer secret-token',

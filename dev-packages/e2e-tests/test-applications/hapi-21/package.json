@@ -29,6 +29,7 @@
     "@sentry-internal/test-utils": "file:../../packed/sentry-internal-test-utils-packed.tgz"
   },
   "sentryTest": {
+    "needs-browser": false,
     "optionalVariants": [
       {
         "runtime": "bun",
