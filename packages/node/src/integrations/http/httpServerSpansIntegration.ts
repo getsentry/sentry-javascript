@@ -49,6 +49,8 @@ import {
   stripUrlQueryAndFragment,
   isTracingSuppressed,
   bindScopeToEmitter,
+  getCurrentScope,
+  getIsolationScope,
   startSpanManual,
   getUrlFragment,
   getUrlQuery,
@@ -204,8 +206,10 @@ const _httpServerSpansIntegration = ((options: HttpServerSpansIntegrationOptions
                 () => undefined,
               );
 
-              bindScopeToEmitter(request);
-              bindScopeToEmitter(response);
+              const scope = getCurrentScope();
+              const isolationScope = getIsolationScope();
+              bindScopeToEmitter(request, scope, isolationScope);
+              bindScopeToEmitter(response, scope, isolationScope);
 
               // Ensure we only end the span once
               // E.g. error can be emitted before close is emitted
