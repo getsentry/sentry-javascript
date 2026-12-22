@@ -41,5 +41,3 @@ const agent = { model: { provider: 'faux', modelId: 'faux-model' } };
 const conversation = await harness.createConversation({ ownership: { kind: 'ownerless' }, agent }, context);
 await (await conversation.submit({ type: 'input', content: 'What is the weather in Berlin?' }, context)).wait(context);
 await harness.close(context);
-
-await Sentry.flush(2000);

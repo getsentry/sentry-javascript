@@ -87,8 +87,6 @@ async function run() {
   // Outside any span, as the SDK docs run the worker.
   await worker.run(controller.signal);
 
-  await Sentry.flush(2000);
-
   server.close();
 }
 
