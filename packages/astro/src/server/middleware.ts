@@ -48,6 +48,9 @@ type MiddlewareOptions = {
   /**
    * If true, the client IP will be attached to the event by calling `setUser`.
    *
+   * This option only controls the `setUser` call of this middleware. With `false`, the SDK can still collect the client
+   * IP in other places. To turn that off too, set `dataCollection: { userInfo: false }` in the server `Sentry.init()`.
+   *
    * Important: Only enable this option if your Astro app is configured for (hybrid) SSR
    * via the `output: 'server' | 'hybrid'` option in your `astro.config.mjs` file.
    * Otherwise, Astro will throw an error when starting the server.
@@ -55,8 +58,10 @@ type MiddlewareOptions = {
    * Only set this to `true` if you're fine with collecting potentially personally identifiable information (PII).
    *
    * @default `dataCollection.userInfo` (`true` unless disabled)
+   *
+   * @deprecated Use `dataCollection.userInfo` in the server `Sentry.init()` instead. This option will be removed in v12.
    */
-  trackClientIp?: boolean;
+  trackClientIp?: boolean; // TODO(v12): remove this option
 };
 
 function sendErrorToSentry(e: unknown): unknown {
@@ -212,7 +217,8 @@ async function instrumentRequestStartHttpServerSpan(
           normalizedRequest: winterCGRequestToRequestData(request),
         });
 
-        // The integration option wins when set; otherwise `dataCollection.userInfo` decides.
+        // TODO(v12): Only check `dataCollection.userInfo`.
+        // oxlint-disable-next-line typescript/no-deprecated
         if (options.trackClientIp ?? client.getDataCollectionOptions().userInfo) {
           isolationScope.setUser({ ip_address: getClientAddress(ctx) });
         }

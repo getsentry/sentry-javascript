@@ -4,6 +4,10 @@
 
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 
+- **feat(astro): Deprecate `trackClientIp` ([#27786](https://github.com/getsentry/sentry-javascript/pull/27786))**
+
+  The `trackClientIp` option of `handleRequest` is deprecated and will be removed in v12. To stop the SDK from collecting the client IP address, set `dataCollection: { userInfo: false }` in your server `Sentry.init()`. `trackClientIp: false` alone does not do that, because it only controls the `setUser` call of the middleware.
+
 Work in this release was contributed by @anonrig and @alanchan-io. Thank you for your contributions!
 
 ## 11.29.0
