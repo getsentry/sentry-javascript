@@ -96,6 +96,19 @@ test('keeps the parameters of an internal `$fetch` off the root span of the page
   expect(Object.keys(rootSpan.attributes).filter(key => key.endsWith('.userId'))).toEqual([]);
 });
 
+test('names the root span of a failed API route after the route', async ({ request }) => {
+  const rootSpanPromise = waitForStreamedSpan('nuxt-4', span => {
+    return span.is_segment && span.attributes[URL_PATH]?.value === '/api/param-error/1234';
+  });
+
+  const response = await request.get('/api/param-error/1234');
+  expect(response.status()).toBe(500);
+
+  const rootSpan = await rootSpanPromise;
+
+  expect(rootSpan.name).toBe('GET /api/param-error/:param');
+});
+
 [
   // Nuxt build output that the HTTP integration does not ignore.
   '/_nuxt/builds/latest.json',
