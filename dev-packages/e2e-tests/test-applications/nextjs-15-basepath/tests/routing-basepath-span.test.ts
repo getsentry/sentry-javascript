@@ -46,7 +46,6 @@ test('Creates a navigation span for basePath router with prefix', async ({ page 
   });
 
   await page.goto('/my-app/navigation');
-  await page.waitForTimeout(1000);
   await page.getByText('router.push()').click();
 
   const navigationSpan = await navigationSpanPromise;
@@ -76,7 +75,6 @@ test('Creates a navigation span for basePath <Link> with prefix', async ({ page 
   });
 
   await page.goto('/my-app/navigation');
-  await page.waitForTimeout(1000);
   await page.getByText('Normal Link').click();
 
   expect(await navigationSpanPromise).toBeDefined();
@@ -88,7 +86,6 @@ test('Does not prepend basePath to absolute router.push URLs', async ({ page }) 
   });
 
   await page.goto('/my-app/navigation');
-  await page.waitForTimeout(1000);
   await page.getByText('Absolute URL push').click();
 
   const navigationSpan = await navigationSpanPromise;

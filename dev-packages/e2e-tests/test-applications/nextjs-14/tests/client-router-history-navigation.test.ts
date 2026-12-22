@@ -7,7 +7,6 @@ test('Creates a navigation span for `router.back()`', async ({ page }) => {
   });
 
   await page.goto('/navigation/1337/router-back');
-  await page.waitForTimeout(3000);
   await page.getByText('Go back home').click();
   await page.waitForURL('**/navigation', { waitUntil: 'commit' });
   await expect(page.getByText('router.back()', { exact: true })).toBeEnabled();

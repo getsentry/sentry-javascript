@@ -92,6 +92,11 @@ app.get('/test-error-not-captured', async function () {
   throw new Error('This is an error that will not be captured');
 });
 
+app.get('/flush', async function (_req, res) {
+  await Sentry.flush();
+  res.send({ ok: true });
+});
+
 app.get<{ Params: { id: string } }>('/test-exception/:id', async function (req, res) {
   throw new Error(`This is an exception with id ${req.params.id}`);
 });
