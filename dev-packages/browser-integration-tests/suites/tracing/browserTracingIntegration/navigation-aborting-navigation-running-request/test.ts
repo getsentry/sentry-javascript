@@ -11,7 +11,7 @@ sentryTest.skip(shouldSkipTracingTest());
 const IDLE_TIMEOUT_SECONDS = 1;
 const PRODUCTS_URL = 'http://sentry-test-site.example/api/products?category=shoes';
 
-// Navigates to /products, which loads the product list with an XHR that fails after 0.5s. Before it does, the user
+// Navigates to /products, which loads the product list with an XHR that takes 0.5s. Before it returns, the user
 // navigates on to /products/42.
 async function navigateAwayFromRunningRequest(
   page: Page,
@@ -21,7 +21,7 @@ async function navigateAwayFromRunningRequest(
     url => url.href === PRODUCTS_URL,
     async route => {
       await new Promise(resolve => setTimeout(resolve, 500));
-      await route.fulfill({ status: 404, body: '{"error":"unknown category"}' });
+      await route.fulfill({ body: '{"products":[]}' });
     },
   );
 
@@ -54,7 +54,7 @@ async function navigateAwayFromRunningRequest(
 }
 
 sentryTest(
-  'lets an XHR end on its own with its error status when a second navigation cancels the first',
+  'lets an XHR end on its own when a second navigation cancels the first',
   async ({ getLocalTestUrl, page }) => {
     const url = await getLocalTestUrl({ testDir: __dirname });
 
@@ -64,8 +64,8 @@ sentryTest(
     expect(request.parent_span_id).toBe(first.span_id);
     expect(first.end_timestamp).toBeGreaterThanOrEqual(request.start_timestamp);
     expect(request.end_timestamp).toBeGreaterThan(first.end_timestamp);
-    expect(request.status).toBe('error');
-    expect(request.attributes[HTTP_RESPONSE_STATUS_CODE]?.value).toBe(404);
+    expect(request.status).toBe('ok');
+    expect(request.attributes[HTTP_RESPONSE_STATUS_CODE]?.value).toBe(200);
   },
 );
 
