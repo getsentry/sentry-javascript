@@ -7,8 +7,19 @@ function startMockApi() {
   const app = express();
   app.use(express.json());
 
-  // Never responds, so each request only ends when the client gives up on it.
-  app.post('/openai/chat/completions', () => {});
+  // Never finishes a response, so each request only ends when the client gives up on it.
+  app.post('/openai/chat/completions', (req, res) => {
+    if (req.body.model.endsWith('mid-stream')) {
+      const chunk = {
+        id: 'chatcmpl-abort',
+        object: 'chat.completion.chunk',
+        model: req.body.model,
+        choices: [{ index: 0, delta: { role: 'assistant', content: 'Partial' } }],
+      };
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.write(`data: ${JSON.stringify(chunk)}\n\n`);
+    }
+  });
 
   return startMockServer(app);
 }
@@ -43,11 +54,27 @@ async function run() {
         // Error expected
       }
     }
+
+    const controller = new AbortController();
+    const abortedStream = await client.chat.completions.create(
+      { model: 'abort-mid-stream', stream: true, messages },
+      { signal: controller.signal },
+    );
+    for await (const _ of abortedStream) {
+      controller.abort();
+    }
+
+    const timedOutStream = await client.chat.completions.create(
+      { model: 'timeout-mid-stream', stream: true, messages },
+      { signal: AbortSignal.timeout(500) },
+    );
+    for await (const _ of timedOutStream) {
+      void _;
+    }
   });
 
   await Sentry.flush(2000);
 
-  server.closeAllConnections();
   server.close();
 }
 

@@ -11,7 +11,7 @@ import { getGenAiSpanOp, getRequestSignal, markCancelledIfAborted, resolveGenAiC
 import { wrapApiPromiseResponse } from '../ai/core/apiPromise';
 import { type GenAiSpanResult, runGenAiSpanEnd, runGenAiSpanStart } from '../ai/core/span-hooks';
 import { addRequestAttributes, extractRequestAttributes } from '../ai/openai';
-import { instrumentStream, watchStreamAbort } from '../ai/openai/streaming';
+import { instrumentStream } from '../ai/openai/streaming';
 import type { OpenAiCallInfo, OpenAiOptions } from '../ai/openai/types';
 import { addResponseAttributes } from '../ai/openai/utils';
 import type { OrchestrionChannelContext } from '../orchestrion/types';
@@ -169,8 +169,8 @@ function wrapStreamResult(span: Span, data: OpenAiChannelContext): boolean {
     { [Symbol.asyncIterator]: iterate },
     span,
     !!data._sentryRecordOutputs,
+    getRequestSignal(data.arguments?.[1]),
     data._sentryOnSpanEnd,
-    watchStreamAbort(result, getRequestSignal(data.arguments?.[1])),
   );
   result[Symbol.asyncIterator] = () => instrumented;
 
