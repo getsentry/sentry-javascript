@@ -6,10 +6,12 @@
 
 ### Important Changes
 
-- **feat(nestjs): Capture unhandled HTTP and RPC errors automatically ([#27723](https://github.com/getsentry/sentry-javascript/pull/27723))**
+- **feat(nestjs): Capture unhandled errors automatically ([#27723](https://github.com/getsentry/sentry-javascript/pull/27723), [#27793](https://github.com/getsentry/sentry-javascript/pull/27793))**
 
-  `@sentry/nestjs` now reports unhandled errors in HTTP and microservice (RPC) handlers without `SentryGlobalFilter`.
-  `HttpException`, `RpcException` and errors that Nest answers with a 4xx status are not reported.
+  `@sentry/nestjs` now reports unhandled errors in HTTP, GraphQL, WebSocket and microservice (RPC) handlers without `SentryGlobalFilter`.
+  `HttpException`, `WsException`, `RpcException` and errors that Nest answers with a 4xx status are not reported.
+
+  `SentryGlobalFilter` is now deprecated and will be removed in v12. Remove it from your app.
 
 - **feat(astro): Deprecate `trackClientIp` ([#27786](https://github.com/getsentry/sentry-javascript/pull/27786))**
 
