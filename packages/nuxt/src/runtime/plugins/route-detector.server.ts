@@ -1,35 +1,21 @@
-import { debug } from '@sentry/core';
-import { defineNuxtPlugin } from 'nuxt/app';
-import type { NuxtPageSubset } from '../utils/route-extraction';
-import { extractParametrizedRouteFromContext } from '../utils/route-extraction';
 import { setHttpServerSpanRouteAttribute } from '@sentry/server-utils';
+import { defineNuxtPlugin, useRouter } from 'nuxt/app';
 
 export default defineNuxtPlugin(nuxtApp => {
-  nuxtApp.hooks.hook('app:rendered', async renderContext => {
-    let buildTimePagesData: NuxtPageSubset[];
-    try {
-      // Virtual module registered via addServerTemplate in module.ts (Nuxt v4+)
-      // @ts-expect-error - This is a virtual module
-      const { default: importedPagesData } = await import('#sentry/nuxt-pages-data.mjs');
-      buildTimePagesData = importedPagesData || [];
-      debug.log('Imported build-time pages data:', buildTimePagesData);
-    } catch (error) {
-      buildTimePagesData = [];
-      debug.warn('Failed to import build-time pages data:', error);
-    }
+  const router = useRouter();
 
-    const ssrContext = renderContext.ssrContext;
-
-    const routeInfo = extractParametrizedRouteFromContext(
-      ssrContext?.modules,
-      ssrContext?.url || ssrContext?.event._path,
-      buildTimePagesData,
-    );
-
-    if (routeInfo === null) {
+  nuxtApp.hook('app:rendered', ({ ssrContext }) => {
+    // The error page of a failed API route and a server component also render with a page URL, but are no page request.
+    if (!ssrContext || ssrContext.error || ssrContext.islandContext) {
       return;
     }
 
-    setHttpServerSpanRouteAttribute(routeInfo.parametrizedRoute);
+    // Not `currentRoute`, because after a redirect in a route middleware the router is at the target page.
+    const { matched } = router.resolve(ssrContext.url);
+    const route = matched[matched.length - 1]?.path;
+
+    if (route) {
+      setHttpServerSpanRouteAttribute(route);
+    }
   });
 });
