@@ -17,13 +17,14 @@ import { getTokenUsageAttributes, setOutputMessagesAttribute } from '../core/uti
 import { CLAUDE_AGENT_SDK_ORIGIN } from './constants';
 import type { ClaudeMessage, ClaudeQueryParams } from './types';
 
-/** Starts the `invoke_agent` span of a `query()` call. */
-export function startRunSpan({ prompt, options }: ClaudeQueryParams, recordInputs: boolean): Span {
+/** Starts the `invoke_agent` span of a `query()` call, or of a subagent when `parentSpan` is set. */
+export function startRunSpan({ prompt, options }: ClaudeQueryParams, recordInputs: boolean, parentSpan?: Span): Span {
   const agentName = options?.agent;
 
   return startInactiveSpan({
     name: agentName ? `invoke_agent ${agentName}` : 'invoke_agent',
     op: GEN_AI_INVOKE_AGENT,
+    parentSpan,
     attributes: {
       [SENTRY_ORIGIN]: CLAUDE_AGENT_SDK_ORIGIN,
       [GEN_AI_OPERATION_NAME]: 'invoke_agent',

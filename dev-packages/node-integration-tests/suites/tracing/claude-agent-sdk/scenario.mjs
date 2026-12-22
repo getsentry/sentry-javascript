@@ -12,10 +12,28 @@ const abortController = new AbortController();
 let onNativeTrace;
 const nativeTrace = new Promise(resolve => (onNativeTrace = resolve));
 
-const TOOL_CALLS = [
-  { type: 'tool_use', id: 'read', name: 'Read', input: { file_path: 'capital.txt' } },
-  { type: 'tool_use', id: 'read-missing', name: 'Read', input: { file_path: 'missing.txt' } },
-];
+function subagentCall(id, run_in_background) {
+  const input = {
+    description: 'Look it up',
+    prompt: 'Find the capital in capital.txt',
+    subagent_type: 'reader',
+    run_in_background,
+  };
+  return { type: 'tool_use', id, name: 'Agent', input };
+}
+
+/** The tools that the mock API calls first, by the prompt that asks for them. */
+const TOOL_CALLS = {
+  'Use tools': [
+    { type: 'tool_use', id: 'read', name: 'Read', input: { file_path: 'capital.txt' } },
+    { type: 'tool_use', id: 'read-missing', name: 'Read', input: { file_path: 'missing.txt' } },
+  ],
+  'Use a subagent': [subagentCall('subagent', false)],
+  'Use a background subagent': [subagentCall('background-subagent', true)],
+  'Find the capital in capital.txt': [
+    { type: 'tool_use', id: 'subagent-read', name: 'Read', input: { file_path: 'capital.txt' } },
+  ],
+};
 
 function mockAnthropicApi() {
   const app = express();
@@ -27,7 +45,8 @@ function mockAnthropicApi() {
     } else if (messages.includes('Never answer')) {
       abortController.abort();
     } else {
-      const content = messages.includes('Use tools') && !messages.includes('tool_result') ? TOOL_CALLS : 'Paris';
+      const toolCalls = Object.entries(TOOL_CALLS).find(([prompt]) => messages.includes(prompt))?.[1];
+      const content = toolCalls && !messages.includes('tool_result') ? toolCalls : 'Paris';
       streamSseEvents(
         res,
         anthropicMessageStream(req.body.model, {
@@ -108,6 +127,15 @@ async function run() {
     });
     await runAgent('partial messages', 'What is the capital of France?', { includePartialMessages: true });
     await runAgent('tools', 'Use tools', { allowedTools: ['Read'] });
+    const withSubagent = {
+      allowedTools: ['Agent', 'Read'],
+      agents: { reader: { description: 'Reads files', prompt: 'You read files.', tools: ['Read'] } },
+    };
+    await Sentry.withIsolationScope(() => {
+      Sentry.setConversationId('set-by-app');
+      return runAgent('subagent', 'Use a subagent', withSubagent);
+    });
+    await runAgent('background subagent', 'Use a background subagent', withSubagent);
     await runAgent('chat', chat('First question', 'Second question'), {
       hooks: { Stop: [{ hooks: [async () => Sentry.startSpan({ name: 'chat hook' }, () => ({}))] }] },
     });

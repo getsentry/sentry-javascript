@@ -61,13 +61,17 @@ export function traceRuns(
       }
       if (run) {
         modelCalls.onMessage(message, run);
-        tools.onMessage(message, run);
       }
+      // A subagent in the background goes on between two runs.
+      tools.onMessage(message, run);
       if (run && recordRunMessage(run, message, recording)) {
         endRun();
       }
     },
-    onEnd: endRun,
+    onEnd(error) {
+      endRun(error);
+      tools.onQueryEnd();
+    },
   };
 }
 

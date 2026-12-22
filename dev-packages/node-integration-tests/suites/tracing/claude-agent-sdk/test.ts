@@ -1,6 +1,7 @@
 import type { SerializedStreamedSpan } from '@sentry/core';
 import {
   ERROR_TYPE,
+  GEN_AI_AGENT_NAME,
   GEN_AI_CONVERSATION_ID,
   GEN_AI_INPUT_MESSAGES,
   GEN_AI_OPERATION_NAME,
@@ -194,6 +195,31 @@ describe('Claude Agent SDK integration', { timeout: 60_000 }, () => {
         expect(failedRead.status).toBe('error');
         expect(failedRead.attributes[ERROR_TYPE]?.value).toBe('tool_error');
       });
+
+      test('creates a span for each subagent, under the tool call that started it', async () => {
+        const spans = await collectSpans(createRunner());
+
+        for (const [name, toolCallId] of [
+          ['subagent', 'subagent'],
+          ['background subagent', 'background-subagent'],
+        ] as const) {
+          const [run] = getChildren(spans, name);
+          const toolCall = findToolSpan(spans, toolCallId);
+          expect(toolCall.parent_span_id).toBe(run!.span_id);
+
+          const subagents = getChildren(spans, toolCall);
+          expect(subagents).toHaveLength(1);
+          expect(subagents[0]!.name).toBe('invoke_agent reader');
+          expect(subagents[0]!.status).toBe('ok');
+          expect(getAttributeValues(subagents[0])).toMatchObject({
+            [SENTRY_OP]: GEN_AI_INVOKE_AGENT,
+            [GEN_AI_AGENT_NAME]: 'reader',
+            [GEN_AI_REQUEST_MODEL]: 'claude-haiku-5-5',
+            [GEN_AI_CONVERSATION_ID]: run!.attributes[GEN_AI_CONVERSATION_ID]?.value,
+          });
+          expect(getChildren(spans, subagents[0]!).map(span => span.name)).toEqual(['execute_tool Read']);
+        }
+      });
     },
     OPTIONS,
   );
@@ -217,6 +243,14 @@ describe('Claude Agent SDK integration', { timeout: 60_000 }, () => {
           [GEN_AI_TOOL_CALL_ARGUMENTS]: '{"file_path":"capital.txt"}',
           [GEN_AI_TOOL_CALL_RESULT]: expect.stringContaining('Paris'),
         });
+
+        for (const toolCallId of ['subagent', 'background-subagent']) {
+          const [subagent] = getChildren(spans, findToolSpan(spans, toolCallId));
+          expect(getAttributeValues(subagent)).toMatchObject({
+            [GEN_AI_INPUT_MESSAGES]: '[{"role":"user","content":"Find the capital in capital.txt"}]',
+            [GEN_AI_OUTPUT_MESSAGES]: '[{"role":"assistant","parts":[{"type":"text","content":"Paris"}]}]',
+          });
+        }
 
         // A model call has the whole conversation as its input.
         const [, secondRun] = getChildren(spans, 'chat');

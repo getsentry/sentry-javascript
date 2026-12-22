@@ -29,13 +29,19 @@ export interface ClaudeMessage {
   /** On `stream_event` messages. */
   event?: AnthropicAiStreamingEvent;
   /** On `assistant` and `user` messages, in the format of the Anthropic API. */
-  message?: { role?: string; content?: unknown };
+  message?: { role?: string; content?: unknown; model?: string };
   /** On the `assistant` message that stands in for a failed model call. */
   error?: string;
-  /** On `system` messages with subtype `status`. */
+  /** On `user` messages with a tool result: what the tool returned. */
+  tool_use_result?: { isAsync?: boolean };
+  /** On `system` messages with a subtype that starts with `task_`: the tool call that started the task. */
+  tool_use_id?: string;
+  /** On `system` messages with subtype `status` or `task_notification`. */
   status?: string | null;
   /** On `system` messages with subtype `compact_boundary`: the messages that stay, after the summary (the anchor). */
   compact_metadata?: { preserved_messages?: { anchor_uuid?: string; uuids?: string[] } };
+  /** On `system` messages with subtype `task_notification`: the report of a subagent. */
+  summary?: string;
   /** On `system` messages with subtype `init`. */
   model?: string;
   /** On `result` messages. */
