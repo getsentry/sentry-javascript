@@ -27,7 +27,7 @@ test.describe('Rendering Modes with Cached HTML', () => {
   });
 });
 
-// A cache hit renders no page, so its server segment gets no route name. The segment is selected by `url.path`.
+// By `url.path` and not by name: a cache hit renders no page, so its server segment gets no route name.
 function waitForServerSegment(routePath: string) {
   return waitForStreamedSpan('nuxt-3-min', span => {
     return span.is_segment && getSpanOp(span) === 'http.server' && span.attributes['url.path']?.value === routePath;

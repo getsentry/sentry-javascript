@@ -131,7 +131,7 @@ test('does not name the root span of a page after an API route that the page fet
   expect(Object.keys(rootSpan.attributes).filter(key => key.endsWith('.userId'))).toEqual([]);
 });
 
-test('keeps the route of a page that an API route renders off the root span of the API route', async ({ request }) => {
+test('does not name the root span of an API route after a page that the route renders', async ({ request }) => {
   const rootSpanPromise = waitForStreamedSpan('nuxt-4', span => {
     return span.is_segment && span.attributes[URL_PATH]?.value === '/api/rendered-page';
   });
@@ -144,7 +144,7 @@ test('keeps the route of a page that an API route renders off the root span of t
   expect(rootSpan.name).toBe('GET');
 });
 
-test('does not name the root span of a failed server route after a page that matches its URL too', async ({
+test('does not name the root span of a failed server route after a page that matches the same URL', async ({
   request,
 }) => {
   const rootSpanPromise = waitForStreamedSpan('nuxt-4', span => {

@@ -6,7 +6,7 @@ export default defineNuxtPlugin(nuxtApp => {
   const router = useRouter();
 
   nuxtApp.hook('app:rendered', ({ ssrContext }) => {
-    // The error page of a failed API route and a server component also render with a page URL, but are no page request.
+    // No page request: Nuxt also renders here for the error page of a failed API route and for a server component.
     if (!ssrContext || ssrContext.error || ssrContext.islandContext) {
       return;
     }
@@ -16,7 +16,7 @@ export default defineNuxtPlugin(nuxtApp => {
       return;
     }
 
-    // Not `currentRoute`, because after a redirect in a route middleware the router is at the target page.
+    // Not `currentRoute`: after a redirect in a route middleware, the router is already at the target page.
     const { matched } = router.resolve(ssrContext.url);
     const route = matched[matched.length - 1]?.path;
 
