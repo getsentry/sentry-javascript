@@ -13,9 +13,9 @@ import {
   stripUrlQueryAndFragment,
 } from '@sentry/core';
 import { DEBUG_BUILD } from '../debug-build';
+import { monitoredVercelCronRequests } from '../utils/vercelCronMonitoring';
 
 const INTEGRATION_NAME = 'VercelCrons' as const;
-
 // High, because the integration does not know the `maxDuration` of the function.
 export const MAX_RUNTIME_MINUTES = 60 * 12;
 
@@ -58,7 +58,8 @@ const _vercelCronsIntegration = ((options: VercelCronsOptions = {}) => {
       let crons: MonitoredCron[] | undefined;
       const runningCheckIns = new WeakMap<Span, RunningCheckIn>();
       // A request can start more than one root span (e.g. with `startNewTrace`). A cron run gets one check-in.
-      const monitoredRequests = new WeakSet<Scope>();
+      const requests = new WeakSet<Scope>();
+      monitoredVercelCronRequests.set(client, requests);
 
       client.on('spanStart', span => {
         // Read lazily: in Next.js, `Sentry.init()` can run before the injected code sets the global.
@@ -68,7 +69,7 @@ const _vercelCronsIntegration = ((options: VercelCronsOptions = {}) => {
         }
 
         const isolationScope = getIsolationScope();
-        if (monitoredRequests.has(isolationScope)) {
+        if (requests.has(isolationScope)) {
           return;
         }
 
@@ -78,7 +79,7 @@ const _vercelCronsIntegration = ((options: VercelCronsOptions = {}) => {
           return;
         }
 
-        monitoredRequests.add(isolationScope);
+        requests.add(isolationScope);
         const rootSpan = getRootSpan(span);
         rootSpan.setAttributes({ [FAAS_CRON]: cron.schedule, [FAAS_TRIGGER]: 'timer' });
         runningCheckIns.set(rootSpan, startCheckIn(cron));

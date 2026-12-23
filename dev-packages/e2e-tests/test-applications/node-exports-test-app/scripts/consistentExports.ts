@@ -20,6 +20,7 @@ const NODE_EXPORTS_IGNORE = [
   'initWithoutDefaultIntegrations',
   // Experimental config reporting is only exposed by selected SDKs.
   'experimentalReportSdkConfigIntegration',
+  'nitroScheduledTasksIntegration',
   // Internal helper only needed within integrations (e.g. bunRuntimeMetricsIntegration)
   '_INTERNAL_normalizeCollectionInterval',
   // Only the code that the Vite plugin of the Node SDK adds to a Void app calls it

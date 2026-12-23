@@ -1,4 +1,4 @@
-import { defineCloudflareOptions } from '@sentry/cloudflare';
+import { defineCloudflareOptions, nitroScheduledTasksIntegration } from '@sentry/cloudflare';
 
 // On Cloudflare, the Sentry Nuxt module wraps the Worker with `withSentry` and these options. Node, Bun and Deno use
 // `sentry.server.config.ts`.
@@ -8,5 +8,8 @@ export default defineCloudflareOptions({
   enableLogs: true,
   tunnel: 'http://localhost:3031/', // proxy server
   // Several tests trigger the same server error one after another, which Dedupe would drop.
-  integrations: integrations => integrations.filter(integration => integration.name !== 'Dedupe'),
+  integrations: integrations => [
+    ...integrations.filter(integration => integration.name !== 'Dedupe'),
+    nitroScheduledTasksIntegration(),
+  ],
 });

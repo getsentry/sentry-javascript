@@ -130,6 +130,29 @@ describe('cronExpressionToMonitorConfig with cron day matching', () => {
   });
 });
 
+describe('cronExpressionToMonitorConfig with croner day matching', () => {
+  it.each([
+    ['0 9 * * 1', '0 9 * * 1'],
+    ['0 9 1 * *', '0 9 1 * *'],
+    ['0 9 1,15 * MON', '0 9 1,15 * 1'],
+    ['0 9 1-31 * 1', '0 9 1-31 * 1'],
+    ['0 9 */2 * *', '0 9 */2 * *'],
+    ['@midnight', '0 0 * * *'],
+  ])('sends %s as %s', (expression, crontab) => {
+    expect(cronExpressionToMonitorConfig(expression, 'UTC', 'croner')).toEqual({
+      schedule: { type: 'crontab', value: crontab },
+      timezone: 'UTC',
+    });
+  });
+
+  it.each(['0 9 */2 * 1', '0 9 1 * */2', '0 9 1 * +MON', '0 9 L * *', '*/5 * * * * *'])(
+    'sends no config for %s',
+    expression => {
+      expect(cronExpressionToMonitorConfig(expression, 'UTC', 'croner')).toBeUndefined();
+    },
+  );
+});
+
 describe('cronExpressionToMonitorConfig with cron-parser day matching', () => {
   it.each([
     ['0 9 1,15 * mon', '0 9 1,15 * 1'],

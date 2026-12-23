@@ -161,6 +161,7 @@ export {
   mysqlIntegration,
   mysql2Integration,
   nitroIntegration,
+  nitroScheduledTasksIntegration,
   redisIntegration,
   tediousIntegration,
   postgresIntegration,

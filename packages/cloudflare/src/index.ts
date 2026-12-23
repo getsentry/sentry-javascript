@@ -198,6 +198,7 @@ export {
   neonIntegration,
   clickhouseIntegration,
   nitroIntegration,
+  nitroScheduledTasksIntegration,
   openAIIntegration,
   orpcIntegration,
   piAiIntegration,
