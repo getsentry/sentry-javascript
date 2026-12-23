@@ -1,18 +1,34 @@
+import * as zlib from 'node:zlib';
 import type { BaseTransportOptions, Transport, TransportMakeRequestResponse, TransportRequest } from '@sentry/core';
 import { createTransport, suppressTracing } from '@sentry/core';
+
+export interface BunTransportOptions extends BaseTransportOptions {
+  /**
+   * Compresses envelopes. Set `false` to send them uncompressed.
+   *
+   * @default `'zstd'`, or `false` when the `tunnel` option is set, because a tunnel has to accept the encoding.
+   */
+  compression?: 'zstd' | 'gzip' | false;
+}
+
+// `@sentry/elysia` also loads this transport on Node.js, which has zstd from 22.15 and 23.8 on.
+const zstdCompress = (zlib as { zstdCompress?: typeof zlib.gzip }).zstdCompress;
 
 /**
  * Creates a Transport that uses the Fetch API to send events to Sentry.
  */
-export function makeFetchTransport(options: BaseTransportOptions): Transport {
-  function makeRequest(request: TransportRequest): PromiseLike<TransportMakeRequestResponse> {
-    const requestOptions: RequestInit = {
-      body: request.body as BodyInit,
-      method: 'POST',
-      headers: options.headers,
-    };
+export function makeFetchTransport(options: BunTransportOptions): Transport {
+  const compression = options.compression ?? (!options.tunnel && 'zstd');
+  const encoding = compression === 'zstd' && !zstdCompress ? 'gzip' : compression;
 
-    try {
+  function makeRequest(request: TransportRequest): PromiseLike<TransportMakeRequestResponse> {
+    return (encoding ? compressBody(request.body, encoding) : Promise.resolve(request.body)).then(body => {
+      const requestOptions: RequestInit = {
+        body: body as BodyInit,
+        method: 'POST',
+        headers: encoding ? { ...options.headers, 'Content-Encoding': encoding } : options.headers,
+      };
+
       return suppressTracing(() => {
         return fetch(options.url, requestOptions).then(response => {
           return {
@@ -24,10 +40,16 @@ export function makeFetchTransport(options: BaseTransportOptions): Transport {
           };
         });
       });
-    } catch (e) {
-      return Promise.reject(e);
-    }
+    });
   }
 
   return createTransport(options, makeRequest);
+}
+
+function compressBody(body: string | Uint8Array, encoding: 'zstd' | 'gzip'): Promise<Uint8Array> {
+  const compress = encoding === 'zstd' && zstdCompress ? zstdCompress : zlib.gzip;
+
+  return new Promise((resolve, reject) => {
+    compress(body, (error, result) => (error ? reject(error) : resolve(result)));
+  });
 }
