@@ -16,7 +16,12 @@ import type { PiAssistantMessage } from '../pi-ai/types';
 import { PI_DURABLE_ORIGIN, PI_TASK } from './constants';
 import type { PiRuns } from './runs';
 import { createRuns, endRun, observeRunControl, readProviderSessionId, startRun, toSentryConversationId } from './runs';
-import { getAppConversationId, getTraceCarrier, piDurableTelemetry, setInferredConversationId } from './telemetry';
+import {
+  createPiDurableTelemetry,
+  getAppConversationId,
+  getTraceCarrier,
+  setInferredConversationId,
+} from './telemetry';
 import { instrumentTool, instrumentToolPhase } from './tools';
 import type {
   PiDurableCallInfo,
@@ -93,7 +98,9 @@ export function instrumentPiDurableHarnessOptions<T extends PiHarnessOptions>(
       captureException(error, { mechanism: { handled: !!harnessOptions.onReport, type: PI_DURABLE_ORIGIN } });
       harnessOptions.onReport?.(error);
     }),
-    ...(harnessOptions.telemetry ? {} : { telemetry: own(piDurableTelemetry) }),
+    ...(harnessOptions.telemetry
+      ? {}
+      : { telemetry: own(createPiDurableTelemetry(id => runs.owners.get(id) !== undefined)) }),
   });
   addNonEnumerableProperty(instrumented, INSTRUMENTED, true);
   addNonEnumerableProperty(instrumented, RUNS, runs);

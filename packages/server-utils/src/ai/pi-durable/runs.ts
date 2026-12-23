@@ -5,6 +5,7 @@ import {
   derefWeakRef,
   getDefaultIsolationScope,
   getRootSpan,
+  LRUMap,
   SPAN_STATUS_ERROR,
   startInactiveSpan,
   startNewTrace,
@@ -29,7 +30,7 @@ import type {
   PiTelemetryCarrier,
   PiToolResultMessage,
 } from './types';
-import { getAppConversationId } from './telemetry';
+import { getAppConversationId, isSubagentInput } from './telemetry';
 import { withCleanScopes } from '../../utils/withCleanScopes';
 import { bound } from './utils';
 
@@ -76,15 +77,15 @@ export interface PiRuns {
   agentName?: string;
   active: Map<unknown, PiRun>;
   /** The `appConversationId` of the last run of each conversation that had one. */
-  appConversationIds: Map<unknown, string>;
+  appConversationIds: LRUMap<unknown, string>;
   /**
    * Tool calls that created a conversation they own, keyed by that conversation. The child's first
    * run becomes a child of the call while the call's trace is in progress, and otherwise continues
    * that trace with the call as parent. This is how a subagent's run joins the trace of the run that
-   * delegated to it. The conversation stays here without the call after that, as its later runs are
-   * runs of a subagent too.
+   * delegated to it. The conversation stays here as `null` after that, as its later runs are runs of
+   * a subagent too.
    */
-  owners: Map<unknown, PiOwner | undefined>;
+  owners: LRUMap<unknown, PiOwner | null>;
   /**
    * Tool calls of running `pi.tool` phases, keyed by task id. Their spans end when the phase ends,
    * after it has committed the result the model receives.
@@ -125,8 +126,8 @@ export function createRuns(agentName?: string): PiRuns {
     harnessId: uuid4(),
     agentName,
     active: new Map(),
-    appConversationIds: new Map(),
-    owners: new Map(),
+    appConversationIds: new LRUMap(MAX_TRACKED_PI_RUNS),
+    owners: new LRUMap(MAX_TRACKED_PI_RUNS),
     toolCalls: new Map(),
   };
 }
@@ -167,10 +168,10 @@ export function startRun(conversationId: unknown, runs: PiRuns, carrier?: PiTele
     runs.active.delete(oldest);
   }
 
-  const isSubagent = runs.owners.has(conversationId);
   const owner = runs.owners.get(conversationId);
-  if (owner) {
-    runs.owners.set(conversationId, undefined);
+  const isSubagent = owner !== undefined || isSubagentInput(carrier);
+  if (isSubagent) {
+    runs.owners.set(conversationId, null);
   }
   const ownerSpan = derefWeakRef(owner?.span);
   // Under a trace that has ended, the run would be split into one transaction per span when spans are
@@ -211,7 +212,7 @@ export function startRun(conversationId: unknown, runs: PiRuns, carrier?: PiTele
   if (appConversationId) {
     runs.appConversationIds.set(conversationId, appConversationId);
   } else {
-    runs.appConversationIds.delete(conversationId);
+    runs.appConversationIds.remove(conversationId);
   }
   DEBUG_BUILD && debug.log(`[pi-durable] run of conversation ${String(conversationId)} started`);
   return run;
