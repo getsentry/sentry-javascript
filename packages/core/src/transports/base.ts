@@ -52,7 +52,10 @@ export function createTransport(
     // Drop rate limited items from envelope
     forEachEnvelopeItem(envelope, (item, type) => {
       if (isRateLimited(rateLimits, envelopeItemTypeToDataCategory(type))) {
-        recordItemLoss('ratelimit_backoff', item, type);
+        // A client report for a dropped client report would create another one on every flush
+        if (type !== 'client_report') {
+          recordItemLoss('ratelimit_backoff', item, type);
+        }
       } else {
         filteredEnvelopeItems.push(item);
       }
