@@ -56,11 +56,40 @@ export function isInternalRequest(event: object | undefined): boolean {
   return getRequestContext(event)?._sentryInternalRequest === true;
 }
 
+// Nitro v3 stores the base of the rule in `base`, Nitro v2 in `_proxyStripBase`.
+type ProxyRouteRule = { base?: string; _proxyStripBase?: string };
+type RouteRules = { proxy?: ProxyRouteRule };
+
+/**
+ * Returns the route of the `proxy` route rule that answers the request, for example `/api/**`.
+ *
+ * Nitro stores the base only for a rule that ends with `/**`. A request that another proxy rule answers gets no route.
+ */
+function getProxyRuleRoute(event: EventWithMatchedRoute): string | undefined {
+  const context = event.context as { routeRules?: RouteRules; _nitro?: { routeRules?: RouteRules } };
+  // Nitro v3 stores the route rules of a request in `routeRules`, Nitro v2 in `_nitro.routeRules`.
+  const proxy = (context.routeRules ?? context._nitro?.routeRules)?.proxy;
+  const base = proxy?.base ?? proxy?._proxyStripBase;
+
+  return base === undefined ? undefined : `${base}/**`;
+}
+
 /**
  * Update the root span (transaction) name for routes with parameters based on the matched route.
  */
 export function updateRouteBeforeResponse(event: EventWithMatchedRoute): void {
-  if (!event.context.matchedRoute || isInternalRequest(event)) {
+  if (isInternalRequest(event)) {
+    return;
+  }
+
+  // First, because the proxy answers the request also when a route matches its URL.
+  const proxyRuleRoute = getProxyRuleRoute(event);
+  if (proxyRuleRoute) {
+    setHttpServerSpanRouteAttribute(proxyRuleRoute);
+    return;
+  }
+
+  if (!event.context.matchedRoute) {
     return;
   }
 
