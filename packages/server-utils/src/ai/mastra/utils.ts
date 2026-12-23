@@ -249,6 +249,10 @@ function getProviderReportedCost(costContext: MastraSpanAttributes['costContext'
   if (costContext?.costMetadata?.source !== 'provider_reported' || costContext.costUnit !== 'USD') {
     return undefined;
   }
+  // AI Gateway reports 0 for bring-your-own-key calls, which the provider bills directly.
+  if (cost === 0 && costContext.costMetadata.sdkProvider === 'vercel_ai_gateway') {
+    return undefined;
+  }
   return typeof cost === 'number' && Number.isFinite(cost) ? cost : undefined;
 }
 

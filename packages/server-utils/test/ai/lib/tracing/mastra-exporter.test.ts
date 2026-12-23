@@ -179,12 +179,13 @@ describe('SentryMastraExporter', () => {
     ).toBeUndefined();
   });
 
-  it('records a reported cost of 0', async () => {
-    const span = makeSpan({
-      id: 'gen-1',
-      type: 'model_generation',
-      attributes: { model: 'gpt-5', costContext: { ...REPORTED_COST, estimatedCost: 0 } },
-    });
+  it('records a reported cost of 0 from OpenRouter', async () => {
+    const costContext = {
+      ...REPORTED_COST,
+      estimatedCost: 0,
+      costMetadata: { source: 'provider_reported', sdkProvider: 'openrouter' },
+    };
+    const span = makeSpan({ id: 'gen-1', type: 'model_generation', attributes: { model: 'gpt-5', costContext } });
     await run(started(span), ended(span));
 
     expect(spanToStaticSpanJSON(endedSpans[0]!).data[GEN_AI_COST_TOTAL_TOKENS]).toBe(0);
@@ -193,6 +194,14 @@ describe('SentryMastraExporter', () => {
   it.each([
     ['a cost that is not provider-reported', { ...REPORTED_COST, costMetadata: { source: 'estimated' } }],
     ['a cost in another unit', { ...REPORTED_COST, costUnit: 'EUR' }],
+    [
+      'a cost of 0 from AI Gateway',
+      {
+        ...REPORTED_COST,
+        estimatedCost: 0,
+        costMetadata: { source: 'provider_reported', sdkProvider: 'vercel_ai_gateway' },
+      },
+    ],
   ])('records no cost for %s', async (_, costContext) => {
     const span = makeSpan({ id: 'gen-1', type: 'model_generation', attributes: { model: 'gpt-5', costContext } });
     await run(started(span), ended(span));

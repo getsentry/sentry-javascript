@@ -55,7 +55,7 @@ export interface MastraSpanAttributes {
   costContext?: {
     estimatedCost?: number;
     costUnit?: string;
-    costMetadata?: { source?: string };
+    costMetadata?: { source?: string; sdkProvider?: string };
   };
   parameters?: {
     temperature?: number;
