@@ -216,7 +216,6 @@ export function instrumentWorkersAiStream(
       setOutputMessagesAttribute(span, {
         responseText: state.responseTexts.join(''),
         toolCalls: state.toolCalls,
-        finishReason: state.finishReasons[0],
       });
     }
 

@@ -497,7 +497,7 @@ function enrichInvokeAgentFromStream(span: Span, final: StreamedModelCallResult,
 
   if (recordOutputs) {
     const parts = partsFromTextAndToolCalls(final.text, final.toolCalls);
-    const outputMessages = buildOutputMessages(parts, getFinishReason({ finishReason: final.finishReason }));
+    const outputMessages = buildOutputMessages(parts);
     if (outputMessages) {
       span.setAttribute(GEN_AI_OUTPUT_MESSAGES, outputMessages);
     }
@@ -848,7 +848,7 @@ export function enrichSpanOnEnd(span: Span, data: VercelAiChannelMessage): void 
   span.setAttributes(getProviderOnlyAttributes(providerMetadata, type));
 
   if (recordOutputs) {
-    const outputMessages = getOutputMessages(type, result, finishReason, data.event);
+    const outputMessages = getOutputMessages(type, result, data.event);
     if (outputMessages) {
       span.setAttribute(GEN_AI_OUTPUT_MESSAGES, outputMessages);
     }
@@ -871,7 +871,6 @@ export function markMcpToolError(span: Span, output: unknown): void {
 function getOutputMessages(
   type: ChannelEventType,
   result: Record<string, unknown>,
-  finishReason: string | undefined,
   event: Record<string, unknown>,
 ): string | undefined {
   if (type === 'experimental_evaluate' || type === 'experimental_decide') {
@@ -888,7 +887,7 @@ function getOutputMessages(
     type === 'languageModelCall' && Array.isArray(result.content)
       ? partsFromContent(result.content)
       : partsFromTextAndToolCalls(result.text, result.toolCalls);
-  return buildOutputMessages(parts, finishReason);
+  return buildOutputMessages(parts);
 }
 
 /** `state` can hold file parts, which keep their place without their bytes. */
@@ -940,11 +939,6 @@ function withProviderAnswerFields(result: Record<string, unknown>): unknown {
     } = answer;
     return { ...answer, confidence, legend };
   });
-}
-
-/** Maps a Vercel AI finish reason to the OTel `gen_ai.output.messages` form (`tool-calls` → `tool_call`). */
-function normalizeFinishReason(finishReason: string | undefined): string {
-  return finishReason === 'tool-calls' ? 'tool_call' : (finishReason ?? 'stop');
 }
 
 /** Reads the finish reason from a result — a string on top-level results, `{ unified }` on model calls. */
@@ -1076,14 +1070,11 @@ function cacheTokens(usage: Record<string, unknown>): { cacheRead?: number; cach
   };
 }
 
-function buildOutputMessages(
-  parts: Array<Record<string, unknown>>,
-  finishReason: string | undefined,
-): string | undefined {
+function buildOutputMessages(parts: Array<Record<string, unknown>>): string | undefined {
   if (!parts.length) {
     return undefined;
   }
-  return stringify([{ role: 'assistant', parts, finish_reason: normalizeFinishReason(finishReason) }]);
+  return stringify([{ role: 'assistant', parts }]);
 }
 
 function toolCallPart(toolCall: Record<string, unknown>): Record<string, unknown> {

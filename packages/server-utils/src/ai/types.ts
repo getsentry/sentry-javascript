@@ -2,7 +2,6 @@
 export interface GenAiMessage {
   role: 'assistant' | 'system' | 'tool' | 'user';
   parts: GenAiMessagePart[];
-  finish_reason?: string;
 }
 
 export type GenAiMessagePart = Record<string, unknown> & {
