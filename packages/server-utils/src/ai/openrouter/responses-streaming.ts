@@ -31,7 +31,7 @@ function isOutputEvent(event: Record<string, unknown>): boolean {
     return !!event.delta;
   }
   if (type === 'response.output_item.added') {
-    return isObjectLike(item) && item.type === 'function_call' && !!item.name;
+    return isObjectLike(item) && TOOL_CALLS.includes(item.type as string) && !!item.name;
   }
   return type === 'response.image_generation_call.partial_image';
 }

@@ -228,7 +228,8 @@ describe('OpenRouter integration', () => {
       ]);
       expect(getAttributeValues(spans['openai/gpt-responses'])).toMatchObject({
         [GEN_AI_SYSTEM_INSTRUCTIONS]: '[{"type":"text","content":"You are a helpful assistant."}]',
-        [GEN_AI_INPUT_MESSAGES]: '[{"role":"user","content":"What is the weather in Paris?"}]',
+        [GEN_AI_INPUT_MESSAGES]:
+          '[{"role":"user","parts":[{"type":"text","content":"What is the weather in Paris?"}]}]',
         [GEN_AI_TOOL_DEFINITIONS]: expect.stringContaining('get_weather'),
         [GEN_AI_OUTPUT_MESSAGES]: responsesOutputMessages,
         'test.end': 'resp-openai-gpt-responses',
@@ -258,13 +259,31 @@ describe('OpenRouter integration', () => {
           { type: 'text', content: 'You are a helpful assistant.' },
           { type: 'text', content: 'Answer in one sentence.' },
         ]),
-        [GEN_AI_INPUT_MESSAGES]: '[{"role":"user","content":"What is the weather in Paris?"}]',
+        [GEN_AI_INPUT_MESSAGES]: JSON.stringify([
+          { role: 'user', parts: [{ type: 'text', content: 'What is the weather in Paris?' }] },
+          {
+            role: 'assistant',
+            parts: [{ type: 'tool_call', id: 'call_1', name: 'get_weather', arguments: '{"city":"Paris"}' }],
+          },
+          { role: 'tool', parts: [{ type: 'tool_call_response', id: 'call_1', result: 'Sunny, 25°C' }] },
+          {
+            role: 'user',
+            parts: [
+              { type: 'text', content: 'And in this photo?' },
+              { type: 'blob', modality: 'image', mime_type: 'image/png' },
+            ],
+          },
+        ]),
+        [GEN_AI_RESPONSE_FINISH_REASONS]: '["max_output_tokens"]',
         [GEN_AI_OUTPUT_MESSAGES]: JSON.stringify([
           {
             role: 'assistant',
             parts: [
-              { type: 'text', content: 'I cannot share the weather.' },
+              { type: 'reasoning', content: 'The user wants the weather.' },
               { type: 'tool_call', id: 'call_2', name: 'run_query', arguments: 'weather Paris' },
+              { type: 'openrouter.web_search_call', id: 'ws_1', status: 'completed' },
+              { type: 'blob', modality: 'image' },
+              { type: 'text', content: 'I cannot share the weather.' },
             ],
           },
         ]),

@@ -4,6 +4,7 @@ import {
   GEN_AI_COST_TOTAL_TOKENS,
   GEN_AI_INPUT_MESSAGES,
   GEN_AI_OPERATION_NAME,
+  GEN_AI_OUTPUT_MESSAGES,
   GEN_AI_PROVIDER_NAME,
   GEN_AI_REQUEST_FREQUENCY_PENALTY,
   GEN_AI_REQUEST_MAX_TOKENS,
@@ -31,6 +32,7 @@ import {
   setOutputMessagesAttribute,
 } from '../core/utils';
 import { OPENROUTER_ORIGIN, OPENROUTER_PROVIDER_NAME } from './constants';
+import { toResponsesInputMessages, toResponsesOutputParts } from './responses-messages';
 
 /**
  * Reads the request body from the first argument of a `send` method. The SDK nests the body under a key such as
@@ -93,8 +95,8 @@ export function extractRequestAttributes(
     }
 
     // The Responses API takes `input`, as a string or a list of items, and its system prompt as `instructions`.
-    const input = typeof request.input === 'string' ? [{ role: 'user', content: request.input }] : request.input;
-    const messages = request.messages ?? input;
+    const isResponses = request.messages === undefined && request.input !== undefined;
+    const messages = isResponses ? (Array.isArray(request.input) ? request.input : [request.input]) : request.messages;
     const instructions: unknown[] =
       typeof request.instructions === 'string' && request.instructions
         ? [{ type: 'text', content: request.instructions }]
@@ -104,7 +106,10 @@ export function extractRequestAttributes(
       if (systemInstructions) {
         instructions.push(...(JSON.parse(systemInstructions) as unknown[]));
       }
-      attributes[GEN_AI_INPUT_MESSAGES] = stringify(filteredMessages);
+      const inputMessages = isResponses
+        ? toResponsesInputMessages(typeof request.input === 'string' ? request.input : filteredMessages)
+        : filteredMessages;
+      attributes[GEN_AI_INPUT_MESSAGES] = stringify(inputMessages);
     }
     if (instructions.length > 0) {
       attributes[GEN_AI_SYSTEM_INSTRUCTIONS] = JSON.stringify(instructions);
@@ -158,8 +163,11 @@ function addResponsesOutput(
   attrs: Record<string, SpanAttributeValue>,
   recordOutputs: boolean,
 ): void {
-  if (typeof result.status === 'string') {
-    attrs[GEN_AI_RESPONSE_FINISH_REASONS] = JSON.stringify([result.status]);
+  // A truncated response is `incomplete`, with the reason it stopped in `incompleteDetails`.
+  const incompleteReason = isObjectLike(result.incompleteDetails) ? result.incompleteDetails.reason : undefined;
+  const finishReason = typeof incompleteReason === 'string' ? incompleteReason : result.status;
+  if (typeof finishReason === 'string') {
+    attrs[GEN_AI_RESPONSE_FINISH_REASONS] = JSON.stringify([finishReason]);
   }
   span.setAttributes(attrs);
 
@@ -168,22 +176,11 @@ function addResponsesOutput(
   }
 
   if (recordOutputs) {
-    const items = output.filter(isObjectLike);
-    // A refusal is the model's answer too, so it is recorded as text.
-    const responseText = items
-      .filter(item => item.type === 'message' && Array.isArray(item.content))
-      .flatMap(item => (item.content as unknown[]).filter(isObjectLike))
-      .map(part => (typeof part.text === 'string' ? part.text : typeof part.refusal === 'string' ? part.refusal : ''))
-      .join('');
-    // Custom tools take free-form `input` instead of JSON `arguments`.
-    const toolCalls = items
-      .filter(item => item.type === 'function_call' || item.type === 'custom_tool_call')
-      .map(item => ({
-        id: item.callId,
-        name: item.name,
-        arguments: item.type === 'custom_tool_call' ? item.input : item.arguments,
-      }));
-    setOutputMessagesAttribute(span, { responseText, toolCalls });
+    // A stream that stopped early can leave an empty text part.
+    const parts = toResponsesOutputParts(output).filter(part => part.type !== 'text' || part.content);
+    if (parts.length > 0) {
+      span.setAttribute(GEN_AI_OUTPUT_MESSAGES, stringify([{ role: 'assistant', parts }]));
+    }
   }
 }
 
