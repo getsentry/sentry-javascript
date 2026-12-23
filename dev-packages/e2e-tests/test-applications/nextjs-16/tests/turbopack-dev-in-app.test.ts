@@ -42,7 +42,7 @@ test('Turbopack dev: server stack frames are classified in_app correctly', async
   // Vendor frames must not be `in_app`. This needs a package with source maps, such as `openai`: without them, the
   // frames keep the name of the Turbopack chunk and do not go through the code that this test is for.
   const vendorFrames = frames.filter(frame => frame.filename?.includes('node_modules'));
-  // On Bun, Next.js does not resolve the `openai` frame to its source file.
+  // On Bun, the SDK drops the source file that Next.js resolves for the `openai` frame, because it has no code frame.
   if (getRuntime() !== 'bun') {
     expect(vendorFrames.some(frame => frame.filename?.includes('/node_modules/openai/'))).toBe(true);
   }
