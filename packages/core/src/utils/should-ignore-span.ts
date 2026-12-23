@@ -1,3 +1,4 @@
+import { isAttributeObject } from '../attributes';
 import { DEBUG_BUILD } from '../debug-build';
 import type { ClientOptions, IgnoreSpanAttributeValue } from '../types/options';
 import type { SpanJSON } from '../types/span';
@@ -55,7 +56,8 @@ export function shouldIgnoreSpan(
   return false;
 }
 
-function _matchesAttributeValue(actual: unknown, pat: IgnoreSpanAttributeValue): boolean {
+function _matchesAttributeValue(attribute: unknown, pat: IgnoreSpanAttributeValue): boolean {
+  const actual = isAttributeObject(attribute) ? attribute.value : attribute;
   // String values support pattern matching
   if (typeof actual === 'string' && (typeof pat === 'string' || pat instanceof RegExp)) {
     return isMatchingPattern(actual, pat);
