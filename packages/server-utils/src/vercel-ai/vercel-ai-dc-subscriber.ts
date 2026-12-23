@@ -727,10 +727,8 @@ function getRecordingOptions(
  * wins, then the per-call `experimental_telemetry.recordInputs/recordOutputs` flag the AI SDK forwards
  * on the channel event, then the global `dataCollection.genAI` default.
  *
- * NOTE: the OTel integration also defaults recording to `true` for a call with
- * `experimental_telemetry: { isEnabled: true }`. The `ai:telemetry` channel does not expose `isEnabled`
- * (nor a resolved recording flag), so that per-call default cannot be reproduced here — v7 users who
- * want inputs/outputs recorded must enable `dataCollection.genAI` or set `recordInputs`/`recordOutputs`.
+ * NOTE: `experimental_telemetry: { isEnabled: true }` does not turn recording on, because that flag only asks
+ * for tracing.
  */
 function resolveRecording(integrationOption: unknown, perCallOption: unknown, globalDefault: unknown): boolean {
   if (typeof integrationOption === 'boolean') {

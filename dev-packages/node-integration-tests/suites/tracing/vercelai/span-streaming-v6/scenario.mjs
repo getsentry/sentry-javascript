@@ -21,7 +21,7 @@ async function run() {
       prompt: 'Where is the first span?',
     });
 
-    // This span should have input and output prompts attached because telemetry is explicitly enabled.
+    // `isEnabled: true` does not decide whether prompts and responses are recorded, `dataCollection.genAI` does.
     await generateText({
       experimental_telemetry: { isEnabled: true },
       model: new MockLanguageModelV3({

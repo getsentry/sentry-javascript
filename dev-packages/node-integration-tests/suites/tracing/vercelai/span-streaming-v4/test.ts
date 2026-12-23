@@ -308,7 +308,7 @@ describe('Vercel AI integration (streaming v4)', () => {
 
   const streamingLongContent = 'A'.repeat(50_000);
 
-  createEsmAndCjsTests(__dirname, 'scenario-truncation.mjs', 'instrument.mjs', (createRunner, test) => {
+  createEsmAndCjsTests(__dirname, 'scenario-truncation.mjs', 'instrument-with-pii.mjs', (createRunner, test) => {
     test('automatically disables truncation when span streaming is enabled', async () => {
       await createRunner()
         .expect({
