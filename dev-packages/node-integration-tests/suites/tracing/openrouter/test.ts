@@ -365,11 +365,21 @@ describe('OpenRouter integration', () => {
           expect(JSON.parse(span.attributes[GEN_AI_INPUT_MESSAGES]?.value as string)).toEqual([
             {
               type: 'evaluation',
-              state: [
-                { type: 'text', text: 'The sky over Paris this morning:' },
-                { type: 'blob', modality: 'image', mime_type: 'image/png' },
-              ],
-              questions: { sunny: { type: 'noul', instructions: 'Is it sunny in Paris?' } },
+              state: {
+                photos: [
+                  { type: 'text', text: 'The sky over Paris this morning:' },
+                  { type: 'blob', modality: 'image', mime_type: 'image/png' },
+                ],
+              },
+              questions: {
+                sunny: {
+                  type: 'noul',
+                  instructions: [
+                    { type: 'text', text: 'Is it as sunny as here?' },
+                    { type: 'uri', modality: 'image', uri: 'https://example.com/sunny.png' },
+                  ],
+                },
+              },
             },
           ]);
           expect(span.attributes[GEN_AI_USAGE_INPUT_TOKENS]?.value).toBe(40);

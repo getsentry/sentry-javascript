@@ -104,7 +104,7 @@ export function extractRequestAttributes(
     if (recordInputs) {
       attributes[GEN_AI_INPUT_MESSAGES] = getEvaluationInputMessages({
         state: withoutInlineMedia(request.state),
-        questions: request.questions,
+        questions: withoutInlineMedia(request.questions),
       });
     }
   } else if (recordInputs) {
@@ -169,7 +169,8 @@ export function addResponseAttributes(span: Span, result: unknown, recordOutputs
 
   // A decision answers each question of the request, keyed like the questions.
   if (isObjectLike(result.answers)) {
-    const outputMessages = recordOutputs ? getEvaluationOutputMessages(result.answers) : undefined;
+    // A score answer's `legend` returns a criterion that is an image as the image part.
+    const outputMessages = recordOutputs ? getEvaluationOutputMessages(withoutInlineMedia(result.answers)) : undefined;
     if (outputMessages) {
       attrs[GEN_AI_OUTPUT_MESSAGES] = outputMessages;
     }

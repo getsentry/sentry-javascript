@@ -25,12 +25,23 @@ async function run() {
 
   await Sentry.startSpan({ op: 'function', name: 'main' }, async () => {
     const client = new OpenRouter({ apiKey: 'mock-api-key', serverURL: server.url });
+    // The SDK sends `state` and `questions` as written, so media parts take the API's snake_case keys.
     const request = {
-      state: [
-        { type: 'text', text: 'The sky over Paris this morning:' },
-        { type: 'image_url', imageUrl: { url: 'data:image/png;base64,iVBORw0KGgo=' } },
-      ],
-      questions: { sunny: { type: 'noul', instructions: 'Is it sunny in Paris?' } },
+      state: {
+        photos: [
+          { type: 'text', text: 'The sky over Paris this morning:' },
+          { type: 'image_url', image_url: { url: 'data:image/png;base64,iVBORw0KGgo=' } },
+        ],
+      },
+      questions: {
+        sunny: {
+          type: 'noul',
+          instructions: [
+            { type: 'text', text: 'Is it as sunny as here?' },
+            { type: 'image_url', image_url: { url: 'https://example.com/sunny.png' } },
+          ],
+        },
+      },
     };
 
     await client.decisions.create({ decisionsV1Request: { ...request, model: 'openai/gpt-decide' } });
