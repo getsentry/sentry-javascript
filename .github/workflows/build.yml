@@ -257,6 +257,15 @@ jobs:
         continue-on-error: true
         timeout-minutes: 3
         run: node dev-packages/size-limit-gh-action/measure-install-size.mjs
+      - name: Build tarballs for the Next.js size fixture
+        uses: ./.github/actions/build-local-sdk
+        with:
+          setup: 'false'
+          package-path: packages/nextjs
+          targets: build:tarball
+      - name: Measure Next.js initial client JavaScript
+        timeout-minutes: 5
+        run: node dev-packages/size-limit-gh-action/measure-nextjs-size.mjs
       - name: Check bundle sizes
         uses: ./dev-packages/size-limit-gh-action
         with:
