@@ -5,8 +5,7 @@ import type { SentryVitePluginOptions as SentryVitePluginOptionsBase } from '@se
 import type { InstrumentationConfig } from '@sentry/server-utils';
 import { sentryOrchestrionPlugin } from '@sentry/server-utils/orchestrion/vite';
 import type { VitePlugin } from '@sentry/server-utils/orchestrion/vite';
-import { sentryNitroVitePlugins } from '@sentry/server-utils/nitro/vite';
-import type { SentryNitroOptions } from '@sentry/server-utils/nitro';
+import { getNitroOptions, sentryNitroVitePlugins } from '@sentry/server-utils/nitro/vite';
 import type { SentryNitroVitePluginOptions } from '@sentry/server-utils/nitro/vite';
 
 export type SentryVitePluginOptions = SentryVitePluginOptionsBase & {
@@ -59,24 +58,4 @@ export function sentryVitePlugin(options?: SentryVitePluginOptions): VitePlugin[
     // `disable: true` does for the client.
     ...sentryNitroVitePlugins(getNitroOptions(options), options?.disable ? undefined : createSentryBuildPluginManager),
   ];
-}
-
-function getNitroOptions(options: SentryVitePluginOptions = {}): SentryNitroOptions {
-  const { org, project, authToken, url, headers, telemetry, silent, errorHandler, debug, release, sourcemaps } =
-    options;
-  return {
-    org,
-    project,
-    authToken,
-    sentryUrl: url,
-    headers,
-    telemetry,
-    silent,
-    errorHandler,
-    debug,
-    // The Nitro module passes both to the build plugin manager, which takes the bundler plugins' types.
-    release: release as SentryNitroOptions['release'],
-    sourcemaps: sourcemaps as SentryNitroOptions['sourcemaps'],
-    serverConfigFile: options.nitro?.serverConfigFile,
-  };
 }

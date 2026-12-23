@@ -227,6 +227,7 @@ export {
   eveInstrumentation,
   eveIntegration,
   getInstrumentedModuleNames,
+  _INTERNAL_wrapMiddlewareWithNamedSpan,
 } from '@sentry/node';
 export type { HandleTunnelRequestOptions, ServerTunnelOptions, TunnelRequestLike } from '@sentry/node';
 

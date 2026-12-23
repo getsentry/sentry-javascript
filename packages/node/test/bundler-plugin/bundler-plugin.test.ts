@@ -20,7 +20,8 @@ vi.mock('@sentry/bundler-plugins/esbuild', () => ({
 vi.mock('@sentry/bundler-plugins/webpack', () => ({ sentryWebpackPlugin: () => ({ apply: vi.fn() }) }));
 
 vi.mock('@sentry/server-utils/orchestrion/vite', () => ({ sentryOrchestrionPlugin: () => orchestrionVite() }));
-vi.mock('@sentry/server-utils/nitro/vite', () => ({
+vi.mock('@sentry/server-utils/nitro/vite', async importOriginal => ({
+  ...(await importOriginal<typeof import('@sentry/server-utils/nitro/vite')>()),
   sentryNitroVitePlugins: (options: unknown, createBuildPluginManager: unknown) =>
     sentryNitroVitePlugins(options, createBuildPluginManager),
 }));
