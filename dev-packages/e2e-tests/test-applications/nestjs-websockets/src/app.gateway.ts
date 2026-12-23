@@ -1,5 +1,8 @@
+import { IntrinsicException } from '@nestjs/common';
 import { SubscribeMessage, WebSocketGateway, WsException } from '@nestjs/websockets';
 import * as Sentry from '@sentry/nestjs';
+
+class ExpectedIntrinsicException extends IntrinsicException {}
 
 @WebSocketGateway()
 export class AppGateway {
@@ -11,6 +14,11 @@ export class AppGateway {
   @SubscribeMessage('test-ws-exception')
   handleWsException() {
     throw new WsException('Expected WebSocket exception');
+  }
+
+  @SubscribeMessage('test-intrinsic-exception')
+  handleIntrinsicException() {
+    throw new ExpectedIntrinsicException('Expected intrinsic exception');
   }
 
   @SubscribeMessage('test-manual-capture')

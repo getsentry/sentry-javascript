@@ -9,7 +9,7 @@
 - **feat(nestjs): Capture unhandled errors automatically ([#27723](https://github.com/getsentry/sentry-javascript/pull/27723), [#27793](https://github.com/getsentry/sentry-javascript/pull/27793))**
 
   `@sentry/nestjs` now reports unhandled errors in HTTP, GraphQL, WebSocket and microservice (RPC) handlers without `SentryGlobalFilter`.
-  `HttpException`, `WsException`, `RpcException` and errors that Nest answers with a 4xx status are not reported.
+  `HttpException`, `WsException`, `RpcException`, `IntrinsicException` and errors that Nest answers with a 4xx status are not reported.
 
   You can remove `SentryGlobalFilter` from your app. In an ESM app, keep it if you cannot load `instrument.js` with `node --import`.
 
