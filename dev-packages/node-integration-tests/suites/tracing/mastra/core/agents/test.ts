@@ -103,13 +103,24 @@ describe.runIf(supports({ min: 22 }))('Mastra integration', () => {
               expect(container.items.find(span => span.is_segment && span.name === 'mastra-test')).toBeDefined();
               const spans = container.items.filter(span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.mastra');
               const agentSpan = spans.find(span => span.name === 'invoke_agent weather_agent')!;
-              expect(agentSpan.attributes[GEN_AI_SYSTEM_INSTRUCTIONS].value).toBe('You report the weather.');
-              expect(agentSpan.attributes[GEN_AI_INPUT_MESSAGES].value).toContain('What is the weather in Berlin?');
-              expect(agentSpan.attributes[GEN_AI_OUTPUT_MESSAGES].value).toContain('It is 22C in Berlin.');
+              expect(JSON.parse(String(agentSpan.attributes[GEN_AI_SYSTEM_INSTRUCTIONS].value))).toEqual([
+                { type: 'text', content: 'You report the weather.' },
+              ]);
 
               const chatSpan = spans.find(span => span.name === 'chat gpt-4o-mini')!;
-              expect(chatSpan.attributes[GEN_AI_INPUT_MESSAGES].value).toContain('What is the weather in Berlin?');
-              expect(chatSpan.attributes[GEN_AI_OUTPUT_MESSAGES].value).toContain('It is 22C in Berlin.');
+              const prompt = { role: 'user', parts: [{ type: 'text', content: 'What is the weather in Berlin?' }] };
+              const reply = { type: 'text', content: 'It is 22C in Berlin.' };
+              expect(JSON.parse(String(agentSpan.attributes[GEN_AI_INPUT_MESSAGES].value))).toEqual([prompt]);
+              expect(JSON.parse(String(chatSpan.attributes[GEN_AI_INPUT_MESSAGES].value))).toEqual([
+                { role: 'system', parts: [{ type: 'text', content: 'You report the weather.' }] },
+                prompt,
+              ]);
+              expect(JSON.parse(String(agentSpan.attributes[GEN_AI_OUTPUT_MESSAGES].value))).toEqual([
+                { role: 'assistant', parts: [reply] },
+              ]);
+              expect(JSON.parse(String(chatSpan.attributes[GEN_AI_OUTPUT_MESSAGES].value))).toEqual([
+                { role: 'assistant', parts: [{ type: 'reasoning', content: 'Check the forecast.' }, reply] },
+              ]);
             },
           })
           .start()
