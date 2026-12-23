@@ -123,6 +123,7 @@ export const sentryCloudflareNitroPlugin =
           },
         );
       };
+      nitroApp.hooks.hook('request', trackRootSpanRequest);
       nitroApp.hooks.hook('error', sentryCaptureErrorHook);
 
       return;
