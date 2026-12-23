@@ -56,7 +56,6 @@
       "import": "./build/esm/index.server.js"
     },
     "./bun": {
-      "types": "./build/types/index.types.d.ts",
       "node": "./build/cjs/index.bun.js",
       "import": "./build/esm/index.bun.js",
       "require": "./build/cjs/index.bun.js"
