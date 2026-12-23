@@ -254,6 +254,9 @@ const refusalOutput = [
     screenshotB64: 'iVBORw0KGgo=',
   },
   { type: 'image_generation_call', id: 'ig_1', status: 'completed', result: 'iVBORw0KGgo=' },
+  { type: 'openrouter:image_generation', id: 'ig_2', status: 'failed', error: 'Blocked by the content policy' },
+  // An item type the SDK doesn't know yet.
+  { type: 'future_tool_call', id: 'ft_1', encrypted_content: 'c2VjcmV0' },
   {
     type: 'message',
     id: 'msg_1',
@@ -408,6 +411,15 @@ async function run() {
             output: [
               { type: 'input_text', text: 'Sunny, 25°C' },
               { type: 'input_image', imageUrl: 'data:image/png;base64,iVBORw0KGgo=', detail: 'auto' },
+            ],
+          },
+          {
+            type: 'agent_message',
+            author: 'planner',
+            recipient: 'assistant',
+            content: [
+              { type: 'input_text', text: 'Check the photo.' },
+              { type: 'encrypted_content', encryptedContent: 'c2VjcmV0' },
             ],
           },
           {

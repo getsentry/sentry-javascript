@@ -49,23 +49,59 @@ function contentPart(part: Item): Part {
   }
 }
 
-/** Fields of server tool items that hold inline data, such as the screenshot of `openrouter:browser_use`. */
-const INLINE_DATA_FIELDS = ['imageB64', 'screenshotB64', 'encryptedContent'];
+/**
+ * Fields that hold inline data, such as the screenshot of `openrouter:browser_use`. Items the SDK does not parse keep
+ * the API's snake_case keys.
+ */
+const INLINE_DATA_FIELDS = [
+  'imageB64',
+  'image_b64',
+  'screenshotB64',
+  'screenshot_b64',
+  'encryptedContent',
+  'encrypted_content',
+];
+const MAX_DEPTH = 10;
+
+/** Drops inline data at any depth, for example under the `additionalProperties` of older SDK versions. */
+function withoutInlineData(value: unknown, depth = 0): unknown {
+  if (depth > MAX_DEPTH) {
+    return undefined;
+  }
+  if (Array.isArray(value)) {
+    return value.map(item => withoutInlineData(item, depth + 1));
+  }
+  if (!isObjectLike(value)) {
+    return value;
+  }
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => !INLINE_DATA_FIELDS.includes(key))
+      .map(([key, item]) => [key, withoutInlineData(item, depth + 1)]),
+  );
+}
+
+/**
+ * The SDK returns an item or part it does not know as `{ type: 'UNKNOWN', isUnknown: true, raw }`, with the item as the
+ * API sent it in `raw`.
+ */
+function unwrap(item: Item): Item {
+  return item.isUnknown === true && isObjectLike(item.raw) ? item.raw : item;
+}
 
 /** A part the conventions don't define keeps its fields, with a type prefixed by the provider name. */
 function toGenericPart(item: Item): Part {
   const { type, ...fields } = item;
-  const kept = Object.entries(fields).filter(([key]) => !INLINE_DATA_FIELDS.includes(key));
   // OpenRouter's own server tools already name the provider, as in `openrouter:browser_use`.
   const name = text(type).replace(/^openrouter:/, '') || 'unknown';
-  return { type: `${OPENROUTER_PROVIDER_NAME}.${name}`, ...Object.fromEntries(kept) };
+  return { type: `${OPENROUTER_PROVIDER_NAME}.${name}`, ...(withoutInlineData(fields) as Item) };
 }
 
 function contentParts(content: unknown): Part[] {
   if (typeof content === 'string') {
     return [{ type: 'text', content }];
   }
-  return Array.isArray(content) ? content.filter(isObjectLike).map(contentPart) : [];
+  return Array.isArray(content) ? content.filter(isObjectLike).map(part => contentPart(unwrap(part))) : [];
 }
 
 function reasoningPart(item: Item): Part {
@@ -89,6 +125,10 @@ function toolCallPart(item: Item): Part {
 
 /** The part of an item that is not a message, such as a tool call, reasoning or a server tool call. */
 function itemPart(item: Item): Part {
+  // A failed image generation has an `error` and no image.
+  if (item.status === 'failed') {
+    return toGenericPart(item);
+  }
   switch (item.type) {
     case 'function_call':
     case 'custom_tool_call':
@@ -107,8 +147,9 @@ function itemPart(item: Item): Part {
       const format = item.outputFormat;
       return mediaPart(undefined, 'image', typeof format === 'string' ? `image/${format}` : undefined);
     }
+    // `result` holds the URL of the image or its data.
     case 'openrouter:image_generation':
-      return mediaPart(item.imageUrl, 'image');
+      return mediaPart(item.imageUrl ?? item.result, 'image');
     case 'compaction':
       return { type: 'compaction' };
     default:
@@ -133,18 +174,26 @@ export function toResponsesInputMessages(input: unknown): GenAiMessage[] {
   if (!Array.isArray(input)) {
     return [];
   }
-  return input.filter(isObjectLike).map(item => {
-    if (typeof item.role === 'string' && (item.type === undefined || item.type === 'message')) {
-      const role = ROLES.includes(item.role) ? item.role : item.role === 'developer' ? 'system' : 'user';
-      return { role: role as GenAiMessage['role'], parts: contentParts(item.content) as GenAiMessagePart[] };
-    }
-    return { role: itemRole(item), parts: [itemPart(item)] as GenAiMessagePart[] };
-  });
+  return input
+    .filter(isObjectLike)
+    .map(unwrap)
+    .map(item => {
+      // A message from another agent, which can hold images.
+      if (item.type === 'agent_message') {
+        return { role: 'assistant', parts: contentParts(item.content) as GenAiMessagePart[] };
+      }
+      if (typeof item.role === 'string' && (item.type === undefined || item.type === 'message')) {
+        const role = ROLES.includes(item.role) ? item.role : item.role === 'developer' ? 'system' : 'user';
+        return { role: role as GenAiMessage['role'], parts: contentParts(item.content) as GenAiMessagePart[] };
+      }
+      return { role: itemRole(item), parts: [itemPart(item)] as GenAiMessagePart[] };
+    });
 }
 
 /** The output items of a Responses API response as the parts of one assistant message, in the order of the items. */
 export function toResponsesOutputParts(output: unknown[]): Part[] {
   return output
     .filter(isObjectLike)
+    .map(unwrap)
     .flatMap(item => (item.type === 'message' ? contentParts(item.content) : [itemPart(item)]));
 }

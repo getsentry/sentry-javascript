@@ -280,6 +280,10 @@ describe('OpenRouter integration', () => {
             ],
           },
           {
+            role: 'assistant',
+            parts: [{ type: 'text', content: 'Check the photo.' }, { type: 'openrouter.encrypted_content' }],
+          },
+          {
             role: 'user',
             parts: [
               { type: 'text', content: 'And in this photo?' },
@@ -297,6 +301,13 @@ describe('OpenRouter integration', () => {
               { type: 'openrouter.web_search_call', id: 'ws_1', status: 'completed' },
               { type: 'openrouter.browser_use', action: 'screenshot', id: 'bu_1', status: 'completed' },
               { type: 'blob', modality: 'image' },
+              {
+                type: 'openrouter.image_generation',
+                error: 'Blocked by the content policy',
+                id: 'ig_2',
+                status: 'failed',
+              },
+              { type: 'openrouter.future_tool_call', id: 'ft_1' },
               { type: 'text', content: 'I cannot share the weather.' },
             ],
           },
