@@ -256,7 +256,12 @@ const refusalOutput = [
   { type: 'image_generation_call', id: 'ig_1', status: 'completed', result: 'iVBORw0KGgo=' },
   { type: 'openrouter:image_generation', id: 'ig_2', status: 'failed', error: 'Blocked by the content policy' },
   // An item type the SDK doesn't know yet.
-  { type: 'future_tool_call', id: 'ft_1', encrypted_content: 'c2VjcmV0' },
+  {
+    type: 'future_tool_call',
+    id: 'ft_1',
+    details: { encrypted_content: 'c2VjcmV0', preview: 'data:image/png;base64,iVBORw0KGgo=', label: 'Paris' },
+  },
+  { type: 'openrouter:image_generation', id: 'ig_3', status: 'completed', result: 'https://example.com/sunny.png' },
   {
     type: 'message',
     id: 'msg_1',

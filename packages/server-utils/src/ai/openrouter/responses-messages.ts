@@ -63,7 +63,10 @@ const INLINE_DATA_FIELDS = [
 ];
 const MAX_DEPTH = 10;
 
-/** Drops inline data at any depth, for example under the `additionalProperties` of older SDK versions. */
+/**
+ * Drops inline data at any depth, for example under the `additionalProperties` of older SDK versions, and base64 data
+ * URLs in any field, such as the frames of a `video_read_call_output`.
+ */
 function withoutInlineData(value: unknown, depth = 0): unknown {
   if (depth > MAX_DEPTH) {
     return undefined;
@@ -72,7 +75,7 @@ function withoutInlineData(value: unknown, depth = 0): unknown {
     return value.map(item => withoutInlineData(item, depth + 1));
   }
   if (!isObjectLike(value)) {
-    return value;
+    return typeof value === 'string' && /^data:[^,]*;base64,/.test(value) ? undefined : value;
   }
   return Object.fromEntries(
     Object.entries(value)
