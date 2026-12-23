@@ -1,7 +1,0 @@
-{
-  "$schema": "https://raw.githubusercontent.com/getsentry/sentry-release-registry/master/schemas/sdk-metadata.schema.json",
-  "name": "Sentry Astro SDK",
-  "main_docs_url": "https://docs.sentry.io/platforms/javascript/guides/astro/",
-  "platforms": ["javascript-astro"],
-  "includes": ["sentry.javascript.browser", "sentry.javascript.node"]
-}
