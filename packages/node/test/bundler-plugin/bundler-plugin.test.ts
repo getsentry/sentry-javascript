@@ -1,3 +1,4 @@
+import type * as nitroVite from '@sentry/server-utils/nitro/vite';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { sentryEsbuildPlugin } from '../../src/bundler-plugin/esbuild';
 import { sentryRollupPlugin } from '../../src/bundler-plugin/rollup';
@@ -21,7 +22,7 @@ vi.mock('@sentry/bundler-plugins/webpack', () => ({ sentryWebpackPlugin: () => (
 
 vi.mock('@sentry/server-utils/orchestrion/vite', () => ({ sentryOrchestrionPlugin: () => orchestrionVite() }));
 vi.mock('@sentry/server-utils/nitro/vite', async importOriginal => ({
-  ...(await importOriginal<typeof import('@sentry/server-utils/nitro/vite')>()),
+  ...(await importOriginal<typeof nitroVite>()),
   sentryNitroVitePlugins: (options: unknown, createBuildPluginManager: unknown) =>
     sentryNitroVitePlugins(options, createBuildPluginManager),
 }));
