@@ -51,6 +51,12 @@ export interface MastraSpanAttributes {
   /** When the first streamed chunk arrived. */
   completionStartTime?: Date;
   usage?: MastraUsageStats;
+  /** On `model_generation`, the total for all of its steps. */
+  costContext?: {
+    estimatedCost?: number;
+    costUnit?: string;
+    costMetadata?: { source?: string; sdkProvider?: string };
+  };
   parameters?: {
     temperature?: number;
     maxOutputTokens?: number;

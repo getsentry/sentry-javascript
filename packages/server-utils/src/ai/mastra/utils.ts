@@ -3,6 +3,7 @@ import { stringify } from '@sentry/core';
 import {
   ERROR_TYPE,
   GEN_AI_AGENT_NAME,
+  GEN_AI_COST_TOTAL_TOKENS,
   GEN_AI_INPUT_MESSAGES,
   GEN_AI_OPERATION_NAME,
   GEN_AI_OUTPUT_MESSAGES,
@@ -37,7 +38,7 @@ import {
   GEN_AI_USAGE_TOTAL_TOKENS,
 } from '@sentry/conventions/attributes';
 import { AGENT_SPAN_TYPES, MODEL_SPAN_TYPES, SPAN_TYPE_OPS, TOOL_SPAN_TYPES } from './constants';
-import type { MastraExportedSpan, MastraSpanType, MastraUsageStats } from './types';
+import type { MastraExportedSpan, MastraSpanAttributes, MastraSpanType, MastraUsageStats } from './types';
 
 export interface AttributeRecordingOptions {
   recordInputs: boolean;
@@ -231,6 +232,7 @@ function addModelAttributes(
   attributes[GEN_AI_REQUEST_STOP_SEQUENCES] = parameters.stopSequences;
 
   Object.assign(attributes, getUsageAttributes(attrs.usage));
+  attributes[GEN_AI_COST_TOTAL_TOKENS] = getProviderReportedCost(attrs.costContext);
 
   if (options.recordInputs) {
     attributes[GEN_AI_INPUT_MESSAGES] = serialize(span.input);
@@ -240,6 +242,18 @@ function addModelAttributes(
     // oxlint-disable-next-line typescript/no-deprecated -- still emitted by the other AI integrations
     attributes[GEN_AI_RESPONSE_TEXT] = responseText(span.output);
   }
+}
+
+function getProviderReportedCost(costContext: MastraSpanAttributes['costContext']): number | undefined {
+  const cost = costContext?.estimatedCost;
+  if (costContext?.costMetadata?.source !== 'provider_reported' || costContext.costUnit !== 'USD') {
+    return undefined;
+  }
+  // AI Gateway reports 0 for bring-your-own-key calls, which the provider bills directly.
+  if (cost === 0 && costContext.costMetadata.sdkProvider === 'vercel_ai_gateway') {
+    return undefined;
+  }
+  return typeof cost === 'number' && Number.isFinite(cost) ? cost : undefined;
 }
 
 function addToolAttributes(
