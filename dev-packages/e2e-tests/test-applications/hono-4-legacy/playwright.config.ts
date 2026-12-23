@@ -23,7 +23,6 @@ const config = getPlaywrightConfig(
   },
   {
     workers: '100%',
-    retries: 0,
   },
 );
 

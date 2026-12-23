@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import type { replayIntegration as actualReplayIntegration } from '@sentry/replay';
 import type { ReplayContainer } from '@sentry/replay/build/npm/types/types';
 import { sentryTest } from '../../../utils/fixtures';
@@ -13,6 +13,13 @@ import {
 } from '../../../utils/replayHelpers';
 
 sentryTest.skip(shouldSkipReplayTest());
+
+async function waitForSentEvents(page: Page, count: number): Promise<void> {
+  await page.waitForFunction(
+    count => (window as unknown as Window & { _sentEvents: number })._sentEvents >= count,
+    count,
+  );
+}
 
 sentryTest(
   '[buffer-mode] manually start buffer mode and capture buffer',
@@ -51,7 +58,7 @@ sentryTest(
     await page.goto(url);
     await page.locator('#go-background').click();
     await page.locator('#error').click();
-    await new Promise(resolve => setTimeout(resolve, 1000));
+    await waitForSentEvents(page, 1);
 
     // error, no replays
     await reqErrorPromise;
@@ -80,7 +87,7 @@ sentryTest(
     await page.locator('#log').click();
     await page.locator('#go-background').click();
     await page.locator('#error2').click();
-    await new Promise(resolve => setTimeout(resolve, 1000));
+    await waitForSentEvents(page, 2);
 
     // 2 errors
     await reqErrorPromise;
@@ -196,7 +203,7 @@ sentryTest(
     await page.goto(url);
     await page.locator('#go-background').click();
     await page.locator('#error').click();
-    await new Promise(resolve => setTimeout(resolve, 1000));
+    await waitForSentEvents(page, 1);
 
     // error, no replays
     await reqErrorPromise;
@@ -224,7 +231,7 @@ sentryTest(
     await page.locator('#log').click();
     await page.locator('#go-background').click();
     await page.locator('#error2').click();
-    await new Promise(resolve => setTimeout(resolve, 1000));
+    await waitForSentEvents(page, 2);
 
     // 2 errors
     await reqErrorPromise;
@@ -393,130 +400,125 @@ sentryTest(
 
 // Doing this in buffer mode to test changing error sample rate after first
 // error happens.
-sentryTest(
-  '[buffer-mode] can sample on each error event',
-  async ({ getLocalTestUrl, page, browserName, enableConsole }) => {
-    if (browserName === 'webkit') {
-      sentryTest.skip();
+sentryTest('[buffer-mode] can sample on each error event', async ({ getLocalTestUrl, page, browserName }) => {
+  if (browserName === 'webkit') {
+    sentryTest.skip();
+  }
+
+  let callsToSentry = 0;
+  const errorEventIds: string[] = [];
+  const reqPromise0 = waitForReplayRequest(page, 0);
+  const reqErrorPromise0 = waitForErrorRequest(page);
+
+  await page.route(/^https:\/\/dsn\.ingest\.sentry\.io\//, route => {
+    const event = envelopeRequestParser(route.request());
+    // error events have no type field
+    if (event && !event.type && event.event_id) {
+      errorEventIds.push(event.event_id);
+    }
+    // We only want to count errors & replays here
+    if (event && (!event.type || isReplayEvent(event))) {
+      callsToSentry++;
     }
 
-    enableConsole();
-
-    let callsToSentry = 0;
-    const errorEventIds: string[] = [];
-    const reqPromise0 = waitForReplayRequest(page, 0);
-    const reqErrorPromise0 = waitForErrorRequest(page);
-
-    await page.route(/^https:\/\/dsn\.ingest\.sentry\.io\//, route => {
-      const event = envelopeRequestParser(route.request());
-      // error events have no type field
-      if (event && !event.type && event.event_id) {
-        errorEventIds.push(event.event_id);
-      }
-      // We only want to count errors & replays here
-      if (event && (!event.type || isReplayEvent(event))) {
-        callsToSentry++;
-      }
-
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ id: 'test-id' }),
-      });
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ id: 'test-id' }),
     });
+  });
 
-    const url = await getLocalTestUrl({ testDir: __dirname, skipDsnRouteHandler: true });
+  const url = await getLocalTestUrl({ testDir: __dirname, skipDsnRouteHandler: true });
 
-    await page.goto(url);
-    // Start buffering and assert that it is enabled
-    expect(
-      await page.evaluate(() => {
-        const replayIntegration = (window as unknown as Window & { Replay: ReturnType<typeof actualReplayIntegration> })
-          .Replay;
-        const replay = replayIntegration['_replay'];
-        replayIntegration.startBuffering();
-        return replay.isEnabled();
-      }),
-    ).toBe(true);
-
-    await page.locator('#go-background').click();
-    await page.locator('#error').click();
-    await new Promise(resolve => setTimeout(resolve, 1000));
-
-    // 1 unsampled error, no replay
-    const reqError0 = await reqErrorPromise0;
-    const errorEvent0 = envelopeRequestParser(reqError0);
-    expect(callsToSentry).toEqual(1);
-    expect(errorEvent0.tags?.replayId).toBeUndefined();
-
-    await page.evaluate(async () => {
+  await page.goto(url);
+  // Start buffering and assert that it is enabled
+  expect(
+    await page.evaluate(() => {
       const replayIntegration = (window as unknown as Window & { Replay: ReturnType<typeof actualReplayIntegration> })
         .Replay;
-      replayIntegration['_replay'].getOptions().errorSampleRate = 1.0;
-    });
+      const replay = replayIntegration['_replay'];
+      replayIntegration.startBuffering();
+      return replay.isEnabled();
+    }),
+  ).toBe(true);
 
-    // Error sample rate is now at 1.0, this error should create a replay
-    const reqErrorPromise1 = waitForErrorRequest(page);
-    const [req0] = await Promise.all([
-      // 1 unsampled error, 1 sampled error -> 1 flush
-      reqPromise0,
-      page.locator('#error2').click(),
-    ]);
+  await page.locator('#go-background').click();
+  await page.locator('#error').click();
+  await waitForSentEvents(page, 1);
 
-    const reqError1 = await reqErrorPromise1;
-    const errorEvent1 = envelopeRequestParser(reqError1);
-    expect(callsToSentry).toEqual(3);
-    expect(errorEvent0.event_id).not.toEqual(errorEvent1.event_id);
-    expect(errorEvent1.tags?.replayId).toBeDefined();
+  // 1 unsampled error, no replay
+  const reqError0 = await reqErrorPromise0;
+  const errorEvent0 = envelopeRequestParser(reqError0);
+  expect(callsToSentry).toEqual(1);
+  expect(errorEvent0.tags?.replayId).toBeUndefined();
 
-    const event0 = getReplayEvent(req0);
-    const content0 = getReplayRecordingContent(req0);
+  await page.evaluate(async () => {
+    const replayIntegration = (window as unknown as Window & { Replay: ReturnType<typeof actualReplayIntegration> })
+      .Replay;
+    replayIntegration['_replay'].getOptions().errorSampleRate = 1.0;
+  });
 
-    expect(event0).toEqual(
-      getExpectedReplayEvent({
-        error_ids: errorEventIds,
-        replay_type: 'buffer',
-      }),
-    );
+  // Error sample rate is now at 1.0, this error should create a replay
+  const reqErrorPromise1 = waitForErrorRequest(page);
+  const [req0] = await Promise.all([
+    // 1 unsampled error, 1 sampled error -> 1 flush
+    reqPromise0,
+    page.locator('#error2').click(),
+  ]);
 
-    // The first event should have both, full and incremental snapshots,
-    // as we recorded and kept all events in the buffer
-    expect(content0.fullSnapshots).toHaveLength(1);
-    // We want to make sure that the event that triggered the error was
-    // recorded, as well as the first error that did not get sampled.
-    expect(content0.breadcrumbs).toEqual(
-      expect.arrayContaining([
-        {
-          ...expectedClickBreadcrumb,
-          message: 'body > button#error',
-          data: {
-            nodeId: expect.any(Number),
-            node: {
-              attributes: {
-                id: 'error',
-              },
-              id: expect.any(Number),
-              tagName: 'button',
-              textContent: '***** *****',
+  const reqError1 = await reqErrorPromise1;
+  const errorEvent1 = envelopeRequestParser(reqError1);
+  expect(callsToSentry).toEqual(3);
+  expect(errorEvent0.event_id).not.toEqual(errorEvent1.event_id);
+  expect(errorEvent1.tags?.replayId).toBeDefined();
+
+  const event0 = getReplayEvent(req0);
+  const content0 = getReplayRecordingContent(req0);
+
+  expect(event0).toEqual(
+    getExpectedReplayEvent({
+      error_ids: errorEventIds,
+      replay_type: 'buffer',
+    }),
+  );
+
+  // The first event should have both, full and incremental snapshots,
+  // as we recorded and kept all events in the buffer
+  expect(content0.fullSnapshots).toHaveLength(1);
+  // We want to make sure that the event that triggered the error was
+  // recorded, as well as the first error that did not get sampled.
+  expect(content0.breadcrumbs).toEqual(
+    expect.arrayContaining([
+      {
+        ...expectedClickBreadcrumb,
+        message: 'body > button#error',
+        data: {
+          nodeId: expect.any(Number),
+          node: {
+            attributes: {
+              id: 'error',
             },
+            id: expect.any(Number),
+            tagName: 'button',
+            textContent: '***** *****',
           },
         },
-        {
-          ...expectedClickBreadcrumb,
-          message: 'body > button#error2',
-          data: {
-            nodeId: expect.any(Number),
-            node: {
-              attributes: {
-                id: 'error2',
-              },
-              id: expect.any(Number),
-              tagName: 'button',
-              textContent: '******* *****',
+      },
+      {
+        ...expectedClickBreadcrumb,
+        message: 'body > button#error2',
+        data: {
+          nodeId: expect.any(Number),
+          node: {
+            attributes: {
+              id: 'error2',
             },
+            id: expect.any(Number),
+            tagName: 'button',
+            textContent: '******* *****',
           },
         },
-      ]),
-    );
-  },
-);
+      },
+    ]),
+  );
+});

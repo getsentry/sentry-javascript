@@ -22,6 +22,7 @@ import { nextjsClientStackFrameNormalizationIntegration } from './clientNormaliz
 import { getServerTimingRelease } from './release';
 import { createNextRouteProvider } from './routing/routeProvider';
 import { applyTunnelRouteOption } from './tunnelRoute';
+import { tagTurbopackRuntime } from './turbopackRuntimeMetadata';
 
 export * from '@sentry/react';
 export * from '../common';
@@ -64,6 +65,12 @@ export function init(userOptions: BrowserOptions): Client | undefined {
     ...options,
   } satisfies BrowserOptions;
 
+  // Turbopack cannot set `__SENTRY_TRACING__` for the client only, so without this, manual spans would still be sent.
+  if (process.env._sentryTracing === 'false') {
+    delete opts.tracesSampleRate;
+    delete opts.tracesSampler;
+  }
+
   applyTunnelRouteOption(opts);
   // The managed tunnel is served under the app's `basePath` and `trailingSlash`, like every other route. Options the
   // user set win.
@@ -104,6 +111,7 @@ export function init(userOptions: BrowserOptions): Client | undefined {
     // @ts-expect-error `process.turbopack` is a magic string that will be replaced by Next.js
     if (process.turbopack) {
       getGlobalScope().setTag('turbopack', true);
+      tagTurbopackRuntime();
     }
   } catch {
     // Noop

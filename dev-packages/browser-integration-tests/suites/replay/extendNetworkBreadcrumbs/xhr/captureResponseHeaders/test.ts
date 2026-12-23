@@ -45,7 +45,7 @@ sentryTest('captures response headers', async ({ getLocalTestUrl, page, browserN
     xhr.addEventListener('readystatechange', function () {
       if (xhr.readyState === 4) {
         // @ts-expect-error Sentry is a global
-        setTimeout(() => Sentry.captureException('test error', 0));
+        setTimeout(() => Sentry.captureException('test error'));
       }
     });
   });
@@ -127,7 +127,7 @@ sentryTest(
       xhr.addEventListener('readystatechange', function () {
         if (xhr.readyState === 4) {
           // @ts-expect-error Sentry is a global
-          setTimeout(() => Sentry.captureException('test error', 0));
+          setTimeout(() => Sentry.captureException('test error'));
         }
       });
     });

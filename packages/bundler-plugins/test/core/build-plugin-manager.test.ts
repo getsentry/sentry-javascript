@@ -283,6 +283,16 @@ describe('createSentryBuildPluginManager', () => {
     });
   });
 
+  it('keeps tracing when a plugin other than the Vite plugin gets an object for `excludeTracing`', () => {
+    const { bundleSizeOptimizationReplacementValues } = createSentryBuildPluginManager(
+      // @ts-expect-error - only the Vite plugin takes an object
+      { telemetry: false, bundleSizeOptimizations: { excludeTracing: { client: true } } },
+      { buildTool: 'webpack', loggerPrefix: '[sentry-webpack-plugin]' },
+    );
+
+    expect(bundleSizeOptimizationReplacementValues).toEqual({});
+  });
+
   describe('uploadSourcemaps', () => {
     it('uploads in-place when prepareArtifacts is false', async () => {
       mockSourcemapUpload.mockResolvedValue(undefined);
@@ -936,6 +946,53 @@ describe('createSentryBuildPluginManager', () => {
       await manager.createRelease();
 
       expect(mockSourcemapUpload).toHaveBeenCalledWith(expect.objectContaining({ ignore: 'foo,bar' }));
+    });
+  });
+
+  describe('createRelease deduplication', () => {
+    beforeEach(() => {
+      vi.clearAllMocks();
+      _resetDeployedReleasesForTesting();
+    });
+
+    function createManager(project: string) {
+      return createSentryBuildPluginManager(
+        {
+          authToken: 'test-token',
+          org: 'test-org',
+          project,
+          release: { name: 'test-release', setCommits: { commit: 'abc', repo: 'org/repo' } },
+        },
+        { buildTool: 'vite', loggerPrefix: '[sentry-vite-plugin]' },
+      );
+    }
+
+    it('creates, sets commits and finalizes a release once per project, across calls and plugin instances', async () => {
+      const manager = createManager('test-project');
+
+      await Promise.all([
+        manager.createRelease(),
+        manager.createRelease(),
+        createManager('test-project').createRelease(),
+      ]);
+      await createManager('other-project').createRelease();
+
+      expect(mockReleaseCreate).toHaveBeenCalledTimes(2);
+      expect(mockReleaseSetCommits).toHaveBeenCalledTimes(2);
+      expect(mockReleaseFinalize).toHaveBeenCalledTimes(2);
+    });
+
+    it('retries release steps that failed on a later call', async () => {
+      mockReleaseCreate.mockRejectedValueOnce(new Error('Sentry API returned 503'));
+      const manager = createManager('test-project');
+
+      await manager.createRelease();
+      await manager.createRelease();
+      await manager.createRelease();
+
+      expect(mockReleaseCreate).toHaveBeenCalledTimes(2);
+      expect(mockReleaseSetCommits).toHaveBeenCalledTimes(1);
+      expect(mockReleaseFinalize).toHaveBeenCalledTimes(1);
     });
   });
 

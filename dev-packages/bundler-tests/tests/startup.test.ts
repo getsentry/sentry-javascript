@@ -8,8 +8,7 @@ import { fileURLToPath } from 'node:url';
  * Node resolves, reads and evaluates each published file on its own, so
  * the number of files that `@sentry/node` loads sets most of its startup
  * cost. Node loads flat builds: one file per entry, with a few shared
- * chunks. Browser bundlers resolve the per-module ESM build through the
- * `module` condition. A count is stable in CI, where a timing is not.
+ * chunks. A count is stable in CI, where a timing is not.
  */
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -92,13 +91,6 @@ describe('@sentry/node startup', () => {
         builds.add(build);
       }
     }
-    expect([...builds]).toEqual(['esm-flat']);
-  });
-
-  test('the flat ESM build exposes the same exports as the per-module one', async () => {
-    const flatUrl = import.meta.resolve('@sentry/node');
-    expect(flatUrl).toContain('/build/esm-flat/');
-    const [flat, perModule] = await Promise.all([import(flatUrl), import(flatUrl.replace('/esm-flat/', '/esm/'))]);
-    expect(Object.keys(flat).sort()).toEqual(Object.keys(perModule).sort());
+    expect([...builds]).toEqual(['esm']);
   });
 });

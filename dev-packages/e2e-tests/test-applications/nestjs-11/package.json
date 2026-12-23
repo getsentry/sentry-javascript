@@ -33,6 +33,7 @@
     "typescript": "~5.0.0"
   },
   "sentryTest": {
+    "needs-browser": false,
     "variants": [
       {
         "assert-command": "E2E_TEST_TRACE_LIFECYCLE=static pnpm test:assert",

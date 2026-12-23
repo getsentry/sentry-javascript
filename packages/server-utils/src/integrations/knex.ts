@@ -4,15 +4,7 @@
 
 import * as diagnosticsChannel from '../utils/diagnosticsChannel';
 import type { IntegrationFn, Span, SpanAttributes } from '@sentry/core';
-import {
-  debug,
-  defineIntegration,
-  getActiveSpan,
-  SPAN_STATUS_ERROR,
-  startInactiveSpan,
-  truncate,
-  waitForTracingChannelBinding,
-} from '@sentry/core';
+import { debug, defineIntegration, getActiveSpan, SPAN_STATUS_ERROR, startInactiveSpan, truncate } from '@sentry/core';
 import {
   DB_NAMESPACE,
   DB_OPERATION_NAME,
@@ -104,12 +96,10 @@ const _knexIntegration = (() => {
 
       DEBUG_BUILD && debug.log(`[instrumentation:knex] subscribing to channel "${CHANNELS.KNEX_QUERY}"`);
 
-      waitForTracingChannelBinding(() => {
-        subscribeBuilder(CHANNELS.KNEX_QUERY_BUILDER);
-        subscribeBuilder(CHANNELS.KNEX_SCHEMA_BUILDER);
-        subscribeBuilder(CHANNELS.KNEX_RAW);
-        subscribeQuery();
-      });
+      subscribeBuilder(CHANNELS.KNEX_QUERY_BUILDER);
+      subscribeBuilder(CHANNELS.KNEX_SCHEMA_BUILDER);
+      subscribeBuilder(CHANNELS.KNEX_RAW);
+      subscribeQuery();
     },
   };
 }) satisfies IntegrationFn;
@@ -297,10 +287,7 @@ function extractPortFromConnectionString(connectionString: string | undefined): 
 }
 
 /**
- * Diagnostics-channel-based knex integration.
- *
- * Subscribes to the `orchestrion:knex:*` diagnostics_channels that Sentry's code transform
- * injects into knex's `Runner.query` (span) and `Client.queryBuilder`/`schemaBuilder`/`raw` (parent-span
- * bookkeeping). Requires the Sentry runtime hook or bundler plugin to be active.
+ * Adds tracing for queries run with Knex (`knex` >=0.10.0 <4). Requires the Sentry runtime hook (`--import`) or a
+ * Sentry bundler plugin.
  */
 export const knexIntegration = /* @__PURE__ */ defineIntegration(_knexIntegration);

@@ -15,8 +15,10 @@ import { bindTracingChannelToSpan, type TracingChannelPayloadWithSpan } from '..
 import type { GenAiSpanResult } from '../../ai/core/span-hooks';
 import {
   captureToolError,
+  setThrownToolErrorStatus,
   clearOperationCallId,
   clearOperationId,
+  copyModelCallStatus,
   createSpanFromMessage,
   enrichSpanOnEnd,
   runVercelAiSpanEnd,
@@ -560,6 +562,14 @@ function wrapModelMethod(
       return Promise.resolve(original.apply(this, args));
     }
 
+    // Only streamed operations, as on the v7 path: a failed `doGenerate` already rejects its operation.
+    const endModelCallSpan = (result: GenAiSpanResult<unknown>): void => {
+      endSpan(span, result);
+      if (method === 'doStream') {
+        copyModelCallStatus(span, parent);
+      }
+    };
+
     // `streamText` ends its operation span synchronously, so its `callId` entry was deliberately left in
     // place for this later model call; drop it now that we've used it.
     const clearStreamCallId = (): void => {
@@ -572,7 +582,7 @@ function wrapModelMethod(
     // error status (an `async` `doGenerate`/`doStream` that throws rejects rather than throwing here).
     const failSpan = (error: unknown): never => {
       span.setStatus({ code: SPAN_STATUS_ERROR, message: error instanceof Error ? error.message : 'unknown_error' });
-      endSpan(span, { error });
+      endModelCallSpan({ error });
       clearStreamCallId();
       throw error;
     };
@@ -591,7 +601,7 @@ function wrapModelMethod(
             final => {
               message.result = { ...value, ...streamedResultToChannelResult(final) };
               enrichSpanOnEnd(span, message);
-              endSpan(span, {});
+              endModelCallSpan({});
               clearStreamCallId();
             },
             error => {
@@ -599,7 +609,7 @@ function wrapModelMethod(
                 code: SPAN_STATUS_ERROR,
                 message: error instanceof Error ? error.message : 'unknown_error',
               });
-              endSpan(span, { error });
+              endModelCallSpan({ error });
               clearStreamCallId();
             },
           );
@@ -610,7 +620,7 @@ function wrapModelMethod(
         // bracket the call to match the channel timing.
         message.result = value;
         enrichSpanOnEnd(span, message);
-        endSpan(span, { response: value });
+        endModelCallSpan({ response: value });
         clearStreamCallId();
 
         return value;
@@ -690,7 +700,7 @@ function patchToolExecute(
     // still produces its `tool-error` result (v5) and the rejection propagates (v4).
     const failSpan = (error: unknown): never => {
       if (operationErrorInfoBySpan.get(parent)?.toolErrorsBubbleToCaller) {
-        span.setStatus({ code: SPAN_STATUS_ERROR, message: error instanceof Error ? error.message : 'tool_error' });
+        setThrownToolErrorStatus(span, error);
       } else {
         captureToolError(span, message, error);
       }
@@ -754,15 +764,8 @@ function normalizePromptMessages(options: Record<string, unknown>): unknown {
 }
 
 function recording(telemetry: Record<string, unknown>): { recordInputs: unknown; recordOutputs: unknown } {
-  // Match the OTel integration's per-call default: an explicit `recordInputs`/`recordOutputs` wins, but a
-  // call that merely enables telemetry (`isEnabled: true`, no explicit flags) defaults both to `true`.
-  // Unlike v7's native `ai:telemetry` channel, the orchestrion channels expose `isEnabled`, so — as noted
-  // in `resolveRecording` — we CAN reproduce that default here (the native-channel subscriber cannot).
-  const enabledDefault = telemetry.isEnabled === true ? true : undefined;
-  return {
-    recordInputs: telemetry.recordInputs ?? enabledDefault,
-    recordOutputs: telemetry.recordOutputs ?? enabledDefault,
-  };
+  // `isEnabled: true` only turns tracing on. It must not record content that `dataCollection.genAI` turned off.
+  return { recordInputs: telemetry.recordInputs, recordOutputs: telemetry.recordOutputs };
 }
 
 function modelFields(model: unknown): { provider?: string; modelId?: string } {

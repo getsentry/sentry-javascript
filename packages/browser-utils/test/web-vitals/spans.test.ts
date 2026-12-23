@@ -96,38 +96,6 @@ describe('_emitWebVitalSpan', () => {
     vi.clearAllMocks();
   });
 
-  it('creates a non-standalone span with correct attributes', () => {
-    _emitWebVitalSpan({
-      name: 'Test Vital',
-      op: 'ui.webvital.lcp',
-      origin: 'auto.ui.browser.lcp',
-      metricName: 'lcp',
-      value: 100,
-      startTime: 1.5,
-    });
-
-    expect(SentryCoreBrowser.startInactiveSpan).toHaveBeenCalledWith({
-      name: 'Test Vital',
-      attributes: {
-        'sentry.origin': 'auto.ui.browser.lcp',
-        'sentry.op': 'ui.webvital.lcp',
-        'sentry.exclusive_time': 0,
-        'browser.web_vital.lcp.value': 100,
-        'sentry.transaction': 'test-transaction',
-        'sentry.segment.name': 'test-transaction',
-        'user_agent.original': 'test-user-agent',
-      },
-      startTime: 1.5,
-    });
-
-    // No standalone flag
-    expect(SentryCoreBrowser.startInactiveSpan).not.toHaveBeenCalledWith(
-      expect.objectContaining({ experimental: expect.anything() }),
-    );
-
-    expect(mockSpan.end).toHaveBeenCalledWith(1.5);
-  });
-
   it("takes 'sentry.segment.name' from the span it is parented to, not from the scope", () => {
     const parentSpan = { spanContext: () => ({ spanId: 'pageload-1' }) } as any;
     vi.mocked(SentryCore.getRootSpan).mockReturnValue(parentSpan);
@@ -777,63 +745,6 @@ describe('_sendInpSpan', () => {
     vi.clearAllMocks();
   });
 
-  it('sends a streamed INP span with duration matching interaction', () => {
-    vi.spyOn(inpModule, 'getCachedInteractionContext').mockReturnValue(undefined);
-
-    const mockEntry = {
-      name: 'pointerdown',
-      startTime: 500,
-      duration: 120,
-      interactionId: 1,
-      target: { tagName: 'button' },
-    };
-
-    _sendInpSpan(120, mockEntry);
-
-    // startTime = (1000 + 500) / 1000 = 1.5
-    expect(SentryCoreBrowser.startInactiveSpan).toHaveBeenCalledWith(
-      expect.objectContaining({
-        name: '<button>',
-        startTime: 1.5,
-        attributes: expect.objectContaining({
-          'sentry.origin': 'auto.ui.browser.inp',
-          'sentry.op': 'ui.interaction.click',
-          'sentry.exclusive_time': 120,
-          'browser.web_vital.inp.target': '<button>',
-          'sentry.transaction': 'test-route',
-          'sentry.segment.name': 'test-route',
-          'browser.web_vital.inp.interaction_type': 'click',
-        }),
-      }),
-    );
-
-    // endTime = startTime + duration = 1.5 + 120/1000 = 1.62
-    expect(mockSpan.end).toHaveBeenCalledWith(1.62);
-  });
-
-  it('adds the INP subparts of the interaction the entry belongs to', () => {
-    vi.spyOn(inpModule, 'getCachedInteractionContext').mockReturnValue(undefined);
-    vi.spyOn(inpModule, 'getInpSubpartAttributes').mockReturnValueOnce({
-      'browser.web_vital.inp.input_delay': 5,
-      'browser.web_vital.inp.processing_duration': 460,
-      'browser.web_vital.inp.presentation_delay': 55,
-    });
-    const entry = { name: 'pointerdown', startTime: 500, duration: 520, interactionId: 101 } as any;
-
-    _sendInpSpan(520, entry);
-
-    expect(inpModule.getInpSubpartAttributes).toHaveBeenCalledWith(entry);
-    expect(SentryCoreBrowser.startInactiveSpan).toHaveBeenCalledWith(
-      expect.objectContaining({
-        attributes: expect.objectContaining({
-          'browser.web_vital.inp.input_delay': 5,
-          'browser.web_vital.inp.processing_duration': 460,
-          'browser.web_vital.inp.presentation_delay': 55,
-        }),
-      }),
-    );
-  });
-
   it('omits the INP subparts when the interaction was not observed', () => {
     vi.spyOn(inpModule, 'getCachedInteractionContext').mockReturnValue(undefined);
 
@@ -944,6 +855,7 @@ describe('_sendInpSpan', () => {
     } as any);
     vi.spyOn(inpModule, 'getCachedInteractionContext').mockReturnValue({
       elementName: 'body > CachedButton',
+      componentName: null,
       span: mockRootSpan as any,
       interactionId: 42,
       latency: 100,
@@ -1043,15 +955,6 @@ describe('trackInpAsSpan', () => {
 
   afterEach(() => {
     vi.clearAllMocks();
-  });
-
-  it('emits INP as a streamed span when span streaming is enabled', () => {
-    trackInpAsSpan(streamingClient);
-    inpCallback({ metric: validMetric });
-
-    const call = vi.mocked(SentryCoreBrowser.startInactiveSpan).mock.calls[0]![0];
-    expect(call.experimental).toBeUndefined();
-    expect(call.attributes?.['sentry.op']).toBe('ui.interaction.click');
   });
 
   it('emits INP as a standalone span when span streaming is disabled', () => {

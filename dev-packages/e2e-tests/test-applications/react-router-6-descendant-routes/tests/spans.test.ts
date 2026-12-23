@@ -292,3 +292,23 @@ test('resolves deep wildcard chain with three levels of nesting - navigation', a
     'url.full': { value: expect.stringMatching(/^https?:\/\/localhost:\d+\/workspace\/team\/u123$/), type: 'string' },
   });
 });
+
+test('does not rename the open pageload span when navigating into nested descendant routes', async ({ page }) => {
+  const pageloadSpanPromise = waitForStreamedSpan('react-router-6-descendant-routes', span => {
+    return getSpanOp(span) === 'pageload' && span.is_segment;
+  });
+
+  const navigationSpanPromise = waitForStreamedSpan('react-router-6-descendant-routes', span => {
+    return getSpanOp(span) === 'navigation' && span.is_segment;
+  });
+
+  await page.goto(`/`);
+  // Not waiting for the pageload span first, because it has to be open when the descendant routes mount.
+  await page.locator('id=deep-member-navigation').click();
+
+  const pageloadSpan = await pageloadSpanPromise;
+  const navigationSpan = await navigationSpanPromise;
+
+  expect(pageloadSpan.name).toBe('/');
+  expect(navigationSpan.name).toBe('/workspace/:teamId/:memberId');
+});

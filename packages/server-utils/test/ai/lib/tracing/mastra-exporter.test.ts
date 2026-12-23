@@ -3,6 +3,7 @@ import {
   ERROR_TYPE,
   GEN_AI_AGENT_NAME,
   GEN_AI_CONVERSATION_ID,
+  GEN_AI_COST_TOTAL_TOKENS,
   GEN_AI_INPUT_MESSAGES,
   GEN_AI_OPERATION_NAME,
   GEN_AI_OUTPUT_MESSAGES,
@@ -49,6 +50,8 @@ import { setStartingClassifierEvaluation } from '../../../../src/ai/mastra/class
 import type { MastraExportedSpan, MastraSpanType, MastraTracingEvent } from '../../../../src/ai/mastra/types';
 import { OPENAI_INTEGRATION_NAME } from '../../../../src/ai/openai/constants';
 import { getDefaultTestClientOptions, TestClient } from '../../../mocks/client';
+
+const REPORTED_COST = { estimatedCost: 0.0123, costUnit: 'USD', costMetadata: { source: 'provider_reported' } };
 
 function makeSpan(overrides: Partial<MastraExportedSpan> = {}): MastraExportedSpan {
   return {
@@ -159,6 +162,53 @@ describe('SentryMastraExporter', () => {
     expect(json.data[GEN_AI_RESPONSE_TOOL_CALLS]).toBeUndefined();
   });
 
+  it('records the provider-reported cost on the generation span only', async () => {
+    const agent = makeSpan({ id: 'agent-1', entityName: 'agent' });
+    const gen = makeSpan({
+      id: 'gen-1',
+      type: 'model_generation',
+      parentSpanId: 'agent-1',
+      attributes: { model: 'gpt-5', costContext: REPORTED_COST },
+    });
+    await run(started(agent), started(gen), ended(gen), ended(agent));
+
+    const spans = endedSpans.map(span => spanToStaticSpanJSON(span));
+    expect(spans.find(span => span.description === 'chat gpt-5')!.data[GEN_AI_COST_TOTAL_TOKENS]).toBe(0.0123);
+    expect(
+      spans.find(span => span.description === 'invoke_agent agent')!.data[GEN_AI_COST_TOTAL_TOKENS],
+    ).toBeUndefined();
+  });
+
+  it('records a reported cost of 0 from OpenRouter', async () => {
+    const costContext = {
+      ...REPORTED_COST,
+      estimatedCost: 0,
+      costMetadata: { source: 'provider_reported', sdkProvider: 'openrouter' },
+    };
+    const span = makeSpan({ id: 'gen-1', type: 'model_generation', attributes: { model: 'gpt-5', costContext } });
+    await run(started(span), ended(span));
+
+    expect(spanToStaticSpanJSON(endedSpans[0]!).data[GEN_AI_COST_TOTAL_TOKENS]).toBe(0);
+  });
+
+  it.each([
+    ['a cost that is not provider-reported', { ...REPORTED_COST, costMetadata: { source: 'estimated' } }],
+    ['a cost in another unit', { ...REPORTED_COST, costUnit: 'EUR' }],
+    [
+      'a cost of 0 from AI Gateway',
+      {
+        ...REPORTED_COST,
+        estimatedCost: 0,
+        costMetadata: { source: 'provider_reported', sdkProvider: 'vercel_ai_gateway' },
+      },
+    ],
+  ])('records no cost for %s', async (_, costContext) => {
+    const span = makeSpan({ id: 'gen-1', type: 'model_generation', attributes: { model: 'gpt-5', costContext } });
+    await run(started(span), ended(span));
+
+    expect(spanToStaticSpanJSON(endedSpans[0]!).data[GEN_AI_COST_TOTAL_TOKENS]).toBeUndefined();
+  });
+
   it('maps classifier evaluations to `evaluate {model}` spans', async () => {
     const attributes = { classifierId: 'sentiment', modelId: 'jev-1', provider: 'typesafe.evaluation' };
     const span = makeSpan({ id: 'eval-1', type: 'classifier_evaluation', name: "classifier evaluate: 'sentiment'" });
@@ -195,6 +245,43 @@ describe('SentryMastraExporter', () => {
       expect(spanToStaticSpanJSON(endedSpans[0]!).data[GEN_AI_AGENT_NAME]).toBe(agentName);
     },
   );
+
+  it('records the nearest agent on a classifier evaluation inside a tool, across dropped spans', async () => {
+    const outer = makeSpan({ id: 'outer', entityType: 'agent', entityName: 'router_agent' });
+    const tool = makeSpan({ id: 'tool', parentSpanId: 'outer', type: 'tool_call', entityType: 'tool' });
+    const inner = makeSpan({ id: 'inner', parentSpanId: 'tool', entityType: 'agent', entityName: 'support_agent' });
+    const step = makeSpan({ id: 'step', parentSpanId: 'inner', type: 'processor_run', entityType: 'processor' });
+    const evaluation = makeSpan({
+      id: 'eval-1',
+      parentSpanId: 'step',
+      type: 'classifier_evaluation',
+      entityType: 'processor',
+      entityName: 'moderation',
+    });
+
+    await run(
+      started(outer),
+      started(tool),
+      started(inner),
+      started(step),
+      started(evaluation),
+      // The agent ends first, so the name has to come from the start of the evaluation.
+      ended(step),
+      ended(inner),
+      ended(evaluation),
+    );
+
+    const evaluationSpan = endedSpans.find(span => spanToStaticSpanJSON(span).data[SENTRY_OP] === GEN_AI_DECIDE)!;
+    expect(spanToStaticSpanJSON(evaluationSpan).data[GEN_AI_AGENT_NAME]).toBe('support_agent');
+  });
+
+  it('records no agent name on a classifier evaluation inside a workflow with no agent above it', async () => {
+    const workflow = makeSpan({ id: 'wf', type: 'workflow_run', entityType: 'workflow_run', entityName: 'triage' });
+    const evaluation = makeSpan({ id: 'eval-1', parentSpanId: 'wf', type: 'classifier_evaluation' });
+    await run(started(workflow), started(evaluation), ended(evaluation));
+
+    expect(spanToStaticSpanJSON(endedSpans[0]!).data[GEN_AI_AGENT_NAME]).toBeUndefined();
+  });
 
   it('leaves a classifier evaluation span open for the call to end once it settles', async () => {
     const call: ClassifierEvaluationCall = {};

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { getSpanOp, waitForStreamedSpan } from '@sentry-internal/test-utils';
+import { getSpanOp, waitForNextjsHydration, waitForStreamedSpan } from '@sentry-internal/test-utils';
 
 test('Creates a pageload span for basePath root route with prefix', async ({ page }) => {
   const pageloadSpanPromise = waitForStreamedSpan('nextjs-15-basepath', span => {
@@ -46,7 +46,7 @@ test('Creates a navigation span for basePath router with prefix', async ({ page 
   });
 
   await page.goto('/my-app/navigation');
-  await page.waitForTimeout(1000);
+  await waitForNextjsHydration(page);
   await page.getByText('router.push()').click();
 
   const navigationSpan = await navigationSpanPromise;
@@ -76,7 +76,7 @@ test('Creates a navigation span for basePath <Link> with prefix', async ({ page 
   });
 
   await page.goto('/my-app/navigation');
-  await page.waitForTimeout(1000);
+  await waitForNextjsHydration(page);
   await page.getByText('Normal Link').click();
 
   expect(await navigationSpanPromise).toBeDefined();
@@ -88,7 +88,7 @@ test('Does not prepend basePath to absolute router.push URLs', async ({ page }) 
   });
 
   await page.goto('/my-app/navigation');
-  await page.waitForTimeout(1000);
+  await waitForNextjsHydration(page);
   await page.getByText('Absolute URL push').click();
 
   const navigationSpan = await navigationSpanPromise;

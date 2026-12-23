@@ -1,6 +1,6 @@
 import * as path from 'path';
 import type { SentryOptions } from './types';
-import { stringifyForCodeInjection } from '@sentry/core';
+import { resolveExcludeTracing, stringifyForCodeInjection } from '@sentry/core';
 
 /**
  * Creates a snippet that imports a Sentry.init file.
@@ -56,7 +56,7 @@ const buildCommonInitOptions = (options: SentryOptions, releaseFromGlobal = fals
 const buildClientIntegrations = (options: SentryOptions): string => {
   const integrations: string[] = [];
 
-  if (!options.bundleSizeOptimizations?.excludeTracing) {
+  if (!resolveExcludeTracing(options.bundleSizeOptimizations?.excludeTracing).client) {
     integrations.push('Sentry.browserTracingIntegration()');
   }
 

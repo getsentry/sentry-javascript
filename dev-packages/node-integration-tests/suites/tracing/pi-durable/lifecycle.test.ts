@@ -70,8 +70,8 @@ describe.runIf(supports({ min: 22 }))('pi-durable integration', () => {
   });
 
   createEsmTests(__dirname, 'scenario-retention.mjs', 'instrument.mjs', (createRunner, test) => {
-    // Bun does not implement `v8.setFlagsFromString`, which the scenario needs to force GC.
-    test.runIf(supports({ runtimes: ['node', 'deno'] }))(
+    // Before Bun 1.5, the scenario cannot force GC with `v8.setFlagsFromString`.
+    test.runIf(supports({ bunMin: '1.5.0' }))(
       'does not keep the traces of tool calls alive for subagent conversations that never run',
       async () => {
         await createRunner()

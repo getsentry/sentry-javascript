@@ -4,6 +4,7 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Metric from 'effect/Metric';
 import * as Schedule from 'effect/Schedule';
+import { isEffectV4, layerExports } from './compat';
 
 type MetricAttributes = Record<string, string>;
 
@@ -175,12 +176,15 @@ function createMetricsReporterEffect(previousCounterValues: Map<string, number>)
   ).pipe(Effect.asVoid, Effect.interruptible);
 }
 
+// Effect v3's Layer.effectDiscard requires an outer scope for the reporter fiber.
+const scopedDiscard = isEffectV4 ? Layer.effectDiscard : layerExports.scopedDiscard;
+
 /**
  * Effect Layer that periodically flushes metrics to Sentry.
  * The layer manages its own state for delta counter calculations,
  * which is automatically cleaned up when the layer is finalized.
  */
-export const layerMetrics: Layer.Layer<never, never, never> = Layer.effectDiscard(
+export const layerMetrics: Layer.Layer<never, never, never> = scopedDiscard(
   Effect.gen(function* () {
     const previousCounterValues = new Map<string, number>();
 

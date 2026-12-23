@@ -27,8 +27,8 @@ type SourceMapsOptions = SentrySolidStartPluginOptions['sourcemaps'];
 /**
  * The bundler plugin calls `sdkDeleteSourceMaps` when it decides, after `makeEnableSourceMapsVitePlugin`
  * ran. It passes the name of an environment with its own `build.sourcemap`, and `undefined` for the
- * top-level setting. The SDK only turns on the top-level maps: Nitro's environments get their
- * setting from Nitro, and `@sentry/nitro` handles their maps.
+ * top-level setting. The SDK only turns on the top-level maps. On SolidStart 2, Nitro's `sourcemap` decides the
+ * maps of the server instead, and the Sentry Nitro module handles them (see `sentryNitroVitePlugins`).
  *
  * With `keepWhenUploadDisabled`, maps the SDK turned on stay with `disable: 'disable-upload'`.
  * A user's own `filesToDeleteAfterUpload` replaces the SDK's deletion.
@@ -134,9 +134,6 @@ export function makeAddSentryVitePlugin(
  * SolidStart 2 counterpart of `makeAddSentryVitePlugin`, reading the flat `BuildTimeOptionsBase`
  * fields rather than the nested `sourceMapsUploadOptions`.
  *
- * Covers the Vite-built client assets only; Nitro emits the server bundle outside Vite's output dir
- * and the Sentry Nitro module uploads that.
- *
  * @param runtimeRelease The release the server adds to the page (see `getRuntimeRelease`). When set, the release is
  * only injected into the server environments.
  */
@@ -169,7 +166,7 @@ export function makeAddSentryVitePluginSolidStart2(
     url: sentryUrl,
     sourcemaps: {
       ...sourcemaps,
-      // `@sentry/nitro` keeps the server maps with `disable-upload`, so the client maps stay too.
+      // With `disable-upload`, the maps Sentry turned on stay in the client and server output.
       ...makeSourceMapDeletionOptions(sourcemaps, state, { keepWhenUploadDisabled: true }),
     },
     _metaOptions: {
@@ -183,24 +180,28 @@ export function makeAddSentryVitePluginSolidStart2(
     return sentryVitePlugin(pluginOptions) as Plugin[];
   }
 
-  return [
-    ...scopePlugins(sentryVitePlugin(withoutReleaseInjection(pluginOptions)), {
-      applyToEnvironment: environment => environment.config.consumer === 'client',
-    }),
-    ...scopePlugins(sentryVitePlugin(pluginOptions), {
-      applyToEnvironment: environment => environment.config.consumer !== 'client',
-    }),
-  ];
+  const clientPlugins = sentryVitePlugin(withoutReleaseInjection(pluginOptions));
+  const serverPlugins = sentryVitePlugin(pluginOptions);
+  for (const plugin of clientPlugins) {
+    plugin.api?.skipEnvironment(environment => environment.config.consumer !== 'client');
+  }
+  for (const plugin of serverPlugins) {
+    plugin.api?.skipEnvironment(environment => environment.config.consumer === 'client');
+  }
+
+  // Only the release injection differs, and only the plugins that `skipEnvironment` scopes inject. The code
+  // transforms of the server set run in every environment, so the client set needs none.
+  return [...clientPlugins.filter(plugin => SKIPPABLE_PLUGINS.has(plugin.name)), ...serverPlugins] as Plugin[];
 }
+
+/** The plugins of `sentryVitePlugin` that `api.skipEnvironment` keeps out of an environment. */
+const SKIPPABLE_PLUGINS = new Set(['sentry-vite-plugin', 'sentry-vite-upload-staging']);
 
 function withoutReleaseInjection(options: SentryVitePluginInternalOptions): SentryVitePluginInternalOptions {
   return { ...options, release: { ...options.release, inject: false } };
 }
 
-function scopePlugins(
-  plugins: ReturnType<typeof sentryVitePlugin>,
-  scope: Pick<Plugin, 'apply' | 'applyToEnvironment'>,
-): Plugin[] {
+function scopePlugins(plugins: ReturnType<typeof sentryVitePlugin>, scope: Pick<Plugin, 'apply'>): Plugin[] {
   return plugins.map(plugin => ({ ...plugin, ...scope }) as Plugin);
 }
 

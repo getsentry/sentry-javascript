@@ -39,9 +39,7 @@ export class LRUMap<K, V> {
   /** Remove an entry and return the entry if it was in the cache */
   public remove(key: K): V | undefined {
     const value = this._cache.get(key);
-    if (value) {
-      this._cache.delete(key);
-    }
+    this._cache.delete(key);
     return value;
   }
 

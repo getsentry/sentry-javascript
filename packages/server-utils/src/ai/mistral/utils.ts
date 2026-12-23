@@ -1,6 +1,7 @@
 /* eslint-disable typescript-eslint/no-deprecated */
 import type { Span, SpanAttributeValue } from '@sentry/core';
 import type { GenAiOutputMessage } from '../core/utils';
+import { contentToString } from '../core/message-content';
 import { setOutputMessagesAttribute } from '../core/utils';
 import {
   GEN_AI_REQUEST_FREQUENCY_PENALTY,
@@ -19,25 +20,6 @@ import {
   GEN_AI_USAGE_OUTPUT_TOKENS,
   GEN_AI_USAGE_TOTAL_TOKENS,
 } from '@sentry/conventions/attributes';
-
-/**
- * Turn a Mistral message content (string or content-chunk array) into a plain string.
- */
-export function contentToString(content: unknown): string {
-  if (typeof content === 'string') {
-    return content;
-  }
-  if (Array.isArray(content)) {
-    return content
-      .map(part =>
-        part && typeof part === 'object' && typeof (part as { text?: unknown }).text === 'string'
-          ? (part as { text: string }).text
-          : '',
-      )
-      .join('');
-  }
-  return '';
-}
 
 /**
  * Build the span name for an instrumented Mistral call. Agent ids and a missing model are left out

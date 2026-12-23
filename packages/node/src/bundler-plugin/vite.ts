@@ -1,9 +1,12 @@
+import { createSentryBuildPluginManager } from '@sentry/bundler-plugins/core';
+import { createTransformPlugin, createVoidMiddlewareRule } from '@sentry/bundler-plugins/rewriter';
 import { sentryVitePlugin as sentryViteBundlerPlugin } from '@sentry/bundler-plugins/vite';
 import type { SentryVitePluginOptions as SentryVitePluginOptionsBase } from '@sentry/bundler-plugins/vite';
 import type { InstrumentationConfig } from '@sentry/server-utils';
 import { sentryOrchestrionPlugin } from '@sentry/server-utils/orchestrion/vite';
 import type { VitePlugin } from '@sentry/server-utils/orchestrion/vite';
 import { sentryNitroVitePlugins } from '@sentry/server-utils/nitro/vite';
+import type { SentryNitroOptions } from '@sentry/server-utils/nitro';
 import type { SentryNitroVitePluginOptions } from '@sentry/server-utils/nitro/vite';
 
 export type SentryVitePluginOptions = SentryVitePluginOptionsBase & {
@@ -48,5 +51,32 @@ export type SentryVitePluginOptions = SentryVitePluginOptionsBase & {
  */
 export function sentryVitePlugin(options?: SentryVitePluginOptions): VitePlugin[] {
   const bundlerPlugins = sentryViteBundlerPlugin(options);
-  return [...bundlerPlugins, sentryOrchestrionPlugin(options), ...sentryNitroVitePlugins(options?.nitro)];
+  return [
+    ...bundlerPlugins,
+    sentryOrchestrionPlugin(options),
+    createTransformPlugin('vite', [createVoidMiddlewareRule('@sentry/node')]) as VitePlugin,
+    // Without a build plugin manager, the Nitro module leaves the server source maps and release alone, like
+    // `disable: true` does for the client.
+    ...sentryNitroVitePlugins(getNitroOptions(options), options?.disable ? undefined : createSentryBuildPluginManager),
+  ];
+}
+
+function getNitroOptions(options: SentryVitePluginOptions = {}): SentryNitroOptions {
+  const { org, project, authToken, url, headers, telemetry, silent, errorHandler, debug, release, sourcemaps } =
+    options;
+  return {
+    org,
+    project,
+    authToken,
+    sentryUrl: url,
+    headers,
+    telemetry,
+    silent,
+    errorHandler,
+    debug,
+    // The Nitro module passes both to the build plugin manager, which takes the bundler plugins' types.
+    release: release as SentryNitroOptions['release'],
+    sourcemaps: sourcemaps as SentryNitroOptions['sourcemaps'],
+    serverConfigFile: options.nitro?.serverConfigFile,
+  };
 }

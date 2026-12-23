@@ -351,20 +351,24 @@ describe.runIf(supports({ min: 22 }))('pi-durable integration', () => {
       const requests = new Map<string, { traceId: string; spanId: string }>();
       const runs: Array<{ traceId: string; parentSpanId?: string }> = [];
 
-      // Spans are sent per trace: one container for each of the two requests.
-      const expectTrace = {
-        span: (container: SerializedStreamedSpanContainer) => {
-          for (const span of container.items.filter(item => item.is_segment)) {
-            if (span.name === 'invoke_agent') {
-              runs.push({ traceId: span.trace_id, parentSpanId: span.parent_span_id });
-            } else {
-              requests.set(span.name, { traceId: span.trace_id, spanId: span.span_id });
-            }
-          }
-        },
-      };
+      const runner = createRunner();
+      const submitSpansPromise = runner.collectStreamedSpans(
+        spans =>
+          spans.some(span => span.is_segment && span.name === 'submit-request') &&
+          spans.filter(span => span.is_segment && span.name === 'invoke_agent').length >= 2,
+      );
+      const restartSpansPromise = runner.collectStreamedSpansUntilSegment('restart-request');
 
-      await createRunner().unordered().expect(expectTrace).expect(expectTrace).start().completed();
+      await runner.start().completed();
+
+      const spans = [...(await submitSpansPromise), ...(await restartSpansPromise)];
+      for (const span of spans.filter(item => item.is_segment)) {
+        if (span.name === 'invoke_agent') {
+          runs.push({ traceId: span.trace_id, parentSpanId: span.parent_span_id });
+        } else {
+          requests.set(span.name, { traceId: span.trace_id, spanId: span.span_id });
+        }
+      }
 
       const submit = requests.get('submit-request')!;
       expect(requests.get('restart-request')!.traceId).not.toBe(submit.traceId);

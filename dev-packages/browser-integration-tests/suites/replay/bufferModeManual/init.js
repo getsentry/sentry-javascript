@@ -9,9 +9,14 @@ window.Replay = Sentry.replayIntegration({
 
 Sentry.init({
   dsn: 'https://public@dsn.ingest.sentry.io/1337',
-  sampleRate: 1,
   replaysSessionSampleRate: 0.0,
   replaysOnErrorSampleRate: 0.0,
 
   integrations: [window.Replay],
+});
+
+// Replay links an error only after the response arrives, so tests wait for this instead of the request.
+window._sentEvents = 0;
+Sentry.getClient().on('afterSendEvent', () => {
+  window._sentEvents++;
 });

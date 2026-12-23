@@ -8,7 +8,7 @@ async function run() {
       name: 'Test Transaction',
       op: 'transaction',
     },
-    async span => {
+    async () => {
       const client = new PrismaClient();
 
       await client.user.create({
@@ -28,10 +28,7 @@ async function run() {
         },
       });
 
-      setTimeout(async () => {
-        span.end();
-        await client.$disconnect();
-      }, 500);
+      await client.$disconnect();
     },
   );
 }

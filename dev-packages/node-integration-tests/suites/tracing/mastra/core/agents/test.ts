@@ -1,5 +1,6 @@
 import {
   GEN_AI_AGENT_NAME,
+  GEN_AI_COST_TOTAL_TOKENS,
   GEN_AI_INPUT_MESSAGES,
   GEN_AI_OPERATION_NAME,
   GEN_AI_OUTPUT_MESSAGES,
@@ -187,6 +188,28 @@ describe.runIf(supports({ min: 22 }))('Mastra integration', () => {
               const workflowSpan = spans[0]!;
               expect(workflowSpan.attributes[SENTRY_OP].value).toBe(GEN_AI_INVOKE_AGENT);
               expect(workflowSpan.attributes[GEN_AI_PIPELINE_NAME].value).toBe('math_workflow');
+            },
+          })
+          .start()
+          .completed();
+      });
+    },
+    MASTRA_DEPENDENCIES,
+  );
+
+  createEsmAndCjsTests(
+    join(__dirname, '../..'),
+    'scenario-provider-cost.mjs',
+    'instrument.mjs',
+    (createRunner, test) => {
+      test('records the cost Vercel AI Gateway reports on the chat span', async () => {
+        await createRunner()
+          .expect({
+            span: container => {
+              const chatSpan = container.items.find(
+                span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.mastra' && span.name === 'chat gpt-4o-mini',
+              );
+              expect(chatSpan?.attributes[GEN_AI_COST_TOTAL_TOKENS]?.value).toBe(0.00042);
             },
           })
           .start()

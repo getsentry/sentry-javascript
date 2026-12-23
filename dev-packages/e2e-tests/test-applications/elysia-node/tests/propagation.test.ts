@@ -13,12 +13,7 @@ test('Includes sentry-trace and baggage in response headers', async ({ baseURL }
   expect(baggage).toContain('sentry-trace_id=');
 });
 
-// Bun's native fetch does not emit undici diagnostics channels,
-// so the nativeNodeFetchIntegration cannot inject sentry-trace/baggage headers.
-// These tests document the desired behavior and will pass once Bun adds support
-// for undici diagnostics channels or an alternative propagation mechanism is added.
-
-test.fixme('Propagates trace for outgoing fetch requests', async ({ baseURL }) => {
+test('Propagates trace for outgoing fetch requests', async ({ baseURL }) => {
   const id = randomUUID();
 
   const inboundSegmentPromise = waitForStreamedSpan('elysia-node', segmentEvent => {
@@ -60,7 +55,7 @@ test.fixme('Propagates trace for outgoing fetch requests', async ({ baseURL }) =
   expect(inboundSegment?.trace_id).toBe(traceId);
 });
 
-test.fixme('Propagates trace for outgoing fetch to external allowed URL', async ({ baseURL }) => {
+test('Propagates trace for outgoing fetch to external allowed URL', async ({ baseURL }) => {
   const inboundSegmentPromise = waitForStreamedSpan('elysia-node', segmentEvent => {
     if (!segmentEvent.is_segment) return false;
     return (

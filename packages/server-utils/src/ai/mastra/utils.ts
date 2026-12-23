@@ -2,6 +2,7 @@ import type { SpanAttributeValue } from '@sentry/core';
 import {
   ERROR_TYPE,
   GEN_AI_AGENT_NAME,
+  GEN_AI_COST_TOTAL_TOKENS,
   GEN_AI_INPUT_MESSAGES,
   GEN_AI_OPERATION_NAME,
   GEN_AI_OUTPUT_MESSAGES,
@@ -37,7 +38,7 @@ import {
 } from '@sentry/conventions/attributes';
 import { AGENT_SPAN_TYPES, MODEL_SPAN_TYPES, SPAN_TYPE_OPS, TOOL_SPAN_TYPES } from './constants';
 import { inputMessages, outputMessages, serialize } from './messages';
-import type { MastraExportedSpan, MastraSpanType, MastraUsageStats } from './types';
+import type { MastraExportedSpan, MastraSpanAttributes, MastraSpanType, MastraUsageStats } from './types';
 
 export interface AttributeRecordingOptions {
   recordInputs: boolean;
@@ -137,7 +138,11 @@ export function mergeUsageAttributes(existing: SpanAttributes, incoming: SpanAtt
 }
 
 /** Convention attributes only. Called on start and end — Mastra fills fields progressively. */
-export function getSpanAttributes(span: MastraExportedSpan, options: AttributeRecordingOptions): SpanAttributes {
+export function getSpanAttributes(
+  span: MastraExportedSpan,
+  options: AttributeRecordingOptions,
+  agentName?: string,
+): SpanAttributes {
   const operationName = getOperation(span.type)?.operationName;
 
   const attributes: SpanAttributes = {
@@ -157,7 +162,7 @@ export function getSpanAttributes(span: MastraExportedSpan, options: AttributeRe
   }
 
   if (span.type === 'classifier_evaluation') {
-    addEvaluationAttributes(attributes, span);
+    addEvaluationAttributes(attributes, span, agentName);
   }
 
   if (span.errorInfo) {
@@ -223,6 +228,7 @@ function addModelAttributes(
   attributes[GEN_AI_REQUEST_STOP_SEQUENCES] = parameters.stopSequences;
 
   Object.assign(attributes, getUsageAttributes(attrs.usage));
+  attributes[GEN_AI_COST_TOTAL_TOKENS] = getProviderReportedCost(attrs.costContext);
 
   if (options.recordInputs) {
     attributes[GEN_AI_INPUT_MESSAGES] = inputMessages(span.input, attrs.provider);
@@ -232,6 +238,18 @@ function addModelAttributes(
     // oxlint-disable-next-line typescript/no-deprecated -- still emitted by the other AI integrations
     attributes[GEN_AI_RESPONSE_TEXT] = responseText(span.output);
   }
+}
+
+function getProviderReportedCost(costContext: MastraSpanAttributes['costContext']): number | undefined {
+  const cost = costContext?.estimatedCost;
+  if (costContext?.costMetadata?.source !== 'provider_reported' || costContext.costUnit !== 'USD') {
+    return undefined;
+  }
+  // AI Gateway reports 0 for bring-your-own-key calls, which the provider bills directly.
+  if (cost === 0 && costContext.costMetadata.sdkProvider === 'vercel_ai_gateway') {
+    return undefined;
+  }
+  return typeof cost === 'number' && Number.isFinite(cost) ? cost : undefined;
 }
 
 function addToolAttributes(
@@ -253,13 +271,17 @@ function addToolAttributes(
 }
 
 /** Mastra's `Classifier` sets no input or output on this span, so only the model and usage are known. */
-function addEvaluationAttributes(attributes: SpanAttributes, span: MastraExportedSpan): void {
+function addEvaluationAttributes(
+  attributes: SpanAttributes,
+  span: MastraExportedSpan,
+  agentName: string | undefined,
+): void {
   const attrs = span.attributes ?? {};
 
   attributes[GEN_AI_REQUEST_MODEL] = attrs.modelId;
   attributes[GEN_AI_PROVIDER_NAME] = attrs.provider;
   // A classifier inherits the entity of its parent span, which is often a tool, processor or workflow.
-  attributes[GEN_AI_AGENT_NAME] = span.entityType === 'agent' ? (span.entityName ?? span.entityId) : undefined;
+  attributes[GEN_AI_AGENT_NAME] = span.entityType === 'agent' ? (span.entityName ?? span.entityId) : agentName;
   Object.assign(attributes, getUsageAttributes(attrs.usage));
 }
 

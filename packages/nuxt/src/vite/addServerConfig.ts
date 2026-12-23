@@ -24,6 +24,7 @@ import {
   SERVER_CONFIG_FILENAME,
   toResolvablePath,
 } from './utils';
+import { collectVercelCrons } from './vercelCrons';
 
 const CONFIG_EXTENSIONS = ['.ts', '.js', '.mjs', '.cjs', '.mts', '.cts'];
 
@@ -108,14 +109,21 @@ export function addServerConfigPlugin(
   serverConfigFile: string,
   isLegacyNitro: boolean,
   hasCloudflareOptionsFile: boolean,
+  monitorVercelCrons = false,
 ): void {
   const configPath = createResolver(nuxt.options.rootDir).resolve(serverConfigFile);
   let publicFilePaths: string[] = [];
+  let nitroOptions: Nitro['options'] | undefined;
   // Nitro starts before Nuxt generates the templates.
   nuxt.hook('nitro:init', nitro => {
     publicFilePaths = getNitroPublicFilePaths(nitro, nuxt);
+    nitroOptions = nitro.options;
   });
-  const runtimeFlagsTemplate = addRuntimeFlagsTemplate(() => publicFilePaths);
+  const runtimeFlagsTemplate = addRuntimeFlagsTemplate(
+    () => publicFilePaths,
+    // Not in `nitro:init`: a later module can still add cron jobs in its own `nitro:init` hook.
+    () => (monitorVercelCrons && nitroOptions ? collectVercelCrons(nuxt.options.rootDir, nitroOptions) : []),
+  );
 
   const configPluginTemplate = addTemplate({
     filename: 'sentry-server-config-plugin.mjs',

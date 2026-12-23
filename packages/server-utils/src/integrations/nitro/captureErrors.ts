@@ -1,5 +1,5 @@
 import type { Integration } from '@sentry/core';
-import { captureException, debug, getClient, isAlreadyCaptured, parseStringToURLObject } from '@sentry/core';
+import { captureException, debug, getClient, isAlreadyCaptured, parseStringToURLObject, withScope } from '@sentry/core';
 import { flushIfServerless } from '@sentry/core/server';
 import { DEBUG_BUILD } from '../../debug-build';
 import type {
@@ -8,7 +8,7 @@ import type {
   NitroShouldHandleTaskError,
   NitroTaskEvent,
 } from './nitroTypes';
-import { defaultShouldHandleError, INTEGRATION_NAME, isH3HTTPError } from './utils';
+import { defaultShouldHandleError, getParameterizedRoute, INTEGRATION_NAME, isH3HTTPError } from './utils';
 
 /** The `nitroIntegration` instance, as the error capture reads it from the client. */
 export interface NitroIntegration extends Integration {
@@ -57,9 +57,20 @@ export async function captureNitroRequestError(
     return;
   }
 
-  captureException(error, {
-    captureContext: { contexts: { nitro: extractErrorContext(errorContext) } },
-    mechanism: { handled: false, type: 'auto.function.nitro.captureErrorHook' },
+  const event = errorContext?.event;
+  const route = event && getParameterizedRoute(event);
+
+  withScope(scope => {
+    // Not on the isolation scope: Nitro's internal `fetch` shares it, so the route of an internal request would stay
+    // on it for the errors of the outer request.
+    if (route) {
+      scope.setTransactionName(`${event.req.method} ${route}`);
+    }
+
+    captureException(error, {
+      captureContext: { contexts: { nitro: extractErrorContext(errorContext) } },
+      mechanism: { handled: false, type: 'auto.function.nitro.captureErrorHook' },
+    });
   });
 
   await flushIfServerless();

@@ -15,11 +15,10 @@ function getStartCommand() {
 
 const config = getPlaywrightConfig({
   startCommand: getStartCommand(),
-  port: 3030,
 });
 
 export default {
   ...config,
+  workers: 4,
   globalSetup: './global-setup.mjs',
-  globalTeardown: './global-teardown.mjs',
 };

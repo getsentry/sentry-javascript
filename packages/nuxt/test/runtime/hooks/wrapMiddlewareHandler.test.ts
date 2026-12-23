@@ -601,11 +601,21 @@ describe('wrapMiddlewareHandlerWithSentry', () => {
             [SENTRY_OP]: 'middleware',
             'nuxt.middleware.name': 'api-middleware',
             'http.request.method': 'GET',
-            'http.route': '/test-path',
+            'url.path': '/test-path',
           }),
         }),
         expect.any(Function),
       );
+    });
+
+    it('sets the path without the query string and does not report it as the route', async () => {
+      const wrapped = wrapMiddlewareHandlerWithSentry(vi.fn() as EventHandler, 'auth');
+      await wrapped({ ...mockEvent, path: '/users/123?token=secret' } as H3Event<EventHandlerRequest>);
+
+      const { attributes } = (SentryCore.startSpan as any).mock.calls[0][0];
+      expect(attributes['url.path']).toBe('/users/123');
+      expect(attributes).not.toHaveProperty('http.route');
+      expect(JSON.stringify(attributes)).not.toContain('secret');
     });
 
     it('should handle missing optional data gracefully', async () => {

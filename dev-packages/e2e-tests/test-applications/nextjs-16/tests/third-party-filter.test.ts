@@ -75,3 +75,25 @@ test('classifies dependency-only errors according to dependency metadata inclusi
     process.env.NEXT_PUBLIC_EXCLUDE_APPLICATION_KEY_DEPENDENCIES === '1' ? true : undefined,
   );
 });
+
+test('Turbopack runtime frames are not in_app and not third-party code', async ({ page }) => {
+  test.skip(isVinext || isWebpackDev, 'Only relevant for Turbopack builds');
+
+  const errorPromise = waitForError('nextjs-16', event => {
+    return event.exception?.values?.some(value => value.value === 'module-evaluation-error') ?? false;
+  });
+
+  await page.goto('/third-party-filter/module-evaluation-error');
+
+  const event = await errorPromise;
+  // TEST_ENV=production is shared by the Turbopack and webpack variants.
+  test.skip(!event.tags?.turbopack, 'Only relevant for Turbopack builds');
+
+  const frames = event.exception?.values?.[0]?.stacktrace?.frames ?? [];
+  const runtimeFrames = frames.filter(frame => frame.filename?.includes('/_next/static/chunks/turbopack-'));
+
+  expect(runtimeFrames.length).toBeGreaterThan(0);
+  expect(runtimeFrames.filter(frame => frame.in_app !== false)).toEqual([]);
+  expect(frames.at(-1)?.in_app).toBe(true);
+  expect(event.tags?.third_party_code).toBeUndefined();
+});

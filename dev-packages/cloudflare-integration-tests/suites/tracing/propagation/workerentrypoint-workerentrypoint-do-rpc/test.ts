@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import type { SerializedStreamedSpan } from '@sentry/core';
+import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { createRunner } from '../../../../runner';
 import { getSpanOp, getSpansFromEnvelope } from '../../../../spanUtils';
 
@@ -16,7 +17,7 @@ it('propagates trace from WorkerEntrypoint to WorkerEntrypoint to durable object
 
       // Main worker HTTP server segment span
       expect(getSpanOp(segmentSpan!)).toBe('http.server');
-      expect(segmentSpan?.attributes['sentry.origin']).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
+      expect(segmentSpan?.attributes[SENTRY_ORIGIN]).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
       // `/chain` is a raw URL, so the streamed segment name keeps the method only.
       expect(segmentSpan?.attributes['url.path']).toEqual({ type: 'string', value: '/chain' });
       mainWorkerSpan = segmentSpan;
@@ -26,7 +27,7 @@ it('propagates trace from WorkerEntrypoint to WorkerEntrypoint to durable object
 
       // Sub-worker HTTP server segment span (from service binding fetch)
       expect(getSpanOp(segmentSpan!)).toBe('http.server');
-      expect(segmentSpan?.attributes['sentry.origin']).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
+      expect(segmentSpan?.attributes[SENTRY_ORIGIN]).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
       expect(segmentSpan?.attributes['url.path']).toEqual({ type: 'string', value: '/call-do' });
       subWorkerSpan = segmentSpan;
     })
@@ -36,7 +37,7 @@ it('propagates trace from WorkerEntrypoint to WorkerEntrypoint to durable object
       // Durable Object RPC segment span
       expect(segmentSpan?.name).toBe('computeAnswer');
       expect(getSpanOp(segmentSpan!)).toBe('rpc');
-      expect(segmentSpan?.attributes['sentry.origin']).toEqual({
+      expect(segmentSpan?.attributes[SENTRY_ORIGIN]).toEqual({
         type: 'string',
         value: 'auto.faas.cloudflare.durable_object',
       });
