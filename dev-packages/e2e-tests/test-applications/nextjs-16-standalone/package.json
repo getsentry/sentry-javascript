@@ -13,11 +13,14 @@
     "test:prod": "TEST_ENV=production playwright test",
     "test:build": "pnpm install && pnpm build && pnpm copy-standalone-assets",
     "test:build-webpack": "pnpm install && pnpm build-webpack && pnpm copy-standalone-assets",
+    "test:build:bun": "pnpm install && bun --bun ./node_modules/next/dist/bin/next build && pnpm copy-standalone-assets",
+    "test:build:bun-webpack": "pnpm install && bun --bun ./node_modules/next/dist/bin/next build --webpack && pnpm copy-standalone-assets",
     "test:build-canary": "pnpm add next@canary && pnpm build && pnpm copy-standalone-assets",
     "test:build-latest": "pnpm add next@latest && pnpm build && pnpm copy-standalone-assets",
     "test:assert": "pnpm test:prod"
   },
   "dependencies": {
+    "@sentry/bun": "file:../../packed/sentry-bun-packed.tgz",
     "@sentry/nextjs": "file:../../packed/sentry-nextjs-packed.tgz",
     "@sentry/node-native": "file:../../packed/sentry-node-native-packed.tgz",
     "next": "16.5.1",
@@ -54,6 +57,18 @@
       {
         "build-command": "pnpm test:build-latest",
         "label": "nextjs-16-standalone (latest, turbopack)",
+        "assert-command": "pnpm test:assert"
+      },
+      {
+        "runtime": "bun",
+        "build-command": "pnpm test:build:bun",
+        "label": "nextjs-16-standalone (bun, turbopack)",
+        "assert-command": "pnpm test:assert"
+      },
+      {
+        "runtime": "bun",
+        "build-command": "pnpm test:build:bun-webpack",
+        "label": "nextjs-16-standalone (bun, webpack)",
         "assert-command": "pnpm test:assert"
       }
     ]

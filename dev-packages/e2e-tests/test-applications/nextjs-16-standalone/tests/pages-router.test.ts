@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { HTTP_SERVER, PAGELOAD } from '@sentry/conventions/op';
-import { getSpanOp, waitForStreamedSpan } from '@sentry-internal/test-utils';
+import { getRuntime, getSpanOp, waitForStreamedSpan } from '@sentry-internal/test-utils';
 
 test('continues the server trace in the pageload of a Pages Router page', async ({ page }) => {
   const serverSpanPromise = waitForStreamedSpan('nextjs-16-standalone', span => {
@@ -28,6 +28,11 @@ const INJECTED_PARENT_SPAN_ID = '1234567890123456';
 test('continues the trace of injected meta tags instead of the server trace in a Pages Router page', async ({
   page,
 }) => {
+  test.skip(
+    getRuntime() === 'bun',
+    'The client tells the tags apart by the `Server-Timing` header, which Bun does not send',
+  );
+
   // Stands in for a mobile SDK that injects the tags into the document of a WebView. They go after the tags Next.js
   // renders for the request, so the order of the tags cannot decide the outcome. Rewriting the response instead is
   // not an option: Chrome denies a document fulfilled by Playwright the requests to the event proxy on localhost.
