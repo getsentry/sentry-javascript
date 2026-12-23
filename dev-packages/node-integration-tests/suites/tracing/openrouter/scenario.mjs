@@ -215,6 +215,7 @@ function erroringResponsesStream(model) {
       delta: 'Let me check',
       logprobs: [],
     },
+    { type: 'response.refusal.delta', item_id: 'msg_1', output_index: 0, content_index: 1, delta: ', but I cannot.' },
     // Items may come without an `id`.
     {
       type: 'response.output_item.added',

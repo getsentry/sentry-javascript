@@ -245,7 +245,7 @@ describe('OpenRouter integration', () => {
                 {
                   role: 'assistant',
                   parts: [
-                    { type: 'text', content: 'Let me check' },
+                    { type: 'text', content: 'Let me check, but I cannot.' },
                     { type: 'tool_call', id: 'call_1', name: 'get_weather', arguments: '{"city":"Paris"}' },
                     { type: 'tool_call', id: 'call_2', name: 'run_query', arguments: 'weather Paris' },
                   ],
