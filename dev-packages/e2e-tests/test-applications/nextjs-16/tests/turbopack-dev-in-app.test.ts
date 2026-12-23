@@ -45,7 +45,9 @@ test('Turbopack dev: server stack frames are classified in_app correctly', async
   const openaiFrame = vendorFrames.find(frame => frame.filename?.includes('/node_modules/openai/'));
   expect(openaiFrame).toBeDefined();
   if (getRuntime() === 'bun') {
-    // Next.js returns no code frame here, and the lines of the compiled chunk would not match the source file.
+    // Next.js reads source maps with `findSourceMap()` from `node:module`, which finds nothing on Bun. It then asks
+    // Turbopack, which returns the location of a dependency frame but no code. The lines of the compiled chunk would
+    // not match that location.
     expect(openaiFrame?.pre_context).toBeUndefined();
     expect(openaiFrame?.context_line).toBeUndefined();
     expect(openaiFrame?.post_context).toBeUndefined();
