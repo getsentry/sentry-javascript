@@ -61,7 +61,7 @@ function instrumentOpenRouter(options: OpenRouterOptions): void {
       instrumentStream: instrumentResponsesStream,
     },
     { channel: CHANNELS.OPENROUTER_EMBEDDINGS, operation: 'embeddings', requestKeys: ['requestBody'] },
-    // `alpha.decisions` takes `decisionsRequest`, the top-level `decisions` takes `decisionsV1Request`.
+    // `alpha.decisions` and `systemOne` take `decisionsRequest`, the top-level `decisions` takes `decisionsV1Request`.
     {
       channel: CHANNELS.OPENROUTER_DECISIONS,
       operation: 'decide',

@@ -38,6 +38,7 @@ import {
   setOutputMessagesAttribute,
 } from '../core/utils';
 import { OPENROUTER_ORIGIN, OPENROUTER_PROVIDER_NAME } from './constants';
+import { withoutInlineMedia } from './media';
 
 /**
  * Reads the request body from the first argument of an SDK method. The SDK nests the body under a key such as
@@ -101,7 +102,10 @@ export function extractRequestAttributes(
     Object.assign(attributes, getEmbeddingsAttributes(request, recordInputs));
   } else if (operationName === 'decide') {
     if (recordInputs) {
-      attributes[GEN_AI_INPUT_MESSAGES] = getEvaluationInputMessages(request);
+      attributes[GEN_AI_INPUT_MESSAGES] = getEvaluationInputMessages({
+        state: withoutInlineMedia(request.state),
+        questions: request.questions,
+      });
     }
   } else if (recordInputs) {
     if (Array.isArray(request.tools) && request.tools.length > 0) {
@@ -138,7 +142,7 @@ function getEmbeddingsAttributes(request: Record<string, unknown>, recordInputs:
   }
   const { input } = request;
   if (recordInputs && input != null && input !== '' && !(Array.isArray(input) && input.length === 0)) {
-    attributes[GEN_AI_EMBEDDINGS_INPUT] = stringify(input, String);
+    attributes[GEN_AI_EMBEDDINGS_INPUT] = stringify(withoutInlineMedia(input), String);
   }
   return attributes;
 }

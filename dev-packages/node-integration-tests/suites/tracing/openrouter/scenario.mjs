@@ -412,6 +412,19 @@ async function run() {
         encodingFormat: 'float',
       },
     });
+    await client.embeddings.generate({
+      requestBody: {
+        model: 'openai/multimodal-embedding',
+        input: [
+          {
+            content: [
+              { type: 'text', text: 'A sunny day in Paris' },
+              { type: 'image_url', imageUrl: { url: 'data:image/png;base64,iVBORw0KGgo=' } },
+            ],
+          },
+        ],
+      },
+    });
 
     // `alpha.decisions` has its own server, so it ignores the client's `serverURL`.
     await client.alpha.decisions.create(

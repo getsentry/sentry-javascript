@@ -40,6 +40,11 @@ export const openRouterConfig = /* @__PURE__ */ (() =>
       module: { ...MODULE, filePath: 'esm/sdk/alphadecisions.js' },
       functionQuery: { className: 'AlphaDecisions', methodName: 'create', kind: 'Auto' as const },
     },
+    {
+      channelName: 'decisions',
+      module: { ...MODULE, filePath: 'esm/sdk/systemone.js' },
+      functionQuery: { className: 'SystemOne', methodName: 'create', kind: 'Auto' as const },
+    },
   ] satisfies InstrumentationConfig[])();
 
 export const openRouterModuleNames = /* @__PURE__ */ getModuleNames(openRouterConfig);

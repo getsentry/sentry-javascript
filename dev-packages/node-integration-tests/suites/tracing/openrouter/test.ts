@@ -70,6 +70,7 @@ describe('OpenRouter integration', () => {
         'openai/gpt-signature',
         'openai/gpt-stream',
         'openai/gpt-stream-error',
+        'openai/multimodal-embedding',
         'openai/text-embedding-3-small',
       ]);
 
@@ -306,6 +307,17 @@ describe('OpenRouter integration', () => {
       const embeddingsSpan = spans['openai/text-embedding-3-small'];
       expect(embeddingsSpan!.attributes[GEN_AI_EMBEDDINGS_INPUT]?.value).toBe('["Paris is sunny.","Berlin is rainy."]');
       expect(embeddingsSpan!.attributes[GEN_AI_INPUT_MESSAGES]).toBeUndefined();
+      // Inline media is recorded by its type only.
+      expect(spans['openai/multimodal-embedding']!.attributes[GEN_AI_EMBEDDINGS_INPUT]?.value).toBe(
+        JSON.stringify([
+          {
+            content: [
+              { type: 'text', text: 'A sunny day in Paris' },
+              { type: 'blob', modality: 'image', mime_type: 'image/png' },
+            ],
+          },
+        ]),
+      );
 
       const decideSpan = spans['openai/gpt-decide'];
       expect(JSON.parse(decideSpan!.attributes[GEN_AI_INPUT_MESSAGES]?.value as string)).toEqual([
@@ -329,4 +341,41 @@ describe('OpenRouter integration', () => {
       ]);
     });
   });
+
+  // `systemOne`, the top-level `decisions` and the `AlphaDecisions` class are only in newer SDK versions.
+  createEsmTests(
+    __dirname,
+    'scenario-decisions.mjs',
+    'instrument-with-options.mjs',
+    (createRunner, test) => {
+      test('creates decide spans for every decisions API', async () => {
+        const runner = createRunner();
+        const spansPromise = runner.collectStreamedSpansUntilSegment('main');
+
+        await runner.start().completed();
+
+        const spans = getOpenRouterSpans(await spansPromise);
+        expect(Object.keys(spans).sort()).toEqual([
+          'openai/gpt-decide',
+          'openai/gpt-decide-alpha',
+          'openai/gpt-system-one',
+        ]);
+        for (const span of Object.values(spans)) {
+          expect(span.attributes[SENTRY_OP]?.value).toBe(GEN_AI_DECIDE);
+          expect(JSON.parse(span.attributes[GEN_AI_INPUT_MESSAGES]?.value as string)).toEqual([
+            {
+              type: 'evaluation',
+              state: [
+                { type: 'text', text: 'The sky over Paris this morning:' },
+                { type: 'blob', modality: 'image', mime_type: 'image/png' },
+              ],
+              questions: { sunny: { type: 'noul', instructions: 'Is it sunny in Paris?' } },
+            },
+          ]);
+          expect(span.attributes[GEN_AI_USAGE_INPUT_TOKENS]?.value).toBe(40);
+        }
+      });
+    },
+    { additionalDependencies: { '@openrouter/sdk': '1.5.276' } },
+  );
 });
