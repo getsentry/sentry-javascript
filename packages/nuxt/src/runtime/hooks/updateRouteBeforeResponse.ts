@@ -36,20 +36,6 @@ export function trackRootSpanRequest(event: object): void {
   }
 }
 
-type RouteRules = { proxy?: unknown };
-
-/**
- * Is `true` when a `proxy` route rule answers the request.
- *
- * For a target in the same app, for example `{ proxy: '/api/**' }`, Nitro calls the target in-process. Only that
- * in-process request has a matched route, so it names the root span.
- */
-function isProxiedByRouteRule(event: object): boolean {
-  const { context } = event as { context?: { routeRules?: RouteRules; _nitro?: { routeRules?: RouteRules } } };
-  // Nitro v3 stores the route rules of a request in `routeRules`, Nitro v2 in `_nitro.routeRules`.
-  return !!(context?.routeRules ?? context?._nitro?.routeRules)?.proxy;
-}
-
 /**
  * Update the root span (transaction) name for routes with parameters based on the matched route.
  */
@@ -60,7 +46,7 @@ export function updateRouteBeforeResponse(event: EventWithMatchedRoute): void {
 
   const activeRootSpan = getActiveRootSpan();
   const rootSpanRequest = activeRootSpan && rootSpanRequests.get(activeRootSpan);
-  if (rootSpanRequest && rootSpanRequest !== event && !isProxiedByRouteRule(rootSpanRequest)) {
+  if (rootSpanRequest && rootSpanRequest !== event) {
     return;
   }
 
