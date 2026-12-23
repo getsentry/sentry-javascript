@@ -21,7 +21,7 @@ const APP = 'cloudflare-pi-durable';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 test('traces a PiHarness prompt as invoke_agent with chat, execute_tool and provider spans', async ({ baseURL }) => {
-  // A run is its own trace, and its `invoke_agent` segment ends last. Only this test calls get_weather.
+  // The `invoke_agent` segment of the run ends last. Only this test calls get_weather.
   const spansPromise = collectStreamedSpans(
     APP,
     spansOfTrace =>
