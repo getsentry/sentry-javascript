@@ -13,8 +13,6 @@ async function run() {
   consola.info('This should not be captured');
   consola.warn('This should be captured');
   consola.error('This should also be captured');
-
-  await Sentry.flush();
 }
 
 // eslint-disable-next-line @typescript-eslint/no-floating-promises

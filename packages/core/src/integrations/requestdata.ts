@@ -8,7 +8,10 @@ import type { IntegrationFn } from '../types/integration';
 import type { QueryParams, RequestEventData } from '../types/request';
 import type { StreamedSpanJSON } from '../types/span';
 import { cookiePairsToRecord, parseCookieHeader } from '../utils/cookie';
-import { SENSITIVE_COOKIE_NAME_SNIPPETS } from '../utils/data-collection/filtering-snippets';
+import {
+  SENSITIVE_COOKIE_NAME_SNIPPETS,
+  SENSITIVE_HEADER_NAME_SNIPPETS,
+} from '../utils/data-collection/filtering-snippets';
 import { filterKeyValueData } from '../utils/data-collection/filterKeyValueData';
 import { isLocalhostRequest } from '../utils/localhost';
 import { filterQueryParams } from '../utils/data-collection/filterQueryParams';
@@ -160,8 +163,8 @@ function isLocalhostSpan(sdkProcessingMetadata: SdkProcessingMetadata, scopeUser
 }
 
 /**
- * Add data about a request to an event. Primarily for use in Node-based SDKs, but included in `@sentry/core`
- * so it can be used in cross-platform SDKs like `@sentry/nextjs`.
+ * Adds data about the incoming request, such as the URL, method, headers and query string, to events. What's sent
+ * depends on `dataCollection`.
  */
 export const requestDataIntegration = defineIntegration(_requestDataIntegration);
 
@@ -186,7 +189,11 @@ function addNormalizedRequestDataToEvent(
     );
   }
   if (requestData.headers) {
-    requestData.headers = filterKeyValueData(requestData.headers, dataCollection.httpHeaders.request);
+    requestData.headers = filterKeyValueData(
+      requestData.headers,
+      dataCollection.httpHeaders.request,
+      SENSITIVE_HEADER_NAME_SNIPPETS,
+    );
   }
   if (requestData.query_string) {
     requestData.query_string = normalizeAndFilterQueryString(requestData.query_string, dataCollection.urlQueryParams);

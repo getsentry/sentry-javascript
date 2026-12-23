@@ -43,7 +43,7 @@ switch (process.env.SERVER) {
     announce(
       Bun.serve({
         port: 0,
-        fetch: request => new Response('app', { status: appStatus(new URL(request.url).pathname) }),
+        fetch: request => new Response('app', { status: appStatus(URL.parse(request.url)?.pathname ?? '') }),
       }).port,
     );
     break;

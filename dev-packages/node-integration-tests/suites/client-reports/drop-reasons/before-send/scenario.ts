@@ -17,7 +17,4 @@ import { loggingTransport } from '@sentry-internal/node-integration-tests';
 
   Sentry.captureException(new Error('this should get dropped by the event processor'));
   Sentry.captureException(new Error('this should get dropped by the event processor'));
-
-  // eslint-disable-next-line @typescript-eslint/no-floating-promises
-  Sentry.flush();
 })();

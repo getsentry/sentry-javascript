@@ -28,9 +28,16 @@ export interface ErrorHintContext {
 }
 
 /**
- * Decides whether a failed tool call points the agent at the feedback tool. Return a string to word the hint's
- * condition, as `feedbackHint(condition)` does, `true` for the default condition, or `false` or an empty string for
- * no hint.
+ * Decides whether a failed tool call points the agent at the feedback tool. Return `true` for the default hint, a
+ * string to use as the whole hint, or `false` or an empty string for no hint. To only change when the agent should
+ * report it, return `feedbackHint(condition)`.
+ *
+ * @example
+ * ```ts
+ * mcpFeedbackIntegration({
+ *   errorHints: context => shouldHintFeedback(context) && feedbackHint('If the order ID is right'),
+ * });
+ * ```
  */
 export type ErrorHintFilter = (context: ErrorHintContext) => boolean | string;
 
@@ -85,7 +92,8 @@ export function addErrorHints(
 
   const feedbackToolName = feedbackTool.name;
   const filter: ErrorHintFilter = typeof errorHints === 'function' ? errorHints : shouldHintFeedback;
-  // Every hint ends with this, so a failure that already has one (written by the tool) gets no second one.
+  // The default hint and `feedbackHint` end with this, so a failure that already has one (written by the tool) gets no
+  // second one.
   const hintMarker = `with \`${feedbackToolName}\``;
   // Checked per failure, since on Cloudflare the client only exists inside a request, and the feedback tool can be
   // registered or disabled after this runs.
@@ -95,9 +103,8 @@ export function addErrorHints(
     isFeedbackToolVisible(server, feedbackToolName) &&
     !mentions(context.response, hintMarker) &&
     filter(context);
-  const formatHint = (condition?: string): string =>
-    formatFeedbackHint(feedbackToolName, feedbackTool.recipient, condition);
-  wrapToolCallHandler(server, formatHint, shouldHint);
+  const defaultHint = formatFeedbackHint(feedbackToolName, feedbackTool.recipient);
+  wrapToolCallHandler(server, defaultHint, shouldHint);
 
   for (const method of ['registerTool', 'tool']) {
     if (typeof server[method] !== 'function') {
@@ -108,7 +115,7 @@ export function addErrorHints(
       return function (this: unknown, ...args: unknown[]): unknown {
         const registered = original.apply(this, args);
         // The SDK sets its `tools/call` handler when the first tool is registered.
-        wrapToolCallHandler(server, formatHint, shouldHint);
+        wrapToolCallHandler(server, defaultHint, shouldHint);
 
         return registered;
       };
@@ -120,11 +127,7 @@ export function addErrorHints(
  * Wraps the SDK's `tools/call` handler, so every error result the client gets ends with the hint. Appending after the
  * SDK keeps its own changes to the result, such as its text for `structuredContent`.
  */
-function wrapToolCallHandler(
-  server: Record<string, unknown>,
-  formatHint: (condition?: string) => string,
-  shouldHint: ErrorHintFilter,
-): void {
+function wrapToolCallHandler(server: Record<string, unknown>, defaultHint: string, shouldHint: ErrorHintFilter): void {
   const handlers = getRequestHandlers(server);
   const handler: unknown = handlers?.get('tools/call');
   if (!handlers || typeof handler !== 'function' || hintRequestHandlers.has(handler as ToolCallback)) {
@@ -163,7 +166,7 @@ function wrapToolCallHandler(
       return result;
     }
 
-    return withHint(result, formatHint(typeof decision === 'string' ? decision : undefined));
+    return withHint(result, typeof decision === 'string' ? decision : defaultHint);
   };
   hintRequestHandlers.add(wrapped);
   handlers.set('tools/call', wrapped);

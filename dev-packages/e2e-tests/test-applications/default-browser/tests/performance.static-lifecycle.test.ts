@@ -62,7 +62,6 @@ test('captures a pageload transaction', async ({ page }) => {
 });
 
 test('captures a navigation transaction', async ({ page }) => {
-  page.on('console', msg => console.log(msg.text()));
   const pageLoadTransactionPromise = waitForTransaction('default-browser', async transactionEvent => {
     return !!transactionEvent?.transaction && transactionEvent.contexts?.trace?.op === 'pageload';
   });

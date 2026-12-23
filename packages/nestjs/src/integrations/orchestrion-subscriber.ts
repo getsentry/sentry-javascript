@@ -1,9 +1,10 @@
 import * as diagnosticsChannel from 'node:diagnostics_channel';
-import { addNonEnumerableProperty, debug, startInactiveSpan, waitForTracingChannelBinding } from '@sentry/core';
+import { addNonEnumerableProperty, captureException, debug, isObjectLike, startInactiveSpan } from '@sentry/core';
 import type { OrchestrionChannelContext } from '@sentry/server-utils';
 import { bindTracingChannelToSpan } from '@sentry/server-utils';
 import { nestjsChannels as CHANNELS } from '@sentry/server-utils/orchestrion/config';
 import { DEBUG_BUILD } from '../debug-build';
+import { filterReportsExceptions, isExpectedError } from '../helpers';
 import { registerCronMonitor } from './cron-monitoring';
 import type { AnyFn } from './helpers';
 import { isWrapped, markWrapped, setNestScheduleVersion } from './helpers';
@@ -102,6 +103,50 @@ function subscribeFactoryDecorator(
 }
 
 /**
+ * Whether Nest answers `exception` with the status of the exception, and that status is below 500.
+ *
+ * This asks the filter, because an error with a `statusCode` can still get a 500 response (e.g. an `AxiosError`).
+ */
+function isAnsweredBelow500(filter: unknown, exception: unknown): boolean {
+  return (
+    isObjectLike(filter) &&
+    typeof filter.isHttpError === 'function' &&
+    !!filter.isHttpError(exception) &&
+    isObjectLike(exception) &&
+    Number(exception.statusCode) < 500
+  );
+}
+
+/**
+ * Subscribe to a channel on one of Nest's default exception filters and report the exception it receives as
+ * `arguments[0]`. Nest still logs the exception and writes the response.
+ */
+function subscribeDefaultFilterChannel(
+  channelName: string,
+  mechanismType: string,
+  shouldIgnore: (filter: unknown, exception: unknown) => boolean = () => false,
+): void {
+  diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(channelName).subscribe({
+    start(data) {
+      // Node rethrows an error from a subscriber as an uncaught exception.
+      try {
+        const exception = data.arguments[0];
+        if (isExpectedError(exception) || filterReportsExceptions(data.self) || shouldIgnore(data.self, exception)) {
+          return;
+        }
+        captureException(exception, { mechanism: { handled: false, type: mechanismType } });
+      } catch (e) {
+        DEBUG_BUILD && debug.error('[Nest] Failed to capture an unhandled exception:', e);
+      }
+    },
+    end: NOOP,
+    asyncStart: NOOP,
+    asyncEnd: NOOP,
+    error: NOOP,
+  });
+}
+
+/**
  * Subscribe to the diagnostics_channels the orchestrion code transform
  * injects into `@nestjs/*` modules.
  *
@@ -120,22 +165,13 @@ export function subscribeToNestChannels(): void {
   // App-creation span: `bindTracingChannelToSpan` opens the span on
   // `start`, makes it the active context for the bootstrap, and ends it
   // on `asyncEnd` (or `end` if `create` throws synchronously).
-  //
-  // `bindTracingChannelToSpan` uses `bindStore`, which needs the
-  // async-context binding registered after integration `setupOnce`; defer
-  // until it's available. Only this bind is deferred (it fires at
-  // `NestFactory.create`, so a retry tick is fine); the plain `.subscribe`
-  // calls below stay synchronous because the decorator channels fire at
-  // module-load time, which a deferred subscription could miss.
-  waitForTracingChannelBinding(() => {
-    bindTracingChannelToSpan(
-      diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.NESTJS_APP_CREATION),
-      data => {
-        const moduleCls = data.arguments?.[0] as { name?: string } | undefined;
-        return startInactiveSpan(getAppCreationSpanOptions(data.moduleVersion, moduleCls?.name));
-      },
-    );
-  });
+  bindTracingChannelToSpan(
+    diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.NESTJS_APP_CREATION),
+    data => {
+      const moduleCls = data.arguments?.[0] as { name?: string } | undefined;
+      return startInactiveSpan(getAppCreationSpanOptions(data.moduleVersion, moduleCls?.name));
+    },
+  );
 
   // request_context + request_handler. `RouterExecutionContext.create`
   // runs once per route at setup: it receives `(instance, callback, ...)`
@@ -175,6 +211,13 @@ export function subscribeToNestChannels(): void {
       routerMeta.delete(data);
     },
   });
+
+  subscribeDefaultFilterChannel(
+    CHANNELS.NESTJS_HTTP_UNKNOWN_ERROR,
+    'auto.http.nestjs.default_filter',
+    isAnsweredBelow500,
+  );
+  subscribeDefaultFilterChannel(CHANNELS.NESTJS_RPC_EXCEPTION, 'auto.rpc.nestjs.default_filter');
 
   // @Injectable (middleware/guard/pipe/interceptor) and @Catch
   // (exception filter): both decorators share the

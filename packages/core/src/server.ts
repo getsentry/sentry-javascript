@@ -72,4 +72,4 @@ export { createFetchIntegration } from './integrations/fetch';
 export type { FetchIntegrationOptions } from './integrations/fetch';
 export { classifyResponseStreaming } from './utils/responseStreaming';
 export type { StreamingGuess } from './utils/responseStreaming';
-export { collectInstalledModules } from './utils/installedModules';
+export { collectInstalledModules, collectInstalledModulesAsync } from './utils/installedModules';

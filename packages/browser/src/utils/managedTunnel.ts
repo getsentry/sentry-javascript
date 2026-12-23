@@ -32,7 +32,7 @@ export function resolveBrowserTunnelOption(
 
   const tunnelOptions: BrowserTunnelOptions = tunnel === true ? {} : tunnel;
   const dsnComponents = dsn && makeDsn(dsn);
-  const tunnelPath = tunnelOptions.path ?? (dsnComponents && getTunnelPath(dsnComponents));
+  const tunnelPath = normalizeTunnelBasePath(tunnelOptions.path) || (dsnComponents && getTunnelPath(dsnComponents));
   if (!tunnelPath) {
     return { tunnel: undefined, transportOptions };
   }

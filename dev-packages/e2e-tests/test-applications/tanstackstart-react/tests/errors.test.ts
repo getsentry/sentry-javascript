@@ -70,7 +70,9 @@ test('Sends server-side function error to Sentry with auto-instrumentation', asy
     'tanstackstart-react',
     span => getSpanOp(span) === HTTP_SERVER && String(span.attributes[URL_PATH]?.value).startsWith('/_serverFn/'),
     span =>
-      getSpanOp(span) === FUNCTION && span.attributes[SENTRY_ORIGIN]?.value === 'auto.function.tanstackstart.server',
+      span.name === 'throwServerError' &&
+      getSpanOp(span) === FUNCTION &&
+      span.attributes[SENTRY_ORIGIN]?.value === 'auto.function.tanstackstart.server',
   );
 
   await page.goto(`/`);
@@ -102,7 +104,9 @@ test('Sends server-side function error to Sentry with auto-instrumentation', asy
   )!;
   const functionSpan = spans.find(
     span =>
-      getSpanOp(span) === FUNCTION && span.attributes[SENTRY_ORIGIN]?.value === 'auto.function.tanstackstart.server',
+      span.name === 'throwServerError' &&
+      getSpanOp(span) === FUNCTION &&
+      span.attributes[SENTRY_ORIGIN]?.value === 'auto.function.tanstackstart.server',
   )!;
   expect(functionSpan.attributes[SENTRY_SEGMENT_ID]).toEqual({ type: 'string', value: segmentSpan.span_id });
   expect(errorEvent.contexts?.trace?.trace_id).toBe(segmentSpan.trace_id);

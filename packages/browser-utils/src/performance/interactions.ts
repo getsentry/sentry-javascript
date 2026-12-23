@@ -135,17 +135,13 @@ const _interactionsIntegration = ((options: InteractionsOptions = {}) => {
 }) satisfies IntegrationFn;
 
 /**
- * Captures user interactions as spans.
+ * Traces clicks on the page.
  *
- * Important: This integration is considered experimental and might lead to noisy spans. Use at your own risk.
+ * Clicks during a pageload or navigation are added to that pageload or navigation. Clicks that happen afterwards are
+ * recorded on their own, named after the current route, and include the requests and other work they trigger.
  *
- *
- * Clicks that happen outside of an in-progress pageload or navigation start an idle `ui.action.click` span,
- * named after the last known route, which collects everything the interaction triggers (requests, child spans,
- * …). Additionally, `ui.interaction.click` spans are recorded for the browser's own `event` timing entries.
- *
- * The integration requires `browserTracingIntegration` (or another source of pageload/navigation spans)
- * to know which route an interaction belongs to.
+ * Important: This integration is experimental and can produce noisy data. It requires `browserTracingIntegration`
+ * (or another source of pageload and navigation spans) to know which route a click belongs to.
  *
  * @example
  * ```ts

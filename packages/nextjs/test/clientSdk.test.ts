@@ -189,6 +189,23 @@ describe('Client init()', () => {
         delete globalThis.__SENTRY_TRACING__;
       });
 
+      it('does not record manual spans when tracing is excluded from the client', () => {
+        vi.stubEnv('_sentryTracing', 'false');
+
+        const client = init({ dsn: TEST_DSN, tracesSampleRate: 1.0, tracesSampler: () => 1 });
+
+        expect(client?.getIntegrationByName('BrowserTracing')).toBeUndefined();
+        expect(SentryReact.startSpan({ name: 'manual' }, span => span.isRecording())).toBe(false);
+
+        vi.unstubAllEnvs();
+      });
+
+      it('records manual spans when tracing is not excluded', () => {
+        init({ dsn: TEST_DSN, tracesSampleRate: 1.0 });
+
+        expect(SentryReact.startSpan({ name: 'manual' }, span => span.isRecording())).toBe(true);
+      });
+
       it('names the pageload span after the parameterized route', () => {
         const globalWithManifest = GLOBAL_OBJ as typeof GLOBAL_OBJ & { _sentryRouteManifest?: string };
         globalWithManifest._sentryRouteManifest = JSON.stringify({
@@ -280,6 +297,18 @@ describe('Client init()', () => {
         'Content-Type': 'application/x-sentry-envelope',
       });
     });
+
+    it.each(['/monitoring', '/monitoring/'])(
+      'sends events to the `tunnelRoute` %s with the trailing slash Next.js redirects to',
+      tunnelRoute => {
+        vi.stubEnv('_sentryTrailingSlash', 'true');
+        vi.stubEnv('_sentryTunnelRoute', tunnelRoute);
+
+        const client = init({ dsn: TEST_DSN });
+
+        expect(client?.getOptions().tunnel).toBe('/monitoring/');
+      },
+    );
 
     it("sends events to the path derived from the DSN under the app's `basePath` for `tunnelRoute: true`", () => {
       vi.stubEnv('_sentryBasePath', '/docs');

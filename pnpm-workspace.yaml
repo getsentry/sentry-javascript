@@ -106,6 +106,7 @@ allowBuilds:
   '@apollo/protobufjs': true
   '@google/genai': false
   '@nestjs/core': false
+  '@openrouter/sdk': false
   '@parcel/watcher': true
   '@prisma/client': true
   '@prisma/engines': true
@@ -129,6 +130,46 @@ minimumReleaseAgeExclude:
   - sentry
   - '@apm-js-collab/code-transformer-bundler-plugins@0.7.6'
   - '@cloudflare/config@1.0.0'
+  - '@oxlint/binding-android-arm-eabi@1.99.0'
+  - '@oxlint/binding-android-arm64@1.99.0'
+  - '@oxlint/binding-darwin-arm64@1.99.0'
+  - '@oxlint/binding-darwin-x64@1.99.0'
+  - '@oxlint/binding-freebsd-x64@1.99.0'
+  - '@oxlint/binding-linux-arm-gnueabihf@1.99.0'
+  - '@oxlint/binding-linux-arm-musleabihf@1.99.0'
+  - '@oxlint/binding-linux-arm64-gnu@1.99.0'
+  - '@oxlint/binding-linux-arm64-musl@1.99.0'
+  - '@oxlint/binding-linux-ppc64-gnu@1.99.0'
+  - '@oxlint/binding-linux-riscv64-gnu@1.99.0'
+  - '@oxlint/binding-linux-riscv64-musl@1.99.0'
+  - '@oxlint/binding-linux-s390x-gnu@1.99.0'
+  - '@oxlint/binding-linux-x64-gnu@1.99.0'
+  - '@oxlint/binding-linux-x64-musl@1.99.0'
+  - '@oxlint/binding-openharmony-arm64@1.99.0'
+  - '@oxlint/binding-win32-arm64-msvc@1.99.0'
+  - '@oxlint/binding-win32-ia32-msvc@1.99.0'
+  - '@oxlint/binding-win32-x64-msvc@1.99.0'
+  - oxlint@1.99.0
+  - '@oxfmt/binding-android-arm-eabi@0.84.0'
+  - '@oxfmt/binding-android-arm64@0.84.0'
+  - '@oxfmt/binding-darwin-arm64@0.84.0'
+  - '@oxfmt/binding-darwin-x64@0.84.0'
+  - '@oxfmt/binding-freebsd-x64@0.84.0'
+  - '@oxfmt/binding-linux-arm-gnueabihf@0.84.0'
+  - '@oxfmt/binding-linux-arm-musleabihf@0.84.0'
+  - '@oxfmt/binding-linux-arm64-gnu@0.84.0'
+  - '@oxfmt/binding-linux-arm64-musl@0.84.0'
+  - '@oxfmt/binding-linux-ppc64-gnu@0.84.0'
+  - '@oxfmt/binding-linux-riscv64-gnu@0.84.0'
+  - '@oxfmt/binding-linux-riscv64-musl@0.84.0'
+  - '@oxfmt/binding-linux-s390x-gnu@0.84.0'
+  - '@oxfmt/binding-linux-x64-gnu@0.84.0'
+  - '@oxfmt/binding-linux-x64-musl@0.84.0'
+  - '@oxfmt/binding-openharmony-arm64@0.84.0'
+  - '@oxfmt/binding-win32-arm64-msvc@0.84.0'
+  - '@oxfmt/binding-win32-ia32-msvc@0.84.0'
+  - '@oxfmt/binding-win32-x64-msvc@0.84.0'
+  - oxfmt@0.84.0
   - '@rolldown/binding-android-arm-eabi@1.5.0'
   - '@rolldown/binding-android-arm64@1.5.0'
   - '@rolldown/binding-darwin-arm64@1.5.0'
@@ -146,3 +187,8 @@ minimumReleaseAgeExclude:
   - '@rolldown/binding-win32-arm64-msvc@1.5.0'
   - '@rolldown/binding-win32-x64-msvc@1.5.0'
   - rolldown@1.5.0
+  - '@prisma/orm-family-sql@8.0.0-rc.29'
+  - '@prisma/orm-framework@8.0.0-rc.29'
+  - '@prisma/orm-postgres@8.0.0-rc.29'
+  - '@prisma/orm-target-postgres@8.0.0-rc.29'
+  - '@prisma/orm-toolchain@8.0.0-rc.29'

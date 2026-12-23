@@ -4,11 +4,6 @@ import { sentryTest } from '../../../../../utils/fixtures';
 import { getFirstSentryEnvelopeRequest, runScriptInSandbox } from '../../../../../utils/helpers';
 
 sentryTest('should catch syntax errors', async ({ getLocalTestUrl, page, browserName }) => {
-  if (browserName === 'webkit') {
-    // This test fails on Webkit as errors thrown from `runScriptInSandbox` are Script Errors and skipped by Sentry
-    sentryTest.skip();
-  }
-
   const url = await getLocalTestUrl({ testDir: __dirname });
 
   await page.goto(url);
@@ -26,7 +21,10 @@ sentryTest('should catch syntax errors', async ({ getLocalTestUrl, page, browser
   expect(eventData.exception?.values).toHaveLength(1);
   expect(eventData.exception?.values?.[0]).toMatchObject({
     type: 'SyntaxError',
-    value: "Failed to execute 'appendChild' on 'Node': Unexpected token '{'",
+    value:
+      browserName === 'webkit'
+        ? "Unexpected token '{'"
+        : "Failed to execute 'appendChild' on 'Node': Unexpected token '{'",
     mechanism: {
       type: 'auto.browser.global_handlers.onerror',
       handled: false,

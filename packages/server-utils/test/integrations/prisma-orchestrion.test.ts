@@ -186,7 +186,7 @@ describe('instrumentPrismaV8', () => {
 
     let activeDuringInnerCall: Span | undefined;
     await withActiveSpan(PARENT_SPAN, () =>
-      tracingChannel(CHANNELS.PRISMA_DELETE).tracePromise(
+      tracingChannel(CHANNELS.PRISMA_DELETE_FIRST).tracePromise(
         () =>
           tracingChannel(CHANNELS.PRISMA_FIRST).tracePromise(
             async () => {
@@ -201,7 +201,7 @@ describe('instrumentPrismaV8', () => {
 
     expect(startInactiveSpanSpy).toHaveBeenCalledTimes(1);
     expect(startInactiveSpanSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ attributes: expect.objectContaining({ method: 'delete' }) }),
+      expect.objectContaining({ attributes: expect.objectContaining({ method: 'deleteFirst' }) }),
     );
     expect(activeDuringInnerCall).toBe(span);
     expect(span.end).toHaveBeenCalledTimes(1);
@@ -219,7 +219,7 @@ describe('instrumentPrismaV8', () => {
   it('async terminal: marks the span as errored when the promise rejects', async () => {
     await expect(
       withActiveSpan(PARENT_SPAN, () =>
-        tracingChannel(CHANNELS.PRISMA_DELETE).tracePromise(
+        tracingChannel(CHANNELS.PRISMA_DELETE_FIRST).tracePromise(
           async () => {
             throw new Error('boom');
           },

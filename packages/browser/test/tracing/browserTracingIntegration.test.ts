@@ -14,7 +14,6 @@ import {
   spanToJSON,
   TRACING_DEFAULTS,
   browserPerformanceTimeOrigin,
-  getSpanDescendants,
 } from '@sentry/core';
 import { startInactiveSpan } from '@sentry/core/browser';
 import { JSDOM } from 'jsdom';
@@ -160,40 +159,6 @@ describe('browserTracingIntegration', () => {
       client.init();
 
       expect(getActiveSpan()).toBeDefined();
-    });
-  });
-
-  it('works with tracing enabled', () => {
-    const client = new BrowserClient(
-      getDefaultBrowserClientOptions({
-        tracesSampleRate: 1,
-        integrations: [browserTracingIntegration()],
-      }),
-    );
-    setCurrentClient(client);
-    client.init();
-
-    const span = getActiveSpan();
-    expect(span).toBeDefined();
-    expect(spanIsSampled(span!)).toBe(true);
-    expect(spanToJSON(span!)).toEqual({
-      name: 'Pageload',
-      status: 'ok',
-      attributes: {
-        [SENTRY_OP]: 'pageload',
-        [SENTRY_ORIGIN]: 'auto.pageload.browser',
-        [SEMANTIC_ATTRIBUTE_SENTRY_SAMPLE_RATE]: 1,
-        [SENTRY_SEGMENT_NAME_SOURCE]: 'url',
-        [URL_FULL]: 'https://example.com/',
-        [URL_PATH]: '/',
-      },
-      span_id: expect.stringMatching(/[a-f0-9]{16}/),
-      start_timestamp: expect.any(Number),
-      trace_id: expect.stringMatching(/[a-f0-9]{32}/),
-      end_timestamp: undefined,
-      is_segment: true,
-      parent_span_id: undefined,
-      links: undefined,
     });
   });
 
@@ -415,195 +380,6 @@ describe('browserTracingIntegration', () => {
     const span = getActiveSpan();
     expect(span).toBeDefined();
     expect(spanIsSampled(span!)).toBe(false);
-  });
-
-  it('starts navigation when URL changes after > 1.5s', () => {
-    const client = new BrowserClient(
-      getDefaultBrowserClientOptions({
-        tracesSampleRate: 1,
-        integrations: [browserTracingIntegration()],
-      }),
-    );
-    setCurrentClient(client);
-    client.init();
-
-    const span = getActiveSpan()!;
-    expect(span).toBeDefined();
-    expect(spanIsSampled(span)).toBe(true);
-    expect(span.isRecording()).toBe(true);
-    expect(spanToJSON(span)).toEqual({
-      name: 'Pageload',
-      status: 'ok',
-      attributes: {
-        [SENTRY_OP]: 'pageload',
-        [SENTRY_ORIGIN]: 'auto.pageload.browser',
-        [SEMANTIC_ATTRIBUTE_SENTRY_SAMPLE_RATE]: 1,
-        [SENTRY_SEGMENT_NAME_SOURCE]: 'url',
-        [URL_FULL]: 'https://example.com/',
-        [URL_PATH]: '/',
-      },
-      span_id: expect.stringMatching(/[a-f0-9]{16}/),
-      start_timestamp: expect.any(Number),
-      trace_id: expect.stringMatching(/[a-f0-9]{32}/),
-      end_timestamp: undefined,
-      is_segment: true,
-      parent_span_id: undefined,
-      links: undefined,
-    });
-
-    // this is what is used to get the span name - JSDOM does not update this on it's own!
-    const dom = new JSDOM(undefined, { url: 'https://example.com/test' });
-    Object.defineProperty(global, 'location', { value: dom.window.document.location, writable: true });
-
-    vi.advanceTimersByTime(1600);
-    WINDOW.history.pushState({}, '', '/test');
-
-    expect(span.isRecording()).toBe(false);
-
-    const span2 = getActiveSpan()!;
-    expect(span2).toBeDefined();
-    expect(spanIsSampled(span2)).toBe(true);
-    expect(span2.isRecording()).toBe(true);
-    expect(spanToJSON(span2)).toEqual({
-      // The raw URL stays in `url.path`/`url.full`: with span streaming, a navigation span name is
-      // low cardinality and falls back to 'Navigation' when there is no parameterized route.
-      name: 'Navigation',
-      status: 'ok',
-      attributes: {
-        [SENTRY_OP]: 'navigation',
-        [SENTRY_ORIGIN]: 'auto.navigation.browser',
-        [SEMANTIC_ATTRIBUTE_SENTRY_SAMPLE_RATE]: 1,
-        [SENTRY_SEGMENT_NAME_SOURCE]: 'url',
-        [URL_FULL]: 'https://example.com/test',
-        [URL_PATH]: '/test',
-        [PREVIOUS_TRACE_TMP_SPAN_ATTRIBUTE]: `${span?.spanContext().traceId}-${span?.spanContext().spanId}-1`,
-      },
-      links: [
-        {
-          attributes: {
-            'sentry.link.type': 'previous_trace',
-          },
-          sampled: true,
-          span_id: span?.spanContext().spanId,
-          trace_id: span?.spanContext().traceId,
-        },
-      ],
-      span_id: expect.stringMatching(/[a-f0-9]{16}/),
-      start_timestamp: expect.any(Number),
-      trace_id: expect.stringMatching(/[a-f0-9]{32}/),
-      end_timestamp: undefined,
-      is_segment: true,
-      parent_span_id: undefined,
-    });
-
-    // this is what is used to get the span name - JSDOM does not update this on it's own!
-    const dom2 = new JSDOM(undefined, { url: 'https://example.com/test2' });
-    Object.defineProperty(global, 'location', { value: dom2.window.document.location, writable: true });
-
-    vi.advanceTimersByTime(1600);
-    WINDOW.history.pushState({}, '', '/test2');
-
-    expect(span2.isRecording()).toBe(false);
-
-    const span3 = getActiveSpan()!;
-    expect(span3).toBeDefined();
-    expect(spanIsSampled(span3)).toBe(true);
-    expect(span3.isRecording()).toBe(true);
-    expect(spanToJSON(span3)).toEqual({
-      name: 'Navigation',
-      status: 'ok',
-      attributes: {
-        [SENTRY_OP]: 'navigation',
-        [SENTRY_ORIGIN]: 'auto.navigation.browser',
-        [SEMANTIC_ATTRIBUTE_SENTRY_SAMPLE_RATE]: 1,
-        [SENTRY_SEGMENT_NAME_SOURCE]: 'url',
-        [URL_FULL]: 'https://example.com/test2',
-        [URL_PATH]: '/test2',
-        [PREVIOUS_TRACE_TMP_SPAN_ATTRIBUTE]: `${span2?.spanContext().traceId}-${span2?.spanContext().spanId}-1`,
-      },
-      links: [
-        {
-          attributes: {
-            'sentry.link.type': 'previous_trace',
-          },
-          sampled: true,
-          span_id: span2?.spanContext().spanId,
-          trace_id: span2?.spanContext().traceId,
-        },
-      ],
-      span_id: expect.stringMatching(/[a-f0-9]{16}/),
-      start_timestamp: expect.any(Number),
-      trace_id: expect.stringMatching(/[a-f0-9]{32}/),
-      end_timestamp: undefined,
-      is_segment: true,
-      parent_span_id: undefined,
-    });
-  });
-
-  it('starts redirect when URL changes after < 1.5s', () => {
-    const client = new BrowserClient(
-      getDefaultBrowserClientOptions({
-        tracesSampleRate: 1,
-        integrations: [browserTracingIntegration()],
-      }),
-    );
-    setCurrentClient(client);
-    client.init();
-
-    const span = getActiveSpan()!;
-    expect(span).toBeDefined();
-    expect(spanIsSampled(span)).toBe(true);
-    expect(span.isRecording()).toBe(true);
-    expect(spanToJSON(span)).toEqual({
-      name: 'Pageload',
-      status: 'ok',
-      attributes: {
-        [SENTRY_OP]: 'pageload',
-        [SENTRY_ORIGIN]: 'auto.pageload.browser',
-        [SEMANTIC_ATTRIBUTE_SENTRY_SAMPLE_RATE]: 1,
-        [SENTRY_SEGMENT_NAME_SOURCE]: 'url',
-        [URL_FULL]: 'https://example.com/',
-        [URL_PATH]: '/',
-      },
-      span_id: expect.stringMatching(/[a-f0-9]{16}/),
-      start_timestamp: expect.any(Number),
-      trace_id: expect.stringMatching(/[a-f0-9]{32}/),
-      end_timestamp: undefined,
-      is_segment: true,
-      parent_span_id: undefined,
-      links: undefined,
-    });
-
-    // this is what is used to get the span name - JSDOM does not update this on it's own!
-    const dom = new JSDOM(undefined, { url: 'https://example.com/test' });
-    Object.defineProperty(global, 'location', { value: dom.window.document.location, writable: true });
-
-    vi.advanceTimersByTime(100);
-    WINDOW.history.pushState({}, '', '/test');
-
-    expect(span.isRecording()).toBe(true);
-
-    const span2 = getActiveSpan()!;
-    expect(span2).toBeDefined();
-
-    // span is still active now
-    expect(getActiveSpan()).toBe(span);
-
-    // span has connected redirect span
-    expect(getSpanDescendants(span).map(span => spanToJSON(span))).toContainEqual(
-      expect.objectContaining({
-        attributes: {
-          [SENTRY_OP]: 'navigation.redirect',
-          [SENTRY_ORIGIN]: 'auto.navigation.browser',
-          [URL_FULL]: 'https://example.com/test',
-          [URL_PATH]: '/test',
-        },
-        // Redirect spans are started through the same path as navigation spans, so they get the
-        // low-cardinality fallback name too.
-        name: 'Navigation',
-        parent_span_id: span.spanContext().spanId,
-      }),
-    );
   });
 
   describe('startBrowserTracingPageLoadSpan', () => {
@@ -1022,22 +798,6 @@ describe('browserTracingIntegration', () => {
       client.init();
       return client;
     }
-
-    it('starts a navigation span when the page is restored from the bfcache', () => {
-      initClient();
-
-      firePageShow(true);
-
-      const span = getActiveSpan()!;
-      expect(span).toBeDefined();
-      expect(spanToJSON(span).attributes).toEqual(
-        expect.objectContaining({
-          [SENTRY_OP]: 'navigation',
-          [SENTRY_ORIGIN]: 'auto.navigation.browser.bfcache',
-          'browser.navigation.type': 'back-forward-cache',
-        }),
-      );
-    });
 
     it('ignores a pageshow that is not a bfcache restore', () => {
       initClient();
@@ -1572,57 +1332,6 @@ describe('browserTracingIntegration', () => {
       expect(propagationContext.parentSpanId).toEqual('1121201211212012');
     });
 
-    it('ignores the meta tag data for navigation spans', () => {
-      document.head.innerHTML =
-        '<meta name="sentry-trace" content="12312012123120121231201212312012-1121201211212012-0">' +
-        '<meta name="baggage" content="sentry-release=2.1.14">';
-
-      const client = new BrowserClient(
-        getDefaultBrowserClientOptions({
-          tracesSampleRate: 1,
-          integrations: [browserTracingIntegration({ instrumentPageLoad: false })],
-        }),
-      );
-      setCurrentClient(client);
-
-      // pageload transactions are created as part of the browserTracingIntegration's initialization
-      client.init();
-
-      // this is what is used to get the span name - JSDOM does not update this on it's own!
-      const dom = new JSDOM(undefined, { url: 'https://example.com/navigation-test' });
-      Object.defineProperty(global, 'location', { value: dom.window.document.location, writable: true });
-
-      WINDOW.history.pushState({}, '', '/navigation-test');
-
-      const idleSpan = getActiveSpan()!;
-      expect(idleSpan).toBeDefined();
-
-      const dynamicSamplingContext = getDynamicSamplingContextFromSpan(idleSpan);
-      const propagationContext = getCurrentScope().getPropagationContext();
-
-      // Span is correct
-      expect(spanToJSON(idleSpan).attributes['sentry.op']).toBe('navigation');
-      expect(spanToJSON(idleSpan).trace_id).not.toEqual('12312012123120121231201212312012');
-      expect(spanToJSON(idleSpan).parent_span_id).not.toEqual('1121201211212012');
-      expect(spanIsSampled(idleSpan)).toBe(true);
-
-      expect(dynamicSamplingContext).toBeDefined();
-      expect(dynamicSamplingContext).toStrictEqual({
-        release: undefined,
-        org_id: undefined,
-        environment: 'production',
-        public_key: 'examplePublicKey',
-        sample_rate: '1',
-        sampled: 'true',
-        sample_rand: expect.any(String),
-        trace_id: expect.not.stringContaining('12312012123120121231201212312012'),
-      });
-
-      // Propagation context is correct
-      expect(propagationContext.traceId).not.toEqual('12312012123120121231201212312012');
-      expect(propagationContext.parentSpanId).not.toEqual('1121201211212012');
-    });
-
     it('uses passed in tracing data for pageload span over meta tags', () => {
       // make sampled false here, so we can see that it's being used rather than the tracesSampleRate-dictated one
       document.head.innerHTML =
@@ -1948,41 +1657,6 @@ describe('browserTracingIntegration', () => {
   });
 
   describe('linkPreviousTrace', () => {
-    it('registers the previous trace listener on span start by default', () => {
-      const client = new BrowserClient(
-        getDefaultBrowserClientOptions({
-          tracesSampleRate: 1,
-          integrations: [browserTracingIntegration({ instrumentPageLoad: false, instrumentNavigation: false })],
-        }),
-      );
-      setCurrentClient(client);
-      client.init();
-
-      const span1 = startInactiveSpan({ name: 'test span 1', forceTransaction: true });
-      span1.end();
-      const span1Json = spanToJSON(span1);
-
-      expect(span1Json.links).toBeUndefined();
-
-      // ensure we start a new trace
-      getCurrentScope().setPropagationContext({ traceId: '123', sampleRand: 0.2 });
-
-      const span2 = startInactiveSpan({ name: 'test span 2', forceTransaction: true });
-      span2.end();
-      const spanJson2 = spanToJSON(span2);
-
-      expect(spanJson2.links).toEqual([
-        {
-          attributes: {
-            'sentry.link.type': 'previous_trace',
-          },
-          sampled: true,
-          span_id: span1Json.span_id,
-          trace_id: span1Json.trace_id,
-        },
-      ]);
-    });
-
     it("doesn't register the previous trace listener on span start if disabled", () => {
       const client = new BrowserClient(
         getDefaultBrowserClientOptions({

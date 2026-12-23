@@ -46,7 +46,8 @@ test.describe('environment detection', async () => {
       );
     });
 
-    await page.goto(`/fetch-server-routes`, isDevMode ? { waitUntil: 'networkidle' } : {});
+    await page.goto(`/fetch-server-routes`);
+    await waitForHydration(page);
     await page.getByText('Fetch Server API Error', { exact: true }).click();
 
     const error = await errorPromise;
@@ -65,7 +66,8 @@ test.describe('environment detection', async () => {
       return transactionEvent.transaction === 'GET /api/nitro-fetch';
     });
 
-    await page.goto(`/fetch-server-routes`, isDevMode ? { waitUntil: 'networkidle' } : {});
+    await page.goto(`/fetch-server-routes`);
+    await waitForHydration(page);
     await page.getByText('Fetch Nitro $fetch', { exact: true }).click();
 
     const transaction = await transactionPromise;

@@ -20,6 +20,7 @@
     "bun-types": "^1.2.9"
   },
   "sentryTest": {
+    "needs-browser": false,
     "variants": [
       {
         "assert-command": "E2E_TEST_TRACE_LIFECYCLE=static pnpm test:assert",

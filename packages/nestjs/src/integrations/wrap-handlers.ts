@@ -11,6 +11,7 @@ import { resolveCronMonitor } from './cron-monitoring';
 import type { ReflectWithMetadata } from '../helpers';
 import type { AnyFn } from './helpers';
 import {
+  copyDecoratorState,
   getBullMQProcessSpanOptions,
   getEventSpanOptions,
   isSentryCronMethod,
@@ -169,8 +170,9 @@ export function wrapBullMQProcess(process: AnyFn, queueName: string | undefined)
 
 /**
  * Replace a method decorator's `descriptor.value` with a wrapped handler (via
- * `wrapHandler`), preserving the handler name and marking it wrapped. Used by
- * the orchestrion factory subscriber.
+ * `wrapHandler`), preserving the handler name, Reflect metadata, and own
+ * properties (including symbol keys) while marking it wrapped. Used by the
+ * orchestrion factory subscriber.
  */
 export function patchMethodDescriptor(
   target: { __SENTRY_INTERNAL__?: boolean } | undefined,
@@ -181,6 +183,7 @@ export function patchMethodDescriptor(
   const handler = descriptor?.value as AnyFn | undefined;
   if (descriptor && handler && typeof handler === 'function' && !target?.__SENTRY_INTERNAL__ && !isWrapped(handler)) {
     const wrapped = wrapHandler(handler, target, propertyKey);
+    copyDecoratorState(handler, wrapped);
     Object.defineProperty(wrapped, 'name', {
       value: handler.name || String(propertyKey),
       configurable: true,
@@ -205,13 +208,18 @@ export function extractQueueName(arg: unknown): string | undefined {
 
 /**
  * Patch a `@Processor`-decorated class's `prototype.process` with a wrapped
- * version.
+ * version, preserving its name, Reflect metadata, and own properties.
  */
 export function patchProcessorTarget(target: ProcessorTarget | undefined, queueName: string | undefined): void {
   const prototype = target?.prototype;
   const process = prototype?.process;
   if (prototype && process && typeof process === 'function' && !target?.__SENTRY_INTERNAL__ && !isWrapped(process)) {
     const wrapped = wrapBullMQProcess(process, queueName);
+    copyDecoratorState(process, wrapped);
+    Object.defineProperty(wrapped, 'name', {
+      value: process.name || 'process',
+      configurable: true,
+    });
     markWrapped(wrapped);
     prototype.process = wrapped;
   }

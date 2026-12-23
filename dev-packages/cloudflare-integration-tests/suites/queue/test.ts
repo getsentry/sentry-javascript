@@ -1,4 +1,4 @@
-import { SENTRY_LINK_TYPE } from '@sentry/conventions/attributes';
+import { SENTRY_LINK_TYPE, SENTRY_OP, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import type { Envelope, SerializedStreamedSpan } from '@sentry/core';
 import { expect, it } from 'vitest';
 import { createRunner } from '../../runner';
@@ -42,8 +42,8 @@ it('emits a queue.publish span on env.MY_QUEUE.send and a queue.process segment 
       expect(publishSpan).toBeDefined();
       expect(publishSpan?.attributes).toEqual(
         expect.objectContaining({
-          'sentry.op': { type: 'string', value: 'queue.publish' },
-          'sentry.origin': { type: 'string', value: 'auto.faas.cloudflare.queue' },
+          [SENTRY_OP]: { type: 'string', value: 'queue.publish' },
+          [SENTRY_ORIGIN]: { type: 'string', value: 'auto.faas.cloudflare.queue' },
           'messaging.system': { type: 'string', value: 'cloudflare' },
           'messaging.destination.name': { type: 'string', value: 'MY_QUEUE' },
           'messaging.operation.type': { type: 'string', value: 'send' },
@@ -58,8 +58,8 @@ it('emits a queue.publish span on env.MY_QUEUE.send and a queue.process segment 
       expect(segmentSpan?.name).toBe('process test-queue');
       expect(segmentSpan?.attributes).toEqual(
         expect.objectContaining({
-          'sentry.op': { type: 'string', value: 'queue.process' },
-          'sentry.origin': { type: 'string', value: 'auto.faas.cloudflare.queue' },
+          [SENTRY_OP]: { type: 'string', value: 'queue.process' },
+          [SENTRY_ORIGIN]: { type: 'string', value: 'auto.faas.cloudflare.queue' },
           'messaging.system': { type: 'string', value: 'cloudflare' },
           'messaging.destination.name': { type: 'string', value: 'test-queue' },
           'messaging.operation.type': { type: 'string', value: 'process' },
@@ -99,8 +99,8 @@ it('emits a queue.publish span with batch attributes on env.MY_QUEUE.sendBatch',
       expect(publishSpan).toBeDefined();
       expect(publishSpan?.attributes).toEqual(
         expect.objectContaining({
-          'sentry.op': { type: 'string', value: 'queue.publish' },
-          'sentry.origin': { type: 'string', value: 'auto.faas.cloudflare.queue' },
+          [SENTRY_OP]: { type: 'string', value: 'queue.publish' },
+          [SENTRY_ORIGIN]: { type: 'string', value: 'auto.faas.cloudflare.queue' },
           'messaging.system': { type: 'string', value: 'cloudflare' },
           'messaging.destination.name': { type: 'string', value: 'MY_QUEUE' },
           'messaging.operation.type': { type: 'string', value: 'send' },

@@ -1,6 +1,7 @@
 import { execSync } from 'node:child_process';
 import { join } from 'node:path';
 import { beforeAll, expect, it } from 'vitest';
+import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { createRunner } from '../../runner';
 import { getSpanOp } from '../../spanUtils';
 
@@ -28,14 +29,14 @@ it('captures Prisma spans for a D1 query via the @sentry/cloudflare prismaIntegr
 
   // `/users` is a raw URL, so the streamed segment name keeps the method only.
   expect(getSpanOp(segmentSpan!)).toBe('http.server');
-  expect(segmentSpan?.attributes['sentry.origin']).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
+  expect(segmentSpan?.attributes[SENTRY_ORIGIN]).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
   expect(segmentSpan?.attributes['url.path']).toEqual({ type: 'string', value: '/users' });
   expect(segmentSpan?.status).toBe('ok');
 
   // Only the span shape is stable here - ids, timestamps, and parent ids are not.
   const childSpans = spans
     .filter(span => !span.is_segment)
-    .map(span => ({ name: span.name, op: getSpanOp(span), origin: span.attributes['sentry.origin']?.value }));
+    .map(span => ({ name: span.name, op: getSpanOp(span), origin: span.attributes[SENTRY_ORIGIN]?.value }));
 
   expect(childSpans).toHaveLength(16);
   expect(childSpans).toEqual(

@@ -2,6 +2,7 @@ import type { SerializedStreamedSpanContainer } from '@sentry/core';
 import type { Event } from '@sentry/node';
 import { afterAll, describe, expect } from 'vitest';
 import {
+  ERROR_TYPE,
   GEN_AI_INPUT_MESSAGES,
   GEN_AI_OUTPUT_MESSAGES,
   GEN_AI_PROVIDER_NAME,
@@ -21,7 +22,7 @@ import {
 } from '@sentry/conventions/attributes';
 import { GEN_AI_GENERATE_CONTENT, GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
 import { GEN_AI_TOOL_CALL_ID_ATTRIBUTE } from '../../../../../../packages/server-utils/src/ai/core/gen-ai-attributes';
-import { cleanupChildProcesses, createEsmAndCjsTests } from '../../../../utils/runner';
+import { cleanupChildProcesses, createEsmAndCjsTests, createEsmTests } from '../../../../utils/runner';
 import { getStringAttributeValue } from '../../../../utils';
 
 describe('Vercel AI integration (v5)', () => {
@@ -120,27 +121,11 @@ describe('Vercel AI integration (v5)', () => {
               expect(firstGenerateContentSpan!.attributes[SENTRY_OP].value).toBe('gen_ai.generate_content');
               expect(firstGenerateContentSpan!.attributes[GEN_AI_PROVIDER_NAME].value).toBe('mock-provider');
 
-              const secondInvokeAgentSpan = spans.find(
-                span =>
-                  span.name === 'invoke_agent' &&
-                  span.attributes[GEN_AI_INPUT_MESSAGES]?.value ===
-                    '[{"role":"user","content":"Where is the second span?"}]',
-              );
-              expect(secondInvokeAgentSpan!.status).toBe('ok');
-              expect(secondInvokeAgentSpan!.attributes[SENTRY_OP].value).toBe('gen_ai.invoke_agent');
-              expect(secondInvokeAgentSpan!.attributes[GEN_AI_OUTPUT_MESSAGES].value).toBe(
-                '[{"role":"assistant","parts":[{"type":"text","content":"Second span here!"}],"finish_reason":"stop"}]',
-              );
-
-              const secondGenerateContentSpan = spans.find(
-                span =>
-                  span.name === 'generate_content mock-model-id' &&
-                  getStringAttributeValue(span.attributes[GEN_AI_OUTPUT_MESSAGES]?.value)?.includes(
-                    'Second span here!',
-                  ),
-              );
-              expect(secondGenerateContentSpan!.status).toBe('ok');
-              expect(secondGenerateContentSpan!.attributes[SENTRY_OP].value).toBe('gen_ai.generate_content');
+              // `isEnabled: true` on the second call turns on tracing, not content recording.
+              for (const span of spans) {
+                expect(span.attributes[GEN_AI_INPUT_MESSAGES]).toBeUndefined();
+                expect(span.attributes[GEN_AI_OUTPUT_MESSAGES]).toBeUndefined();
+              }
 
               const toolInvokeAgentSpan = spans.find(
                 span => span.name === 'invoke_agent' && span.attributes[GEN_AI_USAGE_INPUT_TOKENS]?.value === 15,
@@ -311,6 +296,7 @@ describe('Vercel AI integration (v5)', () => {
 
         const toolSpan = spans.find(span => span.name === 'execute_tool getWeather');
         expect(toolSpan!.status).toBe('error');
+        expect(toolSpan!.attributes[ERROR_TYPE]?.value).toBe('Error');
         expect(toolSpan!.attributes[SENTRY_OP].value).toBe('gen_ai.execute_tool');
         expect(toolSpan!.attributes[GEN_AI_TOOL_NAME].value).toBe('getWeather');
 
@@ -322,6 +308,37 @@ describe('Vercel AI integration (v5)', () => {
 
         // Trace id should be the same for the segment and error event
         expect(segment!.trace_id).toBe(errorEvent!.contexts!.trace!.trace_id);
+      });
+    },
+    {
+      additionalDependencies: {
+        ai: '5.0.30',
+      },
+    },
+  );
+
+  createEsmTests(
+    __dirname,
+    'scenario-mcp-tool-error.mjs',
+    'instrument-with-pii.mjs',
+    (createRunner, test) => {
+      test('marks the tool span as failed when an MCP tool returns `isError: true`', async () => {
+        // The runner fails on envelopes it does not expect, so this also checks that no error event is sent.
+        await createRunner()
+          .expect({
+            span: container => {
+              const failedSpan = container.items.find(span => span.name === 'execute_tool failingTool')!;
+              expect(failedSpan.status).toBe('error');
+              expect(failedSpan.attributes[ERROR_TYPE]?.value).toBe('tool_error');
+              expect(failedSpan.attributes[GEN_AI_TOOL_CALL_RESULT]?.value).toContain('Upstream returned 502');
+
+              const succeededSpan = container.items.find(span => span.name === 'execute_tool succeedingTool')!;
+              expect(succeededSpan.status).toBe('ok');
+              expect(succeededSpan.attributes[ERROR_TYPE]).toBeUndefined();
+            },
+          })
+          .start()
+          .completed();
       });
     },
     {

@@ -5,9 +5,9 @@ import * as Sentry from '@sentry/node';
 import { startSpan } from '@sentry/node';
 import { _INTERNAL_cronExpressionToMonitorConfig as cronExpressionToMonitorConfig } from '@sentry/server-utils';
 import { DEBUG_BUILD } from './debug-build';
-import { isExpectedError } from './helpers';
+import { isExpectedError, markCatchReportsExceptions } from './helpers';
 import type { ReflectWithMetadata } from './helpers';
-import { copyReflectMetadata, getNestScheduleVersion, markSentryCronMethod } from './integrations/helpers';
+import { copyDecoratorState, getNestScheduleVersion, markSentryCronMethod } from './integrations/helpers';
 
 /**
  * Monitor settings for `@SentryCron` whose schedule and time zone come from the `@Cron()` decorator
@@ -197,14 +197,15 @@ export function SentryExceptionCaptured() {
     };
 
     copyFunctionNameAndMetadata({ originalMethod: originalCatch, descriptor });
+    markCatchReportsExceptions(descriptor.value as object);
 
     return descriptor;
   };
 }
 
 /**
- * Copies the function name and metadata from the original method to the decorated method.
- * This ensures that the decorated method maintains the same name and metadata as the original.
+ * Copies the function name, Reflect metadata, and own properties (including symbol keys) from the original
+ * method to the decorated method, so decorators below this one keep working.
  *
  * @param {Function} params.originalMethod - The original method being decorated
  * @param {PropertyDescriptor} params.descriptor - The property descriptor containing the decorated method
@@ -224,5 +225,5 @@ function copyFunctionNameAndMetadata({
     writable: true,
   });
 
-  copyReflectMetadata(originalMethod, descriptor.value as object);
+  copyDecoratorState(originalMethod, descriptor.value as object);
 }

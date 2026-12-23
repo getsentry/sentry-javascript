@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { createRunner } from '../../../runner';
 import { getSpanOp, getSpansFromEnvelope } from '../../../spanUtils';
 
@@ -16,7 +17,7 @@ it('keeps native private fields working when a prototype method is invoked with 
 
       expect(segmentSpan?.name).toBe('bootstrap');
       expect(getSpanOp(segmentSpan!)).toBe('rpc');
-      expect(segmentSpan?.attributes['sentry.origin']).toEqual({
+      expect(segmentSpan?.attributes[SENTRY_ORIGIN]).toEqual({
         type: 'string',
         value: 'auto.faas.cloudflare.durable_object',
       });
@@ -28,7 +29,7 @@ it('keeps native private fields working when a prototype method is invoked with 
       expect(segmentSpan?.name).toBe('GET');
       expect(segmentSpan?.attributes['url.path']).toEqual({ type: 'string', value: '/prototype-dispatch' });
       expect(getSpanOp(segmentSpan!)).toBe('http.server');
-      expect(segmentSpan?.attributes['sentry.origin']).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
+      expect(segmentSpan?.attributes[SENTRY_ORIGIN]).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
     })
     .unordered()
     .start(signal);
@@ -46,7 +47,7 @@ it('propagates trace and preserves the result for a regular RPC method call', as
 
       expect(segmentSpan?.name).toBe('setName');
       expect(getSpanOp(segmentSpan!)).toBe('rpc');
-      expect(segmentSpan?.attributes['sentry.origin']).toEqual({
+      expect(segmentSpan?.attributes[SENTRY_ORIGIN]).toEqual({
         type: 'string',
         value: 'auto.faas.cloudflare.durable_object',
       });
@@ -57,7 +58,7 @@ it('propagates trace and preserves the result for a regular RPC method call', as
       expect(segmentSpan?.name).toBe('GET');
       expect(segmentSpan?.attributes['url.path']).toEqual({ type: 'string', value: '/rpc/set-name' });
       expect(getSpanOp(segmentSpan!)).toBe('http.server');
-      expect(segmentSpan?.attributes['sentry.origin']).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
+      expect(segmentSpan?.attributes[SENTRY_ORIGIN]).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
     })
     .unordered()
     .start(signal);

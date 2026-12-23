@@ -44,8 +44,6 @@ test('assigns the correct transaction value after a navigation', async ({ page }
   await page.goto(`/`);
   await pageloadTxnPromise;
 
-  await page.waitForTimeout(5000);
-
   await page.locator('#navLink').click();
 
   const [_, error] = await Promise.all([page.locator('#userErrorBtn').click(), errorPromise]);

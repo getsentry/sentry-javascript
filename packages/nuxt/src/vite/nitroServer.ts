@@ -41,7 +41,13 @@ export function setupNitroServer(
     injectMode === 'top-level-import' || injectMode === 'experimental_dynamic-import' ? injectMode : undefined;
 
   if (serverConfigFile && !deprecatedInjectMode) {
-    addServerConfigPlugin(nuxt, serverConfigFile, !isNitroV3, hasCloudflareOptionsFile);
+    addServerConfigPlugin(
+      nuxt,
+      serverConfigFile,
+      !isNitroV3,
+      hasCloudflareOptionsFile,
+      moduleOptions._experimental?.vercelCronsMonitoring,
+    );
   }
 
   if (isNitroV3) {

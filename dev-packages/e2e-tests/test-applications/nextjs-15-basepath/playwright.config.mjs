@@ -19,7 +19,9 @@ const getStartCommand = () => {
 
 const config = getPlaywrightConfig({
   startCommand: getStartCommand(),
-  port: 3030,
 });
 
-export default config;
+export default {
+  ...config,
+  workers: 4,
+};

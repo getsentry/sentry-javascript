@@ -9,6 +9,7 @@ import {
   waitForStreamedSpans,
 } from '@sentry-internal/test-utils';
 import { IMPORT_SURFACES } from './importSurfaces';
+import { isViteServer, NITRO_ONLY } from './isViteServer';
 import { SERVER_ORIGIN } from './runtime';
 
 const RENDER_ORIGIN = 'auto.function.nuxt.render';
@@ -66,19 +67,43 @@ test('keeps the ok status of the render span when a route middleware redirects',
   expect(renderSpan?.attributes[HTTP_ROUTE]).toBeUndefined();
 });
 
-test('keeps the ok status of the render span for a URL that matches no page', async ({ request }) => {
+test('keeps the ok status of the render span when a page throws a 404 error', async ({ request }) => {
   const spansPromise = collectStreamedSpansUntilSegment(
     'nuxt-5',
-    span => span.attributes[URL_PATH]?.value === '/no-page-for-this-url',
+    span => span.attributes[URL_PATH]?.value === '/not-found-error',
     span => span.name === 'renderPage',
   );
 
-  const response = await request.get('/no-page-for-this-url');
+  const response = await request.get('/not-found-error');
 
   const renderSpan = (await spansPromise).find(span => span.name === 'renderPage');
 
   expect(response.status()).toBe(404);
   expect(renderSpan?.status).toBe('ok');
+});
+
+// Nitro responds with a 404 before it renders the app (`experimental.early404`), so only the error page renders.
+// The Vite server has no early 404, so it renders the app before the error page.
+test('sends the render spans of a URL that matches no page', async ({ request }) => {
+  const expectedRenderSpans = isViteServer
+    ? [
+        { name: 'renderPage', status: 'ok' },
+        { name: 'renderErrorPage', status: 'ok' },
+      ]
+    : [{ name: 'renderErrorPage', status: 'ok' }];
+
+  const spansPromise = collectStreamedSpansUntilSegment(
+    'nuxt-5',
+    span => span.attributes[URL_PATH]?.value === '/no-page-for-this-url',
+    span => span.name === 'renderErrorPage',
+  );
+
+  const response = await request.get('/no-page-for-this-url');
+
+  const renderSpans = (await spansPromise).filter(span => span.attributes[SENTRY_ORIGIN]?.value === RENDER_ORIGIN);
+
+  expect(response.status()).toBe(404);
+  expect(renderSpans.map(({ name, status }) => ({ name, status }))).toEqual(expectedRenderSpans);
 });
 
 [
@@ -113,6 +138,8 @@ test('keeps the ok status of the render span for a URL that matches no page', as
 
 IMPORT_SURFACES.forEach(({ name, apiPrefix }) => {
   test(`captures server API calls made with Nitro $fetch (${name})`, async ({ page }) => {
+    test.skip(isViteServer, NITRO_ONLY);
+
     // The server-side http.client span can flush before its segment. Accumulate until both arrived.
     const spansPromise = collectStreamedSpans('nuxt-5', spans => {
       return (

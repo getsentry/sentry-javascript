@@ -82,6 +82,13 @@ export interface TransformContext {
   /** @see {@link import('./wranglerConfig').WorkerConfig.sameWorkerBindings} */
   sameWorkerBindings?: readonly SameWorkerBinding[];
   /**
+   * Sources of the modules that the entry re-exports with `export * from` and that get their classes wrapped in
+   * their own transform, after this one (the `worker.exports` file of a Void app). A same-worker binding to a
+   * class that the entry does not have is then added at run time, when one of these modules exports an
+   * instrumented class with that name.
+   */
+  separatelyWrappedModules?: readonly string[];
+  /**
    * The Worker name and compatibility date, stored on `globalThis` as the default `serverName` and
    * the runtime version. The entry stores them also when nothing is wrapped, so hand-wrapped
    * handlers get them too.
@@ -112,8 +119,8 @@ export interface TransformResult {
  * {@link TransformContext.classWrappers}, e.g. Durable Object classes with
  * `instrumentDurableObjectWithSentry`).
  *
- * Handles `export class MyDO {}`, the specifier form (`class MyDO {}` …
- * `export { MyDO }` / `export { Foo as MyDO }`), and classes that live in
+ * Handles `export class MyDO {}`, `export const MyDO = <expression>`, the specifier form
+ * (`class MyDO {}` … `export { MyDO }` / `export { Foo as MyDO }`), and classes that live in
  * another module (`import { MyDO } from './do'; export { MyDO }` or
  * `export { MyDO } from './do'`). Only star re-exports (`export * from './do'`)
  * are left alone — the plugin warns about those via
@@ -166,7 +173,9 @@ export function applyAutoInstrumentTransforms(
   if (rewrite.needsImport) {
     // `prepend` inserts before earlier prepends, yielding: Sentry import, options import, declaration.
     if (sameWorkerBindings.length > 0) {
-      rewrite.prepend(buildMergedOptionsDeclaration(sameWorkerBindings, ctx.optionsFn, state));
+      rewrite.prepend(
+        buildMergedOptionsDeclaration(sameWorkerBindings, ctx.optionsFn, state, ctx.separatelyWrappedModules ?? []),
+      );
     }
     if (ctx.optionsImport) rewrite.prepend(ctx.optionsImport);
     rewrite.prepend(`import * as __SENTRY__ from '${ctx.sentryModule ?? '@sentry/cloudflare'}';\n`);
@@ -231,20 +240,42 @@ function buildMergedOptionsDeclaration(
   sameWorkerBindings: readonly SameWorkerBinding[],
   optionsFn: string,
   state: TransformState,
+  separatelyWrappedModules: readonly string[],
 ): string {
-  const bindingNames = sameWorkerBindings
+  const names = sameWorkerBindings
     .filter(({ className }) => state.autoWrapped.has(className))
-    .map(({ bindingName }) => bindingName);
+    .map(({ bindingName }) => stringifyForCodeInjection(bindingName));
 
-  if (!bindingNames.length) {
+  // This module does not have these classes. Only the run time knows if a later transform wrapped them, and a
+  // receiver that is not instrumented would get the trace argument as a real argument.
+  const separatelyWrapped = separatelyWrappedModules.length
+    ? sameWorkerBindings.filter(
+        ({ className }) => typeof className === 'string' && !state.wrappedClasses.has(className),
+      )
+    : [];
+
+  let imports = '';
+  if (separatelyWrapped.length) {
+    const namespaces = separatelyWrappedModules.map((source, index) => {
+      const namespace = `__SENTRY_SEPARATELY_WRAPPED_${index}__`;
+      imports += `import * as ${namespace} from ${stringifyForCodeInjection(source)};\n`;
+      return namespace;
+    });
+    const pairs = separatelyWrapped.map(
+      ({ bindingName, className }) =>
+        `[${stringifyForCodeInjection(bindingName)}, ${stringifyForCodeInjection(className)}]`,
+    );
+    names.push(`...__SENTRY__._INTERNAL_instrumentedBindings([${pairs.join(', ')}], ${namespaces.join(', ')})`);
+  }
+
+  if (!names.length) {
     return `const ${MERGED_OPTIONS_IDENTIFIER} = ${optionsFn};\n`;
   }
 
-  const names = bindingNames.map(name => stringifyForCodeInjection(name)).join(', ');
   return (
-    `const ${MERGED_OPTIONS_IDENTIFIER} = (env) => { ` +
+    `${imports}const ${MERGED_OPTIONS_IDENTIFIER} = (env) => { ` +
     `const opts = (${optionsFn})(env); ` +
-    `return { ...opts, rpcTracePropagationBindings: [${names}, ...(opts?.rpcTracePropagationBindings ?? [])] }; };\n`
+    `return { ...opts, rpcTracePropagationBindings: [${names.join(', ')}, ...(opts?.rpcTracePropagationBindings ?? [])] }; };\n`
   );
 }
 
@@ -311,11 +342,9 @@ function handleDefaultExport(node: ExportDefaultNode, state: TransformState): vo
 function handleNamedExport(node: ExportNamedNode, ctx: TransformContext, state: TransformState): void {
   const decl = node.declaration;
 
-  // ---- Manually wrapped class export ----
-  // `export const MyDO = instrumentDurableObjectWithSentry(...)` — count it
-  // as wrapped so the plugin doesn't warn about it, but leave it alone.
+  // ---- Class export assigned to a binding (`export const MyDO = definition.class`) ----
   if (decl?.type === 'VariableDeclaration') {
-    collectManuallyWrappedClassExports(decl, ctx, state);
+    wrapVariableClassExports(node, decl, ctx, state);
     return;
   }
 
@@ -331,7 +360,14 @@ function handleNamedExport(node: ExportNamedNode, ctx: TransformContext, state: 
   );
 }
 
-function collectManuallyWrappedClassExports(
+/**
+ * `export const MyDO = instrumentDurableObjectWithSentry(...)` is counted as wrapped and left alone,
+ * so the plugin doesn't warn about it. Any other initializer is wrapped: the class behind it comes
+ * from an expression this transform cannot follow, as in the entry Void generates
+ * (`export const MyDO = definition.class`).
+ */
+function wrapVariableClassExports(
+  exportNode: ExportNamedNode,
   varDecl: VariableDeclarationNode,
   ctx: TransformContext,
   state: TransformState,
@@ -346,9 +382,11 @@ function collectManuallyWrappedClassExports(
     const accepted =
       kind === 'durableObject' ? [WRAPPER_METHODS.durableObject, WRAPPER_METHODS.agent] : [WRAPPER_METHODS[kind]];
 
-    if (accepted.some(method => isCallToMethod(declarator.init as BaseNode, method))) {
-      state.wrappedClasses.add(name);
+    if (!accepted.some(method => isCallToMethod(declarator.init as BaseNode, method))) {
+      wrapInlineExport(state.rewrite, exportNode, name, guardedWrapWith(kind, state));
+      state.autoWrapped.add(name);
     }
+    state.wrappedClasses.add(name);
   }
 }
 

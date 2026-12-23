@@ -4,6 +4,7 @@ import {
   type InternalOptions,
   type Options,
 } from '@sentry/bundler-plugins/core';
+import type { SentryVitePluginInternalOptions } from '@sentry/bundler-plugins/vite';
 import type { NitroConfig } from 'nitropack';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -105,11 +106,11 @@ function toGlobPath(directory: string): string {
  * the same rules to the server maps there.
  */
 export function withClientSourceMapDeletion(
-  options: InternalOptions,
+  options: SentryVitePluginInternalOptions,
   userSourcemaps: Pick<NonNullable<Options['sourcemaps']>, 'delete' | 'filesToDeleteAfterUpload'> | undefined,
   fallback: DeletionFallback,
   viteServer = false,
-): InternalOptions {
+): SentryVitePluginInternalOptions {
   // The Vite server plugin is only added to server builds, so a build without an environment name is the server.
   const getSide = (environment: string | undefined): 'client' | 'server' | undefined =>
     viteServer

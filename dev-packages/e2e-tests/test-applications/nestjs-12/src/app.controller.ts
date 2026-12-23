@@ -2,17 +2,25 @@ import { Controller, Get, Param, ParseIntPipe, UseFilters, UseGuards, UseInterce
 import * as Sentry from '@sentry/nestjs';
 import { AppService } from './app.service.js';
 import { AsyncInterceptor } from './async-example.interceptor.js';
+import { bootWarnings } from './boot-logger.js';
 import { ExampleInterceptor1 } from './example-1.interceptor.js';
 import { ExampleInterceptor2 } from './example-2.interceptor.js';
 import { ExampleExceptionGlobalFilter } from './example-global-filter.exception.js';
 import { ExampleExceptionLocalFilter } from './example-local-filter.exception.js';
 import { ExampleLocalFilter } from './example-local.filter.js';
 import { ExampleGuard } from './example.guard.js';
+import { RejectingGuard } from './rejecting.guard.js';
+import { ThrowingGuard } from './throwing.guard.js';
 
 @Controller()
 @UseFilters(ExampleLocalFilter)
 export class AppController {
   constructor(private readonly appService: AppService) {}
+
+  @Get('boot-warnings')
+  getBootWarnings() {
+    return bootWarnings;
+  }
 
   @Get('test-transaction')
   testTransaction() {
@@ -27,6 +35,18 @@ export class AppController {
   @Get('test-guard-instrumentation')
   @UseGuards(ExampleGuard)
   testGuardInstrumentation() {
+    return {};
+  }
+
+  @Get('test-guard-rejection/:id')
+  @UseGuards(RejectingGuard)
+  testGuardRejection() {
+    return {};
+  }
+
+  @Get('test-guard-exception/:id')
+  @UseGuards(ThrowingGuard)
+  testGuardException() {
     return {};
   }
 

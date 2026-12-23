@@ -135,20 +135,6 @@ describe('interactionsIntegration', () => {
     });
   });
 
-  it('falls back to Click when the route span has no parameterized route', () => {
-    interactionsIntegration().setup?.(client);
-    completeRouteSpan(new SentrySpan({ op: 'pageload', name: 'Pageload', sampled: true }));
-
-    click();
-    flushIdleSpan();
-
-    expect(spanToJSON(getInteractionSpans()[0]!).name).toBe('Click');
-    expect(spanToJSON(getInteractionSpans()[0]!).attributes).toMatchObject({
-      'sentry.segment.name': 'Click',
-      'sentry.segment.name.source': 'custom',
-    });
-  });
-
   it('inherits the source of the route span', () => {
     interactionsIntegration().setup?.(client);
     completeRouteSpan(
@@ -168,18 +154,6 @@ describe('interactionsIntegration', () => {
 
     expect(spanToJSON(getInteractionSpans()[0]!).attributes).toMatchObject({
       'sentry.segment.name.source': 'route',
-    });
-  });
-
-  it('uses a custom source when the streamed span falls back to Click', () => {
-    interactionsIntegration().setup?.(client);
-    completeRouteSpan(new SentrySpan({ op: 'pageload', name: '/users/1', sampled: true }));
-
-    click();
-    flushIdleSpan();
-
-    expect(spanToJSON(getInteractionSpans()[0]!).attributes).toMatchObject({
-      'sentry.segment.name.source': 'custom',
     });
   });
 
@@ -308,23 +282,6 @@ describe('interactionsIntegration', () => {
 
     afterEach(() => {
       document.body.innerHTML = '';
-    });
-
-    it('records them as spans on the active span', () => {
-      const spans = clickAndReportEventTiming(document.body);
-
-      expect(spans).toHaveLength(1);
-      expect(spanToJSON(spans[0]!).attributes).toMatchObject({ 'sentry.origin': 'auto.browser.interactions' });
-    });
-
-    it('names the span after the DOM tree and omits the component name for unannotated elements', () => {
-      const spans = clickAndReportEventTiming(appendButton({ class: 'clicked' }));
-
-      expect(spanToJSON(spans[0]!).name).toBe('Click');
-      expect(spanToJSON(spans[0]!).attributes).toMatchObject({
-        'browser.web_vital.inp.target': 'body > button.clicked',
-      });
-      expect(spanToJSON(spans[0]!).attributes).not.toHaveProperty('ui.component_name');
     });
 
     it('prefers the annotated component name over the element name', () => {

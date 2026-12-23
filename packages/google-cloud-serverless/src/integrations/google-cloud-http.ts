@@ -55,7 +55,7 @@ const _googleCloudHttpIntegration = ((options: { optional?: boolean } = {}) => {
 }) satisfies IntegrationFn;
 
 /**
- * Google Cloud Platform service requests tracking for RESTful APIs.
+ * Adds tracing for requests to Google Cloud services made with REST-based Google Cloud client libraries.
  */
 export const googleCloudHttpIntegration = defineIntegration(_googleCloudHttpIntegration);
 

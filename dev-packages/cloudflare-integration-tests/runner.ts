@@ -201,6 +201,7 @@ export function createRunner(...paths: string[]) {
   const ignored: Set<EnvelopeItemType> = new Set(['session', 'sessions', 'client_report']);
   let serverUrl: string | undefined;
   const extraWranglerArgs: string[] = [];
+  let inspectorPort = 0;
 
   return {
     withServerUrl: function (url: string) {
@@ -209,6 +210,11 @@ export function createRunner(...paths: string[]) {
     },
     withWranglerArgs: function (...args: string[]) {
       extraWranglerArgs.push(...args);
+      return this;
+    },
+    /** Serves the V8 inspector of the main worker on this port, instead of on a random one. */
+    withInspectorPort: function (port: number) {
+      inspectorPort = port;
       return this;
     },
     expect: function (expected: Expected) {
@@ -536,13 +542,12 @@ export function createRunner(...paths: string[]) {
               '--port',
               '0',
               '--inspector-port',
-              '0',
+              `${inspectorPort}`,
               ...extraWranglerArgs,
             ],
             { stdio: ['ignore', 'pipe', 'inherit'], signal },
           );
 
-          childSubWorker?.on('error', onChildError);
           child.on('error', onChildError);
 
           const workerPort = await waitForReady(child);

@@ -8,7 +8,7 @@ const startCommands = {
 };
 
 const config = getPlaywrightConfig({
-  startCommand: startCommands[getRuntime()],
+  startCommand: process.env.NEST_ADAPTER === 'node' ? 'pnpm start:platform-node' : startCommands[getRuntime()],
 });
 
 export default config;
