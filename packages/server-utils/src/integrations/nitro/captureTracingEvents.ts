@@ -5,7 +5,6 @@ import {
   getActiveSpan,
   getClient,
   getHttpSpanDetailsFromUrlObject,
-  getIsolationScope,
   getRootSpan,
   GLOBAL_OBJ,
   hasSpanStreamingEnabled,
@@ -118,11 +117,6 @@ function setupH3TracingChannels(options: { middleware: boolean }): void {
       // span that times the handler itself instead of yet another nested `http.server` span.
       if (data.type === 'route' && hasHttpServerRootSpan()) {
         const matchedRoute = data.event.context?.matchedRoute?.route;
-        const routePattern = getParameterizedRoute(data.event);
-        // Error events take their `transaction` from the isolation scope, which has the raw URL path until here.
-        if (routePattern) {
-          getIsolationScope().setTransactionName(`${method} ${routePattern}`);
-        }
         const span = startInactiveSpan({
           name: matchedRoute ? `${method} ${matchedRoute}` : method,
           attributes: {
