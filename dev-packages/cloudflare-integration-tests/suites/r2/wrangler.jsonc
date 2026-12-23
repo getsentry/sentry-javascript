@@ -1,0 +1,8 @@
+{
+  "name": "worker-name",
+  "main": "index.ts",
+  "compatibility_date": "2025-06-17",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": { "SENTRY_TRACES_SAMPLE_RATE": "1" },
+  "r2_buckets": [{ "binding": "MY_BUCKET", "bucket_name": "test-bucket" }],
+}

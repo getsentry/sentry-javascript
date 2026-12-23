@@ -1,5 +1,5 @@
 import type { Event } from '@sentry/core';
-import { expect, it } from 'vitest';
+import { expect, inject, it } from 'vitest';
 import { createRunner } from '../../runner';
 
 it('captures errors thrown by fetch of a default-exported WorkerEntrypoint', async ({ signal }) => {
@@ -17,10 +17,13 @@ it('captures errors thrown by fetch of a default-exported WorkerEntrypoint', asy
 });
 
 // Regression test for https://github.com/getsentry/sentry-javascript/issues/27091
-it('passes a this.ctx.exports entrypoint called with props as an RPC argument', async ({ signal }) => {
-  const runner = createRunner(__dirname).start(signal);
+it.skipIf(inject('setup') === 'wrangler')(
+  'passes a this.ctx.exports entrypoint called with props as an RPC argument',
+  async ({ signal }) => {
+    const runner = createRunner(__dirname).start(signal);
 
-  const response = await runner.makeRequest<string>('get', '/ctx-exports-stub-over-rpc');
+    const response = await runner.makeRequest<string>('get', '/ctx-exports-stub-over-rpc');
 
-  expect(response).toBe('Hello from Greeter');
-});
+    expect(response).toBe('Hello from Greeter');
+  },
+);

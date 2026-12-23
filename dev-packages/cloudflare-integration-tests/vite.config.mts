@@ -3,10 +3,20 @@ import { dirname, join } from 'node:path';
 import { defineConfig } from 'vitest/config';
 import baseConfig from '../../vite/vite.config';
 
-// Suites with a `wrangler.jsonc` run on wrangler and `@cloudflare/vite-plugin` v1, all others on v2 of the plugin.
-const wranglerSuites = globSync('./suites/**/test.ts', { cwd: import.meta.dirname }).filter(testFile =>
-  existsSync(join(import.meta.dirname, dirname(testFile), 'wrangler.jsonc')),
+// Suites on `@cloudflare/vite-plugin` v1 with their own `vite.config.mts`.
+const V1_SUITES = './suites/vite-plugin-v1/**/test.ts';
+
+// These suites need `ctx.tracing.getActiveSpan()` or the `/cdn-cgi/local` routes, which the oldest `workerd` and wrangler
+// do not have. `startSpan` expects the headers of `vite preview`.
+const CF_ONLY_SUITES = ['basic', 'email', 'integrations/http-server', 'public-api/startSpan', 'tracing/headers'].map(
+  suite => `./suites/${suite}/test.ts`,
 );
+
+// A suite runs on wrangler too, when it has a `wrangler.jsonc` or needs no config of its own.
+const wranglerSuites = globSync('./suites/**/test.ts', { cwd: import.meta.dirname }).filter(testFile => {
+  const has = (name: string): boolean => existsSync(join(import.meta.dirname, dirname(testFile), name));
+  return has('wrangler.jsonc') || !(has('cloudflare.config.ts') || has('vite.config.mts'));
+});
 
 export default defineConfig({
   ...baseConfig,
@@ -16,9 +26,13 @@ export default defineConfig({
     projects: [
       {
         extends: true,
-        test: { name: 'cf', include: ['./suites/**/test.ts'], exclude: wranglerSuites, provide: { setup: 'cf' } },
+        test: { name: 'cf', include: ['./suites/**/test.ts'], exclude: [V1_SUITES], provide: { setup: 'cf' } },
       },
-      { extends: true, test: { name: 'wrangler', include: wranglerSuites, provide: { setup: 'wrangler' } } },
+      // The oldest wrangler and `@cloudflare/vite-plugin` that support the Vite version of this package.
+      {
+        extends: true,
+        test: { name: 'wrangler', include: wranglerSuites, exclude: CF_ONLY_SUITES, provide: { setup: 'wrangler' } },
+      },
     ],
     // Each test builds and starts its own Worker (cold workerd boot) and waits for envelopes to be
     // delivered — there is no internal runner timeout, so this ceiling covers cold-start + async work +

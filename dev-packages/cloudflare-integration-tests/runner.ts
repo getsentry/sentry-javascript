@@ -2,8 +2,8 @@ import type { Envelope, EnvelopeItemType, SerializedStreamedSpan } from '@sentry
 import { normalize } from '@sentry/core';
 import { createBasicSentryServer } from '@sentry-internal/test-utils';
 import { spawn, spawnSync } from 'child_process';
-import { existsSync, lstatSync, readdirSync, rmSync, symlinkSync } from 'fs';
-import { join } from 'path';
+import { existsSync, lstatSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'fs';
+import { basename, join } from 'path';
 import { inspect, stripVTControlCharacters } from 'util';
 import { expect, inject, onTestFinished } from 'vitest';
 import { getSpansFromEnvelope } from './spanUtils';
@@ -29,7 +29,11 @@ export function cleanupChildProcesses(): void {
 process.on('exit', cleanupChildProcesses);
 
 function getViteConfigArgs(testPath: string): string[] {
-  return existsSync(join(testPath, 'vite.config.mts')) ? [] : ['--config', join(__dirname, 'vite.worker.config.mts')];
+  if (existsSync(join(testPath, 'vite.config.mts'))) {
+    return [];
+  }
+  const sharedConfig = inject('setup') === 'wrangler' ? 'vite.worker-v1.config.mts' : 'vite.worker.config.mts';
+  return ['--config', join(__dirname, sharedConfig)];
 }
 
 function runViteBuild(testPath: string, env: NodeJS.ProcessEnv): void {
@@ -61,6 +65,31 @@ function runCfBuild(testPath: string, env: NodeJS.ProcessEnv): void {
   symlinkSync(join(__dirname, 'cloudflare.worker.config.ts'), configPath);
   try {
     runViteBuild(testPath, env);
+  } finally {
+    rmSync(configPath);
+  }
+}
+
+/** Builds a suite with `@cloudflare/vite-plugin` v1, and generates a config when the suite has no `wrangler.jsonc`. */
+function runWranglerBuild(testPath: string): void {
+  if (existsSync(join(testPath, 'wrangler.jsonc'))) {
+    runViteBuild(testPath, { ...process.env, WRANGLER_CONFIG_PATH: 'wrangler.jsonc' });
+    return;
+  }
+
+  // The plugins resolve the Worker entry from the folder of the config, so the file must be in the suite.
+  const configPath = join(testPath, 'wrangler.generated.json');
+  const config = {
+    name: basename(testPath).toLowerCase(),
+    main: './index.ts',
+    compatibility_date: '2025-06-17',
+    compatibility_flags: ['nodejs_compat'],
+    // The SDK reads its options from `env` when a suite has no `instrument.server.ts`.
+    vars: existsSync(join(testPath, 'instrument.server.ts')) ? {} : { SENTRY_TRACES_SAMPLE_RATE: '1' },
+  };
+  writeFileSync(configPath, JSON.stringify(config));
+  try {
+    runViteBuild(testPath, { ...process.env, WRANGLER_CONFIG_PATH: configPath });
   } finally {
     rmSync(configPath);
   }
@@ -128,7 +157,10 @@ function startWranglerWorker(
   vars: Record<string, string>,
   signal: AbortSignal | undefined,
 ): ReturnType<typeof spawn> {
-  runViteBuild(testPath, process.env);
+  const stateDir = join(testPath, '.wrangler/state');
+  rmSync(stateDir, { recursive: true, force: true });
+
+  runWranglerBuild(testPath);
 
   const distDir = join(testPath, 'dist');
   const builtConfig = readdirSync(distDir)
@@ -147,6 +179,9 @@ function startWranglerWorker(
       '--show-interactive-dev-session',
       'false',
       ...Object.entries(vars).flatMap(([name, value]) => ['--var', `${name}:${value}`]),
+      // Old versions restart the Worker on each change in the folder of the built config, where the state is by default.
+      '--persist-to',
+      stateDir,
       '--ip',
       '127.0.0.1',
       '--port',

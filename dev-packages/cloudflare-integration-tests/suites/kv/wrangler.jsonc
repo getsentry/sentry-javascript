@@ -1,0 +1,13 @@
+{
+  "name": "cloudflare-kv",
+  "main": "index.ts",
+  "compatibility_date": "2025-06-17",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": { "SENTRY_TRACES_SAMPLE_RATE": "1" },
+  "kv_namespaces": [
+    {
+      "binding": "MY_KV",
+      "id": "test-kv",
+    },
+  ],
+}
