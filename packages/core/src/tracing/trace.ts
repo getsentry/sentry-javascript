@@ -2,6 +2,7 @@
 
 import { getAsyncContextStrategy } from '../asyncContext';
 import type { AsyncContextStrategy } from '../asyncContext/types';
+import { isAttributeObject } from '../attributes';
 import { getMainCarrier } from '../carrier';
 import { getClient, getCurrentScope, getIsolationScope, withScope } from '../currentScopes';
 import { DEBUG_BUILD } from '../debug-build';
@@ -649,11 +650,17 @@ function _shouldIgnoreStreamedSpan(
     return false;
   }
 
+  // Mirror `captureSpan`, so filters match the values that are sent
+  const attributes: Record<string, unknown> = { ...spanArguments.attributes };
+  for (const [key, value] of Object.entries(getCombinedScopeData(isolationScope, scope).attributes)) {
+    attributes[key] ??= isAttributeObject(value) ? value.value : value;
+  }
+
   return shouldIgnoreSpan(
     {
       description: spanArguments.name || '',
       op: spanArguments.attributes?.[SENTRY_OP] || spanArguments.op,
-      attributes: { ...getCombinedScopeData(isolationScope, scope).attributes, ...spanArguments.attributes },
+      attributes,
     },
     ignoreSpans,
   );

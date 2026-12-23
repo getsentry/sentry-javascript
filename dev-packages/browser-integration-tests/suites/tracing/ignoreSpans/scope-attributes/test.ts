@@ -14,8 +14,15 @@ sentryTest.skip(shouldSkipTracingTest());
 sentryTest('ignoreSpans matches scope attributes at span start', async ({ getLocalTestUrl, page }) => {
   const url = await getLocalTestUrl({ testDir: __dirname });
 
+  const ignoredSpanNames = [
+    'after-hidden',
+    'child-of-ignored',
+    'undefined-span-attribute',
+    'scope-attribute-with-unit',
+  ];
+
   observeStreamedSpan(page, span => {
-    if (span.name === 'after-hidden' || span.name === 'child-of-ignored') {
+    if (ignoredSpanNames.includes(span.name)) {
       throw new Error('Ignored span found');
     }
     return false;
@@ -32,5 +39,5 @@ sentryTest('ignoreSpans matches scope attributes at span start', async ({ getLoc
   await hidePage(page);
 
   const clientReport = envelopeRequestParser<ClientReport>(await clientReportPromise);
-  expect(clientReport.discarded_events).toEqual([{ category: 'span', quantity: 2, reason: 'ignored' }]);
+  expect(clientReport.discarded_events).toEqual([{ category: 'span', quantity: 4, reason: 'ignored' }]);
 });
