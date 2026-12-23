@@ -4,6 +4,8 @@
 
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 
+Work in this release was contributed by @Mathe-S. Thank you for your contribution!
+
 ### Important Changes
 
 - **feat(nestjs): Capture unhandled HTTP and RPC errors automatically ([#27723](https://github.com/getsentry/sentry-javascript/pull/27723))**
