@@ -37,3 +37,19 @@ it('propagates the trace over an RPC call that a Durable Object makes through ct
   expect(sessionSpan).toBeDefined();
   expect(counterSpan?.parent_span_id).toBe(sessionSpan?.span_id);
 });
+
+it('passes a Durable Object stub of ctx.exports as an RPC argument', async ({ signal }) => {
+  const runner = createRunner(__dirname).start(signal);
+
+  const response = await runner.makeRequest<{ count: number; argumentCount: number }>('get', '/visit-on-counter');
+
+  expect(response).toEqual({ count: 1, argumentCount: 1 });
+});
+
+it('reads a property of a Durable Object over RPC through ctx.exports', async ({ signal }) => {
+  const runner = createRunner(__dirname).start(signal);
+
+  const response = await runner.makeRequest<{ limit: number }>('get', '/limit');
+
+  expect(response).toEqual({ limit: 100 });
+});
