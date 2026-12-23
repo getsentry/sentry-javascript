@@ -93,3 +93,31 @@ test('Does not automatically capture expected WebSocket exceptions', async ({ ba
 
   socket.disconnect();
 });
+
+// The marker is a different error than in the test above, because the SDK drops an event that repeats the previous one.
+test('Does not automatically capture a subclass of IntrinsicException', async ({ baseURL }) => {
+  let errorEventOccurred = false;
+
+  waitForError('nestjs-websockets', event => {
+    if (!event.type && event.exception?.values?.[0]?.value === 'Expected intrinsic exception') {
+      errorEventOccurred = true;
+    }
+
+    return false;
+  });
+
+  const markerPromise = waitForError('nestjs-websockets', event => {
+    return event.exception?.values?.[0]?.value === 'This is an exception in a WebSocket handler';
+  });
+
+  const socket = io(baseURL!);
+  await new Promise<void>(resolve => socket.on('connect', resolve));
+
+  socket.emit('test-intrinsic-exception', {});
+  socket.emit('test-exception', {});
+  await markerPromise;
+
+  expect(errorEventOccurred).toBe(false);
+
+  socket.disconnect();
+});

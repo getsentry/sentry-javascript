@@ -4,6 +4,7 @@ import { addNonEnumerableProperty, isObjectLike } from '@sentry/core';
  * Determines if the exception is an expected NestJS control flow error.
  * - HttpException have getStatus and getResponse methods: https://github.com/nestjs/nest/blob/master/packages/microservices/exceptions/rpc-exception.ts
  * - RpcException have getError and initMessage methods: https://github.com/nestjs/nest/blob/master/packages/common/exceptions/http.exception.ts
+ * - IntrinsicException (Nest >=11) is the class that Nest's default filters do not log, because it is part of normal operation.
  *
  * We cannot use `instanceof HttpException` here because this file is imported
  * from the main entry point (via decorators.ts), and importing @nestjs/common at that
@@ -29,6 +30,19 @@ export function isExpectedError(exception: unknown): boolean {
     return true;
   }
 
+  return isIntrinsicException(exception);
+}
+
+/**
+ * Like `exception instanceof IntrinsicException`, but compares the class name.
+ * This file cannot import the class (see above), and the class has no members to look for.
+ */
+function isIntrinsicException(exception: object): boolean {
+  for (let proto = Object.getPrototypeOf(exception); proto; proto = Object.getPrototypeOf(proto)) {
+    if (proto.constructor?.name === 'IntrinsicException') {
+      return true;
+    }
+  }
   return false;
 }
 
