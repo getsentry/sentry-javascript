@@ -1,0 +1,18 @@
+import * as Sentry from '@sentry/browser';
+import { browserProfilingIntegration } from '@sentry/browser';
+
+window.Sentry = Sentry;
+
+Sentry.init({
+  dsn: 'https://public@dsn.ingest.sentry.io/1337',
+  integrations: [browserProfilingIntegration()],
+  profileSessionSampleRate: 1,
+  profileLifecycle: 'manual',
+});
+
+function fibonacci(n) {
+  return n <= 1 ? n : fibonacci(n - 1) + fibonacci(n - 2);
+}
+
+// Long enough to cross the 10ms sampling interval several times
+window.doWork = () => fibonacci(38);
