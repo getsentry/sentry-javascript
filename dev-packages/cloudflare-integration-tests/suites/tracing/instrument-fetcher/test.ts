@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { createRunner } from '../../../runner';
 import type { SerializedStreamedSpan } from '@sentry/core';
+import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { getSpanOp, getSpansFromEnvelope } from '../../../spanUtils';
 
 type EchoedHeaders = {
@@ -46,8 +47,8 @@ function startStubFetchScenario(signal: AbortSignal) {
       // Both routes are raw URLs, so the streamed segment name keeps the method only.
       expect(mainSpan?.name).toBe('GET');
       expect(doSpan?.name).toBe('GET');
-      expect(mainSpan?.attributes['sentry.origin']?.value).toBe('auto.http.cloudflare');
-      expect(doSpan?.attributes['sentry.origin']?.value).toBe('auto.http.cloudflare');
+      expect(mainSpan?.attributes[SENTRY_ORIGIN]?.value).toBe('auto.http.cloudflare');
+      expect(doSpan?.attributes[SENTRY_ORIGIN]?.value).toBe('auto.http.cloudflare');
       expect(doSpan?.trace_id).toBe(mainSpan?.trace_id);
       expect(doSpan?.parent_span_id).toBe(mainSpan?.span_id);
     },

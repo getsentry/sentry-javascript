@@ -4,6 +4,7 @@ import { defineIntegration, startInactiveSpan } from '@sentry/core';
 import { getGenAiSpanOp, markCancelledIfAborted, resolveGenAiCallRecording } from '../ai/core/utils';
 import { type GenAiSpanResult, runGenAiSpanEnd, runGenAiSpanStart } from '../ai/core/span-hooks';
 import { OPENROUTER_INTEGRATION_NAME } from '../ai/openrouter/constants';
+import { instrumentChatStream } from '../ai/openrouter/streaming';
 import type { OpenRouterCallInfo, OpenRouterOptions } from '../ai/openrouter/types';
 import {
   addResponseAttributes,
@@ -48,6 +49,16 @@ function instrumentOpenRouter(options: OpenRouterOptions): void {
         addResponseAttributes(span, data.result, !!data._sentryRecordOutputs);
         data._sentryOnSpanEnd?.('error' in data ? { error: data.error } : { response: data.result });
       },
+      // A streamed response is read after `chat.send` resolves, so the stream ends the span.
+      deferSpanEnd: ({ span, data }) =>
+        getChatRequest(data.arguments)?.stream === true &&
+        instrumentChatStream(
+          data.result,
+          span,
+          !!data._sentryRecordOutputs,
+          getOpenRouterRequestSignal(data.arguments?.[1]),
+          result => data._sentryOnSpanEnd?.(result),
+        ),
     },
   );
 }
@@ -55,8 +66,7 @@ function instrumentOpenRouter(options: OpenRouterOptions): void {
 /** Returning `undefined` opts the call out, so no span is opened. */
 function createChatSpan(data: OpenRouterChannelContext, options: OpenRouterOptions): Span | undefined {
   const request = getChatRequest(data.arguments);
-  // TODO: Trace streamed responses, which resolve to an event stream that is read after the call.
-  if (request?.stream === true || shouldSkipAiProviderSpan(INTEGRATION_NAME)) {
+  if (shouldSkipAiProviderSpan(INTEGRATION_NAME)) {
     return undefined;
   }
 

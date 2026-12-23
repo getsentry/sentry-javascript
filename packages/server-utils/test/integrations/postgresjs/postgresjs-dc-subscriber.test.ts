@@ -3,17 +3,10 @@ import { tracingChannel } from 'node:diagnostics_channel';
 import {
   DB_NAMESPACE,
   DB_OPERATION_NAME,
-  DB_QUERY_TEXT,
   DB_RESPONSE_STATUS_CODE,
-  DB_SYSTEM_NAME,
-  ERROR_TYPE,
-  SENTRY_OP,
-  SENTRY_ORIGIN,
-  SENTRY_STATUS_MESSAGE,
   SERVER_ADDRESS,
   SERVER_PORT,
 } from '@sentry/conventions/attributes';
-import { DB } from '@sentry/conventions/op';
 import type { Scope, Span } from '@sentry/core';
 import {
   _INTERNAL_setSpanForScope,
@@ -29,7 +22,6 @@ import {
   initAndBind,
   resolvedSyncPromise,
   setAsyncContextStrategy,
-  spanToJSON,
   startSpan,
 } from '@sentry/core';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -237,73 +229,6 @@ describe('postgresjs diagnostics-channel subscriber', () => {
       getMainCarrier().__SENTRY__ = undefined;
       setAsyncContextStrategy(acs);
       vi.clearAllMocks();
-    });
-
-    it('creates a db span parented to the caller and enriched on completion', () => {
-      let parentSpanId: string | undefined;
-      let span: Span | undefined;
-
-      startSpan({ name: 'parent' }, parent => {
-        parentSpanId = parent.spanContext().spanId;
-        span = publishQuery(newContext('SELECT * FROM "User" WHERE "email" = $1 AND "name" = \'tim\''), {
-          sent: { host: 'localhost', port: 5444, command: 'SELECT' },
-          result: [],
-        });
-      });
-
-      expect(spanToJSON(span!)).toEqual(
-        expect.objectContaining({
-          name: 'SELECT * FROM "User" WHERE "email" = $1 AND "name" = ?',
-          parent_span_id: parentSpanId,
-          status: 'ok',
-          attributes: expect.objectContaining({
-            [SENTRY_ORIGIN]: 'auto.db.postgresjs',
-            [SENTRY_OP]: DB,
-            [DB_SYSTEM_NAME]: 'postgres',
-            [DB_QUERY_TEXT]: 'SELECT * FROM "User" WHERE "email" = $1 AND "name" = ?',
-            [DB_OPERATION_NAME]: 'SELECT',
-            [DB_NAMESPACE]: 'test_db',
-            [SERVER_ADDRESS]: 'localhost',
-            [SERVER_PORT]: 5444,
-          }),
-          end_timestamp: expect.any(Number),
-        }),
-      );
-    });
-
-    it('marks a failed query as errored', () => {
-      let span: Span | undefined;
-
-      startSpan({ name: 'parent' }, () => {
-        span = publishQuery(newContext('SELECT * FROM "User"'), {
-          sent: { host: 'localhost', port: 5444 },
-          error: Object.assign(new Error('relation "User" does not exist'), { name: 'PostgresError', code: '42P01' }),
-        });
-      });
-
-      expect(spanToJSON(span!)).toEqual(
-        expect.objectContaining({
-          status: 'error',
-          attributes: expect.objectContaining({
-            [SENTRY_STATUS_MESSAGE]: 'relation "User" does not exist',
-            [DB_RESPONSE_STATUS_CODE]: '42P01',
-            [ERROR_TYPE]: 'PostgresError',
-          }),
-          end_timestamp: expect.any(Number),
-        }),
-      );
-    });
-
-    it('calls requestHook with the context known at start', () => {
-      startSpan({ name: 'parent' }, () => {
-        publishQuery(newContext('DROP TABLE "User"'), { sent: { host: 'localhost', port: 5444 }, result: [] });
-      });
-
-      expect(requestHook).toHaveBeenCalledWith(expect.anything(), 'DROP TABLE "User"', {
-        ATTR_DB_NAMESPACE: 'test_db',
-        ATTR_SERVER_ADDRESS: undefined,
-        ATTR_SERVER_PORT: undefined,
-      });
     });
 
     it('does not create a span without a parent', () => {

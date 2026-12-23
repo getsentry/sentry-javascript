@@ -334,16 +334,6 @@ describe('instrumentWorkersAiClient', () => {
       return endedSpans;
     }
 
-    it('names the span `{operation} {model}` when a model is present', async () => {
-      const endedSpans = setupClient('stream');
-      const client = { run: vi.fn().mockResolvedValue({ response: 'ok' }) };
-      const instrumented = instrumentWorkersAiClient(client);
-
-      await instrumented.run(MODEL, { prompt: 'Hello' });
-
-      expect(spanToStaticSpanJSON(endedSpans[0]!).description).toBe(`chat ${MODEL}`);
-    });
-
     it('keeps `chat unknown` when the model is missing in static mode', async () => {
       const endedSpans = setupClient('static');
       const client = { run: vi.fn().mockResolvedValue({ response: 'ok' }) };

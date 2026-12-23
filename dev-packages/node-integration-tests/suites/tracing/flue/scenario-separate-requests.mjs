@@ -34,4 +34,3 @@ for (const name of ['request-a', 'request-b']) {
 }
 
 await flue[Symbol.asyncDispose]?.();
-await Sentry.flush(2000);

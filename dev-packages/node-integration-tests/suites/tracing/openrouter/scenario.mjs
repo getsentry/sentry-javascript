@@ -1,7 +1,7 @@
 import { OpenRouter } from '@openrouter/sdk';
 import * as Sentry from '@sentry/node';
 import express from 'express';
-import { openAiChatCompletionChunks, startMockServer, streamSseEvents } from '@sentry-internal/node-integration-tests';
+import { startMockServer, streamSseEvents } from '@sentry-internal/node-integration-tests';
 
 const weatherTool = {
   type: 'function',
@@ -31,6 +31,74 @@ function chatCompletion(model, message, finishReason, usage) {
   };
 }
 
+function streamChunk(model, choice, extra = {}) {
+  return {
+    id: `gen-${model.replace('/', '-')}`,
+    object: 'chat.completion.chunk',
+    created: 1677652300,
+    model,
+    choices: [{ index: 0, finish_reason: null, ...choice }],
+    ...extra,
+  };
+}
+
+// The tool call arguments arrive in two fragments, as providers stream them.
+function toolCallStream(model) {
+  return [
+    streamChunk(model, { delta: { role: 'assistant', content: 'Let me check ' } }),
+    streamChunk(model, { delta: { content: 'the weather.' } }),
+    streamChunk(model, {
+      delta: {
+        tool_calls: [
+          { index: 0, id: 'call_1', type: 'function', function: { name: 'get_weather', arguments: '{"city":' } },
+        ],
+      },
+    }),
+    streamChunk(model, { delta: { tool_calls: [{ index: 0, function: { arguments: '"Paris"}' } }] } }),
+    streamChunk(
+      model,
+      { delta: {}, finish_reason: 'tool_calls' },
+      { usage: { prompt_tokens: 20, completion_tokens: 10, total_tokens: 30, cost: 0.5 } },
+    ),
+  ];
+}
+
+// Audio output streams its transcript next to the audio data, with no `content`.
+function audioStream(model) {
+  return [
+    streamChunk(model, {
+      delta: { role: 'assistant', audio: { id: 'audio_1', data: 'UklGRg==', transcript: 'It is ' } },
+    }),
+    streamChunk(model, { delta: { audio: { data: 'AAAA', transcript: 'sunny in Paris.' } } }),
+    streamChunk(model, { delta: {}, finish_reason: 'stop' }),
+  ];
+}
+
+// With hidden reasoning, a reasoning signature can arrive without any output.
+function signatureOnlyStream(model) {
+  return [
+    streamChunk(model, {
+      delta: {
+        role: 'assistant',
+        reasoning_details: [{ type: 'reasoning.text', text: '', signature: 'c2lnbmF0dXJl' }],
+      },
+    }),
+    streamChunk(model, { delta: {}, finish_reason: 'stop' }),
+  ];
+}
+
+// OpenRouter reports an error after the stream started as a chunk, not as an HTTP error.
+function failingStream(model) {
+  return [
+    streamChunk(model, { delta: { role: 'assistant', reasoning: 'The user asks about the weather.' } }),
+    streamChunk(
+      model,
+      { delta: {}, finish_reason: 'error' },
+      { error: { code: 502, message: 'Provider disconnected' } },
+    ),
+  ];
+}
+
 function startMockApi() {
   const app = express();
   app.use(express.json());
@@ -45,7 +113,15 @@ function startMockApi() {
     }
 
     if (stream) {
-      streamSseEvents(res, openAiChatCompletionChunks(model, { id: 'gen-stream' }), { done: true });
+      const events =
+        model === 'openai/gpt-stream-error'
+          ? failingStream(model)
+          : model === 'openai/gpt-audio'
+            ? audioStream(model)
+            : model === 'openai/gpt-signature'
+              ? signatureOnlyStream(model)
+              : toolCallStream(model);
+      streamSseEvents(res, events, { done: true });
       return;
     }
 
@@ -111,11 +187,18 @@ async function run() {
       // expected
     }
 
-    const stream = await client.chat.send({
-      chatRequest: { model: 'openai/gpt-stream', messages: [{ role: 'user', content: 'Hi' }], stream: true },
-    });
-    for await (const _chunk of stream) {
-      // drain the stream
+    for (const model of ['openai/gpt-stream', 'openai/gpt-stream-error', 'openai/gpt-audio', 'openai/gpt-signature']) {
+      const stream = await client.chat.send({
+        chatRequest: {
+          model,
+          messages: [{ role: 'user', content: 'What is the weather in Paris?' }],
+          tools: [weatherTool],
+          stream: true,
+        },
+      });
+      for await (const _chunk of stream) {
+        // drain the stream
+      }
     }
   });
 

@@ -23,8 +23,8 @@ import {
 } from '@sentry/conventions/attributes';
 import { GEN_AI_REQUEST_STREAM_ATTRIBUTE } from '../core/gen-ai-attributes';
 import type { GenAiOutputMessage } from '../core/utils';
+import { contentToString } from '../core/message-content';
 import { extractSystemInstructions, getTokenUsageAttributes, setOutputMessagesAttribute } from '../core/utils';
-import { contentToString } from '../mistral/utils';
 import { OPENROUTER_ORIGIN, OPENROUTER_PROVIDER_NAME } from './constants';
 
 /**
@@ -134,8 +134,9 @@ function toOutputMessage(choice: Record<string, unknown>): GenAiOutputMessage {
   const message = isObjectLike(choice.message) ? choice.message : undefined;
   return {
     responseText: contentToString(message?.content),
+    // The conventions record media output by modality only, and leave out audio transcripts for now.
+    parts: isObjectLike(message?.audio) ? [{ type: 'blob', modality: 'audio' }] : undefined,
     toolCalls: Array.isArray(message?.toolCalls) ? message.toolCalls : undefined,
-    finishReason: typeof choice.finishReason === 'string' ? choice.finishReason : undefined,
   };
 }
 

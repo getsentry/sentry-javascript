@@ -4,7 +4,22 @@
 
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 
-Work in this release was contributed by @anonrig. Thank you for your contribution!
+### Important Changes
+
+- **feat(nestjs): Capture unhandled HTTP and RPC errors automatically ([#27723](https://github.com/getsentry/sentry-javascript/pull/27723))**
+
+  `@sentry/nestjs` now reports unhandled errors in HTTP and microservice (RPC) handlers without `SentryGlobalFilter`.
+  `HttpException`, `RpcException` and errors that Nest answers with a 4xx status are not reported.
+
+- **feat(astro): Deprecate `trackClientIp` ([#27786](https://github.com/getsentry/sentry-javascript/pull/27786))**
+
+  The `trackClientIp` option of `handleRequest` is deprecated and will be removed in v12. To stop the SDK from collecting the client IP address, set `dataCollection: { userInfo: false }` in your server `Sentry.init()`. `trackClientIp: false` alone does not do that, because it only controls the `setUser` call of the middleware.
+
+- **fix(server-utils): Respect `dataCollection.genAI` for Vercel AI calls with `isEnabled: true` ([#27787](https://github.com/getsentry/sentry-javascript/pull/27787))**
+
+  With `ai` v4 to v6, `experimental_telemetry: { isEnabled: true }` no longer records prompts and replies when `dataCollection.genAI` is off. To record them for a single call, set `recordInputs: true` and `recordOutputs: true` on that call.
+
+Work in this release was contributed by @anonrig and @alanchan-io. Thank you for your contributions!
 
 ## 11.29.0
 

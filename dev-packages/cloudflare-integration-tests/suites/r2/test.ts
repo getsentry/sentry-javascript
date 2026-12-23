@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { SENTRY_OP, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { createRunner } from '../../runner';
 import { getSpansFromEnvelope } from '../../spanUtils';
 
@@ -10,8 +11,8 @@ it('emits r2_put and r2_get spans with correct attributes', async ({ signal }) =
       expect(spans.filter(span => span.name === 'r2_put')).toEqual([
         expect.objectContaining({
           attributes: expect.objectContaining({
-            'sentry.op': { type: 'string', value: 'object.put' },
-            'sentry.origin': { type: 'string', value: 'auto.faas.cloudflare.r2' },
+            [SENTRY_OP]: { type: 'string', value: 'object.put' },
+            [SENTRY_ORIGIN]: { type: 'string', value: 'auto.faas.cloudflare.r2' },
             'cloudflare.r2.operation': { type: 'string', value: 'PutObject' },
             'cloudflare.r2.bucket': { type: 'string', value: 'MY_BUCKET' },
             'cloudflare.r2.request.key': { type: 'string', value: 'test-key.txt' },
@@ -22,8 +23,8 @@ it('emits r2_put and r2_get spans with correct attributes', async ({ signal }) =
       expect(spans.filter(span => span.name === 'r2_get')).toEqual([
         expect.objectContaining({
           attributes: expect.objectContaining({
-            'sentry.op': { type: 'string', value: 'object.get' },
-            'sentry.origin': { type: 'string', value: 'auto.faas.cloudflare.r2' },
+            [SENTRY_OP]: { type: 'string', value: 'object.get' },
+            [SENTRY_ORIGIN]: { type: 'string', value: 'auto.faas.cloudflare.r2' },
             'cloudflare.r2.operation': { type: 'string', value: 'GetObject' },
             'cloudflare.r2.bucket': { type: 'string', value: 'MY_BUCKET' },
             'cloudflare.r2.request.key': { type: 'string', value: 'test-key.txt' },
@@ -43,8 +44,8 @@ it('emits an r2_head span', async ({ signal }) => {
       expect(getSpansFromEnvelope(envelope).filter(span => span.name === 'r2_head')).toEqual([
         expect.objectContaining({
           attributes: expect.objectContaining({
-            'sentry.op': { type: 'string', value: 'object.head' },
-            'sentry.origin': { type: 'string', value: 'auto.faas.cloudflare.r2' },
+            [SENTRY_OP]: { type: 'string', value: 'object.head' },
+            [SENTRY_ORIGIN]: { type: 'string', value: 'auto.faas.cloudflare.r2' },
             'cloudflare.r2.operation': { type: 'string', value: 'HeadObject' },
             'cloudflare.r2.bucket': { type: 'string', value: 'MY_BUCKET' },
             'cloudflare.r2.request.key': { type: 'string', value: 'head-key.txt' },
@@ -66,8 +67,8 @@ it('emits an r2_list span without a key attribute', async ({ signal }) => {
       expect(listSpans).toEqual([
         expect.objectContaining({
           attributes: expect.objectContaining({
-            'sentry.op': { type: 'string', value: 'object.list' },
-            'sentry.origin': { type: 'string', value: 'auto.faas.cloudflare.r2' },
+            [SENTRY_OP]: { type: 'string', value: 'object.list' },
+            [SENTRY_ORIGIN]: { type: 'string', value: 'auto.faas.cloudflare.r2' },
             'cloudflare.r2.operation': { type: 'string', value: 'ListObjects' },
             'cloudflare.r2.bucket': { type: 'string', value: 'MY_BUCKET' },
           }),
@@ -87,8 +88,8 @@ it('emits an r2_delete span', async ({ signal }) => {
       expect(getSpansFromEnvelope(envelope).filter(span => span.name === 'r2_delete')).toEqual([
         expect.objectContaining({
           attributes: expect.objectContaining({
-            'sentry.op': { type: 'string', value: 'object.delete' },
-            'sentry.origin': { type: 'string', value: 'auto.faas.cloudflare.r2' },
+            [SENTRY_OP]: { type: 'string', value: 'object.delete' },
+            [SENTRY_ORIGIN]: { type: 'string', value: 'auto.faas.cloudflare.r2' },
             'cloudflare.r2.operation': { type: 'string', value: 'DeleteObject' },
             'cloudflare.r2.bucket': { type: 'string', value: 'MY_BUCKET' },
             'cloudflare.r2.request.key': { type: 'string', value: 'delete-me.txt' },
@@ -110,8 +111,8 @@ it('emits spans for each multipart upload operation', async ({ signal }) => {
       expect(spans.filter(span => span.name === 'r2_createMultipartUpload')).toEqual([
         expect.objectContaining({
           attributes: expect.objectContaining({
-            'sentry.op': { type: 'string', value: 'object.multipart_upload.create' },
-            'sentry.origin': { type: 'string', value: 'auto.faas.cloudflare.r2' },
+            [SENTRY_OP]: { type: 'string', value: 'object.multipart_upload.create' },
+            [SENTRY_ORIGIN]: { type: 'string', value: 'auto.faas.cloudflare.r2' },
             'cloudflare.r2.operation': { type: 'string', value: 'CreateMultipartUpload' },
             'cloudflare.r2.bucket': { type: 'string', value: 'MY_BUCKET' },
             'cloudflare.r2.request.key': { type: 'string', value: 'multipart.bin' },
@@ -124,8 +125,8 @@ it('emits spans for each multipart upload operation', async ({ signal }) => {
       expect(uploadPartSpans[0]).toEqual(
         expect.objectContaining({
           attributes: expect.objectContaining({
-            'sentry.op': { type: 'string', value: 'object.upload_part' },
-            'sentry.origin': { type: 'string', value: 'auto.faas.cloudflare.r2' },
+            [SENTRY_OP]: { type: 'string', value: 'object.upload_part' },
+            [SENTRY_ORIGIN]: { type: 'string', value: 'auto.faas.cloudflare.r2' },
             'cloudflare.r2.operation': { type: 'string', value: 'UploadPart' },
             'cloudflare.r2.bucket': { type: 'string', value: 'MY_BUCKET' },
             'cloudflare.r2.request.key': { type: 'string', value: 'multipart.bin' },
@@ -141,8 +142,8 @@ it('emits spans for each multipart upload operation', async ({ signal }) => {
       expect(spans.filter(span => span.name === 'r2_completeMultipartUpload')).toEqual([
         expect.objectContaining({
           attributes: expect.objectContaining({
-            'sentry.op': { type: 'string', value: 'object.multipart_upload.complete' },
-            'sentry.origin': { type: 'string', value: 'auto.faas.cloudflare.r2' },
+            [SENTRY_OP]: { type: 'string', value: 'object.multipart_upload.complete' },
+            [SENTRY_ORIGIN]: { type: 'string', value: 'auto.faas.cloudflare.r2' },
             'cloudflare.r2.operation': { type: 'string', value: 'CompleteMultipartUpload' },
             'cloudflare.r2.bucket': { type: 'string', value: 'MY_BUCKET' },
             'cloudflare.r2.request.key': { type: 'string', value: 'multipart.bin' },
