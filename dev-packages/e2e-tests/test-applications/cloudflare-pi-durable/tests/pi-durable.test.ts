@@ -123,7 +123,11 @@ test('does not give a subagent the agent name of the PiHarness', async ({ baseUR
       spansOfTrace.some(span => span.attributes[GEN_AI_TOOL_NAME]?.value === 'ask_helper'),
   );
 
-  const answer = await prompt(baseURL!, newAgentId('helper'), 'Call the ask_helper tool once, then reply DONE.');
+  const answer = await prompt(
+    baseURL!,
+    newAgentId('helper'),
+    'Call the ask_helper tool once with the task "Reply with the word READY.", then reply DONE.',
+  );
   expect(answer.status, answer.reason).toBe('done');
 
   const spans = await spansPromise;
@@ -176,6 +180,36 @@ test('resumes a run after the Durable Object resets during a tool call', async (
       .filter(chat => chat.parent_span_id === agent.span_id)
       .every(chat => chat.start_timestamp >= tool.start_timestamp),
   ).toBe(true);
+});
+
+test('does not give a subagent the agent name of the PiHarness when it resumes after a reset', async ({ baseURL }) => {
+  const agentId = newAgentId('helper-reset');
+  const operationId = crypto.randomUUID();
+  // The helper calls `crash_once`, so a finished span of that tool is from the resumed run of the helper.
+  const spansPromise = collectStreamedSpans(APP, spansOfTrace =>
+    spansOfTrace.some(
+      tool =>
+        tool.attributes[GEN_AI_TOOL_NAME]?.value === 'crash_once' &&
+        tool.status === 'ok' &&
+        spansOfTrace.some(span => span.span_id === tool.parent_span_id),
+    ),
+  );
+
+  await submitPrompt(
+    baseURL!,
+    agentId,
+    'Call the ask_helper tool once with the task "Run the crash_once tool for job helper.", then reply DONE.',
+    operationId,
+  );
+  const answer = await waitForOperation(baseURL!, agentId, operationId);
+  expect(answer.status, answer.reason).toBe('done');
+
+  const spans = await spansPromise;
+  const tool = spans.find(span => span.attributes[GEN_AI_TOOL_NAME]?.value === 'crash_once')!;
+  const helperRun = spans.find(span => span.span_id === tool.parent_span_id)!;
+
+  expect(getSpanOp(helperRun)).toBe(GEN_AI_INVOKE_AGENT);
+  expect(helperRun.name).toBe('invoke_agent');
 });
 
 test('traces a Durable Object that opens the Harness in its constructor', async ({ baseURL }) => {
