@@ -1,5 +1,4 @@
 const MOVE_ITERATIONS = 20;
-const MOVE_DELAY = 50;
 
 function createContentfulBlock(): void {
   const intViewportHeight = document.documentElement.clientHeight;
@@ -32,11 +31,13 @@ async function moveBy(elem: HTMLParagraphElement, percent: number): Promise<void
     elem.setAttribute('steps', `${current}`);
   }
 
+  // One move per frame makes each move its own layout shift. Timers spread the shifts out on a busy machine, and
+  // a gap over 1s or a burst over 5s splits them into separate CLS session windows, so CLS comes out too low.
   return new Promise(resolve => {
-    setTimeout(() => {
+    requestAnimationFrame(() => {
       elem.style.top = addPercent(percent, elem.style.top);
       resolve();
-    }, MOVE_DELAY);
+    });
   });
 }
 

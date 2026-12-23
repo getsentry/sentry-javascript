@@ -1,5 +1,6 @@
 import type { Envelope } from '@sentry/core';
 import { expect, it } from 'vitest';
+import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { createRunner } from '../../../runner';
 import { getSpanOp, getSpansFromEnvelope } from '../../../spanUtils';
 
@@ -15,7 +16,7 @@ it('sends child spans on repeated Durable Object calls', async ({ signal }) => {
 
     expect(segmentSpan?.name).toBe('doWork');
     expect(getSpanOp(segmentSpan!)).toBe('rpc');
-    expect(segmentSpan?.attributes['sentry.origin']).toEqual({
+    expect(segmentSpan?.attributes[SENTRY_ORIGIN]).toEqual({
       type: 'string',
       value: 'auto.faas.cloudflare.durable_object',
     });
@@ -36,7 +37,7 @@ it('sends child spans on repeated Durable Object calls', async ({ signal }) => {
 
     expect(segmentSpan?.name).toBe('GET /');
     expect(getSpanOp(segmentSpan!)).toBe('http.server');
-    expect(segmentSpan?.attributes['sentry.origin']).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
+    expect(segmentSpan?.attributes[SENTRY_ORIGIN]).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
   }
 
   const runner = createRunner(__dirname).start(signal);

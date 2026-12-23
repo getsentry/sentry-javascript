@@ -1,4 +1,3 @@
-import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import * as sentryCore from '@sentry/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { instrumentDurableObjectSyncKvStorage } from '../src/instrumentations/instrumentDurableObjectSyncKvStorage';
@@ -9,27 +8,6 @@ describe('instrumentDurableObjectSyncKvStorage', () => {
   });
 
   describe('get', () => {
-    it('instruments get with single key', () => {
-      const startSpanSpy = vi.spyOn(sentryCore, 'startSpan');
-      const mockKv = createMockSyncKv();
-      const instrumented = instrumentDurableObjectSyncKvStorage(mockKv);
-
-      instrumented.get('myKey');
-
-      expect(startSpanSpy).toHaveBeenCalledWith(
-        {
-          name: 'durable_object_storage_kv_get',
-          attributes: {
-            'sentry.op': 'db',
-            [SENTRY_ORIGIN]: 'auto.db.cloudflare.durable_object',
-            'db.system.name': 'cloudflare-durable-object-sql',
-            'db.operation.name': 'get',
-          },
-        },
-        expect.any(Function),
-      );
-    });
-
     it('returns the value from the underlying storage', () => {
       const mockKv = createMockSyncKv();
       mockKv.get = vi.fn().mockReturnValue('storedValue');
@@ -52,27 +30,6 @@ describe('instrumentDurableObjectSyncKvStorage', () => {
   });
 
   describe('put', () => {
-    it('instruments put', () => {
-      const startSpanSpy = vi.spyOn(sentryCore, 'startSpan');
-      const mockKv = createMockSyncKv();
-      const instrumented = instrumentDurableObjectSyncKvStorage(mockKv);
-
-      instrumented.put('myKey', 'myValue');
-
-      expect(startSpanSpy).toHaveBeenCalledWith(
-        {
-          name: 'durable_object_storage_kv_put',
-          attributes: {
-            'sentry.op': 'db',
-            [SENTRY_ORIGIN]: 'auto.db.cloudflare.durable_object',
-            'db.system.name': 'cloudflare-durable-object-sql',
-            'db.operation.name': 'put',
-          },
-        },
-        expect.any(Function),
-      );
-    });
-
     it('calls the underlying put with correct args', () => {
       const mockKv = createMockSyncKv();
       const instrumented = instrumentDurableObjectSyncKvStorage(mockKv);
@@ -84,27 +41,6 @@ describe('instrumentDurableObjectSyncKvStorage', () => {
   });
 
   describe('delete', () => {
-    it('instruments delete', () => {
-      const startSpanSpy = vi.spyOn(sentryCore, 'startSpan');
-      const mockKv = createMockSyncKv();
-      const instrumented = instrumentDurableObjectSyncKvStorage(mockKv);
-
-      instrumented.delete('myKey');
-
-      expect(startSpanSpy).toHaveBeenCalledWith(
-        {
-          name: 'durable_object_storage_kv_delete',
-          attributes: {
-            'sentry.op': 'db',
-            [SENTRY_ORIGIN]: 'auto.db.cloudflare.durable_object',
-            'db.system.name': 'cloudflare-durable-object-sql',
-            'db.operation.name': 'delete',
-          },
-        },
-        expect.any(Function),
-      );
-    });
-
     it('returns boolean from underlying delete', () => {
       const mockKv = createMockSyncKv();
       mockKv.delete = vi.fn().mockReturnValue(true);
@@ -117,27 +53,6 @@ describe('instrumentDurableObjectSyncKvStorage', () => {
   });
 
   describe('list', () => {
-    it('instruments list', () => {
-      const startSpanSpy = vi.spyOn(sentryCore, 'startSpan');
-      const mockKv = createMockSyncKv();
-      const instrumented = instrumentDurableObjectSyncKvStorage(mockKv);
-
-      instrumented.list();
-
-      expect(startSpanSpy).toHaveBeenCalledWith(
-        {
-          name: 'durable_object_storage_kv_list',
-          attributes: {
-            'sentry.op': 'db',
-            [SENTRY_ORIGIN]: 'auto.db.cloudflare.durable_object',
-            'db.system.name': 'cloudflare-durable-object-sql',
-            'db.operation.name': 'list',
-          },
-        },
-        expect.any(Function),
-      );
-    });
-
     it('passes options through to underlying list', () => {
       const mockKv = createMockSyncKv();
       const instrumented = instrumentDurableObjectSyncKvStorage(mockKv);

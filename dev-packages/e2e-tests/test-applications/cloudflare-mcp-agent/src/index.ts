@@ -1,5 +1,7 @@
 import * as Sentry from '@sentry/cloudflare';
 import { McpAgent } from 'agents/mcp';
+import { createMcpHandler } from 'agents/mcp/server';
+import { McpServer as StatelessMcpServer } from '@modelcontextprotocol/server';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { mcpFeedbackIntegration } from '@sentry/mcp';
@@ -88,6 +90,23 @@ export const MyMCPAgent = Sentry.instrumentDurableObjectWithSentry(
   MyMCPAgentBase,
 );
 
+const mcpAgentHandler = MyMCPAgent.serve('/mcp', { binding: 'MCP_AGENT' });
+
+const statelessMcpHandler = createMcpHandler(
+  () => {
+    const server = Sentry.wrapMcpServerWithSentry(
+      new StatelessMcpServer({ name: 'cloudflare-mcp-stateless', version: '2.0.0' }),
+    );
+
+    server.registerTool('stateless-tool', { inputSchema: z.object({ message: z.string() }) }, async ({ message }) => ({
+      content: [{ type: 'text' as const, text: `Tool stateless-tool: ${message}` }],
+    }));
+
+    return server;
+  },
+  { route: '/mcp-stateless' },
+);
+
 export default Sentry.withSentry(
   (env: Env) => ({
     dsn: env.E2E_TEST_DSN,
@@ -108,5 +127,13 @@ export default Sentry.withSentry(
       bufferSize: 1000,
     },
   }),
-  MyMCPAgent.serve('/mcp', { binding: 'MCP_AGENT' }),
+  {
+    async fetch(request, env, ctx) {
+      if (new URL(request.url).pathname === '/mcp-stateless') {
+        return statelessMcpHandler(request, env, ctx);
+      }
+
+      return mcpAgentHandler.fetch(request, env, ctx);
+    },
+  } satisfies ExportedHandler<Env>,
 );

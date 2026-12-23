@@ -10,5 +10,3 @@ Sentry.init({
 Sentry.startSpan({ name: 'test-span' }, () => {
   // noop
 });
-
-void Sentry.flush();

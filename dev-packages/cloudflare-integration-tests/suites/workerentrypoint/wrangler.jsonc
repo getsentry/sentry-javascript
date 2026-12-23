@@ -1,0 +1,6 @@
+{
+  "name": "workerentrypoint-worker",
+  "main": "index.ts",
+  "compatibility_date": "2025-06-17",
+  "compatibility_flags": ["nodejs_compat", "enable_ctx_exports"],
+}

@@ -75,8 +75,6 @@ async function run() {
       values: ['First', 'Second'],
     });
   });
-
-  await Sentry.flush(2000);
 }
 
 run();

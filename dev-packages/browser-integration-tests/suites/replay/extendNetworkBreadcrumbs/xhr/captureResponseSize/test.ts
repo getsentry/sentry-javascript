@@ -43,7 +43,7 @@ sentryTest(
       xhr.addEventListener('readystatechange', function () {
         if (xhr.readyState === 4) {
           // @ts-expect-error Sentry is a global
-          setTimeout(() => Sentry.captureException('test error', 0));
+          setTimeout(() => Sentry.captureException('test error'));
         }
       });
     });
@@ -130,7 +130,7 @@ sentryTest('captures response size without Content-Length header', async ({ getL
     xhr.addEventListener('readystatechange', function () {
       if (xhr.readyState === 4) {
         // @ts-expect-error Sentry is a global
-        setTimeout(() => Sentry.captureException('test error', 0));
+        setTimeout(() => Sentry.captureException('test error'));
       }
     });
   });
@@ -214,7 +214,7 @@ sentryTest('captures response size for non-string bodies', async ({ getLocalTest
     xhr.addEventListener('readystatechange', function () {
       if (xhr.readyState === 4) {
         // @ts-expect-error Sentry is a global
-        setTimeout(() => Sentry.captureException('test error', 0));
+        setTimeout(() => Sentry.captureException('test error'));
       }
     });
   });

@@ -94,8 +94,6 @@ async function run() {
       { configurable: { thread_id: 'math_thread' } },
     );
   });
-
-  await Sentry.flush(2000);
   server.close();
 }
 

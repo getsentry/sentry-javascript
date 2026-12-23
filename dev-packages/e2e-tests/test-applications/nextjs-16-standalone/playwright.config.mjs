@@ -7,7 +7,6 @@ if (testEnv !== 'production') {
 
 const config = getPlaywrightConfig({
   startCommand: 'PORT=3030 node .next/standalone/server.js',
-  port: 3030,
 });
 
 export default config;

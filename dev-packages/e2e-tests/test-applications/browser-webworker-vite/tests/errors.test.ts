@@ -23,8 +23,6 @@ test('captures an error with debug ids and pageload trace context', async ({ pag
 
   await page.locator('#trigger-error').click();
 
-  await page.waitForTimeout(1000);
-
   const errorEvent = await errorEventPromise;
   const pageloadSpan = await pageloadSpanPromise;
 
@@ -179,8 +177,6 @@ test('captures an error from the second eagerly added worker', async ({ page }) 
 
   await page.locator('#trigger-error-2').click();
 
-  await page.waitForTimeout(1000);
-
   const errorEvent = await errorEventPromise;
   const pageloadSpan = await pageloadSpanPromise;
 
@@ -226,8 +222,6 @@ test('captures an error from the third lazily added worker', async ({ page }) =>
 
   await page.locator('#trigger-error-3').click();
 
-  await page.waitForTimeout(1000);
-
   const errorEvent = await errorEventPromise;
   const pageloadSpan = await pageloadSpanPromise;
 
@@ -270,8 +264,6 @@ test('worker errors are not tagged as third-party when module metadata is presen
   await page.goto('/');
 
   await page.locator('#trigger-error').click();
-
-  await page.waitForTimeout(1000);
 
   const errorEvent = await errorEventPromise;
 

@@ -36,6 +36,7 @@ export const CHANNEL_INTEGRATION_DEFINITIONS = [
   { exportName: 'anthropicAIIntegration', modules: ['@anthropic-ai/sdk'] },
   { exportName: 'googleGenAIIntegration', modules: ['@google/genai'] },
   { exportName: 'mistralAIIntegration', modules: ['@mistralai/mistralai'] },
+  { exportName: 'openRouterIntegration', modules: ['@openrouter/sdk'] },
   { exportName: 'groqIntegration', modules: ['groq-sdk'] },
   { exportName: 'togetherAIIntegration', modules: ['together-ai'] },
   { exportName: 'typesafeIntegration', modules: ['@typesafe-ai/sdk'] },

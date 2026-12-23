@@ -764,15 +764,8 @@ function normalizePromptMessages(options: Record<string, unknown>): unknown {
 }
 
 function recording(telemetry: Record<string, unknown>): { recordInputs: unknown; recordOutputs: unknown } {
-  // Match the OTel integration's per-call default: an explicit `recordInputs`/`recordOutputs` wins, but a
-  // call that merely enables telemetry (`isEnabled: true`, no explicit flags) defaults both to `true`.
-  // Unlike v7's native `ai:telemetry` channel, the orchestrion channels expose `isEnabled`, so — as noted
-  // in `resolveRecording` — we CAN reproduce that default here (the native-channel subscriber cannot).
-  const enabledDefault = telemetry.isEnabled === true ? true : undefined;
-  return {
-    recordInputs: telemetry.recordInputs ?? enabledDefault,
-    recordOutputs: telemetry.recordOutputs ?? enabledDefault,
-  };
+  // `isEnabled: true` only turns tracing on. It must not record content that `dataCollection.genAI` turned off.
+  return { recordInputs: telemetry.recordInputs, recordOutputs: telemetry.recordOutputs };
 }
 
 function modelFields(model: unknown): { provider?: string; modelId?: string } {

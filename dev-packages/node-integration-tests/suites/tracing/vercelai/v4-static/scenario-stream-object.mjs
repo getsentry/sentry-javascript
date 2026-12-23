@@ -35,8 +35,6 @@ async function run() {
       void _part;
     }
   });
-
-  await Sentry.flush(2000);
 }
 
 run();

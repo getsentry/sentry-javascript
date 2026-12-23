@@ -26,6 +26,7 @@
     "@sentry/core": "file:../../packed/sentry-core-packed.tgz"
   },
   "sentryTest": {
+    "needs-browser": false,
     "variants": [
       {
         "runtime": "bun",
