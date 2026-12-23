@@ -17,7 +17,7 @@ export const NEXTJS_SIZE_CHECKS = NEXTJS_SIZE_SCENARIOS.flatMap(({ name }) => [
   { name: `${name} - uncompressed`, gzip: false },
 ]);
 
-export function measureNextjsOutput(directory, scenario = NEXTJS_SIZE_SCENARIOS[0]) {
+export function measureNextjsOutput(directory, scenario) {
   const { rootMainFiles } = JSON.parse(fs.readFileSync(path.join(directory, 'build-manifest.json'), 'utf8'));
   if (!Array.isArray(rootMainFiles) || rootMainFiles.length === 0) {
     throw new Error('Next.js build manifest has no initial client files.');

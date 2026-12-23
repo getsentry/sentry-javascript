@@ -51,7 +51,6 @@ try {
     results.push(...measureNextjsOutput(path.join(directory, '.next'), scenario));
   }
   fs.writeFileSync(NEXTJS_SIZES_FILE_PATH, JSON.stringify(results, null, 2));
-  process.stdout.write(`${JSON.stringify(results, null, 2)}\n`);
 } finally {
   fs.rmSync(directory, { recursive: true, force: true });
 }
