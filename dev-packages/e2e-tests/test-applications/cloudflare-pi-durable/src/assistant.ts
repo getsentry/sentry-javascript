@@ -15,6 +15,7 @@ export class Assistant extends Agent<Env> {
   public registry = createRegistry();
 
   public harness = new PiHarness({
+    agentName: 'weather-assistant',
     harness: ({ storage, context }) => {
       // pi-ai reads provider keys from `process.env` by default, so the Worker hands over its secret.
       const models = createModels({
@@ -56,6 +57,22 @@ export class Assistant extends Agent<Env> {
             parameters: Type.Object({}),
             execute: async () => {
               throw new Error('Intentional pi-durable tool failure');
+            },
+          }),
+          defineTool({
+            name: 'ask_helper',
+            description: 'Gives a task to a helper agent. Call this when the user asks for the helper.',
+            parameters: Type.Object({ task: Type.String() }),
+            execute: async (args, api, context) => {
+              const helperId = await api.commit(
+                async tx => (await tx.createConversation({ ownership: { kind: 'task', taskId: api.taskId } })).id,
+                context,
+              );
+              const helper = (await api.conversation(helperId, context))!;
+              for (const content of [args.task, 'Reply with the word DONE.']) {
+                await (await helper.submit({ type: 'input', content }, context)).wait(context);
+              }
+              return { output: [{ type: 'text', text: 'The helper is done.' }] };
             },
           }),
           defineTool({
