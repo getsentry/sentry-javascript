@@ -24,12 +24,7 @@ export function measureNextjsOutput(directory, scenario = NEXTJS_SIZE_SCENARIOS[
   }
 
   const files = [...new Set(rootMainFiles)].filter(file => file.endsWith('.js'));
-  const chunks = files.map(file => {
-    if (path.isAbsolute(file) || path.relative(directory, path.resolve(directory, file)).startsWith('..')) {
-      throw new Error(`Unexpected initial client path: ${file}`);
-    }
-    return fs.readFileSync(path.join(directory, file));
-  });
+  const chunks = files.map(file => fs.readFileSync(path.join(directory, file)));
   if (!chunks.some(chunk => chunk.includes('sentry.javascript.'))) {
     throw new Error('Sentry is missing from the measured initial client JavaScript.');
   }
