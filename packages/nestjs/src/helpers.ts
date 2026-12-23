@@ -38,10 +38,14 @@ export function isExpectedError(exception: unknown): boolean {
  * This file cannot import the class (see above), and the class has no members to look for.
  */
 function isIntrinsicException(exception: object): boolean {
-  for (let proto = Object.getPrototypeOf(exception); proto; proto = Object.getPrototypeOf(proto)) {
-    if (proto.constructor?.name === 'IntrinsicException') {
+  let proto: unknown = Object.getPrototypeOf(exception);
+  while (isObjectLike(proto)) {
+    // TS types this as `Function`, but an object without a prototype (e.g. `Object.create(null)`) has no ctor
+    const ctor: unknown = proto.constructor;
+    if (typeof ctor === 'function' && ctor.name === 'IntrinsicException') {
       return true;
     }
+    proto = Object.getPrototypeOf(proto);
   }
   return false;
 }
