@@ -9,6 +9,9 @@ export type { SentryNitroModule, SentryNitroOptions };
  * app's other plugins, captures the errors of the app and its tasks, turns on Nitro's tracing channels, adds
  * the build-time instrumentation of server-side dependencies, and uploads the server source maps.
  *
+ * Use it in apps built with the Nitro CLI (`nitro build`). In apps built with Vite (`nitro/vite`), use
+ * `sentryVitePlugin` from `@sentry/node/vite` instead.
+ *
  * @example
  * ```ts
  * // nitro.config.ts
@@ -21,5 +24,8 @@ export type { SentryNitroModule, SentryNitroOptions };
  * ```
  */
 export function sentryNitro(options: SentryNitroOptions = {}): SentryNitroModule {
-  return createSentryNitroModule(options, { createBuildPluginManager: createSentryBuildPluginManager });
+  return createSentryNitroModule(options, {
+    createBuildPluginManager: createSentryBuildPluginManager,
+    vitePluginEntry: '@sentry/node/vite',
+  });
 }

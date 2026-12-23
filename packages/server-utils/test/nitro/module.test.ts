@@ -224,6 +224,18 @@ describe('createSentryNitroModule', () => {
       expect(nitro.logger.warn).toHaveBeenCalledWith(expect.stringContaining('`sentryRollupPlugin`'));
     });
 
+    it('warns in an app built with Vite only when the SDK has a Vite plugin to use instead', () => {
+      const { nitro } = createNitro({ builder: 'vite' });
+
+      createSentryNitroModule({}).setup(nitro);
+      expect(nitro.logger.warn).not.toHaveBeenCalled();
+
+      createSentryNitroModule({}, { vitePluginEntry: '@sentry/node/vite' }).setup(nitro);
+      expect(nitro.logger.warn).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining('Use `sentryVitePlugin` from `@sentry/node/vite`'),
+      );
+    });
+
     it('warns and adds no transform with a builder other than Rollup or Rolldown', () => {
       const { nitro, callBuildConfig } = createNitro();
 

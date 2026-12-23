@@ -47,6 +47,7 @@ export interface NitroLike {
   options: {
     rootDir: string;
     dev?: boolean;
+    builder?: unknown;
     preset?: string;
     modules?: unknown[];
     plugins: string[];
@@ -87,6 +88,11 @@ interface CreateSentryNitroModuleOptions {
    * maps with. Without it, the module leaves source maps and the release alone.
    */
   createBuildPluginManager?: CreateNitroBuildPluginManager;
+  /**
+   * The entry point of the SDK's `sentryVitePlugin`, such as `@sentry/node/vite`. With it, the module warns in an app
+   * built with `nitro/vite`, where that plugin should set Sentry up instead.
+   */
+  vitePluginEntry?: string;
 }
 
 interface SentryNitroInstance {
@@ -110,7 +116,7 @@ const ORCHESTRION_PLUGIN_NAMES = ['code-transformer', 'sentry-orchestrion-disabl
  */
 export function createSentryNitroModule(
   options: SentryNitroOptions,
-  { installedBy = 'module', createBuildPluginManager }: CreateSentryNitroModuleOptions = {},
+  { installedBy = 'module', createBuildPluginManager, vitePluginEntry }: CreateSentryNitroModuleOptions = {},
 ): SentryNitroModule {
   const instance: SentryNitroInstance = { id: Symbol('sentry.nitro.instance'), installedBy };
 
@@ -122,6 +128,12 @@ export function createSentryNitroModule(
       if (activeInstance.id !== instance.id) {
         nitro.logger.warn(duplicateInstanceWarning(activeInstance, instance));
         return;
+      }
+
+      if (vitePluginEntry && nitro.options.builder === 'vite') {
+        nitro.logger.warn(
+          `[Sentry] This Nitro app is built with Vite, where \`sentryNitro()\` covers only the Nitro server: client source maps are not uploaded, and dependencies bundled into SSR services are not instrumented. Use \`sentryVitePlugin\` from \`${vitePluginEntry}\` in your Vite config instead, and remove \`sentryNitro()\` from \`modules\` in your Nitro config.`,
+        );
       }
 
       enableNitroTracingChannels(nitro);
