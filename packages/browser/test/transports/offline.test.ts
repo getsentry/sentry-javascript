@@ -10,7 +10,7 @@ import { TextDecoder, TextEncoder } from 'util';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createStore, makeBrowserOfflineTransport, push, shift, unshift } from '../../src/transports/offline';
 
-const MIN_DELAY = 100;
+const QUEUE_SEND_DELAY = 100;
 
 function deleteDatabase(name: string): Promise<void> {
   return new Promise<void>((resolve, reject) => {
@@ -98,7 +98,7 @@ describe('makeOfflineTransport', () => {
 
     expect(result).toEqual({});
 
-    await delay(MIN_DELAY * 2);
+    await delay(QUEUE_SEND_DELAY * 2);
 
     expect(getSendCount()).toEqual(0);
     expect(queuedCount).toEqual(1);
@@ -107,7 +107,7 @@ describe('makeOfflineTransport', () => {
     const result2 = await transport.send(ERROR_ENVELOPE);
     expect(result2).toEqual({ statusCode: 200 });
 
-    await delay(MIN_DELAY * 5);
+    await delay(QUEUE_SEND_DELAY * 5);
 
     expect(queuedCount).toEqual(1);
     expect(getSendCount()).toEqual(2);
@@ -128,14 +128,14 @@ describe('makeOfflineTransport', () => {
 
     expect(result).toEqual({});
 
-    await delay(MIN_DELAY * 2);
+    await delay(QUEUE_SEND_DELAY * 2);
 
     expect(getSendCount()).toEqual(0);
     expect(queuedCount).toEqual(1);
 
     await transport.flush();
 
-    await delay(MIN_DELAY * 2);
+    await delay(QUEUE_SEND_DELAY * 2);
 
     expect(queuedCount).toEqual(1);
     expect(getSendCount()).toEqual(1);
