@@ -33,7 +33,7 @@ import type {
   WebpackPluginInstance,
 } from './types';
 import { sentryOrchestrionWebpackPlugin } from '@sentry/server-utils/orchestrion/webpack';
-import { DEFAULT_PAGE_EXTENSIONS, getNextjsVersion } from './util';
+import { DEFAULT_PAGE_EXTENSIONS, getNextjsVersion, isSdkExternalOnBun } from './util';
 import type { VercelCronsConfigResult } from './withSentryConfig/getFinalConfigObjectUtils';
 import { shouldInjectReleaseIntoClient } from './withSentryConfig/release';
 import { getTunnelRouteInjectedValues } from './withSentryConfig/tunnel';
@@ -448,7 +448,14 @@ export function constructWebpackConfigFunction({
     if (runtime === 'server' && userSentryOptions.buildTimeInstrumentation !== false) {
       newConfig.plugins = newConfig.plugins || [];
       newConfig.plugins.push(sentryOrchestrionWebpackPlugin() as unknown as WebpackPluginInstance);
-      prependOrchestrionRuntimeExternals(newConfig);
+      prependExternals(newConfig, externalizeOrchestrionRuntimePackages);
+    }
+
+    // See `bunEntryLoader` for why the server imports the Bun entry by its own path.
+    if (runtime === 'server' && isSdkExternalOnBun(userNextConfig)) {
+      prependExternals(newConfig, async ({ request }) =>
+        request === '@sentry/nextjs' ? 'commonjs @sentry/nextjs/bun' : undefined,
+      );
     }
 
     return newConfig;
@@ -877,19 +884,22 @@ function addOtelWarningIgnoreRule(newConfig: WebpackConfigObjectWithModuleRules)
 }
 
 /**
- * Prepends {@link externalizeOrchestrionRuntimePackages} to `newConfig.externals`, ahead of
- * Next.js's own externals handler, so the orchestrion runtime packages stay external even where
- * `serverExternalPackages` can't keep them so. See that function's docs for why this is necessary.
+ * Prepends `externals` to `newConfig.externals`, ahead of Next.js's own externals handler, so it decides first. The
+ * orchestrion runtime packages ({@link externalizeOrchestrionRuntimePackages}) stay external even where
+ * `serverExternalPackages` can't keep them so.
  */
-function prependOrchestrionRuntimeExternals(newConfig: WebpackConfigObjectWithModuleRules): void {
+function prependExternals(
+  newConfig: WebpackConfigObjectWithModuleRules,
+  externals: (data: { request?: string }) => Promise<string | undefined>,
+): void {
   const existingExternals = newConfig.externals;
 
   if (Array.isArray(existingExternals)) {
-    existingExternals.unshift(externalizeOrchestrionRuntimePackages);
+    existingExternals.unshift(externals);
   } else if (existingExternals === undefined) {
-    newConfig.externals = [externalizeOrchestrionRuntimePackages];
+    newConfig.externals = [externals];
   } else {
-    newConfig.externals = [externalizeOrchestrionRuntimePackages, existingExternals];
+    newConfig.externals = [externals, existingExternals];
   }
 }
 

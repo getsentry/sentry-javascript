@@ -16,7 +16,7 @@ import type {
   TurbopackMatcherWithRule,
   TurbopackOptions,
 } from '../types';
-import { supportsNativeDebugIds, supportsTurbopackRuleCondition } from '../util';
+import { isSdkExternalOnBun, supportsNativeDebugIds, supportsTurbopackRuleCondition } from '../util';
 import { isTracingExcludedAtBuildTime } from '../webpack';
 import { getTunnelRouteInjectedValues } from '../withSentryConfig/tunnel';
 import { generateValueInjectionRules } from './generateValueInjectionRules';
@@ -151,6 +151,16 @@ export function constructTurbopackConfig({
   }
 
   newConfig.rules = maybeAddOrchestrionRule(newConfig.rules, userSentryOptions, nextJsVersion);
+
+  if (isSdkExternalOnBun(userNextConfig) && nextJsVersion && supportsTurbopackRuleCondition(nextJsVersion)) {
+    newConfig.rules = safelyAddTurbopackRule(newConfig.rules, {
+      matcher: '*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}',
+      rule: {
+        condition: { all: ['node', { not: 'foreign' }] },
+        loaders: [path.resolve(__dirname, '..', 'loaders', 'bunEntryLoader.js')],
+      },
+    });
+  }
 
   return newConfig;
 }
