@@ -20,9 +20,7 @@ async function run() {
         `,
       });
 
-      setTimeout(() => {
-        server.stop();
-      }, 500);
+      await server.stop();
     },
   );
 }

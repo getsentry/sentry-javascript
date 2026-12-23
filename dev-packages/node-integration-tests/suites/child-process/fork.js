@@ -10,8 +10,9 @@ Sentry.init({
   transport: loggingTransport,
 });
 
-fork(path.join(__dirname, 'child.mjs'));
-
-setTimeout(() => {
-  throw new Error('Exiting main process');
-}, 3000);
+fork(path.join(__dirname, 'child.mjs')).on('exit', () => {
+  // Wait until all `exit` listeners ran, so that the SDK has added its breadcrumb.
+  setImmediate(() => {
+    throw new Error('Exiting main process');
+  });
+});
