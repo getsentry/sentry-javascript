@@ -260,6 +260,23 @@ describe('instrumentDurableObjectWithSentry', () => {
     expect(constructorClient !== undefined).toBe(hasClient);
   });
 
+  it('sends telemetry of the constructor with its own `waitUntil`', async () => {
+    const context = { waitUntil: vi.fn() };
+    const testClass = class {
+      constructor() {
+        SentryCore.captureMessage('from constructor');
+      }
+    };
+    const options = () => ({
+      dsn: 'https://public@dsn.ingest.sentry.io/1337',
+      transport: () => ({ send: vi.fn().mockResolvedValue({}), flush: vi.fn().mockResolvedValue(true) }),
+    });
+
+    Reflect.construct(instrumentDurableObjectWithSentry(options, testClass as any), [context, {}]);
+
+    await vi.waitFor(() => expect(context.waitUntil).toHaveBeenCalledTimes(1));
+  });
+
   it('does not apply scope data set in the constructor to later invocations', async () => {
     const events: Event[] = [];
     const waits: Promise<unknown>[] = [];

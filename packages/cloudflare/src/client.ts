@@ -15,7 +15,7 @@ import { DEBUG_BUILD } from './debug-build';
 import type { ExecutionContextCompat } from './executionContext';
 import type { makeFlushLock } from './flush';
 import type { CloudflareTransportOptions } from './transport';
-import { getInvocationState, getInvocationWaitUntil } from './utils/invocationContext';
+import { getInvocationState, getInvocationWaitUntil, type InvocationState } from './utils/invocationContext';
 
 declare const __SENTRY_TRACING__: boolean;
 
@@ -52,9 +52,10 @@ export class CloudflareClient extends ServerRuntimeClient {
   // flush's transport drain takes its batch when it starts, so such an envelope can miss it.
   private _envelopeDuringBoundaryFlush = false;
 
-  // Eager drains still sending. Outside an instrumented invocation (e.g. Astro on Pages) they have no `waitUntil`,
-  // so `flush()` awaits them, or the response can end first and the runtime cancels their fetches.
-  private readonly _pendingEagerDrains = new Set<Promise<void>>();
+  // Eager drains still sending, with the invocation that started them. `flush()` awaits its own, and those started
+  // outside an instrumented invocation (e.g. Astro on Pages), which have no `waitUntil` to keep their fetches alive.
+  // It must not await those of another invocation: `vite dev` recreates a Durable Object that waits for another's fetch.
+  private readonly _pendingEagerDrains = new Map<Promise<void>, InvocationState | undefined>();
 
   /**
    * Whether this client is a cached, cross-invocation client (`cacheClient`).
@@ -208,7 +209,10 @@ export class CloudflareClient extends ServerRuntimeClient {
     }
 
     // Each eager drain is bounded by its own transport flush timeout.
-    await Promise.all(this._pendingEagerDrains);
+    const invocationState = getInvocationState();
+    await Promise.all(
+      [...this._pendingEagerDrains].filter(([, owner]) => !owner || owner === invocationState).map(([drain]) => drain),
+    );
 
     return flushed;
   }
@@ -367,10 +371,10 @@ export class CloudflareClient extends ServerRuntimeClient {
       () => undefined,
       () => undefined,
     );
-    this._pendingEagerDrains.add(pending);
+    const invocationState = getInvocationState();
+    this._pendingEagerDrains.set(pending, invocationState);
     void pending.then(() => this._pendingEagerDrains.delete(pending));
 
-    const invocationState = getInvocationState();
     const waitUntil = invocationState && getInvocationWaitUntil(invocationState);
     if (!waitUntil) {
       return;

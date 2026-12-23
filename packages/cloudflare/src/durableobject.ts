@@ -85,7 +85,7 @@ export function constructInstrumentedDurableObject<E, T extends DurableObject<E>
       flushDeferredChannelEvents();
     }
     return Reflect.construct(target, [context, instrumentedEnv], newTarget) as T;
-  });
+  }, context);
 
   const frameworkManagedMethods = resolveFrameworkManagedMethods(
     prototype,
