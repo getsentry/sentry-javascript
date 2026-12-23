@@ -1,0 +1,8 @@
+{
+  "$schema": "../../../node_modules/wrangler/config-schema.json",
+  "name": "cloudflare-vite-autoinstrument-durableobject-rpc-ctx-exports",
+  "main": "index.ts",
+  "compatibility_date": "2025-06-17",
+  "compatibility_flags": ["nodejs_compat", "enable_ctx_exports"],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Counter", "Session"] }],
+}

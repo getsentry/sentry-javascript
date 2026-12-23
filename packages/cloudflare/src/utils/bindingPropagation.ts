@@ -28,3 +28,20 @@ export function createBindingPropagationResolver(
 export function createRpcPropagationResolver(options: CloudflareOptions | undefined): (bindingName: string) => boolean {
   return createBindingPropagationResolver(options?.rpcTracePropagationBindings);
 }
+
+/**
+ * Builds the per-export predicate that decides whether RPC calls through `ctx.exports.<name>` carry
+ * trace context: the export names of the Vite plugin, and the names in `rpcTracePropagationBindings`.
+ */
+export function createExportRpcPropagationResolver(
+  options: CloudflareOptions | undefined,
+): (exportName: string) => boolean {
+  const instrumentedExports = options?._rpcTracePropagationExports;
+  const isInUserList = createRpcPropagationResolver(options);
+
+  if (!instrumentedExports?.length) {
+    return isInUserList;
+  }
+
+  return (exportName: string) => instrumentedExports.includes(exportName) || isInUserList(exportName);
+}

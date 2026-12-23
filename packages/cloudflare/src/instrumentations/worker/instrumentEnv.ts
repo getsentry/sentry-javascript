@@ -41,13 +41,17 @@ const instrumentedBindings = new WeakMap<object, unknown>();
  *
  * @param env - The Cloudflare env object to instrument
  * @param options - Optional CloudflareOptions to control RPC and Queue trace propagation
+ * @param shouldPropagateRpcTrace - Decides by name if RPC calls on an entry carry trace context
  */
-export function instrumentEnv<Env extends Record<string, unknown>>(env: Env, options?: CloudflareOptions): Env {
+export function instrumentEnv<Env extends Record<string, unknown>>(
+  env: Env,
+  options?: CloudflareOptions,
+  shouldPropagateRpcTrace: (name: string) => boolean = createRpcPropagationResolver(options),
+): Env {
   if (!env || typeof env !== 'object') {
     return env;
   }
 
-  const shouldPropagateRpcTrace = createRpcPropagationResolver(options);
   const shouldPropagateQueueTrace = createBindingPropagationResolver(options?.queueTracePropagationBindings);
 
   return new Proxy(env, {
