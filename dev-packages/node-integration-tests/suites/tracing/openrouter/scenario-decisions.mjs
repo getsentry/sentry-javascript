@@ -12,7 +12,15 @@ function startMockApi() {
     res.send({
       id: `dec-${req.path.split('/').pop()}`,
       model: req.body.model,
-      answers: { sunny: { type: 'noul', noul: 0.92 } },
+      answers: {
+        sunny: { type: 'noul', noul: 0.92 },
+        // A score answer's `legend` returns a criterion that is an image as the image part.
+        brightness: {
+          type: 'score',
+          score: 1,
+          legend: { 1: { type: 'image_url', image_url: { url: 'data:image/png;base64,iVBORw0KGgo=' } } },
+        },
+      },
       usage: { input_tokens: 40, output_tokens: 2 },
     });
   });
@@ -28,6 +36,7 @@ async function run() {
     // The SDK sends `state` and `questions` as written, so media parts take the API's snake_case keys.
     const request = {
       state: {
+        takenAt: new Date('2026-06-21T08:00:00.000Z'),
         photos: [
           { type: 'text', text: 'The sky over Paris this morning:' },
           { type: 'image_url', image_url: { url: 'data:image/png;base64,iVBORw0KGgo=' } },

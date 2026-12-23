@@ -366,6 +366,7 @@ describe('OpenRouter integration', () => {
             {
               type: 'evaluation',
               state: {
+                takenAt: '2026-06-21T08:00:00.000Z',
                 photos: [
                   { type: 'text', text: 'The sky over Paris this morning:' },
                   { type: 'blob', modality: 'image', mime_type: 'image/png' },
@@ -378,6 +379,19 @@ describe('OpenRouter integration', () => {
                     { type: 'text', text: 'Is it as sunny as here?' },
                     { type: 'uri', modality: 'image', uri: 'https://example.com/sunny.png' },
                   ],
+                },
+              },
+            },
+          ]);
+          expect(JSON.parse(span.attributes[GEN_AI_OUTPUT_MESSAGES]?.value as string)).toEqual([
+            {
+              type: 'evaluation',
+              answers: {
+                sunny: { type: 'noul', noul: 0.92 },
+                brightness: {
+                  type: 'score',
+                  score: 1,
+                  legend: { 1: { type: 'blob', modality: 'image', mime_type: 'image/png' } },
                 },
               },
             },

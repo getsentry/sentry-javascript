@@ -38,7 +38,8 @@ export function withoutInlineMedia(value: unknown, depth = 0): unknown {
   if (Array.isArray(value)) {
     return value.map(item => withoutInlineMedia(item, depth + 1));
   }
-  if (!isObjectLike(value)) {
+  // The SDK sends values with `toJSON`, such as dates, as their JSON value, which a copy of their entries would lose.
+  if (!isObjectLike(value) || typeof value.toJSON === 'function') {
     return value;
   }
   const media =
