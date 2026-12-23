@@ -70,7 +70,7 @@ const _globalHandlersIntegration = ((options: GlobalHandlersOptions = {}) => {
  * in {@link https://docs.sentry.io/product/releases/health/ release health}. Stack traces can also
  * get shorter, because this integration raises `Error.stackTraceLimit` to 50.
  *
- * @see https://docs.sentry.io/platforms/javascript/configuration/integrations/globalhandlers/
+ * @see https://docs.sentry.io/platforms/javascript/configuration/integrations/globalhandlers/ (pick your platform e.g. Next.js)
  */
 export const globalHandlersIntegration = defineIntegration(_globalHandlersIntegration);
 
