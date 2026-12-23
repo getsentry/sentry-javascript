@@ -6,6 +6,13 @@ import { hasSpansEnabled } from '../utils/hasSpansEnabled';
 import { parseSampleRate } from '../utils/parseSampleRate';
 import { safeCallback } from '../utils/safeCallback';
 
+export type SamplingDecision = [
+  sampled: boolean,
+  sampleRate?: number,
+  localSampleRateWasApplied?: boolean,
+  dropReason?: 'callback_error' | 'backpressure',
+];
+
 /**
  * Makes a sampling decision for the given options.
  *
@@ -16,7 +23,7 @@ export function sampleSpan(
   options: Pick<CoreOptions, 'tracesSampleRate' | 'tracesSampler'>,
   samplingContext: SamplingContext,
   sampleRand: number,
-): [sampled: boolean, sampleRate?: number, localSampleRateWasApplied?: boolean, dropReason?: 'callback_error'] {
+): SamplingDecision {
   // nothing to do if span recording is not enabled
   if (!hasSpansEnabled(options)) {
     return [false];

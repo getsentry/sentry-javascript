@@ -34,7 +34,7 @@ import {
 import { propagationContextFromHeaders, shouldContinueTrace } from '../utils/tracing';
 import { freezeDscOnSpan, getDynamicSamplingContextFromSpan } from './dynamicSamplingContext';
 import { logSpanStart } from './logSpans';
-import { sampleSpan } from './sampling';
+import { sampleSpan, type SamplingDecision } from './sampling';
 import { SentryNonRecordingSpan, spanIsNonRecordingSpan } from './sentryNonRecordingSpan';
 import { SentrySpan } from './sentrySpan';
 import { SPAN_STATUS_ERROR } from './spanstatus';
@@ -498,7 +498,7 @@ function _startRootSpan(
   const currentPropagationContext = scope.getPropagationContext();
   const _isTracingSuppressed = isTracingSuppressed(scope);
 
-  const [sampled, sampleRate, localSampleRateWasApplied, dropReason] = _isTracingSuppressed
+  const decision: SamplingDecision = _isTracingSuppressed
     ? [false]
     : sampleSpan(
         options,
@@ -511,6 +511,10 @@ function _startRootSpan(
         },
         currentPropagationContext.sampleRand,
       );
+
+  client?.emit('afterSampling', decision, finalParentSampled, currentPropagationContext.sampleRand);
+
+  const [sampled, sampleRate, localSampleRateWasApplied, dropReason] = decision;
 
   const rootSpan = new SentrySpan({
     ...spanArguments,
@@ -533,6 +537,7 @@ function _startRootSpan(
     }
     // Child spans of this root record their own `span` outcome in `_startChildSpan`.
     client.recordDroppedEvent(outcomeReason, 'span');
+    rootSpan.dropReason = dropReason;
   }
 
   setCapturedScopesOnSpan(rootSpan, scope, isolationScope);
@@ -585,9 +590,9 @@ function _startChildSpan(
       client.recordDroppedEvent(parentSpan.dropReason, 'span');
     } else if (!_isTracingSuppressed) {
       // Otherwise, the child is not sampled due to sampling of the parent span,
-      // hence we record a sample_rate client outcome for the child.
-      childSpan.dropReason = 'sample_rate';
-      client.recordDroppedEvent('sample_rate', 'span');
+      // hence we record the sampling outcome of the parent for the child.
+      childSpan.dropReason = (parentSpan as SentrySpan).dropReason || 'sample_rate';
+      client.recordDroppedEvent(childSpan.dropReason, 'span');
     }
   }
 
