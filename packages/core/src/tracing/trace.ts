@@ -346,7 +346,6 @@ function createChildOrRootSpan({
   getClient()?.emit('prepareSpanScope', spanScope);
   const { scope, parentSpan } = spanScope;
 
-  // Expose the flag here for tree shaking.
   if ((typeof __SENTRY_TRACING__ === 'boolean' && !__SENTRY_TRACING__) || !hasSpansEnabled()) {
     const scopePropagationContext = scope.getPropagationContext();
     const traceId = parentSpan ? parentSpan.spanContext().traceId : scopePropagationContext.traceId;
