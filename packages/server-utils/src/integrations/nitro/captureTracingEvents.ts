@@ -5,7 +5,6 @@ import {
   getActiveSpan,
   getClient,
   getHttpSpanDetailsFromUrlObject,
-  getIsolationScope,
   getRootSpan,
   GLOBAL_OBJ,
   hasSpanStreamingEnabled,
@@ -21,6 +20,7 @@ import { bindTracingChannelToSpan, type TracingChannelPayloadWithSpan } from '..
 import * as diagnosticsChannel from '../../utils/diagnosticsChannel';
 import { setHttpServerSpanRouteAttribute } from '../../utils/setHttpServerSpanRouteAttribute';
 import type { H3TracingRequestEvent, NitroH3Event, SrvxRequestEvent } from './nitroTypes';
+import { getParameterizedRoute } from './utils';
 
 type GlobalWithTraceChannels = typeof GLOBAL_OBJ & {
   __SENTRY_NITRO_HTTP_CHANNELS_INSTRUMENTED__?: boolean;
@@ -80,25 +80,6 @@ function getServerPort(server: SrvxRequestEvent['server']): number | undefined {
   return port || server.options.port || undefined;
 }
 
-/**
- * Extracts the parameterized route pattern from the h3 event context.
- */
-function getParameterizedRoute(event: NitroH3Event): string | undefined {
-  const matchedRoute = event.context?.matchedRoute;
-  if (!matchedRoute) {
-    return undefined;
-  }
-
-  const routePath = matchedRoute.route;
-
-  // Skip catch-all routes as they're not useful for transaction grouping
-  if (!routePath || routePath === '/**') {
-    return undefined;
-  }
-
-  return routePath;
-}
-
 function setupH3TracingChannels(options: { middleware: boolean }): void {
   // Bail if this is not available
   if (!diagnosticsChannel.tracingChannel) {
@@ -118,11 +99,6 @@ function setupH3TracingChannels(options: { middleware: boolean }): void {
       // span that times the handler itself instead of yet another nested `http.server` span.
       if (data.type === 'route' && hasHttpServerRootSpan()) {
         const matchedRoute = data.event.context?.matchedRoute?.route;
-        const routePattern = getParameterizedRoute(data.event);
-        // Error events take their `transaction` from the isolation scope, which has the raw URL path until here.
-        if (routePattern) {
-          getIsolationScope().setTransactionName(`${method} ${routePattern}`);
-        }
         const span = startInactiveSpan({
           name: matchedRoute ? `${method} ${matchedRoute}` : method,
           attributes: {
