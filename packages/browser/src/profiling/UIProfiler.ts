@@ -89,16 +89,23 @@ export class UIProfiler implements ContinuousProfiler<Client> {
     }
 
     client.on('spanStart', span => {
-      if (this._isRunning) {
+      // No profiler instance while the recording is paused in a hidden tab
+      if (this._profiler) {
         setThreadAttributes(span);
       }
     });
 
     // The chunk timer starts no profiler instance in a hidden tab, so continue here when the tab is visible again
-    WINDOW.document?.addEventListener('visibilitychange', () => {
+    const onVisibilityChange = (): void => {
       if (this._isRunning && !this._profiler && !WINDOW.document.hidden) {
         this._startRecording();
       }
+    };
+    WINDOW.document?.addEventListener('visibilitychange', onVisibilityChange);
+
+    client.on('close', () => {
+      WINDOW.document?.removeEventListener('visibilitychange', onVisibilityChange);
+      this._endProfiling();
     });
   }
 
@@ -182,9 +189,6 @@ export class UIProfiler implements ContinuousProfiler<Client> {
 
     DEBUG_BUILD && debug.log('[Profiling] Started profiling with profiler ID:', this._profilerId);
 
-    // Expose profiler_id to match root spans with profiles
-    getGlobalScope().setContext('profile', { profiler_id: this._profilerId });
-
     this._startRecording();
   }
 
@@ -197,6 +201,9 @@ export class UIProfiler implements ContinuousProfiler<Client> {
       this._resetProfilerInfo();
       return;
     }
+
+    // Expose profiler_id to match root spans with profiles
+    getGlobalScope().setContext('profile', { profiler_id: this._profilerId });
 
     this._startPeriodicChunking();
   }
@@ -346,6 +353,10 @@ export class UIProfiler implements ContinuousProfiler<Client> {
       });
 
       if (isHidden) {
+        // Manual: Spans in the paused time have no samples, so they must not be marked as profiled (same as after stop())
+        if (this._lifecycleMode === 'manual') {
+          getGlobalScope().setContext('profile', {});
+        }
         return;
       }
 

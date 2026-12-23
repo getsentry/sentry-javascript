@@ -7,6 +7,7 @@ import {
   properFullEnvelopeRequestParser,
   shouldSkipTracingTest,
 } from '../../../utils/helpers';
+import { waitForStreamedSpans } from '../../../utils/spanUtils';
 import { validateProfile } from '../test-utils';
 
 sentryTest.skip(({ browserName }) => browserName !== 'chromium');
@@ -51,3 +52,25 @@ sentryTest(
     }
   },
 );
+
+sentryTest('marks spans as profiled only while the tab is recorded', async ({ page, getLocalTestUrl }) => {
+  const url = await getLocalTestUrl({ testDir: __dirname, responseHeaders: { 'Document-Policy': 'js-profiling' } });
+  const pausedSpanPromise = waitForStreamedSpans(page, spans => spans.some(span => span.name === 'paused'));
+  const resumedSpanPromise = waitForStreamedSpans(page, spans => spans.some(span => span.name === 'resumed'));
+
+  await page.clock.install();
+  await page.goto(url);
+  await page.evaluate('Sentry.uiProfiler.startProfiler();');
+  await setTabHidden(page, true);
+  await page.clock.fastForward(30_000);
+  await page.evaluate("Sentry.startSpan({ name: 'paused' }, () => {});");
+  await setTabHidden(page, false);
+  await page.evaluate("Sentry.startSpan({ name: 'resumed' }, () => {});");
+
+  const pausedSpan = (await pausedSpanPromise).find(span => span.name === 'paused');
+  const resumedSpan = (await resumedSpanPromise).find(span => span.name === 'resumed');
+  expect(pausedSpan?.attributes['sentry.profiler_id']).toBeUndefined();
+  expect(pausedSpan?.attributes['thread.id']).toBeUndefined();
+  expect(resumedSpan?.attributes['sentry.profiler_id']?.value).toMatch(/^[a-f\d]{32}$/);
+  expect(resumedSpan?.attributes['thread.id']).toEqual({ type: 'string', value: '0' });
+});
