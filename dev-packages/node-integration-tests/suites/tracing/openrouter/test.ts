@@ -1,6 +1,7 @@
 import type { SerializedStreamedSpan } from '@sentry/core';
 import {
   GEN_AI_COST_TOTAL_TOKENS,
+  GEN_AI_EMBEDDINGS_INPUT,
   GEN_AI_INPUT_MESSAGES,
   GEN_AI_OPERATION_NAME,
   GEN_AI_OUTPUT_MESSAGES,
@@ -24,7 +25,7 @@ import {
   SENTRY_OP,
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
-import { GEN_AI_CHAT } from '@sentry/conventions/op';
+import { GEN_AI_CHAT, GEN_AI_DECIDE, GEN_AI_EMBEDDINGS } from '@sentry/conventions/op';
 import { afterAll, describe, expect } from 'vitest';
 import { cleanupChildProcesses, createEsmTests } from '../../../utils/runner';
 
@@ -61,6 +62,7 @@ describe('OpenRouter integration', () => {
         'openai/gpt-audio',
         'openai/gpt-beta-responses',
         'openai/gpt-byok',
+        'openai/gpt-decide',
         'openai/gpt-responses',
         'openai/gpt-responses-error',
         'openai/gpt-responses-failed',
@@ -68,6 +70,8 @@ describe('OpenRouter integration', () => {
         'openai/gpt-signature',
         'openai/gpt-stream',
         'openai/gpt-stream-error',
+        'openai/multimodal-embedding',
+        'openai/text-embedding-3-small',
       ]);
 
       const chatSpan = spans['openai/gpt-4o-mini'];
@@ -168,6 +172,35 @@ describe('OpenRouter integration', () => {
       expect(erroredResponsesSpan!.status).toBe('error');
       expect(erroredResponsesSpan!.attributes[GEN_AI_RESPONSE_ID]?.value).toBe('resp-openai-gpt-responses-error');
       expect(erroredResponsesSpan!.attributes[GEN_AI_RESPONSE_FINISH_REASONS]).toBeUndefined();
+
+      const embeddingsSpan = spans['openai/text-embedding-3-small'];
+      expect(embeddingsSpan!.name).toBe('embeddings openai/text-embedding-3-small');
+      expect(embeddingsSpan!.status).toBe('ok');
+      expect(getAttributeValues(embeddingsSpan)).toMatchObject({
+        [SENTRY_OP]: GEN_AI_EMBEDDINGS,
+        [GEN_AI_OPERATION_NAME]: 'embeddings',
+        'gen_ai.request.dimensions': 3,
+        'gen_ai.request.encoding_format': 'float',
+        [GEN_AI_RESPONSE_ID]: 'emb-1',
+        [GEN_AI_USAGE_INPUT_TOKENS]: 9,
+        [GEN_AI_USAGE_TOTAL_TOKENS]: 9,
+        [GEN_AI_COST_TOTAL_TOKENS]: 0.01,
+      });
+      expect(embeddingsSpan!.attributes[GEN_AI_EMBEDDINGS_INPUT]).toBeUndefined();
+
+      const decideSpan = spans['openai/gpt-decide'];
+      expect(decideSpan!.name).toBe('decide openai/gpt-decide');
+      expect(decideSpan!.status).toBe('ok');
+      expect(getAttributeValues(decideSpan)).toMatchObject({
+        [SENTRY_OP]: GEN_AI_DECIDE,
+        [GEN_AI_OPERATION_NAME]: 'decide',
+        [GEN_AI_RESPONSE_ID]: 'dec-1',
+        [GEN_AI_USAGE_INPUT_TOKENS]: 40,
+        [GEN_AI_USAGE_OUTPUT_TOKENS]: 2,
+        [GEN_AI_COST_TOTAL_TOKENS]: 0.03,
+      });
+      expect(decideSpan!.attributes[GEN_AI_INPUT_MESSAGES]).toBeUndefined();
+      expect(decideSpan!.attributes[GEN_AI_OUTPUT_MESSAGES]).toBeUndefined();
     });
   });
 
@@ -288,6 +321,104 @@ describe('OpenRouter integration', () => {
           },
         ]),
       });
+
+      // Embeddings input is not a message, so it has an attribute of its own.
+      const embeddingsSpan = spans['openai/text-embedding-3-small'];
+      expect(embeddingsSpan!.attributes[GEN_AI_EMBEDDINGS_INPUT]?.value).toBe('["Paris is sunny.","Berlin is rainy."]');
+      expect(embeddingsSpan!.attributes[GEN_AI_INPUT_MESSAGES]).toBeUndefined();
+      // Inline media is recorded by its type only.
+      expect(spans['openai/multimodal-embedding']!.attributes[GEN_AI_EMBEDDINGS_INPUT]?.value).toBe(
+        JSON.stringify([
+          {
+            content: [
+              { type: 'text', text: 'A sunny day in Paris' },
+              { type: 'blob', modality: 'image', mime_type: 'image/png' },
+            ],
+          },
+        ]),
+      );
+
+      const decideSpan = spans['openai/gpt-decide'];
+      expect(JSON.parse(decideSpan!.attributes[GEN_AI_INPUT_MESSAGES]?.value as string)).toEqual([
+        {
+          type: 'evaluation',
+          state: 'The forecast for Paris says 25°C and clear skies all week.',
+          questions: {
+            sunny: { type: 'noul', instructions: 'Will it be sunny in Paris?' },
+            season: { type: 'choice', criteria: { summer: 'June to August', winter: 'December to February' } },
+          },
+        },
+      ]);
+      expect(JSON.parse(decideSpan!.attributes[GEN_AI_OUTPUT_MESSAGES]?.value as string)).toEqual([
+        {
+          type: 'evaluation',
+          answers: {
+            sunny: { type: 'noul', noul: 0.92, confidence: 0.9 },
+            season: { type: 'choice', choice: 'summer', probabilities: { summer: 0.8, winter: 0.2 } },
+          },
+        },
+      ]);
     });
   });
+
+  // `systemOne`, the top-level `decisions` and the `AlphaDecisions` class are only in newer SDK versions.
+  createEsmTests(
+    __dirname,
+    'scenario-decisions.mjs',
+    'instrument-with-options.mjs',
+    (createRunner, test) => {
+      test('creates decide spans for every decisions API', async () => {
+        const runner = createRunner();
+        const spansPromise = runner.collectStreamedSpansUntilSegment('main');
+
+        await runner.start().completed();
+
+        const spans = getOpenRouterSpans(await spansPromise);
+        expect(Object.keys(spans).sort()).toEqual([
+          'openai/gpt-decide',
+          'openai/gpt-decide-alpha',
+          'openai/gpt-system-one',
+        ]);
+        for (const span of Object.values(spans)) {
+          expect(span.attributes[SENTRY_OP]?.value).toBe(GEN_AI_DECIDE);
+          expect(JSON.parse(span.attributes[GEN_AI_INPUT_MESSAGES]?.value as string)).toEqual([
+            {
+              type: 'evaluation',
+              state: {
+                takenAt: '2026-06-21T08:00:00.000Z',
+                photos: [
+                  { type: 'text', text: 'The sky over Paris this morning:' },
+                  { type: 'blob', modality: 'image', mime_type: 'image/png' },
+                ],
+              },
+              questions: {
+                sunny: {
+                  type: 'noul',
+                  instructions: [
+                    { type: 'text', text: 'Is it as sunny as here?' },
+                    { type: 'uri', modality: 'image', uri: 'https://example.com/sunny.png' },
+                  ],
+                },
+              },
+            },
+          ]);
+          expect(JSON.parse(span.attributes[GEN_AI_OUTPUT_MESSAGES]?.value as string)).toEqual([
+            {
+              type: 'evaluation',
+              answers: {
+                sunny: { type: 'noul', noul: 0.92 },
+                brightness: {
+                  type: 'score',
+                  score: 1,
+                  legend: { 1: { type: 'blob', modality: 'image', mime_type: 'image/png' } },
+                },
+              },
+            },
+          ]);
+          expect(span.attributes[GEN_AI_USAGE_INPUT_TOKENS]?.value).toBe(40);
+        }
+      });
+    },
+    { additionalDependencies: { '@openrouter/sdk': '1.5.276' } },
+  );
 });

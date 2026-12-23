@@ -38,23 +38,49 @@ const _openRouterIntegration = ((options: OpenRouterOptions = {}) => {
   };
 }) satisfies IntegrationFn;
 
-type InstrumentStream = typeof instrumentChatStream;
-
-function instrumentOpenRouter(options: OpenRouterOptions): void {
-  instrumentSendMethod(CHANNELS.OPENROUTER_CHAT, 'chatRequest', instrumentChatStream, options);
-  instrumentSendMethod(CHANNELS.OPENROUTER_RESPONSES, 'responsesRequest', instrumentResponsesStream, options);
+interface InstrumentedMethod {
+  channel: string;
+  operation: string;
+  /** The keys the SDK nests the request body under, next to the request headers. */
+  requestKeys: string[];
+  instrumentStream?: typeof instrumentChatStream;
 }
 
-/** Traces a `send` method whose request body is nested under `requestKey`. */
-function instrumentSendMethod(
-  channelName: string,
-  requestKey: string,
-  instrumentStream: InstrumentStream,
+function instrumentOpenRouter(options: OpenRouterOptions): void {
+  const methods: InstrumentedMethod[] = [
+    {
+      channel: CHANNELS.OPENROUTER_CHAT,
+      operation: 'chat',
+      requestKeys: ['chatRequest'],
+      instrumentStream: instrumentChatStream,
+    },
+    {
+      channel: CHANNELS.OPENROUTER_RESPONSES,
+      operation: 'chat',
+      requestKeys: ['responsesRequest'],
+      instrumentStream: instrumentResponsesStream,
+    },
+    { channel: CHANNELS.OPENROUTER_EMBEDDINGS, operation: 'embeddings', requestKeys: ['requestBody'] },
+    // `alpha.decisions` and `systemOne` take `decisionsRequest`, the top-level `decisions` takes `decisionsV1Request`.
+    {
+      channel: CHANNELS.OPENROUTER_DECISIONS,
+      operation: 'decide',
+      requestKeys: ['decisionsV1Request', 'decisionsRequest'],
+    },
+  ];
+
+  for (const method of methods) {
+    instrumentMethod(method, options);
+  }
+}
+
+function instrumentMethod(
+  { channel, operation, requestKeys, instrumentStream }: InstrumentedMethod,
   options: OpenRouterOptions,
 ): void {
   bindTracingChannelToSpan(
-    diagnosticsChannel.tracingChannel<OpenRouterChannelContext>(channelName),
-    data => createSpan(data, getRequestBody(data.arguments, requestKey), options),
+    diagnosticsChannel.tracingChannel<OpenRouterChannelContext>(channel),
+    data => createSpan(data, operation, getRequestBody(data.arguments, requestKeys), options),
     {
       beforeSpanEnd: (span, data) => {
         if ('error' in data) {
@@ -65,7 +91,8 @@ function instrumentSendMethod(
       },
       // A streamed response is read after `send` resolves, so the stream ends the span.
       deferSpanEnd: ({ span, data }) =>
-        getRequestBody(data.arguments, requestKey)?.stream === true &&
+        !!instrumentStream &&
+        getRequestBody(data.arguments, requestKeys)?.stream === true &&
         instrumentStream(
           data.result,
           span,
@@ -80,6 +107,7 @@ function instrumentSendMethod(
 /** Returning `undefined` opts the call out, so no span is opened. */
 function createSpan(
   data: OpenRouterChannelContext,
+  operation: string,
   request: Record<string, unknown> | undefined,
   options: OpenRouterOptions,
 ): Span | undefined {
@@ -87,7 +115,6 @@ function createSpan(
     return undefined;
   }
 
-  const operation = 'chat';
   const call: OpenRouterCallInfo = { operation, request };
   const { recordInputs, recordOutputs } = resolveGenAiCallRecording(options, call);
   data._sentryRecordOutputs = recordOutputs;
@@ -106,7 +133,7 @@ function createSpan(
 }
 
 /**
- * Adds tracing for chat completions and Responses API calls made with the OpenRouter SDK (`@openrouter/sdk` >=0.11.2 <2). Requires the Sentry
- * runtime hook (`--import`) or a Sentry bundler plugin.
+ * Adds tracing for chat completions, Responses API calls, embeddings and decisions made with the OpenRouter SDK
+ * (`@openrouter/sdk` >=0.11.2 <2). Requires the Sentry runtime hook (`--import`) or a Sentry bundler plugin.
  */
 export const openRouterIntegration = /* @__PURE__ */ defineIntegration(_openRouterIntegration);

@@ -1,0 +1,68 @@
+import { OpenRouter } from '@openrouter/sdk';
+import * as Sentry from '@sentry/node';
+import express from 'express';
+import { startMockServer } from '@sentry-internal/node-integration-tests';
+
+function startMockApi() {
+  const app = express();
+  app.use(express.json());
+
+  // The top-level `decisions` posts to `/decisions`, `alpha.decisions` to `/api/alpha/decisions`.
+  app.post(['/decisions', '/api/alpha/decisions', '/systemone'], (req, res) => {
+    res.send({
+      id: `dec-${req.path.split('/').pop()}`,
+      model: req.body.model,
+      answers: {
+        sunny: { type: 'noul', noul: 0.92 },
+        // A score answer's `legend` returns a criterion that is an image as the image part.
+        brightness: {
+          type: 'score',
+          score: 1,
+          legend: { 1: { type: 'image_url', image_url: { url: 'data:image/png;base64,iVBORw0KGgo=' } } },
+        },
+      },
+      usage: { input_tokens: 40, output_tokens: 2 },
+    });
+  });
+
+  return startMockServer(app);
+}
+
+async function run() {
+  const server = await startMockApi();
+
+  await Sentry.startSpan({ op: 'function', name: 'main' }, async () => {
+    const client = new OpenRouter({ apiKey: 'mock-api-key', serverURL: server.url });
+    // The SDK sends `state` and `questions` as written, so media parts take the API's snake_case keys.
+    const request = {
+      state: {
+        takenAt: new Date('2026-06-21T08:00:00.000Z'),
+        photos: [
+          { type: 'text', text: 'The sky over Paris this morning:' },
+          { type: 'image_url', image_url: { url: 'data:image/png;base64,iVBORw0KGgo=' } },
+        ],
+      },
+      questions: {
+        sunny: {
+          type: 'noul',
+          instructions: [
+            { type: 'text', text: 'Is it as sunny as here?' },
+            { type: 'image_url', image_url: { url: 'https://example.com/sunny.png' } },
+          ],
+        },
+      },
+    };
+
+    await client.decisions.create({ decisionsV1Request: { ...request, model: 'openai/gpt-decide' } });
+    // `alpha.decisions` has its own server, so it ignores the client's `serverURL`.
+    await client.alpha.decisions.create(
+      { decisionsRequest: { ...request, model: 'openai/gpt-decide-alpha' } },
+      { serverURL: server.url },
+    );
+    await client.systemOne.create({ decisionsRequest: { ...request, model: 'openai/gpt-system-one' } });
+  });
+
+  server.close();
+}
+
+run();
