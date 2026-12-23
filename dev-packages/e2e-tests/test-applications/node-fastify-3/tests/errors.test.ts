@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { waitForError, collectStreamedSpansUntilSegment } from '@sentry-internal/test-utils';
+import { waitForError, waitForStreamedSpan, collectStreamedSpansUntilSegment } from '@sentry-internal/test-utils';
 
 test('Sends correct error event', async ({ baseURL }) => {
   const errorEventPromise = waitForError('node-fastify-3', event => {
@@ -49,16 +49,27 @@ test('Sends correct error event', async ({ baseURL }) => {
 });
 
 test('Does not send error when shouldHandleError returns false', async ({ baseURL }) => {
-  const errorEventPromise = waitForError('node-fastify-3', event => {
-    return !event.type && event.exception?.values?.[0]?.value === 'This is an error that will not be captured';
+  let errorEventOccurred = false;
+
+  waitForError('node-fastify-3', event => {
+    if (!event.type && event.exception?.values?.[0]?.value === 'This is an error that will not be captured') {
+      errorEventOccurred = true;
+    }
+    return errorEventOccurred;
   });
 
-  errorEventPromise.then(() => {
-    throw new Error('This error should not be captured');
-  });
+  const segmentEventPromise = waitForStreamedSpan(
+    'node-fastify-3',
+    segment => segment.is_segment && segment.name === 'GET /test-error-not-captured',
+  );
 
-  await fetch(`${baseURL}/test-error-not-captured`);
+  const response = await fetch(`${baseURL}/test-error-not-captured`);
 
-  // wait for a short time to ensure the error is not captured
-  await new Promise(resolve => setTimeout(resolve, 1000));
+  await segmentEventPromise;
+
+  const flushResponse = await fetch(`${baseURL}/flush`);
+
+  expect(response.status).toBe(500);
+  expect(flushResponse.status).toBe(200);
+  expect(errorEventOccurred).toBe(false);
 });
