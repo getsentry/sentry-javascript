@@ -2,6 +2,7 @@ import * as http from 'node:http';
 import * as http2 from 'node:http2';
 import * as net from 'node:net';
 import type { AddressInfo } from 'node:net';
+import { gzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getEnvelopeEndpointWithUrlEncodedAuth } from '../../../src/api';
 import { getCurrentScope, setCurrentClient } from '../../../src';
@@ -483,6 +484,66 @@ describe('handleTunnelRequest', () => {
     });
 
     expect(await result.text()).toBe('ok');
+  });
+
+  describe('gzipped envelopes', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    function makeGzippedRequest(body: string | Uint8Array): Request {
+      const gzipped = body instanceof Uint8Array ? body : gzipSync(body);
+      return new Request('http://localhost/tunnel', {
+        method: 'POST',
+        body: gzipped,
+        headers: { 'content-length': String(gzipped.length), 'content-encoding': 'gzip' },
+      });
+    }
+
+    it('reads the DSN from the decompressed header and forwards the compressed bytes', async () => {
+      fetchMock.mockResolvedValueOnce(new Response('ok'));
+      const envelope = `${JSON.stringify({ dsn: TEST_DSN })}\n{"type":"event"}\n{"message":"${'x'.repeat(5000)}"}`;
+      const gzipped = gzipSync(envelope);
+
+      const result = await handleTunnelRequest(makeGzippedRequest(gzipped), { allowedDsns: [TEST_DSN] });
+
+      expect(result.status).toBe(200);
+      const [url, init] = fetchMock.mock.calls[0]!;
+      expect(url).toBe(getEnvelopeEndpointWithUrlEncodedAuth(makeDsn(TEST_DSN)!));
+      expect(init.headers).toEqual({ 'Content-Type': 'application/x-sentry-envelope', 'Content-Encoding': 'gzip' });
+      expect(new Uint8Array(await new Response(init.body).arrayBuffer())).toEqual(new Uint8Array(gzipped));
+    });
+
+    it('answers 415 where `DecompressionStream` is missing, so the browser SDK sends uncompressed', async () => {
+      vi.stubGlobal('DecompressionStream', undefined);
+
+      const result = await handleTunnelRequest(makeGzippedRequest(`${JSON.stringify({ dsn: TEST_DSN })}\n{}`), {
+        allowedDsns: [TEST_DSN],
+      });
+
+      expect(result.status).toBe(415);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('rejects a disallowed DSN', async () => {
+      const result = await handleTunnelRequest(
+        makeGzippedRequest(`${JSON.stringify({ dsn: 'https://other@example.com/9999' })}\n{}`),
+        { allowedDsns: [TEST_DSN] },
+      );
+
+      expect(result.status).toBe(403);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('returns 400 when the body is not gzip', async () => {
+      const result = await handleTunnelRequest(
+        makeGzippedRequest(new TextEncoder().encode(`${JSON.stringify({ dsn: TEST_DSN })}\n{}`)),
+        { allowedDsns: [TEST_DSN] },
+      );
+
+      expect(result.status).toBe(400);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
   });
 
   it('returns 400 when the envelope header line exceeds the limit', async () => {
