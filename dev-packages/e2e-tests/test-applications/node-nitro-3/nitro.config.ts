@@ -30,6 +30,7 @@ export default defineConfig({
     '/api/test-error-ignored': './server/api/test-error-ignored.ts',
     '/api/test-generic-pool': './server/api/test-generic-pool.ts',
     '/api/test-param/:id': './server/api/test-param/[id].ts',
+    '/api/test-param-error/:id': './server/api/test-param-error/[id].ts',
     '/api/test-static': './server/api/test-static.ts',
     '/api/test-task-error': './server/api/test-task-error.ts',
     '/api/test-task-error-ignored': './server/api/test-task-error-ignored.ts',

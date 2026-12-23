@@ -20,6 +20,7 @@ import { bindTracingChannelToSpan, type TracingChannelPayloadWithSpan } from '..
 import * as diagnosticsChannel from '../../utils/diagnosticsChannel';
 import { setHttpServerSpanRouteAttribute } from '../../utils/setHttpServerSpanRouteAttribute';
 import type { H3TracingRequestEvent, NitroH3Event, SrvxRequestEvent } from './nitroTypes';
+import { getParameterizedRoute } from './utils';
 
 type GlobalWithTraceChannels = typeof GLOBAL_OBJ & {
   __SENTRY_NITRO_HTTP_CHANNELS_INSTRUMENTED__?: boolean;
@@ -77,25 +78,6 @@ function getServerPort(server: SrvxRequestEvent['server']): number | undefined {
   const url = server.url ? parseStringToURLObject(server.url) : undefined;
   const port = url && 'port' in url ? Number(url.port) : undefined;
   return port || server.options.port || undefined;
-}
-
-/**
- * Extracts the parameterized route pattern from the h3 event context.
- */
-function getParameterizedRoute(event: NitroH3Event): string | undefined {
-  const matchedRoute = event.context?.matchedRoute;
-  if (!matchedRoute) {
-    return undefined;
-  }
-
-  const routePath = matchedRoute.route;
-
-  // Skip catch-all routes as they're not useful for transaction grouping
-  if (!routePath || routePath === '/**') {
-    return undefined;
-  }
-
-  return routePath;
 }
 
 function setupH3TracingChannels(options: { middleware: boolean }): void {
