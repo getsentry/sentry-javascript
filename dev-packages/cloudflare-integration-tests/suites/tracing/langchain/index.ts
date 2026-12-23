@@ -1,10 +1,6 @@
 import { ChatOpenAI } from '@langchain/openai';
 import * as Sentry from '@sentry/cloudflare';
 
-interface Env {
-  SENTRY_DSN: string;
-}
-
 // Return a canned response so the `@langchain/openai` model (backed by the
 // `openai` SDK) runs on workerd without hitting the network.
 const mockFetch: typeof fetch = async () =>
@@ -26,30 +22,24 @@ const mockFetch: typeof fetch = async () =>
     { status: 200, headers: { 'content-type': 'application/json' } },
   );
 
-export default Sentry.withSentry(
-  (env: Env) => ({
-    dsn: env.SENTRY_DSN,
-    tracesSampleRate: 1.0,
-  }),
-  {
-    async fetch(_request, _env, _ctx) {
-      const callbackHandler = Sentry.createLangChainCallbackHandler({
-        recordInputs: false,
-        recordOutputs: false,
-      });
+export default {
+  async fetch(_request, _env, _ctx) {
+    const callbackHandler = Sentry.createLangChainCallbackHandler({
+      recordInputs: false,
+      recordOutputs: false,
+    });
 
-      const model = new ChatOpenAI({
-        model: 'gpt-3.5-turbo',
-        temperature: 0.7,
-        maxTokens: 100,
-        apiKey: 'mock-api-key',
-        configuration: { fetch: mockFetch },
-        callbacks: [callbackHandler],
-      });
+    const model = new ChatOpenAI({
+      model: 'gpt-3.5-turbo',
+      temperature: 0.7,
+      maxTokens: 100,
+      apiKey: 'mock-api-key',
+      configuration: { fetch: mockFetch },
+      callbacks: [callbackHandler],
+    });
 
-      await model.invoke('Tell me a joke');
+    await model.invoke('Tell me a joke');
 
-      return new Response(JSON.stringify({ success: true }));
-    },
+    return new Response(JSON.stringify({ success: true }));
   },
-);
+} satisfies ExportedHandler;

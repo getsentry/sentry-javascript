@@ -9,6 +9,7 @@ it('Only sends one error event when withSentry is called twice', async ({ signal
         {
           transaction: 'GET /error',
           level: 'error',
+          contexts: { runtime: { name: 'cloudflare' } },
           exception: {
             values: [
               {

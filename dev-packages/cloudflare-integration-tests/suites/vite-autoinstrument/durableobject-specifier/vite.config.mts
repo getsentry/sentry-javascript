@@ -5,5 +5,5 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   // The Sentry plugin runs first so its build-time transform wraps the worker
   // entry and the `Counter` Durable Object before the Cloudflare plugin bundles it.
-  plugins: [cloudflare(), sentryCloudflareVitePlugin()],
+  plugins: [cloudflare({ inspectorPort: false }), sentryCloudflareVitePlugin()],
 });
