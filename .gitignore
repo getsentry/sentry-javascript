@@ -43,6 +43,7 @@ local.log
 
 lint-results.json
 dev-packages/size-limit-gh-action/install-sizes.json
+dev-packages/size-limit-gh-action/nextjs-sizes.json
 trace.zip
 
 # legacy

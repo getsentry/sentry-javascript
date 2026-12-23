@@ -9,6 +9,7 @@ import { markdownTable } from 'markdown-table';
 import sizeConfig from '../../.size-limit.js';
 import { getArtifactForBranch, getArtifactForCommit, waitForSizeCheck } from './utils/artifacts.mjs';
 import { formatInstallSizeReport, INSTALL_SIZES_FILE_PATH } from './utils/install-size.mjs';
+import { NEXTJS_SIZE_CHECKS, NEXTJS_SIZES_FILE_PATH } from './utils/nextjs-size.mjs';
 import { formatResults, getSizeIncreases, MAX_INCREASE_BYTES, parseResults } from './utils/results.mjs';
 
 const OVERRIDE_LABEL = 'Accept Bundlesize Increase';
@@ -40,7 +41,8 @@ async function run() {
   }
 
   const { stdout } = await getExecOutput('pnpm', ['run', '--silent', 'test:size-limit']);
-  const current = parseResults(stdout);
+  const nextjsSizes = await fs.readFile(NEXTJS_SIZES_FILE_PATH, 'utf8');
+  const current = { ...parseResults(stdout), ...parseResults(nextjsSizes) };
   const installSizes = await readInstallSizes();
 
   // PRs store their results too, so PRs stacked on top of them can use them as their baseline
@@ -54,7 +56,9 @@ async function run() {
   const basePr = mergedBaseSha && (await findBasePr(octokit, mergedBaseSha, pr));
   const baseline = await downloadBaseline(octokit, githubToken, { comparisonBranch, basePr });
 
-  const hasIncrease = baseline ? getSizeIncreases(baseline.results, current, sizeConfig).length > 0 : false;
+  const hasIncrease = baseline
+    ? getSizeIncreases(baseline.results, current, [...sizeConfig, ...NEXTJS_SIZE_CHECKS]).length > 0
+    : false;
   const bodyParts = [SIZE_LIMIT_HEADING];
   let failure;
 
