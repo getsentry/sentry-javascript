@@ -68,6 +68,7 @@ export interface VariableDeclaratorNode {
 }
 
 export interface VariableDeclarationNode extends BaseNode {
+  kind?: string;
   declarations?: VariableDeclaratorNode[];
 }
 
