@@ -10,6 +10,9 @@ export const vercelAiConfig = /* @__PURE__ */ (() =>
     ...['dist/index.js', 'dist/index.mjs', /^dist\/core-[\w-]+\.js$/].map(filePath =>
       registrationOnly({ name: 'ai', versionRange: '>=7.0.0', filePath }),
     ),
+    // `ai:telemetry` does not say whether the app set `onError`, so `streamText` also gets a channel of its own.
+    ...vercelAiEntries('>=7.0.0 <7.1.14', 'streamTextErrors', 'streamText', 'Sync'),
+    ...vercelAiEntries('>=7.1.14 <8.0.0', 'streamTextErrors', 'streamText', 'Sync', [/^dist\/core-[\w-]+\.js$/]),
     // Vercel AI v6: mirror the v7 native `ai:telemetry` channel by injecting
     // channels into the top-level entry points. `resolveLanguageModel` is wrapped
     // not to span it, but so the subscriber can return a wrapper whose `doGenerate`/
@@ -43,6 +46,8 @@ export const vercelAiChannels = {
   // `VERCEL_AI_RESOLVE_LANGUAGE_MODEL` is v5/v6-only (v4 has no such chokepoint).
   VERCEL_AI_GENERATE_TEXT: 'orchestrion:ai:generateText',
   VERCEL_AI_STREAM_TEXT: 'orchestrion:ai:streamText',
+  // v7 only. It opens no span, since v7 publishes its own events for those.
+  VERCEL_AI_STREAM_TEXT_ERRORS: 'orchestrion:ai:streamTextErrors',
   VERCEL_AI_STREAM_OBJECT: 'orchestrion:ai:streamObject',
   VERCEL_AI_GENERATE_OBJECT: 'orchestrion:ai:generateObject',
   VERCEL_AI_EMBED: 'orchestrion:ai:embed',
@@ -72,8 +77,9 @@ function vercelAiEntries(
   channelName: string,
   functionName: string,
   kind: 'Async' | 'Sync',
+  filePaths: (string | RegExp)[] = ['dist/index.js', 'dist/index.mjs'],
 ): InstrumentationConfig[] {
-  return ['dist/index.js', 'dist/index.mjs'].map(filePath => ({
+  return filePaths.map(filePath => ({
     channelName,
     module: { name: 'ai', versionRange, filePath },
     functionQuery: { functionName, kind },
