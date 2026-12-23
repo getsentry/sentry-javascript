@@ -11,12 +11,10 @@ function captureError(message: string): void {
   Sentry.captureException(new Error(message, { cause: new Error('shared cause') }));
 }
 
-// One call site for all captures, so that only the messages of the outer errors differ.
 for (const message of ['first error', 'second error', 'second error']) {
   captureError(message);
 }
 
-// Some causes have no stack frames, for example the errors of `fs.readFile`.
 const causeWithoutFrames = new Error('cause without frames');
 causeWithoutFrames.stack = undefined;
 

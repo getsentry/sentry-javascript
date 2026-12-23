@@ -50,7 +50,6 @@ function _isSameEvent(serializedEvent: SerializedEvent, previousSerializedEvent:
 }
 
 function _serializeEvent(event: Event): SerializedEvent {
-  // Linked errors add an exception each, the innermost cause first, so the first one alone doesn't identify the event.
   const exceptions = event.exception?.values;
   try {
     const fingerprintAndFrames = JSON.stringify([
