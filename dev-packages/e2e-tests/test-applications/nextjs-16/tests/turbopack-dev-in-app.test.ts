@@ -1,5 +1,5 @@
 import test, { expect } from '@playwright/test';
-import { waitForError } from '@sentry-internal/test-utils';
+import { getRuntime, waitForError } from '@sentry-internal/test-utils';
 import { isTurbopackDevMode } from './isDevMode';
 
 // Regression test for https://github.com/getsentry/sentry-javascript/issues/23176
@@ -42,7 +42,14 @@ test('Turbopack dev: server stack frames are classified in_app correctly', async
   // Vendor frames must not be `in_app`. This needs a package with source maps, such as `openai`: without them, the
   // frames keep the name of the Turbopack chunk and do not go through the code that this test is for.
   const vendorFrames = frames.filter(frame => frame.filename?.includes('node_modules'));
-  expect(vendorFrames.some(frame => frame.filename?.includes('/node_modules/openai/'))).toBe(true);
+  const openaiFrame = vendorFrames.find(frame => frame.filename?.includes('/node_modules/openai/'));
+  expect(openaiFrame).toBeDefined();
+  if (getRuntime() === 'bun') {
+    // Next.js returns no code frame here, and the lines of the compiled chunk would not match the source file.
+    expect(openaiFrame?.pre_context).toBeUndefined();
+    expect(openaiFrame?.context_line).toBeUndefined();
+    expect(openaiFrame?.post_context).toBeUndefined();
+  }
   for (const vendorFrame of vendorFrames) {
     expect(vendorFrame.in_app, `vendor frame ${vendorFrame.filename} should not be in_app`).toBe(false);
   }
