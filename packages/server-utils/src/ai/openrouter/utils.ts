@@ -4,6 +4,7 @@ import {
   GEN_AI_COST_TOTAL_TOKENS,
   GEN_AI_INPUT_MESSAGES,
   GEN_AI_OPERATION_NAME,
+  GEN_AI_OUTPUT_MESSAGES,
   GEN_AI_PROVIDER_NAME,
   GEN_AI_REQUEST_FREQUENCY_PENALTY,
   GEN_AI_REQUEST_MAX_TOKENS,
@@ -24,16 +25,22 @@ import {
 import { GEN_AI_REQUEST_STREAM_ATTRIBUTE } from '../core/gen-ai-attributes';
 import type { GenAiOutputMessage } from '../core/utils';
 import { contentToString } from '../core/message-content';
-import { extractSystemInstructions, getTokenUsageAttributes, setOutputMessagesAttribute } from '../core/utils';
+import {
+  extractSystemInstructions,
+  getErrorStatus,
+  getTokenUsageAttributes,
+  setOutputMessagesAttribute,
+} from '../core/utils';
 import { OPENROUTER_ORIGIN, OPENROUTER_PROVIDER_NAME } from './constants';
+import { toResponsesInputMessages, toResponsesOutputParts } from './responses-messages';
 
 /**
- * Reads the request body from the first argument of `chat.send`. The SDK nests the body under `chatRequest`, next to
- * the request headers.
+ * Reads the request body from the first argument of a `send` method. The SDK nests the body under a key such as
+ * `chatRequest`, next to the request headers.
  */
-export function getChatRequest(args: unknown[] | undefined): Record<string, unknown> | undefined {
+export function getRequestBody(args: unknown[] | undefined, key: string): Record<string, unknown> | undefined {
   const request = args?.[0];
-  return isObjectLike(request) && isObjectLike(request.chatRequest) ? request.chatRequest : undefined;
+  return isObjectLike(request) && isObjectLike(request[key]) ? request[key] : undefined;
 }
 
 /**
@@ -72,7 +79,7 @@ export function extractRequestAttributes(
   if (typeof request.temperature === 'number') attributes[GEN_AI_REQUEST_TEMPERATURE] = request.temperature;
   if (typeof request.topP === 'number') attributes[GEN_AI_REQUEST_TOP_P] = request.topP;
   if (typeof request.topK === 'number') attributes[GEN_AI_REQUEST_TOP_K] = request.topK;
-  const maxTokens = request.maxCompletionTokens ?? request.maxTokens;
+  const maxTokens = request.maxCompletionTokens ?? request.maxTokens ?? request.maxOutputTokens;
   if (typeof maxTokens === 'number') attributes[GEN_AI_REQUEST_MAX_TOKENS] = maxTokens;
   if (typeof request.frequencyPenalty === 'number') {
     attributes[GEN_AI_REQUEST_FREQUENCY_PENALTY] = request.frequencyPenalty;
@@ -87,19 +94,32 @@ export function extractRequestAttributes(
       attributes[GEN_AI_TOOL_DEFINITIONS] = stringify(request.tools);
     }
 
-    if (Array.isArray(request.messages) && request.messages.length > 0) {
-      const { systemInstructions, filteredMessages } = extractSystemInstructions(request.messages);
+    // The Responses API takes `input`, as a string or a list of items, and its system prompt as `instructions`.
+    const isResponses = request.messages === undefined && request.input !== undefined;
+    const messages = isResponses ? (Array.isArray(request.input) ? request.input : [request.input]) : request.messages;
+    const instructions: unknown[] =
+      typeof request.instructions === 'string' && request.instructions
+        ? [{ type: 'text', content: request.instructions }]
+        : [];
+    if (Array.isArray(messages) && messages.length > 0) {
+      const { systemInstructions, filteredMessages } = extractSystemInstructions(messages);
       if (systemInstructions) {
-        attributes[GEN_AI_SYSTEM_INSTRUCTIONS] = systemInstructions;
+        instructions.push(...(JSON.parse(systemInstructions) as unknown[]));
       }
-      attributes[GEN_AI_INPUT_MESSAGES] = stringify(filteredMessages);
+      const inputMessages = isResponses
+        ? toResponsesInputMessages(typeof request.input === 'string' ? request.input : filteredMessages)
+        : filteredMessages;
+      attributes[GEN_AI_INPUT_MESSAGES] = stringify(inputMessages);
+    }
+    if (instructions.length > 0) {
+      attributes[GEN_AI_SYSTEM_INSTRUCTIONS] = JSON.stringify(instructions);
     }
   }
 
   return attributes as Record<string, SpanAttributeValue>;
 }
 
-/** Records a chat completion as the SDK returns it, with camelCase fields. */
+/** Records a chat completion or a Responses API response as the SDK returns it, with camelCase fields. */
 export function addResponseAttributes(span: Span, result: unknown, recordOutputs: boolean): void {
   if (!isObjectLike(result)) {
     return;
@@ -112,6 +132,11 @@ export function addResponseAttributes(span: Span, result: unknown, recordOutputs
 
   if (isObjectLike(result.usage)) {
     Object.assign(attrs, getUsageAttributes(result.usage));
+  }
+
+  if (Array.isArray(result.output)) {
+    addResponsesOutput(span, result, result.output, attrs, recordOutputs);
+    return;
   }
 
   const choices = Array.isArray(result.choices) ? result.choices.filter(isObjectLike) : [];
@@ -130,6 +155,35 @@ export function addResponseAttributes(span: Span, result: unknown, recordOutputs
   }
 }
 
+/** A Responses API response lists its text and tool calls as output items, and reports how it ended as `status`. */
+function addResponsesOutput(
+  span: Span,
+  result: Record<string, unknown>,
+  output: unknown[],
+  attrs: Record<string, SpanAttributeValue>,
+  recordOutputs: boolean,
+): void {
+  // A truncated response is `incomplete`, with the reason it stopped in `incompleteDetails`.
+  const incompleteReason = isObjectLike(result.incompleteDetails) ? result.incompleteDetails.reason : undefined;
+  const finishReason = typeof incompleteReason === 'string' ? incompleteReason : result.status;
+  if (typeof finishReason === 'string') {
+    attrs[GEN_AI_RESPONSE_FINISH_REASONS] = JSON.stringify([finishReason]);
+  }
+  span.setAttributes(attrs);
+
+  if (result.status === 'failed') {
+    span.setStatus(getErrorStatus(undefined));
+  }
+
+  if (recordOutputs) {
+    // A stream that stopped early can leave an empty text part.
+    const parts = toResponsesOutputParts(output).filter(part => part.type !== 'text' || part.content);
+    if (parts.length > 0) {
+      span.setAttribute(GEN_AI_OUTPUT_MESSAGES, stringify([{ role: 'assistant', parts }]));
+    }
+  }
+}
+
 function toOutputMessage(choice: Record<string, unknown>): GenAiOutputMessage {
   const message = isObjectLike(choice.message) ? choice.message : undefined;
   return {
@@ -140,13 +194,16 @@ function toOutputMessage(choice: Record<string, unknown>): GenAiOutputMessage {
   };
 }
 
+/** Chat completions report `promptTokens`/`completionTokens`, the Responses API `inputTokens`/`outputTokens`. */
 function getUsageAttributes(usage: Record<string, unknown>): Record<string, SpanAttributeValue> {
-  const promptDetails = isObjectLike(usage.promptTokensDetails) ? usage.promptTokensDetails : {};
-  const completionDetails = isObjectLike(usage.completionTokensDetails) ? usage.completionTokensDetails : {};
+  const inputDetails = usage.promptTokensDetails ?? usage.inputTokensDetails;
+  const outputDetails = usage.completionTokensDetails ?? usage.outputTokensDetails;
+  const promptDetails = isObjectLike(inputDetails) ? inputDetails : {};
+  const completionDetails = isObjectLike(outputDetails) ? outputDetails : {};
 
   const attrs: Record<string, SpanAttributeValue> = getTokenUsageAttributes(
-    asNumber(usage.promptTokens),
-    asNumber(usage.completionTokens),
+    asNumber(usage.promptTokens ?? usage.inputTokens),
+    asNumber(usage.completionTokens ?? usage.outputTokens),
     asNumber(promptDetails.cacheWriteTokens),
     asNumber(promptDetails.cachedTokens),
     asNumber(usage.totalTokens),
