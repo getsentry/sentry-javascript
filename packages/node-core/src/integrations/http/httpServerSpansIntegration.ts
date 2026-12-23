@@ -50,6 +50,7 @@ import {
   stripUrlQueryAndFragment,
   isTracingSuppressed,
   bindScopeToEmitter,
+  getCurrentScope,
   startInactiveSpan,
   withActiveSpan,
   SPAN_KIND,
@@ -210,8 +211,10 @@ const _httpServerSpansIntegration = ((options: HttpServerSpansIntegrationOptions
           return withActiveSpan(span, () => {
             // TODO(v11): Get rid of RPC metadata here
             return context.with(setRPCMetadata(context.active(), rpcMetadata), () => {
-              bindScopeToEmitter(request);
-              bindScopeToEmitter(response);
+              const scope = getCurrentScope();
+              const isolationScope = getIsolationScope();
+              bindScopeToEmitter(request, scope, isolationScope);
+              bindScopeToEmitter(response, scope, isolationScope);
 
               // Ensure we only end the span once
               // E.g. error can be emitted before close is emitted
