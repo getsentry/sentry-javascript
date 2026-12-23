@@ -127,5 +127,7 @@ const _nitroScheduledTasksIntegration = (() => ({
 /**
  * Sends Sentry Crons check-ins for scheduled Nitro tasks (Nitro 2 and 3), using the task name as the monitor slug.
  * Add this integration to the server SDK's integrations to opt in to scheduled-task monitoring.
+ *
+ * @experimental
  */
 export const nitroScheduledTasksIntegration = /* @__PURE__ */ defineIntegration(_nitroScheduledTasksIntegration);
