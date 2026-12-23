@@ -1022,8 +1022,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
-        shards: [6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shards: [8]
     steps: &cloudflare_integration_tests_steps
       - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
@@ -1055,7 +1055,7 @@ jobs:
   # Shows breakage from new wrangler and workerd releases early. It is not in `job_required_jobs_passed`, so it cannot
   # block a PR, and like the optional E2E tests it does not run on release branches.
   job_optional_cloudflare_integration_tests:
-    name: Cloudflare Integration Tests (${{ matrix.shard }}/2, latest wrangler) (optional)
+    name: Cloudflare Integration Tests (${{ matrix.shard }}/${{ matrix.shards }}, latest wrangler) (optional)
     needs: job_plan_ci
     if: >-
       needs.job_plan_ci.outputs.should_run_tests == 'true' && (needs.job_plan_ci.outputs.is_release != 'true' &&
@@ -1065,8 +1065,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
-        shards: [2]
+        shard: [1, 2, 3, 4]
+        shards: [4]
         wrangler: [latest]
     steps: *cloudflare_integration_tests_steps
 
