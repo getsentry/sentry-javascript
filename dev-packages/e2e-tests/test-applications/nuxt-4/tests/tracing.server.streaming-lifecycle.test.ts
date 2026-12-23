@@ -82,6 +82,46 @@ test('keeps the ok status of the render span for a URL that matches no page', as
   expect(renderSpan?.status).toBe('ok');
 });
 
+test('does not name the root span of a page after an API route that the page fetches', async ({ request }) => {
+  const rootSpanPromise = waitForStreamedSpan('nuxt-4', span => {
+    return span.is_segment && span.attributes[URL_PATH]?.value === '/ssr-fetch-param/42';
+  });
+
+  const response = await request.get('/ssr-fetch-param/42');
+  expect(await response.text()).toContain('UserId Param: 42!');
+
+  const rootSpan = await rootSpanPromise;
+
+  expect(rootSpan.name).toBe('GET /ssr-fetch-param/:id()');
+  expect(Object.keys(rootSpan.attributes).filter(key => key.endsWith('.userId'))).toEqual([]);
+});
+
+test('names the root span of a failed API route after its route', async ({ request }) => {
+  const rootSpanPromise = waitForStreamedSpan('nuxt-4', span => {
+    return span.is_segment && span.attributes[URL_PATH]?.value === '/api/param-error/1234';
+  });
+
+  const response = await request.get('/api/param-error/1234');
+  expect(response.status()).toBe(500);
+
+  const rootSpan = await rootSpanPromise;
+
+  expect(rootSpan.name).toBe('GET /api/param-error/:param');
+});
+
+test('does not name the root span of an API route after a route that a `request` hook fetches', async ({ request }) => {
+  const rootSpanPromise = waitForStreamedSpan('nuxt-4', span => {
+    return span.is_segment && span.attributes[URL_PATH]?.value === '/api/user/request-hook-fetch';
+  });
+
+  const response = await request.get('/api/user/request-hook-fetch');
+  expect(await response.text()).toBe('UserId Param: request-hook-fetch!');
+
+  const rootSpan = await rootSpanPromise;
+
+  expect(rootSpan.name).toBe('GET /api/user/:userId');
+});
+
 [
   // Nuxt build output that the HTTP integration does not ignore.
   '/_nuxt/builds/latest.json',

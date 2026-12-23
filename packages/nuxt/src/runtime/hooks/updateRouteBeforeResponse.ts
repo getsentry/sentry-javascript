@@ -1,3 +1,4 @@
+import type { Span } from '@sentry/core';
 import { isObjectLike, debug, getActiveSpan, getRootSpan } from '@sentry/core';
 import { setHttpServerSpanRouteAttribute } from '@sentry/server-utils';
 import type { H3Event } from 'h3';
@@ -11,11 +12,41 @@ function getMatchedRoutePath(event: EventWithMatchedRoute): string | undefined {
   return matchedRoute?.path ?? matchedRoute?.route;
 }
 
+const rootSpanRequests = new WeakMap<Span, object>();
+
+function getActiveRootSpan(): Span | undefined {
+  const activeSpan = getActiveSpan();
+  return activeSpan && getRootSpan(activeSpan);
+}
+
+/**
+ * Remembers the request that started the active root span.
+ *
+ * Nuxt and the app can make more requests in-process, for example for the error page or with `$fetch` to an API route.
+ * These requests run in the same root span, and `updateRouteBeforeResponse` ignores them.
+ *
+ * The first request that reaches this hook counts as the one that started the root span. So this hook must run before
+ * any hook that makes an in-process request.
+ */
+export function trackRootSpanRequest(event: object): void {
+  const rootSpan = getActiveRootSpan();
+
+  if (rootSpan && !rootSpanRequests.has(rootSpan)) {
+    rootSpanRequests.set(rootSpan, event);
+  }
+}
+
 /**
  * Update the root span (transaction) name for routes with parameters based on the matched route.
  */
 export function updateRouteBeforeResponse(event: EventWithMatchedRoute): void {
   if (!event.context.matchedRoute) {
+    return;
+  }
+
+  const activeRootSpan = getActiveRootSpan();
+  const rootSpanRequest = activeRootSpan && rootSpanRequests.get(activeRootSpan);
+  if (rootSpanRequest && rootSpanRequest !== event) {
     return;
   }
 
