@@ -8,7 +8,7 @@ import {
 import { createRunner } from '../../../runner';
 import { getSpanOp, getSpansFromEnvelope } from '../../../spanUtils';
 
-it('traces a streamed chat completion split with `tee()` and read through `toReadableStream()`', async ({ signal }) => {
+it('traces a streamed chat completion read through `toReadableStream()`', async ({ signal }) => {
   const runner = createRunner(__dirname)
     .ignore('event')
     .expect(envelope => {

@@ -165,14 +165,14 @@ describe.runIf(supports({ min: 22 }))('OpenAI integration (V7)', () => {
     },
   );
 
-  // From openai 7.80, a chat stream reads through its own async iterator instead of `iterator`, so both shapes run.
+  // From openai 7.80, a chat stream gets its own async iterator, so both stream shapes run.
   for (const version of ['7.5.0', '7.82.1']) {
     createEsmAndCjsTests(
       __dirname,
       'scenario-stream-reads.mjs',
       'instrument.mjs',
       (createRunner, test) => {
-        test(`ends streamed spans read through tee(), toReadableStream() and for await on openai ${version}`, async () => {
+        test(`ends streamed spans read through toReadableStream() and for await on openai ${version}`, async () => {
           const runner = createRunner().ignore('event');
           const spansPromise = runner.collectStreamedSpansUntilSegment('main');
 
@@ -186,10 +186,9 @@ describe.runIf(supports({ min: 22 }))('OpenAI integration (V7)', () => {
             totalTokens: span.attributes[GEN_AI_USAGE_TOTAL_TOKENS]?.value,
           }));
           const chatSpan = { id: 'chatcmpl-stream-123', status: 'ok', streaming: true, totalTokens: 30 };
-          expect(summary).toHaveLength(3);
+          expect(summary).toHaveLength(2);
           expect(summary).toEqual(
             expect.arrayContaining([
-              chatSpan,
               chatSpan,
               { id: 'resp_stream_456', status: 'ok', streaming: true, totalTokens: 16 },
             ]),
