@@ -46,6 +46,7 @@ async function run() {
   const broken = new Agent({ name: 'Broken', model: 'error-model' });
   const runner = new Runner({
     workflowName: 'Customer service',
+    groupId: 'group-of-runner',
     model: 'gpt-4.1-mini',
     modelProvider: new OpenAIProvider({ apiKey: 'mock-api-key', baseURL: server.url }),
     // The Agents SDK does not call its trace processors then, and our spans must not depend on them.
@@ -82,6 +83,13 @@ async function run() {
       throw new Error(`Cannot cancel ${input}`);
     },
   });
+  const refundOrder = tool({
+    name: 'refund_order',
+    description: 'Refunds an order.',
+    parameters: z.object({ input: z.string() }),
+    needsApproval: true,
+    execute: () => 'Refunded',
+  });
   const askReturns = returns.asTool({ toolName: 'ask_returns', toolDescription: 'Asks about returns.' });
 
   await Sentry.startSpan({ name: 'main' }, async () => {
@@ -105,6 +113,7 @@ async function run() {
       Sentry.startSpan({ name: 'stream' }, async () => {
         const result = await runner.run(new Agent({ name: 'Support', handoffs: [returns] }), 'Refund my order', {
           stream: true,
+          conversationId: 'conversation-of-run',
         });
         for await (const _event of result) {
           // drain the stream
@@ -117,9 +126,20 @@ async function run() {
           // expected
         }
       }),
-      Sentry.startSpan({ name: 'tools' }, () =>
-        runner.run(new Agent({ name: 'Shop', tools: [findOrder, askReturns] }), 'Refund my order'),
-      ),
+      Sentry.startSpan({ name: 'resumed' }, async () => {
+        const agent = new Agent({ name: 'Shop', tools: [refundOrder] });
+        const { interruptions, state } = await runner.run(agent, 'Refund my order', {
+          conversationId: 'conversation-of-run',
+        });
+        interruptions.forEach(interruption => state.approve(interruption));
+        await runner.run(agent, state);
+      }),
+      Sentry.withIsolationScope(() => {
+        Sentry.setConversationId('set-by-app');
+        return Sentry.startSpan({ name: 'tools' }, () =>
+          runner.run(new Agent({ name: 'Shop', tools: [findOrder, askReturns] }), 'Refund my order'),
+        );
+      }),
       // The Agents SDK tells the model about the failed tool, so this run succeeds.
       Sentry.startSpan({ name: 'failed-tool' }, () =>
         runner.run(new Agent({ name: 'Shop', tools: [findCustomer] }), 'Refund my order'),

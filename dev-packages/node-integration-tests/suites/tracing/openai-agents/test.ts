@@ -2,6 +2,7 @@ import type { ErrorEvent, SerializedStreamedSpan } from '@sentry/core';
 import {
   ERROR_TYPE,
   GEN_AI_AGENT_NAME,
+  GEN_AI_CONVERSATION_ID,
   GEN_AI_OPERATION_NAME,
   GEN_AI_PIPELINE_NAME,
   GEN_AI_TOOL_CALL_ARGUMENTS,
@@ -26,6 +27,17 @@ function getAgentTree(spans: SerializedStreamedSpan[], name: string): string[] {
       .flatMap(span => [`${indent}${span.name}: ${span.status}`, ...collect(span.span_id, `${indent}  `)]);
 
   return collect(spans.find(span => span.name === name)?.span_id, '');
+}
+
+/** The conversation ids of the gen_ai spans in the span called `name`. */
+function getConversationIds(spans: SerializedStreamedSpan[], name: string): unknown[] {
+  const collect = (parentId: string | undefined): SerializedStreamedSpan[] =>
+    spans.filter(span => span.parent_span_id === parentId).flatMap(span => [span, ...collect(span.span_id)]);
+
+  const genAiSpans = collect(spans.find(span => span.name === name)?.span_id).filter(span =>
+    `${span.attributes[SENTRY_OP]?.value}`.startsWith('gen_ai.'),
+  );
+  return [...new Set(genAiSpans.map(span => span.attributes[GEN_AI_CONVERSATION_ID]?.value))];
 }
 
 // `@openai/agents` 0.25 uses `openai` 7, which requires Node.js 22.
@@ -72,6 +84,11 @@ describe.runIf(supports({ min: 22 })).each(['0.5.0', '0.25.0'])('OpenAI Agents i
           '  invoke_agent Broken: error',
           '    chat error-model: error',
         ]);
+
+        expect(getConversationIds(spans, 'run')).toEqual(['group-of-runner']);
+        expect(getConversationIds(spans, 'stream')).toEqual(['conversation-of-run']);
+        expect(getConversationIds(spans, 'resumed')).toEqual(['conversation-of-run']);
+        expect(getConversationIds(spans, 'tools')).toEqual(['set-by-app']);
 
         const support = spans.find(span => span.name === 'invoke_agent Support');
         expect(support!.attributes).toMatchObject({
