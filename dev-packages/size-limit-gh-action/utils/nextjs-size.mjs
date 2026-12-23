@@ -6,6 +6,11 @@ export const NEXTJS_SIZES_FILE_PATH = path.resolve(import.meta.dirname, '../next
 export const NEXTJS_SIZE_SCENARIOS = [
   { name: '@sentry/nextjs (Turbopack, errors only)', instrumentation: 'instrumentation-client.errors.js' },
   { name: '@sentry/nextjs (Turbopack, tracing)', instrumentation: 'instrumentation-client.js' },
+  {
+    name: '@sentry/nextjs (Turbopack, tracing excluded at build time)',
+    instrumentation: 'instrumentation-client.errors.js',
+    excludeTracing: true,
+  },
 ];
 export const NEXTJS_SIZE_CHECKS = NEXTJS_SIZE_SCENARIOS.flatMap(({ name }) => [
   { name, gzip: true },

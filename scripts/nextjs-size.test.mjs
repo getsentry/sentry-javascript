@@ -62,13 +62,13 @@ describe('Next.js initial client size', () => {
     expect(getSizeIncreases({}, current, NEXTJS_SIZE_CHECKS)).toEqual([]);
   });
 
-  it('reports both scenarios and only gates their gzip increases', () => {
+  it('reports all three scenarios and only gates their gzip increases', () => {
     const directory = createOutput(['static/chunks/sdk.js'], { 'static/chunks/sdk.js': 'sentry.javascript.nextjs' });
     const results = NEXTJS_SIZE_SCENARIOS.flatMap(scenario => measureNextjsOutput(directory, scenario));
     const current = parseResults(JSON.stringify(results));
     const base = Object.fromEntries(results.map(({ name, size }) => [name, { name, size: size - 501 }]));
 
-    expect(results).toHaveLength(4);
+    expect(results).toHaveLength(6);
     expect(getSizeIncreases(base, current, NEXTJS_SIZE_CHECKS).map(({ name }) => name)).toEqual(
       NEXTJS_SIZE_SCENARIOS.map(({ name }) => name),
     );

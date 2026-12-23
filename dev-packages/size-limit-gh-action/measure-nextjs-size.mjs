@@ -57,6 +57,7 @@ try {
         NEXT_TELEMETRY_DISABLED: '1',
         SENTRY_RELEASE: 'sentry-size-fixture',
         SENTRY_AGENT_HINTS: '0',
+        SENTRY_SIZE_EXCLUDE_TRACING: scenario.excludeTracing ? '1' : '0',
       },
     });
     results.push(...measureNextjsOutput(path.join(directory, '.next'), scenario));

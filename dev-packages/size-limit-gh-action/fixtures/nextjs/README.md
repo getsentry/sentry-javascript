@@ -1,11 +1,12 @@
 # Next.js initial client size
 
-This minimal App Router app measures the JavaScript downloaded on a fresh page load after a production Turbopack build. It uses the public `@sentry/nextjs` import and `withSentryConfig`, with two setups:
+This minimal App Router app measures the JavaScript downloaded on a fresh page load after a production Turbopack build. It uses the public `@sentry/nextjs` import and `withSentryConfig`, with three setups:
 
 - Errors only: `Sentry.init({ dsn })`, without a sampler, an explicit tracing integration, or a tracing-exclusion build flag.
 - Tracing: an explicit browser tracing integration and `tracesSampleRate: 1`, with the v11 default span streaming lifecycle.
+- Tracing excluded: the same init-only setup with `bundleSizeOptimizations.excludeTracing: true` at build time.
 
-Next.js currently includes browser tracing in its default integrations even without a sampler. The errors-only measurement deliberately exposes that cost instead of hiding it with `excludeTracing`.
+Next.js currently includes browser tracing in its default integrations even without a sampler. The errors-only measurement deliberately exposes that cost instead of hiding it with `excludeTracing`. The separate exclusion setup covers consumer-specific tree-shaking failures such as #27053 and #27184, where tracing reappeared despite the build flag being enabled.
 
 The measurement sums the unique JavaScript files in `.next/build-manifest.json`'s `rootMainFiles`, compressing each file separately at gzip level 9. It includes the Next.js and React runtime. Route-specific chunks, source maps, CSS, and polyfills outside `rootMainFiles` are excluded. Chunk filenames can change without changing which files are counted.
 
