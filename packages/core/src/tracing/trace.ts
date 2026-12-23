@@ -44,6 +44,8 @@ import { getCapturedScopesOnSpan, setCapturedScopesOnSpan } from './utils';
 import type { Client } from '../client';
 import { SUPPRESS_TRACING_KEY } from './constants';
 
+declare const __SENTRY_TRACING__: boolean | undefined;
+
 /**
  * Wraps a function with a transaction/span and finishes the span after the function is done.
  * The created span is the active span and will be used as parent by other spans created inside the function
@@ -344,7 +346,8 @@ function createChildOrRootSpan({
   getClient()?.emit('prepareSpanScope', spanScope);
   const { scope, parentSpan } = spanScope;
 
-  if (!hasSpansEnabled()) {
+  // Expose the build flag so bundlers can remove span creation without inlining hasSpansEnabled.
+  if ((typeof __SENTRY_TRACING__ === 'boolean' && !__SENTRY_TRACING__) || !hasSpansEnabled()) {
     const scopePropagationContext = scope.getPropagationContext();
     const traceId = parentSpan ? parentSpan.spanContext().traceId : scopePropagationContext.traceId;
 
