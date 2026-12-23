@@ -2,11 +2,20 @@ import type { Envelope, EnvelopeItemType, SerializedStreamedSpan } from '@sentry
 import { normalize } from '@sentry/core';
 import { createBasicSentryServer } from '@sentry-internal/test-utils';
 import { spawn, spawnSync } from 'child_process';
-import { existsSync, readdirSync, readFileSync } from 'fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, rmSync, symlinkSync } from 'fs';
 import { join } from 'path';
-import { inspect } from 'util';
-import { expect, onTestFinished } from 'vitest';
+import { inspect, stripVTControlCharacters } from 'util';
+import { expect, inject, onTestFinished } from 'vitest';
 import { getSpansFromEnvelope } from './spanUtils';
+
+declare module 'vitest' {
+  interface ProvidedContext {
+    setup: 'cf' | 'wrangler';
+  }
+}
+
+// `wrangler dev` prints `Ready on <url>`, and `vite preview` and `vite dev` print `Local: <url>`.
+const READY_URL_REGEX = /(?:Ready on|Local:)\s+(https?:\/\/[^\s]+)/;
 
 const CLEANUP_STEPS = new Set<() => void>();
 
@@ -18,6 +27,97 @@ export function cleanupChildProcesses(): void {
 }
 
 process.on('exit', cleanupChildProcesses);
+
+function getViteConfigArgs(testPath: string): string[] {
+  return existsSync(join(testPath, 'vite.config.mts')) ? [] : ['--config', join(__dirname, 'vite.worker.config.mts')];
+}
+
+function runViteBuild(testPath: string, env: NodeJS.ProcessEnv): void {
+  const result = spawnSync('vite', ['build', ...getViteConfigArgs(testPath)], {
+    cwd: testPath,
+    env,
+    stdio: process.env.DEBUG ? 'inherit' : 'ignore',
+  });
+  if (result.status !== 0) {
+    throw new Error(`vite build failed for ${testPath} (exit code ${result.status})`);
+  }
+}
+
+/**
+ * Builds a suite, and uses `cloudflare.worker.config.ts` when the suite has no `cloudflare.config.ts`. The plugins read
+ * the file only from the folder of the suite, so a symlink is there during the build. `vite preview` does not need it.
+ */
+function runCfBuild(testPath: string, env: NodeJS.ProcessEnv): void {
+  const configPath = join(testPath, 'cloudflare.config.ts');
+  // A run that was killed during the build leaves its symlink behind.
+  if (lstatSync(configPath, { throwIfNoEntry: false })?.isSymbolicLink()) {
+    rmSync(configPath);
+  }
+  if (existsSync(configPath)) {
+    runViteBuild(testPath, env);
+    return;
+  }
+
+  symlinkSync(join(__dirname, 'cloudflare.worker.config.ts'), configPath);
+  try {
+    runViteBuild(testPath, env);
+  } finally {
+    rmSync(configPath);
+  }
+}
+
+/**
+ * Starts the Worker of a suite with a `cloudflare.config.ts`, the config file of the `cf` CLI and of
+ * `@cloudflare/vite-plugin` v2.
+ *
+ * `vite build` is the command that `cf build` runs. The runner starts it directly, because `cf` needs a `package.json`
+ * and a `node_modules` folder in each suite. `cf` has no command to serve a build, so `vite preview` does that. Both
+ * commands get `vars` as environment variables, which `cloudflare.config.ts` reads with `bindings.secret()`.
+ *
+ * A suite without a `vite.config.mts` uses `vite.worker.config.mts`. A suite with its own config must set
+ * `cloudflare({ inspectorPort: false })`. Without it, parallel tests search for a free inspector port at the same time,
+ * and some of them fail with `EADDRINUSE`.
+ */
+function startCfWorker(
+  testPath: string,
+  vars: Record<string, string>,
+  signal: AbortSignal | undefined,
+): ReturnType<typeof spawn> {
+  // `vite preview` keeps the state of Durable Objects and KV namespaces here between runs.
+  rmSync(join(testPath, '.cloudflare'), { recursive: true, force: true });
+
+  const env = {
+    ...process.env,
+    ...vars,
+    // Node loads `cloudflare.config.ts` as ESM, and warns in each run that this package has no `"type": "module"`.
+    NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --disable-warning=MODULE_TYPELESS_PACKAGE_JSON`.trim(),
+  };
+  runCfBuild(testPath, env);
+
+  // Requests go to `localhost`, which can resolve to `::1`. The IPv4 listener keeps the client address at
+  // `127.0.0.1`, which the event expectations check.
+  return spawn('vite', ['preview', ...getViteConfigArgs(testPath), '--host', '127.0.0.1', '--port', '0'], {
+    cwd: testPath,
+    env,
+    stdio: ['ignore', 'pipe', 'inherit'],
+    signal,
+  });
+}
+
+/** Starts the Worker of a suite with `vite dev`, which needs no build. */
+function startViteDevServer(
+  testPath: string,
+  vars: Record<string, string>,
+  signal: AbortSignal | undefined,
+): ReturnType<typeof spawn> {
+  return spawn('vite', ['dev', '--host', '127.0.0.1', '--port', '0'], {
+    cwd: testPath,
+    // A Worker with a `wrangler.jsonc` gets the environment variables of this process only with this flag.
+    env: { ...process.env, ...vars, CLOUDFLARE_INCLUDE_PROCESS_ENV: 'true' },
+    stdio: ['ignore', 'pipe', 'inherit'],
+    signal,
+  });
+}
 
 /**
  * Resolve the wrangler config `wrangler dev` should serve for a worker.
@@ -75,7 +175,7 @@ function builtFromSource(builtConfigPath: string, sourceConfigPath: string): boo
 
 type RetryOptions = { maxRetries?: number; retryDelayMs?: number };
 
-// Wrangler can report "Ready" before it can actually handle requests.
+// The Worker process can report "Ready" before it can actually handle requests.
 // This retries fetch on connection errors and transient 500 responses to handle this race condition.
 // The budget (maxRetries * retryDelayMs) must cover the "ready-but-not-serving" window, which can be
 // several seconds on a loaded CI runner — hence a generous default.
@@ -149,7 +249,7 @@ type StartResult = {
   completed(): Promise<void>;
   /** Every non-ignored envelope received so far, matched or not, for count assertions. */
   getReceivedEnvelopes(): Envelope[];
-  /** The port wrangler serves the worker on, once it is ready. */
+  /** The port that serves the Worker, once it is ready. */
   getPort(): Promise<number>;
   makeRequest<T>(
     method: 'get' | 'post',
@@ -200,6 +300,7 @@ export function createRunner(...paths: string[]) {
   // By default, we ignore session & sessions
   const ignored: Set<EnvelopeItemType> = new Set(['session', 'sessions', 'client_report']);
   let serverUrl: string | undefined;
+  const extraVars: Record<string, string> = {};
   const extraWranglerArgs: string[] = [];
   let inspectorPort = 0;
   let viteDev = false;
@@ -218,8 +319,14 @@ export function createRunner(...paths: string[]) {
       inspectorPort = port;
       return this;
     },
+    /** Serves the Worker with `vite dev`, without a build. The suite needs its own `vite.config.mts`. */
     withViteDev: function () {
       viteDev = true;
+      return this;
+    },
+    /** Sets environment variables for the Worker. `cloudflare.config.ts` must declare a binding for each of them. */
+    withVars: function (vars: Record<string, string>) {
+      Object.assign(extraVars, vars);
       return this;
     },
     expect: function (expected: Expected) {
@@ -255,7 +362,7 @@ export function createRunner(...paths: string[]) {
       let childSubWorker: ReturnType<typeof spawn> | undefined;
       let closeMockServer: (() => void) | undefined;
       // True after `cleanupThisRunner` ran. The async startup below checks it, so a mock server that
-      // comes up after the teardown is closed and no `wrangler dev` is spawned.
+      // comes up after the teardown is closed and no Worker is started.
       let disposed = false;
 
       function cleanupThisRunner(): void {
@@ -269,7 +376,7 @@ export function createRunner(...paths: string[]) {
 
       // A suite that asserts on streamed spans never calls `completed()`, so `isComplete` never
       // settles and its worker would stay alive until the vitest process exits. With one such suite
-      // per file, a full run ends up with dozens of `wrangler dev` processes competing for the
+      // per file, a full run ends up with dozens of Worker processes competing for the
       // machine, and the later suites time out. Tie the teardown to the test instead.
       onTestFinished(cleanupThisRunner);
       CLEANUP_STEPS.add(cleanupThisRunner);
@@ -447,7 +554,7 @@ export function createRunner(...paths: string[]) {
         }
       }
 
-      createBasicSentryServer(newEnvelope)
+      createBasicSentryServer(newEnvelope, '127.0.0.1')
         .then(async ([mockServerPort, mockServerClose]) => {
           // The test can end before the mock server is up, e.g. when it throws right after `start()`.
           if (disposed) {
@@ -479,102 +586,95 @@ export function createRunner(...paths: string[]) {
                 if (process.env.DEBUG) process.stdout.write(text);
                 output += text;
 
-                const match = output.match(/(?:Ready on|Local:) +(https?:\/\/[^\s]+)/);
+                // Vite colors the URL when `CI` is set, also when its output is a pipe.
+                const match = stripVTControlCharacters(output).match(READY_URL_REGEX);
                 if (match?.[1]) {
                   resolve(parseInt(new URL(match[1]).port, 10));
                 }
               });
 
               childProcess.on('close', (code, sig) => {
-                reject(
-                  new Error(
-                    `${viteDev ? 'vite' : 'wrangler'} exited with code ${code} (signal ${sig}) before becoming ready`,
-                  ),
-                );
+                reject(new Error(`The Worker process exited with code ${code} (signal ${sig}) before becoming ready`));
               });
             });
           }
 
-          if (existsSync(join(testPath, 'wrangler-sub-worker.jsonc'))) {
-            childSubWorker = spawn(
-              'wrangler',
-              [
-                'dev',
-                '--config',
-                resolveWorkerConfig(testPath, 'wrangler-sub-worker.jsonc'),
-                '--show-interactive-dev-session',
-                'false',
-                '--var',
-                `SENTRY_DSN:http://public@localhost:${mockServerPort}/1337`,
-                '--ip',
-                '127.0.0.1',
-                '--port',
-                '0',
-                '--inspector-port',
-                '0',
-              ],
-              { stdio: ['ignore', 'pipe', 'inherit'], signal },
-            );
+          const vars = {
+            SENTRY_DSN: `http://public@127.0.0.1:${mockServerPort}/1337`,
+            SERVER_URL: serverUrl ?? '',
+            ...extraVars,
+          };
 
-            childSubWorker.on('error', onChildError);
-            childSubWorker.on('exit', code => {
-              // The teardown stops the sub-worker.
-              if (disposed) {
-                return;
-              }
-              onChildError(new Error(`Sub-worker exited with code ${code}`));
-            });
-
-            await waitForReady(childSubWorker);
-
-            if (disposed) {
-              return;
-            }
-          }
-
-          child = viteDev
-            ? spawn('vite', ['dev', '--host', '127.0.0.1', '--port', '0'], {
-                cwd: testPath,
-                env: {
-                  ...process.env,
-                  // Colors would split the URL that `waitForReady` looks for.
-                  NO_COLOR: '1',
-                  CLOUDFLARE_INCLUDE_PROCESS_ENV: 'true',
-                  SENTRY_DSN: `http://public@localhost:${mockServerPort}/1337`,
-                },
-                stdio: ['ignore', 'pipe', 'inherit'],
-                signal,
-              })
-            : spawn(
+          if (viteDev) {
+            child = startViteDevServer(testPath, vars, signal);
+          } else if (inject('setup') === 'cf') {
+            child = startCfWorker(testPath, vars, signal);
+          } else {
+            if (existsSync(join(testPath, 'wrangler-sub-worker.jsonc'))) {
+              childSubWorker = spawn(
                 'wrangler',
                 [
                   'dev',
                   '--config',
-                  resolveWorkerConfig(testPath, 'wrangler.jsonc'),
+                  resolveWorkerConfig(testPath, 'wrangler-sub-worker.jsonc'),
                   '--show-interactive-dev-session',
                   'false',
                   '--var',
-                  `SENTRY_DSN:http://public@localhost:${mockServerPort}/1337`,
-                  '--var',
-                  `SERVER_URL:${serverUrl}`,
-                  // Requests go to `localhost`, which can resolve to `::1`. The IPv4 listener keeps the
-                  // client address at `127.0.0.1`, which the event expectations check.
+                  `SENTRY_DSN:http://public@127.0.0.1:${mockServerPort}/1337`,
                   '--ip',
                   '127.0.0.1',
                   '--port',
                   '0',
                   '--inspector-port',
-                  `${inspectorPort}`,
-                  ...extraWranglerArgs,
+                  '0',
                 ],
                 { stdio: ['ignore', 'pipe', 'inherit'], signal },
               );
 
+              childSubWorker.on('error', onChildError);
+              childSubWorker.on('exit', code => {
+                // The teardown stops the sub-worker.
+                if (disposed) {
+                  return;
+                }
+                onChildError(new Error(`Sub-worker exited with code ${code}`));
+              });
+
+              await waitForReady(childSubWorker);
+
+              if (disposed) {
+                return;
+              }
+            }
+
+            child = spawn(
+              'wrangler',
+              [
+                'dev',
+                '--config',
+                resolveWorkerConfig(testPath, 'wrangler.jsonc'),
+                '--show-interactive-dev-session',
+                'false',
+                '--var',
+                `SENTRY_DSN:http://public@127.0.0.1:${mockServerPort}/1337`,
+                '--var',
+                `SERVER_URL:${serverUrl}`,
+                // Requests go to `localhost`, which can resolve to `::1`. The IPv4 listener keeps the
+                // client address at `127.0.0.1`, which the event expectations check.
+                '--ip',
+                '127.0.0.1',
+                '--port',
+                '0',
+                '--inspector-port',
+                `${inspectorPort}`,
+                ...extraWranglerArgs,
+              ],
+              { stdio: ['ignore', 'pipe', 'inherit'], signal },
+            );
+          }
           child.on('error', onChildError);
 
-          const workerPort = await waitForReady(child);
-
-          setWorkerPort(workerPort);
+          setWorkerPort(await waitForReady(child));
         })
         .catch(e => {
           rejectWorkerPort(e);

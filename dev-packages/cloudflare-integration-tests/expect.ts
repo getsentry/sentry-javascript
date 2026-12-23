@@ -1,6 +1,6 @@
 import type { Contexts, Envelope, Event, SdkInfo } from '@sentry/core';
 import { SDK_VERSION } from '@sentry/core';
-import { expect } from 'vitest';
+import { expect, inject } from 'vitest';
 
 export const UUID_MATCHER = expect.stringMatching(/^[\da-f]{32}$/);
 export const SHORT_UUID_MATCHER = expect.stringMatching(/^[\da-f]{16}$/);
@@ -40,7 +40,8 @@ function defaultContexts(eventContexts: Contexts = {}): Contexts {
     },
     cloud_resource: { 'cloud.provider': 'cloudflare' },
     culture: { timezone: expect.any(String) },
-    runtime: { name: 'cloudflare' },
+    // The Vite plugin sets the compatibility date of the Worker as the runtime version.
+    runtime: { name: 'cloudflare', ...(inject('setup') === 'cf' && { version: '2026-08-04' }) },
     ...eventContexts,
   });
 }
