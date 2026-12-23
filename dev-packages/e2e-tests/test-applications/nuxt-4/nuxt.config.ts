@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url';
+
 // https://nuxt.com/docs/api/configuration/nuxt-config
 // The runtime variants set `RUNTIME` for the build, see dev-packages/e2e-tests/README.md.
 const runtime = process.env.RUNTIME || 'node';
@@ -31,6 +33,7 @@ export default defineNuxtConfig({
     '/rendering-modes/swr-cached-page': { swr: true },
     '/rendering-modes/swr-1h-cached-page': { swr: 3600 },
     '/rendering-modes/pre-rendered-page': { prerender: true },
+    '/proxy-user/**': { proxy: '/api/user/**' },
   },
 
   modules: ['@pinia/nuxt', '@sentry/nuxt/module'],
@@ -66,6 +69,8 @@ export default defineNuxtConfig({
     // Files for one runtime replace their counterpart in the copy of the app for that runtime, see
     // dev-packages/e2e-tests/README.md, and are no routes of their own.
     ignore: ['**/*.cloudflare.ts'],
+    // Not in `server/plugins/`: Nitro runs a plugin from this list before the plugins of the modules.
+    plugins: [fileURLToPath(new URL('./server/early-plugins/fetch-in-request-hook.ts', import.meta.url))],
     experimental: {
       database: true,
     },

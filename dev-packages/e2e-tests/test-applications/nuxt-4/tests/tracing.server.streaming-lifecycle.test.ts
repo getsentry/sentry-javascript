@@ -82,7 +82,7 @@ test('keeps the ok status of the render span for a URL that matches no page', as
   expect(renderSpan?.status).toBe('ok');
 });
 
-test('keeps the parameters of an internal `$fetch` off the root span of the page', async ({ request }) => {
+test('does not name the root span of a page after an API route that the page fetches', async ({ request }) => {
   const rootSpanPromise = waitForStreamedSpan('nuxt-4', span => {
     return span.is_segment && span.attributes[URL_PATH]?.value === '/ssr-fetch-param/42';
   });
@@ -96,7 +96,7 @@ test('keeps the parameters of an internal `$fetch` off the root span of the page
   expect(Object.keys(rootSpan.attributes).filter(key => key.endsWith('.userId'))).toEqual([]);
 });
 
-test('names the root span of a failed API route after the route', async ({ request }) => {
+test('names the root span of a failed API route after its route', async ({ request }) => {
   const rootSpanPromise = waitForStreamedSpan('nuxt-4', span => {
     return span.is_segment && span.attributes[URL_PATH]?.value === '/api/param-error/1234';
   });
@@ -107,6 +107,32 @@ test('names the root span of a failed API route after the route', async ({ reque
   const rootSpan = await rootSpanPromise;
 
   expect(rootSpan.name).toBe('GET /api/param-error/:param');
+});
+
+test('names the root span of a proxied request after the route of the proxy target', async ({ request }) => {
+  const rootSpanPromise = waitForStreamedSpan('nuxt-4', span => {
+    return span.is_segment && span.attributes[URL_PATH]?.value === '/proxy-user/1234';
+  });
+
+  const response = await request.get('/proxy-user/1234');
+  expect(await response.text()).toBe('UserId Param: 1234!');
+
+  const rootSpan = await rootSpanPromise;
+
+  expect(rootSpan.name).toBe('GET /api/user/:userId');
+});
+
+test('does not name the root span of an API route after a route that a `request` hook fetches', async ({ request }) => {
+  const rootSpanPromise = waitForStreamedSpan('nuxt-4', span => {
+    return span.is_segment && span.attributes[URL_PATH]?.value === '/api/user/request-hook-fetch';
+  });
+
+  const response = await request.get('/api/user/request-hook-fetch');
+  expect(await response.text()).toBe('UserId Param: request-hook-fetch!');
+
+  const rootSpan = await rootSpanPromise;
+
+  expect(rootSpan.name).toBe('GET /api/user/:userId');
 });
 
 [

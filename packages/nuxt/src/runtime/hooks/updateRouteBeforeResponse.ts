@@ -24,6 +24,9 @@ function getActiveRootSpan(): Span | undefined {
  *
  * Nuxt and the app can make more requests in-process, for example for the error page or with `$fetch` to an API route.
  * These requests run in the same root span, and `updateRouteBeforeResponse` ignores them.
+ *
+ * The first request that reaches this hook counts as the one that started the root span. So this hook must run before
+ * any hook that makes an in-process request.
  */
 export function trackRootSpanRequest(event: object): void {
   const rootSpan = getActiveRootSpan();
@@ -31,6 +34,20 @@ export function trackRootSpanRequest(event: object): void {
   if (rootSpan && !rootSpanRequests.has(rootSpan)) {
     rootSpanRequests.set(rootSpan, event);
   }
+}
+
+type RouteRules = { proxy?: unknown };
+
+/**
+ * Is `true` when a `proxy` route rule answers the request.
+ *
+ * For a target in the same app, for example `{ proxy: '/api/**' }`, Nitro calls the target in-process. Only that
+ * in-process request has a matched route, so it names the root span.
+ */
+function isProxiedByRouteRule(event: object): boolean {
+  const { context } = event as { context?: { routeRules?: RouteRules; _nitro?: { routeRules?: RouteRules } } };
+  // Nitro v3 stores the route rules of a request in `routeRules`, Nitro v2 in `_nitro.routeRules`.
+  return !!(context?.routeRules ?? context?._nitro?.routeRules)?.proxy;
 }
 
 /**
@@ -43,7 +60,7 @@ export function updateRouteBeforeResponse(event: EventWithMatchedRoute): void {
 
   const activeRootSpan = getActiveRootSpan();
   const rootSpanRequest = activeRootSpan && rootSpanRequests.get(activeRootSpan);
-  if (rootSpanRequest && rootSpanRequest !== event) {
+  if (rootSpanRequest && rootSpanRequest !== event && !isProxiedByRouteRule(rootSpanRequest)) {
     return;
   }
 
