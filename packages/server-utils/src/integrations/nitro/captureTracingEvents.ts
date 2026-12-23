@@ -119,8 +119,7 @@ function setupH3TracingChannels(options: { middleware: boolean }): void {
       if (data.type === 'route' && hasHttpServerRootSpan()) {
         const matchedRoute = data.event.context?.matchedRoute?.route;
         const routePattern = getParameterizedRoute(data.event);
-        // Error events take their `transaction` from the isolation scope. Node's http server instrumentation sets it
-        // to the raw URL path, and Bun's and Deno's request handlers do not set it at all.
+        // Error events take their `transaction` from the isolation scope, which has the raw URL path until here.
         if (routePattern) {
           getIsolationScope().setTransactionName(`${method} ${routePattern}`);
         }
