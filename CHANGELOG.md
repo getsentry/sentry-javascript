@@ -4,6 +4,12 @@
 
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 
+### Important Changes
+
+- **fix(v10/server-utils): Respect `dataCollection.genAI` for Vercel AI calls with `isEnabled: true` ([#27843](https://github.com/getsentry/sentry-javascript/pull/27843))**
+
+  With `ai` v3 to v6 on Node, `experimental_telemetry: { isEnabled: true }` no longer records prompts and replies when `dataCollection.genAI` is off. To record them for a single call, set `recordInputs: true` and `recordOutputs: true` on that call.
+
 ## 10.78.2
 
 - fix(v10/core): Keep dedupe working when later processors mutate events ([#27533](https://github.com/getsentry/sentry-javascript/pull/27533))
