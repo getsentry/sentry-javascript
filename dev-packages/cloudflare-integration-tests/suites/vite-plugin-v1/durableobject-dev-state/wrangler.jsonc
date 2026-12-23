@@ -1,6 +1,6 @@
 {
   "$schema": "../../../node_modules/wrangler/config-schema.json",
-  "name": "cloudflare-vite-durableobject-dev-state",
+  "name": "cloudflare-vite-plugin-v1-durableobject-dev-state",
   "main": "index.ts",
   "compatibility_date": "2025-06-17",
   "compatibility_flags": ["nodejs_compat"],
