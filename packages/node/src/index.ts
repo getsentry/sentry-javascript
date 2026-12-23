@@ -50,6 +50,7 @@ export {
   mysql2Integration,
   nitroIntegration,
   openAIIntegration,
+  openAIAgentsIntegration,
   pinoIntegration,
   tanstackAIIntegration,
   togetherAIIntegration,

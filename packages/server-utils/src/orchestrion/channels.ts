@@ -32,6 +32,7 @@ import { nestjsChannels } from './config/nestjs';
 import { nodeCronChannels } from './config/node-cron';
 import { nodeScheduleChannels } from './config/node-schedule';
 import { openaiChannels } from './config/openai';
+import { openaiAgentsChannels } from './config/openai-agents';
 import { orpcChannels } from './config/orpc';
 import { pgChannels } from './config/pg';
 import { piAiChannels } from './config/pi-ai';
@@ -98,6 +99,7 @@ export const CHANNELS = /* @__PURE__ */ (() =>
     ...nodeCronChannels,
     ...nodeScheduleChannels,
     ...openaiChannels,
+    ...openaiAgentsChannels,
     ...orpcChannels,
     ...pgChannels,
     ...piAiChannels,
