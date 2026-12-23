@@ -16,5 +16,3 @@ After building the SDK, run:
 pnpm --filter @sentry/nextjs... -r --if-present run build:tarball
 node dev-packages/size-limit-gh-action/measure-nextjs-size.mjs
 ```
-
-Use `--published 11.27.0 --output /tmp/nextjs-11.27.json` to compare a published SDK version with the same framework dependencies.

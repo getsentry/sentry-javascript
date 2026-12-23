@@ -2,18 +2,11 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { parseArgs } from 'node:util';
 import { getPackedTarballs } from '../e2e-tests/lib/packedTarballUtils.mjs';
 import { measureNextjsOutput, NEXTJS_SIZE_SCENARIOS, NEXTJS_SIZES_FILE_PATH } from './utils/nextjs-size.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const FIXTURE = path.join(import.meta.dirname, 'fixtures/nextjs');
-const { values: args } = parseArgs({
-  options: {
-    published: { type: 'string' },
-    output: { type: 'string', default: NEXTJS_SIZES_FILE_PATH },
-  },
-});
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'sentry-nextjs-size-'));
 try {
@@ -23,17 +16,12 @@ try {
   const repository = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   manifest.packageManager = repository.packageManager;
 
-  const tarballs = args.published ? [] : getPackedTarballs();
-  const overrides = Object.fromEntries(tarballs.map(({ name, tarballPath }) => [name, `file:${tarballPath}`]));
-  const specifier = args.published ?? overrides['@sentry/nextjs'];
-  if (!specifier) {
-    throw new Error('No @sentry/nextjs tarball found. Build and pack Next.js and its workspace dependencies first.');
-  }
-  if (!args.published) {
-    assertPackedDependencies(repository.workspaces, overrides);
-  }
+  const overrides = Object.fromEntries(
+    getPackedTarballs().map(({ name, tarballPath }) => [name, `file:${tarballPath}`]),
+  );
+  assertPackedDependencies(repository.workspaces, overrides);
 
-  manifest.dependencies['@sentry/nextjs'] = specifier;
+  manifest.dependencies['@sentry/nextjs'] = overrides['@sentry/nextjs'];
   fs.writeFileSync(manifestPath, JSON.stringify(manifest));
   fs.appendFileSync(
     path.join(directory, 'pnpm-workspace.yaml'),
@@ -62,7 +50,7 @@ try {
     });
     results.push(...measureNextjsOutput(path.join(directory, '.next'), scenario));
   }
-  fs.writeFileSync(args.output, JSON.stringify(results, null, 2));
+  fs.writeFileSync(NEXTJS_SIZES_FILE_PATH, JSON.stringify(results, null, 2));
   process.stdout.write(`${JSON.stringify(results, null, 2)}\n`);
 } finally {
   fs.rmSync(directory, { recursive: true, force: true });
