@@ -4,8 +4,7 @@ import {
   getActiveSpan,
   isObjectLike,
   isThenable,
-  spanToTraceContext,
-  withScope,
+  withActiveSpan,
 } from '@sentry/core';
 import type { Span } from '@sentry/core';
 import { isCallerAbort } from '../../ai/core/utils';
@@ -78,10 +77,8 @@ function isTelemetryDisabled(options: Record<string, unknown>, data: StreamTextC
 }
 
 function captureStreamTextError(error: unknown, span: Span | undefined): void {
-  withScope(scope => {
-    if (span) {
-      scope.setContext('trace', spanToTraceContext(span));
-    }
+  // The span is often not active anymore when `ai` calls `onError`.
+  withActiveSpan(span ?? null, () => {
     captureException(error, { mechanism: { type: 'auto.ai.vercelai', handled: false } });
   });
 }
