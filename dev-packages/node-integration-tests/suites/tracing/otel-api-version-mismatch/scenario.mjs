@@ -1,4 +1,5 @@
 import * as Sentry from '@sentry/node';
+import Dataloader from 'dataloader';
 
 async function run() {
   // The Node transport does this for every envelope it sends.
@@ -6,7 +7,7 @@ async function run() {
 
   await Sentry.startSpan({ name: 'parent' }, async () => {
     await Promise.resolve();
-    Sentry.startSpan({ name: 'child' }, () => {});
+    await new Dataloader(async keys => keys).load('user-1');
   });
 }
 
