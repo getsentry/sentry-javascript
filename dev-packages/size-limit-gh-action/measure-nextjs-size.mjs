@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { getPackedTarballs } from '../e2e-tests/lib/packedTarballUtils.mjs';
+import { addPnpmOverrides } from '../e2e-tests/lib/pnpmOverrides.mjs';
+import { syncPackedTarballSymlinks } from '../e2e-tests/lib/syncPackedTarballSymlinks.mjs';
 import { measureNextjsOutput, NEXTJS_SIZE_SCENARIOS, NEXTJS_SIZES_FILE_PATH } from './utils/nextjs-size.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
@@ -19,16 +21,22 @@ try {
   const overrides = Object.fromEntries(
     getPackedTarballs().map(({ name, tarballPath }) => [name, `file:${tarballPath}`]),
   );
-  assertPackedDependencies(repository.workspaces, overrides);
+  const packages = JSON.parse(
+    execFileSync('pnpm', ['--filter-prod', '@sentry/nextjs...', '-r', 'list', '--depth=-1', '--json'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+    }),
+  );
+  for (const { name } of packages) {
+    if (!overrides[name]) {
+      throw new Error(`Missing local tarball for ${name}.`);
+    }
+  }
 
   manifest.dependencies['@sentry/nextjs'] = overrides['@sentry/nextjs'];
   fs.writeFileSync(manifestPath, JSON.stringify(manifest));
-  fs.appendFileSync(
-    path.join(directory, 'pnpm-workspace.yaml'),
-    `\noverrides:\n${Object.entries(overrides)
-      .map(([name, target]) => `  ${JSON.stringify(name)}: ${JSON.stringify(target)}`)
-      .join('\n')}\n`,
-  );
+  syncPackedTarballSymlinks();
+  await addPnpmOverrides(directory, path.join(ROOT, 'dev-packages/e2e-tests/packed'));
 
   execFileSync('pnpm', ['install', '--no-frozen-lockfile', '--ignore-scripts'], { cwd: directory, stdio: 'inherit' });
   const next = path.join(directory, 'node_modules/next/dist/bin/next');
@@ -53,28 +61,4 @@ try {
   fs.writeFileSync(NEXTJS_SIZES_FILE_PATH, JSON.stringify(results, null, 2));
 } finally {
   fs.rmSync(directory, { recursive: true, force: true });
-}
-
-function assertPackedDependencies(workspaces, overrides) {
-  const packages = new Map(
-    workspaces.map(workspace => {
-      const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, workspace, 'package.json'), 'utf8'));
-      return [pkg.name, pkg];
-    }),
-  );
-  const visited = new Set();
-  function visit(name) {
-    if (visited.has(name) || !packages.has(name)) {
-      return;
-    }
-    visited.add(name);
-    if (!overrides[name]) {
-      throw new Error(`Missing local tarball for ${name}; refusing to measure a published SDK dependency.`);
-    }
-    const pkg = packages.get(name);
-    Object.keys({ ...pkg.dependencies, ...pkg.optionalDependencies, ...pkg.peerDependencies })
-      .filter(dependency => !pkg.peerDependenciesMeta?.[dependency]?.optional)
-      .forEach(visit);
-  }
-  visit('@sentry/nextjs');
 }
