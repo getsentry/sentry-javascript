@@ -5,12 +5,18 @@ import {
   derefWeakRef,
   getDefaultIsolationScope,
   getRootSpan,
+  LRUMap,
   SPAN_STATUS_ERROR,
   startInactiveSpan,
   startNewTrace,
   uuid4,
 } from '@sentry/core';
-import { GEN_AI_CONVERSATION_ID, GEN_AI_OPERATION_NAME, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
+import {
+  GEN_AI_AGENT_NAME,
+  GEN_AI_CONVERSATION_ID,
+  GEN_AI_OPERATION_NAME,
+  SENTRY_ORIGIN,
+} from '@sentry/conventions/attributes';
 import { GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
 import { DEBUG_BUILD } from '../../debug-build';
 import { MAX_TRACKED_PI_RUNS, PI_DURABLE_ORIGIN, PI_LIVE_DOC_KIND, PI_PROVIDER_DOC_KIND } from './constants';
@@ -24,6 +30,7 @@ import type {
   PiTelemetryCarrier,
   PiToolResultMessage,
 } from './types';
+import { getAppConversationId, isSubagentInput } from './telemetry';
 import { withCleanScopes } from '../../utils/withCleanScopes';
 import { bound } from './utils';
 
@@ -47,6 +54,8 @@ export interface PiRun {
   isolationScope: Scope;
   /** The run's first input submission, which identifies the run in `pi.live`. */
   firstInput?: unknown;
+  /** The conversation id the app set where it submitted the input. */
+  appConversationId?: string;
   /** The conversation's provider session id, read by the first phase of the run. */
   sessionId?: string;
   /**
@@ -64,14 +73,19 @@ export interface PiRuns {
    * would merge the root conversations of every Harness into one Sentry conversation.
    */
   harnessId: string;
+  /** The name of the agent that the conversations no tool call created run, when a framework gave one. */
+  agentName?: string;
   active: Map<unknown, PiRun>;
+  /** The `appConversationId` of the last run of each conversation that had one. */
+  appConversationIds: LRUMap<unknown, string>;
   /**
    * Tool calls that created a conversation they own, keyed by that conversation. The child's first
    * run becomes a child of the call while the call's trace is in progress, and otherwise continues
    * that trace with the call as parent. This is how a subagent's run joins the trace of the run that
-   * delegated to it.
+   * delegated to it. The conversation stays here as `null` after that, as its later runs are runs of
+   * a subagent too.
    */
-  owners: Map<unknown, PiOwner>;
+  owners: LRUMap<unknown, PiOwner | null>;
   /**
    * Tool calls of running `pi.tool` phases, keyed by task id. Their spans end when the phase ends,
    * after it has committed the result the model receives.
@@ -107,17 +121,20 @@ export interface PiToolCall {
   returned?: PiToolResultMessage;
 }
 
-export function createRuns(): PiRuns {
+export function createRuns(agentName?: string): PiRuns {
   return {
     harnessId: uuid4(),
+    agentName,
     active: new Map(),
-    owners: new Map(),
+    appConversationIds: new LRUMap(MAX_TRACKED_PI_RUNS),
+    owners: new LRUMap(MAX_TRACKED_PI_RUNS),
     toolCalls: new Map(),
   };
 }
 
 export function toSentryConversationId(runs: PiRuns, conversationId: unknown): string {
-  return runs.active.get(conversationId)?.sessionId ?? `${runs.harnessId}:${String(conversationId)}`;
+  const run = runs.active.get(conversationId);
+  return run?.appConversationId ?? run?.sessionId ?? `${runs.harnessId}:${String(conversationId)}`;
 }
 
 /**
@@ -152,36 +169,51 @@ export function startRun(conversationId: unknown, runs: PiRuns, carrier?: PiTele
   }
 
   const owner = runs.owners.get(conversationId);
-  runs.owners.delete(conversationId);
+  const isSubagent = owner !== undefined || isSubagentInput(carrier);
+  if (isSubagent) {
+    runs.owners.set(conversationId, null);
+  }
   const ownerSpan = derefWeakRef(owner?.span);
   // Under a trace that has ended, the run would be split into one transaction per span when spans are
   // not streamed. Continuing the trace instead also gives the same result whether or not GC ran.
   const parentSpan = ownerSpan && getRootSpan(ownerSpan).isRecording() ? ownerSpan : undefined;
 
-  const isolationScope = getDefaultIsolationScope().clone();
+  const appConversationId = getAppConversationId(carrier);
+  // Also clears the id of an app that calls `Sentry.setConversationId()` outside of a request, which
+  // can be the id of another run by now.
+  const isolationScope = getDefaultIsolationScope().clone().setConversationId(appConversationId);
+  const agentName = isSubagent ? undefined : runs.agentName;
   const startRunSpan = (): Span =>
     startInactiveSpan({
-      name: 'invoke_agent',
+      name: agentName ? `invoke_agent ${agentName}` : 'invoke_agent',
       op: GEN_AI_INVOKE_AGENT,
       ...(parentSpan ? { parentSpan } : {}),
       attributes: {
         [SENTRY_ORIGIN]: PI_DURABLE_ORIGIN,
         [GEN_AI_OPERATION_NAME]: 'invoke_agent',
-        [GEN_AI_CONVERSATION_ID]: toSentryConversationId(runs, conversationId),
+        ...(agentName ? { [GEN_AI_AGENT_NAME]: agentName } : {}),
+        [GEN_AI_CONVERSATION_ID]: appConversationId ?? toSentryConversationId(runs, conversationId),
       },
     });
   const span = withCleanScopes(isolationScope, () => {
     if (parentSpan) {
       return startRunSpan();
     }
-    const incoming = owner ?? (carrier && { sentryTrace: carrier['sentry-trace'], baggage: carrier.baggage });
+    const incoming =
+      owner ??
+      (carrier?.['sentry-trace'] ? { sentryTrace: carrier['sentry-trace'], baggage: carrier.baggage } : undefined);
     return incoming
       ? continueTrace({ sentryTrace: incoming.sentryTrace, baggage: incoming.baggage }, startRunSpan)
       : startNewTrace(startRunSpan);
   });
 
-  const run: PiRun = { conversationId, span, isolationScope };
+  const run: PiRun = { conversationId, span, isolationScope, appConversationId };
   runs.active.set(conversationId, run);
+  if (appConversationId) {
+    runs.appConversationIds.set(conversationId, appConversationId);
+  } else {
+    runs.appConversationIds.remove(conversationId);
+  }
   DEBUG_BUILD && debug.log(`[pi-durable] run of conversation ${String(conversationId)} started`);
   return run;
 }

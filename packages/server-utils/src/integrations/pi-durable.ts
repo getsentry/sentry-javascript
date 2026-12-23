@@ -27,11 +27,37 @@ const _piDurableIntegration = ((options: PiDurableOptions = {}) => {
 function instrumentPiDurable(options: PiDurableOptions): void {
   const harnessOpen = diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.PI_DURABLE_HARNESS_OPEN);
 
+  // `PiHarness` of Cloudflare's Agents SDK calls the `harness` function of its options to open the
+  // Harness. The storage it passes is the one thing that function has to hand to `Harness.open()`.
+  const cloudflareAgentNames = new WeakMap<object, string>();
+  diagnosticsChannel
+    .tracingChannel<OrchestrionChannelContext>(CHANNELS.CLOUDFLARE_PI_HARNESS)
+    .start.subscribe(message => {
+      const args = (message as OrchestrionChannelContext).arguments;
+      const piHarnessOptions = args?.[0];
+      if (!args || !isObjectLike(piHarnessOptions)) {
+        return;
+      }
+      const { agentName, harness } = piHarnessOptions;
+      if (typeof agentName === 'string' && typeof harness === 'function') {
+        args[0] = {
+          ...piHarnessOptions,
+          harness: (setup: unknown) => {
+            if (isObjectLike(setup) && isObjectLike(setup.storage)) {
+              cloudflareAgentNames.set(setup.storage, agentName);
+            }
+            return harness.call(piHarnessOptions, setup);
+          },
+        };
+      }
+    });
+
   harnessOpen.start.subscribe(message => {
     const args = (message as OrchestrionChannelContext).arguments;
     try {
       if (args && isObjectLike(args[1])) {
-        args[1] = instrumentPiDurableHarnessOptions(args[1] as PiHarnessOptions, options);
+        const agentName = isObjectLike(args[0]) ? cloudflareAgentNames.get(args[0]) : undefined;
+        args[1] = instrumentPiDurableHarnessOptions(args[1] as PiHarnessOptions, options, agentName);
       }
     } catch (error) {
       DEBUG_BUILD && debug.error('[instrumentation:pi-durable] failed to instrument Harness options', error);
@@ -58,5 +84,15 @@ function instrumentPiDurable(options: PiDurableOptions): void {
  * Adds tracing for pi-durable (`@earendil-works/pi-durable` >=1 <2, experimental API) agent runs and their tool calls.
  * Model calls are traced by `piAiIntegration`. Requires the Sentry runtime hook (`--import`) or a Sentry bundler
  * plugin.
+ *
+ * To group runs into a conversation of your own, call `Sentry.setConversationId()` before you submit an input
+ * (`@earendil-works/pi-durable` >=1.4 <2). Agents that run on the `PiHarness` of Cloudflare's Agents SDK
+ * (`agents` >=0.35 <1) get the `agentName` you give it.
+ *
+ * @example
+ * ```ts
+ * Sentry.setConversationId(ticketKey);
+ * await conversation.submit({ type: 'input', content: 'Review the fix.' }, context);
+ * ```
  */
 export const piDurableIntegration = /* @__PURE__ */ defineIntegration(_piDurableIntegration);

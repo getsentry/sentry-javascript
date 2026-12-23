@@ -57,7 +57,7 @@ export const CHANNEL_INTEGRATION_DEFINITIONS = [
   { exportName: 'tanstackAIIntegration', modules: ['@tanstack/ai'] },
   { exportName: 'flueIntegration', modules: ['@flue/runtime'] },
   { exportName: 'piAiIntegration', modules: ['@earendil-works/pi-ai'] },
-  { exportName: 'piDurableIntegration', modules: ['@earendil-works/pi-durable'] },
+  { exportName: 'piDurableIntegration', modules: ['@earendil-works/pi-durable', 'agents'] },
   { exportName: 'mcpServerIntegration', modules: ['@modelcontextprotocol/server', '@modelcontextprotocol/sdk'] },
   { exportName: 'awsIntegration', modules: ['@aws-sdk/smithy-client', '@smithy/core', '@smithy/smithy-client'] },
   { exportName: 'firebaseIntegration', modules: ['@firebase/firestore', 'firebase-functions'] },
