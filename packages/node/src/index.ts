@@ -29,6 +29,8 @@ export {
   honoIntegration,
   honoMiddleware,
   wrapMiddlewareWithNamedSpan as _INTERNAL_wrapMiddlewareWithNamedSpan,
+  wrapVoidCacheableRender as _INTERNAL_wrapVoidCacheableRender,
+  wrapVoidPageAssetTags as _INTERNAL_wrapVoidPageAssetTags,
   kafkaIntegration,
   knexIntegration,
   koaIntegration,
