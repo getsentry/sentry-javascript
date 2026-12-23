@@ -115,6 +115,27 @@ test('reports a throwing tool as an error on its execute_tool span', async ({ ba
   expect(error.exception?.values?.[0]?.mechanism).toEqual({ type: 'auto.ai.pi_durable', handled: false });
 });
 
+test('does not give a subagent the agent name of the PiHarness', async ({ baseURL }) => {
+  const spansPromise = collectStreamedSpans(
+    APP,
+    spansOfTrace =>
+      spansOfTrace.some(span => span.is_segment && getSpanOp(span) === GEN_AI_INVOKE_AGENT) &&
+      spansOfTrace.some(span => span.attributes[GEN_AI_TOOL_NAME]?.value === 'ask_helper'),
+  );
+
+  const answer = await prompt(baseURL!, newAgentId('helper'), 'Call the ask_helper tool once, then reply DONE.');
+  expect(answer.status, answer.reason).toBe('done');
+
+  const spans = await spansPromise;
+  const tool = spans.find(span => span.attributes[GEN_AI_TOOL_NAME]?.value === 'ask_helper')!;
+  const helperRuns = spans.filter(
+    span => getSpanOp(span) === GEN_AI_INVOKE_AGENT && span.parent_span_id === tool.span_id,
+  );
+
+  // The tool sends two inputs to its helper, and each one is a run.
+  expect(helperRuns.map(span => span.name)).toEqual(['invoke_agent', 'invoke_agent']);
+});
+
 test('resumes a run after the Durable Object resets during a tool call', async ({ baseURL }) => {
   const agentId = newAgentId('reset');
   const operationId = crypto.randomUUID();

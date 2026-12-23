@@ -81,9 +81,10 @@ export interface PiRuns {
    * Tool calls that created a conversation they own, keyed by that conversation. The child's first
    * run becomes a child of the call while the call's trace is in progress, and otherwise continues
    * that trace with the call as parent. This is how a subagent's run joins the trace of the run that
-   * delegated to it.
+   * delegated to it. The conversation stays here without the call after that, as its later runs are
+   * runs of a subagent too.
    */
-  owners: Map<unknown, PiOwner>;
+  owners: Map<unknown, PiOwner | undefined>;
   /**
    * Tool calls of running `pi.tool` phases, keyed by task id. Their spans end when the phase ends,
    * after it has committed the result the model receives.
@@ -166,8 +167,11 @@ export function startRun(conversationId: unknown, runs: PiRuns, carrier?: PiTele
     runs.active.delete(oldest);
   }
 
+  const isSubagent = runs.owners.has(conversationId);
   const owner = runs.owners.get(conversationId);
-  runs.owners.delete(conversationId);
+  if (owner) {
+    runs.owners.set(conversationId, undefined);
+  }
   const ownerSpan = derefWeakRef(owner?.span);
   // Under a trace that has ended, the run would be split into one transaction per span when spans are
   // not streamed. Continuing the trace instead also gives the same result whether or not GC ran.
@@ -177,7 +181,7 @@ export function startRun(conversationId: unknown, runs: PiRuns, carrier?: PiTele
   // Also clears the id of an app that calls `Sentry.setConversationId()` outside of a request, which
   // can be the id of another run by now.
   const isolationScope = getDefaultIsolationScope().clone().setConversationId(appConversationId);
-  const agentName = owner ? undefined : runs.agentName;
+  const agentName = isSubagent ? undefined : runs.agentName;
   const startRunSpan = (): Span =>
     startInactiveSpan({
       name: agentName ? `invoke_agent ${agentName}` : 'invoke_agent',

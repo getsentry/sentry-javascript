@@ -60,6 +60,22 @@ export class Assistant extends Agent<Env> {
             },
           }),
           defineTool({
+            name: 'ask_helper',
+            description: 'Asks a helper agent. Call this when the user asks for the helper.',
+            parameters: Type.Object({}),
+            execute: async (_args, api, context) => {
+              const helperId = await api.commit(
+                async tx => (await tx.createConversation({ ownership: { kind: 'task', taskId: api.taskId } })).id,
+                context,
+              );
+              const helper = (await api.conversation(helperId, context))!;
+              for (const content of ['Reply with the word ONE.', 'Reply with the word TWO.']) {
+                await (await helper.submit({ type: 'input', content }, context)).wait(context);
+              }
+              return { output: [{ type: 'text', text: 'The helper is done.' }] };
+            },
+          }),
+          defineTool({
             name: 'crash_once',
             description: 'Runs one step of a job. Call this when the user asks for crash_once.',
             parameters: Type.Object({ job: Type.String() }),
