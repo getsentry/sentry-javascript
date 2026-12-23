@@ -85,6 +85,11 @@ const ignoreRequestMap = new WeakMap<UndiciRequest, boolean>();
 // Caches trace-propagation decisions per URL so we don't recompute the `tracePropagationTargets` regexes per request.
 const propagationDecisionMap = /* @__PURE__ */ new LRUMap<string, boolean>(100);
 
+/** Get the `http.client` span of a request that is still in flight. */
+export function getUndiciRequestSpan(request: UndiciRequest): Span | undefined {
+  return spanFromReq.get(request);
+}
+
 /**
  * Instrument outgoing HTTP requests made through `undici` or the global `fetch` API: emit `http.client`
  * spans, record breadcrumbs, and propagate traces into the outgoing request headers.

@@ -168,6 +168,11 @@ export { extraErrorDataIntegration } from './integrations/extraerrordata';
 export { experimentalReportSdkConfigIntegration } from './integrations/reportSdkConfig';
 export { rewriteFramesIntegration } from './integrations/rewriteframes';
 export { supabaseIntegration, instrumentSupabaseClient } from './integrations/supabase';
+export {
+  graphqlClientIntegration,
+  addGraphQLDataToSpan as _INTERNAL_addGraphQLDataToSpan,
+} from './integrations/graphqlClient';
+export type { GraphQLClientOptions } from './integrations/graphqlClient';
 export { zodErrorsIntegration } from './integrations/zoderrors';
 export { thirdPartyErrorFilterIntegration } from './integrations/third-party-errors-filter';
 export { consoleIntegration } from './integrations/console';
@@ -183,6 +188,7 @@ export { profiler } from './profiling';
 // Therefore:
 // eslint-disable-next-line typescript/no-deprecated
 export { instrumentFetchRequest, _INTERNAL_getTracingHeadersForFetchRequest } from './fetch';
+export { getFetchRequestArgBody } from './utils/fetchRequestBody';
 export { captureFeedback } from './feedback';
 export type { ReportDialogOptions } from './report-dialog';
 export {

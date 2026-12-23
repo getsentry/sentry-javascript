@@ -1,14 +1,3 @@
-import type { Client, IntegrationFn } from '@sentry/core';
-import {
-  defineIntegration,
-  hasSpanStreamingEnabled,
-  isObjectLike,
-  isString,
-  spanToJSON,
-  stringMatchesSomePattern,
-} from '@sentry/core';
-import type { FetchHint, XhrHint } from '@sentry/browser-utils';
-import { getBodyString, getFetchRequestArgBody, SENTRY_XHR_DATA_KEY } from '@sentry/browser-utils';
 import {
   GRAPHQL_DOCUMENT,
   GRAPHQL_OPERATION_NAME,
@@ -18,8 +7,18 @@ import {
   SENTRY_OP,
   URL_FULL,
 } from '@sentry/conventions/attributes';
+import type { Client } from '../client';
+import { defineIntegration } from '../integration';
+import { hasSpanStreamingEnabled } from '../tracing/spans/hasSpanStreamingEnabled';
+import type { FetchBreadcrumbHint, XhrBreadcrumbHint } from '../types/breadcrumb';
+import type { IntegrationFn } from '../types/integration';
+import type { Span } from '../types/span';
+import { getFetchRequestArgBody } from '../utils/fetchRequestBody';
+import { isObjectLike, isString } from '../utils/is';
+import { spanToJSON } from '../utils/spanUtils';
+import { stringMatchesSomePattern } from '../utils/string';
 
-interface GraphQLClientOptions {
+export interface GraphQLClientOptions {
   endpoints: Array<string | RegExp>;
 }
 
@@ -64,56 +63,64 @@ const _graphqlClientIntegration = ((options: GraphQLClientOptions) => {
 
 function _updateSpanWithGraphQLData(client: Client, options: GraphQLClientOptions): void {
   client.on('beforeOutgoingRequestSpan', (span, hint) => {
-    const spanJSON = spanToJSON(span);
+    addGraphQLDataToSpan(client, options, span, getRequestPayloadXhrOrFetch(hint));
+  });
+}
 
-    const spanAttributes = spanJSON.attributes;
-    const spanOp = spanAttributes[SENTRY_OP];
+/** Adds the GraphQL data of a request body to its `http.client` span, if it went to a configured endpoint. */
+export function addGraphQLDataToSpan(
+  client: Client,
+  { endpoints }: GraphQLClientOptions,
+  span: Span,
+  payload: string | undefined,
+): void {
+  const spanJSON = spanToJSON(span);
 
-    const isHttpClientSpan = spanOp === 'http.client';
+  const spanAttributes = spanJSON.attributes;
+  const spanOp = spanAttributes[SENTRY_OP];
 
-    if (!isHttpClientSpan) {
-      return;
-    }
+  const isHttpClientSpan = spanOp === 'http.client';
 
-    const httpUrl = spanAttributes[URL_FULL];
-    // oxlint-disable-next-line typescript/no-deprecated
-    const httpMethod = spanAttributes[HTTP_REQUEST_METHOD] || spanAttributes[HTTP_METHOD];
+  if (!isHttpClientSpan) {
+    return;
+  }
 
-    if (!isString(httpUrl) || !isString(httpMethod)) {
-      return;
-    }
+  const httpUrl = spanAttributes[URL_FULL];
+  // oxlint-disable-next-line typescript/no-deprecated
+  const httpMethod = spanAttributes[HTTP_REQUEST_METHOD] || spanAttributes[HTTP_METHOD];
 
-    const { endpoints } = options;
-    const isTracedGraphqlEndpoint = stringMatchesSomePattern(httpUrl, endpoints);
-    const payload = getRequestPayloadXhrOrFetch(hint as XhrHint | FetchHint);
+  if (!isString(httpUrl) || !isString(httpMethod)) {
+    return;
+  }
 
-    if (isTracedGraphqlEndpoint && payload) {
-      const graphqlBody = getGraphQLRequestPayload(payload);
+  const isTracedGraphqlEndpoint = stringMatchesSomePattern(httpUrl, endpoints);
 
-      if (graphqlBody) {
-        // With span streaming the span already carries a low-cardinality name, so it must not be
-        // renamed back to one containing the URL. The operation stays reachable as an attribute.
-        if (!hasSpanStreamingEnabled(client)) {
-          span.updateName(`${httpMethod} ${httpUrl} (${_getGraphQLOperation(graphqlBody)})`);
-        }
+  if (isTracedGraphqlEndpoint && payload) {
+    const graphqlBody = getGraphQLRequestPayload(payload);
 
-        const { operationName, operationType } = _getGraphQLOperationDetails(graphqlBody);
-        span.setAttribute(GRAPHQL_OPERATION_NAME, operationName);
-        span.setAttribute(GRAPHQL_OPERATION_TYPE, operationType);
+    if (graphqlBody) {
+      // With span streaming the span already carries a low-cardinality name, so it must not be
+      // renamed back to one containing the URL. The operation stays reachable as an attribute.
+      if (!hasSpanStreamingEnabled(client)) {
+        span.updateName(`${httpMethod} ${httpUrl} (${_getGraphQLOperation(graphqlBody)})`);
+      }
 
-        // Handle standard requests - capture the query document when enabled via dataCollection (default true)
-        if (isStandardRequest(graphqlBody) && client.getDataCollectionOptions().graphQL.document === true) {
-          span.setAttribute(GRAPHQL_DOCUMENT, graphqlBody.query);
-        }
+      const { operationName, operationType } = _getGraphQLOperationDetails(graphqlBody);
+      span.setAttribute(GRAPHQL_OPERATION_NAME, operationName);
+      span.setAttribute(GRAPHQL_OPERATION_TYPE, operationType);
 
-        // Handle persisted operations - capture hash for debugging
-        if (isPersistedRequest(graphqlBody)) {
-          span.setAttribute('graphql.persisted_query.hash.sha256', graphqlBody.extensions.persistedQuery.sha256Hash);
-          span.setAttribute('graphql.persisted_query.version', graphqlBody.extensions.persistedQuery.version);
-        }
+      // Handle standard requests - capture the query document when enabled via dataCollection (default true)
+      if (isStandardRequest(graphqlBody) && client.getDataCollectionOptions().graphQL.document === true) {
+        span.setAttribute(GRAPHQL_DOCUMENT, graphqlBody.query);
+      }
+
+      // Handle persisted operations - capture hash for debugging
+      if (isPersistedRequest(graphqlBody)) {
+        span.setAttribute('graphql.persisted_query.hash.sha256', graphqlBody.extensions.persistedQuery.sha256Hash);
+        span.setAttribute('graphql.persisted_query.version', graphqlBody.extensions.persistedQuery.version);
       }
     }
-  });
+  }
 }
 
 function _updateBreadcrumbWithGraphQLData(client: Client, options: GraphQLClientOptions): void {
@@ -129,7 +136,7 @@ function _updateBreadcrumbWithGraphQLData(client: Client, options: GraphQLClient
       const { endpoints } = options;
 
       const isTracedGraphqlEndpoint = stringMatchesSomePattern(httpUrl, endpoints);
-      const payload = getRequestPayloadXhrOrFetch(handlerData as XhrHint | FetchHint);
+      const payload = getRequestPayloadXhrOrFetch(handlerData);
 
       if (isTracedGraphqlEndpoint && data && payload) {
         const graphqlBody = getGraphQLRequestPayload(payload);
@@ -192,24 +199,14 @@ export function _getGraphQLOperation(requestBody: GraphQLRequestPayload): string
 }
 
 /**
- * Get the request body/payload based on the shape of the hint.
+ * Get the request body/payload based on the shape of the hint. Only string bodies can hold a JSON
+ * GraphQL request, so other body types are skipped.
  *
  * Exported for tests only.
  */
-export function getRequestPayloadXhrOrFetch(hint: XhrHint | FetchHint): string | undefined {
-  const isXhr = 'xhr' in hint;
-
-  let body: string | undefined;
-
-  if (isXhr) {
-    const sentryXhrData = hint.xhr[SENTRY_XHR_DATA_KEY];
-    body = sentryXhrData && getBodyString(sentryXhrData.body)[0];
-  } else {
-    const sentryFetchData = getFetchRequestArgBody(hint.input);
-    body = getBodyString(sentryFetchData)[0];
-  }
-
-  return body;
+export function getRequestPayloadXhrOrFetch(hint: XhrBreadcrumbHint | FetchBreadcrumbHint): string | undefined {
+  const body = 'xhr' in hint ? hint.input : getFetchRequestArgBody(hint.input);
+  return isString(body) ? body : undefined;
 }
 
 /**
@@ -291,7 +288,7 @@ export function getGraphQLRequestPayload(payload: string): GraphQLRequestPayload
 }
 
 /**
- * This integration ensures that GraphQL requests made in the browser
- * have their GraphQL-specific data captured and attached to spans and breadcrumbs.
+ * This integration ensures that outgoing GraphQL requests have their GraphQL-specific data captured
+ * and attached to spans and breadcrumbs.
  */
 export const graphqlClientIntegration = defineIntegration(_graphqlClientIntegration);

@@ -54,6 +54,11 @@ export interface RequestMessage {
   request: UndiciRequest;
 }
 
+export interface RequestBodyChunkSentMessage {
+  request: UndiciRequest;
+  chunk: Uint8Array | string;
+}
+
 export interface RequestHeadersMessage {
   request: UndiciRequest;
   // oxlint-disable-next-line typescript/no-explicit-any

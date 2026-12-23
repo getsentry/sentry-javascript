@@ -2,19 +2,19 @@
  * @vitest-environment jsdom
  */
 
-import type { Client } from '@sentry/core';
-import { SentrySpan, spanToJSON } from '@sentry/core';
-import type { FetchHint, XhrHint } from '@sentry/browser-utils';
-import { SENTRY_XHR_DATA_KEY } from '@sentry/browser-utils';
 import { URL_FULL } from '@sentry/conventions/attributes';
 import { describe, expect, test } from 'vitest';
+import type { Client } from '../../../src/client';
 import {
   _getGraphQLOperation,
   getGraphQLRequestPayload,
   getRequestPayloadXhrOrFetch,
   graphqlClientIntegration,
   parseGraphQLQuery,
-} from '../../src/integrations/graphqlClient';
+} from '../../../src/integrations/graphqlClient';
+import { SentrySpan } from '../../../src/tracing/sentrySpan';
+import type { FetchBreadcrumbHint as FetchHint, XhrBreadcrumbHint as XhrHint } from '../../../src/types/breadcrumb';
+import { spanToJSON } from '../../../src/utils/spanUtils';
 
 describe('GraphqlClient', () => {
   describe('parseGraphQLQuery', () => {
@@ -161,18 +161,7 @@ describe('GraphqlClient', () => {
   describe('getRequestPayloadXhrOrFetch', () => {
     test('should parse xhr payload', () => {
       const hint: XhrHint = {
-        xhr: {
-          [SENTRY_XHR_DATA_KEY]: {
-            method: 'POST',
-            url: 'http://example.com/test',
-            status_code: 200,
-            body: JSON.stringify({ key: 'value' }),
-            request_headers: {
-              'Content-Type': 'application/json',
-            },
-          },
-          ...new XMLHttpRequest(),
-        },
+        xhr: new XMLHttpRequest(),
         input: JSON.stringify({ key: 'value' }),
         startTimestamp: Date.now(),
         endTimestamp: Date.now() + 1000,
@@ -180,6 +169,14 @@ describe('GraphqlClient', () => {
 
       const result = getRequestPayloadXhrOrFetch(hint);
       expect(result).toEqual(JSON.stringify({ key: 'value' }));
+    });
+    test('should skip non-string bodies', () => {
+      const hint: FetchHint = {
+        input: ['http://example.com/test', { method: 'POST', body: new URLSearchParams({ query: '{ a }' }) }],
+        startTimestamp: Date.now(),
+      };
+
+      expect(getRequestPayloadXhrOrFetch(hint)).toBeUndefined();
     });
     test('should parse fetch payload', () => {
       const hint: FetchHint = {

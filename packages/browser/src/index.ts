@@ -6,7 +6,6 @@ export * from './exports';
 export { reportingObserverIntegration } from './integrations/reportingobserver';
 export { httpClientIntegration } from './integrations/httpclient';
 export { contextLinesIntegration } from './integrations/contextlines';
-export { graphqlClientIntegration } from './integrations/graphqlClient';
 export { viewHierarchyIntegration } from './integrations/view-hierarchy';
 
 export { replayIntegration, getReplay } from '@sentry/replay';
@@ -63,6 +62,7 @@ export {
   captureConsoleIntegration,
   extraErrorDataIntegration,
   experimentalReportSdkConfigIntegration,
+  graphqlClientIntegration,
   rewriteFramesIntegration,
   consoleLoggingIntegration,
   createConsolaReporter,
