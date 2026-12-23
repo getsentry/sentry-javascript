@@ -10,13 +10,6 @@ import { TRANSACTION_ATTR_SHOULD_DROP_TRANSACTION } from '../../src/common/span-
 
 const served = vi.hoisted(() => ({ tunnel: undefined as { paths: string[]; basePath?: string } | undefined }));
 
-vi.mock('@sentry/core/server', async requireActual => {
-  return {
-    ...(await requireActual<any>()),
-    getServedTunnel: () => served.tunnel,
-  };
-});
-
 function serveTunnel(paths: string[], basePath?: string): void {
   served.tunnel = { paths, basePath };
 }
@@ -24,6 +17,7 @@ function serveTunnel(paths: string[], basePath?: string): void {
 vi.mock('@sentry/core', async requireActual => {
   return {
     ...(await requireActual<any>()),
+    getServedTunnel: () => served.tunnel,
     getClient: () => ({
       getOptions: () => ({}),
     }),
