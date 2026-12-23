@@ -9,6 +9,7 @@
     "build:vite-both": "E2E_SENTRY_SETUP=both with-mock-sentry-sourcemaps-server vite build",
     "build:bun": "NITRO_PRESET=bun NITRO_BUILDER=rolldown with-mock-sentry-sourcemaps-server bun --bun nitro build",
     "build:vite:bun": "NITRO_PRESET=bun E2E_SENTRY_SETUP=vite with-mock-sentry-sourcemaps-server bun --bun vite build",
+    "build:deno": "NITRO_PRESET=deno_server NITRO_BUILDER=rolldown with-mock-sentry-sourcemaps-server nitro build",
     "build:vite:deno": "NITRO_PRESET=deno_server E2E_SENTRY_SETUP=vite with-mock-sentry-sourcemaps-server vite build",
     "start": "PORT=3030 node .output/server/index.mjs",
     "start:bun": "PORT=3030 bun .output/server/index.mjs",
@@ -25,6 +26,7 @@
     "test:build:vite-both": "pnpm install && pnpm build:vite-both",
     "test:build:bun": "pnpm install && pnpm build:bun",
     "test:build:vite:bun": "pnpm install && pnpm build:vite:bun",
+    "test:build:deno": "pnpm install && pnpm build:deno",
     "test:build:vite:deno": "pnpm install && pnpm build:vite:deno",
     "test:assert": "node assert-build.ts && pnpm test:prod"
   },
@@ -84,6 +86,13 @@
         "build-command": "pnpm test:build:vite:bun",
         "assert-command": "pnpm test:assert:vite",
         "label": "node-nitro-3 (bun, vite, production)"
+      },
+      {
+        "runtime": "deno",
+        "deno-version": "v2.9.0",
+        "build-command": "pnpm test:build:deno",
+        "assert-command": "pnpm test:assert",
+        "label": "node-nitro-3 (deno, nitro, production)"
       },
       {
         "runtime": "deno",

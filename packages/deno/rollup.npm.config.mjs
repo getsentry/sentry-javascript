@@ -11,5 +11,7 @@ const orchestrionRuntimeHooks = [
 
 export default [
   ...orchestrionRuntimeHooks,
-  ...makeNPMConfigVariants(makeBaseNPMConfig({ entrypoints: ['src/index.ts', 'src/vite.ts'] }), { emitCjs: false }),
+  ...makeNPMConfigVariants(makeBaseNPMConfig({ entrypoints: ['src/index.ts', 'src/vite.ts', 'src/nitro.ts'] }), {
+    emitCjs: false,
+  }),
 ];

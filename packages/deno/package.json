@@ -24,6 +24,13 @@
       },
       "default": "./build/esm/vite.js"
     },
+    "./nitro": {
+      "import": {
+        "types": "./build/esm/nitro.d.ts",
+        "default": "./build/esm/nitro.js"
+      },
+      "default": "./build/esm/nitro.js"
+    },
     "./import": {
       "import": "./build/import.mjs"
     }
