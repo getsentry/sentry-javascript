@@ -6,11 +6,12 @@ import { getDefaultTestClientOptions, TestClient } from '../../mocks/client';
 
 const PRERENDER_STORE = Symbol.for('void.prerenderContext.v1');
 const CSS = '<link rel="stylesheet" href="/page.css">';
+const prerenderStore = new AsyncLocalStorage<boolean>();
 
 // The E2E app cannot run behind the cache of the Void platform.
 describe('wrapVoidPageAssetTags with the platform cache', () => {
   beforeAll(() => {
-    vi.stubGlobal(PRERENDER_STORE, new AsyncLocalStorage());
+    vi.stubGlobal(PRERENDER_STORE, prerenderStore);
     const client = new TestClient(getDefaultTestClientOptions({ dsn: 'https://public@dsn.ingest.sentry.io/1337' }));
     setCurrentClient(client);
     client.init();
@@ -31,5 +32,9 @@ describe('wrapVoidPageAssetTags with the platform cache', () => {
 
   it.each(['cookie', 'authorization'])('adds the trace when the request has the %s header', async header => {
     expect(await getCss({ [header]: 'value' })).toMatch(/^<meta name="sentry-trace" content="[^"]+"\/>.*page\.css">$/);
+  });
+
+  it('adds no trace to a page that Void renders in the build', async () => {
+    expect(await prerenderStore.run(true, () => getCss({ cookie: 'value' }))).toBe(CSS);
   });
 });
