@@ -4,7 +4,36 @@ import type { AnyFn } from './helpers';
 import type { Observable } from '../observable';
 import { instrumentObservable } from '../observable';
 import { getMiddlewareSpanOptions, getNextProxy, isTargetPatched } from './helpers';
-import type { CallHandler, CatchTarget, InjectableTarget, MinimalNestJsExecutionContext } from './types';
+import type { CallHandler, CatchTarget, ComponentProtoype, InjectableTarget, MinimalNestJsExecutionContext } from './types';
+
+const INJECTABLE_METHODS = ['use', 'canActivate', 'transform', 'intercept'] as const;
+
+export function createSentryInstanceDecorator(seenContexts: WeakSet<MinimalNestJsExecutionContext>): <T>(instance: T) => T {
+  return function sentryInstanceDecorator<T>(instance: T): T {
+    try {
+      if (!instance || typeof instance !== 'object') return instance;
+      if (isThenable(instance)) return instance;
+
+      const proto: ComponentProtoype | null = Object.getPrototypeOf(instance);
+
+      if (!proto || proto === Object.prototype) return instance;
+
+      const target = proto.constructor;
+
+      if (INJECTABLE_METHODS.some(method => typeof proto[method] === 'function')) {
+        patchInjectableTarget(target, seenContexts);
+      }
+
+      if (typeof proto.catch === 'function') {
+        patchCatchTarget(target);
+      }
+    } catch {
+      // Prevent failures from modifying the behavior
+    }
+
+    return instance;
+  };
+}
 
 /**
  * Shared span-emitting logic for `@Injectable`
