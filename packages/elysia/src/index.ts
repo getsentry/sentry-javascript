@@ -73,6 +73,7 @@ export {
   mastraIntegration,
   piAiIntegration,
   piDurableIntegration,
+  mcpClientIntegration,
   mcpServerIntegration,
   SentryMastraExporter,
   modulesIntegration,

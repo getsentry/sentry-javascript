@@ -188,6 +188,7 @@ export {
   langGraphIntegration,
   lruMemoizerIntegration,
   mastraIntegration,
+  mcpClientIntegration,
   mcpServerIntegration,
   mistralAIIntegration,
   openRouterIntegration,
