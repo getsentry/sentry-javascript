@@ -61,12 +61,14 @@
       },
       {
         "runtime": "bun",
+        "bun-version": "1.5.0",
         "build-command": "pnpm test:build:bun",
         "label": "nextjs-16-standalone (bun, turbopack)",
         "assert-command": "pnpm test:assert"
       },
       {
         "runtime": "bun",
+        "bun-version": "1.5.0",
         "build-command": "pnpm test:build:bun-webpack",
         "label": "nextjs-16-standalone (bun, webpack)",
         "assert-command": "pnpm test:assert"
