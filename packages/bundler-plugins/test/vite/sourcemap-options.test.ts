@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { build, type Plugin } from 'vite';
+import { build, type Plugin, type Rollup } from 'vite';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { sentryVitePlugin } from '../../src/vite';
 import type { Options } from '../../src/core';
@@ -173,7 +173,11 @@ describe('sourcemaps.upload, sourcemaps.injectDebugIds and sourcemaps.delete (vi
       },
     };
 
-    async function buildVoidApp(options: Options, sourcemapExcludeSources?: boolean): Promise<void> {
+    async function buildVoidApp(
+      options: Options,
+      output: Rollup.OutputOptions = {},
+      sourcemap?: 'hidden',
+    ): Promise<void> {
       await build({
         configFile: false,
         logLevel: 'silent',
@@ -182,19 +186,25 @@ describe('sourcemaps.upload, sourcemaps.injectDebugIds and sourcemaps.delete (vi
         build: {
           outDir,
           minify: false,
-          rollupOptions: { input: path.join(root, 'main.js'), output: { sourcemapExcludeSources } },
+          sourcemap,
+          rollupOptions: { input: path.join(root, 'main.js'), output },
         },
       });
     }
 
-    it('stays out of source maps that are kept in the build output', async () => {
-      await buildVoidApp({ ...credentials, sourcemaps: { delete: false } });
+    it.each([
+      { setting: 'build.sourcemap', output: {}, sourcemap: 'hidden' as const },
+      { setting: 'output.sourcemap', output: { sourcemap: 'hidden' as const }, sourcemap: undefined },
+    ])('stays out of a source map that is kept in the build output ($setting)', async ({ output, sourcemap }) => {
+      await buildVoidApp(
+        { ...credentials, sourcemaps: { deleteSourcemapsAfterUpload: true, ignore: ['**/lazy*'] } },
+        output,
+        sourcemap,
+      );
 
       const maps = listFiles(outDir).filter(file => file.endsWith('.map'));
-      expect(maps).toHaveLength(2);
-      for (const map of maps) {
-        expect(fs.readFileSync(path.join(outDir, map), 'utf8')).not.toContain('sourcesContent');
-      }
+      expect(maps).toEqual([expect.stringContaining('lazy')]);
+      expect(fs.readFileSync(path.join(outDir, maps[0]!), 'utf8')).not.toContain('sourcesContent');
     });
 
     it('is not uploaded when the app sets `sourcemapExcludeSources: true`', async () => {
@@ -205,7 +215,7 @@ describe('sourcemaps.upload, sourcemaps.injectDebugIds and sourcemaps.delete (vi
         }
       });
 
-      await buildVoidApp(credentials, true);
+      await buildVoidApp(credentials, { sourcemapExcludeSources: true });
 
       expect(uploadedMaps).toHaveLength(2);
       expect(uploadedMaps.join()).not.toContain('export const answer');

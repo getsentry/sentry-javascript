@@ -148,7 +148,7 @@ export function createViteSourceMapHooks(
         const removeAll =
           normalizedOptions.sourcemaps?.delete === true ||
           getSdkDeleteSourceMaps(normalizedOptions, environmentName) === true;
-        let deletesAllOutputs = true;
+        let removesAllMaps = true;
 
         for (const output of getOutputs(config.root, environment.build)) {
           // Hidden maps of an output's own setting are removed when the user
@@ -159,7 +159,7 @@ export function createViteSourceMapHooks(
             const outputKind = sourceMapKindFromRollupSetting(output.sourcemap);
             const removeAllSourceMaps = removeAll && (outputKind === 'hidden' || outputKind === 'visible');
             const deleteAfterUpload = deleteOption === true && (outputKind === 'hidden' || removeAllSourceMaps);
-            deletesAllOutputs &&= deleteAfterUpload;
+            removesAllMaps &&= removeAllSourceMaps;
             sourceMapHandling.setDecision(output.destination, {
               match: output.match,
               kind: outputKind,
@@ -178,15 +178,16 @@ export function createViteSourceMapHooks(
               `Source maps of the "${name}" environment are set to ${JSON.stringify(output.sourcemap)}. Not removing them after upload.`,
             );
             sourceMapHandling.setDecision(output.destination, { match: output.match, kind, decision: NO_CHANGE });
-            deletesAllOutputs = false;
+            removesAllMaps = false;
           } else {
             sourceMapHandling.setDecision(output.destination, { match: output.match, kind, decision });
-            deletesAllOutputs &&= decision.deleteAfterUpload;
+            removesAllMaps &&= decision.removeAllSourceMaps === true;
           }
         }
 
         // Maps that stay in the output are deployed with the Worker, so the text stays out of them.
-        if (isVoid && deletesAllOutputs) {
+        // `deleteAfterUpload` alone keeps the maps of chunks that are not uploaded.
+        if (isVoid && removesAllMaps) {
           keepSourceText(environment.build);
         }
       }
