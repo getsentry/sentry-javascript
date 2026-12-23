@@ -25,9 +25,9 @@ export function init(userOptions: BrowserOptions): Client | undefined {
 
   // If BrowserTracing integration was passed to options, emit a warning
   if (options.integrations && Array.isArray(options.integrations)) {
-    const hasBrowserTracing = options.integrations.some(
-      integration => integration.name === BROWSER_TRACING_INTEGRATION_ID,
-    );
+    const hasBrowserTracing = options.integrations
+      .flat()
+      .some(integration => integration.name === BROWSER_TRACING_INTEGRATION_ID);
 
     if (hasBrowserTracing) {
       consoleSandbox(() => {

@@ -5,7 +5,7 @@ import { getCurrentScope, getIsolationScope, getTraceContextFromScope } from './
 import { DEBUG_BUILD } from './debug-build';
 import { createEventEnvelope, createSessionEnvelope } from './envelope';
 import type { IntegrationIndex } from './integration';
-import { afterSetupIntegrations, setupIntegration, setupIntegrations } from './integration';
+import { afterSetupIntegrations, filterDuplicates, setupIntegrations } from './integration';
 import type { Scope } from './scope';
 import { updateSession } from './session';
 import { getDynamicSamplingContextFromScope } from './tracing/dynamicSamplingContext';
@@ -518,23 +518,28 @@ export abstract class Client<O extends ClientOptions = ClientOptions> {
   /**
    * Add an integration to the client.
    * This can be used to e.g. lazy load integrations.
+   *
    * In most cases, this should not be necessary,
    * and you're better off just passing the integrations via `integrations: []` at initialization time.
    * However, if you find the need to conditionally load & add an integration, you can use `addIntegration` to do so.
+   *
+   * Pass an array to add several integrations that depend on each other.
+   *
+   * @example
+   * ```ts
+   * client.addIntegration(myIntegration());
+   * client.addIntegration([myIntegration(), anotherIntegration()]);
+   * ```
    */
-  public addIntegration(integration: Integration): void {
-    const isAlreadyInstalled = this._integrations[integration.name];
+  public addIntegration(integration: Integration | Integration[]): void {
+    const newIntegrations = filterDuplicates([integration].flat()).filter(({ name }) => {
+      const isInstalled = !!this._integrations[name];
+      DEBUG_BUILD && isInstalled && debug.log(`Integration skipped because it was already installed: ${name}`);
+      return !isInstalled;
+    });
 
-    if (!isAlreadyInstalled && integration.beforeSetup) {
-      integration.beforeSetup(this);
-    }
-
-    // This hook takes care of only installing if not already installed
-    setupIntegration(this, integration, this._integrations);
-    // Here we need to check manually to make sure to not run this multiple times
-    if (!isAlreadyInstalled) {
-      afterSetupIntegrations(this, [integration]);
-    }
+    Object.assign(this._integrations, setupIntegrations(this, newIntegrations));
+    afterSetupIntegrations(this, newIntegrations);
   }
 
   /**
