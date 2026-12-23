@@ -28,7 +28,7 @@ interface Node {
 
 /**
  * Asserts that `result` parses, imports `wrapper` from `@sentry/sveltekit`, and exports as `load`
- * a binding initialised with a call to `wrapper`.
+ * a binding set to a call to `wrapper`.
  *
  * @returns the argument passed to `wrapper`
  */
@@ -57,8 +57,12 @@ function expectWrappedLoad(result: TransformResult, id: string, wrapper: string)
     .filter(node => node.type === 'VariableDeclaration')
     .flatMap(node => node.declarations)
     .find((declarator: Node) => declarator.id.name === local);
-  const { test, consequent, alternate } = declarator.init;
-  expect(declarator.init.type).toBe('ConditionalExpression');
+  const assignment = program.body
+    .map(node => node.expression)
+    .find(expression => expression?.type === 'AssignmentExpression' && expression.left.name === local);
+  const init = assignment?.right ?? declarator.init;
+  const { test, consequent, alternate } = init;
+  expect(init.type).toBe('ConditionalExpression');
   expect(consequent.type).toBe('CallExpression');
   expect(consequent.callee.name).toBe(wrapper);
   expect(consequent.arguments).toHaveLength(1);

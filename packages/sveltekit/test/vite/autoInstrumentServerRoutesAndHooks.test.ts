@@ -38,10 +38,14 @@ function transform(
   return handler.call(context, code, id);
 }
 
-/** The top-level `const` declarators of the module, by name. */
+/** The last value the module gives each top-level binding, by name. */
 function topLevelInits(program: { body: Node[] }): Map<string, Node> {
   const inits = new Map<string, Node>();
   for (const node of program.body) {
+    const assignment = node.type === 'ExpressionStatement' ? node.expression : undefined;
+    if (assignment?.type === 'AssignmentExpression' && assignment.left.type === 'Identifier') {
+      inits.set(assignment.left.name, assignment.right);
+    }
     const declaration = node.type === 'ExportNamedDeclaration' ? node.declaration : node;
     if (declaration?.type !== 'VariableDeclaration') continue;
     for (const declarator of declaration.declarations) {
