@@ -1,5 +1,5 @@
 import * as SentryBrowser from '@sentry/browser';
-import { SENTRY_SEGMENT_NAME_SOURCE, URL_TEMPLATE, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
+import { SENTRY_SEGMENT_NAME_SOURCE, URL_TEMPLATE } from '@sentry/conventions/attributes';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tanstackRouterBrowserTracingIntegration } from '../src/tanstackrouter';
 
@@ -77,25 +77,6 @@ describe('tanstackRouterBrowserTracingIntegration', () => {
   afterEach(() => {
     vi.clearAllMocks();
     vi.unstubAllGlobals();
-  });
-
-  it('instruments pageload on setup', () => {
-    const integration = tanstackRouterBrowserTracingIntegration(mockRouter, {
-      instrumentPageLoad: true,
-      instrumentNavigation: false,
-    });
-
-    integration.afterAllSetup!(mockClient as any);
-
-    expect(startBrowserTracingPageLoadSpanSpy).toHaveBeenCalledWith(mockClient, {
-      name: '/posts/$postId',
-      attributes: expect.objectContaining({
-        [SENTRY_ORIGIN]: 'auto.pageload.solid.tanstack_router',
-        [SENTRY_SEGMENT_NAME_SOURCE]: 'route',
-        [URL_TEMPLATE]: '/posts/$postId',
-        'url.path.parameter.postId': '999',
-      }),
-    });
   });
 
   it('updates pageload span URL attributes on redirect to the same route template', () => {

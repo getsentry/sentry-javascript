@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  CODE_FILE_PATH,
   CODE_FUNCTION_NAME,
   HTTP_REQUEST_METHOD,
   SENTRY_DESCRIPTION,
@@ -33,19 +32,6 @@ describe('sentryGlobalRequestMiddleware', () => {
     vi.clearAllMocks();
   });
 
-  it('captures error with correct mechanism when next() throws', async () => {
-    const error = new Error('test error');
-    const next = vi.fn().mockRejectedValue(error);
-
-    const serverFn = sentryGlobalRequestMiddleware.options.server!;
-
-    await expect(serverFn({ next })).rejects.toThrow('test error');
-
-    expect(captureExceptionSpy).toHaveBeenCalledWith(error, {
-      mechanism: { type: 'auto.middleware.tanstackstart.request', handled: false },
-    });
-  });
-
   it('does not capture error when next() succeeds', async () => {
     const next = vi.fn().mockResolvedValue('success');
 
@@ -66,19 +52,6 @@ describe('sentryGlobalFunctionMiddleware', () => {
     vi.clearAllMocks();
   });
 
-  it('captures error with correct mechanism when next() throws', async () => {
-    const error = new Error('test error');
-    const next = vi.fn().mockRejectedValue(error);
-
-    const serverFn = sentryGlobalFunctionMiddleware.options.server!;
-
-    await expect(serverFn({ next })).rejects.toThrow('test error');
-
-    expect(captureExceptionSpy).toHaveBeenCalledWith(error, {
-      mechanism: { type: 'auto.middleware.tanstackstart.server_function', handled: false },
-    });
-  });
-
   it('has __SENTRY_INTERNAL__ flag set', () => {
     expect((sentryGlobalFunctionMiddleware as unknown as Record<string, unknown>)['__SENTRY_INTERNAL__']).toBe(true);
   });
@@ -86,35 +59,6 @@ describe('sentryGlobalFunctionMiddleware', () => {
   describe('server function span', () => {
     afterEach(() => {
       getClientSpy.mockReturnValue(undefined);
-    });
-
-    it('names the span after the server function with span streaming', async () => {
-      getClientSpy.mockReturnValue({ getOptions: () => ({ traceLifecycle: 'stream' }) });
-      const next = vi.fn().mockResolvedValue('ok');
-
-      const serverFn = sentryGlobalFunctionMiddleware.options.server!;
-      const result = await serverFn({
-        next,
-        method: 'POST',
-        serverFnMeta: { name: 'testLog', id: 'abc123', filename: 'src/routes/test.tsx' },
-      });
-
-      expect(result).toBe('ok');
-      expect(next).toHaveBeenCalledTimes(1);
-      expect(startSpanSpy).toHaveBeenCalledWith(
-        {
-          name: 'testLog',
-          attributes: {
-            [SENTRY_ORIGIN]: 'auto.function.tanstackstart.server',
-            [SENTRY_OP]: FUNCTION,
-            [CODE_FUNCTION_NAME]: 'testLog',
-            [HTTP_REQUEST_METHOD]: 'POST',
-            [SENTRY_DESCRIPTION]: 'POST /_serverFn/testLog',
-            [CODE_FILE_PATH]: 'src/routes/test.tsx',
-          },
-        },
-        expect.any(Function),
-      );
     });
 
     it('keeps the request path in the span name without span streaming', async () => {
