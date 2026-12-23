@@ -289,3 +289,46 @@ export function instrumentStream<T>(
     },
   );
 }
+
+type AsyncIterableStream = {
+  [Symbol.asyncIterator]: () => AsyncIterator<unknown>;
+  iterator?: () => AsyncIterator<unknown>;
+};
+
+function isAsyncIterable(value: unknown): value is AsyncIterableStream {
+  return !!value && typeof (value as AsyncIterableStream)[Symbol.asyncIterator] === 'function';
+}
+
+/**
+ * Patches a streamed result in place, so the caller keeps the SDK's `Stream` with its `controller`, `tee()` and
+ * `toReadableStream()`. The caller holds this same instance and hasn't iterated it yet. `instrumentStream` ends the
+ * span when iteration finishes. Returns `false` when the result is not a stream, which leaves ending the span to the
+ * caller.
+ */
+export function instrumentStreamInPlace(
+  result: unknown,
+  span: Span,
+  recordOutputs: boolean,
+  abortSignal: AbortSignal | undefined,
+  beforeSpanEnd?: (result: GenAiSpanResult<never>) => void,
+): boolean {
+  if (!isAsyncIterable(result)) {
+    return false;
+  }
+
+  // Before openai 7.80, `tee()` reads the SDK's `iterator` directly. From 7.80, chat streams get their own
+  // `Symbol.asyncIterator` that skips `iterator`. Patch both, and the first one called traces the stream.
+  const keys: (keyof AsyncIterableStream)[] =
+    typeof result.iterator === 'function' ? ['iterator', Symbol.asyncIterator] : [Symbol.asyncIterator];
+  const originals = keys.map(key => (result[key] as () => AsyncIterator<unknown>).bind(result));
+  keys.forEach((key, index) => {
+    result[key] = () => {
+      // Only the first read is traced. Later reads reach the SDK, which throws for a consumed stream.
+      keys.forEach((k, i) => (result[k] = originals[i]));
+      const iterate = originals[index] as () => AsyncIterator<unknown>;
+      return instrumentStream({ [Symbol.asyncIterator]: iterate }, span, recordOutputs, abortSignal, beforeSpanEnd);
+    };
+  });
+
+  return true;
+}
