@@ -675,7 +675,9 @@ describe('coding agent hint', () => {
     ])("doesn't say what Sentry will not get for %s", async (_, config) => {
       await build(config);
 
-      expectLine(/^\[sentry\] If you're setting up Sentry, it is strongly recommended to check your setup against /);
+      expectLine(
+        /^\[sentry\] Sentry only gets this app's request traces and logs if your setup turns them on\. The checklist shows how\. If you're setting up Sentry, /,
+      );
       expectLine(checklist);
     });
 

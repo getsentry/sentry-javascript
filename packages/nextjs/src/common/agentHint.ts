@@ -179,7 +179,7 @@ function hintText(tracingOn: Setting, logsOn: Setting, checklist: string): strin
   }
   const recommendation = `If you're setting up Sentry, it is strongly recommended to check your setup against ${official}`;
   if (unknown) {
-    return recommendation;
+    return `Sentry only gets this app's request traces and logs if your setup turns them on. The checklist shows how. ${recommendation}`;
   }
   const missing = tracingOn
     ? 'Sentry will get errors from this app but none of its logs.'
