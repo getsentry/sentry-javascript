@@ -56,6 +56,7 @@ export {
 } from './integrations/hapi';
 export { honoIntegration, honoMiddleware, wrapMiddlewareWithNamedSpan } from './integrations/hono';
 export type { HonoIntegrationOptions } from './integrations/hono';
+export { wrapVoidCacheableRender, wrapVoidPageAssetTags } from './integrations/void/pageTrace';
 export { koaIntegration } from './integrations/koa';
 export { orpcIntegration } from './integrations/orpc';
 export type { ORPCIntegrationOptions } from './integrations/orpc';
