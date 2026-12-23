@@ -94,7 +94,7 @@ export function registerVercelAiGenerationTests(version: '6' | '7', vercelAiVers
               expect(firstInvokeAgentSpan.attributes[SENTRY_OP]?.value).toBe('gen_ai.invoke_agent');
               expect(firstInvokeAgentSpan.attributes['vercel.ai.operationId']?.value).toBe('ai.generateText');
               expect(firstInvokeAgentSpan.attributes[GEN_AI_OUTPUT_MESSAGES]?.value).toBe(
-                '[{"role":"assistant","parts":[{"type":"text","content":"First span here!"}],"finish_reason":"stop"}]',
+                '[{"role":"assistant","parts":[{"type":"text","content":"First span here!"}]}]',
               );
 
               const firstGenerateContentSpan = spans.find(
@@ -138,8 +138,7 @@ export function registerVercelAiGenerationTests(version: '6' | '7', vercelAiVers
               expect(firstGenerateContentSpan.attributes[GEN_AI_INPUT_MESSAGES]?.value).toEqual(expect.any(String));
               expect(firstGenerateContentSpan!.attributes[GEN_AI_OUTPUT_MESSAGES]).toEqual({
                 type: 'string',
-                value:
-                  '[{"role":"assistant","parts":[{"type":"text","content":"First span here!"}],"finish_reason":"stop"}]',
+                value: '[{"role":"assistant","parts":[{"type":"text","content":"First span here!"}]}]',
               });
 
               const secondInvokeAgentSpan = spans.find(
@@ -174,8 +173,7 @@ export function registerVercelAiGenerationTests(version: '6' | '7', vercelAiVers
               });
               expect(secondInvokeAgentSpan!.attributes[GEN_AI_OUTPUT_MESSAGES]).toEqual({
                 type: 'string',
-                value:
-                  '[{"role":"assistant","parts":[{"type":"text","content":"Second span here!"}],"finish_reason":"stop"}]',
+                value: '[{"role":"assistant","parts":[{"type":"text","content":"Second span here!"}]}]',
               });
               expect(secondInvokeAgentSpan!.attributes[GEN_AI_INPUT_MESSAGES]).toEqual({
                 type: 'string',
@@ -226,7 +224,7 @@ export function registerVercelAiGenerationTests(version: '6' | '7', vercelAiVers
               expect(toolInvokeAgentSpan!.attributes[GEN_AI_OUTPUT_MESSAGES]).toEqual({
                 type: 'string',
                 value:
-                  '[{"role":"assistant","parts":[{"type":"tool_call","id":"call-1","name":"getWeather","arguments":"{\\"location\\":\\"San Francisco\\"}"}],"finish_reason":"tool_call"}]',
+                  '[{"role":"assistant","parts":[{"type":"tool_call","id":"call-1","name":"getWeather","arguments":"{\\"location\\":\\"San Francisco\\"}"}]}]',
               });
               expect(toolInvokeAgentSpan.status).toBe('ok');
 
@@ -403,7 +401,7 @@ export function registerVercelAiGenerationTests(version: '6' | '7', vercelAiVers
                 '[{"role":"user","content":"Where is the second span?"}]',
               );
               expect(secondInvokeAgentSpan.attributes[GEN_AI_OUTPUT_MESSAGES]?.value).toBe(
-                '[{"role":"assistant","parts":[{"type":"text","content":"Second span here!"}],"finish_reason":"stop"}]',
+                '[{"role":"assistant","parts":[{"type":"text","content":"Second span here!"}]}]',
               );
 
               const secondGenerateContentSpan = spans.find(
@@ -1274,7 +1272,7 @@ export function registerVercelAiStreamingTests(version: '6' | '7', vercelAiVersi
               expect(generateContent.attributes[GEN_AI_USAGE_TOTAL_TOKENS]?.value).toBe(30);
               expect(generateContent.attributes[GEN_AI_RESPONSE_FINISH_REASONS]?.value).toBe('["stop"]');
               expect(generateContent.attributes[GEN_AI_OUTPUT_MESSAGES]?.value).toBe(
-                '[{"role":"assistant","parts":[{"type":"text","content":"Stream response!"}],"finish_reason":"stop"}]',
+                '[{"role":"assistant","parts":[{"type":"text","content":"Stream response!"}]}]',
               );
               expect(generateContent.attributes[GEN_AI_RESPONSE_TIME_TO_FIRST_CHUNK]?.value).toEqual(
                 expect.any(Number),
@@ -1286,7 +1284,7 @@ export function registerVercelAiStreamingTests(version: '6' | '7', vercelAiVersi
               expect(invokeAgent.attributes[GEN_AI_USAGE_OUTPUT_TOKENS]?.value).toBe(20);
               expect(invokeAgent.attributes[GEN_AI_USAGE_TOTAL_TOKENS]?.value).toBe(30);
               expect(invokeAgent.attributes[GEN_AI_OUTPUT_MESSAGES]?.value).toBe(
-                '[{"role":"assistant","parts":[{"type":"text","content":"Stream response!"}],"finish_reason":"stop"}]',
+                '[{"role":"assistant","parts":[{"type":"text","content":"Stream response!"}]}]',
               );
             },
           })

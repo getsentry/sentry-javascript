@@ -215,7 +215,7 @@ describe('Mistral integration', () => {
         );
         expect(chatSpan!.attributes[GEN_AI_RESPONSE_TEXT]?.value).toBe('["Hello from Mistral mock!"]');
         expect(chatSpan!.attributes[GEN_AI_OUTPUT_MESSAGES]?.value).toBe(
-          '[{"role":"assistant","parts":[{"type":"text","content":"Hello from Mistral mock!"}],"finish_reason":"stop"}]',
+          '[{"role":"assistant","parts":[{"type":"text","content":"Hello from Mistral mock!"}]}]',
         );
       });
 
@@ -271,7 +271,7 @@ describe('Mistral integration', () => {
             expect(chatSpan!.attributes[GEN_AI_INPUT_MESSAGES]?.value).toContain('What is the capital of France?');
             expect(chatSpan!.attributes[GEN_AI_RESPONSE_TEXT]?.value).toBe('["Hello from Mistral mock!"]');
             expect(chatSpan!.attributes[GEN_AI_OUTPUT_MESSAGES]?.value).toBe(
-              '[{"role":"assistant","parts":[{"type":"text","content":"Hello from Mistral mock!"}],"finish_reason":"stop"}]',
+              '[{"role":"assistant","parts":[{"type":"text","content":"Hello from Mistral mock!"}]}]',
             );
           },
         })

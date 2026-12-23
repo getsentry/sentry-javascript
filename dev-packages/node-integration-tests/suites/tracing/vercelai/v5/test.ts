@@ -182,7 +182,7 @@ describe('Vercel AI integration (v5)', () => {
               expect(firstInvokeAgentSpan!.attributes[SENTRY_OP].value).toBe('gen_ai.invoke_agent');
               expect(firstInvokeAgentSpan!.attributes['vercel.ai.operationId'].value).toBe('ai.generateText');
               expect(firstInvokeAgentSpan!.attributes[GEN_AI_OUTPUT_MESSAGES].value).toBe(
-                '[{"role":"assistant","parts":[{"type":"text","content":"First span here!"}],"finish_reason":"stop"}]',
+                '[{"role":"assistant","parts":[{"type":"text","content":"First span here!"}]}]',
               );
 
               const firstGenerateContentSpan = spans.find(

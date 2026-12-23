@@ -253,7 +253,7 @@ function createMiddleware(
             span.setAttribute(GEN_AI_RESPONSE_ID, responseId);
           }
           if (recordOutputs) {
-            setOutputMessagesAttribute(span, { responseText: outputText, toolCalls: outputToolCalls, finishReason });
+            setOutputMessagesAttribute(span, { responseText: outputText, toolCalls: outputToolCalls });
           }
         }
       }

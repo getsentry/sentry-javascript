@@ -256,10 +256,9 @@ function addChoicesResponseAttributes(span: Span, choices: WorkersAiChoice[], re
     return;
   }
 
-  const messages = choices.map(({ message, finish_reason }) => ({
+  const messages = choices.map(({ message }) => ({
     responseText: typeof message?.content === 'string' ? message.content : undefined,
     toolCalls: message?.tool_calls,
-    finishReason: typeof finish_reason === 'string' ? finish_reason : undefined,
   }));
 
   setOutputMessagesAttribute(span, messages);

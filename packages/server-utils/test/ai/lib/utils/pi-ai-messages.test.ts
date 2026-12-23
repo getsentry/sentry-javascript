@@ -121,21 +121,17 @@ describe('convert pi-ai messages to gen_ai messages', () => {
     ]);
   });
 
-  it('maps an assistant message to an output message with its finish reason', () => {
+  it('maps an assistant message to an output message', () => {
     expect(
-      piAiAssistantMessageToGenAiMessage(
-        {
-          role: 'assistant',
-          content: [{ type: 'toolCall', id: 'call_1', name: 'get_weather', arguments: { city: 'Vienna' } }],
-        },
-        'tool_call',
-      ),
+      piAiAssistantMessageToGenAiMessage({
+        role: 'assistant',
+        content: [{ type: 'toolCall', id: 'call_1', name: 'get_weather', arguments: { city: 'Vienna' } }],
+      }),
     ).toStrictEqual({
       role: 'assistant',
       parts: [{ type: 'tool_call', id: 'call_1', name: 'get_weather', arguments: '{"city":"Vienna"}' }],
-      finish_reason: 'tool_call',
     });
-    expect(piAiAssistantMessageToGenAiMessage({ role: 'assistant', content: [] }, 'stop')).toBeUndefined();
+    expect(piAiAssistantMessageToGenAiMessage({ role: 'assistant', content: [] })).toBeUndefined();
   });
 
   it('replays positional system messages into the current system prompt and tools', () => {
