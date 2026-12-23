@@ -234,15 +234,19 @@ function erroringResponsesStream(model) {
 }
 
 // A refusal and a call of a tool with `type: 'custom'`, which takes free-form input.
+// Reasoning, server tools and generated images are output too, and a tool call can come before the text.
 const refusalOutput = [
+  { type: 'reasoning', id: 'rs_1', summary: [{ type: 'summary_text', text: 'The user wants the weather.' }] },
+  { type: 'custom_tool_call', id: 'ctc_1', call_id: 'call_2', name: 'run_query', input: 'weather Paris' },
+  { type: 'web_search_call', id: 'ws_1', status: 'completed' },
+  { type: 'image_generation_call', id: 'ig_1', status: 'completed', result: 'iVBORw0KGgo=' },
   {
     type: 'message',
     id: 'msg_1',
     role: 'assistant',
-    status: 'completed',
+    status: 'incomplete',
     content: [{ type: 'refusal', refusal: 'I cannot share the weather.' }],
   },
-  { type: 'custom_tool_call', id: 'ctc_1', call_id: 'call_2', name: 'run_query', input: 'weather Paris' },
 ];
 
 function startMockApi() {
@@ -313,7 +317,12 @@ function startMockApi() {
       streamSseEvents(res, events);
       return;
     }
-    res.send(responsesResult(model, model === 'openai/gpt-beta-responses' ? { output: refusalOutput } : {}));
+    const truncated = {
+      output: refusalOutput,
+      status: 'incomplete',
+      incomplete_details: { reason: 'max_output_tokens' },
+    };
+    res.send(responsesResult(model, model === 'openai/gpt-beta-responses' ? truncated : {}));
   });
 
   app.post('/embeddings', (req, res) => {
@@ -400,6 +409,15 @@ async function run() {
         input: [
           { role: 'system', content: 'Answer in one sentence.' },
           { role: 'user', content: 'What is the weather in Paris?' },
+          { type: 'function_call', callId: 'call_1', name: 'get_weather', arguments: '{"city":"Paris"}' },
+          { type: 'function_call_output', callId: 'call_1', output: 'Sunny, 25°C' },
+          {
+            role: 'user',
+            content: [
+              { type: 'input_text', text: 'And in this photo?' },
+              { type: 'input_image', imageUrl: 'data:image/png;base64,iVBORw0KGgo=', detail: 'auto' },
+            ],
+          },
         ],
       },
     });
