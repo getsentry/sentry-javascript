@@ -141,7 +141,6 @@ export const NO_AUTO_INSTRUMENTATION = [
   'suites/tracing/openrouter/test.ts',
   'suites/tracing/orchestrion-lazy-registration/test.ts',
   'suites/tracing/orpc/test.ts',
-  'suites/tracing/otel-api-version-mismatch/test.ts',
   'suites/tracing/pi-ai/test.ts',
   'suites/tracing/pi-durable/**',
   'suites/tracing/postgres/test.ts',

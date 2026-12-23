@@ -37,6 +37,11 @@
         "label": "node-express (tracer provider)"
       },
       {
+        "build-command": "E2E_TEST_OTEL_SETUP=true E2E_TEST_OTEL_API_MISMATCH=true pnpm test:build",
+        "assert-command": "E2E_TEST_OTEL_SETUP=true pnpm test:assert",
+        "label": "node-express (tracer provider, @opentelemetry/api version mismatch)"
+      },
+      {
         "assert-command": "E2E_TEST_TRACE_LIFECYCLE=static pnpm test:assert",
         "label": "node-express (static trace lifecycle)"
       }
