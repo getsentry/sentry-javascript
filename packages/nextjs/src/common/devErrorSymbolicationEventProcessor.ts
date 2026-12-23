@@ -172,6 +172,9 @@ export async function devErrorSymbolicationEventProcessor(event: Event, hint: Ev
   return event;
 }
 
+// On Windows, Next.js returns some paths with backslashes.
+const NODE_MODULES_PATH_REGEX = /node_modules[\\/]/;
+
 /**
  * Next.js omits the code frame of dependencies, even if it found their source file. Without that path, Sentry can't tell
  * that a frame of a Turbopack chunk is not app code.
@@ -182,7 +185,7 @@ function getVendorFrameLocation(
 ): Partial<StackFrame> | undefined {
   const file = originalStackFrame?.file;
   // For a chunk that it can't trace, Next.js returns the path of the chunk, which can be `…/node_modules_<hash>.js`.
-  if (!file?.includes('node_modules/') || frame.filename?.includes('node_modules/')) {
+  if (!file || !NODE_MODULES_PATH_REGEX.test(file) || NODE_MODULES_PATH_REGEX.test(frame.filename ?? '')) {
     return undefined;
   }
 
