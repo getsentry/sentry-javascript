@@ -28,7 +28,9 @@ import {
   filterCollectedUrl,
   HTTP_SPAN_NAME_FALLBACK,
 } from '@sentry/core';
-import type { AnyElysia, Elysia, ErrorContext, TraceHandler, TraceListener } from 'elysia';
+import type { AnyElysia, Elysia, ErrorContext } from 'elysia';
+import type { TraceHandler, TraceListener } from 'elysia/trace';
+import * as ElysiaTrace from 'elysia/trace';
 
 /**
  * The part of Elysia's request context that the lifecycle spans read. Elysia types
@@ -221,18 +223,24 @@ export function withElysia<T extends AnyElysia>(app: T, options: ElysiaHandlerOp
   }
   instrumentedApps.add(app);
 
+  const { trace } = ElysiaTrace as typeof ElysiaTrace & { trace?: () => AnyElysia };
+  if (trace) {
+    app.use(trace());
+  }
+
   // Use .wrap() to capture or create the root span for each request.
   // This is necessary because Elysia's .trace() callbacks run in a different
   // async context where getActiveSpan() returns undefined. By storing the root
   // span in a WeakMap keyed by the Request object, we can retrieve it in .trace().
-  // HigherOrderFunction type is not exported from elysia's main entry point,
-  // so we type the callback parameters directly.
-  app.wrap((fn: (...args: unknown[]) => unknown, request: Request) => {
-    if (isBun()) {
-      // On Bun there is no HTTP instrumentation, so we create a root span ourselves.
-      // Scope setup must happen inside the returned function so that it's active
-      // when Elysia calls the handler (not during .wrap() registration).
-      return (...args: unknown[]) => {
+  app.wrap(fn => {
+    // Elysia 1 types the wrapped fetch handler as returning Function.
+    const handler = fn as unknown as (request: Request, ...args: unknown[]) => Response | Promise<Response>;
+
+    return (request: Request, ...args: unknown[]) => {
+      if (isBun()) {
+        // On Bun there is no HTTP instrumentation, so we create a root span ourselves.
+        // Scope setup must happen inside the returned function so that it's active
+        // when Elysia calls the handler (not during .wrap() registration).
         return withIsolationScope(() => {
           return continueTrace(
             {
@@ -260,7 +268,7 @@ export function withElysia<T extends AnyElysia>(app: T, options: ElysiaHandlerOp
                 rootSpan => {
                   rootSpanForRequest.set(request, rootSpan);
                   try {
-                    const result = fn(...args);
+                    const result = handler(request, ...args);
                     if (result instanceof Promise) {
                       return result.then(
                         res => {
@@ -288,16 +296,16 @@ export function withElysia<T extends AnyElysia>(app: T, options: ElysiaHandlerOp
             },
           );
         });
-      };
-    }
+      }
 
-    // On Node.js, the HTTP instrumentation already creates a root span.
-    // We just capture its reference so .trace() can use it.
-    const activeSpan = getActiveSpan();
-    if (activeSpan) {
-      rootSpanForRequest.set(request, getRootSpan(activeSpan));
-    }
-    return fn;
+      // On Node.js, the HTTP instrumentation already creates a root span.
+      // We just capture its reference so .trace() can use it.
+      const activeSpan = getActiveSpan();
+      if (activeSpan) {
+        rootSpanForRequest.set(request, getRootSpan(activeSpan));
+      }
+      return handler(request, ...args);
+    };
   });
 
   // Use .trace() ONLY for span creation. The trace API is observational —

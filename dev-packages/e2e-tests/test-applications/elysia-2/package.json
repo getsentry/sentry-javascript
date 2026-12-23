@@ -1,0 +1,30 @@
+{
+  "name": "elysia-2-app",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "clean": "npx rimraf node_modules pnpm-lock.yaml",
+    "test:build": "pnpm install",
+    "test:assert": "pnpm test"
+  },
+  "dependencies": {
+    "@sentry/elysia": "file:../../packed/sentry-elysia-packed.tgz",
+    "elysia": "2.0.0-rc.9",
+    "@elysia/node": "2.0.0-rc.2"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.64.1",
+    "@sentry-internal/test-utils": "file:../../packed/sentry-internal-test-utils-packed.tgz",
+    "bun-types": "^1.2.9"
+  },
+  "sentryTest": {
+    "variants": [
+      {
+        "runtime": "bun",
+        "label": "elysia-2 (bun)"
+      }
+    ]
+  }
+}
