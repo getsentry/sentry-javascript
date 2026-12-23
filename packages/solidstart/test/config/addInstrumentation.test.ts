@@ -48,34 +48,6 @@ describe('addInstrumentationFileToBuild()', () => {
     expect(await fs.readFile(path.join(serverDir, 'instrument.server.mjs'), 'utf8')).toBe(preload);
   });
 
-  it.each(['js', 'mjs'])('copies only the release asset referenced by the preload (.%s)', async extension => {
-    const asset = `_sentry-release-injection-file-Q6gYC7bT.${extension}`;
-    await fs.writeFile(path.join(ssrDir, 'instrument.server.js'), `import "./assets/${asset}";`);
-    await fs.mkdir(path.join(ssrDir, 'assets'));
-    await fs.writeFile(path.join(ssrDir, 'assets', asset), 'globalThis.SENTRY_RELEASE = { id: "my-release" };');
-    await fs.writeFile(path.join(ssrDir, 'assets', `${asset}.map`), '{}');
-    await fs.writeFile(path.join(ssrDir, 'assets', '_sentry-release-injection-file-old.js'), '');
-
-    await closeBuild();
-
-    expect(await fs.readdir(path.join(serverDir, 'assets'))).toEqual([asset]);
-  });
-
-  it('warns if the release asset referenced by the preload is missing', async () => {
-    const warn = vi.spyOn(console, 'warn');
-    await fs.writeFile(
-      path.join(ssrDir, 'instrument.server.js'),
-      "import'./assets/_sentry-release-injection-file-missing.js';",
-    );
-
-    await closeBuild();
-
-    expect(warn).toHaveBeenCalledWith(
-      '[Sentry SolidStart withSentry] Failed to copy release injection file.',
-      expect.objectContaining({ code: 'ENOENT' }),
-    );
-  });
-
   it('warns when the server preload is missing', async () => {
     const warn = vi.spyOn(console, 'warn');
 

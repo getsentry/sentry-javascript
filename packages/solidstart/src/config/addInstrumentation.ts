@@ -12,7 +12,7 @@ export const staticHostPresets = ['github_pages'];
 export const serverFilePresets = ['netlify'];
 
 /**
- * Copies the server preload and any external Sentry release asset it imports into the Nitro output.
+ * Copies the server preload into the Nitro output.
  */
 export async function addInstrumentationFileToBuild(nitro: Nitro): Promise<void> {
   nitro.hooks.hook('close', async () => {
@@ -25,27 +25,8 @@ export async function addInstrumentationFileToBuild(nitro: Nitro): Promise<void>
     const serverDir = nitro.options.output.serverDir;
 
     try {
-      const ssrDir = path.resolve(buildDir, 'build', 'ssr');
-      const instrumentSource = path.join(ssrDir, 'instrument.server.js');
+      const instrumentSource = path.resolve(buildDir, 'build', 'ssr', 'instrument.server.js');
       const instrumentDestination = path.resolve(serverDir, 'instrument.server.mjs');
-      const preload = await fs.promises.readFile(instrumentSource, 'utf8');
-
-      // Vite can inline the release, in which case there may be no SSR assets directory.
-      const releaseAsset = /["']\.\/assets\/(_sentry-release-injection-file-[\w.-]+\.m?js)["']/.exec(preload)?.[1];
-      if (releaseAsset) {
-        try {
-          const assetsServerDir = path.join(serverDir, 'assets');
-          await fs.promises.mkdir(assetsServerDir, { recursive: true });
-          await fs.promises.copyFile(
-            path.join(ssrDir, 'assets', releaseAsset),
-            path.join(assetsServerDir, releaseAsset),
-          );
-        } catch (err) {
-          consoleSandbox(() => {
-            console.warn('[Sentry SolidStart withSentry] Failed to copy release injection file.', err);
-          });
-        }
-      }
 
       await fs.promises.copyFile(instrumentSource, instrumentDestination);
       consoleSandbox(() => {
