@@ -186,9 +186,9 @@ describe('_sentryCacheComponents', () => {
     expect(config.env?._sentryCacheComponents).toBe('true');
   });
 
-  it('is left unset otherwise', () => {
-    const config: NextConfigObject = {};
+  it.each([undefined, false])('is false when cacheComponents is %s', cacheComponents => {
+    const config: NextConfigObject = { cacheComponents };
     setUpBuildTimeVariables(config, {}, undefined);
-    expect(config.env?._sentryCacheComponents).toBeUndefined();
+    expect(config.env?._sentryCacheComponents).toBe('false');
   });
 });
