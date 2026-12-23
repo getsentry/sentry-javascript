@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { build } from 'vite';
+import { build, type Plugin } from 'vite';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { sentryVitePlugin } from '../../src/vite';
 import type { Options } from '../../src/core';
@@ -151,5 +151,64 @@ describe('sourcemaps.upload, sourcemaps.injectDebugIds and sourcemaps.delete (vi
 
     expect(maps).toHaveLength(2);
     expect(mockSourcemapUpload).toHaveBeenCalledTimes(1);
+  });
+
+  describe('source text in a Void app', () => {
+    // Void removes the text from the maps of a Worker, unless the resolved config sets `sourcemapExcludeSources`.
+    const voidStandIn: Plugin = {
+      name: 'void:worker-sourcemaps',
+      generateBundle: {
+        order: 'post',
+        handler(_options, bundle) {
+          const { output } = this.environment.config.build.rollupOptions;
+          if ([output].flat().some(entry => entry?.sourcemapExcludeSources !== undefined)) {
+            return;
+          }
+          for (const file of Object.values(bundle)) {
+            if (file.type === 'asset' && file.fileName.endsWith('.map')) {
+              file.source = JSON.stringify({ ...JSON.parse(String(file.source)), sourcesContent: undefined });
+            }
+          }
+        },
+      },
+    };
+
+    async function buildVoidApp(options: Options, sourcemapExcludeSources?: boolean): Promise<void> {
+      await build({
+        configFile: false,
+        logLevel: 'silent',
+        root,
+        plugins: [voidStandIn, sentryVitePlugin(options)],
+        build: {
+          outDir,
+          minify: false,
+          rollupOptions: { input: path.join(root, 'main.js'), output: { sourcemapExcludeSources } },
+        },
+      });
+    }
+
+    it('stays out of source maps that are kept in the build output', async () => {
+      await buildVoidApp({ ...credentials, sourcemaps: { delete: false } });
+
+      const maps = listFiles(outDir).filter(file => file.endsWith('.map'));
+      expect(maps).toHaveLength(2);
+      for (const map of maps) {
+        expect(fs.readFileSync(path.join(outDir, map), 'utf8')).not.toContain('sourcesContent');
+      }
+    });
+
+    it('is not uploaded when the app sets `sourcemapExcludeSources: true`', async () => {
+      const uploadedMaps: string[] = [];
+      mockSourcemapUpload.mockImplementationOnce(({ directory }: { directory: string }) => {
+        for (const file of listFiles(directory).filter(name => name.endsWith('.map'))) {
+          uploadedMaps.push(fs.readFileSync(path.join(directory, file), 'utf8'));
+        }
+      });
+
+      await buildVoidApp(credentials, true);
+
+      expect(uploadedMaps).toHaveLength(2);
+      expect(uploadedMaps.join()).not.toContain('export const answer');
+    });
   });
 });

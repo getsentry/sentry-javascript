@@ -4,7 +4,11 @@ import { getDeleteOption, getSdkDeleteSourceMaps } from '../core';
 import type { OutputMatch, RollupSourceMapSetting, SourceMapHandling } from '../rollup/source-map-handling';
 import { getOutputMatch, sourceMapKindFromRollupSetting } from '../rollup/source-map-handling';
 
-type BundlerOutput = OutputMatch & { dir?: string; sourcemap?: RollupSourceMapSetting };
+type BundlerOutput = OutputMatch & {
+  dir?: string;
+  sourcemap?: RollupSourceMapSetting;
+  sourcemapExcludeSources?: boolean;
+};
 type BundlerOutputOptions = BundlerOutput | BundlerOutput[] | undefined;
 
 type ViteBuildOptions = {
@@ -24,6 +28,7 @@ export type ViteResolvedConfig = {
   root: string;
   build: ViteBuildOptions;
   environments?: Record<string, { build: ViteBuildOptions }>;
+  plugins?: readonly { name?: string }[];
 };
 
 export type ViteSourceMapHooks = {
@@ -61,6 +66,23 @@ function getOutputs(root: string, build: ViteBuildOptions): EnvironmentOutput[] 
       ownSetting: output.sourcemap !== undefined,
     };
   });
+}
+
+/**
+ * Void removes the source text from the source maps of a Worker, unless the resolved config sets
+ * `sourcemapExcludeSources`. `false` is the bundler's default, so it only tells Void to keep the text.
+ */
+function keepSourceText(build: ViteBuildOptions): void {
+  const bundlerOptions = build.rolldownOptions ?? build.rollupOptions;
+  const configured = bundlerOptions?.output;
+  const outputs = Array.isArray(configured) ? configured : [configured ?? {}];
+
+  if (!bundlerOptions || outputs.some(output => output.sourcemapExcludeSources !== undefined)) {
+    return;
+  }
+
+  const updated = outputs.map(output => ({ ...output, sourcemapExcludeSources: false }));
+  bundlerOptions.output = Array.isArray(configured) ? updated : updated[0];
 }
 
 /**
@@ -115,6 +137,7 @@ export function createViteSourceMapHooks(
 
     configResolved: config => {
       const environments = config.environments ?? { client: { build: config.build } };
+      const isVoid = config.plugins?.some(plugin => plugin.name?.startsWith('void:'));
 
       for (const [name, environment] of Object.entries(environments)) {
         const { kind, decision } = decisions.get(name) ?? decisions.get('*') ?? { kind: 'unset', decision: NO_CHANGE };
@@ -125,6 +148,7 @@ export function createViteSourceMapHooks(
         const removeAll =
           normalizedOptions.sourcemaps?.delete === true ||
           getSdkDeleteSourceMaps(normalizedOptions, environmentName) === true;
+        let deletesAllOutputs = true;
 
         for (const output of getOutputs(config.root, environment.build)) {
           // Hidden maps of an output's own setting are removed when the user
@@ -135,6 +159,7 @@ export function createViteSourceMapHooks(
             const outputKind = sourceMapKindFromRollupSetting(output.sourcemap);
             const removeAllSourceMaps = removeAll && (outputKind === 'hidden' || outputKind === 'visible');
             const deleteAfterUpload = deleteOption === true && (outputKind === 'hidden' || removeAllSourceMaps);
+            deletesAllOutputs &&= deleteAfterUpload;
             sourceMapHandling.setDecision(output.destination, {
               match: output.match,
               kind: outputKind,
@@ -153,9 +178,16 @@ export function createViteSourceMapHooks(
               `Source maps of the "${name}" environment are set to ${JSON.stringify(output.sourcemap)}. Not removing them after upload.`,
             );
             sourceMapHandling.setDecision(output.destination, { match: output.match, kind, decision: NO_CHANGE });
+            deletesAllOutputs = false;
           } else {
             sourceMapHandling.setDecision(output.destination, { match: output.match, kind, decision });
+            deletesAllOutputs &&= decision.deleteAfterUpload;
           }
+        }
+
+        // Maps that stay in the output are deployed with the Worker, so the text stays out of them.
+        if (isVoid && deletesAllOutputs) {
+          keepSourceText(environment.build);
         }
       }
     },
