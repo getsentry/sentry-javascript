@@ -4,8 +4,5 @@
   "main": "index.ts",
   "compatibility_date": "2025-06-17",
   "compatibility_flags": ["nodejs_compat", "enable_ctx_exports"],
-  "durable_objects": {
-    "bindings": [{ "name": "COUNTER_NAMESPACE", "class_name": "Counter" }],
-  },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Counter"] }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Counter", "Session"] }],
 }

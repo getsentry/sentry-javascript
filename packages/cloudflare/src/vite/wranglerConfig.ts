@@ -46,6 +46,9 @@ export interface ResolvedWorkerConfig {
 // Same rule as `@cloudflare/vite-plugin`: only these extensions mark `main` as a file path.
 export const ENTRY_FILE_REGEX = /\.(?:m?[jt]s|[jt]sx)$/;
 
+// A Durable Object export in one of these states has no class in the Worker anymore.
+export const REMOVED_DURABLE_OBJECT_STATES = ['deleted', 'renamed', 'transferred'];
+
 /** Stands in for a class name where a binding targets the module's default export. */
 export const DEFAULT_EXPORT = Symbol('defaultExport');
 
@@ -103,7 +106,7 @@ export async function resolveWranglerConfig(
       name: raw.name,
       compatibilityDate: raw.compatibility_date,
       main: raw.main && ENTRY_FILE_REGEX.test(raw.main) ? resolve(configDir, raw.main) : raw.main,
-      durableObjects: collectClassBindings(raw.durable_objects?.bindings),
+      durableObjects: collectDurableObjects(raw),
       workflows: collectClassBindings(raw.workflows),
       workerEntrypoints: collectSelfBoundEntrypoints(raw),
       sameWorkerBindings: collectSameWorkerBindings(raw),
@@ -176,5 +179,44 @@ function collectClassBindings(
     seenClassNames.add(binding.class_name);
     result.push({ name: binding.name, className: binding.class_name });
   }
+  return result;
+}
+
+/**
+ * The Durable Object classes of this worker: the classes of its bindings, and the classes that only
+ * `migrations` or `exports` declare. `ctx.exports` reaches those without a binding.
+ */
+function collectDurableObjects(raw: Unstable_Config): Array<{ name: string; className: string }> {
+  const result = collectClassBindings(raw.durable_objects?.bindings);
+  const classNames = new Set<string>();
+
+  for (const migration of raw.migrations ?? []) {
+    for (const className of [...(migration.new_classes ?? []), ...(migration.new_sqlite_classes ?? [])]) {
+      classNames.add(className);
+    }
+    for (const { from, to } of migration.renamed_classes ?? []) {
+      classNames.delete(from);
+      classNames.add(to);
+    }
+    for (const { to } of migration.transferred_classes ?? []) {
+      classNames.add(to);
+    }
+    for (const className of migration.deleted_classes ?? []) {
+      classNames.delete(className);
+    }
+  }
+
+  for (const [exportName, entry] of Object.entries(raw.exports ?? {})) {
+    if (entry.type === 'durable-object' && !(entry.state && REMOVED_DURABLE_OBJECT_STATES.includes(entry.state))) {
+      classNames.add(exportName);
+    }
+  }
+
+  for (const className of classNames) {
+    if (!result.some(durableObject => durableObject.className === className)) {
+      result.push({ name: className, className });
+    }
+  }
+
   return result;
 }
