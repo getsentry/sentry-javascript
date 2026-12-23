@@ -107,8 +107,8 @@ export { parameterize, fmt } from './utils/parameterize';
 export type { HandleTunnelRequestOptions } from './utils/tunnelForward';
 export { handleTunnelRequest } from './utils/tunnelForward';
 export { applyBrowserTunnelDefaults, getTunnelPath, normalizeTunnelBasePath } from './utils/tunnel';
-export { getServedTunnel as _INTERNAL_getServedTunnel } from './utils/tunnel';
-export { vercelWaitUntil as _INTERNAL_vercelWaitUntil } from './utils/vercelWaitUntil';
+export { getServedTunnel } from './utils/tunnel';
+export { vercelWaitUntil } from './utils/vercelWaitUntil';
 export { addAutoIpAddressToSession } from './utils/ipAddress';
 export {
   convertSpanLinksForEnvelope,

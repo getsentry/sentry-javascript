@@ -8,7 +8,7 @@ import {
   getMainCarrier,
   GLOBAL_OBJ,
   setHttpStatus,
-  _INTERNAL_vercelWaitUntil as vercelWaitUntil,
+  vercelWaitUntil,
 } from '@sentry/core';
 import type { ServerResponse } from 'http';
 import { DEBUG_BUILD } from '../debug-build';

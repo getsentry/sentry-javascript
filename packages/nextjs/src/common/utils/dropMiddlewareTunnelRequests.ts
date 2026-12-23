@@ -6,7 +6,7 @@ import {
   getClient,
   isSentryRequestUrl,
   type Span,
-  _INTERNAL_getServedTunnel as getServedTunnel,
+  getServedTunnel,
 } from '@sentry/core';
 import { ATTR_NEXT_ROUTE, ATTR_NEXT_SPAN_TYPE } from '../nextSpanAttributes';
 import {

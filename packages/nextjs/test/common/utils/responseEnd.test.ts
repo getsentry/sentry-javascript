@@ -10,7 +10,7 @@ vi.mock('@sentry/core', async () => {
       log: vi.fn(),
     },
     flush: vi.fn(),
-    _INTERNAL_vercelWaitUntil: vi.fn(),
+    vercelWaitUntil: vi.fn(),
   };
 });
 
@@ -42,12 +42,12 @@ describe('responseEnd utils', () => {
       expect(cfWaitUntilMock).toHaveBeenCalledTimes(1);
 
       // Should not call vercelWaitUntil when Cloudflare is available
-      const { _INTERNAL_vercelWaitUntil: vercelWaitUntil } = await import('@sentry/core');
+      const { vercelWaitUntil } = await import('@sentry/core');
       expect(vercelWaitUntil).not.toHaveBeenCalled();
     });
 
     it('should use vercelWaitUntil when Cloudflare context is not available', async () => {
-      const { _INTERNAL_vercelWaitUntil: vercelWaitUntil } = await import('@sentry/core');
+      const { vercelWaitUntil } = await import('@sentry/core');
       const testTask = Promise.resolve('test');
 
       waitUntil(testTask);
@@ -80,12 +80,12 @@ describe('responseEnd utils', () => {
       expect(cfWaitUntilMock).toHaveBeenCalledTimes(1);
 
       // Should not use Vercel
-      const { _INTERNAL_vercelWaitUntil: vercelWaitUntil } = await import('@sentry/core');
+      const { vercelWaitUntil } = await import('@sentry/core');
       expect(vercelWaitUntil).not.toHaveBeenCalled();
     });
 
     it('should handle errors gracefully when waitUntil is called with a rejected promise', async () => {
-      const { _INTERNAL_vercelWaitUntil: vercelWaitUntil } = await import('@sentry/core');
+      const { vercelWaitUntil } = await import('@sentry/core');
       const testTask = Promise.reject(new Error('test error'));
 
       // Should not throw synchronously

@@ -17,7 +17,7 @@ function serveTunnel(paths: string[], basePath?: string): void {
 vi.mock('@sentry/core', async requireActual => {
   return {
     ...(await requireActual<any>()),
-    _INTERNAL_getServedTunnel: () => served.tunnel,
+    getServedTunnel: () => served.tunnel,
     getClient: () => ({
       getOptions: () => ({}),
     }),
