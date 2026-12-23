@@ -45,9 +45,8 @@ export default Sentry.withSentry(
         stream: true,
       });
 
-      // Workers usually hand a stream on as a response body. `tee()` keeps a copy, as for logging the reply.
-      const [body] = stream.tee();
-      return new Response(await new Response(body.toReadableStream()).text());
+      // Workers usually hand the stream on as a response body.
+      return new Response(await new Response(stream.toReadableStream()).text());
     },
   },
 );

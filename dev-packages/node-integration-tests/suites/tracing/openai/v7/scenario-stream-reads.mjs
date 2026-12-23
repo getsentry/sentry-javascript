@@ -48,10 +48,6 @@ async function run() {
     const createChat = () =>
       client.chat.completions.create({ model: 'gpt-4', messages: [{ role: 'user', content: 'Hi' }], stream: true });
 
-    const [left, right] = (await createChat()).tee();
-    await drain(left);
-    await drain(right);
-
     const responses = await client.responses.create({ model: 'gpt-4', input: 'Hi', stream: true });
     await drain(responses.toReadableStream());
 
