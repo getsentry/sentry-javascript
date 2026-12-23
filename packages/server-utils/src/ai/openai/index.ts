@@ -24,8 +24,8 @@ import {
 } from '../core/utils';
 import { runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
 import { OPENAI_METHOD_REGISTRY } from './constants';
-import { instrumentStream } from './streaming';
-import type { ChatCompletionChunk, OpenAiCallInfo, OpenAiOptions, OpenAIStream, ResponseStreamingEvent } from './types';
+import { instrumentStreamInPlace } from './streaming';
+import type { OpenAiCallInfo, OpenAiOptions } from './types';
 import { getDecisionInputMessages } from './mapping';
 import { addResponseAttributes, extractRequestParameters } from './utils';
 
@@ -183,13 +183,15 @@ function instrumentMethod<T extends unknown[], R>(
         return (async () => {
           try {
             const result = await originalResult;
-            return instrumentStream(
-              result as OpenAIStream<ChatCompletionChunk | ResponseStreamingEvent>,
-              span,
-              recordOutputs,
-              abortSignal,
-              streamResult => runGenAiSpanEnd(options, span, call, streamResult),
-            ) as unknown as R;
+            if (
+              !instrumentStreamInPlace(result, span, recordOutputs, abortSignal, streamResult =>
+                runGenAiSpanEnd(options, span, call, streamResult),
+              )
+            ) {
+              runGenAiSpanEnd(options, span, call, { response: result });
+              span.end();
+            }
+            return result;
           } catch (error) {
             span.setStatus(getErrorStatus(abortSignal));
             runGenAiSpanEnd(options, span, call, { error });
