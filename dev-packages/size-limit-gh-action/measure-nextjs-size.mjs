@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { getPackedTarballs } from '../e2e-tests/lib/packedTarballUtils.mjs';
-import { measureNextjsOutput, NEXTJS_SIZES_FILE_PATH } from './utils/nextjs-size.mjs';
+import { measureNextjsOutput, NEXTJS_SIZE_SCENARIOS, NEXTJS_SIZES_FILE_PATH } from './utils/nextjs-size.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const FIXTURE = path.join(import.meta.dirname, 'fixtures/nextjs');
@@ -44,12 +44,23 @@ try {
 
   execFileSync('pnpm', ['install', '--no-frozen-lockfile', '--ignore-scripts'], { cwd: directory, stdio: 'inherit' });
   const next = path.join(directory, 'node_modules/next/dist/bin/next');
-  execFileSync(process.execPath, [next, 'build', '--experimental-build-mode=compile'], {
-    cwd: directory,
-    stdio: 'inherit',
-    env: { ...process.env, NEXT_TELEMETRY_DISABLED: '1', SENTRY_RELEASE: 'sentry-size-fixture' },
-  });
-  const results = measureNextjsOutput(path.join(directory, '.next'));
+  const results = [];
+  for (const scenario of NEXTJS_SIZE_SCENARIOS) {
+    process.stdout.write(`Measuring ${scenario.name}\n`);
+    fs.copyFileSync(path.join(FIXTURE, scenario.instrumentation), path.join(directory, 'instrumentation-client.js'));
+    fs.rmSync(path.join(directory, '.next'), { recursive: true, force: true });
+    execFileSync(process.execPath, [next, 'build', '--experimental-build-mode=compile'], {
+      cwd: directory,
+      stdio: 'inherit',
+      env: {
+        ...process.env,
+        NEXT_TELEMETRY_DISABLED: '1',
+        SENTRY_RELEASE: 'sentry-size-fixture',
+        SENTRY_AGENT_HINTS: '0',
+      },
+    });
+    results.push(...measureNextjsOutput(path.join(directory, '.next'), scenario));
+  }
   fs.writeFileSync(args.output, JSON.stringify(results, null, 2));
   process.stdout.write(`${JSON.stringify(results, null, 2)}\n`);
 } finally {

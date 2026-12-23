@@ -3,7 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { describe, expect, it, onTestFinished } from 'vitest';
-import { measureNextjsOutput, NEXTJS_SIZE_CHECKS } from '../dev-packages/size-limit-gh-action/utils/nextjs-size.mjs';
+import {
+  measureNextjsOutput,
+  NEXTJS_SIZE_CHECKS,
+  NEXTJS_SIZE_SCENARIOS,
+} from '../dev-packages/size-limit-gh-action/utils/nextjs-size.mjs';
 import { getSizeIncreases, parseResults } from '../dev-packages/size-limit-gh-action/utils/results.mjs';
 
 function createOutput(files, chunks) {
@@ -56,5 +60,17 @@ describe('Next.js initial client size', () => {
 
     expect(getSizeIncreases(base, current, NEXTJS_SIZE_CHECKS)).toEqual([{ name: gzip.name, increase: 7000 }]);
     expect(getSizeIncreases({}, current, NEXTJS_SIZE_CHECKS)).toEqual([]);
+  });
+
+  it('reports both scenarios and only gates their gzip increases', () => {
+    const directory = createOutput(['static/chunks/sdk.js'], { 'static/chunks/sdk.js': 'sentry.javascript.nextjs' });
+    const results = NEXTJS_SIZE_SCENARIOS.flatMap(scenario => measureNextjsOutput(directory, scenario));
+    const current = parseResults(JSON.stringify(results));
+    const base = Object.fromEntries(results.map(({ name, size }) => [name, { name, size: size - 501 }]));
+
+    expect(results).toHaveLength(4);
+    expect(getSizeIncreases(base, current, NEXTJS_SIZE_CHECKS).map(({ name }) => name)).toEqual(
+      NEXTJS_SIZE_SCENARIOS.map(({ name }) => name),
+    );
   });
 });

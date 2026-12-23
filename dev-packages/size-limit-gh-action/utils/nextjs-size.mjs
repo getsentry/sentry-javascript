@@ -3,12 +3,16 @@ import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 
 export const NEXTJS_SIZES_FILE_PATH = path.resolve(import.meta.dirname, '../nextjs-sizes.json');
-export const NEXTJS_SIZE_CHECKS = [
-  { name: '@sentry/nextjs (Turbopack initial client JS)', gzip: true },
-  { name: '@sentry/nextjs (Turbopack initial client JS) - uncompressed', gzip: false },
+export const NEXTJS_SIZE_SCENARIOS = [
+  { name: '@sentry/nextjs (Turbopack, errors only)', instrumentation: 'instrumentation-client.errors.js' },
+  { name: '@sentry/nextjs (Turbopack, tracing)', instrumentation: 'instrumentation-client.js' },
 ];
+export const NEXTJS_SIZE_CHECKS = NEXTJS_SIZE_SCENARIOS.flatMap(({ name }) => [
+  { name, gzip: true },
+  { name: `${name} - uncompressed`, gzip: false },
+]);
 
-export function measureNextjsOutput(directory) {
+export function measureNextjsOutput(directory, scenario = NEXTJS_SIZE_SCENARIOS[0]) {
   const { rootMainFiles } = JSON.parse(fs.readFileSync(path.join(directory, 'build-manifest.json'), 'utf8'));
   if (!Array.isArray(rootMainFiles) || rootMainFiles.length === 0) {
     throw new Error('Next.js build manifest has no initial client files.');
@@ -28,7 +32,7 @@ export function measureNextjsOutput(directory) {
   const gzip = chunks.reduce((total, chunk) => total + gzipSync(chunk, { level: 9 }).length, 0);
   const raw = chunks.reduce((total, chunk) => total + chunk.length, 0);
   return [
-    { name: NEXTJS_SIZE_CHECKS[0].name, size: gzip },
-    { name: NEXTJS_SIZE_CHECKS[1].name, size: raw },
+    { name: scenario.name, size: gzip },
+    { name: `${scenario.name} - uncompressed`, size: raw },
   ];
 }
