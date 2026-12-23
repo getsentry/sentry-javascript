@@ -65,6 +65,11 @@ class ContinuousProfiler {
 
     switch (this._profileLifecycle) {
       case 'trace': {
+        // Creating the native profiler walks all compiled code, so only sampled instances pay for it up front.
+        // Manual mode creates it on the first profiler.startProfiler() call instead.
+        if (this._sampled) {
+          CpuProfilerBindings.prepare();
+        }
         this._startTraceLifecycleProfiling();
         break;
       }

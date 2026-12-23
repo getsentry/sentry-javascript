@@ -14,3 +14,9 @@ Sentry.init({
 
   integrations: [window.Replay],
 });
+
+// Replay links an error only after the response arrives, so tests wait for this instead of the request.
+window._sentEvents = 0;
+Sentry.getClient().on('afterSendEvent', () => {
+  window._sentEvents++;
+});

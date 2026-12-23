@@ -3,13 +3,24 @@ import { collectStreamedSpansUntilSegment, waitForError } from '@sentry-internal
 
 const APP_NAME = 'nestjs-12';
 
-test('Sends exception to Sentry', async ({ baseURL }) => {
+test('Sends exception to Sentry once', async ({ baseURL }) => {
+  let errorEventCount = 0;
+
   const errorEventPromise = waitForError(APP_NAME, event => {
     return !event.type && event.exception?.values?.[0]?.value === 'This is an exception with id 123';
   });
 
+  const nextErrorEventPromise = waitForError(APP_NAME, event => {
+    const value = event.exception?.values?.[0]?.value;
+    if (value === 'This is an exception with id 123') {
+      errorEventCount++;
+    }
+    return value === 'This is an exception with id after-123';
+  });
+
   const response = await fetch(`${baseURL}/test-exception/123`);
   expect(response.status).toBe(500);
+  expect(await response.json()).toEqual({ statusCode: 500, message: 'Internal server error' });
 
   const errorEvent = await errorEventPromise;
 
@@ -17,7 +28,7 @@ test('Sends exception to Sentry', async ({ baseURL }) => {
   expect(errorEvent.exception?.values?.[0]?.value).toBe('This is an exception with id 123');
   expect(errorEvent.exception?.values?.[0]?.mechanism).toEqual({
     handled: false,
-    type: 'auto.http.nestjs.global_filter',
+    type: 'auto.http.nestjs.default_filter',
   });
 
   expect(errorEvent.request).toEqual({
@@ -34,6 +45,12 @@ test('Sends exception to Sentry', async ({ baseURL }) => {
     span_id: expect.stringMatching(/[a-f0-9]{16}/),
     parent_span_id: expect.stringMatching(/[a-f0-9]{16}/),
   });
+
+  await fetch(`${baseURL}/flush`);
+  await fetch(`${baseURL}/test-exception/after-123`);
+  await nextErrorEventPromise;
+
+  expect(errorEventCount).toBe(1);
 });
 
 test('Uses the parameterized route as transaction of an exception thrown in a guard', async ({ baseURL }) => {

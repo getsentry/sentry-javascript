@@ -11,11 +11,10 @@ import {
 } from '@sentry/conventions/attributes';
 import { CACHE_GET, CACHE_PUT, HANDLER, HTTP_SERVER } from '@sentry/conventions/op';
 import { afterAll, describe, expect, vi } from 'vitest';
-import { supports } from '../../../utils';
 import { cleanupChildProcesses, createEsmTests } from '../../../utils/runner';
 
-// h3 v2 and srvx are ESM-only and require Node >= 20.
-describe.runIf(supports({ min: 20 }))('nitro integrations', () => {
+// h3 v2 and srvx are ESM-only.
+describe('nitro integrations', () => {
   afterAll(() => {
     cleanupChildProcesses();
   });

@@ -7,6 +7,7 @@ it('Basic error in fetch handler', async ({ signal }) => {
     .expect(
       eventEnvelope(
         {
+          transaction: 'GET /',
           level: 'error',
           exception: {
             values: [

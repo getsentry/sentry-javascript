@@ -57,12 +57,14 @@ function emplace<T extends LRUMap<K, V>, K extends string, V>(map: T, key: K, co
  * - anything that is not a JavaScript or TypeScript source file. Frame filenames come
  *   from the parsed `error.stack` string, which application code can overwrite with
  *   external input, so we must not read arbitrary files off the filesystem.
+ * - UNC paths (`\\host\share`), because on Windows reading one opens an SMB connection.
  */
 function shouldSkipContextLinesForFile(path: string): boolean {
   if (path.startsWith('node:')) return true;
   if (path.startsWith('data:')) return true;
+  if (/^[\\/]{2}/.test(path)) return true;
 
-  const pathname = stripUrlQueryAndFragment(path).toLowerCase();
+  const pathname = path.toLowerCase();
   if (pathname.endsWith('.min.js')) return true;
   if (pathname.endsWith('.min.cjs')) return true;
   if (pathname.endsWith('.min.mjs')) return true;
@@ -237,7 +239,7 @@ async function addSourceContext(event: Event, contextLines: number): Promise<Eve
       // outermost frame and closer to where the exception has occurred (poor mans priority)
       for (let i = exception.stacktrace.frames.length - 1; i >= 0; i--) {
         const frame: StackFrame | undefined = exception.stacktrace.frames[i];
-        const filename = frame?.filename;
+        const filename = frame?.filename && stripUrlQueryAndFragment(frame.filename);
 
         if (
           !frame ||
@@ -314,7 +316,7 @@ function addSourceContextToFrames(
   for (const frame of frames) {
     // Only add context if we have a filename and it hasn't already been added
     if (frame.filename && frame.context_line === undefined && typeof frame.lineno === 'number') {
-      const contents = cache.get(frame.filename);
+      const contents = cache.get(stripUrlQueryAndFragment(frame.filename));
       if (contents === undefined) {
         continue;
       }

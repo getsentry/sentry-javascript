@@ -97,7 +97,13 @@ jobs:
         working-directory: ${{ runner.temp }}/test-application
         run: |
           if [ -f docker-compose.yml ]; then
-            docker compose up -d --wait
+            if ! docker compose up -d --wait; then
+              # Docker restarts a container that exits, so only the restart count and the full logs show the first exit.
+              docker compose ps -a
+              docker inspect --format '{{.Name}} restarts={{.RestartCount}} health={{json .State.Health}}' $(docker compose ps -aq)
+              docker compose logs
+              exit 1
+            fi
           fi
 
       # Installs Playwright while the app builds. Keep it right before the build: the runner sets up a background

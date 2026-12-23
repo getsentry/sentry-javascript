@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import type { SerializedStreamedSpan } from '@sentry/core';
+import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { createRunner } from '../../../../runner';
 import { getSpanOp, getSpansFromEnvelope } from '../../../../spanUtils';
 
@@ -12,7 +13,7 @@ it('propagates trace from worker to durable object', async ({ signal }) => {
       const segmentSpan = getSpansFromEnvelope(envelope).find(span => span.is_segment);
 
       expect(getSpanOp(segmentSpan!)).toBe('http.server');
-      expect(segmentSpan?.attributes['sentry.origin']).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
+      expect(segmentSpan?.attributes[SENTRY_ORIGIN]).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
       // `/hello` is a raw URL, so the streamed segment name keeps the method only.
       expect(segmentSpan?.attributes['url.path']).toEqual({ type: 'string', value: '/hello' });
       doSpan = segmentSpan;
@@ -21,7 +22,7 @@ it('propagates trace from worker to durable object', async ({ signal }) => {
       const segmentSpan = getSpansFromEnvelope(envelope).find(span => span.is_segment);
 
       expect(getSpanOp(segmentSpan!)).toBe('http.server');
-      expect(segmentSpan?.attributes['sentry.origin']).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
+      expect(segmentSpan?.attributes[SENTRY_ORIGIN]).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
       expect(segmentSpan?.name).toBe('GET /');
       workerSpan = segmentSpan;
     })
@@ -76,7 +77,7 @@ it('propagates trace from queue handler to durable object', async ({ signal }) =
       const segmentSpan = getSpansFromEnvelope(envelope).find(span => span.is_segment);
 
       expect(getSpanOp(segmentSpan!)).toBe('http.server');
-      expect(segmentSpan?.attributes['sentry.origin']).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
+      expect(segmentSpan?.attributes[SENTRY_ORIGIN]).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
       expect(segmentSpan?.attributes['url.path']).toEqual({ type: 'string', value: '/hello' });
       doSpan = segmentSpan;
     })
@@ -85,7 +86,7 @@ it('propagates trace from queue handler to durable object', async ({ signal }) =
 
       expect(segmentSpan?.name).toBe('process my-queue');
       expect(getSpanOp(segmentSpan!)).toBe('queue.process');
-      expect(segmentSpan?.attributes['sentry.origin']).toEqual({
+      expect(segmentSpan?.attributes[SENTRY_ORIGIN]).toEqual({
         type: 'string',
         value: 'auto.faas.cloudflare.queue',
       });
@@ -96,7 +97,7 @@ it('propagates trace from queue handler to durable object', async ({ signal }) =
       const segmentSpan = getSpansFromEnvelope(envelope).find(span => span.is_segment);
 
       expect(getSpanOp(segmentSpan!)).toBe('http.server');
-      expect(segmentSpan?.attributes['sentry.origin']).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
+      expect(segmentSpan?.attributes[SENTRY_ORIGIN]).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
       expect(segmentSpan?.attributes['url.path']).toEqual({ type: 'string', value: '/queue/send' });
     })
     .unordered()
@@ -120,7 +121,7 @@ it('propagates trace from scheduled handler to durable object', async ({ signal 
       const segmentSpan = getSpansFromEnvelope(envelope).find(span => span.is_segment);
 
       expect(getSpanOp(segmentSpan!)).toBe('http.server');
-      expect(segmentSpan?.attributes['sentry.origin']).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
+      expect(segmentSpan?.attributes[SENTRY_ORIGIN]).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
       expect(segmentSpan?.attributes['url.path']).toEqual({ type: 'string', value: '/hello' });
       doSpan = segmentSpan;
     })
@@ -128,7 +129,7 @@ it('propagates trace from scheduled handler to durable object', async ({ signal 
       const segmentSpan = getSpansFromEnvelope(envelope).find(span => span.is_segment);
 
       expect(getSpanOp(segmentSpan!)).toBe('function');
-      expect(segmentSpan?.attributes['sentry.origin']).toEqual({
+      expect(segmentSpan?.attributes[SENTRY_ORIGIN]).toEqual({
         type: 'string',
         value: 'auto.faas.cloudflare.scheduled',
       });

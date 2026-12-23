@@ -1,11 +1,7 @@
 import { expect } from '@playwright/test';
 import type { Event } from '@sentry/core';
 import { sentryTest } from '../../../../utils/fixtures';
-import { getMultipleSentryEnvelopeRequests } from '../../../../utils/helpers';
-
-function delay(ms: number) {
-  return new Promise(resolve => setTimeout(resolve, ms));
-}
+import { getMultipleSentryEnvelopeRequests, waitForOfflineQueueLength } from '../../../../utils/helpers';
 
 sentryTest('should queue and retry events when they fail to send', async ({ getLocalTestUrl, page }) => {
   // makeBrowserOfflineTransport is not included in any CDN bundles
@@ -26,7 +22,7 @@ sentryTest('should queue and retry events when they fail to send', async ({ getL
     return route.abort();
   });
   await page.goto(url);
-  await delay(1_000);
+  await waitForOfflineQueueLength(page, 1);
   await page.unroute(/ingest\.sentry\.io/);
 
   expect(abortedCount).toBe(1);

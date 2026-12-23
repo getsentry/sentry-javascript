@@ -69,6 +69,7 @@ const NO_FETCH_INSTRUMENTATION = [
   'suites/tracing/requests/fetch-sampled-no-active-span/test.ts',
   'suites/tracing/requests/fetch-sentry-requests/test.ts',
   'suites/tracing/requests/fetch-unsampled/test.ts',
+  'suites/tracing/requests/spotlight-no-dsn/test.ts',
   'suites/tracing/requests/traceparent/test.ts',
 ];
 

@@ -2,6 +2,4 @@
   export let data;
 </script>
 
-<p>
-  Message from API: {data.myMessage}
-</p>
+<p>Message from API: {data.myMessage}</p>

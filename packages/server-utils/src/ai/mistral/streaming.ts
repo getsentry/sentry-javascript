@@ -1,10 +1,10 @@
 import type { Span } from '@sentry/core';
 import type { GenAiSpanResult } from '../core/span-hooks';
+import { contentToString } from '../core/message-content';
 import { endStreamSpan, getErrorStatus, setOutputMessagesAttribute } from '../core/utils';
 import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
 import { traceEventStream } from '../core/trace-event-stream';
 import type { MistralCompletionChunk, MistralToolCall } from './types';
-import { contentToString } from './utils';
 
 /**
  * State accumulated while consuming a Mistral event stream.

@@ -17,9 +17,7 @@ async function run() {
       query: 'query GetHello {hello}',
     });
 
-    setTimeout(() => {
-      apolloServer.stop();
-    }, 500);
+    await apolloServer.stop();
   });
 }
 

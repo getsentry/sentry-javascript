@@ -1,12 +1,24 @@
-import { Controller, Get, UseFilters } from '@nestjs/common';
+import { Controller, Get, Param, UseFilters } from '@nestjs/common';
 import { flush } from '@sentry/nestjs';
 import { ExampleExceptionLocalFilter } from './example-local.exception';
 import { ExampleLocalFilter } from './example-local.filter';
 import { ExampleExceptionSpecificFilter } from './example-specific.exception';
+import { ExampleSuperFilter } from './example-super.filter';
 
 @Controller()
 @UseFilters(ExampleLocalFilter)
 export class AppController {
+  @Get('test-exception/:id')
+  testException(@Param('id') id: string) {
+    throw new Error(`This is an exception with id ${id}`);
+  }
+
+  @Get('test-string-exception-super-filter')
+  @UseFilters(ExampleSuperFilter)
+  testStringExceptionSuperFilter() {
+    throw 'This is a thrown string';
+  }
+
   @Get('flush')
   async flush() {
     await flush();

@@ -17,7 +17,8 @@
     "@nestjs/core": "^11.0.0",
     "@nestjs/platform-express": "^11.0.0",
     "@nestjs/bullmq": "^11.0.0",
-    "bullmq": "^5.0.0",
+    "bullmq": "^6.0.0",
+    "ioredis": "^5.0.0",
     "@sentry/nestjs": "file:../../packed/sentry-nestjs-packed.tgz",
     "reflect-metadata": "^0.2.0",
     "rxjs": "^7.8.1"

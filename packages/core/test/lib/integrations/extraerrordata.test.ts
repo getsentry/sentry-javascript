@@ -268,12 +268,6 @@ describe('ExtraErrorData()', () => {
   });
 
   it('captures Error causes when captureErrorCause = true (default)', () => {
-    // Error.cause is only available from node 16 upwards
-    const nodeMajorVersion = parseInt(process.versions.node.split('.')[0]!);
-    if (nodeMajorVersion < 16) {
-      return;
-    }
-
     const extraErrorDataWithCauseCapture = extraErrorDataIntegration();
 
     // @ts-expect-error The typing .d.ts library we have installed isn't aware of Error.cause yet
@@ -297,12 +291,6 @@ describe('ExtraErrorData()', () => {
   });
 
   it("doesn't capture Error causes when captureErrorCause != true", () => {
-    // Error.cause is only available from node 16 upwards
-    const nodeMajorVersion = parseInt(process.versions.node.split('.')[0]!);
-    if (nodeMajorVersion < 16) {
-      return;
-    }
-
     const extraErrorDataWithoutCauseCapture = extraErrorDataIntegration({ captureErrorCause: false });
 
     // @ts-expect-error The typing .d.ts library we have installed isn't aware of Error.cause yet
