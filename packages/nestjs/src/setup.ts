@@ -157,12 +157,11 @@ class SentryTracingInterceptor implements NestInterceptor {
 }
 Injectable()(SentryTracingInterceptor);
 
-// TODO(v12): remove
 /**
  * Global filter to handle exceptions and report them to Sentry.
  *
- * @deprecated Remove this filter from your app. Unhandled errors in HTTP, GraphQL, WebSocket and microservice handlers
- * are reported without it. It will be removed in v12.
+ * The SDK also reports unhandled errors without this filter, so you can remove it.
+ * In an ESM app, keep it if you cannot load `instrument.js` (containing `Sentry.init()`) with `node --import`.
  */
 class SentryGlobalFilter extends BaseExceptionFilter {
   // No constructor with parameters: the build emits no `design:paramtypes`, so Nest >=12.4.1 would warn on boot.
@@ -280,9 +279,7 @@ class SentryGlobalFilter extends BaseExceptionFilter {
     return super.catch(exception, host);
   }
 }
-// oxlint-disable-next-line typescript/no-deprecated
 Catch()(SentryGlobalFilter);
-// oxlint-disable-next-line typescript/no-deprecated
 export { SentryGlobalFilter };
 
 /**

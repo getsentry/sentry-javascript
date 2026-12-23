@@ -31,7 +31,7 @@ Work in this release was contributed by @Mathe-S, @hanneslipusch, and @okxint. T
   `@sentry/nestjs` now reports unhandled errors in HTTP, GraphQL, WebSocket and microservice (RPC) handlers without `SentryGlobalFilter`.
   `HttpException`, `WsException`, `RpcException` and errors that Nest answers with a 4xx status are not reported.
 
-  `SentryGlobalFilter` is now deprecated and will be removed in v12. Remove it from your app.
+  You can remove `SentryGlobalFilter` from your app. In an ESM app, keep it if you cannot load `instrument.js` with `node --import`.
 
 - **feat(astro): Deprecate `trackClientIp` ([#27786](https://github.com/getsentry/sentry-javascript/pull/27786))**
 
