@@ -82,7 +82,7 @@ describe('captureTracingEvents with `middleware: false`', () => {
     expect(activeSpan?.attributes[SENTRY_ORIGIN]).toBe('auto.http.nitro.h3');
   });
 
-  it('names the errors of the request after the h3 route', async () => {
+  it('sets the transaction name for errors to the h3 route', async () => {
     const transactionName = await withIsolationScope(async isolationScope => {
       await traceH3Request('route');
       return isolationScope.getScopeData().transactionName;
@@ -91,7 +91,7 @@ describe('captureTracingEvents with `middleware: false`', () => {
     expect(transactionName).toBe('GET /api/users/:id');
   });
 
-  it('keeps the name of the errors of the request for a catch-all route', async () => {
+  it('keeps the transaction name for errors when only a catch-all route matches', async () => {
     const transactionName = await withIsolationScope(async isolationScope => {
       isolationScope.setTransactionName('GET /api/users/42');
       await traceH3Request('route', createH3Event('/**'));
