@@ -2,7 +2,9 @@ import type { Span, SpanAttributeValue } from '@sentry/core';
 import { isObjectLike, stringify } from '@sentry/core';
 import {
   GEN_AI_COST_TOTAL_TOKENS,
+  GEN_AI_EMBEDDINGS_INPUT,
   GEN_AI_INPUT_MESSAGES,
+  GEN_AI_OUTPUT_MESSAGES,
   GEN_AI_OPERATION_NAME,
   GEN_AI_PROVIDER_NAME,
   GEN_AI_REQUEST_FREQUENCY_PENALTY,
@@ -21,7 +23,12 @@ import {
   GEN_AI_USAGE_REASONING_OUTPUT_TOKENS,
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
-import { GEN_AI_REQUEST_STREAM_ATTRIBUTE } from '../core/gen-ai-attributes';
+import { getEvaluationInputMessages, getEvaluationOutputMessages } from '../core/decide';
+import {
+  GEN_AI_REQUEST_DIMENSIONS_ATTRIBUTE,
+  GEN_AI_REQUEST_ENCODING_FORMAT_ATTRIBUTE,
+  GEN_AI_REQUEST_STREAM_ATTRIBUTE,
+} from '../core/gen-ai-attributes';
 import type { GenAiOutputMessage } from '../core/utils';
 import { contentToString } from '../core/message-content';
 import {
@@ -33,12 +40,15 @@ import {
 import { OPENROUTER_ORIGIN, OPENROUTER_PROVIDER_NAME } from './constants';
 
 /**
- * Reads the request body from the first argument of a `send` method. The SDK nests the body under a key such as
+ * Reads the request body from the first argument of an SDK method. The SDK nests the body under a key such as
  * `chatRequest`, next to the request headers.
  */
-export function getRequestBody(args: unknown[] | undefined, key: string): Record<string, unknown> | undefined {
+export function getRequestBody(args: unknown[] | undefined, keys: string[]): Record<string, unknown> | undefined {
   const request = args?.[0];
-  return isObjectLike(request) && isObjectLike(request[key]) ? request[key] : undefined;
+  if (!isObjectLike(request)) {
+    return undefined;
+  }
+  return keys.map(key => request[key]).find(isObjectLike);
 }
 
 /**
@@ -87,7 +97,13 @@ export function extractRequestAttributes(
   }
   if (typeof request.seed === 'number') attributes[GEN_AI_REQUEST_SEED] = request.seed;
 
-  if (recordInputs) {
+  if (operationName === 'embeddings') {
+    Object.assign(attributes, getEmbeddingsAttributes(request, recordInputs));
+  } else if (operationName === 'decide') {
+    if (recordInputs) {
+      attributes[GEN_AI_INPUT_MESSAGES] = getEvaluationInputMessages(request);
+    }
+  } else if (recordInputs) {
     if (Array.isArray(request.tools) && request.tools.length > 0) {
       attributes[GEN_AI_TOOL_DEFINITIONS] = stringify(request.tools);
     }
@@ -114,7 +130,20 @@ export function extractRequestAttributes(
   return attributes as Record<string, SpanAttributeValue>;
 }
 
-/** Records a chat completion or a Responses API response as the SDK returns it, with camelCase fields. */
+function getEmbeddingsAttributes(request: Record<string, unknown>, recordInputs: boolean): Record<string, unknown> {
+  const attributes: Record<string, unknown> = {};
+  if (typeof request.dimensions === 'number') attributes[GEN_AI_REQUEST_DIMENSIONS_ATTRIBUTE] = request.dimensions;
+  if (typeof request.encodingFormat === 'string') {
+    attributes[GEN_AI_REQUEST_ENCODING_FORMAT_ATTRIBUTE] = request.encodingFormat;
+  }
+  const { input } = request;
+  if (recordInputs && input != null && input !== '' && !(Array.isArray(input) && input.length === 0)) {
+    attributes[GEN_AI_EMBEDDINGS_INPUT] = stringify(input, String);
+  }
+  return attributes;
+}
+
+/** Records the response of a method as the SDK returns it, with camelCase fields. */
 export function addResponseAttributes(span: Span, result: unknown, recordOutputs: boolean): void {
   if (!isObjectLike(result)) {
     return;
@@ -131,6 +160,16 @@ export function addResponseAttributes(span: Span, result: unknown, recordOutputs
 
   if (Array.isArray(result.output)) {
     addResponsesOutput(span, result, result.output, attrs, recordOutputs);
+    return;
+  }
+
+  // A decision answers each question of the request, keyed like the questions.
+  if (isObjectLike(result.answers)) {
+    const outputMessages = recordOutputs ? getEvaluationOutputMessages(result.answers) : undefined;
+    if (outputMessages) {
+      attrs[GEN_AI_OUTPUT_MESSAGES] = outputMessages;
+    }
+    span.setAttributes(attrs);
     return;
   }
 

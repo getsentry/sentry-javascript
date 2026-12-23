@@ -316,6 +316,28 @@ function startMockApi() {
     res.send(responsesResult(model, model === 'openai/gpt-beta-responses' ? { output: refusalOutput } : {}));
   });
 
+  app.post('/embeddings', (req, res) => {
+    res.send({
+      id: 'emb-1',
+      object: 'list',
+      model: req.body.model,
+      data: req.body.input.map((_text, index) => ({ object: 'embedding', index, embedding: [0.1, 0.2, 0.3] })),
+      usage: { prompt_tokens: 9, total_tokens: 9, cost: 0.01 },
+    });
+  });
+
+  app.post('/api/alpha/decisions', (req, res) => {
+    res.send({
+      id: 'dec-1',
+      model: req.body.model,
+      answers: {
+        sunny: { type: 'noul', noul: 0.92, confidence: 0.9 },
+        season: { type: 'choice', choice: 'summer', probabilities: { summer: 0.8, winter: 0.2 } },
+      },
+      usage: { input_tokens: 40, output_tokens: 2, cost: 0.03 },
+    });
+  });
+
   return startMockServer(app);
 }
 
@@ -381,6 +403,30 @@ async function run() {
         ],
       },
     });
+
+    await client.embeddings.generate({
+      requestBody: {
+        model: 'openai/text-embedding-3-small',
+        input: ['Paris is sunny.', 'Berlin is rainy.'],
+        dimensions: 3,
+        encodingFormat: 'float',
+      },
+    });
+
+    // `alpha.decisions` has its own server, so it ignores the client's `serverURL`.
+    await client.alpha.decisions.create(
+      {
+        decisionsRequest: {
+          model: 'openai/gpt-decide',
+          state: 'The forecast for Paris says 25°C and clear skies all week.',
+          questions: {
+            sunny: { type: 'noul', instructions: 'Will it be sunny in Paris?' },
+            season: { type: 'choice', criteria: { summer: 'June to August', winter: 'December to February' } },
+          },
+        },
+      },
+      { serverURL: server.url },
+    );
 
     for (const model of ['openai/gpt-responses-stream', 'openai/gpt-responses-failed', 'openai/gpt-responses-error']) {
       const stream = await client.responses.send({ responsesRequest: { ...responsesRequest, model, stream: true } });
