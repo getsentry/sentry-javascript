@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createRpcPropagationResolver } from '../../src/utils/bindingPropagation';
+import { createExportRpcPropagationResolver, createRpcPropagationResolver } from '../../src/utils/bindingPropagation';
 
 describe('createRpcPropagationResolver', () => {
   it('propagates to nothing when no options are available', () => {
@@ -59,5 +59,33 @@ describe('createRpcPropagationResolver', () => {
 
     expect(shouldPropagate('SVC_ORDERS')).toBe(true);
     expect(shouldPropagate('SVC_USERS')).toBe(true);
+  });
+
+  it('does not propagate to a binding with the name of an export of the Vite plugin', () => {
+    const shouldPropagate = createRpcPropagationResolver({ _rpcTracePropagationExports: ['Counter'] });
+
+    expect(shouldPropagate('COUNTER')).toBe(false);
+    expect(shouldPropagate('Counter')).toBe(false);
+  });
+});
+
+describe('createExportRpcPropagationResolver', () => {
+  it('propagates to the export names of the Vite plugin, with an exact match', () => {
+    const shouldPropagate = createExportRpcPropagationResolver({ _rpcTracePropagationExports: ['Counter'] });
+
+    expect(shouldPropagate('Counter')).toBe(true);
+    expect(shouldPropagate('COUNTER')).toBe(false);
+    expect(shouldPropagate('CounterArchive')).toBe(false);
+  });
+
+  it('propagates to the export names in rpcTracePropagationBindings too', () => {
+    const shouldPropagate = createExportRpcPropagationResolver({
+      rpcTracePropagationBindings: ['Orders'],
+      _rpcTracePropagationExports: ['Counter'],
+    });
+
+    expect(shouldPropagate('Orders')).toBe(true);
+    expect(shouldPropagate('Counter')).toBe(true);
+    expect(shouldPropagate('Session')).toBe(false);
   });
 });

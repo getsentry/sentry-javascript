@@ -218,6 +218,43 @@ describe('resolveWranglerConfig', () => {
     expect(result!.config.durableObjects).toEqual([{ name: 'LOCAL', className: 'LocalDO' }]);
   });
 
+  it('reads the Durable Object classes that the migrations leave, also without a binding', async () => {
+    const dir = writeTempDir({
+      'wrangler.json': JSON.stringify({
+        main: 'src/index.ts',
+        durable_objects: { bindings: [{ name: 'ROOM', class_name: 'ChatRoom' }] },
+        migrations: [
+          { tag: 'v1', new_sqlite_classes: ['ChatRoom', 'Counter', 'Session'] },
+          { tag: 'v2', renamed_classes: [{ from: 'Counter', to: 'RateLimiter' }], deleted_classes: ['Session'] },
+        ],
+      }),
+    });
+
+    const result = await resolveWranglerConfig(dir);
+
+    expect(result!.config.durableObjects).toEqual([
+      { name: 'ROOM', className: 'ChatRoom' },
+      { name: 'RateLimiter', className: 'RateLimiter' },
+    ]);
+  });
+
+  it('reads the live Durable Object entries of `exports`', async () => {
+    const dir = writeTempDir({
+      'wrangler.json': JSON.stringify({
+        main: 'src/index.ts',
+        exports: {
+          Counter: { type: 'durable-object', storage: 'sqlite' },
+          Session: { type: 'durable-object', state: 'deleted' },
+          Greeter: { type: 'worker' },
+        },
+      }),
+    });
+
+    const result = await resolveWranglerConfig(dir);
+
+    expect(result!.config.durableObjects).toEqual([{ name: 'Counter', className: 'Counter' }]);
+  });
+
   it('uses only the active environment DO bindings (does not union across envs)', async () => {
     // wrangler flattens to the active environment (top level here, since no
     // CLOUDFLARE_ENV), matching what the deployed Worker actually binds. A

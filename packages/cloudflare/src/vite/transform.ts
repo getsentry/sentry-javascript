@@ -1,3 +1,4 @@
+/* eslint-disable max-lines */
 import {
   applyEdits,
   type BaseNode,
@@ -82,6 +83,11 @@ export interface TransformContext {
   /** @see {@link import('./wranglerConfig').WorkerConfig.sameWorkerBindings} */
   sameWorkerBindings?: readonly SameWorkerBinding[];
   /**
+   * Export names of the Durable Objects of this worker. The ones that this transform wraps go into
+   * `_rpcTracePropagationExports`, so RPC calls to them through `ctx.exports` carry the trace.
+   */
+  durableObjectExports?: readonly string[];
+  /**
    * Sources of the modules that the entry re-exports with `export * from` and that get their classes wrapped in
    * their own transform, after this one (the `worker.exports` file of a Void app). A same-worker binding to a
    * class that the entry does not have is then added at run time, when one of these modules exports an
@@ -138,6 +144,8 @@ export function applyAutoInstrumentTransforms(
   rewrite: RewriteState = createRewriteState(code),
 ): TransformResult | undefined {
   const sameWorkerBindings = ctx.sameWorkerBindings ?? [];
+  const durableObjectExports = ctx.durableObjectExports ?? [];
+  const mergesOptions = sameWorkerBindings.length > 0 || durableObjectExports.length > 0;
   const state: TransformState = {
     rewrite,
     wrappedClasses: new Set<string>(),
@@ -146,7 +154,7 @@ export function applyAutoInstrumentTransforms(
     agentClasses: ctx.agentClasses ?? new Set<string>(),
     workerEntrypointClasses: detectWorkerEntrypointClasses(ast),
     // The identifier must be chosen before wrapping, which bindings survive is only known after.
-    optionsFn: sameWorkerBindings.length > 0 ? MERGED_OPTIONS_IDENTIFIER : ctx.optionsFn,
+    optionsFn: mergesOptions ? MERGED_OPTIONS_IDENTIFIER : ctx.optionsFn,
     autoWrapped: new Set<ExportName>(),
     manuallyWrappedLocals: collectManuallyWrappedLocals(ast, Object.values(WRAPPER_METHODS)),
     declaringStatements: collectDeclaringStatements(ast),
@@ -172,9 +180,15 @@ export function applyAutoInstrumentTransforms(
 
   if (rewrite.needsImport) {
     // `prepend` inserts before earlier prepends, yielding: Sentry import, options import, declaration.
-    if (sameWorkerBindings.length > 0) {
+    if (mergesOptions) {
       rewrite.prepend(
-        buildMergedOptionsDeclaration(sameWorkerBindings, ctx.optionsFn, state, ctx.separatelyWrappedModules ?? []),
+        buildMergedOptionsDeclaration(
+          sameWorkerBindings,
+          durableObjectExports,
+          ctx.optionsFn,
+          state,
+          ctx.separatelyWrappedModules ?? [],
+        ),
       );
     }
     if (ctx.optionsImport) rewrite.prepend(ctx.optionsImport);
@@ -217,8 +231,8 @@ interface TransformState {
   optionsFn: string;
   /**
    * Export names wrapped by this transform, so their options can be extended with
-   * `rpcTracePropagationBindings`. Hand-wrapped exports stay out, they keep the options they were
-   * wrapped with. `wrappedClasses` counts both.
+   * `rpcTracePropagationBindings` and `_rpcTracePropagationExports`. Hand-wrapped exports stay out,
+   * they keep the options they were wrapped with. `wrappedClasses` counts both.
    */
   autoWrapped: Set<ExportName>;
   /**
@@ -232,50 +246,71 @@ interface TransformState {
 }
 
 /**
- * Builds the callback that merges same-worker binding names into `rpcTracePropagationBindings` at
- * runtime, the options object only exists once the callback runs with `env`. Only bindings whose
- * class this transform wrapped survive, a hand-wrapped class runs on its own options.
+ * Builds the callback that merges same-worker binding names into `rpcTracePropagationBindings`, and
+ * the export names of the Durable Objects into `_rpcTracePropagationExports`, at runtime. The options
+ * object only exists once the callback runs with `env`. Only names whose class this transform wrapped
+ * survive, a hand-wrapped class runs on its own options.
  */
 function buildMergedOptionsDeclaration(
   sameWorkerBindings: readonly SameWorkerBinding[],
+  durableObjectExports: readonly string[],
   optionsFn: string,
   state: TransformState,
   separatelyWrappedModules: readonly string[],
 ): string {
-  const names = sameWorkerBindings
-    .filter(({ className }) => state.autoWrapped.has(className))
-    .map(({ bindingName }) => stringifyForCodeInjection(bindingName));
+  const namespaces = separatelyWrappedModules.map((_, index) => `__SENTRY_SEPARATELY_WRAPPED_${index}__`);
+  const exportBindings = durableObjectExports.map(name => ({ bindingName: name, className: name }));
 
   // This module does not have these classes. Only the run time knows if a later transform wrapped them, and a
   // receiver that is not instrumented would get the trace argument as a real argument.
-  const separatelyWrapped = separatelyWrappedModules.length
-    ? sameWorkerBindings.filter(
-        ({ className }) => typeof className === 'string' && !state.wrappedClasses.has(className),
-      )
-    : [];
+  const isSeparatelyWrapped = ({ className }: SameWorkerBinding): boolean =>
+    namespaces.length > 0 && typeof className === 'string' && !state.wrappedClasses.has(className);
 
-  let imports = '';
-  if (separatelyWrapped.length) {
-    const namespaces = separatelyWrappedModules.map((source, index) => {
-      const namespace = `__SENTRY_SEPARATELY_WRAPPED_${index}__`;
-      imports += `import * as ${namespace} from ${stringifyForCodeInjection(source)};\n`;
-      return namespace;
-    });
-    const pairs = separatelyWrapped.map(
-      ({ bindingName, className }) =>
-        `[${stringifyForCodeInjection(bindingName)}, ${stringifyForCodeInjection(className)}]`,
-    );
-    names.push(`...__SENTRY__._INTERNAL_instrumentedBindings([${pairs.join(', ')}], ${namespaces.join(', ')})`);
+  const instrumentedNames = (bindings: readonly SameWorkerBinding[]): string[] => {
+    const names = bindings
+      .filter(({ className }) => state.autoWrapped.has(className))
+      .map(({ bindingName }) => stringifyForCodeInjection(bindingName));
+
+    const pairs = bindings
+      .filter(isSeparatelyWrapped)
+      .map(
+        ({ bindingName, className }) =>
+          `[${stringifyForCodeInjection(bindingName)}, ${stringifyForCodeInjection(className)}]`,
+      );
+    if (pairs.length) {
+      names.push(`...__SENTRY__._INTERNAL_instrumentedBindings([${pairs.join(', ')}], ${namespaces.join(', ')})`);
+    }
+
+    return names;
+  };
+
+  const bindingNames = instrumentedNames(sameWorkerBindings);
+  const exportNames = instrumentedNames(exportBindings);
+
+  if (!bindingNames.length && !exportNames.length) {
+    return `const ${MERGED_OPTIONS_IDENTIFIER} = ${optionsFn};\n`;
   }
 
-  if (!names.length) {
-    return `const ${MERGED_OPTIONS_IDENTIFIER} = ${optionsFn};\n`;
+  const imports = [...sameWorkerBindings, ...exportBindings].some(isSeparatelyWrapped)
+    ? separatelyWrappedModules
+        .map((source, index) => `import * as ${namespaces[index]} from ${stringifyForCodeInjection(source)};\n`)
+        .join('')
+    : '';
+
+  const merged = ['...opts'];
+  if (bindingNames.length) {
+    merged.push(
+      `rpcTracePropagationBindings: [${bindingNames.join(', ')}, ...(opts?.rpcTracePropagationBindings ?? [])]`,
+    );
+  }
+  if (exportNames.length) {
+    merged.push(`_rpcTracePropagationExports: [${exportNames.join(', ')}]`);
   }
 
   return (
     `${imports}const ${MERGED_OPTIONS_IDENTIFIER} = (env) => { ` +
     `const opts = (${optionsFn})(env); ` +
-    `return { ...opts, rpcTracePropagationBindings: [${names.join(', ')}, ...(opts?.rpcTracePropagationBindings ?? [])] }; };\n`
+    `return { ${merged.join(', ')} }; };\n`
   );
 }
 

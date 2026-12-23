@@ -19,3 +19,21 @@ it('propagates the trace over an RPC call to a Durable Object reached through ct
   expect(workerSpan).toBeDefined();
   expect(durableObjectSpan?.parent_span_id).toBe(workerSpan?.span_id);
 });
+
+it('propagates the trace over an RPC call that a Durable Object makes through ctx.exports', async ({ signal }) => {
+  const runner = createRunner(__dirname).start(signal);
+
+  const spansPromise = runner.collectStreamedSpans(
+    spansOfTrace => spansOfTrace.filter(span => span.is_segment).length === 3,
+  );
+
+  const response = await runner.makeRequest<{ count: number; argumentCount: number }>('get', '/visit');
+  expect(response).toEqual({ count: 1, argumentCount: 1 });
+
+  const rpcSpans = (await spansPromise).filter(span => span.is_segment && getSpanOp(span) === 'rpc');
+  const sessionSpan = rpcSpans.find(span => span.name === 'recordVisit');
+  const counterSpan = rpcSpans.find(span => span.name === 'increment');
+
+  expect(sessionSpan).toBeDefined();
+  expect(counterSpan?.parent_span_id).toBe(sessionSpan?.span_id);
+});
