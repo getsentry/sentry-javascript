@@ -69,9 +69,7 @@ export function setUpBuildTimeVariables(
   }
 
   // The client only waits for a late trace meta tag when a document can resume a prerendered shell.
-  if (userNextConfig.cacheComponents) {
-    buildTimeVariables._sentryCacheComponents = 'true';
-  }
+  buildTimeVariables._sentryCacheComponents = userNextConfig.cacheComponents ? 'true' : 'false';
 
   if (userSentryOptions.deterministicPrerenders) {
     buildTimeVariables._sentryDeterministicPrerenders = 'true';
