@@ -1,5 +1,6 @@
 import * as diagnosticsChannel from 'node:diagnostics_channel';
 import { addNonEnumerableProperty, captureException, debug, isObjectLike, startInactiveSpan } from '@sentry/core';
+import type { Mechanism } from '@sentry/core';
 import type { OrchestrionChannelContext } from '@sentry/server-utils';
 import { bindTracingChannelToSpan } from '@sentry/server-utils';
 import { nestjsChannels as CHANNELS } from '@sentry/server-utils/orchestrion/config';
@@ -117,24 +118,48 @@ function isAnsweredBelow500(filter: unknown, exception: unknown): boolean {
   );
 }
 
+type DefaultFilterMechanism = Pick<Mechanism, 'type' | 'data'>;
+
+/** The mechanism for an exception in a context that is not HTTP, RPC or WebSocket (`ExternalExceptionFilter`). */
+function getExternalContextMechanism(args: unknown[]): DefaultFilterMechanism {
+  const host = args[1];
+  const contextType = isObjectLike(host) && typeof host.getType === 'function' ? host.getType() : undefined;
+  if (contextType === 'graphql') {
+    return { type: 'auto.graphql.nestjs.default_filter' };
+  }
+  return {
+    type: 'auto.function.nestjs.default_filter',
+    ...(typeof contextType === 'string' && { data: { context_type: contextType } }),
+  };
+}
+
+interface DefaultFilterChannelOptions {
+  /** A function when the mechanism depends on the arguments of the hooked method. */
+  mechanism: string | ((args: unknown[]) => DefaultFilterMechanism);
+  /** The position of the exception in the arguments of the hooked method. */
+  exceptionIndex?: number;
+  shouldIgnore?: (filter: unknown, exception: unknown) => boolean;
+}
+
 /**
- * Subscribe to a channel on one of Nest's default exception filters and report the exception it receives as
- * `arguments[0]`. Nest still logs the exception and writes the response.
+ * Subscribe to a channel on one of Nest's default exception filters and report the exception it receives.
+ * Nest still logs the exception and writes the response.
  */
 function subscribeDefaultFilterChannel(
   channelName: string,
-  mechanismType: string,
-  shouldIgnore: (filter: unknown, exception: unknown) => boolean = () => false,
+  { mechanism, exceptionIndex = 0, shouldIgnore = () => false }: DefaultFilterChannelOptions,
 ): void {
   diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(channelName).subscribe({
     start(data) {
       // Node rethrows an error from a subscriber as an uncaught exception.
       try {
-        const exception = data.arguments[0];
+        const exception = data.arguments[exceptionIndex];
         if (isExpectedError(exception) || filterReportsExceptions(data.self) || shouldIgnore(data.self, exception)) {
           return;
         }
-        captureException(exception, { mechanism: { handled: false, type: mechanismType } });
+        const { type, ...mechanismRest } =
+          typeof mechanism === 'string' ? { type: mechanism } : mechanism(data.arguments);
+        captureException(exception, { mechanism: { handled: false, type, ...mechanismRest } });
       } catch (e) {
         DEBUG_BUILD && debug.error('[Nest] Failed to capture an unhandled exception:', e);
       }
@@ -212,12 +237,16 @@ export function subscribeToNestChannels(): void {
     },
   });
 
-  subscribeDefaultFilterChannel(
-    CHANNELS.NESTJS_HTTP_UNKNOWN_ERROR,
-    'auto.http.nestjs.default_filter',
-    isAnsweredBelow500,
-  );
-  subscribeDefaultFilterChannel(CHANNELS.NESTJS_RPC_EXCEPTION, 'auto.rpc.nestjs.default_filter');
+  subscribeDefaultFilterChannel(CHANNELS.NESTJS_HTTP_UNKNOWN_ERROR, {
+    mechanism: 'auto.http.nestjs.default_filter',
+    shouldIgnore: isAnsweredBelow500,
+  });
+  subscribeDefaultFilterChannel(CHANNELS.NESTJS_RPC_EXCEPTION, { mechanism: 'auto.rpc.nestjs.default_filter' });
+  subscribeDefaultFilterChannel(CHANNELS.NESTJS_WS_EXCEPTION, {
+    mechanism: 'auto.websocket.nestjs.default_filter',
+    exceptionIndex: 1,
+  });
+  subscribeDefaultFilterChannel(CHANNELS.NESTJS_EXTERNAL_EXCEPTION, { mechanism: getExternalContextMechanism });
 
   // @Injectable (middleware/guard/pipe/interceptor) and @Catch
   // (exception filter): both decorators share the

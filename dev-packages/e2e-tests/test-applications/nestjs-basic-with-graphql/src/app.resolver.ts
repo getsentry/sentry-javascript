@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { Query, Resolver } from '@nestjs/graphql';
 
 @Resolver()
@@ -10,5 +11,10 @@ export class AppResolver {
   @Query(() => String)
   error(): string {
     throw new Error('This is an exception!');
+  }
+
+  @Query(() => String)
+  expectedError(): string {
+    throw new BadRequestException('This is an expected exception!');
   }
 }

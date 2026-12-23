@@ -39,10 +39,27 @@ test('Automatically captures unexpected errors in WebSocket gateway handlers', a
   expect(error.exception?.values?.[0]?.value).toBe('This is an exception in a WebSocket handler');
   expect(error.exception?.values?.[0]?.mechanism).toEqual({
     handled: false,
-    type: 'auto.ws.nestjs.global_filter',
+    type: 'auto.websocket.nestjs.default_filter',
   });
 
   socket.disconnect();
+});
+
+test('Captures an unexpected error in a context that is not HTTP, RPC or WebSocket', async ({ baseURL }) => {
+  const errorPromise = waitForError('nestjs-websockets', event => {
+    return event.exception?.values?.[0]?.value === 'This is an exception in an external context';
+  });
+
+  const response = await fetch(`${baseURL}/test-external-context-exception`);
+  expect(await response.json()).toEqual({ toolError: 'This is an exception in an external context' });
+
+  const error = await errorPromise;
+
+  expect(error.exception?.values?.[0]?.mechanism).toEqual({
+    handled: false,
+    type: 'auto.function.nestjs.default_filter',
+    data: { context_type: 'mcp' },
+  });
 });
 
 // There is no good mechanism to verify that an event was NOT sent to Sentry.
@@ -71,6 +88,34 @@ test('Does not automatically capture expected WebSocket exceptions', async ({ ba
   socket.emit('test-ws-exception', {});
   socket.emit('test-manual-capture', {});
   await manualCapturePromise;
+
+  expect(errorEventOccurred).toBe(false);
+
+  socket.disconnect();
+});
+
+// The marker is a different error than in the test above, because the SDK drops an event that repeats the previous one.
+test('Does not automatically capture a subclass of IntrinsicException', async ({ baseURL }) => {
+  let errorEventOccurred = false;
+
+  waitForError('nestjs-websockets', event => {
+    if (!event.type && event.exception?.values?.[0]?.value === 'Expected intrinsic exception') {
+      errorEventOccurred = true;
+    }
+
+    return false;
+  });
+
+  const markerPromise = waitForError('nestjs-websockets', event => {
+    return event.exception?.values?.[0]?.value === 'This is an exception in a WebSocket handler';
+  });
+
+  const socket = io(baseURL!);
+  await new Promise<void>(resolve => socket.on('connect', resolve));
+
+  socket.emit('test-intrinsic-exception', {});
+  socket.emit('test-exception', {});
+  await markerPromise;
 
   expect(errorEventOccurred).toBe(false);
 

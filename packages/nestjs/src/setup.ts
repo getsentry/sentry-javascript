@@ -159,6 +159,9 @@ Injectable()(SentryTracingInterceptor);
 
 /**
  * Global filter to handle exceptions and report them to Sentry.
+ *
+ * The SDK also reports unhandled errors without this filter, so you can remove it.
+ * In an ESM app, keep it if you cannot load `instrument.js` (containing `Sentry.init()`) with `node --import`.
  */
 class SentryGlobalFilter extends BaseExceptionFilter {
   // No constructor with parameters: the build emits no `design:paramtypes`, so Nest >=12.4.1 would warn on boot.
