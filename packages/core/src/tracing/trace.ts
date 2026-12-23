@@ -22,6 +22,7 @@ import { hasSpanStreamingEnabled } from './spans/hasSpanStreamingEnabled';
 import { parseSampleRate } from '../utils/parseSampleRate';
 import { generateTraceId } from '../utils/propagationContext';
 import { safeMathRandom } from '../utils/randomSafeContext';
+import { getCombinedScopeData } from '../utils/scopeData';
 import { _setSpanForScope } from '../utils/spanOnScope';
 import {
   addChildSpanToSpan,
@@ -364,7 +365,7 @@ function createChildOrRootSpan({
   }
 
   const client = getClient();
-  if (_shouldIgnoreStreamedSpan(client, spanArguments)) {
+  if (_shouldIgnoreStreamedSpan(client, spanArguments, scope, isolationScope)) {
     if (!isTracingSuppressed(scope)) {
       // if tracing is actively suppressed (Sentry.suppressTracing(...)),
       // we don't want to record a client outcome for the ignored span
@@ -636,7 +637,12 @@ function withForkedScopeAndParentSpan<T>(
 }
 
 /* Checks if `ignoreSpans` applies (extracted for bundle size)*/
-function _shouldIgnoreStreamedSpan(client: Client | undefined, spanArguments: SentrySpanArguments): boolean {
+function _shouldIgnoreStreamedSpan(
+  client: Client | undefined,
+  spanArguments: SentrySpanArguments,
+  scope: Scope,
+  isolationScope: Scope,
+): boolean {
   const ignoreSpans = client?.getOptions().ignoreSpans;
 
   if (!client || !hasSpanStreamingEnabled(client) || !ignoreSpans?.length) {
@@ -647,7 +653,7 @@ function _shouldIgnoreStreamedSpan(client: Client | undefined, spanArguments: Se
     {
       description: spanArguments.name || '',
       op: spanArguments.attributes?.[SENTRY_OP] || spanArguments.op,
-      attributes: spanArguments.attributes,
+      attributes: { ...getCombinedScopeData(isolationScope, scope).attributes, ...spanArguments.attributes },
     },
     ignoreSpans,
   );
