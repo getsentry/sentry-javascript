@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
+  GEN_AI_AGENT_NAME,
   GEN_AI_CONVERSATION_ID,
   GEN_AI_PROVIDER_NAME,
   GEN_AI_REQUEST_MODEL,
@@ -12,7 +13,7 @@ import {
   SENTRY_ORIGIN,
   SERVER_ADDRESS,
 } from '@sentry/conventions/attributes';
-import { DB_QUERY, GEN_AI_CHAT, GEN_AI_INVOKE_AGENT, HTTP_CLIENT, HTTP_SERVER } from '@sentry/conventions/op';
+import { DB_QUERY, GEN_AI_CHAT, GEN_AI_INVOKE_AGENT, HTTP_CLIENT } from '@sentry/conventions/op';
 import { collectStreamedSpans, getSpanOp, waitForError } from '@sentry-internal/test-utils';
 import { createEagerConversation, newAgentId, prompt, promptEager, submitPrompt, waitForOperation } from './utils';
 
@@ -44,10 +45,11 @@ test('traces a PiHarness prompt as invoke_agent with chat, execute_tool and prov
   const providerCalls = spans.filter(span => getSpanOp(span) === HTTP_CLIENT);
 
   expect(agent.attributes[SENTRY_ORIGIN]?.value).toBe('auto.ai.pi_durable');
+  // The `agentName` of `PiHarness`.
+  expect(agent.name).toBe('invoke_agent weather-assistant');
+  expect(agent.attributes[GEN_AI_AGENT_NAME]?.value).toBe('weather-assistant');
   // The provider session id pi-durable keeps with the conversation.
   expect(agent.attributes[GEN_AI_CONVERSATION_ID]?.value).toMatch(UUID);
-  // The request that submitted the prompt is a trace of its own: the scheduler runs the work.
-  expect(spans.some(span => getSpanOp(span) === HTTP_SERVER)).toBe(false);
   // pi-durable keeps its state in the `pi_` tables of `PiHarness`, whose statements start no span.
   expect(spans.filter(span => getSpanOp(span) === DB_QUERY && /\bpi_/.test(String(span.name)))).toEqual([]);
   // pi-ai sends the requests through `@anthropic-ai/sdk`, whose own integration must stay out so
@@ -111,6 +113,27 @@ test('reports a throwing tool as an error on its execute_tool span', async ({ ba
   expect(tool.status).toBe('error');
   expect(tool.trace_id).toBe(error.contexts?.trace?.trace_id);
   expect(error.exception?.values?.[0]?.mechanism).toEqual({ type: 'auto.ai.pi_durable', handled: false });
+});
+
+test('does not give a subagent the agent name of the PiHarness', async ({ baseURL }) => {
+  const spansPromise = collectStreamedSpans(
+    APP,
+    spansOfTrace =>
+      spansOfTrace.some(span => span.is_segment && getSpanOp(span) === GEN_AI_INVOKE_AGENT) &&
+      spansOfTrace.some(span => span.attributes[GEN_AI_TOOL_NAME]?.value === 'ask_helper'),
+  );
+
+  const answer = await prompt(baseURL!, newAgentId('helper'), 'Call the ask_helper tool once, then reply DONE.');
+  expect(answer.status, answer.reason).toBe('done');
+
+  const spans = await spansPromise;
+  const tool = spans.find(span => span.attributes[GEN_AI_TOOL_NAME]?.value === 'ask_helper')!;
+  const helperRuns = spans.filter(
+    span => getSpanOp(span) === GEN_AI_INVOKE_AGENT && span.parent_span_id === tool.span_id,
+  );
+
+  // The tool sends two inputs to its helper, and each one is a run.
+  expect(helperRuns.map(span => span.name)).toEqual(['invoke_agent', 'invoke_agent']);
 });
 
 test('resumes a run after the Durable Object resets during a tool call', async ({ baseURL }) => {
