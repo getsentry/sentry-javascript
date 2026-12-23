@@ -5,11 +5,6 @@ import { OPENROUTER_PROVIDER_NAME } from './constants';
 type Item = Record<string, unknown>;
 type Part = Record<string, unknown> & { type: string };
 
-/** Request items are written in camelCase, but the API's snake_case keys also reach the SDK unchanged. */
-function field(item: Item, camelCase: string, snakeCase: string): unknown {
-  return item[camelCase] ?? item[snakeCase];
-}
-
 function text(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
@@ -31,33 +26,39 @@ function contentPart(part: Item): Part {
     case 'refusal':
       return { type: 'text', content: text(part.refusal) };
     case 'input_image': {
-      const fileId = field(part, 'fileId', 'file_id');
+      const fileId = part.fileId;
       return typeof fileId === 'string'
         ? { type: 'file', modality: 'image', file_id: fileId }
-        : mediaPart(field(part, 'imageUrl', 'image_url'), 'image');
+        : mediaPart(part.imageUrl, 'image');
     }
     case 'input_file': {
-      const fileId = field(part, 'fileId', 'file_id');
+      const fileId = part.fileId;
       return typeof fileId === 'string'
         ? { type: 'file', modality: 'document', file_id: fileId }
-        : mediaPart(field(part, 'fileUrl', 'file_url') ?? field(part, 'fileData', 'file_data'), 'document');
+        : mediaPart(part.fileUrl ?? part.fileData, 'document');
     }
     case 'input_audio': {
-      const audio = field(part, 'inputAudio', 'input_audio');
+      const audio = part.inputAudio;
       const format = isObjectLike(audio) ? text(audio.format) : '';
       return mediaPart(undefined, 'audio', format ? `audio/${format}` : undefined);
     }
     case 'input_video':
-      return mediaPart(field(part, 'videoUrl', 'video_url'), 'video');
+      return mediaPart(part.videoUrl, 'video');
     default:
       return toGenericPart(part);
   }
 }
 
+/** Fields of server tool items that hold inline data, such as the screenshot of `openrouter:browser_use`. */
+const INLINE_DATA_FIELDS = ['imageB64', 'screenshotB64', 'encryptedContent'];
+
 /** A part the conventions don't define keeps its fields, with a type prefixed by the provider name. */
 function toGenericPart(item: Item): Part {
   const { type, ...fields } = item;
-  return { type: `${OPENROUTER_PROVIDER_NAME}.${text(type) || 'unknown'}`, ...fields };
+  const kept = Object.entries(fields).filter(([key]) => !INLINE_DATA_FIELDS.includes(key));
+  // OpenRouter's own server tools already name the provider, as in `openrouter:browser_use`.
+  const name = text(type).replace(/^openrouter:/, '') || 'unknown';
+  return { type: `${OPENROUTER_PROVIDER_NAME}.${name}`, ...Object.fromEntries(kept) };
 }
 
 function contentParts(content: unknown): Part[] {
@@ -80,7 +81,7 @@ function reasoningPart(item: Item): Part {
 function toolCallPart(item: Item): Part {
   return {
     type: 'tool_call',
-    id: field(item, 'callId', 'call_id'),
+    id: item.callId,
     name: item.name,
     arguments: item.type === 'custom_tool_call' ? item.input : item.arguments,
   };
@@ -94,13 +95,22 @@ function itemPart(item: Item): Part {
       return toolCallPart(item);
     case 'function_call_output':
     case 'custom_tool_call_output':
-      return { type: 'tool_call_response', id: field(item, 'callId', 'call_id'), result: item.output };
+      return {
+        type: 'tool_call_response',
+        id: item.callId,
+        // A tool can return content parts, such as a screenshot.
+        result: Array.isArray(item.output) ? contentParts(item.output) : item.output,
+      };
     case 'reasoning':
       return reasoningPart(item);
     case 'image_generation_call': {
-      const format = field(item, 'outputFormat', 'output_format');
+      const format = item.outputFormat;
       return mediaPart(undefined, 'image', typeof format === 'string' ? `image/${format}` : undefined);
     }
+    case 'openrouter:image_generation':
+      return mediaPart(item.imageUrl, 'image');
+    case 'compaction':
+      return { type: 'compaction' };
     default:
       return toGenericPart(item);
   }

@@ -245,6 +245,7 @@ describe('OpenRouter integration', () => {
           {
             role: 'assistant',
             parts: [
+              { type: 'reasoning', content: 'Look it up.' },
               { type: 'text', content: 'Let me check, but I cannot.' },
               { type: 'tool_call', id: 'call_1', name: 'get_weather', arguments: '{"city":"Paris"}' },
               { type: 'tool_call', id: 'call_2', name: 'run_query', arguments: 'weather Paris' },
@@ -265,7 +266,19 @@ describe('OpenRouter integration', () => {
             role: 'assistant',
             parts: [{ type: 'tool_call', id: 'call_1', name: 'get_weather', arguments: '{"city":"Paris"}' }],
           },
-          { role: 'tool', parts: [{ type: 'tool_call_response', id: 'call_1', result: 'Sunny, 25°C' }] },
+          {
+            role: 'tool',
+            parts: [
+              {
+                type: 'tool_call_response',
+                id: 'call_1',
+                result: [
+                  { type: 'text', content: 'Sunny, 25°C' },
+                  { type: 'blob', modality: 'image', mime_type: 'image/png' },
+                ],
+              },
+            ],
+          },
           {
             role: 'user',
             parts: [
@@ -282,6 +295,7 @@ describe('OpenRouter integration', () => {
               { type: 'reasoning', content: 'The user wants the weather.' },
               { type: 'tool_call', id: 'call_2', name: 'run_query', arguments: 'weather Paris' },
               { type: 'openrouter.web_search_call', id: 'ws_1', status: 'completed' },
+              { type: 'openrouter.browser_use', action: 'screenshot', id: 'bu_1', status: 'completed' },
               { type: 'blob', modality: 'image' },
               { type: 'text', content: 'I cannot share the weather.' },
             ],
