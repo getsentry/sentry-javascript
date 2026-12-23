@@ -2,11 +2,6 @@ import { expect, test } from '@playwright/test';
 import { URL_PATH } from '@sentry/conventions/attributes';
 import { PAGELOAD } from '@sentry/conventions/op';
 import { getSpanOp, waitForStreamedSpan } from '@sentry-internal/test-utils';
-import { parseSemver } from '@sentry/core';
-
-const nextPackageJson = require('next/package.json');
-const nextjsVersion = nextPackageJson.version;
-const { major, minor } = parseSemver(nextjsVersion);
 
 // Another test loads this page in parallel, so the `[locale]` segment tells the pageload spans apart.
 const PAGE_PATH = '/injected-meta-tags/pages-router-client-trace-propagation';
@@ -17,11 +12,6 @@ const INJECTED_PARENT_SPAN_ID = '1234567890123456';
 test('Should continue the trace of injected meta tags instead of the server trace in pages router', async ({
   page,
 }) => {
-  test.skip(
-    major === 15 && minor !== undefined && minor < 3,
-    'Next.js version does not support clientside instrumentation',
-  );
-
   // Stands in for a mobile SDK that injects the tags into the document of a WebView. They go after the tags Next.js
   // renders for the request, so the order of the tags cannot decide the outcome. Rewriting the response instead is
   // not an option: Chrome denies a document fulfilled by Playwright the requests to the event proxy on localhost.
