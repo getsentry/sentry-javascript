@@ -29,22 +29,25 @@ describe('addInstrumentationFileToBuild()', () => {
   });
 
   async function closeBuild(preset = 'vercel'): Promise<void> {
-    const hook = vi.fn();
+    const hooks: Record<string, () => Promise<void>> = {};
     await addInstrumentationFileToBuild({
-      hooks: { hook },
+      hooks: {
+        hook(name: string, callback: () => Promise<void>) {
+          hooks[name] = callback;
+        },
+      },
       options: { buildDir, output: { serverDir }, preset },
     } as unknown as Nitro);
-    await hook.mock.calls[0][1]();
+    await hooks.close();
   }
 
   it('copies a preload with an inline release without requiring an assets directory', async () => {
-    const warn = vi.spyOn(console, 'warn');
     const preload = 'globalThis.SENTRY_RELEASE = { id: "my-release" };';
     await fs.writeFile(path.join(ssrDir, 'instrument.server.js'), preload);
 
     await closeBuild();
 
-    expect(warn).not.toHaveBeenCalled();
+    expect(await fs.readdir(serverDir)).toEqual(['instrument.server.mjs']);
     expect(await fs.readFile(path.join(serverDir, 'instrument.server.mjs'), 'utf8')).toBe(preload);
   });
 
