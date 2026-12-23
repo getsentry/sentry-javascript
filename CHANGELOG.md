@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Important Changes
+
+- **fix(nuxt): Capture SSR errors on the Vite server ([#27691](https://github.com/getsentry/sentry-javascript/pull/27691))**
+
+  If your app uses the experimental Nuxt Vite server (`server.builder: 'vite'`), Sentry now receives errors that make a page fail during server-side rendering. With the default Nitro server, this already worked.
+
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 
 Work in this release was contributed by @Mathe-S and @hanneslipusch. Thank you for your contributions!

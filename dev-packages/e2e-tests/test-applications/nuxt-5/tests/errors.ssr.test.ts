@@ -1,5 +1,6 @@
 import { HTTP_RESPONSE_STATUS_CODE, SENTRY_ORIGIN, URL_PATH } from '@sentry/conventions/attributes';
-import { expect, test } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { type APIRequestContext, expect, test } from '@playwright/test';
 import {
   collectStreamedSpansUntilSegment,
   waitForEnvelopeItem,
@@ -7,16 +8,15 @@ import {
   waitForStreamedSpan,
 } from '@sentry-internal/test-utils';
 import type { SerializedStreamedSpan } from '@sentry-internal/test-utils';
-import { isViteServer, NITRO_ONLY } from './isViteServer';
+import { isViteServer } from './isViteServer';
 
 type EnvelopeItem = Parameters<Parameters<typeof waitForEnvelopeItem>[1]>[0];
 type SentryErrorEvent = Awaited<ReturnType<typeof waitForError>>;
 
 const SSR_ERROR_PATH = '/ssr-error';
 const SSR_ERROR_MESSAGE = 'Nuxt 5 SSR error';
-// The test requests this page after the failing page, so its root span arrives after every event of the failing
-// request.
-const BARRIER_PATH = '/test-param/ssr-error-barrier';
+// The Vite server has no Nitro error hook, so an app plugin reports the error.
+const ERROR_MECHANISM = isViteServer ? 'auto.function.nuxt.render' : 'auto.function.nuxt.nitro';
 
 function getErrorEvents([header, payload]: EnvelopeItem): SentryErrorEvent[] {
   return header.type === 'event' ? [payload as SentryErrorEvent] : [];
@@ -37,23 +37,31 @@ function waitForRootSpan() {
   );
 }
 
+/** Requests `url` and returns the error events that arrive until the SDK is done with that request. */
+async function collectErrorsDuringRequest(request: APIRequestContext, url: string): Promise<SentryErrorEvent[]> {
+  // The root span of this second request arrives after every event of the first one. The path is unique, because tests
+  // run in parallel.
+  const barrierPath = `/test-param/${randomUUID()}`;
+  const receivedErrors: SentryErrorEvent[] = [];
+  const barrierPromise = waitForEnvelopeItem('nuxt-5', envelopeItem => {
+    receivedErrors.push(...getErrorEvents(envelopeItem));
+    return getStreamedSpans(envelopeItem).some(
+      span => span.is_segment && span.attributes[URL_PATH]?.value === barrierPath,
+    );
+  });
+
+  await request.get(url);
+  await request.get(barrierPath);
+  await barrierPromise;
+
+  return receivedErrors;
+}
+
 test.describe('page that fails during SSR', () => {
   test('captures the error exactly once', async ({ request }) => {
-    test.fail(isViteServer, 'Known bug: the Vite server has no error hook, so the SDK captures no SSR error');
-
     const requestId = `${Date.now()}`;
-    // One listener for events and spans, so it has every event that the proxy received before the barrier span.
-    const receivedErrors: SentryErrorEvent[] = [];
-    const barrierPromise = waitForEnvelopeItem('nuxt-5', envelopeItem => {
-      receivedErrors.push(...getErrorEvents(envelopeItem));
-      return getStreamedSpans(envelopeItem).some(
-        span => span.is_segment && span.attributes[URL_PATH]?.value === BARRIER_PATH,
-      );
-    });
 
-    await request.get(`${SSR_ERROR_PATH}?id=${requestId}`);
-    await request.get(BARRIER_PATH);
-    await barrierPromise;
+    const receivedErrors = await collectErrorsDuringRequest(request, `${SSR_ERROR_PATH}?id=${requestId}`);
 
     const errorsOfRequest = receivedErrors.filter(errorEvent =>
       hasErrorMessage(errorEvent, `${SSR_ERROR_MESSAGE} ${requestId}`),
@@ -62,9 +70,7 @@ test.describe('page that fails during SSR', () => {
     expect(errorsOfRequest).toHaveLength(1);
   });
 
-  test('reports the error through the Nitro error hook', async ({ request }) => {
-    test.skip(isViteServer, NITRO_ONLY);
-
+  test('reports the error as unhandled, with the original error as its cause', async ({ request }) => {
     const errorPromise = waitForError('nuxt-5', errorEvent => hasErrorMessage(errorEvent, SSR_ERROR_MESSAGE));
 
     await request.get(SSR_ERROR_PATH);
@@ -74,8 +80,24 @@ test.describe('page that fails during SSR', () => {
     expect(errorEvent.transaction).toBe(`GET ${SSR_ERROR_PATH}`);
     expect(errorEvent.exception?.values?.map(value => value.mechanism)).toEqual([
       { handled: true, type: 'chained', exception_id: 1, parent_id: 0, source: 'cause' },
-      { handled: false, type: 'auto.function.nuxt.nitro', exception_id: 0 },
+      { handled: false, type: ERROR_MECHANISM, exception_id: 0 },
     ]);
+  });
+
+  test('captures a 4xx error that the app does not throw on purpose', async ({ request }) => {
+    const errorPromise = waitForError('nuxt-5', errorEvent => hasErrorMessage(errorEvent, 'Nuxt 5 upstream 401'));
+
+    const response = await request.get('/ssr-upstream-401');
+    const errorEvent = await errorPromise;
+
+    expect(response.status()).toBe(401);
+    expect(errorEvent.transaction).toBe('GET /ssr-upstream-401');
+  });
+
+  test('does not capture the 404 of a URL that matches no page', async ({ request }) => {
+    const receivedErrors = await collectErrorsDuringRequest(request, '/products/unknown');
+
+    expect(receivedErrors.filter(errorEvent => errorEvent.request?.url?.endsWith('/products/unknown'))).toEqual([]);
   });
 
   test('marks the root span as errored', async ({ request }) => {
