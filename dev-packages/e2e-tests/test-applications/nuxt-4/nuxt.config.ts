@@ -33,6 +33,7 @@ export default defineNuxtConfig({
     '/rendering-modes/swr-cached-page': { swr: true },
     '/rendering-modes/swr-1h-cached-page': { swr: 3600 },
     '/rendering-modes/pre-rendered-page': { prerender: true },
+    '/proxy-user/**': { proxy: '/api/user/**' },
   },
 
   modules: ['@pinia/nuxt', '@sentry/nuxt/module'],

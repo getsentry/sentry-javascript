@@ -173,6 +173,19 @@ test('names the root span of a failed API route after its route', async ({ reque
   expect(rootSpan.name).toBe('GET /api/param-error/:param');
 });
 
+test('names the root span of a proxied request after its route rule', async ({ request }) => {
+  const rootSpanPromise = waitForStreamedSpan('nuxt-4', span => {
+    return span.is_segment && span.attributes[URL_PATH]?.value === '/proxy-user/1234';
+  });
+
+  const response = await request.get('/proxy-user/1234');
+  expect(await response.text()).toBe('UserId Param: 1234!');
+
+  const rootSpan = await rootSpanPromise;
+
+  expect(rootSpan.name).toBe('GET /proxy-user/**');
+});
+
 test('does not name the root span of an API route after a route that a `request` hook fetches', async ({ request }) => {
   const rootSpanPromise = waitForStreamedSpan('nuxt-4', span => {
     return span.is_segment && span.attributes[URL_PATH]?.value === '/api/user/request-hook-fetch';
