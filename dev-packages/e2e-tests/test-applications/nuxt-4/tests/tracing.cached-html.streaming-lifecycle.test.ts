@@ -32,8 +32,7 @@ test.describe('Rendering Modes with Cached HTML', () => {
   });
 });
 
-// Cached pages have exact-match routes, so the server segment is selected by `url.path` instead of
-// its name (route matching may or may not rename exact-match segments under span streaming).
+// By `url.path` and not by name: a cache hit renders no page, so its server segment gets no route name.
 function waitForServerSegment(routePath: string) {
   return waitForStreamedSpan('nuxt-4', span => {
     return span.is_segment && getSpanOp(span) === 'http.server' && span.attributes['url.path']?.value === routePath;

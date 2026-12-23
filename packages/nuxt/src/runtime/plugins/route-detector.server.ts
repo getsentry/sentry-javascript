@@ -1,35 +1,27 @@
-import { debug } from '@sentry/core';
-import { defineNuxtPlugin } from 'nuxt/app';
-import type { NuxtPageSubset } from '../utils/route-extraction';
-import { extractParametrizedRouteFromContext } from '../utils/route-extraction';
 import { setHttpServerSpanRouteAttribute } from '@sentry/server-utils';
+import { defineNuxtPlugin, useRouter } from 'nuxt/app';
+import { isInternalRequest } from '../hooks/updateRouteBeforeResponse';
 
 export default defineNuxtPlugin(nuxtApp => {
-  nuxtApp.hooks.hook('app:rendered', async renderContext => {
-    let buildTimePagesData: NuxtPageSubset[];
-    try {
-      // Virtual module registered via addServerTemplate in module.ts (Nuxt v4+)
-      // @ts-expect-error - This is a virtual module
-      const { default: importedPagesData } = await import('#sentry/nuxt-pages-data.mjs');
-      buildTimePagesData = importedPagesData || [];
-      debug.log('Imported build-time pages data:', buildTimePagesData);
-    } catch (error) {
-      buildTimePagesData = [];
-      debug.warn('Failed to import build-time pages data:', error);
-    }
+  const router = useRouter();
 
-    const ssrContext = renderContext.ssrContext;
-
-    const routeInfo = extractParametrizedRouteFromContext(
-      ssrContext?.modules,
-      ssrContext?.url || ssrContext?.event._path,
-      buildTimePagesData,
-    );
-
-    if (routeInfo === null) {
+  nuxtApp.hook('app:rendered', ({ ssrContext }) => {
+    // No page request: Nuxt also renders here for the error page of a failed API route and for a server component.
+    if (!ssrContext || ssrContext.error || ssrContext.islandContext) {
       return;
     }
 
-    setHttpServerSpanRouteAttribute(routeInfo.parametrizedRoute);
+    // Another request renders this page in-process, for example an API route that calls `$fetch('/about')`.
+    if (isInternalRequest(ssrContext.event)) {
+      return;
+    }
+
+    // Not `currentRoute`: after a redirect in a route middleware, the router is already at the target page.
+    const { matched } = router.resolve(ssrContext.url);
+    const route = matched[matched.length - 1]?.path;
+
+    if (route) {
+      setHttpServerSpanRouteAttribute(route);
+    }
   });
 });
