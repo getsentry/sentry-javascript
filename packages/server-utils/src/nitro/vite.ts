@@ -6,6 +6,38 @@ import type { CreateNitroBuildPluginManager } from './sourceMaps';
 
 export type SentryNitroVitePluginOptions = Pick<SentryNitroOptions, 'serverConfigFile'>;
 
+/** The options of the Sentry Vite plugin (`@sentry/bundler-plugins/vite`) that the Sentry Nitro module takes. */
+export type SentryVitePluginOptionsForNitro = Pick<
+  SentryNitroOptions,
+  'org' | 'project' | 'authToken' | 'headers' | 'telemetry' | 'silent' | 'errorHandler' | 'debug'
+> & {
+  url?: SentryNitroOptions['sentryUrl'];
+  // The Nitro module passes both to the build plugin manager, which takes the bundler plugins' types.
+  release?: unknown;
+  sourcemaps?: unknown;
+  nitro?: SentryNitroVitePluginOptions;
+};
+
+/** Maps the options of a `sentryVitePlugin` to those of the Sentry Nitro module. */
+export function getNitroOptions(options: SentryVitePluginOptionsForNitro = {}): SentryNitroOptions {
+  const { org, project, authToken, url, headers, telemetry, silent, errorHandler, debug, release, sourcemaps } =
+    options;
+  return {
+    org,
+    project,
+    authToken,
+    sentryUrl: url,
+    headers,
+    telemetry,
+    silent,
+    errorHandler,
+    debug,
+    release: release as SentryNitroOptions['release'],
+    sourcemaps: sourcemaps as SentryNitroOptions['sourcemaps'],
+    serverConfigFile: options.nitro?.serverConfigFile,
+  };
+}
+
 /**
  * The Vite plugins that set up Sentry in a Nitro app (`nitro/vite`).
  *

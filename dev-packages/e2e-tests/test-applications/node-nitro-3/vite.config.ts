@@ -1,6 +1,6 @@
-import { sentryVitePlugin } from '@sentry/node/vite';
 import { nitro } from 'nitro/vite';
 import { defineConfig } from 'vite';
+import { sentryVitePlugin } from './sentry-vite.ts';
 
 // Used by `vite build` and `vite dev`. The Nitro CLI uses the `rolldown` builder instead, see `package.json`.
 export default defineConfig({
