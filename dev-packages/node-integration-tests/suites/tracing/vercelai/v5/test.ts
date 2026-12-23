@@ -76,34 +76,11 @@ describe('Vercel AI integration (v5)', () => {
               expect(firstGenerateContentSpan!.attributes[GEN_AI_USAGE_INPUT_TOKENS_ATTRIBUTE].value).toBe(10);
               expect(firstGenerateContentSpan!.attributes[GEN_AI_INPUT_MESSAGES_ATTRIBUTE]).toBeUndefined();
 
-              const secondInvokeAgentSpan = container.items.find(
-                span =>
-                  span.name === 'invoke_agent' &&
-                  span.attributes[GEN_AI_INPUT_MESSAGES_ATTRIBUTE]?.value ===
-                    '[{"role":"user","content":"Where is the second span?"}]',
-              );
-              expect(secondInvokeAgentSpan).toBeDefined();
-              expect(secondInvokeAgentSpan!.name).toBe('invoke_agent');
-              expect(secondInvokeAgentSpan!.status).toBe('ok');
-              expect(secondInvokeAgentSpan!.attributes['sentry.op'].value).toBe('gen_ai.invoke_agent');
-              expect(secondInvokeAgentSpan!.attributes[GEN_AI_INPUT_MESSAGES_ATTRIBUTE].value).toBe(
-                '[{"role":"user","content":"Where is the second span?"}]',
-              );
-              expect(secondInvokeAgentSpan!.attributes[GEN_AI_OUTPUT_MESSAGES_ATTRIBUTE].value).toBe(
-                '[{"role":"assistant","parts":[{"type":"text","content":"Second span here!"}],"finish_reason":"stop"}]',
-              );
-
-              const secondGenerateContentSpan = container.items.find(
-                span =>
-                  span.name === 'generate_content mock-model-id' &&
-                  getStringAttributeValue(span.attributes[GEN_AI_OUTPUT_MESSAGES_ATTRIBUTE]?.value)?.includes(
-                    'Second span here!',
-                  ),
-              );
-              expect(secondGenerateContentSpan).toBeDefined();
-              expect(secondGenerateContentSpan!.name).toBe('generate_content mock-model-id');
-              expect(secondGenerateContentSpan!.status).toBe('ok');
-              expect(secondGenerateContentSpan!.attributes['sentry.op'].value).toBe('gen_ai.generate_content');
+              // `isEnabled: true` on the second call turns on tracing, not content recording.
+              for (const span of container.items) {
+                expect(span.attributes[GEN_AI_INPUT_MESSAGES_ATTRIBUTE]).toBeUndefined();
+                expect(span.attributes[GEN_AI_OUTPUT_MESSAGES_ATTRIBUTE]).toBeUndefined();
+              }
 
               const toolInvokeAgentSpan = container.items.find(
                 span =>

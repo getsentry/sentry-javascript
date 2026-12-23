@@ -164,13 +164,13 @@ export function cleanupToolCallSpanContexts(content: Array<object>): void {
  * The order of precedence is:
  * 1. The vercel ai integration options
  * 2. The experimental_telemetry options in the vercel ai method calls
- * 3. When telemetry is explicitly enabled (isEnabled: true), default to recording
- * 4. Otherwise, use the dataCollection.genAI settings from client options
+ * 3. Otherwise, use the dataCollection.genAI settings from client options
+ *
+ * `isEnabled: true` only turns tracing on. It must not record content that `dataCollection.genAI` turned off.
  */
 export function determineRecordingSettings(
   integrationRecordingOptions: RecordingOptions | undefined,
   methodTelemetryOptions: RecordingOptions,
-  telemetryExplicitlyEnabled: boolean | undefined,
   defaultInputsEnabled: boolean,
   defaultOutputsEnabled: boolean,
 ): { recordInputs: boolean; recordOutputs: boolean } {
@@ -179,18 +179,14 @@ export function determineRecordingSettings(
       ? integrationRecordingOptions.recordInputs
       : methodTelemetryOptions.recordInputs !== undefined
         ? methodTelemetryOptions.recordInputs
-        : telemetryExplicitlyEnabled === true
-          ? true // When telemetry is explicitly enabled, default to recording inputs
-          : defaultInputsEnabled;
+        : defaultInputsEnabled;
 
   const recordOutputs =
     integrationRecordingOptions?.recordOutputs !== undefined
       ? integrationRecordingOptions.recordOutputs
       : methodTelemetryOptions.recordOutputs !== undefined
         ? methodTelemetryOptions.recordOutputs
-        : telemetryExplicitlyEnabled === true
-          ? true // When telemetry is explicitly enabled, default to recording outputs
-          : defaultOutputsEnabled;
+        : defaultOutputsEnabled;
 
   return { recordInputs, recordOutputs };
 }
@@ -252,7 +248,6 @@ export class SentryVercelAiInstrumentation extends InstrumentationBase {
           const { recordInputs, recordOutputs } = determineRecordingSettings(
             integrationOptions,
             existingExperimentalTelemetry,
-            isEnabled,
             Boolean(genAI?.inputs),
             Boolean(genAI?.outputs),
           );

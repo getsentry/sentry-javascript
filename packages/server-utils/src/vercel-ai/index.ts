@@ -4,15 +4,13 @@ import * as dc from 'node:diagnostics_channel';
 
 export interface VercelAiOptions {
   /**
-   * Enable or disable input recording. Enabled if `dataCollection.genAI.inputs` (or the deprecated `sendDefaultPii` option) is `true`
-   * or if you set `isEnabled` to `true` in your ai SDK method telemetry settings.
+   * Enable or disable input recording. Enabled if `dataCollection.genAI.inputs` (or the deprecated `sendDefaultPii` option) is `true`.
    * Integration-level options take precedence over global `dataCollection` config.
    */
   recordInputs?: boolean;
 
   /**
-   * Enable or disable output recording. Enabled if `dataCollection.genAI.outputs` (or the deprecated `sendDefaultPii` option) is `true`
-   * or if you set `isEnabled` to `true` in your ai SDK method telemetry settings.
+   * Enable or disable output recording. Enabled if `dataCollection.genAI.outputs` (or the deprecated `sendDefaultPii` option) is `true`.
    * Integration-level options take precedence over global `dataCollection` config.
    */
   recordOutputs?: boolean;

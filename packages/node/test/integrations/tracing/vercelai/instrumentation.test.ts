@@ -10,7 +10,6 @@ describe('determineRecordingSettings', () => {
     const result = determineRecordingSettings(
       { recordInputs: true, recordOutputs: false }, // integrationRecordingOptions
       {}, // methodTelemetryOptions
-      undefined, // telemetryExplicitlyEnabled
       false, // defaultInputsEnabled
       false, // defaultOutputsEnabled
     );
@@ -25,7 +24,6 @@ describe('determineRecordingSettings', () => {
     const result = determineRecordingSettings(
       { recordInputs: false, recordOutputs: true }, // integrationRecordingOptions
       {}, // methodTelemetryOptions
-      true, // telemetryExplicitlyEnabled
       true, // defaultInputsEnabled
       true, // defaultOutputsEnabled
     );
@@ -40,7 +38,6 @@ describe('determineRecordingSettings', () => {
     const result = determineRecordingSettings(
       {}, // integrationRecordingOptions
       { recordInputs: true, recordOutputs: false }, // methodTelemetryOptions
-      undefined, // telemetryExplicitlyEnabled
       false, // defaultInputsEnabled
       false, // defaultOutputsEnabled
     );
@@ -55,7 +52,6 @@ describe('determineRecordingSettings', () => {
     const result = determineRecordingSettings(
       { recordInputs: false, recordOutputs: false }, // integrationRecordingOptions
       { recordInputs: true, recordOutputs: true }, // methodTelemetryOptions
-      undefined, // telemetryExplicitlyEnabled
       true, // defaultInputsEnabled
       true, // defaultOutputsEnabled
     );
@@ -66,41 +62,10 @@ describe('determineRecordingSettings', () => {
     });
   });
 
-  test('should default to recording when telemetry is explicitly enabled', () => {
+  test('should use default recording setting when no recording options are provided', () => {
     const result = determineRecordingSettings(
       {}, // integrationRecordingOptions
       {}, // methodTelemetryOptions
-      true, // telemetryExplicitlyEnabled
-      false, // defaultInputsEnabled
-      false, // defaultOutputsEnabled
-    );
-
-    expect(result).toEqual({
-      recordInputs: true,
-      recordOutputs: true,
-    });
-  });
-
-  test('should use default recording setting when telemetry is explicitly disabled', () => {
-    const result = determineRecordingSettings(
-      {}, // integrationRecordingOptions
-      {}, // methodTelemetryOptions
-      false, // telemetryExplicitlyEnabled
-      true, // defaultInputsEnabled
-      true, // defaultOutputsEnabled
-    );
-
-    expect(result).toEqual({
-      recordInputs: true,
-      recordOutputs: true,
-    });
-  });
-
-  test('should use default recording setting when telemetry enablement is undefined', () => {
-    const result = determineRecordingSettings(
-      {}, // integrationRecordingOptions
-      {}, // methodTelemetryOptions
-      undefined, // telemetryExplicitlyEnabled
       true, // defaultInputsEnabled
       true, // defaultOutputsEnabled
     );
@@ -115,7 +80,6 @@ describe('determineRecordingSettings', () => {
     const result = determineRecordingSettings(
       {}, // integrationRecordingOptions
       {}, // methodTelemetryOptions
-      undefined, // telemetryExplicitlyEnabled
       false, // defaultInputsEnabled
       false, // defaultOutputsEnabled
     );
@@ -130,7 +94,6 @@ describe('determineRecordingSettings', () => {
     const result = determineRecordingSettings(
       { recordInputs: true }, // integrationRecordingOptions
       {}, // methodTelemetryOptions
-      false, // telemetryExplicitlyEnabled
       false, // defaultInputsEnabled
       false, // defaultOutputsEnabled
     );
@@ -145,7 +108,6 @@ describe('determineRecordingSettings', () => {
     const result = determineRecordingSettings(
       { recordOutputs: true }, // integrationRecordingOptions
       {}, // methodTelemetryOptions
-      false, // telemetryExplicitlyEnabled
       false, // defaultInputsEnabled
       false, // defaultOutputsEnabled
     );
@@ -160,7 +122,6 @@ describe('determineRecordingSettings', () => {
     const result = determineRecordingSettings(
       {}, // integrationRecordingOptions
       { recordInputs: true }, // methodTelemetryOptions
-      false, // telemetryExplicitlyEnabled
       false, // defaultInputsEnabled
       false, // defaultOutputsEnabled
     );
@@ -175,7 +136,6 @@ describe('determineRecordingSettings', () => {
     const result = determineRecordingSettings(
       {}, // integrationRecordingOptions
       { recordOutputs: true }, // methodTelemetryOptions
-      false, // telemetryExplicitlyEnabled
       false, // defaultInputsEnabled
       false, // defaultOutputsEnabled
     );
@@ -190,7 +150,6 @@ describe('determineRecordingSettings', () => {
     const result = determineRecordingSettings(
       { recordInputs: false }, // integrationRecordingOptions
       { recordInputs: true, recordOutputs: true }, // methodTelemetryOptions
-      false, // telemetryExplicitlyEnabled
       true, // defaultInputsEnabled
       true, // defaultOutputsEnabled
     );
@@ -201,11 +160,10 @@ describe('determineRecordingSettings', () => {
     });
   });
 
-  test('complex scenario: dataCollection.genAI enabled, telemetry enablement undefined, mixed options', () => {
+  test('complex scenario: dataCollection.genAI enabled, mixed options', () => {
     const result = determineRecordingSettings(
       { recordOutputs: false }, // integrationRecordingOptions
       { recordInputs: false }, // methodTelemetryOptions
-      undefined, // telemetryExplicitlyEnabled
       true, // defaultInputsEnabled (dataCollection.genAI.inputs: true)
       true, // defaultOutputsEnabled (dataCollection.genAI.outputs: true)
     );
@@ -216,26 +174,10 @@ describe('determineRecordingSettings', () => {
     });
   });
 
-  test('complex scenario: explicit telemetry enabled overrides dataCollection.genAI disabled', () => {
-    const result = determineRecordingSettings(
-      {}, // integrationRecordingOptions
-      {}, // methodTelemetryOptions
-      true, // telemetryExplicitlyEnabled
-      false, // defaultInputsEnabled (dataCollection.genAI.inputs: false)
-      false, // defaultOutputsEnabled (dataCollection.genAI.outputs: false)
-    );
-
-    expect(result).toEqual({
-      recordInputs: true,
-      recordOutputs: true,
-    });
-  });
-
   test('supports asymmetric defaults: inputs enabled, outputs disabled', () => {
     const result = determineRecordingSettings(
       {}, // integrationRecordingOptions
       {}, // methodTelemetryOptions
-      undefined, // telemetryExplicitlyEnabled
       true, // defaultInputsEnabled (dataCollection.genAI.inputs: true)
       false, // defaultOutputsEnabled (dataCollection.genAI.outputs: false)
     );
