@@ -333,4 +333,16 @@ describe('handleError (server) validation errors', () => {
 
     expect(mockCaptureException).not.toHaveBeenCalled();
   });
+
+  it('returns a handler it already wrapped as it is', async () => {
+    const wrappedHandleError = handleErrorWithSentry(handleError);
+    const wrappedTwice = handleErrorWithSentry(wrappedHandleError);
+    const mockError = new Error('test');
+
+    const returnVal = await wrappedTwice({ error: mockError, event: requestEvent, status: 500, message: 'Error' });
+
+    expect(wrappedTwice).toBe(wrappedHandleError);
+    expect(returnVal).toEqual({ message: 'Whoops!' });
+    expect(mockCaptureException).toHaveBeenCalledTimes(1);
+  });
 });
