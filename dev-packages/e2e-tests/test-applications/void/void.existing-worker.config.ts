@@ -1,7 +1,7 @@
 import { defineConfig } from 'void/config';
 
 // Void uses the entry of `cloudflare.main` only when the app has none of the Void conventions (`routes/`,
-// `middleware/`, `durable-objects/`, `workflows/`, `worker.exports.ts`), so the build command deletes them.
+// `pages/`, `middleware/`, `durable-objects/`, `workflows/`, `worker.exports.ts`), so the build command deletes them.
 export default defineConfig({
   cloudflare: {
     main: 'existing-worker.ts',
