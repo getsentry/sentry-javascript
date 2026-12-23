@@ -12,7 +12,7 @@ const FIXTURE = path.join(import.meta.dirname, 'fixtures/nextjs');
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'sentry-nextjs-size-'));
 try {
-  fs.cpSync(FIXTURE, directory, { recursive: true, filter: source => path.basename(source) !== 'node_modules' });
+  fs.cpSync(FIXTURE, directory, { recursive: true });
   const manifestPath = path.join(directory, 'package.json');
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   const repository = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));

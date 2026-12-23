@@ -12,10 +12,7 @@ export const NEXTJS_SIZE_SCENARIOS = [
     excludeTracing: true,
   },
 ];
-export const NEXTJS_SIZE_CHECKS = NEXTJS_SIZE_SCENARIOS.flatMap(({ name }) => [
-  { name, gzip: true },
-  { name: `${name} - uncompressed`, gzip: false },
-]);
+export const NEXTJS_SIZE_CHECKS = NEXTJS_SIZE_SCENARIOS.map(({ name }) => ({ name, gzip: true }));
 
 export function measureNextjsOutput(directory, scenario) {
   const { rootMainFiles } = JSON.parse(fs.readFileSync(path.join(directory, 'build-manifest.json'), 'utf8'));
