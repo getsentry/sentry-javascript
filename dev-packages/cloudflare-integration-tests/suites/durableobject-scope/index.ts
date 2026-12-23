@@ -2,11 +2,10 @@ import * as Sentry from '@sentry/cloudflare';
 import { DurableObject } from 'cloudflare:workers';
 
 interface Env {
-  SENTRY_DSN: string;
   SCOPE_DO: DurableObjectNamespace;
 }
 
-class ScopeDurableObjectBase extends DurableObject<Env> {
+export class ScopeDurableObject extends DurableObject<Env> {
   /**
    * `setTag`/`setUser` write to the isolation scope, which a Durable Object keeps across
    * invocations. Only the seeding invocation writes, so whatever a later invocation reports it
@@ -71,44 +70,29 @@ class ScopeDurableObjectBase extends DurableObject<Env> {
   }
 }
 
-export const ScopeDurableObject = Sentry.instrumentDurableObjectWithSentry(
-  (env: Env) => ({
-    dsn: env.SENTRY_DSN,
-    tracesSampleRate: 1,
-  }),
-  ScopeDurableObjectBase,
-);
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
 
-export default Sentry.withSentry(
-  (env: Env) => ({
-    dsn: env.SENTRY_DSN,
-    tracesSampleRate: 1,
-    rpcTracePropagationBindings: ['SCOPE_DO'],
-  }),
-  {
-    async fetch(request, env) {
-      const url = new URL(request.url);
+    if (url.pathname === '/scope') {
+      // Always the same instance, so both invocations land on the same Durable Object.
+      const stub = env.SCOPE_DO.get(env.SCOPE_DO.idFromName('scope-do')) as DurableObjectStub<ScopeDurableObject>;
 
-      if (url.pathname === '/scope') {
-        // Always the same instance, so both invocations land on the same Durable Object.
-        const stub = env.SCOPE_DO.get(env.SCOPE_DO.idFromName('scope-do')) as DurableObjectStub<ScopeDurableObjectBase>;
+      return new Response(await stub.scopeCheck(url.searchParams.get('seed') === '1'));
+    }
 
-        return new Response(await stub.scopeCheck(url.searchParams.get('seed') === '1'));
-      }
+    if (url.pathname === '/nested') {
+      const stub = env.SCOPE_DO.get(env.SCOPE_DO.idFromName('scope-do')) as DurableObjectStub<ScopeDurableObject>;
 
-      if (url.pathname === '/nested') {
-        const stub = env.SCOPE_DO.get(env.SCOPE_DO.idFromName('scope-do')) as DurableObjectStub<ScopeDurableObjectBase>;
+      return new Response(await stub.nestedScopeCheck());
+    }
 
-        return new Response(await stub.nestedScopeCheck());
-      }
+    if (url.pathname === '/reentrant') {
+      const stub = env.SCOPE_DO.get(env.SCOPE_DO.idFromName('scope-do')) as DurableObjectStub<ScopeDurableObject>;
 
-      if (url.pathname === '/reentrant') {
-        const stub = env.SCOPE_DO.get(env.SCOPE_DO.idFromName('scope-do')) as DurableObjectStub<ScopeDurableObjectBase>;
+      return new Response(await stub.reentrantScopeCheck());
+    }
 
-        return new Response(await stub.reentrantScopeCheck());
-      }
-
-      return new Response('Hello World!');
-    },
-  } satisfies ExportedHandler<Env>,
-);
+    return new Response('Hello World!');
+  },
+} satisfies ExportedHandler<Env>;

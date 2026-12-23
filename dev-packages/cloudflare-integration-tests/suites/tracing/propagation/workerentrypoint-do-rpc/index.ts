@@ -1,12 +1,10 @@
-import * as Sentry from '@sentry/cloudflare';
 import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
 
 interface Env {
-  SENTRY_DSN: string;
-  MY_DURABLE_OBJECT: DurableObjectNamespace<MyDurableObjectBase>;
+  MY_DURABLE_OBJECT: DurableObjectNamespace<MyDurableObject>;
 }
 
-class MyDurableObjectBase extends DurableObject<Env> {
+export class MyDurableObject extends DurableObject<Env> {
   async sayHello(name: string): Promise<string> {
     return `Hello, ${name}!`;
   }
@@ -16,15 +14,7 @@ class MyDurableObjectBase extends DurableObject<Env> {
   }
 }
 
-export const MyDurableObject = Sentry.instrumentDurableObjectWithSentry(
-  (env: Env) => ({
-    dsn: env.SENTRY_DSN,
-    tracesSampleRate: 1.0,
-  }),
-  MyDurableObjectBase,
-);
-
-class MyWorkerEntrypointBase extends WorkerEntrypoint {
+export default class MyWorkerEntrypoint extends WorkerEntrypoint {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const id = (this.env as Env).MY_DURABLE_OBJECT.idFromName('test');
@@ -43,12 +33,3 @@ class MyWorkerEntrypointBase extends WorkerEntrypoint {
     return new Response('Not found', { status: 404 });
   }
 }
-
-export default Sentry.withSentry(
-  (env: Env) => ({
-    dsn: env.SENTRY_DSN,
-    tracesSampleRate: 1.0,
-    rpcTracePropagationBindings: ['MY_DURABLE_OBJECT'],
-  }),
-  MyWorkerEntrypointBase,
-);

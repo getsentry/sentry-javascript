@@ -16,7 +16,7 @@ it.for([true, false])(
     const gate = createServer((_req, res) => {
       void gateOpened.then(() => res.end());
     });
-    await new Promise<void>(resolve => gate.listen(0, resolve));
+    await new Promise<void>(resolve => gate.listen(0, '127.0.0.1', resolve));
     onTestFinished(() => {
       gate.closeAllConnections();
       gate.close();
@@ -25,8 +25,8 @@ it.for([true, false])(
     let inProgressCheckInId: string | undefined;
 
     const runner = createRunner(__dirname)
-      .withServerUrl(`http://localhost:${(gate.address() as AddressInfo).port}`)
-      .withWranglerArgs('--var', `CACHE_CLIENT:${cacheClient}`)
+      .withServerUrl(`http://127.0.0.1:${(gate.address() as AddressInfo).port}`)
+      .withVars({ CACHE_CLIENT: String(cacheClient) })
       .expect((envelope: Envelope) => {
         const checkIn = envelope[1][0]?.[1] as SerializedCheckIn;
 
@@ -52,7 +52,7 @@ it.for([true, false])(
       })
       .start(signal);
 
-    await runner.makeRequest('get', '/cdn-cgi/handler/scheduled?cron=30+9+*+*+MON-FRI');
+    await runner.makeRequest('get', '/cdn-cgi/local/scheduled?cron=30+9+*+*+MON-FRI');
     await runner.completed();
   },
 );
@@ -86,6 +86,6 @@ it('sends an error check-in and the error when the scheduled handler throws', as
     })
     .start(signal);
 
-  await runner.makeRequest('get', '/cdn-cgi/handler/scheduled?cron=0+*/6+*+*+*', { expectError: true });
+  await runner.makeRequest('get', '/cdn-cgi/local/scheduled?cron=0+*/6+*+*+*', { expectError: true });
   await runner.completed();
 });

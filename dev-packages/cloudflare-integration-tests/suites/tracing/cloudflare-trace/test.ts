@@ -30,7 +30,7 @@ it('starts its own trace when tracing is set up', async ({ signal }) => {
   const spanContainers: SerializedStreamedSpanContainer[] = [];
 
   const runner = createRunner(__dirname)
-    .withWranglerArgs('--var', 'TRACES_SAMPLE_RATE:1')
+    .withVars({ TRACES_SAMPLE_RATE: '1' })
     .unordered()
     .expect(envelope => {
       expect(envelope[1][0][0].type).toBe('event');

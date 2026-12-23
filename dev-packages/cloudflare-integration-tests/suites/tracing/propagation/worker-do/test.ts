@@ -116,7 +116,6 @@ it('propagates trace from scheduled handler to durable object', async ({ signal 
   let doSpan: SerializedStreamedSpan | undefined;
 
   const runner = createRunner(__dirname)
-    .withWranglerArgs('--test-scheduled')
     .expect(envelope => {
       const segmentSpan = getSpansFromEnvelope(envelope).find(span => span.is_segment);
 
@@ -137,7 +136,7 @@ it('propagates trace from scheduled handler to durable object', async ({ signal 
     })
     .unordered()
     .start(signal);
-  await runner.makeRequest('get', '/__scheduled?cron=*+*+*+*+*');
+  await runner.makeRequest('get', '/cdn-cgi/local/scheduled?cron=*+*+*+*+*');
   await runner.completed();
 
   expect(scheduledSpan?.trace_id).toBeDefined();
