@@ -65,10 +65,11 @@ const _globalHandlersIntegration = ((options: GlobalHandlersOptions = {}) => {
  *
  * This integration is enabled by default.
  *
- * Disable when: You don't want uncaught errors in Sentry, or you capture them yourself. Sentry then
- * no longer reports uncaught errors and unhandled rejections, and they no longer count as unhandled
- * in {@link https://docs.sentry.io/product/releases/health/ release health}. Stack traces can also
- * get shorter, because this integration raises `Error.stackTraceLimit` to 50.
+ * Disable when: You most likely don't want to disable this integration! Be careful:
+ * Sentry will no longer capture uncaught errors and unhandled promise rejections.
+ * Only disable this integration if you don't want uncaught errors in Sentry, or you reliably capture them yourself.
+ * Manually caught errors do not count as unhandled in {@link https://docs.sentry.io/product/releases/health/ release health} by default.
+ * Stack traces can also get shorter, because this integration raises `Error.stackTraceLimit` to 50.
  *
  * @see https://docs.sentry.io/platforms/javascript/configuration/integrations/globalhandlers/ (pick your platform e.g. Next.js)
  */
