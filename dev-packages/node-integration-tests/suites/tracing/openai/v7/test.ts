@@ -178,7 +178,9 @@ describe.runIf(supports({ min: 22 }))('OpenAI integration (V7)', () => {
 
           await runner.start().completed();
 
-          const spans = (await spansPromise).filter(span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.openai');
+          const allSpans = await spansPromise;
+          expect(allSpans.find(span => span.name === 'main')?.status).toBe('ok');
+          const spans = allSpans.filter(span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.openai');
           const summary = spans.map(span => ({
             id: span.attributes[GEN_AI_RESPONSE_ID]?.value,
             status: span.status,
