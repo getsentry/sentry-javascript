@@ -144,7 +144,10 @@ describe('createTransformLoaderRule', () => {
   });
 
   it('skips the modules that every rule excludes', () => {
-    const rule = createTransformLoaderRule(LOADER_PATH, [annotation, reactRouterInstrumentationRule()]);
+    const rule = createTransformLoaderRule(LOADER_PATH, [
+      annotation,
+      reactRouterInstrumentationRule(async () => undefined),
+    ]);
     expect(rule?.exclude?.test('/app/node_modules/lib/index.js')).toBe(true);
     expect(rule?.exclude?.test('/app/src/main.tsx')).toBe(false);
   });

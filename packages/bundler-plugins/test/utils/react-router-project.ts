@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { runInNewContext } from 'node:vm';
+import { LIB_VERSION } from '../../src/core/version';
 
 /** What the stub `@sentry/react` wrappers mark a router with. */
 export interface StubRouter {
@@ -11,8 +12,6 @@ export interface StubRouter {
   original?: string;
   functions?: string[];
   wrappedBy?: string;
-  /** The module of the `matchRoutes` that the wrapper received. */
-  matchRoutesFrom?: string;
 }
 
 function writePackage(root: string, name: string, code: string, version = '1.0.0'): void {
@@ -27,13 +26,12 @@ export type StubSentryReact = { version: string; wrappers: boolean } | false;
 
 /**
  * Creates an app with a stub `react-router-dom` and the stub `@sentry/react` that `sentryReact` describes. With
- * `wrappers`, the stub exports `wrapCreateBrowserRouter` and `wrapCreateMemoryRouter`, which mark the router
- * with their name and the module of the `matchRoutes` they received.
+ * `wrappers`, the stub exports the `autoInstrument*` functions, which mark what they wrap with their name.
  * Its `src/main.js` creates a browser router and a memory router and puts them, `Routes` and `useRoutes` on
  * `globalThis.routers`.
  */
 export function createReactRouterProject({
-  sentryReact = { version: '10.59.0', wrappers: true },
+  sentryReact = { version: LIB_VERSION, wrappers: true },
 }: { sentryReact?: StubSentryReact } = {}): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sentry-react-router-'));
   fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'app', private: true }));
@@ -44,11 +42,11 @@ export function createReactRouterProject({
       'exports.createBrowserRouter = function (routes) { return { kind: "browser", routes: routes }; };',
       'exports.createMemoryRouter = function (routes) { return { kind: "memory", routes: routes }; };',
       'exports.matchRoutes = function () { return null; };',
-      'exports.matchRoutes.from = "react-router-dom";',
       'exports.Routes = function Routes() { return null; };',
       'exports.useRoutes = function useRoutes() { return null; };',
       'exports.useLocation = function () {};',
-      'exports.useNavigationType = function () {};',
+      'exports.useHref = function () {};',
+      'exports.UNSAFE_RouteContext = {};',
       'exports.createRoutesFromChildren = function () {};',
       '',
     ].join('\n'),
@@ -56,24 +54,23 @@ export function createReactRouterProject({
   if (sentryReact) {
     const wrappers = [
       'function wrap(name) {',
-      '  return function (create, options) {',
+      '  return function (create) {',
       '    return function () {',
       '      var router = create.apply(this, arguments);',
       '      router.wrappedBy = name;',
-      '      if (options && options.matchRoutes) router.matchRoutesFrom = options.matchRoutes.from;',
       '      return router;',
       '    };',
       '  };',
       '}',
-      'exports.wrapCreateBrowserRouter = wrap("wrapCreateBrowserRouter");',
-      'exports.wrapCreateMemoryRouter = wrap("wrapCreateMemoryRouter");',
+      'exports.autoInstrumentCreateBrowserRouter = wrap("autoInstrumentCreateBrowserRouter");',
+      'exports.autoInstrumentCreateMemoryRouter = wrap("autoInstrumentCreateMemoryRouter");',
       'function wrapRouting(name) {',
       '  return function (original, options) {',
       '    return { wrappedBy: name, original: original.name, functions: Object.keys(options || {}) };',
       '  };',
       '}',
-      'exports.wrapReactRouterRouting = wrapRouting("wrapReactRouterRouting");',
-      'exports.wrapUseRoutes = wrapRouting("wrapUseRoutes");',
+      'exports.autoInstrumentRoutes = wrapRouting("autoInstrumentRoutes");',
+      'exports.autoInstrumentUseRoutes = wrapRouting("autoInstrumentUseRoutes");',
     ];
     const code = [...(sentryReact.wrappers ? wrappers : []), 'exports.init = function () {};', ''].join('\n');
     writePackage(root, '@sentry/react', code, sentryReact.version);

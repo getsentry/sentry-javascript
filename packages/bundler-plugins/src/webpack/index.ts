@@ -24,6 +24,7 @@ import {
 } from '../core/index';
 import { componentAnnotationRule } from '../core/component-annotation-oxc';
 import { reactRouterInstrumentationRule } from '../core/react-router-instrumentation';
+import { createSdkVersionCheck } from '../core/sdk-version';
 import { createTransformLoaderRule } from '../rewriter';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -421,7 +422,7 @@ function createSentryWebpackPlugin(userOptions: SentryWebpackPluginInternalOptio
             }),
           ]
         : []),
-      ...(options.autoInstrument.reactRouter ? [reactRouterInstrumentationRule()] : []),
+      ...(options.autoInstrument.reactRouter ? [reactRouterInstrumentationRule(createSdkVersionCheck(logger))] : []),
     ],
     { logger },
   );
