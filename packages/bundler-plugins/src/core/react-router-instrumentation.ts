@@ -10,7 +10,6 @@ const SENTRY_MODULES = new Set([SENTRY_REACT, `${SENTRY_REACT}/react-router`]);
 const ROUTER_WRAPPERS = new Map([
   ['createBrowserRouter', 'autoInstrumentCreateBrowserRouter'],
   ['createHashRouter', 'autoInstrumentCreateBrowserRouter'],
-  ['createMemoryRouter', 'autoInstrumentCreateMemoryRouter'],
 ]);
 
 const ROUTING_FUNCTIONS = ['matchRoutes', 'useHref', 'useLocation', 'UNSAFE_RouteContext'];
@@ -46,15 +45,16 @@ const SENTRY_WRAPPERS = new Set([
 
 const SCRIPT_FILE_REGEXP = /^[^?#]*\.(?:[cm]?[jt]s|[jt]sx)(?:[?#]|$)/;
 const NODE_MODULES_REGEXP = /^[^?#]*[\\/]node_modules[\\/]/;
-const ROUTER_FUNCTION_REGEXP = /\b(?:create(?:Browser|Hash|Memory)Router|Routes|useRoutes)\b/;
+const ROUTER_FUNCTION_REGEXP = /\b(?:create(?:Browser|Hash)Router|Routes|useRoutes)\b/;
 
 /**
- * Wraps calls of `createBrowserRouter`, `createHashRouter` and
- * `createMemoryRouter` imported from `react-router` or `react-router-dom`
- * with the `@sentry/react` router wrapper, and points the uses of `Routes`
- * and `useRoutes` to a wrapped copy. A module that already uses a Sentry
- * router wrapper is left alone. The rule is on by default, so it reports
- * the sites it cannot wrap only in debug mode.
+ * Wraps calls of `createBrowserRouter` and `createHashRouter` imported from
+ * `react-router` or `react-router-dom` with the `@sentry/react` router
+ * wrapper, and points the uses of `Routes` and `useRoutes` to a wrapped
+ * copy. A memory router does not follow the URL, so its routes cannot name
+ * a page load. A module that already uses a Sentry router wrapper is left
+ * alone. The rule is on by default, so it reports the sites it cannot wrap
+ * only in debug mode.
  */
 export function reactRouterInstrumentationRule(checkSdkVersion: SdkVersionCheck): RewriteRule {
   return {

@@ -63,7 +63,6 @@ export function createReactRouterProject({
       '  };',
       '}',
       'exports.autoInstrumentCreateBrowserRouter = wrap("autoInstrumentCreateBrowserRouter");',
-      'exports.autoInstrumentCreateMemoryRouter = wrap("autoInstrumentCreateMemoryRouter");',
       'function wrapRouting(name) {',
       '  return function (original, options) {',
       '    return { wrappedBy: name, original: original.name, functions: Object.keys(options || {}) };',

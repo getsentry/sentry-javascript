@@ -1,13 +1,10 @@
 import {
-  SENTRY_OP,
   SENTRY_ORIGIN,
   SENTRY_SEGMENT_NAME_SOURCE,
   URL_FULL,
   URL_PATH,
   URL_TEMPLATE,
 } from '@sentry/conventions/attributes';
-import { PAGELOAD } from '@sentry/conventions/op';
-import type { Span } from '@sentry/core';
 import { getCurrentScope, spanToJSON } from '@sentry/core';
 import * as React from 'react';
 import { getActiveRootSpan } from './reactrouter-compat-utils/utils';
@@ -64,32 +61,22 @@ function getTemplate(matches: RouteMatch[]): string {
 }
 
 /**
- * The attributes of a span that `browserTracingIntegration()` started. A
- * React Router integration names its own spans, so those do not count.
- */
-function getUnnamedAttributes(span: Span | undefined): ReturnType<typeof spanToJSON>['attributes'] | undefined {
-  const attributes = span && spanToJSON(span).attributes;
-  return attributes &&
-    /^auto\.(pageload|navigation)\.browser/.test(`${attributes[SENTRY_ORIGIN]}`) &&
-    attributes[SENTRY_SEGMENT_NAME_SOURCE] !== 'custom'
-    ? attributes
-    : undefined;
-}
-
-function renameSpan(span: Span, name: string): void {
-  span.updateName(name);
-  span.setAttribute(SENTRY_SEGMENT_NAME_SOURCE, 'route');
-  getCurrentScope().setTransactionName(name);
-}
-
-/**
  * Names the active page load or navigation span by route, if it belongs to
  * `path`. A span can outlive its location, for example in a redirect.
  */
 function nameSpanOfPath(path: string, isHashRouter: boolean, getRoute: () => string | null | undefined): void {
   const span = getActiveRootSpan();
-  const attributes = getUnnamedAttributes(span);
-  if (!span || !attributes) {
+  if (!span) {
+    return;
+  }
+
+  // Only spans that `browserTracingIntegration()` started. A React Router
+  // integration names its own spans.
+  const { attributes } = spanToJSON(span);
+  if (
+    !/^auto\.(pageload|navigation)\.browser/.test(`${attributes[SENTRY_ORIGIN]}`) ||
+    attributes[SENTRY_SEGMENT_NAME_SOURCE] === 'custom'
+  ) {
     return;
   }
 
@@ -106,8 +93,9 @@ function nameSpanOfPath(path: string, isHashRouter: boolean, getRoute: () => str
 
   const route = getRoute();
   if (route && (!currentRoute || !route.endsWith('*') || route.length > currentRoute.length)) {
-    renameSpan(span, route);
-    span.setAttribute(URL_TEMPLATE, route);
+    span.updateName(route);
+    span.setAttributes({ [SENTRY_SEGMENT_NAME_SOURCE]: 'route', [URL_TEMPLATE]: route });
+    getCurrentScope().setTransactionName(route);
   }
 }
 
@@ -143,30 +131,6 @@ export function autoInstrumentCreateBrowserRouter<T extends AnyFunction>(createR
 
     nameSpan();
     router.subscribe(nameSpan);
-    return router;
-  }) as T;
-}
-
-/**
- * The Sentry bundler plugins wrap `createMemoryRouter` of React Router with this function
- * (`autoInstrument.reactRouter`). It names the page load span of `browserTracingIntegration()` by the first route.
- * Later navigations have no span, because they do not change the URL.
- *
- * To instrument a router by hand, use `wrapCreateMemoryRouter` with a React Router browser tracing integration.
- */
-export function autoInstrumentCreateMemoryRouter<T extends AnyFunction>(createRouter: T): T {
-  return ((routes: RouteObject[], options?: DataRouterOptions): DataRouter => {
-    const router: DataRouter = createRouter(routes, options);
-    const span = getActiveRootSpan();
-    const attributes = getUnnamedAttributes(span);
-    if (span && attributes?.[SENTRY_OP] === PAGELOAD && attributes[SENTRY_SEGMENT_NAME_SOURCE] === 'url') {
-      const route = getDataRouterRoute(router, options);
-      // The route is not a template of the URL. Without `url.template`, a
-      // router that does use the URL can still name the span.
-      if (route) {
-        renameSpan(span, route);
-      }
-    }
     return router;
   }) as T;
 }

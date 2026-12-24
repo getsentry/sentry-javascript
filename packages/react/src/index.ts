@@ -42,7 +42,6 @@ export {
 export type { AutoInstrumentRoutesOptions } from './reactrouter-auto-instrument';
 export {
   autoInstrumentCreateBrowserRouter,
-  autoInstrumentCreateMemoryRouter,
   autoInstrumentRoutes,
   autoInstrumentUseRoutes,
 } from './reactrouter-auto-instrument';

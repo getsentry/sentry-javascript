@@ -54,7 +54,6 @@ describe('React Router instrumentation (vite)', () => {
     expect(routers.memory).toEqual({
       kind: 'memory',
       routes: [{ path: '/memory' }],
-      wrappedBy: 'autoInstrumentCreateMemoryRouter',
     });
     expect(routers.Routes).toEqual({
       wrappedBy: 'autoInstrumentRoutes',
@@ -87,7 +86,6 @@ describe('React Router instrumentation (vite)', () => {
     const routers = runAndReadRouters(await buildApp({}));
 
     expect(routers.browser?.wrappedBy).toBe('autoInstrumentCreateBrowserRouter');
-    expect(routers.memory?.wrappedBy).toBe('autoInstrumentCreateMemoryRouter');
   });
 
   it('warns once and leaves the routers alone with an older @sentry/react', async () => {

@@ -24,7 +24,6 @@ import * as ReactRouter from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   autoInstrumentCreateBrowserRouter,
-  autoInstrumentCreateMemoryRouter,
   autoInstrumentRoutes,
   autoInstrumentUseRoutes,
   BrowserClient,
@@ -87,7 +86,7 @@ function expectNoRoute(span: Span | undefined, op: 'pageload' | 'navigation'): v
 }
 
 describe('with plain browser tracing', () => {
-  const { createBrowserRouter, createHashRouter, createMemoryRouter, Route, Routes, useRoutes } = ReactRouter;
+  const { createBrowserRouter, createHashRouter, Route, Routes, useRoutes } = ReactRouter;
   const { BrowserRouter, HashRouter, MemoryRouter } = ReactRouter;
 
   describe('data routers', () => {
@@ -288,44 +287,6 @@ describe('with plain browser tracing', () => {
       const span = loadPage('/users/5', 'auto.pageload.react.reactrouter_v7');
       router = createSentryBrowserRouter([{ path: '/users/:id' }]);
       expectNoRoute(span, 'pageload');
-    });
-
-    describe('createMemoryRouter', () => {
-      const createSentryMemoryRouter = autoInstrumentCreateMemoryRouter(createMemoryRouter);
-
-      it('names the page load span by the first route only', async () => {
-        const span = loadPage('/');
-        router = createSentryMemoryRouter([{ path: '/users/:id' }, { path: '/about' }], {
-          initialEntries: ['/users/5', '/about'],
-          initialIndex: 0,
-        });
-        expect(spanToJSON(span)).toMatchObject({
-          name: '/users/:id',
-          attributes: { [SENTRY_SEGMENT_NAME_SOURCE]: 'route' },
-        });
-
-        await router.navigate('/about');
-        expect(activeRootSpan()).toBe(span);
-        expect(spanToJSON(span).name).toBe('/users/:id');
-      });
-
-      it('gives way to a router that uses the URL', () => {
-        const span = loadPage('/users/5');
-        createSentryMemoryRouter([{ path: '/' }]).dispose();
-        expect(spanToJSON(span).name).toBe('/');
-        router = createSentryBrowserRouter([{ path: '/users/:id' }]);
-        expectRoute(span, 'pageload', '/users/:id');
-
-        createSentryMemoryRouter([{ path: '/' }]).dispose();
-        expectRoute(span, 'pageload', '/users/:id');
-      });
-
-      it('does not name a navigation span', async () => {
-        loadPage('/');
-        window.history.pushState({}, '', '/widget');
-        createSentryMemoryRouter([{ path: '/' }]).dispose();
-        expectNoRoute(activeRootSpan(), 'navigation');
-      });
     });
   });
 

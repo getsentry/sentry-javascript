@@ -489,11 +489,11 @@ export interface Options {
    * This plugin has one target:
    *
    * - `reactRouter` (default: `true`): makes React Router name the page load and navigation spans of
-   *   `browserTracingIntegration()` by route. It wraps `createBrowserRouter`, `createHashRouter`,
-   *   `createMemoryRouter`, `Routes` and `useRoutes` imported from `react-router` or `react-router-dom` with functions
-   *   of `@sentry/react`. `Sentry.init` must run before the router is created. The plugin does not change modules that
-   *   already use a Sentry router wrapper and modules in `node_modules`. It warns and changes nothing when the
-   *   installed `@sentry/react` is older than the plugin. Not supported by the esbuild plugin.
+   *   `browserTracingIntegration()` by route. It wraps `createBrowserRouter`, `createHashRouter`, `Routes` and
+   *   `useRoutes` imported from `react-router` or `react-router-dom` with functions of `@sentry/react`. `Sentry.init`
+   *   must run before the router is created. The plugin does not change modules that already use a Sentry router
+   *   wrapper and modules in `node_modules`. It warns and changes nothing when the installed `@sentry/react` is older
+   *   than the plugin. Not supported by the esbuild plugin.
    *
    * A Sentry SDK that uses this plugin can add targets of its own, and the docs of that SDK list their names.
    */

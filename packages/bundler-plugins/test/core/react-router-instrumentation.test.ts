@@ -7,8 +7,6 @@ import { createCallSiteRewriter, loadParser, parseModule } from '../../src/rewri
 const ID = '/app/src/main.tsx';
 const BROWSER_IMPORT =
   "import { autoInstrumentCreateBrowserRouter as __sentry_autoInstrumentCreateBrowserRouter } from '@sentry/react';\n";
-const MEMORY_IMPORT =
-  "import { autoInstrumentCreateMemoryRouter as __sentry_autoInstrumentCreateMemoryRouter } from '@sentry/react';\n";
 
 beforeAll(async () => {
   await loadParser();
@@ -36,18 +34,11 @@ describe('reactRouterInstrumentationRule', () => {
     );
   });
 
-  it('wraps createHashRouter with the browser router wrapper and createMemoryRouter with the memory router wrapper', async () => {
-    const code = [
-      "import { createHashRouter, createMemoryRouter } from 'react-router';",
-      'const hash = createHashRouter(routes);',
-      'const memory = createMemoryRouter(routes, { initialEntries: ["/"] });',
-    ].join('\n');
+  it('wraps createHashRouter with the browser router wrapper', async () => {
+    const code = "import { createHashRouter } from 'react-router';\nconst hash = createHashRouter(routes);";
     expect((await rewrite(code)).code).toBe(
-      [
-        `${BROWSER_IMPORT}${MEMORY_IMPORT}import { createHashRouter, createMemoryRouter } from 'react-router';`,
-        `const hash = __sentry_autoInstrumentCreateBrowserRouter(createHashRouter)(routes);`,
-        `const memory = __sentry_autoInstrumentCreateMemoryRouter(createMemoryRouter)(routes, { initialEntries: ["/"] });`,
-      ].join('\n'),
+      `${BROWSER_IMPORT}import { createHashRouter } from 'react-router';\n` +
+        'const hash = __sentry_autoInstrumentCreateBrowserRouter(createHashRouter)(routes);',
     );
   });
 
@@ -236,6 +227,10 @@ describe('reactRouterInstrumentationRule', () => {
     });
 
     it.each([
+      [
+        'a memory router',
+        "import { createMemoryRouter } from 'react-router';\nexport const router = createMemoryRouter(routes);",
+      ],
       ['a function of another library', "import { createBrowserRouter } from 'other-router';\nvar x = 1;"],
       [
         'a call that a local binding shadows',
@@ -260,10 +255,9 @@ describe('reactRouterInstrumentationRule', () => {
         'every kind of router',
         [
           "'use client';",
-          "import { createBrowserRouter, createHashRouter, createMemoryRouter } from 'react-router';",
+          "import { createBrowserRouter, createHashRouter } from 'react-router';",
           'createBrowserRouter(routes);',
           'createHashRouter(routes);',
-          'createMemoryRouter(routes);',
         ].join('\n'),
       ],
       [
