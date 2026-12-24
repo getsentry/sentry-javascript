@@ -7,11 +7,15 @@ describe('classifyResponseStreaming', () => {
     ['application/x-ndjson', true],
     ['application/ndjson', true],
     ['application/stream+json', true],
+    ['application/grpc-web+proto', true],
+    ['application/grpc-web-text', true],
+    ['application/connect+json', true],
     ['TEXT/EVENT-STREAM', true],
     ['text/plain', true],
     ['text/x-component;charset=utf-8', true],
     ['text/html', false],
     ['application/json', false],
+    ['application/proto', false],
     ['application/octet-stream', false],
   ])('classifies %s without reading the body', (contentType, isStreaming) => {
     const response = new Response(new ReadableStream(), { headers: { 'content-type': contentType } });

@@ -7,7 +7,7 @@ export type StreamingGuess = {
  *
  * Heuristics:
  * - No body → not streaming
- * - Known streaming Content-Types → streaming (SSE, NDJSON, JSON streaming)
+ * - Known streaming Content-Types → streaming (SSE, NDJSON, JSON streaming, gRPC-Web, Connect)
  * - text/plain or text/x-component without Content-Length → streaming (some AI APIs, streamed RSC)
  * - Otherwise → not streaming (conservative default, including HTML/SSR)
  *
@@ -26,6 +26,8 @@ export function classifyResponseStreaming(res: Response): StreamingGuess {
   // - text/event-stream: Server-Sent Events (Vercel AI SDK, real-time APIs)
   // - application/x-ndjson, application/ndjson: Newline-delimited JSON
   // - application/stream+json: JSON streaming
+  // - application/grpc-web*: gRPC-Web, for unary calls too, as both use the same content type
+  // - application/connect+*: Connect streaming calls. Unary calls use application/proto or application/json.
   // - text/plain (without Content-Length): Some AI APIs use this for streaming text
   // - text/x-component (without Content-Length): Streamed React Server Components payloads.
   //   Prerendered payloads are sent as one buffer with a Content-Length.
@@ -34,6 +36,7 @@ export function classifyResponseStreaming(res: Response): StreamingGuess {
     /^text\/event-stream\b/i.test(contentType) ||
     /^application\/(x-)?ndjson\b/i.test(contentType) ||
     /^application\/stream\+json\b/i.test(contentType) ||
+    /^application\/(grpc-web\b|connect\+)/i.test(contentType) ||
     (/^text\/(plain|x-component)\b/i.test(contentType) && !contentLength)
   ) {
     return { isStreaming: true };
