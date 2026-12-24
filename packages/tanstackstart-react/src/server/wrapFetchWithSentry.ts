@@ -7,6 +7,9 @@ declare const __SENTRY_ROUTE_PATTERNS__: string[] | undefined;
 
 const SDK_NAME = 'sentry.javascript.tanstackstart-react';
 
+// Requests inside a wrapped `fetch`. The Vite plugin can wrap an entry that calls a handler the app wrapped itself.
+const activeRequests = new WeakSet<Request>();
+
 export type ServerEntry = {
   // `opts` is forwarded verbatim to the wrapped handler, so this must accept whatever shape
   // the real framework entry uses (e.g. TanStack's `RequestOptions<Register>`). Under
@@ -111,7 +114,8 @@ function injectMetaTagsInResponse(originalResponse: Response): Response {
 
 /**
  * This function can be used to wrap the server entry request handler to add tracing to server-side functionality.
- * You must explicitly define a server entry point in your application for this to work. This is done by passing the request handler to the `createServerEntry` function.
+ * The `sentryTanstackStart` Vite plugin wraps the server entry with it, unless the server entry uses it already.
+ * To wrap it yourself, define a server entry point in your application and pass the request handler to the `createServerEntry` function.
  * For more information about the server entry point, see the [TanStack Start documentation](https://tanstack.com/start/docs/server-entry).
  *
  * @example
@@ -134,9 +138,15 @@ function injectMetaTagsInResponse(originalResponse: Response): Response {
  * @returns - wrapped request handler
  */
 export function wrapFetchWithSentry(serverEntry: ServerEntry): ServerEntry {
-  if (serverEntry.fetch) {
-    serverEntry.fetch = new Proxy<typeof serverEntry.fetch>(serverEntry.fetch, {
+  if (typeof serverEntry?.fetch === 'function') {
+    const fetch = new Proxy<typeof serverEntry.fetch>(serverEntry.fetch, {
       async apply(target, thisArg, args) {
+        const request: Request = args[0];
+        if (activeRequests.has(request)) {
+          return target.apply(thisArg, args);
+        }
+        activeRequests.add(request);
+
         try {
           // With `sentryCloudflareVitePlugin()` of `@sentry/cloudflare/vite`, `@sentry/cloudflare` inits the client.
           const sdk = getClient()?.getOptions()._metadata?.sdk;
@@ -145,7 +155,6 @@ export function wrapFetchWithSentry(serverEntry: ServerEntry): ServerEntry {
             sdk.packages = [{ name: 'npm:@sentry/tanstackstart-react', version: SDK_VERSION }, ...(sdk.packages || [])];
           }
 
-          const request: Request = args[0];
           const url = new URL(request.url);
           const method = request.method || 'GET';
 
@@ -161,10 +170,13 @@ export function wrapFetchWithSentry(serverEntry: ServerEntry): ServerEntry {
 
           return injectMetaTagsInResponse(await target.apply(thisArg, args));
         } finally {
+          activeRequests.delete(request);
           await flushIfServerless();
         }
       },
     });
+    // Unlike an assignment, this does not throw on a frozen entry.
+    Reflect.set(serverEntry, 'fetch', fetch);
   }
   return serverEntry;
 }
