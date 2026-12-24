@@ -56,15 +56,27 @@ function Skipped() {
   });
 
   it('makes no plugin when no rule is on', () => {
-    expect(makeTransformPlugin({ autoInstrumentMiddleware: false })).toBeUndefined();
+    const autoInstrument = { middleware: false, globalMiddleware: false, serverEntry: false };
+
+    expect(makeTransformPlugin({ autoInstrument })).toBeUndefined();
   });
 
   it.each([
     ['`autoInstrument: false`', { autoInstrument: false }],
-    ['`autoInstrument: { middleware: false }`', { autoInstrument: { middleware: false } }],
     ['`autoInstrument: false` over the deprecated option', { autoInstrument: false, autoInstrumentMiddleware: true }],
   ] as const)('makes no plugin with %s', (_name, options) => {
     expect(makeTransformPlugin(options)).toBeUndefined();
+  });
+
+  it.each([
+    ['`autoInstrument: { middleware: false }`', { autoInstrument: { middleware: false } }],
+    ['the deprecated option', { autoInstrumentMiddleware: false }],
+  ] as const)('only turns off the middleware rules with %s', (_name, options) => {
+    const plugin = makeTransformPlugin(options) as PluginWithTransform;
+    const result = plugin.transform.handler(createStartFile, '/app/start.ts');
+
+    expect(result!.code).not.toContain('wrapMiddlewaresWithSentry');
+    expect(result!.code).toContain('sentryGlobalRequestMiddleware');
   });
 
   it.each([
@@ -139,7 +151,7 @@ function Skipped() {
   });
 
   it('does not instrument files that already use wrapMiddlewaresWithSentry', () => {
-    const plugin = makeTransformPlugin() as PluginWithTransform;
+    const plugin = makeTransformPlugin({ autoInstrument: { globalMiddleware: false } }) as PluginWithTransform;
     const code = `
 import { createStart } from '@tanstack/react-start';
 import { wrapMiddlewaresWithSentry } from '@sentry/tanstackstart-react';
@@ -258,14 +270,14 @@ createStart(() => ({ requestMiddleware: [getMiddleware()], functionMiddleware: [
   });
 
   it('instruments a createStart file whose id does not contain "start"', () => {
-    const plugin = makeTransformPlugin() as PluginWithTransform;
+    const plugin = makeTransformPlugin({ autoInstrument: { globalMiddleware: false } }) as PluginWithTransform;
     const result = plugin.transform.handler(createStartFile, '/app/src/app-entry.ts');
 
     expect(result!.code).toContain('requestMiddleware: wrapMiddlewaresWithSentry({ authMiddleware })');
   });
 
   it('wraps the other sites of a file in which one site is already wrapped', () => {
-    const plugin = makeTransformPlugin() as PluginWithTransform;
+    const plugin = makeTransformPlugin({ autoInstrument: { globalMiddleware: false } }) as PluginWithTransform;
     const code = `
 import { createStart } from '@tanstack/react-start';
 import { wrapMiddlewaresWithSentry } from '@sentry/tanstackstart-react';
@@ -291,7 +303,7 @@ createStart(() => ({
   });
 
   it("parses with Rolldown's `this.parse` in Vite 8", () => {
-    const plugin = makeTransformPlugin() as PluginWithTransform;
+    const plugin = makeTransformPlugin({ autoInstrument: { globalMiddleware: false } }) as PluginWithTransform;
     const parse = vi.fn((input: string, options: object) => parseSync('module', input, options).program);
     const code = `${createStartFile}const typed: string = '';\n`;
 
@@ -310,6 +322,122 @@ export const serverFn = createServerFn().middleware([authMiddleware]).handler(as
 
     expect(result!.code).toContain('.middleware(wrapMiddlewaresWithSentry({ authMiddleware }))');
     expect(result!.code).toContain("import { wrapMiddlewaresWithSentry } from '@sentry/tanstackstart-react'");
+  });
+});
+
+describe('global middleware rule', () => {
+  const IMPORT =
+    "import { sentryGlobalRequestMiddleware, sentryGlobalFunctionMiddleware } from '@sentry/tanstackstart-react';";
+  const START_IMPORT = "import { createStart } from '@tanstack/react-start';";
+
+  function transform(code: string, environment = 'ssr', options: Parameters<typeof makeTransformPlugin>[0] = {}) {
+    const plugin = makeTransformPlugin({ ...options }) as PluginWithTransform;
+    return plugin.transform.handler.call({ environment: { name: environment } }, code, '/app/src/start.ts');
+  }
+
+  function transformStart(call: string): string | undefined {
+    return transform(`${START_IMPORT}\n${call}`)?.code.replace(`${IMPORT}\n${START_IMPORT}\n`, '');
+  }
+
+  it('registers the middlewares first and wraps the arrays of the app', () => {
+    const code = `${START_IMPORT}
+export const startInstance = createStart(() => ({
+  requestMiddleware: [csrfMiddleware, authMiddleware],
+  functionMiddleware: [getMiddleware()],
+}));
+`;
+    const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    expect(transform(code)!.code).toBe(`import { wrapMiddlewaresWithSentry } from '@sentry/tanstackstart-react';
+${IMPORT}
+${START_IMPORT}
+export const startInstance = createStart(() => ({
+  requestMiddleware: [sentryGlobalRequestMiddleware, ...wrapMiddlewaresWithSentry({ csrfMiddleware, authMiddleware })],
+  functionMiddleware: [sentryGlobalFunctionMiddleware, ...[getMiddleware()]],
+}));
+`);
+    consoleWarnSpy.mockRestore();
+  });
+
+  const BOTH =
+    'requestMiddleware: [sentryGlobalRequestMiddleware], functionMiddleware: [sentryGlobalFunctionMiddleware],';
+
+  it.each([
+    ['an empty object', 'createStart(() => ({}));', `createStart(() => ({ ${BOTH}}));`],
+    [
+      'an async function with a block',
+      'createStart(async () => { const x = await y(); return { defaultSsr: x }; });',
+      `createStart(async () => { const x = await y(); return { ${BOTH} defaultSsr: x }; });`,
+    ],
+    [
+      'a function expression',
+      'createStart(function () { return {}; });',
+      `createStart(function () { return { ${BOTH}}; });`,
+    ],
+    [
+      'each returned object, but not one of an inner function',
+      'createStart(() => { const f = () => { return {}; }; if (a) return {}; return {}; });',
+      `createStart(() => { const f = () => { return {}; }; if (a) return { ${BOTH}}; return { ${BOTH}}; });`,
+    ],
+    [
+      'shorthand properties',
+      'createStart(() => ({ requestMiddleware, functionMiddleware }));',
+      'createStart(() => ({ requestMiddleware: [sentryGlobalRequestMiddleware, ...(requestMiddleware ?? [])], functionMiddleware: [sentryGlobalFunctionMiddleware, ...(functionMiddleware ?? [])] }));',
+    ],
+    [
+      'values that are not arrays',
+      'createStart(() => ({ requestMiddleware: a || b, functionMiddleware: undefined }));',
+      'createStart(() => ({ requestMiddleware: [sentryGlobalRequestMiddleware, ...((a || b) ?? [])], functionMiddleware: [sentryGlobalFunctionMiddleware, ...((undefined) ?? [])] }));',
+    ],
+  ])('registers the middlewares in %s', (_name, call, expected) => {
+    expect(transformStart(call)).toBe(expected);
+    expect(() => parseModule(expected, '/app/src/start.ts')).not.toThrow();
+  });
+
+  it.each([
+    ['aliased', "import { createStart as start } from '@tanstack/react-start';\nstart(() => ({}));"],
+    ['namespace', "import * as Start from '@tanstack/react-start';\nStart.createStart(() => ({}));"],
+  ])('finds an %s import of `createStart`', (_name, code) => {
+    expect(transform(code)!.code).toContain(BOTH);
+  });
+
+  it('only registers a middleware whose key a spread cannot hold', () => {
+    const result = transform(`${START_IMPORT}\ncreateStart(() => ({ ...base, requestMiddleware: [] }));`);
+
+    expect(result!.code).toBe(
+      `import { sentryGlobalRequestMiddleware } from '@sentry/tanstackstart-react';\n${START_IMPORT}\ncreateStart(() => ({ ...base, requestMiddleware: [sentryGlobalRequestMiddleware, ...[]] }));`,
+    );
+  });
+
+  it.each([
+    [
+      'named',
+      "import { sentryGlobalRequestMiddleware } from '@sentry/tanstackstart-react';",
+      'sentryGlobalRequestMiddleware',
+    ],
+    ['aliased', "import { sentryGlobalRequestMiddleware as first } from '@sentry/tanstackstart-react';", 'first'],
+    ['namespace', "import * as Sentry from '@sentry/tanstackstart-react';", 'Sentry.sentryGlobalRequestMiddleware'],
+  ])('leaves a module alone that registers a middleware by hand (%s import)', (_name, sentryImport, name) => {
+    const code = `${sentryImport}\n${START_IMPORT}\ncreateStart(() => ({ requestMiddleware: [${name}] }));`;
+
+    expect(transform(code, 'ssr', { autoInstrument: { middleware: false } })).toBeNull();
+  });
+
+  it.each([
+    ['the client environment', 'client', {}],
+    ['`globalMiddleware: false`', 'ssr', { autoInstrument: { globalMiddleware: false } }],
+  ])('does nothing in %s', (_name, environment, options) => {
+    expect(transform(`${START_IMPORT}\ncreateStart(() => ({}));`, environment, options)).toBeNull();
+  });
+
+  it.each([
+    ['an options object that is not a literal', `${START_IMPORT}\ncreateStart(() => options);`],
+    ['a factory from elsewhere', `${START_IMPORT}\ncreateStart(getOptions);`],
+    ['a getter', `${START_IMPORT}\ncreateStart(() => ({ ...a, get requestMiddleware() { return []; } }));`],
+    ['a `createStart` of another package', "import { createStart } from './start';\ncreateStart(() => ({}));"],
+    ['CommonJS', "const { createStart } = require('@tanstack/react-start');\ncreateStart(() => ({}));"],
+  ])('leaves %s alone', (_name, code) => {
+    expect(transform(code)).toBeNull();
   });
 });
 

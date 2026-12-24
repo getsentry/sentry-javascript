@@ -3,7 +3,11 @@ import type { BuildTimeOptionsBase, ReactComponentAnnotationOptions } from '@sen
 import { resolveSourceMapsFeatures, warnOnConflictingSourceMapOptions } from '@sentry/core';
 import { sentryOrchestrionPlugin } from '@sentry/server-utils/orchestrion/vite';
 import type { Plugin } from 'vite';
-import { makeTransformPlugin } from './autoInstrumentMiddleware';
+import {
+  type AutoInstrumentTargets,
+  makeTransformPlugin,
+  resolveAutoInstrumentTargets,
+} from './autoInstrumentMiddleware';
 import { makeComposeNitroServiceSourceMapsPlugin, makeEnableNitroSourceMapsPlugin } from './nitroSourceMaps';
 import { getRuntimeRelease } from './release';
 import { makeRoutePatternPlugin } from './routePatterns';
@@ -38,6 +42,12 @@ export interface SentryTanstackStartOptions extends BuildTimeOptionsBase {
    *
    * - `middleware`: wraps global middlewares (`requestMiddleware` and `functionMiddleware`) in `createStart()`, and the
    *   middlewares of routes and server functions, with Sentry instrumentation to capture performance data.
+   * - `globalMiddleware`: registers `sentryGlobalRequestMiddleware` and `sentryGlobalFunctionMiddleware` in
+   *   `createStart()`, to capture errors and trace server functions. The app needs a start entry (`src/start.ts`).
+   * - `serverEntry`: wraps the server entry with `wrapFetchWithSentry`, to connect server and client traces and to name
+   *   requests after their route. Works with and without a server entry (`src/server.ts`) in the app.
+   *
+   * Code that already uses these functions by hand is left alone.
    *
    * Set to `false` to turn off all targets, or pass an object to turn single targets on or off. The targets that the
    * object does not name stay on. Turn off `middleware` if you prefer to wrap middlewares manually using
@@ -45,7 +55,7 @@ export interface SentryTanstackStartOptions extends BuildTimeOptionsBase {
    *
    * @default true
    */
-  autoInstrument?: AutoInstrumentOption<{ middleware: boolean }>;
+  autoInstrument?: AutoInstrumentOption<AutoInstrumentTargets>;
 
   /**
    * Options related to react component name annotations.
@@ -123,7 +133,12 @@ export function sentryTanstackStart(options: SentryTanstackStartOptions = {}): P
   const plugins: Plugin[] = [
     makeRoutePatternPlugin(),
     tunnelBasePath.plugin,
-    makeServerEntryTunnelPlugin(tunnelRoute, tunnelBasePath.getBasePath, release),
+    makeServerEntryTunnelPlugin(
+      tunnelRoute,
+      tunnelBasePath.getBasePath,
+      release,
+      resolveAutoInstrumentTargets(options).serverEntry,
+    ),
   ];
 
   if (tunnelRoute) {

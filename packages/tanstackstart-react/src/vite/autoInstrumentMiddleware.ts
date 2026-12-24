@@ -9,20 +9,30 @@ import {
   createTransformPlugin,
   exportedName,
   isCallToMethod,
+  type MemberExpressionNode,
   parseModule,
   type ProgramBody,
   type PropertyNode,
   type RewriteRule,
   type RuleContext,
+  shapeFromAst,
   walk,
   wrapArrayLiteral,
 } from '@sentry/bundler-plugins/rewriter';
 import { type AutoInstrumentOption, resolveAutoInstrument } from '@sentry/bundler-plugins/core';
 import type { ReactComponentAnnotationOptions } from '@sentry/core';
 import type { Plugin } from 'vite';
+import { isServerEnvironment, mentionsIdentifier, serverEntryRule } from './autoInstrumentServerEntry';
+import { SDK_PACKAGE } from './tunnelRoute';
+
+export type AutoInstrumentTargets = {
+  middleware: boolean;
+  globalMiddleware: boolean;
+  serverEntry: boolean;
+};
 
 type TransformPluginOptions = {
-  autoInstrument?: AutoInstrumentOption<{ middleware: boolean }>;
+  autoInstrument?: AutoInstrumentOption<AutoInstrumentTargets>;
   autoInstrumentMiddleware?: boolean;
   debug?: boolean;
   reactComponentAnnotation?: ReactComponentAnnotationOptions;
@@ -37,11 +47,15 @@ type WrapResult = {
 /** Calls `onSite` with each middleware value in the module and the label to report it under. */
 type SiteFinder = (ast: ProgramBody, onSite: (label: string, value: BaseNode) => void) => void;
 
-const SENTRY_MODULE = '@sentry/tanstackstart-react';
 const WRAPPER = 'wrapMiddlewaresWithSentry';
 // The id can end in a query, e.g. the server function module `foo.tsx?tss-serverfn-split`.
 const SOURCE_FILE_REGEX = /\.(ts|tsx|js|jsx|mjs|mts)(\?|$)/;
-const GLOBAL_MIDDLEWARE_KEYS = ['requestMiddleware', 'functionMiddleware'];
+const START_MODULE = '@tanstack/react-start';
+const SENTRY_GLOBAL_MIDDLEWARES = {
+  requestMiddleware: 'sentryGlobalRequestMiddleware',
+  functionMiddleware: 'sentryGlobalFunctionMiddleware',
+};
+const GLOBAL_MIDDLEWARE_KEYS = Object.keys(SENTRY_GLOBAL_MIDDLEWARES);
 
 /** `requestMiddleware` and `functionMiddleware` properties inside a `createStart(...)` call. */
 const findGlobalSites: SiteFinder = (ast, onSite) => {
@@ -159,6 +173,108 @@ export function wrapServerFnMiddleware(code: string, id: string, debug: boolean)
   return wrapStandalone(code, id, debug, findServerFnSites);
 }
 
+type ObjectMember = PropertyNode & { kind?: string; method?: boolean; shorthand?: boolean };
+
+const FUNCTION_TYPES = ['ArrowFunctionExpression', 'FunctionExpression', 'FunctionDeclaration'];
+
+/** The object literals that a function returns itself, not through a function inside it. */
+function returnedObjects(fn: BaseNode | undefined): BaseNode[] {
+  if (!fn || !FUNCTION_TYPES.includes(fn.type)) return [];
+
+  const { body } = fn as BaseNode & { body: BaseNode };
+  const returned: BaseNode[] = [];
+  const nested: BaseNode[] = [];
+  if (body.type === 'BlockStatement') {
+    walk(body, node => {
+      const { argument } = node as BaseNode & { argument?: BaseNode | null };
+      if (node.type === 'ReturnStatement' && argument) returned.push(argument);
+      if (FUNCTION_TYPES.includes(node.type)) nested.push(node);
+    });
+  } else {
+    returned.push(body);
+  }
+
+  return returned
+    .filter(node => !nested.some(inner => inner.start < node.start && node.end <= inner.end))
+    .map(unwrapTypeOnly)
+    .filter(node => node.type === 'ObjectExpression');
+}
+
+/** The `createStart()` calls of a module that imports it from TanStack Start, by any local name. */
+function findStartCalls(ast: ProgramBody): CallExpressionNode[] {
+  const { imports, namespaces } = shapeFromAst(ast);
+  const calls: CallExpressionNode[] = [];
+  walk(ast.body, node => {
+    if (node.type !== 'CallExpression') return;
+    const callee = (node as CallExpressionNode).callee as MemberExpressionNode & { name?: string };
+    const imported = imports.get(callee.name ?? '');
+    const isStartCall =
+      callee.type === 'MemberExpression'
+        ? namespaces.get(callee.object?.name ?? '') === START_MODULE && callee.property?.name === 'createStart'
+        : imported?.source === START_MODULE && imported.imported === 'createStart';
+    if (isStartCall) calls.push(node);
+  });
+  return calls;
+}
+
+/**
+ * Puts the global middlewares of the SDK first in the options that the `createStart()` factory
+ * returns. A module that names one of them is left alone. TanStack Start runs a middleware once,
+ * also when another module registers it again.
+ */
+function registerGlobalMiddlewares({ ast, id, state }: RuleContext, debug: boolean): void {
+  const startCalls = findStartCalls(ast);
+  if (startCalls.length === 0) return;
+
+  if (mentionsIdentifier(ast, Object.values(SENTRY_GLOBAL_MIDDLEWARES))) {
+    state.report.alreadyWrapped.push('createStart');
+    return;
+  }
+
+  const registered = new Set<string>();
+  for (const call of startCalls) {
+    const factory = call.arguments?.[0];
+    for (const options of returnedObjects(factory && unwrapTypeOnly(factory))) {
+      const { properties } = options as BaseNode & { properties: ObjectMember[] };
+
+      for (const [key, middleware] of Object.entries(SENTRY_GLOBAL_MIDDLEWARES)) {
+        const property = properties.find(node => propertyKey(node) === key);
+
+        if (!property) {
+          // A spread can hold the key, and this module cannot tell.
+          if (properties.some(node => node.type === 'SpreadElement')) continue;
+          state.insert(options.start + 1, ` ${key}: [${middleware}],`);
+        } else if (property.shorthand) {
+          state.replace(property.start, property.end, `${key}: [${middleware}, ...(${key} ?? [])]`);
+        } else if (property.value && property.kind === 'init' && !property.method) {
+          // Inserts around the value leave the value itself to the rule that wraps its array.
+          const isArray = property.value.type === 'ArrayExpression';
+          state.insert(property.value.start, `[${middleware}, ...${isArray ? '' : '(('}`);
+          state.insert(property.value.end, isArray ? ']' : ') ?? [])]');
+        } else {
+          continue;
+        }
+        registered.add(middleware);
+      }
+    }
+  }
+
+  if (registered.size > 0) {
+    state.report.wrapped.push('createStart');
+    addImport(state, ast, `import { ${[...registered].join(', ')} } from '${SDK_PACKAGE}';`);
+  }
+  if (debug) {
+    console.log(`[Sentry] Registered ${[...registered].join(' and ') || 'no global middleware'} in ${id}`);
+  }
+}
+
+/** Applies the `autoInstrument` option, and the deprecated option below it, to the defaults. */
+export function resolveAutoInstrumentTargets(options: TransformPluginOptions): AutoInstrumentTargets {
+  // TODO(v12): remove the deprecated option
+  const middleware = options.autoInstrument === undefined ? (options.autoInstrumentMiddleware ?? true) : true;
+  return resolveAutoInstrument(options.autoInstrument, { middleware, globalMiddleware: true, serverEntry: true });
+}
+
 const MANUAL_HINT = 'To instrument these middlewares, use wrapMiddlewaresWithSentry() manually.';
 
 /**
@@ -167,17 +283,15 @@ const MANUAL_HINT = 'To instrument these middlewares, use wrapMiddlewaresWithSen
  * - `requestMiddleware` and `functionMiddleware` arrays in `createStart()`
  * - `middleware` arrays in `createFileRoute()` route definitions
  * - `middleware` arrays in `createServerFn().middleware()` calls
+ * - the global middlewares of the SDK in `createStart()`
+ * - the default export of the server entry
  * - React component annotation
  *
  * Returns `undefined` when no option turns a rule on.
  */
 export function makeTransformPlugin(options: TransformPluginOptions = {}): Plugin | undefined {
   const { debug = false, reactComponentAnnotation: annotation } = options;
-  // TODO(v12): remove the deprecated option
-  const autoInstrument =
-    options.autoInstrument === undefined
-      ? { middleware: options.autoInstrumentMiddleware ?? true }
-      : resolveAutoInstrument(options.autoInstrument, { middleware: true });
+  const autoInstrument = resolveAutoInstrumentTargets(options);
 
   const rule = (name: string, contains: string[], findSites: SiteFinder): RewriteRule => ({
     name,
@@ -186,7 +300,7 @@ export function makeTransformPlugin(options: TransformPluginOptions = {}): Plugi
       wrapSites(ctx, findSites, debug);
       // The module may already bind the wrapper, e.g. through a re-export.
       if (ctx.state.needsImport && !collectDeclaringStatements(ctx.ast).has(WRAPPER)) {
-        addImport(ctx.state, ctx.ast, `import { ${WRAPPER} } from '${SENTRY_MODULE}';`);
+        addImport(ctx.state, ctx.ast, `import { ${WRAPPER} } from '${SDK_PACKAGE}';`);
       }
     },
   });
@@ -199,6 +313,17 @@ export function makeTransformPlugin(options: TransformPluginOptions = {}): Plugi
           rule('server-fn-middleware', ['createServerFn', '.middleware'], findServerFnSites),
         ]
       : []),
+    // After the middleware rules, which import their wrapper when an edit before them needs an import.
+    ...(autoInstrument.globalMiddleware
+      ? [
+          {
+            name: 'sentry-global-middleware',
+            include: { id: SOURCE_FILE_REGEX, contains: ['createStart'], environment: isServerEnvironment },
+            apply: (ctx: RuleContext) => registerGlobalMiddlewares(ctx, debug),
+          },
+        ]
+      : []),
+    ...(autoInstrument.serverEntry ? [serverEntryRule(debug)] : []),
     ...(annotation?.enabled ? [componentAnnotationRule({ ignoredComponents: annotation.ignoredComponents })] : []),
   ];
 

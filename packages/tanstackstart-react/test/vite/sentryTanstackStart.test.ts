@@ -98,7 +98,8 @@ vi.mock('@sentry/bundler-plugins/core', async importOriginal => ({
   warnOnIgnoredAutoInstrumentOption: vi.fn(),
 }));
 
-vi.mock('../../src/vite/autoInstrumentMiddleware', () => ({
+vi.mock('../../src/vite/autoInstrumentMiddleware', async importOriginal => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   makeTransformPlugin: vi.fn((options: SentryTanstackStartOptions) =>
     options.autoInstrument === false || options.autoInstrumentMiddleware === false ? undefined : mockMiddlewarePlugin,
   ),
@@ -333,6 +334,17 @@ describe('sentryTanstackStart()', () => {
     });
   });
 
+  it.each([
+    [{ autoInstrument: false }, false],
+    [{ autoInstrument: { serverEntry: false } }, false],
+    [{ autoInstrument: { middleware: false } }, true],
+    [{ autoInstrumentMiddleware: false }, true],
+  ])('passes the `serverEntry` target of %o to the server entry plugin', (options, serverEntry) => {
+    sentryTanstackStart(options);
+
+    expect(makeServerEntryTunnelPlugin).toHaveBeenCalledWith(undefined, expect.any(Function), undefined, serverEntry);
+  });
+
   describe('release', () => {
     it('hands the release to the server entry and keeps the bundler plugin from injecting it', () => {
       getRuntimeRelease.mockReturnValueOnce('my-app@1.2.3');
@@ -341,7 +353,7 @@ describe('sentryTanstackStart()', () => {
       sentryTanstackStart(options);
 
       expect(getRuntimeRelease).toHaveBeenCalledWith(options);
-      expect(makeServerEntryTunnelPlugin).toHaveBeenCalledWith(undefined, expect.any(Function), 'my-app@1.2.3');
+      expect(makeServerEntryTunnelPlugin).toHaveBeenCalledWith(undefined, expect.any(Function), 'my-app@1.2.3', true);
       expect(makeServerInstrumentationPlugin).toHaveBeenCalledWith({ debug: undefined, release: 'my-app@1.2.3' });
       expect(makeAddSentryVitePlugin).toHaveBeenCalledWith(
         {
@@ -357,7 +369,7 @@ describe('sentryTanstackStart()', () => {
 
       sentryTanstackStart(options);
 
-      expect(makeServerEntryTunnelPlugin).toHaveBeenCalledWith(undefined, expect.any(Function), undefined);
+      expect(makeServerEntryTunnelPlugin).toHaveBeenCalledWith(undefined, expect.any(Function), undefined, true);
       expect(makeAddSentryVitePlugin).toHaveBeenCalledWith(options, expect.any(Object));
     });
 
@@ -367,7 +379,7 @@ describe('sentryTanstackStart()', () => {
       sentryTanstackStart({ release: { name: 'my-app@1.2.3' } });
 
       expect(getRuntimeRelease).not.toHaveBeenCalled();
-      expect(makeServerEntryTunnelPlugin).toHaveBeenCalledWith(undefined, expect.any(Function), undefined);
+      expect(makeServerEntryTunnelPlugin).toHaveBeenCalledWith(undefined, expect.any(Function), undefined, true);
     });
   });
 
@@ -406,7 +418,12 @@ describe('sentryTanstackStart()', () => {
       sentryTanstackStart(options);
 
       expect(makeTunnelRoutePlugin).toHaveBeenCalledWith(options.tunnelRoute, undefined);
-      expect(makeServerEntryTunnelPlugin).toHaveBeenCalledWith(options.tunnelRoute, expect.any(Function), undefined);
+      expect(makeServerEntryTunnelPlugin).toHaveBeenCalledWith(
+        options.tunnelRoute,
+        expect.any(Function),
+        undefined,
+        true,
+      );
     });
 
     it('warns once that `tunnelRoute` is deprecated', async () => {

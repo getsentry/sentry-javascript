@@ -80,11 +80,12 @@ describe('server entry tunnel vite plugin', () => {
     basePath = '',
     resolve: (source: string, importer: string) => unknown = () => Promise.resolve({ id: SDK_ID, external: false }),
     release?: string,
+    { wrapDefaultEntry = false, entry = USER_ENTRY } = {},
   ): (id: string) => Promise<unknown> {
-    const plugin = makeServerEntryTunnelPlugin(tunnelRoute, () => basePath, release);
+    const plugin = makeServerEntryTunnelPlugin(tunnelRoute, () => basePath, release, wrapDefaultEntry);
     const config = {
       root: '/app',
-      resolve: { alias: [{ find: 'virtual:tanstack-start-server-entry', replacement: USER_ENTRY }] },
+      resolve: { alias: [{ find: 'virtual:tanstack-start-server-entry', replacement: entry }] },
     } as unknown as ResolvedConfig;
     (plugin.configResolved as (config: ResolvedConfig) => void)(config);
 
@@ -126,6 +127,36 @@ export * from "${USER_ENTRY}?sentry-tunnel-original";
 export default addReleaseMetaTag(serverEntry, "my-app@1.2.3");
 setTunnelRoute(undefined, "");
 `);
+  });
+
+  describe('with `wrapDefaultEntry`', () => {
+    const DEFAULT_ENTRY = '/app/node_modules/@tanstack/react-start/dist/plugin/default-entry/server.ts';
+
+    it('wraps the default entry of an app without a server entry', async () => {
+      const load = setup(undefined, '', undefined, undefined, { wrapDefaultEntry: true, entry: DEFAULT_ENTRY });
+
+      expect(await load(DEFAULT_ENTRY)).toBe(`import { wrapFetchWithSentry, setTunnelRoute } from "${SDK_ID}";
+import serverEntry from "${DEFAULT_ENTRY}?sentry-tunnel-original";
+export * from "${DEFAULT_ENTRY}?sentry-tunnel-original";
+export default wrapFetchWithSentry(serverEntry);
+setTunnelRoute(undefined, "");
+`);
+    });
+
+    it('wraps the default entry inside the release wrapper', async () => {
+      const load = setup(undefined, '', undefined, 'my-app@1.2.3', { wrapDefaultEntry: true, entry: DEFAULT_ENTRY });
+
+      expect(await load(DEFAULT_ENTRY)).toContain(
+        'export default addReleaseMetaTag(wrapFetchWithSentry(serverEntry), "my-app@1.2.3");',
+      );
+    });
+
+    it('does not wrap the default entry that the server entry of the app imports, or that entry', async () => {
+      const load = setup(undefined, '', undefined, undefined, { wrapDefaultEntry: true });
+
+      expect(await load(DEFAULT_ENTRY)).not.toContain('wrapFetchWithSentry');
+      expect(await load(USER_ENTRY)).not.toContain('wrapFetchWithSentry');
+    });
   });
 
   it('serves the release module only with a release', async () => {
