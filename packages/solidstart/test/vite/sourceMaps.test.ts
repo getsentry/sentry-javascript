@@ -285,13 +285,18 @@ describe('release injection when the server adds the release to the page', () =>
     it('runs each Sentry plugin once per environment, and keeps environments that another plugin skips', async () => {
       const plugins = await createPlugins();
 
-      expect(appliedPlugins(plugins, client)).toEqual(['sentry-vite-plugin', 'sentry-vite-upload-staging']);
+      expect(appliedPlugins(plugins, client)).toEqual([
+        'sentry-vite-plugin',
+        'sentry-vite-upload-staging',
+        'sentry-vite-transform',
+      ]);
       expect(appliedPlugins(plugins, nitro)).toEqual([
         'sentry-vite-plugin',
+        'sentry-vite-transform',
         'sentry-vite-module-versions',
         'sentry-vite-upload-staging',
       ]);
-      expect(appliedPlugins(plugins, ssr)).toEqual(['sentry-vite-module-versions']);
+      expect(appliedPlugins(plugins, ssr)).toEqual(['sentry-vite-transform', 'sentry-vite-module-versions']);
     });
   });
 
