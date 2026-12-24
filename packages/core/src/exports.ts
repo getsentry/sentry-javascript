@@ -14,6 +14,7 @@ import { filterKeyValueData } from './utils/data-collection/filterKeyValueData';
 import { debug } from './utils/debug-logger';
 import type { ExclusiveEventHintOrCaptureContext } from './utils/prepareEvent';
 import { parseEventHintOrCaptureContext } from './utils/prepareEvent';
+import { hasSpotlight } from './utils/hasSpotlight';
 import { getCombinedScopeData } from './utils/scopeData';
 import { GLOBAL_OBJ } from './utils/worldwide';
 
@@ -230,7 +231,11 @@ export function isInitialized(): boolean {
 /** If the SDK is initialized & enabled. */
 export function isEnabled(): boolean {
   const client = getClient();
-  return client?.getOptions().enabled !== false && !!client?.getTransport();
+  if (!client || client.getOptions().enabled === false) {
+    return false;
+  }
+  // Without a DSN there is no transport, but Spotlight still receives everything the client captures.
+  return !!client.getTransport() || hasSpotlight(client.getOptions());
 }
 
 /**

@@ -2,8 +2,9 @@ import { captureException, SPAN_STATUS_ERROR } from '@sentry/core';
 import type { Span } from '@sentry/core';
 import { getToolCallKey } from '../core/streaming-tool-calls';
 import type { GenAiSpanResult } from '../core/span-hooks';
-import { endStreamSpan } from '../core/utils';
+import { endStreamSpan, getErrorStatus } from '../core/utils';
 import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
+import { traceStream } from '../core/trace-stream';
 import { RESPONSE_EVENT_TYPES } from './constants';
 import type {
   ChatCompletionChunk,
@@ -240,13 +241,15 @@ function hasOutput(event: unknown): boolean {
  * @param stream - The async iterable stream of events to instrument.
  * @param span - The span to add attributes to and to finish at the end of the stream.
  * @param recordOutputs - Whether to record output text fragments in the span.
+ * @param abortSignal - The caller's `signal` request option.
  * @param beforeSpanEnd - Runs right before the span ends, with the error when the stream failed.
  * @returns An async generator yielding each event from the input stream.
  */
-export async function* instrumentStream<T>(
+export function instrumentStream<T>(
   stream: AsyncIterable<T>,
   span: Span,
   recordOutputs: boolean,
+  abortSignal: AbortSignal | undefined,
   beforeSpanEnd?: (result: GenAiSpanResult<never>) => void,
 ): AsyncGenerator<T, void, unknown> {
   const state: StreamingState = {
@@ -264,10 +267,9 @@ export async function* instrumentStream<T>(
     responsesApiToolCalls: [],
   };
 
-  const result: GenAiSpanResult<never> = {};
-
-  try {
-    for await (const event of stream) {
+  return traceStream(
+    stream,
+    event => {
       if (hasOutput(event)) {
         recordTimeToFirstChunk(span);
       }
@@ -276,14 +278,14 @@ export async function* instrumentStream<T>(
       } else if (isResponsesApiStreamEvent(event)) {
         processResponsesApiEvent(event, state, recordOutputs, span);
       }
-      yield event;
-    }
-  } catch (error) {
-    span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
-    result.error = error;
-    throw error;
-  } finally {
-    const allToolCalls = [...state.chatCompletionToolCalls.values(), ...state.responsesApiToolCalls];
-    endStreamSpan(span, { ...state, toolCalls: allToolCalls }, recordOutputs, () => beforeSpanEnd?.(result));
-  }
+    },
+    result => {
+      // openai ends the stream without an error when the caller's signal aborts it.
+      if ('error' in result || abortSignal?.aborted) {
+        span.setStatus(getErrorStatus(abortSignal));
+      }
+      const allToolCalls = [...state.chatCompletionToolCalls.values(), ...state.responsesApiToolCalls];
+      endStreamSpan(span, { ...state, toolCalls: allToolCalls }, recordOutputs, () => beforeSpanEnd?.(result));
+    },
+  );
 }

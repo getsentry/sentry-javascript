@@ -360,6 +360,10 @@ export interface ClientOptions<TO extends BaseTransportOptions = BaseTransportOp
    * of the properties (`name`, `op`, or `attributes`) must be set.
    * When multiple properties are set, all must match for the span to be ignored.
    *
+   * With span streaming (`traceLifecycle: 'stream'`, the default), the filters run when a span starts. `attributes` then
+   * match the attributes the span starts with and those set on the scope, for example with `Sentry.setAttribute()`. If both
+   * have the same key, the span's value is used. Attributes set later have no effect.
+   *
    * @default []
    */
   ignoreSpans?: (string | RegExp | IgnoreSpanFilter)[];
@@ -654,7 +658,10 @@ export type BeforeSendStaticSpanCallback = (span: SpanJSON) => SpanJSON;
 
 /** Managed tunnel options shared by the browser `tunnel` option and the server `serveTunnelIntegration`. */
 export interface TunnelOptions {
-  /** A fixed tunnel path instead of the one derived from the DSN, used as written without `basePath`. */
+  /**
+   * A fixed tunnel path instead of the one derived from the DSN. The SDK adds a leading `/` and removes a trailing `/`.
+   * A framework's default `basePath` does not apply to it.
+   */
   path?: string;
 
   /** Path prefix the app is served under, e.g. `/docs`. Set the same value in the browser and on the server. */

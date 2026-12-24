@@ -42,8 +42,6 @@ const KNOWN_RUNTIME_INJECTION_VIOLATIONS = new Set([
   // `getSentryRelease`
   '@sentry/nextjs/config',
   '@sentry/sveltekit/vite',
-  // `setupSentryNitroModule`, through the `@sentry/nitro` root
-  '@sentry/solidstart/vite',
 ]);
 
 type Format = 'esm' | 'cjs';
@@ -63,9 +61,6 @@ const ESM: Format[] = ['esm'];
 
 const CASES: Case[] = [
   { specifier: '@sentry/node', conditions: NODE, formats: BOTH },
-  // The per-module ESM build, which tools that resolve with `module` and without `node` get. The
-  // `exports` maps list `node` first, so adding `node` here would trace the flat build again.
-  { specifier: '@sentry/node', conditions: ['module'], formats: ESM },
   { specifier: '@sentry/node/import', conditions: NODE, formats: ESM },
   { specifier: '@sentry/bun', conditions: ['bun', 'node'], formats: BOTH },
   { specifier: '@sentry/bun/import', conditions: ['bun', 'node'], formats: ESM },
@@ -277,6 +272,29 @@ describe('server runtime entries do not reach build-time tooling', () => {
         });
       }
     }
+  }
+});
+
+// Turbopack takes the `new Worker()` calls in the `@sentry/node` entry for unknown paths, and traces
+// every file in and below the directory of the entry. `@vercel/nft` does not, so the tests above
+// cannot see it. See https://github.com/getsentry/sentry-javascript/issues/27517.
+describe('the directory of the @sentry/node entry has no build-time tooling', () => {
+  for (const format of BOTH) {
+    test(format, () => {
+      const { exports } = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'packages/node/package.json'), 'utf8'));
+      const entry = format === 'esm' ? exports['.'].import.default : exports['.'].require.default;
+      const dir = path.dirname(path.join(ROOT_DIR, 'packages/node', entry));
+
+      const files = fs.readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter(file => file.endsWith('.js'));
+      expect(files).toContain('index.js');
+
+      const buildTimeFiles = files.filter(file =>
+        /['"]@sentry\/(bundler-plugins|server-utils\/(orchestrion|nitro))[/'"]/.test(
+          fs.readFileSync(path.join(dir, file), 'utf8'),
+        ),
+      );
+      expect(buildTimeFiles).toEqual([]);
+    });
   }
 });
 

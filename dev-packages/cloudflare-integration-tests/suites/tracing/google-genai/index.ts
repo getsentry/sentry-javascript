@@ -43,7 +43,6 @@ export default Sentry.withSentry(
   (env: Env) => ({
     dsn: env.SENTRY_DSN,
     tracesSampleRate: 1.0,
-    dataCollection: { genAI: { inputs: true } },
   }),
   {
     async fetch(_request, _env, _ctx) {

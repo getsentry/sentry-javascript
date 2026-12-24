@@ -862,6 +862,99 @@ describe('cloudflare.config.ts', () => {
   });
 });
 
+describe('native Void app', () => {
+  const entryCode = 'export default class extends WorkerEntrypoint { fetch(request) { return handle(request); } }';
+
+  it('wraps the generated entry with the options file from the Vite root, without a wrangler config', async () => {
+    const dir = writeTempDir({ 'instrument.server.ts': 'export default env => ({ dsn: env.SENTRY_DSN });' });
+    const warnings: string[] = [];
+    const plugin = sentryCloudflareAutoInstrumentPlugin();
+    await plugin.configResolved({
+      root: dir,
+      plugins: [{ name: 'void:routing' }],
+      logger: { warn: msg => warnings.push(msg) },
+    });
+
+    const result = await callTransform(
+      plugin,
+      { parse: (c: string) => parseJS(c) },
+      entryCode,
+      join(dir, '.void/entry.ts'),
+    );
+
+    expect(warnings).toEqual([]);
+    expect(result.code).toBe(
+      [
+        "import * as __SENTRY__ from '@sentry/cloudflare';",
+        "import __SENTRY_OPTIONS_CALLBACK__ from '../instrument.server.ts';",
+        `var __SENTRY_DEFAULT_EXPORT__ = { default: ${entryCode.replace('export default ', '')} }.default;`,
+        'export { __SENTRY_DEFAULT_EXPORT__ as default };',
+        '__SENTRY_DEFAULT_EXPORT__ = __SENTRY__.withSentry(__SENTRY_OPTIONS_CALLBACK__, __SENTRY_DEFAULT_EXPORT__);',
+      ].join('\n'),
+    );
+  });
+
+  it('uses the generated entry and the settings of a wrangler config that names another `main`', async () => {
+    const dir = writeTempDir({ 'wrangler.toml': 'name = "void-app"\nmain = "src/index.ts"' });
+    const plugin = sentryCloudflareAutoInstrumentPlugin();
+    await plugin.configResolved({ root: dir, plugins: [{ name: 'void:routing' }] });
+    const tx = (id: string) => callTransform(plugin, { parse: (c: string) => parseJS(c) }, entryCode, id);
+
+    expect(await tx(join(dir, 'src/index.ts'))).toBeNull();
+    expect((await tx(join(dir, '.void/entry.ts'))).code).toContain('"name":"void-app"');
+  });
+
+  it('wraps the Durable Objects of the wrangler config that Void generates', async () => {
+    const dir = writeTempDir({
+      '.void-wrangler.jsonc': JSON.stringify({
+        durable_objects: { bindings: [{ name: 'COUNTER', class_name: 'CounterDurableObject' }] },
+      }),
+    });
+    const warn = vi.fn();
+    const plugin = sentryCloudflareAutoInstrumentPlugin();
+    await plugin.configResolved({ root: dir, plugins: [{ name: 'void:routing' }] });
+
+    const result = await callTransform(
+      plugin,
+      { parse: (c: string) => parseJS(c), warn },
+      `export const CounterDurableObject = __voidDurableObject0.class;\n${entryCode}`,
+      join(dir, '.void/entry.ts'),
+    );
+
+    expect(warn).not.toHaveBeenCalled();
+    expect(result.code).toContain('rpcTracePropagationBindings: ["COUNTER",');
+    expect(result.code).toContain(
+      '__SENTRY__._INTERNAL_wrapUnlessInstrumented(__SENTRY__.instrumentDurableObjectWithSentry, __SENTRY_OPTIONS__, CounterDurableObject)',
+    );
+  });
+
+  it('wraps a class that the `worker.exports` file re-exports, and warns about a class that no file exports', async () => {
+    const dir = writeTempDir({
+      '.void-wrangler.jsonc': JSON.stringify({
+        name: 'void-app',
+        services: [{ binding: 'ABSENT', service: 'void-app', entrypoint: 'Absent' }],
+      }),
+    });
+    const workerExports = join(dir, 'worker.exports.ts');
+    const warn = vi.fn();
+    const plugin = sentryCloudflareAutoInstrumentPlugin();
+    await plugin.configResolved({ root: dir, plugins: [{ name: 'void:routing' }] });
+    const tx = (code: string, id: string) =>
+      callTransform(plugin, { parse: (c: string) => parseJS(c), warn }, code, id);
+
+    await tx(`export * from ${JSON.stringify(workerExports)};\n${entryCode}`, join(dir, '.void/entry.ts'));
+    expect(warn).not.toHaveBeenCalled();
+
+    const result = await tx("export { Other } from './other';", workerExports);
+
+    expect(result.code).toMatch(
+      /__SENTRY__\._INTERNAL_wrapUnlessInstrumented\(__SENTRY__\.withSentry, \(\) => undefined, \w*Other\w*\)/,
+    );
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toContain('Could not auto-instrument Absent.');
+  });
+});
+
 describe('package specifier as wrangler `main`', () => {
   const MAIN = 'vinext/server/fetch-handler';
   const code = 'export default { fetch() { return new Response("ok"); } };';

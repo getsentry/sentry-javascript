@@ -29,6 +29,7 @@ import { piAiConfig } from './pi-ai';
 import { piDurableConfig } from './pi-durable';
 import { mcpServerConfig } from './mcp-server';
 import { mistralConfig } from './mistral';
+import { openRouterConfig } from './openrouter';
 import { mongodbConfig } from './mongodb';
 import { mongooseConfig } from './mongoose';
 import { mysql2Config } from './mysql2';
@@ -93,6 +94,7 @@ export const SENTRY_INSTRUMENTATIONS = /* @__PURE__ */ ((): InstrumentationConfi
   ...mastraConfig,
   ...mcpServerConfig,
   ...mistralConfig,
+  ...openRouterConfig,
   ...mongodbConfig,
   ...mongooseConfig,
   ...mysql2Config,
@@ -136,7 +138,7 @@ export const SENTRY_INSTRUMENTATIONS = /* @__PURE__ */ ((): InstrumentationConfi
  *
  * Excluding them at runtime is correct, not just a way to silence the warning:
  * these libraries publish their own tracing channels, and their integrations
- * subscribe through `setupOnce()` / `waitForTracingChannelBinding`,
+ * subscribe through `setupOnce()`,
  * independently of the module-injected snippet. That snippet only fires
  * `orchestrion.module-injected`, which drives the `setup()` /
  * `invokeOrchestrionInstrumentation` path; for a native-channel version that
@@ -149,6 +151,10 @@ export const SENTRY_INSTRUMENTATIONS = /* @__PURE__ */ ((): InstrumentationConfi
  */
 export const SENTRY_RUNTIME_INSTRUMENTATIONS = /* @__PURE__ */ ((): InstrumentationConfig[] =>
   SENTRY_INSTRUMENTATIONS.filter(config => !config.transform))();
+
+// `@nestjs/microservices` imports packages like `kafkajs` and `mqtt`, which most apps don't have installed.
+// Bundling it would then fail the build.
+const NOT_FORCE_BUNDLED_MODULE_NAMES = ['@nestjs/microservices'];
 
 /**
  * The unique set of package names instrumented by `SENTRY_INSTRUMENTATIONS`
@@ -163,7 +169,9 @@ export const SENTRY_RUNTIME_INSTRUMENTATIONS = /* @__PURE__ */ ((): Instrumentat
  */
 export function instrumentedModuleNames(instrumentations: InstrumentationConfig[] = []): string[] {
   return [
-    ...uniq([...SENTRY_INSTRUMENTATIONS, ...instrumentations].map(i => i.module.name)),
+    ...uniq([...SENTRY_INSTRUMENTATIONS, ...instrumentations].map(i => i.module.name)).filter(
+      name => !NOT_FORCE_BUNDLED_MODULE_NAMES.includes(name),
+    ),
     // Additional things that need to be bundled but are not covered by the above
     // Remix needs to bundle this so @remix-run/server-runtime is _also_ bundled
     '@remix-run/node',

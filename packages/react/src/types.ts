@@ -93,8 +93,6 @@ export interface ReactRouterConfig {
   lazyRouteManifest?: string[];
   // The active router's basename. Unknown at setup time; filled in by the data-router wrappers.
   basename: string;
-  /** The React Router major version that the integration names, `''` for the unversioned integration. */
-  version?: '6' | '7' | '';
 }
 
 // Types for react-router >= 6.4.2

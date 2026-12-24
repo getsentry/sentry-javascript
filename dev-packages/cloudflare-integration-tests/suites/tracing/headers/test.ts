@@ -20,6 +20,7 @@ it('Tracing headers', async ({ signal }) => {
     .expect(
       eventEnvelope(
         {
+          transaction: 'GET /',
           level: 'error',
           exception: {
             values: [

@@ -3,6 +3,7 @@ import {
   ERROR_TYPE,
   GEN_AI_AGENT_NAME,
   GEN_AI_CONVERSATION_ID,
+  GEN_AI_COST_TOTAL_TOKENS,
   GEN_AI_INPUT_MESSAGES,
   GEN_AI_OPERATION_NAME,
   GEN_AI_OUTPUT_MESSAGES,
@@ -49,6 +50,8 @@ import { setStartingClassifierEvaluation } from '../../../../src/ai/mastra/class
 import type { MastraExportedSpan, MastraSpanType, MastraTracingEvent } from '../../../../src/ai/mastra/types';
 import { OPENAI_INTEGRATION_NAME } from '../../../../src/ai/openai/constants';
 import { getDefaultTestClientOptions, TestClient } from '../../../mocks/client';
+
+const REPORTED_COST = { estimatedCost: 0.0123, costUnit: 'USD', costMetadata: { source: 'provider_reported' } };
 
 function makeSpan(overrides: Partial<MastraExportedSpan> = {}): MastraExportedSpan {
   return {
@@ -159,6 +162,53 @@ describe('SentryMastraExporter', () => {
     expect(json.data[GEN_AI_RESPONSE_TOOL_CALLS]).toBeUndefined();
   });
 
+  it('records the provider-reported cost on the generation span only', async () => {
+    const agent = makeSpan({ id: 'agent-1', entityName: 'agent' });
+    const gen = makeSpan({
+      id: 'gen-1',
+      type: 'model_generation',
+      parentSpanId: 'agent-1',
+      attributes: { model: 'gpt-5', costContext: REPORTED_COST },
+    });
+    await run(started(agent), started(gen), ended(gen), ended(agent));
+
+    const spans = endedSpans.map(span => spanToStaticSpanJSON(span));
+    expect(spans.find(span => span.description === 'chat gpt-5')!.data[GEN_AI_COST_TOTAL_TOKENS]).toBe(0.0123);
+    expect(
+      spans.find(span => span.description === 'invoke_agent agent')!.data[GEN_AI_COST_TOTAL_TOKENS],
+    ).toBeUndefined();
+  });
+
+  it('records a reported cost of 0 from OpenRouter', async () => {
+    const costContext = {
+      ...REPORTED_COST,
+      estimatedCost: 0,
+      costMetadata: { source: 'provider_reported', sdkProvider: 'openrouter' },
+    };
+    const span = makeSpan({ id: 'gen-1', type: 'model_generation', attributes: { model: 'gpt-5', costContext } });
+    await run(started(span), ended(span));
+
+    expect(spanToStaticSpanJSON(endedSpans[0]!).data[GEN_AI_COST_TOTAL_TOKENS]).toBe(0);
+  });
+
+  it.each([
+    ['a cost that is not provider-reported', { ...REPORTED_COST, costMetadata: { source: 'estimated' } }],
+    ['a cost in another unit', { ...REPORTED_COST, costUnit: 'EUR' }],
+    [
+      'a cost of 0 from AI Gateway',
+      {
+        ...REPORTED_COST,
+        estimatedCost: 0,
+        costMetadata: { source: 'provider_reported', sdkProvider: 'vercel_ai_gateway' },
+      },
+    ],
+  ])('records no cost for %s', async (_, costContext) => {
+    const span = makeSpan({ id: 'gen-1', type: 'model_generation', attributes: { model: 'gpt-5', costContext } });
+    await run(started(span), ended(span));
+
+    expect(spanToStaticSpanJSON(endedSpans[0]!).data[GEN_AI_COST_TOTAL_TOKENS]).toBeUndefined();
+  });
+
   it('maps classifier evaluations to `evaluate {model}` spans', async () => {
     const attributes = { classifierId: 'sentiment', modelId: 'jev-1', provider: 'typesafe.evaluation' };
     const span = makeSpan({ id: 'eval-1', type: 'classifier_evaluation', name: "classifier evaluate: 'sentiment'" });
@@ -196,6 +246,43 @@ describe('SentryMastraExporter', () => {
     },
   );
 
+  it('records the nearest agent on a classifier evaluation inside a tool, across dropped spans', async () => {
+    const outer = makeSpan({ id: 'outer', entityType: 'agent', entityName: 'router_agent' });
+    const tool = makeSpan({ id: 'tool', parentSpanId: 'outer', type: 'tool_call', entityType: 'tool' });
+    const inner = makeSpan({ id: 'inner', parentSpanId: 'tool', entityType: 'agent', entityName: 'support_agent' });
+    const step = makeSpan({ id: 'step', parentSpanId: 'inner', type: 'processor_run', entityType: 'processor' });
+    const evaluation = makeSpan({
+      id: 'eval-1',
+      parentSpanId: 'step',
+      type: 'classifier_evaluation',
+      entityType: 'processor',
+      entityName: 'moderation',
+    });
+
+    await run(
+      started(outer),
+      started(tool),
+      started(inner),
+      started(step),
+      started(evaluation),
+      // The agent ends first, so the name has to come from the start of the evaluation.
+      ended(step),
+      ended(inner),
+      ended(evaluation),
+    );
+
+    const evaluationSpan = endedSpans.find(span => spanToStaticSpanJSON(span).data[SENTRY_OP] === GEN_AI_DECIDE)!;
+    expect(spanToStaticSpanJSON(evaluationSpan).data[GEN_AI_AGENT_NAME]).toBe('support_agent');
+  });
+
+  it('records no agent name on a classifier evaluation inside a workflow with no agent above it', async () => {
+    const workflow = makeSpan({ id: 'wf', type: 'workflow_run', entityType: 'workflow_run', entityName: 'triage' });
+    const evaluation = makeSpan({ id: 'eval-1', parentSpanId: 'wf', type: 'classifier_evaluation' });
+    await run(started(workflow), started(evaluation), ended(evaluation));
+
+    expect(spanToStaticSpanJSON(endedSpans[0]!).data[GEN_AI_AGENT_NAME]).toBeUndefined();
+  });
+
   it('leaves a classifier evaluation span open for the call to end once it settles', async () => {
     const call: ClassifierEvaluationCall = {};
     const span = makeSpan({ id: 'eval-1', type: 'classifier_evaluation', attributes: { modelId: 'jev-1' } });
@@ -224,17 +311,159 @@ describe('SentryMastraExporter', () => {
   it('records the agent-level prompt and response as gen_ai messages', async () => {
     const span = makeSpan({
       entityName: 'agent',
-      input: [{ role: 'user', content: 'hi' }],
-      output: { text: 'hello' },
+      input: 'hi',
+      output: { text: 'hello', files: [] },
       attributes: { instructions: 'be brief' },
     });
     await run(started(span), ended(span));
 
     const json = spanToStaticSpanJSON(endedSpans[0]!);
-    expect(json.data[GEN_AI_INPUT_MESSAGES]).toBe('[{"role":"user","content":"hi"}]');
-    expect(json.data[GEN_AI_OUTPUT_MESSAGES]).toBe('{"text":"hello"}');
+    expect(JSON.parse(String(json.data[GEN_AI_INPUT_MESSAGES]))).toEqual([
+      { role: 'user', parts: [{ type: 'text', content: 'hi' }] },
+    ]);
+    expect(JSON.parse(String(json.data[GEN_AI_OUTPUT_MESSAGES]))).toEqual([
+      { role: 'assistant', parts: [{ type: 'text', content: 'hello' }] },
+    ]);
     expect(json.data[GEN_AI_RESPONSE_TEXT]).toBe('hello');
-    expect(json.data[GEN_AI_SYSTEM_INSTRUCTIONS]).toBe('be brief');
+    expect(JSON.parse(String(json.data[GEN_AI_SYSTEM_INSTRUCTIONS]))).toEqual([{ type: 'text', content: 'be brief' }]);
+  });
+
+  it('keeps reasoning, tool calls and the final answer when a model reports a warning', async () => {
+    const span = makeSpan({
+      type: 'model_generation',
+      attributes: { model: 'gpt-5' },
+      output: {
+        text: 'hello',
+        reasoning: [
+          { type: 'reasoning', runId: 'run-1', from: 'AGENT', payload: { id: 'r1', text: 'use the weather tool' } },
+        ],
+        reasoningText: 'use the weather tool',
+        warnings: [{ type: 'unsupported-setting', setting: 'temperature' }],
+        toolCalls: [{ toolCallId: 'call-1', toolName: 'weather', args: { city: 'Paris' } }],
+      },
+    });
+    await run(started(span), ended(span));
+
+    const json = spanToStaticSpanJSON(endedSpans[0]!);
+    expect(JSON.parse(String(json.data[GEN_AI_OUTPUT_MESSAGES]))).toEqual([
+      {
+        role: 'assistant',
+        parts: [
+          { type: 'reasoning', content: 'use the weather tool' },
+          { type: 'tool_call', name: 'weather', arguments: { city: 'Paris' } },
+          { type: 'text', content: 'hello' },
+        ],
+      },
+    ]);
+  });
+
+  it('records the answer when OpenAI streams a reasoning item without a summary', async () => {
+    const span = makeSpan({
+      type: 'model_generation',
+      attributes: { model: 'gpt-5' },
+      output: {
+        reasoning: [{ type: 'reasoning', runId: 'run-1', from: 'AGENT', payload: { id: 'rs_1:0', text: '' } }],
+        text: 'It is 22C.',
+      },
+    });
+    await run(started(span), ended(span));
+
+    const json = spanToStaticSpanJSON(endedSpans[0]!);
+    expect(JSON.parse(String(json.data[GEN_AI_OUTPUT_MESSAGES]))).toEqual([
+      { role: 'assistant', parts: [{ type: 'text', content: 'It is 22C.' }] },
+    ]);
+  });
+
+  it('records media, tool results and unknown parts of the model input as gen_ai parts', async () => {
+    const span = makeSpan({
+      type: 'model_generation',
+      attributes: { model: 'gpt-5', provider: 'openai' },
+      input: {
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'image', image: new URL('https://example.com/map.png') },
+              { type: 'file', data: new Uint8Array([1, 2]), mediaType: 'application/pdf' },
+              { type: 'image', image: 'data:image/png;base64,AAAA' },
+            ],
+          },
+          {
+            role: 'assistant',
+            content: [{ type: 'tool-call', toolCallId: 'call-1', toolName: 'weather', input: { city: 'Berlin' } }],
+          },
+          {
+            role: 'tool',
+            content: [
+              { type: 'tool-result', toolCallId: 'call-1', toolName: 'weather', output: { type: 'json', value: 22 } },
+              { type: 'tool-approval-response', approvalId: 'a-1', approved: true },
+            ],
+          },
+        ],
+      },
+    });
+    await run(started(span), ended(span));
+
+    expect(JSON.parse(String(spanToStaticSpanJSON(endedSpans[0]!).data[GEN_AI_INPUT_MESSAGES]))).toEqual([
+      {
+        role: 'user',
+        parts: [
+          { type: 'uri', modality: 'image', uri: 'https://example.com/map.png' },
+          { type: 'blob', mime_type: 'application/pdf' },
+          { type: 'blob', modality: 'image', mime_type: 'image/png' },
+        ],
+      },
+      { role: 'assistant', parts: [{ type: 'tool_call', name: 'weather', arguments: { city: 'Berlin' } }] },
+      {
+        role: 'tool',
+        parts: [
+          { type: 'tool_call_response', response: 22 },
+          { type: 'openai.tool-approval-response', approvalId: 'a-1', approved: true },
+        ],
+      },
+    ]);
+  });
+
+  it('records structured output, files and sources of a reply as gen_ai parts', async () => {
+    const span = makeSpan({
+      type: 'model_generation',
+      attributes: { model: 'gpt-5', provider: 'openai' },
+      output: {
+        text: '',
+        object: { temperature: 22 },
+        files: [{ type: 'file', runId: 'run-1', payload: { data: 'AAAA', mimeType: 'image/png' } }],
+        sources: [
+          {
+            type: 'source',
+            runId: 'run-1',
+            payload: { id: 's-1', sourceType: 'url', url: 'https://example.com', providerMetadata: {} },
+          },
+        ],
+      },
+    });
+    await run(started(span), ended(span));
+
+    expect(JSON.parse(String(spanToStaticSpanJSON(endedSpans[0]!).data[GEN_AI_OUTPUT_MESSAGES]))).toEqual([
+      {
+        role: 'assistant',
+        parts: [
+          { type: 'text', content: '{"temperature":22}' },
+          { type: 'blob', modality: 'image', mime_type: 'image/png' },
+          { type: 'openai.source', id: 's-1', sourceType: 'url', url: 'https://example.com' },
+        ],
+      },
+    ]);
+  });
+
+  it('keeps the record of a workflow, which is not a chat message', async () => {
+    const input = { city: 'Berlin' };
+    const output = { text: 'forecast', temperature: 22 };
+    const span = makeSpan({ type: 'workflow_run', entityName: 'weather_workflow', input, output });
+    await run(started(span), ended(span));
+
+    const json = spanToStaticSpanJSON(endedSpans[0]!);
+    expect(JSON.parse(String(json.data[GEN_AI_INPUT_MESSAGES]))).toEqual(input);
+    expect(JSON.parse(String(json.data[GEN_AI_OUTPUT_MESSAGES]))).toEqual(output);
   });
 
   it.each([

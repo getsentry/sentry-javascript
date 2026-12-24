@@ -767,6 +767,12 @@ describe('isTunnelRequest request shapes', () => {
     expect(isTunnelRequestFor(request, { allowedDsns: [TEST_DSN] })).toBe(true);
   });
 
+  it('does not match an absolute URL whose host is not a valid URL host', () => {
+    expect(isTunnelRequestFor({ method: 'POST', url: `http://[::bad${tunnelPath}` }, { allowedDsns: [TEST_DSN] })).toBe(
+      false,
+    );
+  });
+
   it('accepts a Node IncomingMessage-like object', () => {
     const incomingMessage = { method: 'POST', url: `${tunnelPath}?o=1`, headers: { host: 'example.com' } };
 
@@ -802,6 +808,15 @@ describe('getTunnelPaths', () => {
   it('ignores a root fixed path, so the tunnel does not take over POSTs to the root', () => {
     expect(resolveTunnelPaths({ path: '/' }, [TEST_DSN])).toEqual([getTunnelPath(TEST_DSN)]);
     expect(isTunnelRequestFor({ method: 'POST', url: '/' }, { path: '/', allowedDsns: [TEST_DSN] })).toBe(false);
+  });
+
+  it('normalizes a fixed path to a leading slash and no trailing slash', () => {
+    expect(resolveTunnelPaths({ path: 'monitor' }, [TEST_DSN])).toEqual(['/monitor']);
+    expect(resolveTunnelPaths({ path: './monitor/' }, [TEST_DSN])).toEqual(['/monitor']);
+    expect(resolveTunnelPaths({ path: '' }, [TEST_DSN])).toEqual([getTunnelPath(TEST_DSN)]);
+    expect(isTunnelRequestFor({ method: 'POST', url: '/monitor' }, { path: 'monitor', allowedDsns: [TEST_DSN] })).toBe(
+      true,
+    );
   });
 
   it('matches a fixed path that ends with a slash', () => {
@@ -1155,11 +1170,23 @@ describe('applyBrowserTunnelDefaults', () => {
       allowedDsns: [TEST_DSN],
     });
     expect(applyBrowserTunnelDefaults({ basePath: '/custom' }, { basePath: '/app' })).toEqual({ basePath: '/custom' });
+    expect(applyBrowserTunnelDefaults({ path: '/' }, { basePath: '/app' })).toEqual({ basePath: '/app', path: '/' });
   });
 
-  it('leaves a path the user wrote as written', () => {
-    expect(applyBrowserTunnelDefaults('/monitor', { basePath: '/app' })).toBe('/monitor');
+  it('leaves a tunnel string alone and gives a fixed path no default base path', () => {
+    expect(applyBrowserTunnelDefaults('/monitor', { basePath: '/app', trailingSlash: true })).toBe('/monitor');
     expect(applyBrowserTunnelDefaults({ path: '/monitor' }, { basePath: '/app' })).toEqual({ path: '/monitor' });
+  });
+
+  it("gives a fixed path the framework's trailing slash, unless the user set one", () => {
+    expect(applyBrowserTunnelDefaults({ path: '/monitor/' }, { basePath: '/app', trailingSlash: true })).toEqual({
+      path: '/monitor/',
+      trailingSlash: true,
+    });
+    expect(applyBrowserTunnelDefaults({ path: '/monitor', trailingSlash: false }, { trailingSlash: true })).toEqual({
+      path: '/monitor',
+      trailingSlash: false,
+    });
   });
 
   it('leaves a URL, an unset tunnel and empty defaults alone', () => {

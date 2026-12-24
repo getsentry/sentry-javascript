@@ -1,4 +1,4 @@
-import { HTTP_METHOD, HTTP_TARGET, SENTRY_SEGMENT_NAME_SOURCE } from '@sentry/conventions/attributes';
+import { HTTP_METHOD, HTTP_TARGET, SENTRY_SEGMENT_NAME_SOURCE, URL_TEMPLATE } from '@sentry/conventions/attributes';
 import { MIDDLEWARE } from '@sentry/conventions/op';
 import { GLOBAL_OBJ } from '@sentry/core';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -258,6 +258,7 @@ describe('enhanceMiddlewareRootSpan', () => {
       enhanceMiddlewareRootSpan(span);
 
       expect(getName()).toBe(expected);
+      expect(span.attributes[URL_TEMPLATE]).toBe(expected.replace(/^middleware GET ?/, '') || undefined);
     });
 
     it('names the Next.request root span of a proxy run after its method and route', () => {

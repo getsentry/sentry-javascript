@@ -83,7 +83,7 @@ export function setPiAiResponseAttributes(span: Span, message: PiAssistantMessag
   const { responseModel, model, responseId, stopReason, usage } = message;
 
   const finishReason = piAiFinishReason(stopReason);
-  const output = recordOutputs ? piAiAssistantMessageToGenAiMessage(message, finishReason) : undefined;
+  const output = recordOutputs ? piAiAssistantMessageToGenAiMessage(message) : undefined;
 
   span.setAttributes({
     [GEN_AI_RESPONSE_MODEL]: responseModel ?? model,

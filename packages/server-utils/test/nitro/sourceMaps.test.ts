@@ -53,8 +53,12 @@ function createNitro(options: Partial<NitroLike['options']> = {}) {
   };
 }
 
-function createManager(decision: Decision = ENABLE_HIDDEN, { uploaded = true, uploadPossible = true } = {}) {
+function createManager(
+  decision: Decision = ENABLE_HIDDEN,
+  { uploaded = true, uploadPossible = true, release = { name: 'my-release', inject: true as boolean | 'html' } } = {},
+) {
   return {
+    normalizedOptions: { release },
     logger: { debug: vi.fn(), error: vi.fn() },
     telemetry: { emitBundlerPluginExecutionSignal: vi.fn(async () => undefined) },
     createRelease: vi.fn(async () => undefined),
@@ -174,6 +178,51 @@ describe('Nitro module source maps', () => {
     expect(manager.uploadSourcemaps).toHaveBeenCalledWith([serverDir], { prepareArtifacts: false });
     expect(manager.sourceMaps.deleteFromOutput).toHaveBeenCalledWith([sourceMap]);
     expect(manager.deleteArtifacts).toHaveBeenCalled();
+  });
+
+  it('adds debug IDs to the copies that presets make of the server output, and removes their maps', async () => {
+    // The layout of the `vercel` preset with `vercel.functionRules` and `baseURL: '/app/'`.
+    const outputDir = join(rootDir, '.vercel/output');
+    serverDir = join(outputDir, 'functions/__server.func');
+    const { nitro, callCompiled } = createNitro({
+      output: { dir: outputDir, serverDir, publicDir: join(outputDir, 'static/app') },
+    });
+    const manager = createManager();
+    const sourceMap = writeOutputFile('index.mjs.map');
+    const copiedSourceMap = join(outputDir, 'functions/api/foo.func/index.mjs.map');
+    mkdirSync(join(copiedSourceMap, '..'), { recursive: true });
+    writeFileSync(copiedSourceMap, '');
+    mkdirSync(join(outputDir, 'static/app'), { recursive: true });
+    writeFileSync(join(outputDir, 'static/app/client.js.map'), '');
+
+    setup(nitro, manager);
+    await callCompiled();
+
+    expect(manager.injectDebugIds).toHaveBeenCalledWith([join(outputDir, 'functions')]);
+    expect(manager.uploadSourcemaps).toHaveBeenCalledWith([serverDir], { prepareArtifacts: false });
+    expect(manager.sourceMaps.deleteFromOutput).toHaveBeenCalledWith(
+      expect.arrayContaining([sourceMap, copiedSourceMap]),
+    );
+    expect(manager.sourceMaps.deleteFromOutput).toHaveBeenCalledWith(
+      expect.not.arrayContaining([join(outputDir, 'static/app/client.js.map')]),
+    );
+  });
+
+  it('leaves the client maps alone when the server is inside the public assets', async () => {
+    // The layout of the `cloudflare-pages` preset.
+    const outputDir = join(rootDir, 'dist');
+    serverDir = join(outputDir, '_worker.js');
+    const { nitro, callCompiled } = createNitro({ output: { dir: outputDir, serverDir, publicDir: outputDir } });
+    const manager = createManager();
+    const sourceMap = writeOutputFile('index.js.map');
+    mkdirSync(join(outputDir, '_nuxt'), { recursive: true });
+    writeFileSync(join(outputDir, '_nuxt/client.js.map'), '');
+
+    setup(nitro, manager);
+    await callCompiled();
+
+    expect(manager.injectDebugIds).toHaveBeenCalledWith([serverDir]);
+    expect(manager.sourceMaps.deleteFromOutput).toHaveBeenCalledWith([sourceMap]);
   });
 
   it('keeps the maps it turned on when the upload fails', async () => {
@@ -318,10 +367,24 @@ describe('Nitro module source maps', () => {
     expect(nitro.options.sourcemap).toBe(false);
   });
 
-  it('does nothing without `createBuildPluginManager`, as when a Vite plugin installed the module', () => {
+  it('sets the release on the server before the server config runs, unless `release.inject` is false', async () => {
+    const { nitro } = createNitro();
+    setup(nitro, createManager());
+    const virtual = nitro.options.virtual as Record<string, () => string>;
+
+    expect(virtual['#sentry/nitro-plugin']!().split('\n')[0]).toBe('import "#sentry/nitro-release";');
+    expect(virtual['#sentry/nitro-release']!()).toBe('globalThis.SENTRY_RELEASE = { id: "my-release" };\n');
+
+    const { nitro: nitroWithoutInjection } = createNitro();
+    setup(nitroWithoutInjection, createManager(ENABLE_HIDDEN, { release: { name: 'my-release', inject: false } }));
+
+    expect(nitroWithoutInjection.options.virtual).not.toHaveProperty('#sentry/nitro-release');
+  });
+
+  it('does nothing without `createBuildPluginManager`', () => {
     const { nitro, compiledHooks } = createNitro();
 
-    createSentryNitroModule({}, { installedBy: 'vite' }).setup(nitro);
+    createSentryNitroModule({}).setup(nitro);
 
     expect(compiledHooks).toHaveLength(0);
     expect(nitro.options.sourcemap).toBe(false);

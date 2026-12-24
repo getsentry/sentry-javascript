@@ -49,6 +49,7 @@ describe.runIf(supports({ min: 22 }))('pi-durable integration', () => {
             const agent = container.items.find(span => span.is_segment)!;
             expect(agent.name).toBe('invoke_agent');
             runConversationId = agent.attributes[GEN_AI_CONVERSATION_ID]?.value;
+            expect(runConversationId).toMatch(UUID);
           },
         })
         .expect({
@@ -59,19 +60,27 @@ describe.runIf(supports({ min: 22 }))('pi-durable integration', () => {
             expect(summary.is_segment).toBe(true);
             expect(summary.attributes[SENTRY_OP]?.value).toBe(GEN_AI_CHAT);
             compactionConversationId = summary.attributes[GEN_AI_CONVERSATION_ID]?.value;
+            expect(compactionConversationId).toMatch(UUID);
+          },
+        })
+        .expect({
+          span: container => {
+            // The compaction after a run with an id of the app joins that conversation.
+            expect(container.items).toHaveLength(1);
+            expect(container.items[0]!.attributes[SENTRY_OP]?.value).toBe(GEN_AI_CHAT);
+            expect(container.items[0]!.attributes[GEN_AI_CONVERSATION_ID]?.value).toBe('TICKET-1');
           },
         })
         .start()
         .completed();
 
-      expect(runConversationId).toMatch(UUID);
       expect(compactionConversationId).toBe(runConversationId);
     });
   });
 
   createEsmTests(__dirname, 'scenario-retention.mjs', 'instrument.mjs', (createRunner, test) => {
-    // Bun does not implement `v8.setFlagsFromString`, which the scenario needs to force GC.
-    test.runIf(supports({ runtimes: ['node', 'deno'] }))(
+    // Before Bun 1.5, the scenario cannot force GC with `v8.setFlagsFromString`.
+    test.runIf(supports({ bunMin: '1.5.0' }))(
       'does not keep the traces of tool calls alive for subagent conversations that never run',
       async () => {
         await createRunner()

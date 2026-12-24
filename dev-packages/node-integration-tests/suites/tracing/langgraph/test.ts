@@ -1,5 +1,6 @@
 import { afterAll, describe, expect } from 'vitest';
 import {
+  ERROR_TYPE,
   GEN_AI_AGENT_NAME,
   GEN_AI_CONVERSATION_ID,
   GEN_AI_INPUT_MESSAGES,
@@ -355,6 +356,37 @@ describe('LangGraph integration', () => {
         .completed();
     });
   });
+
+  createEsmAndCjsTests(
+    __dirname,
+    'agent-tool-message-error-scenario.mjs',
+    'instrument-with-pii.mjs',
+    (createRunner, test) => {
+      test('marks the tool span as failed when a tool returns an error `ToolMessage`', { timeout: 30000 }, async () => {
+        await createRunner()
+          .expect({
+            span: container => {
+              const toolSpans = container.items.filter(
+                span => span.attributes[SENTRY_OP]?.value === GEN_AI_EXECUTE_TOOL,
+              );
+              expect(toolSpans).toHaveLength(2);
+
+              const failedSpan = toolSpans.find(span => span.name === 'execute_tool failing_tool')!;
+              expect(failedSpan.attributes[SENTRY_ORIGIN]?.value).toBe('auto.ai.langgraph');
+              expect(failedSpan.status).toBe('error');
+              expect(failedSpan.attributes[ERROR_TYPE]?.value).toBe('tool_error');
+              expect(failedSpan.attributes[GEN_AI_TOOL_CALL_RESULT]?.value).toBe('Upstream returned 502');
+
+              const succeededSpan = toolSpans.find(span => span.name === 'execute_tool succeeding_tool')!;
+              expect(succeededSpan.status).toBe('ok');
+              expect(succeededSpan.attributes[ERROR_TYPE]).toBeUndefined();
+            },
+          })
+          .start()
+          .completed();
+      });
+    },
+  );
 
   createEsmAndCjsTests(__dirname, 'scenario-stategraph-chat.mjs', 'instrument-agent.mjs', (createRunner, test) => {
     test('auto-injects langchain handler for plain StateGraph and emits chat spans', { timeout: 30000 }, async () => {

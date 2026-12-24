@@ -26,8 +26,6 @@ export function getPlaywrightConfig(
   const config: PlaywrightTestConfig = {
     testDir: './tests',
     ...getLifecycleTestFilter(),
-    /* Maximum time one test can run for. */
-    timeout: 30_000,
     expect: {
       /**
        * Maximum time expect() should wait for the condition to be met.
@@ -35,7 +33,6 @@ export function getPlaywrightConfig(
        */
       timeout: 10000,
     },
-    fullyParallel: false,
     workers: 1,
     shard: testShard ? { current: Number(current), total: Number(total) } : undefined,
     /* Fail the build on CI if you accidentally left test.only in the source code. */
@@ -46,8 +43,6 @@ export function getPlaywrightConfig(
     reporter: process.env.CI ? [['line'], ['github'], ['junit', { outputFile: 'results.junit.xml' }]] : 'list',
     /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
     use: {
-      /* Maximum time each action such as `click()` can take. Defaults to 0 (no limit). */
-      actionTimeout: 0,
       /* Base URL to use in actions like `await page.goto('/')`. */
       baseURL: `http://localhost:${appPort}`,
 

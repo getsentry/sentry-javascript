@@ -1,0 +1,178 @@
+import type { SerializedStreamedSpan } from '@sentry/core';
+import {
+  GEN_AI_COST_TOTAL_TOKENS,
+  GEN_AI_INPUT_MESSAGES,
+  GEN_AI_OPERATION_NAME,
+  GEN_AI_OUTPUT_MESSAGES,
+  GEN_AI_PROVIDER_NAME,
+  GEN_AI_REQUEST_MAX_TOKENS,
+  GEN_AI_REQUEST_MODEL,
+  GEN_AI_REQUEST_TEMPERATURE,
+  GEN_AI_RESPONSE_FINISH_REASONS,
+  GEN_AI_RESPONSE_ID,
+  GEN_AI_RESPONSE_MODEL,
+  GEN_AI_RESPONSE_STREAMING,
+  GEN_AI_RESPONSE_TIME_TO_FIRST_CHUNK,
+  GEN_AI_SYSTEM_INSTRUCTIONS,
+  GEN_AI_TOOL_DEFINITIONS,
+  GEN_AI_USAGE_CACHE_CREATION_INPUT_TOKENS,
+  GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS,
+  GEN_AI_USAGE_INPUT_TOKENS,
+  GEN_AI_USAGE_OUTPUT_TOKENS,
+  GEN_AI_USAGE_REASONING_OUTPUT_TOKENS,
+  GEN_AI_USAGE_TOTAL_TOKENS,
+  SENTRY_OP,
+  SENTRY_ORIGIN,
+} from '@sentry/conventions/attributes';
+import { GEN_AI_CHAT } from '@sentry/conventions/op';
+import { afterAll, describe, expect } from 'vitest';
+import { cleanupChildProcesses, createEsmTests } from '../../../utils/runner';
+
+const ORIGIN = 'auto.ai.openrouter';
+
+function getOpenRouterSpans(spans: SerializedStreamedSpan[]): Record<string, SerializedStreamedSpan> {
+  const openRouterSpans = spans.filter(span => span.attributes[SENTRY_ORIGIN]?.value === ORIGIN);
+  return Object.fromEntries(openRouterSpans.map(span => [span.attributes[GEN_AI_REQUEST_MODEL]?.value, span]));
+}
+
+function getAttributeValues(span: SerializedStreamedSpan | undefined): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(span?.attributes ?? {}).map(([key, { value }]) => [key, value]));
+}
+
+// ESM-only: `@openrouter/sdk` ships no CJS build.
+describe('OpenRouter integration', () => {
+  afterAll(() => {
+    cleanupChildProcesses();
+  });
+
+  createEsmTests(__dirname, 'scenario.mjs', 'instrument.mjs', (createRunner, test) => {
+    test('creates spans for chat completions, without inputs and outputs by default', async () => {
+      await createRunner()
+        .expect({
+          span: container => {
+            const spans = getOpenRouterSpans(container.items);
+
+            expect(Object.keys(spans).sort()).toEqual([
+              'error/model',
+              'openai/gpt-4o-mini',
+              'openai/gpt-audio',
+              'openai/gpt-byok',
+              'openai/gpt-signature',
+              'openai/gpt-stream',
+              'openai/gpt-stream-error',
+            ]);
+
+            const chatSpan = spans['openai/gpt-4o-mini'];
+            expect(chatSpan!.name).toBe('chat openai/gpt-4o-mini');
+            expect(chatSpan!.status).toBe('ok');
+            expect(getAttributeValues(chatSpan)).toMatchObject({
+              [SENTRY_OP]: GEN_AI_CHAT,
+              [GEN_AI_OPERATION_NAME]: 'chat',
+              [GEN_AI_PROVIDER_NAME]: 'openrouter',
+              [GEN_AI_REQUEST_TEMPERATURE]: 0.7,
+              [GEN_AI_REQUEST_MAX_TOKENS]: 100,
+              [GEN_AI_RESPONSE_ID]: 'gen-openai-gpt-4o-mini',
+              [GEN_AI_RESPONSE_MODEL]: 'openai/gpt-4o-mini',
+              [GEN_AI_RESPONSE_FINISH_REASONS]: '["tool_calls"]',
+              [GEN_AI_USAGE_INPUT_TOKENS]: 20,
+              [GEN_AI_USAGE_OUTPUT_TOKENS]: 10,
+              [GEN_AI_USAGE_TOTAL_TOKENS]: 30,
+              [GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS]: 5,
+              [GEN_AI_USAGE_CACHE_CREATION_INPUT_TOKENS]: 3,
+              [GEN_AI_USAGE_REASONING_OUTPUT_TOKENS]: 4,
+              [GEN_AI_COST_TOTAL_TOKENS]: 0.5,
+            });
+            expect(chatSpan!.attributes[GEN_AI_INPUT_MESSAGES]).toBeUndefined();
+            expect(chatSpan!.attributes[GEN_AI_TOOL_DEFINITIONS]).toBeUndefined();
+            expect(chatSpan!.attributes[GEN_AI_OUTPUT_MESSAGES]).toBeUndefined();
+
+            // With the user's own provider key, `cost` is only the OpenRouter fee.
+            expect(spans['openai/gpt-byok']!.attributes[GEN_AI_COST_TOTAL_TOKENS]?.value).toBe(0.75);
+
+            expect(spans['error/model']!.status).toBe('error');
+
+            const streamSpan = spans['openai/gpt-stream'];
+            expect(streamSpan!.name).toBe('chat openai/gpt-stream');
+            expect(streamSpan!.status).toBe('ok');
+            expect(getAttributeValues(streamSpan)).toMatchObject({
+              [GEN_AI_RESPONSE_STREAMING]: true,
+              [GEN_AI_RESPONSE_TIME_TO_FIRST_CHUNK]: expect.any(Number),
+              [GEN_AI_RESPONSE_ID]: 'gen-openai-gpt-stream',
+              [GEN_AI_RESPONSE_MODEL]: 'openai/gpt-stream',
+              [GEN_AI_RESPONSE_FINISH_REASONS]: '["tool_calls"]',
+              [GEN_AI_USAGE_INPUT_TOKENS]: 20,
+              [GEN_AI_USAGE_OUTPUT_TOKENS]: 10,
+              [GEN_AI_USAGE_TOTAL_TOKENS]: 30,
+              [GEN_AI_COST_TOTAL_TOKENS]: 0.5,
+            });
+            expect(streamSpan!.attributes[GEN_AI_OUTPUT_MESSAGES]).toBeUndefined();
+
+            // The SDK does not throw for an error chunk; the stream just ends.
+            const failedStreamSpan = spans['openai/gpt-stream-error'];
+            expect(failedStreamSpan!.status).toBe('error');
+            // Its only output was reasoning, which counts as the first chunk.
+            expect(failedStreamSpan!.attributes[GEN_AI_RESPONSE_TIME_TO_FIRST_CHUNK]?.value).toEqual(
+              expect.any(Number),
+            );
+            expect(spans['openai/gpt-audio']!.attributes[GEN_AI_RESPONSE_TIME_TO_FIRST_CHUNK]?.value).toEqual(
+              expect.any(Number),
+            );
+            // A reasoning signature alone is not output.
+            expect(spans['openai/gpt-signature']!.attributes[GEN_AI_RESPONSE_TIME_TO_FIRST_CHUNK]).toBeUndefined();
+          },
+        })
+        .start()
+        .completed();
+    });
+  });
+
+  createEsmTests(__dirname, 'scenario.mjs', 'instrument-with-options.mjs', (createRunner, test) => {
+    test('records inputs and outputs and runs the span hooks when the integration options ask for it', async () => {
+      await createRunner()
+        .expect({
+          span: container => {
+            const spans = getOpenRouterSpans(container.items);
+            const chatSpan = spans['openai/gpt-4o-mini'];
+
+            expect(getAttributeValues(chatSpan)).toMatchObject({
+              [GEN_AI_SYSTEM_INSTRUCTIONS]: '[{"type":"text","content":"You are a helpful assistant."}]',
+              [GEN_AI_INPUT_MESSAGES]: '[{"role":"user","content":"What is the weather in Paris?"}]',
+              [GEN_AI_TOOL_DEFINITIONS]: expect.stringContaining('get_weather'),
+              [GEN_AI_OUTPUT_MESSAGES]: JSON.stringify([
+                {
+                  role: 'assistant',
+                  parts: [
+                    { type: 'text', content: 'Let me check the weather.' },
+                    { type: 'tool_call', id: 'call_1', name: 'get_weather', arguments: '{"city":"Paris"}' },
+                  ],
+                },
+              ]),
+              'test.start': 'openai/gpt-4o-mini',
+              'test.end': 'gen-openai-gpt-4o-mini',
+            });
+            expect(spans['error/model']!.attributes['test.end']?.value).toBe('error');
+
+            expect(spans['openai/gpt-stream']!.attributes[GEN_AI_OUTPUT_MESSAGES]?.value).toBe(
+              JSON.stringify([
+                {
+                  role: 'assistant',
+                  parts: [
+                    { type: 'text', content: 'Let me check the weather.' },
+                    { type: 'tool_call', id: 'call_1', name: 'get_weather', arguments: '{"city":"Paris"}' },
+                  ],
+                },
+              ]),
+            );
+            // Audio output is recorded by modality only, without its data or transcript.
+            expect(spans['openai/gpt-audio']!.attributes[GEN_AI_OUTPUT_MESSAGES]?.value).toBe(
+              JSON.stringify([{ role: 'assistant', parts: [{ type: 'blob', modality: 'audio' }] }]),
+            );
+            expect(spans['openai/gpt-stream']!.attributes['test.end']?.value).toBe('no response');
+            expect(spans['openai/gpt-stream-error']!.attributes['test.end']?.value).toBe('error');
+          },
+        })
+        .start()
+        .completed();
+    });
+  });
+});

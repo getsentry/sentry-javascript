@@ -1,5 +1,6 @@
 // The rules that ship with this package.
 export { componentAnnotationRule } from '../core/component-annotation-oxc';
+export { createVoidMiddlewareRule } from '../core/void-middleware';
 
 export * from './ast';
 export * from './arrays';

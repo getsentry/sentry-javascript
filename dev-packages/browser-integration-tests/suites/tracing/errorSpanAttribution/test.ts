@@ -22,12 +22,7 @@ const waitForPageloadWithSpans = (page: Page) =>
 
 sentryTest(
   'attributes an uncaught error to the span it escaped, not the pageload span active when it surfaces',
-  async ({ getLocalTestUrl, page, browserName }) => {
-    if (browserName === 'webkit') {
-      // Errors thrown from `runScriptInSandbox` are Script Errors on Webkit and skipped by Sentry
-      sentryTest.skip();
-    }
-
+  async ({ getLocalTestUrl, page }) => {
     const url = await getLocalTestUrl({ testDir: __dirname });
 
     const errorRequestPromise = waitForErrorRequest(page);

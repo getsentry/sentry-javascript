@@ -31,6 +31,7 @@ export interface NitroIntegrationOptions {
 
   /**
    * Callback deciding whether an error that reaches Nitro's `error` hook should be captured and sent to Sentry.
+   * Not read by `@sentry/nuxt` yet.
    * The second argument is Nitro's error context, with the request `event` when the error came from a request.
    * An error thrown in a route arrives wrapped in h3's `HTTPError`, with the thrown error in `cause`.
    *
@@ -114,15 +115,7 @@ const _nitroIntegration = ((options: NitroIntegrationOptions = {}) => {
 }) satisfies IntegrationFn;
 
 /**
- * Instruments a Nitro server via its `node:diagnostics_channel` tracing channels: HTTP server and
- * middleware spans (h3/srvx), cache spans (unstorage) and `Server-Timing` trace-propagation headers.
- * It subscribes to those channels, so it is inert unless a Nitro app (or a framework that enables the
- * same tracing channels) is running.
- *
- * Registered regardless of whether tracing is enabled, because trace propagation must work in
- * tracing-without-performance mode too; without tracing, the spans it starts are non-recording.
- * Errors are captured by the Nitro `error` hook of the `sentryNitro()` module or the `@sentry/nitro` runtime plugin,
- * which read `shouldHandleError` and `shouldHandleTaskError` from this integration. `@sentry/nuxt` has its own Nitro
- * `error` hook and does not read `shouldHandleError` yet.
+ * Adds tracing for Nitro apps (`h3` >=2.0.0-0), covering requests, middleware and cache operations, and continues
+ * server traces in the browser. Errors are captured by the Nitro plugin of `@sentry/nitro` or `@sentry/nuxt`.
  */
 export const nitroIntegration = /* @__PURE__ */ defineIntegration(_nitroIntegration);

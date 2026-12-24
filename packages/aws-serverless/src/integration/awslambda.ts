@@ -129,6 +129,6 @@ const _awsLambdaIntegration = (() => {
 }) satisfies IntegrationFn;
 
 /**
- * Instrumentation for the AWS Lambda handler.
+ * Traces AWS Lambda invocations and captures their errors.
  */
 export const awsLambdaIntegration = defineIntegration(_awsLambdaIntegration);

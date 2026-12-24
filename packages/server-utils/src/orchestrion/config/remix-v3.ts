@@ -31,10 +31,20 @@ export const remixV3Config: InstrumentationConfig[] = [
     channelName: 'createRequestListener',
     module: {
       name: '@remix-run/node-fetch-server',
-      versionRange: '>=0.14.0 <2',
+      versionRange: '>=0.14.0 <1.2.0',
       filePath: 'dist/lib/request-listener.js',
     },
     functionQuery: { functionName: 'createRequestListener', kind: 'Sync' },
+  },
+  // Since 1.2.0, serve() and createRequestListener() both call this internal helper.
+  {
+    channelName: 'createRequestListener',
+    module: {
+      name: '@remix-run/node-fetch-server',
+      versionRange: '>=1.2.0 <2',
+      filePath: 'dist/lib/request-listener.js',
+    },
+    functionQuery: { functionName: 'createInternalRequestListener', kind: 'Sync' },
   },
   // Browser side, applied by the asset server's loader chain. The only way to see component render
   // errors without application code. `@remix-run/ui` was renamed to `@remix-run/component` in 1.0.0.

@@ -72,7 +72,6 @@ describe.runIf(supports({ min: 22 }))('pi-ai integration', () => {
               {
                 role: 'assistant',
                 parts: [{ type: 'tool_call', id: 'call_1', name: 'get_weather', arguments: '{"city":"Berlin"}' }],
-                finish_reason: 'tool_call',
               },
             ]);
 
@@ -92,7 +91,7 @@ describe.runIf(supports({ min: 22 }))('pi-ai integration', () => {
   });
 
   createEsmTests(__dirname, 'scenario-provider-sdk.mjs', 'instrument.mjs', (createRunner, test) => {
-    test('reports requests through a provider SDK once, and leaves direct calls to it alone', async () => {
+    test('reports requests through a provider SDK or an API module once, and leaves direct SDK calls alone', async () => {
       await createRunner()
         .unordered()
         .expect({
@@ -101,9 +100,14 @@ describe.runIf(supports({ min: 22 }))('pi-ai integration', () => {
             const namesFrom = (origin: string): (string | undefined)[] =>
               spans.filter(span => span.attributes[SENTRY_ORIGIN]?.value === origin).map(span => span.name);
 
-            expect(namesFrom('auto.ai.pi_ai')).toEqual(['chat pi-model', 'chat pi-model']);
+            expect(namesFrom('auto.ai.pi_ai')).toEqual([
+              'chat pi-model',
+              'chat pi-model',
+              'chat pi-model',
+              'chat pi-model',
+            ]);
             expect(namesFrom('auto.ai.openai')).toEqual(['chat direct-model', 'chat direct-model']);
-            expect(spans).toHaveLength(4);
+            expect(spans).toHaveLength(6);
           },
         })
         .start()

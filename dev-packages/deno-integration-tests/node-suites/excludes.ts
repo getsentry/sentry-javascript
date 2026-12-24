@@ -54,6 +54,9 @@ const NO_SENTRY_DENO_EXPORT = [
   'suites/winston/test.ts',
 ];
 
+// `@sentry/deno` does not support Spotlight.
+const NO_SPOTLIGHT = ['suites/tracing/requests/spotlight-no-dsn/test.ts'];
+
 // The scenario drives the OpenTelemetry tracer of the client (`client.tracer`), which only
 // `NodeClient` has.
 const NO_CLIENT_TRACER = ['suites/tracing/tracer-start-active-span-error/test.ts'];
@@ -97,6 +100,7 @@ export const NODE_SUITES_EXCLUDE = [
   ...REQUIRE_OF_ESM_ONLY_DEPENDENCY,
   ...NOT_TRIAGED,
   ...NO_SENTRY_DENO_EXPORT,
+  ...NO_SPOTLIGHT,
   ...NO_CLIENT_TRACER,
   ...NO_NODE_LOGGER_PARAMETERS,
   ...NO_NODE_DEFAULT_INTEGRATION,

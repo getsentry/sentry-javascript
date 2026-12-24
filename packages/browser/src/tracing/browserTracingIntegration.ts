@@ -392,13 +392,9 @@ const browserTracingIntegrationFn = ((options: Partial<BrowserTracingOptions> = 
 }) satisfies IntegrationFn;
 
 /**
- * The Browser Tracing integration automatically instruments browser pageload/navigation
- * actions as transactions, and captures requests, metrics and errors as spans.
+ * Traces pageloads and navigations, including the requests, resources and web vitals that happen during them.
  *
- * The integration can be configured with a variety of options, and can be extended to use
- * any routing library.
- *
- * We explicitly export the proper type here, as this has to be extended in some cases.
+ * The integration can be configured with a variety of options, and can be extended to work with any routing library.
  */
 export const browserTracingIntegration = defineIntegration(
   browserTracingIntegrationFn,

@@ -42,7 +42,7 @@ sentryTest('captures text response body', async ({ getLocalTestUrl, page, browse
     xhr.addEventListener('readystatechange', function () {
       if (xhr.readyState === 4) {
         // @ts-expect-error Sentry is a global
-        setTimeout(() => Sentry.captureException('test error', 0));
+        setTimeout(() => Sentry.captureException('test error'));
       }
     });
   });
@@ -118,7 +118,7 @@ sentryTest('captures JSON response body', async ({ getLocalTestUrl, page, browse
     xhr.addEventListener('readystatechange', function () {
       if (xhr.readyState === 4) {
         // @ts-expect-error Sentry is a global
-        setTimeout(() => Sentry.captureException('test error', 0));
+        setTimeout(() => Sentry.captureException('test error'));
       }
     });
   });
@@ -196,7 +196,7 @@ sentryTest('captures JSON response body when responseType=json', async ({ getLoc
     xhr.addEventListener('readystatechange', function () {
       if (xhr.readyState === 4) {
         // @ts-expect-error Sentry is a global
-        setTimeout(() => Sentry.captureException('test error', 0));
+        setTimeout(() => Sentry.captureException('test error'));
       }
     });
   });
@@ -272,7 +272,7 @@ sentryTest('captures non-text response body', async ({ getLocalTestUrl, page, br
     xhr.addEventListener('readystatechange', function () {
       if (xhr.readyState === 4) {
         // @ts-expect-error Sentry is a global
-        setTimeout(() => Sentry.captureException('test error', 0));
+        setTimeout(() => Sentry.captureException('test error'));
       }
     });
   });
@@ -348,7 +348,7 @@ sentryTest('does not capture response body when URL does not match', async ({ ge
     xhr.addEventListener('readystatechange', function () {
       if (xhr.readyState === 4) {
         // @ts-expect-error Sentry is a global
-        setTimeout(() => Sentry.captureException('test error', 0));
+        setTimeout(() => Sentry.captureException('test error'));
       }
     });
   });

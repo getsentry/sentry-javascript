@@ -1,12 +1,9 @@
 ---
 name: write-tests
 description: >
-  Write high-quality unit tests (Vitest) and E2E tests (Playwright) following senior test-engineering
-  practices. Use this skill whenever asked to write tests, add test coverage, create test cases,
-  fix failing tests, add missing assertions, test a new feature, write specs, or cover edge cases.
-  Also trigger when the user says "write tests for", "add tests", "test this", "cover this",
-  "needs tests", "add E2E test", "add unit test", "test coverage", or when reviewing code and
-  noticing missing test coverage.
+  Write integration tests, E2E tests (Playwright), and unit tests (Vitest), and pick the right level
+  for each behavior. Use when writing new tests, fixing broken tests, or extending existing tests,
+  or when a review finds missing test coverage.
 ---
 
 # Write Tests
@@ -19,12 +16,25 @@ one broken behavior, not leave you going through a 40-line test body.
 
 Follow these steps in order before writing any test code.
 
-1. **Decide the framework.** Testing a function's return value, side effects, or module interactions
-   → Vitest (lives under `packages/<name>/test/`). Testing that a real HTTP request to a running app
-   produces the correct Sentry envelope → Playwright (lives under
-   `dev-packages/e2e-tests/test-applications/<app>/tests/`). Testing Node SDK instrumentation
-   against real envelope output → node-integration-tests (lives under
-   `dev-packages/node-integration-tests/suites/`).
+1. **Pick the level.** Prefer integration tests over unit tests. Test SDK behavior through the real
+   SDK, and keep unit tests for complicated logic that needs no mocks.
+
+   | What you test                                                     | Where                                                               |
+   | ----------------------------------------------------------------- | ------------------------------------------------------------------- |
+   | Complicated pure logic: parsing, normalizing, matching            | Vitest, `packages/<name>/test/`                                     |
+   | Instrumentation or captured telemetry on a server runtime         | `dev-packages/{node,bun,deno,cloudflare}-integration-tests/suites/` |
+   | Browser SDK behavior                                              | `dev-packages/browser-integration-tests/suites/`                    |
+   | Bundler plugin output                                             | `dev-packages/bundler-plugin-integration-tests/`                    |
+   | Behavior that depends on a framework's build or request lifecycle | Playwright, `dev-packages/e2e-tests/test-applications/<app>/tests/` |
+
+   Use the cheapest level that runs the real code path. Extend an existing suite or test app before
+   you create a new one. Test each behavior at one level: if an integration or E2E test covers it, do
+   not add a unit test for it too, mocked or not. Put the remaining cases in the same suite, or unit
+   test only the pure function that decides them.
+
+   Do not write unit tests that map directly to the implementation, such as one test per branch or
+   helper of the code you just wrote. You can write unit tests to check an implementation while you
+   work, but do not commit them or add them to the PR unless they are necessary.
 
    **Parameterization differs by framework — pick the right one:**
 
@@ -42,7 +52,8 @@ Follow these steps in order before writing any test code.
    - What setup functions are called together — does the function under test require companion
      initialization? (e.g., does `patchRoute` also need `patchAppUse` to work correctly?)
 
-   Match what you find. Consistency within a package matters more than idealized best practice.
+   Match the style you find, but not heavy mocking. If the existing file mocks most of its
+   dependencies, do not extend that setup. Pick the level from step 1 instead.
 
 3. **Check for existing test utilities** before writing helpers from scratch:
    - `packages/core/test/mocks/` — `TestClient`, `getDefaultTestClientOptions`, fake transports
@@ -53,7 +64,8 @@ Follow these steps in order before writing any test code.
      `streamedAttribute`
    - Streamed spans: `waitForStreamedSpan`, `waitForStreamedSpans`,
      `collectStreamedSpansUntilSegment` and `getSpanOp` from `@sentry-internal/test-utils` (E2E);
-     the same names in `dev-packages/browser-integration-tests/utils/spanUtils.ts`
+     `dev-packages/browser-integration-tests/utils/spanUtils.ts` has its own `waitForStreamedSpan`,
+     `waitForStreamedSpans` and `getSpanOp`
 
 4. **Identify the behaviors that matter most** — edge cases, error paths, boundary conditions.
    Don't aim for quantity; aim for the tests that would catch real regressions.
@@ -73,12 +85,14 @@ that concretely, the test probably isn't worth writing. Prioritize:
 
 - **Edge cases and boundaries** — the off-by-one, the empty array, the `null` input
 - **Error paths** — does the function fail gracefully or silently swallow the error?
-- **Integration seams** — where two modules or systems interact (e.g., middleware calling `next()`)
+- **Integration seams** — where two modules or systems interact (e.g., middleware calling `next()`).
+  Cover these with an integration or E2E test, not with mocks of the other side
 - **Behavior that previously broke** — regression tests for known bugs
 
 Don't waste tests on: trivial getters/setters, pure delegation to well-tested libraries,
 TypeScript type constraints (the compiler already checks those), or re-testing the same behavior
-that a higher-level test already covers.
+that a higher-level test already covers. When several variants go through the same code path, test
+one of them, not each.
 
 ### Arrange → Act → Assert
 
@@ -86,13 +100,12 @@ Structure every test with the AAA pattern, separated by blank lines. The whitesp
 phases obvious — no labels or comments needed.
 
 ```typescript
-it('skips errors already captured by middleware', () => {
-  const error = new Error('already captured');
-  Object.defineProperty(error, '__sentry_captured__', { value: true });
+it('matches a substring of the value', () => {
+  const patterns = ['/api/health', /^\/internal\//];
 
-  responseHandler(createMockContext(500, error));
+  const result = stringMatchesSomePattern('https://example.com/api/health?full=1', patterns);
 
-  expect(mockCaptureException).not.toHaveBeenCalled();
+  expect(result).toBe(true);
 });
 ```
 
@@ -109,15 +122,15 @@ checking anything. If a callback receives unexpected input, that's a bug in the 
 should fail, not quietly pass.
 
 ```typescript
-// Bad: silently satisfies the expectation if a non-transaction envelope arrives
+// Bad: silently satisfies the expectation if a non-span envelope arrives
 .expect((envelope: Envelope) => {
-  if (envelopeItemType(envelope) !== 'transaction') return;
+  if (envelopeItemType(envelope) !== 'span') return;
   // ... assertions that never run
 })
 
 // Good: hard-fails so you know the envelope type was wrong
 .expect((envelope: Envelope) => {
-  expect(envelopeItemType(envelope)).toBe('transaction');
+  expect(envelopeItemType(envelope)).toBe('span');
   // ... assertions always run
 })
 ```
@@ -138,9 +151,9 @@ it('handles the request', async () => {
 
 // Good: asserts on the observable outcome
 it('sets transaction name from route path', () => {
-  responseHandler(createMockContext(200));
+  responseHandler(createContext({ method: 'GET', routePath: '/users/:id' }));
 
-  expect(mockSetTransactionName).toHaveBeenCalledWith('GET /test');
+  expect(getIsolationScope().getScopeData().transactionName).toBe('GET /users/:id');
 });
 ```
 
@@ -149,23 +162,21 @@ it('sets transaction name from route path', () => {
 Default to exact matching. `toMatchObject`, `expect.objectContaining`, and `expect.arrayContaining`
 silently ignore fields that matter. This has caused real bugs to ship in this codebase.
 
-**Use `toEqual` by default.** The same applies to `toHaveBeenCalledWith` — spell out every
-argument rather than wrapping in `objectContaining`. This is the single most common place where
-loose assertions creep in:
+**Use `toEqual` by default.** If you do assert on a call, the same applies to
+`toHaveBeenCalledWith`: spell out every argument rather than wrapping in `objectContaining`.
 
 ```typescript
-import { SENTRY_OP, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
+// Bad: silently ignores any missing or extra fields
+expect(parseUrl(url)).toEqual(expect.objectContaining({ host: 'api.example.com' }));
 
-// Bad: silently ignores any missing or extra properties in the call
-expect(startSpan).toHaveBeenCalledWith(expect.objectContaining({ name: 'middleware', op: 'middleware.hono' }));
-
-// Good: exact match on the full argument — if the shape changes, the test catches it
-expect(startSpan).toHaveBeenCalledWith({
-  name: 'middleware',
-  op: 'middleware.hono',
-  onlyIfParent: true,
-  parentSpan: fakeRootSpan,
-  attributes: { [SENTRY_OP]: 'middleware.hono', [SENTRY_ORIGIN]: 'auto.middleware.hono' },
+// Good: exact match on the full result, so the test catches a change of its shape
+expect(parseUrl('https://api.example.com/users/42?include=profile#top')).toEqual({
+  host: 'api.example.com',
+  path: '/users/42',
+  protocol: 'https',
+  search: '?include=profile',
+  hash: '#top',
+  relative: '/users/42?include=profile#top',
 });
 ```
 
@@ -238,7 +249,8 @@ errors, inclusive/exclusive confusion, type coercion.
 - **Error conditions:** network failure, malformed input, missing required fields, timeout
 - **Concurrency:** what if called twice simultaneously? What if called after cleanup?
 
-Each edge case gets its own test with a descriptive name.
+Cover the cases that the code can actually hit and that could break, not every item on this list. Use
+`it.each` when the cases differ only in input and output.
 
 ---
 
@@ -254,8 +266,30 @@ Each edge case gets its own test with a descriptive name.
 
 ### Mocking
 
-**Prefer spies and stubs over full module mocks.** A spy observes behavior without replacing the
-system under test. A full mock replaces it — and now you're testing your mock, not your code.
+**Most unit tests need no mocks.** A mock repeats your assumptions about the other module, so the
+test still passes when the real one behaves differently. Large mock setups also break on every
+refactor.
+
+Mock only what a test cannot run for real: time, network, randomness, or a failure that is hard to
+trigger. Do not mock:
+
+- `@sentry/core` or other `@sentry/*` modules, to check that `startSpan` or `captureException` was
+  called. Use a real client (`TestClient`) and assert on the event or span it produces.
+- The framework or library that you instrument. A fake `http`, Next.js, or database driver proves
+  nothing about the real one. Run the real one in an integration or E2E test. Building its spans,
+  requests, or events by hand in a unit test is the same problem, also without `vi.mock`.
+- Internal modules of the same package, to isolate one function from its helpers.
+
+**Stop when a test needs more than one `vi.mock`, or when its setup is longer than its assertions.**
+The test is at the wrong level. In this order:
+
+1. Cover the behavior with an integration or E2E test.
+2. Move the logic into a pure function, if that also makes the source clearer, and unit test that.
+3. Write no test, and tell the user what is not covered and why. This is better than a test that
+   only checks its own mocks.
+
+**When you do need a test double, prefer a spy over a module mock.** A spy observes behavior and
+keeps the real code in place.
 
 ```typescript
 const warnSpy = vi.spyOn(SentryCore.debug, 'warn');
@@ -264,13 +298,19 @@ expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('not initialized'))
 ```
 
 **When you need `vi.mock`:** If the package's existing tests use string paths
-(`vi.mock('../../src/utils')`), match that style. If you're creating the first test file for a
+(`vi.mock('node:fs')`), match that style. If you're creating the first test file for a
 package, prefer the import form for type safety:
 
 ```typescript
-vi.mock(import('../../src/utils'), async importOriginal => {
+vi.mock(import('node:fs'), async importOriginal => {
   const actual = await importOriginal();
-  return { ...actual, helperFn: vi.fn() };
+  // Simulates a read failure that is hard to trigger for real.
+  return {
+    ...actual,
+    readFileSync: vi.fn(() => {
+      throw new Error('EACCES');
+    }),
+  };
 });
 ```
 
@@ -386,25 +426,26 @@ createEsmAndCjsTests(__dirname, 'scenario.mjs', 'instrument.mjs', (createRunner,
 ```typescript
 // Good: one Node process, all combinations asserted in a single test run
 createEsmAndCjsTests(__dirname, 'scenario.mjs', 'instrument.mjs', (createRunner, test) => {
-  test('handles transactions for all route/method/path combinations', async () => {
+  test('creates server spans for all route/method combinations', async () => {
     const runner = createRunner();
-    const requests: Array<{ method: string; url: string }> = [];
-
-    for (const route of ['/sync', '/async']) {
-      for (const method of ['get', 'post', 'put', 'delete', 'patch']) {
-        const fullPath = `${route}${path}`;
-        runner.expect({
-          transaction: { transaction: `${method.toUpperCase()} ${fullPath}` },
-        });
-        requests.push({ method, url: fullPath });
-      }
-    }
+    const requests = ['/sync', '/async'].flatMap(route =>
+      (['get', 'post', 'put', 'delete', 'patch'] as const).map(method => ({
+        method,
+        route,
+        spans: runner.collectStreamedSpansUntilSegment(`${method.toUpperCase()} ${route}`),
+      })),
+    );
 
     const started = runner.start();
-    for (const req of requests) {
-      await started.makeRequest(req.method, req.url);
+    for (const { method, route } of requests) {
+      await started.makeRequest(method, route);
     }
     await started.completed();
+
+    for (const { spans } of requests) {
+      const root = (await spans).find(span => span.is_segment);
+      expect(root?.status).toBe('ok');
+    }
   }, 60_000);
 });
 ```
@@ -449,6 +490,7 @@ them in strict `toEqual` checks. A failed streamed span has status `'error'`, no
 
 Write E2E tests when you need to verify that the SDK correctly instruments a real application.
 Unit tests can't catch integration bugs between the SDK and a framework's request lifecycle.
+If no framework is involved, an integration test is faster and enough.
 Also use the `/e2e` skill for running E2E tests.
 
 ### File structure
@@ -482,8 +524,9 @@ unrelated event from a parallel test, causing flaky passes or hangs.
 ### Asserting on spans
 
 With span streaming (the default), wait for the segment span and assert on the spans of its
-trace. The segment span ends last, so `collectStreamedSpansUntilSegment` has the whole trace when
-it resolves. Prefer asserting on the exact span count alongside individual field checks:
+trace. `collectStreamedSpansUntilSegment` resolves when the segment span arrives. If a child span can
+arrive later, pass a third argument that matches it, and the helper also waits for that span.
+Prefer asserting on the exact span count alongside individual field checks:
 
 ```typescript
 import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
@@ -539,11 +582,11 @@ per-case visibility:
 
 ```typescript
 // Bad: all routes tested in one test — a failure on /users skips /posts entirely
-test('captures transactions for all routes', async ({ baseURL }) => {
+test('captures server spans for all routes', async ({ baseURL }) => {
   for (const route of ['/users', '/posts', '/comments']) {
-    const txn = await waitForTransaction(APP_NAME, e => e.transaction === `GET ${route}`);
+    const spanPromise = waitForStreamedSpan(APP_NAME, span => span.is_segment && span.name === `GET ${route}`);
     await fetch(`${baseURL}${route}`);
-    expect(txn.contexts?.trace?.op).toBe('http.server');
+    expect((await spanPromise).status).toBe('ok');
   }
 });
 ```
@@ -579,12 +622,14 @@ Before you're done, verify each test against these criteria:
 
 - [ ] No early `return` in test callbacks — use assertions to hard-fail on unexpected input
 - [ ] Catches a real potential bug — not just confirming the happy path works
+- [ ] At the right level: no mocked SDK, framework, or same-package modules, and at most one `vi.mock`
+- [ ] Not already covered by a test at another level
 - [ ] Single, clear reason it could fail
 - [ ] Description reads as a behavior specification (no "should", no "works correctly")
 - [ ] No dependency on other tests' execution or state
 - [ ] Mocks and spies are restored (via `beforeEach`)
 - [ ] Tests that call `init()` reset the bound client between tests
-- [ ] Edge cases covered: empty inputs, boundaries, error paths, null/undefined
+- [ ] Edge cases that can really occur are covered
 - [ ] Realistic test data (not `"foo"`, `"test"`, `123`)
 - [ ] No try/catch for error testing — `toThrow` / `rejects.toThrow` only
 - [ ] Assertions use `toEqual` by default; `toHaveBeenCalledWith` spells out full arguments

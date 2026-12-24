@@ -5,11 +5,15 @@ import { waitForInitialPageload } from './utils.static-lifecycle';
 test.describe('performance events', () => {
   test('capture a distributed pageload trace', async ({ page }) => {
     const clientTxnEventPromise = waitForTransaction('sveltekit-2', txnEvent => {
-      return txnEvent?.transaction === '/users/[id]';
+      return (
+        txnEvent?.transaction === '/users/[id]' &&
+        txnEvent.contexts?.trace?.op === 'pageload' &&
+        txnEvent.request?.url?.endsWith('/users/123xyz') === true
+      );
     });
 
     const serverTxnEventPromise = waitForTransaction('sveltekit-2', txnEvent => {
-      return txnEvent?.transaction === 'GET /users/[id]';
+      return txnEvent?.transaction === 'GET /users/[id]' && txnEvent.request?.url?.endsWith('/users/123xyz') === true;
     });
 
     const [_, clientTxnEvent, serverTxnEvent] = await Promise.all([
@@ -280,7 +284,11 @@ test.describe('performance events', () => {
     });
 
     const clientNavigationRedirect3TxnPromise = waitForTransaction('sveltekit-2', txnEvent => {
-      return txnEvent?.contexts?.trace?.op === 'navigation' && txnEvent?.transaction === '/users/[id]';
+      return (
+        txnEvent?.contexts?.trace?.op === 'navigation' &&
+        txnEvent?.transaction === '/users/[id]' &&
+        txnEvent.request?.url?.endsWith('/users/789') === true
+      );
     });
 
     await waitForInitialPageload(page, { route: '/' });

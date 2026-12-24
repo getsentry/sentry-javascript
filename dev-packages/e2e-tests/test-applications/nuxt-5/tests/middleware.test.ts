@@ -3,7 +3,9 @@ import { expect, test } from '@playwright/test';
 import { collectStreamedSpansUntilSegment, getSpanOp, waitForError } from '@sentry-internal/test-utils';
 import type { SerializedStreamedSpan } from '@sentry-internal/test-utils';
 import { IMPORT_SURFACES } from './importSurfaces';
-import { RUNTIME } from './runtime';
+import { isViteServer, NITRO_ONLY } from './isViteServer';
+
+test.skip(isViteServer, NITRO_ONLY);
 
 // Nitro runs every file in `server/middleware/` on every request, so each surface tells its spans apart by
 // middleware name. `nuxt/server` has no object syntax (`middleware`) and no `eventHandler` alias, so only the
@@ -83,7 +85,7 @@ IMPORT_SURFACES.forEach(({ name, apiPrefix }) => {
         expect(span?.attributes['sentry.op']).toEqual({ type: 'string', value: 'middleware' });
         expect(span?.attributes['sentry.origin']).toEqual({ type: 'string', value: 'auto.middleware.nuxt' });
         expect(span?.attributes['http.request.method']).toEqual({ type: 'string', value: 'GET' });
-        expect(span?.attributes['http.route']).toEqual({ type: 'string', value: path });
+        expect(span?.attributes['url.path']).toEqual({ type: 'string', value: path });
       });
     });
 
@@ -104,11 +106,6 @@ IMPORT_SURFACES.forEach(({ name, apiPrefix }) => {
     });
 
     test('captures a middleware error and marks its span as errored', async ({ request }) => {
-      test.fail(
-        RUNTIME === 'bun',
-        'Bun: the `Bun.serve` instrumentation sets no transaction name on the isolation scope, so the error has none',
-      );
-
       const spansPromise = collectRequestSpans(path);
       const errorEventPromise = waitForError('nuxt-5', errorEvent => {
         return errorEvent?.exception?.values?.[0]?.value === middleware.authErrorMessage;

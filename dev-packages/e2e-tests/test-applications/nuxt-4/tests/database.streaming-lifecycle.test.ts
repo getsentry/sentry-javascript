@@ -1,11 +1,10 @@
+import { createRequestTrace } from './request-trace';
 import { URL_PATH } from '@sentry/conventions/attributes';
 import { DB_QUERY } from '@sentry/conventions/op';
 import { expect, test } from '@playwright/test';
-import { collectStreamedSpansUntilSegment, getSpanOp, waitForError } from '@sentry-internal/test-utils';
-import { isViteServer, NITRO_ONLY } from './isViteServer';
+import { collectStreamedSpans, getSpanOp, waitForError } from '@sentry-internal/test-utils';
+import type { SerializedStreamedSpan } from '@sentry-internal/test-utils';
 import { DB_ORIGIN, DB_SYSTEM_NAME, RUNTIME } from './runtime';
-
-test.skip(isViteServer, NITRO_ONLY);
 
 // `@sentry/cloudflare` does not capture D1 errors, so the error hook of Nitro captures them on Cloudflare. The D1
 // error has a `cause`, so the event links the errors with an `exception_id`.
@@ -14,26 +13,32 @@ const DB_ERROR_MECHANISM =
     ? { handled: false, type: 'auto.function.nuxt.nitro', exception_id: 0 }
     : { handled: false, type: 'auto.db.nuxt' };
 
-function collectRequestSpans() {
-  return collectStreamedSpansUntilSegment(
+/**
+ * On Cloudflare, the spans of one request can arrive in more than one envelope and in any order, so each test names
+ * the db spans that it waits for.
+ */
+function collectRequestSpans(traceId: string, ...dbSpanNames: string[]): Promise<SerializedStreamedSpan[]> {
+  return collectStreamedSpans(
     'nuxt-4',
-    span => span.attributes[URL_PATH]?.value === '/api/db-test',
-    span => getSpanOp(span) === DB_QUERY,
+    spans =>
+      spans.some(
+        span => span.is_segment && span.trace_id === traceId && span.attributes[URL_PATH]?.value === '/api/db-test',
+      ) && dbSpanNames.every(name => spans.some(span => getSpanOp(span) === DB_QUERY && span.name === name)),
   );
 }
 
-async function collectDbSpans() {
-  const spans = await collectRequestSpans();
-  const rootSpan = spans.find(span => span.is_segment && span.attributes[URL_PATH]?.value === '/api/db-test');
+async function collectDbSpans(traceId: string, ...dbSpanNames: string[]): Promise<SerializedStreamedSpan[]> {
+  const spans = await collectRequestSpans(traceId, ...dbSpanNames);
 
-  return spans.filter(span => span.trace_id === rootSpan?.trace_id && getSpanOp(span) === DB_QUERY);
+  return spans.filter(span => getSpanOp(span) === DB_QUERY);
 }
 
 test.describe('database integration', () => {
   test('captures db.prepare().get() span', async ({ request }) => {
-    const dbSpansPromise = collectDbSpans();
+    const { traceId, headers } = createRequestTrace();
+    const dbSpansPromise = collectDbSpans(traceId, 'SELECT users');
 
-    await request.get('/api/db-test?method=prepare-get');
+    await request.get('/api/db-test?method=prepare-get', { headers });
 
     const dbSpans = await dbSpansPromise;
     const dbSpan = dbSpans.find(span => span.name === 'SELECT users');
@@ -53,9 +58,10 @@ test.describe('database integration', () => {
   });
 
   test('captures db.prepare().all() span', async ({ request }) => {
-    const dbSpansPromise = collectDbSpans();
+    const { traceId, headers } = createRequestTrace();
+    const dbSpansPromise = collectDbSpans(traceId, 'SELECT products');
 
-    await request.get('/api/db-test?method=prepare-all');
+    await request.get('/api/db-test?method=prepare-all', { headers });
 
     const dbSpan = (await dbSpansPromise).find(span => span.name === 'SELECT products');
 
@@ -69,9 +75,10 @@ test.describe('database integration', () => {
   });
 
   test('captures db.prepare().run() span', async ({ request }) => {
-    const dbSpansPromise = collectDbSpans();
+    const { traceId, headers } = createRequestTrace();
+    const dbSpansPromise = collectDbSpans(traceId, 'INSERT orders');
 
-    await request.get('/api/db-test?method=prepare-run');
+    await request.get('/api/db-test?method=prepare-run', { headers });
 
     const dbSpan = (await dbSpansPromise).find(span => span.name === 'INSERT orders');
 
@@ -85,9 +92,10 @@ test.describe('database integration', () => {
   });
 
   test('captures db.prepare().bind().all() span', async ({ request }) => {
-    const dbSpansPromise = collectDbSpans();
+    const { traceId, headers } = createRequestTrace();
+    const dbSpansPromise = collectDbSpans(traceId, 'SELECT items');
 
-    await request.get('/api/db-test?method=prepare-bind');
+    await request.get('/api/db-test?method=prepare-bind', { headers });
 
     const dbSpan = (await dbSpansPromise).find(span => span.name === 'SELECT items');
 
@@ -101,9 +109,10 @@ test.describe('database integration', () => {
   });
 
   test('captures db.sql template tag span', async ({ request }) => {
-    const dbSpansPromise = collectDbSpans();
+    const { traceId, headers } = createRequestTrace();
+    const dbSpansPromise = collectDbSpans(traceId, 'INSERT messages');
 
-    await request.get('/api/db-test?method=sql');
+    await request.get('/api/db-test?method=sql', { headers });
 
     const dbSpan = (await dbSpansPromise).find(span => span.name === 'INSERT messages');
 
@@ -120,9 +129,15 @@ test.describe('database integration', () => {
   });
 
   test('captures db.exec() span', async ({ request }) => {
-    const dbSpansPromise = collectDbSpans();
+    const { traceId, headers } = createRequestTrace();
+    const dbSpansPromise = collectDbSpans(
+      traceId,
+      'INSERT exec_logs',
+      'DROP TABLE exec_logs',
+      'CREATE TABLE exec_logs',
+    );
 
-    await request.get('/api/db-test?method=exec');
+    await request.get('/api/db-test?method=exec', { headers });
 
     const dbSpans = await dbSpansPromise;
     const insertSpan = dbSpans.find(span => span.name === 'INSERT exec_logs');
@@ -148,15 +163,19 @@ test.describe('database integration', () => {
   });
 
   test('captures database error and marks span as failed', async ({ request }) => {
+    const { traceId, headers } = createRequestTrace();
     const errorPromise = waitForError('nuxt-4', errorEvent => {
-      return !!errorEvent?.exception?.values?.some(
-        value => value.mechanism?.type === DB_ERROR_MECHANISM.type && value.value?.includes('no such table'),
+      return (
+        errorEvent.contexts?.trace?.trace_id === traceId &&
+        !!errorEvent?.exception?.values?.some(
+          value => value.mechanism?.type === DB_ERROR_MECHANISM.type && value.value?.includes('no such table'),
+        )
       );
     });
 
-    const dbSpansPromise = collectDbSpans();
+    const dbSpansPromise = collectDbSpans(traceId, 'SELECT nonexistent_table');
 
-    await request.get('/api/db-test?method=error').catch(() => {
+    await request.get('/api/db-test?method=error', { headers }).catch(() => {
       // Expected to fail
     });
 
@@ -181,13 +200,17 @@ test.describe('database integration', () => {
   });
 
   test('captures breadcrumb for db.exec() queries', async ({ request }) => {
+    const { traceId, headers } = createRequestTrace();
     const errorPromise = waitForError('nuxt-4', errorEvent => {
-      return !!errorEvent?.exception?.values?.some(
-        value => value.mechanism?.type === DB_ERROR_MECHANISM.type && value.value?.includes('no such table'),
+      return (
+        errorEvent.contexts?.trace?.trace_id === traceId &&
+        !!errorEvent?.exception?.values?.some(
+          value => value.mechanism?.type === DB_ERROR_MECHANISM.type && value.value?.includes('no such table'),
+        )
       );
     });
 
-    await request.get('/api/db-test?method=error').catch(() => {
+    await request.get('/api/db-test?method=error', { headers }).catch(() => {
       // Expected to fail
     });
 
@@ -207,9 +230,10 @@ test.describe('database integration', () => {
   });
 
   test('multiple database operations in single request create multiple spans', async ({ request }) => {
-    const dbSpansPromise = collectDbSpans();
+    const { traceId, headers } = createRequestTrace();
+    const dbSpansPromise = collectDbSpans(traceId, 'SELECT users');
 
-    await request.get('/api/db-test?method=prepare-get');
+    await request.get('/api/db-test?method=prepare-get', { headers });
 
     const dbSpans = await dbSpansPromise;
 
@@ -218,9 +242,10 @@ test.describe('database integration', () => {
   });
 
   test('makes each db.query span a child of the request root span', async ({ request }) => {
-    const spansPromise = collectRequestSpans();
+    const { traceId, headers } = createRequestTrace();
+    const spansPromise = collectRequestSpans(traceId, 'SELECT users');
 
-    await request.get('/api/db-test?method=prepare-get');
+    await request.get('/api/db-test?method=prepare-get', { headers });
 
     const spans = await spansPromise;
     const rootSpan = spans.find(span => span.is_segment);

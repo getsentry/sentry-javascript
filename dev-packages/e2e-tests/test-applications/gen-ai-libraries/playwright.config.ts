@@ -15,7 +15,7 @@ const config = getPlaywrightConfig(
   // Every test drives a real OpenRouter model call (a tool-calling turn does two) and then waits for
   // the gen_ai spans to flush, which does not fit the default 30s test timeout when the provider is
   // slow.
-  { timeout: 90_000, retries: 0 },
+  { timeout: 90_000 },
 );
 
 export default config;

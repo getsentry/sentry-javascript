@@ -53,6 +53,7 @@
                     "type": 2,
                     "tagName": "button",
                     "attributes": {
+                      "style": "display: block; width: 180px; height: 24px",
                       "id": "go-background"
                     },
                     "childNodes": [

@@ -11,12 +11,14 @@ import {
   getVercelEnv,
   GLOBAL_OBJ,
   isClientClosed,
+  spanToJSON,
 } from '@sentry/core';
 import type { NodeClient, NodeOptions } from '@sentry/node';
 import { addServerTimingTraceHeader, getDefaultIntegrations, httpIntegration, init as nodeInit } from '@sentry/node';
 import { forwardTunnelRequest, setTunnelDefaults } from '@sentry/core/server';
-import { instrumentTunnelServers } from '@sentry/server-utils';
+import { instrumentTunnelServers, vercelCronsIntegration } from '@sentry/server-utils';
 import { DEBUG_BUILD } from '../common/debug-build';
+import { ATTR_NEXT_SPAN_TYPE } from '../common/nextSpanAttributes';
 import { getInjectedBasePath } from '../common/utils/basePath';
 import { devErrorSymbolicationEventProcessor } from '../common/devErrorSymbolicationEventProcessor';
 import { dropReactControlFlowErrorsEventProcessor } from '../common/utils/dropReactControlFlowErrors';
@@ -29,6 +31,7 @@ import {
   isCloudflareWaitUntilAvailable,
   setCloudflareWorkerRelease,
 } from '../common/utils/responseEnd';
+import { showCodingAgentHint } from './agentHint';
 import { distDirRewriteFramesIntegration } from './distDirRewriteFramesIntegration';
 import { registerNextSentryPropagator } from './nextSentryPropagator';
 import { addNextjsServerSpanHooks, NEXTJS_SERVER_IGNORE_SPANS } from './serverSpanHooks';
@@ -151,6 +154,12 @@ export function init(userOptions: NodeOptions): NodeClient | undefined {
   }
 
   customDefaultIntegrations.push(nextjsUseCacheIntegration());
+  customDefaultIntegrations.push(
+    vercelCronsIntegration({
+      // Not the root span: a proxy run has its own root span, and a custom `httpIntegration` adds a parent span.
+      isRequestSpan: span => spanToJSON(span).attributes[ATTR_NEXT_SPAN_TYPE] === 'BaseServer.handleRequest',
+    }),
+  );
 
   // Detect if running on OpenNext/Cloudflare and get runtime config
   const cloudflareConfig = getCloudflareRuntimeConfig();
@@ -200,6 +209,7 @@ export function init(userOptions: NodeOptions): NodeClient | undefined {
   const client = isOwnedByCloudflare ? undefined : nodeInit(opts);
 
   if (client) {
+    showCodingAgentHint(client, opts._experiments?.agentSetupComplete);
     addNextjsServerSpanHooks(client);
     addServerTimingTraceHeader(client);
     const clientOptions = client.getOptions();

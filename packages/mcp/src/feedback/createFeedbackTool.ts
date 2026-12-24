@@ -26,6 +26,11 @@ export interface FeedbackToolOptions {
    */
   name?: string | undefined;
   /**
+   * Title clients show for the tool, such as in tool lists and approval prompts. Defaults to
+   * `Submit Feedback to {serverName}`, or `Submit Feedback` without `serverName`.
+   */
+  title?: string | undefined;
+  /**
    * Replaces the default tool description.
    */
   description?: string | undefined;
@@ -49,8 +54,8 @@ export interface CreateFeedbackToolOptions extends FeedbackToolOptions {
   /**
    * Whether failed calls to the server's other tools point the agent at the feedback tool. Needs `server`.
    * Defaults to `shouldHintFeedback`, which hints unless the error the tool threw is an upstream HTTP 4xx or a
-   * JSON-RPC client error. Pass a function to choose per failure, returning a string to word the hint's condition,
-   * or `false` to turn the hints off.
+   * JSON-RPC client error. Pass a function to choose per failure, returning a string to use as the whole hint, or
+   * `false` to turn the hints off.
    *
    * @deprecated Use `mcpFeedbackIntegration`, which takes the same option.
    */
@@ -141,7 +146,7 @@ export function createFeedbackTool(options: CreateFeedbackToolOptions = {}): Fee
   return {
     name,
     config: {
-      title: 'Submit Feedback',
+      title: options.title ?? (options.serverName ? `Submit Feedback to ${options.serverName}` : 'Submit Feedback'),
       description: options.description ?? getFeedbackToolDescription(options),
       inputSchema: feedbackInputSchema,
       outputSchema: feedbackOutputSchema,

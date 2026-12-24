@@ -31,9 +31,10 @@ const _nodeScheduleIntegration = ((options: NodeScheduleIntegrationOptions = {})
 }) satisfies IntegrationFn;
 
 /**
- * Sends Crons check-ins for every named `node-schedule` job, whether it's created with `scheduleJob` or `new Job()`.
- * The monitor slug is the job name. Jobs without a name, one-off jobs, and jobs with a schedule Crons can't express
- * are not monitored.
+ * Sends Crons check-ins for every named node-schedule job (`node-schedule` >=1.3.0 <3), whether it's created with
+ * `scheduleJob` or `new Job()`. The monitor slug is the job name. Jobs without a name, one-off jobs, and jobs with a
+ * schedule Crons can't express are not monitored. Requires the Sentry runtime hook (`--import`) or a Sentry bundler
+ * plugin.
  */
 export const nodeScheduleIntegration = /* @__PURE__ */ defineIntegration(_nodeScheduleIntegration);
 

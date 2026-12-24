@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { expect, test } from '@playwright/test';
 import { isDevMode } from './isDevMode';
+import { isViteServer } from './isViteServer';
 import { RUNTIME } from './runtime';
 
 // Nitro v3 bundles every dependency, including the SDK's copy of `@sentry/server-runtime-injection`.
@@ -11,6 +12,7 @@ import { RUNTIME } from './runtime';
 test('keeps the runtime injection loader hook resolvable from the server output', () => {
   test.skip(isDevMode, 'nuxt dev has no server output');
   test.skip(RUNTIME === 'cloudflare', 'Cloudflare: the Worker bundle has no `node_modules` and no loader hook');
+  test.skip(isViteServer, 'Nitro only: the Vite server bundles every dependency, so its output has no `node_modules`');
 
   const resolved = execFileSync(
     'node',

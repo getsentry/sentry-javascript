@@ -9,8 +9,8 @@ import {
   waitForStreamedSpans,
 } from '@sentry-internal/test-utils';
 import { IMPORT_SURFACES } from './importSurfaces';
-import { isViteServer, NITRO_ONLY } from './isViteServer';
 import { SERVER_ORIGIN } from './runtime';
+import { waitForHydration } from './waitForHydration';
 
 const RENDER_ORIGIN = 'auto.function.nuxt.render';
 
@@ -114,8 +114,6 @@ test('keeps the ok status of the render span for a URL that matches no page', as
 
 IMPORT_SURFACES.forEach(({ name, apiPrefix }) => {
   test(`captures server API calls made with Nitro $fetch (${name})`, async ({ page }) => {
-    test.skip(isViteServer, NITRO_ONLY);
-
     // The server-side http.client span can flush before its segment. Accumulate until both arrived.
     const spansPromise = collectStreamedSpans('nuxt-4', spans => {
       return (
@@ -127,6 +125,7 @@ IMPORT_SURFACES.forEach(({ name, apiPrefix }) => {
     });
 
     await page.goto(`/fetch-server-routes?apiPrefix=${apiPrefix}`);
+    await waitForHydration(page);
     await page.getByText('Fetch Nitro $fetch', { exact: true }).click();
 
     const spans = await spansPromise;

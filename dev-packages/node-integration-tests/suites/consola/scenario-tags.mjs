@@ -15,8 +15,6 @@ async function run() {
   const taggedLogger = consola.withTag('api');
   taggedLogger.info('Tagged info message');
   taggedLogger.error('Tagged error message');
-
-  await Sentry.flush();
 }
 
 // eslint-disable-next-line @typescript-eslint/no-floating-promises

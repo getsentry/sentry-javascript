@@ -1,4 +1,4 @@
-import { assertSourceMapUpload, findDebugIdsInFilesWithGlobCharacters } from '@sentry-internal/test-utils';
+import { assertSourceMapUpload } from '@sentry-internal/test-utils';
 
 const SERVER_OUTPUT = '.output/server';
 
@@ -7,8 +7,6 @@ const SERVER_OUTPUT = '.output/server';
 assertSourceMapUpload({
   outputDirs: [SERVER_OUTPUT],
   markers: { 'server source': 'SOURCEMAP_MARKER_SERVER' },
-  // The upload matches files with a glob, so it skips a file with glob characters in its name, such as `[id].mjs`.
-  debugIdsWithoutSourceMap: findDebugIdsInFilesWithGlobCharacters({ outputDir: SERVER_OUTPUT }),
 });
 
 console.log('All source map assertions passed!');

@@ -4,7 +4,7 @@ import { getInjectedTunnelRoute } from '../common/utils/tunnelPathnameMatch';
 /**
  * Sends events through the managed tunnel when `withSentryConfig` has a `tunnelRoute`, unless `Sentry.init` sets its
  * own `tunnel`. A fixed path goes in as `path`, so the browser sends the envelope content type the Vercel rewrite
- * matches, and gets the trailing slash Next.js would otherwise redirect a POST to.
+ * matches, and gets the framework's trailing slash default like any other managed tunnel.
  */
 export function applyTunnelRouteOption(options: BrowserOptions): void {
   const tunnelRoute = getInjectedTunnelRoute();
@@ -17,8 +17,5 @@ export function applyTunnelRouteOption(options: BrowserOptions): void {
     return;
   }
 
-  options.tunnel = {
-    path: tunnelRoute,
-    trailingSlash: !!process.env._sentryTrailingSlash && !tunnelRoute.endsWith('/'),
-  };
+  options.tunnel = { path: tunnelRoute };
 }

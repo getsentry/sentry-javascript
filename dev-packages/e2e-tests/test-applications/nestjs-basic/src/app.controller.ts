@@ -9,6 +9,7 @@ import { ExampleExceptionGlobalFilter } from './example-global-filter.exception'
 import { ExampleExceptionLocalFilter } from './example-local-filter.exception';
 import { ExampleLocalFilter } from './example-local.filter';
 import { ExampleGuard } from './example.guard';
+import { ExampleInheritingGuard, ExampleOverridingGuard } from './example-inheritance.guard';
 
 @Controller()
 @UseFilters(ExampleLocalFilter)
@@ -31,6 +32,18 @@ export class AppController {
   @Get('test-guard-instrumentation')
   @UseGuards(ExampleGuard)
   testGuardInstrumentation() {
+    return {};
+  }
+
+  @Get('test-overriding-guard-instrumentation')
+  @UseGuards(ExampleOverridingGuard)
+  testOverridingGuardInstrumentation() {
+    return {};
+  }
+
+  @Get('test-inheriting-guard-instrumentation')
+  @UseGuards(ExampleInheritingGuard)
+  testInheritingGuardInstrumentation() {
     return {};
   }
 

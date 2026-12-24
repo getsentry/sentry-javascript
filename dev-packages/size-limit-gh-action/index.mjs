@@ -8,6 +8,8 @@ import { context, getOctokit } from '@actions/github';
 import { markdownTable } from 'markdown-table';
 import sizeConfig from '../../.size-limit.js';
 import { getArtifactForBranch, getArtifactForCommit, waitForSizeCheck } from './utils/artifacts.mjs';
+import { formatInstallSizeReport, INSTALL_SIZES_FILE_PATH } from './utils/install-size.mjs';
+import { NEXTJS_SIZE_CHECKS, NEXTJS_SIZES_FILE_PATH } from './utils/nextjs-size.mjs';
 import { formatResults, getSizeIncreases, MAX_INCREASE_BYTES, parseResults } from './utils/results.mjs';
 
 const OVERRIDE_LABEL = 'Accept Bundlesize Increase';
@@ -39,10 +41,12 @@ async function run() {
   }
 
   const { stdout } = await getExecOutput('pnpm', ['run', '--silent', 'test:size-limit']);
-  const current = parseResults(stdout);
+  const nextjsSizes = await fs.readFile(NEXTJS_SIZES_FILE_PATH, 'utf8');
+  const current = { ...parseResults(stdout), ...parseResults(nextjsSizes) };
+  const installSizes = await readInstallSizes();
 
   // PRs store their results too, so PRs stacked on top of them can use them as their baseline
-  await uploadResults(current, { required: !comparisonBranch });
+  await uploadResults({ results: current, installSizes }, { required: !comparisonBranch });
 
   if (!comparisonBranch) {
     return;
@@ -52,7 +56,9 @@ async function run() {
   const basePr = mergedBaseSha && (await findBasePr(octokit, mergedBaseSha, pr));
   const baseline = await downloadBaseline(octokit, githubToken, { comparisonBranch, basePr });
 
-  const hasIncrease = baseline ? getSizeIncreases(baseline.results, current, sizeConfig).length > 0 : false;
+  const hasIncrease = baseline
+    ? getSizeIncreases(baseline.results, current, [...sizeConfig, ...NEXTJS_SIZE_CHECKS]).length > 0
+    : false;
   const bodyParts = [SIZE_LIMIT_HEADING];
   let failure;
 
@@ -71,6 +77,7 @@ async function run() {
   }
 
   bodyParts.push(markdownTable(formatResults(baseline?.results, current)));
+  bodyParts.push(...reportInstallSizes(baseline?.installSizes, installSizes));
   if (baseline) {
     bodyParts.push(`[View base workflow run](${baseline.workflowRun.html_url})`);
   }
@@ -85,13 +92,37 @@ async function run() {
 }
 
 /**
+ * The workflow step that writes this file is allowed to fail.
+ */
+async function readInstallSizes() {
+  try {
+    return JSON.parse(await fs.readFile(INSTALL_SIZES_FILE_PATH, 'utf8'));
+  } catch (error) {
+    core.warning(`Unable to read the install sizes: ${error.message}`);
+    return undefined;
+  }
+}
+
+/**
+ * This report must never fail the bundle size check.
+ */
+function reportInstallSizes(base, current) {
+  try {
+    return formatInstallSizeReport(base, current);
+  } catch (error) {
+    core.warning(`Unable to report the install sizes: ${error.message}`);
+    return [];
+  }
+}
+
+/**
  * `sha` is the commit that was measured. On PRs, that is the merge commit GitHub checks out (`refs/pull/<number>/merge`),
  * not the PR's head commit. Only `required` results fail the run when the upload fails, i.e. on develop where they are
  * the baseline for PRs.
  */
-async function uploadResults(results, { required }) {
+async function uploadResults(measurements, { required }) {
   try {
-    await fs.writeFile(RESULTS_FILE_PATH, JSON.stringify({ sha: context.sha, results }), 'utf8');
+    await fs.writeFile(RESULTS_FILE_PATH, JSON.stringify({ sha: context.sha, ...measurements }), 'utf8');
     await artifactClient.uploadArtifact(ARTIFACT_NAME, [RESULTS_FILE_PATH], ACTION_DIRECTORY);
   } catch (error) {
     if (required) {
@@ -193,6 +224,7 @@ async function downloadBaseline(octokit, githubToken, { comparisonBranch, basePr
     // Older artifacts store only the results, measured on the run's head commit
     return {
       results: data.results ?? data,
+      installSizes: data.installSizes,
       sha: data.sha ?? found.workflowRun.head_sha,
       workflowRun: found.workflowRun,
     };

@@ -13,6 +13,4 @@ function handleClick() {
 
 const button = document.getElementById('clickme');
 
-console.log('button', button);
-
 button.addEventListener('click', handleClick);

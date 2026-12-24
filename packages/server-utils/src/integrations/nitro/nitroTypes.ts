@@ -54,7 +54,7 @@ export interface UnstorageTraceContext {
 
 /** Minimal shape of Nitro's `CapturedErrorContext`, passed to the `error` hook. */
 export interface NitroCapturedErrorContext {
-  event?: { req: { method: string; url: string } };
+  event?: { req: { method: string; url: string }; context?: NitroH3Event['context'] };
   tags?: string[];
 }
 
@@ -78,6 +78,14 @@ export interface NitroTask {
 
 /** Minimal shape of the `tasks` registry that `#nitro/virtual/tasks` exports. */
 export type NitroTaskRegistry = Record<string, { resolve?: () => Promise<NitroTask> }>;
+
+/**
+ * The parts of Nitro's runtime config (`useRuntimeConfig()` from `nitro/runtime-config`) that Sentry reads. Nitro
+ * fills `app.baseURL` from its `baseURL` option, unless the app's config sets it.
+ */
+export interface NitroRuntimeConfigLike {
+  app?: { baseURL?: string };
+}
 
 /** Minimal shape of the `nitroApp` that Nitro passes to a runtime plugin. */
 export interface NitroAppLike {

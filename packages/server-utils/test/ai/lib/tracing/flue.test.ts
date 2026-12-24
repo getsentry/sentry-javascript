@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import type { Event, Span } from '@sentry/core';
+import type { Event, SerializedStreamedSpanContainer, Span } from '@sentry/core';
 import {
   conversationIdIntegration,
   getCurrentScope,
@@ -8,6 +8,7 @@ import {
   Scope,
   setAsyncContextStrategy,
   setCurrentClient,
+  spanStreamingIntegration,
   spanToStaticSpanJSON,
   startInactiveSpan,
   startSpan,
@@ -299,8 +300,6 @@ describe('createFlueInstrumentation', () => {
       expect(agentSpans()).toHaveLength(2);
     });
 
-    // Asserted on conversation rather than agent name: the observation stream reports the root
-    // agent's name for both operations, so the delegate's own name never reaches us.
     it('keeps each invocation on its own conversation', async () => {
       await runNested('op_parent', {}, async () => {
         instrumentation.observe({ type: 'agent_start', operationId: 'op_parent', conversationId: 'conv_parent' }, {});
@@ -646,7 +645,17 @@ describe('createFlueInstrumentation', () => {
     expect(endedSpans.map(span => spanToStaticSpanJSON(span).description)).toEqual(['invoke_agent Hello']);
   });
 
-  it('ends spans still open at dispose', async () => {
+  it('sends the agent and any unfinished tools before disposal completes', async () => {
+    client.addIntegration(spanStreamingIntegration());
+    const sent: string[] = [];
+    client.on('beforeEnvelope', envelope => {
+      for (const [header, payload] of envelope[1]) {
+        if (header.type === 'span') {
+          sent.push(...(payload as SerializedStreamedSpanContainer).items.map(span => span.name));
+        }
+      }
+    });
+
     await withAgent(() => {
       instrumentation.observe(
         { type: 'tool_start', toolCallId: 'call_1', toolName: 'get_weather', operationId: 'op_1' },
@@ -655,8 +664,9 @@ describe('createFlueInstrumentation', () => {
     });
     expect(findSpan('execute_tool get_weather')).toBeUndefined();
 
-    instrumentation.dispose();
+    await instrumentation.dispose();
 
     expect(findSpan('execute_tool get_weather')).toBeDefined();
+    expect(sent).toEqual(expect.arrayContaining(['invoke_agent Hello', 'execute_tool get_weather']));
   });
 });

@@ -16,13 +16,26 @@ import { eventFromUnknownInput } from '../eventbuilder';
 import { addGlobalErrorHandler, addGlobalUnhandledRejectionHandler } from '../instrument/globalHandlers';
 import { shouldIgnoreOnError } from '../helpers';
 
-type GlobalHandlersIntegrationsOptionKeys = 'onerror' | 'onunhandledrejection';
+interface GlobalHandlersOptions {
+  /**
+   * Capture uncaught errors, which the browser reports through the global `error` event.
+   *
+   * @default true
+   */
+  onerror?: boolean;
 
-type GlobalHandlersIntegrations = Record<GlobalHandlersIntegrationsOptionKeys, boolean>;
+  /**
+   * Capture promise rejections without a rejection handler, which the browser reports through the
+   * global `unhandledrejection` event.
+   *
+   * @default true
+   */
+  onunhandledrejection?: boolean;
+}
 
 const INTEGRATION_NAME = 'GlobalHandlers' as const;
 
-const _globalHandlersIntegration = ((options: Partial<GlobalHandlersIntegrations> = {}) => {
+const _globalHandlersIntegration = ((options: GlobalHandlersOptions = {}) => {
   const _options = {
     onerror: true,
     onunhandledrejection: true,
@@ -47,6 +60,19 @@ const _globalHandlersIntegration = ((options: Partial<GlobalHandlersIntegrations
   };
 }) satisfies IntegrationFn;
 
+/**
+ * Captures uncaught errors and unhandled promise rejections.
+ *
+ * This integration is enabled by default.
+ *
+ * Disable when: You most likely don't want to disable this integration! Be careful:
+ * Sentry will no longer capture uncaught errors and unhandled promise rejections.
+ * Only disable this integration if you don't want uncaught errors in Sentry, or you reliably capture them yourself.
+ * Manually caught errors do not count as unhandled in {@link https://docs.sentry.io/product/releases/health/ release health} by default.
+ * Stack traces can also get shorter, because this integration raises `Error.stackTraceLimit` to 50.
+ *
+ * @see https://docs.sentry.io/platforms/javascript/configuration/integrations/globalhandlers/ (pick your platform e.g. Next.js)
+ */
 export const globalHandlersIntegration = defineIntegration(_globalHandlersIntegration);
 
 function _installGlobalOnErrorHandler(client: Client): void {

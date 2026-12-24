@@ -18,9 +18,10 @@ export const PRISMA_ASYNC_TERMINALS = [
   'create',
   'createAndCount',
   'upsert',
-  'update',
+  // Renamed from `update`/`delete` in rc.29.
+  'updateFirst',
   'updateAndCount',
-  'delete',
+  'deleteFirst',
   'deleteAndCount',
 ] as const;
 
@@ -52,9 +53,9 @@ export const prismaChannels = {
   PRISMA_CREATE: 'orchestrion:@prisma/orm-family-sql:create',
   PRISMA_CREATE_AND_COUNT: 'orchestrion:@prisma/orm-family-sql:createAndCount',
   PRISMA_UPSERT: 'orchestrion:@prisma/orm-family-sql:upsert',
-  PRISMA_UPDATE: 'orchestrion:@prisma/orm-family-sql:update',
+  PRISMA_UPDATE_FIRST: 'orchestrion:@prisma/orm-family-sql:updateFirst',
   PRISMA_UPDATE_AND_COUNT: 'orchestrion:@prisma/orm-family-sql:updateAndCount',
-  PRISMA_DELETE: 'orchestrion:@prisma/orm-family-sql:delete',
+  PRISMA_DELETE_FIRST: 'orchestrion:@prisma/orm-family-sql:deleteFirst',
   PRISMA_DELETE_AND_COUNT: 'orchestrion:@prisma/orm-family-sql:deleteAndCount',
   PRISMA_ALL: 'orchestrion:@prisma/orm-family-sql:all',
   PRISMA_CREATE_ALL: 'orchestrion:@prisma/orm-family-sql:createAll',

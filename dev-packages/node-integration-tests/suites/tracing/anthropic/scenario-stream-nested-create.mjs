@@ -72,8 +72,6 @@ async function run() {
     await nested;
   });
 
-  await Sentry.flush(2000);
-
   server.close();
 }
 

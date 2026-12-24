@@ -25,14 +25,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrowserClient } from '../src';
 import { allRoutes } from '../src/reactrouter-compat-utils/instrumentation';
 import {
-  reactRouterBrowserTracingIntegration,
-  wrapCreateBrowserRouter,
-  wrapCreateMemoryRouter,
-} from '../src/reactrouter.compat';
-import {
   reactRouterV6BrowserTracingIntegration,
   withSentryReactRouterV6Routing,
-  wrapCreateBrowserRouterV6,
   wrapCreateMemoryRouterV6,
   wrapUseRoutesV6,
 } from '../src/reactrouterv6';
@@ -267,88 +261,6 @@ describe('reactRouterV6BrowserTracingIntegration', () => {
     });
 
     expect(mockRootSpan.updateName).toHaveBeenLastCalledWith('/about');
-  });
-
-  it('does not wrap a router function that a router wrapper already wrapped', () => {
-    const wrappedBrowserRouter = wrapCreateBrowserRouter(createMemoryRouter);
-    const wrappedMemoryRouter = wrapCreateMemoryRouterV6(createMemoryRouter);
-
-    expect(wrapCreateBrowserRouter(wrappedBrowserRouter)).toBe(wrappedBrowserRouter);
-    expect(wrapCreateBrowserRouterV6(wrappedBrowserRouter)).toBe(wrappedBrowserRouter);
-    expect(wrapCreateMemoryRouter(wrappedMemoryRouter)).toBe(wrappedMemoryRouter);
-    expect(wrapCreateMemoryRouterV6(wrappedMemoryRouter)).toBe(wrappedMemoryRouter);
-  });
-
-  it('starts one pageload update for a router function wrapped twice', () => {
-    const client = createMockBrowserClient();
-    setCurrentClient(client);
-
-    client.addIntegration(
-      reactRouterV6BrowserTracingIntegration({
-        useEffect: React.useEffect,
-        useLocation,
-        useNavigationType,
-        createRoutesFromChildren,
-        matchRoutes,
-      }),
-    );
-
-    const wrappedTwice = wrapCreateMemoryRouter(wrapCreateMemoryRouterV6(createMemoryRouter));
-    const router = wrappedTwice([{ path: '/about', element: <div>About</div> }], { initialEntries: ['/about'] });
-
-    render(<RouterProvider router={router} />);
-
-    expect(mockRootSpan.updateName).toHaveBeenCalledTimes(1);
-    expect(mockRootSpan.updateName).toHaveBeenCalledWith('/about');
-  });
-
-  it.each([
-    [
-      'the unversioned wrapper with the v6 integration',
-      wrapCreateMemoryRouter,
-      reactRouterV6BrowserTracingIntegration,
-      'auto.navigation.react.reactrouter_v6',
-    ],
-    [
-      'the unversioned wrapper with the unversioned integration',
-      wrapCreateMemoryRouter,
-      reactRouterBrowserTracingIntegration,
-      'auto.navigation.react.reactrouter',
-    ],
-    [
-      'the v6 wrapper with the unversioned integration',
-      wrapCreateMemoryRouterV6,
-      reactRouterBrowserTracingIntegration,
-      'auto.navigation.react.reactrouter_v6',
-    ],
-  ])('names the right version in the navigation origin for %s', async (_name, wrapper, integration, origin) => {
-    const client = createMockBrowserClient();
-    setCurrentClient(client);
-
-    client.addIntegration(
-      integration({
-        useEffect: React.useEffect,
-        useLocation,
-        useNavigationType,
-        createRoutesFromChildren,
-        matchRoutes,
-      }),
-    );
-
-    const router = wrapper(createMemoryRouter)(
-      [
-        { path: '/', element: <div>Home</div> },
-        { path: '/about', element: <div>About</div> },
-      ],
-      { initialEntries: ['/'] },
-    );
-    render(<RouterProvider router={router} />);
-    await router.navigate('/about');
-
-    expect(mockStartBrowserTracingNavigationSpan).toHaveBeenCalledWith(
-      expect.any(BrowserClient),
-      expect.objectContaining({ attributes: expect.objectContaining({ [SENTRY_ORIGIN]: origin }) }),
-    );
   });
 
   describe('withSentryReactRouterV6Routing', () => {

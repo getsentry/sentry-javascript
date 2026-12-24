@@ -8,6 +8,7 @@ import {
   getEnvelopeEndpointWithUrlEncodedAuth,
   makeSession,
   mergeScopeData,
+  normalizeStackTracePath,
   normalizeUrlToBase,
   Scope,
   stripSentryFramesAndReverse,
@@ -125,17 +126,13 @@ function prepareStackFrames(stackFrames: StackFrame[] | undefined): StackFrame[]
     // If we have an app root path, rewrite the filenames to be relative to the app root
     if (appRootPath) {
       frame.filename = normalizeUrlToBase(frame.filename, appRootPath);
+    } else {
+      // Debug image paths are normalized this way, so frames must match them for source maps to apply
+      frame.filename = normalizeStackTracePath(frame.filename);
     }
   }
 
   return strippedFrames;
-}
-
-function stripFileProtocol(filename: string | undefined): string | undefined {
-  if (!filename) {
-    return undefined;
-  }
-  return filename.replace(/^file:\/\//, '');
 }
 
 // eslint-disable-next-line complexity
@@ -155,7 +152,7 @@ function applyDebugMeta(event: Event, debugImages: Record<string, string>): void
 
   for (const exception of event.exception?.values || []) {
     for (const frame of exception.stacktrace?.frames || []) {
-      const filename = stripFileProtocol(frame.abs_path || frame.filename);
+      const filename = normalizeStackTracePath(frame.abs_path || frame.filename);
       if (filename && normalisedDebugImages[filename]) {
         filenameToDebugId.set(filename, normalisedDebugImages[filename]);
       }
@@ -164,7 +161,7 @@ function applyDebugMeta(event: Event, debugImages: Record<string, string>): void
 
   for (const thread of event.threads?.values || []) {
     for (const frame of thread.stacktrace?.frames || []) {
-      const filename = stripFileProtocol(frame.abs_path || frame.filename);
+      const filename = normalizeStackTracePath(frame.abs_path || frame.filename);
       if (filename && normalisedDebugImages[filename]) {
         filenameToDebugId.set(filename, normalisedDebugImages[filename]);
       }

@@ -20,8 +20,6 @@ async function run() {
     sessionId: 'abc-123-def',
     customData: { nested: 'value', count: 42 },
   });
-
-  await Sentry.flush();
 }
 
 // eslint-disable-next-line @typescript-eslint/no-floating-promises

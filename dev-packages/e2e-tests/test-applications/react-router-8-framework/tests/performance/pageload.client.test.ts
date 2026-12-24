@@ -1,11 +1,15 @@
 import { expect, test } from '@playwright/test';
 import { getSpanOp, waitForStreamedSpan } from '@sentry-internal/test-utils';
 import { APP_NAME } from '../constants';
+import { setTestUser } from '../helpers';
+
+test.beforeEach(setTestUser);
 
 test.describe('client - pageload performance', () => {
-  test('should send pageload span', async ({ page }) => {
+  test('should send pageload span', async ({ page }, testInfo) => {
     const spanPromise = waitForStreamedSpan(APP_NAME, span => {
       return (
+        span.attributes['user.id']?.value === testInfo.testId &&
         span.name === '/performance' &&
         getSpanOp(span) === 'pageload' &&
         span.is_segment &&
@@ -40,9 +44,14 @@ test.describe('client - pageload performance', () => {
     });
   });
 
-  test('should update pageload span for dynamic routes', async ({ page }) => {
+  test('should update pageload span for dynamic routes', async ({ page }, testInfo) => {
     const spanPromise = waitForStreamedSpan(APP_NAME, span => {
-      return span.name === '/performance/with/:param' && getSpanOp(span) === 'pageload' && span.is_segment;
+      return (
+        span.attributes['user.id']?.value === testInfo.testId &&
+        span.name === '/performance/with/:param' &&
+        getSpanOp(span) === 'pageload' &&
+        span.is_segment
+      );
     });
 
     await page.goto(`/performance/with/sentry`);
@@ -75,9 +84,14 @@ test.describe('client - pageload performance', () => {
     });
   });
 
-  test('should send pageload span for prerendered pages', async ({ page }) => {
+  test('should send pageload span for prerendered pages', async ({ page }, testInfo) => {
     const spanPromise = waitForStreamedSpan(APP_NAME, span => {
-      return span.name === '/performance/static' && getSpanOp(span) === 'pageload' && span.is_segment;
+      return (
+        span.attributes['user.id']?.value === testInfo.testId &&
+        span.name === '/performance/static' &&
+        getSpanOp(span) === 'pageload' &&
+        span.is_segment
+      );
     });
 
     await page.goto(`/performance/static`);

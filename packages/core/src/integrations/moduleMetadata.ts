@@ -10,7 +10,7 @@ import { forEachEnvelopeItem } from '../utils/envelope';
  *
  * When this integration is added, the metadata passed to the bundler plugin is added to the stack frames of all events
  * under the `module_metadata` property. This can be used to help in tagging or routing of events from different teams
- * our sources
+ * or sources
  */
 export const moduleMetadataIntegration = defineIntegration(() => {
   return {

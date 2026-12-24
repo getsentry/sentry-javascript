@@ -7,6 +7,10 @@ import tsconfigPaths from 'vite-tsconfig-paths';
 installGlobals();
 
 export default defineConfig({
+  // Late dependency optimization reloads pages while parallel tests are hydrating.
+  optimizeDeps: {
+    include: ['@sentry/remix', '@remix-run/css-bundle', '@remix-run/node'],
+  },
   plugins: [
     remix(),
     sentryRemixVitePlugin({

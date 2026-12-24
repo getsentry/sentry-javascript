@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { getSpanOp, waitForStreamedSpan } from '@sentry-internal/test-utils';
+import { getSpanOp, waitForNextjsHydration, waitForStreamedSpan } from '@sentry-internal/test-utils';
 
 test('Creates a navigation span for `<Link />`', async ({ page }) => {
   const navigationSpanPromise = waitForStreamedSpan('nextjs-14', span => {
@@ -11,6 +11,7 @@ test('Creates a navigation span for `<Link />`', async ({ page }) => {
   });
 
   await page.goto('/navigation');
+  await waitForNextjsHydration(page);
   await page.getByText('Normal Link').click();
 
   expect(await navigationSpanPromise).toBeDefined();
@@ -26,7 +27,7 @@ test('Creates a navigation span for `<Link replace />`', async ({ page }) => {
   });
 
   await page.goto('/navigation');
-  await page.waitForTimeout(3000);
+  await waitForNextjsHydration(page);
   await page.getByText('Link Replace').click();
 
   expect(await navigationSpanPromise).toBeDefined();

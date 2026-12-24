@@ -18,12 +18,6 @@ const groups: { title: string; scenarios: Scenario[] }[] = [
         href: id => `/api/use-cache-expiring?id=${id}`,
         description: 'the entry expires after 2 seconds. Request again after 3 seconds for a refill.',
       },
-      {
-        name: '/api/use-cache-swr',
-        href: id => `/api/use-cache-swr?id=${id}`,
-        description:
-          'the entry goes stale after 2 seconds. A stale read serves the old value and refills in the background.',
-      },
     ],
   },
   {

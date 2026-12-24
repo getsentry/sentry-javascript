@@ -122,8 +122,9 @@ runs:
       working-directory: dev-packages/e2e-tests
 
     - name: Copy to temp
-      run:
-        pnpm run ci:copy-to-temp ./test-applications/${{ inputs.test-application }} ${{ runner.temp }}/test-application
+      env:
+        TEST_APPLICATION: ${{ inputs.test-application }}
+      run: pnpm run ci:copy-to-temp "./test-applications/$TEST_APPLICATION" "$RUNNER_TEMP/test-application"
       shell: bash
       working-directory: dev-packages/e2e-tests
 
@@ -136,8 +137,6 @@ runs:
         node-version-file: '${{ runner.temp }}/test-application/package.json'
 
     - name: Add pnpm overrides
-      run:
-        pnpm run ci:pnpm-overrides ${{ runner.temp }}/test-application ${{ github.workspace
-        }}/dev-packages/e2e-tests/packed
+      run: pnpm run ci:pnpm-overrides "$RUNNER_TEMP/test-application" "$GITHUB_WORKSPACE/dev-packages/e2e-tests/packed"
       shell: bash
       working-directory: dev-packages/e2e-tests

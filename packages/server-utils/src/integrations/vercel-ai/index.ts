@@ -1,4 +1,4 @@
-import { defineIntegration, waitForTracingChannelBinding, type IntegrationFn } from '@sentry/core';
+import { defineIntegration, type IntegrationFn } from '@sentry/core';
 import { subscribeVercelAiTracingChannel, type VercelAiChannelOptions } from './vercel-ai-dc-subscriber';
 import { registerVercelAiToolTelemetry } from './vercel-ai-tool-telemetry';
 import * as dc from '../../utils/diagnosticsChannel';
@@ -20,9 +20,7 @@ const _vercelAIIntegration = ((options: VercelAiOptions = {}) => {
 
       // Subscribe to the `ai` SDK's native telemetry tracing channel (ai >= 7).
       // This is a no-op on versions that don't publish to the channel, so it is always safe to call.
-      waitForTracingChannelBinding(() => {
-        subscribeVercelAiTracingChannel(dc.tracingChannel, options);
-      });
+      subscribeVercelAiTracingChannel(dc.tracingChannel, options);
       registerVercelAiToolTelemetry();
     },
     setup(client) {
@@ -32,9 +30,8 @@ const _vercelAIIntegration = ((options: VercelAiOptions = {}) => {
 }) satisfies IntegrationFn;
 
 /**
- * Auto-instrument the `ai` SDK. Supported are:
- * - v7 via native `ai:telemetry` tracing channel
- * - v4, v5 & v6 via the injected `orchestrion:ai:*` channels
+ * Adds tracing for the Vercel AI SDK (`ai` >=4 <8). Versions before 7 require the Sentry runtime hook (`--import`) or a
+ * Sentry bundler plugin.
  */
 export const vercelAIIntegration = /* @__PURE__ */ defineIntegration(_vercelAIIntegration);
 

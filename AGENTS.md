@@ -91,7 +91,30 @@ files. ESLint packages in the repo belong to legacy and E2E test apps.
 
 ## Coding Standards
 
+- **JSDoc of public APIs is written for users and agents.** This covers every public export: functions, classes, types
+  and their options, and integrations. Users and agents read it to decide whether and how to use the API. Say at a high
+  level what it does for them and when to use it, for example "Adds tracing for queries made with node-postgres
+  (`pg` >=8 <9)". Name the supported version range when it depends on another package, in that `(package range)` form.
+  Keep it as compact as it can be. It can run longer when the extra content helps users, and an `@example` often does.
+  Leave out how it works (orchestrion, diagnostics channels, patched files or methods, internal helpers, the exact spans
+  it creates), comparisons to an older implementation, and behavior that differs between SDKs and goes out of date, such
+  as whether an SDK adds an integration by default.
 - **Write few comments; default to none.** Comments explain **why**, never **what** — never add a comment that restates what the code does or narrates the change being made. Only add one when the reasoning isn't clear from the code itself, or to flag a tradeoff or something that would otherwise look surprising to a reader. When in doubt, leave it out.
+
+## Tests
+
+- Prefer integration tests over unit tests. Test SDK behavior with the real SDK in an integration test
+  (`dev-packages/*-integration-tests`) or an E2E test (`dev-packages/e2e-tests`). Extend an existing suite or app before
+  you add a new one.
+- Avoid unit tests that map directly to the implementation. Keep unit tests (`packages/<name>/test/`) for complicated
+  self-contained logic, such as parsing, normalizing, or matching. Do not write a unit test that mocks the SDK, the
+  instrumented library, or several modules, or that builds a framework's spans or requests by hand. If it needs more
+  than one `vi.mock`, use an integration or E2E test instead.
+- You can write unit tests to check an implementation while you work, but do not commit them or add them to the PR
+  unless they are necessary.
+- Add few tests, each for a regression that could really ship. Do not add tests for coverage, or test the same behavior
+  at two levels.
+- Use the `write-tests` skill before you write or change tests.
 
 ## Lazy Loading Is a Last Resort
 

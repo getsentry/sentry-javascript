@@ -1954,4 +1954,17 @@ describe('defineIntegration loader', () => {
 
     expect(result.rules?.[matcher]).toBeUndefined();
   });
+
+  it.each([{ client: true }, { server: true }])(
+    'rewrites the SDK integrations with `excludeTracing: %j`',
+    excludeTracing => {
+      const result = constructTurbopackConfig({
+        userNextConfig: {},
+        userSentryOptions: { bundleSizeOptimizations: { excludeTracing } },
+        nextJsVersion: '16.0.0',
+      });
+
+      expect(result.rules?.[matcher]).toBeDefined();
+    },
+  );
 });

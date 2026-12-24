@@ -132,7 +132,7 @@ test('Rapid navigation does not corrupt span names when lazy handlers resolve la
   const anotherLink = page.locator('id=navigation-to-another');
   await anotherLink.click();
 
-  await expect(page.locator('id=another-lazy-route')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('id=another-lazy-route')).toBeVisible();
   await collectorPromise;
 
   const navigationTransactions = allTransactions.filter(t => t.op === 'navigation');
@@ -222,7 +222,7 @@ test('Three-route rapid navigation preserves distinct span names', async ({ page
   const anotherLazyLink = page.locator('id=delayed-lazy-to-another-lazy');
   await anotherLazyLink.click();
 
-  await expect(page.locator('id=another-lazy-route')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('id=another-lazy-route')).toBeVisible();
   await navigationCollector;
 
   expect(navigationTransactions.length).toBe(2);
@@ -260,7 +260,7 @@ test('Zero-wait rapid navigation does not corrupt span names', async ({ page }, 
   await slowFetchLink.click();
   await anotherLink.click();
 
-  await expect(page.locator('id=another-lazy-route')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('id=another-lazy-route')).toBeVisible();
   await collector;
 
   expect(navigationTransactions.length).toBeGreaterThanOrEqual(1);
@@ -295,7 +295,7 @@ test('Browser back during lazy handler resolution does not corrupt', async ({ pa
   // Navigate to another-lazy to establish history
   const anotherLink = page.locator('id=navigation-to-another');
   await anotherLink.click();
-  await expect(page.locator('id=another-lazy-route')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('id=another-lazy-route')).toBeVisible();
 
   // Navigate to slow-fetch route
   await page.goto('/slow-fetch/123');
@@ -342,7 +342,7 @@ test('Multiple overlapping lazy handlers do not corrupt each other', async ({ pa
   const anotherLink = page.locator('id=navigation-to-another');
   await anotherLink.click();
 
-  await expect(page.locator('id=another-lazy-route')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('id=another-lazy-route')).toBeVisible();
   await collector;
 
   expect(navigationTransactions.length).toBeGreaterThanOrEqual(1);
@@ -390,7 +390,7 @@ test('Captured navigation context is used instead of stale window.location durin
   const anotherLink = page.locator('id=navigation-to-another');
   await anotherLink.click();
 
-  await expect(page.locator('id=another-lazy-route')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('id=another-lazy-route')).toBeVisible();
 
   await collectorPromise;
 
@@ -439,7 +439,7 @@ test('Second navigation span is not corrupted by first slow lazy handler complet
   const anotherLink = page.locator('id=navigation-to-another');
   await anotherLink.click();
 
-  await expect(page.locator('id=another-lazy-route')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('id=another-lazy-route')).toBeVisible();
 
   await collectorPromise;
 

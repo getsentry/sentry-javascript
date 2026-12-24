@@ -5,12 +5,12 @@ import { getModuleNames } from './module-names';
 export const cronConfig = [
   {
     channelName: 'cronJobConstructor',
-    module: { name: 'cron', versionRange: '>=4.3.0 <5', filePath: 'dist/job.js' },
+    module: { name: 'cron', versionRange: '>=4.3.0 <6', filePath: 'dist/job.js' },
     functionQuery: { className: 'CronJob' },
   },
   {
     channelName: 'cronJobSetTime',
-    module: { name: 'cron', versionRange: '>=4.3.0 <5', filePath: 'dist/job.js' },
+    module: { name: 'cron', versionRange: '>=4.3.0 <6', filePath: 'dist/job.js' },
     functionQuery: { className: 'CronJob', methodName: 'setTime', kind: 'Sync' },
   },
 ] satisfies InstrumentationConfig[];

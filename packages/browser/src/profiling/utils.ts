@@ -108,6 +108,9 @@ export function validateProfileChunk(chunk: ProfileChunk): { valid: true } | { r
   }
 }
 
+// Relay rejects a chunk whose samples span more than 66 seconds. The chunk timer can fire late, e.g. in a frozen tab.
+const MAX_CHUNK_DURATION_MS = 60_000;
+
 /**
  * Convert from JSSelfProfile format to ContinuousThreadCpuProfile format.
  */
@@ -150,10 +153,14 @@ function convertToContinuousProfile(input: {
 
   const emptyStackId = input.stacks.length;
   const samples: ContinuousThreadCpuProfile['samples'] = [];
+  const firstTimestamp = input.samples[0]?.timestamp ?? 0;
   for (let i = 0; i < input.samples.length; i++) {
     const sample = input.samples[i];
     if (!sample) {
       continue;
+    }
+    if (sample.timestamp - firstTimestamp > MAX_CHUNK_DURATION_MS) {
+      break;
     }
     const stackId = sample.stackId ?? emptyStackId;
     if (stackId === emptyStackId) {
@@ -223,7 +230,8 @@ export function isValidSampleRate(rate: unknown): boolean {
 // Keep a flag value to avoid re-initializing the profiler constructor. If it fails
 // once, it will always fail and this allows us to early return.
 let PROFILING_CONSTRUCTOR_FAILED: boolean = false;
-export const MAX_PROFILE_DURATION_MS = 30_000;
+// Longer than the chunk interval: the browser drops samples once the buffer is full, and the chunk timer can fire late.
+const SAMPLE_BUFFER_DURATION_MS = 40_000;
 
 /**
  * Check if profiler constructor is available.
@@ -250,17 +258,18 @@ export function startJSSelfProfile(): JSSelfProfiler | undefined {
   // From initial testing, it seems that the minimum value for sampleInterval is 10ms.
   const samplingIntervalMS = 10;
   // Start the profiler
-  const maxSamples = Math.floor(MAX_PROFILE_DURATION_MS / samplingIntervalMS);
+  const maxSamples = Math.floor(SAMPLE_BUFFER_DURATION_MS / samplingIntervalMS);
 
   // Attempt to initialize the profiler constructor, if it fails, we disable profiling for the current user session.
-  // This is likely due to a missing 'Document-Policy': 'js-profiling' header. We do not want to throw an error if this happens
-  // as we risk breaking the user's application, so just disable profiling and log an error.
+  // This is likely due to a missing 'Document-Policy' header ('js-profiling' or 'js-profiling-mode'). We do not want to
+  // throw an error if this happens as we risk breaking the user's application, so just disable profiling and log an error.
   try {
     return new JSProfilerConstructor({ sampleInterval: samplingIntervalMS, maxBufferSize: maxSamples });
-  } catch {
+  } catch (e) {
     if (DEBUG_BUILD) {
       debug.log(
-        "[Profiling] Failed to initialize the Profiling constructor, this is likely due to a missing 'Document-Policy': 'js-profiling' header.",
+        '[Profiling] Failed to start the JS Profiler. This is likely due to a missing `Document-Policy` response header: `js-profiling`, or `js-profiling-mode=eager|lazy` in browsers that support it.',
+        e,
       );
       debug.log('[Profiling] Disabling profiling for current user session.');
     }

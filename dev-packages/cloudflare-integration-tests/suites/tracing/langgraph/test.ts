@@ -9,6 +9,8 @@ import {
   GEN_AI_USAGE_INPUT_TOKENS,
   GEN_AI_USAGE_OUTPUT_TOKENS,
   GEN_AI_USAGE_TOTAL_TOKENS,
+  SENTRY_OP,
+  SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
 import { createRunner } from '../../../runner';
 import { getSpanOp, getSpansFromEnvelope } from '../../../spanUtils';
@@ -49,8 +51,8 @@ it('traces langgraph invoke and stream operations', async ({ signal }) => {
         type: 'string',
         value: 'invoke_agent',
       });
-      expect(invokeAgentSpan!.attributes['sentry.op']).toEqual({ type: 'string', value: 'gen_ai.invoke_agent' });
-      expect(invokeAgentSpan!.attributes['sentry.origin']).toEqual({ type: 'string', value: 'auto.ai.langgraph' });
+      expect(invokeAgentSpan!.attributes[SENTRY_OP]).toEqual({ type: 'string', value: 'gen_ai.invoke_agent' });
+      expect(invokeAgentSpan!.attributes[SENTRY_ORIGIN]).toEqual({ type: 'string', value: 'auto.ai.langgraph' });
       expect(invokeAgentSpan!.attributes[GEN_AI_AGENT_NAME]).toEqual({
         type: 'string',
         value: 'weather_assistant',

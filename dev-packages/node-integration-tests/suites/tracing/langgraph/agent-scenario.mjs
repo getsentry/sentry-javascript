@@ -43,8 +43,6 @@ async function run() {
       messages: [new SystemMessage('You are a helpful assistant.'), new HumanMessage('What is the capital of France?')],
     });
   });
-
-  await Sentry.flush(2000);
   server.close();
 }
 

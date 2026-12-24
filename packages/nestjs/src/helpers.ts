@@ -1,4 +1,4 @@
-import { isObjectLike } from '@sentry/core';
+import { addNonEnumerableProperty, isObjectLike } from '@sentry/core';
 
 /**
  * Determines if the exception is an expected NestJS control flow error.
@@ -44,6 +44,28 @@ export function isWsOrRpcException(exception: unknown): boolean {
   }
 
   return typeof exception.getError === 'function' && typeof exception.initMessage === 'function';
+}
+
+const REPORTS_EXCEPTIONS = Symbol.for('sentry.nestjs.reports_exceptions');
+
+/** Marks the `catch` method of an exception filter that reports each exception itself. */
+export function markCatchReportsExceptions(catchMethod: object): void {
+  addNonEnumerableProperty(catchMethod, REPORTS_EXCEPTIONS, true);
+}
+
+/**
+ * Whether `filter` is the `SentryGlobalFilter` or has a `catch` method with `@SentryExceptionCaptured()`.
+ *
+ * When such a filter calls `super.catch()`, the exception is already reported. The SDK cannot see that on a thrown
+ * primitive, because it can only mark objects as captured.
+ */
+export function filterReportsExceptions(filter: unknown): boolean {
+  if (!isObjectLike(filter)) {
+    return false;
+  }
+  return (
+    filter.__SENTRY_INTERNAL__ === true || (typeof filter.catch === 'function' && REPORTS_EXCEPTIONS in filter.catch)
+  );
 }
 
 /**

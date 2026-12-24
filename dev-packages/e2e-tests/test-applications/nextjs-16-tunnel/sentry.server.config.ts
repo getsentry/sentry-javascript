@@ -7,5 +7,4 @@ Sentry.init({
   // Serves the managed tunnel of the managed variants
   integrations: process.env.NEXT_PUBLIC_E2E_TEST_TUNNEL_MODE === 'managed' ? [Sentry.serveTunnelIntegration()] : [],
   tracesSampleRate: 1.0,
-  // debug: true,
 });

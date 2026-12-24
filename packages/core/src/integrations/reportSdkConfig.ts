@@ -46,7 +46,7 @@ const _experimentalReportSdkConfigIntegration = (() => ({
 })) satisfies IntegrationFn;
 
 /**
- * Reports the SDK options the user passed to `init()` on the next tick after client setup, or on an earlier flush.
+ * Reports the options you passed to `init()`, so you can see how the SDK is configured.
  *
  * @experimental This integration may change or be removed without notice.
  */

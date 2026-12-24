@@ -225,7 +225,7 @@ function replaceSDKSource(): void {
 
   const buildDirs = [
     './build/aws/dist-serverless/nodejs/node_modules/@sentry/core/build/cjs',
-    './build/aws/dist-serverless/nodejs/node_modules/@sentry/core/build/esm-flat',
+    './build/aws/dist-serverless/nodejs/node_modules/@sentry/core/build/esm',
   ];
 
   // Tolerant of whitespace/quote variations: esbuild emits the marker and `return` on

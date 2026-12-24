@@ -3,6 +3,7 @@ import type { Span } from '@sentry/core';
 import type { GenAiSpanResult } from '../core/span-hooks';
 import { endStreamSpan, getErrorStatus } from '../core/utils';
 import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
+import { traceStream } from '../core/trace-stream';
 import type { GoogleGenAIResponse } from './types';
 import type { MessagePart } from './utils';
 import { candidatesToMessageParts, setOutputMessagesAttribute } from './utils';
@@ -135,7 +136,7 @@ function processChunk(chunk: GoogleGenAIResponse, state: StreamingState, recordO
  * streaming attributes and (optionally) the aggregated output text, and yields
  * each chunk from the input stream unchanged.
  */
-export async function* instrumentStream(
+export function instrumentStream(
   stream: AsyncIterable<GoogleGenAIResponse>,
   span: Span,
   recordOutputs: boolean,
@@ -148,22 +149,18 @@ export async function* instrumentStream(
     toolCalls: [],
     outputParts: [],
   };
-  const result: GenAiSpanResult<never> = {};
-
-  try {
-    for await (const chunk of stream) {
-      processChunk(chunk, state, recordOutputs, span);
-      yield chunk;
-    }
-  } catch (error) {
-    span.setStatus(getErrorStatus(abortSignal));
-    result.error = error;
-    throw error;
-  } finally {
-    if (recordOutputs) {
-      setOutputMessagesAttribute(span, state.outputParts);
-    }
-    if (typeof state.promptTokens === 'number') state.promptTokens += state.toolUsePromptTokens ?? 0;
-    endStreamSpan(span, state, recordOutputs, () => beforeSpanEnd?.(result));
-  }
+  return traceStream(
+    stream,
+    chunk => processChunk(chunk, state, recordOutputs, span),
+    result => {
+      if ('error' in result) {
+        span.setStatus(getErrorStatus(abortSignal));
+      }
+      if (recordOutputs) {
+        setOutputMessagesAttribute(span, state.outputParts);
+      }
+      if (typeof state.promptTokens === 'number') state.promptTokens += state.toolUsePromptTokens ?? 0;
+      endStreamSpan(span, state, recordOutputs, () => beforeSpanEnd?.(result));
+    },
+  );
 }

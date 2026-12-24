@@ -31,4 +31,4 @@ setTimeout(() => {
       child3.error(new Error('oh no v3'));
     });
   });
-}, 1000);
+});

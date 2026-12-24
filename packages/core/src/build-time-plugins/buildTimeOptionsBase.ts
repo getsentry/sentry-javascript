@@ -506,6 +506,16 @@ interface ReleaseOptions {
       };
 }
 
+/**
+ * The builds to exclude tracing from. A build left out keeps tracing.
+ */
+export interface ExcludeTracingOptions {
+  /** Exclude tracing from the browser build. */
+  client?: boolean;
+  /** Exclude tracing from the server builds, including edge runtimes. */
+  server?: boolean;
+}
+
 interface BundleSizeOptimizationsOptions {
   /**
    * Exclude debug statements from the bundle, thus disabling features like the SDK's `debug` option.
@@ -524,10 +534,13 @@ interface BundleSizeOptimizationsOptions {
    * Note that the success of this depends on tree shaking being enabled in your build tooling.
    *
    * **Notice:** Do not enable this when you're using any performance monitoring-related SDK features (e.g. `Sentry.startTransaction()`).
+   *
+   * Pass an object to exclude tracing only from the client or only from the server build, for example
+   * `{ client: true, server: false }` to keep tracing on the server. `true` excludes it from both.
 
    * @default false
    */
-  excludeTracing?: boolean;
+  excludeTracing?: boolean | ExcludeTracingOptions;
 
   /**
    * Exclude Replay Shadow DOM functionality from the bundle.

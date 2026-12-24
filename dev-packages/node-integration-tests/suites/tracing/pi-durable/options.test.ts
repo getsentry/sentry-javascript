@@ -65,12 +65,6 @@ describe.runIf(supports({ min: 22 }))('pi-durable integration', () => {
             },
           })
           .expect({
-            span: container => {
-              expect(container.items).toHaveLength(1);
-              expect(container.items[0]!.name).toBe('pi-durable-request');
-            },
-          })
-          .expect({
             event: event => {
               expect(event.exception?.values?.[0]?.value).toBe('broken tool');
             },

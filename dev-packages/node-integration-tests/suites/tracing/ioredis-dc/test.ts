@@ -97,7 +97,7 @@ describeWithDockerCompose(
 
     for (const { label, scenario } of clients) {
       createEsmAndCjsTests(__dirname, scenario, 'instrument.mjs', (createTestRunner, test) => {
-        test(`creates spans for ioredis ${label} commands via diagnostics_channel`, { timeout: 75_000 }, async () => {
+        test(`creates spans for ioredis ${label} commands via diagnostics_channel`, async () => {
           await createTestRunner()
             .expect({
               span: container => {

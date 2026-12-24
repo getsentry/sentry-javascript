@@ -60,3 +60,11 @@ export const SENSITIVE_COOKIE_NAME_SNIPPETS = [
   'mfa',
   '2fa',
 ];
+
+/**
+ * Extra substrings matched only against HTTP header **names**.
+ *
+ * `x-void-email`: the Void platform (void.cloud) delivers an inbound email to the app as a request with the
+ * headers `x-void-email-recipient` (the address) and `x-void-email-receipt` (a delivery token).
+ */
+export const SENSITIVE_HEADER_NAME_SNIPPETS = ['x-void-email'];

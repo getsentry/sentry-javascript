@@ -71,7 +71,7 @@ Deno.test('managed tunnel hardening: Deno.serve', async () => {
   let onListen: ((_: unknown) => void) | undefined = undefined;
   const listening = new Promise(resolve => (onListen = resolve));
   const server = Deno.serve({ port: 0, signal: abortController.signal, onListen }, request => {
-    return new Response('app', { status: appStatus(new URL(request.url).pathname, tunnelPath) });
+    return new Response('app', { status: appStatus(URL.parse(request.url)?.pathname ?? '', tunnelPath) });
   });
   await listening;
 

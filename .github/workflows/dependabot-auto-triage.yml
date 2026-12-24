@@ -69,10 +69,8 @@ jobs:
           ref: develop
           token: ${{ steps.app-token.outputs.token }}
 
-      - name: Set up Node
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: 'package.json'
+      - name: Set up build tools
+        uses: ./.github/actions/setup-build-tools
 
       - name: Install dependencies
         uses: ./.github/actions/install-dependencies
@@ -152,10 +150,8 @@ jobs:
           ref: develop
           token: ${{ steps.app-token.outputs.token }}
 
-      - name: Set up Node
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: 'package.json'
+      - name: Set up build tools
+        uses: ./.github/actions/setup-build-tools
 
       - name: Install dependencies
         uses: ./.github/actions/install-dependencies
@@ -241,10 +237,8 @@ jobs:
           ref: develop
           token: ${{ steps.app-token.outputs.token }}
 
-      - name: Set up Node
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: 'package.json'
+      - name: Set up build tools
+        uses: ./.github/actions/setup-build-tools
 
       - name: Install dependencies
         uses: ./.github/actions/install-dependencies

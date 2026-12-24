@@ -65,6 +65,11 @@ class ContinuousProfiler {
 
     switch (this._profileLifecycle) {
       case 'trace': {
+        // Creating the native profiler walks all compiled code, so only sampled instances pay for it up front.
+        // Manual mode creates it on the first profiler.startProfiler() call instead.
+        if (this._sampled) {
+          CpuProfilerBindings.prepare();
+        }
         this._startTraceLifecycleProfiling();
         break;
       }
@@ -463,4 +468,8 @@ export const _nodeProfilingIntegration = ((): ProfilingIntegration<NodeClient> =
   };
 }) satisfies IntegrationFn;
 
+/**
+ * Captures CPU profiles of your Node.js app, so you can see which functions are slow. Not supported in worker
+ * threads.
+ */
 export const nodeProfilingIntegration = defineIntegration(_nodeProfilingIntegration);

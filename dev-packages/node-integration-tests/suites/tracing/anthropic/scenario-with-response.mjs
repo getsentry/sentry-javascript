@@ -186,9 +186,6 @@ async function run() {
     await rawStreamResponse.text();
   });
 
-  // Wait for the stream event handler to finish
-  await Sentry.flush(2000);
-
   server.close();
 }
 

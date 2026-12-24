@@ -143,24 +143,27 @@ test('Sends streamed spans for an API route', async ({ baseURL }) => {
     }),
   });
 
-  expect(findSpan(spans, '/test-transaction')).toEqual({
-    name: '/test-transaction',
-    span_id: expect.stringMatching(SPAN_ID),
-    trace_id: segmentSpan.trace_id,
-    parent_span_id: segmentSpan.span_id,
-    start_timestamp: expect.any(Number),
-    end_timestamp: expect.any(Number),
-    is_segment: false,
-    status: 'ok',
-    attributes: {
-      ...commonAttributes(segmentSpan),
-      'sentry.op': { type: 'string', value: 'handler' },
-      'sentry.origin': { type: 'string', value: 'auto.http.express' },
-      'express.name': { type: 'string', value: '/test-transaction' },
-      'express.type': { type: 'string', value: 'request_handler' },
-      'http.route': { type: 'string', value: '/test-transaction' },
-    },
-  });
+  // `@nestjs/platform-node` runs on `node:http` directly, so there are no Express spans.
+  if (process.env.NEST_ADAPTER !== 'node') {
+    expect(findSpan(spans, '/test-transaction')).toEqual({
+      name: '/test-transaction',
+      span_id: expect.stringMatching(SPAN_ID),
+      trace_id: segmentSpan.trace_id,
+      parent_span_id: segmentSpan.span_id,
+      start_timestamp: expect.any(Number),
+      end_timestamp: expect.any(Number),
+      is_segment: false,
+      status: 'ok',
+      attributes: {
+        ...commonAttributes(segmentSpan),
+        'sentry.op': { type: 'string', value: 'handler' },
+        'sentry.origin': { type: 'string', value: 'auto.http.express' },
+        'express.name': { type: 'string', value: '/test-transaction' },
+        'express.type': { type: 'string', value: 'request_handler' },
+        'http.route': { type: 'string', value: '/test-transaction' },
+      },
+    });
+  }
 
   // The Nest handler span carries the callback name as an attribute rather than in its name, which
   // stays low cardinality under span streaming.

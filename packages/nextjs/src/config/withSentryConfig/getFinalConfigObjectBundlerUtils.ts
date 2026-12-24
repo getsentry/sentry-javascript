@@ -18,7 +18,7 @@ import {
 import { constructTurbopackConfig } from '../turbopack';
 import type { NextConfigObject, SentryBuildOptions, TurbopackOptions } from '../types';
 import { detectActiveBundler, supportsProductionCompileHook, supportsTurbopackRuleCondition } from '../util';
-import { constructWebpackConfigFunction, getTreeshakeDefines } from '../webpack';
+import { constructWebpackConfigFunction, getExcludeTracing, getTreeshakeDefines } from '../webpack';
 import { DEFAULT_SERVER_EXTERNAL_PACKAGES } from './constants';
 import type { VercelCronsConfigResult } from './getFinalConfigObjectUtils';
 
@@ -383,18 +383,33 @@ export function maybeSetTurbopackTreeshakeDefines(
   }
 
   const defines = getTreeshakeDefines(userSentryOptions);
-  if (Object.keys(defines).length === 0) {
-    return;
+  if (Object.keys(defines).length > 0) {
+    incomingUserNextConfigObject.compiler = {
+      ...incomingUserNextConfigObject.compiler,
+      define: {
+        // Must stay booleans: Turbopack injects string values as string literals, so `'false'` would be truthy.
+        ...defines,
+        ...incomingUserNextConfigObject.compiler?.define,
+      },
+    };
   }
 
-  incomingUserNextConfigObject.compiler = {
-    ...incomingUserNextConfigObject.compiler,
-    define: {
-      // Must stay booleans: Turbopack injects string values as string literals, so `'false'` would be truthy.
-      ...defines,
-      ...incomingUserNextConfigObject.compiler?.define,
-    },
-  };
+  // Next.js throws when `define` and `defineServer` both set a flag. There is no define for the client only,
+  // so excluding tracing only there relies on `_sentryTracing`, see `setUpBuildTimeVariables`.
+  const excludeTracing = getExcludeTracing(userSentryOptions);
+  if (
+    excludeTracing.server &&
+    !excludeTracing.client &&
+    incomingUserNextConfigObject.compiler?.define?.__SENTRY_TRACING__ === undefined
+  ) {
+    incomingUserNextConfigObject.compiler = {
+      ...incomingUserNextConfigObject.compiler,
+      defineServer: {
+        __SENTRY_TRACING__: false,
+        ...incomingUserNextConfigObject.compiler?.defineServer,
+      },
+    };
+  }
 }
 
 /**

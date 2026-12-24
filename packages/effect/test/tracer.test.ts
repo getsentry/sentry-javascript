@@ -42,84 +42,6 @@ describe.each(VARIANTS)('Tracer ($variant)', ({ variant, tracer, spanApi }) => {
     vi.restoreAllMocks();
   });
 
-  it.effect('traces Effect spans to Sentry', () =>
-    Effect.gen(function* () {
-      let capturedSpanName: string | undefined;
-
-      yield* Effect.withSpan('test-parent-span')(
-        Effect.gen(function* () {
-          yield* Effect.annotateCurrentSpan('test-attribute', 'test-value');
-          capturedSpanName = 'effect-span-executed';
-        }),
-      );
-
-      expect(capturedSpanName).toBe('effect-span-executed');
-    }).pipe(withSentryTracer),
-  );
-
-  it.effect('creates spans with correct attributes', () =>
-    Effect.gen(function* () {
-      const result = yield* Effect.withSpan('my-operation')(Effect.succeed('success'));
-
-      expect(result).toBe('success');
-    }).pipe(withSentryTracer),
-  );
-
-  it.effect('handles nested spans', () =>
-    Effect.gen(function* () {
-      const result = yield* Effect.withSpan('outer')(
-        Effect.gen(function* () {
-          const inner = yield* Effect.withSpan('inner')(Effect.succeed('inner-result'));
-          return `outer-${inner}`;
-        }),
-      );
-
-      expect(result).toBe('outer-inner-result');
-    }).pipe(withSentryTracer),
-  );
-
-  it.effect('propagates span context through Effect fibers', () =>
-    Effect.gen(function* () {
-      const results: string[] = [];
-
-      yield* Effect.withSpan('parent')(
-        Effect.gen(function* () {
-          results.push('parent-start');
-          yield* Effect.withSpan('child-1')(Effect.sync(() => results.push('child-1')));
-          yield* Effect.withSpan('child-2')(Effect.sync(() => results.push('child-2')));
-        }),
-      );
-
-      expect(results).toEqual(['parent-start', 'child-1', 'child-2']);
-    }).pipe(withSentryTracer),
-  );
-
-  it.effect('handles concurrent spans', () =>
-    Effect.gen(function* () {
-      const results = yield* Effect.all(
-        [
-          Effect.withSpan('concurrent-1')(Effect.succeed(1)),
-          Effect.withSpan('concurrent-2')(Effect.succeed(2)),
-          Effect.withSpan('concurrent-3')(Effect.succeed(3)),
-        ],
-        { concurrency: 'unbounded' },
-      );
-
-      expect(results).toEqual([1, 2, 3]);
-    }).pipe(withSentryTracer),
-  );
-
-  it.effect('supports span annotations', () =>
-    Effect.gen(function* () {
-      const result = yield* Effect.succeed('annotated').pipe(
-        Effect.withSpan('annotated-span'),
-        Effect.tap(() => Effect.annotateCurrentSpan('custom-key', 'custom-value')),
-      );
-
-      expect(result).toBe('annotated');
-    }).pipe(withSentryTracer),
-  );
-
   it.effect('sets span status to ok on success', () =>
     Effect.gen(function* () {
       const setStatusCalls: Array<{ code: number; message?: string }> = [];
@@ -289,13 +211,6 @@ describe.each(VARIANTS)('Tracer ($variant)', ({ variant, tracer, spanApi }) => {
       expect(attributes).not.toHaveProperty(SENTRY_ORIGIN);
       expect(attributes).not.toHaveProperty(SENTRY_OP);
     }),
-  );
-
-  it.effect('can be used with Effect.withTracer', () =>
-    Effect.gen(function* () {
-      const result = yield* Effect.withSpan('inline-tracer-span')(Effect.succeed('with-tracer'));
-      expect(result).toBe('with-tracer');
-    }).pipe(Effect.withTracer(tracer)),
   );
 
   describe('trace structure', () => {

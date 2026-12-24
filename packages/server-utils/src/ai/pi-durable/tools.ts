@@ -1,6 +1,7 @@
 import type { Span } from '@sentry/core';
 import {
   captureException,
+  isError,
   isObjectLike,
   makeWeakRef,
   SPAN_STATUS_ERROR,
@@ -11,6 +12,7 @@ import {
   timestampInSeconds,
 } from '@sentry/core';
 import {
+  ERROR_TYPE,
   GEN_AI_CONVERSATION_ID,
   GEN_AI_OPERATION_NAME,
   GEN_AI_TOOL_CALL_ARGUMENTS,
@@ -26,7 +28,7 @@ import { runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
 import type { GenAiCallOptions } from '../core/utils';
 import { resolveGenAiCallRecording } from '../core/utils';
 import { piAiContentToString } from '../pi-ai/messages';
-import { MAX_TRACKED_PI_RUNS, PI_DURABLE_ORIGIN, PI_TOOL_RESULT_ENTRY_KIND } from './constants';
+import { PI_DURABLE_ORIGIN, PI_TOOL_RESULT_ENTRY_KIND } from './constants';
 import type { PiRuns, PiToolCall } from './runs';
 import { toSentryConversationId } from './runs';
 import type {
@@ -45,7 +47,7 @@ import { bound } from './utils';
 /**
  * The tools pi-durable's `createBashTool`, `createReadTool`, `createEditTool` and `createWriteTool`
  * factories return. They throw to report expected failures to the model, such as a command that
- * exits non-zero, so their throws are not captured. Filled by the integration from the factories'
+ * times out, so their throws are not captured. Filled by the integration from the factories'
  * channels, which also covers the tools an app registers in an extension of its own.
  */
 const BUILT_IN_TOOLS = new WeakSet<object>();
@@ -169,6 +171,7 @@ export function instrumentTool(
           if ((context as { abortSignal?: AbortSignal } | undefined)?.abortSignal?.aborted) {
             span.setStatus({ code: SPAN_STATUS_ERROR, message: 'cancelled' });
           } else {
+            span.setAttribute(ERROR_TYPE, isError(error) && error.name ? error.name : 'tool_error');
             span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
             if (!BUILT_IN_TOOLS.has(tool)) {
               captureException(error, { mechanism: { handled: false, type: PI_DURABLE_ORIGIN } });
@@ -201,6 +204,7 @@ function finishToolCall(call: PiToolCall, message: PiToolResultMessage | undefin
       call.span.setAttribute(GEN_AI_TOOL_CALL_RESULT, result);
     }
     if (message.isError && !call.failed) {
+      call.span.setAttribute(ERROR_TYPE, 'tool_error');
       call.span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
     }
   }
@@ -254,9 +258,6 @@ function trackOwnedConversations(api: PiToolExecutionApi, span: Span, runs: PiRu
             (arg): arg is { ownership: { kind?: string } } => isObjectLike(arg) && isObjectLike(arg.ownership),
           )?.ownership;
           if (ownership?.kind === 'task' && record?.id !== undefined) {
-            if (runs.owners.size >= MAX_TRACKED_PI_RUNS) {
-              runs.owners.delete(runs.owners.keys().next().value);
-            }
             runs.owners.set(record.id, {
               span: makeWeakRef(span),
               sentryTrace: spanToTraceHeader(span),

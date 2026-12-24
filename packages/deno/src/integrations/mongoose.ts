@@ -1,8 +1,7 @@
 import { mongooseIntegration } from '@sentry/server-utils';
 
 /**
- * Create spans for `mongoose` queries under Deno. Included in the default
- * integrations.
+ * Traces queries made with `mongoose`.
  *
  * @deprecated Use `mongooseIntegration` instead. This alias will be
  * removed in a future major.

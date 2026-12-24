@@ -6,6 +6,7 @@ import {
   SENTRY_OP,
   SENTRY_ORIGIN,
   SENTRY_SEGMENT_NAME_SOURCE,
+  URL_TEMPLATE,
 } from '@sentry/conventions/attributes';
 import { MIDDLEWARE } from '@sentry/conventions/op';
 import type { Client } from '@sentry/core';
@@ -65,6 +66,7 @@ describe('handleOnSpanStart', () => {
       expect(description).toBe('middleware GET /users/[id]');
       expect(data[SENTRY_SEGMENT_NAME_SOURCE]).toBe('route');
       expect(data[HTTP_ROUTE]).toBeUndefined();
+      expect(data[URL_TEMPLATE]).toBe('/users/[id]');
     });
 
     it('names a root span that another SDK started after the middleware and the route of the request', () => {
@@ -110,6 +112,7 @@ describe('handleOnSpanStart', () => {
       const { description, data } = spanToStaticSpanJSON(rootSpan);
       expect(description).toBe('middleware GET /users/[id]');
       expect(data[SENTRY_SEGMENT_NAME_SOURCE]).toBe('route');
+      expect(data[URL_TEMPLATE]).toBe('/users/[id]');
     });
 
     it('names the Next.request root span of a proxy run after the middleware and the route of the request', () => {
