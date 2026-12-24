@@ -14,5 +14,7 @@ export default {
     minimize: false,
   },
   mode: "production",
-  plugins: [sentryWebpackPlugin(sentryConfig)],
+  // Auto-instrumentation adds a loader. Its path holds the version of the
+  // plugin and is part of the hash that the debug ID comes from.
+  plugins: [sentryWebpackPlugin({ ...sentryConfig, autoInstrument: false })],
 };
