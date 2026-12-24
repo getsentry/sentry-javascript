@@ -1,4 +1,3 @@
-import { sentryGlobalRequestMiddleware } from '@sentry/tanstackstart-react';
 import { createMiddleware, createStart } from '@tanstack/react-start';
 
 // Stands in for the app's auth, which a managed tunnel has to be answered before. A custom tunnel route is an app
@@ -10,5 +9,5 @@ const authMiddleware = createMiddleware().server(({ request, next }) =>
 );
 
 export const startInstance = createStart(() => ({
-  requestMiddleware: [sentryGlobalRequestMiddleware, authMiddleware],
+  requestMiddleware: [authMiddleware],
 }));

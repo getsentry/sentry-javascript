@@ -102,12 +102,15 @@ test('Sends server-side function error to Sentry with auto-instrumentation', asy
   const segmentSpan = spans.find(
     span => span.is_segment && String(span.attributes[URL_PATH]?.value).startsWith('/_serverFn/'),
   )!;
-  const functionSpan = spans.find(
+  const functionSpans = spans.filter(
     span =>
       span.name === 'throwServerError' &&
       getSpanOp(span) === FUNCTION &&
       span.attributes[SENTRY_ORIGIN]?.value === 'auto.function.tanstackstart.server',
-  )!;
+  );
+  // The app registers the global middlewares by hand, so the Vite plugin must not add them again.
+  expect(functionSpans).toHaveLength(1);
+  const functionSpan = functionSpans[0]!;
   expect(functionSpan.attributes[SENTRY_SEGMENT_ID]).toEqual({ type: 'string', value: segmentSpan.span_id });
   expect(errorEvent.contexts?.trace?.trace_id).toBe(segmentSpan.trace_id);
   expect(
