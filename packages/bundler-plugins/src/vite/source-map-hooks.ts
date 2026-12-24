@@ -22,6 +22,7 @@ export type ViteUserConfig = {
 
 export type ViteResolvedConfig = {
   root: string;
+  plugins: ReadonlyArray<{ name: string }>;
   build: ViteBuildOptions;
   environments?: Record<string, { build: ViteBuildOptions }>;
 };

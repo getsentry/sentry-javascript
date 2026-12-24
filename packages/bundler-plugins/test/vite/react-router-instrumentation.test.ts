@@ -1,7 +1,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { build, type Rollup } from 'vite';
+import { build, createServer, type Rollup } from 'vite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createVitest } from 'vitest/node';
 import { getDisabledSourcemapsOptions, type Options } from '../../src/core';
 import { sentryVitePlugin } from '../../src/vite';
 import { LIB_VERSION } from '../../src/core/version';
@@ -135,5 +136,47 @@ describe('React Router instrumentation (vite)', () => {
     expect(debug).toHaveBeenCalledWith(
       expect.stringContaining('Could not auto-instrument createBrowserRouter() (@sentry/react does not resolve)'),
     );
+  });
+
+  it('wraps the routers in the dev server', async () => {
+    root = createReactRouterProject();
+    const server = await createServer({
+      configFile: false,
+      logLevel: 'silent',
+      root,
+      plugins: sentryVitePlugin({ telemetry: false }),
+      server: { middlewareMode: true, ws: false, watch: null },
+    });
+
+    try {
+      expect((await server.transformRequest('/src/main.js'))?.code).toContain('autoInstrumentCreateBrowserRouter');
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('leaves the routers alone in Vitest', async () => {
+    root = fs.realpathSync(createReactRouterProject());
+    const vitest = await createVitest(
+      'test',
+      {
+        root,
+        config: false,
+        watch: false,
+        projects: [{ extends: true, plugins: sentryVitePlugin({ telemetry: false }), test: { name: 'project' } }],
+      },
+      { logLevel: 'silent', plugins: sentryVitePlugin({ telemetry: false }) },
+    );
+
+    try {
+      const project = vitest.projects.find(({ name }) => name === 'project');
+      for (const server of [vitest.vite, project?.vite]) {
+        const code = (await server?.transformRequest('/src/main.js'))?.code;
+        expect(code).toContain('createBrowserRouter');
+        expect(code).not.toContain('autoInstrument');
+      }
+    } finally {
+      await vitest.close();
+    }
   });
 });

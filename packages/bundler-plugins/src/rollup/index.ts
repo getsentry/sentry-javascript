@@ -147,6 +147,10 @@ export function _createRollupPluginInternals(
 
   const flagReplacement = createFlagReplacement(buildTool, replacementValues, runtimeReplacementValues);
   const annotation = options.reactComponentAnnotation;
+  // Tests may mock modules without the exports that the rule imports.
+  let runsInVitest = false;
+  const reactRouterRule = reactRouterInstrumentationRule(createSdkVersionCheck(logger));
+  reactRouterRule.include.environment = () => !runsInVitest;
   const transformPlugin = createTransformPlugin(
     buildTool,
     [
@@ -158,7 +162,7 @@ export function _createRollupPluginInternals(
             }),
           ]
         : []),
-      ...(options.autoInstrument.reactRouter ? [reactRouterInstrumentationRule(createSdkVersionCheck(logger))] : []),
+      ...(options.autoInstrument.reactRouter ? [reactRouterRule] : []),
       ...flagReplacement.rules,
     ],
     { logger, mapNames: !!annotation?.enabled },
@@ -337,7 +341,16 @@ export function _createRollupPluginInternals(
     ? createModuleVersionsPlugin(sentryBuildPluginManager, buildTool, options.injectModuleVersions === true)
     : undefined;
 
-  return { main, transform: transformPlugin, post, moduleVersions };
+  const transform = transformPlugin && {
+    ...transformPlugin,
+    ...(buildTool === 'vite' && {
+      configResolved(config: ViteResolvedConfig): void {
+        runsInVitest = config.plugins.some(plugin => /^vitest(:|$)/.test(plugin.name));
+      },
+    }),
+  };
+
+  return { main, transform, post, moduleVersions };
 }
 
 /**
