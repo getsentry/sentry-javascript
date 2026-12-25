@@ -4,6 +4,7 @@ import { getToolCallKey } from '../core/streaming-tool-calls';
 import type { GenAiSpanResult } from '../core/span-hooks';
 import { endStreamSpan, getErrorStatus } from '../core/utils';
 import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
+import { patchStreamInPlace } from '../core/patch-stream-in-place';
 import { traceStream } from '../core/trace-stream';
 import { RESPONSE_EVENT_TYPES } from './constants';
 import type {
@@ -290,17 +291,9 @@ export function instrumentStream<T>(
   );
 }
 
-type AsyncIterableStream = { [Symbol.asyncIterator]: () => AsyncIterator<unknown> };
-
-function isAsyncIterable(value: unknown): value is AsyncIterableStream {
-  return !!value && typeof (value as AsyncIterableStream)[Symbol.asyncIterator] === 'function';
-}
-
 /**
  * Patches a streamed result in place, so the caller keeps the SDK's `Stream` with its `controller`, `tee()` and
- * `toReadableStream()`. The caller holds this same instance and hasn't iterated it yet. `instrumentStream` ends the
- * span when iteration finishes. Returns `false` when the result is not a stream, which leaves ending the span to the
- * caller.
+ * `toReadableStream()`. Returns `false` when the result is not a stream, which leaves ending the span to the caller.
  */
 export function instrumentStreamInPlace(
   result: unknown,
@@ -309,16 +302,7 @@ export function instrumentStreamInPlace(
   abortSignal: AbortSignal | undefined,
   beforeSpanEnd?: (result: GenAiSpanResult<never>) => void,
 ): boolean {
-  if (!isAsyncIterable(result)) {
-    return false;
-  }
-
-  const iterate = result[Symbol.asyncIterator].bind(result);
-  // Only the first read is traced. Later reads reach the SDK, which throws for a consumed stream.
-  result[Symbol.asyncIterator] = () => {
-    result[Symbol.asyncIterator] = iterate;
-    return instrumentStream({ [Symbol.asyncIterator]: iterate }, span, recordOutputs, abortSignal, beforeSpanEnd);
-  };
-
-  return true;
+  return patchStreamInPlace(result, source =>
+    instrumentStream(source, span, recordOutputs, abortSignal, beforeSpanEnd),
+  );
 }
