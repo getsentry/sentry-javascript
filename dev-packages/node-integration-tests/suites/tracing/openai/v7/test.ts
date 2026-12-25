@@ -165,6 +165,46 @@ describe.runIf(supports({ min: 22 }))('OpenAI integration (V7)', () => {
     },
   );
 
+  // From openai 7.80, a chat stream gets its own async iterator, so both stream shapes run.
+  for (const version of ['7.5.0', '7.82.1']) {
+    createEsmAndCjsTests(
+      __dirname,
+      'scenario-stream-reads.mjs',
+      'instrument.mjs',
+      (createRunner, test) => {
+        test(`ends streamed spans read through toReadableStream() and for await on openai ${version}`, async () => {
+          const runner = createRunner().ignore('event');
+          const spansPromise = runner.collectStreamedSpansUntilSegment('main');
+
+          await runner.start().completed();
+
+          const allSpans = await spansPromise;
+          expect(allSpans.find(span => span.name === 'main')?.status).toBe('ok');
+          const spans = allSpans.filter(span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.openai');
+          const summary = spans.map(span => ({
+            id: span.attributes[GEN_AI_RESPONSE_ID]?.value,
+            status: span.status,
+            streaming: span.attributes[GEN_AI_RESPONSE_STREAMING]?.value,
+            totalTokens: span.attributes[GEN_AI_USAGE_TOTAL_TOKENS]?.value,
+          }));
+          const chatSpan = { id: 'chatcmpl-stream-123', status: 'ok', streaming: true, totalTokens: 30 };
+          expect(summary).toHaveLength(2);
+          expect(summary).toEqual(
+            expect.arrayContaining([
+              chatSpan,
+              { id: 'resp_stream_456', status: 'ok', streaming: true, totalTokens: 16 },
+            ]),
+          );
+        });
+      },
+      {
+        additionalDependencies: {
+          openai: version,
+        },
+      },
+    );
+  }
+
   // The decisions API (`openai` >= 7.30.0) returns typed answers, so it is recorded like a Jev call.
   createEsmAndCjsTests(
     __dirname,
