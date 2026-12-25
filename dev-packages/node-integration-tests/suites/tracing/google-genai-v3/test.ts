@@ -8,6 +8,8 @@ import {
   GEN_AI_REQUEST_MODEL,
   GEN_AI_REQUEST_TEMPERATURE,
   GEN_AI_REQUEST_TOP_P,
+  GEN_AI_RESPONSE_ID,
+  GEN_AI_RESPONSE_STREAMING,
   GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS,
   GEN_AI_USAGE_INPUT_TOKENS,
   GEN_AI_USAGE_OUTPUT_TOKENS,
@@ -230,6 +232,41 @@ describe.runIf(supports({ min: 22 }))('Google GenAI integration (v3)', () => {
         await runner.start().completed();
 
         expectInteractionSpans(await spansPromise);
+      });
+    },
+    { additionalDependencies: { '@google/genai': '^3' } },
+  );
+
+  // From 2.9 an interactions stream is a `ReadableStream`, so it can be read without its async iterator.
+  createEsmAndCjsTests(
+    __dirname,
+    'scenario-interactions-stream-reads.mjs',
+    'instrument.mjs',
+    (createRunner, test) => {
+      test('ends streamed interaction spans read with getReader(), pipeThrough() and tee()', async () => {
+        const runner = createRunner().ignore('event');
+        const spansPromise = runner.collectStreamedSpansUntilSegment('main');
+
+        await runner.start().completed();
+
+        const spans = (await spansPromise).filter(span => span.attributes[SENTRY_ORIGIN]?.value === EXPECTED_ORIGIN);
+        const summary = spans.map(span => ({
+          id: span.attributes[GEN_AI_RESPONSE_ID]?.value,
+          status: span.status,
+          streaming: span.attributes[GEN_AI_RESPONSE_STREAMING]?.value,
+          totalTokens: span.attributes[GEN_AI_USAGE_TOTAL_TOKENS]?.value,
+        }));
+        expect(summary).toHaveLength(3);
+        expect(summary).toEqual(
+          expect.arrayContaining(
+            ['reader', 'pipe', 'tee'].map(input => ({
+              id: `interaction-${input}`,
+              status: 'ok',
+              streaming: true,
+              totalTokens: 16,
+            })),
+          ),
+        );
       });
     },
     { additionalDependencies: { '@google/genai': '^3' } },

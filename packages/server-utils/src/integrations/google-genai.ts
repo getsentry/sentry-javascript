@@ -10,6 +10,7 @@ import {
   startInactiveSpan,
 } from '@sentry/core';
 import { wrapApiPromiseResponse } from '../ai/core/apiPromise';
+import { isAsyncIterable, patchStreamInPlace } from '../ai/core/patch-stream-in-place';
 import { getGenAiSpanOp, markCancelledIfAborted, resolveGenAiCallRecording } from '../ai/core/utils';
 import { type GenAiSpanResult, runGenAiSpanEnd, runGenAiSpanStart } from '../ai/core/span-hooks';
 import {
@@ -165,42 +166,20 @@ function createGenAiSpan(
   return span;
 }
 
-type AsyncIterableStream = { [Symbol.asyncIterator]: () => AsyncIterator<unknown> };
-
-function isAsyncIterable(value: unknown): value is AsyncIterableStream {
-  return !!value && typeof (value as AsyncIterableStream)[Symbol.asyncIterator] === 'function';
-}
-
-/**
- * Only streaming calls resolve to an async iterable. For a stream we patch `result[Symbol.asyncIterator]` in
- * place so the stream instrumentation ends the span when iteration finishes. From `@google/genai` 2.9 an
- * interactions stream can be a Proxy whose iterator reads this property again from its target, which would
- * call the patched iterator from inside itself. So the source iterator comes from the prototype, called on
- * the receiver the iterator was invoked on (the target, for such a Proxy).
- */
 function wrapStreamResult(span: Span, data: GoogleGenAIChannelContext, operation: string): boolean {
-  const result = data.result;
-  if (!isAsyncIterable(result)) {
+  if (!isAsyncIterable(data.result)) {
     return false;
   }
 
   const params = resolveChatParams(operation, data.arguments?.[0] as Record<string, unknown> | undefined, data.self);
-  const instrument = operation === 'interactions' ? instrumentInteractionStream : instrumentStream;
-  const original = result[Symbol.asyncIterator];
-  result[Symbol.asyncIterator] = function (this: AsyncIterableStream) {
-    // `generateContentStream` returns an object whose own iterator this patch replaces, so fall back to it.
-    const iterate = (Object.getPrototypeOf(this) as Partial<AsyncIterableStream>)[Symbol.asyncIterator] ?? original;
-    const source = { [Symbol.asyncIterator]: () => iterate.call(this) };
-    return instrument(
-      source as AsyncIterable<never>,
-      span,
-      !!data._sentryRecordOutputs,
-      getCallAbortSignal(operation, params, data.arguments?.[1]),
-      data._sentryOnSpanEnd,
-    );
-  };
-
-  return true;
+  const abortSignal = getCallAbortSignal(operation, params, data.arguments?.[1]);
+  const recordOutputs = !!data._sentryRecordOutputs;
+  if (operation === 'interactions') {
+    return instrumentInteractionStream(data.result, span, recordOutputs, abortSignal, data._sentryOnSpanEnd);
+  }
+  return patchStreamInPlace(data.result, source =>
+    instrumentStream(source, span, recordOutputs, abortSignal, data._sentryOnSpanEnd),
+  );
 }
 
 /**

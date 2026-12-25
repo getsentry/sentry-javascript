@@ -1,9 +1,8 @@
+import { isAsyncIterable, patchStreamInPlace } from './patch-stream-in-place';
 import type { GenAiSpanResult } from './span-hooks';
 
 /** Which drain path owns accumulation. See {@link traceEventStream}. */
 type StreamConsumer = 'iterator' | 'reader';
-
-export type AsyncIterableStream = { [Symbol.asyncIterator]: () => AsyncIterator<unknown> };
 
 interface StreamReaderLike {
   read: () => Promise<{ done: boolean; value?: unknown }>;
@@ -16,11 +15,6 @@ interface ReadableStreamLike {
   tee?: () => unknown;
   pipeTo?: (destination: unknown, options?: unknown) => Promise<unknown>;
   pipeThrough?: (transform: unknown, options?: unknown) => unknown;
-}
-
-/** Whether a value can be drained with `for await`. */
-export function isAsyncIterable(value: unknown): value is AsyncIterableStream {
-  return !!value && typeof (value as AsyncIterableStream)[Symbol.asyncIterator] === 'function';
 }
 
 async function* instrumentIterator(
@@ -177,9 +171,9 @@ export function traceEventStream(
     onEnd(error !== undefined && !cancelled ? { error } : {});
   };
 
-  const iterate = stream[Symbol.asyncIterator].bind(stream);
-  const instrumented = instrumentIterator(iterate, onChunk, claim, settle);
-  stream[Symbol.asyncIterator] = () => instrumented;
+  patchStreamInPlace(stream, source =>
+    instrumentIterator(() => source[Symbol.asyncIterator](), onChunk, claim, settle),
+  );
 
   const readable = stream as ReadableStreamLike;
 

@@ -8,7 +8,7 @@ import { type GenAiSpanResult, runGenAiSpanEnd, runGenAiSpanStart } from '../ai/
 import { addPrivateRequestAttributes, extractRequestAttributes } from '../ai/anthropic-ai';
 import { ANTHROPIC_AI_ORIGIN } from '../ai/anthropic-ai/constants';
 import { addResponseAttributes, getProviderName } from '../ai/anthropic-ai/utils';
-import { instrumentAsyncIterableStream, instrumentMessageStream } from '../ai/anthropic-ai/streaming';
+import { instrumentMessageStream, instrumentStreamInPlace } from '../ai/anthropic-ai/streaming';
 import { instrumentSessionToolRunner, instrumentToolRunner } from '../ai/anthropic-ai/tool-runner';
 import type { AnthropicAiCallInfo, AnthropicAiOptions, AnthropicAiResponse } from '../ai/anthropic-ai/types';
 import { shouldSkipAiProviderSpan } from '../ai/pi-ai/providers';
@@ -209,12 +209,7 @@ function isStreamHelperRequest(headers: unknown): boolean {
   );
 }
 
-type AsyncIterableStream = { [Symbol.asyncIterator]: () => AsyncIterator<unknown> };
 type MessageStreamEmitter = { on: (...args: unknown[]) => void };
-
-function isAsyncIterable(value: unknown): value is AsyncIterableStream {
-  return !!value && typeof (value as AsyncIterableStream)[Symbol.asyncIterator] === 'function';
-}
 
 function isMessageStream(value: unknown): value is MessageStreamEmitter {
   return !!value && typeof (value as MessageStreamEmitter).on === 'function';
@@ -268,24 +263,15 @@ function wrapThreadStreamRequest(span: Span, data: AnthropicChannelContext, end:
  * Hand span-ending ownership to a streamed result: returns `true` to skip the normal `beforeSpanEnd`,
  * `false` for non-streaming results (which end via `beforeSpanEnd`).
  *
- * - `async-iterable`: patch the `Stream`'s async iterator in place so `instrumentAsyncIterableStream` ends
- *   the span when iteration finishes.
+ * - `async-iterable`: patch the `Stream`'s async iterator in place so the span ends when iteration finishes.
  * - `message-stream`: `instrumentMessageStream` attaches `'message'`/`'error'`/`'end'` listeners that end the span.
  */
 function wrapStreamResult(span: Span, data: AnthropicChannelContext, stream: StreamMode): boolean {
   const recordOutputs = !!data._sentryRecordOutputs;
   const result = data.result;
 
-  if (stream === 'async-iterable' && isAsyncIterable(result)) {
-    const iterate = result[Symbol.asyncIterator].bind(result);
-    const instrumented = instrumentAsyncIterableStream(
-      { [Symbol.asyncIterator]: iterate },
-      span,
-      recordOutputs,
-      data._sentryOnSpanEnd,
-    );
-    result[Symbol.asyncIterator] = () => instrumented;
-    return true;
+  if (stream === 'async-iterable') {
+    return instrumentStreamInPlace(result, span, recordOutputs, data._sentryOnSpanEnd);
   }
 
   if (stream === 'message-stream' && isMessageStream(result)) {
