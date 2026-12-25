@@ -172,7 +172,30 @@ describe('LangChain integration', () => {
             expect(firstSpan!.attributes[GEN_AI_USAGE_OUTPUT_TOKENS].value).toBe(30);
             expect(firstSpan!.attributes[GEN_AI_USAGE_TOTAL_TOKENS].value).toBe(50);
             expect(firstSpan!.attributes[GEN_AI_RESPONSE_STOP_REASON_ATTRIBUTE].value).toBe('tool_use');
-            expect(firstSpan!.attributes[GEN_AI_RESPONSE_TOOL_CALLS]).toBeDefined();
+            expect(firstSpan!.attributes[GEN_AI_RESPONSE_TOOL_CALLS]).toBeUndefined();
+          },
+        })
+        .start()
+        .completed();
+    });
+  });
+
+  createEsmAndCjsTests(__dirname, 'scenario-tools.mjs', 'instrument-with-pii.mjs', (createRunner, test) => {
+    test('records tool calls with genAI recording enabled', async () => {
+      await createRunner()
+        .expect({
+          span: container => {
+            const spans = container.items.filter(span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.langchain');
+            expect(spans).toHaveLength(1);
+            const toolCalls = JSON.parse(String(spans[0]!.attributes[GEN_AI_RESPONSE_TOOL_CALLS]?.value));
+            expect(toolCalls).toEqual([
+              {
+                type: 'tool_call',
+                id: 'toolu_01A09q90qw90lq917835lq9',
+                name: 'get_weather',
+                args: { location: 'San Francisco, CA' },
+              },
+            ]);
           },
         })
         .start()
