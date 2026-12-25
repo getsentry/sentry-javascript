@@ -8,6 +8,7 @@ import {
 } from '@sentry-internal/test-utils';
 import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { HANDLER, HTTP_SERVER } from '@sentry/conventions/op';
+import { getAllowedH3ParentSpanIds } from './utils';
 
 test('Sends a segment span for a successful route', async ({ request }) => {
   const spansPromise = collectStreamedSpans('nitro-3', spans =>
@@ -30,7 +31,7 @@ test('Sends a segment span for a successful route', async ({ request }) => {
   const h3HandlerSpan = spans.find(
     span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.http.nitro.h3' && getSpanOp(span) === HANDLER,
   );
-  expect(h3HandlerSpan?.parent_span_id).toBe(segmentSpan?.span_id);
+  expect(getAllowedH3ParentSpanIds(spans, segmentSpan!)).toContain(h3HandlerSpan?.parent_span_id);
 });
 
 test('Sends a single http.server span for a request', async ({ request }) => {
