@@ -50,7 +50,6 @@ import {
   getInteractionSpanName,
   instrumentInteractionStream,
 } from './interactions';
-import { patchStreamInPlace } from '../core/patch-stream-in-place';
 import { instrumentStream } from './streaming';
 import type { Candidate, ContentPart, GoogleGenAICallInfo, GoogleGenAIOptions, GoogleGenAIResponse } from './types';
 import type { ContentListUnion, Message, PartListUnion } from './utils';
@@ -489,11 +488,12 @@ function instrumentInteractionsCreate(
           return (async () => {
             try {
               const result = await originalResult;
-              const instrument = (source: AsyncIterable<unknown>): AsyncIterator<unknown> =>
-                instrumentInteractionStream(source, span, recordOutputs, abortSignal, r =>
+              if (
+                params?.stream === true &&
+                instrumentInteractionStream(result, span, recordOutputs, abortSignal, r =>
                   runGenAiSpanEnd(options, span, call, r),
-                );
-              if (params?.stream === true && patchStreamInPlace(result, instrument)) {
+                )
+              ) {
                 return result;
               }
               addInteractionResponseAttributes(span, result, recordOutputs);

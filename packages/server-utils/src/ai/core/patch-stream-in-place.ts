@@ -1,4 +1,9 @@
-import { type AsyncIterableStream, isAsyncIterable } from './trace-event-stream';
+export type AsyncIterableStream = { [Symbol.asyncIterator]: () => AsyncIterator<unknown> };
+
+/** Whether a value can be drained with `for await`. */
+export function isAsyncIterable(value: unknown): value is AsyncIterableStream {
+  return !!value && typeof (value as AsyncIterableStream)[Symbol.asyncIterator] === 'function';
+}
 
 /**
  * Patches the async iterator of a streamed SDK result in place, so the caller keeps the SDK's own stream object.

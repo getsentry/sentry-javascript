@@ -10,8 +10,7 @@ import {
   startInactiveSpan,
 } from '@sentry/core';
 import { wrapApiPromiseResponse } from '../ai/core/apiPromise';
-import { patchStreamInPlace } from '../ai/core/patch-stream-in-place';
-import { isAsyncIterable } from '../ai/core/trace-event-stream';
+import { isAsyncIterable, patchStreamInPlace } from '../ai/core/patch-stream-in-place';
 import { getGenAiSpanOp, markCancelledIfAborted, resolveGenAiCallRecording } from '../ai/core/utils';
 import { type GenAiSpanResult, runGenAiSpanEnd, runGenAiSpanStart } from '../ai/core/span-hooks';
 import {
@@ -174,9 +173,12 @@ function wrapStreamResult(span: Span, data: GoogleGenAIChannelContext, operation
 
   const params = resolveChatParams(operation, data.arguments?.[0] as Record<string, unknown> | undefined, data.self);
   const abortSignal = getCallAbortSignal(operation, params, data.arguments?.[1]);
-  const instrument = operation === 'interactions' ? instrumentInteractionStream : instrumentStream;
+  const recordOutputs = !!data._sentryRecordOutputs;
+  if (operation === 'interactions') {
+    return instrumentInteractionStream(data.result, span, recordOutputs, abortSignal, data._sentryOnSpanEnd);
+  }
   return patchStreamInPlace(data.result, source =>
-    instrument(source, span, !!data._sentryRecordOutputs, abortSignal, data._sentryOnSpanEnd),
+    instrumentStream(source, span, recordOutputs, abortSignal, data._sentryOnSpanEnd),
   );
 }
 
