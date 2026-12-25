@@ -143,6 +143,39 @@ describe('LangGraph integration', () => {
     });
   });
 
+  createEsmAndCjsTests(
+    __dirname,
+    'scenario-tools-unserializable-schema.mjs',
+    'instrument-with-pii.mjs',
+    (createRunner, test) => {
+      test('runs the graph and only omits tool schemas that cannot be serialized', { timeout: 30000 }, async () => {
+        await createRunner()
+          .expect({
+            span: container => {
+              const agentSpans = container.items.filter(span => span.name === 'invoke_agent tool_agent');
+              expect(agentSpans).toHaveLength(2);
+
+              for (const span of agentSpans) {
+                expect(span.status).toBe('ok');
+                expect(span.attributes[GEN_AI_RESPONSE_TEXT]?.value).toBe('[{"role":"assistant","content":"Hello"}]');
+                expect(JSON.parse(String(span.attributes[GEN_AI_TOOL_DEFINITIONS]?.value))).toEqual([
+                  {
+                    name: 'get_weather',
+                    description: 'Get the current weather for a given city',
+                    schema: expect.objectContaining({ type: 'object' }),
+                  },
+                  { name: 'send_payment', description: 'Send an amount in wei' },
+                  { name: 'save_category', description: 'Save a category tree' },
+                ]);
+              }
+            },
+          })
+          .start()
+          .completed();
+      });
+    },
+  );
+
   // Test for thread_id (conversation ID) support
   createEsmAndCjsTests(__dirname, 'scenario-thread-id.mjs', 'instrument.mjs', (createRunner, test) => {
     test('should capture thread_id as gen_ai.conversation.id', async () => {
