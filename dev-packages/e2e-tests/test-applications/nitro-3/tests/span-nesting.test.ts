@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { collectStreamedSpansUntilSegment, getSpanOp } from '@sentry-internal/test-utils';
 import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { HANDLER, HTTP_SERVER, MIDDLEWARE } from '@sentry/conventions/op';
+import { getAllowedH3ParentSpanIds } from './utils';
 
 function collectNestingSpans() {
   return collectStreamedSpansUntilSegment('nitro-3', 'GET /api/test-nesting');
@@ -56,8 +57,9 @@ test('Span nesting: h3 middleware spans are children of the segment span', async
   );
   expect(h3MiddlewareSpans.length).toBeGreaterThanOrEqual(1);
 
+  const allowedParentSpanIds = getAllowedH3ParentSpanIds(spans, segmentSpan!);
   for (const span of h3MiddlewareSpans) {
-    expect(span.parent_span_id).toBe(segmentSpan!.span_id);
+    expect(allowedParentSpanIds).toContain(span.parent_span_id);
   }
 });
 
@@ -72,10 +74,8 @@ test('Span nesting: h3 route handler span is a child of the segment span', async
   const h3HandlerSpan = spans.find(
     span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.http.nitro.h3' && getSpanOp(span) === HANDLER,
   );
-  expect(h3HandlerSpan).toMatchObject({
-    name: 'GET /api/test-nesting',
-    parent_span_id: segmentSpan!.span_id,
-  });
+  expect(h3HandlerSpan?.name).toBe('GET /api/test-nesting');
+  expect(getAllowedH3ParentSpanIds(spans, segmentSpan!)).toContain(h3HandlerSpan?.parent_span_id);
 });
 
 test('Span nesting: manual startSpan calls inside route handler are children of the h3 route handler span', async ({

@@ -6,5 +6,7 @@ export default withSentryConfig(
   defineConfig({
     serverDir: './server',
     experimental: { tasks: true },
+    // `@sentry/nitro` traces the cache through unstorage, which Nitro only uses for the cache with the `kv` driver.
+    cache: { driver: 'kv' },
   }),
 );
