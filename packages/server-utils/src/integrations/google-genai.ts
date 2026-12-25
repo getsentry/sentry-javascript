@@ -165,16 +165,10 @@ function createGenAiSpan(
 
 function wrapStreamResult(span: Span, data: GoogleGenAIChannelContext, operation: string): boolean {
   const params = resolveChatParams(operation, data.arguments?.[0] as Record<string, unknown> | undefined, data.self);
+  const abortSignal = getCallAbortSignal(operation, params, data.arguments?.[1]);
   const instrument = operation === 'interactions' ? instrumentInteractionStream : instrumentStream;
-
   return patchStreamInPlace(data.result, source =>
-    instrument(
-      source,
-      span,
-      !!data._sentryRecordOutputs,
-      getCallAbortSignal(operation, params, data.arguments?.[1]),
-      data._sentryOnSpanEnd,
-    ),
+    instrument(source, span, !!data._sentryRecordOutputs, abortSignal, data._sentryOnSpanEnd),
   );
 }
 

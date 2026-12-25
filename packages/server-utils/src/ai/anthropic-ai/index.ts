@@ -23,9 +23,9 @@ import {
   wrapPromiseWithMethods,
 } from '../core/utils';
 import { ANTHROPIC_AI_ORIGIN, ANTHROPIC_METHOD_REGISTRY } from './constants';
-import { instrumentAsyncIterableStream, instrumentMessageStream } from './streaming';
+import { instrumentMessageStream, instrumentStreamInPlace } from './streaming';
 import { instrumentSessionToolRunner, instrumentToolRunner, instrumentToolRunnerFactory } from './tool-runner';
-import type { AnthropicAiCallInfo, AnthropicAiOptions, AnthropicAiResponse, AnthropicAiStreamingEvent } from './types';
+import type { AnthropicAiCallInfo, AnthropicAiOptions, AnthropicAiResponse } from './types';
 import { addResponseAttributes, getMessagesAttributes, getProviderName, messagesFromParams } from './utils';
 
 // Set only while a streaming helper (e.g. `messages.stream()`) synchronously delegates to the
@@ -130,12 +130,11 @@ function handleStreamingRequest<T extends unknown[], R>(
       return (async () => {
         try {
           const result = await originalResult;
-          return instrumentAsyncIterableStream(
-            result as AsyncIterable<AnthropicAiStreamingEvent>,
-            span,
-            recordOutputs,
-            onSpanEnd,
-          ) as unknown as R;
+          if (!instrumentStreamInPlace(result, span, recordOutputs, onSpanEnd)) {
+            onSpanEnd({ response: result });
+            span.end();
+          }
+          return result;
         } catch (error) {
           return handleStreamingError(error, span, abortSignal, onSpanEnd);
         }
