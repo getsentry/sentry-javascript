@@ -3,7 +3,7 @@ import type { GenAiSpanResult } from './span-hooks';
 /** Which drain path owns accumulation. See {@link traceEventStream}. */
 type StreamConsumer = 'iterator' | 'reader';
 
-type AsyncIterableStream = { [Symbol.asyncIterator]: () => AsyncIterator<unknown> };
+export type AsyncIterableStream = { [Symbol.asyncIterator]: () => AsyncIterator<unknown> };
 
 interface StreamReaderLike {
   read: () => Promise<{ done: boolean; value?: unknown }>;
@@ -19,7 +19,7 @@ interface ReadableStreamLike {
 }
 
 /** Whether a value can be drained with `for await`. */
-function isAsyncIterable(value: unknown): value is AsyncIterableStream {
+export function isAsyncIterable(value: unknown): value is AsyncIterableStream {
   return !!value && typeof (value as AsyncIterableStream)[Symbol.asyncIterator] === 'function';
 }
 
