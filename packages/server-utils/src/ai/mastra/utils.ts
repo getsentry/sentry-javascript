@@ -150,7 +150,7 @@ export function getSpanAttributes(
   };
 
   if (AGENT_SPAN_TYPES.has(span.type)) {
-    addAgentAttributes(attributes, span, options);
+    addAgentAttributes(attributes, span, options, agentName);
   }
 
   if (MODEL_SPAN_TYPES.has(span.type) || span.type === 'rag_embedding') {
@@ -176,11 +176,12 @@ function addAgentAttributes(
   attributes: SpanAttributes,
   span: MastraExportedSpan,
   options: AttributeRecordingOptions,
+  agentName: string | undefined,
 ): void {
   const attrs = span.attributes ?? {};
   const name = span.entityName ?? span.entityId;
 
-  attributes[GEN_AI_AGENT_NAME] = name;
+  attributes[GEN_AI_AGENT_NAME] = span.type === 'agent_run' ? name : agentName;
   attributes[GEN_AI_PIPELINE_NAME] = name;
   attributes[GEN_AI_TOOL_DEFINITIONS] = serialize(attrs.availableTools);
 

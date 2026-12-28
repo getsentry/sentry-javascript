@@ -195,6 +195,7 @@ describe.runIf(supports({ min: 22 }))('Mastra integration', () => {
               const workflowSpan = spans.find(span => span.name === 'invoke_agent math_workflow')!;
               expect(workflowSpan.attributes[SENTRY_OP].value).toBe(GEN_AI_INVOKE_AGENT);
               expect(workflowSpan.attributes[GEN_AI_PIPELINE_NAME].value).toBe('math_workflow');
+              expect(workflowSpan.attributes[GEN_AI_AGENT_NAME]).toBeUndefined();
 
               const chatSpan = spans.find(span => span.name === 'chat gpt-4o-mini')!;
               expect(chatSpan.parent_span_id).toBe(workflowSpan.span_id);
