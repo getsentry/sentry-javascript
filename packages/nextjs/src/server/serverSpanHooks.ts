@@ -28,6 +28,7 @@ import { createLiveRootSpanAdapter } from '../common/utils/liveRootSpanAdapter';
 import { maybeForkIsolationScopeForRootSpan } from '../common/utils/forkIsolationScopeForRootSpan';
 import { setUrlProcessingMetadata } from '../common/utils/setUrlProcessingMetadata';
 import { maybeEnhanceServerComponentSpanName } from '../common/utils/tracingUtils';
+import { isRequestIsolated } from '../edge/isolateRequestsOnTracerProvider';
 import { enhanceHandleRequestRootSpan } from './enhanceHandleRequestRootSpan';
 import {
   maybeCleanupQueueSpan,
@@ -231,7 +232,9 @@ export function handleOnSpanStart(span: Span, client: Client): void {
     addHeadersAsAttributes(headers, rootSpan);
   }
 
-  maybeForkIsolationScopeForRootSpan(span, spanAttributes);
+  if (!isRequestIsolated()) {
+    maybeForkIsolationScopeForRootSpan(span, spanAttributes);
+  }
 
   maybeEnhanceServerComponentSpanName(span, spanAttributes, rootSpanAttributes, client);
 
