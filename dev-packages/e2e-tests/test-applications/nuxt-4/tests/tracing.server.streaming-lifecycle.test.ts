@@ -196,17 +196,57 @@ test('names the root span of a failed API route after its route', async ({ reque
   expect(rootSpan.name).toBe('GET /api/param-error/:param');
 });
 
-test('names the root span of a proxied request after its route rule', async ({ request }) => {
+[
+  // The ideal name has the parameter of the target route: `GET /proxy/nested/user/:userId`. The rule key has no
+  // parameter name, and the target route (`/api/user/:userId`) belongs to a different request or to a different server.
+  {
+    description: 'a proxied request',
+    path: '/proxy/nested/user/1234',
+    status: 200,
+    name: 'GET /proxy/nested/user/**',
+  },
+  {
+    description: 'a proxied request with a rule for its exact URL',
+    path: '/proxy/nested/user/exact',
+    status: 200,
+    name: 'GET /proxy/nested/user/exact',
+  },
+  {
+    description: 'a proxied request with a target that is down',
+    path: '/proxy/nested/down/1234',
+    status: 502,
+    name: 'GET /proxy/nested/down/**',
+  },
+].forEach(({ description, path, status, name }) => {
+  test(`names the root span of ${description} after its route rule \`${name}\``, async ({ request }) => {
+    const rootSpanPromise = waitForStreamedSpan('nuxt-4', span => {
+      return span.is_segment && span.attributes[URL_PATH]?.value === path;
+    });
+
+    const response = await request.get(path);
+    expect(response.status()).toBe(status);
+
+    const rootSpan = await rootSpanPromise;
+
+    expect(rootSpan.name).toBe(name);
+  });
+});
+
+// The ideal name is the rule key: `GET /proxy/:id/and-more`. Nitro does not tell the SDK which rule matched, and the
+// URL alone does not give a key that has a parameter.
+test('does not name the root span of a proxied request after its URL when its route rule has a parameter', async ({
+  request,
+}) => {
   const rootSpanPromise = waitForStreamedSpan('nuxt-4', span => {
-    return span.is_segment && span.attributes[URL_PATH]?.value === '/proxy-user/1234';
+    return span.is_segment && span.attributes[URL_PATH]?.value === '/proxy/1234/and-more';
   });
 
-  const response = await request.get('/proxy-user/1234');
-  expect(await response.text()).toBe('UserId Param: 1234!');
+  const response = await request.get('/proxy/1234/and-more');
+  expect(await response.text()).toBe('UserId Param: and-more!');
 
   const rootSpan = await rootSpanPromise;
 
-  expect(rootSpan.name).toBe('GET /proxy-user/**');
+  expect(rootSpan.name).toBe('GET');
 });
 
 test('does not name the root span of an API route after a route that a `request` hook fetches', async ({ request }) => {

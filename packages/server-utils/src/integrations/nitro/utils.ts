@@ -41,3 +41,45 @@ export function getParameterizedRoute(event: Pick<NitroH3Event, 'context'>): str
 
   return routePath;
 }
+
+/**
+ * The parts of Nitro's route rules that Sentry reads. Nitro v3 stores the base of a `proxy` rule that ends with `/**`
+ * in `base` (from `3.0.260903-beta`), Nitro v2 in `_proxyStripBase`.
+ */
+export interface NitroRouteRulesLike {
+  proxy?: { base?: string; _proxyStripBase?: string };
+  redirect?: unknown;
+}
+
+/** The route rules of a Nitro app by their key, as Nitro's runtime config has them. */
+export type NitroRouteRuleTableLike = Record<string, { proxy?: unknown } | undefined>;
+
+/**
+ * Returns the key of the `proxy` route rule that answers a request, for example `/api/**`.
+ *
+ * Nitro does not keep the key of the rule that matched. `ruleTable` gives a key that is the URL path itself, and the
+ * proxy base gives a key that ends with `/**`. A key with a parameter gives no route.
+ */
+export function getProxyRuleRoute(
+  routeRules: NitroRouteRulesLike | undefined,
+  path: string | undefined,
+  ruleTable: NitroRouteRuleTableLike | undefined,
+): string | undefined {
+  const proxy = routeRules?.proxy;
+
+  // Nitro runs a `redirect` rule before a `proxy` rule.
+  if (!proxy || routeRules.redirect) {
+    return undefined;
+  }
+
+  // Nitro also matches a rule when the URL has a slash at the end.
+  const exactKey = path && path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path;
+
+  if (exactKey && ruleTable?.[exactKey]?.proxy) {
+    return exactKey;
+  }
+
+  const base = proxy.base ?? proxy._proxyStripBase;
+
+  return base === undefined ? undefined : `${base}/**`;
+}

@@ -108,5 +108,7 @@ export type { NitroIntegrationOptions } from './integrations/nitro';
 export { captureNitroRequestError } from './integrations/nitro/captureErrors';
 export { instrumentNitroCache } from './integrations/nitro/instrumentCache';
 export { instrumentNitroTasks } from './integrations/nitro/instrumentTasks';
+export { getProxyRuleRoute as getNitroProxyRuleRoute } from './integrations/nitro/utils';
+export type { NitroRouteRulesLike, NitroRouteRuleTableLike } from './integrations/nitro/utils';
 
 export { getTracingIntegrations, getErrorIntegrations } from './integrations';
