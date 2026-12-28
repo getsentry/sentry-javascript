@@ -266,11 +266,6 @@ function subscribeCallRouteAction(formDataCapture: FormDataCapture | undefined):
 }
 
 export function instrumentRemix(formDataCapture: FormDataCapture | undefined): void {
-  // `tracingChannel` is unavailable before Node 18.19, so do nothing in that case.
-  if (!diagnosticsChannel.tracingChannel) {
-    return;
-  }
-
   subscribeRequestHandler();
   subscribeMatchServerRoutes();
   subscribeCallRouteLoader();

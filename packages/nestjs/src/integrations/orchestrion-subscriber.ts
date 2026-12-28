@@ -156,10 +156,6 @@ function subscribeDefaultFilterChannel(
  * Called from `nestIntegration`'s `setupOnce` when orchestrion is active.
  */
 export function subscribeToNestChannels(): void {
-  if (!diagnosticsChannel.tracingChannel) {
-    return;
-  }
-
   DEBUG_BUILD && debug.log('[instrumentation:nestjs] subscribing to @nestjs channels');
 
   // App-creation span: `bindTracingChannelToSpan` opens the span on

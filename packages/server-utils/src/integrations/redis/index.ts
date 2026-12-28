@@ -294,10 +294,6 @@ const _redisIntegration = ((options: RedisIntegrationOptions = {}) => {
       invokeOrchestrionInstrumentation(client, ioredisModuleNames, instrumentIoredis, [options]);
     },
     setupOnce() {
-      if (!diagnosticsChannel.tracingChannel) {
-        return;
-      }
-
       subscribeRedisDiagnosticChannels(diagnosticsChannel.tracingChannel, options);
     },
   };

@@ -63,10 +63,6 @@ function instrumentGraphql(config: GraphqlResolvedConfig, getConfig: () => Graph
 }
 
 function setupNativeGraphQLInstrumentation(options: GraphQLOptions) {
-  if (!diagnosticsChannel.tracingChannel) {
-    return;
-  }
-
   // Subscribe to graphql's native tracing channels (graphql >= 17).
   // This is a no-op on versions that don't publish to the channels, so it is always safe to call.
   subscribeGraphqlDiagnosticChannels(diagnosticsChannel.tracingChannel, options);

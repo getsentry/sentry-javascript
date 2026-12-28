@@ -27,7 +27,7 @@ let subscribed = false;
  * arguments at all.
  */
 export function instrumentRemixV3(): void {
-  if (subscribed || !diagnosticsChannel.tracingChannel) {
+  if (subscribed) {
     return;
   }
   subscribed = true;

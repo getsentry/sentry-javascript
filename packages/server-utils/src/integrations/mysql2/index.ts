@@ -125,9 +125,6 @@ const _mysql2Integration = (() => {
     setupOnce() {
       // mysql2 >= 3.20.0 native diagnostics_channel path: subscribe eagerly,
       // because they do not get an orchestrion event to indicate readiness
-      if (!diagnosticsChannel.tracingChannel) {
-        return;
-      }
       subscribeMysql2DiagnosticChannels(diagnosticsChannel.tracingChannel);
     },
     setup(client) {
