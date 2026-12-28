@@ -21,6 +21,8 @@
     "test:assert:vite-both": "node assert-vite-build.ts && pnpm test:prod:vite-both",
     "test:dev": "TEST_ENV=development playwright test",
     "test:vite-dev": "TEST_ENV=vite-development playwright test",
+    "test:dev:bun": "NITRO_PRESET=bun NITRO_DEV_RUNNER=bun-process pnpm test:dev",
+    "test:dev:deno-on-node": "NITRO_PRESET=deno_server pnpm test:dev dev-server-on-node",
     "test:build": "pnpm install && pnpm build",
     "test:build:vite": "pnpm install && pnpm build:vite",
     "test:build:vite-both": "pnpm install && pnpm build:vite-both",
@@ -88,6 +90,12 @@
         "label": "node-nitro-3 (bun, vite, production)"
       },
       {
+        "runtime": "bun",
+        "build-command": "pnpm install",
+        "assert-command": "pnpm test:dev:bun",
+        "label": "node-nitro-3 (bun, nitro, development)"
+      },
+      {
         "runtime": "deno",
         "deno-version": "v2.9.0",
         "build-command": "pnpm test:build:deno",
@@ -100,6 +108,13 @@
         "build-command": "pnpm test:build:vite:deno",
         "assert-command": "pnpm test:assert:vite",
         "label": "node-nitro-3 (deno, vite, production)"
+      },
+      {
+        "runtime": "deno",
+        "deno-version": "v2.9.0",
+        "build-command": "pnpm install",
+        "assert-command": "pnpm test:dev:deno-on-node",
+        "label": "node-nitro-3 (deno, nitro, development on Node)"
       }
     ]
   }
