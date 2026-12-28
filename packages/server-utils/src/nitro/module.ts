@@ -80,6 +80,10 @@ export interface SentryNitroModule {
   setup: (nitro: NitroLike) => void;
 }
 
+interface ViteConfigLike {
+  logger: { warn: (message: string) => void };
+}
+
 /** A runtime whose SDK runs on no other runtime. */
 export type SentryNitroRuntime = 'bun' | 'deno';
 
@@ -156,6 +160,14 @@ export function createSentryNitroModule(
         ? setupNitroSourceMaps(nitro, options, createBuildPluginManager)
         : undefined;
       registerRuntimePlugin(nitro, options.serverConfigFile, release, runtime);
+    },
+    // Only Vite calls this, when the module is in `plugins` of a Vite config, where Nitro never sees it.
+    configResolved(config: ViteConfigLike) {
+      if (vitePluginEntry) {
+        config.logger.warn(
+          `[Sentry] \`sentryNitro()\` does nothing in \`plugins\` of your Vite config, because it is a Nitro module. Use \`sentryVitePlugin\` from \`${vitePluginEntry}\` there instead.`,
+        );
+      }
     },
   } as SentryNitroModule;
 }
