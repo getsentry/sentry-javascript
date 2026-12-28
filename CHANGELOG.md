@@ -4,11 +4,23 @@
 
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 
+## 10.78.3
+
 ### Important Changes
 
 - **fix(v10/server-utils): Respect `dataCollection.genAI` for Vercel AI calls with `isEnabled: true` ([#27843](https://github.com/getsentry/sentry-javascript/pull/27843))**
 
   With `ai` v3 to v6 on Node, `experimental_telemetry: { isEnabled: true }` no longer records prompts and replies when `dataCollection.genAI` is off. To record them for a single call, set `recordInputs: true` and `recordOutputs: true` on that call.
+
+### Other Changes
+
+- fix(v10/cloudflare): Keep scopes of running requests when the SDK is set up again ([#27894](https://github.com/getsentry/sentry-javascript/pull/27894))
+- fix(v10/core): Honor rate-limit headers on 413 responses ([#27630](https://github.com/getsentry/sentry-javascript/pull/27630))
+- fix(v10/core): Report envelopes discarded on HTTP errors ([#27631](https://github.com/getsentry/sentry-javascript/pull/27631))
+- fix(v10/core): Respect global rate limits alongside category limits ([#27628](https://github.com/getsentry/sentry-javascript/pull/27628))
+- fix(v10/core): Use profile_chunk category for continuous profiles ([#27629](https://github.com/getsentry/sentry-javascript/pull/27629))
+- fix(v10/nestjs): Keep decorator metadata and own properties in all method wrappers ([#27624](https://github.com/getsentry/sentry-javascript/pull/27624))
+- fix(v10/node): Keep request isolation scope in raw request listeners ([#27834](https://github.com/getsentry/sentry-javascript/pull/27834))
 
 ## 10.78.2
 
