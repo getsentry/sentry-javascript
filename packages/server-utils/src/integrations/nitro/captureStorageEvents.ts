@@ -21,7 +21,9 @@ import {
 import { flushIfServerless } from '@sentry/core/server';
 import { bindTracingChannelToSpan } from '../../tracing-channel';
 import * as diagnosticsChannel from '../../utils/diagnosticsChannel';
-import type { UnstorageTraceContext } from './nitroTypes';
+import type { NitroCacheTraceContext } from './instrumentCache';
+import { NITRO_CACHE_CHANNEL } from './instrumentCache';
+import type { NitroCacheEntry, UnstorageTraceContext } from './nitroTypes';
 
 const ORIGIN = 'auto.cache.nitro';
 
@@ -67,7 +69,7 @@ const OPERATION_SPAN_OPS = {
 const CACHED_FN_HANDLERS_RE = /^nitro:(functions|handlers):/i;
 
 /**
- * Subscribes to unstorage tracing channels and creates Sentry spans for storage operations.
+ * Subscribes to the tracing channels of unstorage and Nitro's cache, and creates Sentry spans for their operations.
  */
 export function captureStorageEvents(): void {
   const globalWithStorageChannels = GLOBAL_OBJ as GlobalWithStorageChannels;
@@ -78,6 +80,7 @@ export function captureStorageEvents(): void {
   for (const operation of TRACED_OPERATIONS) {
     setupStorageTracingChannel(operation);
   }
+  setupCacheTracingChannel();
 
   globalWithStorageChannels.__SENTRY_NITRO_STORAGE_CHANNELS_INSTRUMENTED__ = true;
 }
@@ -123,6 +126,58 @@ function setupStorageTracingChannel(operation: TracedOperation): void {
       },
     },
   );
+}
+
+/**
+ * With a cache driver other than `kv`, Nitro's cache doesn't go through unstorage, so it has a channel of its own.
+ */
+function setupCacheTracingChannel(): void {
+  if (!diagnosticsChannel.tracingChannel) {
+    return;
+  }
+
+  bindTracingChannelToSpan(
+    diagnosticsChannel.tracingChannel<NitroCacheTraceContext>(NITRO_CACHE_CHANNEL),
+    ({ operation, key, driver, isRemoval }) => {
+      const op = operation === 'get' ? CACHE_GET : isRemoval ? CACHE_REMOVE : CACHE_PUT;
+      const client = getClient();
+
+      return startInactiveSpan({
+        // With span streaming, span names have to be low cardinality, so we can't fall back to the cache key.
+        name: client && hasSpanStreamingEnabled(client) ? op : key,
+        attributes: {
+          [SENTRY_OP]: op,
+          [CACHE_OPERATION]: CACHE_OPERATION_NAMES[op],
+          [SENTRY_ORIGIN]: ORIGIN,
+          [CACHE_KEY]: key,
+          [DB_OPERATION_NAME]: operation,
+          [DB_SYSTEM_NAME]: driver,
+        },
+      });
+    },
+    {
+      beforeSpanEnd(span, data) {
+        if (data.operation === 'get' && !('error' in data)) {
+          span.setAttribute(CACHE_HIT, isFreshCacheEntry(data.result as NitroCacheEntry | null | undefined));
+        }
+
+        void flushIfServerless();
+      },
+    },
+  );
+}
+
+/**
+ * The storage returns expired and stale entries too, which Nitro then resolves again, so these are misses.
+ */
+function isFreshCacheEntry(entry: NitroCacheEntry | null | undefined): boolean {
+  if (entry?.value === undefined || entry.stale) {
+    return false;
+  }
+
+  // `expires` comes from the static `maxAge` option, which a `maxAge` on the entry overrides.
+  const expires = entry.maxAge == null ? entry.expires : (entry.mtime ?? 0) + entry.maxAge * 1000;
+  return expires == null || safeDateNow() <= expires;
 }
 
 /**

@@ -53,6 +53,7 @@ export interface NitroLike {
     plugins: string[];
     scanDirs: string[];
     tracingChannel?: unknown;
+    cache?: unknown;
     virtual: Record<string, string | (() => string | Promise<string>)>;
     // `{ runner?: string }` in Nitro 3. Nitro 2 has no `runner`, and a narrower type fails for its `Nitro`.
     devServer?: object;
@@ -120,6 +121,8 @@ const SENTRY_NITRO_INSTANCE = Symbol.for('sentry.nitro.instance');
 
 const RUNTIME_PLUGIN_ID = '#sentry/nitro-plugin';
 const RELEASE_MODULE_ID = '#sentry/nitro-release';
+// Nitro resolves `#nitro/runtime/*` only in virtual modules with this prefix.
+const CACHE_MODULE_ID = '#nitro/virtual/sentry-cache';
 const SERVER_CONFIG_FILE_NAME = 'sentry.server.config';
 const SERVER_CONFIG_FILE_EXTENSIONS = ['ts', 'js', 'mjs', 'cjs', 'mts', 'cts'];
 // The names `sentryOrchestrionPlugin` returns, with and without `buildTimeInstrumentation`.
@@ -243,19 +246,39 @@ function registerRuntimePlugin(
       `globalThis.SENTRY_RELEASE = { id: ${stringifyForCodeInjection(release)} };\n`;
   }
 
+  const tracesCache = hasOwnCacheStorage(nitro);
+  if (tracesCache) {
+    nitro.options.virtual[CACHE_MODULE_ID] = () => 'export { cacheStorage } from "#nitro/runtime/cache";\n';
+  }
+
   nitro.options.virtual[RUNTIME_PLUGIN_ID] = () =>
     [
       ...(release ? [`import ${stringifyForCodeInjection(RELEASE_MODULE_ID)};`] : []),
       importedConfigFile ? `import ${stringifyForCodeInjection(importedConfigFile)};` : '',
       'import { tasks } from "#nitro/virtual/tasks";',
       'import { useRuntimeConfig } from "nitro/runtime-config";',
+      ...(tracesCache ? [`import { cacheStorage } from ${stringifyForCodeInjection(CACHE_MODULE_ID)};`] : []),
       `import { setupSentryNitroApp } from ${stringifyForCodeInjection(getRuntimePluginPath())};`,
       'export default function sentryNitroPlugin(nitroApp) {',
-      '  setupSentryNitroApp(nitroApp, tasks, useRuntimeConfig());',
+      tracesCache
+        ? `  setupSentryNitroApp(nitroApp, tasks, useRuntimeConfig(), { storage: cacheStorage(), driver: ${stringifyForCodeInjection(getCacheDriver(nitro))} });`
+        : '  setupSentryNitroApp(nitroApp, tasks, useRuntimeConfig());',
       '}',
       '',
     ].join('\n');
   nitro.options.plugins.unshift(RUNTIME_PLUGIN_ID);
+}
+
+/**
+ * Whether Nitro keeps its cache in a storage of its own. The Nitro 3 betas and the `kv` cache driver keep it in
+ * unstorage, which publishes tracing channels itself.
+ */
+function hasOwnCacheStorage(nitro: NitroLike): boolean {
+  return isNitroReleaseCandidateOrLater(nitro.meta?.version) && getCacheDriver(nitro) !== 'kv';
+}
+
+function getCacheDriver(nitro: NitroLike): string {
+  return (nitro.options.cache as { driver?: string } | undefined)?.driver ?? 'memory';
 }
 
 // An absolute path, because the app depends on an SDK package, and under pnpm it can't resolve the transitive
@@ -343,7 +366,7 @@ export function onNitroBundlerConfig(
   callback: (bundlerConfig: NitroBundlerConfig) => void,
   onUnsupportedBuilder?: (builder: string) => void,
 ): void {
-  if (!hasBuildConfigHook(nitro.meta?.version)) {
+  if (!isNitroReleaseCandidateOrLater(nitro.meta?.version)) {
     nitro.hooks.hook('rollup:before', (_nitro, bundlerConfig) => callback(bundlerConfig));
     return;
   }
@@ -358,7 +381,7 @@ export function onNitroBundlerConfig(
   });
 }
 
-function hasBuildConfigHook(version = ''): boolean {
+function isNitroReleaseCandidateOrLater(version = ''): boolean {
   return /^3\.\d+\.\d+(?:-rc\b.*)?$/.test(version);
 }
 

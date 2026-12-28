@@ -22,7 +22,7 @@ export default defineConfig({
   prerender: { routes: ['/api/test-prerender'] },
   devServer: { runner: process.env.E2E_DEV_RUNNER },
   experimental: { tasks: true },
-  // Nitro's default in-memory cache does not go through unstorage, which publishes the channels for cache spans.
+  // Covers the cache in unstorage. The `nitro-3` app covers Nitro's default in-memory cache.
   cache: { driver: 'kv' },
   routes: {
     '/api/arm-scheduled-error': './server/api/arm-scheduled-error.ts',

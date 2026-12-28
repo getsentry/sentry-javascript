@@ -114,13 +114,26 @@ describe('createSentryNitroModule', () => {
           `import ${JSON.stringify(file)};`,
           'import { tasks } from "#nitro/virtual/tasks";',
           'import { useRuntimeConfig } from "nitro/runtime-config";',
+          'import { cacheStorage } from "#nitro/virtual/sentry-cache";',
           `import { setupSentryNitroApp } from ${JSON.stringify(RUNTIME_PLUGIN_FILE)};`,
           'export default function sentryNitroPlugin(nitroApp) {',
-          '  setupSentryNitroApp(nitroApp, tasks, useRuntimeConfig());',
+          '  setupSentryNitroApp(nitroApp, tasks, useRuntimeConfig(), { storage: cacheStorage(), driver: "memory" });',
           '}',
           '',
         ].join('\n'),
       );
+    });
+
+    // The import would fail the build of a Nitro 3 beta, and trace the `kv` cache twice.
+    it.each([
+      ['a Nitro 3 beta', {}, '3.0.260903-beta'],
+      ['the `kv` cache driver', { cache: { driver: 'kv' } }, '3.0.261103-rc'],
+    ])('leaves the cache to unstorage with %s', (_name, options, version) => {
+      const { nitro, renderRuntimePlugin } = createNitro(options, version);
+
+      setup(nitro);
+
+      expect(renderRuntimePlugin()).not.toContain('cacheStorage');
     });
 
     it('imports no server config when there is none', () => {
@@ -129,7 +142,7 @@ describe('createSentryNitroModule', () => {
       setup(nitro);
 
       expect(renderRuntimePlugin()).not.toContain(rootDir);
-      expect(renderRuntimePlugin()).toContain('setupSentryNitroApp(nitroApp, tasks, useRuntimeConfig());');
+      expect(renderRuntimePlugin()).toContain('setupSentryNitroApp(nitroApp, tasks, useRuntimeConfig()');
     });
 
     it('imports the file from the `serverConfigFile` option, relative to the root directory', () => {

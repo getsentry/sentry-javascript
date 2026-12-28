@@ -52,6 +52,28 @@ export interface UnstorageTraceContext {
   driver?: { name?: string };
 }
 
+/** Minimal shape of the `ocache` storage (`StorageInterface`) that Nitro caches functions and handlers in. */
+export interface NitroCacheStorage {
+  get: (key: string) => unknown;
+  set: (key: string, value: unknown, options?: { ttl?: number }) => unknown;
+}
+
+/** Minimal shape of the entries in {@link NitroCacheStorage} (`ocache`'s `CacheEntry`). Times are in milliseconds. */
+export interface NitroCacheEntry {
+  value?: unknown;
+  expires?: number;
+  mtime?: number;
+  stale?: boolean;
+  /** Set per entry by `getMaxAge`, in seconds. */
+  maxAge?: number;
+}
+
+/** The storage behind Nitro's cache, with the name of the `cache.driver` that created it. */
+export interface NitroCache {
+  storage: NitroCacheStorage;
+  driver: string;
+}
+
 /** Minimal shape of Nitro's `CapturedErrorContext`, passed to the `error` hook. */
 export interface NitroCapturedErrorContext {
   event?: { req: { method: string; url: string }; context?: NitroH3Event['context'] };
