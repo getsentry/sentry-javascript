@@ -2,33 +2,18 @@ import { expect, test } from '@playwright/test';
 import { HTTP_REQUEST_METHOD, URL_FULL } from '@sentry/conventions/attributes';
 import { getSpanOp, waitForRequest, waitForStreamedSpan, waitForStreamedSpans } from '@sentry-internal/test-utils';
 import type { Event, SerializedStreamedSpan } from '@sentry/core';
+import { getStringAttribute, isPageloadSpan } from './spans';
 
 test.skip(
   process.env.NEXT_PUBLIC_E2E_TEST_TUNNEL_MODE === 'managed',
   'The managed variants have no tunnel route, see tunnel-managed.test.ts',
 );
 
-function getStringAttribute(span: SerializedStreamedSpan, key: string): string | undefined {
-  const attribute = span.attributes[key];
-  return attribute?.type === 'string' ? attribute.value : undefined;
-}
-
 // `tunnelRoute: '/monitoring'` in the `path` variant, `tunnelRoute: true` (the path derived from the DSN) otherwise.
 function isTunnelPath(pathname: string): boolean {
   return process.env.NEXT_PUBLIC_E2E_TEST_TUNNEL_MODE === 'path'
     ? pathname === '/monitoring'
     : /^\/[a-z0-9]{1,7}$/.test(pathname);
-}
-
-// The tests load the same page at the same time, and the page of the cookie test throws an error. So the tests that
-// check a pageload span tell theirs apart by the query string.
-function isPageloadSpan(span: SerializedStreamedSpan, search: string): boolean {
-  return (
-    getSpanOp(span) === 'pageload' &&
-    span.name === '/' &&
-    span.is_segment &&
-    !!getStringAttribute(span, URL_FULL)?.endsWith(search)
-  );
 }
 
 test('sends the pageload span through the tunnel route', async ({ page, baseURL }) => {

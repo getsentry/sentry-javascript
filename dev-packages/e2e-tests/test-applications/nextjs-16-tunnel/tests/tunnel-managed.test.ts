@@ -2,15 +2,11 @@ import { expect, test } from '@playwright/test';
 import { HTTP_REQUEST_METHOD, URL_FULL } from '@sentry/conventions/attributes';
 import { getSpanOp, waitForRequest, waitForStreamedSpan, waitForStreamedSpans } from '@sentry-internal/test-utils';
 import type { Event, SerializedStreamedSpan } from '@sentry/core';
+import { getStringAttribute, isPageloadSpan } from './spans';
 
 test.skip(process.env.NEXT_PUBLIC_E2E_TEST_TUNNEL_MODE !== 'managed', 'Only the managed variants use it');
 
 const BASE_PATH = '/docs';
-
-function getStringAttribute(span: SerializedStreamedSpan, key: string): string | undefined {
-  const attribute = span.attributes[key];
-  return attribute?.type === 'string' ? attribute.value : undefined;
-}
 
 // With `trailingSlash`, a POST to the path without the slash would get a redirect.
 function isTunnelPath(pathname: string): boolean {
@@ -18,14 +14,7 @@ function isTunnelPath(pathname: string): boolean {
 }
 
 test('sends the pageload span through the managed tunnel under the base path', async ({ page, baseURL }) => {
-  const pageloadSpanPromise = waitForStreamedSpan('nextjs-16-tunnel', span => {
-    // The page of the cookie test loads at the same time and throws an error, so tell the pageloads apart by the query.
-    return (
-      getSpanOp(span) === 'pageload' &&
-      span.is_segment &&
-      !!getStringAttribute(span, URL_FULL)?.endsWith('?test=pageload')
-    );
-  });
+  const pageloadSpanPromise = waitForStreamedSpan('nextjs-16-tunnel', span => isPageloadSpan(span, '?test=pageload'));
   const tunnelResponsePromise = page.waitForResponse(
     response =>
       response.request().method() === 'POST' &&
