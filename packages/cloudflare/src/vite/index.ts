@@ -13,6 +13,7 @@ import {
   type TransformPlugin,
   createVoidMiddlewareRule,
   createVoidPageTraceRule,
+  createVoidRouterRule,
 } from '@sentry/bundler-plugins/rewriter';
 import { sentryOrchestrionPlugin } from '@sentry/server-utils/orchestrion/vite';
 import { sentryCloudflareAutoInstrumentPlugin } from './autoInstrument';
@@ -141,6 +142,7 @@ export function sentryCloudflareVitePlugin(options: SentryCloudflareVitePluginOp
     createTransformPlugin('vite', [
       createVoidMiddlewareRule('@sentry/cloudflare'),
       createVoidPageTraceRule('@sentry/cloudflare'),
+      createVoidRouterRule(),
     ]) as TransformPlugin,
     ...(autoInstrument.worker
       ? [sentryCloudflareAutoInstrumentPlugin({ wranglerConfigPath: options.wranglerConfigPath })]

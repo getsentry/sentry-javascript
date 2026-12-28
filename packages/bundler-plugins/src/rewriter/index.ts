@@ -2,6 +2,7 @@
 export { componentAnnotationRule } from '../core/component-annotation-oxc';
 export { createVoidMiddlewareRule } from '../core/void-middleware';
 export { createVoidPageTraceRule } from '../core/void-page-trace';
+export { createVoidRouterRule } from '../core/void-router';
 
 export * from './ast';
 export * from './arrays';

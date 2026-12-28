@@ -23,6 +23,7 @@
     "@sentry/cloudflare": "file:../../packed/sentry-cloudflare-packed.tgz",
     "@sentry/deno": "file:../../packed/sentry-deno-packed.tgz",
     "@sentry/node": "file:../../packed/sentry-node-packed.tgz",
+    "@sentry/react": "file:../../packed/sentry-react-packed.tgz",
     "@void/react": "^1.18.0",
     "hono": "^4.13.26",
     "react": "^19.2.0",
@@ -37,7 +38,6 @@
     "wrangler": "^4.156.0"
   },
   "sentryTest": {
-    "needs-browser": false,
     "variants": [
       {
         "runtime": "cloudflare",
