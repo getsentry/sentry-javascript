@@ -31,7 +31,7 @@ function instrumentTypeSafe(options: TypeSafeOptions): void {
   bindTracingChannelToSpan(
     diagnosticsChannel.tracingChannel<TypeSafeChannelContext>(CHANNELS.TYPESAFE_SYSTEM_ONE),
     data => {
-      const request = data.arguments?.[0];
+      const request = data.arguments[0];
       const call: TypeSafeCallInfo = { request };
       const { recordInputs, recordOutputs } = resolveGenAiCallRecording(options, call);
       data._sentryRecordOutputs = recordOutputs;

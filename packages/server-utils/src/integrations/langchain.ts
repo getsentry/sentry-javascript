@@ -78,10 +78,6 @@ function instrumentChatModels(options: LangChainOptions): void {
   // here — a `start` subscriber (which also makes orchestrion wrap the function) is enough.
   const injectHandler = (message: unknown): void => {
     const args = (message as OrchestrionChannelContext).arguments;
-    if (!Array.isArray(args)) {
-      return;
-    }
-
     let callOptions = args[1] as Record<string, unknown> | undefined;
     if (!callOptions || typeof callOptions !== 'object' || Array.isArray(callOptions)) {
       callOptions = {};
@@ -113,7 +109,7 @@ function instrumentChatModels(options: LangChainOptions): void {
     .start.subscribe(message => {
       injectHandler(message);
       const { self, arguments: args } = message as OrchestrionChannelContext;
-      recordTypeSafeClassifierState(self, args?.[0]);
+      recordTypeSafeClassifierState(self, args[0]);
     });
 }
 
@@ -138,7 +134,7 @@ function createEmbeddingsSpan(data: EmbeddingsChannelContext, options: LangChain
   // instrumentation before its channel fires (the producer runs at the embeddings channel's `start`).
   markProvidersSkipped();
 
-  const call: LangChainEmbeddingsCallInfo = { operation: 'embeddings', input: (data.arguments ?? [])[0] };
+  const call: LangChainEmbeddingsCallInfo = { operation: 'embeddings', input: data.arguments[0] };
   const span = startInactiveSpan(_INTERNAL_getLangChainEmbeddingsSpanOptions(data.self, call, options));
   runGenAiSpanStart(options, span, call);
   data._sentryOnSpanEnd = result => runGenAiSpanEnd(options, span, call, result);

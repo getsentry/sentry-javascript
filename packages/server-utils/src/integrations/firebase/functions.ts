@@ -37,10 +37,6 @@ type Handler = (this: unknown, ...args: unknown[]) => unknown;
  */
 export function wrapFunctionsRegistration(data: OrchestrionChannelContext, triggerType: string): void {
   const args = data.arguments;
-  if (!Array.isArray(args) || args.length === 0) {
-    return;
-  }
-
   const handlerIndex = typeof args[0] === 'function' ? 0 : 1;
   const handler = args[handlerIndex];
 

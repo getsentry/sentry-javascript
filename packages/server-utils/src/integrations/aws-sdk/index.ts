@@ -86,91 +86,90 @@ function getSpanOrigin(op: string): string {
 }
 
 function instrumentAwsSdk(servicesExtensions: ServicesExtensions): void {
-  const getSpan = (data: AwsSendChannelContext): Span | undefined =>
-    safeChannelCallback(() => {
-      const command = data.arguments[0] as AwsV3Command | undefined;
-      const commandName = command?.constructor?.name;
-      if (!command || !commandName) {
-        // Not a recognizable v3 command call; leave the active context untouched.
-        return undefined;
-      }
+  const getSpan = (data: AwsSendChannelContext): Span | undefined => {
+    const command = data.arguments[0] as AwsV3Command | undefined;
+    const commandName = command?.constructor?.name;
+    if (!command || !commandName) {
+      // Not a recognizable v3 command call; leave the active context untouched.
+      return undefined;
+    }
 
-      const clientConfig = data.self?.config;
-      const serviceName =
-        clientConfig?.serviceId ??
-        // `clientName` isn't available at the `send` boundary; fall back to the client's
-        // constructor name (e.g. `S3Client` -> `S3`). `serviceId` is set for all AWS clients.
-        removeSuffixFromStringIfExists(data.self?.constructor?.name || 'AWS', 'Client');
+    const clientConfig = data.self?.config;
+    const serviceName =
+      clientConfig?.serviceId ??
+      // `clientName` isn't available at the `send` boundary; fall back to the client's
+      // constructor name (e.g. `S3Client` -> `S3`). `serviceId` is set for all AWS clients.
+      removeSuffixFromStringIfExists(data.self?.constructor?.name || 'AWS', 'Client');
 
-      // Commands with all-optional members can be constructed without an input (`new
-      // ListBucketsCommand()`); the OTel path traces those too, so default rather than bail.
-      // The default is assigned back onto the command (not kept detached) because service hooks
-      // mutate `commandInput` (trace-propagation headers, `MessageAttributeNames`) and those
-      // writes must reach the serialized request. Current smithy clients already default `input`
-      // to `{}` in the command constructor; this only affects older clients in our range.
-      if (!command.input) {
-        command.input = {};
-      }
-      const normalizedRequest = normalizeV3Request(serviceName, commandName, command.input, undefined);
-      normalizedRequest.abortSignal = (data.arguments[1] as { abortSignal?: AbortSignal } | undefined)?.abortSignal;
-      const requestMetadata = servicesExtensions.requestPreSpanHook(normalizedRequest);
+    // Commands with all-optional members can be constructed without an input (`new
+    // ListBucketsCommand()`); the OTel path traces those too, so default rather than bail.
+    // The default is assigned back onto the command (not kept detached) because service hooks
+    // mutate `commandInput` (trace-propagation headers, `MessageAttributeNames`) and those
+    // writes must reach the serialized request. Current smithy clients already default `input`
+    // to `{}` in the command constructor; this only affects older clients in our range.
+    if (!command.input) {
+      command.input = {};
+    }
+    const normalizedRequest = normalizeV3Request(serviceName, commandName, command.input, undefined);
+    normalizedRequest.abortSignal = (data.arguments[1] as { abortSignal?: AbortSignal } | undefined)?.abortSignal;
+    const requestMetadata = servicesExtensions.requestPreSpanHook(normalizedRequest);
 
-      // `rpc` matches what the exporter infers from `rpc.service` for the OTel aws-sdk spans;
-      // service extensions override it where inference yields a different op (DynamoDB: `db`).
-      const op = requestMetadata.spanOp || RPC;
-      const span = startInactiveSpan({
-        name: requestMetadata.spanName ?? `${normalizedRequest.serviceName}.${normalizedRequest.commandName}`,
-        op,
-        attributes: {
-          [SENTRY_KIND]: 'client',
-          [SENTRY_ORIGIN]: getSpanOrigin(op),
-          ...extractAttributesFromNormalizedRequest(normalizedRequest),
-          ...requestMetadata.spanAttributes,
-        },
-      });
-
-      data._sentryNormalizedRequest = normalizedRequest;
-      data._sentryRequestMetadata = requestMetadata;
-
-      // `region` resolves asynchronously while `send` proceeds (a channel subscriber cannot delay
-      // the traced call the way the OTel middleware does). Backfill it onto the span and the
-      // normalized request once available; `deferSpanEnd` holds the span open until this settles
-      // so `cloud.region` cannot be lost when `send` settles first (e.g. an early failure).
-      //
-      // The provider call is guarded separately: the span is already started, so a synchronous
-      // throw bubbling into the enclosing `safeChannelCallback` would discard it without ending it (a leaked
-      // open span).
-      let regionResult: string | Promise<string> | undefined;
-      try {
-        regionResult = clientConfig?.region?.();
-      } catch {
-        // Nothing to do; continue without a region.
-      }
-      // The `.finally` self-reference is safe: the callback only runs after initialization.
-      const regionHolder: { settled: boolean; promise: Promise<void> } = {
-        settled: false,
-        promise: Promise.resolve(regionResult)
-          .then(region => {
-            if (region) {
-              normalizedRequest.region = region;
-              span.setAttribute(CLOUD_REGION, region);
-            }
-          })
-          .catch(() => {
-            // Nothing to do; continue without a region.
-          })
-          .finally(() => {
-            regionHolder.settled = true;
-          }),
-      };
-      data._sentryRegion = regionHolder;
-
-      // Inject trace-propagation headers into outgoing messages (SQS/SNS/Lambda). Runs before
-      // `send` proceeds, so the mutated `commandInput` is used to build the request.
-      safeChannelCallback(() => servicesExtensions.requestPostSpanHook(normalizedRequest, span));
-
-      return span;
+    // `rpc` matches what the exporter infers from `rpc.service` for the OTel aws-sdk spans;
+    // service extensions override it where inference yields a different op (DynamoDB: `db`).
+    const op = requestMetadata.spanOp || RPC;
+    const span = startInactiveSpan({
+      name: requestMetadata.spanName ?? `${normalizedRequest.serviceName}.${normalizedRequest.commandName}`,
+      op,
+      attributes: {
+        [SENTRY_KIND]: 'client',
+        [SENTRY_ORIGIN]: getSpanOrigin(op),
+        ...extractAttributesFromNormalizedRequest(normalizedRequest),
+        ...requestMetadata.spanAttributes,
+      },
     });
+
+    data._sentryNormalizedRequest = normalizedRequest;
+    data._sentryRequestMetadata = requestMetadata;
+
+    // `region` resolves asynchronously while `send` proceeds (a channel subscriber cannot delay
+    // the traced call the way the OTel middleware does). Backfill it onto the span and the
+    // normalized request once available; `deferSpanEnd` holds the span open until this settles
+    // so `cloud.region` cannot be lost when `send` settles first (e.g. an early failure).
+    //
+    // The provider call is guarded separately: the span is already started, so a synchronous
+    // throw bubbling into `bindTracingChannelToSpan` would discard it without ending it (a leaked
+    // open span).
+    let regionResult: string | Promise<string> | undefined;
+    try {
+      regionResult = clientConfig?.region?.();
+    } catch {
+      // Nothing to do; continue without a region.
+    }
+    // The `.finally` self-reference is safe: the callback only runs after initialization.
+    const regionHolder: { settled: boolean; promise: Promise<void> } = {
+      settled: false,
+      promise: Promise.resolve(regionResult)
+        .then(region => {
+          if (region) {
+            normalizedRequest.region = region;
+            span.setAttribute(CLOUD_REGION, region);
+          }
+        })
+        .catch(() => {
+          // Nothing to do; continue without a region.
+        })
+        .finally(() => {
+          regionHolder.settled = true;
+        }),
+    };
+    data._sentryRegion = regionHolder;
+
+    // Inject trace-propagation headers into outgoing messages (SQS/SNS/Lambda). Runs before
+    // `send` proceeds, so the mutated `commandInput` is used to build the request.
+    safeChannelCallback(() => servicesExtensions.requestPostSpanHook(normalizedRequest, span));
+
+    return span;
+  };
 
   const opts: TracingChannelLifeCycleOptions<AwsSendChannelContext> = {
     deferSpanEnd({ span, data, end }) {

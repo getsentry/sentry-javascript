@@ -35,6 +35,7 @@ const ORIGIN = 'auto.ai.google_genai';
 
 // The recording decision is made once, when the span starts, in the caller's async context.
 type GoogleGenAIChannelContext = OrchestrionChannelContext & {
+  arguments: [params?: Record<string, unknown>, requestOptions?: unknown, ...rest: unknown[]];
   _sentryRecordOutputs?: boolean;
   _sentryOnSpanEnd?: (result: GenAiSpanResult<unknown>) => void;
 };
@@ -67,12 +68,8 @@ function instrumentGoogleGenai(options: GoogleGenAIOptions): void {
       {
         beforeSpanEnd: (span, data) => {
           if ('error' in data) {
-            const params = resolveChatParams(
-              operation,
-              data.arguments?.[0] as Record<string, unknown> | undefined,
-              data.self,
-            );
-            markCancelledIfAborted(span, getCallAbortSignal(operation, params, data.arguments?.[1]));
+            const params = resolveChatParams(operation, data.arguments[0], data.self);
+            markCancelledIfAborted(span, getCallAbortSignal(operation, params, data.arguments[1]));
           }
           // Embeddings responses carry no content attributes.
           if (operation !== 'embeddings') {
@@ -125,10 +122,10 @@ function createGenAiSpan(
     }
   }
 
-  const args = data.arguments ?? [];
+  const args = data.arguments;
   // `chat.sendMessage()` carries no config of its own unless the caller passes one, so recover the
   // one `chats.create()` left on the chat instance that the transform stashed in `data.self`.
-  const request = args[0] as Record<string, unknown> | undefined;
+  const request = args[0];
   const params = resolveChatParams(operation, request, data.self);
 
   const call: GoogleGenAICallInfo = {
@@ -164,8 +161,8 @@ function createGenAiSpan(
 }
 
 function wrapStreamResult(span: Span, data: GoogleGenAIChannelContext, operation: string): boolean {
-  const params = resolveChatParams(operation, data.arguments?.[0] as Record<string, unknown> | undefined, data.self);
-  const abortSignal = getCallAbortSignal(operation, params, data.arguments?.[1]);
+  const params = resolveChatParams(operation, data.arguments[0], data.self);
+  const abortSignal = getCallAbortSignal(operation, params, data.arguments[1]);
   const recordOutputs = !!data._sentryRecordOutputs;
   if (operation === 'interactions') {
     return instrumentInteractionStream(data.result, span, recordOutputs, abortSignal, data._sentryOnSpanEnd);

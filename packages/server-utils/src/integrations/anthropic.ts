@@ -20,9 +20,16 @@ import { invokeOrchestrionInstrumentation } from '../orchestrion/instrumentation
 
 // The recording decision is made once, when the span starts, in the caller's async context.
 type AnthropicChannelContext = OrchestrionChannelContext & {
+  arguments: [
+    params?: Record<string, unknown>,
+    requestOptions?: { headers?: unknown; signal?: AbortSignal },
+    ...rest: unknown[],
+  ];
   _sentryRecordOutputs?: boolean;
   _sentryOnSpanEnd?: (result: GenAiSpanResult<unknown>) => void;
 };
+
+type ThreadStreamChannelContext = OrchestrionChannelContext & { self?: ThreadStream };
 
 // `stream` determines how the span is ended
 const INSTRUMENTED_CHANNELS = /* @__PURE__ */ (() =>
@@ -66,7 +73,7 @@ function instrumentAnthropic(options: AnthropicAiOptions): void {
       {
         beforeSpanEnd: (span, data) => {
           if ('error' in data) {
-            markCancelledIfAborted(span, getRequestSignal(data.arguments?.[1]));
+            markCancelledIfAborted(span, getRequestSignal(data.arguments[1]));
           }
           addResponseAttributes(span, data.result as AnthropicAiResponse, !!data._sentryRecordOutputs);
           data._sentryOnSpanEnd?.('error' in data ? { error: data.error } : { response: data.result });
@@ -100,14 +107,14 @@ function instrumentAnthropic(options: AnthropicAiOptions): void {
     });
   // On `start`, because `_start()` sends the first request before it returns.
   diagnosticsChannel
-    .tracingChannel<OrchestrionChannelContext>(CHANNELS.ANTHROPIC_THREAD_STREAM)
+    .tracingChannel<ThreadStreamChannelContext>(CHANNELS.ANTHROPIC_THREAD_STREAM)
     .start.subscribe(message => {
-      const data = message as OrchestrionChannelContext;
-      const stream = data.self as ThreadStream | undefined;
+      const data = message as ThreadStreamChannelContext;
+      const stream = data.self;
       if (isMessageStream(stream) && stream.controller?.signal) {
         // `_start(create, params, options)`: each `create()` gets only the stream's own signal, which doesn't carry
         // the reason a caller's signal fired with.
-        threadStreams.set(stream.controller.signal, { stream, callerSignal: getRequestSignal(data.arguments?.[2]) });
+        threadStreams.set(stream.controller.signal, { stream, callerSignal: getRequestSignal(data.arguments[2]) });
       }
     });
 }
@@ -122,7 +129,7 @@ function createGenAiSpan(
   options: AnthropicAiOptions,
   stream: StreamMode,
 ): Span | undefined {
-  const args = data.arguments ?? [];
+  const args = data.arguments;
 
   if (shouldSkipAiProviderSpan(ANTHROPIC_AI_INTEGRATION_NAME)) {
     return undefined;
@@ -133,12 +140,12 @@ function createGenAiSpan(
   // create to avoid a duplicate span. Only the non-beta helper is on that channel, though:
   // `beta.messages.stream()` and the streaming tool runner send the same header with no span covering
   // them, so the header alone is not enough. Skip only while a stream-helper span of ours is active.
-  const requestOptions = args[1] as { headers?: unknown } | undefined;
+  const requestOptions = args[1];
   if (isStreamHelperRequest(requestOptions?.headers) && isInsideStreamHelperSpan()) {
     return undefined;
   }
 
-  const params = typeof args[0] === 'object' && args[0] !== null ? (args[0] as Record<string, unknown>) : undefined;
+  const params = typeof args[0] === 'object' && args[0] !== null ? args[0] : undefined;
 
   const call: AnthropicAiCallInfo = { operation, request: params };
   const { recordInputs, recordOutputs } = resolveGenAiCallRecording(options, call);
@@ -224,7 +231,7 @@ const threadStreams = new WeakMap<AbortSignal, { stream: ThreadStream; callerSig
  * retry a rejected call, so a failed call ends its own span and only the one that succeeds reads the stream.
  */
 function wrapThreadStreamRequest(span: Span, data: AnthropicChannelContext, end: (error?: unknown) => void): boolean {
-  const signal = (data.arguments?.[1] as { signal?: AbortSignal } | undefined)?.signal;
+  const signal = data.arguments[1]?.signal;
   const threadStream = signal && threadStreams.get(signal);
   const request = data.result as { _responseProps?: () => Promise<unknown> } | undefined;
   // A finished stream sends no more requests, so a later call with its signal is the caller's own.
@@ -271,7 +278,7 @@ function wrapStreamResult(span: Span, data: AnthropicChannelContext, stream: Str
   }
 
   if (isMessageStream(result)) {
-    instrumentMessageStream(result, span, recordOutputs, getRequestSignal(data.arguments?.[1]), data._sentryOnSpanEnd);
+    instrumentMessageStream(result, span, recordOutputs, getRequestSignal(data.arguments[1]), data._sentryOnSpanEnd);
     return true;
   }
 

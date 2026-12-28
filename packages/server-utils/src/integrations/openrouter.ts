@@ -79,7 +79,7 @@ function instrumentMethod(
     {
       beforeSpanEnd: (span, data) => {
         if ('error' in data) {
-          markCancelledIfAborted(span, getFetchOptionsRequestSignal(data.arguments?.[1]));
+          markCancelledIfAborted(span, getFetchOptionsRequestSignal(data.arguments[1]));
         }
         addResponseAttributes(span, data.result, !!data._sentryRecordOutputs);
         data._sentryOnSpanEnd?.('error' in data ? { error: data.error } : { response: data.result });
@@ -92,7 +92,7 @@ function instrumentMethod(
           data.result,
           span,
           !!data._sentryRecordOutputs,
-          getFetchOptionsRequestSignal(data.arguments?.[1]),
+          getFetchOptionsRequestSignal(data.arguments[1]),
           result => data._sentryOnSpanEnd?.(result),
         ),
     },

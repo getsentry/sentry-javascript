@@ -108,12 +108,6 @@ const isDirectExtInput = (variableToCheck: unknown): variableToCheck is ServerEx
   );
 };
 
-const isPatchableExtMethod = (
-  variableToCheck: PatchableExtMethod | PatchableExtMethod[],
-): variableToCheck is PatchableExtMethod => {
-  return !Array.isArray(variableToCheck);
-};
-
 /** Build the span name and attributes for a Hapi route. */
 export const getRouteMetadata = ({
   path,
@@ -254,22 +248,21 @@ function wrapExtMethods<T extends PatchableExtMethod | PatchableExtMethod[]>(
       method[i] = wrapExtMethods(m, extPoint);
     }
     return method;
-  } else if (isPatchableExtMethod(method)) {
-    if (method[handlerPatched] === true) return method;
-    method[handlerPatched] = true;
-
-    const newHandler: PatchableExtMethod = function (this: unknown, ...params: Parameters<LifecycleMethod>) {
-      if (!getActiveSpan()) {
-        return method.apply(this, params);
-      }
-      const metadata = getExtMetadata(extPoint, pluginName, method.name);
-      return startMetadataSpan(metadata, () => method.apply(undefined, params));
-    };
-    // Mark the wrapper too (not just the original)
-    newHandler[handlerPatched] = true;
-    return newHandler as T;
   }
-  return method;
+
+  if (method[handlerPatched] === true) return method;
+  method[handlerPatched] = true;
+
+  const newHandler: PatchableExtMethod = function (this: unknown, ...params: Parameters<LifecycleMethod>) {
+    if (!getActiveSpan()) {
+      return method.apply(this, params);
+    }
+    const metadata = getExtMetadata(extPoint, pluginName, method.name);
+    return startMetadataSpan(metadata, () => method.apply(undefined, params));
+  };
+  // Mark the wrapper too (not just the original)
+  newHandler[handlerPatched] = true;
+  return newHandler as T;
 }
 
 /**

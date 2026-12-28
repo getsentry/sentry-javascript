@@ -103,7 +103,7 @@ function resolveSingleEndpoint(): PostgresConnectionContext | undefined {
  */
 function recordConnectionFromChannel(message: PostgresJsQueryContext): void {
   const connection = message.result;
-  const options = message.arguments?.[0] as { host?: string[]; port?: number[]; database?: string } | undefined;
+  const options = message.arguments[0] as { host?: string[]; port?: number[]; database?: string } | undefined;
   if (!connection || typeof connection !== 'object' || !options) {
     return;
   }
@@ -120,7 +120,7 @@ function recordConnectionFromChannel(message: PostgresJsQueryContext): void {
  */
 function attachConnectionAttributesFromChannel(message: PostgresJsQueryContext): void {
   const connection = message.self;
-  const query = message.arguments?.[0] as PostgresQuery | undefined;
+  const query = message.arguments[0] as PostgresQuery | undefined;
   if (!connection || !query) {
     return;
   }

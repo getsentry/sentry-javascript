@@ -45,7 +45,7 @@ function instrumentPiAi(options: PiAiOptions): void {
     if (isInsidePiAiSpan()) {
       return undefined;
     }
-    const [model, context, callOptions] = (data.arguments ?? []) as [
+    const [model, context, callOptions] = data.arguments as [
       PiModel | undefined,
       PiAiCallInfo['context'],
       PiStreamOptions | undefined,

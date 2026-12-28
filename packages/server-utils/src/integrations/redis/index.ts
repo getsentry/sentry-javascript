@@ -140,7 +140,7 @@ function subscribeLegacyRedisCommand(cacheOptions: RedisCacheOptions): void {
     asyncStart: noop,
     asyncEnd: noop,
     start(data) {
-      const command = data.arguments?.[0] as LegacyRedisCommand | undefined;
+      const command = data.arguments[0] as LegacyRedisCommand | undefined;
       if (!command || typeof command !== 'object') {
         return;
       }
@@ -217,15 +217,15 @@ function bindNodeRedisCommandChannel(
 
 // `sendCommand(args, options)` — `args` are already the wire arguments.
 function getSendCommandArgs(data: OrchestrionChannelContext): Array<string | Buffer> | undefined {
-  const args = data.arguments?.[0];
+  const args = data.arguments[0];
   return Array.isArray(args) ? (args as Array<string | Buffer>) : undefined;
 }
 
 // `commandsExecutor(command, jsArgs)` — derive the wire arguments the same way
 // `@redis/client` does internally, via `command.transformArguments`.
 function getExecutorArgs(data: OrchestrionChannelContext): Array<string | Buffer> | undefined {
-  const command = data.arguments?.[0] as RedisCommandDefinition | undefined;
-  const jsArgs = data.arguments?.[1];
+  const command = data.arguments[0] as RedisCommandDefinition | undefined;
+  const jsArgs = data.arguments[1];
   if (typeof command?.transformArguments !== 'function' || !Array.isArray(jsArgs)) {
     return undefined;
   }
@@ -262,7 +262,7 @@ function bindNodeRedisBatchChannel(
 ): void {
   const channel = diagnosticsChannel.tracingChannel<OrchestrionChannelContext, OrchestrionChannelContext>(channelName);
   bindTracingChannelToSpan(channel, data => {
-    const commands = data.arguments?.[0];
+    const commands = data.arguments[0];
     const size = Array.isArray(commands) ? commands.length : undefined;
     const options = (data.self as NodeRedisClient | undefined)?.options;
     const operation = getOperation(data);
@@ -310,7 +310,7 @@ function instrumentNodeRedis(options: RedisIntegrationOptions): void {
   bindNodeRedisBatchChannel(CHANNELS.NODE_REDIS_MULTI, () => 'MULTI');
   bindNodeRedisBatchChannel(CHANNELS.NODE_REDIS_PIPELINE, () => 'PIPELINE');
   bindNodeRedisBatchChannel(CHANNELS.NODE_REDIS_BATCH, data =>
-    data.arguments?.[2] !== undefined ? 'MULTI' : 'PIPELINE',
+    data.arguments[2] !== undefined ? 'MULTI' : 'PIPELINE',
   );
 }
 

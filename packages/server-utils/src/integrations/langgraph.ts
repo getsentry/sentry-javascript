@@ -60,7 +60,7 @@ function instrumentLanggraph(options: LangGraphOptions): void {
   reactAgentChannel.start.subscribe(message => {
     // `createReactAgent` runs synchronously and compiles a `StateGraph` internally, so the flag
     // must be on for the duration and off by `end`. It's set here (never in a branch that can
-    // throw) and cleared in both `end` and `error`, so it can neither stick on across calls nor
+    // throw) and cleared in `end`, which also fires after a throw, so it can neither stick on across calls nor
     // stay off during this call's nested compile. Tool wrapping is guarded for the same reason.
     insideCreateReactAgent = true;
     try {
@@ -83,15 +83,10 @@ function instrumentLanggraph(options: LangGraphOptions): void {
     const compileOptions = agentName ? { name: agentName } : {};
     instrumentCompiledGraph(result, compileOptions, options, extractLLMFromParams(args), sentryHandler);
   });
-  // Make sure a thrown `createReactAgent` doesn't leave the suppression flag stuck on.
-  reactAgentChannel.error.subscribe(() => {
-    insideCreateReactAgent = false;
-  });
 }
 
-function getFirstArgObject(args: unknown[] | undefined): Record<string, unknown> | undefined {
-  const first = (args ?? [])[0];
-
+function getFirstArgObject(args: unknown[]): Record<string, unknown> | undefined {
+  const first = args[0];
   return isObjectLike(first) ? first : undefined;
 }
 

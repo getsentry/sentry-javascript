@@ -34,8 +34,8 @@ function instrumentPiDurable(options: PiDurableOptions): void {
     .tracingChannel<OrchestrionChannelContext>(CHANNELS.CLOUDFLARE_PI_HARNESS)
     .start.subscribe(message => {
       const args = (message as OrchestrionChannelContext).arguments;
-      const piHarnessOptions = args?.[0];
-      if (!args || !isObjectLike(piHarnessOptions)) {
+      const piHarnessOptions = args[0];
+      if (!isObjectLike(piHarnessOptions)) {
         return;
       }
       const { agentName, harness } = piHarnessOptions;
@@ -55,7 +55,7 @@ function instrumentPiDurable(options: PiDurableOptions): void {
   harnessOpen.start.subscribe(message => {
     const args = (message as OrchestrionChannelContext).arguments;
     try {
-      if (args && isObjectLike(args[1])) {
+      if (isObjectLike(args[1])) {
         const agentName = isObjectLike(args[0]) ? cloudflareAgentNames.get(args[0]) : undefined;
         args[1] = instrumentPiDurableHarnessOptions(args[1] as PiHarnessOptions, options, agentName);
       }
@@ -67,7 +67,7 @@ function instrumentPiDurable(options: PiDurableOptions): void {
   harnessOpen.asyncEnd.subscribe(message => {
     const { arguments: args, result } = message as OrchestrionChannelContext;
     try {
-      if (args && isObjectLike(args[1])) {
+      if (isObjectLike(args[1])) {
         endRunsOnClose(args[1], result);
       }
     } catch (error) {

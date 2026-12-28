@@ -189,13 +189,9 @@ function setupSrvxTracingChannels(): void {
         : {};
 
       // With span streaming, span names have to be low cardinality, so we can't fall back to the URL.
-      // Only applies to the http.server span; middleware spans keep their own naming.
       // h3 renames this span via `setHttpServerSpanRouteAttribute` once it resolves the route.
       const isUnparameterizedStreamedServerSpan =
-        !data.middleware &&
-        urlAttributes[SENTRY_SEGMENT_NAME_SOURCE] !== 'route' &&
-        !!client &&
-        hasSpanStreamingEnabled(client);
+        urlAttributes[SENTRY_SEGMENT_NAME_SOURCE] !== 'route' && !!client && hasSpanStreamingEnabled(client);
 
       return startInactiveSpan({
         name: isUnparameterizedStreamedServerSpan
@@ -205,7 +201,7 @@ function setupSrvxTracingChannels(): void {
           ...urlAttributes,
           ...headerAttributes,
           [SENTRY_ORIGIN]: 'auto.http.nitro.srvx',
-          [SENTRY_OP]: data.middleware ? MIDDLEWARE : HTTP_SERVER,
+          [SENTRY_OP]: HTTP_SERVER,
           [SERVER_PORT]: getServerPort(data.server),
         },
         // Use the same parent span as middleware to make them siblings

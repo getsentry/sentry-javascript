@@ -128,12 +128,10 @@ const operationErrorInfoBySpan = new WeakMap<Span, OperationErrorInfo>();
 // telemetry object we replaced on a prior call — would be misread as user-disabled and lose its span.
 const suppressedTelemetry = new WeakSet<object>();
 
-let subscribed = false;
-
 /**
  * Subscribe the v6 orchestrion channel adapter. Safe to always call: on `ai` >= 7 only
  * the `streamText` error channel is published, and nothing is when orchestrion injection
- * isn't active. Idempotent.
+ * isn't active.
  *
  * `tracingChannel` is the platform-provided factory (the same one passed to
  * `subscribeVercelAiTracingChannel`); `options` pins the recording settings at
@@ -143,11 +141,6 @@ export function subscribeVercelAiOrchestrionChannels(
   tracingChannel: VercelAiTracingChannelFactory,
   options: VercelAiChannelOptions = {},
 ): void {
-  if (subscribed) {
-    return;
-  }
-  subscribed = true;
-
   try {
     bindOperation(tracingChannel, CHANNELS.VERCEL_AI_GENERATE_TEXT, buildTextMessage('generateText'), options);
     bindOperation(tracingChannel, CHANNELS.VERCEL_AI_STREAM_TEXT, buildTextMessage('streamText'), options);

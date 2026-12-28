@@ -21,6 +21,7 @@ const INTEGRATION_NAME = MISTRAL_INTEGRATION_NAME;
 
 // The recording decision is made once, when the span starts, in the caller's async context.
 type MistralChannelContext = OrchestrionChannelContext & {
+  arguments: [params?: Record<string, unknown>, requestOptions?: unknown, ...rest: unknown[]];
   _sentryRecordOutputs?: boolean;
   _sentryOnSpanEnd?: (result: GenAiSpanResult<unknown>) => void;
 };
@@ -53,7 +54,7 @@ function instrumentMistral(options: MistralOptions): void {
       {
         beforeSpanEnd: (span, data) => {
           if ('error' in data) {
-            markCancelledIfAborted(span, getFetchOptionsRequestSignal(data.arguments?.[1]));
+            markCancelledIfAborted(span, getFetchOptionsRequestSignal(data.arguments[1]));
           }
           addResponseAttributes(span, data.result, !!data._sentryRecordOutputs);
           data._sentryOnSpanEnd?.('error' in data ? { error: data.error } : { response: data.result });
@@ -65,7 +66,7 @@ function instrumentMistral(options: MistralOptions): void {
             data.result,
             span,
             !!data._sentryRecordOutputs,
-            getFetchOptionsRequestSignal(data.arguments?.[1]),
+            getFetchOptionsRequestSignal(data.arguments[1]),
             data._sentryOnSpanEnd,
           ),
       },
@@ -87,8 +88,8 @@ function createGenAiSpan(
     return undefined;
   }
 
-  const args = data.arguments ?? [];
-  const params = args[0] as Record<string, unknown> | undefined;
+  const args = data.arguments;
+  const params = args[0];
 
   const call: MistralCallInfo = { operation, request: params };
   const { recordInputs, recordOutputs } = resolveGenAiCallRecording(options, call);

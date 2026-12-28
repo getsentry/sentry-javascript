@@ -65,7 +65,7 @@ function instrumentMongodb(): void {
  */
 function subscribeV4Command(): void {
   bindTracingChannelToSpan(diagnosticsChannel.tracingChannel<MongoChannelContext>(CHANNELS.MONGODB_COMMAND), data => {
-    const args = data.arguments ?? [];
+    const args = data.arguments;
     const ns = args[0] as MongodbNamespace | undefined;
     const cmd = args[1] as Record<string, unknown> | undefined;
     // Skip handshake/heartbeat commands (matches otel).
@@ -146,9 +146,6 @@ function subscribeV3Wireprotocol(): void {
 function bindV3(channelName: string, extract: (args: unknown[]) => V3CallInfo | undefined): void {
   bindTracingChannelToSpan(diagnosticsChannel.tracingChannel<MongoChannelContext>(channelName), data => {
     const args = data.arguments;
-    if (!args) {
-      return undefined;
-    }
     const info = extract(args);
     if (!info || typeof info.ns !== 'string') {
       return undefined;

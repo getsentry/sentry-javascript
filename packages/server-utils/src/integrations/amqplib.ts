@@ -99,8 +99,6 @@ interface PublishOptions {
 
 interface ConnectionLike {
   serverProperties?: { product?: string };
-  // Some amqplib versions nest the low-level connection one level deeper.
-  connection?: { serverProperties?: { product?: string } };
   [CONNECTION_ATTRIBUTES]?: SpanAttributes;
 }
 
@@ -349,7 +347,7 @@ function subscribeConnect(): void {
       return;
     }
     conn[CONNECTION_ATTRIBUTES] = {
-      ...getConnectionAttributesFromUrl(data.arguments?.[0]),
+      ...getConnectionAttributesFromUrl(data.arguments[0]),
       ...getConnectionAttributesFromServer(conn),
     };
   });
@@ -566,15 +564,11 @@ function getStoredConnectionAttributes(channel: ChannelLike | undefined): SpanAt
   if (stored) {
     return stored;
   }
-  const product = connection?.serverProperties?.product ?? connection?.connection?.serverProperties?.product;
-  if (typeof product === 'string' && product) {
-    return { [MESSAGING_SYSTEM]: product.toLowerCase() };
-  }
-  return {};
+  return connection ? getConnectionAttributesFromServer(connection) : {};
 }
 
 function getConnectionAttributesFromServer(conn: ConnectionLike): SpanAttributes {
-  const product = conn.serverProperties?.product ?? conn.connection?.serverProperties?.product;
+  const product = conn.serverProperties?.product;
   if (typeof product === 'string' && product) {
     return { [MESSAGING_SYSTEM]: product.toLowerCase() };
   }

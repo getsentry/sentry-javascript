@@ -37,7 +37,7 @@ const NOOP = (): void => {};
 function subscribeDecoratorChannel<T>(channelName: string, patch: (target: T) => void): void {
   diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(channelName).subscribe({
     start(data) {
-      const target = data.arguments?.[0] as T | undefined;
+      const target = data.arguments[0] as T | undefined;
       if (target) {
         patch(target);
       }
@@ -206,7 +206,7 @@ export function subscribeToNestChannels(): void {
   bindTracingChannelToSpan(
     diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.NESTJS_APP_CREATION),
     data => {
-      const moduleCls = data.arguments?.[0] as { name?: string } | undefined;
+      const moduleCls = data.arguments[0] as { name?: string } | undefined;
       return startInactiveSpan(getAppCreationSpanOptions(data.moduleVersion, moduleCls?.name));
     },
   );
@@ -219,8 +219,8 @@ export function subscribeToNestChannels(): void {
   const routerMeta = new WeakMap<object, { instanceName: string; callbackName: string; moduleVersion?: string }>();
   diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.NESTJS_ROUTER_CONTEXT).subscribe({
     start(data) {
-      const instance = data.arguments?.[0] as { constructor?: { name?: string } } | undefined;
-      const callback = data.arguments?.[1];
+      const instance = data.arguments[0] as { constructor?: { name?: string } } | undefined;
+      const callback = data.arguments[1];
       routerMeta.set(data, {
         instanceName: instance?.constructor?.name || 'UnnamedInstance',
         callbackName: typeof callback === 'function' ? callback.name : '',
@@ -285,7 +285,7 @@ export function subscribeToNestChannels(): void {
         registerCronMonitor(
           method,
           handler,
-          [...(data.arguments || [])],
+          [...data.arguments],
           args[0],
           args[1] as string | symbol | undefined,
           data.moduleVersion,
@@ -300,7 +300,7 @@ export function subscribeToNestChannels(): void {
     start: NOOP,
     end(data) {
       try {
-        if (typeof data.result === 'function' && sendsCronCheckIns(data.arguments?.[0])) {
+        if (typeof data.result === 'function' && sendsCronCheckIns(data.arguments[0])) {
           addNonEnumerableProperty(data.result, Symbol.for('sentry.cron.monitored'), true);
         }
       } catch (e) {
@@ -318,9 +318,9 @@ export function subscribeToNestChannels(): void {
     makeMethodDecorator(decorator, handler => wrapScheduleHandler(handler, MECHANISM_TIMEOUT)),
   );
   subscribeFactoryDecorator(CHANNELS.NESTJS_ONEVENT, (decorator, data) =>
-    makeMethodDecorator(decorator, handler => wrapEventHandler(handler, data.arguments?.[0])),
+    makeMethodDecorator(decorator, handler => wrapEventHandler(handler, data.arguments[0])),
   );
   subscribeFactoryDecorator(CHANNELS.NESTJS_PROCESSOR, (decorator, data) =>
-    makeProcessorDecorator(decorator, extractQueueName(data.arguments?.[0])),
+    makeProcessorDecorator(decorator, extractQueueName(data.arguments[0])),
   );
 }
