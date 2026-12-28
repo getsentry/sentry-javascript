@@ -13,8 +13,8 @@ import { getModuleNames } from './module-names';
 // - `lib/connect.js` holds the `connect` function whose callback receives the open connection, used
 //   to capture connection attributes.
 //
-// The version range mirrors `supportedVersions` in the vendored OTel instrumentation.
-const module = { name: 'amqplib', versionRange: '>=0.5.5 <3' } as const;
+// Before 0.10.4, not all of these are classes, and `className` would match the constructor function instead.
+const module = { name: 'amqplib', versionRange: '>=0.10.4 <3' } as const;
 
 export const amqplibConfig = /* @__PURE__ */ (() =>
   [

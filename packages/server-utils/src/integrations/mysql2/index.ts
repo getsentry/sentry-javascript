@@ -138,7 +138,7 @@ const _mysql2Integration = (() => {
 }) satisfies IntegrationFn;
 
 /**
- * Adds tracing for queries made with MySQL2 (`mysql2` >=1.4.2). Versions before 3.20 require the Sentry runtime hook
+ * Adds tracing for queries made with MySQL2 (`mysql2` >=1.6.2). Versions before 3.20 require the Sentry runtime hook
  * (`--import`) or a Sentry bundler plugin, and on those versions queries run with the streaming form
  * (`connection.query(sql).on('result', …)`) aren't traced.
  */

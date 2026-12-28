@@ -27,12 +27,12 @@ export const mysql2Config = /* @__PURE__ */ (() =>
     registrationOnly({ name: 'mysql2', versionRange: '>=3.20.0', filePath: 'lib/base/connection.js' }),
     {
       channelName: 'query',
-      module: { name: 'mysql2', versionRange: '>=1.4.2 <3.11.5', filePath: 'lib/connection.js' },
+      module: { name: 'mysql2', versionRange: '>=1.6.2 <3.11.5', filePath: 'lib/connection.js' },
       functionQuery: { className: 'Connection', methodName: 'query', kind: 'Callback' },
     },
     {
       channelName: 'execute',
-      module: { name: 'mysql2', versionRange: '>=1.4.2 <3.11.5', filePath: 'lib/connection.js' },
+      module: { name: 'mysql2', versionRange: '>=1.6.2 <3.11.5', filePath: 'lib/connection.js' },
       functionQuery: { className: 'Connection', methodName: 'execute', kind: 'Callback' },
     },
     {

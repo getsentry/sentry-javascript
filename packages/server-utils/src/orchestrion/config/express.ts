@@ -15,7 +15,7 @@ export const expressConfig = [
   // Express v4 ships its own router in `express/lib/router/layer.js`.
   {
     channelName: 'handle',
-    module: { name: 'express', versionRange: '>=4.0.0 <5', filePath: 'lib/router/layer.js' },
+    module: { name: 'express', versionRange: '>=4.6.0 <5', filePath: 'lib/router/layer.js' },
     // v4's method is `Layer.prototype.handle_request = function handle(...)` —
     // match the assigned property name, not the function name.
     functionQuery: { expressionName: 'handle_request', kind: 'Callback' },
@@ -40,12 +40,12 @@ export const expressConfig = [
   // Express v4 ships its own router in `express/lib/router/index.js`.
   {
     channelName: 'register',
-    module: { name: 'express', versionRange: '>=4.0.0 <5', filePath: 'lib/router/index.js' },
+    module: { name: 'express', versionRange: '>=4.6.0 <5', filePath: 'lib/router/index.js' },
     functionQuery: { expressionName: 'route', kind: 'Sync' },
   },
   {
     channelName: 'register',
-    module: { name: 'express', versionRange: '>=4.0.0 <5', filePath: 'lib/router/index.js' },
+    module: { name: 'express', versionRange: '>=4.6.0 <5', filePath: 'lib/router/index.js' },
     functionQuery: { expressionName: 'use', kind: 'Sync' },
   },
   // Express v5 delegates routing to the standalone `router` package.
