@@ -1,3 +1,4 @@
+import { sentryNitro } from '@sentry/node/nitro';
 import { sentryVitePlugin } from '@sentry/node/vite';
 import { nitro } from 'nitro/vite';
 import { defineConfig } from 'vite';
@@ -19,5 +20,7 @@ export default defineConfig({
       release: { name: 'test-release' },
       telemetry: false,
     }),
+    // A mistake that `tests/duplicate-setup.test.ts` checks the warning for.
+    ...(process.env.E2E_SENTRY_SETUP === 'both' ? [sentryNitro()] : []),
   ],
 });
