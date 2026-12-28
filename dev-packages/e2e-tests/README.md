@@ -395,6 +395,9 @@ local build:
 }
 ```
 
+The exception is `@sentry/deno` in an app that runs `deno run --preload=npm:@sentry/deno/import`. Deno cannot match that
+specifier to a `file:` dependency, so use `latest || *` there. The pnpm overrides still install the local tarball.
+
 All that is left for you to do now is to create a test app and run `pnpm run test:e2e`.
 
 ## Standardized Test Apps

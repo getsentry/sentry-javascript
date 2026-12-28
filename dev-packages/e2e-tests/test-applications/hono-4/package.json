@@ -23,7 +23,7 @@
     "@sentry/bun": "file:../../packed/sentry-bun-packed.tgz",
     "@sentry/cloudflare": "file:../../packed/sentry-cloudflare-packed.tgz",
     "@sentry/core": "file:../../packed/sentry-core-packed.tgz",
-    "@sentry/deno": "file:../../packed/sentry-deno-packed.tgz",
+    "@sentry/deno": "latest || *",
     "@sentry/node": "file:../../packed/sentry-node-packed.tgz",
     "@hono/node-server": "^2.0.5",
     "hono": "^4.13.1"
