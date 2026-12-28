@@ -184,9 +184,6 @@ export function otelTimeInputToSeconds(input: SpanTimeInput | undefined): number
 /**
  * Convert a span to a static JSON representation.
  */
-// Note: Because of this, we currently have a circular type dependency (which we opted out of in package.json).
-// This is not avoidable as we need `spanToJSON` in `spanUtils.ts`, which in turn is needed by `span.ts` for backwards compatibility.
-// And `spanToJSON` needs the Span class from `span.ts` to check here.
 export function spanToStaticSpanJSON(span: Span): SpanJSON {
   if (spanIsSentrySpan(span)) {
     return span.getStaticSpanJSON();
