@@ -152,7 +152,15 @@ export declare function wrapApiHandlerWithSentryVercelCrons<F extends (...args: 
  */
 export declare function wrapPageComponentWithSentry<C>(WrappingTarget: C): C;
 
-export { captureRequestError } from './common/captureRequestError';
+// The client exports shims for these, so the star exports above are ambiguous.
+export {
+  captureRequestError,
+  captureUnderscoreErrorException,
+  withServerActionInstrumentation,
+  wrapGenerationFunctionWithSentry,
+  wrapMiddlewareWithSentry,
+  wrapRouteHandlerWithSentry,
+} from './common/serverWrappers';
 
 export declare const growthbookIntegration: typeof clientSdk.growthbookIntegration;
 export declare const launchDarklyIntegration: typeof clientSdk.launchDarklyIntegration;

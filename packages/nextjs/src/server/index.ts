@@ -45,8 +45,6 @@ export * from '@sentry/node';
 export { pinoIntegration, vercelAIIntegration } from '@sentry/node';
 export { serveTunnelIntegration } from './serveTunnel';
 
-export { captureUnderscoreErrorException } from '../common/pages-router-instrumentation/_error';
-
 // Override core span methods with Next.js-specific implementations that support Cache Components
 export { startSpan, startSpanManual, startInactiveSpan } from '../common/utils/nextSpan';
 
@@ -274,6 +272,7 @@ export function init(userOptions: NodeOptions): NodeClient | undefined {
 }
 
 export * from '../common';
+export * from '../common/serverWrappers';
 
 export { wrapApiHandlerWithSentry } from '../common/pages-router-instrumentation/wrapApiHandlerWithSentry';
 

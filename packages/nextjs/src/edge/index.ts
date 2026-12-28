@@ -58,7 +58,7 @@ import { HTTP_SERVER, MIDDLEWARE } from '@sentry/conventions/op';
 
 export * from '@sentry/vercel-edge';
 export * from '../common';
-export { captureUnderscoreErrorException } from '../common/pages-router-instrumentation/_error';
+export * from '../common/serverWrappers';
 
 export { pinoIntegration } from '../common/pinoIntegrationShim';
 export { vercelAIIntegration } from '../common/vercelAIIntegrationShim';
