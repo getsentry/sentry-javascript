@@ -540,7 +540,10 @@ export function createSpanFromMessage(
   if (span) {
     integrationRecordingBySpan.set(span, integrationRecording);
     runGenAiSpanStart(channelOptions, span, call);
-    spanEndHooks.set(span, result => runGenAiSpanEnd(channelOptions, span, call, result));
+    spanEndHooks.set(span, result => {
+      const toolError = type === 'executeTool' ? getToolErrorOutput(result.response) : undefined;
+      runGenAiSpanEnd(channelOptions, span, call, toolError ? { error: toolError.error } : result);
+    });
   }
   return span;
 }
@@ -805,12 +808,12 @@ export function enrichSpanOnEnd(span: Span, data: VercelAiChannelMessage): void 
     // From V5 on, tool errors are not rejected (so the `error` channel verb never fires) — they
     // surface as `tool-error` content on the resolved result. Mirror the OTel path by marking the
     // span and capturing the error, which carry the failure instead of the result attribute.
-    const output = isObjectLike(result.output) ? result.output : undefined;
-    if (output?.type === 'tool-error') {
-      captureToolError(span, data, output.error);
+    const toolError = getToolErrorOutput(result);
+    if (toolError) {
+      captureToolError(span, data, toolError.error);
       return;
     }
-    markMcpToolError(span, output);
+    markMcpToolError(span, result.output);
     if (recordOutputs) {
       span.setAttribute(GEN_AI_TOOL_CALL_RESULT, stringify(result.output ?? result));
     }
@@ -1115,6 +1118,11 @@ function partsFromTextAndToolCalls(text: unknown, toolCalls: unknown): Array<Rec
     }
   }
   return parts;
+}
+
+function getToolErrorOutput(result: unknown): Record<string, unknown> | undefined {
+  const output = isObjectLike(result) ? result.output : undefined;
+  return isObjectLike(output) && output.type === 'tool-error' ? output : undefined;
 }
 
 /** Marks the span of a tool that threw as failed, with the error's name as `error.type`. */
