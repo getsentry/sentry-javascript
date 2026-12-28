@@ -79,6 +79,31 @@ describe('requestData', () => {
     },
   );
 
+  createEsmAndCjsTests(
+    __dirname,
+    'server.mjs',
+    'instrument-with-datacollection-no-request-headers.mjs',
+    (createRunner, test) => {
+      test('does not include the user agent when dataCollection.httpHeaders.request is false', async () => {
+        const runner = createRunner()
+          .expect({
+            span: container => {
+              const serverSpan = container.items.find(item => item.is_segment);
+
+              expect(serverSpan?.attributes['url.path']?.value).toBe('/test');
+              expect(serverSpan?.attributes['http.request.header.user-agent']).toBeUndefined();
+              expect(serverSpan?.attributes['user_agent.original']).toBeUndefined();
+            },
+          })
+          .start();
+
+        await runner.makeRequest('get', '/test', { headers: { 'user-agent': 'curl/8.7.1' } });
+
+        await runner.completed();
+      });
+    },
+  );
+
   createEsmAndCjsTests(__dirname, 'server.mjs', 'instrument-without-request-data.mjs', (createRunner, test) => {
     test('does not apply request data attributes when requestDataIntegration is removed', async () => {
       const runner = createRunner()
