@@ -1,4 +1,5 @@
 import * as Sentry from '@sentry/react';
+import { Link, useRouter } from '@void/react';
 import type { ReactNode } from 'react';
 
 if (typeof window !== 'undefined') {
@@ -12,5 +13,16 @@ if (typeof window !== 'undefined') {
 }
 
 export default function Layout({ children }: { children: ReactNode }) {
-  return <main>{children}</main>;
+  const router = useRouter();
+
+  return (
+    <main>
+      <Link href="/users/42">User</Link>
+      <Link href="/moved">Moved</Link>
+      <Link href="/slow">Slow</Link>
+      <Link href="/static">Static</Link>
+      <button onClick={() => router.visit('/users/42', { resolveOn: 'data' })}>Visit</button>
+      {children}
+    </main>
+  );
 }

@@ -4,7 +4,6 @@ import { addImport } from '../rewriter/imports';
 import type { RewriteRule } from '../rewriter/rewriter';
 
 const MATCH_PAGE = '__sentryMatchPage';
-const TO_URL = '__sentryToUrlString';
 
 function declaresRouter(node: BaseNode): boolean {
   if (node.type !== 'VariableDeclaration') return false;
@@ -15,9 +14,8 @@ function declaresRouter(node: BaseNode): boolean {
 }
 
 /**
- * Gives the client router of a Void app to `voidRouterBrowserTracingIntegration`. Void creates the router in a module
- * that it generates, and the app cannot get it before the first page renders. The rule uses a global and not an import
- * from an SDK, because the browser SDK of the app is not known.
+ * Lets `voidRouterBrowserTracingIntegration` find the page of a URL in a Void app. The rule uses a global and not an
+ * import from an SDK, because the browser SDK of the app is not known.
  */
 export function createVoidRouterRule(): RewriteRule {
   return {
@@ -28,17 +26,12 @@ export function createVoidRouterRule(): RewriteRule {
       const start = ast.body.find(declaresRouter);
       if (!start) return;
 
-      addImport(
-        state,
-        ast,
-        `import { matchPage as ${MATCH_PAGE}, toUrlString as ${TO_URL} } from "void/pages-client";`,
-      );
-      // The app calls `Sentry.init()` in its layout, which loads while the router starts.
+      addImport(state, ast, `import { matchPage as ${MATCH_PAGE} } from "void/pages-client";`);
+      // Before the router starts, because the layout of the app, which can call `Sentry.init()`, loads during the start.
       state.insert(
         start.start,
-        `Object.assign(globalThis.__SENTRY_VOID__ ??= {}, { matchPage: ${MATCH_PAGE}, toUrlString: ${TO_URL} });\n`,
+        `(globalThis.__SENTRY_VOID__ ??= {}).matchPage = ${MATCH_PAGE};\nglobalThis.__SENTRY_VOID__.onPages?.();\n`,
       );
-      state.append('\nglobalThis.__SENTRY_VOID__.router = router;\nglobalThis.__SENTRY_VOID__.onRouter?.(router);\n');
     },
   };
 }
