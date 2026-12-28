@@ -31,9 +31,9 @@
     "test:assert": "node assert-build.ts && pnpm test:prod"
   },
   "dependencies": {
-    "@sentry/bun": "latest || *",
-    "@sentry/deno": "latest || *",
-    "@sentry/node": "latest || *",
+    "@sentry/bun": "file:../../packed/sentry-bun-packed.tgz",
+    "@sentry/deno": "file:../../packed/sentry-deno-packed.tgz",
+    "@sentry/node": "file:../../packed/sentry-node-packed.tgz",
     "generic-pool": "^3.9.0",
     "h3": "^2.0.8",
     "nitro": "^3.0.261221-rc",
