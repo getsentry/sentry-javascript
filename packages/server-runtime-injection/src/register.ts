@@ -10,13 +10,17 @@ import ModulePatch from '@apm-js-collab/tracing-hooks';
 import { initialize, load, resolve, createDiagnosticsPort } from '@apm-js-collab/tracing-hooks/hook-sync.mjs';
 import { setDiagnosticsHook } from '@apm-js-collab/tracing-hooks/lib/diagnostics.js';
 
+type HookRegistration = { deregister: () => void };
+
 type NodeModule = {
   Module: {
     prototype: {
       _compile: (this: unknown, content: string, filename: string, ...args: unknown[]) => unknown;
+      load: (this: unknown, filename: string) => void;
     };
+    _extensions: Record<string, (module: unknown, filename: string) => void>;
   };
-  registerHooks?: (options: { load: Function; resolve: Function }) => { deregister: () => void };
+  registerHooks?: (options: { load: Function; resolve: Function }) => HookRegistration;
   register?: typeof register;
 };
 
@@ -91,6 +95,50 @@ function withDenoFormats(loadHook: Function): Function {
       }
       return result;
     });
+}
+
+/**
+ * Remove our hooks while Deno loads an ES module through `require()`.
+ *
+ * With a hook active, Deno cannot resolve the imports of that ES module,
+ * and the app crashes: https://github.com/denoland/deno/issues/37129.
+ * ES modules loaded this way are not instrumented. CommonJS modules that
+ * they import are, through the `_compile` patch.
+ */
+function pauseHooksForDenoRequireEsm(
+  mod: NodeModule,
+  registerHooks: () => HookRegistration,
+  initial: HookRegistration,
+): void {
+  const { prototype, _extensions: extensions } = mod.Module;
+  const originalLoad = prototype.load;
+  const originalCompile = prototype._compile;
+  let registration = initial;
+  let paused = false;
+
+  prototype.load = function (filename) {
+    if (paused || getMissingDenoFormat(pathToFileURL(filename).href) !== 'module') {
+      return originalLoad.call(this, filename);
+    }
+    paused = true;
+    registration.deregister();
+    try {
+      return originalLoad.call(this, filename);
+    } finally {
+      registration = registerHooks();
+      paused = false;
+    }
+  };
+
+  // Deno remembers that a `resolve` hook saw a `.js` file, and `_compile`
+  // then fails in the same way. The `.mjs` loader does not check this.
+  prototype._compile = function (content, filename, ...args) {
+    const loadEsm = extensions['.mjs'];
+    if (paused && args[0] === 'module' && loadEsm) {
+      return loadEsm(this, filename);
+    }
+    return originalCompile.call(this, content, filename, ...args);
+  };
 }
 
 /**
@@ -239,7 +287,7 @@ export function registerDiagnosticsChannelInjection(): void {
       initialize({ instrumentations: SENTRY_RUNTIME_INSTRUMENTATIONS });
       const filesLoadedByHook = new Map<string, string>();
       const loadHook = globalAny.Deno ? withDenoFormats(load) : load;
-      mod.registerHooks({
+      const hooks = {
         resolve,
         load: (url: string, context: { format?: string }, nextLoad: Function) => {
           const result = loadHook(url, context, nextLoad) as
@@ -257,7 +305,9 @@ export function registerDiagnosticsChannelInjection(): void {
           }
           return result;
         },
-      });
+      };
+      const { registerHooks } = mod;
+      const registration = registerHooks(hooks);
 
       // Custom require hooks bypass load. Avoid transforming files twice when load already handled them.
       const prototype = mod.Module.prototype;
@@ -273,6 +323,10 @@ export function registerDiagnosticsChannelInjection(): void {
         const compile = alreadyTransformed ? originalCompile : patchedCompile;
         return compile.call(this, content, filename, ...args);
       };
+
+      if (globalAny.Deno) {
+        pauseHooksForDenoRequireEsm(mod, () => registerHooks(hooks), registration);
+      }
       debug.log('Registered diagnostics-channel injection via Module.registerHooks()');
     } else if (typeof mod.register === 'function' && !globalAny.Bun && !globalAny.Deno) {
       // `Module.register` + the `_compile` patch is Node 18.19–24.12 / 25.0
