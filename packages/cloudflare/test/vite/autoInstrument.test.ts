@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import { loadParser, parseModule } from '@sentry/bundler-plugins/rewriter';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sentryCloudflareAutoInstrumentPlugin } from '../../src/vite/autoInstrument';
-import { sentryCloudflareVitePlugin } from '../../src/vite/index';
 
 const { idResolver } = vi.hoisted(() => ({ idResolver: vi.fn() }));
 vi.mock('vite', () => ({ createIdResolver: () => idResolver }));
@@ -306,6 +305,49 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
     );
   });
 
+  it('wraps a Durable Object class that the config does not list and adds its export name to `_rpcTracePropagationExports`', async () => {
+    const { transform: tx, entryPath } = await createPlugin('main = "index.ts"');
+
+    const code = [
+      "import { DurableObject } from 'cloudflare:workers';",
+      'export class Counter extends DurableObject {}',
+    ].join('\n');
+    const result = await tx(code, entryPath);
+
+    expect(result.code).toBe(
+      [
+        "import * as __SENTRY__ from '@sentry/cloudflare';",
+        'const __SENTRY_OPTIONS__ = (env) => { const opts = (() => undefined)(env); return { ...opts, _rpcTracePropagationExports: ["Counter"] }; };',
+        "import { DurableObject } from 'cloudflare:workers';",
+        'export { __SENTRY_WRAPPED_Counter__ as Counter };',
+        'class Counter extends DurableObject {}',
+        'const __SENTRY_WRAPPED_Counter__ = __SENTRY__.instrumentDurableObjectWithSentry(__SENTRY_OPTIONS__, Counter);',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('wraps a Workflow class that the config does not list', async () => {
+    const { transform: tx, entryPath } = await createPlugin('main = "index.ts"');
+
+    const code = [
+      "import { WorkflowEntrypoint } from 'cloudflare:workers';",
+      'export class OrderWorkflow extends WorkflowEntrypoint {}',
+    ].join('\n');
+    const result = await tx(code, entryPath);
+
+    expect(result.code).toBe(
+      [
+        "import * as __SENTRY__ from '@sentry/cloudflare';",
+        "import { WorkflowEntrypoint } from 'cloudflare:workers';",
+        'export { __SENTRY_WRAPPED_OrderWorkflow__ as OrderWorkflow };',
+        'class OrderWorkflow extends WorkflowEntrypoint {}',
+        'const __SENTRY_WRAPPED_OrderWorkflow__ = __SENTRY__.instrumentWorkflowWithSentry(() => undefined, OrderWorkflow);',
+        '',
+      ].join('\n'),
+    );
+  });
+
   it('wraps a self-bound WorkerEntrypoint whose base class lives in another module (config fallback)', async () => {
     const dir = writeTempDir({
       'wrangler.json': JSON.stringify({
@@ -444,6 +486,44 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
       const result = await tx(code);
       expect(result.code).toContain('const __SENTRY_WRAPPED_MyAgent__ = __SENTRY__.instrumentAgentWithSentry(');
       expect(result.code).not.toContain('instrumentDurableObjectWithSentry');
+    });
+
+    it('wraps an Agent that the config does not list', async () => {
+      const tx = await createAgentPlugin({}, 'main = "index.ts"');
+      const code = ["import { Agent } from 'agents';", 'export class MyAgent extends Agent {}'].join('\n');
+
+      const result = await tx(code);
+
+      expect(result.code).toBe(
+        [
+          "import * as __SENTRY__ from '@sentry/cloudflare';",
+          'const __SENTRY_OPTIONS__ = (env) => { const opts = (() => undefined)(env); return { ...opts, _rpcTracePropagationExports: ["MyAgent"] }; };',
+          "import { Agent } from 'agents';",
+          'export { __SENTRY_WRAPPED_MyAgent__ as MyAgent };',
+          'class MyAgent extends Agent {}',
+          'const __SENTRY_WRAPPED_MyAgent__ = __SENTRY__.instrumentAgentWithSentry(__SENTRY_OPTIONS__, MyAgent);',
+          '',
+        ].join('\n'),
+      );
+    });
+
+    it('wraps an Agent that the config does not list and that the entry re-exports from another module', async () => {
+      const tx = await createAgentPlugin(
+        { 'agent.ts': ["import { Agent } from 'agents';", 'export class MyAgent extends Agent {}'].join('\n') },
+        'main = "index.ts"',
+      );
+
+      const result = await tx("export { MyAgent } from './agent';");
+
+      expect(result.code).toBe(
+        [
+          "import * as __SENTRY__ from '@sentry/cloudflare';",
+          'const __SENTRY_OPTIONS__ = (env) => { const opts = (() => undefined)(env); return { ...opts, _rpcTracePropagationExports: ["MyAgent"] }; };',
+          "import { MyAgent as __SENTRY_REEXPORT_MyAgent__ } from './agent';",
+          'const __SENTRY_WRAPPED_MyAgent__ = __SENTRY__._INTERNAL_wrapUnlessInstrumented(__SENTRY__.instrumentAgentWithSentry, __SENTRY_OPTIONS__, __SENTRY_REEXPORT_MyAgent__);',
+          'export { __SENTRY_WRAPPED_MyAgent__ as MyAgent };',
+        ].join('\n'),
+      );
     });
 
     it('wraps an AIChatAgent subclass with instrumentAgentWithSentry', async () => {
@@ -981,29 +1061,6 @@ describe('native Void app', () => {
     );
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0]?.[0]).toContain('Could not auto-instrument Absent.');
-  });
-});
-
-describe('worker option', () => {
-  it('wraps the entry and Durable Objects it names, without reading a config file', async () => {
-    loadAndParseConfig.mockReset();
-    const dir = writeTempDir({ 'cloudflare.config.ts': '', 'wrangler.toml': 'main = "src/other.ts"' });
-    const plugin = sentryCloudflareVitePlugin({
-      worker: { main: 'src/worker.ts', name: 'my-worker', durableObjects: { COUNTER: 'Counter' } },
-    }).find(({ name }) => name === 'sentry-cloudflare-auto-instrument') as ReturnType<
-      typeof sentryCloudflareAutoInstrumentPlugin
-    >;
-    await plugin.configResolved({ root: dir });
-
-    const code = 'export class Counter {}\nexport default { fetch() { return new Response("ok"); } };';
-    const tx = (id: string) => callTransform(plugin, { parse: (c: string) => parseJS(c) }, code, id);
-
-    expect(loadAndParseConfig).not.toHaveBeenCalled();
-    expect(await tx(join(dir, 'src/other.ts'))).toBeNull();
-    const result = (await tx(join(dir, 'src/worker.ts'))).code;
-    expect(result).toContain('__SENTRY__.withSentry(');
-    expect(result).toContain('__SENTRY__.instrumentDurableObjectWithSentry(__SENTRY_OPTIONS__, Counter)');
-    expect(result).toContain('rpcTracePropagationBindings: ["COUNTER"');
   });
 });
 

@@ -105,6 +105,19 @@ export function collectAgentCandidates(ast: ProgramBody, configuredNames: Iterab
   return candidates;
 }
 
+/**
+ * The names in a module that can refer to an exported class: its classes with a base class, and its
+ * `export { A }` and `export { A } from '...'` specifiers. A class that no config lists can be an Agent too.
+ */
+export function collectClassExportNames(ast: ProgramBody): string[] {
+  const shape = shapeFromAst(ast);
+  return [
+    ...[...shape.classes].filter(([, superClass]) => superClass).map(([name]) => name),
+    ...shape.localExports.keys(),
+    ...shape.reexports.keys(),
+  ].filter(name => name !== DEFAULT_EXPORT);
+}
+
 async function isAgentBinding(
   ctx: DetectContext,
   moduleId: string,

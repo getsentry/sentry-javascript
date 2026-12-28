@@ -39,7 +39,7 @@ export interface WorkerConfig {
 
 export interface ResolvedWorkerConfig {
   config: WorkerConfig;
-  /** Absent when the `worker` plugin option describes the Worker. */
+  /** Not set when no config file describes the Worker. */
   configPath?: string;
   configDir: string;
 }

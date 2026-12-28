@@ -134,7 +134,7 @@ export function instrumentExportedHandlerQueue<T extends AnyExportedHandler>(
           const [batch, env, ctx] = args;
           const options = getFinalOptions(optionsCallback(env), env);
           const context = instrumentContext(ctx, options);
-          args[1] = instrumentEnv(env, options);
+          args[1] = instrumentEnv(env, options, ctx);
           args[2] = context;
 
           return wrapQueueHandler(batch, options, context, () => target.apply(thisArg, args));

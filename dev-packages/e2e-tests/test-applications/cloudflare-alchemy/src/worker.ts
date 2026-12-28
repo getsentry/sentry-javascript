@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 
 interface Env {
-  COUNTER: DurableObjectNamespace<Counter>;
+  COUNTERS: DurableObjectNamespace<Counter>;
   E2E_TEST_DSN: string;
 }
 
@@ -18,7 +18,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === '/counter') {
-      return Response.json({ count: await env.COUNTER.getByName('e2e').increment() });
+      return Response.json({ count: await env.COUNTERS.getByName('e2e').increment() });
     }
 
     return new Response('ok');

@@ -164,7 +164,7 @@ export function instrumentWorkerEntrypoint<
     construct(target, [ctx, env]) {
       const options = getFinalOptions(optionsCallback(env), env);
       const context = instrumentContext(ctx, options);
-      const instrumentedEnv = instrumentEnv(env, options);
+      const instrumentedEnv = instrumentEnv(env, options, ctx);
       const obj = new target(context, instrumentedEnv);
 
       // Override this.ctx to ensure the instrumented context is used

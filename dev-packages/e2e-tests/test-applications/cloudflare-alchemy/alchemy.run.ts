@@ -6,7 +6,7 @@ export const App = Cloudflare.Website.Vite('App', {
   main: 'src/worker.ts',
   dev: { port: 8787 },
   env: {
-    COUNTER: Cloudflare.DurableObject('Counter'),
+    COUNTERS: Cloudflare.DurableObject('Counter'),
     E2E_TEST_DSN: process.env.E2E_TEST_DSN ?? '',
   },
 });

@@ -86,7 +86,7 @@ export function instrumentExportedHandlerEmail<T extends AnyExportedHandler>(
           const [emailMessage, env, ctx] = args;
           const options = getFinalOptions(optionsCallback(env), env);
           const context = instrumentContext(ctx, options);
-          args[1] = instrumentEnv(env, options);
+          args[1] = instrumentEnv(env, options, ctx);
           args[2] = context;
 
           return wrapEmailHandler(emailMessage, options, context, () => target.apply(thisArg, args));

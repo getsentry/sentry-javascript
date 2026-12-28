@@ -36,7 +36,7 @@ export function instrumentExportedHandlerFetch<T extends AnyExportedHandler>(
 
           const options = getFinalOptions(optionsCallback(env), env);
           const context = instrumentContext(ctx, options);
-          args[1] = instrumentEnv(env, options);
+          args[1] = instrumentEnv(env, options, ctx);
           args[2] = context;
 
           return wrapRequestHandlerWithInit({ options, request, context }, () => target.apply(thisArg, args), init);

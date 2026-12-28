@@ -401,7 +401,8 @@ interface BaseCloudflareOptions {
    * @hidden Set by the Sentry Cloudflare Vite plugin.
    *
    * The names on `ctx.exports` of the Durable Objects that the plugin wrapped. RPC calls through
-   * `ctx.exports.<name>` propagate trace context to them. Matched exactly.
+   * `ctx.exports.<name>`, and through an `env` binding to the same namespace, propagate trace context
+   * to them. Matched exactly.
    */
   _rpcTracePropagationExports?: string[];
 

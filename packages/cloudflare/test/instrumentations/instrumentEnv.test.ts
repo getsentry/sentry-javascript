@@ -102,6 +102,23 @@ describe('instrumentEnv', () => {
     expect(instrumentDurableObjectNamespace).toHaveBeenCalledWith(denied, false);
   });
 
+  it('enables RPC propagation only for the DurableObjectNamespace bindings to an export in `_rpcTracePropagationExports`', () => {
+    const counterId = { equals: (other: unknown) => other === counterId };
+    const sessionId = { equals: (other: unknown) => other === sessionId };
+    const counters = { idFromName: () => counterId, idFromString: vi.fn(), get: vi.fn(), newUniqueId: vi.fn() };
+    const sessions = { idFromName: () => sessionId, idFromString: vi.fn(), get: vi.fn(), newUniqueId: vi.fn() };
+    const env = { COUNTERS: counters, SESSIONS: sessions };
+    const ctx = { exports: { Counter: { idFromName: () => counterId } } };
+    const instrumented = instrumentEnv(env, { _rpcTracePropagationExports: ['Counter'] }, ctx);
+
+    instrumented.COUNTERS;
+    instrumented.SESSIONS;
+
+    expect(instrumentDurableObjectNamespace).toHaveBeenCalledTimes(2);
+    expect(instrumentDurableObjectNamespace).toHaveBeenCalledWith(counters, true);
+    expect(instrumentDurableObjectNamespace).toHaveBeenCalledWith(sessions, false);
+  });
+
   it('matches allowlisted binding names exactly rather than as substrings', () => {
     const doNamespace = { idFromName: vi.fn(), idFromString: vi.fn(), get: vi.fn(), newUniqueId: vi.fn() };
     const env = { MY_COUNTER: doNamespace };

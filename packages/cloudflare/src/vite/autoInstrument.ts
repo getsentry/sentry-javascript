@@ -7,13 +7,13 @@ import {
   type TransformPlugin,
 } from '@sentry/bundler-plugins/rewriter';
 import { createIdResolver, type ResolvedConfig } from 'vite';
-import { collectAgentCandidates, detectAgentClasses } from './agentClass';
+import { collectAgentCandidates, collectClassExportNames, detectAgentClasses } from './agentClass';
+import { resolveAlchemyConfig } from './alchemyConfig';
 import { buildOptionsImport, ENV_FALLBACK_OPTIONS_FN, resolveInstrumentFile } from './instrumentFile';
 import { applyAutoInstrumentTransforms, type BaseNode, type ClassWrapperKind, type ProgramBody } from './transform';
 import { resolveCloudflareConfig } from './cloudflareConfig';
 import { voidWorkflowExports } from './voidEntry';
-import { resolveWorkerOption, type WorkerOption } from './workerOption';
-import { resolveWranglerConfig, type WorkerConfig } from './wranglerConfig';
+import { type ResolvedWorkerConfig, resolveWranglerConfig, type WorkerConfig } from './wranglerConfig';
 
 // Vite normalizes module IDs to posix separators even on Windows, while
 // `path.resolve` yields backslashes there — normalize before comparing.
@@ -111,9 +111,7 @@ type PluginContext = PluginContextLike & {
   environment?: Parameters<ReturnType<typeof createIdResolver>>[0];
 };
 
-export function sentryCloudflareAutoInstrumentPlugin(
-  options: { wranglerConfigPath?: string; worker?: WorkerOption } = {},
-) {
+export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPath?: string } = {}) {
   let workerConfig: WorkerConfig | undefined;
   let entryFilePath: string | undefined;
   // A `main` that is not a file path (a package export or virtual module).
@@ -237,15 +235,16 @@ export function sentryCloudflareAutoInstrumentPlugin(
 
     // An `agents` Agent is a Durable Object, so wrangler lists it among the DO bindings and only
     // its base-class chain tells the two apart. Detection walks the module graph (base classes
-    // usually live in their own file), so it is limited to the configured DO classes.
+    // usually live in their own file), so it is limited to the configured DO classes and the
+    // class exports of the entry, which no config has to list.
     //
     // Only `resolve` is handed over — never `load`: awaiting `load()` from inside a transform
     // hook deadlocks the build, since the module can't finish loading while this transform is
     // still pending. `agentClass` reads sibling modules off disk instead.
-    const agentCandidates = collectAgentCandidates(
-      ast,
-      [...classWrappers].filter(([, kind]) => kind === 'durableObject').map(([name]) => name),
-    );
+    const agentCandidates = collectAgentCandidates(ast, [
+      ...[...classWrappers].filter(([, kind]) => kind === 'durableObject').map(([name]) => name),
+      ...collectClassExportNames(ast),
+    ]);
     const agentClasses =
       agentCandidates.size > 0
         ? await detectAgentClasses(ast, normalizedId, agentCandidates, { resolve: plugin?.resolve?.bind(plugin) })
@@ -340,14 +339,14 @@ export function sentryCloudflareAutoInstrumentPlugin(
     async configResolved(config: {
       root: string;
       mode?: string;
-      plugins?: readonly { name?: string }[];
+      plugins?: readonly { name?: string; api?: unknown }[];
       logger?: { warn(msg: string): void };
     }): Promise<void> {
       isVinext = config.plugins?.some(plugin => plugin.name?.startsWith('vinext:')) ?? false;
 
-      let result = options.worker ? resolveWorkerOption(config.root, options.worker) : undefined;
+      let result: ResolvedWorkerConfig | undefined;
       // `@cloudflare/vite-plugin` v2 reads only `cloudflare.config.ts`. An explicit wrangler config path wins.
-      if (!result && !options.wranglerConfigPath) {
+      if (!options.wranglerConfigPath) {
         try {
           result = await resolveCloudflareConfig(config.root, config.mode);
         } catch (error) {
@@ -384,6 +383,8 @@ export function sentryCloudflareAutoInstrumentPlugin(
       // config that `voidPlugin()` writes names that entry.
       result ??= await resolveWranglerConfig(config.root, VOID_WRANGLER_CONFIG);
 
+      result ??= resolveAlchemyConfig(config.root, config.plugins);
+
       if (!result) {
         // An explicit path that fails is a misconfiguration worth naming;
         // without one, hint at the option so custom-named configs (e.g. a
@@ -393,8 +394,7 @@ export function sentryCloudflareAutoInstrumentPlugin(
             ? `[sentry] Could not find or parse the wrangler config "${basename(options.wranglerConfigPath)}" ` +
                 '(resolved against the Vite root) — auto-instrumentation disabled.'
             : '[sentry] Found no `cloudflare.config.ts` and no parseable wrangler config, auto-instrumentation ' +
-                'disabled. Set `wranglerConfigPath` if your wrangler config uses a custom name, or `worker` if ' +
-                'no config file describes your Worker.',
+                'disabled. Set `wranglerConfigPath` if your wrangler config uses a custom name.',
         );
         return;
       }
