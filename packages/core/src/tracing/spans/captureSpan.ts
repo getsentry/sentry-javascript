@@ -5,6 +5,7 @@ import { SEMANTIC_ATTRIBUTE_SENTRY_CUSTOM_SPAN_NAME } from '../../semanticAttrib
 import type { SerializedStreamedSpan, Span, SpanAttributeValue, SpanJSON, StreamedSpanJSON } from '../../types/span';
 import { getCombinedSpanScopeData } from '../../utils/scopeData';
 import {
+  getSpanName,
   INTERNAL_getSegmentSpan,
   spanToStaticSpanJSON,
   spanToJSON,
@@ -156,11 +157,6 @@ function commonSpanAttributes(
     [USER_NAME]: scopeData.user?.username,
     ...(includeScopeAttributes ? scopeData.attributes : undefined),
   };
-}
-
-// Cheaper than `spanToJSON()`, which copies all attributes of the span.
-function getSpanName(span: Span): string {
-  return spanToStaticSpanJSON(span).description ?? '';
 }
 
 /**

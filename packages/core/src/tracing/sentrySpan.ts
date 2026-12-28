@@ -248,6 +248,16 @@ export class SentrySpan implements Span {
     return this;
   }
 
+  /**
+   * Get the name of this span.
+   *
+   * @hidden
+   * @internal Use `getSpanName(span)` instead, which works for any span.
+   */
+  public getName(): string {
+    return this._name ?? '';
+  }
+
   /** @inheritdoc */
   public end(endTimestamp?: SpanTimeInput): void {
     if (this._endTime) {

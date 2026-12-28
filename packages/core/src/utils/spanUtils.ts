@@ -268,6 +268,16 @@ export function spanToJSON(span: Span): StreamedSpanJSON {
 }
 
 /**
+ * Get the name of a span, without converting a `SentrySpan` to JSON.
+ */
+export function getSpanName(span: Span): string {
+  if (spanIsSentrySpan(span)) {
+    return span.getName();
+  }
+  return spanToStaticSpanJSON(span).description ?? '';
+}
+
+/**
  * In preparation for the next major of OpenTelemetry, we want to support
  * looking up the parent span id according to the new API
  * In OTel v1, the parent span id is accessed as `parentSpanId`

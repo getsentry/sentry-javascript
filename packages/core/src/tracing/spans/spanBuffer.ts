@@ -2,7 +2,7 @@ import type { Client } from '../../client';
 import { DEBUG_BUILD } from '../../debug-build';
 import type { SerializedStreamedSpan, Span } from '../../types/span';
 import { debug } from '../../utils/debug-logger';
-import { spanToJSON } from '../../utils/spanUtils';
+import { getSpanName } from '../../utils/spanUtils';
 import { safeUnref } from '../../utils/timer';
 import { freezeDscOnSpan, getDynamicSamplingContextFromSpan } from '../dynamicSamplingContext';
 import type { SerializedStreamedSpanWithSegmentSpan } from './captureSpan';
@@ -177,7 +177,7 @@ export class SpanBuffer {
     const getCurrentSegmentName = (span: Span): string => {
       let name = currentSegmentNames.get(span);
       if (name === undefined) {
-        name = spanToJSON(span).name;
+        name = getSpanName(span);
         currentSegmentNames.set(span, name);
       }
       return name;
