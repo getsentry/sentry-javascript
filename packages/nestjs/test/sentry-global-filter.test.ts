@@ -10,7 +10,7 @@ import { SentryGlobalFilter } from '../src/setup';
 vi.mock('../src/helpers', () => ({
   isExpectedError: vi.fn(),
   isWsOrRpcException: vi.fn(),
-  setIntrinsicExceptionClass: vi.fn(),
+  registerIntrinsicException: vi.fn(),
 }));
 
 vi.mock('@sentry/core', async importOriginal => ({

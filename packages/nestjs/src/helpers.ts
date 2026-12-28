@@ -36,11 +36,11 @@ export function isExpectedError(exception: unknown): boolean {
 let nestIntrinsicException: unknown;
 
 /**
- * Gives this file Nest's `IntrinsicException` class, which it cannot import (see above).
- * `@sentry/nestjs/setup` calls this, because it loads after `Sentry.init()`.
+ * Reads Nest's `IntrinsicException` class from the namespace of `@nestjs/common`. This file cannot import it (see
+ * above). The class is an export only from Nest 11 on.
  */
-export function setIntrinsicExceptionClass(exceptionClass: unknown): void {
-  nestIntrinsicException = exceptionClass;
+export function registerIntrinsicException(nestCommon: object): void {
+  nestIntrinsicException = 'IntrinsicException' in nestCommon ? nestCommon.IntrinsicException : undefined;
 }
 
 function isIntrinsicException(exception: object): boolean {
@@ -48,8 +48,8 @@ function isIntrinsicException(exception: object): boolean {
     return true;
   }
 
-  // The fallback for an app that does not load `@sentry/nestjs/setup`: compare the class name, because the class has
-  // no members to look for. It does not match when a minifier renames the class.
+  // The fallback when the class is not registered (yet): compare the class name, because the class has no members to
+  // look for. It does not match when a minifier renames the class.
   let proto: unknown = Object.getPrototypeOf(exception);
   while (isObjectLike(proto)) {
     // TS types this as `Function`, but an object without a prototype (e.g. `Object.create(null)`) has no ctor

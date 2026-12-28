@@ -5,7 +5,7 @@ import type { OrchestrionChannelContext } from '@sentry/server-utils';
 import { bindTracingChannelToSpan } from '@sentry/server-utils';
 import { nestjsChannels as CHANNELS } from '@sentry/server-utils/orchestrion/config';
 import { DEBUG_BUILD } from '../debug-build';
-import { filterReportsExceptions, isExpectedError } from '../helpers';
+import { filterReportsExceptions, isExpectedError, registerIntrinsicException } from '../helpers';
 import { registerCronMonitor } from './cron-monitoring';
 import type { AnyFn } from './helpers';
 import { isWrapped, markWrapped, setNestScheduleVersion } from './helpers';
@@ -100,6 +100,26 @@ function subscribeFactoryDecorator(
     asyncStart: NOOP,
     asyncEnd: NOOP,
     error: NOOP,
+  });
+}
+
+let requestedNestCommon = false;
+
+/**
+ * Loads `@nestjs/common` one time, to get its `IntrinsicException` class for `isExpectedError()`.
+ *
+ * This is a dynamic import, because a static import loads Nest before `Sentry.init()`, and Nest is then not
+ * instrumented. Call this only from a channel of `@nestjs/common`: the module is then loaded, and the import does not
+ * change the load order.
+ */
+function requestNestCommon(): void {
+  if (requestedNestCommon) {
+    return;
+  }
+  requestedNestCommon = true;
+
+  import('@nestjs/common').then(registerIntrinsicException, e => {
+    DEBUG_BUILD && debug.error('[Nest] Failed to load `@nestjs/common`:', e);
   });
 }
 
@@ -252,9 +272,10 @@ export function subscribeToNestChannels(): void {
   // (exception filter): both decorators share the
   // `(target) => {...}` inner-arrow shape.
   const seenInterceptorContexts = new WeakSet<MinimalNestJsExecutionContext>();
-  subscribeDecoratorChannel<InjectableTarget>(CHANNELS.NESTJS_INJECTABLE, target =>
-    patchInjectableTarget(target, seenInterceptorContexts),
-  );
+  subscribeDecoratorChannel<InjectableTarget>(CHANNELS.NESTJS_INJECTABLE, target => {
+    requestNestCommon();
+    patchInjectableTarget(target, seenInterceptorContexts);
+  });
   subscribeDecoratorChannel<CatchTarget>(CHANNELS.NESTJS_CATCH, patchCatchTarget);
 
   // @Cron/@Interval/@Timeout (schedule), @OnEvent (event), @Processor (bullmq)
