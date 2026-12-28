@@ -27,7 +27,7 @@ const TRACING_EXCLUDED = 'typeof __SENTRY_TRACING__ === "boolean" && !__SENTRY_T
  *   Turbopack does not inline a function that has several callers, so without the check in place the code behind a
  *   `!hasSpansEnabled()` stays. The arguments are still evaluated the same way, so the result does not change.
  */
-export default function defineIntegrationLoader(source: string): string {
+export default function excludeTracingLoader(source: string): string {
   const hasDefineIntegration = source.includes('defineIntegration');
   const hasSpansEnabledCall = source.includes('hasSpansEnabled');
   if (!hasDefineIntegration && !hasSpansEnabledCall) {

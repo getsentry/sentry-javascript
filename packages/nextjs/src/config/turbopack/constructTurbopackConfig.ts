@@ -140,12 +140,13 @@ export function constructTurbopackConfig({
     }
   }
 
-  // Turbopack keeps unused `defineIntegration(fn)` calls, and with them all the tracing code (#27053).
+  // Turbopack keeps unused `defineIntegration(fn)` calls (#27053) and does not fold `hasSpansEnabled()`,
+  // so tracing code stays in the bundle unless the SDK files are rewritten.
   if (isTracingExcludedAtBuildTime(userNextConfig, userSentryOptions)) {
     newConfig.rules = safelyAddTurbopackRule(newConfig.rules, {
       matcher: '**/node_modules/**/@sentry/*/build/**/esm/**/*.js',
       rule: {
-        loaders: [path.resolve(__dirname, '..', 'loaders', 'defineIntegrationLoader.js')],
+        loaders: [path.resolve(__dirname, '..', 'loaders', 'excludeTracingLoader.js')],
       },
     });
   }

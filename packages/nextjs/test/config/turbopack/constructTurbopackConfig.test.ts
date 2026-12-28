@@ -1931,7 +1931,7 @@ describe('defineIntegration loader', () => {
     });
 
     expect(result.rules?.[matcher]).toEqual({
-      loaders: ['/mocked/path/to/defineIntegrationLoader.js'],
+      loaders: ['/mocked/path/to/excludeTracingLoader.js'],
     });
   });
 

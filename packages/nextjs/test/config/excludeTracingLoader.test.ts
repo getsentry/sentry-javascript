@@ -1,6 +1,6 @@
 import { defineIntegration } from '@sentry/core';
 import { describe, expect, it, vi } from 'vitest';
-import defineIntegrationLoader from '../../src/config/loaders/defineIntegrationLoader';
+import excludeTracingLoader from '../../src/config/loaders/excludeTracingLoader';
 
 /**
  * Runs the loader output as a module, with the real `defineIntegration`.
@@ -18,9 +18,9 @@ function evaluate(output: string): Record<string, unknown> {
   return exports;
 }
 
-describe('defineIntegrationLoader', () => {
+describe('excludeTracingLoader defineIntegration rewrite', () => {
   it('moves `defineIntegration(fn)` into an arrow that still records the options', () => {
-    const output = defineIntegrationLoader(
+    const output = excludeTracingLoader(
       [
         'import { defineIntegration } from "@sentry/core";',
         'const _fooIntegration = (options = {}) => ({ name: "Foo" });',
@@ -40,7 +40,7 @@ describe('defineIntegrationLoader', () => {
   });
 
   it('rewrites `defineIntegration` imported under another name', () => {
-    const output = defineIntegrationLoader(
+    const output = excludeTracingLoader(
       [
         'import { defineIntegration as defineIntegration$1 } from "@sentry/core";',
         'export const dedupeIntegration = defineIntegration$1(() => ({ name: "Dedupe" }));',
@@ -58,7 +58,7 @@ describe('defineIntegrationLoader', () => {
       'export const groqIntegration = defineIntegration(createOpenAiCompatibleIntegration({ name: "Groq" }));',
     ].join('\n');
 
-    expect(defineIntegrationLoader(source)).toBe(source);
+    expect(excludeTracingLoader(source)).toBe(source);
   });
 
   it('keeps the lines of the original code in place', () => {
@@ -69,20 +69,20 @@ describe('defineIntegrationLoader', () => {
       'export const marker = "line 4";',
     ].join('\n');
 
-    expect(defineIntegrationLoader(source).split('\n')[3]).toBe('export const marker = "line 4";');
+    expect(excludeTracingLoader(source).split('\n')[3]).toBe('export const marker = "line 4";');
   });
 
   it('leaves files without an imported `defineIntegration` unchanged', () => {
     const source =
       'function defineIntegration(fn) { return fn; }\nexport const foo = defineIntegration(() => ({ name: "Foo" }));';
 
-    expect(defineIntegrationLoader(source)).toBe(source);
+    expect(excludeTracingLoader(source)).toBe(source);
   });
 
   it('leaves files it cannot parse unchanged', () => {
     const source = 'import { defineIntegration } from "@sentry/core"; const = ;';
 
-    expect(defineIntegrationLoader(source)).toBe(source);
+    expect(excludeTracingLoader(source)).toBe(source);
   });
 });
 
@@ -107,7 +107,7 @@ function evaluateWithTracingFlag(
   return exports;
 }
 
-describe('defineIntegrationLoader hasSpansEnabled guard', () => {
+describe('excludeTracingLoader hasSpansEnabled guard', () => {
   it.each([
     { tracingFlag: false, expected: false },
     { tracingFlag: true, expected: true },
@@ -115,7 +115,7 @@ describe('defineIntegrationLoader hasSpansEnabled guard', () => {
   ])(
     'returns what hasSpansEnabled returns and still reads its options when __SENTRY_TRACING__ is $tracingFlag',
     ({ tracingFlag, expected }) => {
-      const output = defineIntegrationLoader(
+      const output = excludeTracingLoader(
         [
           'import { getClient, hasSpansEnabled } from "@sentry/core";',
           'export const isRecording = () => hasSpansEnabled(getClient().getOptions());',
@@ -144,7 +144,7 @@ describe('defineIntegrationLoader hasSpansEnabled guard', () => {
       'hasSpansEnabled',
     ],
   ])('skips the call when tracing is excluded, for %s', (_, importStatement, localName) => {
-    const output = defineIntegrationLoader(
+    const output = excludeTracingLoader(
       [importStatement, `export const shouldDropSpan = () => !${localName}();`].join('\n'),
     );
     const hasSpansEnabled = vi.fn(() => true);
@@ -158,7 +158,7 @@ describe('defineIntegrationLoader hasSpansEnabled guard', () => {
   });
 
   it('skips the call when tracing is excluded, for a function declared in the same chunk', () => {
-    const output = defineIntegrationLoader(
+    const output = excludeTracingLoader(
       [
         'const calls = [];',
         'function hasSpansEnabled() { calls.push("hasSpansEnabled"); return true; }',
@@ -177,7 +177,7 @@ describe('defineIntegrationLoader hasSpansEnabled guard', () => {
   });
 
   it('guards a call inside an inline integration function that it also moves into an arrow', () => {
-    const output = defineIntegrationLoader(
+    const output = excludeTracingLoader(
       [
         'import { defineIntegration, hasSpansEnabled } from "@sentry/core";',
         'export const fooIntegration = defineIntegration(() => ({ name: "Foo", recordsSpans: hasSpansEnabled() }));',
