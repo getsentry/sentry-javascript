@@ -154,7 +154,7 @@ export function getSpanAttributes(
   }
 
   if (MODEL_SPAN_TYPES.has(span.type) || span.type === 'rag_embedding') {
-    addModelAttributes(attributes, span, options);
+    addModelAttributes(attributes, span, options, agentName);
   }
 
   if (TOOL_SPAN_TYPES.has(span.type)) {
@@ -199,10 +199,16 @@ function addAgentAttributes(
   }
 }
 
+/** Model and classifier spans inherit the entity of their parent span, which can be a tool, processor or workflow. */
+function resolveAgentName(span: MastraExportedSpan, agentName: string | undefined): string | undefined {
+  return span.entityType === 'agent' ? (span.entityName ?? span.entityId) : agentName;
+}
+
 function addModelAttributes(
   attributes: SpanAttributes,
   span: MastraExportedSpan,
   options: AttributeRecordingOptions,
+  agentName: string | undefined,
 ): void {
   const attrs = span.attributes ?? {};
   const parameters = attrs.parameters ?? {};
@@ -216,7 +222,7 @@ function addModelAttributes(
     ? (attrs.completionStartTime.getTime() - span.startTime.getTime()) / 1000
     : undefined;
   attributes[GEN_AI_RESPONSE_FINISH_REASONS] = attrs.finishReason ? JSON.stringify([attrs.finishReason]) : undefined;
-  attributes[GEN_AI_AGENT_NAME] = span.entityName;
+  attributes[GEN_AI_AGENT_NAME] = resolveAgentName(span, agentName);
 
   attributes[GEN_AI_REQUEST_TEMPERATURE] = parameters.temperature;
   attributes[GEN_AI_REQUEST_MAX_TOKENS] = parameters.maxOutputTokens;
@@ -280,8 +286,7 @@ function addEvaluationAttributes(
 
   attributes[GEN_AI_REQUEST_MODEL] = attrs.modelId;
   attributes[GEN_AI_PROVIDER_NAME] = attrs.provider;
-  // A classifier inherits the entity of its parent span, which is often a tool, processor or workflow.
-  attributes[GEN_AI_AGENT_NAME] = span.entityType === 'agent' ? (span.entityName ?? span.entityId) : agentName;
+  attributes[GEN_AI_AGENT_NAME] = resolveAgentName(span, agentName);
   Object.assign(attributes, getUsageAttributes(attrs.usage));
 }
 

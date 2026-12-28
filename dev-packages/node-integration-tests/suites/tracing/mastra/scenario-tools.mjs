@@ -73,7 +73,15 @@ async function run() {
         id: 'get_weather',
         description: 'Get weather for a city',
         inputSchema: z.object({ city: z.string() }),
-        execute: async ({ city }) => ({ temperature: 22, city }),
+        execute: async ({ city }, { tracingContext }) => {
+          const modelSpan = tracingContext.currentSpan.createChildSpan({
+            type: 'model_generation',
+            name: 'direct model call',
+            attributes: { model: 'gpt-4o-nano' },
+          });
+          modelSpan.end();
+          return { temperature: 22, city };
+        },
       }),
     },
   });

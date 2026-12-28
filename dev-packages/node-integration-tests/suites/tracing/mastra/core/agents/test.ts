@@ -142,6 +142,7 @@ describe.runIf(supports({ min: 22 }))('Mastra integration', () => {
               const spans = container.items.filter(span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.mastra');
               expect(spans.map(span => span.name).sort()).toEqual([
                 'chat gpt-4o-mini',
+                'chat gpt-4o-nano',
                 'execute_tool get_weather',
                 'invoke_agent weather_agent',
               ]);
@@ -157,6 +158,12 @@ describe.runIf(supports({ min: 22 }))('Mastra integration', () => {
 
               const chatSpan = spans.find(span => span.name === 'chat gpt-4o-mini')!;
               expect(toolSpan.parent_span_id).toBe(chatSpan.span_id);
+              expect(chatSpan.attributes[GEN_AI_AGENT_NAME].value).toBe('weather_agent');
+
+              // Mastra gives a model call inside a tool the tool's entity, so the agent comes from an ancestor.
+              const toolChatSpan = spans.find(span => span.name === 'chat gpt-4o-nano')!;
+              expect(toolChatSpan.parent_span_id).toBe(toolSpan.span_id);
+              expect(toolChatSpan.attributes[GEN_AI_AGENT_NAME].value).toBe('weather_agent');
 
               const agentSpan = spans.find(span => span.name === 'invoke_agent weather_agent')!;
               expect(agentSpan.attributes[GEN_AI_TOOL_DEFINITIONS].value).toContain('get_weather');
@@ -183,11 +190,15 @@ describe.runIf(supports({ min: 22 }))('Mastra integration', () => {
               const segment = container.items.find(span => span.is_segment && span.name === 'mastra-test');
               expect(segment).toBeDefined();
               const spans = container.items.filter(span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.mastra');
-              expect(spans.map(span => span.name)).toEqual(['invoke_agent math_workflow']);
+              expect(spans.map(span => span.name).sort()).toEqual(['chat gpt-4o-mini', 'invoke_agent math_workflow']);
 
-              const workflowSpan = spans[0]!;
+              const workflowSpan = spans.find(span => span.name === 'invoke_agent math_workflow')!;
               expect(workflowSpan.attributes[SENTRY_OP].value).toBe(GEN_AI_INVOKE_AGENT);
               expect(workflowSpan.attributes[GEN_AI_PIPELINE_NAME].value).toBe('math_workflow');
+
+              const chatSpan = spans.find(span => span.name === 'chat gpt-4o-mini')!;
+              expect(chatSpan.parent_span_id).toBe(workflowSpan.span_id);
+              expect(chatSpan.attributes[GEN_AI_AGENT_NAME]).toBeUndefined();
             },
           })
           .start()
