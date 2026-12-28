@@ -4,6 +4,8 @@ import { DurableObject } from 'cloudflare:workers';
 interface Env {
   SENTRY_DSN: string;
   SCOPE_DO: DurableObjectNamespace;
+  PLAIN_RPC_DO: DurableObjectNamespace<PlainRpcDurableObjectBase>;
+  SELF: Fetcher;
 }
 
 class ScopeDurableObjectBase extends DurableObject<Env> {
@@ -80,6 +82,22 @@ export const ScopeDurableObject = Sentry.instrumentDurableObjectWithSentry(
   ScopeDurableObjectBase,
 );
 
+class PlainRpcDurableObjectBase extends DurableObject<Env> {
+  async captureInRpc(): Promise<string> {
+    Sentry.captureException(new Error('Captured in plain RPC method'));
+
+    return 'ok';
+  }
+}
+
+// Without `enableRpcTracePropagation`, the SDK does not wrap the RPC methods.
+export const PlainRpcDurableObject = Sentry.instrumentDurableObjectWithSentry(
+  (env: Env) => ({ dsn: env.SENTRY_DSN }),
+  PlainRpcDurableObjectBase,
+);
+
+let overlappingClient: ReturnType<typeof Sentry.getClient>;
+
 export default Sentry.withSentry(
   (env: Env) => ({
     dsn: env.SENTRY_DSN,
@@ -117,6 +135,46 @@ export default Sentry.withSentry(
         await stub.fetch('https://durable-object.invalid/inner');
 
         Sentry.captureException(new Error('Worker after new instance'));
+
+        return new Response('ok');
+      }
+
+      if (url.pathname === '/plain-rpc') {
+        const stub = env.PLAIN_RPC_DO.get(env.PLAIN_RPC_DO.newUniqueId());
+
+        return new Response(await stub.captureInRpc());
+      }
+
+      if (url.pathname === '/slow-body') {
+        const { readable, writable } = new IdentityTransformStream();
+        const writer = writable.getWriter();
+        const slowRequest = env.SELF.fetch('https://self.invalid/capture-post', {
+          method: 'POST',
+          headers: { 'content-type': 'text/plain' },
+          body: readable,
+        });
+
+        // Resolves when the SDK reads the chunk, so the POST request is now waiting for the rest of its body.
+        await writer.write(new TextEncoder().encode('first '));
+        await env.SELF.fetch('https://self.invalid/overlapping');
+        // The other request disposes its client only after its response.
+        while (overlappingClient?.getTransport()) {
+          await scheduler.wait(10);
+        }
+        await writer.write(new TextEncoder().encode('second'));
+        await writer.close();
+
+        return slowRequest;
+      }
+
+      if (url.pathname === '/overlapping') {
+        overlappingClient = Sentry.getClient();
+
+        return new Response('ok');
+      }
+
+      if (url.pathname === '/capture-post') {
+        Sentry.captureException(new Error('Captured after slow body'));
 
         return new Response('ok');
       }
