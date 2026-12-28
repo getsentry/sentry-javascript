@@ -10,10 +10,11 @@ import type {
 } from './nitroTypes';
 import { defaultShouldHandleError, getParameterizedRoute, INTEGRATION_NAME, isH3HTTPError } from './utils';
 
-/** The `nitroIntegration` instance, as the error capture reads it from the client. */
+/** The `nitroIntegration` instance, as the runtime plugin reads it from the client. */
 export interface NitroIntegration extends Integration {
   getShouldHandleError?: () => NitroShouldHandleError | undefined;
   getShouldHandleTaskError?: () => NitroShouldHandleTaskError | undefined;
+  isStorageEnabled?: () => boolean;
 }
 
 function extractErrorContext(errorContext: NitroCapturedErrorContext | undefined): Record<string, unknown> {

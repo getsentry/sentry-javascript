@@ -68,12 +68,6 @@ export interface NitroCacheEntry {
   maxAge?: number;
 }
 
-/** The storage behind Nitro's cache, with the name of the `cache.driver` that created it. */
-export interface NitroCache {
-  storage: NitroCacheStorage;
-  driver: string;
-}
-
 /** Minimal shape of Nitro's `CapturedErrorContext`, passed to the `error` hook. */
 export interface NitroCapturedErrorContext {
   event?: { req: { method: string; url: string }; context?: NitroH3Event['context'] };

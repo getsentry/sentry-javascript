@@ -22,6 +22,7 @@ import {
   type StartSpanOptions,
 } from '@sentry/core';
 import { flushIfServerless } from '@sentry/core/server';
+import { instrumentNitroCache } from '@sentry/server-utils';
 import type { Driver, Storage } from 'unstorage';
 
 /**
@@ -31,7 +32,6 @@ import type { Driver, Storage } from 'unstorage';
 interface CacheEntry<T = unknown> {
   value?: T;
   expires?: number;
-  stale?: boolean;
 }
 
 /**
@@ -208,14 +208,7 @@ function traceCacheOperation(
 
         return result;
       }),
-    error => {
-      captureException(error, {
-        mechanism: {
-          handled: false,
-          type: 'auto.cache.nuxt',
-        },
-      });
-    },
+    captureCacheError,
     () => {
       void flushIfServerless();
     },
@@ -223,76 +216,20 @@ function traceCacheOperation(
 }
 
 /**
- * The storage behind Nitro v3's `defineCachedFunction` and `defineCachedHandler` (an `ocache` storage).
- */
-interface NitroCacheStorage {
-  get(key: string): unknown;
-  set(key: string, value: unknown, opts?: { ttl?: number }): unknown;
-}
-
-/**
  * Instruments the storage that Nitro v3 caches functions and handlers in.
  *
  * Unlike Nitro v2, Nitro v3 only writes its cache to KV storage with the `kv` cache driver, so the KV
  * driver instrumentation doesn't see the default `memory` or the `fs` cache driver.
- * The storage is patched in place because `ocache` reads other properties, like `binary`, from it.
  */
-export function instrumentCacheStorage<T extends NitroCacheStorage>(
-  storage: MaybeInstrumented<T>,
+export function instrumentCacheStorage(
+  storage: Parameters<typeof instrumentNitroCache>[0],
   driverName: string,
-): T {
-  if (storage.__sentry_instrumented__) {
-    return storage;
-  }
-
-  const originalGet = storage.get.bind(storage);
-  const originalSet = storage.set.bind(storage);
-
-  storage.get = (key: string) =>
-    traceCacheOperation(
-      createCacheStorageSpanStartOptions('get', CACHE_GET, key, driverName),
-      () => originalGet(key),
-      isCacheEntryHit,
-    );
-
-  storage.set = (key: string, value: unknown, opts?: { ttl?: number }) =>
-    // `ocache` deletes an entry by setting it to `null`
-    traceCacheOperation(
-      createCacheStorageSpanStartOptions('set', value == null ? CACHE_REMOVE : CACHE_PUT, key, driverName),
-      () => originalSet(key, value, opts),
-    );
-
-  storage.__sentry_instrumented__ = true;
-
-  return storage;
+): Parameters<typeof instrumentNitroCache>[0] {
+  return instrumentNitroCache(storage, driverName, { origin: 'auto.cache.nuxt', onError: captureCacheError });
 }
 
-function createCacheStorageSpanStartOptions(
-  methodName: keyof NitroCacheStorage,
-  cacheOperation: typeof CACHE_GET | typeof CACHE_PUT | typeof CACHE_REMOVE,
-  key: string,
-  driverName: string,
-): StartSpanOptions {
-  const client = getClient();
-  return {
-    // With span streaming, span names have to be low cardinality, so we can't fall back to the cache key.
-    name: client && hasSpanStreamingEnabled(client) ? cacheOperation : key,
-    attributes: {
-      [SENTRY_OP]: cacheOperation,
-      [CACHE_OPERATION]: CACHE_OPERATION_NAMES[cacheOperation],
-      [SENTRY_ORIGIN]: 'auto.cache.nuxt',
-      [CACHE_KEY]: key,
-      [DB_OPERATION_NAME]: methodName,
-      [DB_SYSTEM_NAME]: driverName,
-    },
-  };
-}
-
-/**
- * `ocache` storage holds full cache entries, so a stored but expired or stale entry is a miss.
- */
-function isCacheEntryHit(entry: unknown): boolean {
-  return isObjectLike(entry) && !(entry as CacheEntry).stale && isFreshCacheEntry(entry);
+function captureCacheError(error: unknown): void {
+  captureException(error, { mechanism: { handled: false, type: 'auto.cache.nuxt' } });
 }
 
 /**

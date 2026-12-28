@@ -108,6 +108,9 @@ const _nitroIntegration = ((options: NitroIntegrationOptions = {}) => {
     getShouldHandleError() {
       return shouldHandleError;
     },
+    isStorageEnabled() {
+      return storage;
+    },
     getShouldHandleTaskError() {
       return shouldHandleTaskError;
     },

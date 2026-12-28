@@ -8,6 +8,7 @@ import { createSentryNitroModule } from '../../src/nitro/module';
 
 const USER_PLUGIN = '/app/server/plugins/user.ts';
 const RUNTIME_PLUGIN_ID = '#sentry/nitro-plugin';
+const CACHE_PLUGIN = 'sentry-nitro-cache-instrumentation';
 const RUNTIME_PLUGIN_FILE = resolve(__dirname, '../../src/integrations/nitro/runtimePlugin.js');
 
 type BundlerConfig = { plugins?: unknown };
@@ -114,26 +115,13 @@ describe('createSentryNitroModule', () => {
           `import ${JSON.stringify(file)};`,
           'import { tasks } from "#nitro/virtual/tasks";',
           'import { useRuntimeConfig } from "nitro/runtime-config";',
-          'import { cacheStorage } from "#nitro/virtual/sentry-cache";',
           `import { setupSentryNitroApp } from ${JSON.stringify(RUNTIME_PLUGIN_FILE)};`,
           'export default function sentryNitroPlugin(nitroApp) {',
-          '  setupSentryNitroApp(nitroApp, tasks, useRuntimeConfig(), { storage: cacheStorage(), driver: "memory" });',
+          '  setupSentryNitroApp(nitroApp, tasks, useRuntimeConfig());',
           '}',
           '',
         ].join('\n'),
       );
-    });
-
-    // The import would fail the build of a Nitro 3 beta, and trace the `kv` cache twice.
-    it.each([
-      ['a Nitro 3 beta', {}, '3.0.260903-beta'],
-      ['the `kv` cache driver', { cache: { driver: 'kv' } }, '3.0.261103-rc'],
-    ])('leaves the cache to unstorage with %s', (_name, options, version) => {
-      const { nitro, renderRuntimePlugin } = createNitro(options, version);
-
-      setup(nitro);
-
-      expect(renderRuntimePlugin()).not.toContain('cacheStorage');
     });
 
     it('imports no server config when there is none', () => {
@@ -142,7 +130,7 @@ describe('createSentryNitroModule', () => {
       setup(nitro);
 
       expect(renderRuntimePlugin()).not.toContain(rootDir);
-      expect(renderRuntimePlugin()).toContain('setupSentryNitroApp(nitroApp, tasks, useRuntimeConfig()');
+      expect(renderRuntimePlugin()).toContain('setupSentryNitroApp(nitroApp, tasks, useRuntimeConfig());');
     });
 
     it('imports the file from the `serverConfigFile` option, relative to the root directory', () => {
@@ -213,7 +201,7 @@ describe('createSentryNitroModule', () => {
       setup(nitro);
       callBuildConfig({ rolldown });
 
-      expect(pluginNames(rolldown.plugins)).toEqual(['user-plugin', 'code-transformer']);
+      expect(pluginNames(rolldown.plugins)).toEqual(['user-plugin', CACHE_PLUGIN, 'code-transformer']);
     });
 
     it('adds the transform to the Rollup config, next to nested plugins', () => {
@@ -223,18 +211,17 @@ describe('createSentryNitroModule', () => {
       setup(nitro);
       callBuildConfig({ rollup });
 
-      expect(pluginNames(rollup.plugins)).toEqual(['nitro:a', 'nitro:b', 'code-transformer']);
+      expect(pluginNames(rollup.plugins)).toEqual(['nitro:a', 'nitro:b', CACHE_PLUGIN, 'code-transformer']);
     });
 
     it('does not add the transform again when the config already has one, and warns', () => {
       const { nitro, callBuildConfig } = createNitro();
-      const plugins = [[{ name: 'sentry-rollup-plugin' }, { name: 'code-transformer' }]];
-      const rollup = { plugins };
+      const rollup = { plugins: [[{ name: 'sentry-rollup-plugin' }, { name: 'code-transformer' }]] };
 
       setup(nitro);
       callBuildConfig({ rollup });
 
-      expect(rollup.plugins).toBe(plugins);
+      expect(pluginNames(rollup.plugins)).toEqual(['sentry-rollup-plugin', 'code-transformer', CACHE_PLUGIN]);
       expect(nitro.logger.warn).toHaveBeenCalledWith(expect.stringContaining('`sentryRollupPlugin`'));
     });
 
@@ -279,9 +266,8 @@ describe('createSentryNitroModule', () => {
         setup(nitro);
         callRollupBefore(rolldown);
 
-        expect(nitro.hooks.hook).toHaveBeenCalledTimes(1);
-        expect(nitro.hooks.hook).toHaveBeenCalledWith('rollup:before', expect.any(Function));
-        expect(pluginNames(rolldown.plugins)).toEqual(['user-plugin', 'code-transformer']);
+        expect(nitro.hooks.hook).not.toHaveBeenCalledWith('build:config', expect.any(Function));
+        expect(pluginNames(rolldown.plugins)).toEqual(['user-plugin', CACHE_PLUGIN, 'code-transformer']);
       },
     );
 
@@ -292,25 +278,29 @@ describe('createSentryNitroModule', () => {
 
         setup(nitro);
 
-        expect(nitro.hooks.hook).toHaveBeenCalledTimes(1);
         expect(nitro.hooks.hook).toHaveBeenCalledWith('build:config', expect.any(Function));
+        expect(nitro.hooks.hook).not.toHaveBeenCalledWith('rollup:before', expect.any(Function));
       },
     );
 
     it('adds no transform when `buildTimeInstrumentation` is `false`', () => {
-      const { nitro } = createNitro();
+      const { nitro, callBuildConfig } = createNitro();
+      const rolldown = { plugins: [] };
 
       setup(nitro, { buildTimeInstrumentation: false });
+      callBuildConfig({ rolldown });
 
-      expect(nitro.hooks.hook).not.toHaveBeenCalled();
+      expect(pluginNames(rolldown.plugins)).toEqual([CACHE_PLUGIN]);
     });
 
     it('adds no transform when a Vite plugin installed the module', () => {
-      const { nitro } = createNitro();
+      const { nitro, callBuildConfig } = createNitro();
+      const rolldown = { plugins: [] };
 
       createSentryNitroModule({}, { installedBy: 'vite' }).setup(nitro);
+      callBuildConfig({ rolldown });
 
-      expect(nitro.hooks.hook).not.toHaveBeenCalled();
+      expect(pluginNames(rolldown.plugins)).toEqual([CACHE_PLUGIN]);
       expect(nitro.options.plugins[0]).toBe(RUNTIME_PLUGIN_ID);
     });
   });
@@ -319,13 +309,17 @@ describe('createSentryNitroModule', () => {
     it('sets Sentry up only from the first instance in `modules`, and the others warn', () => {
       const first = createSentryNitroModule({});
       const second = createSentryNitroModule({});
-      const { nitro } = createNitro({ modules: ['some-module', cloneModule(first), cloneModule(second)] });
+      const { nitro, callBuildConfig } = createNitro({
+        modules: ['some-module', cloneModule(first), cloneModule(second)],
+      });
+      const rolldown = { plugins: [] };
 
       first.setup(nitro);
       second.setup(nitro);
+      callBuildConfig({ rolldown });
 
       expect(nitro.options.plugins).toEqual([RUNTIME_PLUGIN_ID, USER_PLUGIN, '#nitro/virtual/tracing']);
-      expect(nitro.hooks.hook).toHaveBeenCalledTimes(1);
+      expect(pluginNames(rolldown.plugins)).toEqual([CACHE_PLUGIN, 'code-transformer']);
       expect(nitro.logger.warn).toHaveBeenCalledTimes(1);
       expect(nitro.logger.warn).toHaveBeenCalledWith(
         expect.stringContaining('Only the first `sentryNitro()` in `modules` sets it up'),
@@ -335,16 +329,19 @@ describe('createSentryNitroModule', () => {
     it('prefers the instance a Vite plugin installed, and tells to remove the module', () => {
       const module = createSentryNitroModule({});
       const vitePluginModule = createSentryNitroModule({}, { installedBy: 'vite' });
-      const { nitro } = createNitro({
+      const { nitro, callBuildConfig } = createNitro({
         // Nitro's Vite plugin appends the `nitro` module of each Vite plugin to `modules`.
         modules: [cloneModule(module), cloneModule(vitePluginModule)],
       });
 
+      const rolldown = { plugins: [] };
+
       module.setup(nitro);
       vitePluginModule.setup(nitro);
+      callBuildConfig({ rolldown });
 
       expect(nitro.options.plugins).toEqual([RUNTIME_PLUGIN_ID, USER_PLUGIN, '#nitro/virtual/tracing']);
-      expect(nitro.hooks.hook).not.toHaveBeenCalled();
+      expect(pluginNames(rolldown.plugins)).toEqual([CACHE_PLUGIN]);
       expect(nitro.logger.warn).toHaveBeenCalledTimes(1);
       expect(nitro.logger.warn).toHaveBeenCalledWith(
         expect.stringContaining('Only `sentryVitePlugin` sets it up, with its own options'),
