@@ -1,7 +1,7 @@
 import { SERVER_ADDRESS } from '@sentry/conventions/attributes';
 import type { ServerRuntimeClientOptions } from '@sentry/core/server';
 import { SDK_VERSION } from '@sentry/core';
-import { _INTERNAL_resolveDataCollectionOptions, ServerRuntimeClient } from '@sentry/core/server';
+import { resolveDataCollectionOptions, ServerRuntimeClient } from '@sentry/core/server';
 import { registerDiagnosticsChannelInjection } from '@sentry/server-runtime-injection/register';
 import { setAsyncLocalStorageAsyncContextStrategy } from '@sentry/server-utils';
 import process from 'node:process';
@@ -49,7 +49,7 @@ export class DenoClient extends ServerRuntimeClient<DenoClientOptions> {
     };
 
     const serverName =
-      options.serverName || (_INTERNAL_resolveDataCollectionOptions(options).hostName ? getHostName() : undefined);
+      options.serverName || (resolveDataCollectionOptions(options).hostName ? getHostName() : undefined);
 
     const clientOptions: ServerRuntimeClientOptions = {
       ...options,

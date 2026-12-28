@@ -1,5 +1,5 @@
 import type { ServerRuntimeClientOptions } from '@sentry/core/server';
-import { _INTERNAL_resolveDataCollectionOptions, ServerRuntimeClient } from '@sentry/core/server';
+import { resolveDataCollectionOptions, ServerRuntimeClient } from '@sentry/core/server';
 import { applySdkMetadata } from '@sentry/core';
 import * as os from 'os';
 import type { BunClientOptions } from './types';
@@ -22,7 +22,7 @@ export class BunClient extends ServerRuntimeClient<BunClientOptions> {
       serverName:
         options.serverName ||
         global.process.env.SENTRY_NAME ||
-        (_INTERNAL_resolveDataCollectionOptions(options).hostName ? os.hostname() : undefined),
+        (resolveDataCollectionOptions(options).hostName ? os.hostname() : undefined),
     };
 
     super(clientOptions);
