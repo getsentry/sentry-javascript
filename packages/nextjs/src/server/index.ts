@@ -31,6 +31,7 @@ import {
   isCloudflareWaitUntilAvailable,
   setCloudflareWorkerRelease,
 } from '../common/utils/responseEnd';
+import { isolateRequestsOnTracerProvider } from '../edge/isolateRequestsOnTracerProvider';
 import { showCodingAgentHint } from './agentHint';
 import { distDirRewriteFramesIntegration } from './distDirRewriteFramesIntegration';
 import { registerNextSentryPropagator } from './nextSentryPropagator';
@@ -224,6 +225,8 @@ export function init(userOptions: NodeOptions): NodeClient | undefined {
   // provider and propagator.
   if (client?.traceProvider) {
     registerNextSentryPropagator(client.traceProvider);
+    // On a serverless cold start, `init` runs inside the first request, too late for the HTTP integration to isolate it.
+    isolateRequestsOnTracerProvider(client.traceProvider);
   }
 
   // On the client, not the global scope, so a later `init()` after
