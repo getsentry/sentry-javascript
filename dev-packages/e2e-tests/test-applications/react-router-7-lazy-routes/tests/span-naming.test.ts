@@ -16,25 +16,13 @@ test('Updates pageload span name correctly when span is cancelled early (documen
     );
   });
 
-  // Set up the page to simulate document.hidden before navigation
-  await page.addInitScript(() => {
-    // Wait a bit for Sentry to initialize and start the pageload span
-    setTimeout(() => {
-      // Override document.hidden to simulate tab switching
-      Object.defineProperty(document, 'hidden', {
-        configurable: true,
-        get: function () {
-          return true;
-        },
-      });
+  await page.goto('/lazy/inner/1/2/3?idleTimeout=5000');
+  await page.waitForFunction(() => (window as unknown as TestWindow).__SENTRY_ACTIVE_SPAN_OP__() === 'pageload');
 
-      // Dispatch visibilitychange event to trigger the idle span cancellation logic
-      document.dispatchEvent(new Event('visibilitychange'));
-    }, 100); // Small delay to ensure the span has started
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
   });
-
-  // Navigate to the lazy route URL
-  await page.goto('/lazy/inner/1/2/3');
 
   const event = await transactionPromise;
 
@@ -47,13 +35,8 @@ test('Updates pageload span name correctly when span is cancelled early (documen
   expect(event.name).toBe('/lazy/inner/:id/:anotherId/:someAnotherId');
   expect(event.is_segment).toBe(true);
   expect(getSpanOp(event)).toBe('pageload');
-
-  // Check if the span was indeed cancelled (should have idle_span_finish_reason attribute)
-  const idleSpanFinishReason = event.attributes['sentry.idle_span_finish_reason']?.value;
-  if (idleSpanFinishReason) {
-    // If the span was cancelled due to visibility change, verify it still got the right name
-    expect(['externalFinish', 'cancelled']).toContain(idleSpanFinishReason);
-  }
+  expect(event.attributes['sentry.cancellation_reason']?.value).toBe('document.hidden');
+  expect(event.attributes['sentry.idle_span_finish_reason']?.value).toBe('externalFinish');
 });
 
 test('Updates navigation span name correctly when span is cancelled early (document.hidden simulation)', async ({
