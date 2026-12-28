@@ -3,7 +3,7 @@
  */
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import { _INTERNAL_instrumentRequestInterface } from '../../src/integration';
+import { instrumentRequestInterface } from '../../src/integration';
 
 describe('Request instrumentation - instanceof and prototype chain', () => {
   let OriginalRequest: typeof Request;
@@ -13,7 +13,7 @@ describe('Request instrumentation - instanceof and prototype chain', () => {
   });
 
   it('preserves instanceof checks after instrumentation', () => {
-    _INTERNAL_instrumentRequestInterface();
+    instrumentRequestInterface();
 
     const request = new Request('https://example.com', {
       method: 'POST',
@@ -25,7 +25,7 @@ describe('Request instrumentation - instanceof and prototype chain', () => {
   });
 
   it('preserves prototype chain after instrumentation', () => {
-    _INTERNAL_instrumentRequestInterface();
+    instrumentRequestInterface();
 
     const request = new Request('https://example.com');
 

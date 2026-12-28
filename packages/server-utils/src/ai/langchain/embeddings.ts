@@ -64,7 +64,7 @@ function extractEmbeddingAttributes(instance: unknown): Record<string, unknown> 
  * @internal Exported so the diagnostics-channel (orchestrion) instrumentation can build the same
  * span as the prototype-patching path below.
  */
-export function _INTERNAL_getLangChainEmbeddingsSpanOptions(
+export function getLangChainEmbeddingsSpanOptions(
   instance: unknown,
   call: LangChainEmbeddingsCallInfo,
   options: LangChainOptions = {},
@@ -101,7 +101,7 @@ export function instrumentEmbeddingMethod(
   return new Proxy(originalMethod, {
     apply(target, thisArg, args: unknown[]): Promise<unknown> {
       const call: LangChainEmbeddingsCallInfo = { operation: 'embeddings', input: args[0] };
-      return startSpan(_INTERNAL_getLangChainEmbeddingsSpanOptions(thisArg, call, options), async span => {
+      return startSpan(getLangChainEmbeddingsSpanOptions(thisArg, call, options), async span => {
         runGenAiSpanStart(options, span, call);
         try {
           const response = await Reflect.apply(target, thisArg, args);

@@ -10,7 +10,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NETWORK_BODY_MAX_SIZE } from '../../../src/constants';
 import { beforeAddNetworkBreadcrumb } from '../../../src/coreHandlers/handleNetworkBreadcrumbs';
 import type { EventBufferArray } from '../../../src/eventBuffer/EventBufferArray';
-import { _INTERNAL_instrumentRequestInterface } from '../../../src/integration';
+import { instrumentRequestInterface } from '../../../src/integration';
 import type { ReplayContainer, ReplayNetworkOptions } from '../../../src/types';
 import { BASE_TIMESTAMP } from '../..';
 import { setupReplayContainer } from '../../utils/setupReplayContainer';
@@ -876,7 +876,7 @@ other-header: test`;
         options.networkCaptureBodies = true;
 
         // Simulate what replay integration does when attachRawBodyFromRequest: true
-        _INTERNAL_instrumentRequestInterface();
+        instrumentRequestInterface();
 
         const request = new Request('https://example.com', {
           method: 'POST',
@@ -950,7 +950,7 @@ other-header: test`;
         options.networkCaptureBodies = true;
 
         // Simulate what replay integration does when attachRawBodyFromRequest: true
-        _INTERNAL_instrumentRequestInterface();
+        instrumentRequestInterface();
 
         const request = new Request('https://example.com', { method: 'POST', body: 'Original body' });
 

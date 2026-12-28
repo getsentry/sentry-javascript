@@ -44,7 +44,7 @@ let _isRequestInstrumented = false;
  * This allows us to retrieve the original body value later, since Request
  * converts string bodies to ReadableStreams.
  */
-export function _INTERNAL_instrumentRequestInterface(): void {
+export function instrumentRequestInterface(): void {
   if (typeof Request === 'undefined' || _isRequestInstrumented) {
     return;
   }
@@ -266,7 +266,7 @@ export class Replay implements Integration {
     }
 
     if (this._initialOptions.attachRawBodyFromRequest) {
-      _INTERNAL_instrumentRequestInterface();
+      instrumentRequestInterface();
     }
 
     this._setup(client);

@@ -2,8 +2,8 @@ import { GEN_AI_CONVERSATION_ID, GEN_AI_RESPONSE_FINISH_REASONS } from '@sentry/
 import { describe, expect, it, vi } from 'vitest';
 import type { LangChainMessage } from '../../../../src/ai/langchain/types';
 import {
-  _INTERNAL_addLangChainCallbackHandler,
-  _INTERNAL_mergeLangChainCallbackHandler,
+  addLangChainCallbackHandler,
+  mergeLangChainCallbackHandler,
   extractLlmResponseAttributes,
   getConversationIdFromMetadata,
   getConversationIdMetadataFromConfig,
@@ -70,14 +70,14 @@ describe('normalizeLangChainMessages', () => {
   });
 });
 
-describe('_INTERNAL_addLangChainCallbackHandler', () => {
+describe('addLangChainCallbackHandler', () => {
   const sentryHandler = { name: 'SentryCallbackHandler' };
   const listener = { name: 'Listener' };
 
   it('appends even when the sentry handler is already present', () => {
-    expect(_INTERNAL_addLangChainCallbackHandler([sentryHandler], listener)).toStrictEqual([sentryHandler, listener]);
-    expect(_INTERNAL_addLangChainCallbackHandler(sentryHandler, listener)).toStrictEqual([sentryHandler, listener]);
-    expect(_INTERNAL_addLangChainCallbackHandler(undefined, listener)).toStrictEqual([listener]);
+    expect(addLangChainCallbackHandler([sentryHandler], listener)).toStrictEqual([sentryHandler, listener]);
+    expect(addLangChainCallbackHandler(sentryHandler, listener)).toStrictEqual([sentryHandler, listener]);
+    expect(addLangChainCallbackHandler(undefined, listener)).toStrictEqual([listener]);
   });
 
   it('adds to a copy of a callback manager that already holds the sentry handler', () => {
@@ -89,7 +89,7 @@ describe('_INTERNAL_addLangChainCallbackHandler', () => {
       copy: vi.fn(() => ({ ...manager, handlers: [...manager.handlers] })),
     };
 
-    const result = _INTERNAL_addLangChainCallbackHandler(manager, listener) as typeof manager;
+    const result = addLangChainCallbackHandler(manager, listener) as typeof manager;
 
     expect(result).not.toBe(manager);
     expect(manager.handlers).toEqual([sentryHandler]);
@@ -98,7 +98,7 @@ describe('_INTERNAL_addLangChainCallbackHandler', () => {
   });
 });
 
-describe('_INTERNAL_mergeLangChainCallbackHandler', () => {
+describe('mergeLangChainCallbackHandler', () => {
   const sentryHandler = { name: 'SentryCallbackHandler' };
 
   function makeFakeCallbackManager(existingHandlers: unknown[] = []) {
@@ -119,24 +119,20 @@ describe('_INTERNAL_mergeLangChainCallbackHandler', () => {
   }
 
   it('returns a fresh array when no existing callbacks are present', () => {
-    expect(_INTERNAL_mergeLangChainCallbackHandler(undefined, sentryHandler)).toStrictEqual([sentryHandler]);
-    expect(_INTERNAL_mergeLangChainCallbackHandler(null, sentryHandler)).toStrictEqual([sentryHandler]);
+    expect(mergeLangChainCallbackHandler(undefined, sentryHandler)).toStrictEqual([sentryHandler]);
+    expect(mergeLangChainCallbackHandler(null, sentryHandler)).toStrictEqual([sentryHandler]);
   });
 
   it('appends to an existing callbacks array', () => {
     const userA = { _user: 'A' };
     const userB = { _user: 'B' };
-    expect(_INTERNAL_mergeLangChainCallbackHandler([userA, userB], sentryHandler)).toStrictEqual([
-      userA,
-      userB,
-      sentryHandler,
-    ]);
+    expect(mergeLangChainCallbackHandler([userA, userB], sentryHandler)).toStrictEqual([userA, userB, sentryHandler]);
   });
 
   it('does not duplicate when the sentry handler is already in the array', () => {
     const userA = { _user: 'A' };
     const existing = [userA, sentryHandler];
-    expect(_INTERNAL_mergeLangChainCallbackHandler(existing, sentryHandler)).toBe(existing);
+    expect(mergeLangChainCallbackHandler(existing, sentryHandler)).toBe(existing);
   });
 
   it('preserves inheritable handlers when callbacks is a CallbackManager', () => {
@@ -147,14 +143,14 @@ describe('_INTERNAL_mergeLangChainCallbackHandler', () => {
     // Sentry on a copy and keep the existing handler chain intact.
     const streamMessagesHandler = { name: 'StreamMessagesHandler', lc_prefer_streaming: true };
     const manager = makeFakeCallbackManager([streamMessagesHandler]);
-    const result = _INTERNAL_mergeLangChainCallbackHandler(manager, sentryHandler) as { handlers: unknown[] };
+    const result = mergeLangChainCallbackHandler(manager, sentryHandler) as { handlers: unknown[] };
     expect(Array.isArray(result)).toBe(false);
     expect(result.handlers).toEqual([streamMessagesHandler, sentryHandler]);
   });
 
   it('copies the manager and registers Sentry as an inheritable handler', () => {
     const manager = makeFakeCallbackManager([]);
-    const result = _INTERNAL_mergeLangChainCallbackHandler(manager, sentryHandler) as {
+    const result = mergeLangChainCallbackHandler(manager, sentryHandler) as {
       addHandler: ReturnType<typeof vi.fn>;
       inheritableHandlers: unknown[];
     };
@@ -166,7 +162,7 @@ describe('_INTERNAL_mergeLangChainCallbackHandler', () => {
 
   it('returns the manager unchanged without copying when it already contains the handler', () => {
     const manager = makeFakeCallbackManager([sentryHandler]);
-    const result = _INTERNAL_mergeLangChainCallbackHandler(manager, sentryHandler);
+    const result = mergeLangChainCallbackHandler(manager, sentryHandler);
     expect(result).toBe(manager);
     expect(manager.copy).not.toHaveBeenCalled();
     expect(manager.addHandler).not.toHaveBeenCalled();
@@ -174,12 +170,12 @@ describe('_INTERNAL_mergeLangChainCallbackHandler', () => {
 
   it('wraps a lone callback object into an array with the sentry handler', () => {
     const opaque = { name: 'NotAManager' };
-    expect(_INTERNAL_mergeLangChainCallbackHandler(opaque, sentryHandler)).toStrictEqual([opaque, sentryHandler]);
+    expect(mergeLangChainCallbackHandler(opaque, sentryHandler)).toStrictEqual([opaque, sentryHandler]);
   });
 
   it('returns unchanged when the lone callback object is already a sentry handler', () => {
     const existing = { name: 'SentryCallbackHandler' };
-    expect(_INTERNAL_mergeLangChainCallbackHandler(existing, sentryHandler)).toBe(existing);
+    expect(mergeLangChainCallbackHandler(existing, sentryHandler)).toBe(existing);
   });
 });
 
