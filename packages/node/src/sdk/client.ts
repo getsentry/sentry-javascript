@@ -6,6 +6,7 @@ import type { ServerRuntimeClientOptions } from '@sentry/core/server';
 import {
   _INTERNAL_clearAiProviderSkips,
   _INTERNAL_setDeferSegmentSpanCapture,
+  _INTERNAL_startBackpressureMonitor,
   applySdkMetadata,
   debug,
   SDK_VERSION,
@@ -28,6 +29,8 @@ const DEFAULT_CLIENT_REPORT_FLUSH_INTERVAL_MS = 60_000; // 60s was chosen arbitr
 // Treeshakable guard to remove all code related to runtime diagnostics-channel injection. Set to
 // `false` at build time by the Sentry bundler plugins' `bundleSizeOptimizations.excludeChannelInjection`.
 declare const __SENTRY_CHANNEL_INJECTION__: boolean | undefined;
+
+declare const __SENTRY_TRACING__: boolean | undefined;
 
 /** A client for using Sentry with Node & OpenTelemetry. */
 export class NodeClient extends ServerRuntimeClient<NodeClientOptions> {
@@ -58,6 +61,10 @@ export class NodeClient extends ServerRuntimeClient<NodeClientOptions> {
     debug.log(`Initializing Sentry: process: ${process.pid}, thread: ${isMainThread ? 'main' : `worker-${threadId}`}.`);
 
     super(clientOptions);
+
+    if ((typeof __SENTRY_TRACING__ === 'undefined' || __SENTRY_TRACING__) && options.enableBackpressureHandling) {
+      this._backpressureMonitor = _INTERNAL_startBackpressureMonitor(this);
+    }
 
     // The log, metric and span buffers drain on `flush`. Their timers are unref'd, so a natural exit
     // would drop what they hold.

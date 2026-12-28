@@ -136,6 +136,7 @@ function _init(userOptions: DenoOptions, getDefaultIntegrationsImpl: (options: O
   const clientOptions: ServerRuntimeClientOptions = {
     ...options,
     sendClientReports: options.sendClientReports ?? true,
+    enableBackpressureHandling: options.enableBackpressureHandling ?? true,
     stackParser: stackParserFromStackParserOptions(options.stackParser || defaultStackParser),
     integrations: getIntegrationsToSetup({ integrations: options.integrations, defaultIntegrations }),
     transport: options.transport || makeFetchTransport,

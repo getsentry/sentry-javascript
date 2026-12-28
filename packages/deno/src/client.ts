@@ -1,6 +1,6 @@
 import { SERVER_ADDRESS } from '@sentry/conventions/attributes';
 import type { ServerRuntimeClientOptions } from '@sentry/core/server';
-import { SDK_VERSION } from '@sentry/core';
+import { _INTERNAL_startBackpressureMonitor, SDK_VERSION } from '@sentry/core';
 import { ServerRuntimeClient } from '@sentry/core/server';
 import { registerDiagnosticsChannelInjection } from '@sentry/server-runtime-injection/register';
 import { setAsyncLocalStorageAsyncContextStrategy } from '@sentry/server-utils';
@@ -8,6 +8,7 @@ import process from 'node:process';
 import type { DenoClientOptions } from './types';
 
 declare const __SENTRY_CHANNEL_INJECTION__: boolean | undefined;
+declare const __SENTRY_TRACING__: boolean | undefined;
 
 const DEFAULT_CLIENT_REPORT_FLUSH_INTERVAL_MS = 60_000;
 
@@ -58,6 +59,10 @@ export class DenoClient extends ServerRuntimeClient<DenoClientOptions> {
     };
 
     super(clientOptions);
+
+    if ((typeof __SENTRY_TRACING__ === 'undefined' || __SENTRY_TRACING__) && options.enableBackpressureHandling) {
+      this._backpressureMonitor = _INTERNAL_startBackpressureMonitor(this);
+    }
 
     // The log, metric and span buffers drain on `flush`. Their timers are unref'd, so a natural exit
     // would drop what they hold, and the outcomes recorded since the last client report.

@@ -1,10 +1,18 @@
 import type { Integration } from '@sentry/core';
-import { debug, originalConsoleMethods, SDK_VERSION } from '@sentry/core';
+import {
+  debug,
+  getCurrentScope,
+  originalConsoleMethods,
+  SDK_VERSION,
+  spanToJSON,
+  startInactiveSpan,
+} from '@sentry/core';
 import * as SentryOpentelemetry from '@sentry/opentelemetry';
 import * as SentryServerUtils from '@sentry/server-utils';
-import { afterEach, beforeEach, describe, expect, it, type Mock, type MockInstance, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, type Mock, type MockInstance, onTestFinished, vi } from 'vitest';
 import { close, getClient, NodeClient, serveTunnelIntegration } from '../../src/';
 import { init } from '../../src/sdk';
+import type { NodeOptions } from '../../src/types';
 import { cleanupOtel } from '../helpers/mockSdkInit';
 
 // eslint-disable-next-line no-var
@@ -292,6 +300,42 @@ describe('init()', () => {
       expect(existingRegistry.trace).toBe(existingProvider);
 
       global[OTEL_API_GLOBAL_KEY] = undefined;
+    });
+  });
+
+  describe('backpressure handling', () => {
+    async function getSampleRateAfterRateLimit(options: NodeOptions): Promise<unknown> {
+      vi.useFakeTimers();
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      const client = init({
+        dsn: PUBLIC_DSN,
+        tracesSampleRate: 1,
+        transport: () => ({
+          send: () =>
+            Promise.resolve({
+              statusCode: 429,
+              headers: { 'x-sentry-rate-limits': '60:transaction:organization', 'retry-after': null },
+            }),
+          flush: () => Promise.resolve(true),
+        }),
+        ...options,
+      });
+
+      await client?.sendEnvelope([{}, []]);
+      await vi.advanceTimersByTimeAsync(10_000);
+      getCurrentScope().setPropagationContext({ traceId: '12312012123120121231201212312012', sampleRand: 0 });
+
+      return spanToJSON(startInactiveSpan({ name: 'GET /api/users' })).attributes['sentry.sample_rate'];
+    }
+
+    it('lowers the sample rate while rate limited by default', async () => {
+      expect(await getSampleRateAfterRateLimit({})).toBe(0.5);
+    });
+
+    it('keeps the sample rate with `enableBackpressureHandling: false`', async () => {
+      expect(await getSampleRateAfterRateLimit({ enableBackpressureHandling: false })).toBe(1);
     });
   });
 

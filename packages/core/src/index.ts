@@ -599,3 +599,4 @@ export type { ConflictingSourceMapOptions } from './build-time-plugins/warnOnCon
 export { stringifyForCodeInjection } from './build-time-plugins/stringifyForCodeInjection';
 export { resolveExcludeTracing } from './build-time-plugins/resolveExcludeTracing';
 export { startSpan, startInactiveSpan, startSpanManual } from './tracing/trace';
+export { _INTERNAL_startBackpressureMonitor } from './tracing/backpressure';

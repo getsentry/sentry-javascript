@@ -229,6 +229,7 @@ function getClientOptions(
     dsn: options.dsn ?? process.env.SENTRY_DSN,
     environment: options.environment ?? process.env.SENTRY_ENVIRONMENT,
     sendClientReports: options.sendClientReports ?? true,
+    enableBackpressureHandling: options.enableBackpressureHandling ?? true,
     transport: options.transport ?? makeNodeTransport,
     stackParser: stackParserFromStackParserOptions(options.stackParser || defaultStackParser),
     release,
