@@ -10,7 +10,7 @@ import {
   debug,
   SDK_VERSION,
 } from '@sentry/core';
-import { ServerRuntimeClient } from '@sentry/core/server';
+import { resolveDataCollectionOptions, ServerRuntimeClient } from '@sentry/core/server';
 import {
   type AsyncLocalStorageLookup,
   registerPrepareSpanScope,
@@ -41,9 +41,9 @@ export class NodeClient extends ServerRuntimeClient<NodeClientOptions> {
 
   public constructor(options: NodeClientOptions) {
     const serverName =
-      options.includeServerName === false
-        ? undefined
-        : options.serverName || global.process.env.SENTRY_NAME || os.hostname();
+      options.serverName ||
+      global.process.env.SENTRY_NAME ||
+      (resolveDataCollectionOptions(options).hostName ? os.hostname() : undefined);
 
     const clientOptions: ServerRuntimeClientOptions = {
       ...options,

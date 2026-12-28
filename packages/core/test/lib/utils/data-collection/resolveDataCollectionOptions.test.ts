@@ -13,6 +13,7 @@ describe('resolveDataCollectionOptions', () => {
     mcp: { inputs: true, outputs: true },
     databaseQueryData: true,
     queues: true,
+    hostName: true,
     stackFrameVariables: true,
     frameContextLines: 5,
   };
@@ -228,7 +229,7 @@ describe('resolveDataCollectionOptions', () => {
     it('always returns all fields', () => {
       const result = resolveDataCollectionOptions({});
 
-      expect(Object.keys(result)).toHaveLength(12);
+      expect(Object.keys(result)).toHaveLength(13);
       expect(result).toHaveProperty('userInfo');
       expect(result).toHaveProperty('cookies');
       expect(result).toHaveProperty('httpHeaders');
@@ -247,6 +248,7 @@ describe('resolveDataCollectionOptions', () => {
       expect(result).toHaveProperty('mcp.outputs');
       expect(result).toHaveProperty('databaseQueryData');
       expect(result).toHaveProperty('queues');
+      expect(result).toHaveProperty('hostName');
       expect(result).toHaveProperty('stackFrameVariables');
       expect(result).toHaveProperty('frameContextLines');
     });
