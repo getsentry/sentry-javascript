@@ -9,7 +9,6 @@ test('Instruments mysql in a page that queries the database while it renders', a
   const spansPromise = collectStreamedSpansUntilSegment(
     'nuxt-4',
     span => span.attributes['url.path']?.value === '/db-ssr',
-    // On Cloudflare, the mysql span can arrive after the segment span.
     isMysqlSpan,
   );
 
