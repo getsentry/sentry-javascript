@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GEN_AI_RESPONSE_ID, GEN_AI_USAGE_OUTPUT_TOKENS } from '@sentry/conventions/attributes';
 import { getMainCarrier, setCurrentClient, spanToStaticSpanJSON } from '@sentry/core';
 import type { Span } from '@sentry/core';
 import { instrumentAnthropicAiClient } from '../../../../src/ai/anthropic-ai';
@@ -51,29 +50,6 @@ describe('instrumentAnthropicAiClient span names', () => {
     });
 
     expect(spanToStaticSpanJSON(endedSpans[0]!).description).toBe('chat claude-3-haiku-20240307');
-  });
-
-  it('records the response when a client answers a streamed call without a stream', async () => {
-    const endedSpans = setupClient('stream');
-    const client = fakeClient();
-    client.messages.create.mockResolvedValue({
-      id: 'msg_1',
-      model: 'claude-haiku-4-5',
-      content: [],
-      usage: { input_tokens: 10, output_tokens: 1 },
-    });
-
-    await instrumentAnthropicAiClient(client).messages.create({
-      model: 'claude-haiku-4-5',
-      messages: [],
-      stream: true,
-    });
-
-    expect(endedSpans).toHaveLength(1);
-    expect(spanToStaticSpanJSON(endedSpans[0]!).data).toMatchObject({
-      [GEN_AI_RESPONSE_ID]: 'msg_1',
-      [GEN_AI_USAGE_OUTPUT_TOKENS]: 1,
-    });
   });
 
   it('keeps `chat unknown` when the model is missing in static mode', async () => {

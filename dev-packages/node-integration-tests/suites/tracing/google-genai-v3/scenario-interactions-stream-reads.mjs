@@ -35,7 +35,7 @@ async function drainReader(stream) {
 async function run() {
   const server = await startMockGoogleGenAIServer();
 
-  await Sentry.startSpan({ op: 'function', name: 'main' }, async () => {
+  await Sentry.startSpan({ op: 'function', name: 'main' }, async mainSpan => {
     const client = new GoogleGenAI({ apiKey: 'mock-api-key', httpOptions: { baseUrl: server.url } });
     const stream = input => client.interactions.create({ model: 'gemini-2.5-flash', input, stream: true });
 
@@ -45,6 +45,16 @@ async function run() {
 
     const [left, right] = (await stream('tee')).tee();
     await Promise.all([drainReader(left), drainReader(right)]);
+
+    const kept = await stream('values');
+    for await (const _event of kept.values({ preventCancel: true })) {
+      break;
+    }
+    let remainingEvents = 0;
+    for await (const _event of kept) {
+      remainingEvents++;
+    }
+    mainSpan.setAttribute('remaining_events', remainingEvents);
   });
 
   server.close();

@@ -243,29 +243,35 @@ describe.runIf(supports({ min: 22 }))('Google GenAI integration (v3)', () => {
     'scenario-interactions-stream-reads.mjs',
     'instrument.mjs',
     (createRunner, test) => {
-      test('ends streamed interaction spans read with getReader(), pipeThrough() and tee()', async () => {
+      test('ends streamed interaction spans read with getReader(), pipeThrough(), tee() and values()', async () => {
         const runner = createRunner().ignore('event');
         const spansPromise = runner.collectStreamedSpansUntilSegment('main');
 
         await runner.start().completed();
 
-        const spans = (await spansPromise).filter(span => span.attributes[SENTRY_ORIGIN]?.value === EXPECTED_ORIGIN);
+        const allSpans = await spansPromise;
+        // The SDK keeps the stream open after a `break` when read with `values({ preventCancel: true })`.
+        const mainSpan = allSpans.find(span => span.name === 'main');
+        expect(mainSpan!.attributes['remaining_events']?.value).toBe(3);
+
+        const spans = allSpans.filter(span => span.attributes[SENTRY_ORIGIN]?.value === EXPECTED_ORIGIN);
         const summary = spans.map(span => ({
           id: span.attributes[GEN_AI_RESPONSE_ID]?.value,
           status: span.status,
           streaming: span.attributes[GEN_AI_RESPONSE_STREAMING]?.value,
           totalTokens: span.attributes[GEN_AI_USAGE_TOTAL_TOKENS]?.value,
         }));
-        expect(summary).toHaveLength(3);
+        expect(summary).toHaveLength(4);
         expect(summary).toEqual(
-          expect.arrayContaining(
-            ['reader', 'pipe', 'tee'].map(input => ({
+          expect.arrayContaining([
+            ...['reader', 'pipe', 'tee'].map(input => ({
               id: `interaction-${input}`,
               status: 'ok',
               streaming: true,
               totalTokens: 16,
             })),
-          ),
+            { id: undefined, status: 'ok', streaming: true, totalTokens: undefined },
+          ]),
         );
       });
     },
