@@ -5,9 +5,9 @@ import type { SentryNitroModule, SentryNitroOptions } from '@sentry/server-utils
 export type { SentryNitroModule, SentryNitroOptions };
 
 /**
- * Nitro module that sets up Sentry for a Nitro app on Node.js. It imports `sentry.server.config.ts` before the
- * app's other plugins, captures the errors of the app and its tasks, turns on Nitro's tracing channels, adds
- * the build-time instrumentation of server-side dependencies, and uploads the server source maps.
+ * Nitro module that adds Sentry to a Nitro app (`nitro` >=3 <4) on Node.js. It captures the errors of the app and
+ * its tasks, adds tracing for requests, storage, databases and other server-side dependencies, and uploads the
+ * server source maps. Call `init()` in `sentry.server.config.ts`, which runs before the app's plugins.
  *
  * Use it in apps built with the Nitro CLI (`nitro build`). In apps built with Vite (`nitro/vite`), use
  * `sentryVitePlugin` from `@sentry/node/vite` instead.

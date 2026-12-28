@@ -9,9 +9,9 @@ import type { VitePlugin } from '@sentry/server-utils/orchestrion/vite';
 export type { SentryVitePluginOptions };
 
 /**
- * Vite plugin for apps that run on Bun. It uploads source maps, adds the build-time instrumentation of server-side
- * dependencies, and in a Nitro app (`nitro/vite`), sets up Sentry on the Nitro server, which then imports
- * `sentry.server.config.ts` with `init()` from `@sentry/bun`.
+ * Vite plugin for apps that run on Bun. It uploads source maps and adds tracing for server-side dependencies. In a
+ * Nitro app (`nitro` >=3 <4) built with `nitro/vite`, it also sets up Sentry on the Nitro server. Call `init()` from
+ * `@sentry/bun` in `sentry.server.config.ts` there.
  *
  * `vite dev` runs the Nitro server on Node by default, where Sentry stays off. To use Sentry in development, set
  * `devServer: { runner: 'bun-process' }` in your Nitro config.
