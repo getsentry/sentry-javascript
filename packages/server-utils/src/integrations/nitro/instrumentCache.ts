@@ -65,7 +65,7 @@ export function instrumentNitroCache<T extends NitroCacheStorage>(
         async span => {
           const result = await operation();
           if (method === 'get') {
-            span.setAttribute(CACHE_HIT, isFreshCacheEntry(result as NitroCacheEntry | null | undefined));
+            span.setAttribute(CACHE_HIT, isFreshCacheEntry(key, result as NitroCacheEntry | null | undefined));
           }
           return result;
         },
