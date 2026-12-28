@@ -29,6 +29,8 @@ async function run() {
   const first = fetch(`${appUrl}/first`);
   await firstCalledApi;
   await fetch(`${appUrl}/second`);
+  // Keeps the events in a fixed order.
+  await Sentry.flush();
   progress.emit('second-is-done');
   await first;
 
