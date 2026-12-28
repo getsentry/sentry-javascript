@@ -16,7 +16,7 @@ function transform(
   { id = ENTRY_ID, environment = 'ssr', autoInstrument = {} }: Record<string, unknown> = {},
 ): string | undefined {
   const plugin = makeTransformPlugin({
-    autoInstrument: { middleware: false, globalMiddleware: false, ...(autoInstrument as object) },
+    autoInstrument: { middleware: false, serverEntry: true, ...(autoInstrument as object) },
   }) as PluginWithTransform | undefined;
   return plugin?.transform.handler.call({ environment: { name: environment } }, code, id as string)?.code;
 }
@@ -88,11 +88,11 @@ describe('server entry rule', () => {
   });
 
   it.each([
-    ['another module', { id: '/app/src/server.ts' }],
-    ['a module of a package', { id: '/app/node_modules/pkg/server.ts?sentry-tunnel-original' }],
-    ['the client environment', { environment: 'client' }],
-    ['`serverEntry: false`', { autoInstrument: { serverEntry: false } }],
-  ])('does nothing in %s', (_name, options) => {
+    ['in another module', { id: '/app/src/server.ts' }],
+    ['in a module of a package', { id: '/app/node_modules/pkg/server.ts?sentry-tunnel-original' }],
+    ['in the client environment', { environment: 'client' }],
+    ['by default', { autoInstrument: { serverEntry: undefined } }],
+  ])('does nothing %s', (_name, options) => {
     expect(transform('export default { fetch: handle };', options)).toBeUndefined();
   });
 });

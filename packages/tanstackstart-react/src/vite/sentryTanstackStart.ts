@@ -40,17 +40,19 @@ export interface SentryTanstackStartOptions extends BuildTimeOptionsBase {
   /**
    * Automatic instrumentation of your app code at build time, by target.
    *
-   * - `middleware`: wraps global middlewares (`requestMiddleware` and `functionMiddleware`) in `createStart()`, and the
-   *   middlewares of routes and server functions, with Sentry instrumentation to capture performance data.
-   * - `globalMiddleware`: registers `sentryGlobalRequestMiddleware` and `sentryGlobalFunctionMiddleware` in
-   *   `createStart()`, to capture errors and trace server functions. The app needs a start entry (`src/start.ts`).
-   * - `serverEntry`: wraps the server entry with `wrapFetchWithSentry`, to connect server and client traces and to name
-   *   requests after their route. Works with and without a server entry (`src/server.ts`) in the app.
+   * - `middleware` (on by default): wraps global middlewares (`requestMiddleware` and `functionMiddleware`) in
+   *   `createStart()`, and the middlewares of routes and server functions, with Sentry instrumentation to capture
+   *   performance data.
+   * - `globalMiddleware` (off by default): registers `sentryGlobalRequestMiddleware` and
+   *   `sentryGlobalFunctionMiddleware` in `createStart()`, to capture errors and trace server functions. The app needs
+   *   a start entry (`src/start.ts`).
+   * - `serverEntry` (off by default): wraps the server entry with `wrapFetchWithSentry`, to connect server and client
+   *   traces and to name requests after their route. Works with and without a server entry (`src/server.ts`) in the app.
    *
    * Code that already uses these functions by hand is left alone.
    *
    * Set to `false` to turn off all targets, or pass an object to turn single targets on or off. The targets that the
-   * object does not name stay on. Turn off `middleware` if you prefer to wrap middlewares manually using
+   * object does not name keep their default. Turn off `middleware` if you prefer to wrap middlewares manually using
    * `wrapMiddlewaresWithSentry`.
    *
    * @default true

@@ -13,6 +13,7 @@ export default defineConfig({
       // A fixed path in the `static` variant, otherwise the one derived from the DSN.
       tunnelRoute: process.env.E2E_TEST_TUNNEL_ROUTE || true,
       sourcemaps: { disable: true },
+      autoInstrument: { globalMiddleware: true, serverEntry: true },
     }),
   ],
 });

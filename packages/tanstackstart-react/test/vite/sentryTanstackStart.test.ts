@@ -335,10 +335,9 @@ describe('sentryTanstackStart()', () => {
   });
 
   it.each([
+    [{}, false],
     [{ autoInstrument: false }, false],
-    [{ autoInstrument: { serverEntry: false } }, false],
-    [{ autoInstrument: { middleware: false } }, true],
-    [{ autoInstrumentMiddleware: false }, true],
+    [{ autoInstrument: { serverEntry: true } }, true],
   ])('passes the `serverEntry` target of %o to the server entry plugin', (options, serverEntry) => {
     sentryTanstackStart(options);
 
@@ -353,7 +352,7 @@ describe('sentryTanstackStart()', () => {
       sentryTanstackStart(options);
 
       expect(getRuntimeRelease).toHaveBeenCalledWith(options);
-      expect(makeServerEntryTunnelPlugin).toHaveBeenCalledWith(undefined, expect.any(Function), 'my-app@1.2.3', true);
+      expect(makeServerEntryTunnelPlugin).toHaveBeenCalledWith(undefined, expect.any(Function), 'my-app@1.2.3', false);
       expect(makeServerInstrumentationPlugin).toHaveBeenCalledWith({ debug: undefined, release: 'my-app@1.2.3' });
       expect(makeAddSentryVitePlugin).toHaveBeenCalledWith(
         {
@@ -369,7 +368,7 @@ describe('sentryTanstackStart()', () => {
 
       sentryTanstackStart(options);
 
-      expect(makeServerEntryTunnelPlugin).toHaveBeenCalledWith(undefined, expect.any(Function), undefined, true);
+      expect(makeServerEntryTunnelPlugin).toHaveBeenCalledWith(undefined, expect.any(Function), undefined, false);
       expect(makeAddSentryVitePlugin).toHaveBeenCalledWith(options, expect.any(Object));
     });
 
@@ -379,7 +378,7 @@ describe('sentryTanstackStart()', () => {
       sentryTanstackStart({ release: { name: 'my-app@1.2.3' } });
 
       expect(getRuntimeRelease).not.toHaveBeenCalled();
-      expect(makeServerEntryTunnelPlugin).toHaveBeenCalledWith(undefined, expect.any(Function), undefined, true);
+      expect(makeServerEntryTunnelPlugin).toHaveBeenCalledWith(undefined, expect.any(Function), undefined, false);
     });
   });
 
@@ -422,7 +421,7 @@ describe('sentryTanstackStart()', () => {
         options.tunnelRoute,
         expect.any(Function),
         undefined,
-        true,
+        false,
       );
     });
 

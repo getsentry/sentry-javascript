@@ -114,7 +114,7 @@ function injectMetaTagsInResponse(originalResponse: Response): Response {
 
 /**
  * This function can be used to wrap the server entry request handler to add tracing to server-side functionality.
- * The `sentryTanstackStart` Vite plugin wraps the server entry with it, unless the server entry uses it already.
+ * With `autoInstrument: { serverEntry: true }`, the `sentryTanstackStart` Vite plugin wraps the server entry with it.
  * To wrap it yourself, define a server entry point in your application and pass the request handler to the `createServerEntry` function.
  * For more information about the server entry point, see the [TanStack Start documentation](https://tanstack.com/start/docs/server-entry).
  *

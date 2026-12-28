@@ -272,7 +272,7 @@ function registerGlobalMiddlewares({ ast, id, state }: RuleContext, debug: boole
 export function resolveAutoInstrumentTargets(options: TransformPluginOptions): AutoInstrumentTargets {
   // TODO(v12): remove the deprecated option
   const middleware = options.autoInstrument === undefined ? (options.autoInstrumentMiddleware ?? true) : true;
-  return resolveAutoInstrument(options.autoInstrument, { middleware, globalMiddleware: true, serverEntry: true });
+  return resolveAutoInstrument(options.autoInstrument, { middleware, globalMiddleware: false, serverEntry: false });
 }
 
 const MANUAL_HINT = 'To instrument these middlewares, use wrapMiddlewaresWithSentry() manually.';
