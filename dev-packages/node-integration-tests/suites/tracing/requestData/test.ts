@@ -1,3 +1,4 @@
+import { HTTP_REQUEST_HEADER_KEY_BASE, URL_PATH, USER_AGENT_ORIGINAL } from '@sentry/conventions/attributes';
 import { afterAll, describe, expect } from 'vitest';
 import { cleanupChildProcesses, createEsmAndCjsTests } from '../../../utils/runner';
 
@@ -90,9 +91,9 @@ describe('requestData', () => {
             span: container => {
               const serverSpan = container.items.find(item => item.is_segment);
 
-              expect(serverSpan?.attributes['url.path']?.value).toBe('/test');
-              expect(serverSpan?.attributes['http.request.header.user-agent']).toBeUndefined();
-              expect(serverSpan?.attributes['user_agent.original']).toBeUndefined();
+              expect(serverSpan?.attributes[URL_PATH]?.value).toBe('/test');
+              expect(serverSpan?.attributes[`${HTTP_REQUEST_HEADER_KEY_BASE}.user-agent`]).toBeUndefined();
+              expect(serverSpan?.attributes[USER_AGENT_ORIGINAL]).toBeUndefined();
             },
           })
           .start();
