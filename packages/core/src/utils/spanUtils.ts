@@ -271,7 +271,7 @@ export function getSpanName(span: Span): string {
   if (spanIsSentrySpan(span)) {
     return span.getName();
   }
-  return spanToStaticSpanJSON(span).description ?? '';
+  return spanToJSON(span).name;
 }
 
 /**

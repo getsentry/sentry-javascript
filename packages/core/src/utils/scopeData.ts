@@ -5,7 +5,7 @@ import type { Breadcrumb } from '../types/breadcrumb';
 import type { Event } from '../types/event';
 import type { Span } from '../types/span';
 import { merge } from './merge';
-import { getRootSpan, getSpanName, spanToTraceContext } from './spanUtils';
+import { getRootSpan, spanToStaticSpanJSON, spanToTraceContext } from './spanUtils';
 
 /**
  * Applies data from the scope to the event and runs all event processors on it.
@@ -21,55 +21,22 @@ export function applyScopeDataToEvent(event: Event, data: ScopeData): void {
 
 /** Merge data of two scopes together. */
 export function mergeScopeData(data: ScopeData, mergeData: ScopeData): void {
-  const {
-    extra,
-    tags,
-    attributes,
-    user,
-    contexts,
-    level,
-    sdkProcessingMetadata,
-    breadcrumbs,
-    fingerprint,
-    eventProcessors,
-    attachments,
-    propagationContext,
-    transactionName,
-  } = mergeData;
-
-  mergeAndOverwriteScopeData(data, 'extra', extra);
-  mergeAndOverwriteScopeData(data, 'tags', tags);
-  mergeAndOverwriteScopeData(data, 'attributes', attributes);
-  mergeAndOverwriteScopeData(data, 'user', user);
-  mergeAndOverwriteScopeData(data, 'contexts', contexts);
-
-  data.sdkProcessingMetadata = merge(data.sdkProcessingMetadata, sdkProcessingMetadata, 2);
-
-  if (level) {
-    data.level = level;
+  for (const key of ['extra', 'tags', 'attributes', 'user', 'contexts'] as const) {
+    mergeAndOverwriteScopeData(data, key, mergeData[key]);
   }
 
-  if (transactionName) {
-    data.transactionName = transactionName;
+  data.sdkProcessingMetadata = merge(data.sdkProcessingMetadata, mergeData.sdkProcessingMetadata, 2);
+  data.level = mergeData.level || data.level;
+  data.transactionName = mergeData.transactionName || data.transactionName;
+
+  for (const key of ['breadcrumbs', 'fingerprint', 'eventProcessors', 'attachments'] as const) {
+    const current = data[key] as unknown[];
+    const added = mergeData[key] as unknown[];
+    // This runs for every span, log and metric, so only copy when both sides have entries
+    (data[key] as unknown[]) = !current.length ? added : added.length ? [...current, ...added] : current;
   }
 
-  if (breadcrumbs.length) {
-    data.breadcrumbs = [...data.breadcrumbs, ...breadcrumbs];
-  }
-
-  if (fingerprint.length) {
-    data.fingerprint = [...data.fingerprint, ...fingerprint];
-  }
-
-  if (eventProcessors.length) {
-    data.eventProcessors = [...data.eventProcessors, ...eventProcessors];
-  }
-
-  if (attachments.length) {
-    data.attachments = [...data.attachments, ...attachments];
-  }
-
-  data.propagationContext = { ...data.propagationContext, ...propagationContext };
+  data.propagationContext = { ...data.propagationContext, ...mergeData.propagationContext };
 }
 
 /**
@@ -112,26 +79,6 @@ export function getCombinedScopeData(isolationScope: Scope | undefined, currentS
   isolationScope && mergeScopeData(scopeData, isolationScope.getScopeData());
   currentScope && mergeScopeData(scopeData, currentScope.getScopeData());
   return scopeData;
-}
-
-/**
- * Like {@link getCombinedScopeData}, but only merges the data that spans use.
- * This runs for every span that ends, so it does not copy breadcrumbs, event processors or request data.
- */
-export function getCombinedSpanScopeData(
-  isolationScope: Scope | undefined,
-  currentScope: Scope | undefined,
-): Pick<ScopeData, 'user' | 'attributes' | 'contexts'> {
-  let { user, attributes, contexts } = getGlobalScope().getScopeData();
-  for (const scope of [isolationScope, currentScope]) {
-    if (scope) {
-      const scopeData = scope.getScopeData();
-      user = merge(user, scopeData.user, 1);
-      attributes = merge(attributes, scopeData.attributes, 1);
-      contexts = merge(contexts, scopeData.contexts, 1);
-    }
-  }
-  return { user, attributes, contexts };
 }
 
 function applyDataToEvent(event: Event, data: ScopeData): void {
@@ -188,7 +135,7 @@ export function applySpanToEvent(event: Event, span: Span): void {
   };
 
   const rootSpan = getRootSpan(span);
-  const transactionName = getSpanName(rootSpan);
+  const transactionName = spanToStaticSpanJSON(rootSpan).description;
   if (transactionName && !event.transaction && event.type === 'transaction') {
     event.transaction = transactionName;
   }

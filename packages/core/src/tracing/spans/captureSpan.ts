@@ -2,8 +2,8 @@ import type { RawAttributes } from '../../attributes';
 import type { Client } from '../../client';
 import type { ScopeData } from '../../scope';
 import { SEMANTIC_ATTRIBUTE_SENTRY_CUSTOM_SPAN_NAME } from '../../semanticAttributes';
-import type { SerializedStreamedSpan, Span, SpanAttributeValue, SpanJSON, StreamedSpanJSON } from '../../types/span';
-import { getCombinedSpanScopeData } from '../../utils/scopeData';
+import type { SerializedStreamedSpan, Span, SpanJSON, StreamedSpanJSON } from '../../types/span';
+import { getCombinedScopeData } from '../../utils/scopeData';
 import {
   getSpanName,
   INTERNAL_getSegmentSpan,
@@ -59,7 +59,7 @@ export function captureSpan(span: Span, client: Client): SerializedStreamedSpanW
 
   const { isolationScope: spanIsolationScope, scope: spanScope } = getCapturedScopesOnSpan(span);
 
-  const finalScopeData = getCombinedSpanScopeData(spanIsolationScope, spanScope);
+  const finalScopeData = getCombinedScopeData(spanIsolationScope, spanScope);
 
   // avoid overwriting any previously set attributes (from users or potentially our SDK instrumentation)
   safeSetSpanJSONAttributes(spanJSON, commonSpanAttributes(segmentSpan, segmentName, client, finalScopeData));
@@ -100,7 +100,7 @@ export function captureSpan(span: Span, client: Client): SerializedStreamedSpanW
   };
 }
 
-function applyScopeToSegmentSpan(segmentSpanJSON: StreamedSpanJSON, scopeData: Pick<ScopeData, 'contexts'>): void {
+function applyScopeToSegmentSpan(segmentSpanJSON: StreamedSpanJSON, scopeData: ScopeData): void {
   const contextAttributes = scopeContextsToSpanAttributes(scopeData.contexts);
   safeSetSpanJSONAttributes(segmentSpanJSON, contextAttributes);
 }
@@ -110,7 +110,7 @@ function applyScopeToSegmentSpan(segmentSpanJSON: StreamedSpanJSON, scopeData: P
  * If an attribute already exists, it will not be overwritten.
  */
 export function safeSetSpanJSONAttributes(
-  spanJSON: StreamedSpanJSON,
+  spanJSON: Pick<StreamedSpanJSON, 'attributes'>,
   newAttributes: RawAttributes<Record<string, unknown>>,
 ): void {
   const originalAttributes = spanJSON.attributes ?? (spanJSON.attributes = {});
@@ -135,7 +135,7 @@ function commonSpanAttributes(
   segmentSpan: Span,
   segmentName: string,
   client: Client,
-  scopeData: Pick<ScopeData, 'user' | 'attributes'>,
+  scopeData: ScopeData,
   // TODO(standalone): remove this param (always include scope attributes) once the static (transaction)
   // trace lifecycle is dropped and standalone spans no longer need to look transaction-shaped.
   includeScopeAttributes = true,
@@ -178,16 +178,12 @@ export function captureStandaloneSpanWithStaticCallback(
   const segmentSpan = INTERNAL_getSegmentSpan(span);
 
   const { isolationScope: spanIsolationScope, scope: spanScope } = getCapturedScopesOnSpan(span);
-  const finalScopeData = getCombinedSpanScopeData(spanIsolationScope, spanScope);
+  const finalScopeData = getCombinedScopeData(spanIsolationScope, spanScope);
 
   // Skip scope attributes: their `{ unit, value }` shape is unexpected for a static callback, and like
   // transactions, standalone spans don't get them.
   const commonAttributes = commonSpanAttributes(segmentSpan, getSpanName(segmentSpan), client, finalScopeData, false);
-  Object.entries(commonAttributes).forEach(([key, value]) => {
-    if (value != null && !(key in spanJSON.data)) {
-      spanJSON.data[key] = value as SpanAttributeValue;
-    }
-  });
+  safeSetSpanJSONAttributes({ attributes: spanJSON.data }, commonAttributes);
 
   const processedSpan = applyBeforeSendSpanCallback(spanJSON, beforeSendSpan);
 
