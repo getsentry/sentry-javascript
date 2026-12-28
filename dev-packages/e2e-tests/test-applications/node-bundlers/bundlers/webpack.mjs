@@ -9,7 +9,7 @@ export function bundle({ entry, outDir, external, plugins }) {
         target: 'node',
         experiments: { topLevelAwait: true, outputModule: true },
         externalsType: 'module',
-        externals: external ? { graphql: 'module graphql' } : {},
+        externals: external ? { graphql: 'module graphql', koa: 'module koa' } : {},
         output: {
           path: outDir,
           filename: 'main.mjs',

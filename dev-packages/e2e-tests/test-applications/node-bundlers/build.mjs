@@ -1,9 +1,9 @@
 // Bundles the entrypoint for every target four ways, each a directly-runnable bundle:
-//   - `plain` / `plugin`:                   graphql inlined. Only `plugin` (with the Sentry plugin)
-//                                           build-time instruments it. Run without `--import`.
-//   - `plain-external` / `plugin-external`: graphql kept external, so it is resolved from node_modules
-//                                           at runtime and the `--import` hook can transform it as it
-//                                           loads. Run with `--import`.
+//   - `plain` / `plugin`:                   libraries inlined. Only `plugin` (with the Sentry plugin)
+//                                           build-time instruments them. Run without `--import`.
+//   - `plain-external` / `plugin-external`: libraries kept external, so they are resolved from node_modules
+//                                           at runtime and the `--import` hook can transform them as they
+//                                           load. Run with `--import`.
 // Kept unminified so the injected snippet keeps its identifiers.
 import { rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';

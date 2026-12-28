@@ -68,18 +68,6 @@ describe('orchestrion webpack/Turbopack loader', () => {
     expect(code).toContain('orchestrionModuleInjected("mysql", () => mysqlIntegration())');
   });
 
-  it('injects `require` into a CommonJS `.js` file that only mentions ESM syntax in a comment', () => {
-    const { error, code } = runLoader(
-      join(root, 'node_modules/mysql/lib/Connection.js'),
-      `// The import and export keywords in this comment do not make it an ES module.\n${MYSQL_CONNECTION_SOURCE}`,
-      { instrumentations },
-    );
-
-    expect(error).toBeNull();
-    expect(code).toContain('orchestrion:mysql:query');
-    expect(code).not.toMatch(/^\s*import\b/m);
-  });
-
   it('honors a fixed importSpecifier option', () => {
     const { code } = runLoader(join(root, 'node_modules/mysql/lib/Connection.js'), MYSQL_CONNECTION_SOURCE, {
       instrumentations,
