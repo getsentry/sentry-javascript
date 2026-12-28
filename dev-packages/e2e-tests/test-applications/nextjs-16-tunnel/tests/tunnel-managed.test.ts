@@ -19,7 +19,12 @@ function isTunnelPath(pathname: string): boolean {
 
 test('sends the pageload span through the managed tunnel under the base path', async ({ page, baseURL }) => {
   const pageloadSpanPromise = waitForStreamedSpan('nextjs-16-tunnel', span => {
-    return getSpanOp(span) === 'pageload' && span.is_segment;
+    // The page of the cookie test loads at the same time and throws an error, so tell the pageloads apart by the query.
+    return (
+      getSpanOp(span) === 'pageload' &&
+      span.is_segment &&
+      !!getStringAttribute(span, URL_FULL)?.endsWith('?test=pageload')
+    );
   });
   const tunnelResponsePromise = page.waitForResponse(
     response =>
@@ -28,7 +33,7 @@ test('sends the pageload span through the managed tunnel under the base path', a
       (response.request().postData() ?? '').includes('pageload'),
   );
 
-  await page.goto(BASE_PATH);
+  await page.goto(`${BASE_PATH}?test=pageload`);
 
   const tunnelResponse = await tunnelResponsePromise;
   const pageloadSpan = await pageloadSpanPromise;

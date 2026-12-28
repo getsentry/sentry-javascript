@@ -20,10 +20,19 @@ function isTunnelPath(pathname: string): boolean {
     : /^\/[a-z0-9]{1,7}$/.test(pathname);
 }
 
+// The tests load the same page at the same time, and the page of the cookie test throws an error. So the tests that
+// check a pageload span tell theirs apart by the query string.
+function isPageloadSpan(span: SerializedStreamedSpan, search: string): boolean {
+  return (
+    getSpanOp(span) === 'pageload' &&
+    span.name === '/' &&
+    span.is_segment &&
+    !!getStringAttribute(span, URL_FULL)?.endsWith(search)
+  );
+}
+
 test('sends the pageload span through the tunnel route', async ({ page, baseURL }) => {
-  const pageloadSpanPromise = waitForStreamedSpan('nextjs-16-tunnel', span => {
-    return getSpanOp(span) === 'pageload' && span.name === '/' && span.is_segment;
-  });
+  const pageloadSpanPromise = waitForStreamedSpan('nextjs-16-tunnel', span => isPageloadSpan(span, '?test=pageload'));
   const tunnelResponsePromise = page.waitForResponse(
     response =>
       response.request().method() === 'POST' &&
@@ -31,7 +40,7 @@ test('sends the pageload span through the tunnel route', async ({ page, baseURL 
       (response.request().postData() ?? '').includes('pageload'),
   );
 
-  await page.goto('/');
+  await page.goto('/?test=pageload');
 
   const tunnelResponse = await tunnelResponsePromise;
   const pageloadSpan = await pageloadSpanPromise;
@@ -42,17 +51,13 @@ test('sends the pageload span through the tunnel route', async ({ page, baseURL 
 });
 
 test('sends the pageload spans of every page load through the tunnel route', async ({ page }) => {
-  const firstPageloadPromise = waitForStreamedSpan('nextjs-16-tunnel', span => {
-    return getSpanOp(span) === 'pageload' && span.name === '/' && span.is_segment;
-  });
+  const firstPageloadPromise = waitForStreamedSpan('nextjs-16-tunnel', span => isPageloadSpan(span, '?test=reload'));
 
-  await page.goto('/');
+  await page.goto('/?test=reload');
 
   expect((await firstPageloadPromise).status).toBe('ok');
 
-  const secondPageloadPromise = waitForStreamedSpan('nextjs-16-tunnel', span => {
-    return getSpanOp(span) === 'pageload' && span.name === '/' && span.is_segment;
-  });
+  const secondPageloadPromise = waitForStreamedSpan('nextjs-16-tunnel', span => isPageloadSpan(span, '?test=reload'));
 
   await page.reload();
 
