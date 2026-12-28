@@ -4,7 +4,7 @@
 // orchestrion range (`>=14.0.0 <17`). The conventional `runWorkload` export lets the shared `entry.mjs`
 // stay library-agnostic.
 //
-// Bundlers pick the ES module build of graphql, and koa is CommonJS only, so this covers both formats.
+// Bundlers pick the ES module build of graphql, while the code of koa is CommonJS, so this covers both.
 import { once } from 'node:events';
 import { buildSchema, graphql } from 'graphql';
 import Koa from 'koa';
