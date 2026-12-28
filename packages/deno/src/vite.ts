@@ -1,4 +1,5 @@
 import { createSentryBuildPluginManager } from '@sentry/bundler-plugins/core';
+import { createTransformPlugin, createVoidMiddlewareRule } from '@sentry/bundler-plugins/rewriter';
 import { sentryVitePlugin as sentryViteBundlerPlugin } from '@sentry/bundler-plugins/vite';
 import type { SentryVitePluginOptions as SentryVitePluginOptionsBase } from '@sentry/bundler-plugins/vite';
 import { getNitroOptions, sentryNitroVitePlugins } from '@sentry/server-utils/nitro/vite';
@@ -23,9 +24,9 @@ export type SentryVitePluginOptions = SentryVitePluginOptionsBase & {
 };
 
 /**
- * Vite plugin for apps that run on Deno (v2.9 and above). It uploads source maps, adds the build-time instrumentation
- * of server-side dependencies, and in a Nitro app (`nitro/vite`), sets up Sentry on the Nitro server, which then
- * imports `sentry.server.config.ts` with `init()` from `@sentry/deno`.
+ * Vite plugin for apps that run on Deno (v2.9 and above). It uploads source maps and adds tracing for server-side
+ * dependencies. In a Nitro app (`nitro` >=3 <4) built with `nitro/vite`, it also sets up Sentry on the Nitro server.
+ * Call `init()` from `@sentry/deno` in `sentry.server.config.ts` there.
  *
  * `vite dev` runs the Nitro server on Node by default, where Sentry stays off. To use Sentry in development, set
  * `devServer: { runner: 'deno-process' }` in your Nitro config.
@@ -43,6 +44,7 @@ export function sentryVitePlugin(options?: SentryVitePluginOptions): VitePlugin[
   return [
     ...bundlerPlugins,
     sentryOrchestrionPlugin(options),
+    createTransformPlugin('vite', [createVoidMiddlewareRule('@sentry/deno')]) as VitePlugin,
     // Without a build plugin manager, the Nitro module leaves the server source maps and release alone, like
     // `disable: true` does for the client.
     ...sentryNitroVitePlugins(
