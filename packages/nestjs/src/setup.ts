@@ -1,4 +1,6 @@
 import type { ArgumentsHost, CallHandler, DynamicModule, ExecutionContext, NestInterceptor } from '@nestjs/common';
+// A namespace import, because `IntrinsicException` is an export only from Nest 11 on.
+import * as NestCommon from '@nestjs/common';
 import { Catch, Global, HttpException, Injectable, Logger, Module } from '@nestjs/common';
 import { APP_INTERCEPTOR, BaseExceptionFilter } from '@nestjs/core';
 import { SENTRY_OP, SENTRY_ORIGIN, WEBSOCKET_EVENT_NAME, WEBSOCKET_NAMESPACE } from '@sentry/conventions/attributes';
@@ -15,9 +17,11 @@ import {
   withIsolationScope,
 } from '@sentry/core';
 import type { ReflectWithMetadata } from './helpers';
-import { isExpectedError, isWsOrRpcException } from './helpers';
+import { isExpectedError, isWsOrRpcException, setIntrinsicExceptionClass } from './helpers';
 import type { Observable as InstrumentedObservable } from './observable';
 import { instrumentObservable } from './observable';
+
+setIntrinsicExceptionClass('IntrinsicException' in NestCommon ? NestCommon.IntrinsicException : undefined);
 
 // `@nestjs/websockets`' metadata key for the `@WebSocketGateway()` options.
 const GATEWAY_OPTIONS = 'websockets:gateway_options';

@@ -2,6 +2,9 @@ import { IntrinsicException } from '@nestjs/common';
 import { SubscribeMessage, WebSocketGateway, WsException } from '@nestjs/websockets';
 import * as Sentry from '@sentry/nestjs';
 
+// A minifier renames classes, so the SDK must not depend on the name of `IntrinsicException`.
+Object.defineProperty(IntrinsicException, 'name', { value: 'a' });
+
 class ExpectedIntrinsicException extends IntrinsicException {}
 
 @WebSocketGateway()
