@@ -393,7 +393,10 @@ describe('captureLogEvent', () => {
 
     captureLogEvent({ level: 'info', message: 'test', attributes: { object: { foo: 'bar' } } }, scope);
 
-    expect(beforeSendLog.mock.calls[0]?.[0].attributes).toEqual({ object: { foo: 'bar' } });
+    expect(beforeSendLog).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ attributes: { object: { foo: 'bar' } } }),
+    );
     expect(getLogBuffer(client)?.[0]?.attributes).toEqual({
       object: { value: '{"foo":"bar"}', type: 'string' },
       'sentry.timestamp.sequence': { value: expect.any(Number), type: 'integer' },

@@ -951,7 +951,7 @@ describe('native Void app', () => {
       /__SENTRY__\._INTERNAL_wrapUnlessInstrumented\(__SENTRY__\.withSentry, \(\) => undefined, \w*Other\w*\)/,
     );
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0]?.[0]).toContain('Could not auto-instrument Absent.');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('Could not auto-instrument Absent.'));
   });
 });
 
