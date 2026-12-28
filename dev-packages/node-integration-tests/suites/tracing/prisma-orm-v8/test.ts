@@ -1,7 +1,13 @@
 import type { SerializedStreamedSpan, SerializedStreamedSpanContainer } from '@sentry/core';
-import { afterAll, describe, expect } from 'vitest';
+import { join } from 'node:path';
+import { afterAll, describe, expect, test } from 'vitest';
 import { supports } from '../../../utils';
-import { cleanupChildProcesses, createEsmAndCjsTests, describeWithDockerCompose } from '../../../utils/runner';
+import {
+  cleanupChildProcesses,
+  createEsmAndCjsTests,
+  createRunner,
+  describeWithDockerCompose,
+} from '../../../utils/runner';
 
 afterAll(() => {
   cleanupChildProcesses();
@@ -112,5 +118,28 @@ describe.runIf(supports({ min: 22 }))('Prisma ORM v8 Tests', () => {
         copyPaths: ['prisma'],
       },
     );
+  });
+});
+
+// The scenario asserts whether the runtime hook transformed Prisma. Before Node 24.13 the ESM hook runs on
+// another thread, which cannot see the client, so it always transforms.
+describe.runIf(supports({ min: 24 }))('Prisma ORM v8 without the default Prisma integration', () => {
+  const instrument = join(__dirname, 'instrument-without-prisma.mjs');
+
+  test('does not transform Prisma', async () => {
+    await createRunner(__dirname, 'scenario-load.mjs')
+      .withInstrument(instrument)
+      .ensureNoErrorOutput()
+      .start()
+      .completed();
+  });
+
+  test('transforms Prisma when the integration is added after init()', async () => {
+    await createRunner(__dirname, 'scenario-load.mjs')
+      .withInstrument(instrument)
+      .withEnv({ ADD_PRISMA_AFTER_INIT: '1' })
+      .ensureNoErrorOutput()
+      .start()
+      .completed();
   });
 });

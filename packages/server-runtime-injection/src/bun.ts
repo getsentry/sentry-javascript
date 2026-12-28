@@ -6,7 +6,7 @@ import { SENTRY_RUNTIME_INSTRUMENTATIONS } from '@sentry/server-utils/orchestrio
 import { create } from '@apm-js-collab/code-transformer';
 import { emitDiagnostics } from '@apm-js-collab/tracing-hooks/lib/diagnostics.js';
 import getPackageVersion from '@apm-js-collab/tracing-hooks/lib/get-package-version.js';
-import { getPackageType, installDiagnosticsHook } from './register';
+import { getPackageType, installDiagnosticsHook, isUnusedPrismaClient } from './register';
 
 type BunOnLoad = (
   options: { filter: RegExp },
@@ -81,6 +81,9 @@ function registerBunPlugin(bun: BunRuntime): void {
     setup(build) {
       build.onLoad({ filter }, ({ path }) => {
         const url = pathToFileURL(path).href;
+        if (isUnusedPrismaClient(url)) {
+          return undefined;
+        }
         let moduleName: string | undefined;
         try {
           const [, dir, name, file] = PACKAGE_FILE_REGEXP.exec(path) ?? [];

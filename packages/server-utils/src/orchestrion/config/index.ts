@@ -60,7 +60,9 @@ import { vercelAiConfig } from './vercel-ai';
  * so the transform is all-or-nothing: whenever orchestrion is enabled, all of
  * these are injected. The channel LISTENERS may live elsewhere (e.g. the NestJS
  * one lives in `@sentry/nestjs`), but the config that decides what gets
- * transformed is centralized here.
+ * transformed is centralized here. The one exception is the runtime loader, which
+ * skips the large Prisma 8 client when the current client has no Prisma
+ * integration (see `isUnusedPrismaClient` in `@sentry/server-runtime-injection`).
  *
  * This module MUST stay pure, stateless data. It is loaded in more than one realm
  * at once — the build-time bundler plugin inlines it into the server chunk, while

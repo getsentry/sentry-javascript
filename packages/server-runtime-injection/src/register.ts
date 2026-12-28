@@ -93,6 +93,29 @@ function withDenoFormats(loadHook: Function): Function {
     });
 }
 
+// The `/node_modules/` prefix keeps app files with the same name out.
+const PRISMA_ORM_CLIENT_PATH = '/node_modules/@prisma/orm-family-sql/dist/orm-client.mjs';
+
+/**
+ * Whether `url` is the Prisma 8 ORM client while the current client has no Prisma integration. The file is so large
+ * that its transform delays startup by hundreds of milliseconds, so it is skipped when nothing listens. Without a
+ * client (a preload before `init()`) this is `false`, because the integration can still be added.
+ */
+export function isUnusedPrismaClient(url: string): boolean {
+  if (!url.includes(PRISMA_ORM_CLIENT_PATH)) {
+    return false;
+  }
+  const client = getClient();
+  if (!client || client.getIntegrationByName('Prisma')) {
+    return false;
+  }
+  debug.log(
+    '[instrumentation] Not instrumenting Prisma, because the Prisma integration is not enabled. ' +
+      'To get Prisma spans, add `prismaIntegration()` before Prisma loads.',
+  );
+  return true;
+}
+
 /**
  * Emit an always-on warning. Unlike `debug.warn` (gated behind `debug: true`), this reaches every
  * user — otherwise a broken transform silently records no channel-based spans.
@@ -238,7 +261,9 @@ export function registerDiagnosticsChannelInjection(): void {
     if (typeof mod.registerHooks === 'function' && stableSyncHooks) {
       initialize({ instrumentations: SENTRY_RUNTIME_INSTRUMENTATIONS });
       const filesLoadedByHook = new Map<string, string>();
-      const loadHook = globalAny.Deno ? withDenoFormats(load) : load;
+      const loadUnlessUnused = (url: string, context: unknown, nextLoad: Function): unknown =>
+        isUnusedPrismaClient(url) ? nextLoad(url, context) : load(url, context, nextLoad);
+      const loadHook = globalAny.Deno ? withDenoFormats(loadUnlessUnused) : loadUnlessUnused;
       mod.registerHooks({
         resolve,
         load: (url: string, context: { format?: string }, nextLoad: Function) => {
@@ -270,7 +295,7 @@ export function registerDiagnosticsChannelInjection(): void {
         filesLoadedByHook.delete(url);
         const alreadyTransformed =
           loadedSourceHash !== undefined && loadedSourceHash === createHash('sha256').update(content).digest('hex');
-        const compile = alreadyTransformed ? originalCompile : patchedCompile;
+        const compile = alreadyTransformed || isUnusedPrismaClient(url) ? originalCompile : patchedCompile;
         return compile.call(this, content, filename, ...args);
       };
       debug.log('Registered diagnostics-channel injection via Module.registerHooks()');
