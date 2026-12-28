@@ -3,7 +3,7 @@ import { getClient } from '../currentScopes';
 import type { HandlerDataFetch } from '../types/instrument';
 import type { WebFetchHeaders } from '../types/webfetchapi';
 import { setFetchErrorStack, setFetchErrorUrlHost } from '../utils/eventbuilder';
-import { isError, isObjectLike, isRequest } from '../utils/is';
+import { isError, isObjectLike, isRequest, isThenable } from '../utils/is';
 import { isBrowser } from '../utils/isBrowser';
 import { addNonEnumerableProperty, fill } from '../utils/object';
 import { isNativeFunction, supportsNativeFetch } from '../utils/supports';
@@ -90,18 +90,40 @@ function instrumentFetch(onFetchResolved?: (response: Response) => void): void {
           });
         }
 
-        return Reflect.apply(target, GLOBAL_OBJ, args).then(
-          async (response: Response) => {
-            if (onFetchResolved) {
-              onFetchResolved(response);
-            } else {
-              triggerHandlers('fetch', {
-                ...handlerData,
-                endTimestamp: timestampInSeconds() * 1000,
-                response,
-              });
-            }
+        const handleResponse = (response: Response): void => {
+          if (onFetchResolved) {
+            onFetchResolved(response);
+          } else {
+            triggerHandlers('fetch', {
+              ...handlerData,
+              endTimestamp: timestampInSeconds() * 1000,
+              response,
+            });
+          }
+        };
 
+        // A `fetch` wrapped before the SDK instrumented it (by a host, an extension or a WebView) may
+        // throw synchronously or return a non-promise. The app must still get that outcome unchanged.
+        let fetchResult: Promise<Response>;
+        try {
+          fetchResult = Reflect.apply(target, GLOBAL_OBJ, args);
+        } catch (error) {
+          triggerHandlers('fetch', {
+            ...handlerData,
+            endTimestamp: timestampInSeconds() * 1000,
+            error,
+          });
+          throw error;
+        }
+
+        if (!isThenable(fetchResult)) {
+          handleResponse(fetchResult);
+          return fetchResult;
+        }
+
+        return fetchResult.then(
+          async (response: Response) => {
+            handleResponse(response);
             return response;
           },
           (error: Error) => {
