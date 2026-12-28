@@ -1,7 +1,7 @@
 import { resolveSourceMapsFeatures } from '@sentry/core';
 import type { VitePlugin } from '../orchestrion/bundler/vite';
 import { createSentryNitroModule } from './module';
-import type { SentryNitroModule, SentryNitroOptions } from './module';
+import type { SentryNitroModule, SentryNitroOptions, SentryNitroRuntime } from './module';
 import type { CreateNitroBuildPluginManager } from './sourceMaps';
 
 export type SentryNitroVitePluginOptions = Pick<SentryNitroOptions, 'serverConfigFile'>;
@@ -48,10 +48,11 @@ export function getNitroOptions(options: SentryVitePluginOptionsForNitro = {}): 
 export function sentryNitroVitePlugins(
   options: SentryNitroOptions,
   createBuildPluginManager: CreateNitroBuildPluginManager | undefined,
+  runtime?: SentryNitroRuntime,
 ): VitePlugin[] {
   const nitroPlugin: VitePlugin & { nitro: SentryNitroModule } = {
     name: 'sentry-nitro',
-    nitro: createSentryNitroModule(options, { installedBy: 'vite', createBuildPluginManager }),
+    nitro: createSentryNitroModule(options, { installedBy: 'vite', createBuildPluginManager, runtime }),
   };
 
   // TODO(v12): Keep the Sentry Vite plugin out of Nitro's environments with `sourcemaps.disable: true` too, like

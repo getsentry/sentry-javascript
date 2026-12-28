@@ -1,6 +1,11 @@
-import { getPlaywrightConfig } from '@sentry-internal/test-utils';
+import { getPlaywrightConfig, getRuntime } from '@sentry-internal/test-utils';
 
 const testEnv = process.env.TEST_ENV || 'production';
+
+const productionStartCommands = {
+  node: 'pnpm start',
+  bun: 'pnpm start:bun',
+};
 
 const getStartCommand = () => {
   switch (testEnv) {
@@ -10,7 +15,7 @@ const getStartCommand = () => {
     case 'vite-development':
       return 'PORT=3030 E2E_SENTRY_SETUP=vite pnpm exec vite dev --port 3030';
     case 'production':
-      return 'pnpm start';
+      return productionStartCommands[getRuntime()];
     default:
       throw new Error(`Unknown test env: ${testEnv}`);
   }
