@@ -104,6 +104,7 @@ export const NO_AUTO_INSTRUMENTATION = [
   'suites/tracing/google-genai-v2/test.ts',
   'suites/tracing/google-genai-v3/test.ts',
   'suites/tracing/google-genai/**',
+  'suites/tracing/graphql-positional-execute/test.ts',
   'suites/tracing/groq/test.ts',
   'suites/tracing/hapi/test.ts',
   'suites/tracing/ioredis-dc/test.ts',
