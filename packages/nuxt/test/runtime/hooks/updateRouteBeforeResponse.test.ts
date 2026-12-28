@@ -1,7 +1,7 @@
 import { SENTRY_SEGMENT_NAME_SOURCE, SENTRY_OP } from '@sentry/conventions/attributes';
-import { getActiveSpan, SentrySpan } from '@sentry/core';
+import { getActiveSpan, SentrySpan, spanToJSON } from '@sentry/core';
 import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
-import { updateRouteBeforeResponse } from '../../../src/runtime/hooks/updateRouteBeforeResponse';
+import { trackRootSpanRequest, updateRouteBeforeResponse } from '../../../src/runtime/hooks/updateRouteBeforeResponse';
 
 vi.mock(import('@sentry/core'), async importOriginal => {
   const mod = await importOriginal();
@@ -67,5 +67,60 @@ describe('updateRouteBeforeResponse', () => {
     expect(mockRootSpan.setAttribute).toHaveBeenCalledWith('params.id', '123');
     expect(mockRootSpan.setAttribute).toHaveBeenCalledWith('url.path.parameter.id', '123');
     expect(mockRootSpan.updateName).toHaveBeenCalledWith('GET /users/:id');
+  });
+});
+
+// No E2E test: it's just an experimental feature that needs its own app variant
+describe('trackRootSpanRequest with a runtime base URL', () => {
+  const APP_BASE_URL = '/shop/';
+
+  function createRootSpan(): SentrySpan {
+    return new SentrySpan({ name: 'GET', attributes: { [SENTRY_OP]: 'http.server' } });
+  }
+
+  // An h3 v2 event has the path only on `url`.
+  function createRequest(pathname: string, route?: string): { url: URL; context: object } {
+    return {
+      url: new URL(pathname, 'https://shop.example.com'),
+      context: route ? { matchedRoute: { route } } : {},
+    };
+  }
+
+  afterEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it('names the root span after the request that Nuxt sends again without the base URL', () => {
+    const rootSpan = createRootSpan();
+    (getActiveSpan as Mock).mockReturnValue(rootSpan);
+    const resentRequest = createRequest('/users/123', '/users/:id');
+
+    trackRootSpanRequest(createRequest('/shop/users/123'), APP_BASE_URL);
+    trackRootSpanRequest(resentRequest, APP_BASE_URL);
+    updateRouteBeforeResponse(resentRequest as never);
+
+    expect(spanToJSON(rootSpan).name).toBe('GET /users/:id');
+  });
+
+  it.each([
+    {
+      inProcessRequest: 'a request with another path',
+      earlierRequests: ['/shop/dashboard'],
+      fetched: createRequest('/api/users/123', '/api/users/:id'),
+    },
+    {
+      inProcessRequest: 'a later request that has the path of the page without the base URL',
+      earlierRequests: ['/shop/shop/items/7', '/shop/items/7'],
+      fetched: createRequest('/items/7', '/items/:id'),
+    },
+  ])('does not name the root span after $inProcessRequest', ({ earlierRequests, fetched }) => {
+    const rootSpan = createRootSpan();
+    (getActiveSpan as Mock).mockReturnValue(rootSpan);
+
+    earlierRequests.forEach(pathname => trackRootSpanRequest(createRequest(pathname), APP_BASE_URL));
+    trackRootSpanRequest(fetched, APP_BASE_URL);
+    updateRouteBeforeResponse(fetched as never);
+
+    expect(spanToJSON(rootSpan).name).toBe('GET');
   });
 });

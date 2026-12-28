@@ -2,6 +2,7 @@ import type { Span } from '@sentry/core';
 import { isObjectLike, debug, getActiveSpan, getRootSpan } from '@sentry/core';
 import { setHttpServerSpanRouteAttribute } from '@sentry/server-utils';
 import type { H3Event } from 'h3';
+import { getEventRequestInfo } from '../utils';
 
 type MatchedRoute = { path?: string; route?: string };
 type EventWithMatchedRoute = Pick<H3Event, 'context'> & Partial<Pick<H3Event, 'path' | '_path'>>;
@@ -13,10 +14,27 @@ function getMatchedRoutePath(event: EventWithMatchedRoute): string | undefined {
 }
 
 const rootSpanRequests = new WeakMap<Span, object>();
+const resentRequests = new WeakSet<object>();
 
 function getActiveRootSpan(): Span | undefined {
   const activeSpan = getActiveSpan();
   return activeSpan && getRootSpan(activeSpan);
+}
+
+/**
+ * With `experimental.runtimeBaseURL`, Nuxt removes the app base URL from the URL of a request and sends the request
+ * again in-process. Only this second request reaches the routes of the app.
+ */
+function isResentWithoutBaseURL(firstRequest: object, event: object, appBaseURL: string | undefined): boolean {
+  const base = appBaseURL?.replace(/\/$/, '');
+  const { path: firstPath } = getEventRequestInfo(firstRequest);
+  const { path } = getEventRequestInfo(event);
+
+  if (!base || !firstPath || !path) {
+    return false;
+  }
+
+  return firstPath === `${base}${path}` || (firstPath === base && path === '/');
 }
 
 /**
@@ -28,11 +46,24 @@ function getActiveRootSpan(): Span | undefined {
  * The first request that reaches this hook counts as the one that started the root span. So this hook must run before
  * any hook that makes an in-process request.
  */
-export function trackRootSpanRequest(event: object): void {
+export function trackRootSpanRequest(event: object, appBaseURL?: string): void {
   const rootSpan = getActiveRootSpan();
 
-  if (rootSpan && !rootSpanRequests.has(rootSpan)) {
+  if (!rootSpan) {
+    return;
+  }
+
+  const rootSpanRequest = rootSpanRequests.get(rootSpan);
+
+  if (!rootSpanRequest) {
     rootSpanRequests.set(rootSpan, event);
+    return;
+  }
+
+  // Only one time for each root span: a later request can have the same path by chance.
+  if (!resentRequests.has(rootSpanRequest) && isResentWithoutBaseURL(rootSpanRequest, event, appBaseURL)) {
+    rootSpanRequests.set(rootSpan, event);
+    resentRequests.add(event);
   }
 }
 
