@@ -152,7 +152,16 @@ export declare function wrapApiHandlerWithSentryVercelCrons<F extends (...args: 
  */
 export declare function wrapPageComponentWithSentry<C>(WrappingTarget: C): C;
 
-export { captureRequestError } from './common/captureRequestError';
+// The client exports its own versions of these, so the star exports above are ambiguous. All are shims that v12
+// removes, except `captureUnderscoreErrorException`, which captures on the client too.
+export {
+  captureRequestError,
+  captureUnderscoreErrorException,
+  withServerActionInstrumentation,
+  wrapGenerationFunctionWithSentry,
+  wrapMiddlewareWithSentry,
+  wrapRouteHandlerWithSentry,
+} from './common/serverWrappers';
 
 export declare const growthbookIntegration: typeof clientSdk.growthbookIntegration;
 export declare const launchDarklyIntegration: typeof clientSdk.launchDarklyIntegration;
