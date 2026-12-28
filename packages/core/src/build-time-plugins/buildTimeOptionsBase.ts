@@ -1,3 +1,5 @@
+import type { ChannelInjectionOptions } from '../types/channelInjection';
+
 /**
  * Sentry-internal base interface for build-time options used in Sentry's meta-framework SDKs (e.g., Next.js, Nuxt, SvelteKit).
  *
@@ -126,11 +128,19 @@ export interface BuildTimeOptionsBase {
   /**
    * Automatic instrumentation of server-side dependencies at build time.
    *
-   * Set to `false` to turn it off.
+   * Set to `false` to turn it off. Set `exclude` to integration names to leave out only their packages.
+   *
+   * This does not affect packages that the SDK instruments at runtime. For those, use
+   * `enableRuntimeChannelInjection` in `Sentry.init()`.
+   *
+   * @example
+   * ```js
+   * { buildTimeInstrumentation: { exclude: ['Prisma'] } }
+   * ```
    *
    * @default true
    */
-  buildTimeInstrumentation?: boolean;
+  buildTimeInstrumentation?: boolean | ChannelInjectionOptions;
 
   /**
    * A key that is used to identify the application in the Sentry bundler plugins.

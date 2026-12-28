@@ -103,7 +103,7 @@ export function sentryOrchestrionPlugin(options: PluginOptions = {}): Plugin {
     return { name: 'sentry-orchestrion-disabled' };
   }
 
-  const moduleNames = instrumentedModuleNames(options.instrumentations);
+  const moduleNames = instrumentedModuleNames(options.instrumentations, options.buildTimeInstrumentation);
 
   // Rolldown omits `external` from the normalized options passed to
   // `buildStart` (function-typed options don't cross its Rust/JS boundary —

@@ -1,3 +1,4 @@
+import type { ChannelInjectionOptions } from '@sentry/core';
 import { sentryWebpackPlugin as sentryWebpackBundlerPlugin } from '@sentry/bundler-plugins/webpack';
 import type { SentryWebpackPluginOptions as SentryWebpackPluginOptionsBase } from '@sentry/bundler-plugins/webpack';
 import type { InstrumentationConfig } from '@sentry/server-utils';
@@ -12,11 +13,19 @@ export type SentryWebpackPluginOptions = SentryWebpackPluginOptionsBase & {
   /**
    * Automatic instrumentation of server-side dependencies at build time.
    *
-   * Set to `false` to turn it off.
+   * Set to `false` to turn it off. Set `exclude` to integration names to leave out only their packages.
+   *
+   * This does not affect packages that the SDK instruments at runtime. For those, use
+   * `enableRuntimeChannelInjection` in `Sentry.init()`.
+   *
+   * @example
+   * ```js
+   * sentryWebpackPlugin({ buildTimeInstrumentation: { exclude: ['Prisma'] } });
+   * ```
    *
    * @default true
    */
-  buildTimeInstrumentation?: boolean;
+  buildTimeInstrumentation?: boolean | ChannelInjectionOptions;
 };
 
 type WebpackCompiler = Parameters<ReturnType<typeof sentryWebpackBundlerPlugin>['apply']>[0];

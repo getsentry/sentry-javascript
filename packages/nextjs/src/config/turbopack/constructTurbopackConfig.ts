@@ -171,6 +171,8 @@ function maybeAddOrchestrionRule(
     return rules;
   }
 
+  const instrumentations = getSentryInstrumentations(userSentryOptions?.buildTimeInstrumentation);
+
   // The loader's transform splices an import of `@sentry/server-utils` (the module-injected helper
   // plus the module's subscriber factory) into each instrumented module. Turbopack rejects
   // absolute-path imports ("server relative imports are not implemented yet"), and under isolated
@@ -184,7 +186,7 @@ function maybeAddOrchestrionRule(
   // of the loader options for each one. The transform only touches the target files of each
   // instrumentation, so limit the rule to those instead of every file of the instrumented packages.
   const filePatternsByPackage = new Map<string, Set<string>>();
-  for (const { module } of getSentryInstrumentations()) {
+  for (const { module } of instrumentations) {
     const patterns = filePatternsByPackage.get(module.name) ?? new Set<string>();
     filePatternsByPackage.set(module.name, patterns);
     if (typeof module.filePath === 'string') {
@@ -212,7 +214,7 @@ function maybeAddOrchestrionRule(
           loader: getOrchestrionLoaderPath(),
           // Turbopack JSON-serializes loader options, so a RegExp `filePath` must be encoded first.
           options: {
-            instrumentations: serializeInstrumentations(getSentryInstrumentations()) as unknown as JSONValue[],
+            instrumentations: serializeInstrumentations(instrumentations) as unknown as JSONValue[],
             ...(importHelperPath ? { importHelperPath } : {}),
           },
         },

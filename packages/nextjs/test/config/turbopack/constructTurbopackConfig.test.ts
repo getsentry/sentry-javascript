@@ -1628,6 +1628,18 @@ describe('orchestrion build-time instrumentation', () => {
     expect(pathCondition.test('app/api/chat/route.js')).toBe(false);
   });
 
+  it('leaves out only the packages of excluded integrations', () => {
+    const result = constructTurbopackConfig({
+      userNextConfig: {},
+      userSentryOptions: { buildTimeInstrumentation: { exclude: ['Prisma'] } },
+      nextJsVersion: '16.0.0',
+    });
+
+    const packages = getOrchestrionOptions(result).instrumentations.map(i => i.module.name);
+    expect(packages).not.toContain('@prisma/orm-family-sql');
+    expect(packages).toContain('ioredis');
+  });
+
   it('does not add the orchestrion rule when build-time instrumentation is turned off', () => {
     const result = constructTurbopackConfig({
       userNextConfig: {},

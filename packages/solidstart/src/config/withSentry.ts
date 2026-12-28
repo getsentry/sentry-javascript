@@ -1,5 +1,5 @@
 import { normalizeTunnelBasePath, debug, GLOBAL_OBJ, stringifyForCodeInjection } from '@sentry/core';
-import { INSTRUMENTED_MODULE_NAMES } from '@sentry/server-utils/orchestrion/config';
+import { instrumentedModuleNames } from '@sentry/server-utils/orchestrion/config';
 import {
   commonJSInteropOptions,
   sentryCommonJSInteropPlugin,
@@ -129,9 +129,16 @@ export function withSentry(
   let commonJS = (server as SolidStartInlineServerConfig & { commonJS?: NitroConfig['commonJS'] }).commonJS;
   if (addBuildTimeInstrumentation) {
     const existingInline = externals?.inline || [];
+    const moduleNames = instrumentedModuleNames(undefined, sentryPluginOptions.buildTimeInstrumentation);
     externals = {
       ...externals,
-      inline: [...new Set([...existingInline, ...INSTRUMENTED_MODULE_NAMES, ...IORedisDependencies])],
+      inline: [
+        ...new Set([
+          ...existingInline,
+          ...moduleNames,
+          ...(moduleNames.includes('ioredis') ? IORedisDependencies : []),
+        ]),
+      ],
     };
 
     // The inlined drivers `require()` CommonJS dependencies that stay external. Fix the interop

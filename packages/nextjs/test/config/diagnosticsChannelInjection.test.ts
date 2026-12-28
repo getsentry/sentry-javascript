@@ -49,6 +49,11 @@ describe('getServerExternalPackagesPatch (build-time instrumentation)', () => {
     expect(patch.serverExternalPackages).toContain('ioredis');
   });
 
+  it('keeps a bundle-safe package external when its integration is excluded', () => {
+    const patch = getServerExternalPackagesPatch({}, 16, { exclude: ['Redis'] });
+    expect(patch.serverExternalPackages).toContain('ioredis');
+  });
+
   it('is unchanged when build-time instrumentation is off', () => {
     const patch = getServerExternalPackagesPatch({}, 16, false);
     const externals = patch.serverExternalPackages ?? [];

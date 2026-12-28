@@ -1,3 +1,4 @@
+import type { ChannelInjectionOptions } from '@sentry/core';
 import { sentryRollupPlugin as sentryRollupBundlerPlugin } from '@sentry/bundler-plugins/rollup';
 import type { SentryRollupPluginOptions as SentryRollupPluginOptionsBase } from '@sentry/bundler-plugins/rollup';
 import type { InstrumentationConfig } from '@sentry/server-utils';
@@ -13,11 +14,19 @@ export type SentryRollupPluginOptions = SentryRollupPluginOptionsBase & {
   /**
    * Automatic instrumentation of server-side dependencies at build time.
    *
-   * Set to `false` to turn it off.
+   * Set to `false` to turn it off. Set `exclude` to integration names to leave out only their packages.
+   *
+   * This does not affect packages that the SDK instruments at runtime. For those, use
+   * `enableRuntimeChannelInjection` in `Sentry.init()`.
+   *
+   * @example
+   * ```js
+   * sentryRollupPlugin({ buildTimeInstrumentation: { exclude: ['Prisma'] } });
+   * ```
    *
    * @default true
    */
-  buildTimeInstrumentation?: boolean;
+  buildTimeInstrumentation?: boolean | ChannelInjectionOptions;
 };
 
 /**

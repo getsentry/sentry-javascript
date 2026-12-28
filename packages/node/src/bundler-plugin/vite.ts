@@ -1,3 +1,4 @@
+import type { ChannelInjectionOptions } from '@sentry/core';
 import { createSentryBuildPluginManager } from '@sentry/bundler-plugins/core';
 import { createTransformPlugin, createVoidMiddlewareRule } from '@sentry/bundler-plugins/rewriter';
 import { sentryVitePlugin as sentryViteBundlerPlugin } from '@sentry/bundler-plugins/vite';
@@ -18,11 +19,19 @@ export type SentryVitePluginOptions = SentryVitePluginOptionsBase & {
   /**
    * Automatic instrumentation of server-side dependencies at build time.
    *
-   * Set to `false` to turn it off.
+   * Set to `false` to turn it off. Set `exclude` to integration names to leave out only their packages.
+   *
+   * This does not affect packages that the SDK instruments at runtime. For those, use
+   * `enableRuntimeChannelInjection` in `Sentry.init()`.
+   *
+   * @example
+   * ```js
+   * sentryVitePlugin({ buildTimeInstrumentation: { exclude: ['Prisma'] } });
+   * ```
    *
    * @default true
    */
-  buildTimeInstrumentation?: boolean;
+  buildTimeInstrumentation?: boolean | ChannelInjectionOptions;
 
   /**
    * Options for a Nitro app (`nitro/vite`). Other apps ignore them.

@@ -3,6 +3,7 @@
 // CJS entry here would fail at resolution time (ERR_PACKAGE_PATH_NOT_EXPORTED).
 // The CJS rollup variant still emits this file, but `package.json` doesn't
 // expose it — same setup as `@sentry/server-utils/orchestrion/vite` itself.
+import type { ChannelInjectionOptions } from '@sentry/core';
 import {
   type AutoInstrumentOption,
   resolveAutoInstrument,
@@ -42,11 +43,17 @@ export interface SentryCloudflareVitePluginOptions {
    * into the bundled packages and, next to each, a snippet that registers the
    * matching Sentry channel-subscriber factory on the global marker, which the
    * SDK picks up in `Sentry.withSentry()`. Both `vite build` and `vite dev` are
-   * instrumented. Set to `false` to opt out.
+   * instrumented. Set to `false` to opt out, or set `exclude` to integration names
+   * to leave out only their packages.
+   *
+   * @example
+   * ```js
+   * sentryCloudflareVitePlugin({ buildTimeInstrumentation: { exclude: ['Postgres'] } });
+   * ```
    *
    * @default true
    */
-  buildTimeInstrumentation?: boolean;
+  buildTimeInstrumentation?: boolean | ChannelInjectionOptions;
   /**
    * Automatic instrumentation of your Worker code at build time, by target.
    *

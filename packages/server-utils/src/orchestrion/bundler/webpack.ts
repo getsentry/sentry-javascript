@@ -5,14 +5,19 @@ import { SDK_VERSION } from '@sentry/core';
 import type { Compiler } from 'webpack';
 import type { InstrumentationConfig } from '../apmTypes';
 
-import { instrumentedModuleNames, SENTRY_INSTRUMENTATIONS } from '../config';
+import { instrumentedModuleNames } from '../config';
 import codeTransformerWebpack from '@apm-js-collab/code-transformer-bundler-plugins/webpack';
 import type { PluginOptions } from './options';
 import { getOrchestrionLoaderPath, resolveOrchestrionRuntimeRequest, SNIPPET_IMPORT_SPECIFIER } from './resolve';
 
 import { serializeInstrumentations as serializeInstrumentationsImpl } from '@apm-js-collab/code-transformer-bundler-plugins/core';
 import type { AnyInstrumentationConfig, SerializableInstrumentationConfig } from '../apmTypes';
-import { externalEntryMatchesModule, externalizedModulesWarning, orchestrionTransformOptions } from './options';
+import {
+  externalEntryMatchesModule,
+  externalizedModulesWarning,
+  getBuildTimeInstrumentations,
+  orchestrionTransformOptions,
+} from './options';
 
 // Explicitly annotated with the vendored types so the emitted declaration doesn't reference
 // `@apm-js-collab/code-transformer-bundler-plugins` — a bundled devDependency consumers don't have.
@@ -26,8 +31,10 @@ export type { SerializableInstrumentationConfig } from '../apmTypes';
 export { getOrchestrionLoaderPath, resolveOrchestrionRuntimeRequest };
 
 /** The central instrumentation config, to pass as the loader's `instrumentations` option. */
-export function getSentryInstrumentations(): InstrumentationConfig[] {
-  return SENTRY_INSTRUMENTATIONS;
+export function getSentryInstrumentations(
+  buildTimeInstrumentation?: PluginOptions['buildTimeInstrumentation'],
+): InstrumentationConfig[] {
+  return getBuildTimeInstrumentations(buildTimeInstrumentation);
 }
 
 // Handles the declarative `externals` shapes (string, RegExp, object, arrays
@@ -105,7 +112,7 @@ export function sentryOrchestrionWebpackPlugin(options: PluginOptions = {}): { a
     // a release changing that table busts them.
     cacheVersion: SDK_VERSION,
   });
-  const moduleNames = instrumentedModuleNames(options.instrumentations);
+  const moduleNames = instrumentedModuleNames(options.instrumentations, options.buildTimeInstrumentation);
   // The upstream plugin is a class instance, so `apply` is overridden in place
   // rather than spread into a new object (which would lose prototype methods).
   const apply = plugin.apply.bind(plugin);

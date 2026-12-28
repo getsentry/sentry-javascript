@@ -39,7 +39,7 @@ export function sentryOrchestrionPlugin(options: PluginOptions = {}): Plugin {
   }
 
   const plugin = codeTransformer(orchestrionTransformOptions(options));
-  const moduleNames = instrumentedModuleNames(options.instrumentations);
+  const moduleNames = instrumentedModuleNames(options.instrumentations, options.buildTimeInstrumentation);
   const setup = plugin.setup;
 
   return {

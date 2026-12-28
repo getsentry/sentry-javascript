@@ -6,12 +6,17 @@ import type { Integration } from '@sentry/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as barrel from '../../src/index';
 import { getTracingIntegrations } from '../../src/integrations';
-import { INSTRUMENTED_INTEGRATIONS, SENTRY_INSTRUMENTATIONS } from '../../src/orchestrion/config';
+import {
+  INSTRUMENTED_INTEGRATIONS,
+  instrumentedModuleNames,
+  SENTRY_INSTRUMENTATIONS,
+} from '../../src/orchestrion/config';
 import {
   CHANNEL_INTEGRATION_DEFINITIONS,
   subscriberExportForModule,
 } from '../../src/orchestrion/config/channel-integration-definitions';
 import { moduleInjectedTransforms } from '../../src/orchestrion/bundler/moduleInjectedTransform';
+import type { PluginOptions } from '../../src/orchestrion/bundler/options';
 import { orchestrionTransformOptions } from '../../src/orchestrion/bundler/options';
 
 // The code transformer reads the instrumented package's version from its
@@ -127,6 +132,20 @@ describe('module-injected transform', () => {
     );
     expect(result!.code).not.toContain('@sentry/core');
     expect(result!.code).toContain('orchestrionModuleInjected("pg", () => postgresIntegration())');
+  });
+
+  it('leaves out the packages of excluded integrations, also from the packages to bundle', () => {
+    const buildTimeInstrumentation: PluginOptions['buildTimeInstrumentation'] = { exclude: ['Mysql'] };
+    const t = createCodeTransformer(orchestrionTransformOptions({ buildTimeInstrumentation }));
+    const mysql = "'use strict';\nfunction Connection() {}\nConnection.prototype.query = function query() {};\n";
+    const pg = 'export class Client { query(){} connect(){} }\n';
+
+    expect(t.transform(mysql, join(root, 'node_modules/mysql/lib/Connection.js'))).toBeNull();
+    expect(t.transform(pg, join(root, 'node_modules/pg/lib/client.js'))).not.toBeNull();
+
+    const moduleNames = instrumentedModuleNames(undefined, buildTimeInstrumentation);
+    expect(moduleNames).not.toContain('mysql');
+    expect(moduleNames).toContain('pg');
   });
 
   it('injects a helper-only snippet for a module with no subscriber factory', () => {

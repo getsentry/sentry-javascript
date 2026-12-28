@@ -1,6 +1,6 @@
 import type { InstrumentationConfig } from '../apmTypes';
 
-import type { InstrumentedIntegrationName } from '@sentry/core';
+import type { ChannelInjectionOptions, InstrumentedIntegrationName } from '@sentry/core';
 import { uniq } from '@sentry/core';
 
 import { awsSdkConfig } from './aws-sdk';
@@ -186,6 +186,11 @@ export function getModuleNamesOfIntegrations(names: readonly string[]): string[]
   return INSTRUMENTED_INTEGRATIONS.filter(({ name }) => names.includes(name)).flatMap(({ modules }) => modules);
 }
 
+/** The packages that a `buildTimeInstrumentation` or `enableRuntimeChannelInjection` option excludes by name. */
+export function getExcludedModuleNames(option: boolean | ChannelInjectionOptions | undefined): string[] {
+  return getModuleNamesOfIntegrations((typeof option === 'object' && option.exclude) || []);
+}
+
 // `@nestjs/microservices` imports packages like `kafkajs` and `mqtt`, which most apps don't have installed.
 // Bundling it would then fail the build.
 const NOT_FORCE_BUNDLED_MODULE_NAMES = ['@nestjs/microservices'];
@@ -200,15 +205,22 @@ const NOT_FORCE_BUNDLED_MODULE_NAMES = ['@nestjs/microservices'];
  * diagnostics_channel calls are silently never injected. This includes a
  * plugin's custom `instrumentations`, otherwise those extra packages can stay
  * externalized and their transform never runs.
+ *
+ * Packages that `buildTimeInstrumentation` excludes are left out, because nothing transforms them.
  */
-export function instrumentedModuleNames(instrumentations: InstrumentationConfig[] = []): string[] {
+export function instrumentedModuleNames(
+  instrumentations: InstrumentationConfig[] = [],
+  buildTimeInstrumentation?: boolean | ChannelInjectionOptions,
+): string[] {
+  const excludedModules = getExcludedModuleNames(buildTimeInstrumentation);
+  const included = SENTRY_INSTRUMENTATIONS.filter(({ module }) => !excludedModules.includes(module.name));
   return [
-    ...uniq([...SENTRY_INSTRUMENTATIONS, ...instrumentations].map(i => i.module.name)).filter(
+    ...uniq([...included, ...instrumentations].map(i => i.module.name)).filter(
       name => !NOT_FORCE_BUNDLED_MODULE_NAMES.includes(name),
     ),
     // Additional things that need to be bundled but are not covered by the above
     // Remix needs to bundle this so @remix-run/server-runtime is _also_ bundled
-    '@remix-run/node',
+    ...(excludedModules.includes('@remix-run/server-runtime') ? [] : ['@remix-run/node']),
   ];
 }
 

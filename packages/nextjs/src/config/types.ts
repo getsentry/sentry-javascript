@@ -1,5 +1,6 @@
 import type { AutoInstrumentOption } from '@sentry/bundler-plugins/core';
 import type {
+  ChannelInjectionOptions,
   BuildTimeOptionsBase,
   GLOBAL_OBJ,
   ModuleMetadata,
@@ -242,13 +243,22 @@ export type SentryBuildOptions = Omit<
   /**
    * Automatic instrumentation of server-side dependencies at build time.
    *
-   * Set to `false` to turn it off.
+   * Set to `false` to turn it off. Set `exclude` to integration names to leave out only their packages.
+   *
+   * This only affects packages that Next.js bundles. For the packages in `serverExternalPackages`, which
+   * include most database clients by default, use `enableRuntimeChannelInjection` in `Sentry.init()`. To leave
+   * out a package in both cases, set both options.
+   *
+   * @example
+   * ```js
+   * withSentryConfig(nextConfig, { buildTimeInstrumentation: { exclude: ['Prisma'] } });
+   * ```
    *
    * Turbopack support requires Next.js 16+; the webpack path works on earlier versions.
    *
    * @default true
    */
-  buildTimeInstrumentation?: boolean;
+  buildTimeInstrumentation?: boolean | ChannelInjectionOptions;
 
   /**
    * Automatic instrumentation of your app code at build time, by target.

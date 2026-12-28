@@ -1,6 +1,8 @@
 /* oxlint-disable max-lines */
 import { getInstalledModules } from '@sentry/bundler-plugins/loader-utils';
+import type { ChannelInjectionOptions } from '@sentry/core';
 import { stringifyForCodeInjection } from '@sentry/core';
+import { getExcludedModuleNames } from '@sentry/server-utils/orchestrion/config';
 import {
   BUNDLE_SAFE_INSTRUMENTED_PACKAGES,
   filterInstrumentedExternals,
@@ -146,16 +148,13 @@ export function resolveBuildTimeInstrumentationOption(
   userSentryOptions: SentryBuildOptions,
   bundlerInfo: BundlerInfo,
   nextJsVersion: string | undefined,
-): boolean {
-  if (userSentryOptions.buildTimeInstrumentation === false) {
-    return false;
-  }
+): boolean | ChannelInjectionOptions {
+  const { buildTimeInstrumentation = true, webpack } = userSentryOptions;
+  const canTransform = bundlerInfo.isTurbopack
+    ? !!nextJsVersion && supportsTurbopackRuleCondition(nextJsVersion)
+    : !webpack?.disableSentryConfig;
 
-  if (bundlerInfo.isTurbopack) {
-    return !!nextJsVersion && supportsTurbopackRuleCondition(nextJsVersion);
-  }
-
-  return !userSentryOptions.webpack?.disableSentryConfig;
+  return canTransform && buildTimeInstrumentation;
 }
 
 /**
@@ -289,14 +288,16 @@ export function maybeEnableTurbopackSourcemaps(
 export function getServerExternalPackagesPatch(
   incomingUserNextConfigObject: NextConfigObject,
   nextMajor: number | undefined,
-  buildTimeInstrumentation = false,
+  buildTimeInstrumentation: boolean | ChannelInjectionOptions = false,
 ): Partial<NextConfigObject> {
   // With build-time instrumentation, only bundle-safe packages leave OUR defaults (→ build-time
   // loader); everything else stays external (→ runtime module hook), including the orchestrion
   // machinery itself, which breaks when bundled.
+  const excludedModules = getExcludedModuleNames(buildTimeInstrumentation);
+  const packagesToBundle = BUNDLE_SAFE_INSTRUMENTED_PACKAGES.filter(name => !excludedModules.includes(name));
   const mergeExternals = (userProvided: string[] | undefined): string[] => {
     const defaults = buildTimeInstrumentation
-      ? filterInstrumentedExternals(DEFAULT_SERVER_EXTERNAL_PACKAGES, BUNDLE_SAFE_INSTRUMENTED_PACKAGES)
+      ? filterInstrumentedExternals(DEFAULT_SERVER_EXTERNAL_PACKAGES, packagesToBundle)
       : DEFAULT_SERVER_EXTERNAL_PACKAGES;
     return [
       ...(userProvided || []),

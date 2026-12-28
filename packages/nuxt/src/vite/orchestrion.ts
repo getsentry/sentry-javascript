@@ -1,5 +1,6 @@
 import type { Nuxt } from '@nuxt/schema';
-import { INSTRUMENTED_MODULE_NAMES } from '@sentry/server-utils/orchestrion/config';
+import type { ChannelInjectionOptions } from '@sentry/core';
+import { instrumentedModuleNames } from '@sentry/server-utils/orchestrion/config';
 import {
   commonJSInteropOptions,
   sentryCommonJSInteropPlugin,
@@ -27,7 +28,7 @@ export function setupOrchestrion(
   nuxt: Nuxt,
   serverApi: ServerApi,
   hasServerConfig: boolean,
-  buildTimeInstrumentation?: boolean,
+  buildTimeInstrumentation?: boolean | ChannelInjectionOptions,
 ): void {
   if (buildTimeInstrumentation === false) {
     return;
@@ -62,7 +63,10 @@ export function setupOrchestrion(
 
     nitroConfig.rollupConfig.plugins.push(
       // On workerd, the facade defers the channel events of module-scope calls until a request runs.
-      sentryOrchestrionPlugin(isCloudflare ? { dcModule: CLOUDFLARE_DC_MODULE } : {}),
+      sentryOrchestrionPlugin({
+        buildTimeInstrumentation,
+        ...(isCloudflare && { dcModule: CLOUDFLARE_DC_MODULE }),
+      }),
       sentryCommonJSInteropPlugin(),
     );
 
@@ -71,7 +75,14 @@ export function setupOrchestrion(
       const externals = (nitroConfig.externals ||= {});
       const inline = externals.inline;
       const existingInline = Array.isArray(inline) ? inline : inline ? [inline] : [];
-      externals.inline = [...new Set([...existingInline, ...INSTRUMENTED_MODULE_NAMES, ...IORedisDependencies])];
+      const moduleNames = instrumentedModuleNames(undefined, buildTimeInstrumentation);
+      externals.inline = [
+        ...new Set([
+          ...existingInline,
+          ...moduleNames,
+          ...(moduleNames.includes('ioredis') ? IORedisDependencies : []),
+        ]),
+      ];
     }
 
     // The inlined drivers `require()` CommonJS dependencies that stay external. Fix the interop

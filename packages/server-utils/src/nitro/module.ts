@@ -127,7 +127,7 @@ export function createSentryNitroModule(
       enableNitroTracingChannels(nitro);
 
       if (installedBy === 'module' && options.buildTimeInstrumentation !== false) {
-        addOrchestrionTransform(nitro);
+        addOrchestrionTransform(nitro, options);
       }
 
       const release = createBuildPluginManager
@@ -259,10 +259,10 @@ function isNitroPlugin(nitro: NitroLike, file: string): boolean {
  * Adds the orchestrion code transform to Nitro's Rollup or Rolldown build, so instrumented dependencies publish
  * `diagnostics_channel` events from the bundle.
  */
-function addOrchestrionTransform(nitro: NitroLike): void {
+function addOrchestrionTransform(nitro: NitroLike, options: SentryNitroOptions): void {
   onNitroBundlerConfig(
     nitro,
-    bundlerConfig => addOrchestrionPlugin(nitro, bundlerConfig),
+    bundlerConfig => addOrchestrionPlugin(nitro, bundlerConfig, options),
     builder =>
       nitro.logger.warn(
         `[Sentry] Sentry's code transform supports only the \`rollup\` and \`rolldown\` builders, so with the \`${builder}\` builder, the dependencies bundled into the server are not instrumented.`,
@@ -301,7 +301,11 @@ function hasBuildConfigHook(version = ''): boolean {
   return /^3\.\d+\.\d+(?:-rc\b.*)?$/.test(version);
 }
 
-function addOrchestrionPlugin(nitro: NitroLike, bundlerConfig: NitroBundlerConfig): void {
+function addOrchestrionPlugin(
+  nitro: NitroLike,
+  bundlerConfig: NitroBundlerConfig,
+  { buildTimeInstrumentation }: SentryNitroOptions,
+): void {
   const plugins = flattenPlugins(bundlerConfig.plugins);
   if (plugins.some(isOrchestrionPlugin)) {
     // A file transformed twice fails the build.
@@ -311,7 +315,7 @@ function addOrchestrionPlugin(nitro: NitroLike, bundlerConfig: NitroBundlerConfi
     return;
   }
 
-  bundlerConfig.plugins = [...plugins, sentryOrchestrionPlugin()];
+  bundlerConfig.plugins = [...plugins, sentryOrchestrionPlugin({ buildTimeInstrumentation })];
 }
 
 function flattenPlugins(plugins: unknown): unknown[] {

@@ -1,3 +1,4 @@
+import type { ChannelInjectionOptions } from '@sentry/core';
 import { sentryEsbuildPlugin as sentryEsbuildBundlerPlugin } from '@sentry/bundler-plugins/esbuild';
 import type { SentryEsbuildPluginOptions as SentryEsbuildPluginOptionsBase } from '@sentry/bundler-plugins/esbuild';
 import type { InstrumentationConfig } from '@sentry/server-utils';
@@ -13,11 +14,19 @@ export type SentryEsbuildPluginOptions = SentryEsbuildPluginOptionsBase & {
   /**
    * Automatic instrumentation of server-side dependencies at build time.
    *
-   * Set to `false` to turn it off.
+   * Set to `false` to turn it off. Set `exclude` to integration names to leave out only their packages.
+   *
+   * This does not affect packages that the SDK instruments at runtime. For those, use
+   * `enableRuntimeChannelInjection` in `Sentry.init()`.
+   *
+   * @example
+   * ```js
+   * sentryEsbuildPlugin({ buildTimeInstrumentation: { exclude: ['Prisma'] } });
+   * ```
    *
    * @default true
    */
-  buildTimeInstrumentation?: boolean;
+  buildTimeInstrumentation?: boolean | ChannelInjectionOptions;
 };
 
 /**

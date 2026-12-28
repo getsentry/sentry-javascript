@@ -51,7 +51,7 @@ export function sentryOrchestrionPlugin(options: PluginOptions = {}): UnknownPlu
 
   // Custom `instrumentations` must be bundled too, otherwise those packages can stay externalized
   // and their transform never runs, so fold them into the names we un-externalize and warn about.
-  const moduleNames = instrumentedModuleNames(options.instrumentations);
+  const moduleNames = instrumentedModuleNames(options.instrumentations, options.buildTimeInstrumentation);
 
   return {
     name: 'sentry-orchestrion',

@@ -1,4 +1,6 @@
-import { SENTRY_INSTRUMENTATIONS } from '../config';
+import type { ChannelInjectionOptions } from '@sentry/core';
+import { consoleSandbox } from '@sentry/core';
+import { getExcludedModuleNames, INSTRUMENTED_INTEGRATIONS, SENTRY_INSTRUMENTATIONS } from '../config';
 import { moduleInjectedTransforms, ORCHESTRION_BUNDLER_MARKER_BANNER } from './moduleInjectedTransform';
 import type { CodeTransformerPluginOptions, InstrumentationConfig, CustomTransform } from '../apmTypes';
 
@@ -12,11 +14,12 @@ export type PluginOptions = {
   /**
    * Automatic instrumentation of server-side dependencies at build time.
    *
-   * Set to `false` to make the plugin inert, so no instrumentation code is injected.
+   * Set to `false` to make the plugin inert, so no instrumentation code is injected. Set `exclude` to integration
+   * names to leave out only their packages.
    *
    * @default true
    */
-  buildTimeInstrumentation?: boolean;
+  buildTimeInstrumentation?: boolean | ChannelInjectionOptions;
   /**
    * Custom transforms that can be applied using the `transform` option in each
    * `InstrumentationConfig`.
@@ -75,6 +78,30 @@ export function externalizedModulesWarning(externalizedModules: string[]): strin
   );
 }
 
+let warnedUnknownNames = false;
+
+/** The Sentry instrumentations to apply at build time, without the packages of excluded integrations. */
+export function getBuildTimeInstrumentations(
+  buildTimeInstrumentation: PluginOptions['buildTimeInstrumentation'],
+): InstrumentationConfig[] {
+  const exclude: string[] = (typeof buildTimeInstrumentation === 'object' && buildTimeInstrumentation.exclude) || [];
+  const unknown = exclude.filter(name => !INSTRUMENTED_INTEGRATIONS.some(integration => integration.name === name));
+  if (unknown.length && !warnedUnknownNames) {
+    // One build can create many plugin instances.
+    warnedUnknownNames = true;
+    consoleSandbox(() => {
+      // oxlint-disable-next-line no-console -- build-time output
+      console.warn(
+        `[Sentry] Unknown integration names in \`buildTimeInstrumentation.exclude\`: ${unknown.join(', ')}. ` +
+          `Known names: ${INSTRUMENTED_INTEGRATIONS.map(({ name }) => name).join(', ')}.`,
+      );
+    });
+  }
+
+  const excludedModules = getExcludedModuleNames(buildTimeInstrumentation);
+  return SENTRY_INSTRUMENTATIONS.filter(({ module }) => !excludedModules.includes(module.name));
+}
+
 /**
  * The `@apm-js-collab/code-transformer-bundler-plugins` options shared by every
  * orchestrion bundler plugin. This is the single assembly point for the plugin
@@ -94,7 +121,10 @@ export function orchestrionTransformOptions(
   { injectDiagnostics = true }: { injectDiagnostics?: boolean } = {},
 ): CodeTransformerPluginOptions {
   return {
-    instrumentations: [...SENTRY_INSTRUMENTATIONS, ...(options.instrumentations || [])],
+    instrumentations: [
+      ...getBuildTimeInstrumentations(options.buildTimeInstrumentation),
+      ...(options.instrumentations || []),
+    ],
     customTransforms: {
       ...options.customTransforms,
       ...moduleInjectedTransforms(undefined, { selfProvidedModules: options.selfProvidedModules }),

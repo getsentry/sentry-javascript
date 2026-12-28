@@ -140,7 +140,7 @@ export function sentryOrchestrionPlugin(options: PluginOptions = {}): Plugin {
 
   const upstream = codeTransformer(orchestrionTransformOptions(options));
   const noExternalModules = (): string[] => [
-    ...instrumentedModuleNames(options.instrumentations),
+    ...instrumentedModuleNames(options.instrumentations, options.buildTimeInstrumentation),
     '@sentry/server-utils',
   ];
   const resolveExternalRequire = createExternalRequireResolver(noExternalModules());
@@ -254,7 +254,7 @@ export function sentryOrchestrionPlugin(options: PluginOptions = {}): Plugin {
       if (!Array.isArray(external)) {
         return;
       }
-      const moduleNames = instrumentedModuleNames(options.instrumentations);
+      const moduleNames = instrumentedModuleNames(options.instrumentations, options.buildTimeInstrumentation);
       const externalizedModules = moduleNames.filter(name =>
         external.some(entry => externalEntryMatchesModule(entry, name)),
       );

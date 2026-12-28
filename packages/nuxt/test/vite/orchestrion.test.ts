@@ -27,7 +27,7 @@ function createMockNuxt(options: { _prepare?: boolean; dev?: boolean } = {}) {
 describe('setupOrchestrion', () => {
   beforeAll(async () => {
     vi.doMock('@sentry/server-utils/orchestrion/config', () => ({
-      INSTRUMENTED_MODULE_NAMES: ['mysql', 'ioredis'],
+      instrumentedModuleNames: () => ['mysql', 'ioredis'],
     }));
     vi.doMock('@sentry/server-utils/orchestrion/rollup', () => ({
       sentryOrchestrionPlugin: mockSentryOrchestrionPlugin,

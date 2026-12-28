@@ -17,6 +17,7 @@
  *
  * @module
  */
+import type { ChannelInjectionOptions } from '@sentry/core';
 import { sentryBunPlugin as sentryBunBundlerPlugin } from '@sentry/bundler-plugins/bun';
 import type { SentryBunPluginOptions as SentryBunPluginOptionsBase } from '@sentry/bundler-plugins/bun';
 import type { InstrumentationConfig } from '@sentry/server-utils';
@@ -31,11 +32,19 @@ export type SentryBunPluginOptions = SentryBunPluginOptionsBase & {
   /**
    * Automatic instrumentation of server-side dependencies at build time.
    *
-   * Set to `false` to turn it off.
+   * Set to `false` to turn it off. Set `exclude` to integration names to leave out only their packages.
+   *
+   * This does not affect packages that the SDK instruments at runtime. For those, use
+   * `enableRuntimeChannelInjection` in `Sentry.init()`.
+   *
+   * @example
+   * ```js
+   * sentryBunPlugin({ buildTimeInstrumentation: { exclude: ['Prisma'] } });
+   * ```
    *
    * @default true
    */
-  buildTimeInstrumentation?: boolean;
+  buildTimeInstrumentation?: boolean | ChannelInjectionOptions;
 };
 
 /**

@@ -45,7 +45,13 @@ export function setupViteServer(nuxt: Nuxt, serverConfigFile: string, moduleOpti
   addPlugin({ src: moduleDirResolver.resolve('./runtime/plugins/render-error.server'), mode: 'server' });
 
   if (moduleOptions.buildTimeInstrumentation !== false) {
-    addVitePlugin({ ...sentryOrchestrionPlugin(), applyToEnvironment: isSsrEnvironment }, { client: false });
+    addVitePlugin(
+      {
+        ...sentryOrchestrionPlugin({ buildTimeInstrumentation: moduleOptions.buildTimeInstrumentation }),
+        applyToEnvironment: isSsrEnvironment,
+      },
+      { client: false },
+    );
   }
 
   // The Vite server API is experimental. If Nuxt renames the alias or the environment, the plugin

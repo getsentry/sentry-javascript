@@ -32,7 +32,7 @@ export interface BaseBunOptions extends ServerRuntimeOptions {
    * Set `exclude` to integration names to leave out only their packages, for example to start
    * faster. All packages stay instrumented when you load `@sentry/bun/import` before `init()`,
    * because it runs without these options. This does not affect packages that a Sentry bundler
-   * plugin instruments at build time.
+   * plugin instruments at build time. For those, use its `buildTimeInstrumentation` option.
    *
    * When tracing is off, packages that only need tracing are left out, unless you pass their
    * integration to `integrations`.

@@ -39,7 +39,7 @@ What turbopack **does** support:
 - **Native debug IDs** for sourcemaps (Next.js 15.6+)
 - **`runAfterProductionCompile` hook** (enabled by default) for sourcemap upload
 - **React component name annotations** (`componentAnnotationLoader.ts`) with `reactComponentAnnotation` (requires Next.js 16+)
-- **Build-time instrumentation of server dependencies** in `node_modules` with the orchestrion loader (requires Next.js 16+; `buildTimeInstrumentation: false` turns it off)
+- **Build-time instrumentation of server dependencies** in `node_modules` with the orchestrion loader (requires Next.js 16+; `buildTimeInstrumentation: false` turns it off, `{ exclude: [...] }` leaves out the packages of single integrations)
 
 What turbopack does **NOT** support:
 

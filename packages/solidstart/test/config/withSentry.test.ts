@@ -33,7 +33,7 @@ vi.mock('@sentry/bundler-plugins/core', async importOriginal => ({
 }));
 
 vi.mock('@sentry/server-utils/orchestrion/config', () => ({
-  INSTRUMENTED_MODULE_NAMES: ['mysql', 'ioredis'],
+  instrumentedModuleNames: () => ['mysql', 'ioredis'],
 }));
 
 beforeEach(() => {
