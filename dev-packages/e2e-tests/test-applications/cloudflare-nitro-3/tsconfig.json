@@ -1,0 +1,6 @@
+{
+  "extends": ["nitro/tsconfig"],
+  "compilerOptions": {
+    "types": ["node"]
+  }
+}

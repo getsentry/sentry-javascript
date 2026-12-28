@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { rollup, type RollupLog } from 'rollup';
@@ -84,61 +84,6 @@ describe('wrapNitroCloudflareEntryPlugin', () => {
     expect(output[0].code).not.toContain('wrapNitroDurableObjectWithSentry');
   });
 
-  it('wraps an entry that another plugin resolves first, as the Vite builder of Nitro 3 does', async () => {
-    // The export list of the `cloudflare-module` entry of Nitro 3.
-    writeFileSync(
-      `${entry}.mjs`,
-      [
-        'class $DurableObject {}',
-        "const cloudflare_module_default = { fetch: () => 'response' };",
-        'export { $DurableObject, cloudflare_module_default as default };',
-      ].join('\n'),
-    );
-
-    const bundle = await rollup({
-      input: entry,
-      plugins: [
-        {
-          name: 'resolve-like-vite',
-          // Vite resolves a file with a query, and loads it from the path without the query.
-          resolveId: (source, importer) =>
-            source === entry && !importer
-              ? `${entry}.mjs`
-              : source.endsWith('?sentry-cloudflare-original')
-                ? source
-                : null,
-          load: id =>
-            id.endsWith('?sentry-cloudflare-original') ? readFileSync(id.slice(0, id.indexOf('?')), 'utf8') : null,
-        },
-        wrapNitroCloudflareEntryPlugin({ entry, optionsFile, wrapperModule }),
-        {
-          name: 'wrapper-stub',
-          resolveId: source => (source === wrapperModule ? '\0wrapper-stub' : null),
-          load: id =>
-            id === '\0wrapper-stub'
-              ? [
-                  'export function wrapNitroCloudflareEntryWithSentry(optionsCallback, handler) {',
-                  '  return { optionsCallback, handler };',
-                  '}',
-                  'export function wrapNitroDurableObjectWithSentry(optionsCallback, DurableObjectClass) {',
-                  '  return { optionsCallback, DurableObjectClass };',
-                  '}',
-                ].join('\n')
-              : null,
-        },
-      ],
-    });
-    const { output } = await bundle.generate({ format: 'cjs', exports: 'named' });
-    const exports: Record<string, any> = {};
-    // oxlint-disable-next-line typescript/no-implied-eval -- runs the generated bundle
-    new Function('exports', output[0].code)(exports);
-
-    expect(output[0].exports).toEqual(['$DurableObject', 'default']);
-    expect(exports.default.handler.fetch()).toBe('response');
-    expect(exports.default.optionsCallback()).toEqual({ dsn: 'https://public@dsn.ingest.sentry.io/1337' });
-    expect(exports.$DurableObject.DurableObjectClass.name).toBe('$DurableObject');
-  });
-
   it('leaves an entry without a default export unwrapped and warns', async () => {
     writeFileSync(`${entry}.mjs`, "addEventListener('fetch', () => {});\n");
     const warnings: RollupLog[] = [];
@@ -146,29 +91,6 @@ describe('wrapNitroCloudflareEntryPlugin', () => {
     const bundle = await rollup({
       input: entry,
       plugins: [wrapNitroCloudflareEntryPlugin({ entry, optionsFile, wrapperModule })],
-      onwarn: warning => warnings.push(warning),
-    });
-    const { output } = await bundle.generate({ format: 'es' });
-
-    expect(output[0].code).not.toContain('wrapNitroCloudflareEntryWithSentry');
-    expect(warnings).toEqual([
-      expect.objectContaining({ message: expect.stringContaining('The Nitro entry has no default export') }),
-    ]);
-  });
-
-  it('leaves an entry without a default export unwrapped and warns when another plugin resolves it first', async () => {
-    writeFileSync(`${entry}.mjs`, "addEventListener('fetch', () => {});\n");
-    const warnings: RollupLog[] = [];
-
-    const bundle = await rollup({
-      input: entry,
-      plugins: [
-        {
-          name: 'resolve-like-vite',
-          resolveId: (source, importer) => (source === entry && !importer ? `${entry}.mjs` : null),
-        },
-        wrapNitroCloudflareEntryPlugin({ entry, optionsFile, wrapperModule }),
-      ],
       onwarn: warning => warnings.push(warning),
     });
     const { output } = await bundle.generate({ format: 'es' });

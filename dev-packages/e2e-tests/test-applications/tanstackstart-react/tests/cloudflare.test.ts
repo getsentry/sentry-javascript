@@ -4,6 +4,8 @@ import { getRuntime } from '@sentry-internal/test-utils';
 test.skip(getRuntime() !== 'cloudflare', 'Covers the Worker entry and `tunnelRoute` of `vite.cloudflare.config.ts`');
 
 test("Keeps the Worker's ExecutionContext when the Sentry Vite plugins wrap the server entry", async ({ request }) => {
+  test.skip(!!process.env.E2E_CLOUDFLARE_NITRO, 'Nitro does not pass `ctx` to the server entry of TanStack Start');
+
   const response = await request.get('/test-execution-context');
 
   expect(await response.text()).toBe('function');

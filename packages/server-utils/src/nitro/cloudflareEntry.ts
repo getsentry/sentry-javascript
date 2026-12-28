@@ -1,8 +1,8 @@
+import { readFile } from 'node:fs/promises';
 import { stringifyForCodeInjection } from '@sentry/core';
 import type { RollupPlugin } from '../orchestrion/bundler/rollup';
 
 const WRAPPED_ENTRY_ID = '\0sentry-cloudflare-entry';
-const ORIGINAL_ENTRY_QUERY = '?sentry-cloudflare-original';
 // The Durable Object class that the Cloudflare presets of Nitro export from the Worker entry.
 const NITRO_DURABLE_OBJECT = '$DurableObject';
 
@@ -11,8 +11,10 @@ function normalizePath(path: string): string {
 }
 
 interface WrapNitroCloudflareEntryOptions {
-  /** The Worker entry of Nitro, `nitro.options.entry`. */
-  entry: string;
+  /** The Worker entry of Nitro, `nitro.options.entry`. A function, when Nitro can still replace it during the build. */
+  entry: string | (() => string | undefined);
+  /** The entry before Nitro replaced it. The replacement re-exports it with `export *`, so its names are read there. */
+  originalEntry?: () => string | undefined;
   /** A module whose default export returns the options for `withSentry` from the `env` of the Worker. */
   optionsFile: string;
   /**
@@ -30,13 +32,17 @@ interface WrapNitroCloudflareEntryOptions {
  * exports unchanged.
  */
 export function wrapNitroCloudflareEntryPlugin({
-  entry,
+  entry: entryOption,
+  originalEntry,
   optionsFile,
   wrapperModule,
   entryWrapperArgument,
 }: WrapNitroCloudflareEntryOptions): { name: string } {
   let hasDurableObject = false;
-  let hasDefaultExport = true;
+
+  function getEntry(): string | undefined {
+    return typeof entryOption === 'function' ? entryOption() : entryOption;
+  }
 
   function getWrappedEntryCode(originalEntry: string): string {
     const lines = [
@@ -61,51 +67,39 @@ export function wrapNitroCloudflareEntryPlugin({
 
   const plugin: RollupPlugin = {
     name: 'sentry-nitro-cloudflare-entry',
-    async resolveId(source, importer, options) {
-      // Nitro passes its entry, a path without a file extension, as the Rollup input.
-      if (!options.isEntry || normalizePath(source) !== normalizePath(entry)) {
-        return null;
-      }
+    resolveId: {
+      // Vite's own plugins resolve the entry before a plugin without an order.
+      order: 'pre',
+      async handler(source, importer, options) {
+        const entry = getEntry();
+        // Nitro passes its entry, a path without a file extension, as the Rollup input.
+        if (!options.isEntry || !entry || normalizePath(source) !== normalizePath(entry)) {
+          return null;
+        }
 
-      const resolution = await this.resolve(source, importer, { ...options, skipSelf: true });
-      if (!resolution || resolution.external) {
-        return null;
-      }
+        const resolution = await this.resolve(source, importer, { ...options, skipSelf: true });
+        if (!resolution || resolution.external) {
+          return null;
+        }
 
-      // The `cloudflare` (service worker) preset registers a `fetch` listener and has no default export.
-      const moduleInfo = await this.load(resolution);
-      if (!moduleInfo.exports?.includes('default')) {
-        hasDefaultExport = false;
-        this.warn(`[Sentry] The Nitro entry has no default export, so Sentry cannot wrap it with \`withSentry\`.`);
-        return null;
-      }
+        const exportsEntry = originalEntry?.() ?? entry;
+        const exportsResolution =
+          exportsEntry === entry ? resolution : await this.resolve(exportsEntry, undefined, { skipSelf: true });
+        const exportedNames = exportsResolution && (await readExportedNames(this, exportsResolution.id));
 
-      hasDurableObject = moduleInfo.exports.includes(NITRO_DURABLE_OBJECT);
-      return WRAPPED_ENTRY_ID;
+        // The `cloudflare` (service worker) preset registers a `fetch` listener and has no default export.
+        if (exportedNames && !exportedNames.has('default')) {
+          this.warn(`[Sentry] The Nitro entry has no default export, so Sentry cannot wrap it with \`withSentry\`.`);
+          return null;
+        }
+
+        hasDurableObject = !!exportedNames?.has(NITRO_DURABLE_OBJECT);
+        return WRAPPED_ENTRY_ID;
+      },
     },
     load(id) {
-      return id === WRAPPED_ENTRY_ID ? getWrappedEntryCode(entry) : null;
-    },
-    // The Vite builder of Nitro 3 resolves the entry before it asks this plugin, so `resolveId` cannot replace the
-    // entry there. Then this hook replaces the code of the entry module. The new code imports the original code from
-    // the same file with a query, which Vite loads as a second module.
-    transform(code, id) {
-      if (
-        !hasDefaultExport ||
-        !this.getModuleInfo(id)?.isEntry ||
-        normalizePath(id).replace(JS_EXTENSION_REGEX, '') !== normalizePath(entry).replace(JS_EXTENSION_REGEX, '')
-      ) {
-        return null;
-      }
-
-      const exportedNames = getExportedNames(this.parse(code).body as ExportNode[]);
-      if (!exportedNames.has('default')) {
-        this.warn(`[Sentry] The Nitro entry has no default export, so Sentry cannot wrap it with \`withSentry\`.`);
-        return null;
-      }
-
-      hasDurableObject = exportedNames.has(NITRO_DURABLE_OBJECT);
-      return { code: getWrappedEntryCode(`${id}${ORIGINAL_ENTRY_QUERY}`), map: { mappings: '' } };
+      const entry = getEntry();
+      return id === WRAPPED_ENTRY_ID && entry ? getWrappedEntryCode(entry) : null;
     },
   };
 
@@ -113,13 +107,27 @@ export function wrapNitroCloudflareEntryPlugin({
   return plugin;
 }
 
-const JS_EXTENSION_REGEX = /\.[cm]?[jt]s$/;
-
 type ExportNode = {
   type: string;
   declaration?: { id?: { name?: string }; declarations?: { id?: { name?: string } }[] } | null;
   specifiers?: { exported?: { name?: string; value?: unknown } }[];
 };
+
+/**
+ * Reads the names that the entry file exports, or returns `undefined` for a file that is not JavaScript. This does not
+ * use `this.load()`, because awaiting it in `resolveId` never finishes in some Rolldown versions.
+ */
+async function readExportedNames(
+  context: { parse: (code: string) => { body: unknown } },
+  id: string,
+): Promise<Set<unknown> | undefined> {
+  try {
+    const { body } = context.parse(await readFile(id.replace(/[?#].*$/, ''), 'utf8'));
+    return getExportedNames(body as ExportNode[]);
+  } catch {
+    return undefined;
+  }
+}
 
 function getExportedNames(programBody: ExportNode[]): Set<unknown> {
   const names = new Set<unknown>();

@@ -3,5 +3,5 @@
   "name": "tanstackstart-react",
   "compatibility_date": "2026-06-29",
   "compatibility_flags": ["nodejs_compat"],
-  "main": "src/server.ts",
+  "main": "src/server.ts"
 }

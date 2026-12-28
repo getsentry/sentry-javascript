@@ -10,10 +10,12 @@
     "start:bun": "bun .output/server/index.mjs",
     "start:deno": "deno run -A .output/server/index.mjs",
     "start:cloudflare": "wrangler dev --config ./dist/server/wrangler.json --port 3000 --var E2E_TEST_DSN:$E2E_TEST_DSN",
+    "start:cloudflare-nitro": "wrangler dev --config ./.output/server/wrangler.json --port 3000 --var E2E_TEST_DSN:$E2E_TEST_DSN",
     "test": "playwright test",
     "clean": "npx rimraf node_modules pnpm-lock.yaml",
     "test:build": "pnpm install && pnpm build",
     "test:build:hoisted": "pnpm install --config.node-linker=hoisted && pnpm build",
+    "test:build:cloudflare-nitro": "rm instrument.server.mjs && pnpm install && pnpm build --config vite.cloudflare-nitro.config.ts",
     "test:build-latest": "pnpm add @tanstack/react-start@latest @tanstack/react-router@latest nitro@latest vite@latest @vitejs/plugin-react-swc@latest vite-tsconfig-paths@latest && pnpm build",
     "test:assert:proxy": "pnpm test && TEST_ENV=development pnpm playwright test db-drivers middleware component-annotation",
     "test:assert": "node assert-build.ts && pnpm test:assert:proxy"
@@ -83,6 +85,12 @@
         "runtime": "cloudflare",
         "assert-command": "pnpm test",
         "label": "tanstackstart-react (cloudflare)"
+      },
+      {
+        "runtime": "cloudflare",
+        "build-command": "pnpm test:build:cloudflare-nitro",
+        "assert-command": "E2E_CLOUDFLARE_NITRO=1 pnpm playwright test",
+        "label": "tanstackstart-react (cloudflare, nitro)"
       }
     ]
   }

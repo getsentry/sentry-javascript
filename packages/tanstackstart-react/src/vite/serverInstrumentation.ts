@@ -59,6 +59,7 @@ export function makeServerInstrumentationPlugin({ debug, release }: { debug?: bo
             debug,
             `Not loading \`instrument.server\` in the Nitro server build, as the \`${nitro.options.preset}\` preset does not run Node.js.`,
           );
+          addReleasePlugin(nitro, release);
           return;
         }
 
@@ -75,12 +76,7 @@ export function makeServerInstrumentationPlugin({ debug, release }: { debug?: bo
         // Before the plugins of the app, so they run with an initialized SDK.
         nitro.options.plugins.unshift(NITRO_PLUGIN_ID);
 
-        if (release) {
-          // A plugin of its own, as Nitro drops virtual modules that are only imported for their side effects. Nitro
-          // imports the plugins in order, so the release is set when the file initializes the SDK.
-          nitro.options.virtual[NITRO_RELEASE_PLUGIN_ID] = `${getServerReleaseCode(release)}export default () => {};\n`;
-          nitro.options.plugins.unshift(NITRO_RELEASE_PLUGIN_ID);
-        }
+        addReleasePlugin(nitro, release);
 
         logDebug(
           debug,
@@ -89,4 +85,15 @@ export function makeServerInstrumentationPlugin({ debug, release }: { debug?: bo
       },
     },
   };
+}
+
+/**
+ * Sets the release from a plugin of its own, as Nitro drops virtual modules that are only imported for their side
+ * effects. Nitro imports the plugins in order, so call this last to set the release before the SDK initializes.
+ */
+function addReleasePlugin(nitro: Nitro, release: string | undefined): void {
+  if (release) {
+    nitro.options.virtual[NITRO_RELEASE_PLUGIN_ID] = `${getServerReleaseCode(release)}export default () => {};\n`;
+    nitro.options.plugins.unshift(NITRO_RELEASE_PLUGIN_ID);
+  }
 }

@@ -11,6 +11,7 @@ import { collectAgentCandidates, detectAgentClasses } from './agentClass';
 import { buildOptionsImport, ENV_FALLBACK_OPTIONS_FN, resolveInstrumentFile } from './instrumentFile';
 import { applyAutoInstrumentTransforms, type BaseNode, type ClassWrapperKind, type ProgramBody } from './transform';
 import { resolveCloudflareConfig } from './cloudflareConfig';
+import { hasNitroVitePlugin } from './nitro';
 import { voidWorkflowExports } from './voidEntry';
 import { type ResolvedWorkerConfig, resolveWranglerConfig, type WorkerConfig } from './wranglerConfig';
 
@@ -339,6 +340,9 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
       plugins?: readonly { name?: string }[];
       logger?: { warn(msg: string): void };
     }): Promise<void> {
+      // `main` of a config file is not the Worker entry that Nitro builds. `sentryCloudflareNitroPlugins` wraps that.
+      if (hasNitroVitePlugin(config.plugins)) return;
+
       isVinext = config.plugins?.some(plugin => plugin.name?.startsWith('vinext:')) ?? false;
 
       let result: ResolvedWorkerConfig | undefined;

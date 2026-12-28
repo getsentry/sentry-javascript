@@ -1,6 +1,8 @@
 import type { ExecutionContext, ExportedHandler } from '@cloudflare/workers-types';
 // A namespace import keeps a missing `withEnv` export a missing property instead of a module linking error.
 import * as cloudflareWorkers from 'cloudflare:workers';
+import { _INTERNAL_captureOptionsSetByUser, applySdkMetadata } from '@sentry/core';
+import { nitroIntegration } from '@sentry/server-utils';
 import type { CloudflareOptions } from './client';
 import { instrumentDurableObjectWithSentry } from './durableobject';
 import { withSentry } from './withSentry';
@@ -66,6 +68,29 @@ export function wrapNitroDurableObjectWithSentry(
   }
 
   return instrumentDurableObjectWithSentry(optionsCallback, NitroDurableObjectWithEnv);
+}
+
+/**
+ * Adds what a Nitro app needs to the options that `sentryCloudflareVitePlugin` passes to the wrappers above:
+ * `nitroIntegration` and the SDK metadata. `optionsCallback` returns `undefined` when all options come from `env`.
+ */
+export function withNitroOptions(optionsCallback: (env: unknown) => CloudflareOptions | undefined): OptionsCallback {
+  return env => {
+    const userOptions = _INTERNAL_captureOptionsSetByUser({ ...optionsCallback(env) });
+    const { integrations: userIntegrations } = userOptions;
+
+    const options: CloudflareOptions = {
+      ...userOptions,
+      integrations: defaultIntegrations => {
+        const integrations = [...defaultIntegrations, nitroIntegration()];
+        return typeof userIntegrations === 'function'
+          ? userIntegrations(integrations)
+          : [...integrations, ...(userIntegrations ?? [])];
+      },
+    };
+    applySdkMetadata(options, 'nitro', ['cloudflare']);
+    return options;
+  };
 }
 
 function runWithEnv(env: unknown, callback: () => unknown): unknown {

@@ -373,7 +373,7 @@ describe('Nitro module source maps', () => {
     const virtual = nitro.options.virtual as Record<string, () => string>;
 
     expect(virtual['#sentry/nitro-plugin']!().split('\n')[0]).toBe('import "#sentry/nitro-release";');
-    expect(virtual['#sentry/nitro-release']!()).toBe('globalThis.SENTRY_RELEASE = { id: "my-release" };\n');
+    expect(virtual['#sentry/nitro-release']!()).toContain('globalThis.SENTRY_RELEASE = { id: "my-release" };');
 
     const { nitro: nitroWithoutInjection } = createNitro();
     setup(nitroWithoutInjection, createManager(ENABLE_HIDDEN, { release: { name: 'my-release', inject: false } }));

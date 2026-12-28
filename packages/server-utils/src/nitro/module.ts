@@ -4,6 +4,13 @@ import { fileURLToPath } from 'node:url';
 import type { BuildTimeOptionsBase } from '@sentry/core';
 import { stringifyForCodeInjection } from '@sentry/core';
 import { sentryOrchestrionPlugin } from '../orchestrion/bundler/rollup';
+import type { SentryNitroInstance } from './instance';
+import {
+  duplicateInstanceWarning,
+  getActiveInstance,
+  isNitroCloudflareWorkerBuild,
+  SENTRY_NITRO_INSTANCE,
+} from './instance';
 import type { CreateNitroBuildPluginManager } from './sourceMaps';
 import { setupNitroSourceMaps } from './sourceMaps';
 
@@ -51,6 +58,7 @@ export interface NitroLike {
     dev?: boolean;
     builder?: unknown;
     preset?: string;
+    entry?: string;
     modules?: unknown[];
     plugins: string[];
     scanDirs: string[];
@@ -70,6 +78,7 @@ export interface NitroLike {
   meta?: { version?: string };
   logger: { warn: (message: string) => void };
   hooks: {
+    hook(name: 'build:before', callback: () => void): unknown;
     hook(name: 'build:config', callback: (nitro: unknown, config: NitroBuildConfig) => void): unknown;
     hook(name: 'rollup:before', callback: (nitro: unknown, config: NitroBundlerConfig) => void): unknown;
     hook(name: 'compiled', callback: (nitro: unknown) => Promise<void>): unknown;
@@ -109,16 +118,12 @@ interface CreateSentryNitroModuleOptions {
    * on it, because `nitro dev` and prerendering run the server on the runtime of the Nitro CLI, which is often Node.
    */
   runtime?: SentryNitroRuntime;
+  /**
+   * Set by `sentryCloudflareVitePlugin`, whose instance runs only in a Worker build, see
+   * {@link isNitroCloudflareWorkerBuild}, and wins over all others there, because their SDKs do not run in a Worker.
+   */
+  cloudflare?: boolean;
 }
-
-interface SentryNitroInstance {
-  // Nitro deep-clones its config, and with it the instances in `modules`, so they are told apart by this id.
-  id: symbol;
-  installedBy: 'module' | 'vite';
-}
-
-// `Symbol.for`, so that instances from different copies of the SDK recognize each other.
-const SENTRY_NITRO_INSTANCE = Symbol.for('sentry.nitro.instance');
 
 const RUNTIME_PLUGIN_ID = '#sentry/nitro-plugin';
 const RELEASE_MODULE_ID = '#sentry/nitro-release';
@@ -132,16 +137,37 @@ const ORCHESTRION_PLUGIN_NAMES = ['code-transformer', 'sentry-orchestrion-disabl
  */
 export function createSentryNitroModule(
   options: SentryNitroOptions,
-  { installedBy = 'module', createBuildPluginManager, vitePluginEntry, runtime }: CreateSentryNitroModuleOptions = {},
+  {
+    installedBy = 'module',
+    createBuildPluginManager,
+    vitePluginEntry,
+    runtime,
+    cloudflare = false,
+  }: CreateSentryNitroModuleOptions = {},
 ): SentryNitroModule {
-  const instance: SentryNitroInstance = { id: Symbol('sentry.nitro.instance'), installedBy };
+  const instance: SentryNitroInstance = { id: Symbol('sentry.nitro.instance'), installedBy, cloudflare };
 
   return {
     name: 'sentry',
     [SENTRY_NITRO_INSTANCE]: instance,
     setup(nitro) {
+      if (cloudflare && !isNitroCloudflareWorkerBuild(nitro)) {
+        return;
+      }
+
       const activeInstance = getActiveInstance(nitro, instance);
       if (activeInstance.id !== instance.id) {
+        // The Vite plugin of a framework SDK next to `sentryCloudflareVitePlugin` is the expected setup in a Worker.
+        // It still handles the source maps, which `sentryCloudflareVitePlugin` does not upload.
+        if (activeInstance.cloudflare && installedBy === 'vite') {
+          const release = createBuildPluginManager && setupNitroSourceMaps(nitro, options, createBuildPluginManager);
+          if (release) {
+            registerReleaseModule(nitro, release);
+            nitro.options.plugins.unshift(RELEASE_MODULE_ID);
+          }
+          return;
+        }
+
         nitro.logger.warn(duplicateInstanceWarning(activeInstance, instance));
         return;
       }
@@ -152,7 +178,13 @@ export function createSentryNitroModule(
         );
       }
 
-      enableNitroTracingChannels(nitro);
+      if (cloudflare) {
+        // The Cloudflare preset adds a plugin in its own `build:before` hook that copies the spans of the tracing
+        // channels to Cloudflare's tracing. Hooks of presets run first, so it only sees the option when the user sets it.
+        nitro.hooks.hook('build:before', () => enableNitroTracingChannels(nitro));
+      } else {
+        enableNitroTracingChannels(nitro);
+      }
 
       if (installedBy === 'module' && options.buildTimeInstrumentation !== false) {
         addOrchestrionTransform(nitro);
@@ -172,35 +204,6 @@ export function createSentryNitroModule(
       }
     },
   } as SentryNitroModule;
-}
-
-function getInstance(mod: unknown): SentryNitroInstance | undefined {
-  if (!mod || (typeof mod !== 'object' && typeof mod !== 'function')) {
-    return undefined;
-  }
-  return (mod as { [SENTRY_NITRO_INSTANCE]?: SentryNitroInstance })[SENTRY_NITRO_INSTANCE];
-}
-
-/**
- * The instance that sets Sentry up for this Nitro app: the one a Vite plugin installed, otherwise the first one in
- * `modules`. Nitro's Vite plugin appends the `nitro` module of each Vite plugin to `modules` before Nitro installs
- * any, so every instance sees all of them. Options are never merged.
- */
-function getActiveInstance(nitro: NitroLike, self: SentryNitroInstance): SentryNitroInstance {
-  const instances = (nitro.options.modules ?? []).map(getInstance).filter(instance => instance !== undefined);
-  if (!instances.some(instance => instance.id === self.id)) {
-    instances.push(self);
-  }
-  return instances.find(instance => instance.installedBy === 'vite') ?? instances[0] ?? self;
-}
-
-function duplicateInstanceWarning(active: SentryNitroInstance, self: SentryNitroInstance): string {
-  const activeName = active.installedBy === 'vite' ? '`sentryVitePlugin`' : 'the first `sentryNitro()` in `modules`';
-  const removeHint =
-    active.installedBy === 'vite' && self.installedBy === 'module'
-      ? ' Remove `sentryNitro()` from `modules` in your Nitro config.'
-      : '';
-  return `[Sentry] Sentry is set up more than once in this Nitro app. Only ${activeName} sets it up, with its own options; this instance does nothing.${removeHint}`;
 }
 
 /**
@@ -241,8 +244,7 @@ function registerRuntimePlugin(
     configFile && !isNitroPlugin(nitro, configFile) && canInitOnServerRuntime(nitro, runtime) ? configFile : undefined;
 
   if (release) {
-    nitro.options.virtual[RELEASE_MODULE_ID] = () =>
-      `globalThis.SENTRY_RELEASE = { id: ${stringifyForCodeInjection(release)} };\n`;
+    registerReleaseModule(nitro, release);
   }
 
   nitro.options.virtual[RUNTIME_PLUGIN_ID] = () =>
@@ -258,6 +260,12 @@ function registerRuntimePlugin(
       '',
     ].join('\n');
   nitro.options.plugins.unshift(RUNTIME_PLUGIN_ID);
+}
+
+/** Registers the virtual module that sets the release. It is also a Nitro plugin, for when nothing imports it. */
+function registerReleaseModule(nitro: NitroLike, release: string): void {
+  nitro.options.virtual[RELEASE_MODULE_ID] = () =>
+    `globalThis.SENTRY_RELEASE = { id: ${stringifyForCodeInjection(release)} };\nexport default () => {};\n`;
 }
 
 // An absolute path, because the app depends on an SDK package, and under pnpm it can't resolve the transitive

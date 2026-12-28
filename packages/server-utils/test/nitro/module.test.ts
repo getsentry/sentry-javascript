@@ -12,7 +12,7 @@ const RUNTIME_PLUGIN_FILE = resolve(__dirname, '../../src/integrations/nitro/run
 
 type BundlerConfig = { plugins?: unknown };
 type BuildConfig = { builder?: string; rollup?: BundlerConfig; rolldown?: BundlerConfig };
-type HookName = 'build:config' | 'rollup:before' | 'compiled';
+type HookName = 'build:before' | 'build:config' | 'rollup:before' | 'compiled';
 
 let rootDir: string;
 
@@ -41,6 +41,7 @@ function createNitro(options: Partial<NitroLike['options']> = {}, version = '3.0
 
   return {
     nitro,
+    callBuildBefore: () => callHook('build:before', {}),
     callBuildConfig: (config: BuildConfig) => callHook('build:config', config),
     callRollupBefore: (config: BundlerConfig) => callHook('rollup:before', config),
     renderRuntimePlugin: () => (nitro.options.virtual as Record<string, () => string>)[RUNTIME_PLUGIN_ID]!(),
@@ -99,6 +100,16 @@ describe('createSentryNitroModule', () => {
       expect(nitro.options.tracingChannel).toBe(false);
       expect(nitro.options.plugins).toEqual([RUNTIME_PLUGIN_ID, USER_PLUGIN]);
     });
+  });
+
+  it("turns the tracing channels on in a Worker build only after the preset's `build:before` hook", () => {
+    const { nitro, callBuildBefore } = createNitro({ preset: 'cloudflare-module' });
+
+    createSentryNitroModule({}, { installedBy: 'vite', cloudflare: true }).setup(nitro);
+    expect(nitro.options).not.toHaveProperty('tracingChannel');
+
+    callBuildBefore();
+    expect(nitro.options).toHaveProperty('tracingChannel', { srvx: true, h3: true, unstorage: true, db0: true });
   });
 
   describe('runtime plugin', () => {
@@ -340,6 +351,46 @@ describe('createSentryNitroModule', () => {
         expect.stringContaining('Remove `sentryNitro()` from `modules` in your Nitro config.'),
       );
     });
+
+    it('sets Sentry up only from the Cloudflare instance in a Worker build, next to the Vite plugin of a framework', () => {
+      const frameworkModule = createSentryNitroModule({}, { installedBy: 'vite' });
+      const cloudflareModule = createSentryNitroModule(
+        { serverConfigFile: false },
+        { installedBy: 'vite', cloudflare: true },
+      );
+      writeFile('sentry.server.config.ts');
+      const { nitro, renderRuntimePlugin } = createNitro({
+        preset: 'cloudflare-module',
+        modules: [cloneModule(frameworkModule), cloneModule(cloudflareModule)],
+      });
+
+      frameworkModule.setup(nitro);
+      cloudflareModule.setup(nitro);
+
+      expect(nitro.options.plugins).toEqual([RUNTIME_PLUGIN_ID, USER_PLUGIN]);
+      expect(renderRuntimePlugin()).not.toContain('sentry.server.config');
+      expect(nitro.logger.warn).not.toHaveBeenCalled();
+    });
+
+    it.each([{ preset: 'node-server' }, { preset: 'nitro-prerender' }, { preset: 'cloudflare-module', dev: true }])(
+      'leaves the setup to the other instance outside of a Worker build ($preset, dev: $dev)',
+      options => {
+        const nodeModule = createSentryNitroModule({}, { installedBy: 'vite' });
+        const cloudflareModule = createSentryNitroModule({}, { installedBy: 'vite', cloudflare: true });
+        const configFile = writeFile('sentry.server.config.ts');
+        const { nitro, renderRuntimePlugin } = createNitro({
+          ...options,
+          modules: [cloneModule(cloudflareModule), cloneModule(nodeModule)],
+        });
+
+        cloudflareModule.setup(nitro);
+        nodeModule.setup(nitro);
+
+        expect(nitro.options.plugins).toEqual([RUNTIME_PLUGIN_ID, USER_PLUGIN, '#nitro/virtual/tracing']);
+        expect(renderRuntimePlugin()).toContain(configFile);
+        expect(nitro.logger.warn).not.toHaveBeenCalled();
+      },
+    );
 
     it('sets Sentry up from an instance that is not in `modules`', () => {
       const { nitro } = createNitro({ modules: ['some-module'] });

@@ -4,6 +4,12 @@ import { createSentryNitroModule } from './module';
 import type { SentryNitroModule, SentryNitroOptions, SentryNitroRuntime } from './module';
 import type { CreateNitroBuildPluginManager } from './sourceMaps';
 
+// For `@sentry/cloudflare/vite`, which also has a CommonJS build, unlike `@sentry/server-utils/nitro`.
+export { wrapNitroCloudflareEntryPlugin } from './cloudflareEntry';
+export { isNitroCloudflareWorkerBuild } from './instance';
+export { createSentryNitroModule } from './module';
+export type { NitroLike } from './module';
+
 export type SentryNitroVitePluginOptions = Pick<SentryNitroOptions, 'serverConfigFile'>;
 
 /** The options of the Sentry Vite plugin (`@sentry/bundler-plugins/vite`) that the Sentry Nitro module takes. */

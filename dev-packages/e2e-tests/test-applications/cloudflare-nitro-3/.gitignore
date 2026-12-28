@@ -1,0 +1,5 @@
+.output
+.nitro
+.wrangler
+test-results
+pnpm-lock.yaml
