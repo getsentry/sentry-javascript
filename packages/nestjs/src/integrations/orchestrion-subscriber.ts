@@ -1,5 +1,12 @@
 import * as diagnosticsChannel from 'node:diagnostics_channel';
-import { addNonEnumerableProperty, captureException, debug, isObjectLike, startInactiveSpan } from '@sentry/core';
+import {
+  addNonEnumerableProperty,
+  captureException,
+  debug,
+  getClient,
+  isObjectLike,
+  startInactiveSpan,
+} from '@sentry/core';
 import type { Mechanism } from '@sentry/core';
 import type { OrchestrionChannelContext } from '@sentry/server-utils';
 import { bindTracingChannelToSpan } from '@sentry/server-utils';
@@ -9,6 +16,7 @@ import { filterReportsExceptions, isExpectedError, registerIntrinsicException } 
 import { registerCronMonitor } from './cron-monitoring';
 import type { AnyFn } from './helpers';
 import { isWrapped, markWrapped, setNestScheduleVersion } from './helpers';
+import { isInstanceDiscoveryEnabled, supportsInstanceDecorator } from './instance-discovery';
 import type { CatchTarget, InjectableTarget, MinimalNestJsExecutionContext } from './types';
 import { createSentryInstanceDecorator, patchCatchTarget, patchInjectableTarget } from './wrap-components';
 import {
@@ -216,6 +224,16 @@ export function subscribeToNestChannels(): void {
   const sentryInstanceDecorator = createSentryInstanceDecorator(seenInterceptorContexts);
   diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.NESTJS_APP_CREATION).subscribe({
     start(data) {
+      const client = getClient();
+      if (!client || !isInstanceDiscoveryEnabled(client)) {
+        return;
+      }
+      if (!supportsInstanceDecorator(data.moduleVersion)) {
+        DEBUG_BUILD &&
+          debug.log('[Nest] `traceUndecoratedComponents` needs @nestjs/core >=11.2.2, found:', data.moduleVersion);
+        return;
+      }
+
       const args = data.arguments;
 
       const hasAdapter = typeof (args[1] as { patch?: unknown } | undefined)?.patch === 'function';

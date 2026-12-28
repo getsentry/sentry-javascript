@@ -24,6 +24,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OrchestrionChannelContext } from '@sentry/server-utils';
 import { nestjsChannels as CHANNELS } from '@sentry/server-utils/orchestrion/config';
 import { SentryTraced } from '../../src/decorators';
+import { nestIntegration } from '../../src/integrations/nest';
+import { setInstanceDiscoveryOptions } from '../../src/integrations/instance-discovery';
 import { subscribeToNestChannels } from '../../src/integrations/orchestrion-subscriber';
 
 // Mirrors harness in `tracing-channel.test.ts`: `bindTracingChannelToSpan`
@@ -118,8 +120,11 @@ function hasInstrument(arg: unknown): arg is CreateOptions {
   return typeof arg === 'object' && arg !== null && 'instrument' in arg;
 }
 
-async function createNestApp(args: unknown[]): Promise<{ args: unknown[]; options: CreateOptions; decorate: <T>(instance: T) => T}> {
-  const ctx = { arguments: args };
+async function createNestApp(
+  args: unknown[],
+  moduleVersion = '12.7.0',
+): Promise<{ args: unknown[]; options: CreateOptions; decorate: <T>(instance: T) => T }> {
+  const ctx = { arguments: args, moduleVersion };
   let decorate: InstanceDecorator | undefined;
   let options: CreateOptions | undefined;
 
@@ -572,9 +577,58 @@ describe('NestJS orchestrion subscriber: instance discovery', () => {
     SentryCore.getMainCarrier().__SENTRY__ = undefined;
   });
 
+  it('leaves the NestFactory.create arguments alone unless traceUndecoratedComponents is on', async () => {
+    installTestAsyncContextStrategy();
+    initTestClient();
+    nestIntegration().setup!(getClient()!);
+    subscribeToNestChannels();
+
+    const options = { logger: false };
+    const withOptions = { arguments: [class AppModule {}, options], moduleVersion: '12.7.0' };
+    const withoutOptions = { arguments: [class AppModule {}], moduleVersion: '12.7.0' };
+    const channel = tracingChannel<OrchestrionChannelContext>(CHANNELS.NESTJS_APP_CREATION);
+    await channel.tracePromise(async () => undefined, withOptions);
+    await channel.tracePromise(async () => undefined, withoutOptions);
+
+    expect(withOptions.arguments).toHaveLength(2);
+    expect(withOptions.arguments[1]).toBe(options);
+    expect(options).toEqual({ logger: false });
+    expect(withoutOptions.arguments).toHaveLength(1);
+  });
+
+  it('adds the instance decorator when traceUndecoratedComponents is on', async () => {
+    installTestAsyncContextStrategy();
+    initTestClient();
+    nestIntegration({ traceUndecoratedComponents: true }).setup!(getClient()!);
+    subscribeToNestChannels();
+
+    const { decorate } = await createNestApp([class AppModule {}]);
+
+    expect(decorate).toBeTypeOf('function');
+  });
+
+  it.each([undefined, '10.4.22', '11.1.4', '11.1.29', '11.2.1'])(
+    'leaves the NestFactory.create arguments alone on @nestjs/core %s',
+    async moduleVersion => {
+      installTestAsyncContextStrategy();
+      initTestClient();
+      setInstanceDiscoveryOptions(getClient()!, { traceUndecoratedComponents: true });
+      subscribeToNestChannels();
+
+      const ctx = { arguments: [class AppModule {}], moduleVersion };
+      await tracingChannel<OrchestrionChannelContext>(CHANNELS.NESTJS_APP_CREATION).tracePromise(
+        async () => undefined,
+        ctx,
+      );
+
+      expect(ctx.arguments).toHaveLength(1);
+    },
+  );
+
   it('adds an instance decorator to the options passed to NestFactory.create', async () => {
     installTestAsyncContextStrategy();
     initTestClient();
+    setInstanceDiscoveryOptions(getClient()!, { traceUndecoratedComponents: true });
     subscribeToNestChannels();
 
     const { decorate } = await createNestApp([class AppModule {}, { logger: false }]);
@@ -585,6 +639,7 @@ describe('NestJS orchestrion subscriber: instance discovery', () => {
   it('opens a span for a guard that has no @Injectable()', async () => {
     installTestAsyncContextStrategy();
     initTestClient();
+    setInstanceDiscoveryOptions(getClient()!, { traceUndecoratedComponents: true });
     subscribeToNestChannels();
 
     const { decorate } = await createNestApp([class AppModule {}]);
@@ -607,6 +662,7 @@ describe('NestJS orchestrion subscriber: instance discovery', () => {
   it('allows the user defined decorator to run', async () => {
     installTestAsyncContextStrategy();
     initTestClient();
+    setInstanceDiscoveryOptions(getClient()!, { traceUndecoratedComponents: true });
     subscribeToNestChannels();
 
     let spanInside: ReturnType<typeof getActiveSpan>;
@@ -638,6 +694,7 @@ describe('NestJS orchestrion subscriber: instance discovery', () => {
   it('supports HTTP adapters', async () => {
     installTestAsyncContextStrategy();
     initTestClient();
+    setInstanceDiscoveryOptions(getClient()!, { traceUndecoratedComponents: true });
     subscribeToNestChannels();
 
     class HttpAdapter {
@@ -656,6 +713,7 @@ describe('NestJS orchestrion subscriber: instance discovery', () => {
   it('adds only one span for instances through @Injectable or instance discovery', async () => {
     installTestAsyncContextStrategy();
     initTestClient();
+    setInstanceDiscoveryOptions(getClient()!, { traceUndecoratedComponents: true });
     subscribeToNestChannels();
 
     const spans = collectSpans();
@@ -685,6 +743,7 @@ describe('NestJS orchestrion subscriber: instance discovery', () => {
     it('does not replace methods on built-in prototypes', async () => {
       installTestAsyncContextStrategy();
       initTestClient();
+    setInstanceDiscoveryOptions(getClient()!, { traceUndecoratedComponents: true });
       subscribeToNestChannels();
       const { decorate } = await createNestApp([class AppModule {}]);
 

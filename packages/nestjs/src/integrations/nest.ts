@@ -1,12 +1,14 @@
 import { defineIntegration, SDK_VERSION } from '@sentry/core';
 import type { NestCronMonitoringOptions } from './cron-monitoring';
 import { setCronMonitoringOptions } from './cron-monitoring';
+import type { NestInstanceDiscoveryOptions } from './instance-discovery';
+import { setInstanceDiscoveryOptions } from './instance-discovery';
 import { subscribeToNestChannels } from './orchestrion-subscriber';
 
 const INTEGRATION_NAME = 'Nest' as const;
 const SDK_NAME = 'sentry.javascript.nestjs';
 
-export type NestIntegrationOptions = NestCronMonitoringOptions;
+export type NestIntegrationOptions = NestCronMonitoringOptions & NestInstanceDiscoveryOptions;
 
 /**
  * Adds tracing for NestJS apps (`@nestjs/core` v8–v12), including scheduled jobs (`@nestjs/schedule`), events
@@ -24,6 +26,7 @@ export const nestIntegration = defineIntegration((options: NestIntegrationOption
     },
     setup(client) {
       setCronMonitoringOptions(client, options);
+      setInstanceDiscoveryOptions(client, options);
 
       // On Bun, Deno and Cloudflare, the runtime's SDK inits the client and this integration is
       // added to it. The runtime SDK stays in `packages`.
