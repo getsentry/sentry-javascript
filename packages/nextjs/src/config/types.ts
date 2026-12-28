@@ -206,7 +206,7 @@ export type SentryBuildOptions = Omit<
    *
    * This value can also be specified via the `SENTRY_PROJECT` environment variable.
    */
-  project?: string | string[];
+  project?: string | string[] | undefined;
 
   /**
    * Options for source maps uploading.

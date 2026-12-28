@@ -25,7 +25,7 @@ export interface BuildTimeOptionsBase {
    *
    * This value can also be specified via the `SENTRY_ORG` environment variable.
    */
-  org?: string;
+  org?: string | undefined;
 
   /**
    * The slug of the Sentry project associated with the app.
@@ -34,7 +34,7 @@ export interface BuildTimeOptionsBase {
    *
    * This value can also be specified via the `SENTRY_PROJECT` environment variable.
    */
-  project?: string | string[];
+  project?: string | string[] | undefined;
 
   /**
    * The authentication token to use for all communication with Sentry.
@@ -44,7 +44,7 @@ export interface BuildTimeOptionsBase {
    *
    * @see https://docs.sentry.io/product/accounts/auth-tokens/#organization-auth-tokens
    */
-  authToken?: string;
+  authToken?: string | undefined;
 
   /**
    * The base URL of your Sentry instance. Use this if you are using a self-hosted
@@ -54,7 +54,7 @@ export interface BuildTimeOptionsBase {
    *
    * @default The server that a `sntrys_` organization auth token was created on, otherwise "https://sentry.io"
    */
-  sentryUrl?: string;
+  sentryUrl?: string | undefined;
 
   /**
    * Additional headers to send with every outgoing request to Sentry.
@@ -377,7 +377,7 @@ interface ReleaseOptions {
    *
    * If no `name` is provided and the plugin can't automatically detect one, no release will be created.
    */
-  name?: string;
+  name?: string | undefined;
 
   /**
    * Whether the plugin should inject release information into the build for the SDK to pick it up when sending events (recommended).
@@ -416,7 +416,7 @@ interface ReleaseOptions {
    *
    * Usually your build number.
    */
-  dist?: string;
+  dist?: string | undefined;
 
   /**
    * Version control system (VCS) remote name.
@@ -425,7 +425,7 @@ interface ReleaseOptions {
    *
    * @default "origin"
    */
-  vcsRemote?: string;
+  vcsRemote?: string | undefined;
 
   /**
    * Configuration for associating the release with its commits in Sentry.
