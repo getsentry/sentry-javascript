@@ -55,7 +55,7 @@ export function sentryCloudflareNitroPlugins({ wrapEntry }: { wrapEntry: boolean
           );
         }
 
-        if (isNitroCloudflareWorkerBuild(nitro) && wrapEntry) {
+        if (isNitroCloudflareWorkerBuild(nitro)) {
           workerNitro = nitro;
           originalEntry = nitro.options.entry;
           bundleSentryPackages(nitro.options.rollupConfig);
