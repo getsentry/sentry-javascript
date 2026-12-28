@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import * as Module from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { Script } from 'node:vm';
 import { SENTRY_RUNTIME_INSTRUMENTATIONS } from '@sentry/server-utils/orchestrion/config';
 import type { register } from 'node:module';
 import ModulePatch from '@apm-js-collab/tracing-hooks';
@@ -98,6 +99,22 @@ function withDenoFormats(loadHook: Function): Function {
 }
 
 /**
+ * Whether `source` is an ES module that no file extension or `"type"`
+ * marks as one. Only source that does not parse as CommonJS counts.
+ */
+function isUnmarkedEsModule(source: string): boolean {
+  if (!/^\s*(?:import|export)\b/m.test(source)) {
+    return false;
+  }
+  try {
+    new Script(`(function (exports, require, module, __filename, __dirname) {${source.replace(/^#!.*/, '')}\n})`);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+/**
  * Remove our hooks while Deno loads an ES module through `require()`.
  *
  * With a hook active, Deno cannot resolve the imports of that ES module,
@@ -116,26 +133,32 @@ function pauseHooksForDenoRequireEsm(
   let registration = initial;
   let paused = false;
 
-  prototype.load = function (filename) {
-    if (paused || getMissingDenoFormat(pathToFileURL(filename).href) !== 'module') {
-      return originalLoad.call(this, filename);
+  function withoutHooks<T>(callback: () => T): T {
+    if (paused) {
+      return callback();
     }
     paused = true;
     registration.deregister();
     try {
-      return originalLoad.call(this, filename);
+      return callback();
     } finally {
       registration = registerHooks();
       paused = false;
     }
+  }
+
+  prototype.load = function (filename) {
+    const loadModule = (): void => originalLoad.call(this, filename);
+    return getMissingDenoFormat(pathToFileURL(filename).href) === 'module' ? withoutHooks(loadModule) : loadModule();
   };
 
   // Deno remembers that a `resolve` hook saw a `.js` file, and `_compile`
   // then fails in the same way. The `.mjs` loader does not check this.
   prototype._compile = function (content, filename, ...args) {
+    const format = args[0];
     const loadEsm = extensions['.mjs'];
-    if (paused && args[0] === 'module' && loadEsm) {
-      return loadEsm(this, filename);
+    if (loadEsm && (format === 'module' || (format == null && isUnmarkedEsModule(content)))) {
+      return withoutHooks(() => loadEsm(this, filename));
     }
     return originalCompile.call(this, content, filename, ...args);
   };

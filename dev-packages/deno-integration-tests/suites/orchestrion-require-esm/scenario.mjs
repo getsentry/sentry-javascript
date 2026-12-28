@@ -5,5 +5,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 
+const values = ['./esm/index.js', './esm/index.mjs', './unmarked/index.js'].map(file => require(file).value);
+
 // eslint-disable-next-line no-console
-console.log(`SCENARIO js=${require('./esm/index.js').value} mjs=${require('./esm/index.mjs').value}`);
+console.log(`SCENARIO ${values.join(',')}`);

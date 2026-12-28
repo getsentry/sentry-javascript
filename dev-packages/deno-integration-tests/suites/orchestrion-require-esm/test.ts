@@ -22,5 +22,5 @@ Deno.test('the runtime hook leaves `require()` of an ES module with relative imp
   const err = new TextDecoder().decode(stderr);
 
   assertEquals(code, 0, `scenario exited ${code}\nstdout:\n${out}\nstderr:\n${err}`);
-  assertEquals(out.trim(), 'SCENARIO js=relative import ok mjs=relative import ok');
+  assertEquals(out.trim(), 'SCENARIO relative import ok,relative import ok,relative import ok');
 });
