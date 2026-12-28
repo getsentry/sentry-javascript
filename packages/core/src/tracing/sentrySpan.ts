@@ -111,11 +111,9 @@ export class SentrySpan implements Span {
     this._links = spanContext.links;
 
     this._attributes = {};
-    this.setAttributes({
-      [SENTRY_ORIGIN]: 'manual',
-      [SENTRY_OP]: spanContext.op,
-      ...spanContext.attributes,
-    });
+    this.setAttribute(SENTRY_ORIGIN, 'manual');
+    this.setAttribute(SENTRY_OP, spanContext.op);
+    this.setAttributes(spanContext.attributes || {});
 
     this._name = spanContext.name;
 

@@ -8,6 +8,7 @@ import { getRootSpan, spanIsSampled, spanToStaticSpanJSON } from '../utils/spanU
  */
 export function logSpanStart(span: Span): void {
   if (!DEBUG_BUILD) return;
+  if (!debug.isEnabled()) return;
 
   const {
     description = '< unknown name >',
@@ -48,6 +49,7 @@ export function logSpanStart(span: Span): void {
  */
 export function logSpanEnd(span: Span): void {
   if (!DEBUG_BUILD) return;
+  if (!debug.isEnabled()) return;
 
   const { description = '< unknown name >', op = '< unknown op >' } = spanToStaticSpanJSON(span);
   const { spanId } = span.spanContext();

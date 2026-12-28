@@ -306,48 +306,26 @@ export function httpHeadersToSpanAttributes(
   const spanAttributes: Record<string, string[]> = {};
 
   try {
-    const regularHeaders: Record<string, string[]> = {};
-
     for (const [key, value] of Object.entries(headers)) {
       if (value == null) {
         continue;
       }
 
       const lowerKey = key.toLowerCase();
-      const isCookieHeader = lowerKey === 'cookie' || lowerKey === 'set-cookie';
+      const attributeKey = prefix + lowerKey;
 
-      if (isCookieHeader) {
-        if (cookieBehavior === false) {
-          continue;
+      if (lowerKey === 'cookie' || lowerKey === 'set-cookie') {
+        if (cookieBehavior !== false) {
+          const cookies = parseCookieHeader(value, lowerKey);
+          // A cookie header without a single pair may still hold a token, so it counts as sensitive.
+          spanAttributes[attributeKey] = cookies.length ? filterCookiePairs(cookies, cookieBehavior) : [FILTERED_VALUE];
         }
-
-        const cookies = parseCookieHeader(value, lowerKey);
-        // A cookie header without a single pair may still hold a token, so it counts as sensitive.
-        spanAttributes[`${prefix}${lowerKey}`] = cookies.length
-          ? filterCookiePairs(cookies, cookieBehavior)
-          : [FILTERED_VALUE];
-      } else {
-        if (headerBehavior === false) {
-          continue;
-        }
-
-        if (Array.isArray(value)) {
-          regularHeaders[lowerKey] = value.filter(v => v != null).map(v => String(v));
-        } else if (typeof value === 'string') {
-          regularHeaders[lowerKey] = [value];
-        }
-      }
-    }
-
-    if (headerBehavior !== false) {
-      for (const [headerKey, headerValues] of Object.entries(regularHeaders)) {
-        spanAttributes[`${prefix}${headerKey}`] = shouldFilterDataKey(
-          headerKey,
-          headerBehavior,
-          SENSITIVE_HEADER_NAME_SNIPPETS,
-        )
+      } else if (headerBehavior !== false && (typeof value === 'string' || Array.isArray(value))) {
+        spanAttributes[attributeKey] = shouldFilterDataKey(lowerKey, headerBehavior, SENSITIVE_HEADER_NAME_SNIPPETS)
           ? [FILTERED_VALUE]
-          : headerValues;
+          : typeof value === 'string'
+            ? [value]
+            : value.filter(v => v != null).map(v => String(v));
       }
     }
   } catch {
