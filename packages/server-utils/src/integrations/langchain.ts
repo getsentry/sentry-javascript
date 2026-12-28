@@ -1,6 +1,6 @@
 import * as diagnosticsChannel from '../utils/diagnosticsChannel';
 import type { IntegrationFn, Span } from '@sentry/core';
-import { _INTERNAL_skipAiProviderWrapping, defineIntegration, startInactiveSpan } from '@sentry/core';
+import { _INTERNAL_skipAiProviderWrapping, defineIntegration, isPlainObject, startInactiveSpan } from '@sentry/core';
 import { ANTHROPIC_AI_INTEGRATION_NAME } from '../ai/anthropic-ai/constants';
 import { GOOGLE_GENAI_INTEGRATION_NAME } from '../ai/google-genai/constants';
 import { createLangChainCallbackHandler } from '../ai/langchain';
@@ -82,17 +82,20 @@ function instrumentChatModels(options: LangChainOptions): void {
       return;
     }
 
-    let callOptions = args[1] as Record<string, unknown> | undefined;
-    if (!callOptions || typeof callOptions !== 'object' || Array.isArray(callOptions)) {
-      callOptions = {};
-      args[1] = callOptions;
-    }
+    const options = isPlainObject(args[1]) ? args[1] : {};
+    const { callbacks } = options;
+    // An earlier call may have left only our handler on a reused object. Those are not the caller's callbacks.
+    const hasOnlyOurs = Array.isArray(callbacks) && callbacks.length === 1 && callbacks[0] === sentryHandler;
 
     // Without callbacks of its own, the call would otherwise lose the parent run and its tracers (e.g. LangSmith).
-    callOptions.callbacks = _INTERNAL_mergeLangChainCallbackHandler(
-      callOptions.callbacks ?? getInheritedLangChainCallbacks(),
-      sentryHandler,
-    );
+    // They go on a copy, because the caller may reuse the object under another parent run.
+    const inheritedCallbacks = !callbacks || hasOnlyOurs ? getInheritedLangChainCallbacks() : undefined;
+    const callOptions: Record<string, unknown> = inheritedCallbacks
+      ? { ...options, callbacks: inheritedCallbacks }
+      : options;
+    args[1] = callOptions;
+
+    callOptions.callbacks = _INTERNAL_mergeLangChainCallbackHandler(callOptions.callbacks, sentryHandler);
 
     const conversationIdMetadata = getConversationIdMetadataFromConfig(callOptions);
     if (Object.keys(conversationIdMetadata).length) {
