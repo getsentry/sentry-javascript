@@ -6,6 +6,7 @@
 
 export type { ServerRuntimeClientOptions } from './server-runtime-client';
 export { ServerRuntimeClient } from './server-runtime-client';
+export { resolveDataCollectionOptions as _INTERNAL_resolveDataCollectionOptions } from './utils/data-collection/resolveDataCollectionOptions';
 export type { TunnelRequestLike } from './utils/tunnel';
 export { getServedTunnel, handleServedTunnelRequest, isServedTunnelRequest, isTunnelRequest } from './utils/tunnel';
 export { httpServerHandlesTunnel, setNodeTunnelHandler } from './utils/tunnelStore';

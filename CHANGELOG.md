@@ -8,6 +8,18 @@
 
   If your app uses the experimental Nuxt Vite server (`server.builder: 'vite'`), Sentry now receives errors that make a page fail during server-side rendering. With the default Nitro server, this already worked.
 
+- **feat(core): Add `dataCollection.hostName` and deprecate `includeServerName` ([#27922](https://github.com/getsentry/sentry-javascript/pull/27922))**
+
+  The new `dataCollection.hostName` option controls whether server SDKs send the machine's host name as `server_name` on events and as `server.address` on logs and metrics. It defaults to `true`. Set it to `false` if the host name can identify a user, for example in a CLI app:
+
+  ```js
+  Sentry.init({
+    dataCollection: { hostName: false },
+  });
+  ```
+
+  A server name that you set with the `serverName` option or the `SENTRY_NAME` environment variable is always sent. `includeServerName` is deprecated and will be removed in v12. It now behaves like `dataCollection.hostName`, so `includeServerName: false` no longer drops a server name that you set.
+
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 
 Work in this release was contributed by @Mathe-S, @hanneslipusch, and @okxint. Thank you for your contributions!

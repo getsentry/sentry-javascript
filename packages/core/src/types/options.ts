@@ -56,14 +56,13 @@ export interface ServerRuntimeOptions {
   spotlight?: boolean | string;
 
   /**
-   * If set to `false`, the SDK will not automatically detect the `serverName`.
-   *
-   * This is useful if you are using the SDK in a CLI app or Electron where the
-   * hostname might be considered PII.
+   * If set to `false`, the SDK does not send the machine's host name as the server name.
    *
    * @default true
+   *
+   * @deprecated Use `dataCollection.hostName` instead. This option will be removed in v12.
    */
-  includeServerName?: boolean;
+  includeServerName?: boolean; // TODO(v12): remove this option
 
   /**
    * Controls how many milliseconds to wait before shutting down. The default is 2 seconds. Setting this too low can cause

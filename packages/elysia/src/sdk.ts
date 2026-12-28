@@ -1,4 +1,3 @@
-import * as os from 'node:os';
 import {
   bunServerIntegration,
   getDefaultIntegrations as getBunDefaultIntegrations,
@@ -46,7 +45,6 @@ export function init(userOptions: ElysiaOptions = {}): NodeClient | undefined {
     ..._INTERNAL_captureOptionsSetByUser(userOptions),
     platform: 'javascript',
     runtime: getRuntime(),
-    serverName: userOptions.serverName || global.process.env.SENTRY_NAME || os.hostname(),
   };
 
   applySdkMetadata(options, 'elysia', ['elysia', options.runtime.name]);
