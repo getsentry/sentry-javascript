@@ -75,3 +75,19 @@ it('a nested call into another instrumented handler shares the same isolation sc
     expect(event.user).toBeUndefined();
   });
 });
+
+it('a pending request keeps its scope when a new Durable Object instance is constructed', async ({ signal }) => {
+  const runner = createRunner(__dirname)
+    .ignore('transaction', 'span')
+    .unordered()
+    .expect((envelope: Envelope) => {
+      const event = envelope[1]?.[0]?.[1] as Event;
+      expect(event.exception?.values?.[0]?.value).toBe('Worker after new instance');
+      expect(event.tags).toEqual(expect.objectContaining({ worker_tag: 'from-worker' }));
+      expect(event.request?.url).toMatch(/\/new-instance$/);
+    })
+    .start(signal);
+
+  await runner.makeRequest('get', '/new-instance');
+  await runner.completed();
+});

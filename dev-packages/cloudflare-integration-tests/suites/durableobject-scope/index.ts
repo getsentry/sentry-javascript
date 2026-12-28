@@ -109,6 +109,18 @@ export default Sentry.withSentry(
         return new Response(await stub.reentrantScopeCheck());
       }
 
+      if (url.pathname === '/new-instance') {
+        Sentry.setTag('worker_tag', 'from-worker');
+
+        // A new instance, so the instrumented constructor runs while this request is still pending.
+        const stub = env.SCOPE_DO.get(env.SCOPE_DO.newUniqueId()) as DurableObjectStub<ScopeDurableObjectBase>;
+        await stub.fetch('https://durable-object.invalid/inner');
+
+        Sentry.captureException(new Error('Worker after new instance'));
+
+        return new Response('ok');
+      }
+
       return new Response('Hello World!');
     },
   } satisfies ExportedHandler<Env>,
