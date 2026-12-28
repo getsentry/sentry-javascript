@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import loader from '../../src/orchestrion/bundler/webpack-loader';
 import { getSentryInstrumentations, serializeInstrumentations } from '../../src/orchestrion/bundler/webpack';
 
-// Runs the real factory-built loader end-to-end: the loader must transform
+// Runs the real loader end-to-end: the loader must transform
 // instrumented files (and splice the module-injected snippet) from nothing but
 // JSON-serializable options — the exact contract Turbopack holds it to.
 
@@ -66,6 +66,18 @@ describe('orchestrion webpack/Turbopack loader', () => {
       /const\s*\{\s*orchestrionModuleInjected,\s*mysqlIntegration\s*\}\s*=\s*require\(["']@sentry\/server-utils["']\)/,
     );
     expect(code).toContain('orchestrionModuleInjected("mysql", () => mysqlIntegration())');
+  });
+
+  it('injects `require` into a CommonJS `.js` file that only mentions ESM syntax in a comment', () => {
+    const { error, code } = runLoader(
+      join(root, 'node_modules/mysql/lib/Connection.js'),
+      `// The import and export keywords in this comment do not make it an ES module.\n${MYSQL_CONNECTION_SOURCE}`,
+      { instrumentations },
+    );
+
+    expect(error).toBeNull();
+    expect(code).toContain('orchestrion:mysql:query');
+    expect(code).not.toMatch(/^\s*import\b/m);
   });
 
   it('honors a fixed importSpecifier option', () => {
