@@ -103,6 +103,9 @@ export interface SentryCloudflareVitePluginOptions {
  *   plugin adds to the Worker's exports, such as the Workers Cache entrypoints
  *   of vinext, are wrapped as well.
  *
+ * Alchemy apps (`alchemy` >=2.0.0-beta.88) are supported without a `cloudflare.config.ts` or wrangler config.
+ * This support is experimental while Alchemy 2 is in beta.
+ *
  * @example
  * ```ts
  * // vite.config.ts
