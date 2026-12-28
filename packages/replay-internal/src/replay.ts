@@ -502,12 +502,17 @@ export class ReplayContainer implements ReplayContainerInterface {
   /**
    * Currently, this needs to be manually called (e.g. for tests). Sentry SDK
    * does not support a teardown
+   *
+   * This always stops the current replay, there is only ever one at a time.
+   * `replayId` does not select a replay to stop, it is only a guard: if it is not the ID of the
+   * current replay (e.g. because the session was refreshed in the meanwhile), this does nothing.
    */
   public async stop({
     forceFlush = false,
     reason,
-  }: { forceFlush?: boolean; reason?: ReplayStopReason } = {}): Promise<void> {
-    if (!this._isEnabled) {
+    replayId,
+  }: { forceFlush?: boolean; reason?: ReplayStopReason; replayId?: string } = {}): Promise<void> {
+    if (!this._isEnabled || (replayId && replayId !== this.getSessionId())) {
       return;
     }
 
@@ -1254,12 +1259,10 @@ export class ReplayContainer implements ReplayContainerInterface {
       // This means we retried 3 times and all of them failed,
       // or we ran into a problem we don't want to retry, like rate limiting.
       // In this case, we want to completely stop the replay - otherwise, we may get inconsistent segments
-      // If the session was refreshed in the meanwhile, the failed replay is already stopped
-      if (replayId === this.getSessionId()) {
-        // This should never reject
-        // eslint-disable-next-line @typescript-eslint/no-floating-promises
-        this.stop({ reason: 'sendError' });
-      }
+      // The session may have been refreshed in the meanwhile, so make sure to not stop the new replay
+      // This should never reject
+      // eslint-disable-next-line @typescript-eslint/no-floating-promises
+      this.stop({ reason: 'sendError', replayId });
 
       const client = getClient();
 
