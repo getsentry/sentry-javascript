@@ -1,5 +1,6 @@
 import { nitro } from 'nitro/vite';
 import { defineConfig } from 'vite';
+import { sentryNitro } from './sentry-nitro.ts';
 import { sentryVitePlugin } from './sentry-vite.ts';
 
 // Used by `vite build` and `vite dev`. The Nitro CLI uses the `rolldown` builder instead, see `package.json`.
@@ -19,5 +20,7 @@ export default defineConfig({
       release: { name: 'test-release' },
       telemetry: false,
     }),
+    // A mistake that `tests/duplicate-setup.test.ts` checks the warning for.
+    ...(process.env.E2E_SENTRY_SETUP === 'both' ? [sentryNitro()] : []),
   ],
 });
