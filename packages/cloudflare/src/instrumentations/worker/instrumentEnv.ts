@@ -26,8 +26,9 @@ function isProxyable(item: unknown): item is object {
 
 const instrumentedBindings = new WeakMap<object, unknown>();
 
-// Any name works. A binding and an export give the same ID for a name only when they are the same namespace.
-const NAMESPACE_PROBE_NAME = 'sentry';
+// The name for `idFromName()` in the comparison of two namespaces: they give the same ID for a name only when they
+// are the same namespace. `idFromName()` only computes an ID and creates no Durable Object.
+const NAMESPACE_PROBE_NAME = '__sentry_namespace_probe__';
 
 /**
  * Whether `namespace` is the Durable Object namespace of an export of this Worker that
