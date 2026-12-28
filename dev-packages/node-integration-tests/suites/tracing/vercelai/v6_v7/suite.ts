@@ -2,6 +2,7 @@ import type { SerializedStreamedSpanContainer } from '@sentry/core';
 import type { Event } from '@sentry/node';
 import { afterAll, expect } from 'vitest';
 import {
+  ERROR_TYPE,
   GEN_AI_CONVERSATION_ID,
   GEN_AI_COST_TOTAL_TOKENS,
   GEN_AI_EMBEDDINGS_INPUT,
@@ -93,7 +94,7 @@ export function registerVercelAiGenerationTests(version: '6' | '7', vercelAiVers
               expect(firstInvokeAgentSpan.attributes[SENTRY_OP]?.value).toBe('gen_ai.invoke_agent');
               expect(firstInvokeAgentSpan.attributes['vercel.ai.operationId']?.value).toBe('ai.generateText');
               expect(firstInvokeAgentSpan.attributes[GEN_AI_OUTPUT_MESSAGES]?.value).toBe(
-                '[{"role":"assistant","parts":[{"type":"text","content":"First span here!"}],"finish_reason":"stop"}]',
+                '[{"role":"assistant","parts":[{"type":"text","content":"First span here!"}]}]',
               );
 
               const firstGenerateContentSpan = spans.find(
@@ -137,8 +138,7 @@ export function registerVercelAiGenerationTests(version: '6' | '7', vercelAiVers
               expect(firstGenerateContentSpan.attributes[GEN_AI_INPUT_MESSAGES]?.value).toEqual(expect.any(String));
               expect(firstGenerateContentSpan!.attributes[GEN_AI_OUTPUT_MESSAGES]).toEqual({
                 type: 'string',
-                value:
-                  '[{"role":"assistant","parts":[{"type":"text","content":"First span here!"}],"finish_reason":"stop"}]',
+                value: '[{"role":"assistant","parts":[{"type":"text","content":"First span here!"}]}]',
               });
 
               const secondInvokeAgentSpan = spans.find(
@@ -173,8 +173,7 @@ export function registerVercelAiGenerationTests(version: '6' | '7', vercelAiVers
               });
               expect(secondInvokeAgentSpan!.attributes[GEN_AI_OUTPUT_MESSAGES]).toEqual({
                 type: 'string',
-                value:
-                  '[{"role":"assistant","parts":[{"type":"text","content":"Second span here!"}],"finish_reason":"stop"}]',
+                value: '[{"role":"assistant","parts":[{"type":"text","content":"Second span here!"}]}]',
               });
               expect(secondInvokeAgentSpan!.attributes[GEN_AI_INPUT_MESSAGES]).toEqual({
                 type: 'string',
@@ -225,7 +224,7 @@ export function registerVercelAiGenerationTests(version: '6' | '7', vercelAiVers
               expect(toolInvokeAgentSpan!.attributes[GEN_AI_OUTPUT_MESSAGES]).toEqual({
                 type: 'string',
                 value:
-                  '[{"role":"assistant","parts":[{"type":"tool_call","id":"call-1","name":"getWeather","arguments":"{\\"location\\":\\"San Francisco\\"}"}],"finish_reason":"tool_call"}]',
+                  '[{"role":"assistant","parts":[{"type":"tool_call","id":"call-1","name":"getWeather","arguments":"{\\"location\\":\\"San Francisco\\"}"}]}]',
               });
               expect(toolInvokeAgentSpan.status).toBe('ok');
 
@@ -402,7 +401,7 @@ export function registerVercelAiGenerationTests(version: '6' | '7', vercelAiVers
                 '[{"role":"user","content":"Where is the second span?"}]',
               );
               expect(secondInvokeAgentSpan.attributes[GEN_AI_OUTPUT_MESSAGES]?.value).toBe(
-                '[{"role":"assistant","parts":[{"type":"text","content":"Second span here!"}],"finish_reason":"stop"}]',
+                '[{"role":"assistant","parts":[{"type":"text","content":"Second span here!"}]}]',
               );
 
               const secondGenerateContentSpan = spans.find(
@@ -511,7 +510,7 @@ export function registerVercelAiGenerationTests(version: '6' | '7', vercelAiVers
   createEsmTests(
     __dirname,
     'scenario-error-in-tool.mjs',
-    'instrument.mjs',
+    'instrument-with-span-hooks.mjs',
     (createRunner, test) => {
       test('captures error in tool', async () => {
         let receivedSpans: SerializedStreamedSpanContainer['items'] = [];
@@ -574,8 +573,11 @@ export function registerVercelAiGenerationTests(version: '6' | '7', vercelAiVers
         expect(toolSpan!.attributes[GEN_AI_OPERATION_NAME]).toEqual({ type: 'string', value: 'execute_tool' });
         expect(toolSpan!.attributes[GEN_AI_TOOL_CALL_ID_ATTRIBUTE]).toEqual({ type: 'string', value: 'call-1' });
         expect(toolSpan.status).toBe('error');
+        expect(toolSpan.attributes[ERROR_TYPE]?.value).toBe('Error');
         expect(toolSpan.attributes[SENTRY_OP]?.value).toBe('gen_ai.execute_tool');
         expect(toolSpan.attributes[GEN_AI_TOOL_NAME]?.value).toBe('getWeather');
+        // `ai` resolves a failed tool call, but the hook still gets the error, and no response.
+        expect(toolSpan.attributes['test.end']?.value).toBe(':Error in tool');
 
         expect(errorEvent!.level).toBe('error');
         expect(errorEvent!.tags).toEqual({
@@ -585,6 +587,37 @@ export function registerVercelAiGenerationTests(version: '6' | '7', vercelAiVers
 
         // Trace id should be the same for the segment and error event
         expect(segment!.trace_id).toBe(errorEvent!.contexts!.trace!.trace_id);
+      });
+    },
+    {
+      additionalDependencies: {
+        ai: vercelAiVersion,
+      },
+    },
+  );
+
+  createEsmTests(
+    __dirname,
+    'scenario-mcp-tool-error.mjs',
+    'instrument-with-pii.mjs',
+    (createRunner, test) => {
+      test('marks the tool span as failed when an MCP tool returns `isError: true`', async () => {
+        // The runner fails on envelopes it does not expect, so this also checks that no error event is sent.
+        await createRunner()
+          .expect({
+            span: container => {
+              const failedSpan = container.items.find(span => span.name === 'execute_tool failingTool')!;
+              expect(failedSpan.status).toBe('error');
+              expect(failedSpan.attributes[ERROR_TYPE]?.value).toBe('tool_error');
+              expect(failedSpan.attributes[GEN_AI_TOOL_CALL_RESULT]?.value).toContain('Upstream returned 502');
+
+              const succeededSpan = container.items.find(span => span.name === 'execute_tool succeedingTool')!;
+              expect(succeededSpan.status).toBe('ok');
+              expect(succeededSpan.attributes[ERROR_TYPE]).toBeUndefined();
+            },
+          })
+          .start()
+          .completed();
       });
     },
     {
@@ -1241,7 +1274,7 @@ export function registerVercelAiStreamingTests(version: '6' | '7', vercelAiVersi
               expect(generateContent.attributes[GEN_AI_USAGE_TOTAL_TOKENS]?.value).toBe(30);
               expect(generateContent.attributes[GEN_AI_RESPONSE_FINISH_REASONS]?.value).toBe('["stop"]');
               expect(generateContent.attributes[GEN_AI_OUTPUT_MESSAGES]?.value).toBe(
-                '[{"role":"assistant","parts":[{"type":"text","content":"Stream response!"}],"finish_reason":"stop"}]',
+                '[{"role":"assistant","parts":[{"type":"text","content":"Stream response!"}]}]',
               );
               expect(generateContent.attributes[GEN_AI_RESPONSE_TIME_TO_FIRST_CHUNK]?.value).toEqual(
                 expect.any(Number),
@@ -1253,7 +1286,7 @@ export function registerVercelAiStreamingTests(version: '6' | '7', vercelAiVersi
               expect(invokeAgent.attributes[GEN_AI_USAGE_OUTPUT_TOKENS]?.value).toBe(20);
               expect(invokeAgent.attributes[GEN_AI_USAGE_TOTAL_TOKENS]?.value).toBe(30);
               expect(invokeAgent.attributes[GEN_AI_OUTPUT_MESSAGES]?.value).toBe(
-                '[{"role":"assistant","parts":[{"type":"text","content":"Stream response!"}],"finish_reason":"stop"}]',
+                '[{"role":"assistant","parts":[{"type":"text","content":"Stream response!"}]}]',
               );
             },
           })
@@ -1479,6 +1512,43 @@ export function registerVercelAiStreamingTests(version: '6' | '7', vercelAiVersi
           .unordered()
           .start()
           .completed();
+      });
+    },
+    {
+      additionalDependencies: {
+        ai: vercelAiVersion,
+      },
+    },
+  );
+
+  createEsmTests(
+    __dirname,
+    'scenario-stream-text-error-capture.mjs',
+    'instrument.mjs',
+    (createRunner, test) => {
+      test('captures a streamText error once, and only when the app does not handle it', async () => {
+        const events: Event[] = [];
+        const collect = (event: Event): void => {
+          events.push(event);
+        };
+
+        await createRunner()
+          .ignore('span')
+          .expect({ event: collect })
+          .expect({ event: collect })
+          .expect({ event: collect })
+          .start()
+          .completed();
+
+        const [error, reportedByApp, done] = events;
+        expect(error?.exception?.values).toHaveLength(1);
+        expect(error?.exception?.values?.[0]?.value).toBe('Provider is down');
+        expect(error?.exception?.values?.[0]?.mechanism).toEqual({ type: 'auto.ai.vercelai', handled: false });
+        expect(reportedByApp?.exception?.values?.[0]?.value).toBe('Reported by the app');
+        expect(reportedByApp?.tags).toEqual({ reportedBy: 'app' });
+        // Any other captured error would arrive in place of this message.
+        expect(done?.message).toBe('done');
+        expect(error?.contexts?.trace?.trace_id).toBe(done?.contexts?.trace?.trace_id);
       });
     },
     {

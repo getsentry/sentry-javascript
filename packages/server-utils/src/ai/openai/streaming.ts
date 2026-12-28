@@ -1,9 +1,10 @@
-import { captureException, SPAN_STATUS_ERROR } from '@sentry/core';
+import { captureException, getCapturedScopesOnSpan, SPAN_STATUS_ERROR, withScope } from '@sentry/core';
 import type { Span } from '@sentry/core';
 import { getToolCallKey } from '../core/streaming-tool-calls';
 import type { GenAiSpanResult } from '../core/span-hooks';
-import { endStreamSpan } from '../core/utils';
+import { endStreamSpan, getErrorStatus } from '../core/utils';
 import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
+import { patchStreamInPlace } from '../core/patch-stream-in-place';
 import { traceStream } from '../core/trace-stream';
 import { RESPONSE_EVENT_TYPES } from './constants';
 import type {
@@ -241,6 +242,7 @@ function hasOutput(event: unknown): boolean {
  * @param stream - The async iterable stream of events to instrument.
  * @param span - The span to add attributes to and to finish at the end of the stream.
  * @param recordOutputs - Whether to record output text fragments in the span.
+ * @param abortSignal - The caller's `signal` request option.
  * @param beforeSpanEnd - Runs right before the span ends, with the error when the stream failed.
  * @returns An async generator yielding each event from the input stream.
  */
@@ -248,6 +250,7 @@ export function instrumentStream<T>(
   stream: AsyncIterable<T>,
   span: Span,
   recordOutputs: boolean,
+  abortSignal: AbortSignal | undefined,
   beforeSpanEnd?: (result: GenAiSpanResult<never>) => void,
 ): AsyncGenerator<T, void, unknown> {
   const state: StreamingState = {
@@ -278,11 +281,31 @@ export function instrumentStream<T>(
       }
     },
     result => {
-      if ('error' in result) {
-        span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
+      // openai ends the stream without an error when the caller's signal aborts it.
+      if ('error' in result || abortSignal?.aborted) {
+        span.setStatus(getErrorStatus(abortSignal));
       }
       const allToolCalls = [...state.chatCompletionToolCalls.values(), ...state.responsesApiToolCalls];
-      endStreamSpan(span, { ...state, toolCalls: allToolCalls }, recordOutputs, () => beforeSpanEnd?.(result));
+      // On Workers, a returned stream can end outside the request's async context, where there is no client.
+      withScope(getCapturedScopesOnSpan(span).scope, () =>
+        endStreamSpan(span, { ...state, toolCalls: allToolCalls }, recordOutputs, () => beforeSpanEnd?.(result)),
+      );
     },
+  );
+}
+
+/**
+ * Patches a streamed result in place, so the caller keeps the SDK's `Stream` with its `controller`, `tee()` and
+ * `toReadableStream()`. Returns `false` when the result is not a stream, which leaves ending the span to the caller.
+ */
+export function instrumentStreamInPlace(
+  result: unknown,
+  span: Span,
+  recordOutputs: boolean,
+  abortSignal: AbortSignal | undefined,
+  beforeSpanEnd?: (result: GenAiSpanResult<never>) => void,
+): boolean {
+  return patchStreamInPlace(result, source =>
+    instrumentStream(source, span, recordOutputs, abortSignal, beforeSpanEnd),
   );
 }

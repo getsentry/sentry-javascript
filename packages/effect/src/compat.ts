@@ -30,6 +30,8 @@ interface ContextExports {
 }
 
 interface LayerExports {
+  /** Effect v3's equivalent of Effect v4's Layer.effectDiscard. */
+  scopedDiscard: typeof Layer.effectDiscard;
   /** Only Effect v3 exports it. */
   setTracer(tracer: Tracer.Tracer): Layer.Layer<never>;
 }

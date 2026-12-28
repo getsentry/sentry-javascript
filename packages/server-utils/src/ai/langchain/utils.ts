@@ -1,8 +1,9 @@
 /* eslint-disable max-lines */
 /* eslint-disable typescript-eslint/no-deprecated */
-import { isObjectLike, stringify } from '@sentry/core';
-import type { SpanAttributeValue } from '@sentry/core';
+import { isObjectLike, SPAN_STATUS_ERROR, stringify } from '@sentry/core';
+import type { Span, SpanAttributeValue } from '@sentry/core';
 import {
+  ERROR_TYPE,
   GEN_AI_AGENT_NAME,
   GEN_AI_CONVERSATION_ID,
   GEN_AI_INPUT_MESSAGES,
@@ -458,10 +459,9 @@ export function extractLlmResponseAttributes(
       setIfDefined(attrs, GEN_AI_RESPONSE_FINISH_REASONS, stringify(finishReasons, String));
     }
 
-    // Tool calls metadata (names, IDs) are not PII, so capture them regardless of recordOutputs
-    addToolCallsAttributes(llmResult.generations as LangChainMessage[][], attrs);
-
     if (recordOutputs) {
+      addToolCallsAttributes(llmResult.generations as LangChainMessage[][], attrs);
+
       const texts = llmResult.generations
         .flat()
         .map(gen => gen.text ?? gen.message?.content)
@@ -553,6 +553,17 @@ export function getConversationIdFromMetadata(metadata?: Record<string, unknown>
 export function getConversationIdMetadataFromConfig(config: Record<string, unknown>): Record<string, unknown> {
   const entry = findConversationIdEntry(config.configurable as Record<string, unknown> | undefined);
   return entry ? { [entry[0]]: entry[1] } : {};
+}
+
+/**
+ * Marks the span as failed when the tool returned a `ToolMessage` with an error status, as LangChain's MCP tools do.
+ * Nothing was thrown, so there is no exception to capture.
+ */
+export function markToolMessageError(span: Span, output: unknown): void {
+  if (isObjectLike(output) && output.status === 'error' && 'tool_call_id' in output) {
+    span.setAttribute(ERROR_TYPE, 'tool_error');
+    span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
+  }
 }
 
 export function extractToolDefinitions(extraParams?: Record<string, unknown>): string | undefined {

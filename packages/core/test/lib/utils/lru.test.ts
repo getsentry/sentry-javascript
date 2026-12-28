@@ -61,4 +61,17 @@ describe('LRUMap', () => {
 
     expect(map.keys()).toEqual(['d', 'e']);
   });
+
+  test('removes entries whose value is falsy', () => {
+    const map = new LRUMap<string, boolean>(3);
+    map.set('a', false);
+    map.set('b', true);
+
+    expect(map.remove('a')).toBe(false);
+    expect(map.keys()).toEqual(['b']);
+
+    expect(map.remove('b')).toBe(true);
+    expect(map.keys()).toEqual([]);
+    expect(map.remove('b')).toBeUndefined();
+  });
 });

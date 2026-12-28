@@ -15,8 +15,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetTunnelDefaults, handleTunnelRequestIfMatched, serveTunnelIntegration } from '@sentry/core/server';
 import { TRANSACTION_ATTR_SHOULD_DROP_TRANSACTION } from '../src/common/span-attributes-with-logic-attached';
 import { init } from '../src/server';
+import { showCodingAgentHint } from '../src/server/agentHint';
 import type * as NextSentryPropagatorModule from '../src/server/nextSentryPropagator';
 import { registerNextSentryPropagator } from '../src/server/nextSentryPropagator';
+
+vi.mock('../src/server/agentHint', () => ({ showCodingAgentHint: vi.fn() }));
 
 vi.mock('../src/server/nextSentryPropagator', async importOriginal => ({
   ...(await importOriginal<typeof NextSentryPropagatorModule>()),
@@ -85,7 +88,7 @@ describe('Server init()', () => {
 
   describe('trace propagator', () => {
     it('replaces the propagator when the Node SDK set up OpenTelemetry itself', () => {
-      const traceProvider = {};
+      const traceProvider = { getTracer: vi.fn() };
       nodeInit.mockReturnValueOnce({
         on: vi.fn(),
         addEventProcessor: vi.fn(),
@@ -238,6 +241,12 @@ describe('Server init()', () => {
 
     expect(first).toBeDefined();
     expect(second).toBe(first);
+  });
+
+  it('shows the coding agent hint for the client', () => {
+    const client = init({ _experiments: { agentSetupComplete: true } });
+
+    expect(showCodingAgentHint).toHaveBeenCalledWith(client, true);
   });
 
   it('sets the `turbopack` tag when the Turbopack build injected `_sentryTurbopack`', () => {

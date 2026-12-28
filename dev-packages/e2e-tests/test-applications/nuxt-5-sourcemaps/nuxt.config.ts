@@ -10,6 +10,7 @@ const noUpload = process.env.E2E_NO_UPLOAD === 'true';
 const sdkClientSourceMaps = process.env.E2E_SDK_CLIENT_SOURCEMAPS === 'true';
 
 export default defineNuxtConfig({
+  devtools: { enabled: false },
   compatibilityDate: '2025-06-06',
   imports: { autoImport: false },
 

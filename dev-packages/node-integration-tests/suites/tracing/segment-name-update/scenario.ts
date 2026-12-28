@@ -12,5 +12,3 @@ Sentry.startSpan({ name: 'GET' }, root => {
   root.updateName('GET /users/:id');
   Sentry.startSpan({ name: 'late child' }, () => {});
 });
-
-void Sentry.flush();

@@ -6,7 +6,6 @@ import {
   waitForStreamedSpan,
   waitForStreamedSpans,
 } from '@sentry-internal/test-utils';
-import { isViteServer } from './isViteServer';
 import { waitForHydration } from './waitForHydration';
 
 test('sends a pageload root span with a parameterized URL', async ({ page }) => {
@@ -137,8 +136,6 @@ test('sends component tracking spans when `trackComponents` is enabled', async (
 
 // Nuxt fetches its build manifest in the browser, for example to find prerendered pages. A span for it can prolong the pageload.
 test('does not send a span for the build manifest request', async ({ page }) => {
-  test.skip(isViteServer, 'The Vite server builds no app manifest when it prerenders no routes');
-
   const httpClientUrls: string[] = [];
   const dataRequestSpanPromise = waitForStreamedSpans('nuxt-4', spans => {
     httpClientUrls.push(

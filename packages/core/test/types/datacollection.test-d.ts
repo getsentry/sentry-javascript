@@ -13,6 +13,7 @@ const everyKey = {
   mcp: { inputs: false, outputs: false },
   databaseQueryData: false,
   queues: false,
+  hostName: false,
   stackFrameVariables: { deny: ['password'] },
   frameContextLines: 5,
 } satisfies DataCollection;

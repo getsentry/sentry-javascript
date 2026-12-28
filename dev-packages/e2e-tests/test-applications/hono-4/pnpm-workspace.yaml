@@ -2,3 +2,6 @@ allowBuilds:
   esbuild: true
   workerd: true
 minimumReleaseAge: 0
+# Deno cannot match `--preload=npm:@sentry/deno/import` to a `file:` version in package.json, so the tarball is set here.
+overrides:
+  '@sentry/deno': 'file:../../packed/sentry-deno-packed.tgz'

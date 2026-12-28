@@ -107,7 +107,7 @@ function patchNonStreamingWebAssembly(registerModule: RegisterModuleCallback): v
   } as typeof WebAssembly.instantiate;
 
   const origCompile = WebAssembly.compile as (source: unknown, ...rest: unknown[]) => Promise<WebAssembly.Module>;
-  WebAssembly.compile = function compile(source: BufferSource, ...rest: unknown[]): Promise<WebAssembly.Module> {
+  WebAssembly.compile = function compile(source, ...rest: unknown[]): Promise<WebAssembly.Module> {
     return origCompile(source, ...rest).then(module => {
       registerFromBufferSource(registerModule, module, source);
       return module;

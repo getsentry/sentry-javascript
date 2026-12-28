@@ -94,7 +94,13 @@ Also drop a candidate when:
 - An earlier thread already raised it, or the author already answered it with a reason that holds.
 - A guard, a type, or a caller that you found makes the trigger impossible.
 
-For a claim about a library, a runtime, or a spec, link the source that you read: the upstream file at the version tag, the docs page, or the spec page. If you can run the code cheaply (a unit test, a small script), run it.
+For a claim about a library, a runtime, or a spec, link the source that you read: the upstream file at the version tag, the docs page, or the spec page.
+
+Run code only when reading it cannot settle a candidate, and keep it cheap:
+
+- Run an existing test file or a small script against the changed code. Install and build only the packages that it needs.
+- Do not create, install, or build a framework app, do not run E2E tests, and do not wait with long `sleep` calls.
+- Spend at most 2 minutes in total on installs, builds, and runs for the whole review. After that, decide the remaining candidates from the source.
 
 Done when each candidate has passed or failed the gate, with its kind and the proof written down.
 
@@ -113,7 +119,7 @@ One finding for each pattern, not one for each place: list the other places in t
 ````markdown
 ### [m] `packages/core/src/utils/cookie.ts:42`: Escaped `;` makes a second cookie
 
-<1 to 3 sentences with the proof of the kind. Bug: the trigger, then the effect for the user. Rule: the rule and its file, then why the line breaks it. Test: the case, then the gap. Text: the words, then the mismatch. Name the function or option, so a reader without the background understands it.>
+<The proof of the kind, with no more than the author needs to check it. Bug: the trigger, then the effect for the user. Rule: the rule and its file, then why the line breaks it. Test: the case, then the gap. Text: the words, then the mismatch. Name the function or option, so a reader without the background understands it.>
 
 <the source link, if the claim depends on one>
 
@@ -128,7 +134,7 @@ The last line of each finding is a hidden marker with its kind: `<!-- proof: bug
 
 1. The findings that have no line in the diff.
 2. "This PR changes the review files. This review used the changed version." when the PR changes `SKILL.md`, `sdk-rules.md`, `REVIEW-RULES.md`, or an `AGENTS.md`.
-3. **For the human reviewer**: at most 3 questions. Each is one sentence of at most 25 words, then a reason of a few words. Only two kinds: a decision about new design that only a human can make (the shape of a new option, a new default, a new export, the span data of a new feature, supported versions), and what this review did not check (for example, files that a large-diff split skipped). A question that describes wrong behavior, a bug, or a missing test is a candidate: it passes the gate as a finding, or you drop it. So is a question about behavior that the PR changes, a user setting that no longer wins, or a setup that breaks, also when it looks like a trade-off. Ask "is it acceptable" only when no answer is wrong.
+3. **For the human reviewer**: at most 3 questions. Each is one short question with a brief reason. Only two kinds: a decision about new design that only a human can make (the shape of a new option, a new default, a new export, the span data of a new feature, supported versions), and what this review did not check (for example, files that a large-diff split skipped). A question that describes wrong behavior, a bug, or a missing test is a candidate: it passes the gate as a finding, or you drop it. So is a question about behavior that the PR changes, a user setting that no longer wins, or a setup that breaks, also when it looks like a trade-off. Ask "is it acceptable" only when no answer is wrong.
 4. `<!-- reviewed-head: <head sha> -->`
 
 Write no summary of the diff, no praise, and no "looks good". When there are no findings and no questions, the body is one line: "No findings." and the marker.

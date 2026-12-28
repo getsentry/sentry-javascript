@@ -48,5 +48,16 @@ test('creates h3 spans from the tracing channels the module turned on', async ({
     [MIDDLEWARE, 'GET /api/test-static'],
     [HANDLER, 'GET /api/test-static'],
   ]);
-  h3Spans.forEach(span => expect(span.parent_span_id).toBe(segmentSpan.span_id));
+
+  // In dev, Nitro's runner (env-runner >=0.3.12) puts its own srvx middleware in front of the app, so the h3 spans
+  // run inside that middleware's span.
+  const srvxMiddlewareSpanIds = spans
+    .filter(
+      span =>
+        span.attributes[SENTRY_ORIGIN]?.value === 'auto.http.nitro.srvx' &&
+        getSpanOp(span) === MIDDLEWARE &&
+        span.parent_span_id === segmentSpan.span_id,
+    )
+    .map(span => span.span_id);
+  h3Spans.forEach(span => expect([segmentSpan.span_id, ...srvxMiddlewareSpanIds]).toContain(span.parent_span_id));
 });

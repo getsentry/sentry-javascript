@@ -1,5 +1,6 @@
 /* eslint-disable max-lines */
 import {
+  ERROR_TYPE,
   GEN_AI_CONVERSATION_ID,
   GEN_AI_COST_TOTAL_TOKENS,
   GEN_AI_EMBEDDINGS_INPUT,
@@ -45,6 +46,7 @@ import {
   captureException,
   getActiveSpan,
   getClient,
+  isError,
   isObjectLike,
   isPlainObject,
   SPAN_STATUS_ERROR,
@@ -495,7 +497,7 @@ function enrichInvokeAgentFromStream(span: Span, final: StreamedModelCallResult,
 
   if (recordOutputs) {
     const parts = partsFromTextAndToolCalls(final.text, final.toolCalls);
-    const outputMessages = buildOutputMessages(parts, getFinishReason({ finishReason: final.finishReason }));
+    const outputMessages = buildOutputMessages(parts);
     if (outputMessages) {
       span.setAttribute(GEN_AI_OUTPUT_MESSAGES, outputMessages);
     }
@@ -538,7 +540,10 @@ export function createSpanFromMessage(
   if (span) {
     integrationRecordingBySpan.set(span, integrationRecording);
     runGenAiSpanStart(channelOptions, span, call);
-    spanEndHooks.set(span, result => runGenAiSpanEnd(channelOptions, span, call, result));
+    spanEndHooks.set(span, result => {
+      const toolError = type === 'executeTool' ? getToolErrorOutput(result.response) : undefined;
+      runGenAiSpanEnd(channelOptions, span, call, toolError ? { error: toolError.error } : result);
+    });
   }
   return span;
 }
@@ -803,10 +808,13 @@ export function enrichSpanOnEnd(span: Span, data: VercelAiChannelMessage): void 
     // From V5 on, tool errors are not rejected (so the `error` channel verb never fires) — they
     // surface as `tool-error` content on the resolved result. Mirror the OTel path by marking the
     // span and capturing the error, which carry the failure instead of the result attribute.
-    const output = isObjectLike(result.output) ? result.output : undefined;
-    if (output?.type === 'tool-error') {
-      captureToolError(span, data, output.error);
-    } else if (recordOutputs) {
+    const toolError = getToolErrorOutput(result);
+    if (toolError) {
+      captureToolError(span, data, toolError.error);
+      return;
+    }
+    markMcpToolError(span, result.output);
+    if (recordOutputs) {
       span.setAttribute(GEN_AI_TOOL_CALL_RESULT, stringify(result.output ?? result));
     }
     return;
@@ -843,17 +851,29 @@ export function enrichSpanOnEnd(span: Span, data: VercelAiChannelMessage): void 
   span.setAttributes(getProviderOnlyAttributes(providerMetadata, type));
 
   if (recordOutputs) {
-    const outputMessages = getOutputMessages(type, result, finishReason, data.event);
+    const outputMessages = getOutputMessages(type, result, data.event);
     if (outputMessages) {
       span.setAttribute(GEN_AI_OUTPUT_MESSAGES, outputMessages);
     }
   }
 }
 
+/**
+ * Marks the span as failed when the tool returned an MCP error result. MCP tools report failures as a regular
+ * result, so nothing was thrown and there is no exception to capture.
+ */
+export function markMcpToolError(span: Span, output: unknown): void {
+  // Newer `ai` versions wrap the tool's return value in a `tool-result` part, older ones pass it as is.
+  const toolResult = isObjectLike(output) && output.type === 'tool-result' ? output.output : output;
+  if (isObjectLike(toolResult) && toolResult.isError === true) {
+    span.setAttribute(ERROR_TYPE, 'tool_error');
+    span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
+  }
+}
+
 function getOutputMessages(
   type: ChannelEventType,
   result: Record<string, unknown>,
-  finishReason: string | undefined,
   event: Record<string, unknown>,
 ): string | undefined {
   if (type === 'experimental_evaluate' || type === 'experimental_decide') {
@@ -870,7 +890,7 @@ function getOutputMessages(
     type === 'languageModelCall' && Array.isArray(result.content)
       ? partsFromContent(result.content)
       : partsFromTextAndToolCalls(result.text, result.toolCalls);
-  return buildOutputMessages(parts, finishReason);
+  return buildOutputMessages(parts);
 }
 
 /** `state` can hold file parts, which keep their place without their bytes. */
@@ -922,11 +942,6 @@ function withProviderAnswerFields(result: Record<string, unknown>): unknown {
     } = answer;
     return { ...answer, confidence, legend };
   });
-}
-
-/** Maps a Vercel AI finish reason to the OTel `gen_ai.output.messages` form (`tool-calls` → `tool_call`). */
-function normalizeFinishReason(finishReason: string | undefined): string {
-  return finishReason === 'tool-calls' ? 'tool_call' : (finishReason ?? 'stop');
 }
 
 /** Reads the finish reason from a result — a string on top-level results, `{ unified }` on model calls. */
@@ -985,18 +1000,26 @@ const TOKEN_KEYS = /* @__PURE__ */ Object.keys(TOKEN_ATTRIBUTES) as Array<keyof 
 function modelCallUsage(usage: unknown, providerMetadata: unknown): TokenUsage {
   const derived = getProviderMetadataAttributes(providerMetadata);
   const counts = isObjectLike(usage) ? usage : {};
-  const input = tokenCount(counts.inputTokens) ?? tokenCount(counts.promptTokens) ?? tokenCount(counts.tokens);
+  const reportedInput = tokenCount(counts.inputTokens) ?? tokenCount(counts.promptTokens) ?? tokenCount(counts.tokens);
   const output =
     asNumber(derived[GEN_AI_USAGE_OUTPUT_TOKENS]) ??
     tokenCount(counts.outputTokens) ??
     tokenCount(counts.completionTokens);
-  const { cacheRead, cacheWrite } = cacheTokens(counts);
+  const { cacheRead: usageCacheRead, cacheWrite: usageCacheWrite } = cacheTokens(counts);
+  const cacheRead = asNumber(derived[GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS]) ?? usageCacheRead;
+  const cacheWrite = asNumber(derived[GEN_AI_USAGE_CACHE_CREATION_INPUT_TOKENS]) ?? usageCacheWrite;
+  // The conventions, and the cost calculation, count cache reads and writes as part of the input.
+  const inputExcludesCache = usageInputExcludesCache(counts, providerMetadata);
+  const input = inputExcludesCache ? sum(sum(reportedInput, cacheRead), cacheWrite) : reportedInput;
   return {
     input,
     output,
-    total: asNumber(derived[GEN_AI_USAGE_TOTAL_TOKENS]) ?? tokenCount(counts.totalTokens) ?? sum(input, output),
-    cacheRead: asNumber(derived[GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS]) ?? cacheRead,
-    cacheWrite: asNumber(derived[GEN_AI_USAGE_CACHE_CREATION_INPUT_TOKENS]) ?? cacheWrite,
+    total:
+      asNumber(derived[GEN_AI_USAGE_TOTAL_TOKENS]) ??
+      (inputExcludesCache ? undefined : tokenCount(counts.totalTokens)) ??
+      sum(input, output),
+    cacheRead,
+    cacheWrite,
     reasoning: reasoningTokens(counts, providerMetadata) ?? asNumber(derived[GEN_AI_USAGE_REASONING_OUTPUT_TOKENS]),
   };
 }
@@ -1021,6 +1044,20 @@ function operationUsage(result: Record<string, unknown>, providerMetadata: unkno
 }
 
 /**
+ * Whether a model call's input count leaves out the cache reads and writes. Before v6, the AI SDK passes on the
+ * provider's own input count, and Anthropic's and Bedrock's leave out the cache. v6 adds `inputTokenDetails` and v7
+ * makes `inputTokens` an object; both include the cache.
+ */
+function usageInputExcludesCache(usage: Record<string, unknown>, providerMetadata: unknown): boolean {
+  return (
+    !isObjectLike(usage.inputTokens) &&
+    usage.inputTokenDetails === undefined &&
+    isObjectLike(providerMetadata) &&
+    (isObjectLike(providerMetadata.anthropic) || isObjectLike(providerMetadata.bedrock))
+  );
+}
+
+/**
  * Cache token counts as the AI SDK normalizes them: v5 `cachedInputTokens`, v6 `inputTokenDetails`,
  * v7 `inputTokens.{cacheRead,cacheWrite}`.
  */
@@ -1036,14 +1073,11 @@ function cacheTokens(usage: Record<string, unknown>): { cacheRead?: number; cach
   };
 }
 
-function buildOutputMessages(
-  parts: Array<Record<string, unknown>>,
-  finishReason: string | undefined,
-): string | undefined {
+function buildOutputMessages(parts: Array<Record<string, unknown>>): string | undefined {
   if (!parts.length) {
     return undefined;
   }
-  return stringify([{ role: 'assistant', parts, finish_reason: normalizeFinishReason(finishReason) }]);
+  return stringify([{ role: 'assistant', parts }]);
 }
 
 function toolCallPart(toolCall: Record<string, unknown>): Record<string, unknown> {
@@ -1086,11 +1120,22 @@ function partsFromTextAndToolCalls(text: unknown, toolCalls: unknown): Array<Rec
   return parts;
 }
 
-export function captureToolError(span: Span, data: VercelAiChannelMessage, error: unknown): void {
+function getToolErrorOutput(result: unknown): Record<string, unknown> | undefined {
+  const output = isObjectLike(result) ? result.output : undefined;
+  return isObjectLike(output) && output.type === 'tool-error' ? output : undefined;
+}
+
+/** Marks the span of a tool that threw as failed, with the error's name as `error.type`. */
+export function setThrownToolErrorStatus(span: Span, error: unknown): void {
+  span.setAttribute(ERROR_TYPE, isError(error) && error.name ? error.name : 'tool_error');
   span.setStatus({
     code: SPAN_STATUS_ERROR,
-    message: error instanceof Error ? error.message : 'tool_error',
+    message: isError(error) ? error.message : 'tool_error',
   });
+}
+
+export function captureToolError(span: Span, data: VercelAiChannelMessage, error: unknown): void {
+  setThrownToolErrorStatus(span, error);
 
   const toolCall = isObjectLike(data.event.toolCall) ? data.event.toolCall : {};
   const toolName = asString(toolCall.toolName);
@@ -1105,12 +1150,9 @@ export function captureToolError(span: Span, data: VercelAiChannelMessage, error
       scope.setTag('vercel.ai.tool.callId', toolCallId);
     }
     scope.setLevel('error');
-    captureException(
-      error instanceof Error ? error : new Error(typeof error === 'string' ? error : 'Tool execution failed'),
-      {
-        mechanism: { type: 'auto.ai.vercelai', handled: false },
-      },
-    );
+    captureException(isError(error) ? error : new Error(typeof error === 'string' ? error : 'Tool execution failed'), {
+      mechanism: { type: 'auto.ai.vercelai', handled: false },
+    });
   });
 }
 
@@ -1139,10 +1181,8 @@ function getRecordingOptions(
  * wins, then the per-call `experimental_telemetry.recordInputs/recordOutputs` flag the AI SDK forwards
  * on the channel event, then the global `dataCollection.genAI` default.
  *
- * NOTE: the OTel integration also defaults recording to `true` for a call with
- * `experimental_telemetry: { isEnabled: true }`. The `ai:telemetry` channel does not expose `isEnabled`
- * (nor a resolved recording flag), so that per-call default cannot be reproduced here — v7 users who
- * want inputs/outputs recorded must enable `dataCollection.genAI` or set `recordInputs`/`recordOutputs`.
+ * NOTE: the OTel integration also defaulted recording to `true` for a call with
+ * `experimental_telemetry: { isEnabled: true }`. We do not, because that flag only asks for tracing.
  *
  * Under `eveMode` (set by `eveIntegration()`) the per-call flag is eve's blanket framework default
  * rather than an end-user decision, so it is skipped: an explicit `dataCollection.genAI` still wins,

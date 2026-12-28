@@ -101,3 +101,25 @@ export function _INTERNAL_wrapUnlessInstrumented<C>(
 ): C {
   return getInstrumented(Class) === Class ? Class : wrap(optionsCallback, Class);
 }
+
+/**
+ * Returns the names of the bindings whose class one of `modules` exports as an instrumented wrapper.
+ *
+ * Emitted by the Vite auto-instrumentation transform for classes that a module wraps in its own transform, after
+ * the transform of the worker entry (the `worker.exports` file of a Void app). The entry cannot know at build time
+ * which of these classes are wrapped, and only an instrumented receiver strips the trace argument of an RPC call.
+ * Not part of the public API.
+ */
+export function _INTERNAL_instrumentedBindings(
+  bindings: ReadonlyArray<readonly [bindingName: string, className: string]>,
+  ...modules: Array<Record<string, unknown>>
+): string[] {
+  return bindings
+    .filter(([, className]) =>
+      modules.some(module => {
+        const Class = module[className];
+        return isWeakMapKey(Class) && getInstrumented(Class) === Class;
+      }),
+    )
+    .map(([bindingName]) => bindingName);
+}

@@ -18,13 +18,12 @@ sentryTest('continues buffer session in session mode after error & reload', asyn
 
   // buffer session captures an error & switches to session mode
   await page.locator('#buttonError').click();
-  await new Promise(resolve => setTimeout(resolve, 300));
   await reqPromise1;
 
-  await waitForReplayRunning(page);
+  // `waitForReplayRunning` is already true while buffering, so wait for the switch, which happens after the buffer is sent
+  await expect.poll(async () => (await getReplaySnapshot(page)).recordingMode).toBe('session');
   const replay1 = await getReplaySnapshot(page);
 
-  expect(replay1.recordingMode).toEqual('session');
   expect(replay1.session?.sampled).toEqual('buffer');
   expect(replay1.session?.segmentId).toBeGreaterThan(0);
 

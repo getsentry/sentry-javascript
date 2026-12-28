@@ -47,16 +47,19 @@ export interface NitroLike {
   options: {
     rootDir: string;
     dev?: boolean;
+    builder?: unknown;
     preset?: string;
     modules?: unknown[];
     plugins: string[];
     scanDirs: string[];
     tracingChannel?: unknown;
     virtual: Record<string, string | (() => string | Promise<string>)>;
+    // `{ runner?: string }` in Nitro 3. Nitro 2 has no `runner`, and a narrower type fails for its `Nitro`.
+    devServer?: object;
     // Nitro types it as `boolean`, but passes it on to the bundler, which also takes `'hidden'` and `'inline'`.
     sourcemap?: unknown;
     experimental?: { sourcemapMinify?: false };
-    output: { serverDir: string };
+    output: { serverDir: string; dir?: string; publicDir?: string };
     // The result of c12's `loadConfig`, which Nitro loads its config with: one layer per config source, such as the
     // overrides passed to `createNitro`, `nitro.config.ts` and presets, before Nitro merges in its defaults.
     // A narrower `config` type fails TypeScript's weak type check for the `Nitro` that `@sentry/nuxt` passes in.
@@ -77,16 +80,33 @@ export interface SentryNitroModule {
   setup: (nitro: NitroLike) => void;
 }
 
+interface ViteConfigLike {
+  logger: { warn: (message: string) => void };
+}
+
+/** A runtime whose SDK runs on no other runtime. */
+export type SentryNitroRuntime = 'bun' | 'deno';
+
 interface CreateSentryNitroModuleOptions {
   /**
    * Set by `sentryVitePlugin`, whose instance wins over the ones in `modules`, and which adds the transform itself.
    */
   installedBy?: 'module' | 'vite';
   /**
-   * `createSentryBuildPluginManager` from `@sentry/bundler-plugins/core`, which the module uploads source maps with.
-   * Without it, the module leaves source maps alone, as `sentryVitePlugin` needs, because it uploads them itself.
+   * `createSentryBuildPluginManager` from `@sentry/bundler-plugins/core`, which the module uploads the server source
+   * maps with. Without it, the module leaves source maps and the release alone.
    */
   createBuildPluginManager?: CreateNitroBuildPluginManager;
+  /**
+   * The entry point of the SDK's `sentryVitePlugin`, such as `@sentry/node/vite`. With it, the module warns in an app
+   * built with `nitro/vite`, where that plugin should set Sentry up instead.
+   */
+  vitePluginEntry?: string;
+  /**
+   * The only runtime the SDK's `init()` works on. The module imports the server config only where Nitro runs the server
+   * on it, because `nitro dev` and prerendering run the server on the runtime of the Nitro CLI, which is often Node.
+   */
+  runtime?: SentryNitroRuntime;
 }
 
 interface SentryNitroInstance {
@@ -99,6 +119,7 @@ interface SentryNitroInstance {
 const SENTRY_NITRO_INSTANCE = Symbol.for('sentry.nitro.instance');
 
 const RUNTIME_PLUGIN_ID = '#sentry/nitro-plugin';
+const RELEASE_MODULE_ID = '#sentry/nitro-release';
 const SERVER_CONFIG_FILE_NAME = 'sentry.server.config';
 const SERVER_CONFIG_FILE_EXTENSIONS = ['ts', 'js', 'mjs', 'cjs', 'mts', 'cts'];
 // The names `sentryOrchestrionPlugin` returns, with and without `buildTimeInstrumentation`.
@@ -109,7 +130,7 @@ const ORCHESTRION_PLUGIN_NAMES = ['code-transformer', 'sentry-orchestrion-disabl
  */
 export function createSentryNitroModule(
   options: SentryNitroOptions,
-  { installedBy = 'module', createBuildPluginManager }: CreateSentryNitroModuleOptions = {},
+  { installedBy = 'module', createBuildPluginManager, vitePluginEntry, runtime }: CreateSentryNitroModuleOptions = {},
 ): SentryNitroModule {
   const instance: SentryNitroInstance = { id: Symbol('sentry.nitro.instance'), installedBy };
 
@@ -123,15 +144,29 @@ export function createSentryNitroModule(
         return;
       }
 
+      if (vitePluginEntry && nitro.options.builder === 'vite') {
+        nitro.logger.warn(
+          `[Sentry] This Nitro app is built with Vite, where \`sentryNitro()\` covers only the Nitro server: client source maps are not uploaded, and dependencies bundled into SSR services are not instrumented. Use \`sentryVitePlugin\` from \`${vitePluginEntry}\` in your Vite config instead, and remove \`sentryNitro()\` from \`modules\` in your Nitro config.`,
+        );
+      }
+
       enableNitroTracingChannels(nitro);
-      registerRuntimePlugin(nitro, options.serverConfigFile);
 
       if (installedBy === 'module' && options.buildTimeInstrumentation !== false) {
         addOrchestrionTransform(nitro);
       }
 
-      if (createBuildPluginManager) {
-        setupNitroSourceMaps(nitro, options, createBuildPluginManager);
+      const release = createBuildPluginManager
+        ? setupNitroSourceMaps(nitro, options, createBuildPluginManager)
+        : undefined;
+      registerRuntimePlugin(nitro, options.serverConfigFile, release, runtime);
+    },
+    // Only Vite calls this, when the module is in `plugins` of a Vite config, where Nitro never sees it.
+    configResolved(config: ViteConfigLike) {
+      if (vitePluginEntry) {
+        config.logger.warn(
+          `[Sentry] \`sentryNitro()\` does nothing in \`plugins\` of your Vite config, because it is a Nitro module. Use \`sentryVitePlugin\` from \`${vitePluginEntry}\` there instead.`,
+        );
       }
     },
   } as SentryNitroModule;
@@ -190,13 +225,27 @@ function enableNitroTracingChannels(nitro: NitroLike): void {
  *
  * The plugin is a virtual module, so it is always bundled and can import Nitro's virtual modules. The server config
  * needs no `definePlugin` and Nitro needs no `serverDir` to find it.
+ *
+ * A `release` is set in a module that the plugin imports before the server config, so `Sentry.init()` picks it up.
  */
-function registerRuntimePlugin(nitro: NitroLike, serverConfigFile: string | false | undefined): void {
+function registerRuntimePlugin(
+  nitro: NitroLike,
+  serverConfigFile: string | false | undefined,
+  release: string | undefined,
+  runtime: SentryNitroRuntime | undefined,
+): void {
   const configFile = serverConfigFile === false ? undefined : findServerConfigFile(nitro, serverConfigFile);
-  const importedConfigFile = configFile && !isNitroPlugin(nitro, configFile) ? configFile : undefined;
+  const importedConfigFile =
+    configFile && !isNitroPlugin(nitro, configFile) && canInitOnServerRuntime(nitro, runtime) ? configFile : undefined;
+
+  if (release) {
+    nitro.options.virtual[RELEASE_MODULE_ID] = () =>
+      `globalThis.SENTRY_RELEASE = { id: ${stringifyForCodeInjection(release)} };\n`;
+  }
 
   nitro.options.virtual[RUNTIME_PLUGIN_ID] = () =>
     [
+      ...(release ? [`import ${stringifyForCodeInjection(RELEASE_MODULE_ID)};`] : []),
       importedConfigFile ? `import ${stringifyForCodeInjection(importedConfigFile)};` : '',
       'import { tasks } from "#nitro/virtual/tasks";',
       'import { useRuntimeConfig } from "nitro/runtime-config";',
@@ -232,6 +281,31 @@ function findServerConfigFile(nitro: NitroLike, serverConfigFile: string | undef
     `[Sentry] The \`serverConfigFile\` option points to \`${serverConfigFile}\`, but there is no file at \`${file}\`. Sentry will not be initialized on the server.`,
   );
   return undefined;
+}
+
+/**
+ * Whether Nitro runs this server on the `runtime` that the SDK needs. A production server does. Nitro runs the dev
+ * server and the prerenderer on the runtime of its CLI, unless the dev server has a runner for another one.
+ */
+function canInitOnServerRuntime(nitro: NitroLike, runtime: SentryNitroRuntime | undefined): boolean {
+  const { dev, preset, devServer } = nitro.options;
+  if (!runtime || (!dev && preset !== 'nitro-prerender') || runtime in process.versions) {
+    return true;
+  }
+  if (!dev) {
+    return false;
+  }
+
+  const neededRunner = `${runtime}-process`;
+  const { runner }: { runner?: string } = devServer ?? {};
+  if ((runner || process.env.NITRO_DEV_RUNNER) === neededRunner) {
+    return true;
+  }
+
+  nitro.logger.warn(
+    `[Sentry] Sentry is off in this dev server, because it does not run on ${runtime === 'bun' ? 'Bun' : 'Deno'}. To turn it on, set \`devServer: { runner: '${neededRunner}' }\` in your Nitro config.`,
+  );
+  return false;
 }
 
 // Nitro loads a file in one of these places as a plugin already. Importing it again would run it as a module too.

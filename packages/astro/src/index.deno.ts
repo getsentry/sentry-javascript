@@ -12,7 +12,7 @@ export function init(options: NodeOptions): NodeClient | undefined {
   const userOptions = _INTERNAL_captureOptionsSetByUser(options);
   const userIntegrations = userOptions.integrations;
   return initServer({
-    runtime: { name: 'deno', version: process.versions.deno as string },
+    runtime: { name: 'deno', version: process.versions.deno },
     ...userOptions,
     integrations: defaults => {
       const integrations = [

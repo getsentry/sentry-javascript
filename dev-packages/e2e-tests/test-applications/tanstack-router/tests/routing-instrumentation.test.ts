@@ -73,7 +73,6 @@ test('sends a navigation span with a parameterized URL', async ({ page }) => {
   await page.goto(`${BASE}/`);
   await pageloadSpanPromise;
 
-  await page.waitForTimeout(5000);
   await page.locator('#nav-link').click();
 
   const spans = await spansPromise;

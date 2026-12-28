@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { createRunner } from '../../../runner';
 import { getSpanOp, getSpansFromEnvelope } from '../../../spanUtils';
 
@@ -21,7 +22,7 @@ it('does not double-instrument an imported, already-wrapped Workflow', async ({ 
     .expect(envelope => {
       const stepSpan = getSpansFromEnvelope(envelope).find(span => span.is_segment && span.name === 'step-one');
       expect(getSpanOp(stepSpan!)).toBe('function');
-      expect(stepSpan?.attributes['sentry.origin']).toEqual({
+      expect(stepSpan?.attributes[SENTRY_ORIGIN]).toEqual({
         type: 'string',
         value: 'auto.faas.cloudflare.workflow',
       });

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { waitForError } from '@sentry-internal/test-utils';
 import { APP_NAME, RELEASE } from './constants';
+import { setTestUser } from './helpers';
 
 test.describe('release', () => {
   test('is not in the content-hashed client assets', () => {
@@ -17,9 +18,10 @@ test.describe('release', () => {
     expect(filesWithRelease).toEqual([]);
   });
 
-  test('reaches browser events through the page', async ({ page }) => {
+  test('reaches browser events through the page', async ({ page }, testInfo) => {
+    await setTestUser({ page }, testInfo);
     const errorPromise = waitForError(APP_NAME, errorEvent => {
-      return errorEvent?.exception?.values?.[0]?.value === '¡Madre mía!';
+      return errorEvent.user?.id === testInfo.testId && errorEvent.exception?.values?.[0]?.value === '¡Madre mía!';
     });
 
     await page.goto('/errors/client');

@@ -22,13 +22,16 @@ services:
     image: mongo:7.0
     restart: always
     container_name: e2e-tests-nuxt-4-mongo
+    # To create the root user, the image runs a temporary `mongod` on port 27017. It can start the real `mongod` before
+    # the temporary one has exited. Then the real one cannot bind the port and exits. Another port prevents that.
+    command: ['--port', '27018']
     ports:
-      - '27017:27017'
+      - '27017:27018'
     environment:
       MONGO_INITDB_ROOT_USERNAME: root
       MONGO_INITDB_ROOT_PASSWORD: docker
     healthcheck:
-      test: ['CMD-SHELL', 'mongosh --quiet --eval "db.adminCommand(''ping'').ok"']
+      test: ['CMD-SHELL', 'mongosh --port 27018 --quiet --eval "db.adminCommand(''ping'').ok"']
       interval: 2s
       timeout: 3s
       retries: 30

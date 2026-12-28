@@ -45,7 +45,6 @@ async function run() {
   });
 
   server.close();
-  await Sentry.flush(2000);
 }
 
 run();

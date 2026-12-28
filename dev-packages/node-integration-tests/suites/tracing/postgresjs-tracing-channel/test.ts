@@ -287,7 +287,7 @@ describeWithDockerCompose('postgresjs v4 tracing channel', { workingDirectory: [
       'scenario.mjs',
       'instrument.mjs',
       (createTestRunner, test) => {
-        test('should auto-instrument `postgres` package', { timeout: 60_000 }, async () => {
+        test('should auto-instrument `postgres` package', async () => {
           let receivedSpans: SerializedStreamedSpanContainer['items'] = [];
           let errorEvent: Event | undefined;
           await createTestRunner()
@@ -422,7 +422,7 @@ describeWithDockerCompose('postgresjs v4 tracing channel', { workingDirectory: [
       'scenario.mjs',
       'instrument-requestHook.mjs',
       (createTestRunner, test) => {
-        test('should call requestHook when provided', { timeout: 60_000 }, async () => {
+        test('should call requestHook when provided', async () => {
           // The scenario's last query fails on purpose, so ignore its error event.
           await createTestRunner()
             .ignore('event')
@@ -524,7 +524,7 @@ describeWithDockerCompose('postgresjs v4 tracing channel', { workingDirectory: [
       'scenario-url.mjs',
       'instrument.mjs',
       (createTestRunner, test) => {
-        test('should instrument postgres package with URL initialization', { timeout: 90_000 }, async () => {
+        test('should instrument postgres package with URL initialization', async () => {
           await createTestRunner().ignore('event').expect({ span: EXPECTED_SPANS }).start().completed();
         });
       },
@@ -612,7 +612,7 @@ describeWithDockerCompose('postgresjs v4 tracing channel', { workingDirectory: [
       'scenario-unsafe.mjs',
       'instrument.mjs',
       (createTestRunner, test) => {
-        test('should instrument sql.unsafe() queries', { timeout: 90_000 }, async () => {
+        test('should instrument sql.unsafe() queries', async () => {
           // The last query fails on purpose, and its unhandled rejection also sends an error event, which can
           // arrive before the transaction.
           await createTestRunner().ignore('event').expect({ span: EXPECTED_SPANS }).start().completed();
@@ -628,7 +628,7 @@ describeWithDockerCompose('postgresjs v4 tracing channel', { workingDirectory: [
       'scenario-wrapper.mjs',
       'instrument.mjs',
       (createTestRunner, test) => {
-        test('creates one span per query when the native channel fires too', { timeout: 60_000 }, async () => {
+        test('creates one span per query when the native channel fires too', async () => {
           await createTestRunner()
             .expect({
               span: container => {

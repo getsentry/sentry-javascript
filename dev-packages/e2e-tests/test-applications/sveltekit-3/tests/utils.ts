@@ -16,27 +16,14 @@ import { getSpanOp, waitForStreamedSpan, type SerializedStreamedSpan } from '@se
  * and hence eliminates a lot of flakiness.
  *
  */
-export async function waitForInitialPageload(
-  page: Page,
-  opts?: { route?: string; parameterizedRoute?: string; debug?: boolean },
-) {
+export async function waitForInitialPageload(page: Page, opts?: { route?: string; parameterizedRoute?: string }) {
   const route = opts?.route ?? '/';
   const spanName = opts?.parameterizedRoute ?? route;
-  const debug = opts?.debug ?? false;
 
   // The HTML identifies this browser's trace even when another worker loads the same route.
   const traceHeaderPromise = page.locator('meta[name="sentry-trace"]').getAttribute('content');
 
   const clientPageloadSpanPromise = waitForStreamedSpan('sveltekit-3', async span => {
-    debug &&
-      console.log({
-        name: span.name,
-        op: getSpanOp(span),
-        trace: span.trace_id,
-        span: span.span_id,
-        parent: span.parent_span_id,
-      });
-
     return (
       span.name === spanName &&
       getSpanOp(span) === 'pageload' &&
@@ -53,8 +40,6 @@ export async function waitForInitialPageload(
     // also waiting for the initial pageload span so that later navigations don't interfere
     clientPageloadSpanPromise,
   ]);
-
-  debug && console.log('hydrated');
 }
 
 /**

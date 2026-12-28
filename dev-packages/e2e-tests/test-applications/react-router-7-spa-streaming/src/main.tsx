@@ -11,7 +11,6 @@ import {
   useNavigationType,
 } from 'react-router';
 import Index from './pages/Index';
-import SSE from './pages/SSE';
 import User from './pages/User';
 
 const replay = Sentry.replayIntegration();
@@ -27,7 +26,6 @@ Sentry.init({
       createRoutesFromChildren,
       matchRoutes,
     }),
-    Sentry.spanStreamingIntegration(),
     replay,
   ],
   // We recommend adjusting this value in production, or using tracesSampler
@@ -49,7 +47,6 @@ root.render(
     <SentryRoutes>
       <Route path="/" element={<Index />} />
       <Route path="/user/:id" element={<User />} />
-      <Route path="/sse" element={<SSE />} />
     </SentryRoutes>
   </BrowserRouter>,
 );

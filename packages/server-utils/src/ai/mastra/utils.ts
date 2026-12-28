@@ -1,8 +1,8 @@
 import type { SpanAttributeValue } from '@sentry/core';
-import { stringify } from '@sentry/core';
 import {
   ERROR_TYPE,
   GEN_AI_AGENT_NAME,
+  GEN_AI_COST_TOTAL_TOKENS,
   GEN_AI_INPUT_MESSAGES,
   GEN_AI_OPERATION_NAME,
   GEN_AI_OUTPUT_MESSAGES,
@@ -37,7 +37,8 @@ import {
   GEN_AI_USAGE_TOTAL_TOKENS,
 } from '@sentry/conventions/attributes';
 import { AGENT_SPAN_TYPES, MODEL_SPAN_TYPES, SPAN_TYPE_OPS, TOOL_SPAN_TYPES } from './constants';
-import type { MastraExportedSpan, MastraSpanType, MastraUsageStats } from './types';
+import { inputMessages, outputMessages, serialize } from './messages';
+import type { MastraExportedSpan, MastraSpanAttributes, MastraSpanType, MastraUsageStats } from './types';
 
 export interface AttributeRecordingOptions {
   recordInputs: boolean;
@@ -74,13 +75,6 @@ function getSpanIdentifier(span: MastraExportedSpan): string | undefined {
     return span.attributes?.model;
   }
   return span.entityName ?? span.entityId;
-}
-
-function serialize(value: unknown): string | undefined {
-  if (value === undefined || value === null) {
-    return undefined;
-  }
-  return typeof value === 'string' ? value : stringify(value);
 }
 
 function positive(value: number | undefined): number | undefined {
@@ -156,11 +150,11 @@ export function getSpanAttributes(
   };
 
   if (AGENT_SPAN_TYPES.has(span.type)) {
-    addAgentAttributes(attributes, span, options);
+    addAgentAttributes(attributes, span, options, agentName);
   }
 
   if (MODEL_SPAN_TYPES.has(span.type) || span.type === 'rag_embedding') {
-    addModelAttributes(attributes, span, options);
+    addModelAttributes(attributes, span, options, agentName);
   }
 
   if (TOOL_SPAN_TYPES.has(span.type)) {
@@ -182,30 +176,40 @@ function addAgentAttributes(
   attributes: SpanAttributes,
   span: MastraExportedSpan,
   options: AttributeRecordingOptions,
+  agentName: string | undefined,
 ): void {
   const attrs = span.attributes ?? {};
   const name = span.entityName ?? span.entityId;
 
-  attributes[GEN_AI_AGENT_NAME] = name;
+  attributes[GEN_AI_AGENT_NAME] = resolveAgentName(span, agentName);
   attributes[GEN_AI_PIPELINE_NAME] = name;
   attributes[GEN_AI_TOOL_DEFINITIONS] = serialize(attrs.availableTools);
 
   if (options.recordInputs) {
     // `prompt` is Mastra's legacy alias for the system prompt.
-    attributes[GEN_AI_SYSTEM_INSTRUCTIONS] = attrs.instructions ?? attrs.prompt;
-    attributes[GEN_AI_INPUT_MESSAGES] = serialize(span.input);
+    const instructions = attrs.instructions ?? attrs.prompt;
+    attributes[GEN_AI_SYSTEM_INSTRUCTIONS] = instructions
+      ? JSON.stringify([{ type: 'text', content: instructions }])
+      : undefined;
+    attributes[GEN_AI_INPUT_MESSAGES] = inputMessages(span.input, attrs.provider);
   }
   if (options.recordOutputs) {
-    attributes[GEN_AI_OUTPUT_MESSAGES] = serialize(span.output);
+    attributes[GEN_AI_OUTPUT_MESSAGES] = outputMessages(span.output, attrs.provider);
     // oxlint-disable-next-line typescript/no-deprecated -- still emitted by the other AI integrations
     attributes[GEN_AI_RESPONSE_TEXT] = responseText(span.output);
   }
+}
+
+/** Spans without an entity of their own inherit their parent's, which can be a tool, processor or workflow. */
+function resolveAgentName(span: MastraExportedSpan, agentName: string | undefined): string | undefined {
+  return span.entityType === 'agent' ? (span.entityName ?? span.entityId) : agentName;
 }
 
 function addModelAttributes(
   attributes: SpanAttributes,
   span: MastraExportedSpan,
   options: AttributeRecordingOptions,
+  agentName: string | undefined,
 ): void {
   const attrs = span.attributes ?? {};
   const parameters = attrs.parameters ?? {};
@@ -219,7 +223,7 @@ function addModelAttributes(
     ? (attrs.completionStartTime.getTime() - span.startTime.getTime()) / 1000
     : undefined;
   attributes[GEN_AI_RESPONSE_FINISH_REASONS] = attrs.finishReason ? JSON.stringify([attrs.finishReason]) : undefined;
-  attributes[GEN_AI_AGENT_NAME] = span.entityName;
+  attributes[GEN_AI_AGENT_NAME] = resolveAgentName(span, agentName);
 
   attributes[GEN_AI_REQUEST_TEMPERATURE] = parameters.temperature;
   attributes[GEN_AI_REQUEST_MAX_TOKENS] = parameters.maxOutputTokens;
@@ -231,15 +235,28 @@ function addModelAttributes(
   attributes[GEN_AI_REQUEST_STOP_SEQUENCES] = parameters.stopSequences;
 
   Object.assign(attributes, getUsageAttributes(attrs.usage));
+  attributes[GEN_AI_COST_TOTAL_TOKENS] = getProviderReportedCost(attrs.costContext);
 
   if (options.recordInputs) {
-    attributes[GEN_AI_INPUT_MESSAGES] = serialize(span.input);
+    attributes[GEN_AI_INPUT_MESSAGES] = inputMessages(span.input, attrs.provider);
   }
   if (options.recordOutputs) {
-    attributes[GEN_AI_OUTPUT_MESSAGES] = serialize(span.output);
+    attributes[GEN_AI_OUTPUT_MESSAGES] = outputMessages(span.output, attrs.provider);
     // oxlint-disable-next-line typescript/no-deprecated -- still emitted by the other AI integrations
     attributes[GEN_AI_RESPONSE_TEXT] = responseText(span.output);
   }
+}
+
+function getProviderReportedCost(costContext: MastraSpanAttributes['costContext']): number | undefined {
+  const cost = costContext?.estimatedCost;
+  if (costContext?.costMetadata?.source !== 'provider_reported' || costContext.costUnit !== 'USD') {
+    return undefined;
+  }
+  // AI Gateway reports 0 for bring-your-own-key calls, which the provider bills directly.
+  if (cost === 0 && costContext.costMetadata.sdkProvider === 'vercel_ai_gateway') {
+    return undefined;
+  }
+  return typeof cost === 'number' && Number.isFinite(cost) ? cost : undefined;
 }
 
 function addToolAttributes(
@@ -270,8 +287,7 @@ function addEvaluationAttributes(
 
   attributes[GEN_AI_REQUEST_MODEL] = attrs.modelId;
   attributes[GEN_AI_PROVIDER_NAME] = attrs.provider;
-  // A classifier inherits the entity of its parent span, which is often a tool, processor or workflow.
-  attributes[GEN_AI_AGENT_NAME] = span.entityType === 'agent' ? (span.entityName ?? span.entityId) : agentName;
+  attributes[GEN_AI_AGENT_NAME] = resolveAgentName(span, agentName);
   Object.assign(attributes, getUsageAttributes(attrs.usage));
 }
 

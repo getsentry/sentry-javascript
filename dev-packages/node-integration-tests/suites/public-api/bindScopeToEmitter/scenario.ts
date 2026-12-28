@@ -7,7 +7,6 @@ Sentry.init({
   dsn: 'https://public@dsn.ingest.sentry.io/1337',
   release: '1.0',
   tracesSampleRate: 1.0,
-  integrations: [],
   transport: loggingTransport,
 });
 
@@ -39,6 +38,4 @@ setTimeout(() => {
   unboundEmitter.emit('data');
   boundEmitter.emit('data');
   parentSpan.end();
-  // eslint-disable-next-line @typescript-eslint/no-floating-promises
-  Sentry.flush();
 }, 10);

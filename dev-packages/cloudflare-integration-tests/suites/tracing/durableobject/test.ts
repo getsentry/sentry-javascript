@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { createRunner } from '../../../runner';
 import { getSpanOp, getSpansFromEnvelope } from '../../../spanUtils';
 
@@ -9,7 +10,7 @@ it('traces a durable object method', async ({ signal }) => {
 
       expect(segmentSpan?.name).toBe('sayHello');
       expect(getSpanOp(segmentSpan!)).toBe('rpc');
-      expect(segmentSpan?.attributes['sentry.origin']).toEqual({
+      expect(segmentSpan?.attributes[SENTRY_ORIGIN]).toEqual({
         type: 'string',
         value: 'auto.faas.cloudflare.durable_object',
       });

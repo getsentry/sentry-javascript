@@ -60,8 +60,6 @@ async function run() {
       messages: [{ role: 'user', content: 'No thread ID here' }],
     });
   });
-
-  await Sentry.flush(2000);
 }
 
 run();

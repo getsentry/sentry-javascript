@@ -1,6 +1,14 @@
 import { expect, test } from '@playwright/test';
 import { waitForEnvelopeItem, waitForMetric } from '@sentry-internal/test-utils';
 import type { SerializedMetricContainer } from '@sentry/core';
+import { layerMetrics } from '@sentry/effect';
+import * as Effect from 'effect/Effect';
+
+test('runs a standalone Effect with the metrics layer and no outer scope', async () => {
+  const program = Effect.succeed('done').pipe(Effect.provide(layerMetrics));
+
+  await expect(Effect.runPromise(program)).resolves.toBe('done');
+});
 
 test('sends the increase of an Effect counter since the last flush', async ({ baseURL }) => {
   // `Sentry.layerMetrics` reads the Effect metrics every 10 seconds, and this test waits for two reads.

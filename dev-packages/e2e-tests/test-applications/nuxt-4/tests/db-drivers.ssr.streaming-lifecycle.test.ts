@@ -1,10 +1,15 @@
 import { expect, test } from '@playwright/test';
 import { collectStreamedSpansUntilSegment } from '@sentry-internal/test-utils';
+import type { SerializedStreamedSpan } from '@sentry-internal/test-utils';
+
+const isMysqlSpan = (span: SerializedStreamedSpan): boolean =>
+  span.attributes['sentry.origin']?.value === 'auto.db.mysql';
 
 test('Instruments mysql in a page that queries the database while it renders', async ({ baseURL }) => {
   const spansPromise = collectStreamedSpansUntilSegment(
     'nuxt-4',
     span => span.attributes['url.path']?.value === '/db-ssr',
+    isMysqlSpan,
   );
 
   const response = await fetch(`${baseURL}/db-ssr`);
@@ -13,9 +18,7 @@ test('Instruments mysql in a page that queries the database while it renders', a
 
   const spans = await spansPromise;
   const rootSpan = spans.find(span => span.is_segment && span.attributes['url.path']?.value === '/db-ssr');
-  const mysqlSpans = spans.filter(
-    span => span.trace_id === rootSpan?.trace_id && span.attributes['sentry.origin']?.value === 'auto.db.mysql',
-  );
+  const mysqlSpans = spans.filter(span => span.trace_id === rootSpan?.trace_id && isMysqlSpan(span));
 
   expect(mysqlSpans).toHaveLength(1);
   expect(mysqlSpans[0]).toEqual(

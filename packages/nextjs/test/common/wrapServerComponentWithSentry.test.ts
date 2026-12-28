@@ -1,7 +1,7 @@
 import type { Span } from '@sentry/core';
 import * as SentryCore from '@sentry/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { wrapServerComponentWithSentry } from '../../src/common/wrapServerComponentWithSentry';
+import { wrapServerComponentWithSentry } from '../../src/common/server/wrapServerComponentWithSentry';
 
 const context = { componentRoute: '/rdva', componentType: 'Page' };
 

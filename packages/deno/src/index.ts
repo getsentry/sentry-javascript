@@ -194,6 +194,7 @@ export {
   mysql2Integration,
   nitroIntegration,
   mistralAIIntegration,
+  openRouterIntegration,
   orpcIntegration,
   openAIIntegration,
   pinoIntegration,
@@ -212,6 +213,7 @@ export {
   eveConversationHook,
   eveIntegration,
   getInstrumentedModuleNames,
+  wrapMiddlewareWithNamedSpan as _INTERNAL_wrapMiddlewareWithNamedSpan,
 } from '@sentry/server-utils';
 export {
   // oxlint-disable-next-line typescript/no-deprecated

@@ -36,6 +36,28 @@ test('Sends exception to Sentry', async ({ baseURL }) => {
   });
 });
 
+// The SDK cannot mark a primitive as captured, so only the filter check in the SDK prevents a second event.
+test('Sends a thrown string to Sentry only once when SentryGlobalFilter is registered', async ({ baseURL }) => {
+  const mechanismTypes: (string | undefined)[] = [];
+
+  const nextErrorPromise = waitForError(APP_NAME, event => {
+    const exception = event.exception?.values?.[0];
+    if (exception?.value === 'This is a thrown string') {
+      mechanismTypes.push(exception.mechanism?.type);
+    }
+    return exception?.value === 'This is an exception with id after-string';
+  });
+
+  const response = await fetch(`${baseURL}/test-string-exception`);
+  expect(response.status).toBe(500);
+
+  await fetch(`${baseURL}/flush`);
+  await fetch(`${baseURL}/test-exception/after-string`);
+  await nextErrorPromise;
+
+  expect(mechanismTypes).toEqual(['auto.http.nestjs.global_filter']);
+});
+
 test('Does not send HttpExceptions to Sentry', async ({ baseURL }) => {
   let errorEventOccurred = false;
 

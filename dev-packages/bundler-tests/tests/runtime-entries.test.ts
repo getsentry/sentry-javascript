@@ -42,8 +42,6 @@ const KNOWN_RUNTIME_INJECTION_VIOLATIONS = new Set([
   // `getSentryRelease`
   '@sentry/nextjs/config',
   '@sentry/sveltekit/vite',
-  // `setupSentryNitroModule`, through the `@sentry/nitro` root
-  '@sentry/solidstart/vite',
 ]);
 
 type Format = 'esm' | 'cjs';
@@ -141,6 +139,10 @@ const BUILD_TIME_CASES: Case[] = [
   { specifier: '@sentry/node/esbuild', conditions: NODE, formats: BOTH },
   { specifier: '@sentry/node/nitro', conditions: NODE, formats: ESM },
   { specifier: '@sentry/bun/plugin', conditions: NODE, formats: BOTH },
+  { specifier: '@sentry/bun/vite', conditions: NODE, formats: BOTH },
+  { specifier: '@sentry/bun/nitro', conditions: NODE, formats: ESM },
+  { specifier: '@sentry/deno/vite', conditions: NODE, formats: ESM },
+  { specifier: '@sentry/deno/nitro', conditions: NODE, formats: ESM },
   { specifier: '@sentry/cloudflare/vite', conditions: NODE, formats: BOTH },
   { specifier: '@sentry/nextjs/config', conditions: NODE, formats: BOTH },
   { specifier: '@sentry/nuxt/module', conditions: NODE, formats: ESM },

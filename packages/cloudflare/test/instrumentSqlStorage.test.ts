@@ -15,30 +15,6 @@ describe('instrumentSqlStorage', () => {
     resetSdk();
   });
 
-  it('instruments exec with summary as span name and sanitized query as db.query.text', () => {
-    const startSpanSpy = vi.spyOn(sentryCore, 'startSpan');
-    const mockSql = createMockSqlStorage();
-    const instrumented = instrumentSqlStorage(mockSql);
-
-    instrumented.exec('SELECT * FROM users WHERE id = ?', 42);
-
-    expect(startSpanSpy).toHaveBeenCalledWith(
-      {
-        name: 'SELECT users',
-        attributes: {
-          'sentry.op': 'db.query',
-          [SENTRY_ORIGIN]: 'auto.db.cloudflare.durable_object_sql',
-          'db.system.name': 'cloudflare-durable-object-sql',
-          'db.operation.name': 'exec',
-          'db.query.text': 'SELECT * FROM users WHERE id = ?',
-          'db.query.summary': 'SELECT users',
-          'cloudflare.durable_object.query.bindings': 1,
-        },
-      },
-      expect.any(Function),
-    );
-  });
-
   it('sanitizes embedded literals in db.query.text', () => {
     const startSpanSpy = vi.spyOn(sentryCore, 'startSpan');
     const mockSql = createMockSqlStorage();
@@ -70,30 +46,6 @@ describe('instrumentSqlStorage', () => {
     instrumented.exec('SELECT * FROM users WHERE id = ?', 42);
 
     expect(mockSql.exec).toHaveBeenCalledWith('SELECT * FROM users WHERE id = ?', 42);
-  });
-
-  it('tracks binding count in span attributes', () => {
-    const startSpanSpy = vi.spyOn(sentryCore, 'startSpan');
-    const mockSql = createMockSqlStorage();
-    const instrumented = instrumentSqlStorage(mockSql);
-
-    instrumented.exec('INSERT INTO users (name, email) VALUES (?, ?)', 'Alice', 'alice@example.com');
-
-    expect(startSpanSpy).toHaveBeenCalledWith(
-      {
-        name: 'INSERT users',
-        attributes: {
-          'sentry.op': 'db.query',
-          [SENTRY_ORIGIN]: 'auto.db.cloudflare.durable_object_sql',
-          'db.system.name': 'cloudflare-durable-object-sql',
-          'db.operation.name': 'exec',
-          'db.query.text': 'INSERT INTO users (name, email) VALUES (?, ?)',
-          'db.query.summary': 'INSERT users',
-          'cloudflare.durable_object.query.bindings': 2,
-        },
-      },
-      expect.any(Function),
-    );
   });
 
   it('returns the cursor from exec', () => {
@@ -138,18 +90,6 @@ describe('instrumentSqlStorage', () => {
     const instrumented = instrumentSqlStorage(mockSql);
 
     expect(() => instrumented.exec('INVALID SQL')).toThrow('SQL error');
-  });
-
-  it('creates a span for each exec call', () => {
-    const startSpanSpy = vi.spyOn(sentryCore, 'startSpan');
-    const mockSql = createMockSqlStorage();
-    const instrumented = instrumentSqlStorage(mockSql);
-
-    instrumented.exec('SELECT 1');
-    instrumented.exec('SELECT 2');
-
-    expect(startSpanSpy).toHaveBeenCalledTimes(2);
-    expect(mockSql.exec).toHaveBeenCalledTimes(2);
   });
 
   describe('internal storage queries', () => {

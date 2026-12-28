@@ -22,6 +22,7 @@ import { lruMemoizerChannels } from './config/lru-memoizer';
 import { mastraChannels } from './config/mastra';
 import { mcpServerChannels } from './config/mcp-server';
 import { mistralChannels } from './config/mistral';
+import { openRouterChannels } from './config/openrouter';
 import { mongodbChannels } from './config/mongodb';
 import { mongooseChannels } from './config/mongoose';
 import { mysql2Channels } from './config/mysql2';
@@ -87,6 +88,7 @@ export const CHANNELS = /* @__PURE__ */ (() =>
     ...mastraChannels,
     ...mcpServerChannels,
     ...mistralChannels,
+    ...openRouterChannels,
     ...mongodbChannels,
     ...mongooseChannels,
     ...mysql2Channels,

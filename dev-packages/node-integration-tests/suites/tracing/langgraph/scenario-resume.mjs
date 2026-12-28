@@ -36,8 +36,6 @@ async function run() {
     await graph.invoke({ messages: [{ role: 'user', content: 'Hello' }] }, config);
     await graph.invoke(null, config);
   });
-
-  await Sentry.flush(2000);
 }
 
 run();

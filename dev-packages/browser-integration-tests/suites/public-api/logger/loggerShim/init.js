@@ -4,7 +4,6 @@ window.Sentry = Sentry;
 
 Sentry.init({
   dsn: 'https://public@dsn.ingest.sentry.io/1337',
-  sampleRate: 1,
 });
 
 // These should not actually work, but still not error out

@@ -15,6 +15,7 @@ import { bindTracingChannelToSpan, type TracingChannelPayloadWithSpan } from '..
 import type { GenAiSpanResult } from '../../ai/core/span-hooks';
 import {
   captureToolError,
+  setThrownToolErrorStatus,
   clearOperationCallId,
   clearOperationId,
   copyModelCallStatus,
@@ -26,6 +27,7 @@ import {
   type VercelAiChannelOptions,
   type VercelAiTracingChannelFactory,
 } from './vercel-ai-dc-subscriber';
+import { subscribeStreamTextErrors } from './stream-text-errors';
 import { asString, isReadableStream, tapModelCallStream } from './util';
 
 /**
@@ -130,8 +132,8 @@ const suppressedTelemetry = new WeakSet<object>();
 let subscribed = false;
 
 /**
- * Subscribe the v6 orchestrion channel adapter. Safe to always call: inert on
- * `ai` >= 7 (those channels are never published) and when orchestrion injection
+ * Subscribe the v6 orchestrion channel adapter. Safe to always call: on `ai` >= 7 only
+ * the `streamText` error channel is published, and nothing is when orchestrion injection
  * isn't active. Idempotent.
  *
  * `tracingChannel` is the platform-provided factory (the same one passed to
@@ -203,6 +205,9 @@ export function subscribeVercelAiOrchestrionChannels(
       options,
     );
     subscribeResolveLanguageModel(tracingChannel, CHANNELS.VERCEL_AI_RESOLVE_LANGUAGE_MODEL, options);
+    // After `bindOperation`, so the operation span exists when these subscribers run.
+    subscribeStreamTextErrors(tracingChannel, CHANNELS.VERCEL_AI_STREAM_TEXT);
+    subscribeStreamTextErrors(tracingChannel, CHANNELS.VERCEL_AI_STREAM_TEXT_ERRORS);
   } catch {
     DEBUG_BUILD && debug.log('Vercel AI channel subscription failed.');
   }
@@ -699,7 +704,7 @@ function patchToolExecute(
     // still produces its `tool-error` result (v5) and the rejection propagates (v4).
     const failSpan = (error: unknown): never => {
       if (operationErrorInfoBySpan.get(parent)?.toolErrorsBubbleToCaller) {
-        span.setStatus({ code: SPAN_STATUS_ERROR, message: error instanceof Error ? error.message : 'tool_error' });
+        setThrownToolErrorStatus(span, error);
       } else {
         captureToolError(span, message, error);
       }
@@ -763,15 +768,8 @@ function normalizePromptMessages(options: Record<string, unknown>): unknown {
 }
 
 function recording(telemetry: Record<string, unknown>): { recordInputs: unknown; recordOutputs: unknown } {
-  // Match the OTel integration's per-call default: an explicit `recordInputs`/`recordOutputs` wins, but a
-  // call that merely enables telemetry (`isEnabled: true`, no explicit flags) defaults both to `true`.
-  // Unlike v7's native `ai:telemetry` channel, the orchestrion channels expose `isEnabled`, so — as noted
-  // in `resolveRecording` — we CAN reproduce that default here (the native-channel subscriber cannot).
-  const enabledDefault = telemetry.isEnabled === true ? true : undefined;
-  return {
-    recordInputs: telemetry.recordInputs ?? enabledDefault,
-    recordOutputs: telemetry.recordOutputs ?? enabledDefault,
-  };
+  // `isEnabled: true` only turns tracing on. It must not record content that `dataCollection.genAI` turned off.
+  return { recordInputs: telemetry.recordInputs, recordOutputs: telemetry.recordOutputs };
 }
 
 function modelFields(model: unknown): { provider?: string; modelId?: string } {

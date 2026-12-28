@@ -25,5 +25,3 @@ Sentry.startSpan({ name: 'test-span', op: 'test' }, segmentSpan => {
     span.end();
   });
 });
-
-void Sentry.flush();

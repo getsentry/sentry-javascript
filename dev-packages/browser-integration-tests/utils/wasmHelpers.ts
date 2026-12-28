@@ -1,15 +1,8 @@
 /**
- * We can only test WASM tests in certain bundles/packages:
- * - NPM (ESM, CJS)
- * - CDN bundles
- * - On browsers other than WebKit
+ * The WASM tests fail on WebKit.
  *
- * @returns `true` if we should skip the replay test
+ * @returns `true` if we should skip the WASM test
  */
 export function shouldSkipWASMTests(browser: string): boolean {
-  if (browser === 'webkit') {
-    return true;
-  }
-  const bundle = process.env.PW_BUNDLE;
-  return bundle != null;
+  return browser === 'webkit';
 }

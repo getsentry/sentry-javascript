@@ -10,7 +10,15 @@ const double = createStep({
   id: 'double',
   inputSchema: z.object({ n: z.number() }),
   outputSchema: z.object({ n: z.number() }),
-  execute: async ({ inputData }) => ({ n: inputData.n * 2 }),
+  execute: async ({ inputData, tracingContext }) => {
+    const modelSpan = tracingContext.currentSpan.createChildSpan({
+      type: 'model_generation',
+      name: 'direct model call',
+      attributes: { model: 'gpt-4o-mini' },
+    });
+    modelSpan.end();
+    return { n: inputData.n * 2 };
+  },
 });
 
 const workflow = createWorkflow({

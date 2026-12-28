@@ -1,5 +1,6 @@
 import type { Envelope, SerializedStreamedSpan } from '@sentry/core';
 import { expect, it } from 'vitest';
+import { SENTRY_OP, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { createRunner } from '../../runner';
 import { getSpansFromEnvelope } from '../../spanUtils';
 
@@ -21,8 +22,8 @@ it('instruments D1 prepare().all() automatically via env', async ({ signal }) =>
       expect(querySpan?.status).toBe('ok');
       expect(querySpan?.attributes).toEqual(
         expect.objectContaining({
-          'sentry.op': { type: 'string', value: 'db.query' },
-          'sentry.origin': { type: 'string', value: 'auto.db.cloudflare.d1' },
+          [SENTRY_OP]: { type: 'string', value: 'db.query' },
+          [SENTRY_ORIGIN]: { type: 'string', value: 'auto.db.cloudflare.d1' },
           'db.system.name': { type: 'string', value: 'cloudflare-d1' },
           'db.operation.name': { type: 'string', value: 'all' },
           'db.query.text': { type: 'string', value: 'SELECT * FROM users WHERE id = ?' },
@@ -94,8 +95,8 @@ it('instruments D1 exec() automatically via env', async ({ signal }) => {
       expect(execSpan?.status).toBe('ok');
       expect(execSpan?.attributes).toEqual(
         expect.objectContaining({
-          'sentry.op': { type: 'string', value: 'db.query' },
-          'sentry.origin': { type: 'string', value: 'auto.db.cloudflare.d1' },
+          [SENTRY_OP]: { type: 'string', value: 'db.query' },
+          [SENTRY_ORIGIN]: { type: 'string', value: 'auto.db.cloudflare.d1' },
           'db.system.name': { type: 'string', value: 'cloudflare-d1' },
           'db.operation.name': { type: 'string', value: 'exec' },
           'db.query.text': {
@@ -178,8 +179,8 @@ it('instruments D1 batch() automatically via env', async ({ signal }) => {
       expect(batchSpan?.status).toBe('ok');
       expect(batchSpan?.attributes).toEqual(
         expect.objectContaining({
-          'sentry.op': { type: 'string', value: 'db.query' },
-          'sentry.origin': { type: 'string', value: 'auto.db.cloudflare.d1' },
+          [SENTRY_OP]: { type: 'string', value: 'db.query' },
+          [SENTRY_ORIGIN]: { type: 'string', value: 'auto.db.cloudflare.d1' },
           'db.system.name': { type: 'string', value: 'cloudflare-d1' },
           'db.operation.name': { type: 'string', value: 'batch' },
           'db.query.text': {

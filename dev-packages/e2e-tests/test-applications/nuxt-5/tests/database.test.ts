@@ -3,7 +3,10 @@ import { DB_QUERY } from '@sentry/conventions/op';
 import { expect, test } from '@playwright/test';
 import { collectStreamedSpans, getSpanOp, waitForError } from '@sentry-internal/test-utils';
 import type { SerializedStreamedSpan } from '@sentry-internal/test-utils';
+import { isViteServer, NITRO_ONLY } from './isViteServer';
 import { DB_ORIGIN, DB_SYSTEM_NAME, RUNTIME } from './runtime';
+
+test.skip(isViteServer, NITRO_ONLY);
 
 // `@sentry/cloudflare` does not capture D1 errors, so the error hook of Nitro captures them on Cloudflare. The D1
 // error has a `cause`, so the event links the errors with an `exception_id`.

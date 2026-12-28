@@ -390,14 +390,22 @@ describe('requestDataIntegration', () => {
     const event: Event = {
       sdkProcessingMetadata: {
         normalizedRequest: {
-          headers: { Accept: 'application/json', Authorization: 'Bearer secret' },
+          headers: {
+            Accept: 'application/json',
+            Authorization: 'Bearer secret',
+            'x-void-email-recipient': 'recipient@example.com',
+          },
         },
       },
     };
 
     integration.processEvent?.(event, {}, mockClient({ userInfo: false }));
 
-    expect(event.request?.headers).toEqual({ Accept: 'application/json', Authorization: '[Filtered]' });
+    expect(event.request?.headers).toEqual({
+      Accept: 'application/json',
+      Authorization: '[Filtered]',
+      'x-void-email-recipient': '[Filtered]',
+    });
   });
 
   describe('include.cookies', () => {
