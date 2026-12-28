@@ -25,12 +25,29 @@ describe('getProxyRuleRoute', () => {
       expected: '/api/nested/**',
     },
     {
+      description: 'the rule for the exact URL without the base URL of the app',
+      routeRules: { proxy: { to: 'https://status.example.com/health', base: '/app/api/nested' } },
+      path: '/app/api/nested/health',
+      baseURL: '/app/',
+      expected: '/api/nested/health',
+    },
+    {
+      description: 'the `/**` rule without the base URL that Nitro puts in front of the proxy base',
+      // The shape of nitropack from 2.14.
+      routeRules: { proxy: { to: 'https://backend.example.com/**', _proxyStripBase: '/app/api/nested' } },
+      path: '/app/api/nested/1234',
+      baseURL: '/app/',
+      expected: '/api/nested/**',
+    },
+    {
       description: 'no route when a redirect rule answers the request',
       routeRules: { proxy: apiProxy, redirect: { to: '/new', status: 307 } },
       path: '/api/nested/old',
       expected: undefined,
     },
-  ])('returns $description', ({ routeRules, path, expected }) => {
-    expect(getProxyRuleRoute(routeRules, path, ruleTable)).toBe(expected);
+  ])('returns $description', ({ routeRules, path, baseURL, expected }) => {
+    const runtimeConfig = { app: { baseURL }, nitro: { routeRules: ruleTable } };
+
+    expect(getProxyRuleRoute(routeRules, path, runtimeConfig)).toBe(expected);
   });
 });

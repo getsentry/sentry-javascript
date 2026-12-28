@@ -1,4 +1,4 @@
-import type { NitroH3Event } from './nitroTypes';
+import type { NitroH3Event, NitroRuntimeConfigLike } from './nitroTypes';
 
 export const INTEGRATION_NAME = 'Nitro' as const;
 
@@ -51,19 +51,17 @@ export interface NitroRouteRulesLike {
   redirect?: unknown;
 }
 
-/** The route rules of a Nitro app by their key, as Nitro's runtime config has them. */
-export type NitroRouteRuleTableLike = Record<string, { proxy?: unknown } | undefined>;
-
 /**
  * Returns the key of the `proxy` route rule that answers a request, for example `/api/**`.
  *
- * Nitro does not keep the key of the rule that matched. `ruleTable` gives a key that is the URL path itself, and the
- * proxy base gives a key that ends with `/**`. A key with a parameter gives no route.
+ * Nitro does not keep the key of the rule that matched. The rule table of the runtime config gives a key that is the
+ * URL path itself, and the proxy base gives a key that ends with `/**`. A key with a parameter that does not end with
+ * `/**` is not found.
  */
 export function getProxyRuleRoute(
   routeRules: NitroRouteRulesLike | undefined,
   path: string | undefined,
-  ruleTable: NitroRouteRuleTableLike | undefined,
+  runtimeConfig: NitroRuntimeConfigLike | undefined,
 ): string | undefined {
   const proxy = routeRules?.proxy;
 
@@ -72,14 +70,24 @@ export function getProxyRuleRoute(
     return undefined;
   }
 
+  const baseURL = runtimeConfig?.app?.baseURL;
+  // A rule key does not have the base URL of the app.
+  const keyPath = path && (withoutBaseURL(path, baseURL) || '/');
   // Nitro also matches a rule when the URL has a slash at the end.
-  const exactKey = path && path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path;
+  const exactKey = keyPath && keyPath.length > 1 && keyPath.endsWith('/') ? keyPath.slice(0, -1) : keyPath;
 
-  if (exactKey && ruleTable?.[exactKey]?.proxy) {
+  if (exactKey && runtimeConfig?.nitro?.routeRules?.[exactKey]?.proxy) {
     return exactKey;
   }
 
   const base = proxy.base ?? proxy._proxyStripBase;
 
-  return base === undefined ? undefined : `${base}/**`;
+  // Nitro v3 and nitropack from 2.14 put the base URL in front of the proxy base.
+  return base === undefined ? undefined : `${withoutBaseURL(base, baseURL)}/**`;
+}
+
+function withoutBaseURL(path: string, baseURL: string | undefined): string {
+  const base = baseURL?.replace(/\/$/, '');
+
+  return base && (path === base || path.startsWith(`${base}/`)) ? path.slice(base.length) : path;
 }

@@ -1,6 +1,6 @@
 import type { Span } from '@sentry/core';
 import { isObjectLike, debug, getActiveSpan, getRootSpan, stripUrlQueryAndFragment } from '@sentry/core';
-import type { NitroRouteRulesLike, NitroRouteRuleTableLike } from '@sentry/server-utils';
+import type { NitroRouteRulesLike, NitroRuntimeConfigLike } from '@sentry/server-utils';
 import { getNitroProxyRuleRoute, setHttpServerSpanRouteAttribute } from '@sentry/server-utils';
 import type { H3Event } from 'h3';
 import { getEventRequestInfo } from '../utils';
@@ -103,9 +103,9 @@ export function isInternalRequest(event: object | undefined): boolean {
 }
 
 /**
- * Update the root span (transaction) name for routes with parameters based on the matched route.
+ * Names the root span of a request after the `proxy` route rule that answers it, or after its matched route.
  */
-export function updateRouteBeforeResponse(event: EventWithMatchedRoute, ruleTable?: NitroRouteRuleTableLike): void {
+export function updateRouteBeforeResponse(event: EventWithMatchedRoute, runtimeConfig?: NitroRuntimeConfigLike): void {
   if (isInternalRequest(event)) {
     return;
   }
@@ -117,7 +117,7 @@ export function updateRouteBeforeResponse(event: EventWithMatchedRoute, ruleTabl
     context.routeRules ?? context._nitro?.routeRules,
     // The h3 v1 path has the query string.
     getEventRequestInfo(event).path?.split('?')[0],
-    ruleTable,
+    runtimeConfig,
   );
   if (proxyRuleRoute) {
     setHttpServerSpanRouteAttribute(proxyRuleRoute);
