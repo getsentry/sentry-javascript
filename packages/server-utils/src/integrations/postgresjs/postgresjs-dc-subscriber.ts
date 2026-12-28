@@ -9,12 +9,12 @@ import {
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
 import { DB } from '@sentry/conventions/op';
-import type { Span, SpanAttributes } from '@sentry/core';
-import { debug, getActiveSpan, isObjectLike, startInactiveSpan } from '@sentry/core';
-import { DEBUG_BUILD } from '../../debug-build';
+import type { SpanAttributes } from '@sentry/core';
+import { getActiveSpan, isObjectLike, startInactiveSpan } from '@sentry/core';
 import { bindTracingChannelToSpan } from '../../tracing-channel';
 import { getSqlQueryAttributes, getSqlSpanName } from '../../utils/sql';
 import {
+  _callRequestHook,
   _getConnectionAttributes,
   _isPostgresJsWrapperSpan,
   type PostgresConnectionContext,
@@ -88,9 +88,7 @@ export function subscribePostgresJsDiagnosticChannels(
         attributes,
       });
 
-      if (requestHook) {
-        callRequestHook(requestHook, span, sanitizedSqlQuery, connectionContext);
-      }
+      _callRequestHook(requestHook, span, sanitizedSqlQuery, connectionContext);
 
       return span;
     },
@@ -135,18 +133,4 @@ export function getPostgresJsQueryEndAttributes(data: PostgresJsQueryData): Span
   }
 
   return attributes;
-}
-
-function callRequestHook(
-  requestHook: NonNullable<PostgresJsSqlInstrumentationOptions['requestHook']>,
-  span: Span,
-  sanitizedSqlQuery: string,
-  connectionContext: PostgresConnectionContext,
-): void {
-  try {
-    requestHook(span, sanitizedSqlQuery, connectionContext);
-  } catch (e) {
-    span.setAttribute('sentry.hook.error', 'requestHook failed');
-    DEBUG_BUILD && debug.error('[instrumentation:postgresjs] error in requestHook:', e);
-  }
 }

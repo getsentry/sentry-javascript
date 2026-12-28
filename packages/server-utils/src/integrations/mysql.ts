@@ -12,8 +12,9 @@ import {
 } from '@sentry/conventions/attributes';
 import { DB } from '@sentry/conventions/op';
 import type { IntegrationFn, Scope, SpanAttributes } from '@sentry/core';
-import { isObjectLike, bindScopeToEmitter, defineIntegration, getCurrentScope, startInactiveSpan } from '@sentry/core';
-import { getSqlQueryAttributes, getSqlSpanName } from '../utils/sql';
+import { defineIntegration, getCurrentScope, startInactiveSpan } from '@sentry/core';
+import { endSpanOnQueryEmitter, isQueryEmitter } from '../utils/query-emitter';
+import { getSqlFromQueryArgument, getSqlQueryAttributes, getSqlSpanName } from '../utils/sql';
 import { setMysqlReturnedRows } from '../utils/returned-rows';
 import type { OrchestrionChannelContext } from '../orchestrion/types';
 import { CHANNELS } from '../orchestrion/channels';
@@ -63,7 +64,7 @@ function instrumentMysql(): void {
   bindTracingChannelToSpan(
     diagnosticsChannel.tracingChannel<MysqlQueryChannelContext>(CHANNELS.MYSQL_QUERY),
     data => {
-      const sql = extractSql(data.arguments[0]);
+      const sql = getSqlFromQueryArgument(data.arguments[0]);
       const { host, port, database, user } = getConnectionConfig(data.self);
       const portNumber = typeof port === 'string' ? parseInt(port, 10) : port;
       const portIsNumber = typeof portNumber === 'number' && !isNaN(portNumber);
@@ -94,27 +95,11 @@ function instrumentMysql(): void {
           return;
         }
         const result = data.result;
-        setMysqlReturnedRows(span, isObjectLike(result) && hasOnMethod(result) ? getCollectedResults(result) : result);
+        setMysqlReturnedRows(span, isQueryEmitter(result) ? getCollectedResults(result) : result);
       },
       // No-callback `query(sql)` returns a streamable `Query` emitter as `result`; it settles on the
       // emitter's `'end'`/`'error'`, not the channel, so defer ending to those.
-      deferSpanEnd({ data, end }) {
-        const result = data.result;
-        if (!result || typeof result !== 'object' || !hasOnMethod(result)) {
-          return false;
-        }
-
-        // Replay the caller's scope so user listeners on the emitter nest under it, not a new trace.
-        const callerScope = data._sentryCallerScope;
-        if (callerScope) {
-          bindScopeToEmitter(result, callerScope);
-        }
-
-        result.on('error', err => end(err));
-        result.on('end', () => end());
-
-        return true;
-      },
+      deferSpanEnd: ({ data, end }) => endSpanOnQueryEmitter(data.result, data._sentryCallerScope, end),
     },
   );
 }
@@ -128,21 +113,6 @@ function getCollectedResults(query: object): unknown {
     return undefined;
   }
   return results.length > 1 ? results : results[0];
-}
-
-function hasOnMethod(obj: object): obj is { on: (event: string, listener: (arg?: unknown) => void) => unknown } {
-  return 'on' in obj && typeof (obj as { on?: unknown }).on === 'function';
-}
-
-function extractSql(firstArg: unknown): string | undefined {
-  if (typeof firstArg === 'string') {
-    return firstArg;
-  }
-  if (isObjectLike(firstArg) && 'sql' in firstArg) {
-    const sql = (firstArg as { sql?: unknown }).sql;
-    return typeof sql === 'string' ? sql : undefined;
-  }
-  return undefined;
 }
 
 function getConnectionConfig(connection: MysqlConnection | undefined): {

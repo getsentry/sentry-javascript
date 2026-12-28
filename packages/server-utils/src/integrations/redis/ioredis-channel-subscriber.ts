@@ -1,28 +1,12 @@
 import * as diagnosticsChannel from '../../utils/diagnosticsChannel';
-import {
-  DB_OPERATION_NAME,
-  DB_QUERY_TEXT,
-  DB_SYSTEM_NAME,
-  SENTRY_KIND,
-  SENTRY_OP,
-  SERVER_ADDRESS,
-  SERVER_PORT,
-  SENTRY_ORIGIN,
-} from '@sentry/conventions/attributes';
-import { DB_QUERY, DB } from '@sentry/conventions/op';
 import type { Span, SpanAttributes } from '@sentry/core';
-import { startInactiveSpan } from '@sentry/core';
 import type { OrchestrionChannelContext } from '../../orchestrion/types';
 import { CHANNELS } from '../../orchestrion/channels';
 import { bindTracingChannelToSpan } from '../../tracing-channel';
 import type { RedisCacheOptions } from './redis-cache';
-import { applyCacheResponseAttributes, getRedisCacheAttributes } from './redis-cache';
-import { getRedisQueryNaming } from './redis-span-name';
+import { applyCacheResponseAttributes } from './redis-cache';
+import { getInjectedRedisConnectionAttributes, startRedisCommandSpan, startRedisConnectSpan } from './redis-spans';
 import { defaultDbStatementSerializer } from './redis-statement-serializer';
-
-const ORIGIN = 'auto.db.redis';
-
-const DB_SYSTEM_VALUE_REDIS = 'redis';
 
 /** Structural type for the command object ioredis passes to `sendCommand`. */
 interface RedisCommand {
@@ -38,17 +22,8 @@ interface IORedisCommandContext extends OrchestrionChannelContext {
   self?: RedisClientLike;
 }
 
-function getConnectionOptions(self: RedisClientLike | undefined): { host?: string; port?: number } {
-  return { host: self?.options?.host, port: self?.options?.port };
-}
-
-function connectionAttributes(host: string | undefined, port: number | undefined): Record<string, unknown> {
-  return {
-    [DB_SYSTEM_NAME]: DB_SYSTEM_VALUE_REDIS,
-    ...(host != null ? { [SERVER_ADDRESS]: host } : {}),
-    ...(port != null ? { [SERVER_PORT]: port } : {}),
-    [SENTRY_ORIGIN]: ORIGIN,
-  };
+function getConnectionAttributes(self: RedisClientLike | undefined): SpanAttributes {
+  return getInjectedRedisConnectionAttributes(self?.options?.host, self?.options?.port);
 }
 
 // ioredis re-enters `sendCommand` with the same command object when it drains
@@ -75,26 +50,17 @@ export function startIORedisCommandSpan(
     return undefined;
   }
   tracedCommands.add(command);
-  const { host, port } = getConnectionOptions(data.self);
-  const statement = defaultDbStatementSerializer(command.name, command.args ?? []);
-  const { streamedName, attributes: namingAttributes } = getRedisQueryNaming(command.name, command.args ?? [], {
-    host,
-    port,
-  });
-  const attributes: SpanAttributes = {
-    [SENTRY_KIND]: 'client',
-    ...connectionAttributes(host, port),
-    [SENTRY_OP]: DB_QUERY,
-    [DB_OPERATION_NAME]: command.name,
-    ...namingAttributes,
-    [DB_QUERY_TEXT]: statement,
-  };
-  const cacheProperties = getRedisCacheAttributes(command.name, command.args ?? [], attributes, cacheOptions);
+  const args = command.args ?? [];
+  const statement = defaultDbStatementSerializer(command.name, args);
 
-  return startInactiveSpan({
-    name: cacheProperties?.name ?? streamedName ?? statement,
+  return startRedisCommandSpan({
+    command: command.name,
+    args,
+    statement,
+    fallbackName: statement,
+    connectionAttributes: getConnectionAttributes(data.self),
+    cacheOptions,
     onlyIfParent: true,
-    attributes: { ...attributes, ...cacheProperties?.attributes },
   });
 }
 
@@ -120,16 +86,7 @@ export function instrumentIoredis(options: RedisCacheOptions): void {
     },
   });
 
-  bindTracingChannelToSpan(connectChannel, data => {
-    const { host, port } = getConnectionOptions(data.self);
-    return startInactiveSpan({
-      name: 'connect',
-      onlyIfParent: true,
-      attributes: {
-        [SENTRY_KIND]: 'client',
-        ...connectionAttributes(host, port),
-        [SENTRY_OP]: DB,
-      },
-    });
-  });
+  bindTracingChannelToSpan(connectChannel, data =>
+    startRedisConnectSpan('connect', getConnectionAttributes(data.self), { onlyIfParent: true }),
+  );
 }

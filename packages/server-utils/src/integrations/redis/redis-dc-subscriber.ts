@@ -1,21 +1,13 @@
 import type { TracingChannel } from 'node:diagnostics_channel';
-import {
-  DB_OPERATION_BATCH_SIZE,
-  DB_OPERATION_NAME,
-  DB_QUERY_TEXT,
-  DB_SYSTEM_NAME,
-  SERVER_ADDRESS,
-  SERVER_PORT,
-  SENTRY_OP,
-  SENTRY_ORIGIN,
-} from '@sentry/conventions/attributes';
-import { DB_QUERY, DB } from '@sentry/conventions/op';
-import type { SpanAttributes } from '@sentry/core';
-import { startInactiveSpan } from '@sentry/core';
 import { bindTracingChannelToSpan } from '../../tracing-channel';
 import type { RedisCacheOptions } from './redis-cache';
-import { applyCacheResponseAttributes, getRedisCacheAttributes } from './redis-cache';
-import { getRedisQueryNaming } from './redis-span-name';
+import { applyCacheResponseAttributes } from './redis-cache';
+import {
+  getRedisConnectionAttributes,
+  startRedisBatchSpan,
+  startRedisCommandSpan,
+  startRedisConnectSpan,
+} from './redis-spans';
 
 // Channel names published by node-redis >= 5.12.0 and ioredis >= 5.11.0.
 // Hardcoded so the subscriber does not have to import either library — the
@@ -28,7 +20,6 @@ export const IOREDIS_DC_CHANNEL_COMMAND = 'ioredis:command';
 export const IOREDIS_DC_CHANNEL_CONNECT = 'ioredis:connect';
 
 const ORIGIN = 'auto.db.redis.native_channel';
-const DB_SYSTEM_NAME_VALUE_REDIS = 'redis';
 
 /**
  * Shape of the `node-redis:command` channel payload published by node-redis.
@@ -144,24 +135,13 @@ function setupCommandChannel<T extends RedisCommandData | IORedisCommandData>(
       // spaces to mirror the format the libraries themselves intend.
       const args = getCommandArgs(data);
       const statement = args.length ? `${data.command} ${args.join(' ')}` : data.command;
-      const { streamedName, attributes: namingAttributes } = getRedisQueryNaming(data.command, args, {
-        host: data.serverAddress,
-        port: data.serverPort,
-      });
-      const attributes: SpanAttributes = {
-        [SENTRY_ORIGIN]: ORIGIN,
-        [SENTRY_OP]: DB_QUERY,
-        [DB_SYSTEM_NAME]: DB_SYSTEM_NAME_VALUE_REDIS,
-        [DB_OPERATION_NAME]: data.command,
-        ...namingAttributes,
-        [DB_QUERY_TEXT]: statement,
-        ...(data.serverAddress != null ? { [SERVER_ADDRESS]: data.serverAddress } : {}),
-        ...(data.serverPort != null ? { [SERVER_PORT]: data.serverPort } : {}),
-      };
-      const cacheProperties = getRedisCacheAttributes(data.command, args, attributes, cacheOptions);
-      return startInactiveSpan({
-        name: cacheProperties?.name ?? streamedName ?? `redis-${data.command}`,
-        attributes: { ...attributes, ...cacheProperties?.attributes },
+      return startRedisCommandSpan({
+        command: data.command,
+        args,
+        statement,
+        fallbackName: `redis-${data.command}`,
+        connectionAttributes: getRedisConnectionAttributes(ORIGIN, data.serverAddress, data.serverPort),
+        cacheOptions,
       });
     },
     {
@@ -178,36 +158,17 @@ function setupBatchChannel(
   channelName: string,
   getOperationName: (data: RedisBatchData) => string,
 ): void {
-  bindTracingChannelToSpan(tracingChannel<RedisBatchData>(channelName), data => {
-    const operation = getOperationName(data);
-    return startInactiveSpan({
-      name: operation,
-      attributes: {
-        [SENTRY_ORIGIN]: ORIGIN,
-        [SENTRY_OP]: DB_QUERY,
-        [DB_SYSTEM_NAME]: DB_SYSTEM_NAME_VALUE_REDIS,
-        [DB_OPERATION_NAME]: operation,
-        // should only include batch size greater than 1,
-        // or else it isn't properly considered a "batch"
-        ...(Number(data.batchSize) > 1 ? { [DB_OPERATION_BATCH_SIZE]: data.batchSize } : {}),
-        ...(data.serverAddress != null ? { [SERVER_ADDRESS]: data.serverAddress } : {}),
-        ...(data.serverPort != null ? { [SERVER_PORT]: data.serverPort } : {}),
-      },
-    });
-  });
+  bindTracingChannelToSpan(tracingChannel<RedisBatchData>(channelName), data =>
+    startRedisBatchSpan(
+      getOperationName(data),
+      data.batchSize,
+      getRedisConnectionAttributes(ORIGIN, data.serverAddress, data.serverPort),
+    ),
+  );
 }
 
 function setupConnectChannel(tracingChannel: RedisTracingChannelFactory, channelName: string): void {
-  bindTracingChannelToSpan(tracingChannel<RedisConnectData>(channelName), data => {
-    return startInactiveSpan({
-      name: 'redis-connect',
-      attributes: {
-        [SENTRY_ORIGIN]: ORIGIN,
-        [SENTRY_OP]: DB,
-        [DB_SYSTEM_NAME]: DB_SYSTEM_NAME_VALUE_REDIS,
-        ...(data.serverAddress != null ? { [SERVER_ADDRESS]: data.serverAddress } : {}),
-        ...(data.serverPort != null ? { [SERVER_PORT]: data.serverPort } : {}),
-      },
-    });
-  });
+  bindTracingChannelToSpan(tracingChannel<RedisConnectData>(channelName), data =>
+    startRedisConnectSpan('redis-connect', getRedisConnectionAttributes(ORIGIN, data.serverAddress, data.serverPort)),
+  );
 }

@@ -275,14 +275,7 @@ function _wrapSingleQueryHandle(
     return startSpanManual({ name: getSqlSpanName(attributes, 'postgresjs.query'), attributes }, (span: Span) => {
       addNonEnumerableProperty(span, POSTGRESJS_WRAPPER_SPAN, true);
 
-      if (options.requestHook) {
-        try {
-          options.requestHook(span, sanitizedSqlQuery, connectionContext);
-        } catch (e) {
-          span.setAttribute('sentry.hook.error', 'requestHook failed');
-          DEBUG_BUILD && debug.error('Error in requestHook for PostgresJs instrumentation:', e);
-        }
-      }
+      _callRequestHook(options.requestHook, span, sanitizedSqlQuery, connectionContext);
 
       _wrapQuerySettlement(this, span, queryAttributes[DB_OPERATION_NAME]);
 
@@ -302,6 +295,25 @@ function _wrapSingleQueryHandle(
 
   (wrappedHandle as { __sentryWrapped?: boolean }).__sentryWrapped = true;
   query.handle = wrappedHandle;
+}
+
+/**
+ * Calls the user's `requestHook`, so that a throw in it can't break the query.
+ *
+ * @internal
+ */
+export function _callRequestHook(
+  requestHook: PostgresJsSqlInstrumentationOptions['requestHook'],
+  span: Span,
+  sanitizedSqlQuery: string,
+  connectionContext: PostgresConnectionContext | undefined,
+): void {
+  try {
+    requestHook?.(span, sanitizedSqlQuery, connectionContext);
+  } catch (e) {
+    span.setAttribute('sentry.hook.error', 'requestHook failed');
+    DEBUG_BUILD && debug.error('Error in requestHook for PostgresJs instrumentation:', e);
+  }
 }
 
 /**

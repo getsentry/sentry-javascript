@@ -9,11 +9,11 @@ import {
 } from '@sentry/conventions/attributes';
 import { DB } from '@sentry/conventions/op';
 import type { IntegrationFn, Span, SpanAttributes } from '@sentry/core';
-import { debug, defineIntegration, startInactiveSpan } from '@sentry/core';
-import { DEBUG_BUILD } from '../../debug-build';
+import { defineIntegration, startInactiveSpan } from '@sentry/core';
 import { getSqlQueryAttributes, getSqlSpanName } from '../../utils/sql';
 import {
   _buildConnectionContext,
+  _callRequestHook,
   _getConnectionAttributes,
   _reconstructQuery,
   _wrapQuerySettlement,
@@ -225,14 +225,7 @@ function instrumentPostgresJs(options: PostgresJsIntegrationOptions): void {
       // Stash for the `execute`/`connect` channels to attach per-connection attributes.
       (query as Record<symbol, unknown>)[QUERY_SPAN] = span;
 
-      if (requestHook) {
-        try {
-          requestHook(span, queryAttributes[DB_QUERY_TEXT] ?? '', context);
-        } catch (e) {
-          span.setAttribute('sentry.hook.error', 'requestHook failed');
-          DEBUG_BUILD && debug.error('[instrumentation:postgresjs] error in requestHook:', e);
-        }
-      }
+      _callRequestHook(requestHook, span, queryAttributes[DB_QUERY_TEXT] ?? '', context);
 
       // Claim ownership of ending the span up front, so `deferSpanEnd` defers to the
       // settlement wrappers even if `span.end()` throws in them.

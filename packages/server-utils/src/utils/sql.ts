@@ -7,7 +7,7 @@ import {
   DB_SYSTEM_NAME,
 } from '@sentry/conventions/attributes';
 import type { SpanAttributes } from '@sentry/core';
-import { getClient, hasSpanStreamingEnabled } from '@sentry/core';
+import { getClient, hasSpanStreamingEnabled, isObjectLike } from '@sentry/core';
 
 const MAX_SUMMARY_LENGTH = 255;
 
@@ -545,4 +545,16 @@ export function getSqlSpanName(attributes: SpanAttributes, fallback: string): st
 
 function toSpanName(value: unknown, fallback: string): string {
   return typeof value === 'string' && value ? value : fallback;
+}
+
+/** Reads the SQL from the first argument of a `mysql` or `mysql2` query: a string, or an object with `sql`. */
+export function getSqlFromQueryArgument(firstArg: unknown): string | undefined {
+  if (typeof firstArg === 'string') {
+    return firstArg;
+  }
+  if (isObjectLike(firstArg) && 'sql' in firstArg) {
+    const sql = (firstArg as { sql?: unknown }).sql;
+    return typeof sql === 'string' ? sql : undefined;
+  }
+  return undefined;
 }
