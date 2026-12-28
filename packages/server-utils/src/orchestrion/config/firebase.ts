@@ -25,45 +25,39 @@ const FIRESTORE_OPERATIONS = [
 // `start` (see `./firebase/functions`). One channel per faas trigger so the subscriber knows the trigger type
 // without inspecting arguments.
 const FUNCTIONS_VERSION_RANGE = '>=6.0.0 <8';
-const FUNCTIONS_FILES = {
-  https: /^lib\/(?:esm\/)?v2\/providers\/https\.m?js$/,
-  firestore: /^lib\/(?:esm\/)?v2\/providers\/firestore\.m?js$/,
-  scheduler: /^lib\/(?:esm\/)?v2\/providers\/scheduler\.m?js$/,
-  storage: /^lib\/(?:esm\/)?v2\/providers\/storage\.m?js$/,
-};
 const FUNCTIONS_TRIGGERS = [
-  { file: FUNCTIONS_FILES.https, functionName: 'onRequest', channelName: 'http-request' },
-  { file: FUNCTIONS_FILES.https, functionName: 'onCall', channelName: 'http-call' },
-  { file: FUNCTIONS_FILES.firestore, functionName: 'onDocumentCreated', channelName: 'firestore-created' },
+  { provider: 'https', functionName: 'onRequest', channelName: 'http-request' },
+  { provider: 'https', functionName: 'onCall', channelName: 'http-call' },
+  { provider: 'firestore', functionName: 'onDocumentCreated', channelName: 'firestore-created' },
   {
-    file: FUNCTIONS_FILES.firestore,
+    provider: 'firestore',
     functionName: 'onDocumentCreatedWithAuthContext',
     channelName: 'firestore-created',
   },
-  { file: FUNCTIONS_FILES.firestore, functionName: 'onDocumentUpdated', channelName: 'firestore-updated' },
+  { provider: 'firestore', functionName: 'onDocumentUpdated', channelName: 'firestore-updated' },
   {
-    file: FUNCTIONS_FILES.firestore,
+    provider: 'firestore',
     functionName: 'onDocumentUpdatedWithAuthContext',
     channelName: 'firestore-updated',
   },
-  { file: FUNCTIONS_FILES.firestore, functionName: 'onDocumentDeleted', channelName: 'firestore-deleted' },
+  { provider: 'firestore', functionName: 'onDocumentDeleted', channelName: 'firestore-deleted' },
   {
-    file: FUNCTIONS_FILES.firestore,
+    provider: 'firestore',
     functionName: 'onDocumentDeletedWithAuthContext',
     channelName: 'firestore-deleted',
   },
-  { file: FUNCTIONS_FILES.firestore, functionName: 'onDocumentWritten', channelName: 'firestore-written' },
+  { provider: 'firestore', functionName: 'onDocumentWritten', channelName: 'firestore-written' },
   {
-    file: FUNCTIONS_FILES.firestore,
+    provider: 'firestore',
     functionName: 'onDocumentWrittenWithAuthContext',
     channelName: 'firestore-written',
   },
-  { file: FUNCTIONS_FILES.scheduler, functionName: 'onSchedule', channelName: 'scheduler' },
-  { file: FUNCTIONS_FILES.storage, functionName: 'onObjectFinalized', channelName: 'storage-finalized' },
-  { file: FUNCTIONS_FILES.storage, functionName: 'onObjectArchived', channelName: 'storage-archived' },
-  { file: FUNCTIONS_FILES.storage, functionName: 'onObjectDeleted', channelName: 'storage-deleted' },
+  { provider: 'scheduler', functionName: 'onSchedule', channelName: 'scheduler' },
+  { provider: 'storage', functionName: 'onObjectFinalized', channelName: 'storage-finalized' },
+  { provider: 'storage', functionName: 'onObjectArchived', channelName: 'storage-archived' },
+  { provider: 'storage', functionName: 'onObjectDeleted', channelName: 'storage-deleted' },
   {
-    file: FUNCTIONS_FILES.storage,
+    provider: 'storage',
     functionName: 'onObjectMetadataUpdated',
     channelName: 'storage-metadata-updated',
   },
@@ -76,9 +70,13 @@ export const firebaseConfig = /* @__PURE__ */ (() =>
       module: { name: '@firebase/firestore', versionRange: FIRESTORE_VERSION_RANGE, filePath: FIRESTORE_FILE },
       functionQuery: { functionName, kind: 'Auto' as const },
     })),
-    ...FUNCTIONS_TRIGGERS.map(({ file, functionName, channelName }) => ({
+    ...FUNCTIONS_TRIGGERS.map(({ provider, functionName, channelName }) => ({
       channelName,
-      module: { name: 'firebase-functions', versionRange: FUNCTIONS_VERSION_RANGE, filePath: file },
+      module: {
+        name: 'firebase-functions',
+        versionRange: FUNCTIONS_VERSION_RANGE,
+        filePath: new RegExp(`^lib/(?:esm/)?v2/providers/${provider}\\.m?js$`),
+      },
       functionQuery: { functionName, kind: 'Sync' as const },
     })),
   ] satisfies InstrumentationConfig[])();
