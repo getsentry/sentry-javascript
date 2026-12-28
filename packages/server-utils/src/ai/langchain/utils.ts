@@ -459,10 +459,9 @@ export function extractLlmResponseAttributes(
       setIfDefined(attrs, GEN_AI_RESPONSE_FINISH_REASONS, stringify(finishReasons, String));
     }
 
-    // Tool calls metadata (names, IDs) are not PII, so capture them regardless of recordOutputs
-    addToolCallsAttributes(llmResult.generations as LangChainMessage[][], attrs);
-
     if (recordOutputs) {
+      addToolCallsAttributes(llmResult.generations as LangChainMessage[][], attrs);
+
       const texts = llmResult.generations
         .flat()
         .map(gen => gen.text ?? gen.message?.content)
