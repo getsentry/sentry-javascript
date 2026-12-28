@@ -2,7 +2,10 @@ import type { CfProperties, IncomingRequestCfProperties } from '@cloudflare/work
 import { NETWORK_PROTOCOL_NAME, NETWORK_PROTOCOL_VERSION } from '@sentry/conventions/attributes';
 import type { SpanAttributes } from '@sentry/core';
 import { getIsolationScope, safeCallback } from '@sentry/core';
-import { handleServedTunnelRequest, setScopeFlushedByRuntime } from '@sentry/core/server';
+import {
+  handleServedTunnelRequest,
+  _INTERNAL_setScopeFlushedByRuntime as setScopeFlushedByRuntime,
+} from '@sentry/core/server';
 import { wrapServerRequestHandler } from '@sentry/server-utils/request-handler';
 import { DEBUG_BUILD } from './debug-build';
 import { getHttpServerRequestOptions } from './integrations/httpServer';

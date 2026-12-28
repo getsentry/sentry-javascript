@@ -2,7 +2,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync, writeSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { isMainThread } from 'node:worker_threads';
-import { safeDateNow, envToBool } from '@sentry/core';
+import { _INTERNAL_safeDateNow, envToBool } from '@sentry/core';
 
 // Set by coding agents in the commands they run, for the agents that don't set AI_AGENT.
 const CODING_AGENT_ENV_VARS = [
@@ -92,7 +92,7 @@ function git(cwd: string, args: string[]): GitAnswer {
       cwd,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
-      timeout: Math.max(1, gitDeadline - safeDateNow()),
+      timeout: Math.max(1, gitDeadline - _INTERNAL_safeDateNow()),
       windowsHide: true,
     }).trim();
   } catch (error) {
@@ -106,7 +106,7 @@ function gitAsync(cwd: string, args: string[]): Promise<GitAnswer> {
     const options = {
       cwd,
       encoding: 'utf8' as const,
-      timeout: Math.max(1, gitDeadline - safeDateNow()),
+      timeout: Math.max(1, gitDeadline - _INTERNAL_safeDateNow()),
       windowsHide: true,
     };
     execFile('git', [...GIT_READ_ONLY, ...args], options, (error, stdout) => {
@@ -120,7 +120,7 @@ function gitAsync(cwd: string, args: string[]): Promise<GitAnswer> {
  * command it needs and takes the output back, so the blocking and the async caller share the steps.
  */
 function* setupInProgress(packageJson: string): Generator<string[], boolean, GitAnswer> {
-  const now = safeDateNow();
+  const now = _INTERNAL_safeDateNow();
   gitDeadline = now + GIT_TIMEOUT_MS;
   const changed = statSync(packageJson).mtimeMs;
   if (changed < now - SETUP_IN_PROGRESS_MS) {

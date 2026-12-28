@@ -3,7 +3,7 @@ import type { CloudflareOptions } from '@sentry/cloudflare';
 import { getDefaultIntegrations, setAsyncLocalStorageAsyncContextStrategy } from '@sentry/cloudflare';
 import { wrapRequestHandler } from '@sentry/cloudflare/request';
 import {
-  captureOptionsSetByUser,
+  _INTERNAL_captureOptionsSetByUser,
   applySdkMetadata,
   consoleSandbox,
   debug,
@@ -24,7 +24,7 @@ import { withNuxtTracingChannelIntegration } from '../utils/nuxtTracingChannelIn
 import { addSentryPageMetaTags, recordRequestStart } from '../utils/pageMetaTags';
 
 function getRequestHandlerOptions(cloudflareOptions: CloudflareOptions): CloudflareOptions {
-  const userOptions = captureOptionsSetByUser(cloudflareOptions);
+  const userOptions = _INTERNAL_captureOptionsSetByUser(cloudflareOptions);
   const options: CloudflareOptions = {
     // `wrapRequestHandler` only sets up the integrations that work without `nodejs_compat`.
     // Nitro's Cloudflare presets require the flag anyway, so opt into the full set.

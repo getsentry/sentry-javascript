@@ -35,8 +35,8 @@ import {
 } from '@sentry/conventions/op';
 import type { Span } from '@sentry/core';
 import {
-  clearAiProviderSkips,
-  shouldSkipAiProviderWrapping,
+  _INTERNAL_clearAiProviderSkips,
+  _INTERNAL_shouldSkipAiProviderWrapping,
   conversationIdIntegration,
   getClient,
   getMainCarrier,
@@ -77,7 +77,7 @@ describe('SentryMastraExporter', () => {
   let exporter: SentryMastraExporter;
 
   beforeEach(() => {
-    clearAiProviderSkips();
+    _INTERNAL_clearAiProviderSkips();
     getMainCarrier().__SENTRY__ = undefined;
     const client = new TestClient(
       getDefaultTestClientOptions({
@@ -95,7 +95,7 @@ describe('SentryMastraExporter', () => {
   });
 
   afterEach(() => {
-    clearAiProviderSkips();
+    _INTERNAL_clearAiProviderSkips();
     getMainCarrier().__SENTRY__ = undefined;
   });
 
@@ -109,11 +109,11 @@ describe('SentryMastraExporter', () => {
   // `openai` / `@anthropic-ai/sdk` / `@google/genai` clients those integrations patch. There is no
   // duplicate span to suppress, so skipping would only drop the app's own direct SDK calls.
   it('never skips raw provider wrapping', async () => {
-    expect(shouldSkipAiProviderWrapping(OPENAI_INTEGRATION_NAME)).toBe(false);
+    expect(_INTERNAL_shouldSkipAiProviderWrapping(OPENAI_INTEGRATION_NAME)).toBe(false);
 
     await exporter.exportTracingEvent(started(makeSpan()));
 
-    expect(shouldSkipAiProviderWrapping(OPENAI_INTEGRATION_NAME)).toBe(false);
+    expect(_INTERNAL_shouldSkipAiProviderWrapping(OPENAI_INTEGRATION_NAME)).toBe(false);
   });
 
   it('names agent spans `invoke_agent {name}` and sets the gen_ai op', async () => {

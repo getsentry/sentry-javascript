@@ -9,7 +9,7 @@ import {
 } from '@sentry/conventions/attributes';
 import { FUNCTION, HTTP_SERVER } from '@sentry/conventions/op';
 import {
-  performanceTimeToSeconds,
+  _INTERNAL_performanceTimeToSeconds as performanceTimeToSeconds,
   defineIntegration,
   getActiveSpan,
   getDefaultIsolationScope,

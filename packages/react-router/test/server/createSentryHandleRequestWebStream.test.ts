@@ -1,12 +1,12 @@
 import type * as SentryCoreServer from '@sentry/core/server';
-import { safeUnref } from '@sentry/core/server';
+import { _INTERNAL_safeUnref } from '@sentry/core/server';
 import type { EntryContext } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSentryHandleRequestWebStream } from '../../src/server/createSentryHandleRequestWebStream';
 
 vi.mock('@sentry/core/server', async importOriginal => ({
   ...(await importOriginal<typeof SentryCoreServer>()),
-  safeUnref: vi.fn(timer => timer),
+  _INTERNAL_safeUnref: vi.fn(timer => timer),
 }));
 
 vi.mock('../../src/server/wrapSentryHandleRequest', () => ({
@@ -160,7 +160,7 @@ describe('createSentryHandleRequestWebStream', () => {
 
     await handleRequest(makeRequest(), 200, headers, makeRouterContext(), {});
 
-    expect(safeUnref).toHaveBeenCalledTimes(1);
+    expect(_INTERNAL_safeUnref).toHaveBeenCalledTimes(1);
   });
 
   it('aborts the signal after streamTimeout and clears the timer once allReady settles', async () => {

@@ -1,7 +1,7 @@
 import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { monitorEventLoopDelay, performance } from 'perf_hooks';
-import { safeDateNow, defineIntegration, metrics } from '@sentry/core';
-import { safeUnref } from '@sentry/core/server';
+import { _INTERNAL_safeDateNow, defineIntegration, metrics } from '@sentry/core';
+import { _INTERNAL_safeUnref } from '@sentry/core/server';
 
 const INTEGRATION_NAME = 'NodeRuntimeMetrics' as const;
 const DEFAULT_INTERVAL_MS = 30_000;
@@ -145,7 +145,7 @@ export const nodeRuntimeMetricsIntegration = /* @__PURE__ */ defineIntegration(
     const METRIC_ATTRIBUTES_SECOND = { unit: 'second', attributes: { [SENTRY_ORIGIN]: 'auto.node.runtime_metrics' } };
 
     function collectMetrics(): void {
-      const now = safeDateNow();
+      const now = _INTERNAL_safeDateNow();
       const elapsed = now - prevFlushTime;
 
       if (needsCpu && prevCpuUsage !== undefined) {
@@ -269,13 +269,13 @@ export const nodeRuntimeMetricsIntegration = /* @__PURE__ */ defineIntegration(
         if (collect.eventLoopUtilization) {
           prevElu = performance.eventLoopUtilization();
         }
-        prevFlushTime = safeDateNow();
+        prevFlushTime = _INTERNAL_safeDateNow();
 
         // Guard against double setup (e.g. re-init).
         if (intervalId) {
           clearInterval(intervalId);
         }
-        intervalId = safeUnref(setInterval(collectMetrics, collectionIntervalMs));
+        intervalId = _INTERNAL_safeUnref(setInterval(collectMetrics, collectionIntervalMs));
       },
     };
   },

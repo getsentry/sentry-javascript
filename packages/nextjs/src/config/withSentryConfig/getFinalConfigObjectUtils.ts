@@ -1,7 +1,7 @@
 import { readVercelCronsJson } from '@sentry/bundler-plugins/core';
 import {
-  CACHE_ORIGIN_META_TAG_NAME,
-  RENDER_START_META_TAG_NAME,
+  _INTERNAL_CACHE_ORIGIN_META_TAG_NAME,
+  _INTERNAL_RENDER_START_META_TAG_NAME,
   debug,
   isMatchingPattern,
   parseSemver,
@@ -199,8 +199,8 @@ export function maybeSetClientTraceMetadataOption(
       incomingUserNextConfigObject.experimental.clientTraceMetadata = [
         'baggage',
         'sentry-trace',
-        CACHE_ORIGIN_META_TAG_NAME,
-        RENDER_START_META_TAG_NAME,
+        _INTERNAL_CACHE_ORIGIN_META_TAG_NAME,
+        _INTERNAL_RENDER_START_META_TAG_NAME,
         ...(incomingUserNextConfigObject.experimental?.clientTraceMetadata || []),
       ];
     }

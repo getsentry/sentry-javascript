@@ -1,7 +1,7 @@
 import type { Client, Event as SentryEvent, IntegrationFn } from '@sentry/core';
 import {
-  filterCookies,
-  filterKeyValueData,
+  _INTERNAL_filterCookies,
+  _INTERNAL_filterKeyValueData,
   addExceptionMechanism,
   addFetchInstrumentationHandler,
   captureEvent,
@@ -84,19 +84,19 @@ function _fetchResponseHandler(
     const dc = _getDataCollectionSettings();
 
     if (dc.requestHeaders !== false) {
-      requestHeaders = filterKeyValueData(_extractFetchHeaders(request.headers), dc.requestHeaders);
+      requestHeaders = _INTERNAL_filterKeyValueData(_extractFetchHeaders(request.headers), dc.requestHeaders);
     }
     if (dc.responseHeaders !== false) {
-      responseHeaders = filterKeyValueData(_extractFetchHeaders(response.headers), dc.responseHeaders);
+      responseHeaders = _INTERNAL_filterKeyValueData(_extractFetchHeaders(response.headers), dc.responseHeaders);
     }
     if (dc.cookies !== false) {
       const reqCookieStr = request.headers.get('Cookie') || undefined;
       if (reqCookieStr) {
-        requestCookies = filterCookies(reqCookieStr, dc.cookies, 'cookie');
+        requestCookies = _INTERNAL_filterCookies(reqCookieStr, dc.cookies, 'cookie');
       }
       const resCookieStr = response.headers.get('Set-Cookie') || undefined;
       if (resCookieStr) {
-        responseCookies = filterCookies(resCookieStr, dc.cookies, 'set-cookie');
+        responseCookies = _INTERNAL_filterCookies(resCookieStr, dc.cookies, 'set-cookie');
       }
     }
 
@@ -139,7 +139,7 @@ function _xhrResponseHandler(
       try {
         const cookieString = xhr.getResponseHeader('Set-Cookie') || xhr.getResponseHeader('set-cookie') || undefined;
         if (cookieString) {
-          responseCookies = filterCookies(cookieString, dc.cookies, 'set-cookie');
+          responseCookies = _INTERNAL_filterCookies(cookieString, dc.cookies, 'set-cookie');
         }
       } catch {
         // ignore it if parsing fails
@@ -148,14 +148,14 @@ function _xhrResponseHandler(
 
     if (dc.responseHeaders !== false) {
       try {
-        responseHeaders = filterKeyValueData(_getXHRResponseHeaders(xhr), dc.responseHeaders);
+        responseHeaders = _INTERNAL_filterKeyValueData(_getXHRResponseHeaders(xhr), dc.responseHeaders);
       } catch {
         // ignore it if parsing fails
       }
     }
 
     if (dc.requestHeaders !== false) {
-      requestHeaders = filterKeyValueData(headers, dc.requestHeaders);
+      requestHeaders = _INTERNAL_filterKeyValueData(headers, dc.requestHeaders);
     }
 
     const event = _createEvent({

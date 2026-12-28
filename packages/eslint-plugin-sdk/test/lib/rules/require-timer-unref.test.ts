@@ -23,10 +23,10 @@ describe('require-timer-unref', () => {
         { filename: CORE_FILE, code: 'safeUnref(setTimeout(fn, 1));' },
         { filename: CORE_FILE, code: 'const timer = safeUnref(setInterval(fn, 1));' },
         { filename: CORE_FILE, code: 'const bucket = { timeout: safeUnref(setTimeout(fn, 1)) };' },
-        { filename: NODE_FILE, code: 'intervalId = safeUnref(setInterval(fn, 1));' },
+        { filename: NODE_FILE, code: 'intervalId = _INTERNAL_safeUnref(setInterval(fn, 1));' },
         {
           filename: NODE_FILE,
-          code: "import { safeUnref as unref } from '@sentry/core/server'; unref(setTimeout(fn, 1));",
+          code: "import { _INTERNAL_safeUnref as unref } from '@sentry/core/server'; unref(setTimeout(fn, 1));",
         },
         { filename: '/repo/packages/deno/src/client.ts', code: 'const id = setInterval(fn, 1); Deno.unrefTimer(id);' },
         // `.unref()` on the call result.

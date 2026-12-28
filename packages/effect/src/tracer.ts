@@ -3,7 +3,7 @@ import { SENTRY_OP, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { HTTP_CLIENT, HTTP_SERVER } from '@sentry/conventions/op';
 import type { Span, StartSpanOptions } from '@sentry/core';
 import {
-  safeMathRandom,
+  _INTERNAL_safeMathRandom,
   addNonEnumerableProperty,
   getActiveSpan,
   getCurrentScope,
@@ -327,7 +327,7 @@ function startSentrySpan(
           traceId: parentSpan.traceId,
           parentSpanId: parentSpan.spanId,
           sampled: parentSpan.sampled,
-          sampleRand: safeMathRandom(),
+          sampleRand: _INTERNAL_safeMathRandom(),
         });
         return startInactiveSpan({ parentSpan: null, ...options });
       });

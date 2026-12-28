@@ -1,5 +1,5 @@
 import type { createReadableStreamFromReadable } from '@react-router/node';
-import { safeUnref } from '@sentry/core/server';
+import { _INTERNAL_safeUnref } from '@sentry/core/server';
 import type { ReactNode } from 'react';
 import React from 'react';
 import type { AppLoadContext, EntryContext, RouterContextProvider } from 'react-router';
@@ -131,7 +131,7 @@ export function createSentryHandleRequest(
       });
 
       // Abort the rendering stream after the `streamTimeout`
-      safeUnref(setTimeout(abort, streamTimeout));
+      _INTERNAL_safeUnref(setTimeout(abort, streamTimeout));
     });
   };
 

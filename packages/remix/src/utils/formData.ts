@@ -1,6 +1,6 @@
 import { REMIX_ACTION_FORM_DATA_KEY_BASE } from '@sentry/conventions/attributes';
 import type { Client, Span } from '@sentry/core';
-import { filterKeyValueData } from '@sentry/core';
+import { _INTERNAL_filterKeyValueData } from '@sentry/core';
 import type { RemixOptions } from './remixOptions';
 
 /**
@@ -49,7 +49,7 @@ export function applyFormDataAttributes(span: Span, formData: FormData, { keys }
     const attributeName = typeof mapped === 'string' ? mapped : key;
     // File uploads report the filename rather than the contents.
     const reported = typeof value === 'string' ? value : value.name || '[non-string value]';
-    const filtered = filterKeyValueData({ [key]: reported }, true);
+    const filtered = _INTERNAL_filterKeyValueData({ [key]: reported }, true);
 
     collected[attributeName] = filtered[key] as string;
   });

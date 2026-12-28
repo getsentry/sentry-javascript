@@ -5,7 +5,7 @@ import {
 } from '@sentry/browser';
 import type { Client, Integration, TransactionSource } from '@sentry/core';
 import { defineIntegration, debug, hasSpanStreamingEnabled, PAGELOAD_SPAN_NAME_FALLBACK } from '@sentry/core';
-import { withCacheOrigin } from '@sentry/core/browser';
+import { _INTERNAL_withCacheOrigin } from '@sentry/core/browser';
 import { DEBUG_BUILD } from '../debug-build';
 import { SENTRY_SEGMENT_NAME_SOURCE, URL_TEMPLATE, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 
@@ -35,7 +35,7 @@ function _browserTracingIntegration(
 
           startBrowserTracingPageLoadSpan(
             client,
-            withCacheOrigin(
+            _INTERNAL_withCacheOrigin(
               {
                 name,
                 attributes: {

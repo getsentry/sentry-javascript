@@ -10,15 +10,15 @@ import {
 } from '@sentry/conventions/attributes';
 import type { Span } from '@sentry/core';
 import {
-  CACHE_ORIGIN_META_TAG_NAME,
-  RENDER_START_META_TAG_NAME,
+  _INTERNAL_CACHE_ORIGIN_META_TAG_NAME,
+  _INTERNAL_RENDER_START_META_TAG_NAME,
   extractTraceparentData,
   getRootSpan,
   GLOBAL_OBJ,
   spanToJSON,
   timestampInSeconds,
 } from '@sentry/core';
-import { getRenderStart } from '@sentry/core/server';
+import { _INTERNAL_getRenderStart } from '@sentry/core/server';
 import { SentryPropagator } from '@sentry/opentelemetry';
 import { ATTR_NEXT_SPAN_TYPE } from '../common/nextSpanAttributes';
 import { createLiveRootSpanAdapter } from '../common/utils/liveRootSpanAdapter';
@@ -81,12 +81,12 @@ export class NextSentryPropagator extends SentryPropagator {
     }
 
     if (hasDeterministicPrerenders() || !extractTraceparentData(sentryTrace)?.parentSampled) {
-      setter.set(carrier, CACHE_ORIGIN_META_TAG_NAME, '');
+      setter.set(carrier, _INTERNAL_CACHE_ORIGIN_META_TAG_NAME, '');
     } else {
-      setter.set(carrier, CACHE_ORIGIN_META_TAG_NAME, sentryTrace);
+      setter.set(carrier, _INTERNAL_CACHE_ORIGIN_META_TAG_NAME, sentryTrace);
       // Next.js computes the meta tags at the start of `prerenderToStream`, so the current time is the render start.
-      const renderStart = getRenderStart(trace.getSpan(ctx), timestampInSeconds());
-      setter.set(carrier, RENDER_START_META_TAG_NAME, String(renderStart));
+      const renderStart = _INTERNAL_getRenderStart(trace.getSpan(ctx), timestampInSeconds());
+      setter.set(carrier, _INTERNAL_RENDER_START_META_TAG_NAME, String(renderStart));
     }
   }
 

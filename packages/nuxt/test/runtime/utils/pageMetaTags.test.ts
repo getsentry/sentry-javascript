@@ -1,5 +1,5 @@
 import { getTraceMetaTags } from '@sentry/core';
-import { getRootSpanSentryTrace } from '@sentry/core/server';
+import { _INTERNAL_getRootSpanSentryTrace } from '@sentry/core/server';
 import type { H3Event } from 'h3';
 import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
 import {
@@ -18,7 +18,7 @@ vi.mock(import('@sentry/core'), async importOriginal => {
 
 vi.mock(import('@sentry/core/server'), async importOriginal => ({
   ...(await importOriginal()),
-  getRootSpanSentryTrace: vi.fn(),
+  _INTERNAL_getRootSpanSentryTrace: vi.fn(),
 }));
 
 const SENTRY_TRACE = '4c79f60c11214eb38604f4ae0781bfb2-fa90fdead5f74052-1';
@@ -87,7 +87,7 @@ describe('addSentryPageMetaTags', () => {
     { nitro: 'Nitro v2', event: h3v1Event({ cache: { swr: true, maxAge: 3600 } }) },
     { nitro: 'Nitro v3', event: h3v2Event(nitroV3Rule('cache', { swr: true, maxAge: 3600 })) },
   ])('replaces the tracing meta tags with the render as cache origin on a cached route ($nitro)', ({ event }) => {
-    (getRootSpanSentryTrace as Mock).mockReturnValue(SENTRY_TRACE);
+    (_INTERNAL_getRootSpanSentryTrace as Mock).mockReturnValue(SENTRY_TRACE);
     const head: string[] = [];
 
     addSentryPageMetaTags(head, event);
@@ -111,11 +111,11 @@ describe('addSentryPageMetaTags', () => {
     addSentryPageMetaTags(head, h3v1Event({ cache: {} }), { 'sentry-trace': storedSentryTrace });
 
     expect(head).toEqual([cacheOriginMetaTags(storedSentryTrace)]);
-    expect(getRootSpanSentryTrace).not.toHaveBeenCalled();
+    expect(_INTERNAL_getRootSpanSentryTrace).not.toHaveBeenCalled();
   });
 
   it('adds an empty cache origin tag to a cached route when the server has no trace data', () => {
-    (getRootSpanSentryTrace as Mock).mockReturnValue(undefined);
+    (_INTERNAL_getRootSpanSentryTrace as Mock).mockReturnValue(undefined);
     const head: string[] = [];
 
     addSentryPageMetaTags(head, h3v1Event({ cache: {} }));
@@ -145,7 +145,7 @@ describe('addSentryPageMetaTags', () => {
 
   it.each(['vercel', 'netlify'])('replaces the tracing meta tags on an `isr` route on the %s preset', preset => {
     vi.stubGlobal(NUXT_NITRO_PRESET_FLAG, preset);
-    (getRootSpanSentryTrace as Mock).mockReturnValue(SENTRY_TRACE);
+    (_INTERNAL_getRootSpanSentryTrace as Mock).mockReturnValue(SENTRY_TRACE);
     const head: string[] = [];
 
     addSentryPageMetaTags(head, h3v1Event({ isr: 3600 }));
@@ -171,7 +171,7 @@ describe('addSentryPageMetaTags', () => {
 describe('recordRequestStart', () => {
   it('records the request start that the cache origin tags of the page use', () => {
     const event = h3v1Event({ cache: {} });
-    (getRootSpanSentryTrace as Mock).mockReturnValue(SENTRY_TRACE);
+    (_INTERNAL_getRootSpanSentryTrace as Mock).mockReturnValue(SENTRY_TRACE);
     const before = Date.now() / 1000;
 
     recordRequestStart(event);

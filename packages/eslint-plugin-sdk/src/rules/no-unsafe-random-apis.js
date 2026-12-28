@@ -37,7 +37,8 @@ const UNSAFE_MEMBER_CALLS = [
   },
 ];
 
-const WRAPPER_NAME = 'withRandomSafeContext';
+// `@sentry/core` exports the wrapper as `_INTERNAL_withRandomSafeContext` to other packages
+const WRAPPER_NAMES = ['withRandomSafeContext', '_INTERNAL_withRandomSafeContext'];
 
 const TRANSPARENT_WRAPPERS = [
   'ChainExpression',
@@ -97,7 +98,7 @@ function isInsideWithRandomSafeContext(node) {
   while (current) {
     if (current.type === 'CallExpression') {
       const callee = unwrap(current.callee);
-      if (callee.type === 'Identifier' && callee.name === WRAPPER_NAME) {
+      if (callee.type === 'Identifier' && WRAPPER_NAMES.includes(callee.name)) {
         return true;
       }
     }

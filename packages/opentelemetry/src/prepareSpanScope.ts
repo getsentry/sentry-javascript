@@ -1,5 +1,5 @@
 import type { Client } from '@sentry/core';
-import { safeMathRandom, setSpanForScope, getDynamicSamplingContextFromSpan } from '@sentry/core';
+import { _INTERNAL_safeMathRandom, _INTERNAL_setSpanForScope, getDynamicSamplingContextFromSpan } from '@sentry/core';
 import { SENTRY_TRACE_STATE_DSC } from './constants';
 import { getSamplingDecision } from './utils/getSamplingDecision';
 
@@ -32,9 +32,9 @@ export function registerPrepareSpanScope(client: Client): void {
       parentSpanId: spanId,
       sampled: getSamplingDecision(parentSpan.spanContext()),
       dsc: hasIncomingDsc ? dsc : undefined,
-      sampleRand: typeof sampleRand === 'number' && !Number.isNaN(sampleRand) ? sampleRand : safeMathRandom(),
+      sampleRand: typeof sampleRand === 'number' && !Number.isNaN(sampleRand) ? sampleRand : _INTERNAL_safeMathRandom(),
     });
-    setSpanForScope(forkedScope, undefined);
+    _INTERNAL_setSpanForScope(forkedScope, undefined);
 
     spanScope.scope = forkedScope;
     spanScope.parentSpan = undefined;

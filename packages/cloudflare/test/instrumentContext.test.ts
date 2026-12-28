@@ -100,7 +100,7 @@ describe('instrumentContext', () => {
   });
 
   it('adds trace headers to fetch calls on an entrypoint called with props through exports', async () => {
-    vi.spyOn(SentryCore, 'getTracingHeadersForFetchRequest').mockReturnValue({
+    vi.spyOn(SentryCore, '_INTERNAL_getTracingHeadersForFetchRequest').mockReturnValue({
       'sentry-trace': '12345678901234567890123456789012-1234567890123456-1',
     });
     const fetch = vi.fn().mockResolvedValue(new Response('ok'));

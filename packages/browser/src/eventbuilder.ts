@@ -8,7 +8,7 @@ import type {
   StackParser,
 } from '@sentry/core';
 import {
-  enhanceErrorWithSentryInfo,
+  _INTERNAL_enhanceErrorWithSentryInfo,
   addExceptionMechanism,
   addExceptionTypeValue,
   extractExceptionKeysForMessage,
@@ -215,10 +215,10 @@ export function extractMessage(ex: Error & { message: { error?: Error } }): stri
   }
 
   if (message.error && typeof message.error.message === 'string') {
-    return enhanceErrorWithSentryInfo(message.error);
+    return _INTERNAL_enhanceErrorWithSentryInfo(message.error);
   }
 
-  return enhanceErrorWithSentryInfo(ex);
+  return _INTERNAL_enhanceErrorWithSentryInfo(ex);
 }
 
 /**

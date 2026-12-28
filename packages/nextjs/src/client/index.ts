@@ -4,7 +4,7 @@
 import type { BrowserTunnelOptions, Client, EventProcessor, Integration } from '@sentry/core';
 import {
   applyBrowserTunnelDefaults,
-  captureOptionsSetByUser,
+  _INTERNAL_captureOptionsSetByUser,
   applySdkMetadata,
   consoleSandbox,
   getGlobalScope,
@@ -45,7 +45,7 @@ declare const __SENTRY_TRACING__: boolean;
 
 /** Inits the Sentry NextJS SDK on the browser with the React SDK. */
 export function init(userOptions: BrowserOptions): Client | undefined {
-  const options = captureOptionsSetByUser(userOptions);
+  const options = _INTERNAL_captureOptionsSetByUser(userOptions);
 
   if (!DEBUG_BUILD && options.debug) {
     consoleSandbox(() => {

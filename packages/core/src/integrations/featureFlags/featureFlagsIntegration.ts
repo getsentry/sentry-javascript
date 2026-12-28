@@ -2,7 +2,11 @@ import { type Client } from '../../client';
 import { defineIntegration } from '../../integration';
 import { type Event, type EventHint } from '../../types/event';
 import { type Integration, type IntegrationFn } from '../../types/integration';
-import { addFeatureFlagToActiveSpan, copyFlagsFromScopeToEvent, insertFlagToScope } from '../../utils/featureFlags';
+import {
+  _INTERNAL_addFeatureFlagToActiveSpan,
+  _INTERNAL_copyFlagsFromScopeToEvent,
+  _INTERNAL_insertFlagToScope,
+} from '../../utils/featureFlags';
 
 export interface FeatureFlagsIntegration extends Integration {
   addFeatureFlag: (name: string, value: unknown) => void;
@@ -37,12 +41,12 @@ export const featureFlagsIntegration = defineIntegration(() => {
     name: 'FeatureFlags',
 
     processEvent(event: Event, _hint: EventHint, _client: Client): Event {
-      return copyFlagsFromScopeToEvent(event);
+      return _INTERNAL_copyFlagsFromScopeToEvent(event);
     },
 
     addFeatureFlag(name: string, value: unknown): void {
-      insertFlagToScope(name, value);
-      addFeatureFlagToActiveSpan(name, value);
+      _INTERNAL_insertFlagToScope(name, value);
+      _INTERNAL_addFeatureFlagToActiveSpan(name, value);
     },
   };
 }) as IntegrationFn<FeatureFlagsIntegration>;

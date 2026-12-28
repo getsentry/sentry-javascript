@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Event, Span } from '@sentry/core';
 import {
-  clearAiProviderSkips,
+  _INTERNAL_clearAiProviderSkips,
+  _INTERNAL_shouldSkipAiProviderWrapping,
+  _INTERNAL_skipAiProviderWrapping,
   getCurrentScope,
   getMainCarrier,
   getRootSpan,
@@ -64,7 +66,7 @@ describe('instrumentPiDurableHarnessOptions', () => {
   let client: TestClient;
 
   beforeEach(() => {
-    clearAiProviderSkips();
+    _INTERNAL_clearAiProviderSkips();
     getMainCarrier().__SENTRY__ = undefined;
     client = new TestClient(
       getDefaultTestClientOptions({ dsn: 'https://public@dsn.ingest.sentry.io/1337', tracesSampleRate: 1 }),
@@ -85,7 +87,7 @@ describe('instrumentPiDurableHarnessOptions', () => {
 
   afterEach(() => {
     TestClient.sendEventCalled = undefined;
-    clearAiProviderSkips();
+    _INTERNAL_clearAiProviderSkips();
     getMainCarrier().__SENTRY__ = undefined;
   });
 

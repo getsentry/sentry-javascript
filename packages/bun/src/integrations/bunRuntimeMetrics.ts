@@ -1,7 +1,7 @@
 import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { performance } from 'perf_hooks';
-import { safeDateNow, defineIntegration, metrics } from '@sentry/core';
-import { safeUnref } from '@sentry/core/server';
+import { _INTERNAL_safeDateNow, defineIntegration, metrics } from '@sentry/core';
+import { _INTERNAL_safeUnref } from '@sentry/core/server';
 import { _INTERNAL_normalizeCollectionInterval, type NodeRuntimeMetricsOptions } from '@sentry/node';
 
 const INTEGRATION_NAME = 'BunRuntimeMetrics' as const;
@@ -98,7 +98,7 @@ export const bunRuntimeMetricsIntegration = defineIntegration((options: BunRunti
   const METRIC_ATTRIBUTES_SECOND = { unit: 'second', attributes: { [SENTRY_ORIGIN]: 'auto.bun.runtime_metrics' } };
 
   function collectMetrics(): void {
-    const now = safeDateNow();
+    const now = _INTERNAL_safeDateNow();
     const elapsed = now - prevFlushTime;
 
     if (needsCpu && prevCpuUsage !== undefined) {
@@ -162,13 +162,13 @@ export const bunRuntimeMetricsIntegration = defineIntegration((options: BunRunti
           // Not available in all Bun versions.
         }
       }
-      prevFlushTime = safeDateNow();
+      prevFlushTime = _INTERNAL_safeDateNow();
 
       // Guard against double setup (e.g. re-init).
       if (intervalId) {
         clearInterval(intervalId);
       }
-      intervalId = safeUnref(setInterval(collectMetrics, collectionIntervalMs));
+      intervalId = _INTERNAL_safeUnref(setInterval(collectMetrics, collectionIntervalMs));
     },
   };
 });

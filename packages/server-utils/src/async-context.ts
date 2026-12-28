@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Scope } from '@sentry/core';
 import {
   getAsyncContextStrategy,
-  safeMathRandom,
+  _INTERNAL_safeMathRandom,
   generateTraceId,
   getDefaultCurrentScope,
   getDefaultIsolationScope,
@@ -78,7 +78,7 @@ export function setAsyncLocalStorageAsyncContextStrategy(): AsyncLocalStorage<Sc
     if (!isContinuingTrace(scope.getPropagationContext())) {
       scope.setPropagationContext({
         traceId: generateTraceId(),
-        sampleRand: safeMathRandom(),
+        sampleRand: _INTERNAL_safeMathRandom(),
       });
     }
 

@@ -1,7 +1,7 @@
 import type { DurableObjectState, ExecutionContext, ExportedHandler } from '@cloudflare/workers-types';
 import type { CloudflareOptions } from '@sentry/cloudflare';
 import { instrumentDurableObjectWithSentry, withSentry } from '@sentry/cloudflare';
-import { captureOptionsSetByUser, applySdkMetadata } from '@sentry/core';
+import { _INTERNAL_captureOptionsSetByUser, applySdkMetadata } from '@sentry/core';
 // A namespace import keeps a missing `withEnv` export a missing property instead of a module linking error.
 import * as cloudflareWorkers from 'cloudflare:workers';
 import { getBuildAssetRequestFilters } from './buildAssetRequestFilters';
@@ -92,7 +92,7 @@ function readsFromWorkersEnv(env: unknown, withEnv: NonNullable<typeof cloudflar
 
 function withNuxtSdkOptions(optionsCallback: OptionsCallback): OptionsCallback {
   return env => {
-    const userOptions = captureOptionsSetByUser({ ...optionsCallback(env) });
+    const userOptions = _INTERNAL_captureOptionsSetByUser({ ...optionsCallback(env) });
     const options = { ...userOptions, integrations: withNuxtTracingChannelIntegration(userOptions.integrations) };
     applySdkMetadata(options, 'nuxt', ['nuxt', 'cloudflare']);
     return options;

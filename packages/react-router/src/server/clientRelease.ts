@@ -1,5 +1,5 @@
 import { consoleSandbox } from '@sentry/core';
-import { getReleaseMetaTag } from '@sentry/core/server';
+import { _INTERNAL_getReleaseMetaTag as getReleaseMetaTag } from '@sentry/core/server';
 import { injectIntoHead } from './headTagInjector';
 
 type HandleDocumentRequest = (...args: unknown[]) => unknown;

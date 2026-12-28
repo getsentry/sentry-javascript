@@ -1,6 +1,6 @@
 import type { Debugger } from 'node:inspector';
 import type { CollectBehavior } from '@sentry/core';
-import { filterKeyValueData } from '@sentry/core';
+import { _INTERNAL_filterKeyValueData } from '@sentry/core';
 
 export type Variables = Record<string, unknown>;
 
@@ -11,7 +11,7 @@ export type Variables = Record<string, unknown>;
  * `{ allow: [...] }` / `{ deny: [...] }` forms filter by variable name.
  */
 export function filterFrameVariables(vars: Variables, behavior: CollectBehavior): Variables {
-  return filterKeyValueData(vars, behavior);
+  return _INTERNAL_filterKeyValueData(vars, behavior);
 }
 
 export type RateLimitIncrement = () => void;

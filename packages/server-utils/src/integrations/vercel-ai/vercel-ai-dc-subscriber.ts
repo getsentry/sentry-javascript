@@ -42,7 +42,7 @@ import {
 } from '@sentry/conventions/op';
 import type { Span, SpanAttributes } from '@sentry/core';
 import {
-  skipAiProviderWrapping,
+  _INTERNAL_skipAiProviderWrapping,
   captureException,
   getActiveSpan,
   getClient,
@@ -608,7 +608,7 @@ function startSpanFromEvent(
         type === 'streamText' || type === 'streamObject',
       );
     case 'languageModelCall':
-      skipAiProviderWrapping([WORKERS_AI_INTEGRATION_NAME]);
+      _INTERNAL_skipAiProviderWrapping([WORKERS_AI_INTEGRATION_NAME]);
 
       return buildModelCallSpan(event, baseAttributes, recordInputs, callId, modelId);
     case 'executeTool':

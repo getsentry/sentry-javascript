@@ -1,7 +1,7 @@
 import type { CloudflareOptions } from '@sentry/cloudflare';
 import { addServerTimingTraceHeader, defineCloudflareOptions as defineCloudflareOptionsBase } from '@sentry/cloudflare';
 import type { Integration } from '@sentry/core';
-import { captureOptionsSetByUser, applySdkMetadata, defineIntegration } from '@sentry/core';
+import { _INTERNAL_captureOptionsSetByUser, applySdkMetadata, defineIntegration } from '@sentry/core';
 import { solidServerErrorsIntegration } from './errors';
 import { solidServerObserveIntegration } from './observe';
 import { solidServerTracePropagationIntegration } from './tracePropagation';
@@ -39,7 +39,7 @@ export const defineCloudflareOptions: typeof defineCloudflareOptionsBase = (
     }
 
     // Captured before the Solid integrations are added, so they are not reported as the user's.
-    const opts: CloudflareOptions = { ...captureOptionsSetByUser(options) };
+    const opts: CloudflareOptions = { ..._INTERNAL_captureOptionsSetByUser(options) };
     // Added through `integrations` rather than a prebuilt `defaultIntegrations` list: the Cloudflare SDK builds its
     // defaults at `init`, after wrappers such as `instrumentWorkflowWithSentry` changed the options they depend on.
     if (opts.defaultIntegrations === undefined) {

@@ -3,7 +3,13 @@ import * as os from 'node:os';
 import type { Tracer } from '@opentelemetry/api';
 import { trace } from '@opentelemetry/api';
 import type { ServerRuntimeClientOptions } from '@sentry/core/server';
-import { clearAiProviderSkips, setDeferSegmentSpanCapture, applySdkMetadata, debug, SDK_VERSION } from '@sentry/core';
+import {
+  _INTERNAL_clearAiProviderSkips,
+  _INTERNAL_setDeferSegmentSpanCapture,
+  applySdkMetadata,
+  debug,
+  SDK_VERSION,
+} from '@sentry/core';
 import { resolveDataCollectionOptions, ServerRuntimeClient } from '@sentry/core/server';
 import {
   type AsyncLocalStorageLookup,
@@ -78,7 +84,7 @@ export class NodeClient extends ServerRuntimeClient<NodeClientOptions> {
     // manual — defers correctly. It's unconditional and cheap: clients on the OpenTelemetry SDK
     // provider path produce OTel spans that never reach `SentrySpan`, so the strategy is simply never
     // consulted for them.
-    setDeferSegmentSpanCapture(this);
+    _INTERNAL_setDeferSegmentSpanCapture(this);
 
     // Same constructor anchoring as above: every client must continue incoming (remote) traces,
     // also manually constructed ones that never run `initOtel`.
@@ -196,7 +202,7 @@ export class NodeClient extends ServerRuntimeClient<NodeClientOptions> {
     // Clear AI provider skip registrations before setting up integrations
     // This ensures a clean state between different client initializations
     // (e.g., when LangChain skips OpenAI in one client, but a subsequent client uses OpenAI standalone)
-    clearAiProviderSkips();
+    _INTERNAL_clearAiProviderSkips();
     super._setupIntegrations();
   }
 }

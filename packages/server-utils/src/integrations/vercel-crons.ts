@@ -1,7 +1,7 @@
 import { FAAS_CRON, FAAS_TRIGGER, HTTP_RESPONSE_STATUS_CODE } from '@sentry/conventions/attributes';
 import type { IntegrationFn, MonitorConfig, RequestEventData, Scope, Span } from '@sentry/core';
 import {
-  safeDateNow,
+  _INTERNAL_safeDateNow,
   captureCheckIn,
   debug,
   defineIntegration,
@@ -169,7 +169,7 @@ function startCheckIn(cron: MonitoredCron): RunningCheckIn {
   const checkInId = captureCheckIn({ monitorSlug: cron.monitorSlug, status: 'in_progress' }, cron.monitorConfig);
   DEBUG_BUILD && debug.log(`[${INTEGRATION_NAME}] Started check-in "${checkInId}" for "${cron.monitorSlug}".`);
 
-  return { checkInId, cron, startTimeInSeconds: safeDateNow() / 1000 };
+  return { checkInId, cron, startTimeInSeconds: _INTERNAL_safeDateNow() / 1000 };
 }
 
 function finishCheckIn(span: Span, { checkInId, cron, startTimeInSeconds }: RunningCheckIn): void {
@@ -181,7 +181,7 @@ function finishCheckIn(span: Span, { checkInId, cron, startTimeInSeconds }: Runn
       checkInId,
       monitorSlug: cron.monitorSlug,
       status,
-      duration: safeDateNow() / 1000 - startTimeInSeconds,
+      duration: _INTERNAL_safeDateNow() / 1000 - startTimeInSeconds,
     },
     cron.monitorConfig,
   );

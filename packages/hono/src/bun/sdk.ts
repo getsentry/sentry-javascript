@@ -1,5 +1,5 @@
 import type { Client } from '@sentry/core';
-import { captureOptionsSetByUser, applySdkMetadata, consoleSandbox, getClient } from '@sentry/core';
+import { _INTERNAL_captureOptionsSetByUser, applySdkMetadata, consoleSandbox, getClient } from '@sentry/core';
 import { init as initBun } from '@sentry/bun';
 import type { HonoBunOptions } from './middleware';
 import { buildFilteredIntegrations } from '../shared/buildFilteredIntegrations';
@@ -26,7 +26,7 @@ export function init(options: HonoBunOptions): Client | undefined {
 
   applySdkMetadata(options, 'hono', ['hono', 'bun']);
 
-  const userOptions = captureOptionsSetByUser(options);
+  const userOptions = _INTERNAL_captureOptionsSetByUser(options);
   const filteredOptions: HonoBunOptions = {
     ...userOptions,
     ignoreSpans: [...(options.ignoreSpans || []), ...LOW_QUALITY_TRANSACTION_PATTERNS],

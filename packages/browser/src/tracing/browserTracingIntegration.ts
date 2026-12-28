@@ -32,7 +32,7 @@ import {
   TRACING_DEFAULTS,
   browserPerformanceTimeOrigin,
 } from '@sentry/core';
-import { ensureBrowserSpanStreaming, startIdleSpan, startInactiveSpan } from '@sentry/core/browser';
+import { _INTERNAL_ensureBrowserSpanStreaming, startIdleSpan, startInactiveSpan } from '@sentry/core/browser';
 import {
   addHistoryInstrumentationHandler,
   longTasksIntegration,
@@ -697,7 +697,7 @@ function _browserTracingIntegration(
       // Technically, every startSpan call already ensures that `spanStreamingIntegration` is installed,
       // but we do it here anyway for the edge case that users disabled pageload and navigation spans and
       // purely rely on manual startSpan calls.
-      ensureBrowserSpanStreaming(client);
+      _INTERNAL_ensureBrowserSpanStreaming(client);
 
       // This runs in afterAllSetup so that integrations the user added themselves, which may be
       // ordered after this one in the integrations array, are already installed. `addIntegration` skips those.

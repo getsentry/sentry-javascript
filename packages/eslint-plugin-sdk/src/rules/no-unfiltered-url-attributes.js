@@ -26,6 +26,7 @@ const FILTER_FUNCTIONS = new Set([
   'filterUrlQuery',
   'filterQueryParams',
   'filterUrlFragment',
+  '_INTERNAL_filterQueryParams',
   'normalizeAndFilterQueryString',
 ]);
 

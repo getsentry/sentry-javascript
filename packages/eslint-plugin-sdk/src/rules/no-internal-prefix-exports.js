@@ -6,7 +6,7 @@
  * The prefix tells users of a public package that an export is not for them. The README of an
  * internal package already says that about everything in it, so the prefix there is only noise.
  *
- * Importing a prefixed export from a public package, such as `@sentry/cloudflare`, is fine.
+ * Importing a prefixed export from another package is fine.
  */
 
 const { splitPackagePath } = require('../utils/browser-facing');

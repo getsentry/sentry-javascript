@@ -1,4 +1,4 @@
-import { captureOptionsSetByUser, applySdkMetadata, consoleSandbox, debug, getClient } from '@sentry/core';
+import { _INTERNAL_captureOptionsSetByUser, applySdkMetadata, consoleSandbox, debug, getClient } from '@sentry/core';
 import type { NodeClient, NodeOptions } from '@sentry/node';
 import { getDefaultIntegrations as getDefaultNodeIntegrations, init as initNodeSdk } from '@sentry/node';
 import { instrumentTunnelServers } from '@sentry/server-utils';
@@ -27,7 +27,7 @@ export function init(options: NodeOptions): NodeClient | undefined {
 
   const sentryOptions: NodeOptions = {
     defaultIntegrations: [...getDefaultNodeIntegrations(options)],
-    ...captureOptionsSetByUser(options),
+    ..._INTERNAL_captureOptionsSetByUser(options),
   };
 
   applySdkMetadata(sentryOptions, 'tanstackstart-react', ['tanstackstart-react', 'node']);

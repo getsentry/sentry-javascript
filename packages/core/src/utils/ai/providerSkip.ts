@@ -21,10 +21,11 @@ const SKIPPED_AI_PROVIDERS = new Set<string>();
  * @example
  * ```typescript
  * // In LangChain integration
- * skipAiProviderWrapping(['@anthropic-ai/sdk', 'openai', '@google/generative-ai']);
+ * _INTERNAL_skipAiProviderWrapping(['@anthropic-ai/sdk', 'openai', '@google/generative-ai']);
  * ```
  */
-export function skipAiProviderWrapping(modules: string[]): void {
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
+export function _INTERNAL_skipAiProviderWrapping(modules: string[]): void {
   modules.forEach(module => {
     SKIPPED_AI_PROVIDERS.add(module);
     DEBUG_BUILD && debug.log(`AI provider "${module}" wrapping will be skipped`);
@@ -41,12 +42,13 @@ export function skipAiProviderWrapping(modules: string[]): void {
  * @example
  * ```typescript
  * // In AI provider instrumentation
- * if (shouldSkipAiProviderWrapping('@anthropic-ai/sdk')) {
+ * if (_INTERNAL_shouldSkipAiProviderWrapping('@anthropic-ai/sdk')) {
  *   return Reflect.construct(Original, args); // Don't instrument
  * }
  * ```
  */
-export function shouldSkipAiProviderWrapping(module: string): boolean {
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
+export function _INTERNAL_shouldSkipAiProviderWrapping(module: string): boolean {
   return SKIPPED_AI_PROVIDERS.has(module);
 }
 
@@ -58,7 +60,8 @@ export function shouldSkipAiProviderWrapping(module: string): boolean {
  *
  * @internal
  */
-export function clearAiProviderSkips(): void {
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
+export function _INTERNAL_clearAiProviderSkips(): void {
   SKIPPED_AI_PROVIDERS.clear();
   DEBUG_BUILD && debug.log('Cleared AI provider skip registrations');
 }

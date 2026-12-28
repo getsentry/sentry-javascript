@@ -24,12 +24,30 @@ export { wrapMcpServerWithSentry } from './integrations/mcp-server';
 export { isNodeEnv, loadModule } from './utils/node';
 export { filenameIsInApp, node, nodeStackLineParser } from './utils/node-stack-trace';
 export { vercelWaitUntil } from './utils/vercelWaitUntil';
-export { getReleaseMetaTag } from './utils/meta';
-export { getCacheOriginMetaTags, getRenderStart, getRootSpanSentryTrace } from './utils/cacheOrigin';
-export { getReleaseFromCommitEnv, readCommitEnvVar } from './utils/commitEnv';
-export { flushIfServerless, setScopeFlushedByRuntime } from './utils/flushIfServerless';
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
+export { getReleaseMetaTag as _INTERNAL_getReleaseMetaTag } from './utils/meta';
+export {
+  // oxlint-disable-next-line sdk/no-internal-prefix-exports
+  _INTERNAL_getCacheOriginMetaTags,
+  // oxlint-disable-next-line sdk/no-internal-prefix-exports
+  _INTERNAL_getRenderStart,
+  // oxlint-disable-next-line sdk/no-internal-prefix-exports
+  _INTERNAL_getRootSpanSentryTrace,
+} from './utils/cacheOrigin';
+export {
+  // oxlint-disable-next-line sdk/no-internal-prefix-exports
+  getReleaseFromCommitEnv as _INTERNAL_getReleaseFromCommitEnv,
+  // oxlint-disable-next-line sdk/no-internal-prefix-exports
+  readCommitEnvVar as _INTERNAL_readCommitEnvVar,
+} from './utils/commitEnv';
+export {
+  flushIfServerless,
+  // oxlint-disable-next-line sdk/no-internal-prefix-exports
+  setScopeFlushedByRuntime as _INTERNAL_setScopeFlushedByRuntime,
+} from './utils/flushIfServerless';
 export { callFrameToStackFrame, watchdogTimer } from './utils/anr';
-export { safeUnref } from './utils/timer';
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
+export { safeUnref as _INTERNAL_safeUnref } from './utils/timer';
 export { patchHttpModuleClient } from './integrations/http/client-patch';
 export { getHttpClientSubscriptions } from './integrations/http/client-subscriptions';
 export { getHttpServerSubscriptions, isStaticAssetRequest } from './integrations/http/server-subscription';

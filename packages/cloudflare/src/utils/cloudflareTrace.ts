@@ -1,4 +1,4 @@
-import { safeMathRandom, getCurrentScope, hasSpansEnabled, isContinuingTrace } from '@sentry/core';
+import { _INTERNAL_safeMathRandom, getCurrentScope, hasSpansEnabled, isContinuingTrace } from '@sentry/core';
 
 interface CloudflareSpanContext {
   traceId: string;
@@ -53,6 +53,6 @@ export function continueCloudflareTrace(context: unknown): void {
   getCurrentScope().setPropagationContext({
     traceId: spanContext.traceId,
     parentSpanId: spanContext.spanId,
-    sampleRand: safeMathRandom(),
+    sampleRand: _INTERNAL_safeMathRandom(),
   });
 }

@@ -7,9 +7,9 @@
  * A timer that is not unref'd keeps a Node or Bun process alive until it fires, so CLI tools and
  * scripts using the SDK do not exit when their own work is done.
  *
- * A timer counts as unref'd when it is passed straight to `safeUnref()` / `Deno.unrefTimer()`, when
- * `.unref()` is called on the call result, or when it is assigned to a variable or property that is
- * unref'd anywhere in the same file.
+ * A timer counts as unref'd when it is passed straight to `safeUnref()` / `_INTERNAL_safeUnref()` /
+ * `Deno.unrefTimer()`, when `.unref()` is called on the call result, or when it is assigned to a
+ * variable or property that is unref'd anywhere in the same file.
  *
  * Browser-facing code (see `utils/browser-facing.js`), `*.client.*` entry files, and runtimes whose
  * timers cannot be unref'd and whose lifetime the platform controls (Cloudflare Workers, Vercel Edge)
@@ -24,7 +24,7 @@ const TIMER_FUNCTIONS = new Set(['setTimeout', 'setInterval']);
 
 const GLOBAL_OBJECTS = new Set(['global', 'globalThis', 'GLOBAL_OBJ']);
 
-const UNREF_HELPER = 'safeUnref';
+const UNREF_HELPERS = ['safeUnref', '_INTERNAL_safeUnref'];
 
 const TS_WRAPPERS = new Set([
   'TSAsExpression',
@@ -132,7 +132,7 @@ module.exports = {
       return {};
     }
 
-    const unrefHelpers = new Set([UNREF_HELPER]);
+    const unrefHelpers = new Set(UNREF_HELPERS);
     const unrefedKeys = new Set();
     const assignedTimers = [];
 
@@ -179,7 +179,7 @@ module.exports = {
 
     return {
       ImportSpecifier(node) {
-        if (node.imported.type === 'Identifier' && node.imported.name === UNREF_HELPER) {
+        if (node.imported.type === 'Identifier' && UNREF_HELPERS.includes(node.imported.name)) {
           unrefHelpers.add(node.local.name);
         }
       },

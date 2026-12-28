@@ -2,7 +2,7 @@ import type { Context, SpanContext, TextMapGetter, TextMapPropagator, TextMapSet
 import { context, trace, TraceFlags } from '@opentelemetry/api';
 import type { continueTrace, DynamicSamplingContext } from '@sentry/core';
 import {
-  safeMathRandom,
+  _INTERNAL_safeMathRandom,
   baggageHeaderToDynamicSamplingContext,
   consoleSandbox,
   generateTraceId,
@@ -132,7 +132,7 @@ function ensureScopesOnContext(ctx: Context, isContinuingTrace: boolean): Contex
     scope.setPropagationContext({
       ...propagationContext,
       traceId: generateTraceId(),
-      sampleRand: safeMathRandom(),
+      sampleRand: _INTERNAL_safeMathRandom(),
     });
   }
 

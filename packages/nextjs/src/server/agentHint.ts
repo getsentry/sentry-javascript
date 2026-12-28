@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, sep } from 'node:path';
 import type { Client } from '@sentry/core';
-import { safeUnref } from '@sentry/core/server';
+import { _INTERNAL_safeUnref } from '@sentry/core/server';
 import { defaultStackParser } from '@sentry/node';
 import {
   codingAgentHint,
@@ -107,7 +107,7 @@ export function showCodingAgentHint(client: Client, agentSetupComplete: boolean 
             codingAgentHintAsync(...settings()).then(writeHint, () => undefined);
           }
         });
-      safeUnref(setTimeout(check, delay));
+      _INTERNAL_safeUnref(setTimeout(check, delay));
     }
   });
 }

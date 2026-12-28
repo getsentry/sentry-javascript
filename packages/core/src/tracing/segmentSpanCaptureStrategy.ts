@@ -18,7 +18,7 @@ export type SegmentSpanConverter = (options?: SegmentSpanCaptureConvertOptions) 
 
 /**
  * Assembles segment spans into transactions. Registered by SDKs that defer capture (see
- * `setDeferSegmentSpanCapture`); when unset, `SentrySpan` captures synchronously. Living
+ * `_INTERNAL_setDeferSegmentSpanCapture`); when unset, `SentrySpan` captures synchronously. Living
  * behind this seam tree-shakes the deferral machinery out of SDKs that never register one (e.g. browser).
  */
 export interface SegmentSpanCaptureStrategy {

@@ -1,5 +1,5 @@
 import type { Fetcher } from '@cloudflare/workers-types';
-import { getTracingHeadersForFetchRequest } from '@sentry/core';
+import { _INTERNAL_getTracingHeadersForFetchRequest } from '@sentry/core';
 
 /**
  * Wraps a fetch-like function to create a span and propagate trace headers
@@ -15,7 +15,7 @@ export function instrumentFetcher(fetchFn: Fetcher['fetch']): Fetcher['fetch'] {
     const input = initIsRequest ? new Request(originalInput, originalInit) : originalInput;
     const init = initIsRequest ? undefined : originalInit;
 
-    const headers = getTracingHeadersForFetchRequest(input, { headers: init?.headers });
+    const headers = _INTERNAL_getTracingHeadersForFetchRequest(input, { headers: init?.headers });
 
     if (input instanceof Request && init === undefined) {
       if (!headers) {

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getCurrentScope, setCurrentClient, startInactiveSpan, withActiveSpan, withScope } from '../../../src';
-import { setDeferSegmentSpanCapture } from '../../../src/tracing/deferSegmentSpanCapture';
+import { _INTERNAL_setDeferSegmentSpanCapture } from '../../../src/tracing/deferSegmentSpanCapture';
 import {
   getSegmentSpanCaptureStrategy,
   setSegmentSpanCaptureStrategy,
@@ -11,7 +11,7 @@ import { resetGlobals } from '../../testutils';
 
 const dsn = 'https://123@sentry.io/42';
 
-describe('setDeferSegmentSpanCapture', () => {
+describe('_INTERNAL_setDeferSegmentSpanCapture', () => {
   afterEach(() => {
     setSegmentSpanCaptureStrategy(undefined);
   });
@@ -19,7 +19,7 @@ describe('setDeferSegmentSpanCapture', () => {
   it('registers the global capture strategy', () => {
     expect(getSegmentSpanCaptureStrategy()).toBeUndefined();
 
-    setDeferSegmentSpanCapture(new TestClient(getDefaultTestClientOptions()));
+    _INTERNAL_setDeferSegmentSpanCapture(new TestClient(getDefaultTestClientOptions()));
 
     expect(getSegmentSpanCaptureStrategy()).toBeDefined();
   });
@@ -28,8 +28,8 @@ describe('setDeferSegmentSpanCapture', () => {
     const client = new TestClient(getDefaultTestClientOptions());
     const onSpy = vi.spyOn(client, 'on');
 
-    setDeferSegmentSpanCapture(client);
-    setDeferSegmentSpanCapture(client);
+    _INTERNAL_setDeferSegmentSpanCapture(client);
+    _INTERNAL_setDeferSegmentSpanCapture(client);
 
     expect(onSpy.mock.calls.filter(([hook]) => hook === 'flush')).toHaveLength(1);
   });
@@ -56,7 +56,7 @@ describe('deferred segment-span capture', () => {
     client = new TestClient(options);
     setCurrentClient(client);
     client.init();
-    setDeferSegmentSpanCapture(client);
+    _INTERNAL_setDeferSegmentSpanCapture(client);
   });
 
   afterEach(() => {
@@ -158,7 +158,7 @@ describe('deferred segment-span capture', () => {
       }),
     );
     otherClient.init();
-    setDeferSegmentSpanCapture(otherClient);
+    _INTERNAL_setDeferSegmentSpanCapture(otherClient);
 
     // Created while `client` is current, so its captured scope belongs to `client`.
     const root = startInactiveSpan({ name: 'root' });
@@ -224,7 +224,7 @@ describe('deferred segment-span capture', () => {
       }),
     );
     laterClient.init();
-    setDeferSegmentSpanCapture(laterClient);
+    _INTERNAL_setDeferSegmentSpanCapture(laterClient);
 
     const root = startInactiveSpan({ name: 'root' });
     root.end(); // enqueued and bound to `client` (the captured scope's client at span end)

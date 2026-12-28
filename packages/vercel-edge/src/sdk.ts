@@ -1,7 +1,7 @@
 import { diag, DiagLogLevel, propagation, trace } from '@opentelemetry/api';
 import type { Client, Integration } from '@sentry/core';
 import {
-  captureOptionsSetByUser,
+  _INTERNAL_captureOptionsSetByUser,
   consoleIntegration,
   conversationIdIntegration,
   createStackParser,
@@ -18,7 +18,7 @@ import {
   stackParserFromStackParserOptions,
   warnIfClientIsActive,
 } from '@sentry/core';
-import { getReleaseFromCommitEnv, nodeStackLineParser } from '@sentry/core/server';
+import { _INTERNAL_getReleaseFromCommitEnv as getReleaseFromCommitEnv, nodeStackLineParser } from '@sentry/core/server';
 import {
   SentryPropagator,
   SentryTracerProvider,
@@ -51,7 +51,7 @@ export function getDefaultIntegrations(): Integration[] {
 
 /** Inits the Sentry NextJS SDK on the Edge Runtime. */
 export function init(userOptions: VercelEdgeOptions = {}): Client {
-  const options = captureOptionsSetByUser(userOptions);
+  const options = _INTERNAL_captureOptionsSetByUser(userOptions);
 
   setOpenTelemetryContextAsyncContextStrategy();
 

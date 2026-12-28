@@ -15,7 +15,7 @@ import {
   GLOBAL_OBJ,
   hasSpanStreamingEnabled,
   isObjectLike,
-  safeDateNow,
+  _INTERNAL_safeDateNow as safeDateNow,
   startInactiveSpan,
 } from '@sentry/core';
 import { flushIfServerless } from '@sentry/core/server';

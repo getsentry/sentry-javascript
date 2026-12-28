@@ -1,4 +1,4 @@
-import { safeUnref } from '@sentry/core/server';
+import { _INTERNAL_safeUnref } from '@sentry/core/server';
 import React from 'react';
 import type { AppLoadContext, EntryContext, RouterContextProvider } from 'react-router';
 import type {
@@ -42,7 +42,7 @@ export function createSentryHandleRequestWebStream(
     const app = <ServerRouter context={routerContext} url={request.url} nonce={nonce} />;
 
     const controller = new AbortController();
-    const abortTimer = safeUnref(setTimeout(() => controller.abort(), streamTimeout));
+    const abortTimer = _INTERNAL_safeUnref(setTimeout(() => controller.abort(), streamTimeout));
     const abortRender = (): void => controller.abort(request.signal.reason);
     if (request.signal.aborted) {
       abortRender();

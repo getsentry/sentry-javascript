@@ -12,7 +12,7 @@ import {
 import { FUNCTION } from '@sentry/conventions/op';
 import type { PropagationContext, Scope } from '@sentry/core';
 import {
-  captureOptionsSetByUser,
+  _INTERNAL_captureOptionsSetByUser,
   captureException,
   checkOrSetAlreadyCaught,
   flush,
@@ -280,7 +280,7 @@ export function instrumentWorkflowWithSentry<
     construct(target: C, args: [ctx: ExecutionContext, env: any], newTarget) {
       const [ctx, env] = args;
       const context = instrumentContext(ctx);
-      const options = captureOptionsSetByUser(optionsCallback(env) || {});
+      const options = _INTERNAL_captureOptionsSetByUser(optionsCallback(env) || {});
       args[0] = getRuntimeContext(ctx);
       args[1] = instrumentEnv(env as Record<string, unknown>, options) as E;
       // The native `WorkflowEntrypoint` constructor only accepts the runtime's own `ctx`,
