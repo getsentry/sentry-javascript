@@ -39,13 +39,8 @@ describe('instrumentBuild', () => {
   });
 
   it('sets the matched route on the root span when the request handler is not wrapped', async () => {
-    const rootSpan = {
-      setAttribute: vi.fn(),
-      updateName: vi.fn(),
-    } as unknown as Span;
+    const rootSpan = new SentryCore.SentrySpan({ name: 'GET /users/42', sampled: true });
     vi.spyOn(SentryCore, 'getActiveSpan').mockReturnValue(rootSpan);
-    vi.spyOn(SentryCore, 'getRootSpan').mockReturnValue(rootSpan);
-    vi.spyOn(SentryCore, 'getSpanName').mockReturnValue('GET /users/42');
     const build = {
       entry: { module: {} },
       routes: {
@@ -69,15 +64,13 @@ describe('instrumentBuild', () => {
       request: new Request('https://example.com/users/42'),
     } as LoaderFunctionArgs);
 
-    expect(rootSpan.setAttribute).toHaveBeenCalledWith(HTTP_ROUTE, '/users/:id');
+    expect(SentryCore.spanToJSON(rootSpan).attributes[HTTP_ROUTE]).toBe('/users/:id');
   });
 
   describe('documentRequest span', () => {
     function instrumentDocumentRequest(): (request: Request) => Promise<Response> {
-      const rootSpan = { setAttribute: vi.fn(), updateName: vi.fn() } as unknown as Span;
+      const rootSpan = new SentryCore.SentrySpan({ name: 'GET /users/:id', sampled: true });
       vi.spyOn(SentryCore, 'getActiveSpan').mockReturnValue(rootSpan);
-      vi.spyOn(SentryCore, 'getRootSpan').mockReturnValue(rootSpan);
-      vi.spyOn(SentryCore, 'getSpanName').mockReturnValue('GET /users/:id');
 
       const build = {
         entry: { module: { default: vi.fn(async () => new Response('ok')) } },

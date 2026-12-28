@@ -20,7 +20,6 @@ import {
 
 vi.mock('@sentry/core', async () => {
   const actual = await vi.importActual('@sentry/core');
-  const spanToJSON = vi.fn();
   return {
     ...actual,
     browserPerformanceTimeOrigin: vi.fn(),
@@ -29,9 +28,6 @@ vi.mock('@sentry/core', async () => {
     getCurrentScope: vi.fn(),
     getClient: vi.fn(),
     getActiveSpan: vi.fn(),
-    getRootSpan: vi.fn(),
-    spanToJSON,
-    getSpanName: (span: SentryCore.Span) => spanToJSON(span).name,
   };
 });
 
@@ -59,11 +55,8 @@ vi.mock('../../src/types', () => ({
   },
 }));
 
-function createMockPageloadSpan(spanId: string) {
-  return {
-    spanContext: () => ({ spanId, traceId: 'trace-1', traceFlags: 1 }),
-    end: vi.fn(),
-  };
+function createSpan(name: string, attributes: SentryCore.SpanAttributes = {}): SentryCore.Span {
+  return new SentryCore.SentrySpan({ name, attributes, sampled: true });
 }
 
 describe('_emitWebVitalSpan', () => {
@@ -80,14 +73,6 @@ describe('_emitWebVitalSpan', () => {
   beforeEach(() => {
     vi.mocked(SentryCore.getCurrentScope).mockReturnValue(mockScope as any);
     vi.mocked(SentryCoreBrowser.startInactiveSpan).mockReturnValue(mockSpan as any);
-    vi.mocked(SentryCore.spanToJSON).mockImplementation(
-      (span: any) =>
-        (span === bfcacheNavigationSpan
-          ? { attributes: { 'sentry.op': 'navigation', 'browser.navigation.type': 'back-forward-cache' } }
-          : { attributes: {} }) as any,
-    );
-    // A root span is its own root, which is what the web vital spans are parented to.
-    vi.mocked(SentryCore.getRootSpan).mockImplementation(span => span);
     vi.mocked(SentryCore.getClient).mockReturnValue({
       getOptions: () => ({ traceLifecycle: 'stream' }),
       getIntegrationByName: () => undefined,
@@ -99,9 +84,7 @@ describe('_emitWebVitalSpan', () => {
   });
 
   it("takes 'sentry.segment.name' from the span it is parented to, not from the scope", () => {
-    const parentSpan = { spanContext: () => ({ spanId: 'pageload-1' }) } as any;
-    vi.mocked(SentryCore.getRootSpan).mockReturnValue(parentSpan);
-    vi.mocked(SentryCore.spanToJSON).mockReturnValue({ name: 'Pageload', attributes: {} } as any);
+    const parentSpan = createSpan('Pageload');
 
     _emitWebVitalSpan({
       name: 'Test Vital',
@@ -205,12 +188,7 @@ describe('_emitWebVitalSpan', () => {
   });
 
   it('includes pageload span id when parentSpan is a pageload span', () => {
-    const mockPageloadSpan = createMockPageloadSpan('abc123');
-    vi.mocked(SentryCore.spanToJSON).mockReturnValue({
-      // The web vital span takes its segment name off the pageload span it is parented to.
-      name: 'test-route',
-      attributes: { 'sentry.op': 'pageload' },
-    } as any);
+    const mockPageloadSpan = createSpan('test-route', { 'sentry.op': 'pageload' });
 
     _emitWebVitalSpan({
       name: 'Test',
@@ -218,14 +196,14 @@ describe('_emitWebVitalSpan', () => {
       origin: 'auto.ui.browser.lcp',
       metricName: 'lcp',
       value: 50,
-      parentSpan: mockPageloadSpan as any,
+      parentSpan: mockPageloadSpan,
       startTime: 1.0,
     });
 
     expect(SentryCoreBrowser.startInactiveSpan).toHaveBeenCalledWith(
       expect.objectContaining({
         attributes: expect.objectContaining({
-          'sentry.pageload.span_id': 'abc123',
+          'sentry.pageload.span_id': mockPageloadSpan.spanContext().spanId,
         }),
         parentSpan: mockPageloadSpan,
       }),
@@ -233,10 +211,7 @@ describe('_emitWebVitalSpan', () => {
   });
 
   it('does not include pageload span id when parentSpan is not a pageload span', () => {
-    const mockNonPageloadSpan = createMockPageloadSpan('xyz789');
-    vi.mocked(SentryCore.spanToJSON).mockReturnValue({
-      attributes: { 'sentry.op': 'ui.interaction.click' },
-    } as any);
+    const mockNonPageloadSpan = createSpan('test-route', { 'sentry.op': 'ui.interaction.click' });
 
     _emitWebVitalSpan({
       name: 'Test',
@@ -244,7 +219,7 @@ describe('_emitWebVitalSpan', () => {
       origin: 'auto.ui.browser.inp',
       metricName: 'inp',
       value: 50,
-      parentSpan: mockNonPageloadSpan as any,
+      parentSpan: mockNonPageloadSpan,
       startTime: 1.0,
     });
 
@@ -355,11 +330,6 @@ describe('_sendLcpSpan', () => {
     );
     vi.mocked(htmlTreeAsString).mockImplementation((node: any) => `<${node?.tagName || 'div'}>`);
     vi.mocked(SentryCoreBrowser.startInactiveSpan).mockReturnValue(mockSpan as any);
-    vi.mocked(SentryCore.spanToJSON).mockReturnValue({
-      // The web vital span takes its segment name off the pageload span it is parented to.
-      name: 'test-route',
-      attributes: { 'sentry.op': 'pageload' },
-    } as any);
     vi.mocked(SentryCore.getClient).mockReturnValue({
       getOptions: () => ({ traceLifecycle: 'static' }),
       getIntegrationByName: () => undefined,
@@ -382,9 +352,9 @@ describe('_sendLcpSpan', () => {
       startTime: 200,
     } as LargestContentfulPaint;
 
-    const mockPageloadSpan = createMockPageloadSpan('pageload-123');
+    const mockPageloadSpan = createSpan('test-route', { 'sentry.op': 'pageload' });
 
-    _sendLcpSpan(250, mockEntry, mockPageloadSpan as any);
+    _sendLcpSpan(250, mockEntry, mockPageloadSpan);
 
     expect(SentryCoreBrowser.startInactiveSpan).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -393,7 +363,7 @@ describe('_sendLcpSpan', () => {
           'sentry.origin': 'auto.ui.browser.lcp',
           'sentry.op': 'ui.webvital.lcp',
           'sentry.exclusive_time': 0,
-          'sentry.pageload.span_id': 'pageload-123',
+          'sentry.pageload.span_id': mockPageloadSpan.spanContext().spanId,
           'browser.web_vital.lcp.element': '<img>',
           'browser.web_vital.lcp.id': 'hero',
           'browser.web_vital.lcp.url': 'https://example.com/hero.jpg?token=[Filtered]&size=2',
@@ -612,11 +582,6 @@ describe('_sendClsSpan', () => {
     vi.mocked(SentryCore.timestampInSeconds).mockReturnValue(1.5);
     vi.mocked(htmlTreeAsString).mockImplementation((node: any) => `<${node?.tagName || 'div'}>`);
     vi.mocked(SentryCoreBrowser.startInactiveSpan).mockReturnValue(mockSpan as any);
-    vi.mocked(SentryCore.spanToJSON).mockReturnValue({
-      // The web vital span takes its segment name off the pageload span it is parented to.
-      name: 'test-route',
-      attributes: { 'sentry.op': 'pageload' },
-    } as any);
     vi.mocked(SentryCore.getClient).mockReturnValue({
       getOptions: () => ({ traceLifecycle: 'static' }),
       getIntegrationByName: () => undefined,
@@ -649,9 +614,9 @@ describe('_sendClsSpan', () => {
       .mockReturnValueOnce('<div>') // for source 1
       .mockReturnValueOnce('<span>'); // for source 2
 
-    const mockPageloadSpan = createMockPageloadSpan('pageload-789');
+    const mockPageloadSpan = createSpan('test-route', { 'sentry.op': 'pageload' });
 
-    _sendClsSpan(0.1, mockEntry, mockPageloadSpan as any);
+    _sendClsSpan(0.1, mockEntry, mockPageloadSpan);
 
     expect(SentryCoreBrowser.startInactiveSpan).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -659,7 +624,7 @@ describe('_sendClsSpan', () => {
         attributes: expect.objectContaining({
           'sentry.origin': 'auto.ui.browser.cls',
           'sentry.op': 'ui.webvital.cls',
-          'sentry.pageload.span_id': 'pageload-789',
+          'sentry.pageload.span_id': mockPageloadSpan.spanContext().spanId,
           'browser.web_vital.cls.source.1': '<div>',
           'browser.web_vital.cls.source.2': '<span>',
           'sentry.transaction': 'test-route',
@@ -729,14 +694,6 @@ describe('_sendInpSpan', () => {
     vi.mocked(htmlTreeAsString).mockReturnValue('<button>');
     vi.mocked(SentryCoreBrowser.startInactiveSpan).mockReturnValue(mockSpan as any);
     vi.mocked(SentryCore.getActiveSpan).mockReturnValue(undefined);
-    vi.mocked(SentryCore.spanToJSON).mockImplementation(
-      (span: any) =>
-        (span === bfcacheNavigationSpan
-          ? { attributes: { 'sentry.op': 'navigation', 'browser.navigation.type': 'back-forward-cache' } }
-          : { attributes: {} }) as any,
-    );
-    // A root span is its own root, which is what the web vital spans are parented to.
-    vi.mocked(SentryCore.getRootSpan).mockImplementation(span => span);
     vi.mocked(SentryCore.getClient).mockReturnValue({
       getOptions: () => ({ traceLifecycle: 'static' }),
       getIntegrationByName: () => undefined,
@@ -850,15 +807,11 @@ describe('_sendInpSpan', () => {
   });
 
   it('uses cached element name and span from registerInpInteractionListener', () => {
-    const mockRootSpan = createMockPageloadSpan('span-42');
-    vi.mocked(SentryCore.spanToJSON).mockReturnValue({
-      name: 'cached-route',
-      attributes: { 'sentry.op': 'navigation' },
-    } as any);
+    const mockRootSpan = createSpan('cached-route', { 'sentry.op': 'navigation' });
     vi.spyOn(inpModule, 'getCachedInteractionContext').mockReturnValue({
       elementName: 'body > CachedButton',
       componentName: null,
-      span: mockRootSpan as any,
+      span: mockRootSpan,
       interactionId: 42,
       latency: 100,
     });
@@ -935,14 +888,6 @@ describe('trackInpAsSpan', () => {
     vi.mocked(SentryCore.getCurrentScope).mockReturnValue(mockScope as any);
     vi.mocked(SentryCore.getActiveSpan).mockReturnValue(undefined);
     vi.mocked(SentryCoreBrowser.startInactiveSpan).mockReturnValue({ end: vi.fn() } as any);
-    vi.mocked(SentryCore.spanToJSON).mockImplementation(
-      (span: any) =>
-        (span === bfcacheNavigationSpan
-          ? { attributes: { 'sentry.op': 'navigation', 'browser.navigation.type': 'back-forward-cache' } }
-          : { attributes: {} }) as any,
-    );
-    // A root span is its own root, which is what the web vital spans are parented to.
-    vi.mocked(SentryCore.getRootSpan).mockImplementation(span => span);
     vi.mocked(htmlTreeAsString).mockReturnValue('<button>');
     vi.mocked(SentryCore.getClient).mockReturnValue({
       getOptions: () => ({ traceLifecycle: 'static' }),
@@ -1002,10 +947,16 @@ describe('soft navigation web vitals', () => {
     getScopeData: vi.fn().mockReturnValue({ transactionName: 'test-route' }),
   };
 
-  const navigationSpan = { spanContext: () => ({ spanId: 'nav-1' }) } as any;
-  const pageloadSpan = createMockPageloadSpan('pageload-1');
-  const bfcacheNavigationSpan = { spanContext: () => ({ spanId: 'bfcache-nav' }) } as any;
-  const bfcacheVitalSpan = { spanContext: () => ({ spanId: 'bfcache-vital' }) } as any;
+  const navigationSpan = createSpan('test-route', { 'sentry.op': 'navigation' });
+  const pageloadSpan = createSpan('test-route', { 'sentry.op': 'pageload' });
+  const bfcacheNavigationSpan = createSpan('test-route', {
+    'sentry.op': 'navigation',
+    'browser.navigation.type': 'back-forward-cache',
+  });
+  const bfcacheVitalSpan = createSpan('test-route', {
+    'sentry.op': 'ui.webvital.lcp',
+    'browser.navigation.type': 'back-forward-cache',
+  });
 
   let lcpCallback: (arg: { metric: any }) => void;
   let clsCallback: (arg: { metric: any }) => void;
@@ -1024,14 +975,6 @@ describe('soft navigation web vitals', () => {
     vi.mocked(SentryCore._INTERNAL_performanceTimeToSeconds).mockImplementation(time => (1000 + time) / 1000);
     vi.mocked(SentryCore.getCurrentScope).mockReturnValue(mockScope as any);
     vi.mocked(SentryCoreBrowser.startInactiveSpan).mockReturnValue({ end: vi.fn() } as any);
-    vi.mocked(SentryCore.spanToJSON).mockImplementation(
-      (span: any) =>
-        (span === bfcacheNavigationSpan
-          ? { attributes: { 'sentry.op': 'navigation', 'browser.navigation.type': 'back-forward-cache' } }
-          : span === bfcacheVitalSpan
-            ? { attributes: { 'sentry.op': 'ui.webvital.lcp', 'browser.navigation.type': 'back-forward-cache' } }
-            : { attributes: {} }) as any,
-    );
     vi.mocked(htmlTreeAsString).mockReturnValue('<div>');
     vi.spyOn(softNavs, 'getNavigationSpanForMetric').mockImplementation((metric: any) =>
       metric.navigationType === 'soft-navigation' ? navigationSpan : undefined,
