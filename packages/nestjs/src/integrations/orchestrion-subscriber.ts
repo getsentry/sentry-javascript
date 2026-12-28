@@ -103,20 +103,17 @@ function subscribeFactoryDecorator(
   });
 }
 
-let requestedNestCommon = false;
+let intrinsicExceptionRequested = false;
 
 /**
- * Loads `@nestjs/common` one time, to get its `IntrinsicException` class for `isExpectedError()`.
- *
- * This is a dynamic import, because a static import loads Nest before `Sentry.init()`, and Nest is then not
- * instrumented. Call this only from a channel of `@nestjs/common`: the module is then loaded, and the import does not
- * change the load order.
+ * Loads Nest's `IntrinsicException` class for `isExpectedError()`. The import is dynamic, because a static import
+ * loads Nest before `Sentry.init()` can instrument it. Call this only when `@nestjs/common` is already loaded.
  */
-function requestNestCommon(): void {
-  if (requestedNestCommon) {
+function loadIntrinsicException(): void {
+  if (intrinsicExceptionRequested) {
     return;
   }
-  requestedNestCommon = true;
+  intrinsicExceptionRequested = true;
 
   import('@nestjs/common').then(registerIntrinsicException, e => {
     DEBUG_BUILD && debug.error('[Nest] Failed to load `@nestjs/common`:', e);
@@ -273,7 +270,8 @@ export function subscribeToNestChannels(): void {
   // `(target) => {...}` inner-arrow shape.
   const seenInterceptorContexts = new WeakSet<MinimalNestJsExecutionContext>();
   subscribeDecoratorChannel<InjectableTarget>(CHANNELS.NESTJS_INJECTABLE, target => {
-    requestNestCommon();
+    // `@nestjs/common` is loaded when one of its decorators runs.
+    loadIntrinsicException();
     patchInjectableTarget(target, seenInterceptorContexts);
   });
   subscribeDecoratorChannel<CatchTarget>(CHANNELS.NESTJS_CATCH, patchCatchTarget);

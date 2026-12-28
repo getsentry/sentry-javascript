@@ -4,7 +4,7 @@ import { addNonEnumerableProperty, isObjectLike } from '@sentry/core';
  * Determines if the exception is an expected NestJS control flow error.
  * - HttpException have getStatus and getResponse methods: https://github.com/nestjs/nest/blob/master/packages/microservices/exceptions/rpc-exception.ts
  * - RpcException have getError and initMessage methods: https://github.com/nestjs/nest/blob/master/packages/common/exceptions/http.exception.ts
- * - IntrinsicException (Nest >=11) is the class that Nest's default filters do not log, because it is part of normal operation.
+ * - IntrinsicException (Nest >=11): Nest's default filters do not log it, because it is part of normal operation.
  *
  * We cannot use `instanceof HttpException` here because this file is imported
  * from the main entry point (via decorators.ts), and importing @nestjs/common at that
@@ -36,8 +36,8 @@ export function isExpectedError(exception: unknown): boolean {
 let nestIntrinsicException: unknown;
 
 /**
- * Reads Nest's `IntrinsicException` class from the namespace of `@nestjs/common`. This file cannot import it (see
- * above). The class is an export only from Nest 11 on.
+ * Takes the `IntrinsicException` class from `@nestjs/common`, where it is an export from Nest 11 on.
+ * This file cannot import it, for the same reason as in `isExpectedError`.
  */
 export function registerIntrinsicException(nestCommon: object): void {
   nestIntrinsicException = 'IntrinsicException' in nestCommon ? nestCommon.IntrinsicException : undefined;
@@ -48,8 +48,8 @@ function isIntrinsicException(exception: object): boolean {
     return true;
   }
 
-  // The fallback when the class is not registered (yet): compare the class name, because the class has no members to
-  // look for. It does not match when a minifier renames the class.
+  // Until the class is registered, compare the class name, because the class has no members to check.
+  // The name does not match in a minified bundle.
   let proto: unknown = Object.getPrototypeOf(exception);
   while (isObjectLike(proto)) {
     // TS types this as `Function`, but an object without a prototype (e.g. `Object.create(null)`) has no ctor
