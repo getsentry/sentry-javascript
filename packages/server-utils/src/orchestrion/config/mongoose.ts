@@ -19,6 +19,7 @@ const module = { name: 'mongoose', versionRange: '>=5.9.7 <9.7.0' } as const;
 // at build time and stashes it on the query so the later `exec()` can parent
 // to where the query was *built*, not where it is awaited. `kind: 'Sync'`
 // so the returned thenable isn't mistaken for the traced operation's result.
+// They share one channel and one selector because the transform walks the whole file once per config entry.
 const CONTEXT_CAPTURE_QUERY_METHODS = [
   'find',
   'findOne',
@@ -28,7 +29,7 @@ const CONTEXT_CAPTURE_QUERY_METHODS = [
   'countDocuments',
   'distinct',
   'where',
-  '$where',
+  '\\$where',
   'findOneAndUpdate',
   'findOneAndDelete',
   'findOneAndReplace',
@@ -103,16 +104,20 @@ export const mongooseConfig = /* @__PURE__ */ (() =>
       module: { ...module, filePath: 'lib/model.js' },
       functionQuery: { expressionName: 'aggregate', kind: 'Sync' },
     },
-    ...CONTEXT_CAPTURE_QUERY_METHODS.map(methodName => ({
-      channelName: `ctx_${methodName}`,
+    {
+      channelName: 'query_build',
       module: { ...module, filePath: 'lib/query.js' },
-      functionQuery: { expressionName: methodName, kind: 'Sync' as const },
-    })),
+      astQuery: `AssignmentExpression[left.property.name=/^(${CONTEXT_CAPTURE_QUERY_METHODS.join('|')})$/] > FunctionExpression`,
+      // `expressionName` gives subscribers `self` before the call, not just after. `astQuery` still picks the
+      // functions, and `index: null` wraps all of them instead of only the first.
+      functionQuery: { expressionName: 'find', kind: 'Sync', index: null },
+    },
   ] satisfies InstrumentationConfig[])();
 
 export const mongooseModuleNames = /* @__PURE__ */ getModuleNames(mongooseConfig);
 
 export const mongooseChannels = {
+  MONGOOSE_QUERY_BUILD: 'orchestrion:mongoose:query_build',
   MONGOOSE_QUERY_EXEC: 'orchestrion:mongoose:query_exec',
   MONGOOSE_AGGREGATE_EXEC: 'orchestrion:mongoose:aggregate_exec',
   MONGOOSE_MODEL_SAVE: 'orchestrion:mongoose:model_save',
@@ -121,12 +126,3 @@ export const mongooseChannels = {
   MONGOOSE_MODEL_REMOVE: 'orchestrion:mongoose:model_remove',
   MONGOOSE_MODEL_AGGREGATE: 'orchestrion:mongoose:model_aggregate',
 } as const;
-
-/**
- * Fully-qualified names of the context-capture channels, derived from the
- * same method list the transform config uses so the two can't drift. The
- * subscriber subscribes to all of them uniformly to stash the build-time
- * parent span (see `mongooseChannels` for the span-creating channels).
- */
-export const MONGOOSE_CONTEXT_CAPTURE_CHANNELS = /* @__PURE__ */ ((): string[] =>
-  CONTEXT_CAPTURE_QUERY_METHODS.map(methodName => `orchestrion:mongoose:ctx_${methodName}`))();
