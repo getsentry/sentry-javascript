@@ -1,7 +1,8 @@
 import { captureException, getIsolationScope, isAlreadyCaptured, withScope } from '@sentry/core';
 import type { NextPageContext } from 'next';
-import { flushSafelyWithTimeout, waitUntil } from '../utils/responseEnd';
 import { pagesRouterRequestToRequestData } from '../utils/pagesRouterRequestToRequestData';
+
+// Shared: the client exports this as is, and the server version in `../server/pages-router-instrumentation/_error.ts` adds a flush to it.
 
 type ContextOrProps = {
   req?: NextPageContext['req'];
@@ -42,8 +43,6 @@ export async function captureUnderscoreErrorException(contextOrProps: ContextOrP
   // If the error was already captured (e.g., by wrapped functions in data fetchers),
   // return the existing event ID instead of capturing it again (needed for lastEventId() to work)
   if (err && isAlreadyCaptured(err)) {
-    waitUntil(flushSafelyWithTimeout());
-
     const storedEventId =
       typeof err === 'object' ? (err as unknown as Record<string, unknown>).__sentry_event_id__ : undefined;
 
@@ -73,8 +72,6 @@ export async function captureUnderscoreErrorException(contextOrProps: ContextOrP
       },
     });
   });
-
-  waitUntil(flushSafelyWithTimeout());
 
   return eventId;
 }

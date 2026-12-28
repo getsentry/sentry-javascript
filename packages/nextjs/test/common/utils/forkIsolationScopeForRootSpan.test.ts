@@ -1,7 +1,7 @@
 import { getCapturedScopesOnSpan, getIsolationScope, SentrySpan, startSpan, withActiveSpan } from '@sentry/core';
 import { describe, expect, it, vi } from 'vitest';
 import { ATTR_NEXT_SPAN_TYPE } from '../../../src/common/nextSpanAttributes';
-import { maybeForkIsolationScopeForRootSpan } from '../../../src/common/utils/forkIsolationScopeForRootSpan';
+import { maybeForkIsolationScopeForRootSpan } from '../../../src/common/server/utils/forkIsolationScopeForRootSpan';
 
 const activeContextScopes = vi.hoisted(() => ({ isolationScope: undefined as unknown }));
 

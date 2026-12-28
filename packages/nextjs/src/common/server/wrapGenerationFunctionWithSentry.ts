@@ -9,13 +9,13 @@ import {
   SPAN_STATUS_OK,
   winterCGHeadersToDict,
 } from '@sentry/core';
-import type { GenerationFunctionContext } from '../common/types';
+import type { GenerationFunctionContext } from '../types';
 import {
   getAuthInterruptStatusCode,
   isNotFoundNavigationError,
   isPrerenderControlFlowError,
   isRedirectNavigationError,
-} from './nextNavigationErrorUtils';
+} from '../nextNavigationErrorUtils';
 import { flushSafelyWithTimeout, waitUntil } from './utils/responseEnd';
 
 /**

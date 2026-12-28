@@ -9,9 +9,9 @@ import {
   winterCGRequestToRequestData,
   withIsolationScope,
 } from '@sentry/core';
-import { getMiddlewareSegmentForPath } from './utils/middlewareSegmentName';
+import { getMiddlewareSegmentForPath } from '../utils/middlewareSegmentName';
 import { flushSafelyWithTimeout, waitUntil } from './utils/responseEnd';
-import type { EdgeRouteHandler } from '../edge/types';
+import type { EdgeRouteHandler } from '../../edge/types';
 
 /**
  * Wraps Next.js middleware with Sentry error instrumentation.

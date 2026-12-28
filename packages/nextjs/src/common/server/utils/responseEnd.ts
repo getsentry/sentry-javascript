@@ -11,8 +11,8 @@ import {
 } from '@sentry/core';
 import { vercelWaitUntil } from '@sentry/core/server';
 import type { ServerResponse } from 'http';
-import { DEBUG_BUILD } from '../debug-build';
-import type { ResponseEndMethod, WrappedResponseEndMethod } from '../types';
+import { DEBUG_BUILD } from '../../debug-build';
+import type { ResponseEndMethod, WrappedResponseEndMethod } from '../../types';
 
 /**
  * Wrap `res.end()` so that it ends the span and flushes events before letting the request finish.

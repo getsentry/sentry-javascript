@@ -2,13 +2,13 @@ import { HTTP_TARGET, URL_FULL, URL_PATH, SENTRY_ORIGIN } from '@sentry/conventi
 import type { Client, ClientOptions, RawAttributes } from '@sentry/core';
 import { normalizeTunnelBasePath, escapeStringForRegex, getClient, isSentryRequestUrl, type Span } from '@sentry/core';
 import { getServedTunnel } from '@sentry/core/server';
-import { ATTR_NEXT_ROUTE, ATTR_NEXT_SPAN_TYPE } from '../nextSpanAttributes';
+import { ATTR_NEXT_ROUTE, ATTR_NEXT_SPAN_TYPE } from '../../nextSpanAttributes';
 import {
   getTunnelRouteRequestPattern,
   isPathnameUnderSentryTunnelRoute,
   TUNNEL_ROUTE_HANDLER_PATH,
-} from './tunnelPathnameMatch';
-import { TRANSACTION_ATTR_SHOULD_DROP_TRANSACTION } from '../span-attributes-with-logic-attached';
+} from '../../utils/tunnelPathnameMatch';
+import { TRANSACTION_ATTR_SHOULD_DROP_TRANSACTION } from '../../span-attributes-with-logic-attached';
 
 /**
  * The paths of the managed tunnel the client serves, with the `basePath`: the ones derived from the DSNs, or the fixed

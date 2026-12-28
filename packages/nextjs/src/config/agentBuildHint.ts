@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { ModuleParser } from '@sentry/bundler-plugins/rewriter';
 import { loadParser, parseModule } from '@sentry/bundler-plugins/rewriter';
-import { codingAgentHint, mayShowHint, ownHint, safely, writeHint } from '../common/agentHint';
+import { codingAgentHint, mayShowHint, ownHint, safely, writeHint } from '../common/server/agentHint';
 
 const CONFIG_FILES = /^(instrumentation(-client)?|sentry\.(server|edge|client)\.config)\.[cm]?[jt]s$/;
 const SERVER_CONFIG_FILES = /^(instrumentation|sentry\.server\.config)\.[cm]?[jt]s$/;

@@ -14,14 +14,14 @@ import {
   startSpan,
   withIsolationScope,
 } from '@sentry/core';
-import { flushSafelyWithTimeout, waitUntil } from '../common/utils/responseEnd';
-import { DEBUG_BUILD } from './debug-build';
+import { flushSafelyWithTimeout, waitUntil } from './utils/responseEnd';
+import { DEBUG_BUILD } from '../debug-build';
 import {
   getAuthInterruptStatusCode,
   isNotFoundNavigationError,
   isPrerenderControlFlowError,
   isRedirectNavigationError,
-} from './nextNavigationErrorUtils';
+} from '../nextNavigationErrorUtils';
 import {
   CODE_FUNCTION_NAME,
   SENTRY_DESCRIPTION,
