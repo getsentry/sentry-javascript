@@ -1,6 +1,6 @@
 import { GLOBAL_OBJ } from '@sentry/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { waitUntil } from '../../../src/common/utils/responseEnd';
+import { waitUntil } from '../../../src/common/server/utils/responseEnd';
 
 vi.mock('@sentry/core', async () => {
   const actual = await vi.importActual('@sentry/core');

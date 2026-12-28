@@ -33,7 +33,7 @@ import {
   normalizeLangChainMessages,
 } from '../langchain/utils';
 import { LANGGRAPH_ORIGIN } from './constants';
-import type { CompiledGraph, LangGraphOptions, LangGraphTool } from './types';
+import type { CompiledGraph, LangGraphOptions, LangGraphTool, LangGraphToolDefinition } from './types';
 
 /**
  * Extract LLM model object from createReactAgent params
@@ -245,7 +245,7 @@ export function extractModelMetadata(span: Span, message: LangChainMessage): voi
  *
  * Tools are stored in: compiledGraph.builder.nodes.tools.runnable.tools
  */
-export function extractToolsFromCompiledGraph(compiledGraph: CompiledGraph): unknown[] | null {
+export function extractToolsFromCompiledGraph(compiledGraph: CompiledGraph): LangGraphToolDefinition[] | null {
   if (!compiledGraph.builder?.nodes?.tools?.runnable?.tools) {
     return null;
   }
@@ -262,6 +262,17 @@ export function extractToolsFromCompiledGraph(compiledGraph: CompiledGraph): unk
     description: tool.lc_kwargs?.description,
     schema: tool.lc_kwargs?.schema,
   }));
+}
+
+/**
+ * Serializes tool definitions, and leaves out only the schemas that cannot be serialized. Tools hold the raw schema
+ * object, and a zod 4 schema can contain a BigInt or reference itself.
+ */
+export function stringifyToolDefinitions(tools: LangGraphToolDefinition[]): string | undefined {
+  return stringify(
+    tools,
+    () => stringify(tools.map(tool => (stringify(tool.schema, '') ? tool : { ...tool, schema: undefined }))) as string,
+  );
 }
 
 /**

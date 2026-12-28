@@ -19,6 +19,6 @@
   },
   "dependencies": {
     "@sentry/browser": "file:../../packed/sentry-browser-packed.tgz",
-    "@sentry/vite-plugin": "^5.4.1"
+    "@sentry/vite-plugin": "file:../../packed/sentry-vite-plugin-packed.tgz"
   }
 }

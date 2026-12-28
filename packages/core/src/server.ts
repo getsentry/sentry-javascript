@@ -6,6 +6,7 @@
 
 export type { ServerRuntimeClientOptions } from './server-runtime-client';
 export { ServerRuntimeClient } from './server-runtime-client';
+export { resolveDataCollectionOptions } from './utils/data-collection/resolveDataCollectionOptions';
 export type { TunnelRequestLike } from './utils/tunnel';
 export { getServedTunnel, handleServedTunnelRequest, isServedTunnelRequest, isTunnelRequest } from './utils/tunnel';
 export { httpServerHandlesTunnel, setNodeTunnelHandler } from './utils/tunnelStore';
@@ -48,6 +49,7 @@ export {
 } from './integrations/http/server-transaction-event';
 export { recordRequestSession, startRequestSession } from './integrations/http/record-request-session';
 export { getClientIPAddress } from './utils/clientIPAddress';
+export { filterCollectedUserAgent } from './utils/data-collection/filterCollectedUserAgent';
 export { addOutgoingRequestBreadcrumb } from './integrations/http/add-outgoing-request-breadcrumb';
 export {
   getRequestUrl,

@@ -18,9 +18,13 @@ import type { Client } from '@sentry/core';
 import { describe, expect, test } from 'vitest';
 import { getHttpRequestAttributes, getHttpResponseAttributes } from '../src/httpEventAttributes';
 
-function makeClient(userInfo: boolean): Client {
+function makeClient(userInfo: boolean, collectRequestHeaders = true): Client {
   return {
-    getDataCollectionOptions: () => ({ userInfo, urlQueryParams: true }),
+    getDataCollectionOptions: () => ({
+      userInfo,
+      urlQueryParams: true,
+      httpHeaders: { request: collectRequestHeaders, response: true },
+    }),
   } as unknown as Client;
 }
 
@@ -174,6 +178,10 @@ describe('getHttpRequestAttributes', () => {
   test('omits client.address when user info is not collected', () => {
     expect(getHttpRequestAttributes(functionUrlEvent, makeClient(false))[CLIENT_ADDRESS]).toBeUndefined();
     expect(getHttpRequestAttributes(functionUrlEvent, undefined)[CLIENT_ADDRESS]).toBeUndefined();
+  });
+
+  test('omits the user agent when request headers are not collected', () => {
+    expect(getHttpRequestAttributes(functionUrlEvent, makeClient(true, false))[USER_AGENT_ORIGINAL]).toBeUndefined();
   });
 
   test('takes the route template from an HTTP API route key', () => {

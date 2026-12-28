@@ -524,7 +524,7 @@ export interface ReplayContainer {
   getContext(): InternalEventContext;
   initializeSampling(): void;
   start(): void;
-  stop(options?: { reason?: ReplayStopReason; forceFlush?: boolean }): Promise<void>;
+  stop(options?: { reason?: ReplayStopReason; forceFlush?: boolean; replayId?: string }): Promise<void>;
   pause(): void;
   resume(): void;
   startRecording(): void;

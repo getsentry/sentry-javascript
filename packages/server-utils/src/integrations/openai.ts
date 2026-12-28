@@ -6,7 +6,7 @@ import { getGenAiSpanOp, getRequestSignal, markCancelledIfAborted, resolveGenAiC
 import { addRequestAttributes, extractRequestAttributes } from '../ai/openai';
 import { wrapApiPromiseResponse } from '../ai/core/apiPromise';
 import { type GenAiSpanResult, runGenAiSpanEnd, runGenAiSpanStart } from '../ai/core/span-hooks';
-import { instrumentStream } from '../ai/openai/streaming';
+import { instrumentStreamInPlace } from '../ai/openai/streaming';
 import type { OpenAiCallInfo, OpenAiOptions } from '../ai/openai/types';
 import { addResponseAttributes } from '../ai/openai/utils';
 import { shouldSkipAiProviderSpan } from '../ai/pi-ai/providers';
@@ -113,38 +113,14 @@ function createGenAiSpan(data: OpenAiChannelContext, operation: string, options:
   return span;
 }
 
-type AsyncIterableStream = { [Symbol.asyncIterator]: () => AsyncIterator<unknown> };
-
-function isAsyncIterable(value: unknown): value is AsyncIterableStream {
-  return !!value && typeof (value as AsyncIterableStream)[Symbol.asyncIterator] === 'function';
-}
-
-/**
- * For a streaming `create({ stream: true })` the result is a `Stream` the caller consumes later. We can't
- * swap what `create` returns, but the `Stream` in `data.result` is the same instance the caller holds and
- * we observe it before the caller iterates — so we patch its async iterator in place to run through
- * `instrumentStream`, which accumulates the streamed attributes and ends the span when iteration finishes.
- * Only a streaming call resolves to an async-iterable, so that check alone distinguishes it. Returns `true`
- * to hand span-ending ownership to `instrumentStream`; `false` for non-streaming/errored results, which end
- * via the normal `beforeSpanEnd` path.
- */
 function wrapStreamResult(span: Span, data: OpenAiChannelContext): boolean {
-  const result = data.result;
-  if (!isAsyncIterable(result)) {
-    return false;
-  }
-
-  const iterate = result[Symbol.asyncIterator].bind(result);
-  const instrumented = instrumentStream(
-    { [Symbol.asyncIterator]: iterate },
+  return instrumentStreamInPlace(
+    data.result,
     span,
     !!data._sentryRecordOutputs,
     getRequestSignal(data.arguments?.[1]),
     data._sentryOnSpanEnd,
   );
-  result[Symbol.asyncIterator] = () => instrumented;
-
-  return true;
 }
 
 /**

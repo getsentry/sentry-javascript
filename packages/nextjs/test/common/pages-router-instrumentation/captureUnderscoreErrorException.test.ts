@@ -29,11 +29,6 @@ vi.mock('@sentry/core', async () => {
   };
 });
 
-vi.mock('../../../src/common/utils/responseEnd', () => ({
-  flushSafelyWithTimeout: vi.fn(() => Promise.resolve()),
-  waitUntil: vi.fn(),
-}));
-
 describe('captureUnderscoreErrorException', () => {
   beforeEach(() => {
     vi.clearAllMocks();

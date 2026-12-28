@@ -147,7 +147,8 @@ export function nodeStackLineParser(getModule?: GetModuleFn): StackLineParser {
 }
 
 function _parseIntOrUndefined(input: string | undefined): number | undefined {
-  return parseInt(input || '', 10) || undefined;
+  const n = parseInt(input ?? '', 10);
+  return isNaN(n) ? undefined : n;
 }
 
 function _safeDecodeURI(filename: string): string | undefined {

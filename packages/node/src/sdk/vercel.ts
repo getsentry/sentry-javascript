@@ -1,5 +1,5 @@
 import type { Client, Span } from '@sentry/core';
-import { getActiveSpan, getRootSpan, GLOBAL_OBJ, SentryNonRecordingSpan, spanToJSON } from '@sentry/core';
+import { getActiveSpan, getRootSpan, GLOBAL_OBJ, spanIsSentrySpan, spanToJSON } from '@sentry/core';
 import type { HttpServerResponse } from '@sentry/core/server';
 import { _INTERNAL_safeUnref } from '@sentry/core/server';
 import { subscribeDiagnosticsChannel } from '@sentry/server-utils';
@@ -95,7 +95,8 @@ function waitForRequestEnd(
 }
 
 // `isRecording()` is also `false` for unsampled spans that still run. Their end can send telemetry, e.g. the check-in of
-// a cron job.
+// a cron job. Only a `SentrySpan` emits `spanEnd`. The active span can also be a placeholder, e.g. for the remote parent
+// of a request with trace headers.
 function willReportSpanEnd(span: Span): boolean {
-  return !(span instanceof SentryNonRecordingSpan) && !spanToJSON(span).end_timestamp;
+  return spanIsSentrySpan(span) && !spanToJSON(span).end_timestamp;
 }
