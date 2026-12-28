@@ -13,14 +13,16 @@ export type SentrySvelteKitPluginOptions = BuildTimeOptionsBase & {
    * The Sentry plugin will automatically instrument certain parts of your SvelteKit application at build time.
    * Set this option to `false` to disable this behavior or what is intrumented by passing an object.
    *
-   * Auto instrumentation includes:
-   * - Universal `load` functions in `+page.(js|ts)` files
-   * - Server-only `load` functions in `+page.server.(js|ts)` files
-   * - Request handlers in `+server.(js|ts)` files
-   * - `handle` and `handleError` in the server hooks file
-   * - `handleError` in the client hooks file
+   * On by default:
+   * - `load`: universal `load` functions in `+page.(js|ts)` files
+   * - `serverLoad`: server-only `load` functions in `+page.server.(js|ts)` files
    *
-   * @default true (meaning, the plugin will instrument all of the above)
+   * Off by default:
+   * - `serverRoute`: request handlers in `+server.(js|ts)` files
+   * - `serverHooks`: `handle` and `handleError` in the server hooks file
+   * - `clientHooks`: `handleError` in the client hooks file
+   *
+   * @default true (meaning, each of the above has its default)
    */
   autoInstrument?: AutoInstrumentOption<AutoInstrumentSelection>;
 

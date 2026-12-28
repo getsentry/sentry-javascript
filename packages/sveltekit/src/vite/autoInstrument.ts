@@ -39,7 +39,7 @@ export type AutoInstrumentSelection = {
    * If this flag is `true`, the Sentry plugins will automatically instrument the request handlers
    * (`GET`, `POST`, `fallback`, ...) exported from your `+server.(js|ts)` files.
    *
-   * @default true
+   * @default false
    */
   serverRoute: boolean;
 
@@ -48,7 +48,7 @@ export type AutoInstrumentSelection = {
    * handler of `handle`, and wrap `handleError` with `handleErrorWithSentry`, in your server hooks
    * file. A hook that is missing is added.
    *
-   * @default true
+   * @default false
    */
   serverHooks: boolean;
 
@@ -56,7 +56,7 @@ export type AutoInstrumentSelection = {
    * If this flag is `true`, the Sentry plugins will automatically wrap `handleError` with
    * `handleErrorWithSentry` in your client hooks file. A hook that is missing is added.
    *
-   * @default true
+   * @default false
    */
   clientHooks: boolean;
 };
@@ -65,9 +65,9 @@ export type AutoInstrumentSelection = {
 export const AUTO_INSTRUMENT_DEFAULTS: AutoInstrumentSelection = {
   load: true,
   serverLoad: true,
-  serverRoute: true,
-  serverHooks: true,
-  clientHooks: true,
+  serverRoute: false,
+  serverHooks: false,
+  clientHooks: false,
 };
 
 type AutoInstrumentPluginOptions = Partial<AutoInstrumentSelection> & {

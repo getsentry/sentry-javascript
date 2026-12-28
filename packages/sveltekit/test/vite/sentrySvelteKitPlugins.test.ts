@@ -269,7 +269,7 @@ describe('sentrySvelteKit()', () => {
       autoInstrument: {
         load: true,
         serverLoad: false,
-        serverHooks: false,
+        serverHooks: true,
       },
       // just to ignore the source maps plugin:
       autoUploadSourceMaps: false,
@@ -281,9 +281,9 @@ describe('sentrySvelteKit()', () => {
       debug: true,
       load: true,
       serverLoad: false,
-      serverRoute: true,
-      serverHooks: false,
-      clientHooks: true,
+      serverRoute: false,
+      serverHooks: true,
+      clientHooks: false,
       getKitConfig: expect.any(Function),
     });
   });
@@ -296,9 +296,9 @@ describe('sentrySvelteKit()', () => {
       debug: false,
       load: true,
       serverLoad: false,
-      serverRoute: true,
-      serverHooks: true,
-      clientHooks: true,
+      serverRoute: false,
+      serverHooks: false,
+      clientHooks: false,
       getKitConfig: expect.any(Function),
     });
   });

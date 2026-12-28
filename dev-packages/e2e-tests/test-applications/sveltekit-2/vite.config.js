@@ -6,6 +6,7 @@ export default defineConfig({
   plugins: [
     sentrySvelteKit({
       autoUploadSourceMaps: false,
+      autoInstrument: { serverRoute: true, serverHooks: true, clientHooks: true },
     }),
     sveltekit(),
   ],
