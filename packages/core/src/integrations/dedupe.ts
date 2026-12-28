@@ -1,9 +1,11 @@
 import { DEBUG_BUILD } from '../debug-build';
 import { defineIntegration } from '../integration';
+import type { Scope } from '../scope';
 import type { Event } from '../types/event';
 import type { IntegrationFn } from '../types/integration';
 import { debug } from '../utils/debug-logger';
-import { isNeverSent } from '../utils/dedupeContext';
+import { getDedupeContext, isNeverSent } from '../utils/dedupeContext';
+import { hasUnhandledException } from '../utils/misc';
 
 const INTEGRATION_NAME = 'Dedupe' as const;
 
@@ -13,6 +15,8 @@ type SerializedEvent = [messageWithStack?: string, exceptionsWithStack?: string]
 const _dedupeIntegration = (() => {
   // Strings instead of the event itself, so later processors and `beforeSend` cannot change them by mutating the event.
   let previousSerializedEvent: SerializedEvent = [];
+  // Isolation scopes (e.g. requests) that already had a copy of the previous event.
+  let previousEventScopes = new WeakSet<Scope>();
 
   return {
     name: INTEGRATION_NAME,
@@ -23,15 +27,26 @@ const _dedupeIntegration = (() => {
         return currentEvent;
       }
 
+      const context = getDedupeContext(hint);
       const serializedEvent = _serializeEvent(currentEvent);
       if (_isSameEvent(serializedEvent, previousSerializedEvent)) {
         DEBUG_BUILD && debug.warn('Event dropped due to being a duplicate of previously captured event.');
+        // A later copy in the same isolation scope cannot change the session status, unless it is unhandled.
+        if (
+          context?.mode === 'mark' &&
+          (!previousEventScopes.has(context.isolationScope) || hasUnhandledException(currentEvent, hint))
+        ) {
+          previousEventScopes.add(context.isolationScope);
+          context.isDuplicate = true;
+          return currentEvent;
+        }
         return null;
       }
 
       // An error that is never sent (e.g. sampled out) must not make a later copy of it a duplicate.
       if (!isNeverSent(hint)) {
         previousSerializedEvent = serializedEvent;
+        previousEventScopes = new WeakSet(context ? [context.isolationScope] : []);
       }
       return currentEvent;
     },

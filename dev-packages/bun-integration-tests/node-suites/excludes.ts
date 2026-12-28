@@ -184,6 +184,7 @@ const HTTP_SERVER_SPANS_DIFFER = ['suites/tracing/httpIntegration/test.ts'];
 export const NO_EXPRESS_INSTRUMENTATION = [
   'suites/sessions/crashed-session-aggregate/test.ts',
   'suites/sessions/errored-session-aggregate/test.ts',
+  'suites/sessions/sampled-errors-session-aggregate/test.ts',
   'suites/tracing/httpIntegration-streamed/test.ts',
   'suites/tracing/ignoreSpans/attributes/test.ts',
   'suites/tracing/ignoreSpans/children/test.ts',
