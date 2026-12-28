@@ -133,7 +133,7 @@ async function createNestApp(
   }, ctx);
 
   decorate = options?.instrument?.instanceDecorator;
-  if(!options || !decorate) {
+  if (!options || !decorate) {
     throw new Error('NestFactory.create options has no instance decorator');
   }
 
@@ -743,7 +743,7 @@ describe('NestJS orchestrion subscriber: instance discovery', () => {
     it('does not replace methods on built-in prototypes', async () => {
       installTestAsyncContextStrategy();
       initTestClient();
-    setInstanceDiscoveryOptions(getClient()!, { traceUndecoratedComponents: true });
+      setInstanceDiscoveryOptions(getClient()!, { traceUndecoratedComponents: true });
       subscribeToNestChannels();
       const { decorate } = await createNestApp([class AppModule {}]);
 
