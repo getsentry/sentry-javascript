@@ -1,9 +1,20 @@
 import type { Span } from '@sentry/core';
-import { getActiveSpan, isThenable, startInactiveSpan, startSpan, startSpanManual, withActiveSpan } from '@sentry/core';
+import {
+  captureException,
+  getActiveSpan,
+  isObjectLike,
+  isThenable,
+  startInactiveSpan,
+  startSpan,
+  startSpanManual,
+  withActiveSpan,
+} from '@sentry/core';
+import type { ReflectWithMetadata } from '../helpers';
+import { filterReportsExceptions, isExpectedError } from '../helpers';
 import type { AnyFn } from './helpers';
 import type { Observable } from '../observable';
 import { instrumentObservable } from '../observable';
-import { getMiddlewareSpanOptions, getNextProxy, isTargetPatched } from './helpers';
+import { getMiddlewareSpanOptions, getNextProxy, isAnsweredBelow500, isTargetPatched } from './helpers';
 import type { CallHandler, CatchTarget, InjectableTarget, MinimalNestJsExecutionContext } from './types';
 
 /**
@@ -196,10 +207,64 @@ export function patchInjectableTarget(
   }
 }
 
+// `@nestjs/common`'s metadata key for the exception types that `@Catch()` names.
+const FILTER_CATCH_EXCEPTIONS = '__filterCatchExceptions__';
+
+// The origin of the exception filter span, as the errors spec asks.
+const EXCEPTION_FILTER_MECHANISM_TYPE = 'auto.middleware.nestjs.exception_filter';
+
+/**
+ * Whether Nest gives each exception to `filter`, because its `@Catch()` names no types.
+ * Reads the types where Nest does: Nest >=11.2 first looks at the prototype, older versions only at the class.
+ */
+function isCatchAllFilter(filter: object): boolean {
+  const R = Reflect as ReflectWithMetadata;
+  if (typeof R.getMetadata !== 'function') {
+    return false;
+  }
+  const proto: unknown = Object.getPrototypeOf(filter);
+  const ctor: unknown = filter.constructor;
+  const exceptionTypes =
+    (isObjectLike(proto) ? R.getMetadata(FILTER_CATCH_EXCEPTIONS, proto) : undefined) ??
+    (typeof ctor === 'function' ? R.getMetadata(FILTER_CATCH_EXCEPTIONS, ctor) : undefined);
+  return Array.isArray(exceptionTypes) && exceptionTypes.length === 0;
+}
+
+/**
+ * Whether the SDK reports each exception in the `catch` method of `filter`. The default filters of Nest use this
+ * to not report the exception again when such a filter calls `super.catch()`.
+ */
+export function catchAllFilterReportsExceptions(filter: unknown): boolean {
+  return (
+    isObjectLike(filter) &&
+    typeof filter.catch === 'function' &&
+    methodProxies.has(filter.catch) &&
+    isCatchAllFilter(filter)
+  );
+}
+
+function reportCatchAllFilterException(filter: unknown, exception: unknown): void {
+  // With `super.catch()`, a filter that extends `BaseExceptionFilter` gives the exception to Nest. The HTTP hook
+  // then skips this filter, so the 4xx check of that hook must also apply here.
+  if (
+    !isObjectLike(filter) ||
+    !isCatchAllFilter(filter) ||
+    filterReportsExceptions(filter) ||
+    isExpectedError(exception) ||
+    isAnsweredBelow500(filter, exception)
+  ) {
+    return;
+  }
+  captureException(exception, { mechanism: { handled: false, type: EXCEPTION_FILTER_MECHANISM_TYPE } });
+}
+
 /**
  * Patch an exception filter's prototype `catch` so each invocation opens an
- * `exception_filter` span. The runtime guard (exception + host present) avoids
- * false positives.
+ * `exception_filter` span. The runtime guard (host present) avoids false
+ * positives.
+ *
+ * A catch-all filter (empty `@Catch()`) also reports the exception, because the default filters of Nest do not
+ * get it.
  */
 export function patchCatchTarget(target: CatchTarget): void {
   const proto = target?.prototype;
@@ -214,12 +279,15 @@ export function patchCatchTarget(target: CatchTarget): void {
   proto.catch = createMethodProxy(proto.catch, {
     apply: (originalCatch, thisArg, args) => {
       const [exception, host] = args as unknown[];
-      if (!exception || !host) {
+      if (!host) {
         return originalCatch.apply(thisArg, args);
       }
-      return startSpan(getMiddlewareSpanOptions(target, undefined, 'exception_filter'), () =>
-        originalCatch.apply(thisArg, args),
-      );
+      const run = (): unknown => {
+        reportCatchAllFilterException(thisArg, exception);
+        return originalCatch.apply(thisArg, args);
+      };
+      // A falsy exception gets no span, but Nest still gives it to the filter.
+      return exception ? startSpan(getMiddlewareSpanOptions(target, undefined, 'exception_filter'), run) : run();
     },
   }) as CatchTarget['prototype']['catch'];
 }

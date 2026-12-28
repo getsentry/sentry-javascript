@@ -3,6 +3,47 @@ import { collectStreamedSpansUntilSegment, waitForError } from '@sentry-internal
 
 const APP_NAME = 'nestjs-with-submodules';
 
+// The SDK cannot mark a primitive as captured, so only the filter check in the SDK prevents a second event.
+test('Sends a thrown string to Sentry only once when a catch-all filter calls super.catch()', async ({ baseURL }) => {
+  const mechanismTypes: (string | undefined)[] = [];
+
+  const nextErrorPromise = waitForError(APP_NAME, event => {
+    const exception = event.exception?.values?.[0];
+    if (exception?.value === 'This is a thrown string') {
+      mechanismTypes.push(exception.mechanism?.type);
+    }
+    return exception?.value === 'This is an exception with id after-string';
+  });
+
+  const response = await fetch(`${baseURL}/test-string-exception-super-filter`);
+  expect(response.status).toBe(500);
+
+  await fetch(`${baseURL}/flush`);
+  await fetch(`${baseURL}/test-exception/after-string`);
+  await nextErrorPromise;
+
+  expect(mechanismTypes).toEqual(['auto.middleware.nestjs.exception_filter']);
+});
+
+test('Does not send errors to Sentry that a catch-all filter gives to Nest for a 4xx status', async ({ baseURL }) => {
+  const errorValues: (string | undefined)[] = [];
+
+  const nextErrorPromise = waitForError(APP_NAME, event => {
+    const value = event.exception?.values?.[0]?.value;
+    errorValues.push(value);
+    return value === 'This is an exception with id after-413';
+  });
+
+  const response = await fetch(`${baseURL}/test-4xx-exception-super-filter`);
+  expect(response.status).toBe(413);
+
+  await fetch(`${baseURL}/flush`);
+  await fetch(`${baseURL}/test-exception/after-413`);
+  await nextErrorPromise;
+
+  expect(errorValues).toEqual(['This is an exception with id after-413']);
+});
+
 test('Sends unexpected exception to Sentry if thrown in module with global filter', async ({ baseURL }) => {
   const errorEventPromise = waitForError(APP_NAME, event => {
     return !event.type && event.exception?.values?.[0]?.value === 'This is an uncaught exception!';

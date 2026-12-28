@@ -13,8 +13,9 @@ export type NestIntegrationOptions = NestCronMonitoringOptions;
  * (`@nestjs/event-emitter`) and queues (`@nestjs/bullmq`).
  *
  * Also reports the errors in HTTP, GraphQL, WebSocket (`@nestjs/websockets` v8–v12) and microservice
- * (`@nestjs/microservices` v8–v12) handlers that no exception filter of the app handles, except Nest's own exceptions
- * (`HttpException`, `WsException`, `RpcException`, `IntrinsicException`) and errors with a 4xx response.
+ * (`@nestjs/microservices` v8–v12) handlers that no exception filter of the app handles, or that an exception filter
+ * with an empty `@Catch()` handles. Nest's own exceptions (`HttpException`, `WsException`, `RpcException`,
+ * `IntrinsicException`) and errors with a 4xx response are not reported.
  */
 export const nestIntegration = defineIntegration((options: NestIntegrationOptions = {}) => {
   return {

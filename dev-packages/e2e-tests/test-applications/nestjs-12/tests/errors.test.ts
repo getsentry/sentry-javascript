@@ -158,6 +158,24 @@ test('Global exception filter registered in main module is applied and exception
   expect(errorEventOccurred).toBe(false);
 });
 
+test('Sends exception to Sentry if a catch-all filter handles it', async ({ baseURL }) => {
+  const errorEventPromise = waitForError(APP_NAME, event => {
+    return !event.type && event.exception?.values?.[0]?.value === 'This is an exception handled by a catch-all filter';
+  });
+
+  const response = await fetch(`${baseURL}/example-exception-catch-all-filter`);
+  expect(response.status).toBe(501);
+
+  const errorEvent = await errorEventPromise;
+
+  expect(errorEvent.exception?.values).toHaveLength(1);
+  expect(errorEvent.exception?.values?.[0]?.mechanism).toEqual({
+    handled: false,
+    type: 'auto.middleware.nestjs.exception_filter',
+  });
+  expect(errorEvent.transaction).toBe('GET /example-exception-catch-all-filter');
+});
+
 test('Local exception filter registered in main module is applied and exception is not sent to Sentry', async ({
   baseURL,
 }) => {

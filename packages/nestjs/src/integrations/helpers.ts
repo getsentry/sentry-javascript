@@ -153,6 +153,21 @@ export function isTargetPatched(target: object, flag: 'sentryPatchedInjectable' 
   return false;
 }
 
+/**
+ * Whether Nest answers `exception` with the status of the exception, and that status is below 500.
+ *
+ * This asks the filter, because an error with a `statusCode` can still get a 500 response (e.g. an `AxiosError`).
+ */
+export function isAnsweredBelow500(filter: unknown, exception: unknown): boolean {
+  return (
+    isObjectLike(filter) &&
+    typeof filter.isHttpError === 'function' &&
+    !!filter.isHttpError(exception) &&
+    isObjectLike(exception) &&
+    Number(exception.statusCode) < 500
+  );
+}
+
 /** Origin for the app-creation / request-context / request-handler HTTP spans. */
 export const HTTP_ORIGIN = 'auto.http.nestjs';
 

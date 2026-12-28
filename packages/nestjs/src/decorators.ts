@@ -181,7 +181,11 @@ export function SentryTraced(op: string = 'function') {
 }
 
 /**
- * A decorator to wrap user-defined exception filters and add Sentry error reporting.
+ * Reports the exceptions that the decorated `catch` method of an exception filter gets, except Nest's own exceptions.
+ *
+ * Use it in a filter that names exception types, such as `@Catch(PaymentError)`. The SDK reports the exceptions of
+ * a filter with an empty `@Catch()` without this decorator. In an ESM app, keep it there if you cannot load
+ * `instrument.js` (containing `Sentry.init()`) with `node --import`.
  */
 export function SentryExceptionCaptured() {
   return function (target: unknown, propertyKey: string, descriptor: PropertyDescriptor) {

@@ -8,9 +8,9 @@ import { DEBUG_BUILD } from '../debug-build';
 import { filterReportsExceptions, isExpectedError, registerIntrinsicException } from '../helpers';
 import { registerCronMonitor } from './cron-monitoring';
 import type { AnyFn } from './helpers';
-import { isWrapped, markWrapped, setNestScheduleVersion } from './helpers';
+import { isAnsweredBelow500, isWrapped, markWrapped, setNestScheduleVersion } from './helpers';
 import type { CatchTarget, InjectableTarget, MinimalNestJsExecutionContext } from './types';
-import { patchCatchTarget, patchInjectableTarget } from './wrap-components';
+import { catchAllFilterReportsExceptions, patchCatchTarget, patchInjectableTarget } from './wrap-components';
 import {
   extractQueueName,
   MECHANISM_INTERVAL,
@@ -120,21 +120,6 @@ function loadIntrinsicException(): void {
   });
 }
 
-/**
- * Whether Nest answers `exception` with the status of the exception, and that status is below 500.
- *
- * This asks the filter, because an error with a `statusCode` can still get a 500 response (e.g. an `AxiosError`).
- */
-function isAnsweredBelow500(filter: unknown, exception: unknown): boolean {
-  return (
-    isObjectLike(filter) &&
-    typeof filter.isHttpError === 'function' &&
-    !!filter.isHttpError(exception) &&
-    isObjectLike(exception) &&
-    Number(exception.statusCode) < 500
-  );
-}
-
 type DefaultFilterMechanism = Pick<Mechanism, 'type' | 'data'>;
 
 /** The mechanism for an exception in a context that is not HTTP, RPC or WebSocket (`ExternalExceptionFilter`). */
@@ -171,7 +156,12 @@ function subscribeDefaultFilterChannel(
       // Node rethrows an error from a subscriber as an uncaught exception.
       try {
         const exception = data.arguments[exceptionIndex];
-        if (isExpectedError(exception) || filterReportsExceptions(data.self) || shouldIgnore(data.self, exception)) {
+        if (
+          isExpectedError(exception) ||
+          filterReportsExceptions(data.self) ||
+          catchAllFilterReportsExceptions(data.self) ||
+          shouldIgnore(data.self, exception)
+        ) {
           return;
         }
         const { type, ...mechanismRest } =
