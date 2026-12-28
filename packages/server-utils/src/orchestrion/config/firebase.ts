@@ -19,44 +19,51 @@ const FIRESTORE_OPERATIONS = [
   { functionName: 'deleteDoc', channelName: 'delete-doc' },
 ] as const;
 
-// firebase-functions v2 (CJS-only). The `onX` provider functions *register* a handler and return a
-// synchronous cloud function, so `Sync` is required — the span itself is opened later, when the handler
-// runs, by rewrapping the handler argument in the channel's `start` (see `./firebase/functions`). One
-// channel per faas trigger so the subscriber knows the trigger type without inspecting arguments.
-const FUNCTIONS_VERSION_RANGE = '>=6.0.0 <7';
+// The v2 functions of firebase-functions, which ships an ESM build next to the CJS one from 7.0.0. The `onX`
+// provider functions *register* a handler and return a synchronous cloud function, so `Sync` is required — the
+// span itself is opened later, when the handler runs, by rewrapping the handler argument in the channel's
+// `start` (see `./firebase/functions`). One channel per faas trigger so the subscriber knows the trigger type
+// without inspecting arguments.
+const FUNCTIONS_VERSION_RANGE = '>=6.0.0 <8';
+const FUNCTIONS_FILES = {
+  https: /^lib\/(?:esm\/)?v2\/providers\/https\.m?js$/,
+  firestore: /^lib\/(?:esm\/)?v2\/providers\/firestore\.m?js$/,
+  scheduler: /^lib\/(?:esm\/)?v2\/providers\/scheduler\.m?js$/,
+  storage: /^lib\/(?:esm\/)?v2\/providers\/storage\.m?js$/,
+};
 const FUNCTIONS_TRIGGERS = [
-  { file: 'lib/v2/providers/https.js', functionName: 'onRequest', channelName: 'http-request' },
-  { file: 'lib/v2/providers/https.js', functionName: 'onCall', channelName: 'http-call' },
-  { file: 'lib/v2/providers/firestore.js', functionName: 'onDocumentCreated', channelName: 'firestore-created' },
+  { file: FUNCTIONS_FILES.https, functionName: 'onRequest', channelName: 'http-request' },
+  { file: FUNCTIONS_FILES.https, functionName: 'onCall', channelName: 'http-call' },
+  { file: FUNCTIONS_FILES.firestore, functionName: 'onDocumentCreated', channelName: 'firestore-created' },
   {
-    file: 'lib/v2/providers/firestore.js',
+    file: FUNCTIONS_FILES.firestore,
     functionName: 'onDocumentCreatedWithAuthContext',
     channelName: 'firestore-created',
   },
-  { file: 'lib/v2/providers/firestore.js', functionName: 'onDocumentUpdated', channelName: 'firestore-updated' },
+  { file: FUNCTIONS_FILES.firestore, functionName: 'onDocumentUpdated', channelName: 'firestore-updated' },
   {
-    file: 'lib/v2/providers/firestore.js',
+    file: FUNCTIONS_FILES.firestore,
     functionName: 'onDocumentUpdatedWithAuthContext',
     channelName: 'firestore-updated',
   },
-  { file: 'lib/v2/providers/firestore.js', functionName: 'onDocumentDeleted', channelName: 'firestore-deleted' },
+  { file: FUNCTIONS_FILES.firestore, functionName: 'onDocumentDeleted', channelName: 'firestore-deleted' },
   {
-    file: 'lib/v2/providers/firestore.js',
+    file: FUNCTIONS_FILES.firestore,
     functionName: 'onDocumentDeletedWithAuthContext',
     channelName: 'firestore-deleted',
   },
-  { file: 'lib/v2/providers/firestore.js', functionName: 'onDocumentWritten', channelName: 'firestore-written' },
+  { file: FUNCTIONS_FILES.firestore, functionName: 'onDocumentWritten', channelName: 'firestore-written' },
   {
-    file: 'lib/v2/providers/firestore.js',
+    file: FUNCTIONS_FILES.firestore,
     functionName: 'onDocumentWrittenWithAuthContext',
     channelName: 'firestore-written',
   },
-  { file: 'lib/v2/providers/scheduler.js', functionName: 'onSchedule', channelName: 'scheduler' },
-  { file: 'lib/v2/providers/storage.js', functionName: 'onObjectFinalized', channelName: 'storage-finalized' },
-  { file: 'lib/v2/providers/storage.js', functionName: 'onObjectArchived', channelName: 'storage-archived' },
-  { file: 'lib/v2/providers/storage.js', functionName: 'onObjectDeleted', channelName: 'storage-deleted' },
+  { file: FUNCTIONS_FILES.scheduler, functionName: 'onSchedule', channelName: 'scheduler' },
+  { file: FUNCTIONS_FILES.storage, functionName: 'onObjectFinalized', channelName: 'storage-finalized' },
+  { file: FUNCTIONS_FILES.storage, functionName: 'onObjectArchived', channelName: 'storage-archived' },
+  { file: FUNCTIONS_FILES.storage, functionName: 'onObjectDeleted', channelName: 'storage-deleted' },
   {
-    file: 'lib/v2/providers/storage.js',
+    file: FUNCTIONS_FILES.storage,
     functionName: 'onObjectMetadataUpdated',
     channelName: 'storage-metadata-updated',
   },
