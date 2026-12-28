@@ -8,9 +8,14 @@ import { DEBUG_BUILD } from '../debug-build';
 import { filterReportsExceptions, isExpectedError, registerIntrinsicException } from '../helpers';
 import { registerCronMonitor } from './cron-monitoring';
 import type { AnyFn } from './helpers';
-import { isAnsweredBelow500, isWrapped, markWrapped, setNestScheduleVersion } from './helpers';
+import { getContextType, isWrapped, markWrapped, setNestScheduleVersion } from './helpers';
 import type { CatchTarget, InjectableTarget, MinimalNestJsExecutionContext } from './types';
-import { catchAllFilterReportsExceptions, patchCatchTarget, patchInjectableTarget } from './wrap-components';
+import {
+  catchAllFilterReportedExceptionOf,
+  catchAllFilterReportsExceptions,
+  patchCatchTarget,
+  patchInjectableTarget,
+} from './wrap-components';
 import {
   extractQueueName,
   MECHANISM_INTERVAL,
@@ -120,12 +125,26 @@ function loadIntrinsicException(): void {
   });
 }
 
+/**
+ * Whether Nest answers `exception` with the status of the exception, and that status is below 500.
+ *
+ * This asks the filter, because an error with a `statusCode` can still get a 500 response (e.g. an `AxiosError`).
+ */
+function isAnsweredBelow500(filter: unknown, exception: unknown): boolean {
+  return (
+    isObjectLike(filter) &&
+    typeof filter.isHttpError === 'function' &&
+    !!filter.isHttpError(exception) &&
+    isObjectLike(exception) &&
+    Number(exception.statusCode) < 500
+  );
+}
+
 type DefaultFilterMechanism = Pick<Mechanism, 'type' | 'data'>;
 
 /** The mechanism for an exception in a context that is not HTTP, RPC or WebSocket (`ExternalExceptionFilter`). */
 function getExternalContextMechanism(args: unknown[]): DefaultFilterMechanism {
-  const host = args[1];
-  const contextType = isObjectLike(host) && typeof host.getType === 'function' ? host.getType() : undefined;
+  const contextType = getContextType(args[1]);
   if (typeof contextType !== 'string') {
     return { type: 'auto.function.nestjs.default_filter' };
   }
@@ -160,6 +179,7 @@ function subscribeDefaultFilterChannel(
           isExpectedError(exception) ||
           filterReportsExceptions(data.self) ||
           catchAllFilterReportsExceptions(data.self) ||
+          data.arguments.some(catchAllFilterReportedExceptionOf) ||
           shouldIgnore(data.self, exception)
         ) {
           return;

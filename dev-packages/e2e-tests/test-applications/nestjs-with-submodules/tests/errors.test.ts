@@ -25,23 +25,22 @@ test('Sends a thrown string to Sentry only once when a catch-all filter calls su
   expect(mechanismTypes).toEqual(['auto.middleware.nestjs.exception_filter']);
 });
 
-test('Does not send errors to Sentry that a catch-all filter gives to Nest for a 4xx status', async ({ baseURL }) => {
-  const errorValues: (string | undefined)[] = [];
-
-  const nextErrorPromise = waitForError(APP_NAME, event => {
-    const value = event.exception?.values?.[0]?.value;
-    errorValues.push(value);
-    return value === 'This is an exception with id after-413';
+test('Sends an error to Sentry that a catch-all filter gets after the handler sent a 4xx response', async ({
+  baseURL,
+}) => {
+  const errorEventPromise = waitForError(APP_NAME, event => {
+    return !event.type && event.exception?.values?.[0]?.value === 'This is an exception after a 404 response';
   });
 
-  const response = await fetch(`${baseURL}/test-4xx-exception-super-filter`);
-  expect(response.status).toBe(413);
+  const response = await fetch(`${baseURL}/test-exception-after-response-super-filter`);
+  expect(response.status).toBe(404);
 
-  await fetch(`${baseURL}/flush`);
-  await fetch(`${baseURL}/test-exception/after-413`);
-  await nextErrorPromise;
+  const errorEvent = await errorEventPromise;
 
-  expect(errorValues).toEqual(['This is an exception with id after-413']);
+  expect(errorEvent.exception?.values?.[0]?.mechanism).toEqual({
+    handled: false,
+    type: 'auto.middleware.nestjs.exception_filter',
+  });
 });
 
 test('Sends unexpected exception to Sentry if thrown in module with global filter', async ({ baseURL }) => {

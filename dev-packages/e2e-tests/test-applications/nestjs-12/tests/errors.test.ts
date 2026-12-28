@@ -176,6 +176,48 @@ test('Sends exception to Sentry if a catch-all filter handles it', async ({ base
   expect(errorEvent.transaction).toBe('GET /example-exception-catch-all-filter');
 });
 
+test('Does not send errors to Sentry that a catch-all filter answers with a 4xx status', async ({ baseURL }) => {
+  let errorEventCount = 0;
+
+  const nextErrorPromise = waitForError(APP_NAME, event => {
+    const value = event.exception?.values?.[0]?.value;
+    if (value === 'This is a not found error handled by a catch-all filter') {
+      errorEventCount++;
+    }
+    return value === 'This is an exception with id after-not-found';
+  });
+
+  const response = await fetch(`${baseURL}/example-not-found-catch-all-filter`);
+  expect(response.status).toBe(404);
+
+  await fetch(`${baseURL}/flush`);
+  await fetch(`${baseURL}/test-exception/after-not-found`);
+  await nextErrorPromise;
+
+  expect(errorEventCount).toBe(0);
+});
+
+test('Sends only the event that a catch-all filter captures itself', async ({ baseURL }) => {
+  const stringEvents: { eventId?: string; feature?: unknown }[] = [];
+
+  const nextErrorPromise = waitForError(APP_NAME, event => {
+    const value = event.exception?.values?.[0]?.value;
+    if (value === 'This is a string captured by a catch-all filter') {
+      stringEvents.push({ eventId: event.event_id, feature: event.tags?.feature });
+    }
+    return value === 'This is an exception with id after-captured-string';
+  });
+
+  const response = await fetch(`${baseURL}/example-exception-capturing-filter`);
+  const { eventId } = await response.json();
+
+  await fetch(`${baseURL}/flush`);
+  await fetch(`${baseURL}/test-exception/after-captured-string`);
+  await nextErrorPromise;
+
+  expect(stringEvents).toEqual([{ eventId, feature: 'checkout' }]);
+});
+
 test('Local exception filter registered in main module is applied and exception is not sent to Sentry', async ({
   baseURL,
 }) => {

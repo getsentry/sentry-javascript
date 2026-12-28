@@ -1,4 +1,5 @@
-import { Controller, Get, Param, UseFilters } from '@nestjs/common';
+import { Controller, Get, Param, Res, UseFilters } from '@nestjs/common';
+import { Response } from 'express';
 import { flush } from '@sentry/nestjs';
 import { ExampleExceptionLocalFilter } from './example-local.exception';
 import { ExampleLocalFilter } from './example-local.filter';
@@ -19,11 +20,11 @@ export class AppController {
     throw 'This is a thrown string';
   }
 
-  @Get('test-4xx-exception-super-filter')
+  @Get('test-exception-after-response-super-filter')
   @UseFilters(ExampleSuperFilter)
-  test4xxExceptionSuperFilter() {
-    // The shape of an error from `http-errors`, which Nest answers with its `statusCode`.
-    throw Object.assign(new Error('This is a payload too large error'), { statusCode: 413 });
+  testExceptionAfterResponseSuperFilter(@Res() response: Response) {
+    response.status(404).json({ message: 'Not found' });
+    throw new Error('This is an exception after a 404 response');
   }
 
   @Get('flush')

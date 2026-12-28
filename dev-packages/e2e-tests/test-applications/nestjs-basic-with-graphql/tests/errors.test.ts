@@ -152,3 +152,43 @@ test('Does not send an HttpException thrown in a resolver to Sentry', async ({ b
 
   expect(errorValues).toEqual(['This is an exception with id after-expected-graphql-error']);
 });
+
+[
+  {
+    filter: 'a catch-all filter',
+    query: 'stringError',
+    thrownString: 'This is a thrown string',
+    mechanismType: 'auto.middleware.nestjs.exception_filter',
+  },
+  {
+    filter: 'a catch-all filter with @SentryExceptionCaptured()',
+    query: 'capturedStringError',
+    thrownString: 'This is a captured string',
+    mechanismType: 'auto.function.nestjs.exception_captured',
+  },
+].forEach(({ filter, query, thrownString, mechanismType }) => {
+  test(`Sends a thrown string to Sentry only once when ${filter} returns nothing`, async ({ baseURL }) => {
+    const mechanismTypes: (string | undefined)[] = [];
+
+    const nextErrorPromise = waitForError(APP_NAME, event => {
+      const exception = event.exception?.values?.[0];
+      if (exception?.value === thrownString) {
+        mechanismTypes.push(exception.mechanism?.type);
+      }
+      return exception?.value === `This is an exception with id after-${query}`;
+    });
+
+    const response = await fetch(`${baseURL}/graphql`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: `query { ${query} }` }),
+    });
+    const json = await response.json();
+    expect(json?.errors).toHaveLength(1);
+
+    await fetch(`${baseURL}/test-exception/after-${query}`);
+    await nextErrorPromise;
+
+    expect(mechanismTypes).toEqual([mechanismType]);
+  });
+});
