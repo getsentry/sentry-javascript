@@ -26,7 +26,7 @@ import { ANTHROPIC_AI_ORIGIN, ANTHROPIC_METHOD_REGISTRY } from './constants';
 import { instrumentAsyncIterableStream, instrumentMessageStream } from './streaming';
 import { instrumentSessionToolRunner, instrumentToolRunner, instrumentToolRunnerFactory } from './tool-runner';
 import type { AnthropicAiCallInfo, AnthropicAiOptions, AnthropicAiResponse, AnthropicAiStreamingEvent } from './types';
-import { addResponseAttributes, getMessagesAttributes, getProviderName, messagesFromParams } from './utils';
+import { addResponseAttributes, getMessagesAttributes, getProviderName } from './utils';
 
 // Set only while a streaming helper (e.g. `messages.stream()`) synchronously delegates to the
 // underlying `create`. The SDK invokes that internal `create` synchronously, so a plain flag
@@ -77,8 +77,7 @@ export function extractRequestAttributes(
  * This is only recorded if recordInputs is true.
  */
 export function addPrivateRequestAttributes(span: Span, params: Record<string, unknown>): void {
-  const messages = messagesFromParams(params);
-  span.setAttributes(getMessagesAttributes(messages));
+  span.setAttributes(getMessagesAttributes(params));
 }
 
 /**

@@ -13,7 +13,6 @@ import {
   GEN_AI_RESPONSE_MODEL,
   GEN_AI_RESPONSE_STREAMING,
   GEN_AI_RESPONSE_TIME_TO_FIRST_CHUNK,
-  GEN_AI_SYSTEM_INSTRUCTIONS,
   GEN_AI_TOOL_DEFINITIONS,
   GEN_AI_USAGE_CACHE_CREATION_INPUT_TOKENS,
   GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS,
@@ -135,8 +134,8 @@ describe('OpenRouter integration', () => {
             const chatSpan = spans['openai/gpt-4o-mini'];
 
             expect(getAttributeValues(chatSpan)).toMatchObject({
-              [GEN_AI_SYSTEM_INSTRUCTIONS]: '[{"type":"text","content":"You are a helpful assistant."}]',
-              [GEN_AI_INPUT_MESSAGES]: '[{"role":"user","content":"What is the weather in Paris?"}]',
+              [GEN_AI_INPUT_MESSAGES]:
+                '[{"role":"system","content":"You are a helpful assistant."},{"role":"user","content":"What is the weather in Paris?"}]',
               [GEN_AI_TOOL_DEFINITIONS]: expect.stringContaining('get_weather'),
               [GEN_AI_OUTPUT_MESSAGES]: JSON.stringify([
                 {

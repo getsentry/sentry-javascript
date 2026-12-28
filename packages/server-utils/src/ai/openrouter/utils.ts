@@ -16,7 +16,6 @@ import {
   GEN_AI_RESPONSE_FINISH_REASONS,
   GEN_AI_RESPONSE_ID,
   GEN_AI_RESPONSE_MODEL,
-  GEN_AI_SYSTEM_INSTRUCTIONS,
   GEN_AI_TOOL_DEFINITIONS,
   GEN_AI_USAGE_REASONING_OUTPUT_TOKENS,
   SENTRY_ORIGIN,
@@ -24,7 +23,7 @@ import {
 import { GEN_AI_REQUEST_STREAM_ATTRIBUTE } from '../core/gen-ai-attributes';
 import type { GenAiOutputMessage } from '../core/utils';
 import { contentToString } from '../core/message-content';
-import { extractSystemInstructions, getTokenUsageAttributes, setOutputMessagesAttribute } from '../core/utils';
+import { getTokenUsageAttributes, setOutputMessagesAttribute } from '../core/utils';
 import { OPENROUTER_ORIGIN, OPENROUTER_PROVIDER_NAME } from './constants';
 
 /**
@@ -88,11 +87,7 @@ export function extractRequestAttributes(
     }
 
     if (Array.isArray(request.messages) && request.messages.length > 0) {
-      const { systemInstructions, filteredMessages } = extractSystemInstructions(request.messages);
-      if (systemInstructions) {
-        attributes[GEN_AI_SYSTEM_INSTRUCTIONS] = systemInstructions;
-      }
-      attributes[GEN_AI_INPUT_MESSAGES] = stringify(filteredMessages);
+      attributes[GEN_AI_INPUT_MESSAGES] = stringify(request.messages);
     }
   }
 

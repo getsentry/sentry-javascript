@@ -17,7 +17,6 @@ import {
   GEN_AI_RESPONSE_MODEL,
   GEN_AI_RESPONSE_TEXT,
   GEN_AI_RESPONSE_TOOL_CALLS,
-  GEN_AI_SYSTEM_INSTRUCTIONS,
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
 import { GEN_AI_CHAT, GEN_AI_EMBEDDINGS, GEN_AI_DECIDE, GEN_AI_EXTRACT } from '@sentry/conventions/op';
@@ -25,12 +24,7 @@ import { isObjectLike, stringify } from '@sentry/core';
 import type { Span, SpanAttributeValue } from '@sentry/core';
 import { getEvaluationInputMessages } from '../core/decide';
 import { GEN_AI_REQUEST_STREAM_ATTRIBUTE } from '../core/gen-ai-attributes';
-import {
-  BLOB_SUBSTITUTE,
-  extractSystemInstructions,
-  getTokenUsageAttributes,
-  setOutputMessagesAttribute,
-} from '../core/utils';
+import { BLOB_SUBSTITUTE, getTokenUsageAttributes, setOutputMessagesAttribute } from '../core/utils';
 import { addResponseAttributes as addDecideResponseAttributes } from '../typesafe';
 // Re-exported so `workers-ai/streaming.ts` keeps importing it from this module.
 export { setOutputMessagesAttribute };
@@ -168,13 +162,7 @@ export function addRequestAttributes(span: Span, inputs: unknown, operationName:
     return;
   }
 
-  const { systemInstructions, filteredMessages } = extractSystemInstructions(src);
-
-  if (systemInstructions) {
-    span.setAttribute(GEN_AI_SYSTEM_INSTRUCTIONS, systemInstructions);
-  }
-
-  span.setAttribute(GEN_AI_INPUT_MESSAGES, stringify(filteredMessages));
+  span.setAttribute(GEN_AI_INPUT_MESSAGES, stringify(src));
 }
 
 /**

@@ -6,7 +6,7 @@ import {
   GEN_AI_SYSTEM_INSTRUCTIONS,
   GEN_AI_TOOL_DEFINITIONS,
 } from '@sentry/conventions/attributes';
-import { getMessagesAttributes, messagesFromParams } from '../../../ai/anthropic-ai/utils';
+import { getMessagesAttributes } from '../../../ai/anthropic-ai/utils';
 import type { GenAiMessagePart } from '../../../ai/types';
 
 /**
@@ -155,7 +155,7 @@ export function getConverseInputAttributes(input: Record<string, unknown>): Reco
  * integration records them.
  */
 export function getClaudeInputAttributes(body: Record<string, unknown>): Record<string, unknown> {
-  const attributes = getMessagesAttributes(messagesFromParams(body));
+  const attributes = getMessagesAttributes(body);
   if (Array.isArray(body.tools)) {
     attributes[GEN_AI_TOOL_DEFINITIONS] = JSON.stringify(body.tools);
   }

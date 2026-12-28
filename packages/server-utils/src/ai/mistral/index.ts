@@ -6,7 +6,6 @@ import {
   GEN_AI_INPUT_MESSAGES,
   GEN_AI_OPERATION_NAME,
   GEN_AI_PROVIDER_NAME,
-  GEN_AI_SYSTEM_INSTRUCTIONS,
   GEN_AI_TOOL_DEFINITIONS,
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
@@ -14,7 +13,6 @@ import { runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
 import type { InstrumentedMethodEntry } from '../core/utils';
 import {
   buildMethodPath,
-  extractSystemInstructions,
   getErrorStatus,
   getGenAiSpanOp,
   resolveGenAiCallRecording,
@@ -92,11 +90,7 @@ export function addRequestAttributes(span: Span, params: Record<string, unknown>
     return;
   }
 
-  const { systemInstructions, filteredMessages } = extractSystemInstructions(src);
-  if (systemInstructions) {
-    span.setAttribute(GEN_AI_SYSTEM_INSTRUCTIONS, systemInstructions);
-  }
-  span.setAttribute(GEN_AI_INPUT_MESSAGES, stringify(filteredMessages));
+  span.setAttribute(GEN_AI_INPUT_MESSAGES, stringify(src));
 }
 
 /**
