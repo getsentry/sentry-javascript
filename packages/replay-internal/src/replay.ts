@@ -595,7 +595,6 @@ export class ReplayContainer implements ReplayContainerInterface {
     }
 
     const activityTime = Date.now();
-    const replayId = this.getSessionId();
 
     DEBUG_BUILD && debug.log('Converting buffer to session');
 
@@ -603,10 +602,14 @@ export class ReplayContainer implements ReplayContainerInterface {
     // the checkout from `startRecording` may be included in the payload.
     // Prefer to keep the error replay as a separate (and smaller) segment
     // than the session replay.
-    await this.flushImmediate();
+    const flushPromise = this.flushImmediate();
+
+    // If the session was already expired, the flush has cleared it to refresh it, and we continue with the new session
+    const replayId = this.getSessionId();
+    await flushPromise;
 
     // The session can be refreshed or stopped while the upload is pending. Do not touch the new recording then.
-    if (replayId !== this.getSessionId()) {
+    if (replayId && replayId !== this.getSessionId()) {
       return;
     }
 
