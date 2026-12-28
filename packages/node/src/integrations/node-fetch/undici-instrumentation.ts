@@ -18,10 +18,12 @@
 
 import { URL } from 'url';
 
-import type { Span, SpanAttributes } from '@sentry/core';
+import type { Scope, Span, SpanAttributes } from '@sentry/core';
 import {
   debug,
   getClient,
+  getCurrentScope,
+  getIsolationScope,
   isSentryRequestUrl,
   getSanitizedUrlStringFromUrlObject,
   getSpanStatusFromHttpCode,
@@ -40,6 +42,8 @@ import {
   filterCollectedUrlFragment,
   filterCollectedUrlQuery,
   httpHeadersToSpanAttributes,
+  withIsolationScope,
+  withScope,
 } from '@sentry/core';
 import { subscribeDiagnosticsChannel } from '@sentry/server-utils';
 import { addFetchRequestBreadcrumb, addTracePropagationHeadersToFetchRequest } from '../../utils/outgoingFetchRequest';
@@ -82,6 +86,9 @@ const spanFromReq = new WeakMap<UndiciRequest, Span>();
 // We evaluate this at request-creation time because the active context is no longer correct by the
 // time the response-headers event fires.
 const ignoreRequestMap = new WeakMap<UndiciRequest, boolean>();
+// undici publishes the response-headers event in the async context that opened the connection. With a
+// reused connection, that is the context of an earlier request.
+const scopesFromReq = new WeakMap<UndiciRequest, { scope: Scope; isolationScope: Scope }>();
 // Caches trace-propagation decisions per URL so we don't recompute the `tracePropagationTargets` regexes per request.
 const propagationDecisionMap = /* @__PURE__ */ new LRUMap<string, boolean>(100);
 
@@ -110,7 +117,15 @@ export function instrumentUndici(config: NodeFetchOptions = {}): void {
   subscribeToChannel('undici:client:sendHeaders', message =>
     onRequestHeaders(config, message as RequestHeadersMessage),
   );
-  subscribeToChannel('undici:request:headers', message => onResponseHeaders(config, message as ResponseHeadersMessage));
+  subscribeToChannel('undici:request:headers', message => {
+    const headersMessage = message as ResponseHeadersMessage;
+    const scopes = scopesFromReq.get(headersMessage.request);
+    if (scopes) {
+      withScope(scopes.scope, () =>
+        withIsolationScope(scopes.isolationScope, () => onResponseHeaders(config, headersMessage)),
+      );
+    }
+  });
   subscribeToChannel('undici:request:trailers', message => onDone(message as RequestTrailersMessage));
   subscribeToChannel('undici:request:error', message => onError(message as RequestErrorMessage));
 }
@@ -186,6 +201,7 @@ function onRequestCreated(config: NodeFetchOptions, { request }: RequestMessage)
   // We store this here because the active context is no longer correct in later channel events.
   const ignoreForBreadcrumbs = isTracingSuppressed() || isIgnored;
   ignoreRequestMap.set(request, ignoreForBreadcrumbs);
+  scopesFromReq.set(request, { scope: getCurrentScope(), isolationScope: getIsolationScope() });
 
   // When spans are disabled we do not create a span, but we still inject trace propagation headers
   // directly (unless disabled via `tracePropagation`).
