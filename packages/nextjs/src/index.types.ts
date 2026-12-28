@@ -152,7 +152,8 @@ export declare function wrapApiHandlerWithSentryVercelCrons<F extends (...args: 
  */
 export declare function wrapPageComponentWithSentry<C>(WrappingTarget: C): C;
 
-// The client exports shims for these, so the star exports above are ambiguous.
+// The client exports its own versions of these, so the star exports above are ambiguous. All are shims that v12
+// removes, except `captureUnderscoreErrorException`, which captures on the client too.
 export {
   captureRequestError,
   captureUnderscoreErrorException,

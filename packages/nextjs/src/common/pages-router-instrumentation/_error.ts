@@ -2,6 +2,8 @@ import { captureException, getIsolationScope, isAlreadyCaptured, withScope } fro
 import type { NextPageContext } from 'next';
 import { pagesRouterRequestToRequestData } from '../utils/pagesRouterRequestToRequestData';
 
+// Shared: the client exports this as is, and the server version in `./_errorServer.ts` adds a flush to it.
+
 type ContextOrProps = {
   req?: NextPageContext['req'];
   res?: NextPageContext['res'];
