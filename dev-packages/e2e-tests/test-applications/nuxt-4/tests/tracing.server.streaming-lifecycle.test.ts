@@ -103,6 +103,16 @@ test('keeps the ok status of the render span for a URL that matches no page', as
     path: '/redirect-in-route-middleware',
     name: 'GET /redirect-in-route-middleware',
   },
+  {
+    description: 'a page that a plugin adds to the router',
+    path: '/added-by-plugin/42',
+    name: 'GET /added-by-plugin/:id',
+  },
+  {
+    description: 'a page with a plugin that throws',
+    path: '/test-param/plugin-error',
+    name: 'GET /test-param/:param()',
+  },
   { description: 'a URL that matches no page', path: '/no-route-for-this-url', name: 'GET' },
 ].forEach(({ description, path, name }) => {
   test(`names the root span of ${description} \`${name}\``, async ({ request }) => {

@@ -2,8 +2,6 @@ import { setHttpServerSpanRouteAttribute } from '@sentry/server-utils';
 import { defineNuxtPlugin, useRouter } from 'nuxt/app';
 import { isInternalRequest } from '../hooks/updateRouteBeforeResponse';
 
-// In the plugin setup and not in the `app:rendered` hook: with `experimental.ssrStreaming`, Nuxt does not call that
-// hook for a page that fails or redirects.
 export default defineNuxtPlugin(nuxtApp => {
   const { ssrContext } = nuxtApp;
 
@@ -17,11 +15,21 @@ export default defineNuxtPlugin(nuxtApp => {
     return;
   }
 
-  // Not `currentRoute`: a route middleware can redirect the router to another page.
-  const { matched } = useRouter().resolve(ssrContext.url);
-  const route = matched[matched.length - 1]?.path;
+  const router = useRouter();
 
-  if (route) {
-    setHttpServerSpanRouteAttribute(route);
-  }
+  const setRoute = (): void => {
+    // Not `currentRoute`: a route middleware can redirect the router to another page.
+    const { matched } = router.resolve(ssrContext.url);
+    const route = matched[matched.length - 1]?.path;
+
+    if (route) {
+      setHttpServerSpanRouteAttribute(route);
+    }
+  };
+
+  // Now, and not only in `app:created`: Nuxt does not call that hook when a plugin of the app throws.
+  setRoute();
+  // Again after the plugins of the app, because they can add routes. Not in `app:rendered`: with
+  // `experimental.ssrStreaming`, Nuxt does not call that hook for a page that fails or redirects.
+  nuxtApp.hook('app:created', setRoute);
 });
