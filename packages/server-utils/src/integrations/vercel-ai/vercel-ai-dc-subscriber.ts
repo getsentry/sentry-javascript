@@ -798,7 +798,7 @@ export function enrichSpanOnEnd(span: Span, data: VercelAiChannelMessage): void 
     return;
   }
 
-  const { recordOutputs } = getRecordingOptions(
+  const { recordInputs, recordOutputs } = getRecordingOptions(
     data.event,
     integrationRecordingBySpan.get(span),
     data.result === undefined,
@@ -815,7 +815,9 @@ export function enrichSpanOnEnd(span: Span, data: VercelAiChannelMessage): void 
     }
     markMcpToolError(span, result.output);
     if (recordOutputs) {
-      span.setAttribute(GEN_AI_TOOL_CALL_RESULT, stringify(result.output ?? result));
+      const output = result.output ?? result;
+      // A `tool-result` part also carries the tool's input.
+      span.setAttribute(GEN_AI_TOOL_CALL_RESULT, stringify(recordInputs ? output : unwrapToolResult(output)));
     }
     return;
   }
@@ -863,8 +865,7 @@ export function enrichSpanOnEnd(span: Span, data: VercelAiChannelMessage): void 
  * result, so nothing was thrown and there is no exception to capture.
  */
 export function markMcpToolError(span: Span, output: unknown): void {
-  // Newer `ai` versions wrap the tool's return value in a `tool-result` part, older ones pass it as is.
-  const toolResult = isObjectLike(output) && output.type === 'tool-result' ? output.output : output;
+  const toolResult = unwrapToolResult(output);
   if (isObjectLike(toolResult) && toolResult.isError === true) {
     span.setAttribute(ERROR_TYPE, 'tool_error');
     span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
@@ -1118,6 +1119,11 @@ function partsFromTextAndToolCalls(text: unknown, toolCalls: unknown): Array<Rec
     }
   }
   return parts;
+}
+
+/** Newer `ai` versions wrap the tool's return value in a `tool-result` part, older ones pass it as is. */
+function unwrapToolResult(output: unknown): unknown {
+  return isObjectLike(output) && output.type === 'tool-result' ? output.output : output;
 }
 
 function getToolErrorOutput(result: unknown): Record<string, unknown> | undefined {
