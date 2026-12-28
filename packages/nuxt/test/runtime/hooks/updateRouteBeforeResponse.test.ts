@@ -1,7 +1,11 @@
 import { SENTRY_SEGMENT_NAME_SOURCE, SENTRY_OP } from '@sentry/conventions/attributes';
 import { getActiveSpan, SentrySpan, spanToJSON } from '@sentry/core';
 import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
-import { trackRootSpanRequest, updateRouteBeforeResponse } from '../../../src/runtime/hooks/updateRouteBeforeResponse';
+import {
+  isResentWithoutBaseURL,
+  trackRootSpanRequest,
+  updateRouteBeforeResponse,
+} from '../../../src/runtime/hooks/updateRouteBeforeResponse';
 
 vi.mock(import('@sentry/core'), async importOriginal => {
   const mod = await importOriginal();
@@ -78,12 +82,8 @@ describe('trackRootSpanRequest with a runtime base URL', () => {
     return new SentrySpan({ name: 'GET', attributes: { [SENTRY_OP]: 'http.server' } });
   }
 
-  // An h3 v2 event has the path only on `url`.
-  function createRequest(pathname: string, route?: string): { url: URL; context: object } {
-    return {
-      url: new URL(pathname, 'https://shop.example.com'),
-      context: route ? { matchedRoute: { route } } : {},
-    };
+  function createRequest(path: string, route?: string): { path: string; context: object } {
+    return { path, context: route ? { matchedRoute: { route } } : {} };
   }
 
   afterEach(() => {
@@ -122,5 +122,28 @@ describe('trackRootSpanRequest with a runtime base URL', () => {
     updateRouteBeforeResponse(fetched as never);
 
     expect(spanToJSON(rootSpan).name).toBe('GET');
+  });
+});
+
+describe('isResentWithoutBaseURL', () => {
+  // The paths are the ones that h3 v2 gives for these requests.
+  it.each([
+    { firstPath: '/shop?utm_source=newsletter', path: '/?utm_source=newsletter' },
+    // Nuxt does not send the `?` of an empty query string again.
+    { firstPath: '/shop/users/123?', path: '/users/123' },
+  ])('is true for $firstPath that Nuxt sends again as $path', ({ firstPath, path }) => {
+    expect(isResentWithoutBaseURL(firstPath, path, '/shop/')).toBe(true);
+  });
+
+  it.each([
+    { reason: 'the app has no base URL', appBaseURL: '/', firstPath: '/users/123', path: '/users/123' },
+    {
+      reason: 'only the end of the first path is the same',
+      appBaseURL: '/shop/',
+      firstPath: '/shop/admin/orders',
+      path: '/orders',
+    },
+  ])('is false when $reason', ({ appBaseURL, firstPath, path }) => {
+    expect(isResentWithoutBaseURL(firstPath, path, appBaseURL)).toBe(false);
   });
 });

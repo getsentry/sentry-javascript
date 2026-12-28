@@ -1,5 +1,5 @@
 import type { Span } from '@sentry/core';
-import { isObjectLike, debug, getActiveSpan, getRootSpan } from '@sentry/core';
+import { isObjectLike, debug, getActiveSpan, getRootSpan, stripUrlQueryAndFragment } from '@sentry/core';
 import { setHttpServerSpanRouteAttribute } from '@sentry/server-utils';
 import type { H3Event } from 'h3';
 import { getEventRequestInfo } from '../utils';
@@ -24,17 +24,25 @@ function getActiveRootSpan(): Span | undefined {
 /**
  * With `experimental.runtimeBaseURL`, Nuxt removes the app base URL from the URL of a request and sends the request
  * again in-process. Only this second request reaches the routes of the app.
+ *
+ * @internal Exported only for testing
  */
-function isResentWithoutBaseURL(firstRequest: object, event: object, appBaseURL: string | undefined): boolean {
+export function isResentWithoutBaseURL(
+  firstPath: string | undefined,
+  path: string | undefined,
+  appBaseURL: string | undefined,
+): boolean {
   const base = appBaseURL?.replace(/\/$/, '');
-  const { path: firstPath } = getEventRequestInfo(firstRequest);
-  const { path } = getEventRequestInfo(event);
 
   if (!base || !firstPath || !path) {
     return false;
   }
 
-  return firstPath === `${base}${path}` || (firstPath === base && path === '/');
+  // Without the query string: it is not always the same in the two requests, for example for `/shop?`.
+  const firstPathname = stripUrlQueryAndFragment(firstPath);
+  const pathname = stripUrlQueryAndFragment(path);
+
+  return firstPathname === `${base}${pathname}` || (firstPathname === base && pathname === '/');
 }
 
 /**
@@ -61,7 +69,10 @@ export function trackRootSpanRequest(event: object, appBaseURL?: string): void {
   }
 
   // Only one time for each root span: a later request can have the same path by chance.
-  if (!resentRequests.has(rootSpanRequest) && isResentWithoutBaseURL(rootSpanRequest, event, appBaseURL)) {
+  if (
+    !resentRequests.has(rootSpanRequest) &&
+    isResentWithoutBaseURL(getEventRequestInfo(rootSpanRequest).path, getEventRequestInfo(event).path, appBaseURL)
+  ) {
     rootSpanRequests.set(rootSpan, event);
     resentRequests.add(event);
   }
