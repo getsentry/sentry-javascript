@@ -45,12 +45,7 @@ import { getSpanStatusFromHttpCode, SPAN_STATUS_ERROR } from '../../tracing';
 import { hasSpanStreamingEnabled } from '../../tracing/spans/hasSpanStreamingEnabled';
 import { HTTP_SPAN_NAME_FALLBACK } from '../../tracing/spans/spanNames';
 import { safeMathRandom } from '../../utils/randomSafeContext';
-import type { Client } from '../../client';
-import { willSampleOutSpan } from '../../tracing/sampling';
-import type { RequestEventData } from '../../types/request';
-import type { SpanAttributes } from '../../types/span';
 import type { SpanStatus } from '../../types/spanStatus';
-import { spanIsSampled } from '../../utils/spanUtils';
 import {
   CLIENT_ADDRESS,
   CLIENT_PORT,
@@ -364,23 +359,53 @@ function buildServerSpanWrap(
       const name = hasSpanStreamingEnabled(client)
         ? request.method?.toUpperCase() || HTTP_SPAN_NAME_FALLBACK
         : `${method} ${httpTargetWithoutQueryFragment}`;
-
-      // Framework instrumentation reads these from the root span, also when it is not sampled.
-      const attributes: SpanAttributes = {
-        [SENTRY_OP]: HTTP_SERVER,
-        [SENTRY_ORIGIN]: 'auto.http.http_server',
-        [SENTRY_SEGMENT_NAME_SOURCE]: 'url',
-        [URL_PATH]: httpTargetWithoutQueryFragment,
-        [HTTP_REQUEST_METHOD]: method,
-      };
-      if (!willSampleOutSpan()) {
-        Object.assign(attributes, getIncomingRequestAttributes(request, normalizedRequest, fullUrl, urlObj, client));
-      }
+      const headers = request.headers;
+      const userAgent = headers['user-agent'];
+      const httpVersion = request.httpVersion;
+      const host = getHostFromHeaders(headers);
+      const hostname = host?.replace(/^(.*)(:[0-9]{1,5})/, '$1') || 'localhost';
+      const scheme = fullUrl.startsWith('https') ? 'https' : 'http';
+      const { socket } = request;
+      const { localAddress, localPort, remoteAddress, remotePort } = socket ?? {};
+      const collectClientAddress = client.getDataCollectionOptions().userInfo;
+      // `client.address` is the originating client, so a forwarding header wins over the socket, which
+      // behind a proxy holds the proxy's address. The socket port is the proxy's too, so `client.port`
+      // stays unset then. `network.peer.*` keeps the socket values.
+      const forwardedAddress = getClientIPAddress(headers);
+      const clientAddress = forwardedAddress || remoteAddress;
 
       return startSpanManual(
         {
           name,
-          attributes,
+          attributes: {
+            // Sentry-specific attributes
+            [SENTRY_OP]: HTTP_SERVER,
+            [SENTRY_ORIGIN]: 'auto.http.http_server',
+            [SENTRY_SEGMENT_NAME_SOURCE]: 'url',
+            [SENTRY_KIND]: 'server',
+            // Network attributes
+            [SERVER_ADDRESS]: hostname,
+            [SERVER_PORT]: localPort,
+            [NETWORK_LOCAL_ADDRESS]: localAddress,
+            [NETWORK_LOCAL_PORT]: localPort,
+            [CLIENT_ADDRESS]: collectClientAddress ? clientAddress : undefined,
+            [CLIENT_PORT]: forwardedAddress ? undefined : remotePort,
+            [NETWORK_PEER_ADDRESS]: collectClientAddress ? remoteAddress : undefined,
+            [NETWORK_PEER_PORT]: remotePort,
+            [SENTRY_HTTP_PREFETCH]: isKnownPrefetchRequest(request) || undefined,
+            [URL_FULL]: filterCollectedUrl(fullUrl, client),
+            [URL_PATH]: urlObj?.pathname ?? httpTargetWithoutQueryFragment,
+            [URL_QUERY]: filterCollectedUrlQuery(getUrlQuery(urlObj?.search), client),
+            [URL_FRAGMENT]: filterCollectedUrlFragment(getUrlFragment(urlObj?.hash), client),
+            [HTTP_REQUEST_METHOD]: method,
+            [NETWORK_PROTOCOL_NAME]: 'http',
+            [NETWORK_PROTOCOL_VERSION]: httpVersion,
+            [USER_AGENT_ORIGINAL]: filterCollectedUserAgent(userAgent, client),
+            [URL_SCHEME]: scheme,
+            [NETWORK_TRANSPORT]: httpVersion?.toUpperCase() === 'QUIC' ? 'udp' : 'tcp',
+            [HTTP_REQUEST_BODY_SIZE]: getContentLengthFromHeaders(request.headers),
+            ...httpHeadersToSpanAttributes(normalizedRequest.headers || {}, dataCollectionOptions),
+          },
         },
         span => {
           safeCallback(
@@ -399,15 +424,13 @@ function buildServerSpanWrap(
 
             isEnded = true;
             // set attributes that come from the response
-            span.setAttribute(HTTP_RESPONSE_STATUS_CODE, response.statusCode);
-            if (spanIsSampled(span)) {
-              span.setAttributes({
-                // HTTP/2 has no status text, and reading it emits a process warning.
-                [HTTP_RESPONSE_STATUS_TEXT]:
-                  request.httpVersion === '2.0' ? undefined : response.statusMessage?.toUpperCase(),
-                ...httpHeadersToSpanAttributes(headersToDict(response.headers), dataCollectionOptions, 'response'),
-              });
-            }
+            span.setAttributes({
+              // HTTP/2 has no status text, and reading it emits a process warning.
+              [HTTP_RESPONSE_STATUS_TEXT]:
+                request.httpVersion === '2.0' ? undefined : response.statusMessage?.toUpperCase(),
+              [HTTP_RESPONSE_STATUS_CODE]: response.statusCode,
+              ...httpHeadersToSpanAttributes(headersToDict(response.headers), dataCollectionOptions, 'response'),
+            });
             span.setStatus(status);
             safeCallback(
               DEBUG_BUILD ? 'The `onSpanEnd` callback threw an error:' : '',
@@ -432,48 +455,6 @@ function buildServerSpanWrap(
         },
       );
     }
-  };
-}
-
-function getIncomingRequestAttributes(
-  request: HttpIncomingMessage,
-  normalizedRequest: RequestEventData,
-  fullUrl: string,
-  urlObj: ReturnType<typeof parseStringToURLObject>,
-  client: Client,
-): SpanAttributes {
-  const { headers, httpVersion, socket } = request;
-  const host = getHostFromHeaders(headers);
-  const { localAddress, localPort, remoteAddress, remotePort } = socket ?? {};
-  const dataCollectionOptions = client.getDataCollectionOptions();
-  const collectClientAddress = dataCollectionOptions.userInfo;
-  // `client.address` is the originating client, so a forwarding header wins over the socket, which
-  // behind a proxy holds the proxy's address. The socket port is the proxy's too, so `client.port`
-  // stays unset then. `network.peer.*` keeps the socket values.
-  const forwardedAddress = getClientIPAddress(headers);
-
-  return {
-    [SENTRY_KIND]: 'server',
-    // Network attributes
-    [SERVER_ADDRESS]: host?.replace(/^(.*)(:[0-9]{1,5})/, '$1') || 'localhost',
-    [SERVER_PORT]: localPort,
-    [NETWORK_LOCAL_ADDRESS]: localAddress,
-    [NETWORK_LOCAL_PORT]: localPort,
-    [CLIENT_ADDRESS]: collectClientAddress ? forwardedAddress || remoteAddress : undefined,
-    [CLIENT_PORT]: forwardedAddress ? undefined : remotePort,
-    [NETWORK_PEER_ADDRESS]: collectClientAddress ? remoteAddress : undefined,
-    [NETWORK_PEER_PORT]: remotePort,
-    [SENTRY_HTTP_PREFETCH]: isKnownPrefetchRequest(request) || undefined,
-    [URL_FULL]: filterCollectedUrl(fullUrl, client),
-    [URL_QUERY]: filterCollectedUrlQuery(getUrlQuery(urlObj?.search), client),
-    [URL_FRAGMENT]: filterCollectedUrlFragment(getUrlFragment(urlObj?.hash), client),
-    [NETWORK_PROTOCOL_NAME]: 'http',
-    [NETWORK_PROTOCOL_VERSION]: httpVersion,
-    [USER_AGENT_ORIGINAL]: filterCollectedUserAgent(headers['user-agent'], client),
-    [URL_SCHEME]: fullUrl.startsWith('https') ? 'https' : 'http',
-    [NETWORK_TRANSPORT]: httpVersion?.toUpperCase() === 'QUIC' ? 'udp' : 'tcp',
-    [HTTP_REQUEST_BODY_SIZE]: getContentLengthFromHeaders(headers),
-    ...httpHeadersToSpanAttributes(normalizedRequest.headers || {}, dataCollectionOptions),
   };
 }
 

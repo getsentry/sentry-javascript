@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { setCurrentClient, startInactiveSpan, startSpan, withScope } from '../../../src';
-import { sampleSpan, willSampleOutSpan } from '../../../src/tracing/sampling';
+import { sampleSpan } from '../../../src/tracing/sampling';
 import * as debugLoggerModule from '../../../src/utils/debug-logger';
-import { spanIsSampled } from '../../../src/utils/spanUtils';
-import { getDefaultTestClientOptions, TestClient } from '../../mocks/client';
 
 describe('sampleSpan', () => {
   describe('when `tracesSampler` throws', () => {
@@ -54,57 +51,5 @@ describe('sampleSpan', () => {
       expect(debugErrorSpy).toHaveBeenCalledWith(expectedMessage, exception);
       expect(debugWarnSpy).not.toHaveBeenCalled();
     });
-  });
-});
-
-describe('willSampleOutSpan', () => {
-  function initClient(options: Parameters<typeof getDefaultTestClientOptions>[0]): TestClient {
-    const client = new TestClient(getDefaultTestClientOptions(options));
-    setCurrentClient(client);
-    client.init();
-    return client;
-  }
-
-  // An attribute that is skipped on a sampled span is lost, so both decisions have to match.
-  it.each([
-    { tracesSampleRate: 0, parentSampled: undefined, sampleRand: 0 },
-    { tracesSampleRate: 0, parentSampled: true, sampleRand: 0.9 },
-    { tracesSampleRate: 0.5, parentSampled: undefined, sampleRand: 0.49 },
-    { tracesSampleRate: 0.5, parentSampled: undefined, sampleRand: 0.5 },
-    { tracesSampleRate: 1, parentSampled: undefined, sampleRand: 0.9 },
-    { tracesSampleRate: 1, parentSampled: false, sampleRand: 0 },
-    { tracesSampleRate: 2, parentSampled: undefined, sampleRand: 0 },
-    { tracesSampleRate: undefined, parentSampled: true, sampleRand: 0 },
-  ])('matches the decision of the span for %o', ({ tracesSampleRate, parentSampled, sampleRand }) => {
-    initClient({ tracesSampleRate });
-
-    withScope(scope => {
-      scope.setPropagationContext({ ...scope.getPropagationContext(), sampled: parentSampled, sampleRand });
-
-      expect(willSampleOutSpan()).toBe(!spanIsSampled(startInactiveSpan({ name: 'root' })));
-    });
-  });
-
-  it.each([0, 1])('follows the active span with `tracesSampleRate: %s`', tracesSampleRate => {
-    initClient({ tracesSampleRate });
-
-    startSpan({ name: 'parent' }, parent => {
-      expect(willSampleOutSpan()).toBe(!spanIsSampled(parent));
-    });
-  });
-
-  it('is `false` when the decision can depend on the attributes', () => {
-    initClient({ tracesSampler: () => 0 });
-    expect(willSampleOutSpan()).toBe(false);
-
-    initClient({ tracesSampleRate: 0, ignoreSpans: ['health'] });
-    expect(willSampleOutSpan()).toBe(false);
-
-    const client = initClient({ tracesSampleRate: 0 });
-    const unsubscribe = client.on('beforeSampling', () => {});
-    expect(willSampleOutSpan()).toBe(false);
-
-    unsubscribe();
-    expect(willSampleOutSpan()).toBe(true);
   });
 });

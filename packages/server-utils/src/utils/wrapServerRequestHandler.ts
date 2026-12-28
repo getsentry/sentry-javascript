@@ -24,7 +24,6 @@ import {
   safeCallback,
   setHttpStatus,
   SPAN_STATUS_ERROR,
-  spanIsSampled,
   startSpanManual,
   winterCGHeadersToDict,
   winterCGRequestToRequestData,
@@ -33,7 +32,6 @@ import {
 } from '@sentry/core';
 import type { ServerRequestOptions } from '@sentry/core/server';
 import {
-  _INTERNAL_willSampleOutSpan,
   isServedTunnelRequest,
   classifyResponseStreaming,
   filterCollectedUserAgent,
@@ -226,36 +224,34 @@ export async function wrapServerRequestHandler<R extends Response | undefined = 
           ? rawName
           : method || HTTP_SPAN_NAME_FALLBACK;
 
-      if (!_INTERNAL_willSampleOutSpan()) {
-        const contentLength = request.headers.get('content-length');
-        if (contentLength) {
-          attributes[HTTP_REQUEST_BODY_SIZE] = parseInt(contentLength, 10);
-        }
-        const userAgent = filterCollectedUserAgent(request.headers.get('user-agent') ?? undefined, client);
-        if (userAgent) {
-          attributes[USER_AGENT_ORIGINAL] = userAgent;
-        }
+      const contentLength = request.headers.get('content-length');
+      if (contentLength) {
+        attributes[HTTP_REQUEST_BODY_SIZE] = parseInt(contentLength, 10);
+      }
+      const userAgent = filterCollectedUserAgent(request.headers.get('user-agent') ?? undefined, client);
+      if (userAgent) {
+        attributes[USER_AGENT_ORIGINAL] = userAgent;
+      }
 
-        const headers = winterCGHeadersToDict(request.headers);
-        if (dataCollection.userInfo) {
-          // `client.address` is the originating client, so a forwarding header wins over the socket, which
-          // behind a proxy holds the proxy's address. The socket port is the proxy's too, so `client.port`
-          // stays unset then.
-          const forwardedAddress = getClientIPAddress(headers);
-          if (forwardedAddress) {
-            attributes[CLIENT_ADDRESS] = forwardedAddress;
-          } else if (socketAddress) {
-            attributes[CLIENT_ADDRESS] = socketAddress.address;
-            if (socketAddress.port !== undefined) {
-              attributes[CLIENT_PORT] = socketAddress.port;
-            }
+      const headers = winterCGHeadersToDict(request.headers);
+      if (dataCollection.userInfo) {
+        // `client.address` is the originating client, so a forwarding header wins over the socket, which
+        // behind a proxy holds the proxy's address. The socket port is the proxy's too, so `client.port`
+        // stays unset then.
+        const forwardedAddress = getClientIPAddress(headers);
+        if (forwardedAddress) {
+          attributes[CLIENT_ADDRESS] = forwardedAddress;
+        } else if (socketAddress) {
+          attributes[CLIENT_ADDRESS] = socketAddress.address;
+          if (socketAddress.port !== undefined) {
+            attributes[CLIENT_PORT] = socketAddress.port;
           }
         }
-
-        // describes the OSI application-layer protocol (http), not the scheme (might be https)
-        attributes[NETWORK_PROTOCOL_NAME] = 'http';
-        Object.assign(attributes, httpHeadersToSpanAttributes(headers, dataCollection));
       }
+
+      // describes the OSI application-layer protocol (http), not the scheme (might be https)
+      attributes[NETWORK_PROTOCOL_NAME] = 'http';
+      Object.assign(attributes, httpHeadersToSpanAttributes(headers, dataCollection));
       Object.assign(attributes, config.attributes);
       attributes[SENTRY_OP] = HTTP_SERVER;
       attributes[SENTRY_KIND] = 'server';
@@ -284,11 +280,9 @@ export async function wrapServerRequestHandler<R extends Response | undefined = 
         if (response) {
           setHttpStatus(span, response.status);
           isolationScope.setContext('response', { status_code: response.status });
-          if (spanIsSampled(span)) {
-            span.setAttributes(
-              httpHeadersToSpanAttributes(responseHeadersToDict(response.headers), dataCollection, 'response'),
-            );
-          }
+          span.setAttributes(
+            httpHeadersToSpanAttributes(responseHeadersToDict(response.headers), dataCollection, 'response'),
+          );
         }
 
         const inRequestScope = bindToRequestScope(isolationScope);

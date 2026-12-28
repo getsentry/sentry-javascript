@@ -1,12 +1,10 @@
 import { DEBUG_BUILD } from '../debug-build';
-import { getClient, getCurrentScope } from '../currentScopes';
 import type { CoreOptions } from '../types/options';
 import type { SamplingContext } from '../types/samplingcontext';
 import { debug } from '../utils/debug-logger';
 import { hasSpansEnabled } from '../utils/hasSpansEnabled';
 import { parseSampleRate } from '../utils/parseSampleRate';
 import { safeCallback } from '../utils/safeCallback';
-import { getActiveSpan, spanIsSampled } from '../utils/spanUtils';
 
 /**
  * Makes a sampling decision for the given options.
@@ -74,34 +72,6 @@ export function sampleSpan(
   }
 
   return [shouldSample, parsedSampleRate, localSampleRateWasApplied];
-}
-
-/**
- * Whether a span started now in the current scope is certain to be sampled out, whatever its attributes are.
- * Lets server instrumentation skip attributes that are never sent.
- *
- * Returns `false` when the decision can depend on the attributes.
- */
-export function willSampleOutSpan(): boolean {
-  const client = getClient();
-  if (!client || !hasSpansEnabled()) {
-    return true;
-  }
-
-  const options = client.getOptions();
-  // oxlint-disable-next-line typescript/dot-notation -- `_hooks` is protected
-  if (options.tracesSampler || options.ignoreSpans?.length || client['_hooks'].beforeSampling?.size) {
-    return false;
-  }
-
-  const activeSpan = getActiveSpan();
-  if (activeSpan) {
-    // A remote parent can defer the decision to us, which its trace flags do not show.
-    return !activeSpan.spanContext().isRemote && !spanIsSampled(activeSpan);
-  }
-
-  const { sampled, sampleRand } = getCurrentScope().getPropagationContext();
-  return sampleRand >= (parseSampleRate(sampled ?? options.tracesSampleRate) ?? 0);
 }
 
 /**
