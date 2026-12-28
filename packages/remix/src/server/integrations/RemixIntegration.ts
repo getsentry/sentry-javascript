@@ -3,7 +3,7 @@ import { defineIntegration, getClient } from '@sentry/core';
 import { instrumentRemix } from './tracing-channel';
 import { resolveFormDataCapture } from '../../utils/formData';
 
-const INTEGRATION_NAME = 'Remix' satisfies InstrumentedIntegrationName;
+const INTEGRATION_NAME = 'Remix' as const satisfies InstrumentedIntegrationName;
 
 const _remixIntegration = (() => {
   return {

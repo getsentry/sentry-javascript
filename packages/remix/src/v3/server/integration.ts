@@ -3,7 +3,7 @@ import { defineIntegration, type InstrumentedIntegrationName, type IntegrationFn
 import { setShouldHandleError, type ShouldHandleError } from './errorFilter';
 import { instrumentRemixV3 } from './instrument';
 
-const INTEGRATION_NAME = 'RemixV3' satisfies InstrumentedIntegrationName;
+const INTEGRATION_NAME = 'RemixV3' as const satisfies InstrumentedIntegrationName;
 
 interface RemixV3IntegrationOptions {
   /**

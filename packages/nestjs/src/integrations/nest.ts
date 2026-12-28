@@ -4,7 +4,7 @@ import type { NestCronMonitoringOptions } from './cron-monitoring';
 import { setCronMonitoringOptions } from './cron-monitoring';
 import { subscribeToNestChannels } from './orchestrion-subscriber';
 
-const INTEGRATION_NAME = 'Nest' satisfies InstrumentedIntegrationName;
+const INTEGRATION_NAME = 'Nest' as const satisfies InstrumentedIntegrationName;
 const SDK_NAME = 'sentry.javascript.nestjs';
 
 export type NestIntegrationOptions = NestCronMonitoringOptions;
