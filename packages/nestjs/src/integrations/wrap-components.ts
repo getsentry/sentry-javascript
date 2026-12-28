@@ -14,6 +14,15 @@ import type {
 
 const INJECTABLE_METHODS = ['use', 'canActivate', 'transform', 'intercept'] as const;
 
+/**
+ * Creates the function the SDK sets as Nest's `instrument.instanceDecorator` when the `traceUndecoratedComponents` open is on.
+ * Nest passes it the instances it creates and the ones given to `app.useGlobal*()`. Guards, pipes, interceptors,
+ * middleware and exception filters get spans without needing `@Injectable()` or `@Catch()`.
+ *
+ * Patches instance once, and always returns the instance the function was given.
+ *
+ * @param seenContexts Shared with the `@Injectable()` channel.
+ */
 export function createSentryInstanceDecorator(
   seenContexts: WeakSet<MinimalNestJsExecutionContext>,
 ): <T>(instance: T) => T {
