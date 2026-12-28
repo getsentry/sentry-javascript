@@ -37,7 +37,7 @@ Done when you can name the rules that apply to each changed area.
 
 Write down every candidate first. Filter in step 4, because a filter while you search hides real findings. Read every changed line with the same attention, also late in a large diff.
 
-Item 1 is the **bug pass**. Do it apart from items 2 to 6, because the rule, text, and test checks take the attention away from bugs. If you can start a child agent, give it the PR number, the base and head commits, the PR text, and item 1 with its questions. Do not give it the rule files. It returns each candidate with its location and a one-line claim. Else do item 1 for all changed files before items 2 to 6.
+Item 1 is the **bug pass**. Do it apart from items 2 to 6, because the rule, text, and test checks take the attention away from bugs. If you can start a child agent, give it the PR number, the base and head commits, the PR text, and item 1 with its questions. Do not give it the rule files. Tell it to run code only when reading cannot settle a candidate, and give it the limits on code runs from step 4. It returns each candidate with its location and a one-line claim. Else do item 1 for all changed files before items 2 to 6.
 
 Check each changed area for:
 
