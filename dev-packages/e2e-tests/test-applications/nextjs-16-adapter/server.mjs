@@ -13,7 +13,8 @@ const { appRoutes } = JSON.parse(readFileSync(join(process.cwd(), '.next', 'e2e-
 
 const proxyRunner = fork(join(import.meta.dirname, 'proxy-runner.mjs'));
 const renderServer = fork(join(import.meta.dirname, 'render-server.mjs'), [String(RENDER_SERVER_PORT)]);
-// Only the test of the isolation without tracing sends requests here, so its first request is the cold start.
+// Acts like an app that uses Sentry only for errors. `Sentry.init()` runs inside the first request to a render server,
+// and only `untraced-isolation.test.ts` uses this one, so that its first request is the cold start.
 const untracedRenderServer = fork(
   join(import.meta.dirname, 'render-server.mjs'),
   [String(UNTRACED_RENDER_SERVER_PORT)],
