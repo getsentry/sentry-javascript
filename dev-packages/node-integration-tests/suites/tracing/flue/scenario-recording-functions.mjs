@@ -47,5 +47,3 @@ await Sentry.withIsolationScope(async isolationScope => {
   });
 });
 await flue[Symbol.asyncDispose]?.();
-
-await Sentry.flush(2000);

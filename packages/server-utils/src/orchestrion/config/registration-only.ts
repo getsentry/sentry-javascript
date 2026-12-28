@@ -19,7 +19,7 @@ export const MODULE_REGISTRATION_TRANSFORM = 'sentryModuleRegistration';
 export function registrationOnly(module: {
   name: string;
   versionRange: string;
-  filePath: string;
+  filePath: string | RegExp;
 }): InstrumentationConfig {
   return {
     channelName: 'module-registration',

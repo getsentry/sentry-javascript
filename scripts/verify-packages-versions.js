@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const pkg = require('../package.json');
 
-const TYPESCRIPT_VERSION = '~7.0.2';
+const TYPESCRIPT_VERSION = '~7.1.2';
 
 // pnpm reads the workspace packages from `pnpm-workspace.yaml`, the repo scripts and Deno from `package.json`.
 function parsePnpmWorkspacePackages(content) {

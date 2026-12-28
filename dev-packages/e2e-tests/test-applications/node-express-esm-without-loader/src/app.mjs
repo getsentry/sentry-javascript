@@ -7,12 +7,6 @@ import express from 'express';
 const app = express();
 const port = 3030;
 
-app.get('/test-success', function (req, res) {
-  setTimeout(() => {
-    res.status(200).end();
-  }, 100);
-});
-
 app.get('/test-params/:param', function (req, res) {
   const { param } = req.params;
   Sentry.setTag(`param-${param}`, 'yes');

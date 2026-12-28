@@ -39,6 +39,7 @@
     "wrangler": "^4.114.0"
   },
   "sentryTest": {
+    "needs-browser": false,
     "optional": true,
     "optionalVariants": [
       {

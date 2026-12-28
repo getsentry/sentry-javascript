@@ -377,7 +377,7 @@ describe('createSentryBuildPluginManager', () => {
       expect(warnSpy).toHaveBeenCalledOnce();
       expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('  - .next/server\n'));
       expect(infoSpy).toHaveBeenCalledWith('Successfully uploaded source maps to Sentry');
-      expect(result).toEqual({ uploaded: true, uploadedSourceMapPaths: [] });
+      expect(result).toEqual({ uploaded: true, uploadedSourceMapPaths: [], unpreparedBundles: [] });
 
       vi.restoreAllMocks();
     });
@@ -416,7 +416,7 @@ describe('createSentryBuildPluginManager', () => {
       const result = await manager.uploadSourcemaps(['.next/server'], { prepareArtifacts: false });
 
       expect(infoSpy).not.toHaveBeenCalledWith('Successfully uploaded source maps to Sentry');
-      expect(result).toEqual({ uploaded: false, uploadedSourceMapPaths: [] });
+      expect(result).toEqual({ uploaded: false, uploadedSourceMapPaths: [], unpreparedBundles: [] });
 
       vi.restoreAllMocks();
     });
@@ -486,7 +486,7 @@ describe('createSentryBuildPluginManager', () => {
 
       // Should call prepare for each JS chunk discovered by glob
       expect(mockPrepareBundleForDebugIdUpload).toHaveBeenCalled();
-      expect(result).toEqual({ uploaded: true, uploadedSourceMapPaths: ['/app/dist/a.js.map'] });
+      expect(result).toEqual({ uploaded: true, uploadedSourceMapPaths: ['/app/dist/a.js.map'], unpreparedBundles: [] });
       // Should upload from the temp folder, where debug IDs are already injected
       expect(mockSourcemapUpload).toHaveBeenCalledWith({
         directory: '/tmp/sentry-upload-xyz',
@@ -946,6 +946,53 @@ describe('createSentryBuildPluginManager', () => {
       await manager.createRelease();
 
       expect(mockSourcemapUpload).toHaveBeenCalledWith(expect.objectContaining({ ignore: 'foo,bar' }));
+    });
+  });
+
+  describe('createRelease deduplication', () => {
+    beforeEach(() => {
+      vi.clearAllMocks();
+      _resetDeployedReleasesForTesting();
+    });
+
+    function createManager(project: string) {
+      return createSentryBuildPluginManager(
+        {
+          authToken: 'test-token',
+          org: 'test-org',
+          project,
+          release: { name: 'test-release', setCommits: { commit: 'abc', repo: 'org/repo' } },
+        },
+        { buildTool: 'vite', loggerPrefix: '[sentry-vite-plugin]' },
+      );
+    }
+
+    it('creates, sets commits and finalizes a release once per project, across calls and plugin instances', async () => {
+      const manager = createManager('test-project');
+
+      await Promise.all([
+        manager.createRelease(),
+        manager.createRelease(),
+        createManager('test-project').createRelease(),
+      ]);
+      await createManager('other-project').createRelease();
+
+      expect(mockReleaseCreate).toHaveBeenCalledTimes(2);
+      expect(mockReleaseSetCommits).toHaveBeenCalledTimes(2);
+      expect(mockReleaseFinalize).toHaveBeenCalledTimes(2);
+    });
+
+    it('retries release steps that failed on a later call', async () => {
+      mockReleaseCreate.mockRejectedValueOnce(new Error('Sentry API returned 503'));
+      const manager = createManager('test-project');
+
+      await manager.createRelease();
+      await manager.createRelease();
+      await manager.createRelease();
+
+      expect(mockReleaseCreate).toHaveBeenCalledTimes(2);
+      expect(mockReleaseSetCommits).toHaveBeenCalledTimes(1);
+      expect(mockReleaseFinalize).toHaveBeenCalledTimes(1);
     });
   });
 

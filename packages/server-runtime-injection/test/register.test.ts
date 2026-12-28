@@ -371,7 +371,7 @@ describe('registerBunRuntimeInjection', () => {
   });
 
   it('transforms instrumented modules with `Bun.plugin()` and records them', () => {
-    vi.stubGlobal('Bun', { version: '1.4.6', plugin: pluginMock });
+    vi.stubGlobal('Bun', { version: '1.5.0', plugin: pluginMock });
 
     registerBunRuntimeInjection();
     registerBunRuntimeInjection();
@@ -386,7 +386,7 @@ describe('registerBunRuntimeInjection', () => {
   });
 
   it('leaves files without a transform to Bun', () => {
-    vi.stubGlobal('Bun', { version: '1.4.6', plugin: pluginMock });
+    vi.stubGlobal('Bun', { version: '1.5.0', plugin: pluginMock });
 
     registerBunRuntimeInjection();
 
@@ -403,7 +403,7 @@ describe('registerBunRuntimeInjection', () => {
 
   it('marks runtime injection unavailable when `Bun.plugin()` throws', () => {
     vi.stubGlobal('Bun', {
-      version: '1.4.6',
+      version: '1.5.0',
       plugin: () => {
         throw new Error('boom');
       },

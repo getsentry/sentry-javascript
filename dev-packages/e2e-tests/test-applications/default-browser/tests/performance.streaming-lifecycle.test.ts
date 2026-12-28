@@ -26,7 +26,6 @@ test('captures a pageload span', async ({ page }) => {
 });
 
 test('captures a navigation span', async ({ page }) => {
-  page.on('console', msg => console.log(msg.text()));
   const pageloadSpanPromise = waitForStreamedSpan('default-browser', span => {
     return getSpanOp(span) === 'pageload' && span.is_segment;
   });

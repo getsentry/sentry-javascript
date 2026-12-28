@@ -28,26 +28,27 @@ Template files and what they wrap:
 
 Config options that control wrapping: `autoInstrument` (targets `serverFunctions`, `middleware`, `appDirectory`) and `excludeServerRoutes`. The `webpack.autoInstrument*` options are deprecated.
 
-### Turbopack Path (No Build-Time Wrapping)
+### Turbopack Path (No Wrapping of User Code)
 
-Turbopack does **NOT** use the wrapping loader or templates. There is no build-time function wrapping.
+Turbopack does **NOT** use the wrapping loader or templates. The exports of user code are not wrapped at build time.
 
 What turbopack **does** support:
 
 - **Value injection** via Turbopack rules (`src/config/turbopack/`) — injects the same globals as webpack
-- **Module metadata injection** (`moduleMetadataInjectionLoader.ts`) — enables `thirdPartyErrorFilterIntegration` (requires Next.js 16+ and `_experimental.turbopackApplicationKey`)
+- **Module metadata injection** (`moduleMetadataInjectionLoader.ts`) — enables `thirdPartyErrorFilterIntegration` (requires Next.js 16+ and `applicationKey`)
 - **Native debug IDs** for sourcemaps (Next.js 15.6+)
 - **`runAfterProductionCompile` hook** (enabled by default) for sourcemap upload
+- **React component name annotations** (`componentAnnotationLoader.ts`) with `reactComponentAnnotation` (requires Next.js 16+)
+- **Build-time instrumentation of server dependencies** in `node_modules` with the orchestrion loader (requires Next.js 16+; `buildTimeInstrumentation: false` turns it off)
 
 What turbopack does **NOT** support:
 
 - Build-time wrapping of route handlers, API routes, pages, server components, or middleware
 - `autoInstrument` and the deprecated `webpack.autoInstrument*` options — these are no-ops
 - `excludeServerRoutes` — no-op since routes aren't wrapped
-- React component name annotations
 - SentryWebpackPlugin (no webpack = no webpack plugin)
 
-Instrumentation with turbopack relies on **Next.js's built-in telemetry/OpenTelemetry integration** and the `instrumentation.ts` hook rather than build-time code transformation.
+Instrumentation of user code with turbopack relies on **Next.js's built-in telemetry/OpenTelemetry integration** and the `instrumentation.ts` hook rather than build-time wrapping.
 
 ## Config Flow
 
@@ -55,7 +56,7 @@ Instrumentation with turbopack relies on **Next.js's built-in telemetry/OpenTele
 withSentryConfig(nextConfig, sentryOptions)
   → detect bundler (webpack or turbopack)
   → webpack:    constructWebpackConfigFunction() → loaders + plugins
-  → turbopack:  constructTurbopackConfig()       → value injection rules only
+  → turbopack:  constructTurbopackConfig()       → loader rules (value injection, module metadata, component annotation, orchestrion)
   → set up runAfterProductionCompile hook (sourcemaps)
 ```
 
@@ -67,7 +68,7 @@ Routing logic: `src/config/withSentryConfig/getFinalConfigObject.ts`
 | Path                           | Purpose                                                      |
 | ------------------------------ | ------------------------------------------------------------ |
 | `src/config/webpack.ts`        | Webpack-specific config (loaders, rules, plugins)            |
-| `src/config/turbopack/`        | Turbopack-specific config (value injection rules)            |
+| `src/config/turbopack/`        | Turbopack-specific config (loader rules)                     |
 | `src/config/loaders/`          | Webpack loaders (wrapping, value injection, module metadata) |
 | `src/config/templates/`        | Wrapper templates used by wrapping loader (webpack only)     |
 | `src/config/manifest/`         | Route manifest generation for transaction grouping           |

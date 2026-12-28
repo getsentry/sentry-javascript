@@ -72,7 +72,7 @@ describeWithDockerCompose('amqplib auto-instrumentation', { workingDirectory: [_
       'scenario.mjs',
       'instrument.mjs',
       (createTestRunner, test) => {
-        test('should be able to send and receive messages', { timeout: 60_000 }, async () => {
+        test('should be able to send and receive messages', async () => {
           await createTestRunner()
             .expect({
               span: container => {
@@ -108,7 +108,7 @@ describeWithDockerCompose('amqplib auto-instrumentation', { workingDirectory: [_
       'scenario-error.mjs',
       'instrument.mjs',
       (createTestRunner, test) => {
-        test('marks the consumer span as errored when the message is rejected', { timeout: 60_000 }, async () => {
+        test('marks the consumer span as errored when the message is rejected', async () => {
           await createTestRunner()
             .expect({
               span: container => {
@@ -143,29 +143,25 @@ describeWithDockerCompose('amqplib auto-instrumentation', { workingDirectory: [_
       'scenario-confirm.mjs',
       'instrument.mjs',
       (createTestRunner, test) => {
-        test(
-          'creates exactly one producer span when publishing on a confirm channel',
-          { timeout: 60_000 },
-          async () => {
-            await createTestRunner()
-              .expect({
-                span: container => {
-                  expect(container.items.find(span => span.is_segment)?.name).toBe('root span');
+        test('creates exactly one producer span when publishing on a confirm channel', async () => {
+          await createTestRunner()
+            .expect({
+              span: container => {
+                expect(container.items.find(span => span.is_segment)?.name).toBe('root span');
 
-                  const producerSpans = container.items.filter(
-                    s => s.attributes[SENTRY_ORIGIN]?.value === 'auto.queue.amqplib.publisher',
-                  );
+                const producerSpans = container.items.filter(
+                  s => s.attributes[SENTRY_ORIGIN]?.value === 'auto.queue.amqplib.publisher',
+                );
 
-                  // The confirm channel internally calls the base publish; the instrumentation must not
-                  // double-instrument, so we expect exactly one producer span.
-                  expect(producerSpans?.length).toBe(1);
-                  expect(producerSpans![0]).toMatchObject(expectedProducerSpan('queue-confirm'));
-                },
-              })
-              .start()
-              .completed();
-          },
-        );
+                // The confirm channel internally calls the base publish; the instrumentation must not
+                // double-instrument, so we expect exactly one producer span.
+                expect(producerSpans?.length).toBe(1);
+                expect(producerSpans![0]).toMatchObject(expectedProducerSpan('queue-confirm'));
+              },
+            })
+            .start()
+            .completed();
+        });
       },
       { additionalDependencies },
     );
@@ -175,7 +171,7 @@ describeWithDockerCompose('amqplib auto-instrumentation', { workingDirectory: [_
       'scenario-topic-noack.mjs',
       'instrument.mjs',
       (createTestRunner, test) => {
-        test('ends a noAck consumer span as ok', { timeout: 60_000 }, async () => {
+        test('ends a noAck consumer span as ok', async () => {
           await createTestRunner()
             .expect({
               span: container => {
@@ -201,7 +197,7 @@ describeWithDockerCompose('amqplib auto-instrumentation', { workingDirectory: [_
   });
 
   createEsmAndCjsTests(__dirname, 'scenario-callback-api.mjs', 'instrument.mjs', (createTestRunner, test) => {
-    test('instruments publish and noAck consume on the callback API', { timeout: 60_000 }, async () => {
+    test('instruments publish and noAck consume on the callback API', async () => {
       // The queue is exclusive, and the broker can still hold the lock of the previous run.
       const queueName = `callback-queue-${randomUUID()}`;
 

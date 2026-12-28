@@ -152,8 +152,7 @@ describe('piAiIntegration', () => {
       [GEN_AI_REQUEST_MAX_TOKENS]: 50,
       [GEN_AI_REQUEST_REASONING_LEVEL]: 'low',
       [GEN_AI_INPUT_MESSAGES]: '[{"role":"user","parts":[{"type":"text","content":"Hi."}]}]',
-      [GEN_AI_OUTPUT_MESSAGES]:
-        '[{"role":"assistant","parts":[{"type":"text","content":"Paris."}],"finish_reason":"stop"}]',
+      [GEN_AI_OUTPUT_MESSAGES]: '[{"role":"assistant","parts":[{"type":"text","content":"Paris."}]}]',
       [GEN_AI_RESPONSE_FINISH_REASONS]: '["stop"]',
       [GEN_AI_USAGE_INPUT_TOKENS]: 10,
       [GEN_AI_USAGE_OUTPUT_TOKENS]: 2,
@@ -274,7 +273,6 @@ describe('piAiIntegration', () => {
     // Streamed span JSON reports a cancellation as `ok`; the static one keeps it.
     expect(spanToStaticSpanJSON(endedSpans[1]!).status).toBe('cancelled');
     expect(chatToolCall!.attributes[GEN_AI_RESPONSE_FINISH_REASONS]).toBe('["tool_call"]');
-    expect(chatToolCall!.attributes[GEN_AI_OUTPUT_MESSAGES]).toContain('"finish_reason":"tool_call"');
   });
 
   it('marks a rejected, throwing or broken request as errored and keeps the error', async () => {

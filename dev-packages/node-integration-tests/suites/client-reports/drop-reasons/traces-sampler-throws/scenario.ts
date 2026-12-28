@@ -12,6 +12,3 @@ Sentry.init({
 Sentry.startSpan({ name: 'this should not be sampled because tracesSampler throws' }, () => {
   // no-op
 });
-
-// eslint-disable-next-line @typescript-eslint/no-floating-promises
-Sentry.flush();

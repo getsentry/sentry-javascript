@@ -1,12 +1,7 @@
 import { sentryVitePlugin } from '@sentry/bundler-plugins/vite';
 import * as path from 'node:path';
 import type { Plugin, UserConfig } from 'vite';
-import {
-  hasOutputSourceMapSetting,
-  isNitroService,
-  NITRO_ENVIRONMENT,
-  type PluginEnvironment,
-} from './nitroSourceMaps';
+import { hasOutputSourceMapSetting, isNitroService, NITRO_ENVIRONMENT } from './nitroSourceMaps';
 import { sentryEnablesSourceMaps } from './sentryEnablesSourceMaps';
 import type { SentryTanstackStartOptions } from './sentryTanstackStart';
 
@@ -134,15 +129,12 @@ export function makeAddSentryVitePlugin(
 
   // Nitro bundles the output of its services again. Debug IDs from a service would end up in Nitro's output and point
   // to the service's source maps instead of Nitro's.
-  return (
-    sentryPlugins
-      // The SDK's own transform plugin annotates components, in one pass with its other rules.
-      .filter(plugin => plugin.name !== 'sentry-vite-transform')
-      .map(plugin => ({
-        ...plugin,
-        applyToEnvironment: (environment: PluginEnvironment) => !isNitroService(environment),
-      }))
-  );
+  for (const plugin of sentryPlugins) {
+    plugin.api?.skipEnvironment(isNitroService);
+  }
+
+  // The SDK's own transform plugin annotates components, in one pass with its other rules.
+  return sentryPlugins.filter(plugin => plugin.name !== 'sentry-vite-transform');
 }
 
 /**

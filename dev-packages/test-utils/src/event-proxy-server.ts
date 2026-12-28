@@ -692,17 +692,6 @@ export function collectStreamedSpansUntilSegment(
 }
 
 /**
- * Like {@link collectStreamedSpansUntilSegment}, but resolves with just the span names, for tests
- * that only assert which spans a request produced.
- */
-export function collectSpanNamesUntilSegment(
-  proxyServerName: string,
-  segment: string | ((segmentSpan: SerializedStreamedSpan) => boolean),
-): Promise<string[]> {
-  return collectStreamedSpansUntilSegment(proxyServerName, segment).then(spans => spans.map(span => span.name));
-}
-
-/**
  * Helper to get the span operation from a Span V2 JSON object.
  *
  * @example

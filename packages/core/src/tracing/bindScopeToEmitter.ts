@@ -1,4 +1,4 @@
-import { getCurrentScope, withScope } from '../currentScopes';
+import { getCurrentScope, withIsolationScope, withScope } from '../currentScopes';
 import type { Scope } from '../scope';
 
 type BoundListener = (...args: unknown[]) => unknown;
@@ -71,10 +71,15 @@ function isReentrantWrapperRegistration(listener: BoundListener): boolean {
  * Works with both Node.js `EventEmitter`s (`on`, `addListener`, ...) and DOM `EventTarget`s
  * (`addEventListener`). Objects exposing none of these methods are returned untouched.
  *
- * The isolation scope is intentionally not captured — it is carried along by the active async
- * context. This mirrors the event-emitter behavior of OpenTelemetry's `ContextManager.bind`.
+ * The isolation scope is not bound by default: listeners use the one that is active when they fire.
+ * Pass an explicit `isolationScope` if the emitter can fire listeners outside of the async context
+ * they belong to, for example an incoming HTTP request.
  */
-export function bindScopeToEmitter<T extends object>(emitter: T, scope: Scope = getCurrentScope()): T {
+export function bindScopeToEmitter<T extends object>(
+  emitter: T,
+  scope: Scope = getCurrentScope(),
+  isolationScope?: Scope,
+): T {
   const ee = emitter as EventEmitterLike;
 
   // Already bound -> nothing to do.
@@ -88,7 +93,7 @@ export function bindScopeToEmitter<T extends object>(emitter: T, scope: Scope = 
     if (typeof ee[methodName] !== 'function') {
       continue;
     }
-    ee[methodName] = patchAddListener(ee, ee[methodName] as BoundListener, scope);
+    ee[methodName] = patchAddListener(ee, ee[methodName] as BoundListener, scope, isolationScope);
   }
 
   for (const methodName of REMOVE_LISTENER_METHODS) {
@@ -105,10 +110,11 @@ export function bindScopeToEmitter<T extends object>(emitter: T, scope: Scope = 
   return emitter;
 }
 
-/** Wraps a listener so it runs with the given scope active. */
-function bindListenerToScope(listener: BoundListener, scope: Scope): BoundListener {
+/** Wraps a listener so it runs with the given scope, and isolation scope if there is one, active. */
+function bindListenerToScope(listener: BoundListener, scope: Scope, isolationScope?: Scope): BoundListener {
   return function (this: unknown, ...args: unknown[]) {
-    return withScope(scope, () => listener.apply(this, args));
+    const runInScope = (): unknown => withScope(scope, () => listener.apply(this, args));
+    return isolationScope ? withIsolationScope(isolationScope, runInScope) : runInScope();
   };
 }
 
@@ -116,7 +122,12 @@ function isBoundListener(listener: unknown): listener is BoundListener {
   return typeof listener === 'function';
 }
 
-function patchAddListener(ee: EventEmitterLike, original: BoundListener, scope: Scope): BoundListener {
+function patchAddListener(
+  ee: EventEmitterLike,
+  original: BoundListener,
+  scope: Scope,
+  isolationScope?: Scope,
+): BoundListener {
   return function (this: unknown, ...args: unknown[]) {
     const event = args[0] as string;
     const listener = args[1];
@@ -141,7 +152,7 @@ function patchAddListener(ee: EventEmitterLike, original: BoundListener, scope: 
     // underlying emitter/target (Node counts duplicates; the DOM dedupes by `(callback, capture)`).
     let boundListener = listeners.get(listener);
     if (!boundListener) {
-      boundListener = bindListenerToScope(listener, scope);
+      boundListener = bindListenerToScope(listener, scope, isolationScope);
       listeners.set(listener, boundListener);
     }
 

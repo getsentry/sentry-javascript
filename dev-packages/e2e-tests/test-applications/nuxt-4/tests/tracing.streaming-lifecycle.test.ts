@@ -2,7 +2,6 @@ import type { APIRequestContext } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 import { collectStreamedSpans, getSpanOp, waitForStreamedSpan } from '@sentry-internal/test-utils';
 import { IMPORT_SURFACES } from './importSurfaces';
-import { isViteServer, NITRO_ONLY } from './isViteServer';
 import { SERVER_ORIGIN } from './runtime';
 
 async function getBaggageMetaTagAndServerSpan(request: APIRequestContext, path: string) {
@@ -96,8 +95,6 @@ test.describe('distributed tracing', () => {
     test(`capture a distributed trace from a client-side API request with parametrized routes (${name})`, async ({
       page,
     }) => {
-      test.skip(isViteServer, NITRO_ONLY);
-
       const PARAM = `client-${apiPrefix.replaceAll('/', '-')}`;
       const API_PATH = `${apiPrefix}/user/${PARAM}`;
 

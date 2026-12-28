@@ -1,5 +1,6 @@
 import { afterAll, describe, expect } from 'vitest';
 import {
+  ERROR_TYPE,
   GEN_AI_AGENT_NAME,
   GEN_AI_CONVERSATION_ID,
   GEN_AI_INPUT_MESSAGES,
@@ -141,6 +142,39 @@ describe('LangGraph integration', () => {
         .completed();
     });
   });
+
+  createEsmAndCjsTests(
+    __dirname,
+    'scenario-tools-unserializable-schema.mjs',
+    'instrument-with-pii.mjs',
+    (createRunner, test) => {
+      test('runs the graph and only omits tool schemas that cannot be serialized', { timeout: 30000 }, async () => {
+        await createRunner()
+          .expect({
+            span: container => {
+              const agentSpans = container.items.filter(span => span.name === 'invoke_agent tool_agent');
+              expect(agentSpans).toHaveLength(2);
+
+              for (const span of agentSpans) {
+                expect(span.status).toBe('ok');
+                expect(span.attributes[GEN_AI_RESPONSE_TEXT]?.value).toBe('[{"role":"assistant","content":"Hello"}]');
+                expect(JSON.parse(String(span.attributes[GEN_AI_TOOL_DEFINITIONS]?.value))).toEqual([
+                  {
+                    name: 'get_weather',
+                    description: 'Get the current weather for a given city',
+                    schema: expect.objectContaining({ type: 'object' }),
+                  },
+                  { name: 'send_payment', description: 'Send an amount in wei' },
+                  { name: 'save_category', description: 'Save a category tree' },
+                ]);
+              }
+            },
+          })
+          .start()
+          .completed();
+      });
+    },
+  );
 
   // Test for thread_id (conversation ID) support
   createEsmAndCjsTests(__dirname, 'scenario-thread-id.mjs', 'instrument.mjs', (createRunner, test) => {
@@ -356,6 +390,37 @@ describe('LangGraph integration', () => {
     });
   });
 
+  createEsmAndCjsTests(
+    __dirname,
+    'agent-tool-message-error-scenario.mjs',
+    'instrument-with-pii.mjs',
+    (createRunner, test) => {
+      test('marks the tool span as failed when a tool returns an error `ToolMessage`', { timeout: 30000 }, async () => {
+        await createRunner()
+          .expect({
+            span: container => {
+              const toolSpans = container.items.filter(
+                span => span.attributes[SENTRY_OP]?.value === GEN_AI_EXECUTE_TOOL,
+              );
+              expect(toolSpans).toHaveLength(2);
+
+              const failedSpan = toolSpans.find(span => span.name === 'execute_tool failing_tool')!;
+              expect(failedSpan.attributes[SENTRY_ORIGIN]?.value).toBe('auto.ai.langgraph');
+              expect(failedSpan.status).toBe('error');
+              expect(failedSpan.attributes[ERROR_TYPE]?.value).toBe('tool_error');
+              expect(failedSpan.attributes[GEN_AI_TOOL_CALL_RESULT]?.value).toBe('Upstream returned 502');
+
+              const succeededSpan = toolSpans.find(span => span.name === 'execute_tool succeeding_tool')!;
+              expect(succeededSpan.status).toBe('ok');
+              expect(succeededSpan.attributes[ERROR_TYPE]).toBeUndefined();
+            },
+          })
+          .start()
+          .completed();
+      });
+    },
+  );
+
   createEsmAndCjsTests(__dirname, 'scenario-stategraph-chat.mjs', 'instrument-agent.mjs', (createRunner, test) => {
     test('auto-injects langchain handler for plain StateGraph and emits chat spans', { timeout: 30000 }, async () => {
       await createRunner()
@@ -469,11 +534,22 @@ describe('LangGraph integration', () => {
               for (const span of container.items) {
                 const op = String(span.attributes[SENTRY_OP]?.value);
                 if (op.startsWith('gen_ai.')) {
-                  recorded[`${span.attributes[GEN_AI_CONVERSATION_ID]?.value} ${op}`] = {
-                    inputs: GEN_AI_INPUT_MESSAGES in span.attributes || GEN_AI_TOOL_CALL_ARGUMENTS in span.attributes,
-                    outputs: [GEN_AI_RESPONSE_TEXT, GEN_AI_OUTPUT_MESSAGES, GEN_AI_TOOL_CALL_RESULT].some(
-                      key => key in span.attributes,
-                    ),
+                  const spanKey = `${span.attributes[GEN_AI_CONVERSATION_ID]?.value} ${op}`;
+                  // A run has two chat spans, and only the first one has tool calls.
+                  const previous = recorded[spanKey];
+                  recorded[spanKey] = {
+                    inputs:
+                      !!previous?.inputs ||
+                      GEN_AI_INPUT_MESSAGES in span.attributes ||
+                      GEN_AI_TOOL_CALL_ARGUMENTS in span.attributes,
+                    outputs:
+                      !!previous?.outputs ||
+                      [
+                        GEN_AI_RESPONSE_TEXT,
+                        GEN_AI_RESPONSE_TOOL_CALLS,
+                        GEN_AI_OUTPUT_MESSAGES,
+                        GEN_AI_TOOL_CALL_RESULT,
+                      ].some(key => key in span.attributes),
                   };
                 }
               }

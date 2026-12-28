@@ -23,8 +23,6 @@ async function run() {
 
     await graph.invoke({ topic: 'weather' });
   });
-
-  await Sentry.flush(2000);
 }
 
 run();

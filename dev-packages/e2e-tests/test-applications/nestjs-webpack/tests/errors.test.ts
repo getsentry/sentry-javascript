@@ -15,7 +15,7 @@ test('Sends an exception with the release injected by the webpack plugin', async
 
   expect(errorEvent.exception?.values?.[0]?.mechanism).toEqual({
     handled: false,
-    type: 'auto.http.nestjs.global_filter',
+    type: 'auto.http.nestjs.default_filter',
   });
   expect(errorEvent.transaction).toEqual('GET /test-exception/:id');
 

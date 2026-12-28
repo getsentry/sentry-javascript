@@ -157,8 +157,6 @@ async function run() {
       messages: [{ role: 'user', content: 'What is the weather in San Francisco?' }],
     });
   });
-
-  await Sentry.flush(2000);
 }
 
 run();

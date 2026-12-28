@@ -38,6 +38,7 @@
   },
   "type": "module",
   "sentryTest": {
+    "needs-browser": false,
     "variants": [
       {
         "build-command": "pnpm test:build:otel-v2",

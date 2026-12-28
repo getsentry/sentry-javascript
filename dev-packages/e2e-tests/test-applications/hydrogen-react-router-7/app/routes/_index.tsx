@@ -1,4 +1,4 @@
-import { Link, useSearchParams } from 'react-router';
+import { Link } from 'react-router';
 import * as Sentry from '@sentry/react-router/cloudflare';
 
 declare global {
@@ -8,14 +8,6 @@ declare global {
 }
 
 export default function Index() {
-  const [searchParams] = useSearchParams();
-
-  if (searchParams.get('tag')) {
-    Sentry.setTags({
-      sentry_test: searchParams.get('tag'),
-    });
-  }
-
   return (
     <div>
       <input

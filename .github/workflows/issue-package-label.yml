@@ -27,6 +27,7 @@ jobs:
         with:
           key: '${{ steps.packageName.outputs.group1 }}'
           # Note: Since this is handled as a regex, and JSON parse wrangles slashes /, we just use `.` instead
+          # The first matching key wins, so `solidstart` must come before `solid`, which also matches it
           map: |
             {
               "@sentry.angular": {
@@ -53,6 +54,12 @@ jobs:
               "@sentry.deno": {
                 "label": "Deno"
               },
+              "@sentry.effect": {
+                "label": "Effect"
+              },
+              "@sentry.elysia": {
+                "label": "Elysia"
+              },
               "@sentry.ember": {
                 "label": "Ember"
               },
@@ -61,6 +68,9 @@ jobs:
               },
               "@sentry.google-cloud-serverless": {
                 "label": "Google Cloud Functions"
+              },
+              "@sentry.mcp": {
+                "label": "MCP SDK"
               },
               "@sentry.nestjs": {
                 "label": "Nest.js"
@@ -83,9 +93,6 @@ jobs:
               "@sentry.node.-.hapi": {
                 "label": "Hapi"
               },
-              "@sentry.node.-.connect": {
-                "label": "Connect"
-              },
               "@sentry.node": {
                 "label": "Node.js"
               },
@@ -101,11 +108,11 @@ jobs:
               "@sentry.remix": {
                 "label": "Remix"
               },
-              "@sentry.solid": {
-                "label": "Solid"
-              },
               "@sentry.solidstart": {
                 "label": "SolidStart"
+              },
+              "@sentry.solid": {
+                "label": "Solid"
               },
               "@sentry.sveltekit": {
                 "label": "SvelteKit"

@@ -36,8 +36,6 @@ async function run() {
       max_tokens: 100,
     });
   });
-
-  await Sentry.flush(2000);
   server.close();
 }
 

@@ -1,5 +1,5 @@
 /* eslint-disable max-lines */
-import type { Page, Request } from '@playwright/test';
+import { expect, type Page, type Request } from '@playwright/test';
 import type {
   ClientReport,
   Envelope,
@@ -103,14 +103,6 @@ export const properFullEnvelopeRequestParser = <T extends Envelope>(request: Req
   return parseEnvelope(envelope) as T;
 };
 
-export const envelopeHeaderRequestParser = (request: Request | null): EventEnvelopeHeaders => {
-  // https://develop.sentry.dev/sdk/envelopes/
-  const envelope = request?.postData() || '';
-
-  // First row of the envelop is the event payload.
-  return envelope.split('\n').map(line => JSON.parse(line))[0];
-};
-
 export const getEnvelopeType = (request: Request | null): EnvelopeItemType => {
   const envelope = request?.postData() || '';
 
@@ -164,10 +156,56 @@ export const countEnvelopes = async (
 };
 
 /**
+ * Starts to count envelopes of a type, and returns a function that reads the current count.
+ *
+ * To check that nothing was sent, flush the client before you read the count. The flush only resolves after all
+ * requests got their response, so the count includes every request that was started before it.
+ */
+export function startCountingEnvelopes(page: Page, envelopeType: EnvelopeItemType): () => number {
+  let count = 0;
+
+  page.on('request', request => {
+    if (envelopeUrlRegex.test(request.url()) && getEnvelopeType(request) === envelopeType) {
+      count++;
+    }
+  });
+
+  return () => count;
+}
+
+/**
+ * Wait until the browser offline transport has stored this number of envelopes in its queue.
+ */
+export async function waitForOfflineQueueLength(page: Page, length: number): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          new Promise<number>((resolve, reject) => {
+            const openRequest = indexedDB.open('sentry-offline');
+            // The SDK may not have created the database yet, so create it in the same way.
+            openRequest.onupgradeneeded = () => openRequest.result.createObjectStore('queue');
+            openRequest.onerror = () => reject(openRequest.error);
+            openRequest.onsuccess = () => {
+              const db = openRequest.result;
+              const countRequest = db.transaction('queue').objectStore('queue').count();
+              countRequest.onerror = () => reject(countRequest.error);
+              countRequest.onsuccess = () => {
+                db.close();
+                resolve(countRequest.result);
+              };
+            };
+          }),
+      ),
+    )
+    .toBe(length);
+}
+
+/**
  * Run script inside the test environment.
  * This is useful for throwing errors in the test environment.
  *
- * Errors thrown from this function are not guaranteed to be captured by Sentry, especially in Webkit.
+ * Errors thrown from this function are not guaranteed to be captured by Sentry.
  *
  * @param {Page} page
  * @param {{ path?: string; content?: string }} impl
@@ -185,22 +223,6 @@ export async function runScriptInSandbox(
   } catch {
     // no-op
   }
-}
-
-/**
- * Get Sentry events at the given URL, or the current page.
- *
- * @param {Page} page
- * @param {string} [url]
- * @return {*}  {Promise<Array<SentryEvent>>}
- */
-export async function getSentryEvents(page: Page, url?: string): Promise<Array<SentryEvent>> {
-  if (url) {
-    await page.goto(url);
-  }
-  const eventsHandle = await page.evaluateHandle<Array<SentryEvent>>('window.events');
-
-  return eventsHandle.jsonValue();
 }
 
 export async function waitForErrorRequestOnUrl(page: Page, url: string): Promise<Request> {

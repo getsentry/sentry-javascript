@@ -46,12 +46,12 @@ export function piAiMessagesToGenAiMessages(messages: unknown): GenAiMessage[] {
 }
 
 /** The `gen_ai.output.messages` entry of a pi-ai assistant message, or `undefined` when it has no content. */
-export function piAiAssistantMessageToGenAiMessage(message: unknown, finishReason?: string): GenAiMessage | undefined {
+export function piAiAssistantMessageToGenAiMessage(message: unknown): GenAiMessage | undefined {
   const parts = isObjectLike(message) ? piAiContentToParts(message.content) : [];
   if (!parts.length) {
     return undefined;
   }
-  return { role: 'assistant', parts, ...(finishReason ? { finish_reason: finishReason } : {}) };
+  return { role: 'assistant', parts };
 }
 
 /** pi-ai names a tool-calling stop `toolUse`; the conventions call it `tool_call`. */

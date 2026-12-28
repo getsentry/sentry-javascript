@@ -1117,27 +1117,26 @@ describe('OpenAI integration', () => {
     },
   );
   createEsmAndCjsTests(join(__dirname, '../..'), 'scenario-abort.mjs', 'instrument.mjs', (createRunner, test) => {
-    test('ends a call the caller aborts as cancelled, but an SDK timeout as an error', async () => {
-      await createRunner()
-        .unordered()
-        .expect({
-          span: container => {
-            const spans = container.items.filter(span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.openai');
-            expect(spans).toHaveLength(4);
-            const statusByModel = Object.fromEntries(
-              spans.map(span => [span.attributes[GEN_AI_REQUEST_MODEL]?.value, span.status]),
-            );
-            // Span streaming sends `cancelled` as `ok`.
-            expect(statusByModel).toEqual({
-              'abort-before-stream': 'ok',
-              'abort-non-streaming': 'ok',
-              'timeout-before-stream': 'error',
-              'timeout-non-streaming': 'error',
-            });
-          },
-        })
-        .start()
-        .completed();
+    test('ends a call the caller aborts as cancelled, but a timeout as an error', async () => {
+      const runner = createRunner();
+      const spansPromise = runner.collectStreamedSpansUntilSegment('main');
+
+      await runner.start().completed();
+
+      const spans = (await spansPromise).filter(span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.openai');
+      expect(spans).toHaveLength(6);
+      const statusByModel = Object.fromEntries(
+        spans.map(span => [span.attributes[GEN_AI_REQUEST_MODEL]?.value, span.status]),
+      );
+      // Span streaming sends `cancelled` as `ok`.
+      expect(statusByModel).toEqual({
+        'abort-before-stream': 'ok',
+        'abort-non-streaming': 'ok',
+        'timeout-before-stream': 'error',
+        'timeout-non-streaming': 'error',
+        'abort-mid-stream': 'ok',
+        'timeout-mid-stream': 'error',
+      });
     });
   });
 

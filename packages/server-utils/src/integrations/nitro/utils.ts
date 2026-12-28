@@ -1,3 +1,5 @@
+import type { NitroH3Event } from './nitroTypes';
+
 export const INTEGRATION_NAME = 'Nitro' as const;
 
 interface H3HTTPError extends Error {
@@ -19,4 +21,23 @@ export function isH3HTTPError(error: unknown): error is H3HTTPError {
  */
 export function defaultShouldHandleError(error: unknown): boolean {
   return !(isH3HTTPError(error) && !error.unhandled && error.status >= 300 && error.status < 500);
+}
+
+/**
+ * Extracts the parameterized route pattern from the h3 event context.
+ */
+export function getParameterizedRoute(event: Pick<NitroH3Event, 'context'>): string | undefined {
+  const matchedRoute = event.context?.matchedRoute;
+  if (!matchedRoute) {
+    return undefined;
+  }
+
+  const routePath = matchedRoute.route;
+
+  // Skip catch-all routes as they're not useful for transaction grouping
+  if (!routePath || routePath === '/**') {
+    return undefined;
+  }
+
+  return routePath;
 }

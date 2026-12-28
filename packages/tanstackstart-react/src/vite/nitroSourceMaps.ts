@@ -1,3 +1,4 @@
+import type { SentryVitePluginEnvironment } from '@sentry/bundler-plugins/vite';
 import { readFile } from 'node:fs/promises';
 import * as path from 'node:path';
 import type { BuildEnvironmentOptions, Plugin, ResolvedConfig } from 'vite';
@@ -34,7 +35,7 @@ type Nitro = {
  * Whether Nitro bundles the output of this environment again. With `nitro/vite`, every server environment besides
  * `nitro` is a Nitro service, such as TanStack Start's `ssr` environment.
  */
-export function isNitroService(environment: PluginEnvironment): boolean {
+export function isNitroService(environment: SentryVitePluginEnvironment): boolean {
   return (
     environment.name !== NITRO_ENVIRONMENT &&
     environment.config.consumer === 'server' &&

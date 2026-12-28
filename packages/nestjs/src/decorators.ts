@@ -5,7 +5,7 @@ import * as Sentry from '@sentry/node';
 import { startSpan } from '@sentry/node';
 import { _INTERNAL_cronExpressionToMonitorConfig as cronExpressionToMonitorConfig } from '@sentry/server-utils';
 import { DEBUG_BUILD } from './debug-build';
-import { isExpectedError } from './helpers';
+import { isExpectedError, markCatchReportsExceptions } from './helpers';
 import type { ReflectWithMetadata } from './helpers';
 import { copyDecoratorState, getNestScheduleVersion, markSentryCronMethod } from './integrations/helpers';
 
@@ -197,6 +197,7 @@ export function SentryExceptionCaptured() {
     };
 
     copyFunctionNameAndMetadata({ originalMethod: originalCatch, descriptor });
+    markCatchReportsExceptions(descriptor.value as object);
 
     return descriptor;
   };

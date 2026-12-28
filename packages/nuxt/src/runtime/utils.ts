@@ -72,6 +72,17 @@ export function addSentryTracingMetaTags(head: NuxtRenderHTMLContext['head'], tr
 }
 
 /**
+ * Whether the app created this 3xx or 4xx error on purpose, for example with `createError({ statusCode: 404 })`.
+ *
+ * h3 and Nuxt (since 4.6.4) wrap any other thrown error, such as a failed upstream request, and set `unhandled: true`.
+ */
+export function isExpectedHttpError(error: object): boolean {
+  const { status, statusCode, unhandled } = error as { status?: number; statusCode?: number; unhandled?: boolean };
+  const code = status ?? statusCode;
+  return !unhandled && code !== undefined && code >= 300 && code < 500;
+}
+
+/**
  *  Reports an error to Sentry. This function is similar to `attachErrorHandler` in `@sentry/vue`.
  *  The Nuxt SDK does not register an error handler, but uses the Nuxt error hooks to report errors.
  *

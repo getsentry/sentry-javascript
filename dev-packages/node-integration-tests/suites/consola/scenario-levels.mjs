@@ -15,8 +15,6 @@ async function run() {
   consola.fatal('Fatal level message');
   consola.warn('Warning level message');
   consola.info('Info level message');
-
-  await Sentry.flush();
 }
 
 // eslint-disable-next-line @typescript-eslint/no-floating-promises

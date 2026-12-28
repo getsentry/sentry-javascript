@@ -11,7 +11,6 @@ const startCommands = {
 const config = getPlaywrightConfig(
   {
     startCommand: process.env.TEST_ENV === 'development' ? 'pnpm dev --port 3030' : startCommands[getRuntime()],
-    port: 3030,
   },
   // Boot Redis before the tests run, outside the webServer startup-timeout window.
   {
@@ -22,5 +21,6 @@ const config = getPlaywrightConfig(
 
 export default {
   ...config,
+  fullyParallel: true,
   workers: process.env.CI ? 4 : config.workers,
 };

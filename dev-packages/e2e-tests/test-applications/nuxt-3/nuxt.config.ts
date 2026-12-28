@@ -4,6 +4,7 @@
 process.env.VERCEL = '1';
 
 export default defineNuxtConfig({
+  devtools: { enabled: false },
   modules: ['@sentry/nuxt/module'],
   sentry: {
     _experimental: {

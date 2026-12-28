@@ -204,7 +204,7 @@ export function sentryBunPlugin(userOptions: Options = {}): BunPlugin {
             await Promise.all(bundlePaths.map(replaceDebugIdPlaceholder));
 
             if (sourceMapFeatures.upload) {
-              const { uploaded, uploadedSourceMapPaths } = await upload(bundlePaths);
+              const { uploaded, uploadedSourceMapPaths, unpreparedBundles } = await upload(bundlePaths);
 
               // Bun writes before `onEnd` runs, so the maps are deleted from
               // disk. A map the plugin turned on never stays in the output. A
@@ -215,6 +215,7 @@ export function sentryBunPlugin(userOptions: Options = {}): BunPlugin {
 
                 if (uploaded || options.sourcemaps?.delete === true) {
                   await sourceMaps.deleteFromOutput(mapsToDelete);
+                  sourceMaps.reportLost(unpreparedBundles, mapsToDelete);
                 } else if (mapsToDelete.length > 0) {
                   logger.error('The source maps were not uploaded, so they stay in the build output.');
                 }

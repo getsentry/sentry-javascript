@@ -24,7 +24,7 @@ import {
 } from '../langchain/utils';
 import { LANGGRAPH_ORIGIN } from './constants';
 import type { CompiledGraph, LangGraphCallInfo, LangGraphOptions } from './types';
-import { extractToolsFromCompiledGraph } from './utils';
+import { extractToolsFromCompiledGraph, stringifyToolDefinitions } from './utils';
 
 // LangGraph's invoke() calls this.stream() before its first await, so a graph set only for that synchronous
 // stretch marks exactly invoke's own stream() call. A stream() started later in the run gets its own span.
@@ -127,7 +127,7 @@ export function prepareAgentSpan(
 
   const tools = recordInputs ? extractToolsFromCompiledGraph(graphInstance) : null;
   if (tools) {
-    span.setAttribute(GEN_AI_TOOL_DEFINITIONS, JSON.stringify(tools));
+    span.setAttribute(GEN_AI_TOOL_DEFINITIONS, stringifyToolDefinitions(tools));
   }
 
   // Custom state annotations have no `messages` array, the whole state is recorded instead.

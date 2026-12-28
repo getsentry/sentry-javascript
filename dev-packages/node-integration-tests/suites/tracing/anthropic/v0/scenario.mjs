@@ -79,8 +79,6 @@ async function run() {
     await response.json();
   });
 
-  await Sentry.flush(2000);
-
   server.close();
 }
 

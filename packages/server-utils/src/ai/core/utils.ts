@@ -211,8 +211,8 @@ export interface GenAiOutputMessage {
   responseText?: string;
   /** Tool calls in either the OpenAI-compatible (`function.name`) or flat (`name`) shape. */
   toolCalls?: unknown[];
-  /** Recorded as `finish_reason` on the message, per the `gen_ai.output.messages` schema. */
-  finishReason?: string;
+  /** Parts recorded as they are, after the text, such as a `blob` part for media output. */
+  parts?: Array<Record<string, unknown>>;
 }
 
 /**
@@ -239,13 +239,14 @@ export function setOutputMessagesAttribute(span: Span, messages: GenAiOutputMess
 function buildOutputMessage({
   responseText,
   toolCalls,
-  finishReason,
+  parts: extraParts,
 }: GenAiOutputMessage): Record<string, unknown> | undefined {
   const parts: Array<Record<string, unknown>> = [];
 
   if (typeof responseText === 'string' && responseText.length > 0) {
     parts.push({ type: 'text', content: responseText });
   }
+  parts.push(...(extraParts ?? []));
 
   if (Array.isArray(toolCalls)) {
     for (const toolCall of toolCalls) {
@@ -275,7 +276,7 @@ function buildOutputMessage({
     return undefined;
   }
 
-  return finishReason ? { role: 'assistant', parts, finish_reason: finishReason } : { role: 'assistant', parts };
+  return { role: 'assistant', parts };
 }
 
 export interface StreamResponseState {

@@ -30,6 +30,7 @@
     "wrangler": "^4.86.0"
   },
   "sentryTest": {
+    "needs-browser": false,
     "canaryVariants": [
       {
         "build-command": "pnpm test:build-canary",

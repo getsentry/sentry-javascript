@@ -22,6 +22,8 @@ const NODE_EXPORTS_IGNORE = [
   'experimentalReportSdkConfigIntegration',
   // Internal helper only needed within integrations (e.g. bunRuntimeMetricsIntegration)
   '_INTERNAL_normalizeCollectionInterval',
+  // Only the code that the Vite plugin of the Node SDK adds to a Void app calls it
+  '_INTERNAL_wrapMiddlewareWithNamedSpan',
   // Only needed by framework SDKs that send the request trace to the browser
   'addServerTimingTraceHeader',
   // not exported by bun
