@@ -247,7 +247,7 @@ export type SentryBuildOptions = Omit<
    *
    * `exclude` is an escape hatch. Use it with great caution, only when instrumenting a library breaks
    * your app and nothing else works. Do not use it to improve performance. The libraries of the
-   * integrations you name are not instrumented at build time, so Sentry records no data for them.
+   * integrations you name are not instrumented at build time.
    *
    * This only affects packages that Next.js bundles. For the packages in `serverExternalPackages`, which
    * include most database clients by default, use `enableRuntimeChannelInjection` in `Sentry.init()`. To leave

@@ -1,7 +1,7 @@
 import { spawnSync } from 'child_process';
 import { rmSync } from 'fs';
 import { join } from 'path';
-import { sentryEsbuildPlugin } from '@sentry/node/esbuild';
+import { sentryEsbuildPlugin, type SentryEsbuildPluginOptions } from '@sentry/node/esbuild';
 import { build } from 'esbuild';
 import type { Plugin } from 'esbuild';
 import { afterAll, describe, expect, test } from 'vitest';
@@ -27,8 +27,9 @@ function sentryWarnings(stderr: string): string[] {
  * what rewrites the entry point — while skipping release creation and upload, so the test needs no
  * auth token and makes no network calls.
  */
-function sentryPlugin(): Plugin {
+function sentryPlugin(options?: SentryEsbuildPluginOptions): Plugin {
   return sentryEsbuildPlugin({
+    ...options,
     telemetry: false,
     release: { create: false },
     sourcemaps: { disable: 'disable-upload' },
@@ -142,5 +143,25 @@ describe('esbuild + orchestrion build-time instrumentation', () => {
     // The runtime hook transformed `dataloader`, so it is recorded and there is nothing to warn about.
     expect(stdout).toContain('runtime=["dataloader"]');
     expect(sentryWarnings(stderr)).toEqual([]);
+  });
+
+  test('leaves out excluded packages at build time, but not at runtime when they are external', async () => {
+    const outfile = join(OUT_DIR, 'exclude', 'app.cjs');
+
+    await build({
+      entryPoints: [join(__dirname, 'app-exclude.mjs')],
+      outfile,
+      platform: 'node',
+      format: 'cjs',
+      bundle: true,
+      external: ['dataloader', '@sentry/server-runtime-injection'],
+      logLevel: 'silent',
+      plugins: [sentryPlugin({ buildTimeInstrumentation: { exclude: ['GenericPool', 'Dataloader'] } })],
+    });
+
+    const { stdout, stderr, status } = run(outfile);
+
+    expect(status, stderr).toBe(0);
+    expect(stdout).toContain('bundler=["lru-memoizer"] runtime=["dataloader"]');
   });
 });

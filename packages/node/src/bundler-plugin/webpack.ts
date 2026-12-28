@@ -17,10 +17,11 @@ export type SentryWebpackPluginOptions = SentryWebpackPluginOptionsBase & {
    *
    * `exclude` is an escape hatch. Use it with great caution, only when instrumenting a library breaks
    * your app and nothing else works. Do not use it to improve performance. The libraries of the
-   * integrations you name are not instrumented at build time, so Sentry records no data for them.
+   * integrations you name are not instrumented at build time.
    *
-   * This does not affect packages that the SDK instruments at runtime. For those, use
-   * `enableRuntimeChannelInjection` in `Sentry.init()`.
+   * An excluded library can still be instrumented at runtime, for example when your bundler leaves it
+   * external. To leave it out in both cases, also set `exclude` in `enableRuntimeChannelInjection` in
+   * `Sentry.init()`.
    *
    * @default true
    */
