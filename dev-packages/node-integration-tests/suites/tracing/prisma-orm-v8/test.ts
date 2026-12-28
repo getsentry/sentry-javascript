@@ -122,8 +122,9 @@ describe.runIf(supports({ min: 22 }))('Prisma ORM v8 Tests', () => {
 });
 
 // The scenario asserts whether the runtime hook transformed Prisma. Before Node 24.13 the ESM hook runs on
-// another thread, which cannot see the client, so it always transforms.
-describe.runIf(supports({ min: 24 }))('Prisma ORM v8 without the default Prisma integration', () => {
+// another thread, which cannot see the client, so it always transforms. The Bun suites also run with bundled
+// scenarios, where the build transforms Prisma instead of the runtime hook.
+describe.runIf(supports({ min: 24, runtimes: ['node'] }))('Prisma ORM v8 without its integration', () => {
   const instrument = join(__dirname, 'instrument-without-prisma.mjs');
 
   test('does not transform Prisma', async () => {
