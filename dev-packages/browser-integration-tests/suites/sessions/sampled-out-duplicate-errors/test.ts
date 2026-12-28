@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { sentryTest } from '../../../utils/fixtures';
 import { startCountingEnvelopes } from '../../../utils/helpers';
@@ -6,16 +7,41 @@ import { startCountingEnvelopes } from '../../../utils/helpers';
 const SAMPLED_OUT = 0.9;
 const SAMPLED_IN = 0.1;
 
+async function captureErrors(page: Page, errors: [message: string, sampleRoll: number][]): Promise<void> {
+  await page.evaluate(`window.captureErrors(${JSON.stringify(errors)})`);
+  await page.evaluate('window.Sentry.getClient().flush()');
+}
+
 sentryTest('sends an error that repeats a sampled-out error', async ({ getLocalTestUrl, page }) => {
   const url = await getLocalTestUrl({ testDir: __dirname });
   await page.goto(url);
   const getErrorCount = startCountingEnvelopes(page, 'event');
 
-  await page.evaluate(`window.captureDatabaseErrors([${SAMPLED_OUT}, ${SAMPLED_IN}, ${SAMPLED_IN}])`);
-  await page.evaluate('window.Sentry.getClient().flush()');
+  await captureErrors(page, [
+    ['database is down', SAMPLED_OUT],
+    ['database is down', SAMPLED_IN],
+    ['database is down', SAMPLED_IN],
+  ]);
 
   expect(getErrorCount()).toBe(1);
 });
+
+sentryTest(
+  'drops an error that repeats the last sent error after a sampled-out error',
+  async ({ getLocalTestUrl, page }) => {
+    const url = await getLocalTestUrl({ testDir: __dirname });
+    await page.goto(url);
+    const getErrorCount = startCountingEnvelopes(page, 'event');
+
+    await captureErrors(page, [
+      ['database is down', SAMPLED_IN],
+      ['cache is down', SAMPLED_OUT],
+      ['database is down', SAMPLED_IN],
+    ]);
+
+    expect(getErrorCount()).toBe(1);
+  },
+);
 
 [
   { previousError: 'a sampled-out error', sampleRolls: [SAMPLED_OUT, SAMPLED_OUT, SAMPLED_OUT] },
@@ -27,8 +53,10 @@ sentryTest('sends an error that repeats a sampled-out error', async ({ getLocalT
       const url = await getLocalTestUrl({ testDir: __dirname });
       await page.goto(url);
 
-      await page.evaluate(`window.captureDatabaseErrors([${sampleRolls.join(', ')}])`);
-      await page.evaluate('window.Sentry.getClient().flush()');
+      await captureErrors(
+        page,
+        sampleRolls.map((sampleRoll): [string, number] => ['database is down', sampleRoll]),
+      );
 
       expect(await page.evaluate('window.beforeSendCalls')).toBe(1);
     },
