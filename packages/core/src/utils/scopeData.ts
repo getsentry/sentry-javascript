@@ -114,6 +114,26 @@ export function getCombinedScopeData(isolationScope: Scope | undefined, currentS
   return scopeData;
 }
 
+/**
+ * Like {@link getCombinedScopeData}, but only merges the data that spans use.
+ * This runs for every span that ends, so it does not copy breadcrumbs, event processors or request data.
+ */
+export function getCombinedSpanScopeData(
+  isolationScope: Scope | undefined,
+  currentScope: Scope | undefined,
+): Pick<ScopeData, 'user' | 'attributes' | 'contexts'> {
+  let { user, attributes, contexts } = getGlobalScope().getScopeData();
+  for (const scope of [isolationScope, currentScope]) {
+    if (scope) {
+      const scopeData = scope.getScopeData();
+      user = merge(user, scopeData.user, 1);
+      attributes = merge(attributes, scopeData.attributes, 1);
+      contexts = merge(contexts, scopeData.contexts, 1);
+    }
+  }
+  return { user, attributes, contexts };
+}
+
 function applyDataToEvent(event: Event, data: ScopeData): void {
   const { extra, tags, user, contexts, level, transactionName } = data;
 
