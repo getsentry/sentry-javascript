@@ -24,19 +24,18 @@ export type SentryVitePluginOptions = SentryVitePluginOptionsBase & {
 };
 
 /**
- * Vite plugin for apps that run on Deno (v2.9 and above). It uploads source maps and adds tracing for server-side
- * dependencies. In a Nitro app (`nitro` >=3 <4) built with `nitro/vite`, it also sets up Sentry on the Nitro server.
- * Call `init()` from `@sentry/deno` in `sentry.server.config.ts` there.
+ * Vite plugin for server-side apps that run on Deno (v2.9 and above). It uploads source maps and adds tracing for
+ * server-side dependencies.
  *
- * `vite dev` runs the Nitro server on Node by default, where Sentry stays off. To use Sentry in development, set
- * `devServer: { runner: 'deno-process' }` in your Nitro config.
+ * In a Nitro app (`nitro` >=3 <4) built with `nitro/vite`, it also sets up Sentry on the Nitro server. Call `init()`
+ * from `@sentry/deno` in `sentry.server.config.ts` there. `vite dev` runs that server on Node by default, where
+ * Sentry stays off. To use Sentry in development, set `devServer: { runner: 'deno-process' }` in your Nitro config.
  *
  * @example
  * ```ts
- * // vite.config.ts, built with the `deno_server` preset
+ * // vite.config.ts
  * import { sentryVitePlugin } from '@sentry/deno/vite';
- * import { nitro } from 'nitro/vite';
- * export default { plugins: [nitro(), sentryVitePlugin({ org: '…', project: '…' })] };
+ * export default { plugins: [sentryVitePlugin({ org: '…', project: '…' })] };
  * ```
  */
 export function sentryVitePlugin(options?: SentryVitePluginOptions): VitePlugin[] {
