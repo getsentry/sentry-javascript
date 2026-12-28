@@ -52,9 +52,12 @@ export type InstrumentedIntegrationName =
 
 export interface ChannelInjectionOptions {
   /**
-   * The names of the integrations whose packages the SDK does not instrument, for example `['Prisma']`.
+   * The names of the integrations whose libraries the SDK does not instrument at all.
    *
-   * These integrations then record no data for these packages. All other packages stay instrumented.
+   * This is an escape hatch. Use it with great caution, only when instrumenting a library breaks your
+   * app and nothing else works. Do not use it to improve performance: Sentry then records no data for
+   * these libraries.
    */
-  exclude?: InstrumentedIntegrationName[];
+  // `string & {}` accepts any name, but keeps the known names as suggestions in editors.
+  exclude?: (InstrumentedIntegrationName | (string & {}))[];
 }

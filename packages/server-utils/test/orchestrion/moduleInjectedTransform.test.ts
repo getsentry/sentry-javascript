@@ -54,6 +54,12 @@ describe('channel integration definitions', () => {
     );
   });
 
+  it('has an integration name for every instrumented module, so that `exclude` can turn it off', () => {
+    const named = new Set(INSTRUMENTED_INTEGRATIONS.flatMap(i => i.modules));
+    const unnamed = SENTRY_INSTRUMENTATIONS.map(c => c.module.name).filter(name => !named.has(name));
+    expect(unnamed).toEqual([]);
+  });
+
   it('covers every instrumented module that has a channel-subscriber integration', () => {
     const configured = new Set(SENTRY_INSTRUMENTATIONS.map(c => c.module.name));
     const defined = new Set(CHANNEL_INTEGRATION_DEFINITIONS.flatMap(d => d.modules as readonly string[]));

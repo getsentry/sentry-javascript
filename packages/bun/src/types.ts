@@ -29,18 +29,15 @@ export interface BaseBunOptions extends ServerRuntimeOptions {
    *
    * Set this to `false` to opt out, for example when you build your app with `@sentry/bun/plugin`.
    *
-   * Set `exclude` to integration names to leave out only their packages, for example to start
-   * faster. All packages stay instrumented when you load `@sentry/bun/import` before `init()`,
-   * because it runs without these options. This does not affect packages that a Sentry bundler
-   * plugin instruments at build time.
+   * `exclude` is an escape hatch. Use it with great caution, only when instrumenting a library breaks
+   * your app and nothing else works. Do not use it to improve performance. The libraries of the
+   * integrations you name are not instrumented at all, so Sentry records no data for them.
+   *
+   * `exclude` has no effect when you load `@sentry/bun/import` before `init()`, or on packages that a
+   * Sentry bundler plugin instruments at build time.
    *
    * When tracing is off, packages that only need tracing are left out, unless you pass their
    * integration to `integrations`.
-   *
-   * @example
-   * ```js
-   * Sentry.init({ enableRuntimeChannelInjection: { exclude: ['Prisma'] } });
-   * ```
    *
    * @default true
    */
