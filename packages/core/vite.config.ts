@@ -6,7 +6,7 @@ export default {
     ...baseConfig.test,
     typecheck: {
       enabled: true,
-      tsconfig: './tsconfig.test-d.json',
+      tsconfig: './tsconfig.test.json',
       ignoreSourceErrors: true,
     },
   },

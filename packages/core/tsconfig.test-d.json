@@ -1,9 +1,0 @@
-{
-  "extends": "./tsconfig.test.json",
-
-  "include": ["test/**/*.test-d.ts"],
-
-  "compilerOptions": {
-    "exactOptionalPropertyTypes": true
-  }
-}
