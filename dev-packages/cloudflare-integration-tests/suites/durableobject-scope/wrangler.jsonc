@@ -4,12 +4,16 @@
   "main": "index.ts",
   "compatibility_flags": ["nodejs_compat"],
   "durable_objects": {
-    "bindings": [{ "name": "SCOPE_DO", "class_name": "ScopeDurableObject" }],
+    "bindings": [
+      { "name": "SCOPE_DO", "class_name": "ScopeDurableObject" },
+      { "name": "PLAIN_RPC_DO", "class_name": "PlainRpcDurableObject" },
+    ],
   },
+  "services": [{ "binding": "SELF", "service": "durable-object-scope-test" }],
   "migrations": [
     {
       "tag": "v1",
-      "new_sqlite_classes": ["ScopeDurableObject"],
+      "new_sqlite_classes": ["ScopeDurableObject", "PlainRpcDurableObject"],
     },
   ],
 }

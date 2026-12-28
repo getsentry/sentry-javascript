@@ -69,6 +69,7 @@ it('instruments sync KV operations on Durable Object storage', async ({ signal }
       );
     })
     .expect(flushMarkerMatcher)
+    .unordered()
     .start(signal);
 
   await runner.makeRequest('get', '/');

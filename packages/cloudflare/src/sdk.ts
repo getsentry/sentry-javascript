@@ -4,6 +4,7 @@ import {
   conversationIdIntegration,
   dedupeIntegration,
   functionToStringIntegration,
+  getDefaultCurrentScope,
   getIntegrationsToSetup,
   GLOBAL_OBJ,
   inboundFiltersIntegration,
@@ -111,5 +112,11 @@ export function init(options: CloudflareOptions): CloudflareClient | undefined {
     setupOpenTelemetryTracer();
   }
 
-  return initAndBind(CloudflareClient, clientOptions) as CloudflareClient;
+  const client = initAndBind(CloudflareClient, clientOptions) as CloudflareClient;
+
+  // Code outside of an instrumented handler, such as an RPC method of a Durable Object without
+  // `enableRpcTracePropagation`, has no scope of its own and can only find a client here.
+  getDefaultCurrentScope().setClient(client);
+
+  return client;
 }

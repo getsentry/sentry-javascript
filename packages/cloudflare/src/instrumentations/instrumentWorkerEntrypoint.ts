@@ -155,9 +155,6 @@ export function instrumentWorkerEntrypoint<
   T extends InstanceType<typeof WorkerEntrypoint<Env, Props>>,
   C extends new (ctx: ExecutionContext, env: Env) => T,
 >(optionsCallback: (env: Env) => CloudflareOptions | undefined, WorkerEntrypointClass: C): C {
-  // Set up AsyncLocalStorage strategy ONCE at instrumentation time, not per-request
-  // This is critical - calling this per-request would create a new AsyncLocalStorage
-  // each time, breaking scope isolation for concurrent requests
   setAsyncLocalStorageAsyncContextStrategy();
 
   const InstrumentedClass = new Proxy(WorkerEntrypointClass, {

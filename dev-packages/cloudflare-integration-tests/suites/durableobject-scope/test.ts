@@ -75,3 +75,47 @@ it('a nested call into another instrumented handler shares the same isolation sc
     expect(event.user).toBeUndefined();
   });
 });
+
+it('a pending request keeps its scope when a new Durable Object instance is constructed', async ({ signal }) => {
+  const runner = createRunner(__dirname)
+    .ignore('transaction', 'span')
+    .unordered()
+    .expect((envelope: Envelope) => {
+      const event = envelope[1]?.[0]?.[1] as Event;
+      expect(event.exception?.values?.[0]?.value).toBe('Worker after new instance');
+      expect(event.tags).toEqual(expect.objectContaining({ worker_tag: 'from-worker' }));
+      expect(event.request?.url).toMatch(/\/new-instance$/);
+    })
+    .start(signal);
+
+  await runner.makeRequest('get', '/new-instance');
+  await runner.completed();
+});
+
+it('a request that waits for its body keeps its client when another request ends', async ({ signal }) => {
+  const runner = createRunner(__dirname)
+    .ignore('transaction', 'span')
+    .expect((envelope: Envelope) => {
+      const event = envelope[1]?.[0]?.[1] as Event;
+      expect(event.exception?.values?.[0]?.value).toBe('Captured after slow body');
+      expect(event.request?.method).toBe('POST');
+      expect(event.request?.data).toBe('first second');
+    })
+    .start(signal);
+
+  await runner.makeRequest('get', '/slow-body');
+  await runner.completed();
+});
+
+it('captures errors in a Durable Object RPC method that the SDK does not wrap', async ({ signal }) => {
+  const runner = createRunner(__dirname)
+    .ignore('transaction', 'span')
+    .expect((envelope: Envelope) => {
+      const event = envelope[1]?.[0]?.[1] as Event;
+      expect(event.exception?.values?.[0]?.value).toBe('Captured in plain RPC method');
+    })
+    .start(signal);
+
+  await runner.makeRequest('get', '/plain-rpc');
+  await runner.completed();
+});

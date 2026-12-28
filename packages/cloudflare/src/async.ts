@@ -12,6 +12,13 @@ import {
   setAsyncContextStrategy,
 } from '@sentry/core';
 
+// Shared by all calls below. Some callers set the strategy per request or per instance, and a new storage
+// would drop the scopes of requests that are still running in the same isolate.
+const asyncStorage = new AsyncLocalStorage<{
+  scope: Scope;
+  isolationScope: Scope;
+}>();
+
 /**
  * Sets the async context strategy to use AsyncLocalStorage.
  *
@@ -22,11 +29,6 @@ import {
  * @hidden Only exported to be used in higher-level Sentry packages
  */
 export function setAsyncLocalStorageAsyncContextStrategy(): void {
-  const asyncStorage = new AsyncLocalStorage<{
-    scope: Scope;
-    isolationScope: Scope;
-  }>();
-
   function getScopes(): { scope: Scope; isolationScope: Scope } {
     const scopes = asyncStorage.getStore();
 
@@ -83,7 +85,7 @@ export function setAsyncLocalStorageAsyncContextStrategy(): void {
   }
 
   function withSetIsolationScope<T>(isolationScope: Scope, callback: (isolationScope: Scope) => T): T {
-    const scope = getScopes().scope;
+    const scope = getScopes().scope.clone();
     return asyncStorage.run({ scope, isolationScope }, () => {
       return callback(isolationScope);
     });
