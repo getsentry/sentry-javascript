@@ -188,6 +188,7 @@ function instrumentMethod<T extends unknown[], R>(
                 runGenAiSpanEnd(options, span, call, streamResult),
               )
             ) {
+              addResponseAttributes(span, result, recordOutputs, operationName);
               runGenAiSpanEnd(options, span, call, { response: result });
               span.end();
             }
