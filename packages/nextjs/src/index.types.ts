@@ -161,7 +161,7 @@ export {
   wrapGenerationFunctionWithSentry,
   wrapMiddlewareWithSentry,
   wrapRouteHandlerWithSentry,
-} from './common/serverWrappers';
+} from './common/server';
 
 export declare const growthbookIntegration: typeof clientSdk.growthbookIntegration;
 export declare const launchDarklyIntegration: typeof clientSdk.launchDarklyIntegration;

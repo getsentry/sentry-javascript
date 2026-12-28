@@ -11,7 +11,7 @@ import {
   ownHint,
   safely,
   writeHint,
-} from '../common/agentHint';
+} from '../common/server/agentHint';
 
 const LOG_INTEGRATIONS = ['ConsoleLogs', 'Pino'];
 

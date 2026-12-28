@@ -23,9 +23,9 @@ import { ATTR_NEXT_ROUTE, ATTR_NEXT_SPAN_NAME, ATTR_NEXT_SPAN_TYPE } from '../co
 import { TRANSACTION_ATTR_SHOULD_DROP_TRANSACTION } from '../common/span-attributes-with-logic-attached';
 import { addHeadersAsAttributes } from '../common/utils/addHeadersAsAttributes';
 import { backfillHttpServerStatus } from '../common/utils/backfillHttpServerStatus';
-import { dropMiddlewareTunnelRequests } from '../common/utils/dropMiddlewareTunnelRequests';
+import { dropMiddlewareTunnelRequests } from '../common/server/utils/dropMiddlewareTunnelRequests';
 import { createLiveRootSpanAdapter } from '../common/utils/liveRootSpanAdapter';
-import { maybeForkIsolationScopeForRootSpan } from '../common/utils/forkIsolationScopeForRootSpan';
+import { maybeForkIsolationScopeForRootSpan } from '../common/server/utils/forkIsolationScopeForRootSpan';
 import { setUrlProcessingMetadata } from '../common/utils/setUrlProcessingMetadata';
 import { maybeEnhanceServerComponentSpanName } from '../common/utils/tracingUtils';
 import { isRequestIsolated } from '../edge/isolateRequestsOnTracerProvider';
