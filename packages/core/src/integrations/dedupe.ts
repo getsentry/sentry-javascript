@@ -13,6 +13,7 @@ type SerializedEvent = [messageWithStack?: string, exceptionsWithStack?: string]
 const _dedupeIntegration = (() => {
   // Strings instead of the event itself, so later processors and `beforeSend` cannot change them by mutating the event.
   let previousSerializedEvent: SerializedEvent = [];
+  let previousSerializedSentEvent: SerializedEvent = [];
 
   return {
     name: INTEGRATION_NAME,
@@ -24,14 +25,22 @@ const _dedupeIntegration = (() => {
       }
 
       const serializedEvent = _serializeEvent(currentEvent);
-      if (_isSameEvent(serializedEvent, previousSerializedEvent)) {
+      const neverSent = isNeverSent(hint);
+      // An error that is never sent is compared with every previous error, so that sampling does not change which
+      // errors run `beforeSend` and count in sessions. An error that is sent is only compared with errors that Sentry
+      // can have, so that a sampled-out error does not make a later copy of it a duplicate.
+      const isDuplicate = _isSameEvent(
+        serializedEvent,
+        neverSent ? previousSerializedEvent : previousSerializedSentEvent,
+      );
+      previousSerializedEvent = serializedEvent;
+      if (isDuplicate) {
         DEBUG_BUILD && debug.warn('Event dropped due to being a duplicate of previously captured event.');
         return null;
       }
 
-      // An error that is never sent (e.g. sampled out) must not make a later copy of it a duplicate.
-      if (!isNeverSent(hint)) {
-        previousSerializedEvent = serializedEvent;
+      if (!neverSent) {
+        previousSerializedSentEvent = serializedEvent;
       }
       return currentEvent;
     },

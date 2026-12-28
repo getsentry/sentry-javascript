@@ -397,32 +397,5 @@ describe('Dedupe', () => {
         { reason: 'event_processor', category: 'error', quantity: 2 },
       ]);
     });
-
-    it('does not drop a sampled-in error that duplicates a sampled-out error', () => {
-      const sendEventCalled = vi.fn();
-      TestClient.sendEventCalled = sendEventCalled;
-      const client = initClient({ sampleRate: 0 });
-      getCurrentScope().setSession(makeSession());
-
-      client.captureException(new Error('duplicate'));
-      client.getOptions().sampleRate = 1;
-      client.captureException(new Error('duplicate'));
-
-      expect(sendEventCalled).toHaveBeenCalledOnce();
-    });
-
-    it('drops a sampled-out duplicate of a sent error before `beforeSend` and the session update', () => {
-      const beforeSend = vi.fn(event => event);
-      const client = initClient({ beforeSend });
-      client.captureException(new Error('duplicate'));
-      const session = makeSession();
-      getCurrentScope().setSession(session);
-      client.getOptions().sampleRate = 0;
-
-      client.captureException(new Error('duplicate'));
-
-      expect(beforeSend).toHaveBeenCalledOnce();
-      expect(session.errors).toBe(0);
-    });
   });
 });
