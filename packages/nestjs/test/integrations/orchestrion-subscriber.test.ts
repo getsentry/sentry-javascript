@@ -577,7 +577,7 @@ describe('NestJS orchestrion subscriber: instance discovery', () => {
     initTestClient();
     subscribeToNestChannels();
 
-    const { args, decorate } = await createNestApp([class AppModule {}, { logger: false }]);
+    const { decorate } = await createNestApp([class AppModule {}, { logger: false }]);
 
     expect(decorate).toBeTypeOf('function');
   });
