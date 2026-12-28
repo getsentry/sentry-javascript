@@ -1,3 +1,4 @@
+import * as diagnosticsChannel from '../utils/diagnosticsChannel';
 import type { Client } from '@sentry/core';
 import { addNonEnumerableProperty, debug, GLOBAL_OBJ, hasTracingChannelBinding } from '@sentry/core';
 import { DEBUG_BUILD } from '../debug-build';
@@ -57,6 +58,12 @@ export function invokeOrchestrionInstrumentation<Callback extends Instrumentatio
   (GLOBAL_OBJ.__SENTRY_ORCHESTRION__ ??= {}).channelIntegrations = true;
 
   const label = moduleNames.join(', ');
+
+  // `tracingChannel` is unavailable before Node 18.19; nothing to subscribe to.
+  if (!diagnosticsChannel.tracingChannel) {
+    DEBUG_BUILD && debug.log(`[instrumentation:${label}] no \`tracingChannel\` (Node < 18.19), not subscribing`);
+    return;
+  }
 
   if (hasBeenInstrumented(callback)) {
     DEBUG_BUILD && debug.log(`[instrumentation:${label}] already subscribed, skipping`);
