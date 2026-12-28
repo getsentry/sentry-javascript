@@ -69,6 +69,7 @@ const CASES: Case[] = [
   { specifier: '@sentry/cloudflare', conditions: WORKERD, formats: BOTH },
   { specifier: '@sentry/cloudflare', conditions: [...WORKERD, 'development'], formats: BOTH },
   { specifier: '@sentry/cloudflare/request', conditions: WORKERD, formats: BOTH },
+  { specifier: '@sentry/cloudflare/nitro-entry', conditions: WORKERD, formats: ESM },
   { specifier: '@sentry/cloudflare/orchestrion-diagnostics-channel', conditions: WORKERD, formats: BOTH },
   { specifier: '@sentry/deno/import', conditions: ['deno', 'node'], formats: ESM },
 
