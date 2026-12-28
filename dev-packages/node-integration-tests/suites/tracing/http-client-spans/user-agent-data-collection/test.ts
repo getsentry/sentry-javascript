@@ -1,9 +1,11 @@
 import { URL_PATH, USER_AGENT_ORIGINAL } from '@sentry/conventions/attributes';
 import { createTestServer } from '@sentry-internal/test-utils';
 import { afterAll, describe, expect } from 'vitest';
+import { supports } from '../../../../utils';
 import { cleanupChildProcesses, createEsmTests } from '../../../../utils/runner';
 
-describe('outgoing request spans - user agent', () => {
+// The other runtimes do not create spans for both kinds of requests.
+describe.runIf(supports({ runtimes: ['node'] }))('outgoing request spans - user agent', () => {
   afterAll(() => {
     cleanupChildProcesses();
   });
