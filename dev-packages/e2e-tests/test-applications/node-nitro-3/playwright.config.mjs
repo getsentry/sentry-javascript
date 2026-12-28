@@ -5,6 +5,7 @@ const testEnv = process.env.TEST_ENV || 'production';
 const productionStartCommands = {
   node: 'pnpm start',
   bun: 'pnpm start:bun',
+  deno: 'pnpm start:deno',
 };
 
 const getStartCommand = () => {

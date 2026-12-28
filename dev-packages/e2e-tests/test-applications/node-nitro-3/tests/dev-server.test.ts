@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { expect, test } from '@playwright/test';
 
-// `nitro dev` runs on Node, also in an app for Bun, whose Sentry SDK may not work there.
+// `nitro dev` runs on Node, also in an app for Bun or Deno, whose Sentry SDK may not work there.
 test('`nitro dev` starts and serves requests', async () => {
   test.skip(process.env.TEST_ENV !== 'production', 'The development variants already run a dev server');
 

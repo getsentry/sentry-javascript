@@ -7,6 +7,7 @@ const ERROR_MESSAGE = 'Error while a Nitro plugin initializes';
 const SERVER_COMMANDS: Partial<Record<Runtime, [string, ...string[]]>> = {
   node: ['node', '.output/server/index.mjs'],
   bun: ['bun', '.output/server/index.mjs'],
+  deno: ['deno', 'run', '-A', '.output/server/index.mjs'],
 };
 
 // Nitro passes an error thrown while a plugin initializes to the `error` hook and then rethrows it, so the server does

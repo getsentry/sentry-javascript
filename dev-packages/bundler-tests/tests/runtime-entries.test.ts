@@ -141,6 +141,8 @@ const BUILD_TIME_CASES: Case[] = [
   { specifier: '@sentry/bun/plugin', conditions: NODE, formats: BOTH },
   { specifier: '@sentry/bun/vite', conditions: NODE, formats: BOTH },
   { specifier: '@sentry/bun/nitro', conditions: NODE, formats: ESM },
+  { specifier: '@sentry/deno/vite', conditions: NODE, formats: ESM },
+  { specifier: '@sentry/deno/nitro', conditions: NODE, formats: ESM },
   { specifier: '@sentry/cloudflare/vite', conditions: NODE, formats: BOTH },
   { specifier: '@sentry/nextjs/config', conditions: NODE, formats: BOTH },
   { specifier: '@sentry/nuxt/module', conditions: NODE, formats: ESM },
