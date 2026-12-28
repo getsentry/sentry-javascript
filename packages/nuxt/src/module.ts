@@ -7,7 +7,7 @@ import { NUXT_BUILD_ASSETS_DIR_GLOBAL, NUXT_CDN_URL_GLOBAL } from './common/buil
 import { NUXT_BASE_PATH_GLOBAL } from './common/tunnel';
 import type { SentryNuxtModuleOptions } from './common/types';
 import { setupCloudflareEntry } from './vite/cloudflare';
-import { addTunnelPlugin, setupNitroServer } from './vite/nitroServer';
+import { addRouteNamePlugin, addTunnelPlugin, setupNitroServer } from './vite/nitroServer';
 import { setupOrchestrion } from './vite/orchestrion';
 import { NUXT_RELEASE_RUNTIME_CONFIG_KEY, setupSourceMaps } from './vite/sourceMaps';
 import { enableNuxtTracingChannels } from './vite/tracingChannel';
@@ -111,8 +111,10 @@ export default defineNuxtModule<ModuleOptions>({
     } else if (serverConfigFile || cloudflareOptionsFile) {
       setupNitroServer(nuxt, serverApi, serverConfigFile, moduleOptions, !!cloudflareOptionsFile);
     } else {
-      // `sentryCloudflareNitroPlugin` initializes the SDK without a config file, so it needs the tunnel too.
+      // `sentryCloudflareNitroPlugin` initializes the SDK without a config file, so it needs the tunnel and the route
+      // names too.
       addTunnelPlugin(serverApi);
+      addRouteNamePlugin(nuxt, serverApi);
     }
 
     // Names the server spans of pages after their route, with the SDK set up from the server config, from
