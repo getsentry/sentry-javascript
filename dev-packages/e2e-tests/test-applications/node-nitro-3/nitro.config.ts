@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
-import { sentryNitro } from '@sentry/node/nitro';
 import { defineConfig } from 'nitro';
+import { sentryNitro } from './sentry-nitro.ts';
 
 // `E2E_SENTRY_SETUP=vite` sets Sentry up with `sentryVitePlugin` alone, see `vite.config.ts`.
 export default defineConfig({
@@ -18,6 +18,7 @@ export default defineConfig({
             debug: true,
           }),
         ],
+  devServer: { runner: process.env.E2E_DEV_RUNNER },
   experimental: { tasks: true },
   // Nitro's default in-memory cache does not go through unstorage, which publishes the channels for cache spans.
   cache: { driver: 'kv' },
