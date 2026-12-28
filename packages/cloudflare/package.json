@@ -37,6 +37,12 @@
       "import": "./build/esm/prod/request.js",
       "require": "./build/cjs/prod/request.js"
     },
+    "./nitro-entry": {
+      "types": "./build/types/nitro-entry.d.ts",
+      "development": "./build/esm/dev/nitro-entry.js",
+      "production": "./build/esm/prod/nitro-entry.js",
+      "default": "./build/esm/prod/nitro-entry.js"
+    },
     "./vite": {
       "types": "./build/types/vite/index.d.ts",
       "import": "./build/esm/prod/vite/index.js",
