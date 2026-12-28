@@ -7,7 +7,7 @@ import {
   winterCGRequestToRequestData,
   withIsolationScope,
 } from '@sentry/core';
-import { flushSafelyWithTimeout } from '../common/utils/responseEnd';
+import { flushSafelyWithTimeout } from '../common/server/utils/responseEnd';
 import type { EdgeRouteHandler } from './types';
 
 /**

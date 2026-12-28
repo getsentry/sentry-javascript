@@ -90,7 +90,13 @@ Also drop a candidate when:
 - An earlier thread already raised it, or the author already answered it with a reason that holds.
 - A guard, a type, or a caller that you found makes the trigger impossible.
 
-For a claim about a library, a runtime, or a spec, link the source that you read: the upstream file at the version tag, the docs page, or the spec page. If you can run the code cheaply (a unit test, a small script), run it.
+For a claim about a library, a runtime, or a spec, link the source that you read: the upstream file at the version tag, the docs page, or the spec page.
+
+Run code only when reading it cannot settle a candidate, and keep it cheap:
+
+- Run an existing test file or a small script against the changed code. Install and build only the packages that it needs.
+- Do not create, install, or build a framework app, do not run E2E tests, and do not wait with long `sleep` calls.
+- Spend at most 2 minutes in total on installs, builds, and runs for the whole review. After that, decide the remaining candidates from the source.
 
 Done when each candidate has passed or failed the gate, with its kind and the proof written down.
 

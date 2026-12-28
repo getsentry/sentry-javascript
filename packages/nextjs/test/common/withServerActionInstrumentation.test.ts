@@ -1,7 +1,7 @@
 import type { Client, Span, StartSpanOptions } from '@sentry/core';
 import * as SentryCore from '@sentry/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { withServerActionInstrumentation } from '../../src/common/withServerActionInstrumentation';
+import { withServerActionInstrumentation } from '../../src/common/server/withServerActionInstrumentation';
 
 function mockClient(traceLifecycle: 'stream' | 'static'): void {
   vi.spyOn(SentryCore, 'getClient').mockReturnValue({

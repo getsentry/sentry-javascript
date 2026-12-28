@@ -1,6 +1,6 @@
 import type { RequestEventData } from '@sentry/core';
 import { captureException, filterCollectedUrl, headersToDict, withScope } from '@sentry/core';
-import { isPrerenderControlFlowError } from './nextNavigationErrorUtils';
+import { isPrerenderControlFlowError } from '../nextNavigationErrorUtils';
 import { flushSafelyWithTimeout, waitUntil } from './utils/responseEnd';
 
 type RequestInfo = {

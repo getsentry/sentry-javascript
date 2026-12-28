@@ -15,8 +15,8 @@
   },
   "dependencies": {
     "@cloudflare/ai-chat": "latest",
-    "@sentry/cloudflare": "^10.68.0",
-    "@sentry/core": "^10.68.0",
+    "@sentry/cloudflare": "file:../../packed/sentry-cloudflare-packed.tgz",
+    "@sentry/core": "file:../../packed/sentry-core-packed.tgz",
     "agents": "latest",
     "ai": "^6.0.235",
     "react": "^19.2.8",
