@@ -8,14 +8,9 @@ import {
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
 import { CACHE_GET, CACHE_PUT, CACHE_REMOVE } from '@sentry/conventions/op';
-import {
-  CACHE_OPERATION_NAMES,
-  getClient,
-  hasSpanStreamingEnabled,
-  _INTERNAL_safeDateNow as safeDateNow,
-  startSpan,
-} from '@sentry/core';
+import { CACHE_OPERATION_NAMES, getClient, hasSpanStreamingEnabled, startSpan } from '@sentry/core';
 import { flushIfServerless } from '@sentry/core/server';
+import { isFreshCacheEntry } from './cacheHit';
 import type { NitroCacheEntry, NitroCacheStorage } from './nitroTypes';
 
 interface InstrumentNitroCacheOptions {
@@ -90,17 +85,4 @@ export function instrumentNitroCache<T extends NitroCacheStorage>(
     trace('set', value == null ? CACHE_REMOVE : CACHE_PUT, key, () => originalSet(key, value, options));
 
   return storage;
-}
-
-/**
- * The storage can return expired and stale entries, which Nitro then resolves again, so these are misses.
- */
-function isFreshCacheEntry(entry: NitroCacheEntry | null | undefined): boolean {
-  if (entry?.value === undefined || entry.stale) {
-    return false;
-  }
-
-  // `expires` comes from the static `maxAge` option, which a `maxAge` on the entry overrides.
-  const expires = entry.maxAge == null ? entry.expires : (entry.mtime ?? 0) + entry.maxAge * 1000;
-  return expires == null || safeDateNow() <= expires;
 }
