@@ -623,9 +623,10 @@ function containsSentryHandler(handlers: unknown[]): boolean {
  * Merge `sentryHandler` into a given set of LangChain callbacks or callback manager.
  * @internal Exported for cross-package instrumentation.
  */
-export function mergeLangChainCallbackHandler(existing: unknown, sentryHandler: unknown): unknown {
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
+export function _INTERNAL_mergeLangChainCallbackHandler(existing: unknown, sentryHandler: unknown): unknown {
   const handlers = isCallbackManager(existing) ? (existing.handlers ?? []) : toHandlerArray(existing);
-  return containsSentryHandler(handlers) ? existing : addLangChainCallbackHandler(existing, sentryHandler);
+  return containsSentryHandler(handlers) ? existing : _INTERNAL_addLangChainCallbackHandler(existing, sentryHandler);
 }
 
 /**
@@ -633,7 +634,8 @@ export function mergeLangChainCallbackHandler(existing: unknown, sentryHandler: 
  * A callback manager is copied rather than mutated.
  * @internal Exported for cross-package instrumentation.
  */
-export function addLangChainCallbackHandler(existing: unknown, handler: unknown): unknown {
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
+export function _INTERNAL_addLangChainCallbackHandler(existing: unknown, handler: unknown): unknown {
   if (!existing) {
     return [handler];
   }

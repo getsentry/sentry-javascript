@@ -5,14 +5,14 @@ import { ANTHROPIC_AI_INTEGRATION_NAME } from '../ai/anthropic-ai/constants';
 import { GOOGLE_GENAI_INTEGRATION_NAME } from '../ai/google-genai/constants';
 import { createLangChainCallbackHandler } from '../ai/langchain';
 import { LANGCHAIN_INTEGRATION_NAME } from '../ai/langchain/constants';
-import { getLangChainEmbeddingsSpanOptions } from '../ai/langchain/embeddings';
+import { _INTERNAL_getLangChainEmbeddingsSpanOptions } from '../ai/langchain/embeddings';
 import { type GenAiSpanResult, runGenAiSpanEnd, runGenAiSpanStart } from '../ai/core/span-hooks';
 import { recordTypeSafeClassifierState } from '../ai/langchain/typesafe-classifier';
 import type { LangChainEmbeddingsCallInfo, LangChainOptions } from '../ai/langchain/types';
 import {
   getConversationIdMetadataFromConfig,
   getInheritedLangChainCallbacks,
-  mergeLangChainCallbackHandler,
+  _INTERNAL_mergeLangChainCallbackHandler,
 } from '../ai/langchain/utils';
 import { MISTRAL_INTEGRATION_NAME } from '../ai/mistral/constants';
 import { OPENAI_INTEGRATION_NAME } from '../ai/openai/constants';
@@ -89,7 +89,7 @@ function instrumentChatModels(options: LangChainOptions): void {
     }
 
     // Without callbacks of its own, the call would otherwise lose the parent run and its tracers (e.g. LangSmith).
-    callOptions.callbacks = mergeLangChainCallbackHandler(
+    callOptions.callbacks = _INTERNAL_mergeLangChainCallbackHandler(
       callOptions.callbacks ?? getInheritedLangChainCallbacks(),
       sentryHandler,
     );
@@ -139,7 +139,7 @@ function createEmbeddingsSpan(data: EmbeddingsChannelContext, options: LangChain
   markProvidersSkipped();
 
   const call: LangChainEmbeddingsCallInfo = { operation: 'embeddings', input: (data.arguments ?? [])[0] };
-  const span = startInactiveSpan(getLangChainEmbeddingsSpanOptions(data.self, call, options));
+  const span = startInactiveSpan(_INTERNAL_getLangChainEmbeddingsSpanOptions(data.self, call, options));
   runGenAiSpanStart(options, span, call);
   data._sentryOnSpanEnd = result => runGenAiSpanEnd(options, span, call, result);
 

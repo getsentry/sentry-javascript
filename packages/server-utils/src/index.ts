@@ -44,7 +44,8 @@ export { nodeCronIntegration } from './integrations/node-cron';
 export type { NodeCronIntegrationOptions } from './integrations/node-cron';
 export { nodeScheduleIntegration } from './integrations/node-schedule';
 export type { NodeScheduleIntegrationOptions } from './integrations/node-schedule';
-export { cronExpressionToMonitorConfig } from './utils/cronMonitoring';
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
+export { cronExpressionToMonitorConfig as _INTERNAL_cronExpressionToMonitorConfig } from './utils/cronMonitoring';
 export { cron } from './cron';
 export { BullMQTelemetry } from './integrations/bullmq';
 export { googleGenAIIntegration } from './integrations/google-genai';

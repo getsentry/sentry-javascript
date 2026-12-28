@@ -16,7 +16,7 @@ import { extractSystemInstructions, resolveGenAiCallRecording } from '../core/ut
 import type { GenAiOptions } from '../core/utils';
 import type { BaseChatModel, LangChainMessage } from '../langchain/types';
 import {
-  mergeLangChainCallbackHandler,
+  _INTERNAL_mergeLangChainCallbackHandler,
   getConversationIdFromMetadata,
   getConversationIdMetadataFromConfig,
   getInheritedLangChainCallbacks,
@@ -120,7 +120,7 @@ export function prepareAgentSpan(
       ...(typeof graphName === 'string' ? { lc_agent_name: graphName } : {}),
     };
 
-    config.callbacks = mergeLangChainCallbackHandler(config.callbacks, sentryCallbackHandler);
+    config.callbacks = _INTERNAL_mergeLangChainCallbackHandler(config.callbacks, sentryCallbackHandler);
   }
 
   const { recordInputs } = recording;

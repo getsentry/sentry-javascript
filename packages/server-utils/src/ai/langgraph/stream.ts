@@ -2,7 +2,7 @@ import { SPAN_STATUS_ERROR, startSpanManual } from '@sentry/core';
 import { GEN_AI_RESPONSE_STREAMING } from '@sentry/conventions/attributes';
 import { runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
 import type { BaseChatModel, LangChainMessage } from '../langchain/types';
-import { addLangChainCallbackHandler } from '../langchain/utils';
+import { _INTERNAL_addLangChainCallbackHandler } from '../langchain/utils';
 import { getAgentSpanOptions, isInvokeInternalStream, prepareAgentSpan, resolveGraphCallRecording } from './agent-span';
 import type { CompiledGraph, LangGraphOptions } from './types';
 import { setResponseAttributes } from './utils';
@@ -96,7 +96,7 @@ export function instrumentCompiledGraphStream(
           runGenAiSpanStart(options, span, call);
           // `prepareAgentSpan` gave the call its own copy of the config, so the listener stays on this call.
           const config = args[1] as Record<string, unknown>;
-          config.callbacks = addLangChainCallbackHandler(config.callbacks, listener);
+          config.callbacks = _INTERNAL_addLangChainCallbackHandler(config.callbacks, listener);
           stream = (await Reflect.apply(target, thisArg, args)) as typeof stream;
         } catch (error) {
           finish({ error });

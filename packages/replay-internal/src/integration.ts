@@ -44,7 +44,8 @@ let _isRequestInstrumented = false;
  * This allows us to retrieve the original body value later, since Request
  * converts string bodies to ReadableStreams.
  */
-export function instrumentRequestInterface(): void {
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
+export function _INTERNAL_instrumentRequestInterface(): void {
   if (typeof Request === 'undefined' || _isRequestInstrumented) {
     return;
   }
@@ -266,7 +267,7 @@ export class Replay implements Integration {
     }
 
     if (this._initialOptions.attachRawBodyFromRequest) {
-      instrumentRequestInterface();
+      _INTERNAL_instrumentRequestInterface();
     }
 
     this._setup(client);
