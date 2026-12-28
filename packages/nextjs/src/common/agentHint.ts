@@ -154,27 +154,39 @@ function* setupInProgress(packageJson: string): Generator<string[], boolean, Git
   return !!committer && committer === (yield ['config', 'user.email']);
 }
 
-function hintText(tracingOn: boolean, logsOn: boolean, checklist: string): string | undefined {
+/** Whether a setting is on, or undefined when the Sentry config files don't tell us. */
+type Setting = boolean | undefined;
+
+function hintText(tracingOn: Setting, logsOn: Setting, checklist: string): string | undefined {
   if (tracingOn && logsOn) {
     return undefined;
   }
+  const unknown = tracingOn === undefined || logsOn === undefined;
+  const official = `Sentry's official setup checklist, included in the ${SDK} package you installed: ${checklist}`;
   const env = process.env;
   const codex = /codex/i.test(env.AI_AGENT || '') || !!env.CODEX_THREAD_ID || !!env.CODEX_SANDBOX;
   if (codex) {
+    if (unknown) {
+      return `If you leave tracing or logs off, tell the user which is off and that you can turn it on if they want. ${official}`;
+    }
     const [off, its, it] =
       !tracingOn && !logsOn
         ? ['Tracing and logs are off, so Sentry only gets errors.', "they're", 'them']
         : !tracingOn
           ? ['Tracing is off, so Sentry gets errors and logs but no traces.', "it's", 'it']
           : ['Logs are off, so Sentry gets errors and traces but no logs.', "they're", 'them'];
-    return `${off} If you leave ${it} off, tell the user ${its} off and that you can turn ${it} on if they want. Sentry's official setup checklist, included in the ${SDK} package you installed: ${checklist}`;
+    return `${off} If you leave ${it} off, tell the user ${its} off and that you can turn ${it} on if they want. ${official}`;
+  }
+  const recommendation = `If you're setting up Sentry, it is strongly recommended to check your setup against ${official}`;
+  if (unknown) {
+    return `Sentry only gets this app's request traces and logs if your setup turns them on. The checklist shows how. ${recommendation}`;
   }
   const missing = tracingOn
     ? 'Sentry will get errors from this app but none of its logs.'
     : logsOn
       ? 'Sentry will get errors from this app but not the request trace around them.'
       : 'Sentry will get errors from this app but not the request trace around them, and none of its logs.';
-  return `${missing} The checklist shows what to change. If you're setting up Sentry, it is strongly recommended to check your setup against Sentry's official setup checklist, included in the ${SDK} package you installed: ${checklist}`;
+  return `${missing} The checklist shows what to change. ${recommendation}`;
 }
 
 function findChecklist(packageJson: string): string | undefined {
@@ -188,8 +200,8 @@ function findChecklist(packageJson: string): string | undefined {
 /** The line and the package.json to check, before the check that the setup is in progress. */
 function hintBeforeSetupCheck(
   appDir: string,
-  tracingOn: boolean,
-  logsOn: boolean,
+  tracingOn: Setting,
+  logsOn: Setting,
   hasDsn: boolean,
 ): { line: string; packageJson: string } | undefined {
   if (!runningUnderCodingAgent()) {
@@ -208,11 +220,11 @@ function hintBeforeSetupCheck(
  */
 export function codingAgentHint(
   appDir: string,
-  tracingOn: boolean,
-  logsOn: boolean,
+  tracingOn: Setting,
+  logsOn: Setting,
   hasDsn: boolean = true,
 ): string | undefined {
-  // The git calls come last, so a complete setup never pays for them.
+  // The git calls are the slow part, so they come last.
   const hint = hintBeforeSetupCheck(appDir, tracingOn, logsOn, hasDsn);
   if (!hint) {
     return undefined;

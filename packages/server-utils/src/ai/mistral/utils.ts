@@ -106,7 +106,6 @@ export function addResponseAttributes(span: Span, result: unknown, recordOutputs
         return {
           responseText: contentToString(message?.content),
           toolCalls: Array.isArray(message?.toolCalls) ? message.toolCalls : undefined,
-          finishReason: typeof choice.finishReason === 'string' ? choice.finishReason : undefined,
         };
       });
 

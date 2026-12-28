@@ -120,3 +120,25 @@ describe('Vercel AI streamText with an in-stream retry (v7)', () => {
     { additionalDependencies: { ai: '^7.1.5' } },
   );
 });
+
+describe('Vercel AI streamText with streamRetries (v7)', () => {
+  afterAll(() => {
+    cleanupChildProcesses();
+  });
+
+  createEsmTests(
+    join(__dirname, '../..'),
+    'scenario-stream-text-stream-retries.mjs',
+    'instrument.mjs',
+    (createRunner, test) => {
+      test('captures no error for an attempt that ai retries', async () => {
+        await createRunner()
+          .ignore('span')
+          .expect({ event: { message: '2 attempts, finish reason stop' } })
+          .start()
+          .completed();
+      });
+    },
+    { additionalDependencies: { ai: '^7.1.14' } },
+  );
+});

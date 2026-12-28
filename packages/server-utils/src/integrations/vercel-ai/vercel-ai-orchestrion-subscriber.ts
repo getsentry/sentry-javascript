@@ -27,6 +27,7 @@ import {
   type VercelAiChannelOptions,
   type VercelAiTracingChannelFactory,
 } from './vercel-ai-dc-subscriber';
+import { subscribeStreamTextErrors } from './stream-text-errors';
 import { asString, isReadableStream, tapModelCallStream } from './util';
 
 /**
@@ -131,8 +132,8 @@ const suppressedTelemetry = new WeakSet<object>();
 let subscribed = false;
 
 /**
- * Subscribe the v6 orchestrion channel adapter. Safe to always call: inert on
- * `ai` >= 7 (those channels are never published) and when orchestrion injection
+ * Subscribe the v6 orchestrion channel adapter. Safe to always call: on `ai` >= 7 only
+ * the `streamText` error channel is published, and nothing is when orchestrion injection
  * isn't active. Idempotent.
  *
  * `tracingChannel` is the platform-provided factory (the same one passed to
@@ -204,6 +205,9 @@ export function subscribeVercelAiOrchestrionChannels(
       options,
     );
     subscribeResolveLanguageModel(tracingChannel, CHANNELS.VERCEL_AI_RESOLVE_LANGUAGE_MODEL, options);
+    // After `bindOperation`, so the operation span exists when these subscribers run.
+    subscribeStreamTextErrors(tracingChannel, CHANNELS.VERCEL_AI_STREAM_TEXT);
+    subscribeStreamTextErrors(tracingChannel, CHANNELS.VERCEL_AI_STREAM_TEXT_ERRORS);
   } catch {
     DEBUG_BUILD && debug.log('Vercel AI channel subscription failed.');
   }

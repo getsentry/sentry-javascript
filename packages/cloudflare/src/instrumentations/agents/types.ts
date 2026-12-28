@@ -136,6 +136,8 @@ export async function setAgentConversationId(instance: AgentInternals): Promise<
 
   instance[AGENT_APPLIED_CONVERSATION_ID_SYMBOL] = conversationId;
   isolationScope.setConversationId(conversationId);
+  // `piDurableIntegration` reads this, so a pi-durable run keeps its own id unless the user set one.
+  isolationScope.setSDKProcessingMetadata({ inferredConversationId: conversationId });
 }
 
 /**

@@ -197,7 +197,7 @@ describe('Vercel AI integration (v4)', () => {
             expect(firstInvokeAgentSpan!.attributes[SENTRY_OP].value).toBe('gen_ai.invoke_agent');
             expect(firstInvokeAgentSpan!.attributes['vercel.ai.operationId'].value).toBe('ai.generateText');
             expect(firstInvokeAgentSpan!.attributes[GEN_AI_OUTPUT_MESSAGES].value).toBe(
-              '[{"role":"assistant","parts":[{"type":"text","content":"First span here!"}],"finish_reason":"stop"}]',
+              '[{"role":"assistant","parts":[{"type":"text","content":"First span here!"}]}]',
             );
 
             const firstGenerateContentSpan = container.items.find(
@@ -241,8 +241,7 @@ describe('Vercel AI integration (v4)', () => {
             expect(firstGenerateContentSpan!.attributes[GEN_AI_INPUT_MESSAGES]?.value).toEqual(expect.any(String));
             expect(firstGenerateContentSpan!.attributes[GEN_AI_OUTPUT_MESSAGES]).toEqual({
               type: 'string',
-              value:
-                '[{"role":"assistant","parts":[{"type":"text","content":"First span here!"}],"finish_reason":"stop"}]',
+              value: '[{"role":"assistant","parts":[{"type":"text","content":"First span here!"}]}]',
             });
 
             const secondInvokeAgentSpan = container.items.find(
@@ -274,8 +273,7 @@ describe('Vercel AI integration (v4)', () => {
             });
             expect(secondInvokeAgentSpan!.attributes[GEN_AI_OUTPUT_MESSAGES]).toEqual({
               type: 'string',
-              value:
-                '[{"role":"assistant","parts":[{"type":"text","content":"Second span here!"}],"finish_reason":"stop"}]',
+              value: '[{"role":"assistant","parts":[{"type":"text","content":"Second span here!"}]}]',
             });
             expect(secondInvokeAgentSpan!.status).toBe('ok');
             expect(secondInvokeAgentSpan!.attributes[SENTRY_OP].value).toBe('gen_ai.invoke_agent');
@@ -310,7 +308,7 @@ describe('Vercel AI integration (v4)', () => {
             expect(toolInvokeAgentSpan!.attributes[SENTRY_OP].value).toBe('gen_ai.invoke_agent');
             expect(toolInvokeAgentSpan!.attributes[GEN_AI_OUTPUT_MESSAGES]).toEqual({
               type: 'string',
-              value: `[{"role":"assistant","parts":[{"type":"text","content":"Tool call completed!"},{"type":"tool_call","id":"call-1","name":"getWeather","arguments":"${toolCallArgs}"}],"finish_reason":"tool_call"}]`,
+              value: `[{"role":"assistant","parts":[{"type":"text","content":"Tool call completed!"},{"type":"tool_call","id":"call-1","name":"getWeather","arguments":"${toolCallArgs}"}]}]`,
             });
 
             const toolGenerateContentSpan = container.items.find(

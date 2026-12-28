@@ -1,4 +1,5 @@
 import { HTTP_ROUTE, SENTRY_ORIGIN, URL_PATH } from '@sentry/conventions/attributes';
+import { HTTP_SERVER } from '@sentry/conventions/op';
 import { expect, test } from '@playwright/test';
 import { getSpanOp, waitForEnvelopeItem, waitForError, waitForStreamedSpan } from '@sentry-internal/test-utils';
 import type { SerializedStreamedSpan } from '@sentry-internal/test-utils';
@@ -41,7 +42,7 @@ test('sends a server root span with the route of a module handler', async ({ req
   expect(response.status()).toBe(200);
   expect(rootSpan.name).toBe('GET /module-handler/user/:id');
   expect(rootSpan.status).toBe('ok');
-  expect(getSpanOp(rootSpan)).toBe('http.server');
+  expect(getSpanOp(rootSpan)).toBe(HTTP_SERVER);
   expect(rootSpan.attributes[SENTRY_ORIGIN]?.value).toBe(SERVER_ORIGIN);
   expect(rootSpan.attributes[HTTP_ROUTE]).toEqual({ type: 'string', value: '/module-handler/user/:id' });
 });

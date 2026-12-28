@@ -5,6 +5,7 @@ import {
   BROWSER_WEB_VITAL_INP_PRESENTATION_DELAY,
   BROWSER_WEB_VITAL_INP_PROCESSING_DURATION,
 } from '@sentry/conventions/attributes';
+import { getComponentName } from '../component-name';
 import { htmlTreeAsString } from '../htmlTreeAsString';
 import { WINDOW } from '../types';
 import type { PerformanceEventTiming } from '../instrumentation/performanceObserver';
@@ -14,6 +15,7 @@ import { createInteractionCache } from './interactionCache';
 interface InteractionContext {
   span: Span | undefined;
   elementName: string;
+  componentName: string | null;
   interactionId: number;
   latency: number;
 }
@@ -56,7 +58,12 @@ const INP_DURATION_THRESHOLD = 40;
 /** What `htmlTreeAsString` returns when it cannot describe the target. */
 export const UNKNOWN_ELEMENT_NAME = '<unknown>';
 
-const ELEMENT_NAME_TIMESTAMP_MAP = new Map<number, string>();
+interface InteractedElement {
+  elementName: string;
+  componentName: string | null;
+}
+
+const ELEMENT_NAME_TIMESTAMP_MAP = new Map<number, InteractedElement>();
 
 /**
  * 60 seconds is the maximum for a plausible INP value
@@ -142,7 +149,8 @@ export function registerInpInteractionListener(): void {
     }
 
     // Store the element name by timestamp so we can match it with the PerformanceEntry
-    ELEMENT_NAME_TIMESTAMP_MAP.set(timestamp, elementName);
+    // The component is read now too: a handler that unmounts the target leaves the entry without one.
+    ELEMENT_NAME_TIMESTAMP_MAP.set(timestamp, { elementName, componentName: getComponentName(target) });
 
     // Clean up old
     if (ELEMENT_NAME_TIMESTAMP_MAP.size > 50) {
@@ -156,22 +164,22 @@ export function registerInpInteractionListener(): void {
   /**
    * Tries to get the element name from the timestamp map.
    */
-  function resolveElementNameFromEntry(entry: PerformanceEntry): string {
+  function resolveElementFromEntry(entry: PerformanceEntry): InteractedElement {
     const timestamp = Math.round(entry.startTime);
-    let elementName = ELEMENT_NAME_TIMESTAMP_MAP.get(timestamp);
+    let element = ELEMENT_NAME_TIMESTAMP_MAP.get(timestamp);
 
     // try nearby timestamps (±5ms)
-    if (!elementName) {
+    if (!element) {
       for (let offset = -5; offset <= 5; offset++) {
-        const nearbyName = ELEMENT_NAME_TIMESTAMP_MAP.get(timestamp + offset);
-        if (nearbyName) {
-          elementName = nearbyName;
+        const nearby = ELEMENT_NAME_TIMESTAMP_MAP.get(timestamp + offset);
+        if (nearby) {
+          element = nearby;
           break;
         }
       }
     }
 
-    return elementName || UNKNOWN_ELEMENT_NAME;
+    return element || { elementName: UNKNOWN_ELEMENT_NAME, componentName: null };
   }
 
   const handleEntries = ({ entries }: { entries: PerformanceEntry[] }): void => {
@@ -200,7 +208,9 @@ export function registerInpInteractionListener(): void {
       // The element and span are taken from the first entry of the interaction
       INTERACTIONS.add(entry, () => ({
         span: activeRootSpan,
-        elementName: entry.target ? htmlTreeAsString(entry.target) : resolveElementNameFromEntry(entry),
+        ...(entry.target
+          ? { elementName: htmlTreeAsString(entry.target), componentName: getComponentName(entry.target) }
+          : resolveElementFromEntry(entry)),
         interactionId,
         latency: entry.duration,
       }));

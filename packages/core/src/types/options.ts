@@ -360,6 +360,10 @@ export interface ClientOptions<TO extends BaseTransportOptions = BaseTransportOp
    * of the properties (`name`, `op`, or `attributes`) must be set.
    * When multiple properties are set, all must match for the span to be ignored.
    *
+   * With span streaming (`traceLifecycle: 'stream'`, the default), the filters run when a span starts. `attributes` then
+   * match the attributes the span starts with and those set on the scope, for example with `Sentry.setAttribute()`. If both
+   * have the same key, the span's value is used. Attributes set later have no effect.
+   *
    * @default []
    */
   ignoreSpans?: (string | RegExp | IgnoreSpanFilter)[];

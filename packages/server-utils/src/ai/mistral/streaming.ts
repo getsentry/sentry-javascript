@@ -134,7 +134,6 @@ export function instrumentEventStream(
         setOutputMessagesAttribute(span, {
           responseText: state.responseTexts.join(''),
           toolCalls,
-          finishReason: state.finishReasons[0],
         });
       }
 

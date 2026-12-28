@@ -206,6 +206,15 @@ describe('coding agent hint', () => {
       );
     });
 
+    it("asks Codex to tell the user when it doesn't know what is on", () => {
+      vi.stubEnv('AI_AGENT', '');
+      vi.stubEnv('CODEX_THREAD_ID', '019e');
+
+      expect(agentHint.codingAgentHint(app, undefined, undefined)).toMatch(
+        /^\[sentry\] If you leave tracing or logs off, tell the user which is off and that you can turn it on /,
+      );
+    });
+
     it('has nothing to say when traces and logs are on', () => {
       expect(agentHint.codingAgentHint(app, true, true)).toBeUndefined();
     });
@@ -637,15 +646,39 @@ describe('coding agent hint', () => {
         'Sentry.init({ tracesSampleRate: 1, integrations: [Sentry.consoleLoggingIntegration()] });',
       ],
       ['a setup that is marked complete', 'Sentry.init({ _experiments: { agentSetupComplete: true } });'],
+      [
+        'a setup that is marked complete next to options from another file',
+        'Sentry.init({ ...options, _experiments: { agentSetupComplete: true } });',
+      ],
       ['a config that does not set Sentry up', 'export const config = {};'],
+      ["another library's init()", 'mixpanel.init({ token });'],
       ['a config that turns the SDK off', 'Sentry.init({ dsn, enabled: false });'],
-      ['options from another file', "import { options } from './lib/sentry';\nSentry.init(options);"],
-      ['options that are spread in', 'Sentry.init({ dsn, ...sharedOptions });'],
+      [
+        'traces and logs that are set up next to options from another file',
+        'Sentry.init({ ...options, tracesSampleRate: 1, integrations: [Sentry.consoleLoggingIntegration()] });',
+      ],
+      [
+        'a config that turns the SDK off next to options from another file',
+        'Sentry.init({ ...options, enabled: false });',
+      ],
       ['a config file that does not parse', 'Sentry.init({ dsn, tracesSampleRate: );'],
     ])('prints nothing for %s', async (_, config) => {
       await build(config);
 
       expect(fs.writeSync).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['options from another file', "import { options } from './lib/sentry';\nSentry.init(options);"],
+      ['options that are spread in', 'Sentry.init({ dsn, ...sharedOptions });'],
+      ['a sample rate next to options that are spread in', 'Sentry.init({ ...sharedOptions, tracesSampleRate: 1 });'],
+    ])("doesn't say what Sentry will not get for %s", async (_, config) => {
+      await build(config);
+
+      expectLine(
+        /^\[sentry\] Sentry only gets this app's request traces and logs if your setup turns them on\. The checklist shows how\. If you're setting up Sentry, /,
+      );
+      expectLine(checklist);
     });
 
     it('prints nothing when no instrumentation file loads the server config', async () => {
