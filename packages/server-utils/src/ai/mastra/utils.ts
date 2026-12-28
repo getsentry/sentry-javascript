@@ -181,7 +181,7 @@ function addAgentAttributes(
   const attrs = span.attributes ?? {};
   const name = span.entityName ?? span.entityId;
 
-  attributes[GEN_AI_AGENT_NAME] = span.type === 'agent_run' ? name : agentName;
+  attributes[GEN_AI_AGENT_NAME] = resolveAgentName(span, agentName);
   attributes[GEN_AI_PIPELINE_NAME] = name;
   attributes[GEN_AI_TOOL_DEFINITIONS] = serialize(attrs.availableTools);
 
@@ -200,7 +200,7 @@ function addAgentAttributes(
   }
 }
 
-/** Model and classifier spans inherit the entity of their parent span, which can be a tool, processor or workflow. */
+/** Spans without an entity of their own inherit their parent's, which can be a tool, processor or workflow. */
 function resolveAgentName(span: MastraExportedSpan, agentName: string | undefined): string | undefined {
   return span.entityType === 'agent' ? (span.entityName ?? span.entityId) : agentName;
 }
