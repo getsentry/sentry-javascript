@@ -20,6 +20,7 @@ import {
 
 vi.mock('@sentry/core', async () => {
   const actual = await vi.importActual('@sentry/core');
+  const spanToJSON = vi.fn();
   return {
     ...actual,
     browserPerformanceTimeOrigin: vi.fn(),
@@ -29,7 +30,8 @@ vi.mock('@sentry/core', async () => {
     getClient: vi.fn(),
     getActiveSpan: vi.fn(),
     getRootSpan: vi.fn(),
-    spanToJSON: vi.fn(),
+    spanToJSON,
+    getSpanName: (span: SentryCore.Span) => spanToJSON(span).name,
   };
 });
 

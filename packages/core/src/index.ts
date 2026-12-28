@@ -117,6 +117,7 @@ export {
   spanIsSentrySpan,
   spanToTraceContext,
   getSpanDescendants,
+  getSpanName,
   getStatusMessage,
   getRootSpan,
   getActiveSpan,

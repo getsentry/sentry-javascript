@@ -20,13 +20,13 @@ import {
   getActiveSpan,
   getClient,
   getRootSpan,
+  getSpanName,
   getTraceData,
   hasSpansEnabled,
   hasSpanStreamingEnabled,
   HTTP_SPAN_NAME_FALLBACK,
   httpHeadersToSpanAttributes,
   setHttpStatus,
-  spanToJSON,
   startSpan,
   winterCGHeadersToDict,
   winterCGRequestToRequestData,
@@ -135,7 +135,7 @@ function makeWrappedDocumentRequestFunction(instrumentTracing?: boolean) {
         const rootSpan = activeSpan && getRootSpan(activeSpan);
         const client = getClient();
 
-        const description = (rootSpan ? spanToJSON(rootSpan).name : undefined) || '<unknown>';
+        const description = (rootSpan && getSpanName(rootSpan)) || '<unknown>';
         const name = client && hasSpanStreamingEnabled(client) ? 'documentRequest' : description;
 
         response = await startSpan(
@@ -188,8 +188,8 @@ function updateSpanWithRoute(args: DataFunctionArgs, build: ServerBuild): void {
 
     // Preserve the HTTP method prefix if the span already has one
     const method = args.request.method.toUpperCase();
-    const currentSpanName = spanToJSON(rootSpan).name;
-    const newSpanName = currentSpanName?.startsWith(method) ? `${method} ${transactionName}` : transactionName;
+    const currentSpanName = getSpanName(rootSpan);
+    const newSpanName = currentSpanName.startsWith(method) ? `${method} ${transactionName}` : transactionName;
 
     // Without a matched route `getTransactionName` falls back to the raw pathname, which would undo the
     // low-cardinality name the span starts with under span streaming.

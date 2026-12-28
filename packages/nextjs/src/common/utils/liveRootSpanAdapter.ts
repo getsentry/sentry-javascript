@@ -1,6 +1,6 @@
 import { SENTRY_SEGMENT_NAME_SOURCE, SENTRY_OP } from '@sentry/conventions/attributes';
 import type { Span } from '@sentry/core';
-import { spanToStaticSpanJSON } from '@sentry/core';
+import { getSpanName, spanToStaticSpanJSON } from '@sentry/core';
 import type { MutableRootSpan } from '../../server/enhanceHandleRequestRootSpan';
 
 /**
@@ -17,7 +17,7 @@ export function createLiveRootSpanAdapter(span: Span): MutableRootSpan {
   const attributes = spanToStaticSpanJSON(span).data;
   return {
     attributes,
-    getName: () => spanToStaticSpanJSON(span).description,
+    getName: () => getSpanName(span),
     setName: (name: string) => {
       const source = attributes[SENTRY_SEGMENT_NAME_SOURCE];
       span.updateName(name);

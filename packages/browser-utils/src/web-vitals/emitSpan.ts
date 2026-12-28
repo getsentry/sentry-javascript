@@ -1,5 +1,5 @@
 import type { Integration, Span, SpanAttributes } from '@sentry/core';
-import { getClient, getCurrentScope, getRootSpan, spanToJSON } from '@sentry/core';
+import { getClient, getCurrentScope, getRootSpan, getSpanName, spanToJSON } from '@sentry/core';
 import { startInactiveSpan } from '@sentry/core/browser';
 import {
   SENTRY_EXCLUSIVE_TIME,
@@ -84,7 +84,7 @@ export function _emitWebVitalSpan(options: WebVitalSpanOptions): void {
   // transaction name is deliberately not kept in sync with it. Only a standalone span, which is sent
   // without its segment span, has to fall back to the scope.
   const segmentSpan = parentSpan && getRootSpan(parentSpan);
-  const segmentName = segmentSpan ? spanToJSON(segmentSpan).name : getCurrentScope().getScopeData().transactionName;
+  const segmentName = segmentSpan ? getSpanName(segmentSpan) : getCurrentScope().getScopeData().transactionName;
 
   const attributes: SpanAttributes = {
     [SENTRY_ORIGIN]: origin,

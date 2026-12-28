@@ -45,7 +45,7 @@ describe('instrumentBuild', () => {
     } as unknown as Span;
     vi.spyOn(SentryCore, 'getActiveSpan').mockReturnValue(rootSpan);
     vi.spyOn(SentryCore, 'getRootSpan').mockReturnValue(rootSpan);
-    vi.spyOn(SentryCore, 'spanToJSON').mockReturnValue({ name: 'GET /users/42' });
+    vi.spyOn(SentryCore, 'getSpanName').mockReturnValue('GET /users/42');
     const build = {
       entry: { module: {} },
       routes: {
@@ -77,7 +77,7 @@ describe('instrumentBuild', () => {
       const rootSpan = { setAttribute: vi.fn(), updateName: vi.fn() } as unknown as Span;
       vi.spyOn(SentryCore, 'getActiveSpan').mockReturnValue(rootSpan);
       vi.spyOn(SentryCore, 'getRootSpan').mockReturnValue(rootSpan);
-      vi.spyOn(SentryCore, 'spanToJSON').mockReturnValue({ name: 'GET /users/:id' });
+      vi.spyOn(SentryCore, 'getSpanName').mockReturnValue('GET /users/:id');
 
       const build = {
         entry: { module: { default: vi.fn(async () => new Response('ok')) } },
