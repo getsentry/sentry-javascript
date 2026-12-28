@@ -276,7 +276,7 @@ export type SentryBuildOptions = Omit<
    *
    * @see https://docs.sentry.io/platforms/javascript/configuration/filtering/#using-thirdpartyerrorfilterintegration
    */
-  applicationKey?: string;
+  applicationKey?: string | undefined;
 
   /**
    * Skip application key metadata injection for dependencies in Turbopack builds with Next.js 16+.

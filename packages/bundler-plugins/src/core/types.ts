@@ -511,7 +511,7 @@ export interface Options {
    * A key which will embedded in all the bundled files. The SDK will be able to use the key to apply filtering
    * rules, for example using the `thirdPartyErrorFilterIntegration`.
    */
-  applicationKey?: string;
+  applicationKey?: string | undefined;
 
   /**
    * Injects the installed versions of the app's dependencies for the Node SDK's `modulesIntegration`, which
@@ -675,7 +675,7 @@ export type SetCommitsOptions = (AutoSetCommitsOptions | ManualSetCommitsOptions
    *
    * If there was no previous release, the last 10 commits will be used.
    */
-  previousCommit?: string;
+  previousCommit?: string | undefined;
 
   /**
    * If the flag is to `true` and the previous release commit was not found
@@ -756,12 +756,12 @@ type DeployOptions = {
   /**
    * Human-readable name for the deployment.
    */
-  name?: string;
+  name?: string | undefined;
 
   /**
    * URL that points to the deployment.
    */
-  url?: string;
+  url?: string | undefined;
 };
 
 export type HandleRecoverableErrorFn = (error: unknown, throwByDefault: boolean) => void;

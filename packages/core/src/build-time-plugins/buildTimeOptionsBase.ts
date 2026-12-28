@@ -139,7 +139,7 @@ export interface BuildTimeOptionsBase {
    *
    * @see https://docs.sentry.io/platforms/javascript/configuration/filtering/#using-thirdpartyerrorfilterintegration
    */
-  applicationKey?: string;
+  applicationKey?: string | undefined;
 
   /**
    * Metadata that should be associated with the built application.
@@ -445,7 +445,7 @@ interface ReleaseOptions {
          *
          * If there was no previous release, the last 10 commits will be used.
          */
-        previousCommit?: string;
+        previousCommit?: string | undefined;
 
         /**
          * If the flag is to `true` and the previous release commit was not found
@@ -497,12 +497,12 @@ interface ReleaseOptions {
         /**
          * Human-readable name for the deployment.
          */
-        name?: string;
+        name?: string | undefined;
 
         /**
          * URL that points to the deployment.
          */
-        url?: string;
+        url?: string | undefined;
       };
 }
 

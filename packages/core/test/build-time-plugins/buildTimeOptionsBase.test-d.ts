@@ -11,7 +11,14 @@ describe('BuildTimeOptionsBase', () => {
       project: envVar,
       authToken: envVar,
       sentryUrl: envVar,
-      release: { name: envVar, dist: envVar, vcsRemote: envVar },
+      applicationKey: envVar,
+      release: {
+        name: envVar,
+        dist: envVar,
+        vcsRemote: envVar,
+        setCommits: { repo: 'getsentry/sentry', commit: 'abc', previousCommit: envVar },
+        deploy: { env: 'production', name: envVar, url: envVar },
+      },
     }).toExtend<BuildTimeOptionsBase>();
   });
 });
