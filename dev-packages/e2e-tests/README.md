@@ -297,7 +297,7 @@ is the reference setup.
 
 #### Tests pass locally but fail in CI (or vice versa)
 
-- Verify all `@sentry/*` dependencies use `latest || *` version specifier
+- Verify all `@sentry/*` dependencies built in this repository use `file:../../packed/sentry-<name>-packed.tgz`
 - Check if the test relies on environment-specific behavior
 
 ### Debugging Tips
@@ -375,8 +375,8 @@ so failures caused by an upstream prerelease do not show up on unrelated PRs. Ru
 }
 ```
 
-If you add Sentry dependencies to your test application, set the dependency versions to `latest || *` in order
-for it to work with both regular and prerelease versions:
+If you add Sentry dependencies to your test application, point them at their packed tarballs, so the app always uses the
+local build:
 
 ```jsonc
 // package.json
@@ -390,7 +390,7 @@ for it to work with both regular and prerelease versions:
     "test:assert": "pnpm run test",
   },
   "dependencies": {
-    "@sentry/node": "latest || *",
+    "@sentry/node": "file:../../packed/sentry-node-packed.tgz",
   },
 }
 ```
