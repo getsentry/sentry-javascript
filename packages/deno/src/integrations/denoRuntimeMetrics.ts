@@ -1,6 +1,6 @@
 import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
-import { _INTERNAL_safeDateNow, defineIntegration, metrics } from '@sentry/core';
-import { _INTERNAL_safeUnref } from '@sentry/core/server';
+import { safeDateNow, defineIntegration, metrics } from '@sentry/core';
+import { safeUnref } from '@sentry/core/server';
 
 const INTEGRATION_NAME = 'DenoRuntimeMetrics' as const;
 const DEFAULT_INTERVAL_MS = 30_000;
@@ -85,7 +85,7 @@ export const denoRuntimeMetricsIntegration = defineIntegration((options: DenoRun
   const METRIC_ATTRIBUTES_SECOND = { unit: 'second', attributes: { [SENTRY_ORIGIN]: 'auto.deno.runtime_metrics' } };
 
   function collectMetrics(): void {
-    const now = _INTERNAL_safeDateNow();
+    const now = safeDateNow();
     const elapsed = now - prevFlushTime;
 
     if (collect.memRss || collect.memHeapUsed || collect.memHeapTotal || collect.memExternal) {
@@ -115,13 +115,13 @@ export const denoRuntimeMetricsIntegration = defineIntegration((options: DenoRun
     name: INTEGRATION_NAME,
 
     setup(): void {
-      prevFlushTime = _INTERNAL_safeDateNow();
+      prevFlushTime = safeDateNow();
 
       // Guard against double setup (e.g. re-init).
       if (intervalId) {
         clearInterval(intervalId);
       }
-      intervalId = _INTERNAL_safeUnref(setInterval(collectMetrics, collectionIntervalMs));
+      intervalId = safeUnref(setInterval(collectMetrics, collectionIntervalMs));
     },
 
     teardown(): void {

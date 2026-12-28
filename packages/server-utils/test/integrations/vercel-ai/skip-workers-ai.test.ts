@@ -1,6 +1,6 @@
 import {
-  _INTERNAL_clearAiProviderSkips,
-  _INTERNAL_shouldSkipAiProviderWrapping,
+  clearAiProviderSkips,
+  shouldSkipAiProviderWrapping,
   Client,
   createTransport,
   getMainCarrier,
@@ -34,17 +34,17 @@ function initTestClient(): void {
 
 describe('vercel ai tracing channel: workers-ai dedup', () => {
   beforeEach(() => {
-    _INTERNAL_clearAiProviderSkips();
+    clearAiProviderSkips();
     getMainCarrier().__SENTRY__ = undefined;
     initTestClient();
   });
 
   afterEach(() => {
-    _INTERNAL_clearAiProviderSkips();
+    clearAiProviderSkips();
   });
 
   it('marks Workers AI as skipped on a model call, so the binding does not double-instrument', () => {
-    expect(_INTERNAL_shouldSkipAiProviderWrapping(WORKERS_AI_INTEGRATION_NAME)).toBe(false);
+    expect(shouldSkipAiProviderWrapping(WORKERS_AI_INTEGRATION_NAME)).toBe(false);
 
     const span = createSpanFromMessage(
       {
@@ -55,7 +55,7 @@ describe('vercel ai tracing channel: workers-ai dedup', () => {
     );
     span?.end();
 
-    expect(_INTERNAL_shouldSkipAiProviderWrapping(WORKERS_AI_INTEGRATION_NAME)).toBe(true);
+    expect(shouldSkipAiProviderWrapping(WORKERS_AI_INTEGRATION_NAME)).toBe(true);
   });
 
   it('does not mark Workers AI as skipped for tool calls', () => {
@@ -70,6 +70,6 @@ describe('vercel ai tracing channel: workers-ai dedup', () => {
     );
     span?.end();
 
-    expect(_INTERNAL_shouldSkipAiProviderWrapping(WORKERS_AI_INTEGRATION_NAME)).toBe(false);
+    expect(shouldSkipAiProviderWrapping(WORKERS_AI_INTEGRATION_NAME)).toBe(false);
   });
 });

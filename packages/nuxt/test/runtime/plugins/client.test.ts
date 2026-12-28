@@ -32,7 +32,7 @@ vi.mock(import('@sentry/core'), async importOriginal => {
 
 vi.mock(import('@sentry/core/browser'), async importOriginal => ({
   ...(await importOriginal()),
-  _INTERNAL_withCacheOrigin: withCacheOriginMock,
+  withCacheOrigin: withCacheOriginMock,
 }));
 
 vi.mock(import('@sentry/vue'), async importOriginal => {

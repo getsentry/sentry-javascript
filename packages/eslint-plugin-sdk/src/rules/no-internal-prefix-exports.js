@@ -6,19 +6,17 @@
  * The prefix tells users of a public package that an export is not for them. The README of an
  * internal package already says that about everything in it, so the prefix there is only noise.
  *
- * Importing a prefixed export from another package, such as `@sentry/core`, is fine.
+ * Importing a prefixed export from a public package, such as `@sentry/cloudflare`, is fine.
  */
 
 const { splitPackagePath } = require('../utils/browser-facing');
 
 const INTERNAL_PREFIX = '_INTERNAL_';
 
-/**
- * The SDK packages whose README says that they are internal. `core` is left out on purpose: it also
- * holds the API that the public SDKs re-export, so the prefix still separates the two there.
- */
+/** The SDK packages whose README says that they are internal. */
 const INTERNAL_PACKAGES = new Set([
   'browser-utils',
+  'core',
   'feedback',
   'integration-shims',
   'replay-canvas',

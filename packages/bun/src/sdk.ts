@@ -1,6 +1,6 @@
 import type { Integration, Options } from '@sentry/core';
 import {
-  _INTERNAL_captureOptionsSetByUser,
+  captureOptionsSetByUser,
   applySdkMetadata,
   conversationIdIntegration,
   dedupeIntegration,
@@ -150,7 +150,7 @@ function _init(
   applySdkMetadata(userOptions, 'bun');
 
   const options = {
-    ..._INTERNAL_captureOptionsSetByUser(userOptions),
+    ...captureOptionsSetByUser(userOptions),
     platform: 'javascript',
     runtime: userOptions.runtime || { name: 'bun', version: typeof Bun !== 'undefined' ? Bun.version : 'unknown' },
   };

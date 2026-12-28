@@ -3,7 +3,7 @@
 /* eslint-disable import/export */
 import type { Scope } from '@sentry/core';
 import {
-  _INTERNAL_captureOptionsSetByUser,
+  captureOptionsSetByUser,
   applySdkMetadata,
   debug,
   getClient,
@@ -119,7 +119,7 @@ export function init(userOptions: NodeOptions): NodeClient | undefined {
     return;
   }
 
-  const options = _INTERNAL_captureOptionsSetByUser(userOptions);
+  const options = captureOptionsSetByUser(userOptions);
 
   if (!DEBUG_BUILD && options.debug) {
     // TODO(v12): Remove the `webpack.treeshake` mention together with that option

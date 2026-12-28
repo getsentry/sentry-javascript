@@ -29,7 +29,7 @@ const clientsWithIntegration = new WeakSet<Client>();
  *
  * @internal
  */
-export function _INTERNAL_ensureBrowserSpanStreaming(client: Client | undefined = getClient()): void {
+export function ensureBrowserSpanStreaming(client: Client | undefined = getClient()): void {
   // The `WeakSet` is an allocation optimization, not a semantic gate — `addIntegration()` is already
   // idempotent by integration name, including against a user-supplied instance.
   if (!client || clientsWithIntegration.has(client) || !hasSpanStreamingEnabled(client)) {
@@ -46,7 +46,7 @@ export function _INTERNAL_ensureBrowserSpanStreaming(client: Client | undefined 
  * See {@link startSpan} in `@sentry/core` for details.
  */
 export function startSpan<T>(options: StartSpanOptions, callback: (span: Span) => T): T {
-  _INTERNAL_ensureBrowserSpanStreaming();
+  ensureBrowserSpanStreaming();
   return coreStartSpan(options, callback);
 }
 
@@ -56,7 +56,7 @@ export function startSpan<T>(options: StartSpanOptions, callback: (span: Span) =
  * See {@link startSpanManual} in `@sentry/core` for details.
  */
 export function startSpanManual<T>(options: StartSpanOptions, callback: (span: Span, finish: () => void) => T): T {
-  _INTERNAL_ensureBrowserSpanStreaming();
+  ensureBrowserSpanStreaming();
   return coreStartSpanManual(options, callback);
 }
 
@@ -66,6 +66,6 @@ export function startSpanManual<T>(options: StartSpanOptions, callback: (span: S
  * See {@link startInactiveSpan} in `@sentry/core` for details.
  */
 export function startInactiveSpan(options: StartSpanOptions): Span {
-  _INTERNAL_ensureBrowserSpanStreaming();
+  ensureBrowserSpanStreaming();
   return coreStartInactiveSpan(options);
 }

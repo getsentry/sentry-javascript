@@ -1,6 +1,6 @@
 import type { CheckIn, ClientOptions, MonitorConfig, Options, Scope, TracePropagationTargets } from '@sentry/core';
 import {
-  _INTERNAL_clearAiProviderSkips,
+  clearAiProviderSkips,
   flushLogsBuffer,
   flushMetricsBuffer,
   applySdkMetadata,
@@ -264,7 +264,7 @@ export class CloudflareClient extends ServerRuntimeClient {
     // The registry is module-global and Cloudflare calls `init()` per request, so without this a
     // single `ai` SDK call would suppress direct `env.AI.run` spans for the rest of the isolate's
     // life. Mirrors the same reset in the Node client.
-    _INTERNAL_clearAiProviderSkips();
+    clearAiProviderSkips();
     super._setupIntegrations();
 
     // Registered after the integrations on purpose: the flush-point marker must run

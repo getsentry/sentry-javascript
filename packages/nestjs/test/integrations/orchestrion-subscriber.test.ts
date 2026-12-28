@@ -6,7 +6,7 @@ import { HTTP_SERVER } from '@sentry/conventions/op';
 import type { Scope, Span } from '@sentry/core';
 import * as SentryCore from '@sentry/core';
 import {
-  _INTERNAL_setSpanForScope,
+  setSpanForScope,
   Client,
   createTransport,
   getActiveSpan,
@@ -95,7 +95,7 @@ function installTestAsyncContextStrategy(): void {
       getStoreWithActiveSpan: span => {
         const scope = getScopes().scope.clone();
         const isolationScope = getScopes().isolationScope;
-        _INTERNAL_setSpanForScope(scope, span);
+        setSpanForScope(scope, span);
         return { scope, isolationScope };
       },
     }),

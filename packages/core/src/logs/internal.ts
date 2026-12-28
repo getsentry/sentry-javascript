@@ -83,6 +83,7 @@ export function bufferSerializedLog(client: Client, serializedLog: SerializedLog
  * @deprecated Use `bufferSerializedLog` instead.
  */
 // TODO(v12): Remove once the Electron SDK no longer uses it.
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export const _INTERNAL_captureSerializedLog = bufferSerializedLog;
 
 /**
@@ -212,6 +213,7 @@ export function captureLogEvent(
  * @deprecated Use `captureLogEvent` instead.
  */
 // TODO(v12): Remove once the Electron SDK no longer uses it.
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export const _INTERNAL_captureLog = captureLogEvent;
 
 /**
@@ -252,6 +254,7 @@ export function flushLogsBuffer(client: Client, maybeLogBuffer?: Array<Serialize
  * @deprecated Use `flushLogsBuffer` instead.
  */
 // TODO(v12): Remove once the React Native SDK no longer uses it.
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export const _INTERNAL_flushLogsBuffer = flushLogsBuffer;
 
 /**

@@ -74,14 +74,10 @@ export {
   extendIntegration,
   installedIntegrations,
 } from './integration';
-export {
-  _INTERNAL_skipAiProviderWrapping,
-  _INTERNAL_shouldSkipAiProviderWrapping,
-  _INTERNAL_clearAiProviderSkips,
-} from './utils/ai/providerSkip';
-export { filterKeyValueData as _INTERNAL_filterKeyValueData } from './utils/data-collection/filterKeyValueData';
-export { filterCookies as _INTERNAL_filterCookies } from './utils/data-collection/filterCookies';
-export { filterQueryParams as _INTERNAL_filterQueryParams } from './utils/data-collection/filterQueryParams';
+export { skipAiProviderWrapping, shouldSkipAiProviderWrapping, clearAiProviderSkips } from './utils/ai/providerSkip';
+export { filterKeyValueData } from './utils/data-collection/filterKeyValueData';
+export { filterCookies } from './utils/data-collection/filterCookies';
+export { filterQueryParams } from './utils/data-collection/filterQueryParams';
 export {
   filterCollectedUrl,
   filterCollectedUrlFragment,
@@ -126,13 +122,13 @@ export {
   updateSpanName,
   INTERNAL_setSegmentNameSourceIfSegment,
 } from './utils/spanUtils';
-export { _setSpanForScope as _INTERNAL_setSpanForScope } from './utils/spanOnScope';
+export { _setSpanForScope as setSpanForScope } from './utils/spanOnScope';
 export { parseSampleRate } from './utils/parseSampleRate';
-export { applySdkMetadata, captureOptionsSetByUser as _INTERNAL_captureOptionsSetByUser } from './utils/sdkMetadata';
+export { applySdkMetadata, captureOptionsSetByUser } from './utils/sdkMetadata';
 export { getTraceData } from './utils/traceData';
 export { matchesTracePropagationTargets, shouldPropagateTraceForUrl } from './utils/tracePropagationTargets';
-export { getTraceMetaTags, RELEASE_META_TAG_NAME as _INTERNAL_RELEASE_META_TAG_NAME } from './utils/meta';
-export { _INTERNAL_CACHE_ORIGIN_META_TAG_NAME, _INTERNAL_RENDER_START_META_TAG_NAME } from './utils/cacheOrigin';
+export { getTraceMetaTags, RELEASE_META_TAG_NAME } from './utils/meta';
+export { CACHE_ORIGIN_META_TAG_NAME, RENDER_START_META_TAG_NAME } from './utils/cacheOrigin';
 export { getTraceServerTimingHeader, isSharedCacheable } from './utils/serverTiming';
 export { debounce } from './utils/debounce';
 export { uniq } from './utils/array';
@@ -182,18 +178,18 @@ export { profiler } from './profiling';
 // eslint thinks the entire function is deprecated (while only one overload is actually deprecated)
 // Therefore:
 // eslint-disable-next-line typescript/no-deprecated
-export { instrumentFetchRequest, _INTERNAL_getTracingHeadersForFetchRequest } from './fetch';
+export { instrumentFetchRequest, getTracingHeadersForFetchRequest } from './fetch';
 export { captureFeedback } from './feedback';
 export type { ReportDialogOptions } from './report-dialog';
 export {
   captureLogEvent,
   flushLogsBuffer,
   bufferSerializedLog,
-  // oxlint-disable-next-line typescript/no-deprecated
+  // oxlint-disable-next-line typescript/no-deprecated, sdk/no-internal-prefix-exports
   _INTERNAL_captureLog,
-  // oxlint-disable-next-line typescript/no-deprecated
+  // oxlint-disable-next-line typescript/no-deprecated, sdk/no-internal-prefix-exports
   _INTERNAL_flushLogsBuffer,
-  // oxlint-disable-next-line typescript/no-deprecated
+  // oxlint-disable-next-line typescript/no-deprecated, sdk/no-internal-prefix-exports
   _INTERNAL_captureSerializedLog,
 } from './logs/internal';
 export { logger } from './logs/public-api';
@@ -202,11 +198,11 @@ export {
   flushMetricsBuffer,
   captureMetricEvent,
   bufferSerializedMetric,
-  // oxlint-disable-next-line typescript/no-deprecated
+  // oxlint-disable-next-line typescript/no-deprecated, sdk/no-internal-prefix-exports
   _INTERNAL_flushMetricsBuffer,
-  // oxlint-disable-next-line typescript/no-deprecated
+  // oxlint-disable-next-line typescript/no-deprecated, sdk/no-internal-prefix-exports
   _INTERNAL_captureMetric,
-  // oxlint-disable-next-line typescript/no-deprecated
+  // oxlint-disable-next-line typescript/no-deprecated, sdk/no-internal-prefix-exports
   _INTERNAL_captureSerializedMetric,
 } from './metrics/internal';
 export { metrics } from './metrics/public-api';
@@ -215,11 +211,7 @@ export { createConsolaReporter } from './integrations/consola';
 export { SpanBuffer } from './tracing/spans/spanBuffer';
 export { hasSpanStreamingEnabled } from './tracing/spans/hasSpanStreamingEnabled';
 export type { FeatureFlag } from './utils/featureFlags';
-export {
-  _INTERNAL_copyFlagsFromScopeToEvent,
-  _INTERNAL_insertFlagToScope,
-  _INTERNAL_addFeatureFlagToActiveSpan,
-} from './utils/featureFlags';
+export { copyFlagsFromScopeToEvent, insertFlagToScope, addFeatureFlagToActiveSpan } from './utils/featureFlags';
 export { applyAggregateErrorsToEvent } from './utils/aggregate-errors';
 export { getBreadcrumbLogLevelFromHttpStatusCode } from './utils/breadcrumb-log-level';
 export { dsnFromString, dsnToString, makeDsn } from './utils/dsn';
@@ -309,7 +301,7 @@ export { SyncPromise, rejectedSyncPromise, resolvedSyncPromise } from './utils/s
 export {
   browserPerformanceTimeOrigin,
   dateTimestampInSeconds,
-  performanceTimeToSeconds as _INTERNAL_performanceTimeToSeconds,
+  performanceTimeToSeconds,
   timestampInSeconds,
 } from './utils/time';
 export {
@@ -375,7 +367,7 @@ export {
   eventFromUnknownInput,
   exceptionFromError,
   parseStackFrames,
-  _enhanceErrorWithSentryInfo as _INTERNAL_enhanceErrorWithSentryInfo,
+  _enhanceErrorWithSentryInfo as enhanceErrorWithSentryInfo,
   getFetchErrorStack,
   setFetchErrorStack,
   getFetchErrorUrlHost,
@@ -585,12 +577,8 @@ export type {
   ReactComponentAnnotationOptions,
   ResolveSourceMapHook,
 } from './build-time-plugins/buildTimeOptionsBase';
-export type { RandomSafeContextRunner as _INTERNAL_RandomSafeContextRunner } from './utils/randomSafeContext';
-export {
-  withRandomSafeContext as _INTERNAL_withRandomSafeContext,
-  safeMathRandom as _INTERNAL_safeMathRandom,
-  safeDateNow as _INTERNAL_safeDateNow,
-} from './utils/randomSafeContext';
+export type { RandomSafeContextRunner } from './utils/randomSafeContext';
+export { withRandomSafeContext, safeMathRandom, safeDateNow } from './utils/randomSafeContext';
 export { warnOnRemovedBuildOptions } from './build-time-plugins/warnOnRemovedBuildOptions';
 export { resolveSourceMapsFeatures } from './build-time-plugins/resolveSourceMapsFeatures';
 export type { SourceMapsFeatures } from './build-time-plugins/resolveSourceMapsFeatures';

@@ -38,7 +38,7 @@ describe('instrumentOutgoingRequests', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     client = new MockClient() as unknown as Client;
-    utils._INTERNAL_setSpanForScope(utils.getCurrentScope(), undefined);
+    utils.setSpanForScope(utils.getCurrentScope(), undefined);
   });
 
   it('instruments fetch and xhr requests', () => {
@@ -76,7 +76,7 @@ describe('instrumentOutgoingRequests', () => {
     });
     const tracingClient = new BrowserClient(getDefaultBrowserClientOptions({ tracesSampleRate: 1 }));
     utils.setCurrentClient(tracingClient);
-    utils._INTERNAL_setSpanForScope(utils.getCurrentScope(), new utils.SentrySpan({ sampled: true }));
+    utils.setSpanForScope(utils.getCurrentScope(), new utils.SentrySpan({ sampled: true }));
 
     instrumentOutgoingRequests(tracingClient, {
       traceXHR: false,
@@ -107,7 +107,7 @@ describe('instrumentOutgoingRequests', () => {
     });
     const tracingClient = new BrowserClient(getDefaultBrowserClientOptions({ tracesSampleRate: 1 }));
     utils.setCurrentClient(tracingClient);
-    utils._INTERNAL_setSpanForScope(utils.getCurrentScope(), new utils.SentrySpan({ sampled: true }));
+    utils.setSpanForScope(utils.getCurrentScope(), new utils.SentrySpan({ sampled: true }));
 
     instrumentOutgoingRequests(tracingClient, {
       traceFetch: false,
@@ -146,7 +146,7 @@ describe('instrumentOutgoingRequests', () => {
       getDefaultBrowserClientOptions({ tracesSampleRate: 1, traceLifecycle: 'static' }),
     );
     utils.setCurrentClient(tracingClient);
-    utils._INTERNAL_setSpanForScope(utils.getCurrentScope(), new utils.SentrySpan({ sampled: true }));
+    utils.setSpanForScope(utils.getCurrentScope(), new utils.SentrySpan({ sampled: true }));
 
     instrumentOutgoingRequests(tracingClient, {
       traceXHR: false,
@@ -175,7 +175,7 @@ describe('instrumentOutgoingRequests', () => {
       getDefaultBrowserClientOptions({ tracesSampleRate: 1, traceLifecycle: 'static' }),
     );
     utils.setCurrentClient(tracingClient);
-    utils._INTERNAL_setSpanForScope(utils.getCurrentScope(), new utils.SentrySpan({ sampled: true }));
+    utils.setSpanForScope(utils.getCurrentScope(), new utils.SentrySpan({ sampled: true }));
 
     instrumentOutgoingRequests(tracingClient, {
       traceFetch: false,
@@ -208,7 +208,7 @@ describe('instrumentOutgoingRequests', () => {
     });
     const tracingClient = new BrowserClient(getDefaultBrowserClientOptions({ tracesSampleRate: 1 }));
     utils.setCurrentClient(tracingClient);
-    utils._INTERNAL_setSpanForScope(utils.getCurrentScope(), new utils.SentrySpan({ sampled: true }));
+    utils.setSpanForScope(utils.getCurrentScope(), new utils.SentrySpan({ sampled: true }));
 
     instrumentOutgoingRequests(tracingClient, {
       traceFetch: false,
@@ -247,7 +247,7 @@ describe('instrumentOutgoingRequests', () => {
     });
     const tracingClient = new BrowserClient(getDefaultBrowserClientOptions({ tracesSampleRate: 1 }));
     utils.setCurrentClient(tracingClient);
-    utils._INTERNAL_setSpanForScope(utils.getCurrentScope(), new utils.SentrySpan({ sampled: true }));
+    utils.setSpanForScope(utils.getCurrentScope(), new utils.SentrySpan({ sampled: true }));
 
     instrumentOutgoingRequests(tracingClient, {
       traceXHR: false,
@@ -284,7 +284,7 @@ describe('instrumentOutgoingRequests', () => {
     });
     const tracingClient = new BrowserClient(getDefaultBrowserClientOptions({ tracesSampleRate: 1 }));
     utils.setCurrentClient(tracingClient);
-    utils._INTERNAL_setSpanForScope(utils.getCurrentScope(), new utils.SentrySpan({ sampled: true }));
+    utils.setSpanForScope(utils.getCurrentScope(), new utils.SentrySpan({ sampled: true }));
 
     instrumentOutgoingRequests(tracingClient, {
       traceFetch: false,
@@ -344,7 +344,7 @@ describe('instrumentOutgoingRequests', () => {
       });
       const tracingClient = new BrowserClient(getDefaultBrowserClientOptions({ tracesSampleRate: 1 }));
       utils.setCurrentClient(tracingClient);
-      utils._INTERNAL_setSpanForScope(utils.getCurrentScope(), new utils.SentrySpan({ sampled: true }));
+      utils.setSpanForScope(utils.getCurrentScope(), new utils.SentrySpan({ sampled: true }));
 
       instrumentOutgoingRequests(tracingClient, {
         traceFetch: false,
@@ -379,7 +379,7 @@ describe('instrumentOutgoingRequests', () => {
       });
       const tracingClient = new BrowserClient(getDefaultBrowserClientOptions({ tracesSampleRate: 1 }));
       utils.setCurrentClient(tracingClient);
-      utils._INTERNAL_setSpanForScope(utils.getCurrentScope(), new utils.SentrySpan({ sampled: true }));
+      utils.setSpanForScope(utils.getCurrentScope(), new utils.SentrySpan({ sampled: true }));
 
       instrumentOutgoingRequests(tracingClient, {
         traceXHR: false,
@@ -407,7 +407,7 @@ describe('instrumentOutgoingRequests', () => {
     });
     const tracingClient = new BrowserClient(getDefaultBrowserClientOptions({ tracesSampleRate: 1 }));
     utils.setCurrentClient(tracingClient);
-    utils._INTERNAL_setSpanForScope(utils.getCurrentScope(), new utils.SentrySpan({ sampled: true }));
+    utils.setSpanForScope(utils.getCurrentScope(), new utils.SentrySpan({ sampled: true }));
 
     instrumentOutgoingRequests(tracingClient, {
       traceXHR: false,

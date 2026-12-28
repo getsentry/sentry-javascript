@@ -3,7 +3,7 @@ import type { Span, SpanAttributes } from '@sentry/core';
 import {
   BROWSER_NAVIGATION_TIMING_SPAN_NAMES,
   getActiveSpan,
-  _INTERNAL_performanceTimeToSeconds,
+  performanceTimeToSeconds,
   RESOURCE_SPAN_NAME_FALLBACK,
   setMeasurement,
   spanToJSON,
@@ -120,7 +120,7 @@ export function startTrackingLongTasks(): void {
     const { attributes: parentAttributes, start_timestamp: parentStartTimestamp } = spanToJSON(parent);
 
     for (const entry of entries) {
-      const startTime = _INTERNAL_performanceTimeToSeconds(entry.startTime);
+      const startTime = performanceTimeToSeconds(entry.startTime);
       if (!startTime) {
         continue;
       }
@@ -158,7 +158,7 @@ export function startTrackingLongAnimationFrames(): void {
       return;
     }
     for (const entry of list.getEntries() as PerformanceLongAnimationFrameTiming[]) {
-      const startTime = _INTERNAL_performanceTimeToSeconds(entry.startTime);
+      const startTime = performanceTimeToSeconds(entry.startTime);
       if (!startTime || !entry.scripts[0]) {
         continue;
       }
@@ -297,7 +297,7 @@ function forEachPerformanceEntry(
   const { attributes, start_timestamp: transactionStartTime } = spanToJSON(span);
 
   performanceEntries.slice(cursor).forEach(entry => {
-    const startTimestamp = _INTERNAL_performanceTimeToSeconds(entry.startTime);
+    const startTimestamp = performanceTimeToSeconds(entry.startTime);
     if (!startTimestamp) {
       return;
     }
@@ -363,7 +363,7 @@ export function _addNavigationSpans(
  */
 function _navigationTimeToSeconds(entry: PerformanceNavigationTiming, time: number): number {
   // The cast is safe: `addPerformanceEntries` only adds navigation spans if the time origin is available.
-  return _INTERNAL_performanceTimeToSeconds(time, entry.startTime) as number;
+  return performanceTimeToSeconds(time, entry.startTime) as number;
 }
 
 type StartEventName =

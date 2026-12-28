@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Scope, Span } from '@sentry/core';
 import {
-  _INTERNAL_setSpanForScope,
+  setSpanForScope,
   getDefaultCurrentScope,
   getDefaultIsolationScope,
   setAsyncContextStrategy,
@@ -52,7 +52,7 @@ function installTestAsyncContextStrategy(): void {
       getStoreWithActiveSpan: span => {
         const scope = getScopes().scope.clone();
         const isolationScope = getScopes().isolationScope;
-        _INTERNAL_setSpanForScope(scope, span);
+        setSpanForScope(scope, span);
         return { scope, isolationScope };
       },
     }),

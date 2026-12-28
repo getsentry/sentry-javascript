@@ -2,7 +2,7 @@ import * as api from '@opentelemetry/api';
 import type { Scope, TracingChannelBinding } from '@sentry/core';
 import {
   getAsyncContextStrategy,
-  _INTERNAL_safeMathRandom,
+  safeMathRandom,
   generateTraceId,
   getDefaultCurrentScope,
   getDefaultIsolationScope,
@@ -95,7 +95,7 @@ export function setOpenTelemetryContextAsyncContextStrategy(): AsyncLocalStorage
       if (!isContinuingTrace(scope.getPropagationContext())) {
         scope.setPropagationContext({
           traceId: generateTraceId(),
-          sampleRand: _INTERNAL_safeMathRandom(),
+          sampleRand: safeMathRandom(),
         });
       }
       return callback(getIsolationScope());

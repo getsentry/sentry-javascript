@@ -1,6 +1,6 @@
 import type { SerializedTraceData } from '@sentry/core';
 import { debug, GLOBAL_OBJ, timestampInSeconds } from '@sentry/core';
-import { _INTERNAL_getCacheOriginMetaTags, _INTERNAL_getRootSpanSentryTrace } from '@sentry/core/server';
+import { getCacheOriginMetaTags, getRootSpanSentryTrace } from '@sentry/core/server';
 import type { H3Event } from 'h3';
 import type { NuxtRenderHTMLContext } from 'nuxt/app';
 import { addSentryTracingMetaTags, getEventRequestInfo } from '../utils';
@@ -56,9 +56,9 @@ export function addSentryPageMetaTags(
 
   debug.log(`Adding the Sentry cache origin meta tag to the reused page ${getEventRequestInfo(event).path}.`);
   // Sentry skips its server init in the prerender build, so a prerendered page has no trace to link.
-  const renderTrace = isPrerender ? undefined : (traceData?.['sentry-trace'] ?? _INTERNAL_getRootSpanSentryTrace());
+  const renderTrace = isPrerender ? undefined : (traceData?.['sentry-trace'] ?? getRootSpanSentryTrace());
   const requestStart = (event.context as RequestStartContext | undefined)?._sentryRequestStart ?? timestampInSeconds();
-  head.push(_INTERNAL_getCacheOriginMetaTags(renderTrace, requestStart));
+  head.push(getCacheOriginMetaTags(renderTrace, requestStart));
 }
 
 // The Nitro prerenderer sends this header with each route it renders (Nitro v2 and v3). h3 v2 deprecates

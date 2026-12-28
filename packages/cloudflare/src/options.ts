@@ -1,4 +1,4 @@
-import { _INTERNAL_captureOptionsSetByUser, GLOBAL_OBJ, isObjectLike, envToBool } from '@sentry/core';
+import { captureOptionsSetByUser, GLOBAL_OBJ, isObjectLike, envToBool } from '@sentry/core';
 import type { CloudflareOptions } from './client';
 
 /**
@@ -40,7 +40,7 @@ function getEnvVar<T extends Record<string, unknown>>(env: unknown, varName: key
  * @returns The final options.
  */
 export function getFinalOptions(options: CloudflareOptions = {}, env: unknown): CloudflareOptions {
-  const userOptions = _INTERNAL_captureOptionsSetByUser(options);
+  const userOptions = captureOptionsSetByUser(options);
 
   if (!isObjectLike(env)) {
     return userOptions;

@@ -1,6 +1,6 @@
 /* eslint-disable no-console */
 import type * as SentryCoreServer from '@sentry/core/server';
-import { _INTERNAL_safeUnref } from '@sentry/core/server';
+import { safeUnref } from '@sentry/core/server';
 import type { EntryContext } from 'react-router';
 import { PassThrough } from 'stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,7 +10,7 @@ import * as wrapSentryHandleRequestModule from '../../src/server/wrapSentryHandl
 
 vi.mock('@sentry/core/server', async importOriginal => ({
   ...(await importOriginal<typeof SentryCoreServer>()),
-  _INTERNAL_safeUnref: vi.fn(timer => timer),
+  safeUnref: vi.fn(timer => timer),
 }));
 
 vi.mock('../../src/server/wrapSentryHandleRequest', () => ({
@@ -169,7 +169,7 @@ describe('createSentryHandleRequest', () => {
 
     handleRequest(mockRequest, 200, mockResponseHeaders, mockRouterContext, mockLoadContext);
 
-    expect(_INTERNAL_safeUnref).toHaveBeenCalledTimes(1);
+    expect(safeUnref).toHaveBeenCalledTimes(1);
   });
 
   it('should use the default bot regex if not provided', () => {

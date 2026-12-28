@@ -20,13 +20,13 @@ import { GLOBAL_OBJ } from './worldwide';
  * - Empty `content`: there is no trace of the render to link, for example for a page prerendered in the build
  * - A `sentry-trace` value: the client links the render
  */
-export const _INTERNAL_CACHE_ORIGIN_META_TAG_NAME = 'sentry-cache-origin';
+export const CACHE_ORIGIN_META_TAG_NAME = 'sentry-cache-origin';
 
 /**
  * Holds the start of the render of a cached or prerendered page, as UNIX time in whole seconds. The server writes it
  * next to `sentry-cache-origin`, except for an unsampled render. The client turns it into `page.server_rendering.age`.
  */
-export const _INTERNAL_RENDER_START_META_TAG_NAME = 'sentry-render-start';
+export const RENDER_START_META_TAG_NAME = 'sentry-render-start';
 
 /**
  * Returns the `sentry-cache-origin` meta tag and the `sentry-render-start` meta tag for the request that rendered the
@@ -35,15 +35,15 @@ export const _INTERNAL_RENDER_START_META_TAG_NAME = 'sentry-render-start';
  * An unsampled `renderTrace` gets only the empty `sentry-cache-origin` tag. The client cannot link it, and values
  * that change with every render make a platform such as Vercel bill a regeneration with unchanged content as a write.
  */
-export function _INTERNAL_getCacheOriginMetaTags(renderTrace: string | undefined, requestStart: number): string {
+export function getCacheOriginMetaTags(renderTrace: string | undefined, requestStart: number): string {
   if (renderTrace !== undefined && !extractTraceparentData(renderTrace)?.parentSampled) {
-    return `<meta name="${_INTERNAL_CACHE_ORIGIN_META_TAG_NAME}" content=""/>`;
+    return `<meta name="${CACHE_ORIGIN_META_TAG_NAME}" content=""/>`;
   }
 
-  const renderStart = _INTERNAL_getRenderStart(getActiveRootSpan(), requestStart);
+  const renderStart = getRenderStart(getActiveRootSpan(), requestStart);
   return [
-    `<meta name="${_INTERNAL_CACHE_ORIGIN_META_TAG_NAME}" content="${renderTrace ?? ''}"/>`,
-    `<meta name="${_INTERNAL_RENDER_START_META_TAG_NAME}" content="${renderStart}"/>`,
+    `<meta name="${CACHE_ORIGIN_META_TAG_NAME}" content="${renderTrace ?? ''}"/>`,
+    `<meta name="${RENDER_START_META_TAG_NAME}" content="${renderStart}"/>`,
   ].join('\n');
 }
 
@@ -51,7 +51,7 @@ export function _INTERNAL_getCacheOriginMetaTags(renderTrace: string | undefined
  * Returns the `sentry-trace` of the request's root span, which a cached page links as its render. Unlike
  * `getTraceData()`, it ignores an active child span, such as SvelteKit's `sveltekit.resolve`.
  */
-export function _INTERNAL_getRootSpanSentryTrace(): string | undefined {
+export function getRootSpanSentryTrace(): string | undefined {
   return getTraceData({ span: getActiveRootSpan() })['sentry-trace'];
 }
 
@@ -60,7 +60,7 @@ export function _INTERNAL_getRootSpanSentryTrace(): string | undefined {
  * `cache_origin` link points to it, else `startWithoutSpan` (in seconds), for example in the build or in an unsampled
  * request. The age needs no more precision, and whole seconds make the server clock harder to fingerprint.
  */
-export function _INTERNAL_getRenderStart(span: Span | undefined, startWithoutSpan: number): number {
+export function getRenderStart(span: Span | undefined, startWithoutSpan: number): number {
   return Math.floor(span?.isRecording() ? spanToJSON(span).start_timestamp : startWithoutSpan);
 }
 
@@ -77,17 +77,17 @@ function getActiveRootSpan(): Span | undefined {
  *
  * Call it before the span starts, so `tracesSampler` and `ignoreSpans` see the attribute.
  */
-export function _INTERNAL_withCacheOrigin(
+export function withCacheOrigin(
   spanOptions: StartSpanOptions,
   serverRenderingType: 'static' | 'partially_static' | undefined,
 ): StartSpanOptions {
-  const renderTrace = getMetaTagContent(_INTERNAL_CACHE_ORIGIN_META_TAG_NAME);
+  const renderTrace = getMetaTagContent(CACHE_ORIGIN_META_TAG_NAME);
   if (renderTrace == null) {
     return spanOptions;
   }
 
   const link = getSampledRenderLink(renderTrace);
-  const renderAge = getRenderAge(getMetaTagContent(_INTERNAL_RENDER_START_META_TAG_NAME));
+  const renderAge = getRenderAge(getMetaTagContent(RENDER_START_META_TAG_NAME));
   return {
     ...spanOptions,
     attributes: {

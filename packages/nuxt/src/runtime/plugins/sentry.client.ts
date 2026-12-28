@@ -1,6 +1,6 @@
 import { PAGELOAD } from '@sentry/conventions/op';
 import { getClient, GLOBAL_OBJ } from '@sentry/core';
-import { _INTERNAL_withCacheOrigin } from '@sentry/core/browser';
+import { withCacheOrigin } from '@sentry/core/browser';
 import {
   browserTracingIntegration,
   _INTERNAL_createVueRouteProvider,
@@ -72,7 +72,7 @@ export default defineNuxtPlugin({
             // A client-side shell (`ssr: false`) has no server-rendered content to mark.
             beforeStartSpan: options =>
               options.op === PAGELOAD && nuxtApp.payload.serverRendered === true
-                ? _INTERNAL_withCacheOrigin(options, 'static')
+                ? withCacheOrigin(options, 'static')
                 : options,
           }),
         );

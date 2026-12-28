@@ -23,9 +23,9 @@ import {
 } from '@sentry/core';
 import {
   flushIfServerless,
-  _INTERNAL_getCacheOriginMetaTags,
-  _INTERNAL_getReleaseMetaTag as renderReleaseMetaTag,
-  _INTERNAL_getRootSpanSentryTrace,
+  getCacheOriginMetaTags,
+  getReleaseMetaTag as renderReleaseMetaTag,
+  getRootSpanSentryTrace,
   handleServedTunnelRequest,
   setTunnelDefaults,
 } from '@sentry/core/server';
@@ -130,10 +130,7 @@ function getPageMetaTags(html: string, isVercelIsrRender: boolean, requestStart:
 
   // The build does not reliably send spans, so a prerendered page has no trace to link.
   // The empty tag still marks the pageload as static.
-  return _INTERNAL_getCacheOriginMetaTags(
-    isVercelIsrRender ? _INTERNAL_getRootSpanSentryTrace() : undefined,
-    requestStart,
-  );
+  return getCacheOriginMetaTags(isVercelIsrRender ? getRootSpanSentryTrace() : undefined, requestStart);
 }
 
 /** Kit writes `node_ids` only if the server rendered content, not for `ssr = false` or the SPA fallback. */

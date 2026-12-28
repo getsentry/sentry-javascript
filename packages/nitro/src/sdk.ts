@@ -1,5 +1,5 @@
 import type { Integration } from '@sentry/core';
-import { _INTERNAL_captureOptionsSetByUser, applySdkMetadata } from '@sentry/core';
+import { captureOptionsSetByUser, applySdkMetadata } from '@sentry/core';
 import type { NodeClient, NodeOptions } from '@sentry/node';
 import {
   getDefaultIntegrations as getDefaultNodeIntegrations,
@@ -29,7 +29,7 @@ export interface NitroOptions extends NodeOptions {
  */
 export function init(options: NitroOptions | undefined = {}): NodeClient | undefined {
   const opts: NitroOptions = {
-    ..._INTERNAL_captureOptionsSetByUser(options),
+    ...captureOptionsSetByUser(options),
   };
 
   if (opts.defaultIntegrations === undefined) {

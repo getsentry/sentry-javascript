@@ -40,7 +40,7 @@ import {
   filterCollectedUrlFragment,
   filterCollectedUrlQuery,
 } from '@sentry/core';
-import { flushIfServerless, _INTERNAL_getCacheOriginMetaTags, handleServedTunnelRequest } from '@sentry/core/server';
+import { flushIfServerless, getCacheOriginMetaTags, handleServedTunnelRequest } from '@sentry/core/server';
 import { setHttpServerSpanRouteAttribute } from '@sentry/server-utils';
 import type { APIContext, MiddlewareHandler, MiddlewareNext, RoutePart } from 'astro';
 
@@ -322,9 +322,7 @@ function getMetaTagsStr({
   prerenderStart?: number;
   parametrizedRoute: string | undefined;
 }): string {
-  const parts = [
-    prerenderStart === undefined ? getTraceMetaTags() : _INTERNAL_getCacheOriginMetaTags(undefined, prerenderStart),
-  ];
+  const parts = [prerenderStart === undefined ? getTraceMetaTags() : getCacheOriginMetaTags(undefined, prerenderStart)];
   if (parametrizedRoute) {
     parts.push(`<meta name="sentry-route-name" content="${encodeURIComponent(parametrizedRoute)}"/>`);
   }

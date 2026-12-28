@@ -2,11 +2,7 @@ import type { Client } from '../../client';
 import { defineIntegration } from '../../integration';
 import type { Event, EventHint } from '../../types/event';
 import type { IntegrationFn } from '../../types/integration';
-import {
-  _INTERNAL_addFeatureFlagToActiveSpan,
-  _INTERNAL_copyFlagsFromScopeToEvent,
-  _INTERNAL_insertFlagToScope,
-} from '../../utils/featureFlags';
+import { addFeatureFlagToActiveSpan, copyFlagsFromScopeToEvent, insertFlagToScope } from '../../utils/featureFlags';
 import { fill } from '../../utils/object';
 
 interface GrowthBookLike {
@@ -56,7 +52,7 @@ export const growthbookIntegration: IntegrationFn = defineIntegration(
       },
 
       processEvent(event: Event, _hint: EventHint, _client: Client): Event {
-        return _INTERNAL_copyFlagsFromScopeToEvent(event);
+        return copyFlagsFromScopeToEvent(event);
       },
     };
   },
@@ -70,8 +66,8 @@ function _wrapAndCaptureBooleanResult(
     const result = original.apply(this, args);
 
     if (typeof flagName === 'string' && typeof result === 'boolean') {
-      _INTERNAL_insertFlagToScope(flagName, result);
-      _INTERNAL_addFeatureFlagToActiveSpan(flagName, result);
+      insertFlagToScope(flagName, result);
+      addFeatureFlagToActiveSpan(flagName, result);
     }
 
     return result;

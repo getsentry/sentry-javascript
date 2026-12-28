@@ -13,7 +13,7 @@ import {
 } from '@sentry/conventions/attributes';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Client, HandlerDataFetch } from '../../src';
-import { _INTERNAL_getTracingHeadersForFetchRequest, instrumentFetchRequest } from '../../src/fetch';
+import { getTracingHeadersForFetchRequest, instrumentFetchRequest } from '../../src/fetch';
 import { SentryNonRecordingSpan } from '../../src/tracing/sentryNonRecordingSpan';
 import type { Span } from '../../src/types/span';
 import * as tracing from '../../src/tracing/trace';
@@ -49,7 +49,7 @@ vi.mock('../../src/utils/hasSpansEnabled', () => {
   };
 });
 
-describe('_INTERNAL_getTracingHeadersForFetchRequest', () => {
+describe('getTracingHeadersForFetchRequest', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     hasSpansEnabled.mockReturnValue(false);
@@ -65,7 +65,7 @@ describe('_INTERNAL_getTracingHeadersForFetchRequest', () => {
           options: { headers: {} },
         },
       ])('attaches sentry headers (options: $options)', ({ options }) => {
-        expect(_INTERNAL_getTracingHeadersForFetchRequest('/api/test', options)).toEqual({
+        expect(getTracingHeadersForFetchRequest('/api/test', options)).toEqual({
           'sentry-trace': DEFAULT_SENTRY_TRACE,
           baggage: DEFAULT_BAGGAGE,
         });
@@ -74,13 +74,13 @@ describe('_INTERNAL_getTracingHeadersForFetchRequest', () => {
 
     describe('and request headers are set in options', () => {
       it('attaches sentry headers to headers object', () => {
-        expect(
-          _INTERNAL_getTracingHeadersForFetchRequest('/api/test', { headers: { 'custom-header': 'custom-value' } }),
-        ).toEqual({
-          'sentry-trace': DEFAULT_SENTRY_TRACE,
-          baggage: DEFAULT_BAGGAGE,
-          'custom-header': 'custom-value',
-        });
+        expect(getTracingHeadersForFetchRequest('/api/test', { headers: { 'custom-header': 'custom-value' } })).toEqual(
+          {
+            'sentry-trace': DEFAULT_SENTRY_TRACE,
+            baggage: DEFAULT_BAGGAGE,
+            'custom-header': 'custom-value',
+          },
+        );
       });
 
       it('omits baggage from headers object when no baggage is available', () => {
@@ -88,7 +88,7 @@ describe('_INTERNAL_getTracingHeadersForFetchRequest', () => {
           'sentry-trace': DEFAULT_SENTRY_TRACE,
         });
 
-        const returnedHeaders = _INTERNAL_getTracingHeadersForFetchRequest('/api/test', {
+        const returnedHeaders = getTracingHeadersForFetchRequest('/api/test', {
           headers: { 'custom-header': 'custom-value' },
         });
 
@@ -99,7 +99,7 @@ describe('_INTERNAL_getTracingHeadersForFetchRequest', () => {
       });
 
       it('attaches sentry headers to a Headers instance', () => {
-        const returnedHeaders = _INTERNAL_getTracingHeadersForFetchRequest('/api/test', {
+        const returnedHeaders = getTracingHeadersForFetchRequest('/api/test', {
           headers: new Headers({ 'custom-header': 'custom-value' }),
         });
 
@@ -114,7 +114,7 @@ describe('_INTERNAL_getTracingHeadersForFetchRequest', () => {
       });
 
       it('attaches sentry headers to headers array', () => {
-        const returnedHeaders = _INTERNAL_getTracingHeadersForFetchRequest('/api/test', {
+        const returnedHeaders = getTracingHeadersForFetchRequest('/api/test', {
           headers: [['custom-header', 'custom-value']],
         });
 
@@ -127,7 +127,7 @@ describe('_INTERNAL_getTracingHeadersForFetchRequest', () => {
       });
 
       it('treats array with non-tuple items as headers object', () => {
-        const returnedHeaders = _INTERNAL_getTracingHeadersForFetchRequest('/api/test', {
+        const returnedHeaders = getTracingHeadersForFetchRequest('/api/test', {
           headers: ['not-a-tuple', 'also-not-a-tuple'],
         });
 
@@ -144,7 +144,7 @@ describe('_INTERNAL_getTracingHeadersForFetchRequest', () => {
 
     describe('and 3rd party baggage header is set', () => {
       it('adds additional sentry baggage values to Headers instance', () => {
-        const returnedHeaders = _INTERNAL_getTracingHeadersForFetchRequest('/api/test', {
+        const returnedHeaders = getTracingHeadersForFetchRequest('/api/test', {
           headers: new Headers({
             baggage: 'custom-baggage=1,someVal=bar',
           }),
@@ -160,7 +160,7 @@ describe('_INTERNAL_getTracingHeadersForFetchRequest', () => {
       });
 
       it('adds additional sentry baggage values to headers array', () => {
-        const returnedHeaders = _INTERNAL_getTracingHeadersForFetchRequest('/api/test', {
+        const returnedHeaders = getTracingHeadersForFetchRequest('/api/test', {
           headers: [['baggage', 'custom-baggage=1,someVal=bar']],
         });
 
@@ -174,7 +174,7 @@ describe('_INTERNAL_getTracingHeadersForFetchRequest', () => {
       });
 
       it('adds additional sentry baggage values to headers object', () => {
-        const returnedHeaders = _INTERNAL_getTracingHeadersForFetchRequest('/api/test', {
+        const returnedHeaders = getTracingHeadersForFetchRequest('/api/test', {
           headers: {
             baggage: 'custom-baggage=1,someVal=bar',
           },
@@ -189,7 +189,7 @@ describe('_INTERNAL_getTracingHeadersForFetchRequest', () => {
       });
 
       it('adds additional sentry baggage values to headers object with arrays', () => {
-        const returnedHeaders = _INTERNAL_getTracingHeadersForFetchRequest('/api/test', {
+        const returnedHeaders = getTracingHeadersForFetchRequest('/api/test', {
           headers: {
             baggage: ['custom-baggage=1,someVal=bar', 'other-vendor-key=value'],
           },
@@ -206,7 +206,7 @@ describe('_INTERNAL_getTracingHeadersForFetchRequest', () => {
 
     describe('and Sentry values are already set', () => {
       it('does not override them (Headers instance)', () => {
-        const returnedHeaders = _INTERNAL_getTracingHeadersForFetchRequest('/api/test', {
+        const returnedHeaders = getTracingHeadersForFetchRequest('/api/test', {
           headers: new Headers({
             'sentry-trace': CUSTOM_SENTRY_TRACE,
             baggage: CUSTOM_BAGGAGE,
@@ -225,7 +225,7 @@ describe('_INTERNAL_getTracingHeadersForFetchRequest', () => {
       });
 
       it('does not override them (headers array)', () => {
-        const returnedHeaders = _INTERNAL_getTracingHeadersForFetchRequest('/api/test', {
+        const returnedHeaders = getTracingHeadersForFetchRequest('/api/test', {
           headers: [
             ['sentry-trace', CUSTOM_SENTRY_TRACE],
             ['baggage', CUSTOM_BAGGAGE],
@@ -243,7 +243,7 @@ describe('_INTERNAL_getTracingHeadersForFetchRequest', () => {
       });
 
       it('does not override them (headers object)', () => {
-        const returnedHeaders = _INTERNAL_getTracingHeadersForFetchRequest('/api/test', {
+        const returnedHeaders = getTracingHeadersForFetchRequest('/api/test', {
           headers: {
             'sentry-trace': CUSTOM_SENTRY_TRACE,
             baggage: CUSTOM_BAGGAGE,
@@ -266,7 +266,7 @@ describe('_INTERNAL_getTracingHeadersForFetchRequest', () => {
     describe('and no request headers are set', () => {
       it('attaches sentry headers', () => {
         const request = new Request('http://locahlost:3000/api/test');
-        const returnedHeaders = _INTERNAL_getTracingHeadersForFetchRequest(request, {});
+        const returnedHeaders = getTracingHeadersForFetchRequest(request, {});
 
         expect(returnedHeaders).toBeInstanceOf(Headers);
 
@@ -284,7 +284,7 @@ describe('_INTERNAL_getTracingHeadersForFetchRequest', () => {
           headers: new Headers({ 'custom-header': 'custom-value' }),
         });
 
-        const returnedHeaders = _INTERNAL_getTracingHeadersForFetchRequest(request, {});
+        const returnedHeaders = getTracingHeadersForFetchRequest(request, {});
 
         expect(returnedHeaders).toBeInstanceOf(Headers);
 
@@ -301,7 +301,7 @@ describe('_INTERNAL_getTracingHeadersForFetchRequest', () => {
           headers: { 'custom-header': 'custom-value' },
         });
 
-        const returnedHeaders = _INTERNAL_getTracingHeadersForFetchRequest(request, {});
+        const returnedHeaders = getTracingHeadersForFetchRequest(request, {});
 
         expect(returnedHeaders).toBeInstanceOf(Headers);
 
@@ -318,7 +318,7 @@ describe('_INTERNAL_getTracingHeadersForFetchRequest', () => {
           headers: [['custom-header', 'custom-value']],
         });
 
-        const returnedHeaders = _INTERNAL_getTracingHeadersForFetchRequest(request, {});
+        const returnedHeaders = getTracingHeadersForFetchRequest(request, {});
 
         expect(returnedHeaders).toBeInstanceOf(Headers);
 
@@ -340,7 +340,7 @@ describe('_INTERNAL_getTracingHeadersForFetchRequest', () => {
           }),
         });
 
-        const returnedHeaders = _INTERNAL_getTracingHeadersForFetchRequest(request, {});
+        const returnedHeaders = getTracingHeadersForFetchRequest(request, {});
 
         expect(returnedHeaders).toBeInstanceOf(Headers);
 
@@ -357,7 +357,7 @@ describe('_INTERNAL_getTracingHeadersForFetchRequest', () => {
           headers: [['baggage', 'custom-baggage=1,someVal=bar']],
         });
 
-        const returnedHeaders = _INTERNAL_getTracingHeadersForFetchRequest(request, {});
+        const returnedHeaders = getTracingHeadersForFetchRequest(request, {});
 
         expect(returnedHeaders).toBeInstanceOf(Headers);
 
@@ -375,7 +375,7 @@ describe('_INTERNAL_getTracingHeadersForFetchRequest', () => {
           },
         });
 
-        const returnedHeaders = _INTERNAL_getTracingHeadersForFetchRequest(request, {});
+        const returnedHeaders = getTracingHeadersForFetchRequest(request, {});
 
         expect(returnedHeaders).toBeInstanceOf(Headers);
 
@@ -393,7 +393,7 @@ describe('_INTERNAL_getTracingHeadersForFetchRequest', () => {
           },
         });
 
-        const returnedHeaders = _INTERNAL_getTracingHeadersForFetchRequest(request, {});
+        const returnedHeaders = getTracingHeadersForFetchRequest(request, {});
 
         expect(returnedHeaders).toBeInstanceOf(Headers);
 
@@ -415,7 +415,7 @@ describe('_INTERNAL_getTracingHeadersForFetchRequest', () => {
           }),
         });
 
-        const returnedHeaders = _INTERNAL_getTracingHeadersForFetchRequest(request, {});
+        const returnedHeaders = getTracingHeadersForFetchRequest(request, {});
 
         expect(returnedHeaders).toBeInstanceOf(Headers);
 
@@ -436,7 +436,7 @@ describe('_INTERNAL_getTracingHeadersForFetchRequest', () => {
           ],
         });
 
-        const returnedHeaders = _INTERNAL_getTracingHeadersForFetchRequest(request, {});
+        const returnedHeaders = getTracingHeadersForFetchRequest(request, {});
 
         expect(returnedHeaders).toBeInstanceOf(Headers);
 
@@ -457,7 +457,7 @@ describe('_INTERNAL_getTracingHeadersForFetchRequest', () => {
           },
         });
 
-        const returnedHeaders = _INTERNAL_getTracingHeadersForFetchRequest(request, {});
+        const returnedHeaders = getTracingHeadersForFetchRequest(request, {});
 
         expect(returnedHeaders).toBeInstanceOf(Headers);
 

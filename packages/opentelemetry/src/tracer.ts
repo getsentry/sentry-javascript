@@ -2,7 +2,7 @@ import type { Context, Span as OpenTelemetrySpan, SpanOptions, Tracer } from '@o
 import { context, isSpanContextValid, trace } from '@opentelemetry/api';
 import { isTracingSuppressed } from './utils/suppressTracing';
 import {
-  _INTERNAL_setSpanForScope,
+  setSpanForScope,
   startInactiveSpan,
   addChildSpanToSpan,
   getActiveSpan,
@@ -104,12 +104,12 @@ export class SentryTracer implements Tracer {
       // Fork explicitly in that case so the previously active span is restored afterwards.
       if (trace.getSpan(context.active()) !== span) {
         return withScope(scope => {
-          _INTERNAL_setSpanForScope(scope, span);
+          setSpanForScope(scope, span);
           return callback(span) as ReturnType<F>;
         });
       }
 
-      _INTERNAL_setSpanForScope(getCurrentScope(), span);
+      setSpanForScope(getCurrentScope(), span);
       return callback(span) as ReturnType<F>;
     });
   }

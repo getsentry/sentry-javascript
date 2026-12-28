@@ -5,7 +5,7 @@ import {
   PAGELOAD_SPAN_NAME_FALLBACK,
   ROUTER_SPAN_NAME_FALLBACK,
 } from '@sentry/core';
-import { _INTERNAL_withCacheOrigin } from '@sentry/core/browser';
+import { withCacheOrigin } from '@sentry/core/browser';
 import {
   getCurrentScope,
   startBrowserTracingNavigationSpan,
@@ -49,7 +49,7 @@ function _instrumentPageLoad(client: Client): void {
 
   const pageLoadSpan = startBrowserTracingPageLoadSpan(
     client,
-    _INTERNAL_withCacheOrigin(
+    withCacheOrigin(
       {
         // With span streaming, span names have to be low cardinality. The route id is only available
         // asynchronously, which updates the span name then.

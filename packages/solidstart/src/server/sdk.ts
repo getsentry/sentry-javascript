@@ -1,6 +1,6 @@
 import { URL_PATH } from '@sentry/conventions/attributes';
 import { HTTP_SERVER } from '@sentry/conventions/op';
-import { _INTERNAL_captureOptionsSetByUser, applySdkMetadata, escapeStringForRegex } from '@sentry/core';
+import { captureOptionsSetByUser, applySdkMetadata, escapeStringForRegex } from '@sentry/core';
 import type { NodeClient, NodeOptions } from '@sentry/node';
 import { init as initNodeSdk } from '@sentry/node';
 import { getBasePath } from '../common/tunnel';
@@ -10,7 +10,7 @@ import { getBasePath } from '../common/tunnel';
  */
 export function init(options: NodeOptions): NodeClient | undefined {
   const opts = {
-    ..._INTERNAL_captureOptionsSetByUser(options),
+    ...captureOptionsSetByUser(options),
     ignoreSpans: [...(options.ignoreSpans || []), getBuildAssetRequestFilter()],
   };
 

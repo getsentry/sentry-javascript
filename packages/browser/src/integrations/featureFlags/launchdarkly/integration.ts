@@ -1,8 +1,8 @@
 import type { Client, Event, EventHint, IntegrationFn } from '@sentry/core';
 import {
-  _INTERNAL_addFeatureFlagToActiveSpan,
-  _INTERNAL_copyFlagsFromScopeToEvent,
-  _INTERNAL_insertFlagToScope,
+  addFeatureFlagToActiveSpan,
+  copyFlagsFromScopeToEvent,
+  insertFlagToScope,
   defineIntegration,
 } from '@sentry/core';
 import type { LDContext, LDEvaluationDetail, LDInspectionFlagUsedHandler } from './types';
@@ -27,7 +27,7 @@ export const launchDarklyIntegration = defineIntegration(() => {
     name: 'LaunchDarkly' as const,
 
     processEvent(event: Event, _hint: EventHint, _client: Client): Event {
-      return _INTERNAL_copyFlagsFromScopeToEvent(event);
+      return copyFlagsFromScopeToEvent(event);
     },
   };
 }) satisfies IntegrationFn;
@@ -49,8 +49,8 @@ export function buildLaunchDarklyFlagUsedHandler(): LDInspectionFlagUsedHandler 
      * Handle a flag evaluation by storing its name and value on the current scope.
      */
     method: (flagKey: string, flagDetail: LDEvaluationDetail, _context: LDContext) => {
-      _INTERNAL_insertFlagToScope(flagKey, flagDetail.value);
-      _INTERNAL_addFeatureFlagToActiveSpan(flagKey, flagDetail.value);
+      insertFlagToScope(flagKey, flagDetail.value);
+      addFeatureFlagToActiveSpan(flagKey, flagDetail.value);
     },
   };
 }

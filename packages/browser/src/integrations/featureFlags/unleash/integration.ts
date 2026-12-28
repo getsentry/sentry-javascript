@@ -1,8 +1,8 @@
 import type { Client, Event, EventHint, IntegrationFn } from '@sentry/core';
 import {
-  _INTERNAL_addFeatureFlagToActiveSpan,
-  _INTERNAL_copyFlagsFromScopeToEvent,
-  _INTERNAL_insertFlagToScope,
+  addFeatureFlagToActiveSpan,
+  copyFlagsFromScopeToEvent,
+  insertFlagToScope,
   debug,
   defineIntegration,
   fill,
@@ -47,7 +47,7 @@ export const unleashIntegration = defineIntegration(
       },
 
       processEvent(event: Event, _hint: EventHint, _client: Client): Event {
-        return _INTERNAL_copyFlagsFromScopeToEvent(event);
+        return copyFlagsFromScopeToEvent(event);
       },
     };
   },
@@ -70,8 +70,8 @@ function _wrappedIsEnabled(
     const result = original.apply(this, args);
 
     if (typeof toggleName === 'string' && typeof result === 'boolean') {
-      _INTERNAL_insertFlagToScope(toggleName, result);
-      _INTERNAL_addFeatureFlagToActiveSpan(toggleName, result);
+      insertFlagToScope(toggleName, result);
+      addFeatureFlagToActiveSpan(toggleName, result);
     } else if (DEBUG_BUILD) {
       debug.error(
         `[Feature Flags] UnleashClient.isEnabled does not match expected signature. arg0: ${toggleName} (${typeof toggleName}), result: ${result} (${typeof result})`,

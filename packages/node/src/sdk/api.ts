@@ -2,7 +2,7 @@
 
 import type { StackParser } from '@sentry/core';
 import { createStackParser, GLOBAL_OBJ } from '@sentry/core';
-import { _INTERNAL_getReleaseFromCommitEnv as getReleaseFromCommitEnv, nodeStackLineParser } from '@sentry/core/server';
+import { getReleaseFromCommitEnv, nodeStackLineParser } from '@sentry/core/server';
 import { createGetModuleFromFilename } from '@sentry/server-utils';
 
 /**

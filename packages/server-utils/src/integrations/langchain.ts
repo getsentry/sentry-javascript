@@ -1,6 +1,6 @@
 import * as diagnosticsChannel from '../utils/diagnosticsChannel';
 import type { IntegrationFn, Span } from '@sentry/core';
-import { _INTERNAL_skipAiProviderWrapping, defineIntegration, startInactiveSpan } from '@sentry/core';
+import { skipAiProviderWrapping, defineIntegration, startInactiveSpan } from '@sentry/core';
 import { ANTHROPIC_AI_INTEGRATION_NAME } from '../ai/anthropic-ai/constants';
 import { GOOGLE_GENAI_INTEGRATION_NAME } from '../ai/google-genai/constants';
 import { createLangChainCallbackHandler } from '../ai/langchain';
@@ -50,7 +50,7 @@ const SKIPPED_PROVIDERS = [
 // also stops the underlying SDK from double-instrumenting embeddings, whose `embedQuery`/
 // `embedDocuments` call the provider SDK (e.g. `openai`) internally.
 function markProvidersSkipped(): void {
-  _INTERNAL_skipAiProviderWrapping(SKIPPED_PROVIDERS);
+  skipAiProviderWrapping(SKIPPED_PROVIDERS);
 }
 
 const _langChainIntegration = ((options: LangChainOptions = {}) => {

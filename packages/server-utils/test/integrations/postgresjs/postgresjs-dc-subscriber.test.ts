@@ -9,7 +9,7 @@ import {
 } from '@sentry/conventions/attributes';
 import type { Scope, Span } from '@sentry/core';
 import {
-  _INTERNAL_setSpanForScope,
+  setSpanForScope,
   addNonEnumerableProperty,
   Client,
   createTransport,
@@ -99,7 +99,7 @@ function installTestAsyncContextStrategy(): void {
       getStoreWithActiveSpan: span => {
         const scope = getScopes().scope.clone();
         const isolationScope = getScopes().isolationScope;
-        _INTERNAL_setSpanForScope(scope, span);
+        setSpanForScope(scope, span);
         return { scope, isolationScope };
       },
     }),

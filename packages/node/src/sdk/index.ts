@@ -1,6 +1,6 @@
 import type { Integration, Options } from '@sentry/core';
 import {
-  _INTERNAL_captureOptionsSetByUser,
+  captureOptionsSetByUser,
   applySdkMetadata,
   consoleSandbox,
   conversationIdIntegration,
@@ -133,7 +133,7 @@ function _init(
     });
   }
 
-  const options = _INTERNAL_captureOptionsSetByUser(userOptions);
+  const options = captureOptionsSetByUser(userOptions);
   applySdkMetadata(options, 'node');
 
   // Enable debug logging before the client is created, so failure modes during setup (e.g. the

@@ -8,7 +8,7 @@ export {
 } from './utils';
 export { TRACING_DEFAULTS } from './idleSpan';
 export { SentrySpan } from './sentrySpan';
-export { _INTERNAL_setDeferSegmentSpanCapture } from './deferSegmentSpanCapture';
+export { setDeferSegmentSpanCapture } from './deferSegmentSpanCapture';
 export { SentryNonRecordingSpan } from './sentryNonRecordingSpan';
 export {
   setHttpStatus,

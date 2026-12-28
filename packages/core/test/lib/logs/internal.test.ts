@@ -4,7 +4,7 @@ import { captureLogEvent, flushLogsBuffer, getLogBuffer, _removeLoneSurrogates }
 import type { Log } from '../../../src/types/log';
 import * as loggerModule from '../../../src/utils/debug-logger';
 import * as timeModule from '../../../src/utils/time';
-import { _INTERNAL_resetSequenceNumber } from '../../../src/utils/timestampSequence';
+import { resetSequenceNumber } from '../../../src/utils/timestampSequence';
 import { getDefaultTestClientOptions, TestClient } from '../../mocks/client';
 
 const PUBLIC_DSN = 'https://username@domain/123';
@@ -12,7 +12,7 @@ const PUBLIC_DSN = 'https://username@domain/123';
 // toWellFormed() is only available in Node 20+, Chrome 111+, Safari 15.4+, Firefox 119+, Hermes
 describe('captureLogEvent', () => {
   beforeEach(() => {
-    _INTERNAL_resetSequenceNumber();
+    resetSequenceNumber();
   });
   it('captures and sends logs', () => {
     const options = getDefaultTestClientOptions({ dsn: PUBLIC_DSN });
@@ -1278,7 +1278,7 @@ describe('captureLogEvent', () => {
       vi.restoreAllMocks();
     });
 
-    it('resets the sequence number via _INTERNAL_resetSequenceNumber', () => {
+    it('resets the sequence number via resetSequenceNumber', () => {
       const options = getDefaultTestClientOptions({ dsn: PUBLIC_DSN });
       const client = new TestClient(options);
       const scope = new Scope();
@@ -1286,7 +1286,7 @@ describe('captureLogEvent', () => {
 
       captureLogEvent({ level: 'info', message: 'first' }, scope);
 
-      _INTERNAL_resetSequenceNumber();
+      resetSequenceNumber();
 
       const client2 = new TestClient(options);
       const scope2 = new Scope();

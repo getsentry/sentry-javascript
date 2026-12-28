@@ -5,7 +5,7 @@ import type { Metric } from '../../../src/types/metric';
 import * as loggerModule from '../../../src/utils/debug-logger';
 import * as isBrowserModule from '../../../src/utils/isBrowser';
 import * as timeModule from '../../../src/utils/time';
-import { _INTERNAL_resetSequenceNumber } from '../../../src/utils/timestampSequence';
+import { resetSequenceNumber } from '../../../src/utils/timestampSequence';
 import { getDefaultTestClientOptions, TestClient } from '../../mocks/client';
 
 const PUBLIC_DSN = 'https://username@domain/123';
@@ -14,7 +14,7 @@ const SEQUENCE_ATTR = { 'sentry.timestamp.sequence': { value: expect.any(Number)
 
 describe('captureMetricEvent', () => {
   beforeEach(() => {
-    _INTERNAL_resetSequenceNumber();
+    resetSequenceNumber();
   });
 
   it('captures and sends metrics', () => {
@@ -1177,7 +1177,7 @@ describe('captureMetricEvent', () => {
       timestampSpy.mockRestore();
     });
 
-    it('resets the sequence number via _INTERNAL_resetSequenceNumber', () => {
+    it('resets the sequence number via resetSequenceNumber', () => {
       const options = getDefaultTestClientOptions({ dsn: PUBLIC_DSN });
       const client = new TestClient(options);
       const scope = new Scope();
@@ -1185,7 +1185,7 @@ describe('captureMetricEvent', () => {
 
       captureMetricEvent({ type: 'counter', name: 'first', value: 1 }, { scope });
 
-      _INTERNAL_resetSequenceNumber();
+      resetSequenceNumber();
 
       const client2 = new TestClient(options);
       const scope2 = new Scope();

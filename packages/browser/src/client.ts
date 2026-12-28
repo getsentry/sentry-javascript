@@ -13,7 +13,7 @@ import type { BrowserClientReplayOptions } from '@sentry/core/browser';
 import type { RouteProvider } from '@sentry/browser-utils';
 import { setRouteProvider } from '@sentry/browser-utils';
 import {
-  _INTERNAL_RELEASE_META_TAG_NAME,
+  RELEASE_META_TAG_NAME,
   addAutoIpAddressToSession,
   applySdkMetadata,
   Client,
@@ -276,7 +276,6 @@ function getDefaultRelease(): string | undefined {
  */
 function getReleaseFromMetaTag(): string | undefined {
   return (
-    WINDOW.document?.querySelector?.(`meta[name="${_INTERNAL_RELEASE_META_TAG_NAME}"]`)?.getAttribute('content') ||
-    undefined
+    WINDOW.document?.querySelector?.(`meta[name="${RELEASE_META_TAG_NAME}"]`)?.getAttribute('content') || undefined
   );
 }

@@ -15,19 +15,19 @@ export type FeatureFlag = { readonly flag: string; readonly result: boolean };
 /**
  * Max size of the LRU flag buffer stored in Sentry scope and event contexts.
  */
-export const _INTERNAL_FLAG_BUFFER_SIZE = 100;
+export const FLAG_BUFFER_SIZE = 100;
 
 /**
  * Max number of flag evaluations to record per span.
  */
-export const _INTERNAL_MAX_FLAGS_PER_SPAN = 10;
+export const MAX_FLAGS_PER_SPAN = 10;
 
 const SPAN_FLAG_ATTRIBUTE_PREFIX = 'flag.evaluation.';
 
 /**
  * Copies feature flags that are in current scope context to the event context
  */
-export function _INTERNAL_copyFlagsFromScopeToEvent(event: Event): Event {
+export function copyFlagsFromScopeToEvent(event: Event): Event {
   if (event.type) {
     // No need to add the flags context to transaction events.
     // Spans already get the flag.evaluation attributes.
@@ -60,17 +60,13 @@ export function _INTERNAL_copyFlagsFromScopeToEvent(event: Event): Event {
  * @param value    Value of the feature flag.
  * @param maxSize  Max number of flags the buffer should store. Default value should always be used in production.
  */
-export function _INTERNAL_insertFlagToScope(
-  name: string,
-  value: unknown,
-  maxSize: number = _INTERNAL_FLAG_BUFFER_SIZE,
-): void {
+export function insertFlagToScope(name: string, value: unknown, maxSize: number = FLAG_BUFFER_SIZE): void {
   const scopeContexts = getCurrentScope().getScopeData().contexts;
   if (!scopeContexts.flags) {
     scopeContexts.flags = { values: [] };
   }
   const flags = scopeContexts.flags.values;
-  _INTERNAL_insertToFlagBuffer(flags, name, value, maxSize);
+  insertToFlagBuffer(flags, name, value, maxSize);
 }
 
 /**
@@ -85,12 +81,7 @@ export function _INTERNAL_insertFlagToScope(
  * @param value      Value of the feature flag.
  * @param maxSize    Max number of flags the buffer should store. Default value should always be used in production.
  */
-export function _INTERNAL_insertToFlagBuffer(
-  flags: FeatureFlag[],
-  name: string,
-  value: unknown,
-  maxSize: number,
-): void {
+export function insertToFlagBuffer(flags: FeatureFlag[], name: string, value: unknown, maxSize: number): void {
   if (typeof value !== 'boolean') {
     return;
   }
@@ -129,10 +120,10 @@ export function _INTERNAL_insertToFlagBuffer(
  * @param value            Value of the feature flag. Non-boolean values are ignored.
  * @param maxFlagsPerSpan  Max number of flags a buffer should store. Default value should always be used in production.
  */
-export function _INTERNAL_addFeatureFlagToActiveSpan(
+export function addFeatureFlagToActiveSpan(
   name: string,
   value: unknown,
-  maxFlagsPerSpan: number = _INTERNAL_MAX_FLAGS_PER_SPAN,
+  maxFlagsPerSpan: number = MAX_FLAGS_PER_SPAN,
 ): void {
   if (typeof value !== 'boolean') {
     return;

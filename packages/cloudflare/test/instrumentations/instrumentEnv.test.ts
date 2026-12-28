@@ -389,7 +389,7 @@ describe('instrumentEnv', () => {
     }
 
     it('instruments mTLS Fetcher fetch when rpcTracePropagationBindings is empty', async () => {
-      vi.spyOn(SentryCore, '_INTERNAL_getTracingHeadersForFetchRequest').mockReturnValue({
+      vi.spyOn(SentryCore, 'getTracingHeadersForFetchRequest').mockReturnValue({
         'sentry-trace': '12345678901234567890123456789012-1234567890123456-1',
       });
 
@@ -409,7 +409,7 @@ describe('instrumentEnv', () => {
     });
 
     it('preserves existing headers and response on mTLS Fetcher fetch', async () => {
-      vi.spyOn(SentryCore, '_INTERNAL_getTracingHeadersForFetchRequest').mockReturnValue({
+      vi.spyOn(SentryCore, 'getTracingHeadersForFetchRequest').mockReturnValue({
         Authorization: 'Bearer client-cert-token',
         'sentry-trace': '12345678901234567890123456789012-1234567890123456-1',
         baggage: 'sentry-environment=production',

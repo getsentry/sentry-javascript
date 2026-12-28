@@ -1,5 +1,5 @@
 import type { Span } from '@sentry/core';
-import { _INTERNAL_setSpanForScope, getActiveSpan, getCurrentScope } from '@sentry/core';
+import { setSpanForScope, getActiveSpan, getCurrentScope } from '@sentry/core';
 
 /**
  * Sets an inactive span active on the current scope.
@@ -55,10 +55,10 @@ export function setActiveSpanInBrowser(span: Span): void {
   // eslint-disable-next-line @typescript-eslint/unbound-method
   span.end = new Proxy(span.end, {
     apply(target, thisArg, args: Parameters<Span['end']>) {
-      _INTERNAL_setSpanForScope(scope, maybePreviousActiveSpan);
+      setSpanForScope(scope, maybePreviousActiveSpan);
       return Reflect.apply(target, thisArg, args);
     },
   });
 
-  _INTERNAL_setSpanForScope(scope, span);
+  setSpanForScope(scope, span);
 }

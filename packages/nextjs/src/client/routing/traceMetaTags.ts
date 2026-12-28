@@ -1,6 +1,6 @@
 import { PAGE_SERVER_RENDERING_TYPE, SENTRY_LINK_TYPE } from '@sentry/conventions/attributes';
 import type { Client, Span } from '@sentry/core';
-import { _INTERNAL_CACHE_ORIGIN_META_TAG_NAME, extractTraceparentData, GLOBAL_OBJ } from '@sentry/core';
+import { CACHE_ORIGIN_META_TAG_NAME, extractTraceparentData, GLOBAL_OBJ } from '@sentry/core';
 import { WINDOW } from '@sentry/react';
 
 // `@opentelemetry/api` `TraceFlags`, inlined because core does not export its copies.
@@ -167,7 +167,7 @@ export function observeLateTraceMetaTag(client: Client, span: Span): void {
     return;
   }
 
-  const hasCacheOrigin = !!document.querySelector(`meta[name="${_INTERNAL_CACHE_ORIGIN_META_TAG_NAME}"]`);
+  const hasCacheOrigin = !!document.querySelector(`meta[name="${CACHE_ORIGIN_META_TAG_NAME}"]`);
   const isConnected = hasServerTimingTraceContext();
   let stopListening: (() => void) | undefined;
   const settle = (type: string): void => {

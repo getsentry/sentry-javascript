@@ -1,4 +1,4 @@
-import { _INTERNAL_filterKeyValueData, defineIntegration, safeSetSpanJSONAttributes } from '@sentry/core';
+import { filterKeyValueData, defineIntegration, safeSetSpanJSONAttributes } from '@sentry/core';
 import { getHttpRequestData, WINDOW } from '../helpers';
 import { filterCollectedUrl } from '@sentry/core';
 import {
@@ -29,7 +29,7 @@ export const httpContextIntegration = defineIntegration(() => {
       const userHeaders = Object.entries(event.request?.headers ?? {}).filter(([key]) => !(key in collectedHeaders));
 
       const headers = {
-        ..._INTERNAL_filterKeyValueData(collectedHeaders, behavior),
+        ...filterKeyValueData(collectedHeaders, behavior),
         ...Object.fromEntries(userHeaders),
       };
 
@@ -50,10 +50,7 @@ export const httpContextIntegration = defineIntegration(() => {
 
       // `httpHeadersToSpanAttributes` would also work here, but its cookie and array handling never runs for these
       // two headers and costs every browser bundle ~400B gzip.
-      const headers = _INTERNAL_filterKeyValueData(
-        reqData.headers,
-        client.getDataCollectionOptions().httpHeaders.request,
-      );
+      const headers = filterKeyValueData(reqData.headers, client.getDataCollectionOptions().httpHeaders.request);
       const referer = headers['Referer'];
       const { hostname, protocol } = WINDOW.location || {};
 

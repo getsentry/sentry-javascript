@@ -1,7 +1,7 @@
 import type { Client, Span } from '@sentry/core';
 import { getActiveSpan, getRootSpan, GLOBAL_OBJ, spanIsSentrySpan, spanToJSON } from '@sentry/core';
 import type { HttpServerResponse } from '@sentry/core/server';
-import { _INTERNAL_safeUnref } from '@sentry/core/server';
+import { safeUnref } from '@sentry/core/server';
 import { subscribeDiagnosticsChannel } from '@sentry/server-utils';
 
 // On Vercel, `http.server.request.start` fires without the request context, while this channel fires with it.
@@ -80,7 +80,7 @@ function waitForRequestEnd(
       }
     };
 
-    const timer = _INTERNAL_safeUnref(setTimeout(done, timeout));
+    const timer = safeUnref(setTimeout(done, timeout));
     const unsubscribe = client.on('spanEnd', span => {
       if (span === rootSpan) {
         rootSpanEnded = true;

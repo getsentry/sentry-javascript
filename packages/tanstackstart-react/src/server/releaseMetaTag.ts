@@ -1,4 +1,4 @@
-import { _INTERNAL_getReleaseMetaTag as getReleaseMetaTag } from '@sentry/core/server';
+import { getReleaseMetaTag } from '@sentry/core/server';
 import type { ServerEntry } from './wrapFetchWithSentry';
 
 const HEAD_CLOSING_TAG = new TextEncoder().encode('</head>');

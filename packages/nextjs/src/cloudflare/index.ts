@@ -4,7 +4,7 @@ import { context, propagation, trace } from '@opentelemetry/api';
 import type { CloudflareOptions } from '@sentry/cloudflare';
 import { withSentry as withSentryCloudflare } from '@sentry/cloudflare';
 import {
-  _INTERNAL_captureOptionsSetByUser,
+  captureOptionsSetByUser,
   applySdkMetadata,
   defineIntegration,
   extractTraceparentData,
@@ -85,7 +85,7 @@ export const withSentry: typeof withSentryCloudflare = (optionsCallback, handler
   return withSentryCloudflare(env => {
     const options: CloudflareOptions = {
       enableOpenTelemetrySetup: true,
-      ..._INTERNAL_captureOptionsSetByUser(optionsCallback(env) || {}),
+      ...captureOptionsSetByUser(optionsCallback(env) || {}),
     };
     // Read per request: the global is set once `instrumentation` loads, which can be after the Worker entry.
     setTunnelDefaults({

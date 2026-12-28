@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getCurrentScope } from '../../../src/currentScopes';
 import { debug } from '../../../src/utils/debug-logger';
 import {
-  _INTERNAL_copyFlagsFromScopeToEvent,
-  _INTERNAL_insertFlagToScope,
-  _INTERNAL_insertToFlagBuffer,
+  copyFlagsFromScopeToEvent,
+  insertFlagToScope,
+  insertToFlagBuffer,
   type FeatureFlag,
 } from '../../../src/utils/featureFlags';
 
@@ -15,10 +15,10 @@ describe('flags', () => {
   describe('insertFlagToScope()', () => {
     it('adds flags to the current scope context', () => {
       const maxSize = 3;
-      _INTERNAL_insertFlagToScope('feat1', true, maxSize);
-      _INTERNAL_insertFlagToScope('feat2', true, maxSize);
-      _INTERNAL_insertFlagToScope('feat3', true, maxSize);
-      _INTERNAL_insertFlagToScope('feat4', true, maxSize);
+      insertFlagToScope('feat1', true, maxSize);
+      insertFlagToScope('feat2', true, maxSize);
+      insertFlagToScope('feat3', true, maxSize);
+      insertFlagToScope('feat4', true, maxSize);
 
       const scope = getCurrentScope();
       expect(scope.getScopeData().contexts.flags?.values).toEqual([
@@ -39,10 +39,10 @@ describe('flags', () => {
     it('maintains ordering and evicts the oldest entry', () => {
       const buffer: FeatureFlag[] = [];
       const maxSize = 3;
-      _INTERNAL_insertToFlagBuffer(buffer, 'feat1', true, maxSize);
-      _INTERNAL_insertToFlagBuffer(buffer, 'feat2', true, maxSize);
-      _INTERNAL_insertToFlagBuffer(buffer, 'feat3', true, maxSize);
-      _INTERNAL_insertToFlagBuffer(buffer, 'feat4', true, maxSize);
+      insertToFlagBuffer(buffer, 'feat1', true, maxSize);
+      insertToFlagBuffer(buffer, 'feat2', true, maxSize);
+      insertToFlagBuffer(buffer, 'feat3', true, maxSize);
+      insertToFlagBuffer(buffer, 'feat4', true, maxSize);
 
       expect(buffer).toEqual([
         { flag: 'feat2', result: true },
@@ -54,11 +54,11 @@ describe('flags', () => {
     it('does not duplicate same-name flags and updates order and values', () => {
       const buffer: FeatureFlag[] = [];
       const maxSize = 3;
-      _INTERNAL_insertToFlagBuffer(buffer, 'feat1', true, maxSize);
-      _INTERNAL_insertToFlagBuffer(buffer, 'feat2', true, maxSize);
-      _INTERNAL_insertToFlagBuffer(buffer, 'feat3', true, maxSize);
-      _INTERNAL_insertToFlagBuffer(buffer, 'feat3', false, maxSize);
-      _INTERNAL_insertToFlagBuffer(buffer, 'feat1', false, maxSize);
+      insertToFlagBuffer(buffer, 'feat1', true, maxSize);
+      insertToFlagBuffer(buffer, 'feat2', true, maxSize);
+      insertToFlagBuffer(buffer, 'feat3', true, maxSize);
+      insertToFlagBuffer(buffer, 'feat3', false, maxSize);
+      insertToFlagBuffer(buffer, 'feat1', false, maxSize);
 
       expect(buffer).toEqual([
         { flag: 'feat2', result: true },
@@ -70,8 +70,8 @@ describe('flags', () => {
     it('does not allocate unnecessary space', () => {
       const buffer: FeatureFlag[] = [];
       const maxSize = 1000;
-      _INTERNAL_insertToFlagBuffer(buffer, 'feat1', true, maxSize);
-      _INTERNAL_insertToFlagBuffer(buffer, 'feat2', true, maxSize);
+      insertToFlagBuffer(buffer, 'feat1', true, maxSize);
+      insertToFlagBuffer(buffer, 'feat2', true, maxSize);
 
       expect(buffer).toEqual([
         { flag: 'feat1', result: true },
@@ -82,8 +82,8 @@ describe('flags', () => {
     it('does not accept non-boolean values', () => {
       const buffer: FeatureFlag[] = [];
       const maxSize = 1000;
-      _INTERNAL_insertToFlagBuffer(buffer, 'feat1', 1, maxSize);
-      _INTERNAL_insertToFlagBuffer(buffer, 'feat2', 'string', maxSize);
+      insertToFlagBuffer(buffer, 'feat1', 1, maxSize);
+      insertToFlagBuffer(buffer, 'feat2', 'string', maxSize);
 
       expect(buffer).toEqual([]);
     });
@@ -94,7 +94,7 @@ describe('flags', () => {
         { flag: 'feat2', result: true },
       ];
 
-      _INTERNAL_insertToFlagBuffer(buffer, 'feat1', true, 1);
+      insertToFlagBuffer(buffer, 'feat1', true, 1);
       expect(loggerSpy).toHaveBeenCalledWith(
         expect.stringContaining('[Feature Flags] insertToFlagBuffer called on a buffer larger than maxSize'),
       );
@@ -103,7 +103,7 @@ describe('flags', () => {
         { flag: 'feat2', result: true },
       ]);
 
-      _INTERNAL_insertToFlagBuffer(buffer, 'feat1', true, -2);
+      insertToFlagBuffer(buffer, 'feat1', true, -2);
       expect(loggerSpy).toHaveBeenCalledWith(
         expect.stringContaining('[Feature Flags] insertToFlagBuffer called on a buffer larger than maxSize'),
       );
@@ -130,7 +130,7 @@ describe('flags', () => {
         spans: [],
       } as Event;
 
-      const result = _INTERNAL_copyFlagsFromScopeToEvent(event);
+      const result = copyFlagsFromScopeToEvent(event);
 
       expect(result).toEqual(event);
       expect(getCurrentScope).not.toHaveBeenCalled();
@@ -162,7 +162,7 @@ describe('flags', () => {
         },
       };
 
-      const result = _INTERNAL_copyFlagsFromScopeToEvent(event);
+      const result = copyFlagsFromScopeToEvent(event);
 
       expect(result).toEqual({
         contexts: {

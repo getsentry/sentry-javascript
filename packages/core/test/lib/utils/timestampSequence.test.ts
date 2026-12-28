@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { _INTERNAL_resetSequenceNumber, getSequenceAttribute } from '../../../src/utils/timestampSequence';
+import { resetSequenceNumber, getSequenceAttribute } from '../../../src/utils/timestampSequence';
 
 describe('getSequenceAttribute', () => {
   beforeEach(() => {
-    _INTERNAL_resetSequenceNumber();
+    resetSequenceNumber();
   });
 
   it('returns the correct attribute key', () => {
@@ -47,20 +47,20 @@ describe('getSequenceAttribute', () => {
     expect(getSequenceAttribute(1000.0019).value.value).toBe(1);
   });
 
-  it('resets via _INTERNAL_resetSequenceNumber', () => {
+  it('resets via resetSequenceNumber', () => {
     expect(getSequenceAttribute(1000.001).value.value).toBe(0);
     expect(getSequenceAttribute(1000.001).value.value).toBe(1);
 
-    _INTERNAL_resetSequenceNumber();
+    resetSequenceNumber();
 
     expect(getSequenceAttribute(1000.001).value.value).toBe(0);
   });
 
-  it('resets to 0 after _INTERNAL_resetSequenceNumber even with same timestamp', () => {
+  it('resets to 0 after resetSequenceNumber even with same timestamp', () => {
     getSequenceAttribute(1000.001);
     getSequenceAttribute(1000.001);
 
-    _INTERNAL_resetSequenceNumber();
+    resetSequenceNumber();
 
     // After reset, _previousTimestampMs is undefined, so it should start at 0
     const attr = getSequenceAttribute(1000.001);

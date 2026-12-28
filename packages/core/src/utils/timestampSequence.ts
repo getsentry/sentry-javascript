@@ -35,7 +35,7 @@ export function getSequenceAttribute(timestampInSeconds: number): {
 /**
  * Resets the sequence number state. Only exported for testing purposes.
  */
-export function _INTERNAL_resetSequenceNumber(): void {
+export function resetSequenceNumber(): void {
   _sequenceNumber = 0;
   _previousTimestampMs = undefined;
 }

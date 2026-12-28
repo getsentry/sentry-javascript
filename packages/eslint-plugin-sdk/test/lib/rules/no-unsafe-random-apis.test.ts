@@ -68,9 +68,6 @@ describe('no-unsafe-random-apis', () => {
           code: 'withRandomSafeContext(() => new Date())',
         },
         {
-          code: '_INTERNAL_withRandomSafeContext(() => performance.now())',
-        },
-        {
           code: 'withRandomSafeContext(() => globalThis.performance.now())',
         },
         {

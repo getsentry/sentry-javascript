@@ -3,7 +3,7 @@ import { URL_FULL } from '@sentry/conventions/attributes';
 import { HTTP_CLIENT } from '@sentry/conventions/op';
 import type { Client } from '@sentry/core';
 import {
-  _INTERNAL_captureOptionsSetByUser,
+  captureOptionsSetByUser,
   applySdkMetadata,
   DEFAULT_ENVIRONMENT,
   DEV_ENVIRONMENT,
@@ -24,7 +24,7 @@ export function init(options: SentryNuxtClientOptions): Client | undefined {
     /* BrowserTracing is added later with the Nuxt client plugin */
     defaultIntegrations: [...getBrowserDefaultIntegrations(options)],
     environment: options.environment ?? process.env.SENTRY_ENVIRONMENT ?? envFallback,
-    ..._INTERNAL_captureOptionsSetByUser(options),
+    ...captureOptionsSetByUser(options),
     ignoreSpans: [...(options.ignoreSpans || []), ...getBuildManifestRequestFilters()],
   };
 

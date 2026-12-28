@@ -1,8 +1,8 @@
 import type { Client, Event, EventHint, IntegrationFn } from '@sentry/core';
 import {
-  _INTERNAL_addFeatureFlagToActiveSpan,
-  _INTERNAL_copyFlagsFromScopeToEvent,
-  _INTERNAL_insertFlagToScope,
+  addFeatureFlagToActiveSpan,
+  copyFlagsFromScopeToEvent,
+  insertFlagToScope,
   defineIntegration,
 } from '@sentry/core';
 import type { FeatureGate, StatsigClient } from './types';
@@ -37,13 +37,13 @@ export const statsigIntegration = defineIntegration(
 
       setup(_client: Client) {
         statsigClient.on('gate_evaluation', (event: { gate: FeatureGate }) => {
-          _INTERNAL_insertFlagToScope(event.gate.name, event.gate.value);
-          _INTERNAL_addFeatureFlagToActiveSpan(event.gate.name, event.gate.value);
+          insertFlagToScope(event.gate.name, event.gate.value);
+          addFeatureFlagToActiveSpan(event.gate.name, event.gate.value);
         });
       },
 
       processEvent(event: Event, _hint: EventHint, _client: Client): Event {
-        return _INTERNAL_copyFlagsFromScopeToEvent(event);
+        return copyFlagsFromScopeToEvent(event);
       },
     };
   },

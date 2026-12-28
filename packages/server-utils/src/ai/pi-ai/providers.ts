@@ -1,5 +1,5 @@
 import { SENTRY_OP, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
-import { _INTERNAL_shouldSkipAiProviderWrapping, getActiveSpan, spanToJSON } from '@sentry/core';
+import { shouldSkipAiProviderWrapping, getActiveSpan, spanToJSON } from '@sentry/core';
 import { TANSTACK_AI_ORIGIN } from '../tanstack-ai/constants';
 import { getGenAiSpanOp } from '../core/utils';
 import { PI_AI_ORIGIN } from './constants';
@@ -33,5 +33,5 @@ function isInsideTanstackAIModelSpan(): boolean {
  * are detected per request, by their active span.
  */
 export function shouldSkipAiProviderSpan(integrationName: string): boolean {
-  return _INTERNAL_shouldSkipAiProviderWrapping(integrationName) || isInsidePiAiSpan() || isInsideTanstackAIModelSpan();
+  return shouldSkipAiProviderWrapping(integrationName) || isInsidePiAiSpan() || isInsideTanstackAIModelSpan();
 }

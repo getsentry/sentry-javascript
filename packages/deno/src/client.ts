@@ -1,7 +1,7 @@
 import { SERVER_ADDRESS } from '@sentry/conventions/attributes';
 import type { ServerRuntimeClientOptions } from '@sentry/core/server';
 import { SDK_VERSION } from '@sentry/core';
-import { _INTERNAL_safeUnref, resolveDataCollectionOptions, ServerRuntimeClient } from '@sentry/core/server';
+import { safeUnref, resolveDataCollectionOptions, ServerRuntimeClient } from '@sentry/core/server';
 import { registerDiagnosticsChannelInjection } from '@sentry/server-runtime-injection/register';
 import { setAsyncLocalStorageAsyncContextStrategy } from '@sentry/server-utils';
 import process from 'node:process';
@@ -131,7 +131,7 @@ export class DenoClient extends ServerRuntimeClient<DenoClientOptions> {
     }
 
     // An unref'd interval does not keep the process alive.
-    this._clientReportInterval = _INTERNAL_safeUnref(
+    this._clientReportInterval = safeUnref(
       setInterval(() => {
         this._flushOutcomes();
       }, options.clientReportFlushInterval ?? DEFAULT_CLIENT_REPORT_FLUSH_INTERVAL_MS),
