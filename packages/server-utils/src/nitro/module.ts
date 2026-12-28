@@ -54,6 +54,8 @@ export interface NitroLike {
     scanDirs: string[];
     tracingChannel?: unknown;
     virtual: Record<string, string | (() => string | Promise<string>)>;
+    // `{ runner?: string }` in Nitro 3. Nitro 2 has no `runner`, and a narrower type fails for its `Nitro`.
+    devServer?: object;
     // Nitro types it as `boolean`, but passes it on to the bundler, which also takes `'hidden'` and `'inline'`.
     sourcemap?: unknown;
     experimental?: { sourcemapMinify?: false };
@@ -78,6 +80,9 @@ export interface SentryNitroModule {
   setup: (nitro: NitroLike) => void;
 }
 
+/** A runtime whose SDK runs on no other runtime. */
+export type SentryNitroRuntime = 'bun' | 'deno';
+
 interface CreateSentryNitroModuleOptions {
   /**
    * Set by `sentryVitePlugin`, whose instance wins over the ones in `modules`, and which adds the transform itself.
@@ -93,6 +98,11 @@ interface CreateSentryNitroModuleOptions {
    * built with `nitro/vite`, where that plugin should set Sentry up instead.
    */
   vitePluginEntry?: string;
+  /**
+   * The only runtime the SDK's `init()` works on. The module imports the server config only where Nitro runs the server
+   * on it, because `nitro dev` and prerendering run the server on the runtime of the Nitro CLI, which is often Node.
+   */
+  runtime?: SentryNitroRuntime;
 }
 
 interface SentryNitroInstance {
@@ -116,7 +126,7 @@ const ORCHESTRION_PLUGIN_NAMES = ['code-transformer', 'sentry-orchestrion-disabl
  */
 export function createSentryNitroModule(
   options: SentryNitroOptions,
-  { installedBy = 'module', createBuildPluginManager, vitePluginEntry }: CreateSentryNitroModuleOptions = {},
+  { installedBy = 'module', createBuildPluginManager, vitePluginEntry, runtime }: CreateSentryNitroModuleOptions = {},
 ): SentryNitroModule {
   const instance: SentryNitroInstance = { id: Symbol('sentry.nitro.instance'), installedBy };
 
@@ -145,7 +155,7 @@ export function createSentryNitroModule(
       const release = createBuildPluginManager
         ? setupNitroSourceMaps(nitro, options, createBuildPluginManager)
         : undefined;
-      registerRuntimePlugin(nitro, options.serverConfigFile, release);
+      registerRuntimePlugin(nitro, options.serverConfigFile, release, runtime);
     },
   } as SentryNitroModule;
 }
@@ -210,9 +220,11 @@ function registerRuntimePlugin(
   nitro: NitroLike,
   serverConfigFile: string | false | undefined,
   release: string | undefined,
+  runtime: SentryNitroRuntime | undefined,
 ): void {
   const configFile = serverConfigFile === false ? undefined : findServerConfigFile(nitro, serverConfigFile);
-  const importedConfigFile = configFile && !isNitroPlugin(nitro, configFile) ? configFile : undefined;
+  const importedConfigFile =
+    configFile && !isNitroPlugin(nitro, configFile) && canInitOnServerRuntime(nitro, runtime) ? configFile : undefined;
 
   if (release) {
     nitro.options.virtual[RELEASE_MODULE_ID] = () =>
@@ -257,6 +269,31 @@ function findServerConfigFile(nitro: NitroLike, serverConfigFile: string | undef
     `[Sentry] The \`serverConfigFile\` option points to \`${serverConfigFile}\`, but there is no file at \`${file}\`. Sentry will not be initialized on the server.`,
   );
   return undefined;
+}
+
+/**
+ * Whether Nitro runs this server on the `runtime` that the SDK needs. A production server does. Nitro runs the dev
+ * server and the prerenderer on the runtime of its CLI, unless the dev server has a runner for another one.
+ */
+function canInitOnServerRuntime(nitro: NitroLike, runtime: SentryNitroRuntime | undefined): boolean {
+  const { dev, preset, devServer } = nitro.options;
+  if (!runtime || (!dev && preset !== 'nitro-prerender') || runtime in process.versions) {
+    return true;
+  }
+  if (!dev) {
+    return false;
+  }
+
+  const neededRunner = `${runtime}-process`;
+  const { runner }: { runner?: string } = devServer ?? {};
+  if ((runner || process.env.NITRO_DEV_RUNNER) === neededRunner) {
+    return true;
+  }
+
+  nitro.logger.warn(
+    `[Sentry] Sentry is off in this dev server, because it does not run on ${runtime === 'bun' ? 'Bun' : 'Deno'}. To turn it on, set \`devServer: { runner: '${neededRunner}' }\` in your Nitro config.`,
+  );
+  return false;
 }
 
 // Nitro loads a file in one of these places as a plugin already. Importing it again would run it as a module too.

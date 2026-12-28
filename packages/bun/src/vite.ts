@@ -13,6 +13,9 @@ export type { SentryVitePluginOptions };
  * dependencies, and in a Nitro app (`nitro/vite`), sets up Sentry on the Nitro server, which then imports
  * `sentry.server.config.ts` with `init()` from `@sentry/bun`.
  *
+ * `vite dev` runs the Nitro server on Node by default, where Sentry stays off. To use Sentry in development, set
+ * `devServer: { runner: 'bun-process' }` in your Nitro config.
+ *
  * @example
  * ```ts
  * // vite.config.ts
@@ -29,6 +32,10 @@ export function sentryVitePlugin(options?: SentryVitePluginOptions): VitePlugin[
     createTransformPlugin('vite', [createVoidMiddlewareRule('@sentry/bun')]) as VitePlugin,
     // Without a build plugin manager, the Nitro module leaves the server source maps and release alone, like
     // `disable: true` does for the client.
-    ...sentryNitroVitePlugins(getNitroOptions(options), options?.disable ? undefined : createSentryBuildPluginManager),
+    ...sentryNitroVitePlugins(
+      getNitroOptions(options),
+      options?.disable ? undefined : createSentryBuildPluginManager,
+      'bun',
+    ),
   ];
 }

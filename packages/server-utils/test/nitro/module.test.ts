@@ -161,6 +161,30 @@ describe('createSentryNitroModule', () => {
       expect(renderRuntimePlugin()).not.toContain('sentry.server.config');
     });
 
+    // Vitest runs on Node, like the Nitro CLI in most Bun and Deno apps.
+    it.each([
+      { server: 'the production server', options: { dev: false, preset: 'bun' }, imported: true, warnings: 0 },
+      { server: 'a dev server on Node', options: { dev: true }, imported: false, warnings: 1 },
+      {
+        server: 'a dev server on Bun',
+        options: { dev: true, devServer: { runner: 'bun-process' } },
+        imported: true,
+        warnings: 0,
+      },
+      { server: 'the prerenderer', options: { preset: 'nitro-prerender' }, imported: false, warnings: 0 },
+    ])(
+      'with an SDK that needs Bun, imports the server config only on Bun: $server',
+      ({ options, imported, warnings }) => {
+        const file = writeFile('sentry.server.config.ts');
+        const { nitro, renderRuntimePlugin } = createNitro(options);
+
+        createSentryNitroModule({}, { runtime: 'bun' }).setup(nitro);
+
+        expect(renderRuntimePlugin().includes(file)).toBe(imported);
+        expect(nitro.logger.warn).toHaveBeenCalledTimes(warnings);
+      },
+    );
+
     it('imports `sentry.server.config` from the root directory when Nitro scans `server/`', () => {
       const file = writeFile('sentry.server.config.ts');
       const { nitro, renderRuntimePlugin } = createNitro({ scanDirs: [`${join(rootDir, 'server')}/`] });

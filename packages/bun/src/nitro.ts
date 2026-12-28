@@ -12,6 +12,9 @@ export type { SentryNitroModule, SentryNitroOptions };
  * Use it in apps built with the Nitro CLI (`nitro build`). In apps built with Vite (`nitro/vite`), use
  * `sentryVitePlugin` from `@sentry/bun/vite` instead.
  *
+ * `nitro dev` runs the server on Node by default, where Sentry stays off. To use Sentry in development, set
+ * `devServer: { runner: 'bun-process' }` in your Nitro config.
+ *
  * @example
  * ```ts
  * // nitro.config.ts
@@ -27,5 +30,6 @@ export function sentryNitro(options: SentryNitroOptions = {}): SentryNitroModule
   return createSentryNitroModule(options, {
     createBuildPluginManager: createSentryBuildPluginManager,
     vitePluginEntry: '@sentry/bun/vite',
+    runtime: 'bun',
   });
 }

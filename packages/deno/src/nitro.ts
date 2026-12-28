@@ -5,12 +5,15 @@ import type { SentryNitroModule, SentryNitroOptions } from '@sentry/server-utils
 export type { SentryNitroModule, SentryNitroOptions };
 
 /**
- * Nitro module that sets up Sentry for a Nitro app on Deno. It imports `sentry.server.config.ts` before the app's
- * other plugins, captures the errors of the app and its tasks, turns on Nitro's tracing channels, adds the
- * build-time instrumentation of server-side dependencies, and uploads the server source maps.
+ * Nitro module that sets up Sentry for a Nitro app on Deno (v2.9 and above). It imports `sentry.server.config.ts`
+ * before the app's other plugins, captures the errors of the app and its tasks, turns on Nitro's tracing channels,
+ * adds the build-time instrumentation of server-side dependencies, and uploads the server source maps.
  *
  * Use it in apps built with the Nitro CLI (`nitro build`). In apps built with Vite (`nitro/vite`), use
  * `sentryVitePlugin` from `@sentry/deno/vite` instead.
+ *
+ * `nitro dev` runs the server on Node by default, where Sentry stays off. To use Sentry in development, set
+ * `devServer: { runner: 'deno-process' }` in your Nitro config.
  *
  * @example
  * ```ts
@@ -27,5 +30,6 @@ export function sentryNitro(options: SentryNitroOptions = {}): SentryNitroModule
   return createSentryNitroModule(options, {
     createBuildPluginManager: createSentryBuildPluginManager,
     vitePluginEntry: '@sentry/deno/vite',
+    runtime: 'deno',
   });
 }
