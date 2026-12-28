@@ -9,6 +9,8 @@ export default defineConfig({
       // @ts-expect-error
       withSentryConfig({
         serverDir: './server',
+        // `@sentry/nitro` traces the cache through unstorage, which Nitro only uses for the cache with the `kv` driver.
+        cache: { driver: 'kv' },
       }),
     ),
   ],

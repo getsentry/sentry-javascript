@@ -13,7 +13,8 @@
   },
   "dependencies": {
     "@sentry/browser": "latest || *",
-    "@sentry/nitro": "latest || *"
+    "@sentry/nitro": "latest || *",
+    "unstorage": "^2.0.0-beta.0"
   },
   "devDependencies": {
     "@playwright/test": "~1.56.0",
