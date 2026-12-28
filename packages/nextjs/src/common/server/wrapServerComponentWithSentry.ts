@@ -14,9 +14,9 @@ import {
   isNotFoundNavigationError,
   isPrerenderControlFlowError,
   isRedirectNavigationError,
-} from '../common/nextNavigationErrorUtils';
-import type { ServerComponentContext } from '../common/types';
-import { flushSafelyWithTimeout, waitUntil } from '../common/utils/responseEnd';
+} from '../nextNavigationErrorUtils';
+import type { ServerComponentContext } from '../types';
+import { flushSafelyWithTimeout, waitUntil } from './utils/responseEnd';
 
 /**
  * Wraps an `app` directory server component with Sentry error instrumentation.

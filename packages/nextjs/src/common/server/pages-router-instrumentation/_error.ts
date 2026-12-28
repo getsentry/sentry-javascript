@@ -1,6 +1,6 @@
 import { isAlreadyCaptured } from '@sentry/core';
 import { flushSafelyWithTimeout, waitUntil } from '../utils/responseEnd';
-import { captureUnderscoreErrorException as captureUnderscoreError } from './_error';
+import { captureUnderscoreErrorException as captureUnderscoreError } from '../../pages-router-instrumentation/_error';
 
 /**
  * Capture the exception passed by nextjs to the `_error` page, adding context data as appropriate.

@@ -9,9 +9,9 @@ import {
   withIsolationScope,
 } from '@sentry/core';
 import type { NextApiRequest } from 'next';
-import { TRANSACTION_ATTR_SENTRY_ROUTE_BACKFILL } from '../span-attributes-with-logic-attached';
-import type { AugmentedNextApiResponse, NextApiHandler } from '../types';
-import { pagesRouterRequestToRequestData } from '../utils/pagesRouterRequestToRequestData';
+import { TRANSACTION_ATTR_SENTRY_ROUTE_BACKFILL } from '../../span-attributes-with-logic-attached';
+import type { AugmentedNextApiResponse, NextApiHandler } from '../../types';
+import { pagesRouterRequestToRequestData } from '../../utils/pagesRouterRequestToRequestData';
 import { flushSafelyWithTimeout, waitUntil } from '../utils/responseEnd';
 
 export type AugmentedNextApiRequest = NextApiRequest & {

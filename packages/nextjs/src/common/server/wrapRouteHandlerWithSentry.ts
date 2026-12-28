@@ -20,10 +20,10 @@ import {
   isNotFoundNavigationError,
   isPrerenderControlFlowError,
   isRedirectNavigationError,
-} from './nextNavigationErrorUtils';
-import type { RouteHandlerContext } from './types';
+} from '../nextNavigationErrorUtils';
+import type { RouteHandlerContext } from '../types';
 import { flushSafelyWithTimeout, waitUntil } from './utils/responseEnd';
-import { commonObjectToIsolationScope } from './utils/tracingUtils';
+import { commonObjectToIsolationScope } from '../utils/tracingUtils';
 import { HTTP_ROUTE, SENTRY_OP, SENTRY_SEGMENT_NAME_SOURCE } from '@sentry/conventions/attributes';
 import { HTTP_SERVER } from '@sentry/conventions/op';
 

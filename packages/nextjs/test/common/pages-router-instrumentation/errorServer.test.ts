@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { captureUnderscoreErrorException } from '../../../src/common/pages-router-instrumentation/_errorServer';
+import { captureUnderscoreErrorException } from '../../../src/common/server/pages-router-instrumentation/_error';
 
 afterEach(() => {
   vi.unstubAllGlobals();

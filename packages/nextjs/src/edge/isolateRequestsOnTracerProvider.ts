@@ -2,7 +2,7 @@ import type { SpanOptions, Tracer, TracerProvider } from '@opentelemetry/api';
 import { context, createContextKey } from '@opentelemetry/api';
 import { getDefaultIsolationScope, getIsolationScope, withIsolationScope } from '@sentry/core';
 import { ATTR_NEXT_SPAN_TYPE } from '../common/nextSpanAttributes';
-import { REQUEST_ROOT_SPAN_TYPES } from '../common/utils/forkIsolationScopeForRootSpan';
+import { REQUEST_ROOT_SPAN_TYPES } from '../common/server/utils/forkIsolationScopeForRootSpan';
 
 const REQUEST_ISOLATED_CONTEXT_KEY = createContextKey('sentry.nextjs.request_isolated');
 

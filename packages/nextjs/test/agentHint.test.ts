@@ -7,7 +7,7 @@ import { setImmediate as realSetImmediate } from 'node:timers';
 import type { Client } from '@sentry/core';
 import type * as WorkerThreads from 'node:worker_threads';
 import type * as SentryNode from '@sentry/node';
-import type * as CommonAgentHintModule from '../src/common/agentHint';
+import type * as CommonAgentHintModule from '../src/common/server/agentHint';
 import type * as AgentBuildHintModule from '../src/config/agentBuildHint';
 import type * as AgentHintModule from '../src/server/agentHint';
 import type { MockInstance } from 'vitest';
@@ -140,7 +140,7 @@ describe('coding agent hint', () => {
     await (await import('@sentry/bundler-plugins/rewriter')).loadParser();
     vi.spyOn(process, 'platform', 'get').mockReturnValue('linux');
     agentHint = {
-      ...(await import('../src/common/agentHint')),
+      ...(await import('../src/common/server/agentHint')),
       ...(await import('../src/server/agentHint')),
       ...(await import('../src/config/agentBuildHint')),
     };
