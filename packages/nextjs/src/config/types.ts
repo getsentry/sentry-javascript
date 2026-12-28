@@ -243,16 +243,15 @@ export type SentryBuildOptions = Omit<
   /**
    * Automatic instrumentation of server-side dependencies at build time.
    *
-   * Set to `false` to turn it off. Set `exclude` to integration names to leave out only their packages.
+   * Set to `false` to turn it off.
+   *
+   * `exclude` is an escape hatch. Use it with great caution, only when instrumenting a library breaks
+   * your app and nothing else works. Do not use it to improve performance. The libraries of the
+   * integrations you name are not instrumented at build time, so Sentry records no data for them.
    *
    * This only affects packages that Next.js bundles. For the packages in `serverExternalPackages`, which
    * include most database clients by default, use `enableRuntimeChannelInjection` in `Sentry.init()`. To leave
    * out a package in both cases, set both options.
-   *
-   * @example
-   * ```js
-   * withSentryConfig(nextConfig, { buildTimeInstrumentation: { exclude: ['Prisma'] } });
-   * ```
    *
    * Turbopack support requires Next.js 16+; the webpack path works on earlier versions.
    *

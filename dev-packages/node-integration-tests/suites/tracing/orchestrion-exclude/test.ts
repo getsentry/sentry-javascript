@@ -16,4 +16,8 @@ describe.runIf(supports({ runtimes: ['node', 'deno'] }))('packages the runtime h
   test('leaves out tracing-only packages without tracing, unless their integration is passed to init()', async () => {
     await createRunner(__dirname, 'scenario-tracing-off.mjs').ensureNoErrorOutput().start().completed();
   });
+
+  test('keeps tracing-only packages without tracing if `includeTracingOnly` is set', async () => {
+    await createRunner(__dirname, 'scenario-include-tracing-only.mjs').ensureNoErrorOutput().start().completed();
+  });
 });

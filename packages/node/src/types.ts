@@ -1,4 +1,4 @@
-import type { ChannelInjectionOptions, ClientOptions, Options, Scope } from '@sentry/core';
+import type { ClientOptions, Options, RuntimeChannelInjectionOptions, Scope } from '@sentry/core';
 import type { ServerRuntimeOptions } from '@sentry/core/server';
 import type { NodeTransportOptions } from './transports';
 
@@ -31,22 +31,20 @@ export interface BaseNodeOptions extends ServerRuntimeOptions {
    * Set this to `false` to opt out — for example when the channels are injected at build
    * time via the bundler plugin, or when the runtime module hooks are unavailable.
    *
-   * Set `exclude` to integration names to leave out only their packages, for example to start
-   * faster. All packages stay instrumented when you load `@sentry/node/import` before `init()`,
-   * because it runs without these options. This does not affect packages that a Sentry bundler
-   * plugin instruments at build time. For those, use its `buildTimeInstrumentation` option.
+   * `exclude` is an escape hatch. Use it with great caution, only when instrumenting a library breaks
+   * your app and nothing else works. Do not use it to improve performance. The libraries of the
+   * integrations you name are not instrumented at all, so Sentry records no data for them.
+   *
+   * `exclude` has no effect when you load `@sentry/node/import` before `init()`, or on packages that a
+   * Sentry bundler plugin instruments at build time. For those, use its `buildTimeInstrumentation`
+   * option.
    *
    * When tracing is off, packages that only need tracing are left out, unless you pass their
-   * integration to `integrations`.
-   *
-   * @example
-   * ```js
-   * Sentry.init({ enableRuntimeChannelInjection: { exclude: ['Prisma'] } });
-   * ```
+   * integration to `integrations`. Set `includeTracingOnly` to `true` to instrument them anyway.
    *
    * @default true
    */
-  enableRuntimeChannelInjection?: boolean | ChannelInjectionOptions;
+  enableRuntimeChannelInjection?: boolean | RuntimeChannelInjectionOptions;
 
   /**
    * Override the runtime name reported in events.

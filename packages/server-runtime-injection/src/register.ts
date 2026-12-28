@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import * as Module from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import type { RuntimeChannelInjectionOptions } from '@sentry/core';
 import type { register } from 'node:module';
 import ModulePatch from '@apm-js-collab/tracing-hooks';
 import { initialize, load, resolve, createDiagnosticsPort } from '@apm-js-collab/tracing-hooks/hook-sync.mjs';
@@ -117,8 +118,9 @@ const warnedIntegrations = new Set<string>();
 
 /**
  * The instrumentations to register for a client. This leaves out the packages of the integrations in
- * `exclude`. Without tracing, it also leaves out the packages of tracing-only integrations, unless the
- * client has the integration: some of them also capture errors or propagate traces.
+ * `exclude`. Without tracing, it also leaves out the packages of tracing-only integrations, unless
+ * `includeTracingOnly` is set or the client has the integration: some of them also capture errors or
+ * propagate traces.
  */
 export function getRuntimeInstrumentations(
   options: RuntimeInjectionOptions | undefined,
@@ -127,7 +129,7 @@ export function getRuntimeInstrumentations(
     return SENTRY_RUNTIME_INSTRUMENTATIONS;
   }
 
-  const exclude = getExclude(options);
+  const { exclude, includeTracingOnly } = getInjectionOptions(options);
   const unknown = exclude.filter(name => !INSTRUMENTED_INTEGRATIONS.some(integration => integration.name === name));
   if (unknown.length) {
     warn(
@@ -136,11 +138,13 @@ export function getRuntimeInstrumentations(
     );
   }
 
-  const unused = hasSpansEnabled(options)
-    ? []
-    : INSTRUMENTED_INTEGRATIONS.filter(
-        ({ name, tracingOnly }) => tracingOnly && !options.integrations.some(integration => integration.name === name),
-      ).map(({ name }) => name);
+  const unused =
+    includeTracingOnly || hasSpansEnabled(options)
+      ? []
+      : INSTRUMENTED_INTEGRATIONS.filter(
+          ({ name, tracingOnly }) =>
+            tracingOnly && !options.integrations.some(integration => integration.name === name),
+        ).map(({ name }) => name);
 
   const excludedModules = getModuleNamesOfIntegrations([...exclude, ...unused]);
   (GLOBAL_OBJ.__SENTRY_ORCHESTRION__ ??= {}).excludedModules = excludedModules;
@@ -170,8 +174,13 @@ export function warnAboutExcludedIntegrations(names: string[]): void {
   );
 }
 
-function getExclude({ enableRuntimeChannelInjection }: RuntimeInjectionOptions): readonly string[] {
-  return (typeof enableRuntimeChannelInjection === 'object' && enableRuntimeChannelInjection.exclude) || [];
+function getInjectionOptions({ enableRuntimeChannelInjection }: RuntimeInjectionOptions): {
+  exclude: readonly string[];
+  includeTracingOnly?: boolean;
+} {
+  const { exclude = [], includeTracingOnly }: RuntimeChannelInjectionOptions =
+    typeof enableRuntimeChannelInjection === 'object' ? enableRuntimeChannelInjection : {};
+  return { exclude, includeTracingOnly };
 }
 
 // A systemic transformer failure breaks every module, so the "bundled" fix is stated once.
@@ -289,7 +298,7 @@ export function registerDiagnosticsChannelInjection(options?: RuntimeInjectionOp
   // Already hooked, or we already ran and found runtime injection unavailable (and warned once).
   if (marker.runtime || marker.runtimeUnavailable) {
     if (options) {
-      const exclude = getExclude(options);
+      const { exclude } = getInjectionOptions(options);
       warnAboutExcludedIntegrations(
         options.integrations.map(({ name }) => name).filter(name => !exclude.includes(name)),
       );

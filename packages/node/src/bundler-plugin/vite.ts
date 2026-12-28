@@ -19,15 +19,14 @@ export type SentryVitePluginOptions = SentryVitePluginOptionsBase & {
   /**
    * Automatic instrumentation of server-side dependencies at build time.
    *
-   * Set to `false` to turn it off. Set `exclude` to integration names to leave out only their packages.
+   * Set to `false` to turn it off.
+   *
+   * `exclude` is an escape hatch. Use it with great caution, only when instrumenting a library breaks
+   * your app and nothing else works. Do not use it to improve performance. The libraries of the
+   * integrations you name are not instrumented at build time, so Sentry records no data for them.
    *
    * This does not affect packages that the SDK instruments at runtime. For those, use
    * `enableRuntimeChannelInjection` in `Sentry.init()`.
-   *
-   * @example
-   * ```js
-   * sentryVitePlugin({ buildTimeInstrumentation: { exclude: ['Prisma'] } });
-   * ```
    *
    * @default true
    */

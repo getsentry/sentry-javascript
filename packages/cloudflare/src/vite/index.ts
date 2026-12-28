@@ -43,13 +43,11 @@ export interface SentryCloudflareVitePluginOptions {
    * into the bundled packages and, next to each, a snippet that registers the
    * matching Sentry channel-subscriber factory on the global marker, which the
    * SDK picks up in `Sentry.withSentry()`. Both `vite build` and `vite dev` are
-   * instrumented. Set to `false` to opt out, or set `exclude` to integration names
-   * to leave out only their packages.
+   * instrumented. Set to `false` to opt out.
    *
-   * @example
-   * ```js
-   * sentryCloudflareVitePlugin({ buildTimeInstrumentation: { exclude: ['Postgres'] } });
-   * ```
+   * `exclude` is an escape hatch. Use it with great caution, only when instrumenting a library breaks
+   * your app and nothing else works. Do not use it to improve performance. The libraries of the
+   * integrations you name are not instrumented, so Sentry records no data for them.
    *
    * @default true
    */

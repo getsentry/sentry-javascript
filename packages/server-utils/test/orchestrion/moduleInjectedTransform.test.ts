@@ -51,12 +51,24 @@ describe('channel integration definitions', () => {
       expect(factories[exportName]?.().name).toBe(name);
     }
 
+    // `Nest`, `Remix` and `RemixV3` live in other packages, where the type of their name checks this.
+    const names: string[] = INSTRUMENTED_INTEGRATIONS.map(i => i.name);
+    expect(names).toContain(barrel.cronJobIntegration().name);
+    expect(names).toContain(barrel.nodeCronIntegration().name);
+    expect(names).toContain(barrel.nodeScheduleIntegration().name);
+
     const tracingOnly = INSTRUMENTED_INTEGRATIONS.filter(i => i.tracingOnly).map(i => i.name);
     expect(tracingOnly.sort()).toEqual(
       getTracingIntegrations()
         .map(i => i.name)
         .sort(),
     );
+  });
+
+  it('has an integration name for every instrumented module, so that `exclude` can turn it off', () => {
+    const named = new Set(INSTRUMENTED_INTEGRATIONS.flatMap(i => i.modules));
+    const unnamed = SENTRY_INSTRUMENTATIONS.map(c => c.module.name).filter(name => !named.has(name));
+    expect(unnamed).toEqual([]);
   });
 
   it('covers every instrumented module that has a channel-subscriber integration', () => {

@@ -1,9 +1,9 @@
-import { defineIntegration, type IntegrationFn } from '@sentry/core';
+import { defineIntegration, type InstrumentedIntegrationName, type IntegrationFn } from '@sentry/core';
 
 import { setShouldHandleError, type ShouldHandleError } from './errorFilter';
 import { instrumentRemixV3 } from './instrument';
 
-const INTEGRATION_NAME = 'RemixV3' as const;
+const INTEGRATION_NAME = 'RemixV3' satisfies InstrumentedIntegrationName;
 
 interface RemixV3IntegrationOptions {
   /**
