@@ -11,6 +11,7 @@ export default defineConfig({
       telemetry: false,
       sourcemaps: { upload: false, injectDebugIds: false },
       release: { create: false, inject: false, finalize: false },
+      autoInstrument: { reactRouter: true },
     }),
   ],
   envPrefix: 'PUBLIC_',

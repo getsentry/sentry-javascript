@@ -5,7 +5,7 @@ export interface RewriteReport {
   skipped: string[];
   /**
    * Sites the rewrite could not wrap, reported only in debug mode. For
-   * rules that run when the user did not ask for them.
+   * sites that may not need a wrapper.
    */
   skippedDebug: string[];
   /** Sites the user already wrapped. */

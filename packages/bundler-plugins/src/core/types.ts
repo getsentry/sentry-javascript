@@ -488,7 +488,7 @@ export interface Options {
    *
    * This plugin has one target:
    *
-   * - `reactRouter` (default: `true`): makes React Router name the page load and navigation spans of
+   * - `reactRouter` (default: `false`): makes React Router name the page load and navigation spans of
    *   `browserTracingIntegration()` by route. It wraps `createBrowserRouter`, `createHashRouter`, `Routes` and
    *   `useRoutes` imported from `react-router` or `react-router-dom` with functions of `@sentry/react`. `Sentry.init`
    *   must run before the router is created. The plugin does not change modules that already use a Sentry router

@@ -41,7 +41,7 @@ describe('normalizeUserOptions()', () => {
           metaFramework: undefined,
         },
       },
-      autoInstrument: { reactRouter: true },
+      autoInstrument: { reactRouter: false },
       url: undefined,
     });
   });
@@ -99,7 +99,7 @@ describe('normalizeUserOptions()', () => {
           metaFramework: undefined,
         },
       },
-      autoInstrument: { reactRouter: true },
+      autoInstrument: { reactRouter: false },
       url: undefined,
     });
   });
@@ -518,12 +518,12 @@ describe('validateOptions', () => {
 
 describe('normalizeUserOptions() autoInstrument', () => {
   it.each([
-    ['unset', undefined, { reactRouter: true }],
-    ['true', true, { reactRouter: true }],
-    ['{}', {}, { reactRouter: true }],
+    ['unset', undefined, { reactRouter: false }],
+    ['true', true, { reactRouter: false }],
+    ['{}', {}, { reactRouter: false }],
     ['false', false, { reactRouter: false }],
-    ['{ reactRouter: false }', { reactRouter: false }, { reactRouter: false }],
-    ['the targets of an SDK only', { serverFunctions: false }, { reactRouter: true }],
+    ['{ reactRouter: true }', { reactRouter: true }, { reactRouter: true }],
+    ['the targets of an SDK only', { serverFunctions: true }, { reactRouter: false }],
   ])('resolves the targets of the plugin when it is %s', (_name, autoInstrument, expected) => {
     expect(normalizeUserOptions({ autoInstrument }).autoInstrument).toEqual(expected);
   });

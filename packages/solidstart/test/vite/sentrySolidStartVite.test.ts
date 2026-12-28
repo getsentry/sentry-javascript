@@ -28,7 +28,6 @@ describe('sentrySolidStartVite()', () => {
       'sentry-solidstart-build-instrumentation-file',
       'sentry-solidstart-update-source-map-setting',
       'sentry-vite-plugin',
-      'sentry-vite-transform',
       'sentry-vite-module-versions',
       'sentry-vite-upload-staging',
     ]);
@@ -52,7 +51,6 @@ describe('sentrySolidStartVite()', () => {
       telemetry: false,
       sourcemaps: { upload: false, injectDebugIds: false },
       release: { inject: false, create: false, finalize: false, setCommits: false, deploy: false },
-      autoInstrument: false,
     });
   });
 

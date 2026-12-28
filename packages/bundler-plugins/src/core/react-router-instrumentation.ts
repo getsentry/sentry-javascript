@@ -53,8 +53,8 @@ const ROUTER_FUNCTION_REGEXP = /\b(?:create(?:Browser|Hash)Router|Routes|useRout
  * wrapper, and points the uses of `Routes` and `useRoutes` to a wrapped
  * copy. A memory router does not follow the URL, so its routes cannot name
  * a page load. A module that already uses a Sentry router wrapper is left
- * alone. The rule is on by default, so it reports the sites it cannot wrap
- * only in debug mode.
+ * alone. A site that the rule cannot wrap may not need a wrapper, so the
+ * rule reports it only in debug mode.
  */
 export function reactRouterInstrumentationRule(checkSdkVersion: SdkVersionCheck): RewriteRule {
   return {

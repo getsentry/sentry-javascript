@@ -836,7 +836,6 @@ describe('setupSourceMaps hooks', () => {
         telemetry: false,
         sourcemaps: { upload: false, injectDebugIds: false },
         release: { inject: false, create: false, finalize: false, setCommits: false, deploy: false },
-        autoInstrument: false,
       });
       expect(nitroConfig.rollupConfig.plugins).toEqual([{ name: 'user-plugin' }, { name: 'sentry-rollup-plugin' }]);
     });

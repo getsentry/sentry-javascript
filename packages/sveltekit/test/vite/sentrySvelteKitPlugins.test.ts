@@ -71,9 +71,8 @@ describe('sentrySvelteKit()', () => {
     // 1 kit config resolver + 1 browser-tracing variant resolver + 1 OpenTelemetry API resolver
     // + 1 tunnel base path plugin + 1 auto instrument plugin
     // + 1 orchestrion plugin + 1 build flag plugin + 1 global values injection plugin + 1 modified main plugin
-    // + 1 transform plugin + 1 module versions plugin + 1 debug ID plugin + 1 release injection plugin
-    // + 3 custom plugins
-    expect(plugins).toHaveLength(16);
+    // + 1 module versions plugin + 1 debug ID plugin + 1 release injection plugin + 3 custom plugins
+    expect(plugins).toHaveLength(15);
   });
 
   it('returns the custom sentry source maps upload plugin, unmodified sourcemaps plugins and the auto-instrument plugin by default', async () => {
@@ -98,7 +97,6 @@ describe('sentrySvelteKit()', () => {
       'sentry-sveltekit-global-values-injection-plugin',
       // modified main plugin (writeBundle deferred to closeBundle):
       'sentry-vite-plugin',
-      'sentry-vite-transform',
       'sentry-vite-module-versions',
       'sentry-vite-upload-staging',
       // release injection plugin (replaces the bundler plugin's build-time injection):
@@ -142,7 +140,6 @@ describe('sentrySvelteKit()', () => {
       telemetry: false,
       sourcemaps: { upload: false, injectDebugIds: false },
       release: { inject: false, create: false, finalize: false, setCommits: false, deploy: false },
-      autoInstrument: false,
     });
   });
 

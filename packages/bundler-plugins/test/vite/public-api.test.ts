@@ -24,22 +24,11 @@ describe('sentryVitePlugin', () => {
 
     const pluginNames = plugins.map(plugin => plugin.name);
 
-    expect(pluginNames).toEqual([
-      'sentry-vite-plugin',
-      'sentry-vite-transform',
-      'sentry-vite-module-versions',
-      'sentry-vite-upload-staging',
-    ]);
-  });
-
-  it('adds no transform plugin with `autoInstrument: false`', () => {
-    const plugins = sentryVitePlugin({ telemetry: false, autoInstrument: false });
-
-    expect(plugins.map(plugin => plugin.name)).not.toContain('sentry-vite-transform');
+    expect(pluginNames).toEqual(['sentry-vite-plugin', 'sentry-vite-module-versions', 'sentry-vite-upload-staging']);
   });
 
   it('only transforms script modules outside node_modules for the React Router target', () => {
-    const plugins = sentryVitePlugin({ telemetry: false });
+    const plugins = sentryVitePlugin({ telemetry: false, autoInstrument: { reactRouter: true } });
     const transform = plugins.find(plugin => plugin.name === 'sentry-vite-transform')?.transform as {
       filter: { id: { include: RegExp[]; exclude: RegExp[] } };
     };
@@ -172,7 +161,6 @@ describe('sentryVitePlugin', () => {
   it('only transforms JSX modules for component annotation', () => {
     const plugins = sentryVitePlugin({
       telemetry: false,
-      autoInstrument: false,
       reactComponentAnnotation: { enabled: true },
       bundleSizeOptimizations: { excludeDebugStatements: true },
     }) as Array<Plugin & { enforce?: string }>;

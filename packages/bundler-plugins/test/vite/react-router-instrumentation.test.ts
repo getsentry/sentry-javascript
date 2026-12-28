@@ -3,7 +3,7 @@ import * as path from 'path';
 import { build, createServer, type Rollup } from 'vite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createVitest } from 'vitest/node';
-import { getDisabledSourcemapsOptions, type Options } from '../../src/core';
+import type { Options } from '../../src/core';
 import { sentryVitePlugin } from '../../src/vite';
 import { LIB_VERSION } from '../../src/core/version';
 import { createReactRouterProject, runAndReadRouters } from '../utils/react-router-project';
@@ -18,13 +18,18 @@ describe('React Router instrumentation (vite)', () => {
   });
 
   /** Builds `src/main.js`, and fails on a warning of the bundler. */
-  async function buildApp(pluginOptions: Options): Promise<string> {
+  async function buildApp(pluginOptions: Options = {}): Promise<string> {
     const warnings: string[] = [];
     const output = (await build({
       configFile: false,
       logLevel: 'silent',
       root,
-      plugins: sentryVitePlugin({ telemetry: false, release: { create: false, inject: false }, ...pluginOptions }),
+      plugins: sentryVitePlugin({
+        telemetry: false,
+        release: { create: false, inject: false },
+        autoInstrument: { reactRouter: true },
+        ...pluginOptions,
+      }),
       build: {
         write: false,
         minify: false,
@@ -37,15 +42,10 @@ describe('React Router instrumentation (vite)', () => {
     return chunk?.type === 'chunk' ? chunk.code : '';
   }
 
-  it.each([
-    ['by default', {}],
-    ['with autoInstrument: true', { autoInstrument: true }],
-    ['with autoInstrument: {}', { autoInstrument: {} }],
-    ['with autoInstrument: { reactRouter: true }', { autoInstrument: { reactRouter: true } }],
-  ])('wraps the routers that the app creates %s', async (_name, pluginOptions: Options) => {
+  it('wraps the routers that the app creates', async () => {
     root = createReactRouterProject();
 
-    const routers = runAndReadRouters(await buildApp(pluginOptions));
+    const routers = runAndReadRouters(await buildApp());
 
     expect(routers.browser).toEqual({
       kind: 'browser',
@@ -69,9 +69,10 @@ describe('React Router instrumentation (vite)', () => {
   });
 
   it.each([
+    ['the default options', { autoInstrument: undefined }],
+    ['autoInstrument: true', { autoInstrument: true }],
     ['autoInstrument: false', { autoInstrument: false }],
     ['autoInstrument: { reactRouter: false }', { autoInstrument: { reactRouter: false } }],
-    ['the options of getDisabledSourcemapsOptions()', getDisabledSourcemapsOptions()],
   ])('leaves the routers alone with %s', async (_name, pluginOptions: Options) => {
     root = createReactRouterProject();
 
@@ -84,7 +85,7 @@ describe('React Router instrumentation (vite)', () => {
   it('wraps the routers with a newer @sentry/react', async () => {
     root = createReactRouterProject({ sentryReact: { version: '99.0.0-beta.1', wrappers: true } });
 
-    const routers = runAndReadRouters(await buildApp({}));
+    const routers = runAndReadRouters(await buildApp());
 
     expect(routers.browser?.wrappedBy).toBe('autoInstrumentCreateBrowserRouter');
   });
@@ -93,7 +94,7 @@ describe('React Router instrumentation (vite)', () => {
     root = createReactRouterProject({ sentryReact: { version: '10.58.0', wrappers: false } });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
-    const routers = runAndReadRouters(await buildApp({}));
+    const routers = runAndReadRouters(await buildApp());
 
     expect(routers.browser).toEqual({ kind: 'browser', routes: [{ path: '/' }] });
     expect(routers.memory).toEqual({ kind: 'memory', routes: [{ path: '/memory' }] });
@@ -106,11 +107,11 @@ describe('React Router instrumentation (vite)', () => {
     ]);
   });
 
-  it('does not warn about an older @sentry/react with autoInstrument: { reactRouter: false }', async () => {
+  it('does not warn about an older @sentry/react by default', async () => {
     root = createReactRouterProject({ sentryReact: { version: '10.58.0', wrappers: false } });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
-    await buildApp({ autoInstrument: { reactRouter: false } });
+    await buildApp({ autoInstrument: undefined });
 
     expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('React Router'));
   });
@@ -119,7 +120,7 @@ describe('React Router instrumentation (vite)', () => {
     root = createReactRouterProject({ sentryReact: false });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
-    const routers = runAndReadRouters(await buildApp({}));
+    const routers = runAndReadRouters(await buildApp());
 
     expect(routers.browser?.wrappedBy).toBeUndefined();
     expect(warn).not.toHaveBeenCalledWith(expect.stringMatching(/instrument/));
@@ -144,7 +145,7 @@ describe('React Router instrumentation (vite)', () => {
       configFile: false,
       logLevel: 'silent',
       root,
-      plugins: sentryVitePlugin({ telemetry: false }),
+      plugins: sentryVitePlugin({ telemetry: false, autoInstrument: { reactRouter: true } }),
       server: { middlewareMode: true, ws: false, watch: null },
     });
 
@@ -163,9 +164,15 @@ describe('React Router instrumentation (vite)', () => {
         root,
         config: false,
         watch: false,
-        projects: [{ extends: true, plugins: sentryVitePlugin({ telemetry: false }), test: { name: 'project' } }],
+        projects: [
+          {
+            extends: true,
+            plugins: sentryVitePlugin({ telemetry: false, autoInstrument: { reactRouter: true } }),
+            test: { name: 'project' },
+          },
+        ],
       },
-      { logLevel: 'silent', plugins: sentryVitePlugin({ telemetry: false }) },
+      { logLevel: 'silent', plugins: sentryVitePlugin({ telemetry: false, autoInstrument: { reactRouter: true } }) },
     );
 
     try {

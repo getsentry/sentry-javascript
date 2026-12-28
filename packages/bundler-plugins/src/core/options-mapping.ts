@@ -102,7 +102,7 @@ export type NormalizedOptions = {
 export const SENTRY_SAAS_URL = 'https://sentry.io';
 
 const AUTO_INSTRUMENT_DEFAULTS: BundlerPluginAutoInstrumentTargets = {
-  reactRouter: true,
+  reactRouter: false,
 };
 
 // oxlint-disable-next-line complexity

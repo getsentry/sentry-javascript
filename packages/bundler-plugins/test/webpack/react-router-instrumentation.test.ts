@@ -17,7 +17,7 @@ describe('React Router instrumentation (webpack)', () => {
   });
 
   /** Builds `src/main.js`, and fails on a warning of the bundler. */
-  function buildApp(pluginOptions: Options): Promise<string> {
+  function buildApp(pluginOptions: Options = {}): Promise<string> {
     const outDir = path.join(root as string, 'dist');
     return new Promise((resolve, reject) => {
       webpack(
@@ -27,7 +27,12 @@ describe('React Router instrumentation (webpack)', () => {
           entry: './src/main.js',
           output: { path: outDir, filename: 'main.js' },
           plugins: [
-            sentryWebpackPlugin({ telemetry: false, release: { create: false, inject: false }, ...pluginOptions }),
+            sentryWebpackPlugin({
+              telemetry: false,
+              release: { create: false, inject: false },
+              autoInstrument: { reactRouter: true },
+              ...pluginOptions,
+            }),
           ],
         },
         (error, stats) => {
@@ -41,15 +46,10 @@ describe('React Router instrumentation (webpack)', () => {
     });
   }
 
-  it.each([
-    ['by default', {}],
-    ['with autoInstrument: true', { autoInstrument: true }],
-    ['with autoInstrument: {}', { autoInstrument: {} }],
-    ['with autoInstrument: { reactRouter: true }', { autoInstrument: { reactRouter: true } }],
-  ])('wraps the routers that the app creates %s', async (_name, pluginOptions: Options) => {
+  it('wraps the routers that the app creates', async () => {
     root = createReactRouterProject();
 
-    const routers = runAndReadRouters(await buildApp(pluginOptions));
+    const routers = runAndReadRouters(await buildApp());
 
     expect(routers.browser).toEqual({
       kind: 'browser',
@@ -73,6 +73,8 @@ describe('React Router instrumentation (webpack)', () => {
   });
 
   it.each([
+    ['the default options', { autoInstrument: undefined }],
+    ['autoInstrument: true', { autoInstrument: true }],
     ['autoInstrument: false', { autoInstrument: false }],
     ['autoInstrument: { reactRouter: false }', { autoInstrument: { reactRouter: false } }],
   ])('leaves the routers alone with %s', async (_name, pluginOptions: Options) => {
@@ -87,7 +89,7 @@ describe('React Router instrumentation (webpack)', () => {
   it('wraps the routers with a newer @sentry/react', async () => {
     root = createReactRouterProject({ sentryReact: { version: '99.0.0-beta.1', wrappers: true } });
 
-    const routers = runAndReadRouters(await buildApp({}));
+    const routers = runAndReadRouters(await buildApp());
 
     expect(routers.browser?.wrappedBy).toBe('autoInstrumentCreateBrowserRouter');
   });
@@ -96,7 +98,7 @@ describe('React Router instrumentation (webpack)', () => {
     root = createReactRouterProject({ sentryReact: { version: '10.58.0', wrappers: false } });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
-    const routers = runAndReadRouters(await buildApp({}));
+    const routers = runAndReadRouters(await buildApp());
 
     expect(routers.browser).toEqual({ kind: 'browser', routes: [{ path: '/' }] });
     expect(routers.memory).toEqual({ kind: 'memory', routes: [{ path: '/memory' }] });
@@ -109,11 +111,11 @@ describe('React Router instrumentation (webpack)', () => {
     ]);
   });
 
-  it('does not warn about an older @sentry/react with autoInstrument: { reactRouter: false }', async () => {
+  it('does not warn about an older @sentry/react by default', async () => {
     root = createReactRouterProject({ sentryReact: { version: '10.58.0', wrappers: false } });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
-    await buildApp({ autoInstrument: { reactRouter: false } });
+    await buildApp({ autoInstrument: undefined });
 
     expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('React Router'));
   });
@@ -122,7 +124,7 @@ describe('React Router instrumentation (webpack)', () => {
     root = createReactRouterProject({ sentryReact: false });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
-    const routers = runAndReadRouters(await buildApp({}));
+    const routers = runAndReadRouters(await buildApp());
 
     expect(routers.browser?.wrappedBy).toBeUndefined();
     expect(warn).not.toHaveBeenCalledWith(expect.stringMatching(/instrument/));
