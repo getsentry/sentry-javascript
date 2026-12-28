@@ -185,16 +185,16 @@ test('Reports an SSR error and applies tags from wrapHandleErrorWithSentry', asy
     if (span.trace_id !== traceId) {
       return false;
     }
-    return getSpanOp(span) === 'http.server' && span.name === 'GET ssr-error' && span.status === 'error';
+    return getSpanOp(span) === 'http.server' && span.name === 'GET ssr-error/:id' && span.status === 'error';
   });
   const errorPromise = waitForError('create-remix-app-express', errorEvent => {
     if (errorEvent.contexts?.trace?.trace_id !== traceId) {
       return false;
     }
-    return errorEvent.exception?.values?.[0]?.value === 'Sentry SSR Test Error';
+    return errorEvent.exception?.values?.[0]?.value === `Sentry SSR Test Error ${traceId}`;
   });
 
-  await page.goto('/ssr-error').catch(() => {});
+  await page.goto(`/ssr-error/${traceId}`).catch(() => {});
 
   const span = await spanPromise;
   const errorEvent = await errorPromise;

@@ -11,7 +11,7 @@
     "test:assert": "pnpm test"
   },
   "dependencies": {
-    "@sentry/bun": "latest || *",
+    "@sentry/bun": "file:../../packed/sentry-bun-packed.tgz",
     "express": "^5.1.0"
   },
   "devDependencies": {
