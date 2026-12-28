@@ -6,10 +6,10 @@ import { filterKeyValueData } from './filterKeyValueData';
  * Applies `dataCollection.httpHeaders.request` to a user agent that the SDK collected from a request, for use as
  * `user_agent.original`. Returns `undefined` when request headers must not be collected.
  */
-export function filterCollectedUserAgent(
-  userAgent: string | string[] | undefined,
+export function filterCollectedUserAgent<T extends string | string[] | number>(
+  userAgent: T | undefined,
   client?: Client,
-): string | string[] | undefined {
+): T | string | undefined {
   if (!userAgent) {
     return undefined;
   }

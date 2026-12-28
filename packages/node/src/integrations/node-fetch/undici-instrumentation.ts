@@ -41,6 +41,7 @@ import {
   filterCollectedUrlQuery,
   httpHeadersToSpanAttributes,
 } from '@sentry/core';
+import { filterCollectedUserAgent } from '@sentry/core/server';
 import { subscribeDiagnosticsChannel } from '@sentry/server-utils';
 import { addFetchRequestBreadcrumb, addTracePropagationHeadersToFetchRequest } from '../../utils/outgoingFetchRequest';
 import {
@@ -253,7 +254,7 @@ function onRequestCreated(config: NodeFetchOptions, { request }: RequestMessage)
     // we're going to take last one like `curl` does
     // ref: https://curl.se/docs/manpage.html#-A
     const userAgent = Array.isArray(userAgentValues) ? userAgentValues[userAgentValues.length - 1] : userAgentValues;
-    attributes[USER_AGENT_ORIGINAL] = userAgent;
+    attributes[USER_AGENT_ORIGINAL] = filterCollectedUserAgent(userAgent);
   }
 
   // Outside of span streaming, only record an `http.client` span when it has a parent. An orphan
