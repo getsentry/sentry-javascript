@@ -1,0 +1,198 @@
+# Add ai-evals:<mark>[:<model>][:x<count>] to a same-repo PR, e.g. ai-evals:node:haiku.
+# New pushes rerun all remaining eval labels against the merge base and PR head.
+name: AI Evals
+
+on:
+  pull_request:
+    types: [labeled, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository && (
+        (github.event.action == 'labeled' && startsWith(github.event.label.name, 'ai-evals:')) ||
+        (github.event.action == 'synchronize' && contains(join(github.event.pull_request.labels.*.name, ','), 'ai-evals:'))
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      runs: ${{ steps.plan.outputs.runs }}
+      count: ${{ steps.plan.outputs.count }}
+      evals-sha: ${{ steps.evals.outputs.commit }}
+      skills-sha: ${{ steps.refs.outputs.skills }}
+      base-sha: ${{ steps.refs.outputs.base }}
+    steps:
+      - &evals-token
+        id: token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ vars.SENTRY_READONLY_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.SENTRY_READONLYBOT_PRIVATE_KEY }}
+          repositories: sentry-for-ai-evals
+          permission-contents: read
+
+      - id: evals
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: getsentry/sentry-for-ai-evals
+          token: ${{ steps.token.outputs.token }}
+          path: sentry-for-ai-evals
+          persist-credentials: false
+
+      - id: plan
+        uses: ./sentry-for-ai-evals/.github/actions/plan-evals
+
+      - id: refs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          base="$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE_SHA...$HEAD_SHA?per_page=1" --jq .merge_base_commit.sha)"
+          skills="$(git ls-remote --exit-code https://github.com/getsentry/sentry-for-ai refs/heads/main)"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "skills=${skills%%$'\t'*}" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.count != '0'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        include:
+          - revision: base
+            sha: ${{ needs.plan.outputs.base-sha }}
+          - revision: head
+            sha: ${{ github.event.pull_request.head.sha }}
+    env:
+      CACHED_DEPENDENCY_PATHS: |
+        ${{ github.workspace }}/node_modules
+        ${{ github.workspace }}/packages/*/node_modules
+        ${{ github.workspace }}/dev-packages/*/node_modules
+        ~/.cache/mongodb-binaries/
+      DISABLE_V8_COMPILE_CACHE: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.sha }}
+          persist-credentials: false
+
+      - uses: ./.github/actions/build-local-sdk
+        with:
+          package-path: .
+          targets: build:tarball
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sdk-tarballs-${{ matrix.revision }}
+          path: packages/*/*.tgz
+          if-no-files-found: error
+          retention-days: 4
+          overwrite: true
+
+  # Runs time out after 30 minutes without results, so create them once both builds are ready.
+  create:
+    needs: [plan, build]
+    permissions:
+      pull-requests: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      runs: ${{ steps.create.outputs.runs }}
+      jobs: ${{ steps.create.outputs.jobs || '[]' }}
+    steps:
+      - *evals-token
+      - &checkout-evals
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: getsentry/sentry-for-ai-evals
+          ref: ${{ needs.plan.outputs.evals-sha }}
+          token: ${{ steps.token.outputs.token }}
+          path: sentry-for-ai-evals
+          persist-credentials: false
+
+      # A slower build of an older push must not cancel the new head's eval jobs.
+      - id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .head.sha)"
+          echo "head=$head" >> "$GITHUB_OUTPUT"
+
+      - id: create
+        if: steps.current.outputs.head == github.event.pull_request.head.sha
+        uses: ./sentry-for-ai-evals/.github/actions/create-runs
+        with:
+          runs: ${{ needs.plan.outputs.runs }}
+          skills-sha: ${{ needs.plan.outputs.skills-sha }}
+          base-sha: ${{ needs.plan.outputs.base-sha }}
+          evals-api-key: ${{ secrets.SENTRY_EVALS_API_KEY }}
+
+  eval:
+    needs: [plan, create]
+    if: needs.create.outputs.jobs != '[]'
+    # Keep private test names and transcripts out of public checks, logs and artifacts.
+    name: >-
+      ${{ matrix.job.label }} (${{ matrix.job.revision }}, ${{ matrix.job.target.name }}, test ${{ matrix.job.test-index
+      }})
+    concurrency:
+      group: >-
+        ai-evals-${{ github.event.pull_request.number }}-${{ matrix.job.label }} ${{ matrix.job.revision }}-${{
+        matrix.job.target.name }}-${{ matrix.job.test-index }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        job: ${{ fromJSON(needs.create.outputs.jobs) }}
+    steps:
+      - *evals-token
+      - *checkout-evals
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: getsentry/sentry-for-ai
+          ref: ${{ needs.plan.outputs.skills-sha }}
+          path: sentry-for-ai
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: sdk-tarballs-${{ matrix.job.revision }}
+          path: sdk-tarballs
+
+      - uses: ./sentry-for-ai-evals/.github/actions/run-evals
+        with:
+          js-sdk-tarballs: sdk-tarballs
+          marker: ${{ matrix.job.marker }}
+          test-index: ${{ matrix.job.test-index }}
+          test-total: ${{ matrix.job.test-total }}
+          count: ${{ matrix.job.count }}
+          harness: ${{ matrix.job.target.harness }}
+          model: ${{ matrix.job.target.model }}
+          revision: ${{ matrix.job.revision }}
+          base-sha: ${{ needs.plan.outputs.base-sha }}
+          sentry-for-ai-path: sentry-for-ai
+          run-id: ${{ matrix.job.run-id }}
+          openrouter-api-key: ${{ secrets.AI_EVALS_OPENROUTER_API_KEY }}
+          evals-api-key: ${{ secrets.SENTRY_EVALS_API_KEY }}
+          sentry-dsn: ${{ secrets.EVAL_SENTRY_DSN }}
+
+  report:
+    needs: [plan, create, eval]
+    if: ${{ !cancelled() && (needs.eval.result == 'success' || needs.eval.result == 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - *evals-token
+      - *checkout-evals
+      - uses: ./sentry-for-ai-evals/.github/actions/post-matrix
+        with:
+          runs: ${{ needs.create.outputs.runs }}
+          slack-bot-token: ${{ secrets.EVALS_SLACK_BOT_TOKEN }}
+          evals-api-key: ${{ secrets.SENTRY_EVALS_API_KEY }}
