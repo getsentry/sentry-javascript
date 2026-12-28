@@ -40,7 +40,7 @@ export default Sentry.withSentry(
       });
 
       // Workers usually hand the stream on as a response body.
-      return new Response(await new Response(stream.toReadableStream()).text());
+      return new Response(stream.toReadableStream(), { headers: { 'content-type': 'application/x-ndjson' } });
     },
   },
 );

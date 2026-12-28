@@ -131,6 +131,7 @@ function handleStreamingRequest<T extends unknown[], R>(
         try {
           const result = await originalResult;
           if (!instrumentStreamInPlace(result, span, recordOutputs, onSpanEnd)) {
+            addResponseAttributes(span, result as AnthropicAiResponse, recordOutputs);
             onSpanEnd({ response: result });
             span.end();
           }
