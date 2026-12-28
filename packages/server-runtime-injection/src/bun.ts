@@ -2,11 +2,11 @@ import { debug, GLOBAL_OBJ, parseSemver } from '@sentry/core';
 import { readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { SENTRY_RUNTIME_INSTRUMENTATIONS } from '@sentry/server-utils/orchestrion/config';
 import { create } from '@apm-js-collab/code-transformer';
 import { emitDiagnostics } from '@apm-js-collab/tracing-hooks/lib/diagnostics.js';
 import getPackageVersion from '@apm-js-collab/tracing-hooks/lib/get-package-version.js';
-import { getPackageType, installDiagnosticsHook, isUnusedPrismaClient } from './register';
+import type { RuntimeInjectionOptions } from './instrumentations';
+import { getPackageType, getRuntimeInstrumentations, installDiagnosticsHook } from './register';
 
 type BunOnLoad = (
   options: { filter: RegExp },
@@ -38,8 +38,10 @@ function hasBunRuntimePlugins(bunVersion: string): boolean {
  * `@sentry/bun` calls this in `init()`, where it only reaches modules imported after `init()`, and
  * in its `@sentry/bun/import` preload, which also reaches the static imports of the entry module.
  * It does nothing outside of Bun, before Bun 1.5, and after the first call.
+ *
+ * `options` decide the packages to leave out. The preload has none, so it instruments all packages.
  */
-export function registerBunRuntimeInjection(): void {
+export function registerBunRuntimeInjection(options?: RuntimeInjectionOptions): void {
   const marker = (GLOBAL_OBJ.__SENTRY_ORCHESTRION__ ??= {});
   const bun = (globalThis as { Bun?: BunRuntime }).Bun;
   if (!bun || marker.runtime || marker.runtimeUnavailable) {
@@ -57,7 +59,7 @@ export function registerBunRuntimeInjection(): void {
   // Runs in `--preload` and in `init()`, where a throw would abort startup or make `init()` throw.
   try {
     installDiagnosticsHook();
-    registerBunPlugin(bun);
+    registerBunPlugin(bun, getRuntimeInstrumentations(options));
   } catch (error) {
     marker.runtimeUnavailable = true;
     debug.warn('Failed to register diagnostics-channel injection via Bun.plugin():', error);
@@ -68,9 +70,9 @@ export function registerBunRuntimeInjection(): void {
   debug.log('Registered diagnostics-channel injection via Bun.plugin()');
 }
 
-function registerBunPlugin(bun: BunRuntime): void {
-  const matcher = create(SENTRY_RUNTIME_INSTRUMENTATIONS);
-  const names = [...new Set(SENTRY_RUNTIME_INSTRUMENTATIONS.map(config => config.module.name))].map(name =>
+function registerBunPlugin(bun: BunRuntime, instrumentations: ReturnType<typeof getRuntimeInstrumentations>): void {
+  const matcher = create(instrumentations);
+  const names = [...new Set(instrumentations.map(config => config.module.name))].map(name =>
     name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
   );
   // oxlint-disable-next-line sdk/no-regexp-constructor -- built from escaped config values, not end user input
@@ -81,9 +83,6 @@ function registerBunPlugin(bun: BunRuntime): void {
     setup(build) {
       build.onLoad({ filter }, ({ path }) => {
         const url = pathToFileURL(path).href;
-        if (isUnusedPrismaClient(url)) {
-          return undefined;
-        }
         let moduleName: string | undefined;
         try {
           const [, dir, name, file] = PACKAGE_FILE_REGEXP.exec(path) ?? [];

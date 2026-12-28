@@ -1,8 +1,12 @@
 import { SERVER_ADDRESS } from '@sentry/conventions/attributes';
+import type { Integration } from '@sentry/core';
 import type { ServerRuntimeClientOptions } from '@sentry/core/server';
 import { SDK_VERSION } from '@sentry/core';
 import { ServerRuntimeClient } from '@sentry/core/server';
-import { registerDiagnosticsChannelInjection } from '@sentry/server-runtime-injection/register';
+import {
+  registerDiagnosticsChannelInjection,
+  warnAboutExcludedIntegrations,
+} from '@sentry/server-runtime-injection/register';
 import { setAsyncLocalStorageAsyncContextStrategy } from '@sentry/server-utils';
 import process from 'node:process';
 import type { DenoClientOptions } from './types';
@@ -87,7 +91,15 @@ export class DenoClient extends ServerRuntimeClient<DenoClientOptions> {
       (typeof __SENTRY_CHANNEL_INJECTION__ === 'undefined' || __SENTRY_CHANNEL_INJECTION__) &&
       options.enableRuntimeChannelInjection !== false
     ) {
-      registerDiagnosticsChannelInjection();
+      registerDiagnosticsChannelInjection(options);
+    }
+  }
+
+  /** @inheritDoc */
+  public addIntegration(integration: Integration): void {
+    super.addIntegration(integration);
+    if (typeof __SENTRY_CHANNEL_INJECTION__ === 'undefined' || __SENTRY_CHANNEL_INJECTION__) {
+      warnAboutExcludedIntegrations([integration.name]);
     }
   }
 

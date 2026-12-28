@@ -7,6 +7,7 @@ import {
   dedupeIntegration,
   eventFiltersIntegration,
   functionToStringIntegration,
+  getIntegrationsToSetup,
   hasSpansEnabled,
   linkedErrorsIntegration,
   requestDataIntegration,
@@ -169,7 +170,10 @@ function _init(
     (typeof __SENTRY_CHANNEL_INJECTION__ === 'undefined' || __SENTRY_CHANNEL_INJECTION__) &&
     options.enableRuntimeChannelInjection !== false
   ) {
-    registerBunRuntimeInjection();
+    // Resolved only once, because `integrations` can be a function with side effects.
+    const integrations = getIntegrationsToSetup(options);
+    options.integrations = () => integrations;
+    registerBunRuntimeInjection({ ...options, integrations });
   }
 
   return initNode(options);

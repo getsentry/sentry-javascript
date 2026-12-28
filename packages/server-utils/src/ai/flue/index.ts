@@ -6,6 +6,7 @@ import {
   getActiveSpan,
   getDefaultIsolationScope,
   getIsolationScope,
+  GLOBAL_OBJ,
   LRUMap,
   sentryTraceFromTraceparent,
   startNewTrace,
@@ -59,8 +60,9 @@ function warnIfPiAiNotInstrumented(): void {
   }
   checkedPiAiInstrumentation = true;
 
-  const injected = getOrchestrionInjectedModules();
-  if (piAiModuleNames.some(name => injected.includes(name))) {
+  // The runtime hook leaves out pi-ai without tracing, or when the user excludes it.
+  const expected = [...getOrchestrionInjectedModules(), ...(GLOBAL_OBJ.__SENTRY_ORCHESTRION__?.excludedModules ?? [])];
+  if (piAiModuleNames.some(name => expected.includes(name))) {
     return;
   }
 

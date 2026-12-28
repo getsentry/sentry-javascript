@@ -1,4 +1,4 @@
-import type { ClientOptions, Options, Scope } from '@sentry/core';
+import type { ChannelInjectionOptions, ClientOptions, Options, Scope } from '@sentry/core';
 import type { ServerRuntimeOptions } from '@sentry/core/server';
 import type { NodeTransportOptions } from './transports';
 
@@ -31,9 +31,22 @@ export interface BaseNodeOptions extends ServerRuntimeOptions {
    * Set this to `false` to opt out — for example when the channels are injected at build
    * time via the bundler plugin, or when the runtime module hooks are unavailable.
    *
+   * Set `exclude` to integration names to leave out only their packages, for example to start
+   * faster. All packages stay instrumented when you load `@sentry/node/import` before `init()`,
+   * because it runs without these options. This does not affect packages that a Sentry bundler
+   * plugin instruments at build time.
+   *
+   * When tracing is off, packages that only need tracing are left out, unless you pass their
+   * integration to `integrations`.
+   *
+   * @example
+   * ```js
+   * Sentry.init({ enableRuntimeChannelInjection: { exclude: ['Prisma'] } });
+   * ```
+   *
    * @default true
    */
-  enableRuntimeChannelInjection?: boolean;
+  enableRuntimeChannelInjection?: boolean | ChannelInjectionOptions;
 
   /**
    * Override the runtime name reported in events.

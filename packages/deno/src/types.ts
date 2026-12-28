@@ -1,4 +1,10 @@
-import type { BaseTransportOptions, ClientOptions, Options, TracePropagationTargets } from '@sentry/core';
+import type {
+  BaseTransportOptions,
+  ChannelInjectionOptions,
+  ClientOptions,
+  Options,
+  TracePropagationTargets,
+} from '@sentry/core';
 
 export interface BaseDenoOptions {
   /**
@@ -44,9 +50,22 @@ export interface BaseDenoOptions {
    *
    * Set this to `false` to opt out.
    *
+   * Set `exclude` to integration names to leave out only their packages, for example to start
+   * faster. All packages stay instrumented when you load `@sentry/deno/import` before `init()`,
+   * because it runs without these options. This does not affect packages that a Sentry bundler
+   * plugin instruments at build time.
+   *
+   * When tracing is off, packages that only need tracing are left out, unless you pass their
+   * integration to `integrations`.
+   *
+   * @example
+   * ```js
+   * Sentry.init({ enableRuntimeChannelInjection: { exclude: ['Prisma'] } });
+   * ```
+   *
    * @default true
    */
-  enableRuntimeChannelInjection?: boolean;
+  enableRuntimeChannelInjection?: boolean | ChannelInjectionOptions;
 
   /** Callback that is executed when a fatal global error occurs. */
   onFatalError?(this: void, error: Error): void;

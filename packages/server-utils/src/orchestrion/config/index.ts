@@ -1,12 +1,15 @@
 import type { InstrumentationConfig } from '../apmTypes';
 
+import type { InstrumentedIntegrationName } from '@sentry/core';
 import { uniq } from '@sentry/core';
 
 import { awsSdkConfig } from './aws-sdk';
 import { amqplibConfig } from './amqplib';
 import { anthropicAiConfig } from './anthropic-ai';
+import type { InstrumentedIntegration } from './channel-integration-definitions';
+import { CHANNEL_INTEGRATION_DEFINITIONS } from './channel-integration-definitions';
 import { clickhouseConfig } from './clickhouse';
-import { cronConfig } from './cron';
+import { cronConfig, cronModuleNames } from './cron';
 import { dataloaderConfig } from './dataloader';
 import { expressConfig } from './express';
 import { firebaseConfig } from './firebase';
@@ -30,6 +33,7 @@ import { piDurableConfig } from './pi-durable';
 import { mcpServerConfig } from './mcp-server';
 import { mistralConfig } from './mistral';
 import { openRouterConfig } from './openrouter';
+import { getModuleNames } from './module-names';
 import { mongodbConfig } from './mongodb';
 import { mongooseConfig } from './mongoose';
 import { mysql2Config } from './mysql2';
@@ -37,8 +41,8 @@ import { mysqlConfig } from './mysql';
 import { neonConfig } from './neon';
 import { nestjsConfig } from './nestjs';
 import { nitroConfig } from './nitro';
-import { nodeCronConfig } from './node-cron';
-import { nodeScheduleConfig } from './node-schedule';
+import { nodeCronConfig, nodeCronModuleNames } from './node-cron';
+import { nodeScheduleConfig, nodeScheduleModuleNames } from './node-schedule';
 import { openaiConfig } from './openai';
 import { orpcConfig } from './orpc';
 import { pgConfig } from './pg';
@@ -57,12 +61,11 @@ import { vercelAiConfig } from './vercel-ai';
 
 /**
  * The orchestrion code-transform configs. Every instrumentable library is here
- * so the transform is all-or-nothing: whenever orchestrion is enabled, all of
- * these are injected. The channel LISTENERS may live elsewhere (e.g. the NestJS
+ * so by default all of these are injected whenever orchestrion is enabled. Only
+ * packages that the options exclude, or that no integration needs, are left out
+ * (see {@link INSTRUMENTED_INTEGRATIONS}). The channel LISTENERS may live elsewhere (e.g. the NestJS
  * one lives in `@sentry/nestjs`), but the config that decides what gets
- * transformed is centralized here. The one exception is the runtime loader, which
- * skips the large Prisma 8 client when the current client has no Prisma
- * integration (see `isUnusedPrismaClient` in `@sentry/server-runtime-injection`).
+ * transformed is centralized here.
  *
  * This module MUST stay pure, stateless data. It is loaded in more than one realm
  * at once — the build-time bundler plugin inlines it into the server chunk, while
@@ -153,6 +156,35 @@ export const SENTRY_INSTRUMENTATIONS = /* @__PURE__ */ ((): InstrumentationConfi
  */
 export const SENTRY_RUNTIME_INSTRUMENTATIONS = /* @__PURE__ */ ((): InstrumentationConfig[] =>
   SENTRY_INSTRUMENTATIONS.filter(config => !config.transform))();
+
+type OtherIntegrationName = Exclude<
+  InstrumentedIntegrationName,
+  (typeof CHANNEL_INTEGRATION_DEFINITIONS)[number]['name']
+>;
+
+// These have no entry in `CHANNEL_INTEGRATION_DEFINITIONS`, because bundler-only SDKs must not install them.
+const OTHER_INTEGRATION_MODULES: Record<OtherIntegrationName, readonly string[]> = {
+  CronJob: cronModuleNames,
+  NodeCron: nodeCronModuleNames,
+  NodeSchedule: nodeScheduleModuleNames,
+  Nest: /* @__PURE__ */ getModuleNames(nestjsConfig),
+  Remix: /* @__PURE__ */ getModuleNames(remixConfig),
+  RemixV3: /* @__PURE__ */ getModuleNames(remixV3Config),
+};
+
+/** All integrations that need transformed packages, with these packages. */
+export const INSTRUMENTED_INTEGRATIONS: readonly InstrumentedIntegration[] = /* @__PURE__ */ (() => [
+  ...CHANNEL_INTEGRATION_DEFINITIONS,
+  ...Object.entries(OTHER_INTEGRATION_MODULES).map(([name, modules]) => ({
+    name: name as OtherIntegrationName,
+    modules,
+  })),
+])();
+
+/** The packages that the integrations with the given names need transformed. */
+export function getModuleNamesOfIntegrations(names: readonly string[]): string[] {
+  return INSTRUMENTED_INTEGRATIONS.filter(({ name }) => names.includes(name)).flatMap(({ modules }) => modules);
+}
 
 // `@nestjs/microservices` imports packages like `kafkajs` and `mqtt`, which most apps don't have installed.
 // Bundling it would then fail the build.

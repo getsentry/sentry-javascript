@@ -1,14 +1,19 @@
-import { consoleSandbox, debug, getClient, GLOBAL_OBJ, parseSemver } from '@sentry/core';
+import { consoleSandbox, debug, getClient, GLOBAL_OBJ, hasSpansEnabled, parseSemver } from '@sentry/core';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import * as Module from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { SENTRY_RUNTIME_INSTRUMENTATIONS } from '@sentry/server-utils/orchestrion/config';
 import type { register } from 'node:module';
 import ModulePatch from '@apm-js-collab/tracing-hooks';
 import { initialize, load, resolve, createDiagnosticsPort } from '@apm-js-collab/tracing-hooks/hook-sync.mjs';
 import { setDiagnosticsHook } from '@apm-js-collab/tracing-hooks/lib/diagnostics.js';
+import {
+  getModuleNamesOfIntegrations,
+  INSTRUMENTED_INTEGRATIONS,
+  SENTRY_RUNTIME_INSTRUMENTATIONS,
+} from '@sentry/server-utils/orchestrion/config';
+import type { RuntimeInjectionOptions } from './instrumentations';
 
 type NodeModule = {
   Module: {
@@ -93,29 +98,6 @@ function withDenoFormats(loadHook: Function): Function {
     });
 }
 
-// The `/node_modules/` prefix keeps app files with the same name out.
-const PRISMA_ORM_CLIENT_PATH = '/node_modules/@prisma/orm-family-sql/dist/orm-client.mjs';
-
-/**
- * Whether `url` is the Prisma 8 ORM client while the current client has no Prisma integration. The file is so large
- * that its transform delays startup by hundreds of milliseconds, so it is skipped when nothing listens. Without a
- * client (a preload before `init()`) this is `false`, because the integration can still be added.
- */
-export function isUnusedPrismaClient(url: string): boolean {
-  if (!url.includes(PRISMA_ORM_CLIENT_PATH)) {
-    return false;
-  }
-  const client = getClient();
-  if (!client || client.getIntegrationByName('Prisma')) {
-    return false;
-  }
-  debug.log(
-    '[instrumentation] Not instrumenting Prisma, because the Prisma integration is not enabled. ' +
-      'To get Prisma spans, add `prismaIntegration()` before Prisma loads.',
-  );
-  return true;
-}
-
 /**
  * Emit an always-on warning. Unlike `debug.warn` (gated behind `debug: true`), this reaches every
  * user — otherwise a broken transform silently records no channel-based spans.
@@ -129,6 +111,67 @@ function warn(message: string): void {
 /** As {@link warn}, but appends the bundling/troubleshooting docs link for the build-fix cases. */
 function warnRuntimeUnavailable(message: string): void {
   warn(`${message} See ${BUNDLING_DOCS_URL}`);
+}
+
+const warnedIntegrations = new Set<string>();
+
+/**
+ * The instrumentations to register for a client. This leaves out the packages of the integrations in
+ * `exclude`. Without tracing, it also leaves out the packages of tracing-only integrations, unless the
+ * client has the integration: some of them also capture errors or propagate traces.
+ */
+export function getRuntimeInstrumentations(
+  options: RuntimeInjectionOptions | undefined,
+): typeof SENTRY_RUNTIME_INSTRUMENTATIONS {
+  if (!options) {
+    return SENTRY_RUNTIME_INSTRUMENTATIONS;
+  }
+
+  const exclude = getExclude(options);
+  const unknown = exclude.filter(name => !INSTRUMENTED_INTEGRATIONS.some(integration => integration.name === name));
+  if (unknown.length) {
+    warn(
+      `Unknown integration names in \`enableRuntimeChannelInjection.exclude\`: ${unknown.join(', ')}. ` +
+        `Known names: ${INSTRUMENTED_INTEGRATIONS.map(({ name }) => name).join(', ')}.`,
+    );
+  }
+
+  const unused = hasSpansEnabled(options)
+    ? []
+    : INSTRUMENTED_INTEGRATIONS.filter(
+        ({ name, tracingOnly }) => tracingOnly && !options.integrations.some(integration => integration.name === name),
+      ).map(({ name }) => name);
+
+  const excludedModules = getModuleNamesOfIntegrations([...exclude, ...unused]);
+  (GLOBAL_OBJ.__SENTRY_ORCHESTRION__ ??= {}).excludedModules = excludedModules;
+
+  return SENTRY_RUNTIME_INSTRUMENTATIONS.filter(({ module }) => !excludedModules.includes(module.name));
+}
+
+/** Warns when the runtime hook left out packages that an integration in `names` needs. */
+export function warnAboutExcludedIntegrations(names: string[]): void {
+  const { excludedModules = [], bundler } = GLOBAL_OBJ.__SENTRY_ORCHESTRION__ ?? {};
+  const missing = names.filter(
+    name =>
+      !warnedIntegrations.has(name) &&
+      getModuleNamesOfIntegrations([name]).some(
+        moduleName => excludedModules.includes(moduleName) && !(bundler instanceof Set && bundler.has(moduleName)),
+      ),
+  );
+  if (!missing.length) {
+    return;
+  }
+
+  missing.forEach(name => warnedIntegrations.add(name));
+  warn(
+    `These integrations were added too late, so their packages are not instrumented: ${missing.join(', ')}. ` +
+      'Add them to `integrations` in the first `Sentry.init()` call, and do not list them in ' +
+      '`enableRuntimeChannelInjection.exclude`.',
+  );
+}
+
+function getExclude({ enableRuntimeChannelInjection }: RuntimeInjectionOptions): readonly string[] {
+  return (typeof enableRuntimeChannelInjection === 'object' && enableRuntimeChannelInjection.exclude) || [];
 }
 
 // A systemic transformer failure breaks every module, so the "bundled" fix is stated once.
@@ -235,12 +278,22 @@ export function installDiagnosticsHook(): void {
  *
  * Libraries imported *after* this call publish the `tracingChannel` events that
  * the channel-based integrations subscribe to.
+ *
+ * `options` are the resolved client options, which decide the packages to leave out. Only the first
+ * call registers the hooks. The `--import` entry runs before `init()` and has no options, so it
+ * instruments all packages.
  */
-export function registerDiagnosticsChannelInjection(): void {
+export function registerDiagnosticsChannelInjection(options?: RuntimeInjectionOptions): void {
   const marker = (GLOBAL_OBJ.__SENTRY_ORCHESTRION__ ??= {});
 
   // Already hooked, or we already ran and found runtime injection unavailable (and warned once).
   if (marker.runtime || marker.runtimeUnavailable) {
+    if (options) {
+      const exclude = getExclude(options);
+      warnAboutExcludedIntegrations(
+        options.integrations.map(({ name }) => name).filter(name => !exclude.includes(name)),
+      );
+    }
     return;
   }
 
@@ -251,6 +304,8 @@ export function registerDiagnosticsChannelInjection(): void {
   // we build against, hence the cast.
   const mod = Module as unknown as NodeModule;
 
+  const instrumentations = getRuntimeInstrumentations(options);
+
   installDiagnosticsHook();
 
   // runs both at `--import` time and (synchronously) inside `Sentry.init()`,
@@ -259,11 +314,9 @@ export function registerDiagnosticsChannelInjection(): void {
   // incompatibility) we warn and continue without channel injection.
   try {
     if (typeof mod.registerHooks === 'function' && stableSyncHooks) {
-      initialize({ instrumentations: SENTRY_RUNTIME_INSTRUMENTATIONS });
+      initialize({ instrumentations });
       const filesLoadedByHook = new Map<string, string>();
-      const loadUnlessUnused = (url: string, context: unknown, nextLoad: Function): unknown =>
-        isUnusedPrismaClient(url) ? nextLoad(url, context) : load(url, context, nextLoad);
-      const loadHook = globalAny.Deno ? withDenoFormats(loadUnlessUnused) : loadUnlessUnused;
+      const loadHook = globalAny.Deno ? withDenoFormats(load) : load;
       mod.registerHooks({
         resolve,
         load: (url: string, context: { format?: string }, nextLoad: Function) => {
@@ -287,7 +340,7 @@ export function registerDiagnosticsChannelInjection(): void {
       // Custom require hooks bypass load. Avoid transforming files twice when load already handled them.
       const prototype = mod.Module.prototype;
       const originalCompile = prototype._compile;
-      new ModulePatch({ instrumentations: SENTRY_RUNTIME_INSTRUMENTATIONS }).patch();
+      new ModulePatch({ instrumentations }).patch();
       const patchedCompile = prototype._compile;
       prototype._compile = function (content, filename, ...args) {
         const url = pathToFileURL(filename).href;
@@ -295,7 +348,7 @@ export function registerDiagnosticsChannelInjection(): void {
         filesLoadedByHook.delete(url);
         const alreadyTransformed =
           loadedSourceHash !== undefined && loadedSourceHash === createHash('sha256').update(content).digest('hex');
-        const compile = alreadyTransformed || isUnusedPrismaClient(url) ? originalCompile : patchedCompile;
+        const compile = alreadyTransformed ? originalCompile : patchedCompile;
         return compile.call(this, content, filename, ...args);
       };
       debug.log('Registered diagnostics-channel injection via Module.registerHooks()');
@@ -356,7 +409,7 @@ export function registerDiagnosticsChannelInjection(): void {
 
       mod.register(hookSpecifier, {
         parentURL,
-        data: { instrumentations: SENTRY_RUNTIME_INSTRUMENTATIONS, diagnosticsPort },
+        data: { instrumentations, diagnosticsPort },
         transferList: [diagnosticsPort],
       });
 
@@ -365,7 +418,7 @@ export function registerDiagnosticsChannelInjection(): void {
       // are resolved through the CJS machinery and never reach the ESM
       // register hook, so without this patch the file we want to instrument
       // loads untransformed.
-      new ModulePatch({ instrumentations: SENTRY_RUNTIME_INSTRUMENTATIONS }).patch();
+      new ModulePatch({ instrumentations }).patch();
       debug.log('Registered diagnostics-channel injection via Module.register()');
     } else {
       marker.runtimeUnavailable = true;

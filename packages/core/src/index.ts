@@ -585,6 +585,7 @@ export type {
   ReactComponentAnnotationOptions,
   ResolveSourceMapHook,
 } from './build-time-plugins/buildTimeOptionsBase';
+export type { ChannelInjectionOptions, InstrumentedIntegrationName } from './types/channelInjection';
 export type { RandomSafeContextRunner as _INTERNAL_RandomSafeContextRunner } from './utils/randomSafeContext';
 export {
   withRandomSafeContext as _INTERNAL_withRandomSafeContext,

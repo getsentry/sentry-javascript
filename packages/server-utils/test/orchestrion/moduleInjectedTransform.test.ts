@@ -2,9 +2,11 @@ import { createCodeTransformer } from '@apm-js-collab/code-transformer-bundler-p
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { Integration } from '@sentry/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as barrel from '../../src/index';
-import { SENTRY_INSTRUMENTATIONS } from '../../src/orchestrion/config';
+import { getTracingIntegrations } from '../../src/integrations';
+import { INSTRUMENTED_INTEGRATIONS, SENTRY_INSTRUMENTATIONS } from '../../src/orchestrion/config';
 import {
   CHANNEL_INTEGRATION_DEFINITIONS,
   subscriberExportForModule,
@@ -36,6 +38,20 @@ describe('channel integration definitions', () => {
     for (const { exportName } of CHANNEL_INTEGRATION_DEFINITIONS) {
       expect(typeof (barrel as Record<string, unknown>)[exportName]).toBe('function');
     }
+  });
+
+  it('has the name and tracing-only flag of the real integrations', () => {
+    const factories = barrel as unknown as Record<string, () => Integration>;
+    for (const { name, exportName } of CHANNEL_INTEGRATION_DEFINITIONS) {
+      expect(factories[exportName]?.().name).toBe(name);
+    }
+
+    const tracingOnly = INSTRUMENTED_INTEGRATIONS.filter(i => i.tracingOnly).map(i => i.name);
+    expect(tracingOnly.sort()).toEqual(
+      getTracingIntegrations()
+        .map(i => i.name)
+        .sort(),
+    );
   });
 
   it('covers every instrumented module that has a channel-subscriber integration', () => {

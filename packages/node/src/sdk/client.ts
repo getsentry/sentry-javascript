@@ -2,6 +2,7 @@ import { SERVER_ADDRESS } from '@sentry/conventions/attributes';
 import * as os from 'node:os';
 import type { Tracer } from '@opentelemetry/api';
 import { trace } from '@opentelemetry/api';
+import type { Integration } from '@sentry/core';
 import type { ServerRuntimeClientOptions } from '@sentry/core/server';
 import {
   _INTERNAL_clearAiProviderSkips,
@@ -17,7 +18,10 @@ import {
   type SentryTracerProvider,
   setOpenTelemetryContextAsyncContextStrategy,
 } from '@sentry/opentelemetry';
-import { registerDiagnosticsChannelInjection } from '@sentry/server-runtime-injection/register';
+import {
+  registerDiagnosticsChannelInjection,
+  warnAboutExcludedIntegrations,
+} from '@sentry/server-runtime-injection/register';
 import { setAsyncLocalStorageAsyncContextStrategy } from '@sentry/server-utils';
 import { isMainThread, threadId } from 'worker_threads';
 import { DEBUG_BUILD } from '../debug-build';
@@ -102,7 +106,15 @@ export class NodeClient extends ServerRuntimeClient<NodeClientOptions> {
       (typeof __SENTRY_CHANNEL_INJECTION__ === 'undefined' || __SENTRY_CHANNEL_INJECTION__) &&
       options.enableRuntimeChannelInjection !== false
     ) {
-      registerDiagnosticsChannelInjection();
+      registerDiagnosticsChannelInjection(options);
+    }
+  }
+
+  /** @inheritDoc */
+  public addIntegration(integration: Integration): void {
+    super.addIntegration(integration);
+    if (typeof __SENTRY_CHANNEL_INJECTION__ === 'undefined' || __SENTRY_CHANNEL_INJECTION__) {
+      warnAboutExcludedIntegrations([integration.name]);
     }
   }
 

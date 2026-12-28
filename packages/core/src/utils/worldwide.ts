@@ -71,6 +71,11 @@ export type InternalGlobal = {
      */
     runtimeFiles?: Record<string, string>;
     /**
+     * Module names that the runtime hook does not transform, because `init()` excluded them or
+     * tracing is off. Set when the hook is registered.
+     */
+    excludedModules?: string[];
+    /**
      * Module names recorded as each bundler-transformed module loads (the
      * injected snippet calls `orchestrionModuleInjected`). The bundler plugin's
      * entry banner ensures an empty `Set` at boot, so a defined set — even
