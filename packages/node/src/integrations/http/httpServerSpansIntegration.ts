@@ -42,6 +42,7 @@ import type { HttpIncomingMessage, HttpServerResponse } from '@sentry/core/serve
 import {
   _INTERNAL_willSampleOutSpan,
   DEFAULT_IGNORE_STATUS_CODES,
+  filterCollectedUserAgent,
   getClientIPAddress,
   processHttpServerTransactionEvent,
 } from '@sentry/core/server';
@@ -373,7 +374,7 @@ function getIncomingRequestAttributes(
     [URL_FULL]: filterCollectedUrl(fullUrl, client),
     [URL_QUERY]: filterCollectedUrlQuery(getUrlQuery(urlObj?.search), client),
     [URL_FRAGMENT]: filterCollectedUrlFragment(getUrlFragment(urlObj?.hash), client),
-    [USER_AGENT_ORIGINAL]: headers['user-agent'],
+    [USER_AGENT_ORIGINAL]: filterCollectedUserAgent(headers['user-agent'], client),
     [URL_SCHEME]: fullUrl.startsWith('https') ? 'https' : 'http',
     [SERVER_ADDRESS]: host?.replace(/^(.*)(:[0-9]{1,5})/, '$1') || 'localhost',
     [NETWORK_PROTOCOL_NAME]: 'http',

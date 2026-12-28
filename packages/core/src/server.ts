@@ -49,6 +49,7 @@ export {
 export { recordRequestSession, startRequestSession } from './integrations/http/record-request-session';
 export { willSampleOutSpan as _INTERNAL_willSampleOutSpan } from './tracing/sampling';
 export { getClientIPAddress } from './utils/clientIPAddress';
+export { filterCollectedUserAgent } from './utils/data-collection/filterCollectedUserAgent';
 export { addOutgoingRequestBreadcrumb } from './integrations/http/add-outgoing-request-breadcrumb';
 export {
   getRequestUrl,

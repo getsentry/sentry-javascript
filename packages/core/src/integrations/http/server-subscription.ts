@@ -85,6 +85,7 @@ import {
   filterCollectedUrlFragment,
   filterCollectedUrlQuery,
 } from '../../utils/data-collection/filterCollectedUrl';
+import { filterCollectedUserAgent } from '../../utils/data-collection/filterCollectedUserAgent';
 import { getClientIPAddress } from '../../utils/clientIPAddress';
 
 // Tree-shakable guard to remove all code related to tracing
@@ -468,7 +469,7 @@ function getIncomingRequestAttributes(
     [URL_FRAGMENT]: filterCollectedUrlFragment(getUrlFragment(urlObj?.hash), client),
     [NETWORK_PROTOCOL_NAME]: 'http',
     [NETWORK_PROTOCOL_VERSION]: httpVersion,
-    [USER_AGENT_ORIGINAL]: headers['user-agent'],
+    [USER_AGENT_ORIGINAL]: filterCollectedUserAgent(headers['user-agent'], client),
     [URL_SCHEME]: fullUrl.startsWith('https') ? 'https' : 'http',
     [NETWORK_TRANSPORT]: httpVersion?.toUpperCase() === 'QUIC' ? 'udp' : 'tcp',
     [HTTP_REQUEST_BODY_SIZE]: getContentLengthFromHeaders(headers),
