@@ -29,9 +29,18 @@ import {
   HTTP_RESPONSE_STATUS_TEXT,
 } from '@sentry/conventions/attributes';
 import { HTTP_SERVER } from '@sentry/conventions/op';
-import type { Event, Integration, IntegrationFn, Span, SpanAttributes, SpanStatus } from '@sentry/core';
+import type {
+  Event,
+  Integration,
+  IntegrationFn,
+  RequestEventData,
+  Span,
+  SpanAttributes,
+  SpanStatus,
+} from '@sentry/core';
 import type { HttpIncomingMessage, HttpServerResponse } from '@sentry/core/server';
 import {
+  _INTERNAL_willSampleOutSpan,
   DEFAULT_IGNORE_STATUS_CODES,
   getClientIPAddress,
   processHttpServerTransactionEvent,
@@ -46,6 +55,7 @@ import {
   getHostFromHeaders,
   parseStringToURLObject,
   SPAN_STATUS_ERROR,
+  spanIsSampled,
   stripUrlQueryAndFragment,
   isTracingSuppressed,
   bindScopeToEmitter,
@@ -154,21 +164,25 @@ const _httpServerSpansIntegration = ((options: HttpServerSpansIntegrationOptions
           const fullUrl = normalizedRequest.url || request.url || '/';
           const urlObj = parseStringToURLObject(fullUrl);
 
-          const headers = request.headers;
-          const userAgent = headers['user-agent'];
-          const httpVersion = request.httpVersion;
-          const host = getHostFromHeaders(headers);
-          const hostname = host?.replace(/^(.*)(:[0-9]{1,5})/, '$1') || 'localhost';
-
-          const scheme = fullUrl.startsWith('https') ? 'https' : 'http';
-
           const requestMethod = normalizedRequest.method || request.method?.toUpperCase();
           const method = requestMethod || 'GET';
           const httpTargetWithoutQueryFragment = urlObj ? urlObj.pathname : stripUrlQueryAndFragment(fullUrl);
           const bestEffortTransactionName = `${method} ${httpTargetWithoutQueryFragment}`;
 
-          const query = getUrlQuery(urlObj?.search);
-          const fragment = getUrlFragment(urlObj?.hash);
+          // Framework instrumentation reads these from the root span, also when it is not sampled.
+          const attributes: SpanAttributes = {
+            [SENTRY_OP]: HTTP_SERVER,
+            [SENTRY_SEGMENT_NAME_SOURCE]: 'url',
+            [SENTRY_ORIGIN]: 'auto.http.http_server',
+            [URL_PATH]: httpTargetWithoutQueryFragment,
+            [HTTP_REQUEST_METHOD]: normalizedRequest.method,
+          };
+          if (!_INTERNAL_willSampleOutSpan()) {
+            Object.assign(
+              attributes,
+              getIncomingRequestAttributes(request, normalizedRequest, fullUrl, urlObj, client),
+            );
+          }
 
           return startSpanManual(
             {
@@ -177,27 +191,7 @@ const _httpServerSpansIntegration = ((options: HttpServerSpansIntegrationOptions
               name: hasSpanStreamingEnabled(client)
                 ? requestMethod || HTTP_SPAN_NAME_FALLBACK
                 : bestEffortTransactionName,
-              attributes: {
-                // Sentry specific attributes
-                [SENTRY_KIND]: 'server',
-                [SENTRY_OP]: HTTP_SERVER,
-                [SENTRY_SEGMENT_NAME_SOURCE]: 'url',
-                [SENTRY_ORIGIN]: 'auto.http.http_server',
-                [SENTRY_HTTP_PREFETCH]: isKnownPrefetchRequest(request) || undefined,
-                [URL_FULL]: filterCollectedUrl(fullUrl, client),
-                [URL_PATH]: urlObj?.pathname ?? httpTargetWithoutQueryFragment,
-                [URL_QUERY]: filterCollectedUrlQuery(query, client),
-                [URL_FRAGMENT]: filterCollectedUrlFragment(fragment, client),
-                [HTTP_REQUEST_METHOD]: normalizedRequest.method,
-                [USER_AGENT_ORIGINAL]: userAgent,
-                [URL_SCHEME]: scheme,
-                [SERVER_ADDRESS]: hostname,
-                [NETWORK_PROTOCOL_NAME]: 'http',
-                [NETWORK_PROTOCOL_VERSION]: httpVersion,
-                [NETWORK_TRANSPORT]: httpVersion?.toUpperCase() === 'QUIC' ? 'udp' : 'tcp',
-                [HTTP_REQUEST_BODY_SIZE]: getContentLengthFromHeaders(request.headers),
-                ...httpHeadersToSpanAttributes(normalizedRequest.headers || {}, client.getDataCollectionOptions()),
-              },
+              attributes,
             },
             span => {
               safeCallback(
@@ -221,12 +215,16 @@ const _httpServerSpansIntegration = ((options: HttpServerSpansIntegrationOptions
 
                 isEnded = true;
 
-                const newAttributes = getIncomingRequestAttributesOnResponse(
-                  request,
-                  response,
-                  client.getDataCollectionOptions().userInfo,
-                );
-                span.setAttributes(newAttributes);
+                span.setAttribute(HTTP_RESPONSE_STATUS_CODE, response.statusCode);
+                if (spanIsSampled(span)) {
+                  span.setAttributes(
+                    getIncomingRequestAttributesOnResponse(
+                      request,
+                      response,
+                      client.getDataCollectionOptions().userInfo,
+                    ),
+                  );
+                }
                 span.setStatus(status);
                 if (onSpanEnd) {
                   // A hook that throws must not skip `span.end()` or crash the process from the
@@ -359,6 +357,33 @@ function shouldIgnoreSpansForIncomingRequest(
   return false;
 }
 
+function getIncomingRequestAttributes(
+  request: HttpIncomingMessage,
+  normalizedRequest: RequestEventData,
+  fullUrl: string,
+  urlObj: ReturnType<typeof parseStringToURLObject>,
+  client: NodeClient,
+): SpanAttributes {
+  const { headers, httpVersion } = request;
+  const host = getHostFromHeaders(headers);
+
+  return {
+    [SENTRY_KIND]: 'server',
+    [SENTRY_HTTP_PREFETCH]: isKnownPrefetchRequest(request) || undefined,
+    [URL_FULL]: filterCollectedUrl(fullUrl, client),
+    [URL_QUERY]: filterCollectedUrlQuery(getUrlQuery(urlObj?.search), client),
+    [URL_FRAGMENT]: filterCollectedUrlFragment(getUrlFragment(urlObj?.hash), client),
+    [USER_AGENT_ORIGINAL]: headers['user-agent'],
+    [URL_SCHEME]: fullUrl.startsWith('https') ? 'https' : 'http',
+    [SERVER_ADDRESS]: host?.replace(/^(.*)(:[0-9]{1,5})/, '$1') || 'localhost',
+    [NETWORK_PROTOCOL_NAME]: 'http',
+    [NETWORK_PROTOCOL_VERSION]: httpVersion,
+    [NETWORK_TRANSPORT]: httpVersion?.toUpperCase() === 'QUIC' ? 'udp' : 'tcp',
+    [HTTP_REQUEST_BODY_SIZE]: getContentLengthFromHeaders(headers),
+    ...httpHeadersToSpanAttributes(normalizedRequest.headers || {}, client.getDataCollectionOptions()),
+  };
+}
+
 function getIncomingRequestAttributesOnResponse(
   request: HttpIncomingMessage,
   response: HttpServerResponse,
@@ -367,10 +392,8 @@ function getIncomingRequestAttributesOnResponse(
   // take socket from the request,
   // since it may be detached from the response object in keep-alive mode
   const { socket } = request;
-  const { statusCode } = response;
 
   const newAttributes: SpanAttributes = {
-    [HTTP_RESPONSE_STATUS_CODE]: statusCode,
     // HTTP/2 has no status text, and reading it emits a process warning.
     [HTTP_RESPONSE_STATUS_TEXT]: request.httpVersion === '2.0' ? undefined : response.statusMessage?.toUpperCase(),
   };

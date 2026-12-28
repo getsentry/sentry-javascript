@@ -91,6 +91,22 @@ describe('express error handling', () => {
         runner.makeRequest('get', '/test/express/123', { expectError: true });
         await runner.completed();
       });
+
+      test('sends the route and the sampling decision of the unsampled request in the trace header', async () => {
+        const runner = createRunner()
+          .expectHeader({
+            event: {
+              trace: expect.objectContaining({
+                transaction: 'GET /test/express/:id',
+                sampled: 'false',
+                sample_rate: '0',
+              }),
+            },
+          })
+          .start();
+        runner.makeRequest('get', '/test/express/123', { expectError: true });
+        await runner.completed();
+      });
     });
   });
 
