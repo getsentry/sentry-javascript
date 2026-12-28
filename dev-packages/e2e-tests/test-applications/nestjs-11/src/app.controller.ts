@@ -8,6 +8,7 @@ import { ExampleExceptionGlobalFilter } from './example-global-filter.exception'
 import { ExampleExceptionLocalFilter } from './example-local-filter.exception';
 import { ExampleLocalFilter } from './example-local.filter';
 import { ExampleGuard } from './example.guard';
+import { UndecoratedFilter, UndecoratedGuard, UndecoratedInterceptor, UndecoratedPipe } from './undecorated-components';
 
 @Controller()
 @UseFilters(ExampleLocalFilter)
@@ -115,6 +116,19 @@ export class AppController {
   @Get('test-service-canActivate')
   testServiceWithCanActivate() {
     return this.appService.canActivate();
+  }
+
+  @Get('test-undecorated-components/:id')
+  @UseGuards(UndecoratedGuard)
+  @UseInterceptors(UndecoratedInterceptor)
+  testUndecoratedComponents(@Param('id', UndecoratedPipe) id: string) {
+    return { id };
+  }
+
+  @Get('test-undecorated-filter')
+  @UseFilters(UndecoratedFilter)
+  testUndecoratedFilter() {
+    throw new Error('Thrown for the undecorated filter');
   }
 
   @Get('test-function-name')
