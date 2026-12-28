@@ -1,5 +1,5 @@
 <script lang="ts">
-  export let data
+  export let data;
 </script>
 
 <h1>Type Assertion</h1>
@@ -9,6 +9,4 @@
   see https://github.com/getsentry/sentry-javascript/issues/9318
 </p>
 
-<p>
-  Message: {data.msg}
-</p>
+<p>Message: {data.msg}</p>

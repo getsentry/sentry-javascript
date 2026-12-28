@@ -155,14 +155,12 @@ describe('mysql auto instrumentation', () => {
       env: {},
       flags: [],
       origin: CHANNEL_ORIGIN,
-      failsOnEsm: false,
     },
     {
       label: 'diagnostics-channel (--import @sentry/node/import)',
       env: {},
       flags: ['--import', '@sentry/node/import'],
       origin: CHANNEL_ORIGIN,
-      failsOnEsm: false,
     },
   ] as const;
 
@@ -195,7 +193,7 @@ describe('mysql auto instrumentation', () => {
     ],
   ] as const;
 
-  for (const { label, env, flags, origin, failsOnEsm } of CASES) {
+  for (const { label, env, flags, origin } of CASES) {
     describe(label, () => {
       for (const [scenario, description, spanOverride] of SCENARIOS) {
         // Deno: the query spans of a pool connection are not parented to the active span.
@@ -221,51 +219,43 @@ describe('mysql auto instrumentation', () => {
             });
           },
           {
-            failsOnEsm: failsOnEsm || failsOnDeno,
+            failsOnEsm: failsOnDeno,
             failsOnCjs: failsOnDeno,
           },
         );
       }
 
-      createEsmAndCjsTests(
-        __dirname,
-        'scenario-streamContext.mjs',
-        'instrument.mjs',
-        (createTestRunner, test) => {
-          test('should run streamed query listeners with the parent context active', async () => {
-            await createTestRunner()
-              .withFlags(...flags)
-              .withEnv({ ...env, MYSQL_PORT: String(mysqlPort) })
-              .expect({
-                span: (container): void => {
-                  const transactionSpanId = container.items.find(span => span.is_segment)?.span_id;
-                  const spans = container.items;
-                  const mysqlSpan = spans.find(
-                    span => span.attributes[DB_QUERY_TEXT]?.value === 'SELECT ? + ? AS solution',
-                  );
-                  const listenerSpan = spans.find(span => span.name === 'listener-child');
-                  const innerSpan = spans.find(span => span.name === 'inner-span');
+      createEsmAndCjsTests(__dirname, 'scenario-streamContext.mjs', 'instrument.mjs', (createTestRunner, test) => {
+        test('should run streamed query listeners with the parent context active', async () => {
+          await createTestRunner()
+            .withFlags(...flags)
+            .withEnv({ ...env, MYSQL_PORT: String(mysqlPort) })
+            .expect({
+              span: (container): void => {
+                const transactionSpanId = container.items.find(span => span.is_segment)?.span_id;
+                const spans = container.items;
+                const mysqlSpan = spans.find(
+                  span => span.attributes[DB_QUERY_TEXT]?.value === 'SELECT ? + ? AS solution',
+                );
+                const listenerSpan = spans.find(span => span.name === 'listener-child');
+                const innerSpan = spans.find(span => span.name === 'inner-span');
 
-                  expect(transactionSpanId).toBeDefined();
-                  expect(mysqlSpan).toBeDefined();
-                  expect(listenerSpan).toBeDefined();
-                  expect(innerSpan).toBeDefined();
+                expect(transactionSpanId).toBeDefined();
+                expect(mysqlSpan).toBeDefined();
+                expect(listenerSpan).toBeDefined();
+                expect(innerSpan).toBeDefined();
 
-                  // The span created inside the stream `end` listener is parented to the transaction
-                  // (the context active when the query was issued), not to the query span.
-                  expect(listenerSpan?.parent_span_id).toBe(transactionSpanId);
-                  expect(listenerSpan?.parent_span_id).not.toBe(mysqlSpan?.span_id);
-                  expect(innerSpan?.parent_span_id).toBe(transactionSpanId);
-                },
-              })
-              .start()
-              .completed();
-          });
-        },
-        {
-          failsOnEsm,
-        },
-      );
+                // The span created inside the stream `end` listener is parented to the transaction
+                // (the context active when the query was issued), not to the query span.
+                expect(listenerSpan?.parent_span_id).toBe(transactionSpanId);
+                expect(listenerSpan?.parent_span_id).not.toBe(mysqlSpan?.span_id);
+                expect(innerSpan?.parent_span_id).toBe(transactionSpanId);
+              },
+            })
+            .start()
+            .completed();
+        });
+      });
     });
   }
 });

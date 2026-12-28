@@ -1,4 +1,4 @@
-import { compressSync, EncodeUTF8, strToU8, Zlib } from 'fflate';
+import { EncodeUTF8, Zlib } from 'fflate';
 
 /**
  * A stateful compressor that can be used to batch compress events.
@@ -77,13 +77,6 @@ export class Compressor {
     // Fake an array by adding a `[`
     this.stream.push('[');
   }
-}
-
-/**
- * Compress a string.
- */
-export function compress(data: string): Uint8Array {
-  return compressSync(strToU8(data));
 }
 
 function mergeUInt8Arrays(chunks: Uint8Array[]): Uint8Array {

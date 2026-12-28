@@ -10,11 +10,7 @@ import {
 sentryTest.skip(shouldSkipFeatureFlagsTest());
 
 sentryTest('GrowthBook onError: basic eviction/update and no async tasks', async ({ getLocalTestUrl, page }) => {
-  await page.route(/^https:\/\/dsn\.ingest\.sentry\.io\//, route => {
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'test-id' }) });
-  });
-
-  const url = await getLocalTestUrl({ testDir: __dirname, skipDsnRouteHandler: true });
+  const url = await getLocalTestUrl({ testDir: __dirname });
   await page.goto(url);
 
   await page.evaluate(bufferSize => {

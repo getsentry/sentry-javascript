@@ -6,7 +6,6 @@ if (process.env.TEST_ENV !== 'production') {
 
 const config = getPlaywrightConfig({
   startCommand: 'pnpm start',
-  port: 3030,
 });
 
 export default config;

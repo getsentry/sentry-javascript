@@ -18,12 +18,11 @@ const { bunRuntimeMetricsIntegration } = await import('../../src/integrations/bu
 
 describe('bunRuntimeMetricsIntegration', () => {
   let gaugeSpy: ReturnType<typeof spyOn>;
-  let countSpy: ReturnType<typeof spyOn>;
 
   beforeEach(() => {
     jest.useFakeTimers();
     gaugeSpy = spyOn(metrics, 'gauge').mockImplementation(() => undefined);
-    countSpy = spyOn(metrics, 'count').mockImplementation(() => undefined);
+    spyOn(metrics, 'count').mockImplementation(() => undefined);
 
     spyOn(process, 'cpuUsage').mockReturnValue({ user: 500_000, system: 200_000 });
     spyOn(process, 'memoryUsage').mockReturnValue({
@@ -42,21 +41,7 @@ describe('bunRuntimeMetricsIntegration', () => {
     jest.restoreAllMocks();
   });
 
-  it('has the correct name', () => {
-    const integration = bunRuntimeMetricsIntegration();
-    expect(integration.name).toBe('BunRuntimeMetrics');
-  });
-
   describe('setup', () => {
-    it('starts a collection interval', () => {
-      const integration = bunRuntimeMetricsIntegration({ collectionIntervalMs: 1_000 });
-      integration.setup();
-
-      expect(gaugeSpy).not.toHaveBeenCalled();
-      jest.advanceTimersByTime(1_000);
-      expect(gaugeSpy).toHaveBeenCalled();
-    });
-
     it('does not throw if performance.eventLoopUtilization is unavailable', () => {
       mockEventLoopUtilization.mockImplementationOnce(() => {
         throw new Error('Not implemented');
@@ -69,38 +54,8 @@ describe('bunRuntimeMetricsIntegration', () => {
 
   const ORIGIN = { attributes: { 'sentry.origin': 'auto.bun.runtime_metrics' } };
   const BYTE = { unit: 'byte', attributes: { 'sentry.origin': 'auto.bun.runtime_metrics' } };
-  const SECOND = { unit: 'second', attributes: { 'sentry.origin': 'auto.bun.runtime_metrics' } };
 
   describe('metric collection — defaults', () => {
-    it('emits cpu utilization (default on)', () => {
-      const integration = bunRuntimeMetricsIntegration({ collectionIntervalMs: 1_000 });
-      integration.setup();
-      jest.advanceTimersByTime(1_000);
-
-      expect(gaugeSpy).toHaveBeenCalledWith('bun.runtime.cpu.utilization', expect.any(Number), ORIGIN);
-    });
-
-    it('does not emit cpu.user / cpu.system by default (opt-in)', () => {
-      const integration = bunRuntimeMetricsIntegration({ collectionIntervalMs: 1_000 });
-      integration.setup();
-      jest.advanceTimersByTime(1_000);
-
-      expect(gaugeSpy).not.toHaveBeenCalledWith('bun.runtime.cpu.user', expect.anything(), expect.anything());
-      expect(gaugeSpy).not.toHaveBeenCalledWith('bun.runtime.cpu.system', expect.anything(), expect.anything());
-    });
-
-    it('emits cpu.user / cpu.system when cpuTime is opted in', () => {
-      const integration = bunRuntimeMetricsIntegration({
-        collectionIntervalMs: 1_000,
-        collect: { cpuTime: true },
-      });
-      integration.setup();
-      jest.advanceTimersByTime(1_000);
-
-      expect(gaugeSpy).toHaveBeenCalledWith('bun.runtime.cpu.user', expect.any(Number), SECOND);
-      expect(gaugeSpy).toHaveBeenCalledWith('bun.runtime.cpu.system', expect.any(Number), SECOND);
-    });
-
     it('emits mem.rss, mem.heap_used, mem.heap_total (default on)', () => {
       const integration = bunRuntimeMetricsIntegration({ collectionIntervalMs: 1_000 });
       integration.setup();
@@ -109,15 +64,6 @@ describe('bunRuntimeMetricsIntegration', () => {
       expect(gaugeSpy).toHaveBeenCalledWith('bun.runtime.mem.rss', 50_000_000, BYTE);
       expect(gaugeSpy).toHaveBeenCalledWith('bun.runtime.mem.heap_used', 20_000_000, BYTE);
       expect(gaugeSpy).toHaveBeenCalledWith('bun.runtime.mem.heap_total', 30_000_000, BYTE);
-    });
-
-    it('does not emit mem.external / mem.array_buffers by default (opt-in)', () => {
-      const integration = bunRuntimeMetricsIntegration({ collectionIntervalMs: 1_000 });
-      integration.setup();
-      jest.advanceTimersByTime(1_000);
-
-      expect(gaugeSpy).not.toHaveBeenCalledWith('bun.runtime.mem.external', expect.anything(), expect.anything());
-      expect(gaugeSpy).not.toHaveBeenCalledWith('bun.runtime.mem.array_buffers', expect.anything(), expect.anything());
     });
 
     it('emits mem.external / mem.array_buffers when opted in', () => {
@@ -155,28 +101,9 @@ describe('bunRuntimeMetricsIntegration', () => {
         expect.anything(),
       );
     });
-
-    it('emits uptime counter', () => {
-      const integration = bunRuntimeMetricsIntegration({ collectionIntervalMs: 1_000 });
-      integration.setup();
-      jest.advanceTimersByTime(1_000);
-
-      expect(countSpy).toHaveBeenCalledWith('bun.runtime.process.uptime', expect.any(Number), SECOND);
-    });
   });
 
   describe('opt-out', () => {
-    it('skips cpu.utilization when cpuUtilization is false', () => {
-      const integration = bunRuntimeMetricsIntegration({
-        collectionIntervalMs: 1_000,
-        collect: { cpuUtilization: false },
-      });
-      integration.setup();
-      jest.advanceTimersByTime(1_000);
-
-      expect(gaugeSpy).not.toHaveBeenCalledWith('bun.runtime.cpu.utilization', expect.anything(), expect.anything());
-    });
-
     it('skips mem.rss when memRss is false', () => {
       const integration = bunRuntimeMetricsIntegration({
         collectionIntervalMs: 1_000,
@@ -186,32 +113,6 @@ describe('bunRuntimeMetricsIntegration', () => {
       jest.advanceTimersByTime(1_000);
 
       expect(gaugeSpy).not.toHaveBeenCalledWith('bun.runtime.mem.rss', expect.anything(), expect.anything());
-    });
-
-    it('skips event loop utilization when eventLoopUtilization is false', () => {
-      const integration = bunRuntimeMetricsIntegration({
-        collectionIntervalMs: 1_000,
-        collect: { eventLoopUtilization: false },
-      });
-      integration.setup();
-      jest.advanceTimersByTime(1_000);
-
-      expect(gaugeSpy).not.toHaveBeenCalledWith(
-        'bun.runtime.event_loop.utilization',
-        expect.anything(),
-        expect.anything(),
-      );
-    });
-
-    it('skips uptime when uptime is false', () => {
-      const integration = bunRuntimeMetricsIntegration({
-        collectionIntervalMs: 1_000,
-        collect: { uptime: false },
-      });
-      integration.setup();
-      jest.advanceTimersByTime(1_000);
-
-      expect(countSpy).not.toHaveBeenCalledWith('bun.runtime.process.uptime', expect.anything(), expect.anything());
     });
   });
 

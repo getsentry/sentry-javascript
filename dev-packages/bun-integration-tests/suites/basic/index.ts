@@ -8,10 +8,15 @@ Sentry.init({
 
 const server = Bun.serve({
   port: 0,
+  routes: {
+    '/users/:id/error': () => {
+      throw new Error('This is a test error from a Bun route');
+    },
+  },
   fetch(request) {
     const url = new URL(request.url);
 
-    if (url.pathname === '/error') {
+    if (url.pathname.endsWith('/error')) {
       throw new Error('This is a test error from the Bun integration tests');
     }
 

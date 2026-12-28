@@ -1,13 +1,18 @@
-import type { TracerProvider } from '@opentelemetry/api';
-import { propagation, trace } from '@opentelemetry/api';
+import type { Context, TracerProvider } from '@opentelemetry/api';
+import { context, propagation, trace } from '@opentelemetry/api';
 import { debug as coreDebug } from '@sentry/core';
 import { setupOpenTelemetryLogger } from '../otel/logger';
+import type { AsyncLocalStorage } from 'node:async_hooks';
 import type { NodeClient } from './client';
-import { SentryPropagator, SentryTracerProvider } from '@sentry/opentelemetry';
+import { SentryAsyncLocalStorageContextManager, SentryPropagator, SentryTracerProvider } from '@sentry/opentelemetry';
 import { DEBUG_BUILD } from '../debug-build';
 
 // The global registry of @opentelemetry/api 1.x, shared across all copies of the package
 const OTEL_API_GLOBAL_KEY = Symbol.for('opentelemetry.js.api.1');
+
+// @opentelemetry/api stores the registry under a `Symbol.for` key that no public type
+// describes, so `typeof globalThis` can only be narrowed to it by casting through `unknown`.
+const otelGlobal = globalThis as unknown as Record<symbol, Record<string, unknown> | undefined>;
 
 /**
  * Registers the given tracer provider as the global tracer provider, recreating the OpenTelemetry
@@ -32,9 +37,6 @@ function registerGlobalTracerProvider(provider: TracerProvider): boolean {
     return true;
   }
 
-  // @opentelemetry/api stores the registry under a `Symbol.for` key that no public type
-  // describes, so `typeof globalThis` can only be narrowed to it by casting through `unknown`.
-  const otelGlobal = globalThis as unknown as Record<symbol, Record<string, unknown> | undefined>;
   const registry = otelGlobal[OTEL_API_GLOBAL_KEY];
   if (registry && !registry.trace) {
     DEBUG_BUILD &&
@@ -62,6 +64,24 @@ function registerGlobalTracerProvider(provider: TracerProvider): boolean {
 }
 
 /**
+ * Registers Sentry's context manager if the registry has none.
+ *
+ * `client.init()` already registers one, but through the `@opentelemetry/api` copy of
+ * `@sentry/opentelemetry`. That registration is rejected if the registry has a different version, and
+ * lost if `registerGlobalTracerProvider` recreates the registry. Without a context manager, scopes are
+ * never forked: spans don't nest, and `suppressTracing` stays on for the whole process.
+ */
+function ensureGlobalContextManager(client: NodeClient): void {
+  const lookup = client.asyncLocalStorageLookup;
+  // `contextSymbol` is only set if the AsyncLocalStorage stores OpenTelemetry contexts.
+  if (lookup?.contextSymbol && !otelGlobal[OTEL_API_GLOBAL_KEY]?.context) {
+    context.setGlobalContextManager(
+      new SentryAsyncLocalStorageContextManager(lookup.asyncLocalStorage as AsyncLocalStorage<Context>),
+    );
+  }
+}
+
+/**
  * Initialize OpenTelemetry for Node.
  */
 export function initOpenTelemetry(client: NodeClient): void {
@@ -69,12 +89,11 @@ export function initOpenTelemetry(client: NodeClient): void {
     setupOpenTelemetryLogger();
   }
 
-  const provider = setupOtel();
+  const provider = setupOtel(client);
   client.traceProvider = provider;
 }
 
-/** Just exported for tests. */
-export function setupOtel(): SentryTracerProvider | undefined {
+function setupOtel(client: NodeClient): SentryTracerProvider | undefined {
   const provider = new SentryTracerProvider();
 
   if (!registerGlobalTracerProvider(provider)) {
@@ -85,6 +104,7 @@ export function setupOtel(): SentryTracerProvider | undefined {
     return undefined;
   }
 
+  ensureGlobalContextManager(client);
   propagation.setGlobalPropagator(new SentryPropagator());
 
   return provider;

@@ -19,17 +19,15 @@ test('Sends client-side errors with the release of the build', async ({ page }) 
   expect(errorEvent.release).toBe(RELEASE);
 });
 
-test('Sends server-side errors with the release of the build', async ({ page }) => {
+test('Sends server-side errors with the release of the build', async ({ request }) => {
   const errorEventPromise = waitForError('tanstackstart-react', errorEvent => {
     return (
-      errorEvent?.exception?.values?.[0]?.value === 'Sentry API Route Test Error' &&
+      errorEvent?.exception?.values?.[0]?.value === 'Sentry Release Test Error' &&
       errorEvent?.exception?.values?.[0]?.mechanism?.type === 'auto.middleware.tanstackstart.request'
     );
   });
 
-  await page.goto('/');
-  await page.locator('html[data-hydrated="true"]').waitFor();
-  await page.locator('button').filter({ hasText: 'Break API route' }).click();
+  await request.get('/api/release-error');
 
   const errorEvent = await errorEventPromise;
 

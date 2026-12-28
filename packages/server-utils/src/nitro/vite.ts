@@ -1,79 +1,68 @@
+import { resolveSourceMapsFeatures } from '@sentry/core';
 import type { VitePlugin } from '../orchestrion/bundler/vite';
 import { createSentryNitroModule } from './module';
 import type { SentryNitroModule, SentryNitroOptions } from './module';
+import type { CreateNitroBuildPluginManager } from './sourceMaps';
 
 export type SentryNitroVitePluginOptions = Pick<SentryNitroOptions, 'serverConfigFile'>;
 
 /**
- * The Vite plugins that set up Sentry in a Nitro app (`nitro/vite`). They have no Vite hooks, only the `nitro` module
- * that `nitro/vite` installs, so every other Vite build ignores them.
+ * The Vite plugins that set up Sentry in a Nitro app (`nitro/vite`).
+ *
+ * Like without Sentry, Vite's `build.sourcemap` decides the source maps of the client and Nitro's `sourcemap` those
+ * of the server. So the Sentry Vite plugin handles the client, and the Sentry Nitro module the server: the same way
+ * as with the Nitro CLI.
  */
-export function sentryNitroVitePlugins(options?: SentryNitroVitePluginOptions): VitePlugin[] {
-  return [sentryNitroVitePlugin(options), sentryNitroSourceMapsVitePlugin()];
-}
-
-/**
- * `nitro/vite` installs the `nitro` module of every Vite plugin. The other Sentry Vite plugins transform the code and
- * upload the source maps of every environment, including Nitro's, so the module only turns on the tracing channels
- * and registers the runtime plugin.
- */
-function sentryNitroVitePlugin(options: SentryNitroVitePluginOptions = {}): VitePlugin & { nitro: SentryNitroModule } {
-  return {
+export function sentryNitroVitePlugins(
+  options: SentryNitroOptions,
+  createBuildPluginManager: CreateNitroBuildPluginManager | undefined,
+): VitePlugin[] {
+  const nitroPlugin: VitePlugin & { nitro: SentryNitroModule } = {
     name: 'sentry-nitro',
-    nitro: createSentryNitroModule({ serverConfigFile: options.serverConfigFile }, { installedBy: 'vite' }),
+    nitro: createSentryNitroModule(options, { installedBy: 'vite', createBuildPluginManager }),
   };
+
+  // TODO(v12): Keep the Sentry Vite plugin out of Nitro's environments with `sourcemaps.disable: true` too, like
+  // with the options that replace it.
+  if (resolveSourceMapsFeatures(options.sourcemaps).legacyDisable === true) {
+    return [nitroPlugin];
+  }
+
+  return [nitroPlugin, sentryNitroSkipEnvironmentsVitePlugin()];
 }
 
-type NitroSourceMapConfig = {
-  sourcemap?: unknown;
-  rollupConfig?: { output?: { sourcemap?: unknown } };
-  rolldownConfig?: { output?: { sourcemap?: unknown } };
-};
+type PluginEnvironment = Parameters<NonNullable<VitePlugin['applyToEnvironment']>>[0];
 
-type NitroWithSourceMapOptions = {
-  options: {
-    sourcemap?: unknown;
-    experimental: { sourcemapMinify?: false };
-    // c12 keeps each config source that Nitro merged: the `nitro()` options, `nitro.config.ts`, presets and more.
-    // It is internal until Nitro exposes the layers: https://github.com/nitrojs/nitro/issues/4771
-    _c12?: { layers?: { config?: NitroSourceMapConfig | null }[] };
-  };
-};
+/** The part of the `api` of `@sentry/bundler-plugins/vite`'s `sentry-vite-plugin` that this module calls. */
+type SentryVitePluginApi = { skipEnvironment?: (predicate: (environment: PluginEnvironment) => boolean) => void };
+
+const NITRO_ENVIRONMENT = 'nitro';
+
+/** `nitro/vite` writes each service to `<buildDir>/vite/services/<name>` and bundles that output into its own. */
+const NITRO_SERVICE_OUT_DIR = /[\\/]vite[\\/]services[\\/][^\\/]+[\\/]?$/;
+
+/** The `nitro` environment, whose output is the server, and the services that Nitro bundles into it. */
+function isNitroEnvironment(environment: PluginEnvironment): boolean {
+  return (
+    NITRO_ENVIRONMENT in environment.config.environments &&
+    (environment.name === NITRO_ENVIRONMENT || NITRO_SERVICE_OUT_DIR.test(environment.config.build.outDir))
+  );
+}
 
 /**
- * Lets Vite's `build.sourcemap` control the source maps of Nitro's environments, so the Vite plugin turns on hidden
- * source maps there and uploads them like for every other environment.
- *
- * `nitro/vite` sets the `build.sourcemap` of its environments to Nitro's `sourcemap` option, `false` by default,
- * which overrides Vite's `build.sourcemap`. Unless a Nitro config source sets it, the option is unset, so the
- * environments inherit Vite's setting.
- *
- * When a Nitro config source does set it, Nitro removes `sourcesContent` from the source maps, and `mappings` from
- * maps with only `node_modules` sources, unless `experimental.sourcemapMinify` is `false`.
+ * Keeps debug ID injection and the source map upload of the Sentry Vite plugin out of Nitro's environments, because
+ * the Sentry Nitro module does both for the server output.
  */
-function sentryNitroSourceMapsVitePlugin(): VitePlugin & {
-  nitro: { name: string; setup: (nitro: NitroWithSourceMapOptions) => void };
-} {
+function sentryNitroSkipEnvironmentsVitePlugin(): VitePlugin {
   return {
-    name: 'sentry-nitro-source-maps',
+    name: 'sentry-nitro-skip-environments',
     apply: 'build',
-    nitro: {
-      name: 'sentry-source-maps',
-      setup(nitro) {
-        nitro.options.experimental.sourcemapMinify = false;
-
-        const layers = nitro.options._c12?.layers;
-        // Without the config sources, Sentry cannot tell whether the user set Nitro's `sourcemap`.
-        if (layers && !layers.some(layer => hasNitroSourceMapSetting(layer.config))) {
-          nitro.options.sourcemap = undefined;
+    configResolved(config: { plugins: readonly { name: string; api?: unknown }[] }) {
+      for (const plugin of config.plugins) {
+        if (plugin.name === 'sentry-vite-plugin') {
+          (plugin.api as SentryVitePluginApi | undefined)?.skipEnvironment?.(isNitroEnvironment);
         }
-      },
+      }
     },
   };
-}
-
-function hasNitroSourceMapSetting(config: NitroSourceMapConfig | null | undefined): boolean {
-  return [config?.sourcemap, config?.rollupConfig?.output?.sourcemap, config?.rolldownConfig?.output?.sourcemap].some(
-    setting => setting !== undefined,
-  );
 }

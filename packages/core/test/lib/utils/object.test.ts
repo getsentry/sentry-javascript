@@ -13,7 +13,6 @@ import {
   objectify,
   wrapMethod,
 } from '../../../src/utils/object';
-import { testOnlyIfNodeVersionAtLeast } from '../../testutils';
 
 describe('fill()', () => {
   test('wraps a method by calling a replacement function on it', () => {
@@ -360,7 +359,7 @@ describe('objectify()', () => {
     });
 
     // `BigInt` doesn't exist in Node < 10, so we test it separately here.
-    testOnlyIfNodeVersionAtLeast(10)('bigint', () => {
+    it('bigint', () => {
       // Hack to get around the fact that literal bigints cause a syntax error in older versions of Node, so the
       // assignment needs to not even be parsed as code in those versions
       // oxlint-disable-next-line no-unassigned-vars

@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { collectStreamedSpans, getSpanOp, waitForStreamedSpan } from '@sentry-internal/test-utils';
 import type { SerializedStreamedSpan } from '@sentry-internal/test-utils';
 import { IMPORT_SURFACES } from './importSurfaces';
+import { isViteServer, NITRO_ONLY } from './isViteServer';
 import { SERVER_ORIGIN } from './runtime';
 
 function expectSegmentSpan(
@@ -34,6 +35,7 @@ test.describe('distributed tracing', () => {
       expect(page.getByText(`Param: ${PARAM}`)).toBeVisible(),
     ]);
 
+    await expect(page.locator('meta[name="baggage"]')).toHaveCount(1);
     const baggageMetaTagContent = await page.locator('meta[name="baggage"]').getAttribute('content');
 
     // URL-encoded for parametrized 'GET /test-param/s0me-param' -> `GET /test-param/:param`
@@ -65,6 +67,8 @@ test.describe('distributed tracing', () => {
       page,
       baseURL,
     }) => {
+      test.skip(isViteServer, NITRO_ONLY);
+
       const API_PATH = `${apiPrefix}/user/${PARAM}`;
 
       // The `http.client` span ends after the pageload segment, so it can be flushed in a later

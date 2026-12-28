@@ -152,7 +152,7 @@ describeWithDockerCompose('redis cache auto instrumentation', { workingDirectory
     };
 
     createEsmAndCjsTests(__dirname, 'scenario-ioredis.mjs', 'instrument-ioredis.mjs', (createTestRunner, test) => {
-      test('should create cache spans for prefixed keys (ioredis)', { timeout: 60_000 }, async () => {
+      test('should create cache spans for prefixed keys (ioredis)', async () => {
         await createTestRunner().expect({ transaction: EXPECTED_TRANSACTION }).start().completed();
       });
     });
@@ -233,7 +233,7 @@ describeWithDockerCompose('redis cache auto instrumentation', { workingDirectory
       ): unknown => span(op, op, { ...peer, [CACHE_OPERATION]: op.slice('cache.'.length), ...attributes });
 
       createEsmAndCjsTests(__dirname, 'scenario-ioredis.mjs', 'instrument-ioredis.mjs', (createTestRunner, test) => {
-        test('should create cache spans for prefixed keys (ioredis)', { timeout: 60_000 }, async () => {
+        test('should create cache spans for prefixed keys (ioredis)', async () => {
           await createTestRunner()
             .withEnv({ STREAMED: 'true' })
             .expect({
@@ -319,7 +319,7 @@ describeWithDockerCompose('redis cache auto instrumentation', { workingDirectory
       ): unknown => span(op, op, { ...peer, [CACHE_OPERATION]: op.slice('cache.'.length), ...attributes });
 
       createEsmAndCjsTests(__dirname, 'scenario-redis-4.mjs', 'instrument-redis-4.mjs', (createTestRunner, test) => {
-        test('should create cache spans for prefixed keys (redis-4)', { timeout: 60_000 }, async () => {
+        test('should create cache spans for prefixed keys (redis-4)', async () => {
           await createTestRunner()
             .expect({
               span: container => {
@@ -423,7 +423,7 @@ describeWithDockerCompose('redis cache auto instrumentation', { workingDirectory
       ): unknown => span(op, op, { ...peer, [CACHE_OPERATION]: op.slice('cache.'.length), ...attributes });
 
       createEsmAndCjsTests(__dirname, 'scenario-redis-5.mjs', 'instrument-redis-5.mjs', (createTestRunner, test) => {
-        test('should create cache spans for prefixed keys (redis-5)', { timeout: 60_000 }, async () => {
+        test('should create cache spans for prefixed keys (redis-5)', async () => {
           await createTestRunner()
             .expect({
               span: container => {

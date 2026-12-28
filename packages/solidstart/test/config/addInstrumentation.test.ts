@@ -1,5 +1,8 @@
+import * as fs from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import * as path from 'node:path';
 import type { Nitro } from 'nitropack';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   addDynamicImportEntryFileWrapper,
   addInstrumentationFileToBuild,
@@ -7,206 +10,64 @@ import {
 } from '../../src/config/addInstrumentation';
 import type { RollupConfig } from '../../src/config/types';
 
-const consoleLogSpy = vi.spyOn(console, 'log');
-const consoleWarnSpy = vi.spyOn(console, 'warn');
-const fsAccessMock = vi.fn();
-const fsCopyFileMock = vi.fn();
-const fsReadFile = vi.fn();
-const fsWriteFileMock = vi.fn();
-const fsMkdirMock = vi.fn();
-const fsReaddirMock = vi.fn();
-const fsExistsSyncMock = vi.fn();
-
-vi.mock('fs', async () => {
-  const actual = await vi.importActual('fs');
-  return {
-    ...actual,
-    existsSync: (...args: unknown[]) => fsExistsSyncMock(...args),
-    promises: {
-      // @ts-expect-error this exists
-      ...actual.promises,
-      access: (...args: unknown[]) => fsAccessMock(...args),
-      copyFile: (...args: unknown[]) => fsCopyFileMock(...args),
-      readFile: (...args: unknown[]) => fsReadFile(...args),
-      writeFile: (...args: unknown[]) => fsWriteFileMock(...args),
-      mkdir: (...args: unknown[]) => fsMkdirMock(...args),
-      readdir: (...args: unknown[]) => fsReaddirMock(...args),
-    },
-  };
-});
-
-beforeEach(() => {
-  vi.clearAllMocks();
-});
-
 describe('addInstrumentationFileToBuild()', () => {
-  const nitroOptions: Nitro = {
-    hooks: {
-      hook: vi.fn(),
-    },
-    options: {
-      buildDir: '/path/to/buildDir',
-      output: {
-        serverDir: '/path/to/serverDir',
+  let buildDir: string;
+  let ssrDir: string;
+  let serverDir: string;
+
+  beforeEach(async () => {
+    buildDir = await fs.mkdtemp(path.join(tmpdir(), 'sentry-solidstart-'));
+    ssrDir = path.join(buildDir, 'build', 'ssr');
+    serverDir = path.join(buildDir, 'server');
+    await fs.mkdir(ssrDir, { recursive: true });
+    await fs.mkdir(serverDir);
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await fs.rm(buildDir, { recursive: true, force: true });
+  });
+
+  async function closeBuild(preset = 'vercel'): Promise<void> {
+    const hooks: Record<string, () => Promise<void>> = {};
+    await addInstrumentationFileToBuild({
+      hooks: {
+        hook(name: string, callback: () => Promise<void>) {
+          hooks[name] = callback;
+        },
       },
-      preset: 'vercel',
-    },
-  };
+      options: { buildDir, output: { serverDir }, preset },
+    } as unknown as Nitro);
+    await hooks.close();
+  }
 
-  const callNitroCloseHook = async () => {
-    const hookCallback = nitroOptions.hooks.hook.mock.calls[0][1];
-    await hookCallback();
-  };
+  it('copies a preload with an inline release without requiring an assets directory', async () => {
+    const preload = 'globalThis.SENTRY_RELEASE = { id: "my-release" };';
+    await fs.writeFile(path.join(ssrDir, 'instrument.server.js'), preload);
 
-  it('adds `instrument.server.mjs` to the server output directory', async () => {
-    fsCopyFileMock.mockResolvedValueOnce(true);
-    await addInstrumentationFileToBuild(nitroOptions);
+    await closeBuild();
 
-    await callNitroCloseHook();
-
-    expect(fsCopyFileMock).toHaveBeenCalledWith(
-      '/path/to/buildDir/build/ssr/instrument.server.js',
-      '/path/to/serverDir/instrument.server.mjs',
-    );
+    expect(await fs.readdir(serverDir)).toEqual(['instrument.server.mjs']);
+    expect(await fs.readFile(path.join(serverDir, 'instrument.server.mjs'), 'utf8')).toBe(preload);
   });
 
-  it('warns when `instrument.server.js` cannot be copied to the server output directory', async () => {
-    const error = new Error('Failed to copy file.');
-    fsCopyFileMock.mockRejectedValueOnce(error);
-    await addInstrumentationFileToBuild(nitroOptions);
+  it('warns when the server preload is missing', async () => {
+    const warn = vi.spyOn(console, 'warn');
 
-    await callNitroCloseHook();
+    await closeBuild();
 
-    expect(fsCopyFileMock).toHaveBeenCalledWith(
-      '/path/to/buildDir/build/ssr/instrument.server.js',
-      '/path/to/serverDir/instrument.server.mjs',
-    );
-    expect(consoleWarnSpy).toHaveBeenCalledWith(
+    expect(warn).toHaveBeenCalledWith(
       '[Sentry SolidStart withSentry] Failed to add instrumentation file to build.',
-      error,
+      expect.objectContaining({ code: 'ENOENT' }),
     );
   });
 
-  it.each(staticHostPresets)("doesn't add `instrument.server.mjs` for static host `%s`", async preset => {
-    const staticNitroOptions = {
-      ...nitroOptions,
-      options: {
-        ...nitroOptions.options,
-        preset,
-      },
-    };
+  it.each(staticHostPresets)('skips the server preload for static host %s', async preset => {
+    await fs.writeFile(path.join(ssrDir, 'instrument.server.js'), '');
 
-    await addInstrumentationFileToBuild(staticNitroOptions);
+    await closeBuild(preset);
 
-    await callNitroCloseHook();
-
-    expect(fsCopyFileMock).not.toHaveBeenCalled();
-  });
-
-  it('creates assets directory if it does not exist', async () => {
-    fsExistsSyncMock.mockReturnValue(false);
-    fsMkdirMock.mockResolvedValueOnce(true);
-    fsCopyFileMock.mockResolvedValueOnce(true);
-    await addInstrumentationFileToBuild(nitroOptions);
-
-    await callNitroCloseHook();
-
-    expect(fsMkdirMock).toHaveBeenCalledWith('/path/to/serverDir/assets', { recursive: true });
-    expect(consoleLogSpy).toHaveBeenCalledWith(
-      '[Sentry SolidStart withSentry] Successfully created directory /path/to/serverDir/assets.',
-    );
-  });
-
-  it('does not create assets directory if it already exists', async () => {
-    fsExistsSyncMock.mockReturnValue(true);
-    await addInstrumentationFileToBuild(nitroOptions);
-
-    await callNitroCloseHook();
-
-    expect(fsMkdirMock).not.toHaveBeenCalled();
-  });
-
-  it('does not copy release injection file source map file', async () => {
-    fsExistsSyncMock.mockReturnValue(true);
-    fsReaddirMock.mockResolvedValueOnce(['_sentry-release-injection-file-test.js.map']);
-    fsCopyFileMock.mockResolvedValueOnce(true);
-    await addInstrumentationFileToBuild(nitroOptions);
-
-    await callNitroCloseHook();
-
-    expect(fsCopyFileMock).not.toHaveBeenCalledWith(
-      '/path/to/buildDir/build/ssr/assets/_sentry-release-injection-file-test.js.map',
-      '/path/to/serverDir/assets/_sentry-release-injection-file-test.js.map',
-    );
-    expect(consoleLogSpy).not.toHaveBeenCalledWith(
-      '[Sentry SolidStart withSentry] Successfully created /path/to/serverDir/assets/_sentry-release-injection-file-test.js.map.',
-    );
-  });
-
-  it('copies release injection file if available', async () => {
-    fsExistsSyncMock.mockReturnValue(true);
-    fsReaddirMock.mockResolvedValueOnce(['_sentry-release-injection-file-test.js']);
-    fsCopyFileMock.mockResolvedValueOnce(true);
-    await addInstrumentationFileToBuild(nitroOptions);
-
-    await callNitroCloseHook();
-
-    expect(fsCopyFileMock).toHaveBeenCalledWith(
-      '/path/to/buildDir/build/ssr/assets/_sentry-release-injection-file-test.js',
-      '/path/to/serverDir/assets/_sentry-release-injection-file-test.js',
-    );
-    expect(consoleLogSpy).toHaveBeenCalledWith(
-      '[Sentry SolidStart withSentry] Successfully created /path/to/serverDir/assets/_sentry-release-injection-file-test.js.',
-    );
-  });
-
-  it('warns when release injection file cannot be copied', async () => {
-    const error = new Error('Failed to copy release injection file.');
-    fsExistsSyncMock.mockReturnValue(true);
-    fsReaddirMock.mockResolvedValueOnce(['_sentry-release-injection-file-test.js']);
-    fsCopyFileMock.mockRejectedValueOnce(error);
-    await addInstrumentationFileToBuild(nitroOptions);
-
-    await callNitroCloseHook();
-
-    expect(fsCopyFileMock).toHaveBeenCalledWith(
-      '/path/to/buildDir/build/ssr/assets/_sentry-release-injection-file-test.js',
-      '/path/to/serverDir/assets/_sentry-release-injection-file-test.js',
-    );
-    expect(consoleWarnSpy).toHaveBeenCalledWith(
-      '[Sentry SolidStart withSentry] Failed to copy release injection file.',
-      error,
-    );
-  });
-
-  it('does not copy release injection file if not found', async () => {
-    fsExistsSyncMock.mockReturnValue(true);
-    fsReaddirMock.mockResolvedValueOnce([]);
-    await addInstrumentationFileToBuild(nitroOptions);
-
-    await callNitroCloseHook();
-
-    expect(fsCopyFileMock).not.toHaveBeenCalledWith(
-      expect.stringContaining('_sentry-release-injection-file-'),
-      expect.any(String),
-    );
-  });
-
-  it('warns when `instrument.server.js` is not found', async () => {
-    const error = new Error('File not found');
-    fsCopyFileMock.mockRejectedValueOnce(error);
-    await addInstrumentationFileToBuild(nitroOptions);
-
-    await callNitroCloseHook();
-
-    expect(fsCopyFileMock).toHaveBeenCalledWith(
-      '/path/to/buildDir/build/ssr/instrument.server.js',
-      '/path/to/serverDir/instrument.server.mjs',
-    );
-    expect(consoleWarnSpy).toHaveBeenCalledWith(
-      '[Sentry SolidStart withSentry] Failed to add instrumentation file to build.',
-      error,
-    );
+    expect(await fs.readdir(serverDir)).toEqual([]);
   });
 });
 

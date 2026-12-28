@@ -1,3 +1,4 @@
+/* eslint-disable max-lines */
 import type { Client, ContinuousProfiler, ProfileChunk, ProfileChunkEnvelope, Span } from '@sentry/core';
 import {
   createEnvelope,
@@ -10,6 +11,7 @@ import {
 } from '@sentry/core';
 import type { BrowserOptions } from '../client';
 import { DEBUG_BUILD } from './../debug-build';
+import { WINDOW } from '../helpers';
 import type { JSSelfProfiler } from './jsSelfProfiling';
 import {
   createProfileChunkPayload,
@@ -19,7 +21,8 @@ import {
   validateProfileChunk,
 } from './utils';
 
-const CHUNK_INTERVAL_MS = 60_000; // 1 minute
+/** Exported only for tests. */
+export const CHUNK_INTERVAL_MS = 30_000; // 30s
 // Maximum length for trace lifecycle profiling per root span (e.g. if spanEnd never fires)
 const MAX_ROOT_SPAN_PROFILE_MS = 300_000; // 5 minutes max per root span in trace mode
 
@@ -31,7 +34,7 @@ const MAX_ROOT_SPAN_PROFILE_MS = 300_000; // 5 minutes max per root span in trac
  *
  * Profiles are emitted as standalone `profile_chunk` envelopes either when:
  * - there are no more sampled root spans, or
- * - the 60s chunk timer elapses while profiling is running.
+ * - the 30s chunk timer elapses while profiling is running.
  */
 export class UIProfiler implements ContinuousProfiler<Client> {
   private _client: Client | undefined;
@@ -86,9 +89,23 @@ export class UIProfiler implements ContinuousProfiler<Client> {
     }
 
     client.on('spanStart', span => {
-      if (this._isRunning) {
+      // No profiler instance while the recording is paused in a hidden tab
+      if (this._profiler) {
         setThreadAttributes(span);
       }
+    });
+
+    // The chunk timer starts no profiler instance in a hidden tab, so continue here when the tab is visible again
+    const onVisibilityChange = (): void => {
+      if (this._isRunning && !this._profiler && !WINDOW.document.hidden) {
+        this._startRecording();
+      }
+    };
+    WINDOW.document?.addEventListener('visibilitychange', onVisibilityChange);
+
+    client.on('close', () => {
+      WINDOW.document?.removeEventListener('visibilitychange', onVisibilityChange);
+      this._endProfiling();
     });
   }
 
@@ -172,9 +189,11 @@ export class UIProfiler implements ContinuousProfiler<Client> {
 
     DEBUG_BUILD && debug.log('[Profiling] Started profiling with profiler ID:', this._profilerId);
 
-    // Expose profiler_id to match root spans with profiles
-    getGlobalScope().setContext('profile', { profiler_id: this._profilerId });
+    this._startRecording();
+  }
 
+  /** Start a profiler instance and the chunk timer. */
+  private _startRecording(): void {
     this._startProfilerInstance();
 
     if (!this._profiler) {
@@ -182,6 +201,9 @@ export class UIProfiler implements ContinuousProfiler<Client> {
       this._resetProfilerInfo();
       return;
     }
+
+    // Expose profiler_id to match root spans with profiles
+    getGlobalScope().setContext('profile', { profiler_id: this._profilerId });
 
     this._startPeriodicChunking();
   }
@@ -309,8 +331,8 @@ export class UIProfiler implements ContinuousProfiler<Client> {
   }
 
   /**
-   * Schedule the next 60s chunk while running.
-   * Each tick collects a chunk and restarts the profiler.
+   * Schedule the next 30s chunk while running.
+   * Each tick starts the next profiler instance and collects the chunk of the current one.
    * A chunk should be closed when there are no active root spans anymore OR when the maximum chunk interval is reached.
    */
   private _startPeriodicChunking(): void {
@@ -319,21 +341,32 @@ export class UIProfiler implements ContinuousProfiler<Client> {
     }
 
     this._chunkTimer = setTimeout(() => {
+      // A hidden tab is not recorded after its current chunk. The `visibilitychange` listener continues the recording.
+      const isHidden = WINDOW.document?.hidden;
+
+      // The next profiler instance must start before the current one stops. With `js-profiling-mode=lazy`, the browser
+      // discards its code map when the last instance stops, and rebuilding it on the next start blocks the main thread.
+      const nextProfiler = isHidden ? undefined : startJSSelfProfile();
+
       this._collectCurrentChunk().catch(e => {
         DEBUG_BUILD && debug.error('[Profiling] Failed to collect current profile chunk during periodic chunking:', e);
       });
 
-      if (this._isRunning) {
-        this._startProfilerInstance();
-
-        if (!this._profiler) {
-          // If restart failed, stop scheduling further chunks and reset context.
-          this._resetProfilerInfo();
-          return;
+      if (isHidden) {
+        // Manual: Spans in the paused time have no samples, so they must not be marked as profiled (same as after stop())
+        if (this._lifecycleMode === 'manual') {
+          getGlobalScope().setContext('profile', {});
         }
-
-        this._startPeriodicChunking();
+        return;
       }
+
+      if (!nextProfiler) {
+        this._resetProfilerInfo();
+        return;
+      }
+
+      this._profiler = nextProfiler;
+      this._startPeriodicChunking();
     }, CHUNK_INTERVAL_MS);
   }
 

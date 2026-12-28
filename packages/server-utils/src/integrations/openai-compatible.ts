@@ -169,6 +169,7 @@ function wrapStreamResult(span: Span, data: OpenAiChannelContext): boolean {
     { [Symbol.asyncIterator]: iterate },
     span,
     !!data._sentryRecordOutputs,
+    getRequestSignal(data.arguments?.[1]),
     data._sentryOnSpanEnd,
   );
   result[Symbol.asyncIterator] = () => instrumented;

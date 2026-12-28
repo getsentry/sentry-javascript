@@ -34,6 +34,7 @@
     "test:assert:delete-all": "E2E_VARIANT=delete-all pnpm test:assert"
   },
   "sentryTest": {
+    "needs-browser": false,
     "variants": [
       {
         "build-command": "pnpm test:build:manual-upload",

@@ -358,6 +358,19 @@ describe('exceptionFromError', () => {
   });
 });
 
+describe('nodeStackLineParser', () => {
+  it('preserves colno: 0 (first column) instead of treating it as missing', () => {
+    const error = new TypeError('test');
+    error.stack = 'TypeError: test\n    at topLevel (/app/index.js:1:0)';
+
+    const exception = exceptionFromError(stackParser, error);
+    const frame = exception.stacktrace?.frames?.[0];
+
+    expect(frame?.lineno).toBe(1);
+    expect(frame?.colno).toBe(0);
+  });
+});
+
 describe('stack stored by the fetch instrumentation', () => {
   it('uses the stored stack for an error without a stack', () => {
     const error = new TypeError('Load failed');

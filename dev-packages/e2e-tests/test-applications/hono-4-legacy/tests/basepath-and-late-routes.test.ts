@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { waitForStreamedSpan, getSpanOp, collectStreamedSpansUntilSegment } from '@sentry-internal/test-utils';
+import { waitForStreamedSpan, getSpanOp } from '@sentry-internal/test-utils';
 import { APP_NAME } from './constants';
 
 test.describe('basePath with sub-app routes', () => {
@@ -39,37 +39,6 @@ test.describe('basePath with sub-app routes', () => {
     const segment = await segmentPromise;
     expect(segment.name).toBe('GET /test-basepath/v1/users/:userId');
     expect(getSpanOp(segment)).toBe('http.server');
-  });
-});
-
-// TODO: this test is currently skipped because we do not yet support middleware registered on new instances (e.g. here via .basePath(..).use(...)).
-test.skip('.basePath() middleware instrumentation', () => {
-  test('creates middleware span for .use() on .basePath() clone', async ({ baseURL }) => {
-    const segmentPromise = collectStreamedSpansUntilSegment(
-      APP_NAME,
-      segment => getSpanOp(segment) === 'http.server' && segment.name === 'GET /test-basepath-mw/hello',
-    );
-
-    const response = await fetch(`${baseURL}/test-basepath-mw/hello`);
-    expect(response.status).toBe(200);
-
-    const body = await response.json();
-    expect(body).toEqual({ greeting: 'world' });
-
-    const segmentSpans = await segmentPromise;
-    const segment = segmentSpans.find(
-      segment =>
-        segment.is_segment && getSpanOp(segment) === 'http.server' && segment.name === 'GET /test-basepath-mw/hello',
-    )!;
-    expect(segment.name).toBe('GET /test-basepath-mw/hello');
-
-    const spans = segmentSpans.filter(
-      span => !span.is_segment && span.attributes['sentry.segment.id']?.value === segment.span_id,
-    );
-    const middlewareSpan = spans.find(span => getSpanOp(span) === 'middleware' && span.name === 'basepathMiddleware');
-
-    expect(middlewareSpan).toBeDefined();
-    expect(middlewareSpan?.attributes['sentry.origin']?.value).toBe('auto.middleware.hono');
   });
 });
 

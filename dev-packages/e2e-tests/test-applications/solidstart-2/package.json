@@ -20,7 +20,7 @@
   "type": "module",
   "dependencies": {
     "@sentry/solidstart": "file:../../packed/sentry-solidstart-packed.tgz",
-    "nitro": "3.0.260610-beta"
+    "nitro": "3.0.261211-rc"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",

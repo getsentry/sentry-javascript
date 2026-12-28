@@ -42,7 +42,7 @@ sentryTest('captures request headers', async ({ getLocalTestUrl, page, browserNa
     xhr.addEventListener('readystatechange', function () {
       if (xhr.readyState === 4) {
         // @ts-expect-error Sentry is a global
-        setTimeout(() => Sentry.captureException('test error', 0));
+        setTimeout(() => Sentry.captureException('test error'));
       }
     });
   });
@@ -119,7 +119,7 @@ sentryTest('does not capture request headers if URL does not match', async ({ ge
     xhr.addEventListener('readystatechange', function () {
       if (xhr.readyState === 4) {
         // @ts-expect-error Sentry is a global
-        setTimeout(() => Sentry.captureException('test error', 0));
+        setTimeout(() => Sentry.captureException('test error'));
       }
     });
   });

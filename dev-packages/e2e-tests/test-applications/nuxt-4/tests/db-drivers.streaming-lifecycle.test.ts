@@ -1,9 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { collectStreamedSpans, collectStreamedSpansUntilSegment, getSpanOp } from '@sentry-internal/test-utils';
-import { isViteServer, NITRO_ONLY } from './isViteServer';
 import { MONGOOSE_UNSUPPORTED, RUNTIME } from './runtime';
-
-test.skip(isViteServer, NITRO_ONLY);
 
 // The Nuxt module auto-wires the orchestrion build-time transform, which injects
 // `diagnostics_channel` publishers into these drivers as Nitro bundles them. `nuxt dev`

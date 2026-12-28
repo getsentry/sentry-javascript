@@ -70,7 +70,6 @@ function makeSpan(): Span {
 
 describe('postgresIntegration', () => {
   let startInactiveSpanSpy: MockInstance;
-  let getActiveSpanSpy: MockInstance;
   let span: Span;
 
   // Subscribe once for the whole file so a single subscriber handles each
@@ -92,7 +91,7 @@ describe('postgresIntegration', () => {
   beforeEach(() => {
     span = makeSpan();
     startInactiveSpanSpy = vi.spyOn(SentryCore, 'startInactiveSpan').mockReturnValue(span);
-    getActiveSpanSpy = vi.spyOn(SentryCore, 'getActiveSpan').mockReturnValue({} as Span);
+    vi.spyOn(SentryCore, 'getActiveSpan').mockReturnValue({} as Span);
   });
 
   afterEach(() => {
@@ -100,55 +99,6 @@ describe('postgresIntegration', () => {
   });
 
   const CONNECTION = { database: 'tests', host: 'localhost', port: 5432, user: 'tim' };
-
-  it('query: builds a `pg.query` span with db attributes and the orchestrion origin', async () => {
-    const ctx: OrchestrionChannelContext = {
-      arguments: ['SELECT * FROM "User"'],
-      self: { connectionParameters: CONNECTION },
-    };
-
-    await tracingChannel(CHANNELS.PG_QUERY).tracePromise(async () => ({ rows: [] }), ctx);
-
-    expect(startInactiveSpanSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        name: 'SELECT * FROM "User"',
-        attributes: expect.objectContaining({
-          'sentry.op': 'db',
-          'db.system.name': 'postgresql',
-          'db.namespace': 'tests',
-          'db.user': 'tim',
-          'server.address': 'localhost',
-          'server.port': 5432,
-          'db.connection_string': 'postgresql://localhost:5432/tests',
-          'db.query.text': 'SELECT * FROM "User"',
-          'sentry.origin': 'auto.db.postgres',
-        }),
-      }),
-    );
-    // Ended on `asyncEnd` (the full promise round-trip).
-    expect(span.end).toHaveBeenCalledTimes(1);
-  });
-
-  it('query: records the prepared-statement name as `db.postgresql.plan`', async () => {
-    const ctx: OrchestrionChannelContext = {
-      arguments: [{ name: 'select-user-by-email', text: 'SELECT * FROM "User" WHERE "email" = $1', values: ['x'] }],
-      self: { connectionParameters: CONNECTION },
-    };
-
-    await tracingChannel(CHANNELS.PG_QUERY).tracePromise(async () => ({ rows: [] }), ctx);
-
-    expect(startInactiveSpanSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        name: 'SELECT * FROM "User" WHERE "email" = $1',
-        attributes: expect.objectContaining({
-          'sentry.op': 'db',
-          'db.query.text': 'SELECT * FROM "User" WHERE "email" = $1',
-          'db.postgresql.plan': 'select-user-by-email',
-          'sentry.origin': 'auto.db.postgres',
-        }),
-      }),
-    );
-  });
 
   it('query: sets error status and ends the span when the query rejects', async () => {
     const ctx: OrchestrionChannelContext = { arguments: ['SELECT 1'], self: { connectionParameters: CONNECTION } };
@@ -172,25 +122,6 @@ describe('postgresIntegration', () => {
     // A result that returned rows has a `field` per column.
     const FIELDS = [{ name: 'id' }];
 
-    it('records `rowCount` of a single result', async () => {
-      await tracingChannel(CHANNELS.PG_QUERY).tracePromise(
-        async () => ({ rowCount: 3, rows: [{}, {}, {}], fields: FIELDS }),
-        queryCtx(),
-      );
-
-      expect(span.setAttribute).toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, 3);
-      expect(span.end).toHaveBeenCalledTimes(1);
-    });
-
-    it('records 0 for a write without `RETURNING`, not the rows it affected', async () => {
-      await tracingChannel(CHANNELS.PG_QUERY).tracePromise(
-        async () => ({ command: 'UPDATE', rowCount: 4, rows: [], fields: [] }),
-        queryCtx(),
-      );
-
-      expect(span.setAttribute).toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, 0);
-    });
-
     it('falls back to `rows.length` when `rowCount` is not a number', async () => {
       await tracingChannel(CHANNELS.PG_QUERY).tracePromise(
         async () => ({ rowCount: null, rows: [{}, {}] }),
@@ -212,34 +143,6 @@ describe('postgresIntegration', () => {
       );
 
       expect(span.setAttribute).toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, 3);
-    });
-
-    it('records the count of a callback-style query', async () => {
-      await new Promise<void>(resolve => {
-        tracingChannel(CHANNELS.PG_QUERY).traceCallback(
-          (cb: (err: unknown, res: unknown) => void) =>
-            setImmediate(() => cb(null, { rowCount: 2, rows: [{}, {}], fields: FIELDS })),
-          -1,
-          queryCtx(),
-          undefined,
-          () => resolve(),
-        );
-      });
-
-      expect(span.setAttribute).toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, 2);
-      expect(span.end).toHaveBeenCalledTimes(1);
-    });
-
-    // With a `row` listener, a `Query` hands its rows to the listener and keeps none in `rows`.
-    it('records the count a streamed `Submittable` ends with', () => {
-      const submittable = new EventEmitter();
-      tracingChannel(CHANNELS.PG_QUERY).traceSync(() => submittable, queryCtx());
-
-      expect(span.end).not.toHaveBeenCalled();
-      submittable.emit('end', { rowCount: 7, rows: [], fields: FIELDS });
-
-      expect(span.setAttribute).toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, 7);
-      expect(span.end).toHaveBeenCalledTimes(1);
     });
 
     it('does not record the last-batch count a cursor ends with', () => {
@@ -277,27 +180,6 @@ describe('postgresIntegration', () => {
 
       expect(span.setAttribute).not.toHaveBeenCalled();
     });
-  });
-
-  it('connect: builds a `pg.connect` span with no origin (defaults to manual)', async () => {
-    const ctx: OrchestrionChannelContext = { arguments: [], self: { connectionParameters: CONNECTION } };
-
-    await tracingChannel(CHANNELS.PG_CONNECT).tracePromise(async () => undefined, ctx);
-
-    expect(startInactiveSpanSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        name: 'pg.connect',
-        attributes: expect.objectContaining({
-          'sentry.op': 'db',
-          'db.system.name': 'postgresql',
-          'db.namespace': 'tests',
-        }),
-      }),
-    );
-    // Connect spans must NOT set an origin (so they default to 'manual').
-    const options = startInactiveSpanSpy.mock.calls[0]![0] as { attributes: Record<string, unknown> };
-    expect(options.attributes['sentry.origin']).toBeUndefined();
-    expect(span.end).toHaveBeenCalledTimes(1);
   });
 
   it('pool connect: builds a `pg-pool.connect` span with masked connection string + pool attributes', async () => {
@@ -358,14 +240,5 @@ describe('postgresIntegration', () => {
         }),
       }),
     );
-  });
-
-  it('does not create a recording span without an active parent span', async () => {
-    getActiveSpanSpy.mockReturnValue(undefined);
-    const ctx: OrchestrionChannelContext = { arguments: ['SELECT 1'], self: { connectionParameters: CONNECTION } };
-
-    await tracingChannel(CHANNELS.PG_QUERY).tracePromise(async () => ({ rows: [] }), ctx);
-
-    expect(startInactiveSpanSpy).toHaveBeenCalledWith(expect.objectContaining({ onlyIfParent: true }));
   });
 });

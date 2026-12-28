@@ -9,9 +9,7 @@ Sentry.init({
     Sentry.browserTracingIntegration({
       enableLongAnimationFrame: false,
       instrumentPageLoad: false,
-      instrumentNavigation: true,
       enableInp: false,
-      enableLongTask: true,
     }),
   ],
   tracesSampleRate: 1,

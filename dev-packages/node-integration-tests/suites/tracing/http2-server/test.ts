@@ -12,7 +12,7 @@ import { afterAll, describe, expect } from 'vitest';
 import { supports } from '../../../utils';
 import { cleanupChildProcesses, createEsmAndCjsTests } from '../../../utils/runner';
 
-describe.runIf(supports({ min: 22, runtimes: ['node'] }))('http2 server', () => {
+describe.runIf(supports({ min: 22, runtimes: ['node', 'bun'], bunMin: '1.4.5' }))('http2 server', () => {
   afterAll(() => {
     cleanupChildProcesses();
   });

@@ -214,7 +214,7 @@ test('Query/hash navigation does not corrupt span name', async ({ page }, testIn
   const delayedLazyLink = page.locator('id=navigation-to-delayed-lazy');
   await expect(delayedLazyLink).toBeVisible();
   await delayedLazyLink.click();
-  await expect(page.locator('id=delayed-lazy-ready')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('id=delayed-lazy-ready')).toBeVisible();
 
   // Trigger query-only navigation
   const queryLink = page.locator('id=link-to-query-view-detailed');

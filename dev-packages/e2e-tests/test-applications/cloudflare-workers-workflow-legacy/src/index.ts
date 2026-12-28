@@ -56,11 +56,6 @@ export default Sentry.withSentry(
     async fetch(request, env, _ctx) {
       const url = new URL(request.url);
 
-      if (url.pathname === '/flush-marker') {
-        Sentry.captureMessage('flush-marker');
-        return new Response(JSON.stringify({ ok: true }), { headers: { 'Content-Type': 'application/json' } });
-      }
-
       if (url.pathname === '/trigger-workflow') {
         const failCount = parseInt(url.searchParams.get('failCount') || '3', 10);
 

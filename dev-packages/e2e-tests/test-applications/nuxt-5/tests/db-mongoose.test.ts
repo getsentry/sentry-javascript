@@ -1,8 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { collectStreamedSpansUntilSegment } from '@sentry-internal/test-utils';
+import { isViteServer, NITRO_ONLY } from './isViteServer';
 import { MONGOOSE_UNSUPPORTED, RUNTIME } from './runtime';
 
 test.skip(RUNTIME === 'cloudflare', MONGOOSE_UNSUPPORTED);
+test.skip(isViteServer, NITRO_ONLY);
 
 // The Nitro bundle force-inlines the instrumented drivers while their CommonJS dependencies and
 // Node builtins stay external, and every `require()` across that boundary needs working interop

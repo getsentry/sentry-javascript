@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { createTestTrace } from './trace';
 import { getSpanOp, waitForError, waitForStreamedSpan } from '@sentry-internal/test-utils';
 
 test('Sends a loader error to Sentry', async ({ page }) => {
@@ -179,10 +180,17 @@ test('Reports a thrown plain object from an action', async ({ request }) => {
 });
 
 test('Reports an SSR error and applies tags from wrapHandleErrorWithSentry', async ({ page }) => {
+  const { traceId } = await createTestTrace(page);
   const spanPromise = waitForStreamedSpan('create-remix-app-express', span => {
+    if (span.trace_id !== traceId) {
+      return false;
+    }
     return getSpanOp(span) === 'http.server' && span.name === 'GET ssr-error' && span.status === 'error';
   });
   const errorPromise = waitForError('create-remix-app-express', errorEvent => {
+    if (errorEvent.contexts?.trace?.trace_id !== traceId) {
+      return false;
+    }
     return errorEvent.exception?.values?.[0]?.value === 'Sentry SSR Test Error';
   });
 
@@ -202,9 +210,13 @@ test('Reports an SSR error and applies tags from wrapHandleErrorWithSentry', asy
 });
 
 test('Does not report a thrown redirect response on the server', async ({ page }) => {
+  const { traceId } = await createTestTrace(page);
   let serverErrorReceived = false;
 
   const errorPromise = waitForError('create-remix-app-express', errorEvent => {
+    if (errorEvent.contexts?.trace?.trace_id !== traceId) {
+      return false;
+    }
     if (errorEvent.platform === 'node') {
       serverErrorReceived = true;
       return true;

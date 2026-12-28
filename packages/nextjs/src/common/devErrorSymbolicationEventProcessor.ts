@@ -136,6 +136,7 @@ export async function devErrorSymbolicationEventProcessor(event: Event, hint: Ev
         if (!resolvedFrame?.originalStackFrame || !resolvedFrame.originalCodeFrame) {
           return {
             ...frame,
+            ...getVendorFrameLocation(frame, resolvedFrame?.originalStackFrame),
             platform: frame.filename?.startsWith('node:internal') ? 'nodejs' : undefined, // simple hack that will prevent a source mapping error from showing up
             in_app: false,
           };
@@ -169,6 +170,34 @@ export async function devErrorSymbolicationEventProcessor(event: Event, hint: Ev
   }
 
   return event;
+}
+
+// On Windows, Next.js returns some paths with backslashes.
+const NODE_MODULES_PATH_REGEX = /node_modules[\\/]/;
+
+/**
+ * Next.js omits the code frame of dependencies, even if it found their source file. Without that path, Sentry can't tell
+ * that a frame of a Turbopack chunk is not app code.
+ */
+function getVendorFrameLocation(
+  frame: StackFrame,
+  originalStackFrame: ResolvedStackFrame['originalStackFrame'] | undefined,
+): Partial<StackFrame> | undefined {
+  const file = originalStackFrame?.file;
+  // For a chunk that it can't trace, Next.js returns the path of the chunk, which can be `…/node_modules_<hash>.js`.
+  if (!file || !NODE_MODULES_PATH_REGEX.test(file) || NODE_MODULES_PATH_REGEX.test(frame.filename ?? '')) {
+    return undefined;
+  }
+
+  return {
+    filename: stripWebpackInternalPrefix(file),
+    lineno: originalStackFrame?.lineNumber || originalStackFrame?.line1 || undefined,
+    colno: originalStackFrame?.column || originalStackFrame?.column1 || undefined,
+    // The context lines are from the chunk, so they don't match the new location.
+    pre_context: undefined,
+    context_line: undefined,
+    post_context: undefined,
+  };
 }
 
 async function resolveStackFrame(frame: NextStackFrame, error: Error): Promise<ResolvedStackFrame | null> {

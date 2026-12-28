@@ -174,7 +174,7 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
     };
 
     createEsmAndCjsTests(__dirname, 'scenario.mjs', 'instrument.mjs', (createTestRunner, test) => {
-      test('should auto-instrument `pg` package', { timeout: 90_000 }, async () => {
+      test('should auto-instrument `pg` package', async () => {
         await createTestRunner()
           .expect({
             span: container => {
@@ -199,7 +199,7 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
 
   describe('ignoreConnectSpans', () => {
     createEsmAndCjsTests(__dirname, 'scenario.mjs', 'instrument-ignoreConnect.mjs', (createTestRunner, test) => {
-      test("doesn't emit connect spans if ignoreConnectSpans is true", { timeout: 90_000 }, async () => {
+      test("doesn't emit connect spans if ignoreConnectSpans is true", async () => {
         await createTestRunner()
           .expect({
             span: container => {
@@ -329,13 +329,9 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
     };
 
     createEsmAndCjsTests(__dirname, 'scenario-pool.mjs', 'instrument.mjs', (createTestRunner, test) => {
-      test(
-        'auto-instruments `pg.Pool`, masks connection-string credentials, and handles callback-style queries',
-        { timeout: 90_000 },
-        async () => {
-          await createTestRunner().expect({ span: EXPECTED_SPANS }).start().completed();
-        },
-      );
+      test('auto-instruments `pg.Pool`, masks connection-string credentials, and handles callback-style queries', async () => {
+        await createTestRunner().expect({ span: EXPECTED_SPANS }).start().completed();
+      });
     });
   });
 
@@ -358,7 +354,7 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
 
     // No DB needed: the scenario connects to a port where nothing is listening.
     createEsmAndCjsTests(__dirname, 'scenario-connect-error.mjs', 'instrument.mjs', (createTestRunner, test) => {
-      test('records an errored connect span when the connection fails', { timeout: 90_000 }, async () => {
+      test('records an errored connect span when the connection fails', async () => {
         await createTestRunner().expect({ span: EXPECTED_SPANS }).start().completed();
       });
     });
@@ -389,7 +385,7 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
     };
 
     createEsmAndCjsTests(__dirname, 'scenario-connect-then.mjs', 'instrument.mjs', (createTestRunner, test) => {
-      test('parents a query chained off connect() to the active transaction', { timeout: 90_000 }, async () => {
+      test('parents a query chained off connect() to the active transaction', async () => {
         await createTestRunner().expect({ span: EXPECTED_SPANS }).start().completed();
       });
     });
@@ -397,7 +393,7 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
 
   describe('requireParentSpan', () => {
     createEsmAndCjsTests(__dirname, 'scenario-no-parent.mjs', 'instrument.mjs', (createTestRunner, test) => {
-      test('does not instrument queries or connects without an active parent span', { timeout: 90_000 }, async () => {
+      test('does not instrument queries or connects without an active parent span', async () => {
         await createTestRunner()
           .expect({
             span: container => {
@@ -447,28 +443,24 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
       });
 
     createEsmAndCjsTests(__dirname, 'scenario-returned-rows.mjs', 'instrument.mjs', (createTestRunner, test) => {
-      test(
-        'records `db.response.returned_rows` for promise, multi-statement, callback, streamed, and write queries',
-        { timeout: 90_000 },
-        async () => {
-          await createTestRunner()
-            .expect({
-              span: {
-                items: expect.arrayContaining([
-                  querySpanWithRows('single', 3),
-                  querySpanWithRows('multi', 3),
-                  querySpanWithRows('callback', 4),
-                  querySpanWithRows('streamed', 5),
-                  querySpanWithRows('row_listener', 6),
-                  querySpanWithRows('write_no_returning', 0),
-                  querySpanWithRows('write_returning', 2),
-                ]),
-              },
-            })
-            .start()
-            .completed();
-        },
-      );
+      test('records `db.response.returned_rows` for promise, multi-statement, callback, streamed, and write queries', async () => {
+        await createTestRunner()
+          .expect({
+            span: {
+              items: expect.arrayContaining([
+                querySpanWithRows('single', 3),
+                querySpanWithRows('multi', 3),
+                querySpanWithRows('callback', 4),
+                querySpanWithRows('streamed', 5),
+                querySpanWithRows('row_listener', 6),
+                querySpanWithRows('write_no_returning', 0),
+                querySpanWithRows('write_returning', 2),
+              ]),
+            },
+          })
+          .start()
+          .completed();
+      });
     });
   });
 
@@ -583,7 +575,7 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
       'scenario-native.mjs',
       'instrument.mjs',
       (createTestRunner, test) => {
-        test('should auto-instrument `pg-native` package', { timeout: 120_000 }, async () => {
+        test('should auto-instrument `pg-native` package', async () => {
           await createTestRunner()
             .expect({
               span: container => {
@@ -670,7 +662,7 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
       };
 
       createEsmAndCjsTests(__dirname, 'scenario.mjs', 'instrument-orchestrion.mjs', (createTestRunner, test) => {
-        test('auto-instruments `pg` via diagnostics channels', { timeout: 90_000 }, async () => {
+        test('auto-instruments `pg` via diagnostics channels', async () => {
           await createTestRunner().expect({ span: EXPECTED_SPANS }).start().completed();
         });
       });
@@ -708,7 +700,7 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
       };
 
       createEsmAndCjsTests(__dirname, 'scenario-pool.mjs', 'instrument-orchestrion.mjs', (createTestRunner, test) => {
-        test('auto-instruments `pg.Pool` and handles callback-style queries', { timeout: 90_000 }, async () => {
+        test('auto-instruments `pg.Pool` and handles callback-style queries', async () => {
           await createTestRunner().expect({ span: EXPECTED_SPANS }).start().completed();
         });
       });
@@ -736,7 +728,7 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
         'scenario-connect-error.mjs',
         'instrument-orchestrion.mjs',
         (createTestRunner, test) => {
-          test('records an errored connect span when the connection fails', { timeout: 90_000 }, async () => {
+          test('records an errored connect span when the connection fails', async () => {
             await createTestRunner().expect({ span: EXPECTED_SPANS }).start().completed();
           });
         },
@@ -749,41 +741,37 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
         'scenario-no-parent.mjs',
         'instrument-orchestrion.mjs',
         (createTestRunner, test) => {
-          test(
-            'does not instrument queries or connects without an active parent span',
-            { timeout: 90_000 },
-            async () => {
-              await createTestRunner()
-                .expect({
-                  span: container => {
-                    const descriptions = container.items.map(span => span.name);
-                    expect(container.items.map(span => span.attributes[DB_QUERY_TEXT]?.value)).not.toContain(
-                      'SELECT ? AS unparented',
-                    );
-                    expect(descriptions.find(name => name?.includes('connect'))).toBeUndefined();
-                    expect(container).toMatchObject({
-                      items: expect.arrayContaining([
-                        expect.objectContaining({ name: 'Test Transaction', is_segment: true }),
-                        expect.objectContaining({
-                          attributes: expect.objectContaining({
-                            [DB_SYSTEM_NAME]: { type: 'string', value: 'postgresql' },
-                            [DB_QUERY_TEXT]: { type: 'string', value: 'SELECT ? AS parented' },
-                            [SENTRY_ORIGIN]: { type: 'string', value: ORIGIN },
-                            [SENTRY_OP]: { type: 'string', value: DB },
-                            [DB_QUERY_SUMMARY]: { type: 'string', value: 'SELECT' },
-                            [DB_OPERATION_NAME]: { type: 'string', value: 'SELECT' },
-                          }),
-                          name: 'SELECT',
-                          status: 'ok',
+          test('does not instrument queries or connects without an active parent span', async () => {
+            await createTestRunner()
+              .expect({
+                span: container => {
+                  const descriptions = container.items.map(span => span.name);
+                  expect(container.items.map(span => span.attributes[DB_QUERY_TEXT]?.value)).not.toContain(
+                    'SELECT ? AS unparented',
+                  );
+                  expect(descriptions.find(name => name?.includes('connect'))).toBeUndefined();
+                  expect(container).toMatchObject({
+                    items: expect.arrayContaining([
+                      expect.objectContaining({ name: 'Test Transaction', is_segment: true }),
+                      expect.objectContaining({
+                        attributes: expect.objectContaining({
+                          [DB_SYSTEM_NAME]: { type: 'string', value: 'postgresql' },
+                          [DB_QUERY_TEXT]: { type: 'string', value: 'SELECT ? AS parented' },
+                          [SENTRY_ORIGIN]: { type: 'string', value: ORIGIN },
+                          [SENTRY_OP]: { type: 'string', value: DB },
+                          [DB_QUERY_SUMMARY]: { type: 'string', value: 'SELECT' },
+                          [DB_OPERATION_NAME]: { type: 'string', value: 'SELECT' },
                         }),
-                      ]),
-                    });
-                  },
-                })
-                .start()
-                .completed();
-            },
-          );
+                        name: 'SELECT',
+                        status: 'ok',
+                      }),
+                    ]),
+                  });
+                },
+              })
+              .start()
+              .completed();
+          });
         },
       );
     });
@@ -794,57 +782,53 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
         'scenario.mjs',
         'instrument-orchestrion-ignoreConnect.mjs',
         (createTestRunner, test) => {
-          test(
-            "doesn't emit connect spans if ignoreConnectSpans is true (orchestrion)",
-            { timeout: 90_000 },
-            async () => {
-              await createTestRunner()
-                .expect({
-                  span: container => {
-                    const spanNames = container.items.map(span => span.name);
-                    // No `pg.connect` / `pg-pool.connect` spans were produced.
-                    expect(spanNames?.find(name => name?.includes('connect'))).toBeUndefined();
-                    // ...but the query spans are still instrumented via orchestrion.
-                    expect(container).toMatchObject({
-                      items: expect.arrayContaining([
-                        expect.objectContaining({ name: 'Test Transaction', is_segment: true }),
-                        expect.objectContaining({
-                          attributes: expect.objectContaining({
-                            [DB_SYSTEM_NAME]: { type: 'string', value: 'postgresql' },
-                            [DB_NAMESPACE]: { type: 'string', value: 'tests' },
-                            [DB_QUERY_TEXT]: {
-                              type: 'string',
-                              value: 'INSERT INTO "User" ("email", "name") VALUES ($1, $2)',
-                            },
-                            [SENTRY_ORIGIN]: { type: 'string', value: ORIGIN },
-                            [SENTRY_OP]: { type: 'string', value: DB },
-                            [DB_QUERY_SUMMARY]: { type: 'string', value: 'INSERT "User"' },
-                            [DB_OPERATION_NAME]: { type: 'string', value: 'INSERT' },
-                          }),
-                          name: 'INSERT "User"',
-                          status: 'ok',
+          test("doesn't emit connect spans if ignoreConnectSpans is true (orchestrion)", async () => {
+            await createTestRunner()
+              .expect({
+                span: container => {
+                  const spanNames = container.items.map(span => span.name);
+                  // No `pg.connect` / `pg-pool.connect` spans were produced.
+                  expect(spanNames?.find(name => name?.includes('connect'))).toBeUndefined();
+                  // ...but the query spans are still instrumented via orchestrion.
+                  expect(container).toMatchObject({
+                    items: expect.arrayContaining([
+                      expect.objectContaining({ name: 'Test Transaction', is_segment: true }),
+                      expect.objectContaining({
+                        attributes: expect.objectContaining({
+                          [DB_SYSTEM_NAME]: { type: 'string', value: 'postgresql' },
+                          [DB_NAMESPACE]: { type: 'string', value: 'tests' },
+                          [DB_QUERY_TEXT]: {
+                            type: 'string',
+                            value: 'INSERT INTO "User" ("email", "name") VALUES ($1, $2)',
+                          },
+                          [SENTRY_ORIGIN]: { type: 'string', value: ORIGIN },
+                          [SENTRY_OP]: { type: 'string', value: DB },
+                          [DB_QUERY_SUMMARY]: { type: 'string', value: 'INSERT "User"' },
+                          [DB_OPERATION_NAME]: { type: 'string', value: 'INSERT' },
                         }),
-                        expect.objectContaining({
-                          attributes: expect.objectContaining({
-                            [DB_SYSTEM_NAME]: { type: 'string', value: 'postgresql' },
-                            [DB_NAMESPACE]: { type: 'string', value: 'tests' },
-                            [DB_QUERY_TEXT]: { type: 'string', value: 'SELECT * FROM "User"' },
-                            [SENTRY_ORIGIN]: { type: 'string', value: ORIGIN },
-                            [SENTRY_OP]: { type: 'string', value: DB },
-                            [DB_QUERY_SUMMARY]: { type: 'string', value: 'SELECT "User"' },
-                            [DB_OPERATION_NAME]: { type: 'string', value: 'SELECT' },
-                          }),
-                          name: 'SELECT "User"',
-                          status: 'ok',
+                        name: 'INSERT "User"',
+                        status: 'ok',
+                      }),
+                      expect.objectContaining({
+                        attributes: expect.objectContaining({
+                          [DB_SYSTEM_NAME]: { type: 'string', value: 'postgresql' },
+                          [DB_NAMESPACE]: { type: 'string', value: 'tests' },
+                          [DB_QUERY_TEXT]: { type: 'string', value: 'SELECT * FROM "User"' },
+                          [SENTRY_ORIGIN]: { type: 'string', value: ORIGIN },
+                          [SENTRY_OP]: { type: 'string', value: DB },
+                          [DB_QUERY_SUMMARY]: { type: 'string', value: 'SELECT "User"' },
+                          [DB_OPERATION_NAME]: { type: 'string', value: 'SELECT' },
                         }),
-                      ]),
-                    });
-                  },
-                })
-                .start()
-                .completed();
-            },
-          );
+                        name: 'SELECT "User"',
+                        status: 'ok',
+                      }),
+                    ]),
+                  });
+                },
+              })
+              .start()
+              .completed();
+          });
         },
       );
     });

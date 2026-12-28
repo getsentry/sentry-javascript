@@ -7,16 +7,16 @@ function sleep(ms: number): Promise<void> {
 
 class SlowLoadingRouteIndexRoute extends Route {
   async beforeModel(): Promise<void> {
-    await sleep(500);
+    await sleep(250);
   }
 
   async model(): Promise<{ loaded: boolean }> {
-    await sleep(2500);
+    await sleep(250);
     return { loaded: true };
   }
 
   async afterModel(): Promise<void> {
-    await sleep(500);
+    await sleep(250);
   }
 }
 

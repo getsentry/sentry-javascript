@@ -118,10 +118,6 @@ Sentry.init({
   tracesSampleRate: 1.0,
   release: 'e2e-test',
   tunnel: 'http://localhost:3031/', // proxy server
-
-  // Always capture replays, so we can test this properly
-  replaysSessionSampleRate: 1.0,
-  replaysOnErrorSampleRate: 0.0,
 });
 
 declare module '@tanstack/react-router' {

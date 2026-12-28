@@ -19,7 +19,7 @@ export const mongodbConfig = /* @__PURE__ */ (() =>
     // `transformer-bug.md`), and `methodName` alone matches exactly the base method across all versions.
     {
       channelName: 'command',
-      module: { ...module, versionRange: '>=6.4.0 <8', filePath: 'lib/cmap/connection.js' },
+      module: { ...module, versionRange: '>=6.4.0 <9', filePath: 'lib/cmap/connection.js' },
       functionQuery: { methodName: 'command', kind: 'Async' },
     },
     // Band 2: mongodb >= 4.0 < 6.4 — callback-based command (same `command` channel, different kind).

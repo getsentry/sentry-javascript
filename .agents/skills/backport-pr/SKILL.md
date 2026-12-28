@@ -1,6 +1,6 @@
 ---
 name: backport-pr
-description: Backport a merged PR to a maintenance major branch (v10 by default) in getsentry/sentry-javascript. Cherry-picks the PR's squash-merge commit onto the target branch, namespaces the commit/PR title scope (e.g. fix(core) -> fix(v10/core)), opens a draft backport PR, and documents any deviation from the original PR in its body. Use when asked to backport a PR, or port a fix to v10 (or an older major like v9). Trigger phrases include "backport", "port to v10", "release this on v10".
+description: Backport a merged PR to a maintenance major branch (v10 by default) in getsentry/sentry-javascript. Cherry-picks the PR's squash-merge commit onto the target branch, namespaces the commit/PR title scope (e.g. fix(core) -> fix(v10/core)), opens a draft backport PR, and documents any deviation from the original PR in its body. Use when asked to backport, port or release a merged change on v10 or an older major like v9.
 argument-hint: '<pr-number-or-url> [target-major]  # e.g. 18211 v10; target defaults to v10'
 ---
 
@@ -32,7 +32,7 @@ If no PR is given, ask for it. Do not guess.
     `fix(cloudflare,deno,node): ...` -> `fix(v10/cloudflare,deno,node): ...`.
 - **PR body** starts with a single line: `Backport of: #<original-pr-number>`. If the backported
   change deviates from the original in substance, append a `## Differences to the original PR`
-  section listing each deviation and why it was necessary (see step 4). A clean cherry-pick
+  section listing each deviation and why it was necessary (see step 6). A clean cherry-pick
   keeps the body at the single line.
 - **PR is opened as a draft.**
 - **Working branch**: branch off the target major and give it a descriptive name.

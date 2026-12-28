@@ -1,6 +1,7 @@
 import type { Event } from '@sentry/node';
 import { afterAll, describe, expect } from 'vitest';
 import {
+  ERROR_TYPE,
   GEN_AI_OPERATION_NAME,
   GEN_AI_REQUEST_MODEL,
   GEN_AI_TOOL_NAME,
@@ -69,6 +70,7 @@ describe('Vercel AI integration (v4)', () => {
             expect(toolSpan!.attributes[GEN_AI_OPERATION_NAME]).toEqual({ type: 'string', value: 'execute_tool' });
             expect(toolSpan!.attributes[GEN_AI_TOOL_CALL_ID_ATTRIBUTE]).toEqual({ type: 'string', value: 'call-1' });
             expect(toolSpan!.status).toBe('error');
+            expect(toolSpan!.attributes[ERROR_TYPE]?.value).toBe('Error');
             expect(toolSpan!.attributes[SENTRY_OP].value).toBe('gen_ai.execute_tool');
             expect(toolSpan!.attributes[SENTRY_ORIGIN].value).toBe(expectedOrigin);
             expect(toolSpan!.attributes[GEN_AI_TOOL_NAME].value).toBe('getWeather');

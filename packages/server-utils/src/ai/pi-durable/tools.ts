@@ -28,7 +28,7 @@ import { runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
 import type { GenAiCallOptions } from '../core/utils';
 import { resolveGenAiCallRecording } from '../core/utils';
 import { piAiContentToString } from '../pi-ai/messages';
-import { MAX_TRACKED_PI_RUNS, PI_DURABLE_ORIGIN, PI_TOOL_RESULT_ENTRY_KIND } from './constants';
+import { PI_DURABLE_ORIGIN, PI_TOOL_RESULT_ENTRY_KIND } from './constants';
 import type { PiRuns, PiToolCall } from './runs';
 import { toSentryConversationId } from './runs';
 import type {
@@ -258,9 +258,6 @@ function trackOwnedConversations(api: PiToolExecutionApi, span: Span, runs: PiRu
             (arg): arg is { ownership: { kind?: string } } => isObjectLike(arg) && isObjectLike(arg.ownership),
           )?.ownership;
           if (ownership?.kind === 'task' && record?.id !== undefined) {
-            if (runs.owners.size >= MAX_TRACKED_PI_RUNS) {
-              runs.owners.delete(runs.owners.keys().next().value);
-            }
             runs.owners.set(record.id, {
               span: makeWeakRef(span),
               sentryTrace: spanToTraceHeader(span),

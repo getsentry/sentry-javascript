@@ -15,4 +15,4 @@ setTimeout(() => {
       logger.error(new Error('oh no'));
     });
   });
-}, 1000);
+});

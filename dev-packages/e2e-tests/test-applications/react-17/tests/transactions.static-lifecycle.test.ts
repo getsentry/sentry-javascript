@@ -31,7 +31,6 @@ test('sends a pageload transaction with a parameterized URL', async ({ page }) =
 });
 
 test('sends a navigation transaction with a parameterized URL', async ({ page }) => {
-  page.on('console', msg => console.log(msg.text()));
   const pageloadTxnPromise = waitForTransaction('react-17', async transactionEvent => {
     return !!transactionEvent?.transaction && transactionEvent.contexts?.trace?.op === 'pageload';
   });

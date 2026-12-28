@@ -168,9 +168,13 @@ describe('module-injected transform', () => {
     expect(result!.code).toContain('class Redis');
   });
 
-  it('injects only the registration snippet for an ESM version with native channels', () => {
+  it.each([
+    'index.mjs',
+    // `ai` >= 7.1.14 keeps its code in this chunk, and bundlers drop the re-export-only `index.js`.
+    'core-CVyPd2y8.js',
+  ])('injects only the registration snippet for an ESM version with native channels (%s)', file => {
     const t = createCodeTransformer(orchestrionTransformOptions({}));
-    const result = t.transform('export const embed = () => {};\n', join(root, 'node_modules/ai/dist/index.mjs'));
+    const result = t.transform('export const embed = () => {};\n', join(root, 'node_modules/ai/dist', file));
 
     expect(result).not.toBeNull();
     expect(result!.code).toMatch(

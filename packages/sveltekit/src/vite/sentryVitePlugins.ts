@@ -152,6 +152,7 @@ function makeBuildFlagPlugin(): Plugin {
     },
     closeBundle: {
       order: 'post',
+      // oxlint-disable-next-line typescript/no-deprecated -- Rollup needs this to run the hook after earlier hooks finish.
       sequential: true,
       handler() {
         if (!usesAppBuilder && isServerBuild && !isWatchMode) {

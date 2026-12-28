@@ -114,7 +114,10 @@ export interface PiTelemetryPropagation {
 /** The `TelemetryContext` of `@earendil-works/pi-telemetry`. */
 export interface PiTelemetryContext {
   readonly propagation?: PiTelemetryPropagation;
-  startSpan<T>(options: { name: string }, callback: (span: PiTelemetrySpan) => T | Promise<T>): Promise<T>;
+  startSpan<T>(
+    options: { name: string; attributes?: Record<string, unknown> },
+    callback: (span: PiTelemetrySpan) => T | Promise<T>,
+  ): Promise<T>;
 }
 
 export interface PiTelemetrySpan extends PiTelemetryContext {
