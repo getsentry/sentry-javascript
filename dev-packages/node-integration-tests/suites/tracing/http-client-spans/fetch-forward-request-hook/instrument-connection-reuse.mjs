@@ -8,7 +8,8 @@ Sentry.init({
   transport: loggingTransport,
   integrations: [
     Sentry.nativeNodeFetchIntegration({
-      responseHook: span => {
+      responseHook: (span, { request }) => {
+        Sentry.getCurrentScope().setTag('hook_path', request.path);
         const activeSpan = Sentry.getActiveSpan();
         span.setAttribute('hook.caller', Sentry.getIsolationScope().getScopeData().tags.caller);
         span.setAttribute('hook.active_span', activeSpan && Sentry.spanToJSON(activeSpan).span_id);

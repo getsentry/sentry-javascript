@@ -121,8 +121,8 @@ export function instrumentUndici(config: NodeFetchOptions = {}): void {
     const headersMessage = message as ResponseHeadersMessage;
     const scopes = scopesFromReq.get(headersMessage.request);
     if (scopes) {
-      withScope(scopes.scope, () =>
-        withIsolationScope(scopes.isolationScope, () => onResponseHeaders(config, headersMessage)),
+      withIsolationScope(scopes.isolationScope, () =>
+        withScope(scopes.scope, () => onResponseHeaders(config, headersMessage)),
       );
     }
   });

@@ -13,6 +13,7 @@ async function run() {
       return Sentry.startSpan({ name }, async span => {
         const response = await fetch(`http://localhost:${server.address().port}/${name}`);
         span.setAttribute('api_connection', await response.text());
+        span.setAttribute('caller.hook_path', Sentry.getCurrentScope().getScopeData().tags.hook_path);
       });
     });
     // Lets undici release the connection, so that the next request reuses it.

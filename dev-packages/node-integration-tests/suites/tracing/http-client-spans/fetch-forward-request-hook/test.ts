@@ -87,6 +87,7 @@ describe('outgoing fetch spans - request/response hooks', () => {
         expect(secondCaller?.attributes.api_connection).toEqual(firstCaller?.attributes.api_connection);
         expect(secondFetch?.attributes['hook.caller']?.value).toBe('second');
         expect(secondFetch?.attributes['hook.active_span']?.value).toBe(secondCaller?.span_id);
+        expect(secondCaller?.attributes['caller.hook_path']?.value).toBe('/second');
       });
     },
   );
