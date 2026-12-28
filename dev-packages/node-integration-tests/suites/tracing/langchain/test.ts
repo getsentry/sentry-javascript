@@ -309,7 +309,7 @@ describe('LangChain integration', () => {
   });
 
   createEsmAndCjsTests(__dirname, 'scenario-shared-options.mjs', 'instrument.mjs', (createRunner, test) => {
-    test('keeps the callbacks of calls that share an options object apart', async () => {
+    test('keeps the callbacks and conversation ids of calls that share an options object apart', async () => {
       await createRunner()
         .expect({
           span: container => {
@@ -322,6 +322,7 @@ describe('LangChain integration', () => {
               'shared_thread',
               'shared_thread',
               'shared_thread',
+              'other_thread',
             ]);
           },
         })

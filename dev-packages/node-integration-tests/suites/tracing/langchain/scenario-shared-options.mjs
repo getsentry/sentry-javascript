@@ -54,6 +54,11 @@ async function run() {
     await model.invoke('What is the weather in Rome?', sharedOptions);
     await handleRequest.invoke('What is the weather in Paris?', { callbacks: [tracerA] });
     await handleRequest.invoke('What is the weather in Berlin?', { callbacks: [tracerB] });
+    // A spread of the shared object must not carry over the first call's conversation id.
+    await model.invoke('What is the weather in Oslo?', {
+      ...sharedOptions,
+      configurable: { thread_id: 'other_thread' },
+    });
 
     span.setAttributes({
       'test.tracer_a_runs': tracerA.chatModelRuns,
