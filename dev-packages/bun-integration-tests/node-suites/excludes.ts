@@ -97,6 +97,7 @@ export const NO_AUTO_INSTRUMENTATION = [
   'suites/tracing/clickhouse/test.ts',
   'suites/tracing/dataloader/test.ts',
   'suites/tracing/fastify/test.ts',
+  'suites/tracing/firebase-functions/test.ts',
   'suites/tracing/flue/test.ts',
   'suites/tracing/genericPool-v2/test.ts',
   'suites/tracing/genericPool/test.ts',
