@@ -46,6 +46,12 @@ describe('channel integration definitions', () => {
       expect(factories[exportName]?.().name).toBe(name);
     }
 
+    // `Nest`, `Remix` and `RemixV3` live in other packages, where the type of their name checks this.
+    const names: string[] = INSTRUMENTED_INTEGRATIONS.map(i => i.name);
+    expect(names).toContain(barrel.cronJobIntegration().name);
+    expect(names).toContain(barrel.nodeCronIntegration().name);
+    expect(names).toContain(barrel.nodeScheduleIntegration().name);
+
     const tracingOnly = INSTRUMENTED_INTEGRATIONS.filter(i => i.tracingOnly).map(i => i.name);
     expect(tracingOnly.sort()).toEqual(
       getTracingIntegrations()

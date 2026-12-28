@@ -1,9 +1,9 @@
-import type { IntegrationFn } from '@sentry/core';
+import type { InstrumentedIntegrationName, IntegrationFn } from '@sentry/core';
 import { defineIntegration, getClient } from '@sentry/core';
 import { instrumentRemix } from './tracing-channel';
 import { resolveFormDataCapture } from '../../utils/formData';
 
-const INTEGRATION_NAME = 'Remix' as const;
+const INTEGRATION_NAME = 'Remix' satisfies InstrumentedIntegrationName;
 
 const _remixIntegration = (() => {
   return {
