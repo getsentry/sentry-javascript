@@ -214,6 +214,8 @@ export {
   eveIntegration,
   getInstrumentedModuleNames,
   wrapMiddlewareWithNamedSpan as _INTERNAL_wrapMiddlewareWithNamedSpan,
+  wrapVoidCacheableRender as _INTERNAL_wrapVoidCacheableRender,
+  wrapVoidPageAssetTags as _INTERNAL_wrapVoidPageAssetTags,
 } from '@sentry/server-utils';
 export {
   // oxlint-disable-next-line typescript/no-deprecated

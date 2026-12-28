@@ -228,6 +228,8 @@ export {
   eveIntegration,
   getInstrumentedModuleNames,
   _INTERNAL_wrapMiddlewareWithNamedSpan,
+  _INTERNAL_wrapVoidCacheableRender,
+  _INTERNAL_wrapVoidPageAssetTags,
 } from '@sentry/node';
 export type { HandleTunnelRequestOptions, ServerTunnelOptions, TunnelRequestLike } from '@sentry/node';
 
