@@ -4,7 +4,7 @@ import type { ExecutionContextCompat } from './executionContext';
 import { wrapRequestHandlerWithInit } from './wrapRequestHandlerWithInit';
 import { init } from './sdk';
 import type { StrictCloudflareOptions } from './types';
-import { withInvocationIsolationScope } from './utils/invocationScope';
+import { withUnflushedIsolationScope } from './utils/invocationScope';
 
 /**
  * Plugin middleware for Cloudflare Pages.
@@ -83,7 +83,7 @@ export function sentryPagesPlugin<
     const executionContext = { ...context, props: {} } as unknown as ExecutionContextCompat;
 
     if (context.request.method === 'OPTIONS' || context.request.method === 'HEAD') {
-      return withInvocationIsolationScope(() => context.next(), executionContext);
+      return withUnflushedIsolationScope(() => context.next(), executionContext);
     }
 
     const options = typeof handlerOrOptions === 'function' ? handlerOrOptions(context) : handlerOrOptions;

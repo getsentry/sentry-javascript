@@ -6,7 +6,7 @@ import { getFinalOptions } from '../../options';
 import { wrapRequestHandlerWithInit } from '../../wrapRequestHandlerWithInit';
 import { init } from '../../sdk';
 import { instrumentContext } from '../../utils/instrumentContext';
-import { withInvocationIsolationScope } from '../../utils/invocationScope';
+import { withUnflushedIsolationScope } from '../../utils/invocationScope';
 import { instrumentEnv } from './instrumentEnv';
 
 /**
@@ -31,7 +31,7 @@ export function instrumentExportedHandlerFetch<T extends AnyExportedHandler>(
           const request = rawRequest as Request;
 
           if (request.method === 'OPTIONS' || request.method === 'HEAD') {
-            return withInvocationIsolationScope(() => target.apply(thisArg, args), ctx);
+            return withUnflushedIsolationScope(() => target.apply(thisArg, args), ctx);
           }
 
           const context = instrumentContext(ctx);
@@ -63,7 +63,7 @@ export function instrumentWorkerEntrypointFetch<T extends WorkerEntrypoint>(
       const [request] = args;
 
       if (request.method === 'OPTIONS' || request.method === 'HEAD') {
-        return withInvocationIsolationScope(() => Reflect.apply(target, thisArg, args), context);
+        return withUnflushedIsolationScope(() => Reflect.apply(target, thisArg, args), context);
       }
 
       return wrapRequestHandlerWithInit(
