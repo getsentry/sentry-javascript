@@ -2,12 +2,13 @@ import { expect, test } from '@playwright/test';
 import { getRuntime } from '@sentry-internal/test-utils';
 
 test.skip(
-  process.env.TEST_ENV !== 'development' || getRuntime() === 'node' || !!process.env.NITRO_DEV_RUNNER,
-  'Needs a dev server on Node with an SDK for another runtime',
+  process.env.TEST_ENV !== 'development' || getRuntime() !== 'deno',
+  'Only for `nitro dev` in an app that uses `@sentry/deno`',
 );
 
-// `init()` of an SDK for another runtime throws on Node, and then Nitro answers every request with a 500.
-test('serves requests when the dev server does not run on the runtime of the SDK', async ({ request }) => {
+// `nitro dev` runs the app on Node, also when it is built for Deno. `Sentry.init()` from `@sentry/deno` needs the `Deno`
+// global, so it would throw there, and Nitro would answer every request with a 500. `sentryNitro()` must leave it out.
+test('an app with `@sentry/deno` serves requests in `nitro dev`, which runs on Node', async ({ request }) => {
   const response = await request.get('/api/test-static');
 
   expect(response.status()).toBe(200);
