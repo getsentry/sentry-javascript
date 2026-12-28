@@ -1,7 +1,7 @@
-import type { ChannelInjectionOptions, ClientOptions, Integration } from '@sentry/core';
+import type { ClientOptions, Integration, RuntimeChannelInjectionOptions } from '@sentry/core';
 
 /** The resolved client options that decide which packages the runtime hook transforms. */
 export type RuntimeInjectionOptions = Pick<ClientOptions, 'tracesSampleRate' | 'tracesSampler'> & {
   integrations: Integration[];
-  enableRuntimeChannelInjection?: boolean | ChannelInjectionOptions;
+  enableRuntimeChannelInjection?: boolean | RuntimeChannelInjectionOptions;
 };

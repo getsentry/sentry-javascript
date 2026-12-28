@@ -61,3 +61,13 @@ export interface ChannelInjectionOptions {
   // `string & {}` accepts any name, but keeps the known names as suggestions in editors.
   exclude?: (InstrumentedIntegrationName | (string & {}))[];
 }
+
+export interface RuntimeChannelInjectionOptions extends ChannelInjectionOptions {
+  /**
+   * Set this to `true` to also instrument libraries that only need tracing when tracing is off, for
+   * example when you add their integration after `init()`. `exclude` still applies.
+   *
+   * @default false
+   */
+  includeTracingOnly?: boolean;
+}

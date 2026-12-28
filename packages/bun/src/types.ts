@@ -1,4 +1,4 @@
-import type { BaseTransportOptions, ChannelInjectionOptions, ClientOptions, Options } from '@sentry/core';
+import type { BaseTransportOptions, ClientOptions, Options, RuntimeChannelInjectionOptions } from '@sentry/core';
 import type { ServerRuntimeOptions } from '@sentry/core/server';
 
 /**
@@ -37,11 +37,11 @@ export interface BaseBunOptions extends ServerRuntimeOptions {
    * Sentry bundler plugin instruments at build time.
    *
    * When tracing is off, packages that only need tracing are left out, unless you pass their
-   * integration to `integrations`.
+   * integration to `integrations`. Set `includeTracingOnly` to `true` to instrument them anyway.
    *
    * @default true
    */
-  enableRuntimeChannelInjection?: boolean | ChannelInjectionOptions;
+  enableRuntimeChannelInjection?: boolean | RuntimeChannelInjectionOptions;
 
   /**
    * Override the runtime name reported in events.

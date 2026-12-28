@@ -1,8 +1,8 @@
 import type {
   BaseTransportOptions,
-  ChannelInjectionOptions,
   ClientOptions,
   Options,
+  RuntimeChannelInjectionOptions,
   TracePropagationTargets,
 } from '@sentry/core';
 
@@ -58,11 +58,11 @@ export interface BaseDenoOptions {
    * Sentry bundler plugin instruments at build time.
    *
    * When tracing is off, packages that only need tracing are left out, unless you pass their
-   * integration to `integrations`.
+   * integration to `integrations`. Set `includeTracingOnly` to `true` to instrument them anyway.
    *
    * @default true
    */
-  enableRuntimeChannelInjection?: boolean | ChannelInjectionOptions;
+  enableRuntimeChannelInjection?: boolean | RuntimeChannelInjectionOptions;
 
   /** Callback that is executed when a fatal global error occurs. */
   onFatalError?(this: void, error: Error): void;
