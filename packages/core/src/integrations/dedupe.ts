@@ -26,9 +26,9 @@ const _dedupeIntegration = (() => {
 
       const serializedEvent = _serializeEvent(currentEvent);
       const neverSent = isNeverSent(hint);
-      // An error that is never sent is compared with every previous error, so that sampling does not change which
-      // errors run `beforeSend` and count in sessions. An error that is sent is only compared with errors that Sentry
-      // can have, so that a sampled-out error does not make a later copy of it a duplicate.
+      // An error that is never sent is compared with the last error of any kind, so that a row of sampled-out copies
+      // runs `beforeSend` and counts in sessions only once. An error that is sent is only compared with the last error
+      // that Sentry can have, so that a sampled-out error does not make a later copy of it a duplicate.
       const isDuplicate = _isSameEvent(
         serializedEvent,
         neverSent ? previousSerializedEvent : previousSerializedSentEvent,
