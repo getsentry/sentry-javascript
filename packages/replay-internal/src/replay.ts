@@ -595,6 +595,7 @@ export class ReplayContainer implements ReplayContainerInterface {
     }
 
     const activityTime = Date.now();
+    const replayId = this.getSessionId();
 
     DEBUG_BUILD && debug.log('Converting buffer to session');
 
@@ -603,6 +604,11 @@ export class ReplayContainer implements ReplayContainerInterface {
     // Prefer to keep the error replay as a separate (and smaller) segment
     // than the session replay.
     await this.flushImmediate();
+
+    // The session can be refreshed or stopped while the upload is pending. Do not touch the new recording then.
+    if (replayId !== this.getSessionId()) {
+      return;
+    }
 
     const hasStoppedRecording = this.stopRecording();
 
@@ -1245,9 +1251,12 @@ export class ReplayContainer implements ReplayContainerInterface {
       // This means we retried 3 times and all of them failed,
       // or we ran into a problem we don't want to retry, like rate limiting.
       // In this case, we want to completely stop the replay - otherwise, we may get inconsistent segments
-      // This should never reject
-      // eslint-disable-next-line @typescript-eslint/no-floating-promises
-      this.stop({ reason: 'sendError' });
+      // If the session was refreshed in the meanwhile, the failed replay is already stopped
+      if (replayId === this.getSessionId()) {
+        // This should never reject
+        // eslint-disable-next-line @typescript-eslint/no-floating-promises
+        this.stop({ reason: 'sendError' });
+      }
 
       const client = getClient();
 
