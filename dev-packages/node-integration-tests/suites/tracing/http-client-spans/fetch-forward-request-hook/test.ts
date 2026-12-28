@@ -67,4 +67,28 @@ describe('outgoing fetch spans - request/response hooks', () => {
       closeTestServer();
     });
   });
+
+  createCjsTests(
+    __dirname,
+    'scenario-connection-reuse.mjs',
+    'instrument-connection-reuse.mjs',
+    (createRunner, test) => {
+      test('runs responseHook in the scopes of the caller when the connection is reused', async () => {
+        const runner = createRunner();
+        const firstSpans = runner.collectStreamedSpansUntilSegment('first');
+        const secondSpans = runner.collectStreamedSpansUntilSegment('second');
+
+        await runner.start().completed();
+
+        const firstCaller = (await firstSpans).find(span => span.name === 'first');
+        const secondCaller = (await secondSpans).find(span => span.name === 'second');
+        const secondFetch = (await secondSpans).find(span => span.parent_span_id === secondCaller?.span_id);
+        expect(secondCaller?.attributes.api_connection?.value).toMatch(/^\d+$/);
+        expect(secondCaller?.attributes.api_connection).toEqual(firstCaller?.attributes.api_connection);
+        expect(secondFetch?.attributes['hook.caller']?.value).toBe('second');
+        expect(secondFetch?.attributes['hook.active_span']?.value).toBe(secondCaller?.span_id);
+        expect(secondCaller?.attributes['caller.hook_path']?.value).toBe('/second');
+      });
+    },
+  );
 });
