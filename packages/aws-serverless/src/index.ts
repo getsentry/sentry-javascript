@@ -64,6 +64,7 @@ export {
   mistralAIIntegration,
   openRouterIntegration,
   openAIIntegration,
+  openAIAgentsIntegration,
   groqIntegration,
   tanstackAIIntegration,
   togetherAIIntegration,
