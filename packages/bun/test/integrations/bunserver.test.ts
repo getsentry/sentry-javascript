@@ -12,7 +12,8 @@ import { bunServerIntegration, getDefaultIntegrationsWithoutPerformance, init } 
 import { instrumentBunServe } from '../../src/integrations/bunserver';
 
 describe('Bun Serve Integration', () => {
-  const mockSpan = SentryCore.startInactiveSpan({ name: 'test span' });
+  // Response headers are only set on sampled spans.
+  const mockSpan = new SentryCore.SentrySpan({ name: 'test span', sampled: true });
   const setAttributesSpy = spyOn(mockSpan, 'setAttributes');
   const setStatusSpy = spyOn(mockSpan, 'setStatus');
   const captureExceptionSpy = spyOn(SentryCore, 'captureException');
