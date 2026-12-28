@@ -106,14 +106,17 @@ test('Does not report SSR errors on the client', async ({ page }) => {
       return false;
     }
     // The server SDK emits the same error with `platform: 'node'` — only flag browser envelopes.
-    if (errorEvent.platform === 'javascript' && errorEvent.exception?.values?.[0]?.value === 'Sentry SSR Test Error') {
+    if (
+      errorEvent.platform === 'javascript' &&
+      errorEvent.exception?.values?.[0]?.value === 'Sentry Client SSR Test Error'
+    ) {
       clientErrorReceived = true;
       return true;
     }
     return false;
   });
 
-  await page.goto('/ssr-error').catch(() => {
+  await page.goto('/ssr-error-client').catch(() => {
     // expected to fail server-side
   });
 
