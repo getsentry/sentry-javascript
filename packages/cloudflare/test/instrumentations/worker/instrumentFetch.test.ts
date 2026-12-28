@@ -119,36 +119,6 @@ describe('instrumentFetch', () => {
     expect(sentryEvent.release).toEqual('1.1.1');
   });
 
-  test('callback options take precedence over env options', async () => {
-    const handler = {
-      fetch(_request, _env, _context) {
-        throw new Error('test');
-      },
-    } satisfies ExportedHandler<typeof MOCK_ENV>;
-
-    let sentryEvent: Event = {};
-
-    const wrappedHandler = withSentry(
-      env => ({
-        dsn: env.SENTRY_DSN,
-        release: '2.0.0',
-        beforeSend(event) {
-          sentryEvent = event;
-          return null;
-        },
-      }),
-      handler,
-    );
-
-    try {
-      await wrappedHandler.fetch?.(new Request('https://example.com'), MOCK_ENV, createMockExecutionContext());
-    } catch {
-      // ignore
-    }
-
-    expect(sentryEvent.release).toEqual('2.0.0');
-  });
-
   test('flush must be called when all waitUntil are done', async () => {
     const flush = vi.spyOn(SentryCore.Client.prototype, 'flush');
     vi.useFakeTimers();

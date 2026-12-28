@@ -69,10 +69,6 @@ app.get('/test-log', function (req, res) {
   res.send({ message: 'Log sent' });
 });
 
-app.get('/test-param/:param', function (req, res) {
-  res.send({ paramWas: req.params.param });
-});
-
 app.get('/test-transaction', function (_req, res) {
   Sentry.startSpan({ name: 'test-span' }, () => undefined);
 
@@ -94,21 +90,8 @@ app.get('/test-outgoing-fetch', async function (_req, res) {
   const data = await response.json();
   res.send(data);
 });
-app.get('/test-error', async function (req, res) {
-  const exceptionId = Sentry.captureException(new Error('This is an error'));
-
-  await Sentry.flush(2000);
-
-  res.send({ exceptionId });
-});
-
 app.get('/test-exception/:id', function (req, _res) {
   throw new Error(`This is an exception with id ${req.params.id}`);
-});
-
-app.get('/test-local-variables-uncaught', function (req, res) {
-  const randomVariableToRecord = Math.random();
-  throw new Error(`Uncaught Local Variable Error - ${JSON.stringify({ randomVariableToRecord })}`);
 });
 
 app.get('/test-local-variables-caught', function (req, res) {

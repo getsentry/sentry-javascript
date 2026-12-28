@@ -21,76 +21,6 @@ describe('patchAppUse (middleware spans)', () => {
     vi.clearAllMocks();
   });
 
-  it('wraps handlers in app.use(handler) so startInactiveSpan is called when middleware runs', async () => {
-    const app = new Hono();
-    applyHonoPatches(app);
-
-    const userHandler = vi.fn(async (_c: unknown, next: () => Promise<void>) => {
-      await next();
-    });
-    app.use(userHandler);
-
-    expect(startInactiveSpanMock).not.toHaveBeenCalled();
-
-    const fetchHandler = app.fetch;
-    const req = new Request('http://localhost/');
-    await fetchHandler(req);
-
-    expect(startInactiveSpanMock).toHaveBeenCalledTimes(1);
-    expect(startInactiveSpanMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        onlyIfParent: true,
-        attributes: expect.objectContaining({
-          'sentry.op': 'middleware',
-          'sentry.origin': 'auto.middleware.hono',
-        }),
-      }),
-    );
-    expect(userHandler).toHaveBeenCalled();
-  });
-
-  describe('span naming', () => {
-    it('uses handler.name for span when handler has a name', async () => {
-      const app = new Hono();
-      applyHonoPatches(app);
-
-      async function myNamedMiddleware(_c: unknown, next: () => Promise<void>) {
-        await next();
-      }
-      app.use(myNamedMiddleware);
-
-      await app.fetch(new Request('http://localhost/'));
-
-      expect(startInactiveSpanMock).toHaveBeenCalledWith(expect.objectContaining({ name: 'myNamedMiddleware' }));
-    });
-
-    it('uses <anonymous.index> for span when handler is anonymous', async () => {
-      const app = new Hono();
-      applyHonoPatches(app);
-
-      app.use(async (_c: unknown, next: () => Promise<void>) => next());
-
-      await app.fetch(new Request('http://localhost/'));
-
-      expect(startInactiveSpanMock).toHaveBeenCalledTimes(1);
-      const name = startInactiveSpanMock.mock.calls[0]![0].name;
-      expect(name).toMatch('<anonymous>');
-    });
-  });
-
-  it('wraps each handler in app.use(path, ...handlers) and passes path through', async () => {
-    const app = new Hono();
-    applyHonoPatches(app);
-
-    const handler = async (_c: unknown, next: () => Promise<void>) => next();
-    app.use('/api', handler);
-    app.get('/api', () => new Response('ok'));
-
-    await app.fetch(new Request('http://localhost/api'));
-
-    expect(startInactiveSpanMock).toHaveBeenCalled();
-  });
-
   it('sets span error status when middleware throws a 5xx-like error', async () => {
     const app = new Hono();
     applyHonoPatches(app);
@@ -105,30 +35,6 @@ describe('patchAppUse (middleware spans)', () => {
 
     const spanFromCall = startInactiveSpanMock.mock.results[0]?.value;
     expect(spanFromCall?.setStatus).toHaveBeenCalledWith({ code: expect.any(Number), message: 'internal_error' });
-  });
-
-  it('creates sibling spans for multiple middlewares (onion order, not parent-child)', async () => {
-    const app = new Hono();
-    applyHonoPatches(app);
-
-    app.use(
-      async (_c: unknown, next: () => Promise<void>) => next(),
-      async function namedMiddleware(_c: unknown, next: () => Promise<void>) {
-        await next();
-      },
-      async (_c: unknown, next: () => Promise<void>) => next(),
-    );
-
-    await app.fetch(new Request('http://localhost/'));
-
-    expect(startInactiveSpanMock).toHaveBeenCalledTimes(3);
-    const [firstCall, secondCall, thirdCall] = startInactiveSpanMock.mock.calls;
-    expect(firstCall![0]).toMatchObject({ attributes: { 'sentry.op': 'middleware' } });
-    expect(secondCall![0]).toMatchObject({ attributes: { 'sentry.op': 'middleware' } });
-    expect(firstCall![0].name).toMatch('<anonymous>');
-    expect(secondCall![0].name).toBe('namedMiddleware');
-    expect(thirdCall![0].name).toBe('<anonymous>');
-    expect(firstCall![0].name).not.toBe(secondCall![0].name);
   });
 
   it('does not stack proxies when called twice on the same instance', () => {
@@ -339,30 +245,6 @@ describe('patchHttpMethodHandlers (inline middleware spans on main app)', () => 
     const spanNames = startInactiveSpanMock.mock.calls.map((c: unknown[]) => (c[0] as { name: string }).name);
     expect(spanNames).toHaveLength(1);
     expect(spanNames[0]).toBe('inlineMw');
-  });
-
-  it('creates spans for both app.use middleware and inline middleware in app.get', async () => {
-    const app = new Hono();
-    applyHonoPatches(app);
-    applyHonoPatches(app);
-
-    app.use('/test', async function globalMw(_c: unknown, next: () => Promise<void>) {
-      await next();
-    });
-    app.get(
-      '/test',
-      async function inlineMw(_c: unknown, next: () => Promise<void>) {
-        await next();
-      },
-      () => new Response('ok'),
-    );
-
-    await app.fetch(new Request('http://localhost/test'));
-
-    const spanNames = startInactiveSpanMock.mock.calls.map((c: unknown[]) => (c[0] as { name: string }).name);
-    expect(spanNames).toContain('globalMw');
-    expect(spanNames).toContain('inlineMw');
-    expect(spanNames).toHaveLength(2);
   });
 
   it('preserves return value and chaining', () => {

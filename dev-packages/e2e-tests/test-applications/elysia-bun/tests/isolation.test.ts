@@ -1,9 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-// The Elysia integration currently does not fork isolation scopes per request,
-// so `setUser`/`setTag` on the isolation scope leaks between concurrent requests.
-// This test documents the expected behavior once per-request isolation is implemented.
-test.fixme('Concurrent requests have isolated scope data', async ({ baseURL }) => {
+test('Concurrent requests have isolated scope data', async ({ baseURL }) => {
   // Fire 3 concurrent requests with different user IDs
   const [response1, response2, response3] = await Promise.all([
     fetch(`${baseURL}/test-isolation/user-1`),

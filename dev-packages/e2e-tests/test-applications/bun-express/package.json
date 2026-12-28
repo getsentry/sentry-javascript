@@ -19,5 +19,8 @@
     "@sentry-internal/test-utils": "file:../../packed/sentry-internal-test-utils-packed.tgz",
     "@types/express": "^5.0.0",
     "bun-types": "^1.2.9"
+  },
+  "sentryTest": {
+    "needs-browser": false
   }
 }

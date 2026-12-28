@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
-import { APP_FILTER } from '@nestjs/core';
 import { ClientsModule, Transport } from '@nestjs/microservices';
-import { SentryGlobalFilter, SentryModule } from '@sentry/nestjs/setup';
+import { SentryModule } from '@sentry/nestjs/setup';
 import { AppController } from './app.controller';
 import { MicroserviceController } from './microservice.controller';
 
@@ -20,11 +19,5 @@ import { MicroserviceController } from './microservice.controller';
     ]),
   ],
   controllers: [AppController, MicroserviceController],
-  providers: [
-    {
-      provide: APP_FILTER,
-      useClass: SentryGlobalFilter,
-    },
-  ],
 })
 export class AppModule {}

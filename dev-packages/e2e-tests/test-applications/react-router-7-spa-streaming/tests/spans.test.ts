@@ -21,7 +21,6 @@ test('sends a pageload span with a parameterized URL', async ({ page }) => {
 });
 
 test('sends a navigation span with a parameterized URL', async ({ page }) => {
-  page.on('console', msg => console.log(msg.text()));
   const pageloadSpanPromise = waitForStreamedSpan('react-router-7-spa-streaming', span => {
     return getSpanOp(span) === 'pageload' && span.is_segment && span.attributes['url.full']?.value === page.url();
   });

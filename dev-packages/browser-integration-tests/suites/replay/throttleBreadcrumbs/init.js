@@ -2,7 +2,6 @@ import * as Sentry from '@sentry/browser';
 
 window.Sentry = Sentry;
 window.Replay = Sentry.replayIntegration({
-  flushMinDelay: 5000,
   flushMaxDelay: 5000,
   minReplayDuration: 0,
   useCompression: false,

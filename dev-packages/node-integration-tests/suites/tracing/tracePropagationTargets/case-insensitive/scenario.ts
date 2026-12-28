@@ -7,7 +7,6 @@ Sentry.init({
   tracesSampleRate: 1.0,
   // The casing here intentionally disagrees with the casing of the requested URLs below.
   tracePropagationTargets: [/\/API\/Regex/, 'api/String'],
-  integrations: [],
   transport: loggingTransport,
 });
 

@@ -1,5 +1,5 @@
 import { readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { isAbsolute, join, relative } from 'node:path';
 import { resolveSourceMapsFeatures } from '@sentry/core';
 import type { NitroLike, SentryNitroOptions } from './module';
 
@@ -31,6 +31,7 @@ type NitroBuildPluginOptions = Pick<
 
 /** The parts of `@sentry/bundler-plugins/core`'s `SentryBuildPluginManager` that the Nitro module uses. */
 interface NitroBuildPluginManager {
+  normalizedOptions: { release: { name: string | undefined; inject: boolean | 'html' } };
   logger: { debug(message: string): void; error(message: string): void };
   telemetry: { emitBundlerPluginExecutionSignal(): Promise<void> };
   createRelease(): Promise<void>;
@@ -56,6 +57,7 @@ export type CreateNitroBuildPluginManager = (
 
 /**
  * Makes Nitro emit the server source maps Sentry needs, and uploads them from Nitro's server output on `compiled`.
+ * Returns the release to set on the server, unless `release.inject` is `false`.
  *
  * The build plugin manager decides with the rules of the bundler plugins: Sentry turns hidden source maps on only
  * when Nitro's `sourcemap` is unset and the maps can be uploaded (or `sourcemaps.delete: false` keeps them), and
@@ -65,7 +67,7 @@ export function setupNitroSourceMaps(
   nitro: NitroLike,
   options: SentryNitroOptions,
   createBuildPluginManager: CreateNitroBuildPluginManager,
-): void {
+): string | undefined {
   // `compiled` fires on every rebuild under `nitro dev`, and the prerenderer builds a second Nitro app.
   if (
     nitro.options.dev ||
@@ -104,6 +106,7 @@ export function setupNitroSourceMaps(
 
   nitro.hooks.hook('compiled', async () => {
     const serverDir = nitro.options.output.serverDir;
+    const serverOutputDirs = findServerOutputDirs(nitro.options.output);
     const { upload } = resolveSourceMapsFeatures(options.sourcemaps);
 
     await manager.telemetry.emitBundlerPluginExecutionSignal();
@@ -113,7 +116,8 @@ export function setupNitroSourceMaps(
       return;
     }
 
-    await manager.injectDebugIds([serverDir]);
+    // Debug IDs depend only on a file's content, so copies of the server output get the IDs of the uploaded files.
+    await manager.injectDebugIds(serverOutputDirs);
     // The debug IDs are in the output already, so the upload needs no prepared copies.
     const { uploaded } = upload
       ? await manager.uploadSourcemaps([serverDir], { prepareArtifacts: false })
@@ -123,7 +127,7 @@ export function setupNitroSourceMaps(
       // When an upload could run, the maps stay unless it worked, so a failed upload can be retried by hand.
       // `sourcemaps.delete: true` removes them either way.
       if (!manager.sourceMaps.uploadPossible || uploaded || options.sourcemaps?.delete === true) {
-        await manager.sourceMaps.deleteFromOutput(findSourceMapFiles(serverDir));
+        await manager.sourceMaps.deleteFromOutput(serverOutputDirs.flatMap(findSourceMapFiles));
       } else {
         manager.logger.error('The source maps were not uploaded, so they stay in the build output.');
       }
@@ -133,6 +137,9 @@ export function setupNitroSourceMaps(
       await manager.deleteArtifacts();
     }
   });
+
+  const { name, inject } = manager.normalizedOptions.release;
+  return inject === false ? undefined : name;
 }
 
 function getBuildPluginOptions(options: SentryNitroOptions): NitroBuildPluginOptions {
@@ -188,6 +195,26 @@ function getSourceMapKind(nitro: NitroLike): SourceMapKind {
 }
 
 // The maps of the dependencies that Nitro copies into the output are not part of the build.
+/**
+ * The server output and the copies that presets make of it on `compiled` before this module's hook runs, such as
+ * the functions of `vercel.functionRules`: everything in the output directory except the public assets.
+ */
+function findServerOutputDirs({ serverDir, dir, publicDir }: NitroLike['options']['output']): string[] {
+  // Presets such as `cloudflare-pages` put the server inside the public assets, so there is no other server output.
+  if (!dir || relative(dir, serverDir) === '' || !isInside(serverDir, dir) || (publicDir && isInside(dir, publicDir))) {
+    return [serverDir];
+  }
+
+  return readdirSync(dir, { withFileTypes: true })
+    .map(entry => (entry.isDirectory() ? join(dir, entry.name) : undefined))
+    .filter((entryDir): entryDir is string => !!entryDir && !(publicDir && isInside(publicDir, entryDir)));
+}
+
+function isInside(path: string, dir: string): boolean {
+  const relativePath = relative(dir, path);
+  return !relativePath.startsWith('..') && !isAbsolute(relativePath);
+}
+
 function findSourceMapFiles(dir: string): string[] {
   return readdirSync(dir, { recursive: true, encoding: 'utf8' })
     .filter(file => file.endsWith('.map') && !file.split(/[\\/]/).includes('node_modules'))

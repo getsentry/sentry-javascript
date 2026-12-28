@@ -26,12 +26,6 @@ export default defineConfig(config => ({
       ignoreConfigErrors: true,
     }),
   ],
-  // build: {
-  //   // Allow a strict Content-Security-Policy
-  //   // without inlining assets as base64:
-  //   assetsInlineLimit: 0,
-  //   minify: false,
-  // },
   ssr: {
     optimizeDeps: {
       /**

@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
 import { sentryTest } from '../../../utils/fixtures';
+import { envelopeUrlRegex, waitForOfflineQueueLength } from '../../../utils/helpers';
 import { getReplayEvent, shouldSkipReplayTest, waitForReplayRequest } from '../../../utils/replayHelpers';
 
 sentryTest.skip(shouldSkipReplayTest());
@@ -21,9 +22,13 @@ sentryTest('should capture replays offline', async ({ getLocalTestUrl, page }) =
   // Abort the first envelope request so the event gets queued
   await page.route(/ingest\.sentry\.io/, route => route.abort('internetdisconnected'), { times: 1 });
 
+  const failedRequestPromise = page.waitForEvent('requestfailed', req => envelopeUrlRegex.test(req.url()));
+
   await page.goto(url);
 
-  await new Promise(resolve => setTimeout(resolve, 2_000));
+  // The replay is queued before the first attempt too, so wait until that attempt failed.
+  await failedRequestPromise;
+  await waitForOfflineQueueLength(page, 1);
 
   // Now send a second event which should be queued after the the first one and force flushing the queue
   await page.locator('button').click();

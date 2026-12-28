@@ -83,7 +83,7 @@ describeWithDockerCompose('mysql2 auto instrumentation', { workingDirectory: [__
     'scenario.mjs',
     'instrument.mjs',
     (createTestRunner, test) => {
-      test('should auto-instrument `mysql2` package without connection.connect()', { timeout: 75_000 }, async () => {
+      test('should auto-instrument `mysql2` package without connection.connect()', async () => {
         await createTestRunner().expect({ transaction: EXPECTED_TRANSACTION }).start().completed();
       });
     },

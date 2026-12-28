@@ -187,6 +187,7 @@ function instrumentMethod<T extends unknown[], R>(
               result as OpenAIStream<ChatCompletionChunk | ResponseStreamingEvent>,
               span,
               recordOutputs,
+              abortSignal,
               streamResult => runGenAiSpanEnd(options, span, call, streamResult),
             ) as unknown as R;
           } catch (error) {

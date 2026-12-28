@@ -27,25 +27,42 @@ const childrenReady = Promise.all(
 
 let nextId = 0;
 const pendingProxyResponses = new Map();
-proxyRunner.on('message', message => {
+
+function handleProxyMessage(message) {
   if (message === 'ready') {
     return;
   }
   pendingProxyResponses.get(message.id)?.(message);
   pendingProxyResponses.delete(message.id);
-});
+}
+proxyRunner.on('message', handleProxyMessage);
 
-function runProxy(method, url, headers) {
+function runProxy(method, url, headers, runner = proxyRunner) {
   const id = nextId++;
   return new Promise(resolve => {
     pendingProxyResponses.set(id, resolve);
-    proxyRunner.send({ id, method, url, headers });
+    runner.send({ id, method, url, headers });
   });
 }
 
+// A new process, like a new function instance, so its first request registers `instrumentation.ts`. It keeps running
+// until this process exits, so it can still send its spans.
+async function startColdProxyRunner() {
+  const runner = fork(join(import.meta.dirname, 'proxy-runner.mjs'), { env: { ...process.env, VERCEL: '1' } });
+  process.on('exit', () => runner.kill());
+  await new Promise(resolve => runner.once('message', resolve));
+  runner.on('message', handleProxyMessage);
+  return runner;
+}
+let coldProxyRunner;
+
 const server = createServer(async (req, res) => {
   try {
-    const proxyResponse = await runProxy(req.method, req.url, req.headers);
+    if (req.url === '/api/proxy-cold-start') {
+      coldProxyRunner = await startColdProxyRunner();
+    }
+    const runner = req.url.startsWith('/api/proxy-cold-start') ? coldProxyRunner : proxyRunner;
+    const proxyResponse = await runProxy(req.method, req.url, req.headers, runner);
     const middlewareNext = proxyResponse.headers['x-middleware-next'] ?? '';
     const { pathname } = new URL(req.url, 'http://localhost');
 

@@ -2,10 +2,11 @@
  * @vitest-environment jsdom
  */
 
-import * as Sentry from '@sentry/browser';
 import { debug, type Span } from '@sentry/core';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+import * as Sentry from '../../src/index';
 import type { BrowserOptions } from '../../src/index';
+import { CHUNK_INTERVAL_MS } from '../../src/profiling/UIProfiler';
 
 function getBaseOptionsForTraceLifecycle(sendMock: Mock<any>, enableTracing = true): BrowserOptions {
   return {
@@ -14,6 +15,7 @@ function getBaseOptionsForTraceLifecycle(sendMock: Mock<any>, enableTracing = tr
     traceLifecycle: 'static',
     profileSessionSampleRate: 1,
     profileLifecycle: 'trace',
+    defaultIntegrations: false,
     integrations: [Sentry.browserProfilingIntegration()],
     transport: () => ({ flush: vi.fn().mockResolvedValue(true), send: sendMock }),
   };
@@ -155,7 +157,7 @@ describe('Browser Profiling v2 trace lifecycle', () => {
       expect(envelopeHeadersProfile?.type).toBe('profile_chunk');
     });
 
-    it('sends a periodic chunk every 60s while running and restarts profiler', async () => {
+    it('sends a periodic chunk every 30s while running and starts the next profiler instance', async () => {
       const { stop, mockConstructor } = mockProfiler();
       const send = vi.fn().mockResolvedValue(undefined);
 
@@ -170,8 +172,8 @@ describe('Browser Profiling v2 trace lifecycle', () => {
 
       expect(mockConstructor).toHaveBeenCalledTimes(1);
 
-      // Advance timers by 60s to trigger scheduled chunk collection
-      vi.advanceTimersByTime(60_000);
+      // Advance timers by 30s to trigger scheduled chunk collection
+      vi.advanceTimersByTime(CHUNK_INTERVAL_MS);
       await Promise.resolve();
 
       // One chunk sent and profiler restarted (second constructor call)
@@ -186,7 +188,7 @@ describe('Browser Profiling v2 trace lifecycle', () => {
       await Promise.resolve();
     });
 
-    it('emits periodic chunks every 60s while span is stuck (no spanEnd)', async () => {
+    it('emits periodic chunks every 30s while span is stuck (no spanEnd)', async () => {
       const { stop, mockConstructor } = mockProfiler();
       const send = vi.fn().mockResolvedValue(undefined);
 
@@ -201,8 +203,8 @@ describe('Browser Profiling v2 trace lifecycle', () => {
 
       expect(mockConstructor).toHaveBeenCalledTimes(1);
 
-      // Advance timers by 60s to trigger first periodic chunk while still running
-      vi.advanceTimersByTime(60_000);
+      // Advance timers by 30s to trigger first periodic chunk while still running
+      vi.advanceTimersByTime(CHUNK_INTERVAL_MS);
       await Promise.resolve();
 
       // One chunk sent and profiler restarted for the next period
@@ -213,15 +215,15 @@ describe('Browser Profiling v2 trace lifecycle', () => {
       expect(firstChunkHeader?.type).toBe('profile_chunk');
       expect(firstChunkHeader?.platform).toBe('javascript');
 
-      // Second chunk after another 60s
-      vi.advanceTimersByTime(60_000);
+      // Second chunk after another 30s
+      vi.advanceTimersByTime(CHUNK_INTERVAL_MS);
       await Promise.resolve();
       expect(stop.mock.calls.length).toBe(2);
       expect(send.mock.calls.length).toBe(2);
       expect(mockConstructor.mock.calls.length).toBe(3);
 
-      // Third chunk after another 60s
-      vi.advanceTimersByTime(60_000);
+      // Third chunk after another 30s
+      vi.advanceTimersByTime(CHUNK_INTERVAL_MS);
       await Promise.resolve();
       expect(stop.mock.calls.length).toBe(3);
       expect(send.mock.calls.length).toBe(3);
@@ -257,9 +259,9 @@ describe('Browser Profiling v2 trace lifecycle', () => {
       expect(mockConstructor).toHaveBeenCalledTimes(1);
 
       // Creates 2 profile chunks
-      vi.advanceTimersByTime(60_000);
+      vi.advanceTimersByTime(CHUNK_INTERVAL_MS);
       await Promise.resolve();
-      vi.advanceTimersByTime(60_000);
+      vi.advanceTimersByTime(CHUNK_INTERVAL_MS);
       await Promise.resolve();
 
       // At least two chunks emitted and profiler restarted in between
@@ -271,16 +273,16 @@ describe('Browser Profiling v2 trace lifecycle', () => {
       expect(constructorCallsBeforeKill).toBe(3);
 
       // Advance to session kill switch (~5 minutes total since start)
-      vi.advanceTimersByTime(180_000); // now 300s total
+      vi.advanceTimersByTime(240_000); // now 300s total
       await Promise.resolve();
 
       const stopsAtKill = stop.mock.calls.length;
       const sendsAtKill = send.mock.calls.length;
       const constructorCallsAtKill = mockConstructor.mock.calls.length;
-      // 5min/60sec interval = 5 send/stop calls and 5 calls of constructor total
-      expect(constructorCallsAtKill).toBe(constructorCallsBeforeKill + 2); // constructor was already called 3 times
-      expect(stopsAtKill).toBe(stopsBeforeKill + 3);
-      expect(sendsAtKill).toBe(sendsBeforeKill + 3);
+      // 5min/30sec interval = 10 send/stop calls and 10 calls of constructor total
+      expect(constructorCallsAtKill).toBe(constructorCallsBeforeKill + 7); // constructor was already called 3 times
+      expect(stopsAtKill).toBe(stopsBeforeKill + 8);
+      expect(sendsAtKill).toBe(sendsBeforeKill + 8);
 
       // No calls should happen after kill
       vi.advanceTimersByTime(120_000);
@@ -308,17 +310,17 @@ describe('Browser Profiling v2 trace lifecycle', () => {
       const stopsAtKill = stop.mock.calls.length;
       const sendsAtKill = send.mock.calls.length;
       const constructorCallsAtKill = mockConstructor.mock.calls.length;
-      // 5min/60sec interval = 5 send/stop calls and 5 calls of constructor total
-      expect(constructorCallsAtKill).toBe(5);
-      expect(stopsAtKill).toBe(5);
-      expect(sendsAtKill).toBe(5);
+      // 5min/30sec interval = 10 send/stop calls and 10 calls of constructor total
+      expect(constructorCallsAtKill).toBe(10);
+      expect(stopsAtKill).toBe(10);
+      expect(sendsAtKill).toBe(10);
 
       let spanRef: Span | undefined;
       Sentry.startSpanManual({ name: 'root-manual-will-end', parentSpan: null, forceTransaction: true }, span => {
         spanRef = span;
       });
 
-      vi.advanceTimersByTime(119_000); // create 2 chunks
+      vi.advanceTimersByTime(59_000); // create 2 chunks
       await Promise.resolve();
 
       spanRef?.end();
@@ -729,6 +731,7 @@ function getBaseOptionsForManualLifecycle(sendMock: Mock<any>, enableTracing = t
     traceLifecycle: 'static',
     profileSessionSampleRate: 1,
     profileLifecycle: 'manual',
+    defaultIntegrations: false,
     integrations: [Sentry.browserProfilingIntegration()],
     transport: () => ({ flush: vi.fn().mockResolvedValue(true), send: sendMock }),
   };
@@ -860,6 +863,59 @@ describe('Browser Profiling v2 manual lifecycle', () => {
 
     expect(mockConstructor).not.toHaveBeenCalled();
     expect(stop).not.toHaveBeenCalled();
+  });
+
+  describe('chunk rotation', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('starts the next profiler instance before it stops the current one', async () => {
+      const events: string[] = [];
+      let startCount = 0;
+      (window as any).Profiler = class {
+        private _id = ++startCount;
+        public constructor() {
+          events.push(`start:${this._id}`);
+        }
+        public async stop() {
+          events.push(`stop:${this._id}`);
+          return {
+            frames: [{ name: 'renderCheckout' }],
+            stacks: [{ frameId: 0 }],
+            samples: [
+              { timestamp: 0, stackId: 0 },
+              { timestamp: 10, stackId: 0 },
+            ],
+            resources: [],
+          };
+        }
+      };
+      const send = vi.fn().mockResolvedValue(undefined);
+      Sentry.init(getBaseOptionsForManualLifecycle(send));
+
+      Sentry.uiProfiler.startProfiler();
+      await vi.advanceTimersByTimeAsync(CHUNK_INTERVAL_MS);
+      Sentry.uiProfiler.stopProfiler();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(events).toEqual(['start:1', 'start:2', 'stop:1', 'stop:2']);
+      expect(send.mock.calls.map(([envelope]) => envelope[1][0][0].type)).toEqual(['profile_chunk', 'profile_chunk']);
+    });
+
+    it('requests a sample buffer that covers more than one chunk interval', () => {
+      const { mockConstructor } = mockProfiler();
+      Sentry.init(getBaseOptionsForManualLifecycle(vi.fn().mockResolvedValue(undefined)));
+
+      Sentry.uiProfiler.startProfiler();
+
+      const { sampleInterval, maxBufferSize } = mockConstructor.mock.calls[0]![0];
+      expect(sampleInterval * maxBufferSize).toBeGreaterThan(CHUNK_INTERVAL_MS);
+    });
   });
 
   describe('envelope', () => {

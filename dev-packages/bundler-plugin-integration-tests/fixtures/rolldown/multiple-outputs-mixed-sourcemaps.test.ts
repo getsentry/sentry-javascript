@@ -23,10 +23,7 @@ test(import.meta.url, ({ runBundler, readOutputFiles }) => {
   expect(files["sentry-cli-mock.json"]!.trim().split("\n").sort()).toMatchInlineSnapshot(`
     [
       "["release","create","CURRENT_SHA","--project","fake-project"],",
-      "["release","create","CURRENT_SHA","--project","fake-project"],",
       "["release","finalize","CURRENT_SHA"],",
-      "["release","finalize","CURRENT_SHA"],",
-      "["release","set-commits","CURRENT_SHA"],",
       "["release","set-commits","CURRENT_SHA"],",
       "["sourcemap","upload","-p","fake-project","--release","CURRENT_SHA","sentry-bundler-plugin-upload-path"],",
       "["sourcemap","upload","-p","fake-project","--release","CURRENT_SHA","sentry-bundler-plugin-upload-path"],",

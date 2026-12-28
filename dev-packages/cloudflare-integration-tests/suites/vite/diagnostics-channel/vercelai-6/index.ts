@@ -1,6 +1,6 @@
 import * as Sentry from '@sentry/cloudflare';
-import { generateText } from 'ai';
-import { MockLanguageModelV3 } from 'ai/test';
+import { generateText } from 'ai-v6';
+import { MockLanguageModelV3 } from 'ai-v6/test';
 
 interface Env {
   SENTRY_DSN: string;

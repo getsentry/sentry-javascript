@@ -2,7 +2,6 @@ import type { ChildProcess } from 'node:child_process';
 import { spawn } from 'node:child_process';
 import { expect, test } from '@playwright/test';
 import { getSpanOp, waitForStreamedSpan } from '@sentry-internal/test-utils';
-import { isViteServer, NO_IMPORT_CONFIG } from './isViteServer';
 import { getServerCommand, NO_PROCESS, RUNTIME } from './runtime';
 
 test.skip(RUNTIME === 'cloudflare', NO_PROCESS);
@@ -40,8 +39,6 @@ async function startServerWithPreload(preloadPath: string, port: string): Promis
 }
 
 test('serves traced requests with the shim preloaded and prints the removal hint', async () => {
-  test.skip(isViteServer, NO_IMPORT_CONFIG);
-
   const server = await startServerWithPreload('./.output/server/sentry.server.config.mjs', '3081');
 
   try {

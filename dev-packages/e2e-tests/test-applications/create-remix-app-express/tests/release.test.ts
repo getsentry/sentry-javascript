@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { createTestTrace } from './trace';
 import { waitForError } from '@sentry-internal/test-utils';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -15,7 +16,11 @@ function listFiles(dir: string): string[] {
 }
 
 test('Sends the release with client-side errors', async ({ page }) => {
+  const { traceId } = await createTestTrace(page);
   const errorPromise = waitForError('create-remix-app-express', errorEvent => {
+    if (errorEvent.contexts?.trace?.trace_id !== traceId) {
+      return false;
+    }
     return errorEvent.exception?.values?.[0].value === 'I am an error!';
   });
 

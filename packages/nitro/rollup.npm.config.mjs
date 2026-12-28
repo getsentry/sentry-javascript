@@ -3,9 +3,9 @@ import { makeBaseNPMConfig, makeNPMConfigVariants, makeOrchestrionLoader } from 
 export default [
   ...makeNPMConfigVariants(
     makeBaseNPMConfig({
-      entrypoints: ['src/index.ts', 'src/runtime/plugins/server.ts'],
+      entrypoints: ['src/index.ts'],
       packageSpecificConfig: {
-        external: [/^nitro/, /^#nitro\//, /^srvx/, /^@sentry\/opentelemetry/],
+        external: [/^nitro/, /^srvx/, /^@sentry\/opentelemetry/],
       },
     }),
     { emitCjs: false },

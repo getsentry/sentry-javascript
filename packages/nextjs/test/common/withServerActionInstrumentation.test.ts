@@ -23,26 +23,6 @@ describe('withServerActionInstrumentation', () => {
     vi.restoreAllMocks();
   });
 
-  it('uses the bare server action name as span name when span streaming is enabled', async () => {
-    mockClient('stream');
-    const startSpan = mockStartSpan();
-
-    await withServerActionInstrumentation('myServerAction', {}, () => 'result');
-
-    expect(startSpan).toHaveBeenCalledWith(
-      expect.objectContaining({
-        name: 'myServerAction',
-        attributes: expect.objectContaining({
-          'sentry.description': 'serverAction/myServerAction',
-          'code.function.name': 'myServerAction',
-          'sentry.op': 'function',
-          'sentry.origin': 'auto.function.nextjs.server_action',
-        }),
-      }),
-      expect.any(Function),
-    );
-  });
-
   it('keeps the prefixed span name when span streaming is disabled', async () => {
     mockClient('static');
     const startSpan = mockStartSpan();

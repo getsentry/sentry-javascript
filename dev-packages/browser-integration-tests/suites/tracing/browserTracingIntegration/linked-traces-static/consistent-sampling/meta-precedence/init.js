@@ -16,5 +16,4 @@ Sentry.init({
     return inheritOrSampleWith(0);
   },
   debug: true,
-  sendClientReports: true,
 });

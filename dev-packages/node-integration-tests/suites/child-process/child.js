@@ -1,3 +1,1 @@
-setTimeout(() => {
-  throw new Error('Test error');
-}, 1000);
+throw new Error('Test error');

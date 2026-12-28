@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { createRunner } from '../../../runner';
 import { getSpanOp } from '../../../spanUtils';
 
@@ -28,7 +29,7 @@ it('auto-instruments a Durable Object invoked from within a WorkerEntrypoint', a
   const durableObjectSpan = spans.find(span => span.is_segment && span.attributes['url.path']?.value === '/increment');
 
   expect(getSpanOp(chainSpan!)).toBe('http.server');
-  expect(chainSpan?.attributes['sentry.origin']).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
+  expect(chainSpan?.attributes[SENTRY_ORIGIN]).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
 
   expect(getSpanOp(entrypointSpan!)).toBe('http.server');
   expect(entrypointSpan?.parent_span_id).toBe(chainSpan?.span_id);
@@ -41,7 +42,7 @@ it('auto-instruments a Durable Object invoked from within a WorkerEntrypoint', a
   expect(
     spans
       .filter(span => span.parent_span_id === durableObjectSpan?.span_id)
-      .map(span => ({ name: span.name, op: getSpanOp(span), origin: span.attributes['sentry.origin']?.value })),
+      .map(span => ({ name: span.name, op: getSpanOp(span), origin: span.attributes[SENTRY_ORIGIN]?.value })),
   ).toEqual([
     { name: 'durable_object_storage_get', op: 'db', origin: 'auto.db.cloudflare.durable_object' },
     { name: 'durable_object_storage_put', op: 'db', origin: 'auto.db.cloudflare.durable_object' },

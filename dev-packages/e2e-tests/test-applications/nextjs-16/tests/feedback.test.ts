@@ -17,7 +17,7 @@ test('FeedbackButton opens and submits feedback', async ({ page }) => {
   await page.getByTestId('feedback-button').click();
 
   const feedbackDialog = page.locator('[data-sentry-feedback]');
-  await expect(feedbackDialog).toBeVisible({ timeout: 5000 });
+  await expect(feedbackDialog).toBeVisible();
 
   await feedbackDialog.locator('[name="name"]').fill('Feedback Button User');
   await feedbackDialog.locator('[name="email"]').fill('button@example.com');
@@ -43,11 +43,11 @@ test('createWidget adds and removes feedback trigger', async ({ page }) => {
   await expect(toggleButton).toHaveText('Create Widget');
 
   await toggleButton.click();
-  await expect(toggleButton).toHaveText('Remove Widget', { timeout: 5000 });
-  await expect(page.locator('.widget__actor')).toBeVisible({ timeout: 5000 });
+  await expect(toggleButton).toHaveText('Remove Widget');
+  await expect(page.locator('.widget__actor')).toBeVisible();
 
   await toggleButton.click();
-  await expect(toggleButton).toHaveText('Create Widget', { timeout: 5000 });
+  await expect(toggleButton).toHaveText('Create Widget');
   await expect(page.locator('.widget__actor')).not.toBeVisible();
 });
 
@@ -59,12 +59,12 @@ test('createWidget trigger opens feedback form and submits', async ({ page }) =>
 
   await page.goto('/feedback');
   await page.getByTestId('toggle-feedback-button').click();
-  await expect(page.locator('.widget__actor')).toBeVisible({ timeout: 5000 });
+  await expect(page.locator('.widget__actor')).toBeVisible();
 
   await page.locator('.widget__actor').click();
 
   const feedbackDialog = page.locator('[data-sentry-feedback]');
-  await expect(feedbackDialog).toBeVisible({ timeout: 5000 });
+  await expect(feedbackDialog).toBeVisible();
 
   await feedbackDialog.locator('[name="name"]').fill('Widget User');
   await feedbackDialog.locator('[name="email"]').fill('widget@example.com');
@@ -86,13 +86,13 @@ test('createWidget trigger opens feedback form and submits', async ({ page }) =>
 test('attachTo opens feedback dialog', async ({ page }) => {
   await page.goto('/feedback');
   await page.getByTestId('attach-to-button').click();
-  await expect(page.locator('[data-sentry-feedback]')).toBeVisible({ timeout: 5000 });
+  await expect(page.locator('[data-sentry-feedback]')).toBeVisible();
 });
 
 test('createForm opens feedback dialog', async ({ page }) => {
   await page.goto('/feedback');
   await page.getByTestId('create-form-button').click();
-  await expect(page.locator('[data-sentry-feedback]')).toBeVisible({ timeout: 5000 });
+  await expect(page.locator('[data-sentry-feedback]')).toBeVisible();
 });
 
 test('captureFeedback sends feedback envelope', async ({ page }) => {
@@ -129,7 +129,7 @@ test('ThumbsUp sends feedback with positive tag', async ({ page }) => {
   await page.getByTestId('thumbs-up-button').click();
 
   const feedbackDialog = page.locator('[data-sentry-feedback]');
-  await expect(feedbackDialog).toBeVisible({ timeout: 5000 });
+  await expect(feedbackDialog).toBeVisible();
 
   await feedbackDialog.locator('[name="name"]').fill('Happy User');
   await feedbackDialog.locator('[name="email"]').fill('happy@example.com');
@@ -159,7 +159,7 @@ test('ThumbsDown sends feedback with negative tag', async ({ page }) => {
   await page.getByTestId('thumbs-down-button').click();
 
   const feedbackDialog = page.locator('[data-sentry-feedback]');
-  await expect(feedbackDialog).toBeVisible({ timeout: 5000 });
+  await expect(feedbackDialog).toBeVisible();
 
   await feedbackDialog.locator('[name="name"]').fill('Unhappy User');
   await feedbackDialog.locator('[name="email"]').fill('unhappy@example.com');
@@ -184,7 +184,7 @@ test('createForm supports custom labels', async ({ page }) => {
   await page.getByTestId('translated-feedback-button').click();
 
   const feedbackDialog = page.locator('[data-sentry-feedback]');
-  await expect(feedbackDialog).toBeVisible({ timeout: 5000 });
+  await expect(feedbackDialog).toBeVisible();
 
   await expect(page.locator('#sentry-feedback .dialog__title')).toHaveText('Feedback Test Area');
   await expect(page.locator('#sentry-feedback').getByPlaceholder('Tell me about it')).toBeVisible();
@@ -197,10 +197,10 @@ test('feedback dialog can be cancelled', async ({ page }) => {
   await page.getByTestId('feedback-button').click();
 
   const feedbackDialog = page.locator('[data-sentry-feedback]');
-  await expect(feedbackDialog).toBeVisible({ timeout: 5000 });
+  await expect(feedbackDialog).toBeVisible();
 
   await feedbackDialog.getByRole('button', { name: 'Cancel' }).click();
-  await expect(feedbackDialog).not.toBeVisible({ timeout: 5000 });
+  await expect(feedbackDialog).not.toBeVisible();
 });
 
 test('setTheme changes the feedback widget color scheme', async ({ page }) => {
@@ -208,7 +208,7 @@ test('setTheme changes the feedback widget color scheme', async ({ page }) => {
 
   // First open a widget to force shadow DOM creation
   await page.getByTestId('toggle-feedback-button').click();
-  await expect(page.locator('.widget__actor')).toBeVisible({ timeout: 5000 });
+  await expect(page.locator('.widget__actor')).toBeVisible();
 
   // Switch to dark theme and verify shadow DOM style reflects it
   await page.getByTestId('set-dark-theme').click();

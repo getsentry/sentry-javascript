@@ -15,8 +15,6 @@ async function run() {
   consola.info('Test info message');
   consola.error('Test error message');
   consola.warn('Test warn message');
-
-  await Sentry.flush();
 }
 
 // eslint-disable-next-line @typescript-eslint/no-floating-promises

@@ -13,7 +13,6 @@ import {
 } from '../../../src/utils/is';
 import { supportsDOMException, supportsErrorEvent } from '../../../src/utils/supports';
 import { resolvedSyncPromise } from '../../../src/utils/syncpromise';
-import { testOnlyIfNodeVersionAtLeast } from '../../testutils';
 
 // @ts-expect-error See: src/supports.ts for details
 if (typeof DOMError !== 'undefined') {
@@ -50,7 +49,7 @@ describe('isError()', () => {
     expect(isError(true)).toEqual(false);
   });
 
-  testOnlyIfNodeVersionAtLeast(18)('should detect WebAssembly.Exceptions', () => {
+  it('should detect WebAssembly.Exceptions', () => {
     // https://developer.mozilla.org/en-US/docs/WebAssembly/JavaScript_interface/Exception/Exception#examples
     // @ts-expect-error - WebAssembly.Tag is a valid constructor
     const tag = new WebAssembly.Tag({ parameters: ['i32', 'f32'] });

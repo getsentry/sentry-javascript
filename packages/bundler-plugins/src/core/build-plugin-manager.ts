@@ -14,6 +14,7 @@ import { allowedToSendTelemetry, createSentryInstance, safeFlushTelemetry } from
 import type { InternalOptions, SentrySDKBuildFlags } from './types';
 import { arrayify, getProjects, getTurborepoEnvPassthroughWarning, stripQueryAndHashFromPath } from './utils';
 import { getInstalledModules } from './installed-modules';
+import type { UnpreparedBundle } from './debug-id-upload';
 import {
   defaultRewriteSourcesHook,
   prepareArtifactForUpload,
@@ -33,9 +34,32 @@ import { LIB_VERSION } from './version';
 // for client, server, and edge). Keyed by release name.
 const _deployedReleases = new Set<string>();
 
+// Builds with several outputs, such as the environments of a Vite build, call `createRelease` once per output, also at
+// the same time, and so do separate plugin instances. Each release step only needs to run once per release.
+const _releaseSteps = new Map<string, Promise<void>>();
+
+function runOncePerRelease(key: unknown[], step: () => Promise<void>): Promise<void> {
+  const stepKey = JSON.stringify(key);
+  let promise = _releaseSteps.get(stepKey);
+  if (!promise) {
+    promise = step();
+    _releaseSteps.set(stepKey, promise);
+    promise.catch(() => _releaseSteps.delete(stepKey));
+  }
+  return promise;
+}
+
+function createLostSourceMapError(bundlePath: string, sourceMapPath: string, reason: string): Error {
+  const relative = (file: string): string => path.relative(process.cwd(), file);
+  return new Error(
+    `Could not prepare ${relative(bundlePath)} for upload (${reason}), so it is not uploaded and its source map was removed from the build output (${relative(sourceMapPath)}).`,
+  );
+}
+
 /** @internal Exported for testing only. */
 export function _resetDeployedReleasesForTesting(): void {
   _deployedReleases.clear();
+  _releaseSteps.clear();
 }
 
 /**
@@ -43,7 +67,12 @@ export function _resetDeployedReleasesForTesting(): void {
  * before the bundler writes them to disk. The upload reads from this folder, so the bundler can
  * drop the source map assets from its own output.
  */
-export type UploadResult = { uploaded: boolean; uploadedSourceMapPaths: string[] };
+export type UploadResult = {
+  uploaded: boolean;
+  uploadedSourceMapPaths: string[];
+  /** Bundles that were left out of the upload because their source map is broken. */
+  unpreparedBundles: UnpreparedBundle[];
+};
 
 export type UploadStaging = {
   readonly dir: string;
@@ -61,13 +90,18 @@ export type UploadStaging = {
    * `mapSource` is `undefined` when the chunk has no separate source map. `mapDir` is the directory
    * the map would be written to and is passed to the `rewriteSources` hook. `chunkPath` is where
    * the chunk is written; `sourcemaps.assets` and `sourcemaps.ignore` are matched against it.
+   *
+   * Set `lostMapPath` to the path of the source map when the caller removes it from the output even
+   * if the chunk is skipped. A skipped chunk then goes to `errorHandler`, if there is one, and
+   * resolves to `'reported'`.
    */
   stage(input: {
     code: string;
     mapSource: string | undefined;
     mapDir: string;
     chunkPath: string;
-  }): Promise<'staged' | 'skipped' | 'excluded' | 'failed'>;
+    lostMapPath?: string;
+  }): Promise<'staged' | 'skipped' | 'reported' | 'excluded' | 'failed'>;
   /** Removes the folder. Call this when no upload will consume it. */
   discard(): Promise<void>;
   /**
@@ -175,6 +209,12 @@ export type SentryBuildPluginManager = {
      * goes to `errorHandler`, or fails the build when none is set.
      */
     deleteFromOutput(sourceMapPaths: string[]): Promise<void>;
+    /**
+     * Passes each unprepared bundle to `errorHandler` if its source map was deleted from the output.
+     * Does nothing without an `errorHandler`. Call this after the deletion, because a handler that
+     * throws would otherwise leave the maps in the output.
+     */
+    reportLost(unpreparedBundles: UnpreparedBundle[], deletedSourceMapPaths: string[]): void;
   };
 
   /**
@@ -244,7 +284,7 @@ export function createSentryBuildPluginManager(
       createRelease: async () => {
         /* noop */
       },
-      uploadSourcemaps: async () => ({ uploaded: false, uploadedSourceMapPaths: [] }),
+      uploadSourcemaps: async () => ({ uploaded: false, uploadedSourceMapPaths: [], unpreparedBundles: [] }),
       createUploadStaging: async () => ({
         dir: '',
         count: 0,
@@ -265,6 +305,7 @@ export function createSentryBuildPluginManager(
         deleteFromOutput: async () => {
           /* noop */
         },
+        reportLost: () => undefined,
       },
       deleteArtifacts: async () => {
         /* noop */
@@ -583,12 +624,17 @@ export function createSentryBuildPluginManager(
       // Guaranteed to be set by the guard clause above.
       const releaseName = options.release.name;
 
+      // Another project or org still gets the release.
+      const releaseKey = [options.url, options.org, options.project, releaseName];
+
       try {
         const cliInstance = new SentryCliAdapter(options);
 
         if (options.release.create) {
-          const releaseOutput = await cliInstance.createRelease(releaseName);
-          logger.debug('Release created:', releaseOutput);
+          await runOncePerRelease(['create', ...releaseKey], async () => {
+            const releaseOutput = await cliInstance.createRelease(releaseName);
+            logger.debug('Release created:', releaseOutput);
+          });
         }
 
         if (options.release.uploadLegacySourcemaps) {
@@ -615,34 +661,39 @@ export function createSentryBuildPluginManager(
           warnAboutDirectoriesWithoutSourcemaps(logger, await cliInstance.uploadSourcemaps(releaseName, uploadTargets));
         }
 
-        if (options.release.setCommits !== false) {
-          try {
-            await cliInstance.setCommits(
-              releaseName,
-              // set commits always exists due to the normalize function
-              // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-              options.release.setCommits!,
-            );
-          } catch (e) {
-            // shouldNotThrowOnFailure being present means that the plugin defaulted to `{ auto: true }` for the setCommitsOptions, meaning that wee should not throw when CLI throws because there is no repo
-            if (
-              options.release.setCommits &&
-              'shouldNotThrowOnFailure' in options.release.setCommits &&
-              options.release.setCommits.shouldNotThrowOnFailure
-            ) {
-              logger.debug(
-                'An error occurred setting commits on release (this message can be ignored unless you want commits set on the release):',
-                e,
-              );
-            } else {
-              throw e;
+        await runOncePerRelease(
+          ['finish', ...releaseKey, options.release.setCommits, options.release.finalize],
+          async () => {
+            if (options.release.setCommits !== false) {
+              try {
+                await cliInstance.setCommits(
+                  releaseName,
+                  // set commits always exists due to the normalize function
+                  // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+                  options.release.setCommits!,
+                );
+              } catch (e) {
+                // shouldNotThrowOnFailure being present means that the plugin defaulted to `{ auto: true }` for the setCommitsOptions, meaning that wee should not throw when CLI throws because there is no repo
+                if (
+                  options.release.setCommits &&
+                  'shouldNotThrowOnFailure' in options.release.setCommits &&
+                  options.release.setCommits.shouldNotThrowOnFailure
+                ) {
+                  logger.debug(
+                    'An error occurred setting commits on release (this message can be ignored unless you want commits set on the release):',
+                    e,
+                  );
+                } else {
+                  throw e;
+                }
+              }
             }
-          }
-        }
 
-        if (options.release.finalize) {
-          await cliInstance.finalizeRelease(releaseName);
-        }
+            if (options.release.finalize) {
+              await cliInstance.finalizeRelease(releaseName);
+            }
+          },
+        );
 
         if (options.release.deploy && !_deployedReleases.has(releaseName)) {
           await cliInstance.newDeploy(releaseName, options.release.deploy);
@@ -702,12 +753,13 @@ export function createSentryBuildPluginManager(
 
       if (!canUploadSourceMaps(options, logger, isDevMode)) {
         await staging?.discard();
-        return { uploaded: false, uploadedSourceMapPaths: [] };
+        return { uploaded: false, uploadedSourceMapPaths: [], unpreparedBundles: [] };
       }
 
       const assets = options.sourcemaps?.assets;
       let uploaded = false;
       const preparedSourceMapPaths: string[] = [];
+      const unpreparedBundles: UnpreparedBundle[] = [];
 
       await startSpan(
         // This is `forceTransaction`ed because this span is used in dashboards in the form of indexed transactions.
@@ -817,7 +869,9 @@ export function createSentryBuildPluginManager(
                       options.sourcemaps?.rewriteSources ?? defaultRewriteSourcesHook,
                       options.sourcemaps?.resolveSourceMap,
                     );
-                    if (prepared?.sourceMapPath !== undefined) {
+                    if (prepared && 'failure' in prepared) {
+                      unpreparedBundles.push(prepared);
+                    } else if (prepared?.sourceMapPath !== undefined) {
                       preparedSourceMapPaths.push(prepared.sourceMapPath);
                     }
                   });
@@ -908,7 +962,7 @@ export function createSentryBuildPluginManager(
         },
       );
 
-      return { uploaded, uploadedSourceMapPaths: uploaded ? preparedSourceMapPaths.sort() : [] };
+      return { uploaded, uploadedSourceMapPaths: uploaded ? preparedSourceMapPaths.sort() : [], unpreparedBundles };
     },
 
     async createUploadStaging(): Promise<UploadStaging> {
@@ -960,7 +1014,11 @@ export function createSentryBuildPluginManager(
 
           if (!result.ok) {
             logger.debug(`Not staging ${chunkName} for upload: ${result.reason}`);
-            return 'skipped';
+            if (input.lostMapPath === undefined || !options.errorHandler) {
+              return 'skipped';
+            }
+            handleRecoverableError(createLostSourceMapError(chunkPath, input.lostMapPath, result.reason), false);
+            return 'reported';
           }
 
           const index = count++;
@@ -1028,6 +1086,23 @@ export function createSentryBuildPluginManager(
           await safeFlushTelemetry(sentryClient);
           // Throwing by default: a map left in the output could leak to production.
           handleRecoverableError(e, true);
+        }
+      },
+      reportLost(unpreparedBundles, deletedSourceMapPaths) {
+        if (!options.errorHandler) {
+          return;
+        }
+        // The upload globs its paths, so they can differ from the bundler's in their separators.
+        const deleted = new Set(deletedSourceMapPaths.map(sourceMapPath => path.resolve(sourceMapPath)));
+        for (const { bundlePath, sourceMapPath, failure } of unpreparedBundles) {
+          // `resolveSourceMap` can point to a map outside the output, while the emitted map is deleted.
+          const lostMapPath = [sourceMapPath, `${bundlePath}.map`].find(
+            // A map that could not be deleted is still in the output and was already reported.
+            candidate => deleted.has(path.resolve(candidate)) && !fs.existsSync(candidate),
+          );
+          if (lostMapPath !== undefined) {
+            handleRecoverableError(createLostSourceMapError(bundlePath, lostMapPath, failure), false);
+          }
         }
       },
     },

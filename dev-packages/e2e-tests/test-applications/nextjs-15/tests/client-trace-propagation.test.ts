@@ -1,17 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { getSpanOp, waitForStreamedSpan } from '@sentry-internal/test-utils';
-import { parseSemver } from '@sentry/core';
-
-const nextPackageJson = require('next/package.json');
-const nextjsVersion = nextPackageJson.version;
-const { major, minor } = parseSemver(nextjsVersion);
 
 test('Should propagate traces from server to client in pages router', async ({ page }) => {
-  test.skip(
-    major === 15 && minor !== undefined && minor < 3,
-    'Next.js version does not support clientside instrumentation',
-  );
-
   const serverSpanPromise = waitForStreamedSpan('nextjs-15', span => {
     return span.name === 'GET /[locale]/pages-router-client-trace-propagation' && span.is_segment;
   });

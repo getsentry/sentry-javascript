@@ -519,6 +519,30 @@ describe('Vercel AI calls with recording off (v7)', () => {
     },
     { additionalDependencies: { ai: '^7.0.163' } },
   );
+
+  createEsmTests(
+    join(__dirname, '../..'),
+    'scenario-mcp-tool-error.mjs',
+    'instrument-with-pii.mjs',
+    (createRunner, test) => {
+      test('marks the tool span as failed when an MCP tool returns `isError: true` and only recordInputs is false', async () => {
+        await createRunner()
+          .withEnv({ NO_INPUTS: '1' })
+          .expect({
+            span: container => {
+              const failedSpan = container.items.find(span => span.name === 'execute_tool failingTool')!;
+              expect(failedSpan.status).toBe('error');
+
+              const succeededSpan = container.items.find(span => span.name === 'execute_tool succeedingTool')!;
+              expect(succeededSpan.status).toBe('ok');
+            },
+          })
+          .start()
+          .completed();
+      });
+    },
+    { additionalDependencies: { ai: '^7.0.163' } },
+  );
 });
 
 describe('Vercel AI recording functions (v7)', () => {

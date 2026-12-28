@@ -6,7 +6,7 @@ argument-hint: '[version]  # e.g. 0.16.0; defaults to latest on npm'
 
 # Bump `@sentry/conventions`
 
-Bump `@sentry/conventions` across every `package.json` at once, keeping the two pin styles consistent, then refresh `pnpm-lock.yaml`.
+Bump `@sentry/conventions` across every `package.json` at once, then refresh `pnpm-lock.yaml`.
 
 ## 1. Determine the target version
 
@@ -18,12 +18,9 @@ npm view @sentry/conventions version
 
 ## 2. Update every declared version
 
-Find every `package.json` that declares `@sentry/conventions` (use the Grep tool so `node_modules` and build output are skipped automatically) and bump each to the new version. There are two pin styles, and **each must keep its style**:
+Find every `package.json` that declares `@sentry/conventions` (use the Grep tool so `node_modules` and build output are skipped automatically) and bump each to the new version. Preserve the existing version range style of each package: edit only the version number, and keep a caret range or exact pin as it is.
 
-- `packages/*` declare a caret range in `dependencies`, e.g. `"^0.15.1"` → `"^0.16.0"`
-- `dev-packages/*` test suites declare an exact pin in `devDependencies`, e.g. `"0.15.1"` → `"0.16.0"`
-
-Edit only the version string; leave the caret alone. If a file declares a version that matches neither the current caret nor the exact pin, list it and confirm with the user before touching it. Preserve each file's trailing newline.
+If a file declares a different version number than the others, list it and confirm with the user before touching it. Preserve each file's trailing newline.
 
 ## 3. Refresh the lockfile and build
 
@@ -33,7 +30,7 @@ pnpm run dedupe-deps:fix
 pnpm run build:dev
 ```
 
-`pnpm install` resolves both pin styles to the new version in `pnpm-lock.yaml`. Confirm no stale `<OLD>` resolution remains:
+`pnpm install` resolves every package to the new version in `pnpm-lock.yaml`. Confirm no stale `<OLD>` resolution remains:
 
 ```bash
 grep -n '@sentry/conventions@' pnpm-lock.yaml
@@ -41,7 +38,7 @@ grep -n '@sentry/conventions@' pnpm-lock.yaml
 
 ## 4. Check for breaking API changes
 
-A `conventions` bump can rename or remove exported attribute constants. If `pnpm run build:dev` fails, inspect the type errors and update usages in `src/` **and** `test/`. Heaviest consumers: `packages/core`, `packages/opentelemetry`, `packages/aws-serverless`.
+A `conventions` bump can rename or remove exported attribute constants. If `pnpm run build:dev` fails, inspect the type errors and update usages in `src/` **and** `test/`.
 
 Use LSP `findReferences` on the changed export to catch every call site. Do not paper over a rename with a cast.
 

@@ -52,6 +52,11 @@ export class AppController {
     return this.appService.testException(id);
   }
 
+  @Get('test-string-exception')
+  testStringException() {
+    throw 'This is a thrown string';
+  }
+
   @Get('test-expected-400-exception/:id')
   async testExpected400Exception(@Param('id') id: string) {
     return this.appService.testExpected400Exception(id);
