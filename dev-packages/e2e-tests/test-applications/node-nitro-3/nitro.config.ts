@@ -20,6 +20,7 @@ export default defineConfig({
         ],
   // The prerenderer runs the server on Node, also in the Deno builds, where `init()` from `@sentry/deno` throws.
   prerender: { routes: ['/api/test-prerender'] },
+  devServer: { runner: process.env.E2E_DEV_RUNNER },
   experimental: { tasks: true },
   // Nitro's default in-memory cache does not go through unstorage, which publishes the channels for cache spans.
   cache: { driver: 'kv' },

@@ -21,7 +21,7 @@
     "test:assert:vite-both": "node assert-vite-build.ts && pnpm test:prod:vite-both",
     "test:dev": "TEST_ENV=development playwright test",
     "test:vite-dev": "TEST_ENV=vite-development playwright test",
-    "test:dev:bun": "NITRO_PRESET=bun NITRO_DEV_RUNNER=bun-process pnpm test:dev",
+    "test:dev:bun": "NITRO_PRESET=bun E2E_DEV_RUNNER=bun-process pnpm test:dev",
     "test:build": "pnpm install && pnpm build",
     "test:build:vite": "pnpm install && pnpm build:vite",
     "test:build:vite-both": "pnpm install && pnpm build:vite-both",
