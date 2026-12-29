@@ -85,7 +85,7 @@ describe('Lambda tunnel status codes', () => {
       await handleStreamingTunnelEvent(makeTunnelEvent(), {});
 
       expect(from).toHaveBeenCalledOnce();
-      expect(from.mock.calls[0]?.[1].statusCode).toBe(502);
+      expect(from).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ statusCode: 502 }));
     });
 
     test('answers 500 when the tunnel fails after claiming the request', async () => {
@@ -94,7 +94,7 @@ describe('Lambda tunnel status codes', () => {
       await handleStreamingTunnelEvent(makeTunnelEvent(), {});
 
       expect(from).toHaveBeenCalledOnce();
-      expect(from.mock.calls[0]?.[1].statusCode).toBe(500);
+      expect(from).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ statusCode: 500 }));
     });
   });
 });
