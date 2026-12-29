@@ -118,7 +118,11 @@ async function getNodeAdapterOutputDir(kitConfig: ResolvedKitConfig, builderRoot
 
   const adapterBuilder: Builder = {
     writeClient(dest: string) {
-      outputDir = dest.replace(/\/client.*/, '');
+      // Strip only the trailing client dir, the real app path can have `client` folders too
+      const clientDirSuffix = `/client${kitConfig.paths?.base || ''}`;
+      outputDir = dest.endsWith(clientDirSuffix)
+        ? dest.slice(0, -clientDirSuffix.length)
+        : dest.replace(/\/client.*/, '');
       throw new Error('We got what we came for, throwing to exit the adapter');
     },
     // @ts-expect-error - No need to implement the other methods

@@ -126,7 +126,8 @@ describe('getAdapterOutputDir', () => {
     async ({ out, kitVersion, viteRoot, expected }) => {
       const actualFs = await vi.importActual<typeof FsModule>('fs');
       const originalCwd = process.cwd();
-      const projectDir = actualFs.realpathSync(actualFs.mkdtempSync(path.join(os.tmpdir(), 'sentry-sveltekit-test-')));
+      // A `client` folder in the app path must not cut the output dir short
+      const projectDir = actualFs.realpathSync(actualFs.mkdtempSync(path.join(os.tmpdir(), 'client-')));
       actualFs.mkdirSync(path.join(projectDir, 'node_modules', '@sveltejs', 'kit'), { recursive: true });
       actualFs.writeFileSync(
         path.join(projectDir, 'node_modules', '@sveltejs', 'kit', 'package.json'),
