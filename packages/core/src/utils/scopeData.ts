@@ -21,22 +21,55 @@ export function applyScopeDataToEvent(event: Event, data: ScopeData): void {
 
 /** Merge data of two scopes together. */
 export function mergeScopeData(data: ScopeData, mergeData: ScopeData): void {
-  for (const key of ['extra', 'tags', 'attributes', 'user', 'contexts'] as const) {
-    mergeAndOverwriteScopeData(data, key, mergeData[key]);
+  const {
+    extra,
+    tags,
+    attributes,
+    user,
+    contexts,
+    level,
+    sdkProcessingMetadata,
+    breadcrumbs,
+    fingerprint,
+    eventProcessors,
+    attachments,
+    propagationContext,
+    transactionName,
+  } = mergeData;
+
+  mergeAndOverwriteScopeData(data, 'extra', extra);
+  mergeAndOverwriteScopeData(data, 'tags', tags);
+  mergeAndOverwriteScopeData(data, 'attributes', attributes);
+  mergeAndOverwriteScopeData(data, 'user', user);
+  mergeAndOverwriteScopeData(data, 'contexts', contexts);
+
+  data.sdkProcessingMetadata = merge(data.sdkProcessingMetadata, sdkProcessingMetadata, 2);
+
+  if (level) {
+    data.level = level;
   }
 
-  data.sdkProcessingMetadata = merge(data.sdkProcessingMetadata, mergeData.sdkProcessingMetadata, 2);
-  data.level = mergeData.level || data.level;
-  data.transactionName = mergeData.transactionName || data.transactionName;
-
-  for (const key of ['breadcrumbs', 'fingerprint', 'eventProcessors', 'attachments'] as const) {
-    const current = data[key] as unknown[];
-    const added = mergeData[key] as unknown[];
-    // This runs for every span, log and metric, so only copy when both sides have entries
-    (data[key] as unknown[]) = !current.length ? added : added.length ? [...current, ...added] : current;
+  if (transactionName) {
+    data.transactionName = transactionName;
   }
 
-  data.propagationContext = { ...data.propagationContext, ...mergeData.propagationContext };
+  if (breadcrumbs.length) {
+    data.breadcrumbs = [...data.breadcrumbs, ...breadcrumbs];
+  }
+
+  if (fingerprint.length) {
+    data.fingerprint = [...data.fingerprint, ...fingerprint];
+  }
+
+  if (eventProcessors.length) {
+    data.eventProcessors = [...data.eventProcessors, ...eventProcessors];
+  }
+
+  if (attachments.length) {
+    data.attachments = [...data.attachments, ...attachments];
+  }
+
+  data.propagationContext = { ...data.propagationContext, ...propagationContext };
 }
 
 /**
