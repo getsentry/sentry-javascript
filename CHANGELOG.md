@@ -22,7 +22,7 @@
 
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 
-Work in this release was contributed by @Mathe-S, @hanneslipusch, and @okxint. Thank you for your contributions!
+Work in this release was contributed by @Mathe-S, @hanneslipusch, @okxint, and @anonrig. Thank you for your contributions!
 
 ### Important Changes
 
