@@ -3,12 +3,13 @@ import * as diagnosticsChannel from '../utils/diagnosticsChannel';
 import type { IntegrationFn, Span, SpanAttributeValue } from '@sentry/core';
 import { defineIntegration, startInactiveSpan } from '@sentry/core';
 import { getGenAiSpanOp, markCancelledIfAborted, resolveGenAiCallRecording } from '../ai/core/utils';
+import { getFetchOptionsRequestSignal } from '../ai/core/request-signal';
 import { type GenAiSpanResult, runGenAiSpanEnd, runGenAiSpanStart } from '../ai/core/span-hooks';
 import { addRequestAttributes, extractRequestAttributes } from '../ai/mistral';
 import { MISTRAL_INTEGRATION_NAME, MISTRAL_ORIGIN } from '../ai/mistral/constants';
 import { instrumentEventStream } from '../ai/mistral/streaming';
 import type { MistralCallInfo, MistralOptions } from '../ai/mistral/types';
-import { addResponseAttributes, getMistralRequestSignal, getSpanName } from '../ai/mistral/utils';
+import { addResponseAttributes, getSpanName } from '../ai/mistral/utils';
 import { shouldSkipAiProviderSpan } from '../ai/pi-ai/providers';
 import type { OrchestrionChannelContext } from '../orchestrion/types';
 import { CHANNELS } from '../orchestrion/channels';
@@ -52,7 +53,7 @@ function instrumentMistral(options: MistralOptions): void {
       {
         beforeSpanEnd: (span, data) => {
           if ('error' in data) {
-            markCancelledIfAborted(span, getMistralRequestSignal(data.arguments?.[1]));
+            markCancelledIfAborted(span, getFetchOptionsRequestSignal(data.arguments?.[1]));
           }
           addResponseAttributes(span, data.result, !!data._sentryRecordOutputs);
           data._sentryOnSpanEnd?.('error' in data ? { error: data.error } : { response: data.result });
@@ -64,7 +65,7 @@ function instrumentMistral(options: MistralOptions): void {
             data.result,
             span,
             !!data._sentryRecordOutputs,
-            getMistralRequestSignal(data.arguments?.[1]),
+            getFetchOptionsRequestSignal(data.arguments?.[1]),
             data._sentryOnSpanEnd,
           ),
       },

@@ -4,9 +4,10 @@ import type { IntegrationFn, Span, SpanAttributeValue } from '@sentry/core';
 import { defineIntegration, getActiveSpan, getClient, hasSpanStreamingEnabled, startInactiveSpan } from '@sentry/core';
 import { getGenAiSpanOp, getRequestSignal, markCancelledIfAborted, resolveGenAiCallRecording } from '../ai/core/utils';
 import { wrapApiPromiseResponse } from '../ai/core/apiPromise';
+import { patchStreamInPlace } from '../ai/core/patch-stream-in-place';
 import { type GenAiSpanResult, runGenAiSpanEnd, runGenAiSpanStart } from '../ai/core/span-hooks';
 import { addPrivateRequestAttributes, extractRequestAttributes } from '../ai/anthropic-ai';
-import { ANTHROPIC_AI_ORIGIN } from '../ai/anthropic-ai/constants';
+import { ANTHROPIC_AI_INTEGRATION_NAME, ANTHROPIC_AI_ORIGIN } from '../ai/anthropic-ai/constants';
 import { addResponseAttributes, getProviderName } from '../ai/anthropic-ai/utils';
 import { instrumentAsyncIterableStream, instrumentMessageStream } from '../ai/anthropic-ai/streaming';
 import { instrumentSessionToolRunner, instrumentToolRunner } from '../ai/anthropic-ai/tool-runner';
@@ -17,10 +18,6 @@ import { CHANNELS } from '../orchestrion/channels';
 import { bindTracingChannelToSpan } from '../tracing-channel';
 import { anthropicAiModuleNames } from '../orchestrion/config/anthropic-ai';
 import { invokeOrchestrionInstrumentation } from '../orchestrion/instrumentation';
-
-// Same name as the OTel integration by design, so the OTel 'Anthropic_AI'
-// integration is deduplicated out of the default set.
-const INTEGRATION_NAME = 'Anthropic_AI' as const;
 
 // The recording decision is made once, when the span starts, in the caller's async context.
 type AnthropicChannelContext = OrchestrionChannelContext & {
@@ -43,7 +40,7 @@ type StreamMode = (typeof INSTRUMENTED_CHANNELS)[number]['stream'];
 
 const _anthropicAIIntegration = ((options: AnthropicAiOptions = {}) => {
   return {
-    name: INTEGRATION_NAME,
+    name: ANTHROPIC_AI_INTEGRATION_NAME,
     setup(client) {
       invokeOrchestrionInstrumentation(client, anthropicAiModuleNames, instrumentAnthropic, [options]);
     },
@@ -128,7 +125,7 @@ function createGenAiSpan(
 ): Span | undefined {
   const args = data.arguments ?? [];
 
-  if (shouldSkipAiProviderSpan(INTEGRATION_NAME)) {
+  if (shouldSkipAiProviderSpan(ANTHROPIC_AI_INTEGRATION_NAME)) {
     return undefined;
   }
 
@@ -209,12 +206,7 @@ function isStreamHelperRequest(headers: unknown): boolean {
   );
 }
 
-type AsyncIterableStream = { [Symbol.asyncIterator]: () => AsyncIterator<unknown> };
 type MessageStreamEmitter = { on: (...args: unknown[]) => void };
-
-function isAsyncIterable(value: unknown): value is AsyncIterableStream {
-  return !!value && typeof (value as AsyncIterableStream)[Symbol.asyncIterator] === 'function';
-}
 
 function isMessageStream(value: unknown): value is MessageStreamEmitter {
   return !!value && typeof (value as MessageStreamEmitter).on === 'function';
@@ -276,19 +268,13 @@ function wrapStreamResult(span: Span, data: AnthropicChannelContext, stream: Str
   const recordOutputs = !!data._sentryRecordOutputs;
   const result = data.result;
 
-  if (stream === 'async-iterable' && isAsyncIterable(result)) {
-    const iterate = result[Symbol.asyncIterator].bind(result);
-    const instrumented = instrumentAsyncIterableStream(
-      { [Symbol.asyncIterator]: iterate },
-      span,
-      recordOutputs,
-      data._sentryOnSpanEnd,
+  if (stream === 'async-iterable') {
+    return patchStreamInPlace(result, source =>
+      instrumentAsyncIterableStream(source, span, recordOutputs, data._sentryOnSpanEnd),
     );
-    result[Symbol.asyncIterator] = () => instrumented;
-    return true;
   }
 
-  if (stream === 'message-stream' && isMessageStream(result)) {
+  if (isMessageStream(result)) {
     instrumentMessageStream(result, span, recordOutputs, getRequestSignal(data.arguments?.[1]), data._sentryOnSpanEnd);
     return true;
   }

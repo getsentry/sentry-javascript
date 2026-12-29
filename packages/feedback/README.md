@@ -12,9 +12,12 @@
 
 Sentry SDK integration for user feedback.
 
-> [!NOTE]
-> This package is an internal library published for use by Sentry-owned JavaScript SDK packages. It is not part of the
-> public API contract and may change in any release. Do not rely on SemVer compatibility if you depend on it directly.
+> [!WARNING]
+> Do not use this package directly. It is internal to Sentry’s JavaScript SDKs, is not part of the public API, and may
+> change in any release without following SemVer.
+> Use `feedbackIntegration` from `@sentry/browser` or the SDK for your framework instead, such as `@sentry/react` or
+> `@sentry/vue`. See the [User Feedback documentation](https://docs.sentry.io/platforms/javascript/user-feedback/)
+> to set it up.
 
 This SDK is **considered experimental and in a beta state**. It may experience breaking changes, and may be discontinued
 at any time. Please reach out on [GitHub](https://github.com/getsentry/sentry-javascript/issues/new/choose) if you have

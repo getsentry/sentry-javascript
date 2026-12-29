@@ -118,12 +118,22 @@ describe('dataloader auto-instrumentation', () => {
             expect(namedLoadSpan?.attributes[DB_COLLECTION_NAME]?.value).toBe('usersLoader');
           },
         })
+        .expect({
+          span: container => {
+            expect(container.items.find(span => span.is_segment)?.name).toBe('GET /null-prototype-key');
+
+            const loadSpan = container.items.find(span => span.attributes[DB_OPERATION_NAME]?.value === 'load');
+            expect(loadSpan?.status).toBe('ok');
+            expect(loadSpan?.attributes[CACHE_KEY]?.value).toEqual(['[object Object]']);
+          },
+        })
         .start();
 
       await runner.makeRequest('get', '/load');
       await runner.makeRequest('get', '/load-many');
       await runner.makeRequest('get', '/cache-ops');
       await runner.makeRequest('get', '/named');
+      expect(await runner.makeRequest('get', '/null-prototype-key')).toEqual({ user: 0 });
       await runner.completed();
     }, 30_000);
   });
