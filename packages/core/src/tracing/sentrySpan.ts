@@ -110,10 +110,17 @@ export class SentrySpan implements Span {
     }
     this._links = spanContext.links;
 
-    this._attributes = {};
-    this.setAttribute(SENTRY_ORIGIN, 'manual');
-    this.setAttribute(SENTRY_OP, spanContext.op);
-    this.setAttributes(spanContext.attributes || {});
+    const { attributes, op } = spanContext;
+    this._attributes = { [SENTRY_ORIGIN]: 'manual' };
+    if (op) {
+      this._attributes[SENTRY_OP] = op;
+    }
+    // Not a spread, because that would keep attributes that are `undefined`
+    for (const key in attributes) {
+      if (attributes[key] !== undefined) {
+        this._attributes[key] = attributes[key];
+      }
+    }
 
     this._name = spanContext.name;
 
