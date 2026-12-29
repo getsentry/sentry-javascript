@@ -19,6 +19,10 @@ runs:
         key: nx-planner-v1-${{ steps.dependencies.outputs.hash }}-${{ runner.os }}-${{ runner.arch }}
 
     # A miss uses the regular install; develop also seeds this cache from its existing install.
+    - name: Set up build tools on cache miss
+      if: steps.cache.outputs.cache-hit != 'true' && steps.dependencies.outputs.installed != 'true'
+      uses: ./.github/actions/setup-build-tools
+
     - name: Install dependencies on cache miss
       if: steps.cache.outputs.cache-hit != 'true' && steps.dependencies.outputs.installed != 'true'
       uses: ./.github/actions/install-dependencies

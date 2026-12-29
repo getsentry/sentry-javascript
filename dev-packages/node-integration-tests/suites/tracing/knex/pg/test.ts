@@ -12,6 +12,7 @@ import {
 } from '@sentry/conventions/attributes';
 import { DB } from '@sentry/conventions/op';
 import { describe, expect } from 'vitest';
+import { supports } from '../../../../utils';
 import { createEsmAndCjsTests, describeWithDockerCompose } from '../../../../utils/runner';
 
 describe('knex auto instrumentation', () => {
@@ -21,7 +22,7 @@ describe('knex auto instrumentation', () => {
 
   describeWithDockerCompose('with `pg` client', { workingDirectory: [__dirname] }, () => {
     createEsmAndCjsTests(__dirname, 'scenario.mjs', 'instrument.mjs', (createRunner, test) => {
-      test('should auto-instrument `knex` package', { timeout: 60_000 }, async () => {
+      test('should auto-instrument `knex` package', async () => {
         const EXPECTED_SPANS = [
           expect.objectContaining({
             attributes: expect.objectContaining({
@@ -114,6 +115,40 @@ describe('knex auto instrumentation', () => {
         const knexSpans = spans.filter(span => span.attributes[SENTRY_ORIGIN]?.value === ORIGIN);
         expect(knexSpans).toEqual(EXPECTED_SPANS);
       });
+    });
+
+    // These versions declare `Runner` in different ways, both different from the version above.
+    // `Bun.build` can't bundle them, because they `require()` the dialect with a computed path.
+    describe.runIf(supports({ runtimes: ['node', 'deno'] })).each(['0.17.6', '0.21.21'])('v%s', version => {
+      createEsmAndCjsTests(
+        __dirname,
+        'scenario.mjs',
+        'instrument.mjs',
+        (createRunner, test) => {
+          test('should auto-instrument `knex` package', async () => {
+            await createRunner()
+              .expect({
+                span: container => {
+                  const segment = container.items.find(span => span.is_segment);
+                  const knexSpans = container.items.filter(span => span.attributes[SENTRY_ORIGIN]?.value === ORIGIN);
+
+                  expect(knexSpans.map(span => [span.name, span.status])).toEqual([
+                    ['create table "User"', 'ok'],
+                    ['insert "User"', 'ok'],
+                    ['select "User"', 'ok'],
+                    ['select "DoesNotExist"', 'error'],
+                    ['drop table "User"', 'ok'],
+                  ]);
+                  expect(knexSpans.every(span => span.parent_span_id === segment?.span_id)).toBe(true);
+                  expect(knexSpans[0]?.attributes['knex.version']?.value).toBe(version);
+                },
+              })
+              .start()
+              .completed();
+          });
+        },
+        { additionalDependencies: { knex: version } },
+      );
     });
   });
 });

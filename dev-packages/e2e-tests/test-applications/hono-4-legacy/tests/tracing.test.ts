@@ -30,10 +30,7 @@ test('sends a span for a parameterized route', async ({ baseURL }) => {
   expect(getSpanOp(segment)).toBe('http.server');
 });
 
-test('attaches HTTP connection info to the server span', async ({ baseURL, page }) => {
-  page.on('console', msg => {
-    console.log(`PAGE LOG: ${msg.text()}`);
-  });
+test('attaches HTTP connection info to the server span', async ({ baseURL }) => {
   const segmentPromise = waitForStreamedSpan(
     APP_NAME,
     segment => segment.is_segment && getSpanOp(segment) === 'http.server' && segment.name === 'GET /',

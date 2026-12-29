@@ -19,8 +19,6 @@ import type { GraphqlResolvedConfig } from './types';
 // Same name as the OTel/native integration by design, so enabling injection swaps this in for it.
 const INTEGRATION_NAME = 'Graphql' as const;
 
-// The context orchestrion's transform attaches to each channel: `arguments` is the live args of the
-// wrapped call, `result` the settled return value.
 function getOptionsWithDefaults(options: GraphQLOptions): GraphqlResolvedConfig {
   return {
     ignoreResolveSpans: options.ignoreResolveSpans !== false,
@@ -31,20 +29,19 @@ function getOptionsWithDefaults(options: GraphQLOptions): GraphqlResolvedConfig 
 
 const _graphqlIntegration = ((options: GraphQLOptions = {}) => {
   const config = getOptionsWithDefaults(options);
-  const getConfig = (): GraphqlResolvedConfig => config;
 
   return {
     name: INTEGRATION_NAME,
     setup(client) {
-      invokeOrchestrionInstrumentation(client, graphqlModuleNames, instrumentGraphql, [config, getConfig]);
+      invokeOrchestrionInstrumentation(client, graphqlModuleNames, instrumentGraphql, [config]);
     },
     setupOnce() {
-      setupNativeGraphQLInstrumentation(options);
+      setupNativeGraphQLInstrumentation(config);
     },
   };
 }) satisfies IntegrationFn;
 
-function instrumentGraphql(config: GraphqlResolvedConfig, getConfig: () => GraphqlResolvedConfig): void {
+function instrumentGraphql(config: GraphqlResolvedConfig): void {
   bindTracingChannelToSpan(diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.GRAPHQL_PARSE), () =>
     safeChannelCallback(() => startParseSpan()),
   );
@@ -57,19 +54,15 @@ function instrumentGraphql(config: GraphqlResolvedConfig, getConfig: () => Graph
 
   bindTracingChannelToSpan(
     diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.GRAPHQL_EXECUTE),
-    data => safeChannelCallback(() => startExecuteSpan(data.arguments, data.self, config, getConfig)),
+    data => safeChannelCallback(() => startExecuteSpan(data.arguments, data.self, config)),
     { beforeSpanEnd: (span, data) => safeChannelCallback(() => finalizeExecuteSpan(span, data.result)) },
   );
 }
 
-function setupNativeGraphQLInstrumentation(options: GraphQLOptions) {
-  if (!diagnosticsChannel.tracingChannel) {
-    return;
-  }
-
+function setupNativeGraphQLInstrumentation(config: GraphqlResolvedConfig) {
   // Subscribe to graphql's native tracing channels (graphql >= 17).
   // This is a no-op on versions that don't publish to the channels, so it is always safe to call.
-  subscribeGraphqlDiagnosticChannels(diagnosticsChannel.tracingChannel, options);
+  subscribeGraphqlDiagnosticChannels(diagnosticsChannel.tracingChannel, config);
 }
 
 /**

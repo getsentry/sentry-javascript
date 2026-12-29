@@ -49,24 +49,6 @@ document.getElementById('effect-span-button')?.addEventListener('click', async (
   if (el) el.textContent = 'Span sent!';
 });
 
-document.getElementById('effect-fail-button')?.addEventListener('click', async () => {
-  try {
-    await runEffect(() => Effect.fail(new Error('Effect failure')));
-  } catch {
-    const el = document.getElementById('effect-fail-result');
-    if (el) el.textContent = 'Effect failed (expected)';
-  }
-});
-
-document.getElementById('effect-die-button')?.addEventListener('click', async () => {
-  try {
-    await runEffect(() => Effect.die('Effect defect'));
-  } catch {
-    const el = document.getElementById('effect-die-result');
-    if (el) el.textContent = 'Effect died (expected)';
-  }
-});
-
 document.getElementById('log-button')?.addEventListener('click', async () => {
   await runEffect(() =>
     Effect.gen(function* () {

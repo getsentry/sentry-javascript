@@ -39,6 +39,10 @@ describeWithDockerCompose('tedious auto instrumentation', { workingDirectory: [_
 
   const EXPECTED_SPANS = {
     items: expect.arrayContaining([
+      expect.objectContaining({
+        is_segment: true,
+        attributes: expect.objectContaining({ 'test.callback_restored': { type: 'boolean', value: true } }),
+      }),
       dbSpan('SELECT ? + ? AS solution'),
       dbSpan('SELECT ?; SELECT ?'),
       dbSpan('select !', 'error'),
@@ -149,7 +153,7 @@ describeWithDockerCompose('tedious auto instrumentation', { workingDirectory: [_
   });
 
   // tedious 20 requires Node >= 22.
-  describe.runIf(supports({ min: 22 }))('tedious v20', () => {
+  describe.each(supports({ min: 22 }) ? ['2.7.1', '^20'] : ['2.7.1'])('tedious %s', version => {
     createEsmAndCjsTests(
       __dirname,
       'scenario.mjs',
@@ -183,7 +187,7 @@ describeWithDockerCompose('tedious auto instrumentation', { workingDirectory: [_
             .completed();
         });
       },
-      { additionalDependencies: { tedious: '^20' } },
+      { additionalDependencies: { tedious: version } },
     );
   });
 });

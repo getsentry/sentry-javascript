@@ -8,8 +8,8 @@ import {
   waitForStreamedSpan,
   waitForStreamedSpans,
 } from '@sentry-internal/test-utils';
+import type { SerializedStreamedSpan } from '@sentry-internal/test-utils';
 import { IMPORT_SURFACES } from './importSurfaces';
-import { isViteServer, NITRO_ONLY } from './isViteServer';
 import { SERVER_ORIGIN } from './runtime';
 import { waitForHydration } from './waitForHydration';
 
@@ -115,12 +115,16 @@ test('keeps the ok status of the render span for a URL that matches no page', as
 
 IMPORT_SURFACES.forEach(({ name, apiPrefix }) => {
   test(`captures server API calls made with Nitro $fetch (${name})`, async ({ page }) => {
-    test.skip(isViteServer, NITRO_ONLY);
+    // After the pageload span ended, the browser's `http.client` span is a segment with the same path.
+    const isServerSegment = (span: SerializedStreamedSpan) =>
+      span.is_segment &&
+      getSpanOp(span) === 'http.server' &&
+      span.attributes['url.path']?.value === `${apiPrefix}/nitro-fetch`;
 
     // The server-side http.client span can flush before its segment. Accumulate until both arrived.
     const spansPromise = collectStreamedSpans('nuxt-4', spans => {
       return (
-        spans.some(span => span.is_segment && span.attributes['url.path']?.value === `${apiPrefix}/nitro-fetch`) &&
+        spans.some(isServerSegment) &&
         spans.some(
           span => getSpanOp(span) === 'http.client' && span.attributes['url.full']?.value === 'https://example.com/',
         )
@@ -133,15 +137,12 @@ IMPORT_SURFACES.forEach(({ name, apiPrefix }) => {
 
     const spans = await spansPromise;
 
-    const serverSegmentSpan = spans.find(
-      span => span.is_segment && span.attributes['url.path']?.value === `${apiPrefix}/nitro-fetch`,
-    );
+    const serverSegmentSpan = spans.find(isServerSegment);
     const httpClientSpan = spans.find(
       span => getSpanOp(span) === 'http.client' && span.attributes['url.full']?.value === 'https://example.com/',
     );
 
     expect(serverSegmentSpan).toBeDefined();
-    expect(getSpanOp(serverSegmentSpan!)).toBe('http.server');
 
     expect(httpClientSpan).toBeDefined();
     expect(httpClientSpan?.name).toBe('GET example.com');

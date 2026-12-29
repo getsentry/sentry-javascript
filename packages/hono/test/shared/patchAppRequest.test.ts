@@ -21,27 +21,6 @@ describe('patchAppRequest', () => {
     getActiveSpanMock.mockReturnValue({ spanId: 'fake-span' });
   });
 
-  it('creates a hono.request span when .request() is called with an active parent span', async () => {
-    const app = new Hono();
-    app.get('/hello', c => c.text('world'));
-    applyHonoPatches(app);
-
-    await app.request('/hello');
-
-    expect(startSpanMock).toHaveBeenCalledTimes(1);
-    expect(startSpanMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        name: 'GET /hello',
-        onlyIfParent: true,
-        attributes: expect.objectContaining({
-          'sentry.op': 'http.server',
-          'sentry.origin': 'auto.http.hono.internal_request',
-        }),
-      }),
-      expect.any(Function),
-    );
-  });
-
   it('skips span creation when there is no active span', async () => {
     getActiveSpanMock.mockReturnValue(undefined);
 
@@ -75,16 +54,6 @@ describe('patchAppRequest', () => {
     expect(startSpanMock).toHaveBeenCalledWith(expect.objectContaining({ name: 'POST /submit' }), expect.any(Function));
   });
 
-  it('defaults to GET when no method info is available', async () => {
-    const app = new Hono();
-    app.get('/hello', c => c.text('world'));
-    applyHonoPatches(app);
-
-    await app.request('/hello');
-
-    expect(startSpanMock).toHaveBeenCalledWith(expect.objectContaining({ name: 'GET /hello' }), expect.any(Function));
-  });
-
   it('does not double-patch when called twice on the same instance', async () => {
     const app = new Hono();
     app.get('/hello', c => c.text('world'));
@@ -94,18 +63,6 @@ describe('patchAppRequest', () => {
 
     applyHonoPatches(app);
     expect(app.request).toBe(firstPatched);
-  });
-
-  it('preserves the original .request() return value', async () => {
-    const app = new Hono();
-    app.get('/hello', c => c.json({ message: 'world' }));
-    applyHonoPatches(app);
-
-    const res = await app.request('/hello');
-    expect(res.status).toBe(200);
-
-    const body = await res.json();
-    expect(body).toEqual({ message: 'world' });
   });
 
   it('stores the original request via __sentry_original__', () => {

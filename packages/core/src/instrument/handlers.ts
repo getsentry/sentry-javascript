@@ -15,20 +15,24 @@ export type InstrumentHandlerType =
 export type InstrumentHandlerCallback = (data: any) => void;
 
 // We keep the handlers globally
-const handlers: { [key in InstrumentHandlerType]?: InstrumentHandlerCallback[] } = {};
-const instrumented: { [key in InstrumentHandlerType]?: boolean } = {};
+const handlers = new Map<InstrumentHandlerType, InstrumentHandlerCallback[]>();
+const instrumented = new Set<InstrumentHandlerType>();
 
 /** Add a handler function. Returns a function to remove the handler. */
 export function addHandler(type: InstrumentHandlerType, handler: InstrumentHandlerCallback): () => void {
-  handlers[type] = handlers[type] || [];
-  handlers[type].push(handler);
+  const typeHandlers = handlers.get(type);
+  if (typeHandlers) {
+    typeHandlers.push(handler);
+  } else {
+    handlers.set(type, [handler]);
+  }
 
   return () => {
-    const typeHandlers = handlers[type];
-    if (typeHandlers) {
-      const index = typeHandlers.indexOf(handler);
+    const currentHandlers = handlers.get(type);
+    if (currentHandlers) {
+      const index = currentHandlers.indexOf(handler);
       if (index !== -1) {
-        typeHandlers.splice(index, 1);
+        currentHandlers.splice(index, 1);
       }
     }
   };
@@ -39,15 +43,13 @@ export function addHandler(type: InstrumentHandlerType, handler: InstrumentHandl
  * This can be used by tests to ensure we have a clean slate of instrumentation handlers.
  */
 export function resetInstrumentationHandlers(): void {
-  Object.keys(handlers).forEach(key => {
-    handlers[key as InstrumentHandlerType] = undefined;
-  });
+  handlers.clear();
 }
 
 /** Maybe run an instrumentation function, unless it was already called. */
 export function maybeInstrument(type: InstrumentHandlerType, instrumentFn: () => void): void {
-  if (!instrumented[type]) {
-    instrumented[type] = true;
+  if (!instrumented.has(type)) {
+    instrumented.add(type);
     try {
       instrumentFn();
     } catch (e) {
@@ -58,7 +60,7 @@ export function maybeInstrument(type: InstrumentHandlerType, instrumentFn: () =>
 
 /** Trigger handlers for a given instrumentation type. */
 export function triggerHandlers(type: InstrumentHandlerType, data: unknown): void {
-  const typeHandlers = type && handlers[type];
+  const typeHandlers = type && handlers.get(type);
   if (!typeHandlers) {
     return;
   }

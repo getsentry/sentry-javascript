@@ -6,7 +6,6 @@ import type { MongooseLegacyCollection } from './mongoose-legacy-span';
 import { startMongooseLegacySpan } from './mongoose-legacy-span';
 import type { OrchestrionChannelContext } from '../../orchestrion/types';
 import { CHANNELS } from '../../orchestrion/channels';
-import { MONGOOSE_CONTEXT_CAPTURE_CHANNELS } from '../../orchestrion/config/mongoose';
 import type { SentryTracingChannel } from '../../tracing-channel';
 import { bindTracingChannelToSpan } from '../../tracing-channel';
 import { mongooseModuleNames } from '../../orchestrion/config/mongoose';
@@ -59,9 +58,6 @@ const _mongooseIntegration = (() => {
     setupOnce() {
       // mongoose >= 9.7 publishes via its own diagnostics_channel; reuse the
       // shared native subscriber eagerly
-      if (!diagnosticsChannel.tracingChannel) {
-        return;
-      }
       subscribeMongooseDiagnosticChannels(diagnosticsChannel.tracingChannel);
     },
     setup(client) {
@@ -80,13 +76,11 @@ function subscribeOrchestrionMongooseChannels(): void {
 
   // Context-capture builders: stash the active span at build time so `exec()`
   // can parent to it.
-  for (const channelName of MONGOOSE_CONTEXT_CAPTURE_CHANNELS) {
-    channel(channelName).subscribe({
-      start(message) {
-        stashParentSpan(message.self);
-      },
-    });
-  }
+  channel(CHANNELS.MONGOOSE_QUERY_BUILD).subscribe({
+    start(message) {
+      stashParentSpan(message.self);
+    },
+  });
 
   // `Model.aggregate()` returns the aggregate it builds; stash the parent on
   // the returned object.

@@ -4,7 +4,6 @@ import { collectStreamedSpansUntilSegment, getSpanOp, waitForError } from '@sent
 import type { SerializedStreamedSpan } from '@sentry-internal/test-utils';
 import { IMPORT_SURFACES } from './importSurfaces';
 import { isViteServer, NITRO_ONLY } from './isViteServer';
-import { RUNTIME } from './runtime';
 
 test.skip(isViteServer, NITRO_ONLY);
 
@@ -107,11 +106,6 @@ IMPORT_SURFACES.forEach(({ name, apiPrefix }) => {
     });
 
     test('captures a middleware error and marks its span as errored', async ({ request }) => {
-      test.fail(
-        RUNTIME === 'bun',
-        'Bun: the `Bun.serve` instrumentation sets no transaction name on the isolation scope, so the error has none',
-      );
-
       const spansPromise = collectRequestSpans(path);
       const errorEventPromise = waitForError('nuxt-5', errorEvent => {
         return errorEvent?.exception?.values?.[0]?.value === middleware.authErrorMessage;

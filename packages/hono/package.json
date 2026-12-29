@@ -105,11 +105,11 @@
     "@sentry-internal/rollup-utils": "11.29.0",
     "@sentry/bun": "11.29.0",
     "@sentry/cloudflare": "11.29.0",
-    "@sentry/conventions": "^0.38.0",
+    "@sentry/conventions": "^0.39.0",
     "@sentry/deno": "11.29.0",
     "@sentry/node": "11.29.0",
     "@types/node": "^20.19.0",
-    "hono": "4.13.16",
+    "hono": "4.13.26",
     "hono-5": "npm:hono@5.0.0-rc.1"
   },
   "scripts": {

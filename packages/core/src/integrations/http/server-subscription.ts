@@ -39,6 +39,7 @@ import { patchRequestToCaptureBody } from './patch-request-to-capture-body';
 import { getUrlFragment, getUrlQuery, parseStringToURLObject, stripUrlQueryAndFragment } from '../../utils/url';
 import { recordRequestSession } from './record-request-session';
 import { generateSpanId, generateTraceId } from '../../utils/propagationContext';
+import { bindScopeToEmitter } from '../../tracing/bindScopeToEmitter';
 import { continueTrace, startSpanManual } from '../../tracing/trace';
 import { getSpanStatusFromHttpCode, SPAN_STATUS_ERROR } from '../../tracing';
 import { hasSpanStreamingEnabled } from '../../tracing/spans/hasSpanStreamingEnabled';
@@ -79,6 +80,7 @@ import {
   filterCollectedUrlFragment,
   filterCollectedUrlQuery,
 } from '../../utils/data-collection/filterCollectedUrl';
+import { filterCollectedUserAgent } from '../../utils/data-collection/filterCollectedUserAgent';
 import { getClientIPAddress } from '../../utils/clientIPAddress';
 
 // Tree-shakable guard to remove all code related to tracing
@@ -234,14 +236,24 @@ export function instrumentServer(options: HttpInstrumentationOptions, server: Ht
               });
             });
 
+            const emitRequest = (): boolean => {
+              // Node can fire request and response listeners (e.g. `end` or `finish`) outside of the request's async
+              // context, where they would read and write the default isolation scope that all requests share.
+              // The first bind wins, so this has to run after the server span is active.
+              const scope = getCurrentScope();
+              bindScopeToEmitter(request, scope, isolationScope);
+              bindScopeToEmitter(response, scope, isolationScope);
+              return target.apply(thisArg, args) as boolean;
+            };
+
             const wrap = options.wrapServerEmitRequest;
             let emitResult: boolean = false;
             if (wrap) {
               wrap(request, response, normalizedRequest, () => {
-                emitResult = target.apply(thisArg, args) as boolean;
+                emitResult = emitRequest();
               });
             } else {
-              emitResult = target.apply(thisArg, args) as boolean;
+              emitResult = emitRequest();
             }
             return emitResult;
           },
@@ -388,7 +400,7 @@ function buildServerSpanWrap(
             [HTTP_REQUEST_METHOD]: method,
             [NETWORK_PROTOCOL_NAME]: 'http',
             [NETWORK_PROTOCOL_VERSION]: httpVersion,
-            [USER_AGENT_ORIGINAL]: userAgent,
+            [USER_AGENT_ORIGINAL]: filterCollectedUserAgent(userAgent, client),
             [URL_SCHEME]: scheme,
             [NETWORK_TRANSPORT]: httpVersion?.toUpperCase() === 'QUIC' ? 'udp' : 'tcp',
             [HTTP_REQUEST_BODY_SIZE]: getContentLengthFromHeaders(request.headers),

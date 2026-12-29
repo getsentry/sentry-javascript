@@ -16,8 +16,3 @@ Sentry.init({
 
   integrations: [window.Replay],
 });
-
-window.Replay._replay.timeouts = {
-  sessionIdlePause: 300000, // default: 5min
-  sessionIdleExpire: 900000, // default: 15min
-};

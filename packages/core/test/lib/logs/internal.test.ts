@@ -10,8 +10,6 @@ import { getDefaultTestClientOptions, TestClient } from '../../mocks/client';
 const PUBLIC_DSN = 'https://username@domain/123';
 
 // toWellFormed() is only available in Node 20+, Chrome 111+, Safari 15.4+, Firefox 119+, Hermes
-const hasToWellFormed = typeof ''.isWellFormed === 'function';
-
 describe('captureLogEvent', () => {
   beforeEach(() => {
     _INTERNAL_resetSequenceNumber();
@@ -1301,7 +1299,7 @@ describe('captureLogEvent', () => {
     });
   });
 
-  describe.runIf(hasToWellFormed)('lone surrogate sanitization', () => {
+  describe('lone surrogate sanitization', () => {
     it('sanitizes lone surrogates in log message body', () => {
       const options = getDefaultTestClientOptions({ dsn: PUBLIC_DSN });
       const client = new TestClient(options);
@@ -1409,35 +1407,35 @@ describe('_removeLoneSurrogates', () => {
     expect(_removeLoneSurrogates('hello 😀 world')).toBe('hello 😀 world');
   });
 
-  it.runIf(hasToWellFormed)('replaces a lone high surrogate with U+FFFD', () => {
+  it('replaces a lone high surrogate with U+FFFD', () => {
     expect(_removeLoneSurrogates('before\uD800after')).toBe('before\uFFFDafter');
   });
 
-  it.runIf(hasToWellFormed)('replaces a lone low surrogate with U+FFFD', () => {
+  it('replaces a lone low surrogate with U+FFFD', () => {
     expect(_removeLoneSurrogates('before\uDC00after')).toBe('before\uFFFDafter');
   });
 
-  it.runIf(hasToWellFormed)('replaces lone high surrogate at end of string', () => {
+  it('replaces lone high surrogate at end of string', () => {
     expect(_removeLoneSurrogates('end\uD800')).toBe('end\uFFFD');
   });
 
-  it.runIf(hasToWellFormed)('replaces lone low surrogate at start of string', () => {
+  it('replaces lone low surrogate at start of string', () => {
     expect(_removeLoneSurrogates('\uDC00start')).toBe('\uFFFDstart');
   });
 
-  it.runIf(hasToWellFormed)('replaces multiple lone surrogates', () => {
+  it('replaces multiple lone surrogates', () => {
     expect(_removeLoneSurrogates('\uD800\uD801\uDC00')).toBe('\uFFFD\uD801\uDC00');
   });
 
-  it.runIf(hasToWellFormed)('handles two consecutive lone high surrogates', () => {
+  it('handles two consecutive lone high surrogates', () => {
     expect(_removeLoneSurrogates('\uD800\uD800')).toBe('\uFFFD\uFFFD');
   });
 
-  it.runIf(hasToWellFormed)('handles mixed valid pairs and lone surrogates', () => {
+  it('handles mixed valid pairs and lone surrogates', () => {
     expect(_removeLoneSurrogates('\uD83D\uDE00\uD800')).toBe('😀\uFFFD');
   });
 
-  it.runIf(hasToWellFormed)('handles the exact reproduction case from issue #5186', () => {
+  it('handles the exact reproduction case from issue #5186', () => {
     const badValue = '{"a":"\uD800"}';
     const result = _removeLoneSurrogates(badValue);
     expect(result).toBe('{"a":"\uFFFD"}');

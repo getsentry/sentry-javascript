@@ -46,10 +46,6 @@ const app = fastify();
 const port = 3030;
 const port2 = 3040;
 
-app.get('/test-success', function (_req, res) {
-  res.send({ version: 'v1' });
-});
-
 app.get<{ Params: { param: string } }>('/test-param/:param', function (req, res) {
   res.send({ paramWas: req.params.param });
 });
@@ -94,6 +90,11 @@ app.get('/test-error', async function (req, res) {
 app.get('/test-error-not-captured', async function () {
   // This error will not be captured by Sentry
   throw new Error('This is an error that will not be captured');
+});
+
+app.get('/flush', async function (_req, res) {
+  await Sentry.flush();
+  res.send({ ok: true });
 });
 
 app.get<{ Params: { id: string } }>('/test-exception/:id', async function (req, res) {

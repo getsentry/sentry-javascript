@@ -2,6 +2,7 @@
 
 import { getAsyncContextStrategy } from '../asyncContext';
 import type { AsyncContextStrategy } from '../asyncContext/types';
+import { addScopeAttributes } from '../attributes';
 import { getMainCarrier } from '../carrier';
 import { getClient, getCurrentScope, getIsolationScope, withScope } from '../currentScopes';
 import { DEBUG_BUILD } from '../debug-build';
@@ -22,6 +23,7 @@ import { hasSpanStreamingEnabled } from './spans/hasSpanStreamingEnabled';
 import { parseSampleRate } from '../utils/parseSampleRate';
 import { generateTraceId } from '../utils/propagationContext';
 import { safeMathRandom } from '../utils/randomSafeContext';
+import { getCombinedScopeData } from '../utils/scopeData';
 import { _setSpanForScope } from '../utils/spanOnScope';
 import {
   addChildSpanToSpan,
@@ -41,6 +43,8 @@ import { SPAN_STATUS_ERROR } from './spanstatus';
 import { getCapturedScopesOnSpan, setCapturedScopesOnSpan } from './utils';
 import type { Client } from '../client';
 import { SUPPRESS_TRACING_KEY } from './constants';
+
+declare const __SENTRY_TRACING__: boolean | undefined;
 
 /**
  * Wraps a function with a transaction/span and finishes the span after the function is done.
@@ -342,7 +346,9 @@ function createChildOrRootSpan({
   getClient()?.emit('prepareSpanScope', spanScope);
   const { scope, parentSpan } = spanScope;
 
-  if (!hasSpansEnabled()) {
+  // `hasSpansEnabled()` already checks this flag, but Turbopack does not inline it, so it would keep
+  // the span code below when tracing is excluded at build time. Checking the flag here lets it drop it.
+  if ((typeof __SENTRY_TRACING__ === 'boolean' && !__SENTRY_TRACING__) || !hasSpansEnabled()) {
     const scopePropagationContext = scope.getPropagationContext();
     const traceId = parentSpan ? parentSpan.spanContext().traceId : scopePropagationContext.traceId;
 
@@ -364,7 +370,7 @@ function createChildOrRootSpan({
   }
 
   const client = getClient();
-  if (_shouldIgnoreStreamedSpan(client, spanArguments)) {
+  if (_shouldIgnoreStreamedSpan(client, spanArguments, scope, isolationScope)) {
     if (!isTracingSuppressed(scope)) {
       // if tracing is actively suppressed (Sentry.suppressTracing(...)),
       // we don't want to record a client outcome for the ignored span
@@ -636,18 +642,26 @@ function withForkedScopeAndParentSpan<T>(
 }
 
 /* Checks if `ignoreSpans` applies (extracted for bundle size)*/
-function _shouldIgnoreStreamedSpan(client: Client | undefined, spanArguments: SentrySpanArguments): boolean {
+function _shouldIgnoreStreamedSpan(
+  client: Client | undefined,
+  spanArguments: SentrySpanArguments,
+  scope: Scope,
+  isolationScope: Scope,
+): boolean {
   const ignoreSpans = client?.getOptions().ignoreSpans;
 
   if (!client || !hasSpanStreamingEnabled(client) || !ignoreSpans?.length) {
     return false;
   }
 
+  const attributes = { ...spanArguments.attributes };
+  addScopeAttributes(attributes, getCombinedScopeData(isolationScope, scope).attributes);
+
   return shouldIgnoreSpan(
     {
       description: spanArguments.name || '',
       op: spanArguments.attributes?.[SENTRY_OP] || spanArguments.op,
-      attributes: spanArguments.attributes,
+      attributes,
     },
     ignoreSpans,
   );

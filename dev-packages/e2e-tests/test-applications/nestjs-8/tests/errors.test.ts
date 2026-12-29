@@ -17,7 +17,7 @@ test('Sends exception to Sentry', async ({ baseURL }) => {
   expect(errorEvent.exception?.values?.[0]?.value).toBe('This is an exception with id 123');
   expect(errorEvent.exception?.values?.[0]?.mechanism).toEqual({
     handled: false,
-    type: 'auto.http.nestjs.global_filter',
+    type: 'auto.http.nestjs.default_filter',
   });
 
   expect(errorEvent.request).toEqual({
@@ -72,6 +72,30 @@ test('Does not send HttpExceptions to Sentry', async ({ baseURL }) => {
   (await fetch(`${baseURL}/flush`)).text();
 
   expect(errorEventOccurred).toBe(false);
+});
+
+test('Does not send errors to Sentry that Nest answers with a 4xx status', async ({ baseURL }) => {
+  const errorValues: (string | undefined)[] = [];
+
+  const nextErrorPromise = waitForError(APP_NAME, event => {
+    const value = event.exception?.values?.[0]?.value;
+    errorValues.push(value);
+    return value === 'This is an exception with id after-413';
+  });
+
+  // Nest's body parser rejects this with an error from `http-errors`, which is not a Nest `HttpException`.
+  const response = await fetch(`${baseURL}/test-transaction`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ data: 'x'.repeat(200_000) }),
+  });
+  expect(response.status).toBe(413);
+
+  await fetch(`${baseURL}/flush`);
+  await fetch(`${baseURL}/test-exception/after-413`);
+  await nextErrorPromise;
+
+  expect(errorValues).toEqual(['This is an exception with id after-413']);
 });
 
 test('Does not send RpcExceptions to Sentry', async ({ baseURL }) => {

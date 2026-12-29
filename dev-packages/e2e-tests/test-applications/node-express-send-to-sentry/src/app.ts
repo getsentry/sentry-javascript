@@ -22,8 +22,11 @@ Sentry.init({
     return span;
   },
   beforeSendTransaction(event) {
-    lastTransactionId = event.event_id;
-    lastTransactionTraceId = event.contexts?.trace?.trace_id;
+    // The tests run in parallel, so the transactions of other requests also end up here.
+    if (event.transaction === 'test-transaction') {
+      lastTransactionId = event.event_id;
+      lastTransactionTraceId = event.contexts?.trace?.trace_id;
+    }
     return event;
   },
 });
@@ -32,14 +35,6 @@ import express from 'express';
 
 const app = express();
 const port = 3030;
-
-app.get('/test-success', function (req, res) {
-  res.send({ version: 'v1' });
-});
-
-app.get('/test-param/:param', function (req, res) {
-  res.send({ paramWas: req.params.param });
-});
 
 app.get('/test-span', function (req, res) {
   Sentry.withActiveSpan(null, async () => {
@@ -76,28 +71,6 @@ app.get('/test-error', async function (req, res) {
   await Sentry.flush(2000);
 
   res.send({ exceptionId, traceId: lastErrorTraceId });
-});
-
-app.get('/test-exception/:id', function (req, _res) {
-  throw new Error(`This is an exception with id ${req.params.id}`);
-});
-
-app.get('/test-local-variables-uncaught', function (req, res) {
-  const randomVariableToRecord = Math.random();
-  throw new Error(`Uncaught Local Variable Error - ${JSON.stringify({ randomVariableToRecord })}`);
-});
-
-app.get('/test-local-variables-caught', function (req, res) {
-  const randomVariableToRecord = Math.random();
-
-  let exceptionId: string;
-  try {
-    throw new Error('Local Variable Error');
-  } catch (e) {
-    exceptionId = Sentry.captureException(e);
-  }
-
-  res.send({ exceptionId, randomVariableToRecord });
 });
 
 Sentry.setupExpressErrorHandler(app);

@@ -559,6 +559,29 @@ describe('CloudflareClient', () => {
       expect(fetch).toHaveBeenCalledTimes(1);
     });
 
+    it('waits in flush() for the eager drain of its own invocation, not for that of another one', async () => {
+      let finishDrain: (value: boolean) => void = () => undefined;
+      const flushMock = vi.fn().mockResolvedValue(true);
+      flushMock.mockReturnValueOnce(new Promise<boolean>(resolve => (finishDrain = resolve)));
+      const client = makeEagerFlushClient(flushMock);
+      const finished: string[] = [];
+
+      const ownFlush = withInvocationIsolationScope(
+        () => {
+          reachFlushPoint();
+          client.emit('afterEnvelope', {});
+          return client.flush(10).then(() => finished.push('own'));
+        },
+        { waitUntil: vi.fn() } as never,
+      );
+      await withInvocationIsolationScope(() => client.flush(10), { waitUntil: vi.fn() } as never);
+      finished.push('other');
+      finishDrain(true);
+      await ownFlush;
+
+      expect(finished).toEqual(['other', 'own']);
+    });
+
     it('does not register a waitUntil when no context is known', () => {
       const flushMock = vi.fn().mockResolvedValue(true);
       const client = makeEagerFlushClient(flushMock);

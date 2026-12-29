@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { waitForError, waitForStreamedSpan } from '@sentry-internal/test-utils';
+import { getRuntime, waitForError, waitForStreamedSpan } from '@sentry-internal/test-utils';
 import type { Event } from '@sentry/node';
 
 const APP_NAME = 'node-nitro-3';
@@ -40,6 +40,21 @@ test('captures an error thrown in a route handler once', async ({ request }) => 
   ]);
   expect(errors[0]!.contexts?.nitro).toEqual({ method: 'GET', path: '/api/test-error' });
   expect(errors[0]!.transaction).toBe('GET /api/test-error');
+  // Each runtime variant inits the SDK of its runtime in `sentry.server.config.ts`.
+  expect(errors[0]!.sdk?.name).toBe(`sentry.javascript.${getRuntime()}`);
+});
+
+test('sets the transaction name of an error to the parameterized route of the request that failed', async ({
+  request,
+}) => {
+  const errorPromise = waitForError(
+    APP_NAME,
+    event => !!event.exception?.values?.some(v => v.value === 'This is a test error of a route with a parameter'),
+  );
+
+  await request.get('/api/test-param-error/123');
+
+  expect((await errorPromise).transaction).toBe('GET /api/test-param-error/:id');
 });
 
 test('does not capture an `HTTPError` with a 4xx status', async ({ request }) => {

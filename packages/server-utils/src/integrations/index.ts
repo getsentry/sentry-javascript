@@ -25,6 +25,7 @@ import { openAIIntegration } from './openai';
 import { anthropicAIIntegration } from './anthropic';
 import { googleGenAIIntegration } from './google-genai';
 import { mistralAIIntegration } from './mistral';
+import { openRouterIntegration } from './openrouter';
 import { groqIntegration } from './groq';
 import { togetherAIIntegration } from './together-ai';
 import { typesafeIntegration } from './typesafe';
@@ -74,6 +75,7 @@ export function getTracingIntegrations(): Integration[] {
     anthropicAIIntegration(),
     googleGenAIIntegration(),
     mistralAIIntegration(),
+    openRouterIntegration(),
     groqIntegration(),
     togetherAIIntegration(),
     typesafeIntegration(),

@@ -20,6 +20,7 @@ import { bindTracingChannelToSpan, type TracingChannelPayloadWithSpan } from '..
 import * as diagnosticsChannel from '../../utils/diagnosticsChannel';
 import { setHttpServerSpanRouteAttribute } from '../../utils/setHttpServerSpanRouteAttribute';
 import type { H3TracingRequestEvent, NitroH3Event, SrvxRequestEvent } from './nitroTypes';
+import { getParameterizedRoute } from './utils';
 
 type GlobalWithTraceChannels = typeof GLOBAL_OBJ & {
   __SENTRY_NITRO_HTTP_CHANNELS_INSTRUMENTED__?: boolean;
@@ -79,31 +80,7 @@ function getServerPort(server: SrvxRequestEvent['server']): number | undefined {
   return port || server.options.port || undefined;
 }
 
-/**
- * Extracts the parameterized route pattern from the h3 event context.
- */
-function getParameterizedRoute(event: NitroH3Event): string | undefined {
-  const matchedRoute = event.context?.matchedRoute;
-  if (!matchedRoute) {
-    return undefined;
-  }
-
-  const routePath = matchedRoute.route;
-
-  // Skip catch-all routes as they're not useful for transaction grouping
-  if (!routePath || routePath === '/**') {
-    return undefined;
-  }
-
-  return routePath;
-}
-
 function setupH3TracingChannels(options: { middleware: boolean }): void {
-  // Bail if this is not available
-  if (!diagnosticsChannel.tracingChannel) {
-    return;
-  }
-
   bindTracingChannelToSpan(
     diagnosticsChannel.tracingChannel<H3TracingRequestEvent>('h3.request'),
     data => {
@@ -181,10 +158,6 @@ function setupH3TracingChannels(options: { middleware: boolean }): void {
 }
 
 function setupSrvxTracingChannels(): void {
-  if (!diagnosticsChannel.tracingChannel) {
-    return;
-  }
-
   // Store the parent span per-request so middleware and fetch share the same parent.
   // WeakMap ensures per-request isolation in concurrent environments and automatic cleanup.
   const requestParentSpans = new WeakMap<SrvxRequestEvent['request'], Span>();

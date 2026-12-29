@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { createRunner } from '../../../runner';
 import { getSpanOp } from '../../../spanUtils';
 
@@ -20,11 +21,11 @@ it('auto-instruments a Workflow class', async ({ signal }) => {
 
   const stepSpan = (await stepSpansPromise).find(span => span.name === 'step-one');
   expect(getSpanOp(stepSpan!)).toBe('function');
-  expect(stepSpan?.attributes['sentry.origin']).toEqual({ type: 'string', value: 'auto.faas.cloudflare.workflow' });
+  expect(stepSpan?.attributes[SENTRY_ORIGIN]).toEqual({ type: 'string', value: 'auto.faas.cloudflare.workflow' });
 
   const triggerSpan = (await triggerSpansPromise).find(span => span.is_segment);
   // `/workflow/trigger` is a raw URL, so the streamed segment name keeps the method only.
   expect(triggerSpan?.name).toBe('GET');
   expect(getSpanOp(triggerSpan!)).toBe('http.server');
-  expect(triggerSpan?.attributes['sentry.origin']).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
+  expect(triggerSpan?.attributes[SENTRY_ORIGIN]).toEqual({ type: 'string', value: 'auto.http.cloudflare' });
 });

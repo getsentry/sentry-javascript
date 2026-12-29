@@ -88,7 +88,7 @@ describe('Server init()', () => {
 
   describe('trace propagator', () => {
     it('replaces the propagator when the Node SDK set up OpenTelemetry itself', () => {
-      const traceProvider = {};
+      const traceProvider = { getTracer: vi.fn() };
       nodeInit.mockReturnValueOnce({
         on: vi.fn(),
         addEventProcessor: vi.fn(),

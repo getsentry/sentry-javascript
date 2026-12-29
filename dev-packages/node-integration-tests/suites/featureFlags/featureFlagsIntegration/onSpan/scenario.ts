@@ -3,7 +3,6 @@ import { loggingTransport, MAX_FLAGS_PER_SPAN } from '@sentry-internal/node-inte
 
 Sentry.init({
   dsn: 'https://public@dsn.ingest.sentry.io/1337',
-  sampleRate: 1.0,
   tracesSampleRate: 1.0,
   transport: loggingTransport,
   integrations: [Sentry.featureFlagsIntegration()],

@@ -16,7 +16,7 @@ import {
 } from '@sentry/conventions/attributes';
 import type { Client, SpanAttributes } from '@sentry/core';
 import { filterCollectedUrl, filterCollectedUrlQuery, isPlainObject } from '@sentry/core';
-import { getClientIPAddress } from '@sentry/core/server';
+import { filterCollectedUserAgent, getClientIPAddress } from '@sentry/core/server';
 
 type EventHeaders = Record<string, string | undefined>;
 
@@ -80,7 +80,10 @@ export function getHttpRequestAttributes(event: unknown, client: Client | undefi
     [SERVER_ADDRESS]: requestContext.domainName || getHeader(headers, 'host')?.replace(/:\d+$/, ''),
     [SERVER_PORT]: Number.isInteger(port) && port > 0 ? port : undefined,
     [CLIENT_ADDRESS]: clientAddress,
-    [USER_AGENT_ORIGINAL]: http?.userAgent || identity?.userAgent || getHeader(headers, 'user-agent'),
+    [USER_AGENT_ORIGINAL]: filterCollectedUserAgent(
+      http?.userAgent || identity?.userAgent || getHeader(headers, 'user-agent'),
+      client,
+    ),
     [NETWORK_PROTOCOL_NAME]: 'http',
     [NETWORK_PROTOCOL_VERSION]: (http?.protocol || requestContext.protocol)?.match(/^HTTP\/(.+)$/i)?.[1],
   };

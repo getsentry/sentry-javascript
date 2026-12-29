@@ -9,7 +9,6 @@ export default Sentry.withSentry(
   (env: Env) => ({
     dsn: env.SENTRY_DSN,
     tracesSampleRate: 1.0,
-    dataCollection: { genAI: { inputs: true, outputs: true } },
   }),
   {
     async fetch(_request, _env, _ctx) {
@@ -52,7 +51,7 @@ export default Sentry.withSentry(
         .addEdge(START, 'agent')
         .addEdge('agent', END);
 
-      Sentry.instrumentStateGraph(graph, { recordInputs: true, recordOutputs: true });
+      Sentry.instrumentStateGraph(graph);
 
       const compiled = graph.compile({ name: 'weather_assistant' });
 

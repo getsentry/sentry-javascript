@@ -91,7 +91,5 @@ test.describe('tracing in static routes with server islands', () => {
     // this is because the server island endpoint request is made as a resource link request,
     // meaning our fetch instrumentation can't attach headers to the request :(
     expect(serverIslandEndpointTraceId).not.toBe(clientPageloadTraceId);
-
-    await page.waitForTimeout(1000); // wait another sec to ensure no server transaction is sent
   });
 });

@@ -48,8 +48,6 @@ async function run() {
 
     await chain.invoke({ topic: 'weather' }, { callbacks: [handler] });
   });
-
-  await Sentry.flush(2000);
   server.close();
 }
 

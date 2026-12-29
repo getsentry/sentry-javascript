@@ -12,12 +12,14 @@ import {
   GEN_AI_USAGE_INPUT_TOKENS,
   GEN_AI_USAGE_OUTPUT_TOKENS,
   GEN_AI_USAGE_TOTAL_TOKENS,
+  SENTRY_ENVIRONMENT,
+  SENTRY_OP,
+  SENTRY_ORIGIN,
   SENTRY_SDK_NAME,
   SENTRY_SDK_VERSION,
   SENTRY_SEGMENT_ID,
   SENTRY_SEGMENT_NAME,
   SENTRY_TRACE_LIFECYCLE,
-  SENTRY_ENVIRONMENT,
 } from '@sentry/conventions/attributes';
 import { SDK_VERSION } from '@sentry/core';
 import { createRunner } from '../../../runner';
@@ -48,8 +50,8 @@ it('traces a basic message creation request with the anthropic SDK', async ({ si
         status: 'ok',
         is_segment: false,
         attributes: {
-          'sentry.origin': { value: 'auto.ai.anthropic', type: 'string' },
-          'sentry.op': { value: 'gen_ai.chat', type: 'string' },
+          [SENTRY_ORIGIN]: { value: 'auto.ai.anthropic', type: 'string' },
+          [SENTRY_OP]: { value: 'gen_ai.chat', type: 'string' },
           [GEN_AI_PROVIDER_NAME]: { value: 'anthropic', type: 'string' },
           [GEN_AI_OPERATION_NAME]: { value: 'chat', type: 'string' },
           [GEN_AI_REQUEST_MODEL]: { value: 'claude-3-haiku-20240307', type: 'string' },

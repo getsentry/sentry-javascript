@@ -5,6 +5,7 @@ import {
   debug,
   getActiveSpan,
   isObjectLike,
+  isThenable,
   SPAN_STATUS_ERROR,
   withActiveSpan,
 } from '@sentry/core';
@@ -16,8 +17,6 @@ import type { GenAiSpanResult } from '../../ai/core/span-hooks';
 import {
   captureToolError,
   setThrownToolErrorStatus,
-  clearOperationCallId,
-  clearOperationId,
   copyModelCallStatus,
   createSpanFromMessage,
   enrichSpanOnEnd,
@@ -27,6 +26,7 @@ import {
   type VercelAiChannelOptions,
   type VercelAiTracingChannelFactory,
 } from './vercel-ai-dc-subscriber';
+import { subscribeStreamTextErrors } from './stream-text-errors';
 import { asString, isReadableStream, tapModelCallStream } from './util';
 
 /**
@@ -84,7 +84,7 @@ function nextCallId(): string {
 }
 
 // The message built on `start` for each operation, keyed by the (stable-identity) channel context, so
-// the `beforeSpanEnd` handler can enrich the span from the settled result and clear the `callId` maps.
+// the `beforeSpanEnd` handler can enrich the span from the settled result.
 const messages = new WeakMap<object, VercelAiChannelMessage>();
 // The spans we opened for top-level operations, and each one's `callId`. A model call resolves its
 // parent against this set (so it never mis-attributes to the enclosing `main`/user span) and reads the
@@ -131,8 +131,8 @@ const suppressedTelemetry = new WeakSet<object>();
 let subscribed = false;
 
 /**
- * Subscribe the v6 orchestrion channel adapter. Safe to always call: inert on
- * `ai` >= 7 (those channels are never published) and when orchestrion injection
+ * Subscribe the v6 orchestrion channel adapter. Safe to always call: on `ai` >= 7 only
+ * the `streamText` error channel is published, and nothing is when orchestrion injection
  * isn't active. Idempotent.
  *
  * `tracingChannel` is the platform-provided factory (the same one passed to
@@ -204,6 +204,9 @@ export function subscribeVercelAiOrchestrionChannels(
       options,
     );
     subscribeResolveLanguageModel(tracingChannel, CHANNELS.VERCEL_AI_RESOLVE_LANGUAGE_MODEL, options);
+    // After `bindOperation`, so the operation span exists when these subscribers run.
+    subscribeStreamTextErrors(tracingChannel, CHANNELS.VERCEL_AI_STREAM_TEXT);
+    subscribeStreamTextErrors(tracingChannel, CHANNELS.VERCEL_AI_STREAM_TEXT_ERRORS);
   } catch {
     DEBUG_BUILD && debug.log('Vercel AI channel subscription failed.');
   }
@@ -232,7 +235,9 @@ function bindOperation(
   // `resolveModelCallParent` reads. It also sets `data._sentrySpan`, so we don't here.
   const buildOperationSpan = (data: TracingChannelPayloadWithSpan<OrchestrionChannelContext>): Span | undefined => {
     const callOptions = isObjectLike(data.arguments[0]) ? data.arguments[0] : {};
-    const telemetry = isObjectLike(callOptions.experimental_telemetry) ? callOptions.experimental_telemetry : {};
+    // `ai` passes the operation's `experimental_telemetry` to its internal `executeToolCall` as `telemetry`.
+    const telemetryOption = callOptions.telemetry ?? callOptions.experimental_telemetry;
+    const telemetry = isObjectLike(telemetryOption) ? telemetryOption : {};
     // `isEnabled === false` means the user opted out — emit no span. But `isEnabled` is also `false` on
     // the telemetry object we swap in to suppress native spans, so don't mistake our own object for a
     // user opt-out (which would drop the span on a call whose options we already neutralized).
@@ -310,12 +315,6 @@ function bindOperation(
           span,
           'error' in data ? { error: data.error } : { response: isStream ? undefined : message.result },
         );
-        // A `streamText`/`streamObject` model call runs after this (synchronously-returning) operation's
-        // span has already ended, so its `callId` entry must outlive the operation — it's cleared once the
-        // model call settles (see `wrapModelMethod`). Every other operation can clear here.
-        if (!isStream) {
-          clearOperationId(message);
-        }
         messages.delete(data);
       },
       // `streamText`/`streamObject` return synchronously, so their operation span would otherwise end
@@ -400,10 +399,6 @@ function deferStreamTextOperationEnd(
  */
 function isStreamingResult(result: unknown): result is Record<string, PromiseLike<unknown> | undefined> {
   return isObjectLike(result) && (isThenable(result.steps) || isThenable(result.usage));
-}
-
-function isThenable(value: unknown): boolean {
-  return isObjectLike(value) && typeof value.then === 'function';
 }
 
 /**
@@ -570,20 +565,11 @@ function wrapModelMethod(
       }
     };
 
-    // `streamText` ends its operation span synchronously, so its `callId` entry was deliberately left in
-    // place for this later model call; drop it now that we've used it.
-    const clearStreamCallId = (): void => {
-      if (method === 'doStream' && callId) {
-        clearOperationCallId(callId);
-      }
-    };
-
     // Both the synchronous throw and the async rejection of the model call must end the span with an
     // error status (an `async` `doGenerate`/`doStream` that throws rejects rather than throwing here).
     const failSpan = (error: unknown): never => {
       span.setStatus({ code: SPAN_STATUS_ERROR, message: error instanceof Error ? error.message : 'unknown_error' });
       endModelCallSpan({ error });
-      clearStreamCallId();
       throw error;
     };
 
@@ -602,7 +588,6 @@ function wrapModelMethod(
               message.result = { ...value, ...streamedResultToChannelResult(final) };
               enrichSpanOnEnd(span, message);
               endModelCallSpan({});
-              clearStreamCallId();
             },
             error => {
               span.setStatus({
@@ -610,7 +595,6 @@ function wrapModelMethod(
                 message: error instanceof Error ? error.message : 'unknown_error',
               });
               endModelCallSpan({ error });
-              clearStreamCallId();
             },
           );
 
@@ -621,7 +605,6 @@ function wrapModelMethod(
         message.result = value;
         enrichSpanOnEnd(span, message);
         endModelCallSpan({ response: value });
-        clearStreamCallId();
 
         return value;
       }, failSpan);
@@ -764,15 +747,8 @@ function normalizePromptMessages(options: Record<string, unknown>): unknown {
 }
 
 function recording(telemetry: Record<string, unknown>): { recordInputs: unknown; recordOutputs: unknown } {
-  // Match the OTel integration's per-call default: an explicit `recordInputs`/`recordOutputs` wins, but a
-  // call that merely enables telemetry (`isEnabled: true`, no explicit flags) defaults both to `true`.
-  // Unlike v7's native `ai:telemetry` channel, the orchestrion channels expose `isEnabled`, so — as noted
-  // in `resolveRecording` — we CAN reproduce that default here (the native-channel subscriber cannot).
-  const enabledDefault = telemetry.isEnabled === true ? true : undefined;
-  return {
-    recordInputs: telemetry.recordInputs ?? enabledDefault,
-    recordOutputs: telemetry.recordOutputs ?? enabledDefault,
-  };
+  // `isEnabled: true` only turns tracing on. It must not record content that `dataCollection.genAI` turned off.
+  return { recordInputs: telemetry.recordInputs, recordOutputs: telemetry.recordOutputs };
 }
 
 function modelFields(model: unknown): { provider?: string; modelId?: string } {

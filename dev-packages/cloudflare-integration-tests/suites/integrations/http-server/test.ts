@@ -7,6 +7,7 @@ it('Captures JSON request body', async ({ signal }) => {
     .expect(
       eventEnvelope(
         {
+          transaction: 'POST /post-json',
           level: 'info',
           message: 'POST JSON request',
           request: {
@@ -36,6 +37,7 @@ it('Captures form-urlencoded request body', async ({ signal }) => {
     .expect(
       eventEnvelope(
         {
+          transaction: 'POST /post-form',
           level: 'info',
           message: 'POST form request',
           request: {
@@ -65,6 +67,7 @@ it('Captures plain text request body', async ({ signal }) => {
     .expect(
       eventEnvelope(
         {
+          transaction: 'POST /post-text',
           level: 'info',
           message: 'POST text request',
           request: {
@@ -94,6 +97,7 @@ it('Does not capture body for POST without content', async ({ signal }) => {
     .expect(
       eventEnvelope(
         {
+          transaction: 'POST /post-no-body',
           level: 'info',
           message: 'POST no body request',
           request: {

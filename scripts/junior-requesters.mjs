@@ -17,12 +17,7 @@ function normalizeName(name) {
     .trim();
 }
 
-/**
- * Reads the requesters from the attribution block Junior adds to the bodies of PRs it opens. A requester is
- * `@login` when they linked their GitHub account in Junior, otherwise `**Slack Name**`. Automation runs have no
- * human requester and are skipped.
- */
-export function parseJuniorRequesters(body) {
+function parseAttributionLabels(body) {
   const block = body?.match(
     /<!-- junior-request-attribution:start -->([\s\S]*?)<!-- junior-request-attribution:end -->/,
   );
@@ -35,7 +30,16 @@ export function parseJuniorRequesters(body) {
     .replace(/\.$/, '')
     .replace(/^via\s+/i, '')
     .split(/,\s*(?=\*\*|@|\[?automation `|via\s)/i)
-    .map(label => label.trim().replace(/^via\s+/i, ''))
+    .map(label => label.trim().replace(/^via\s+/i, ''));
+}
+
+/**
+ * Reads the requesters from the attribution block Junior adds to the bodies of PRs it opens. A requester is
+ * `@login` when they linked their GitHub account in Junior, otherwise `**Slack Name**`. Automation runs have no
+ * human requester and are skipped.
+ */
+export function parseJuniorRequesters(body) {
+  return parseAttributionLabels(body)
     .map(label => {
       const login = label.match(/^@([A-Za-z0-9][A-Za-z0-9_-]*)$/)?.[1];
       if (login) {
@@ -45,6 +49,12 @@ export function parseJuniorRequesters(body) {
       return name ? { name: name.replaceAll('\\*', '*') } : undefined;
     })
     .filter(Boolean);
+}
+
+/** Whether only automation runs, and no people, asked Junior for the PR. */
+export function isRequestedByAutomation(body) {
+  const labels = parseAttributionLabels(body);
+  return labels.length > 0 && labels.every(label => /^\[?automation `/i.test(label));
 }
 
 /**

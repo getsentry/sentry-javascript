@@ -109,7 +109,6 @@ async function run() {
     await rawEmbeddingsResponse.json();
   });
 
-  await Sentry.flush(2000);
   server.close();
 }
 

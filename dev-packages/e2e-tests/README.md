@@ -92,6 +92,11 @@ To run one of them, pass its full label: `pnpm run test:run nextjs-16 --variant 
 
 A variant runs its `build-command` and `assert-command`. Without them, it runs the app's `test:build` and `test:assert` scripts, like the app's default job.
 
+For apps whose tests and build assertions never launch a browser, set `"needs-browser": false` in `sentryTest`.
+CI still installs the Playwright test runner, but skips browser cache restoration, downloads and system dependencies
+for all of the app's variants. Leave it unset if any variant needs a browser. The default `chromium-headless` selection installs only the headless shell;
+set `"browser": "chromium"` in `sentryTest` if an app needs full Chromium, such as for BFCache tests.
+
 ## How they work
 
 We build our packages, pack them into tarballs (`pnpm run build:tarball`), and create symlinks in the `packed/` directory
@@ -292,7 +297,7 @@ is the reference setup.
 
 #### Tests pass locally but fail in CI (or vice versa)
 
-- Verify all `@sentry/*` dependencies use `latest || *` version specifier
+- Verify all `@sentry/*` dependencies built in this repository use `file:../../packed/sentry-<name>-packed.tgz`
 - Check if the test relies on environment-specific behavior
 
 ### Debugging Tips
@@ -370,8 +375,8 @@ so failures caused by an upstream prerelease do not show up on unrelated PRs. Ru
 }
 ```
 
-If you add Sentry dependencies to your test application, set the dependency versions to `latest || *` in order
-for it to work with both regular and prerelease versions:
+If you add Sentry dependencies to your test application, point them at their packed tarballs, so the app always uses the
+local build:
 
 ```jsonc
 // package.json
@@ -385,10 +390,14 @@ for it to work with both regular and prerelease versions:
     "test:assert": "pnpm run test",
   },
   "dependencies": {
-    "@sentry/node": "latest || *",
+    "@sentry/node": "file:../../packed/sentry-node-packed.tgz",
   },
 }
 ```
+
+The exception is `@sentry/deno` in an app that runs `deno run --preload=npm:@sentry/deno/import`. Deno cannot match that
+specifier to a `file:` dependency, so use `latest || *` in `package.json` and set the tarball under `overrides` in the
+app's `pnpm-workspace.yaml`. See `hono-4` for an example.
 
 All that is left for you to do now is to create a test app and run `pnpm run test:e2e`.
 

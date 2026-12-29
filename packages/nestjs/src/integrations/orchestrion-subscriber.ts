@@ -1,9 +1,11 @@
 import * as diagnosticsChannel from 'node:diagnostics_channel';
-import { addNonEnumerableProperty, debug, startInactiveSpan } from '@sentry/core';
+import { addNonEnumerableProperty, captureException, debug, isObjectLike, startInactiveSpan } from '@sentry/core';
+import type { Mechanism } from '@sentry/core';
 import type { OrchestrionChannelContext } from '@sentry/server-utils';
 import { bindTracingChannelToSpan } from '@sentry/server-utils';
 import { nestjsChannels as CHANNELS } from '@sentry/server-utils/orchestrion/config';
 import { DEBUG_BUILD } from '../debug-build';
+import { filterReportsExceptions, isExpectedError, registerIntrinsicException } from '../helpers';
 import { registerCronMonitor } from './cron-monitoring';
 import type { AnyFn } from './helpers';
 import { isWrapped, markWrapped, setNestScheduleVersion } from './helpers';
@@ -101,6 +103,91 @@ function subscribeFactoryDecorator(
   });
 }
 
+let intrinsicExceptionRequested = false;
+
+/**
+ * Loads Nest's `IntrinsicException` class for `isExpectedError()`. The import is dynamic, because a static import
+ * loads Nest before `Sentry.init()` can instrument it. Call this only when `@nestjs/common` is already loaded.
+ */
+function loadIntrinsicException(): void {
+  if (intrinsicExceptionRequested) {
+    return;
+  }
+  intrinsicExceptionRequested = true;
+
+  import('@nestjs/common').then(registerIntrinsicException, e => {
+    DEBUG_BUILD && debug.error('[Nest] Failed to load `@nestjs/common`:', e);
+  });
+}
+
+/**
+ * Whether Nest answers `exception` with the status of the exception, and that status is below 500.
+ *
+ * This asks the filter, because an error with a `statusCode` can still get a 500 response (e.g. an `AxiosError`).
+ */
+function isAnsweredBelow500(filter: unknown, exception: unknown): boolean {
+  return (
+    isObjectLike(filter) &&
+    typeof filter.isHttpError === 'function' &&
+    !!filter.isHttpError(exception) &&
+    isObjectLike(exception) &&
+    Number(exception.statusCode) < 500
+  );
+}
+
+type DefaultFilterMechanism = Pick<Mechanism, 'type' | 'data'>;
+
+/** The mechanism for an exception in a context that is not HTTP, RPC or WebSocket (`ExternalExceptionFilter`). */
+function getExternalContextMechanism(args: unknown[]): DefaultFilterMechanism {
+  const host = args[1];
+  const contextType = isObjectLike(host) && typeof host.getType === 'function' ? host.getType() : undefined;
+  if (typeof contextType !== 'string') {
+    return { type: 'auto.function.nestjs.default_filter' };
+  }
+
+  // The context type can be any string (e.g. `necord`), and the type must name a span op category.
+  const category = contextType === 'graphql' || contextType === 'mcp' ? contextType : 'function';
+  return { type: `auto.${category}.nestjs.default_filter`, data: { context_type: contextType } };
+}
+
+interface DefaultFilterChannelOptions {
+  /** A function when the mechanism depends on the arguments of the hooked method. */
+  mechanism: string | ((args: unknown[]) => DefaultFilterMechanism);
+  /** The position of the exception in the arguments of the hooked method. */
+  exceptionIndex?: number;
+  shouldIgnore?: (filter: unknown, exception: unknown) => boolean;
+}
+
+/**
+ * Subscribe to a channel on one of Nest's default exception filters and report the exception it receives.
+ * Nest still logs the exception and writes the response.
+ */
+function subscribeDefaultFilterChannel(
+  channelName: string,
+  { mechanism, exceptionIndex = 0, shouldIgnore = () => false }: DefaultFilterChannelOptions,
+): void {
+  diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(channelName).subscribe({
+    start(data) {
+      // Node rethrows an error from a subscriber as an uncaught exception.
+      try {
+        const exception = data.arguments[exceptionIndex];
+        if (isExpectedError(exception) || filterReportsExceptions(data.self) || shouldIgnore(data.self, exception)) {
+          return;
+        }
+        const { type, ...mechanismRest } =
+          typeof mechanism === 'string' ? { type: mechanism } : mechanism(data.arguments);
+        captureException(exception, { mechanism: { handled: false, type, ...mechanismRest } });
+      } catch (e) {
+        DEBUG_BUILD && debug.error('[Nest] Failed to capture an unhandled exception:', e);
+      }
+    },
+    end: NOOP,
+    asyncStart: NOOP,
+    asyncEnd: NOOP,
+    error: NOOP,
+  });
+}
+
 /**
  * Subscribe to the diagnostics_channels the orchestrion code transform
  * injects into `@nestjs/*` modules.
@@ -111,10 +198,6 @@ function subscribeFactoryDecorator(
  * Called from `nestIntegration`'s `setupOnce` when orchestrion is active.
  */
 export function subscribeToNestChannels(): void {
-  if (!diagnosticsChannel.tracingChannel) {
-    return;
-  }
-
   DEBUG_BUILD && debug.log('[instrumentation:nestjs] subscribing to @nestjs channels');
 
   // App-creation span: `bindTracingChannelToSpan` opens the span on
@@ -167,13 +250,26 @@ export function subscribeToNestChannels(): void {
     },
   });
 
+  subscribeDefaultFilterChannel(CHANNELS.NESTJS_HTTP_UNKNOWN_ERROR, {
+    mechanism: 'auto.http.nestjs.default_filter',
+    shouldIgnore: isAnsweredBelow500,
+  });
+  subscribeDefaultFilterChannel(CHANNELS.NESTJS_RPC_EXCEPTION, { mechanism: 'auto.rpc.nestjs.default_filter' });
+  subscribeDefaultFilterChannel(CHANNELS.NESTJS_WS_EXCEPTION, {
+    mechanism: 'auto.websocket.nestjs.default_filter',
+    exceptionIndex: 1,
+  });
+  subscribeDefaultFilterChannel(CHANNELS.NESTJS_EXTERNAL_EXCEPTION, { mechanism: getExternalContextMechanism });
+
   // @Injectable (middleware/guard/pipe/interceptor) and @Catch
   // (exception filter): both decorators share the
   // `(target) => {...}` inner-arrow shape.
   const seenInterceptorContexts = new WeakSet<MinimalNestJsExecutionContext>();
-  subscribeDecoratorChannel<InjectableTarget>(CHANNELS.NESTJS_INJECTABLE, target =>
-    patchInjectableTarget(target, seenInterceptorContexts),
-  );
+  subscribeDecoratorChannel<InjectableTarget>(CHANNELS.NESTJS_INJECTABLE, target => {
+    // `@nestjs/common` is loaded when one of its decorators runs.
+    loadIntrinsicException();
+    patchInjectableTarget(target, seenInterceptorContexts);
+  });
   subscribeDecoratorChannel<CatchTarget>(CHANNELS.NESTJS_CATCH, patchCatchTarget);
 
   // @Cron/@Interval/@Timeout (schedule), @OnEvent (event), @Processor (bullmq)

@@ -44,6 +44,7 @@ export { nodeCronIntegration } from './integrations/node-cron';
 export type { NodeCronIntegrationOptions } from './integrations/node-cron';
 export { nodeScheduleIntegration } from './integrations/node-schedule';
 export type { NodeScheduleIntegrationOptions } from './integrations/node-schedule';
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export { cronExpressionToMonitorConfig as _INTERNAL_cronExpressionToMonitorConfig } from './utils/cronMonitoring';
 export { cron } from './cron';
 export { BullMQTelemetry } from './integrations/bullmq';
@@ -54,7 +55,7 @@ export {
   // oxlint-disable-next-line typescript/no-deprecated
   setupHapiErrorHandler,
 } from './integrations/hapi';
-export { honoIntegration, honoMiddleware } from './integrations/hono';
+export { honoIntegration, honoMiddleware, wrapMiddlewareWithNamedSpan } from './integrations/hono';
 export type { HonoIntegrationOptions } from './integrations/hono';
 export { koaIntegration } from './integrations/koa';
 export { orpcIntegration } from './integrations/orpc';
@@ -81,6 +82,7 @@ export { lruMemoizerIntegration } from './integrations/lru-memoizer';
 export { mongoIntegration } from './integrations/mongodb';
 export { mongooseIntegration } from './integrations/mongoose';
 export { mistralAIIntegration } from './integrations/mistral';
+export { openRouterIntegration } from './integrations/openrouter';
 export { groqIntegration } from './integrations/groq';
 export { togetherAIIntegration } from './integrations/together-ai';
 export { typesafeIntegration } from './integrations/typesafe';

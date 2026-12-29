@@ -19,4 +19,4 @@ setTimeout(() => {
       logger.error(new Error('Custom error key'));
     });
   });
-}, 500);
+});

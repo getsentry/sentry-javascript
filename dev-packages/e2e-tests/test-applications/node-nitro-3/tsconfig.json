@@ -7,7 +7,15 @@
     "esModuleInterop": true,
     "skipLibCheck": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "types": ["node"]
   },
-  "include": ["server/**/*.ts", "tests/**/*.ts", "nitro.config.ts", "sentry.server.config.ts"]
+  "include": [
+    "server/**/*.ts",
+    "tests/**/*.ts",
+    "nitro.config.ts",
+    "sentry.server.config.ts",
+    "sentry-nitro.ts",
+    "sentry-vite.ts"
+  ]
 }

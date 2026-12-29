@@ -4,9 +4,6 @@ import { CACHE_GET, CACHE_PUT, CACHE_REMOVE } from '@sentry/conventions/op';
 import { expect, test } from '@playwright/test';
 import { collectStreamedSpansUntilSegment, getSpanOp } from '@sentry-internal/test-utils';
 import type { SerializedStreamedSpan } from '@sentry-internal/test-utils';
-import { isViteServer, NITRO_ONLY } from './isViteServer';
-
-test.skip(isViteServer, NITRO_ONLY);
 
 async function collectStorageSpans(route: string, traceId: string) {
   const spans = await collectStreamedSpansUntilSegment(

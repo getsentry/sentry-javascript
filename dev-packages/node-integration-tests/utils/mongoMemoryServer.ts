@@ -16,6 +16,7 @@ const MONGO_PORTS = {
   'mongoose-v8': 27109,
   'mongoose-v9': 27110,
   'mongoose-tracing-channel': 27111,
+  'mongodb-v8': 27112,
 } as const;
 
 /**

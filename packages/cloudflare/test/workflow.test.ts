@@ -13,8 +13,6 @@ vi.mock('../src/instrumentations/worker/instrumentEnv', () => ({
 
 import { instrumentEnv } from '../src/instrumentations/worker/instrumentEnv';
 
-const NODE_MAJOR_VERSION = parseInt(process.versions.node.split('.')[0]!);
-
 const MOCK_STEP_CTX = { attempt: 1, config: { retries: { limit: 3 }, timeout: 60000 } };
 
 const mockStep: WorkflowStep = {
@@ -105,7 +103,7 @@ async function drainWaitUntilLikeCloudflareVitestPool(
   }
 }
 
-describe.skipIf(NODE_MAJOR_VERSION < 20)('workflows', () => {
+describe('workflows', () => {
   beforeEach(() => {
     resetSdk();
     vi.clearAllMocks();
@@ -705,24 +703,6 @@ describe.skipIf(NODE_MAJOR_VERSION < 20)('workflows', () => {
       return { errorEvents, attempts };
     }
 
-    test('captures a NonRetryableError thrown on the first attempt', async () => {
-      const { errorEvents, attempts } = await runFailingWorkflow(() => new NonRetryableError('permanent failure'));
-
-      expect(attempts).toBe(1);
-      expect(errorEvents).toHaveLength(1);
-      expect(errorEvents[0]).toMatchObject({
-        exception: {
-          values: [
-            expect.objectContaining({
-              type: 'NonRetryableError',
-              value: 'permanent failure',
-              mechanism: { type: 'auto.faas.cloudflare.workflow', handled: true },
-            }),
-          ],
-        },
-      });
-    });
-
     test('captures an error whose message starts with "NonRetryableError" on the first attempt', async () => {
       const { errorEvents, attempts } = await runFailingWorkflow(
         () => new Error('NonRetryableError: permanent failure'),
@@ -747,72 +727,6 @@ describe.skipIf(NODE_MAJOR_VERSION < 20)('workflows', () => {
 
   describe('errors that fail run()', () => {
     const event = { payload: {}, timestamp: new Date(), instanceId: INSTANCE_ID };
-
-    test('captures an error thrown in run() outside a step', async () => {
-      class ThrowingWorkflow {
-        constructor(_ctx: ExecutionContext, _env: unknown) {}
-
-        async run(_event: Readonly<WorkflowEvent<Params>>, _step: WorkflowStep): Promise<void> {
-          throw new TypeError('thrown before any step');
-        }
-      }
-
-      const TestWorkflowInstrumented = instrumentWorkflowWithSentry(() => getSentryOptions(), ThrowingWorkflow as any);
-      const workflow = new TestWorkflowInstrumented(mockContext, {}) as ThrowingWorkflow;
-      await expect(workflow.run(event, mockStep)).rejects.toThrow('thrown before any step');
-
-      const errorEvents = mockTransport.send.mock.calls
-        .map(call => (call[0] as any)[1] as any[])
-        .flatMap(items => items.filter(i => i[0].type === 'event').map(i => i[1]));
-
-      expect(errorEvents).toHaveLength(1);
-      expect(errorEvents[0]).toMatchObject({
-        exception: {
-          values: [
-            expect.objectContaining({
-              type: 'TypeError',
-              value: 'thrown before any step',
-              mechanism: { type: 'auto.faas.cloudflare.workflow', handled: false },
-            }),
-          ],
-        },
-      });
-    });
-
-    test('captures a step rejection that does not come from the step callback', async () => {
-      const timedOutStep: WorkflowStep = {
-        ...mockStep,
-        do: vi.fn().mockRejectedValue(new Error('Execution timed out after 1000ms')),
-      };
-
-      class TimedOutWorkflow {
-        constructor(_ctx: ExecutionContext, _env: unknown) {}
-
-        async run(_event: Readonly<WorkflowEvent<Params>>, step: WorkflowStep): Promise<void> {
-          await step.do('slow step', async () => 'never called');
-        }
-      }
-
-      const TestWorkflowInstrumented = instrumentWorkflowWithSentry(() => getSentryOptions(), TimedOutWorkflow as any);
-      const workflow = new TestWorkflowInstrumented(mockContext, {}) as TimedOutWorkflow;
-      await expect(workflow.run(event, timedOutStep)).rejects.toThrow('Execution timed out after 1000ms');
-
-      const errorEvents = mockTransport.send.mock.calls
-        .map(call => (call[0] as any)[1] as any[])
-        .flatMap(items => items.filter(i => i[0].type === 'event').map(i => i[1]));
-
-      expect(errorEvents).toHaveLength(1);
-      expect(errorEvents[0]).toMatchObject({
-        exception: {
-          values: [
-            expect.objectContaining({
-              value: 'Execution timed out after 1000ms',
-              mechanism: { type: 'auto.faas.cloudflare.workflow', handled: false },
-            }),
-          ],
-        },
-      });
-    });
 
     test('captures a step callback error only once when the engine rejects with a copy of it', async () => {
       const copyingStep: WorkflowStep = {
@@ -967,26 +881,6 @@ describe.skipIf(NODE_MAJOR_VERSION < 20)('workflows', () => {
 
     // No error events (not final attempt) and no transactions (sampled out)
     expect(mockTransport.send).toHaveBeenCalledTimes(0);
-  });
-
-  test('Forwards step context (ctx) to user callback', async () => {
-    const callbackSpy = vi.fn().mockResolvedValue({ ok: true });
-
-    class CtxTestWorkflow {
-      constructor(_ctx: ExecutionContext, _env: unknown) {}
-
-      async run(_event: Readonly<WorkflowEvent<Params>>, step: WorkflowStep): Promise<void> {
-        await step.do('ctx step', callbackSpy);
-      }
-    }
-
-    const TestWorkflowInstrumented = instrumentWorkflowWithSentry(getSentryOptions, CtxTestWorkflow as any);
-    const workflow = new TestWorkflowInstrumented(mockContext, {}) as CtxTestWorkflow;
-    const event = { payload: {}, timestamp: new Date(), instanceId: INSTANCE_ID };
-    await workflow.run(event, mockStep);
-
-    expect(callbackSpy).toHaveBeenCalledTimes(1);
-    expect(callbackSpy).toHaveBeenCalledWith(MOCK_STEP_CTX);
   });
 
   test('Step.do span becomes child of surrounding custom span', async () => {

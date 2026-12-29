@@ -40,6 +40,7 @@ import { consoleSandbox, debug } from './utils/debug-logger';
 import { dsnToString, makeDsn } from './utils/dsn';
 import { addItemToEnvelope, createAttachmentEnvelopeItem, getDataCategoryByType } from './utils/envelope';
 import { getPossibleEventMessages, isInternalException } from './utils/eventUtils';
+import { hasSpotlight } from './utils/hasSpotlight';
 import { isObjectLike, isParameterizedString, isPlainObject, isPrimitive } from './utils/is';
 import { merge } from './utils/merge';
 import { checkOrSetAlreadyCaught, uuid4 } from './utils/misc';
@@ -57,6 +58,9 @@ import { applyBeforeSendSpanCallback } from './tracing/spans/beforeSendSpan';
 
 const ALREADY_SEEN_ERROR = "Not capturing exception because it's already been captured.";
 const MISSING_RELEASE_FOR_SESSION_ERROR = 'Discarded session because of missing or non-string release';
+
+// Sentry counts every update with a terminal status, so a session must not be sent again after it.
+const TERMINATED_SESSIONS = new WeakSet<Session>();
 
 const INTERNAL_ERROR_SYMBOL = Symbol.for('SentryInternalError');
 const DO_NOT_SEND_EVENT_SYMBOL = Symbol.for('SentryDoNotSendEventError');
@@ -350,9 +354,17 @@ export abstract class Client<O extends ClientOptions = ClientOptions> {
    * Captures a session.
    */
   public captureSession(session: Session): void {
+    if (TERMINATED_SESSIONS.has(session)) {
+      return;
+    }
+
     this.sendSession(session);
     // After sending, we set init false to indicate it's not the first occurrence
     updateSession(session, { init: false });
+
+    if (session.status !== 'ok') {
+      TERMINATED_SESSIONS.add(session);
+    }
   }
 
   /**
@@ -479,7 +491,7 @@ export abstract class Client<O extends ClientOptions = ClientOptions> {
       // don't support the `spotlight` option there and rely on the users
       // adding the `spotlightBrowserIntegration()` to their integrations which
       // wouldn't get initialized with the check below when there's no DSN set.
-      this._options.integrations.some(({ name }) => name.startsWith('Spotlight'))
+      hasSpotlight(this._options)
     ) {
       this._setupIntegrations();
 

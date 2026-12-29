@@ -1,8 +1,9 @@
 /* eslint-disable max-lines */
 /* eslint-disable typescript-eslint/no-deprecated */
-import { isObjectLike, stringify } from '@sentry/core';
-import type { SpanAttributeValue } from '@sentry/core';
+import { isObjectLike, SPAN_STATUS_ERROR, stringify } from '@sentry/core';
+import type { Span, SpanAttributeValue } from '@sentry/core';
 import {
+  ERROR_TYPE,
   GEN_AI_AGENT_NAME,
   GEN_AI_CONVERSATION_ID,
   GEN_AI_INPUT_MESSAGES,
@@ -458,10 +459,9 @@ export function extractLlmResponseAttributes(
       setIfDefined(attrs, GEN_AI_RESPONSE_FINISH_REASONS, stringify(finishReasons, String));
     }
 
-    // Tool calls metadata (names, IDs) are not PII, so capture them regardless of recordOutputs
-    addToolCallsAttributes(llmResult.generations as LangChainMessage[][], attrs);
-
     if (recordOutputs) {
+      addToolCallsAttributes(llmResult.generations as LangChainMessage[][], attrs);
+
       const texts = llmResult.generations
         .flat()
         .map(gen => gen.text ?? gen.message?.content)
@@ -555,6 +555,17 @@ export function getConversationIdMetadataFromConfig(config: Record<string, unkno
   return entry ? { [entry[0]]: entry[1] } : {};
 }
 
+/**
+ * Marks the span as failed when the tool returned a `ToolMessage` with an error status, as LangChain's MCP tools do.
+ * Nothing was thrown, so there is no exception to capture.
+ */
+export function markToolMessageError(span: Span, output: unknown): void {
+  if (isObjectLike(output) && output.status === 'error' && 'tool_call_id' in output) {
+    span.setAttribute(ERROR_TYPE, 'tool_error');
+    span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
+  }
+}
+
 export function extractToolDefinitions(extraParams?: Record<string, unknown>): string | undefined {
   const tools =
     (extraParams?.invocation_params as Record<string, unknown>)?.tools ??
@@ -612,6 +623,7 @@ function containsSentryHandler(handlers: unknown[]): boolean {
  * Merge `sentryHandler` into a given set of LangChain callbacks or callback manager.
  * @internal Exported for cross-package instrumentation.
  */
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export function _INTERNAL_mergeLangChainCallbackHandler(existing: unknown, sentryHandler: unknown): unknown {
   const handlers = isCallbackManager(existing) ? (existing.handlers ?? []) : toHandlerArray(existing);
   return containsSentryHandler(handlers) ? existing : _INTERNAL_addLangChainCallbackHandler(existing, sentryHandler);
@@ -622,6 +634,7 @@ export function _INTERNAL_mergeLangChainCallbackHandler(existing: unknown, sentr
  * A callback manager is copied rather than mutated.
  * @internal Exported for cross-package instrumentation.
  */
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export function _INTERNAL_addLangChainCallbackHandler(existing: unknown, handler: unknown): unknown {
   if (!existing) {
     return [handler];

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { waitForError, waitForTransaction } from '@sentry-internal/test-utils';
+import { waitForTransaction } from '@sentry-internal/test-utils';
 import { isDevMode } from './isDevMode';
 
 test('Should create a transaction for middleware', async ({ request }) => {
@@ -52,10 +52,6 @@ test('Faulty middlewares', async ({ request }) => {
     return transactionEvent?.transaction === 'middleware GET /api/endpoint-behind-middleware';
   });
 
-  const errorEventPromise = waitForError('nextjs-16', errorEvent => {
-    return errorEvent?.exception?.values?.[0]?.value === 'Middleware Error';
-  });
-
   request.get('/api/endpoint-behind-middleware', { headers: { 'x-should-throw': '1' } }).catch(() => {
     // Noop
   });
@@ -69,18 +65,6 @@ test('Faulty middlewares', async ({ request }) => {
   });
 
   // TODO: proxy errors currently not reported via onRequestError
-  // await test.step('should record exceptions', async () => {
-  //   const errorEvent = await errorEventPromise;
-
-  //   // Assert that isolation scope works properly
-  //   expect(errorEvent.tags?.['my-isolated-tag']).toBe(true);
-  //   expect(errorEvent.tags?.['my-global-scope-isolated-tag']).not.toBeDefined();
-  //   expect([
-  //     'middleware GET', // non-otel webpack versions
-  //     '/middleware', // middleware file
-  //     '/proxy', // proxy file
-  //   ]).toContain(errorEvent.transaction);
-  // });
 });
 
 test('Should trace outgoing fetch requests inside middleware and create breadcrumbs for it', async ({ request }) => {

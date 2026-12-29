@@ -848,6 +848,20 @@ describe('Integration | errorSampleRate', () => {
       expect(replay.getSessionId()).not.toBe(sessionId);
     });
 
+    it('continues in session mode when a flush refreshes an expired session', async () => {
+      mockRecord._emitter(getTestEventCheckout({ timestamp: BASE_TIMESTAMP }));
+      await Promise.all([replay.sendBufferedReplayOrFlush({ continueRecording: false }), waitForFlush()]);
+      const expiredSessionId = replay.getSessionId();
+      expect(replay.session?.segmentId).toBe(1);
+
+      await advanceTimers(SESSION_IDLE_EXPIRE_DURATION + 1);
+      await replay.sendBufferedReplayOrFlush();
+
+      expect(replay.getSessionId()).toEqual(expect.any(String));
+      expect(replay.getSessionId()).not.toBe(expiredSessionId);
+      expect(replay.recordingMode).toBe('session');
+    });
+
     it('refreshes replay when session exceeds max length after latest captured error', async () => {
       const sessionId = replay.session?.id;
       vi.setSystemTime(BASE_TIMESTAMP);

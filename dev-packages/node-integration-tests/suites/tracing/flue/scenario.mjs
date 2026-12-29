@@ -43,5 +43,3 @@ await Sentry.startSpan({ name: 'flue-test', op: 'function' }, async () => {
   await agent.read(receipt);
   await flue[Symbol.asyncDispose]?.();
 });
-
-await Sentry.flush(2000);

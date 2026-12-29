@@ -11,8 +11,6 @@ Sentry.init({
 
 async function run(): Promise<void> {
   Sentry.metrics.count('test.counter', 1, { attributes: { endpoint: '/api/test' } });
-
-  await Sentry.flush();
 }
 
 // eslint-disable-next-line @typescript-eslint/no-floating-promises

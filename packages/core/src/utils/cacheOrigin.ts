@@ -20,12 +20,14 @@ import { GLOBAL_OBJ } from './worldwide';
  * - Empty `content`: there is no trace of the render to link, for example for a page prerendered in the build
  * - A `sentry-trace` value: the client links the render
  */
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export const _INTERNAL_CACHE_ORIGIN_META_TAG_NAME = 'sentry-cache-origin';
 
 /**
  * Holds the start of the render of a cached or prerendered page, as UNIX time in whole seconds. The server writes it
  * next to `sentry-cache-origin`, except for an unsampled render. The client turns it into `page.server_rendering.age`.
  */
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export const _INTERNAL_RENDER_START_META_TAG_NAME = 'sentry-render-start';
 
 /**
@@ -35,6 +37,7 @@ export const _INTERNAL_RENDER_START_META_TAG_NAME = 'sentry-render-start';
  * An unsampled `renderTrace` gets only the empty `sentry-cache-origin` tag. The client cannot link it, and values
  * that change with every render make a platform such as Vercel bill a regeneration with unchanged content as a write.
  */
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export function _INTERNAL_getCacheOriginMetaTags(renderTrace: string | undefined, requestStart: number): string {
   if (renderTrace !== undefined && !extractTraceparentData(renderTrace)?.parentSampled) {
     return `<meta name="${_INTERNAL_CACHE_ORIGIN_META_TAG_NAME}" content=""/>`;
@@ -51,6 +54,7 @@ export function _INTERNAL_getCacheOriginMetaTags(renderTrace: string | undefined
  * Returns the `sentry-trace` of the request's root span, which a cached page links as its render. Unlike
  * `getTraceData()`, it ignores an active child span, such as SvelteKit's `sveltekit.resolve`.
  */
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export function _INTERNAL_getRootSpanSentryTrace(): string | undefined {
   return getTraceData({ span: getActiveRootSpan() })['sentry-trace'];
 }
@@ -60,6 +64,7 @@ export function _INTERNAL_getRootSpanSentryTrace(): string | undefined {
  * `cache_origin` link points to it, else `startWithoutSpan` (in seconds), for example in the build or in an unsampled
  * request. The age needs no more precision, and whole seconds make the server clock harder to fingerprint.
  */
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export function _INTERNAL_getRenderStart(span: Span | undefined, startWithoutSpan: number): number {
   return Math.floor(span?.isRecording() ? spanToJSON(span).start_timestamp : startWithoutSpan);
 }
@@ -77,6 +82,7 @@ function getActiveRootSpan(): Span | undefined {
  *
  * Call it before the span starts, so `tracesSampler` and `ignoreSpans` see the attribute.
  */
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export function _INTERNAL_withCacheOrigin(
   spanOptions: StartSpanOptions,
   serverRenderingType: 'static' | 'partially_static' | undefined,

@@ -5,11 +5,6 @@ import {
   SENTRY_LINK_TYPE,
 } from '@sentry/conventions/attributes';
 import { getSpanOp, waitForStreamedSpan } from '@sentry-internal/test-utils';
-import { isViteServer } from './isViteServer';
-
-// The Vite server neither caches nor prerenders routes in `nuxt build`, so these pages render for each request.
-const testCachedPage = isViteServer ? testChangingTracingMetaTagsOnISRPage : testCacheOriginOnRuntimeCachedPage;
-const testPrerenderedPage = isViteServer ? testChangingTracingMetaTagsOnISRPage : testEmptyCacheOriginOnPrerenderedPage;
 
 test.describe('Rendering Modes with Cached HTML', () => {
   test('changes tracing meta tags with multiple requests on Client-Side only page', async ({ page }) => {
@@ -25,15 +20,15 @@ test.describe('Rendering Modes with Cached HTML', () => {
   });
 
   test('links the render as cache origin on SWR-cached page', async ({ page }) => {
-    await testCachedPage(page, '/rendering-modes/swr-cached-page', 'SWR Cached Page');
+    await testCacheOriginOnRuntimeCachedPage(page, '/rendering-modes/swr-cached-page', 'SWR Cached Page');
   });
 
   test('links the render as cache origin on SWR 1h cached page', async ({ page }) => {
-    await testCachedPage(page, '/rendering-modes/swr-1h-cached-page', 'SWR 1h Cached Page');
+    await testCacheOriginOnRuntimeCachedPage(page, '/rendering-modes/swr-1h-cached-page', 'SWR 1h Cached Page');
   });
 
   test('marks pageloads of pre-rendered page as static without a cache origin link', async ({ page }) => {
-    await testPrerenderedPage(page, '/rendering-modes/pre-rendered-page', 'Pre-Rendered Page');
+    await testEmptyCacheOriginOnPrerenderedPage(page, '/rendering-modes/pre-rendered-page', 'Pre-Rendered Page');
   });
 });
 

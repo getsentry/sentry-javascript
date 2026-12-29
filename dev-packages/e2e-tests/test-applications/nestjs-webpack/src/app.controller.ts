@@ -1,6 +1,10 @@
-import { Controller, Get, Param } from '@nestjs/common';
-import { flush } from '@sentry/nestjs';
+import { Controller, Get, IntrinsicException, Param } from '@nestjs/common';
 import { AppService } from './app.service';
+
+// A minifier renames classes, so the SDK must not depend on the name of `IntrinsicException`.
+Object.defineProperty(IntrinsicException, 'name', { value: 'a' });
+
+class ExpectedIntrinsicException extends IntrinsicException {}
 
 @Controller()
 export class AppController {
@@ -16,8 +20,8 @@ export class AppController {
     return this.appService.testException(id);
   }
 
-  @Get('flush')
-  async flush() {
-    await flush();
+  @Get('test-intrinsic-exception')
+  testIntrinsicException() {
+    throw new ExpectedIntrinsicException('Expected intrinsic exception');
   }
 }

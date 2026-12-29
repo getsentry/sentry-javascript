@@ -38,6 +38,22 @@
         "default": "./build/cjs/plugin.js"
       }
     },
+    "./vite": {
+      "import": {
+        "types": "./build/types/vite.d.ts",
+        "default": "./build/esm/vite.js"
+      },
+      "require": {
+        "types": "./build/types/vite.d.ts",
+        "default": "./build/cjs/vite.js"
+      }
+    },
+    "./nitro": {
+      "import": {
+        "types": "./build/types/nitro.d.ts",
+        "default": "./build/esm/nitro.js"
+      }
+    },
     "./import": {
       "import": "./build/import.mjs"
     }
@@ -48,7 +64,7 @@
   "dependencies": {
     "@sentry/bundler-plugins": "11.29.0",
     "@sentry/core": "11.29.0",
-    "@sentry/conventions": "^0.38.0",
+    "@sentry/conventions": "^0.39.0",
     "@sentry/node": "11.29.0",
     "@sentry/server-runtime-injection": "11.29.0",
     "@sentry/server-utils": "11.29.0"

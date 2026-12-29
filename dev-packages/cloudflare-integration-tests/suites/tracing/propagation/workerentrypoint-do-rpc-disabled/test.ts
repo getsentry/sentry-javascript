@@ -27,3 +27,13 @@ it('does not trace an RPC method call when rpcTracePropagationBindings is empty 
 
   await runner.completed();
 });
+
+it('passes a Durable Object stub as an RPC argument when rpcTracePropagationBindings is empty (WorkerEntrypoint)', async ({
+  signal,
+}) => {
+  const runner = createRunner(__dirname).start(signal);
+
+  const response = await runner.makeRequest<string>('get', '/rpc/pass-stub');
+
+  expect(response).toBe('Hello, stub!');
+});

@@ -15,7 +15,7 @@ export default Sentry.withSentry(
     tracesSampleRate: 1.0,
     // Responses only. Asserting that prompts are *absent* is what makes this suite fail if the
     // binding is ever wrapped before the SDK is initialized again, since the fallback collects both.
-    dataCollection: { genAI: { inputs: false, outputs: true } },
+    dataCollection: { genAI: { inputs: false } },
   }),
   {
     async fetch(request) {
@@ -61,6 +61,15 @@ export default Sentry.withSentry(
           },
         });
         return new Response(JSON.stringify(result));
+      }
+
+      if (url.pathname === '/reasoning' || url.pathname === '/reasoning-stream') {
+        const stream = url.pathname === '/reasoning-stream';
+        const result = await ai.run('@cf/google/gemma-4-26b-a4b-it', {
+          messages: [{ role: 'user', content: 'Weather in Busan tomorrow? Use the tool.' }],
+          stream,
+        });
+        return new Response(stream ? await new Response(result as ReadableStream).text() : JSON.stringify(result));
       }
 
       if (url.pathname === '/stream') {

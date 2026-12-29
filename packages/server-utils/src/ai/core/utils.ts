@@ -1,8 +1,18 @@
+/* eslint-disable max-lines */
 /* eslint-disable typescript-eslint/no-deprecated */
 /**
  * Shared utils for AI integrations (OpenAI, Anthropic, Verce.AI, etc.)
  */
-import { debug, getClient, isObjectLike, isThenable, SPAN_STATUS_ERROR, stringify } from '@sentry/core';
+import {
+  debug,
+  getCapturedScopesOnSpan,
+  getClient,
+  isObjectLike,
+  isThenable,
+  SPAN_STATUS_ERROR,
+  stringify,
+  withScope,
+} from '@sentry/core';
 import type { Span, SpanStatus } from '@sentry/core';
 import {
   GEN_AI_OUTPUT_MESSAGES,
@@ -207,12 +217,14 @@ export function mapObjectValues(
 
 /** One assistant turn for {@link setOutputMessagesAttribute}. */
 export interface GenAiOutputMessage {
+  /** The model's reasoning text, recorded as the first part. */
+  reasoningText?: string;
   /** The message's text content, already flattened out of any content-part array. */
   responseText?: string;
   /** Tool calls in either the OpenAI-compatible (`function.name`) or flat (`name`) shape. */
   toolCalls?: unknown[];
-  /** Recorded as `finish_reason` on the message, per the `gen_ai.output.messages` schema. */
-  finishReason?: string;
+  /** Parts recorded as they are, after the text, such as a `blob` part for media output. */
+  parts?: Array<Record<string, unknown>>;
 }
 
 /**
@@ -237,15 +249,17 @@ export function setOutputMessagesAttribute(span: Span, messages: GenAiOutputMess
 }
 
 function buildOutputMessage({
+  reasoningText,
   responseText,
   toolCalls,
-  finishReason,
+  parts: extraParts,
 }: GenAiOutputMessage): Record<string, unknown> | undefined {
-  const parts: Array<Record<string, unknown>> = [];
+  const parts: Array<Record<string, unknown>> = reasoningText ? [{ type: 'reasoning', content: reasoningText }] : [];
 
   if (typeof responseText === 'string' && responseText.length > 0) {
     parts.push({ type: 'text', content: responseText });
   }
+  parts.push(...(extraParts ?? []));
 
   if (Array.isArray(toolCalls)) {
     for (const toolCall of toolCalls) {
@@ -275,7 +289,7 @@ function buildOutputMessage({
     return undefined;
   }
 
-  return finishReason ? { role: 'assistant', parts, finish_reason: finishReason } : { role: 'assistant', parts };
+  return { role: 'assistant', parts };
 }
 
 export interface StreamResponseState {
@@ -370,8 +384,11 @@ export function endStreamSpan(
   }
 
   span.setAttributes(attrs);
-  beforeSpanEnd?.();
-  span.end();
+  // On Workers, a returned stream can end outside the request's async context, where there is no client.
+  withScope(getCapturedScopesOnSpan(span).scope, () => {
+    beforeSpanEnd?.();
+    span.end();
+  });
 }
 
 /**

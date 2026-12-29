@@ -91,20 +91,20 @@ async function addSourceContext(event: Event, contextLines: number): Promise<Eve
 /** Adds context lines to frames */
 async function addSourceContextToFrames(frames: StackFrame[], contextLines: number): Promise<void> {
   for (const frame of frames) {
-    // Only add context if we have a filename and it hasn't already been added
+    const path = frame.filename && stripUrlQueryAndFragment(frame.filename);
+    // Only add context if we have a filename and it hasn't already been added.
+    // UNC paths are skipped because on Windows reading one opens an SMB connection.
     if (
-      frame.filename &&
+      path &&
       frame.in_app &&
       frame.context_line === undefined &&
-      SOURCE_FILE_EXTENSION.test(stripUrlQueryAndFragment(frame.filename))
+      !/^[\\/]{2}/.test(path) &&
+      SOURCE_FILE_EXTENSION.test(path)
     ) {
-      const permission = await Deno.permissions.query({
-        name: 'read',
-        path: frame.filename,
-      });
+      const permission = await Deno.permissions.query({ name: 'read', path });
 
       if (permission.state == 'granted') {
-        const sourceFile = await readSourceFile(frame.filename);
+        const sourceFile = await readSourceFile(path);
 
         if (sourceFile) {
           try {

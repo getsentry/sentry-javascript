@@ -36,11 +36,10 @@ export const subscribe = /* @__PURE__ */ ((): typeof nodeDiagnosticsChannel.subs
 
 /**
  * `diagnostics_channel.tracingChannel()`, with the returned tracing channel (and so its five
- * channels) kept referenced on Bun when it is created by name. `undefined` where the runtime has
- * no `tracingChannel` (Node < 18.19), like the original export.
+ * channels) kept referenced on Bun when it is created by name.
  */
 export const tracingChannel = /* @__PURE__ */ ((): typeof nodeDiagnosticsChannel.tracingChannel =>
-  keepChannelsReferenced && nodeDiagnosticsChannel.tracingChannel
+  keepChannelsReferenced
     ? (((nameOrChannels: Parameters<typeof nodeDiagnosticsChannel.tracingChannel>[0]) => {
         if (typeof nameOrChannels !== 'string') {
           return nodeDiagnosticsChannel.tracingChannel(nameOrChannels);
