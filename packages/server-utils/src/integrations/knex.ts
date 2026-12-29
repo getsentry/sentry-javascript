@@ -89,11 +89,6 @@ const _knexIntegration = (() => {
   return {
     name: INTEGRATION_NAME,
     setupOnce() {
-      // `tracingChannel` is unavailable before Node 18.19 so do nothing in that case.
-      if (!diagnosticsChannel.tracingChannel) {
-        return;
-      }
-
       DEBUG_BUILD && debug.log(`[instrumentation:knex] subscribing to channel "${CHANNELS.KNEX_QUERY}"`);
 
       subscribeBuilder(CHANNELS.KNEX_QUERY_BUILDER);

@@ -78,6 +78,7 @@
       "rules": {
         "sdk/require-timer-unref": "error",
         "sdk/no-unfiltered-url-attributes": "error",
+        "sdk/no-internal-prefix-exports": "error",
         "sdk/valid-span-origin": "error"
       }
     },
@@ -170,7 +171,10 @@
         "unicorn/no-empty-file": "off",
         "unicorn/no-single-promise-in-promise-methods": "off",
         "unicorn/no-invalid-fetch-options": "off",
-        "unicorn/no-await-in-promise-methods": "off"
+        "unicorn/no-await-in-promise-methods": "off",
+        "vitest/prefer-to-have-length": "error",
+        "vitest/prefer-to-have-been-called-times": "error",
+        "sdk/no-mock-calls-assertions": "error"
       }
     },
     {

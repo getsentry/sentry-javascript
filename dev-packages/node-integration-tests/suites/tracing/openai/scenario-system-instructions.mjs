@@ -1,7 +1,7 @@
 import * as Sentry from '@sentry/node';
 import express from 'express';
 import OpenAI from 'openai';
-import { openAiChatCompletion, startMockServer } from '@sentry-internal/node-integration-tests';
+import { openAiChatCompletion, openAiResponse, startMockServer } from '@sentry-internal/node-integration-tests';
 
 function startMockApi() {
   const app = express();
@@ -15,6 +15,16 @@ function startMockApi() {
         id: 'chatcmpl-system-test',
         content: 'Response',
         usage: { prompt_tokens: 10, completion_tokens: 5 },
+      }),
+    );
+  });
+
+  app.post('/openai/responses', (req, res) => {
+    res.send(
+      openAiResponse(req.body.model, {
+        id: 'resp_followup',
+        text: 'Response',
+        usage: { input_tokens: 10, output_tokens: 5 },
       }),
     );
   });
@@ -38,6 +48,9 @@ async function run() {
         { role: 'user', content: 'Hello' },
       ],
     });
+
+    // A follow-up Responses call takes `instructions` without `input`.
+    await client.responses.create({ model: 'gpt-4o', instructions: 'Be brief', previous_response_id: 'resp_previous' });
   });
 
   server.close();

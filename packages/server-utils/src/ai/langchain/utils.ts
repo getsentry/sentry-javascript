@@ -20,13 +20,12 @@ import {
   GEN_AI_RESPONSE_MODEL,
   GEN_AI_RESPONSE_TEXT,
   GEN_AI_RESPONSE_TOOL_CALLS,
-  GEN_AI_SYSTEM_INSTRUCTIONS,
   GEN_AI_USAGE_CACHE_CREATION_INPUT_TOKENS,
   GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS,
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
 import { GEN_AI_REQUEST_STREAM_ATTRIBUTE, GEN_AI_RESPONSE_STOP_REASON_ATTRIBUTE } from '../core/gen-ai-attributes';
-import { extractSystemInstructions, getTokenUsageAttributes } from '../core/utils';
+import { getTokenUsageAttributes } from '../core/utils';
 import type { GenAiOptions } from '../core/utils';
 import { LANGCHAIN_ORIGIN, ROLE_MAP } from './constants';
 import type { LangChainLLMResult, LangChainMessage, LangChainSerialized } from './types';
@@ -284,14 +283,7 @@ export function extractChatModelRequestAttributes(
 
   if (recordInputs && Array.isArray(langChainMessages) && langChainMessages.length > 0) {
     const normalized = normalizeLangChainMessages(langChainMessages.flat());
-
-    const { systemInstructions, filteredMessages } = extractSystemInstructions(normalized);
-
-    if (systemInstructions) {
-      setIfDefined(attrs, GEN_AI_SYSTEM_INSTRUCTIONS, systemInstructions);
-    }
-
-    setIfDefined(attrs, GEN_AI_INPUT_MESSAGES, stringify(filteredMessages));
+    setIfDefined(attrs, GEN_AI_INPUT_MESSAGES, stringify(normalized));
   }
 
   return attrs;
@@ -623,6 +615,7 @@ function containsSentryHandler(handlers: unknown[]): boolean {
  * Merge `sentryHandler` into a given set of LangChain callbacks or callback manager.
  * @internal Exported for cross-package instrumentation.
  */
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export function _INTERNAL_mergeLangChainCallbackHandler(existing: unknown, sentryHandler: unknown): unknown {
   const handlers = isCallbackManager(existing) ? (existing.handlers ?? []) : toHandlerArray(existing);
   return containsSentryHandler(handlers) ? existing : _INTERNAL_addLangChainCallbackHandler(existing, sentryHandler);
@@ -633,6 +626,7 @@ export function _INTERNAL_mergeLangChainCallbackHandler(existing: unknown, sentr
  * A callback manager is copied rather than mutated.
  * @internal Exported for cross-package instrumentation.
  */
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export function _INTERNAL_addLangChainCallbackHandler(existing: unknown, handler: unknown): unknown {
   if (!existing) {
     return [handler];

@@ -29,6 +29,7 @@ const clientsWithIntegration = new WeakSet<Client>();
  *
  * @internal
  */
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export function _INTERNAL_ensureBrowserSpanStreaming(client: Client | undefined = getClient()): void {
   // The `WeakSet` is an allocation optimization, not a semantic gate — `addIntegration()` is already
   // idempotent by integration name, including against a user-supplied instance.

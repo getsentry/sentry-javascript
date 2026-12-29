@@ -13,76 +13,92 @@ import { getModuleNames } from './module-names';
 // - `lib/connect.js` holds the `connect` function whose callback receives the open connection, used
 //   to capture connection attributes.
 //
-// The version range mirrors `supportedVersions` in the vendored OTel instrumentation.
-const module = { name: 'amqplib', versionRange: '>=0.5.5 <3' } as const;
+// Older versions assign the methods to the prototype of a constructor function instead. There, `className` would
+// match the constructor, so those versions need `expressionName`. The files moved to classes in different releases.
+const MODULE_NAME = 'amqplib';
+
+const CHANNEL_METHODS = [
+  // Producer span + trace-header injection. `sendToQueue` delegates to `publish`, so it's covered.
+  // `ConfirmChannel` has its own `publish` (`confirmPublish`), whose trailing broker-confirm callback ends the span
+  // when the broker acks/nacks. It internally calls the base `publish`, so the subscriber skips that nested call.
+  'publish',
+  // `consume` knows the queue and `noAck`, and `registerConsumer` knows the tag. Together they tell the
+  // dispatch hook how to name the consumer span and when to end it. `Sync`, because the callback API
+  // returns the channel and only a synchronous throw leaves the channel open.
+  'consume',
+  // End the consumer span when the user settles the message.
+  'ack',
+  'nack',
+  'reject',
+  'ackAll',
+  'nackAll',
+] as const;
+
+function getChannelClassConfig(filePath: string, versionRange: string): InstrumentationConfig[] {
+  const module = { name: MODULE_NAME, versionRange, filePath };
+  return [
+    ...CHANNEL_METHODS.map((methodName): InstrumentationConfig => ({
+      channelName: methodName,
+      module,
+      functionQuery: { className: 'Channel', methodName, kind: 'Sync' },
+    })),
+    {
+      channelName: 'confirmPublish',
+      module,
+      functionQuery: { className: 'ConfirmChannel', methodName: 'publish', kind: 'Callback' },
+    },
+  ];
+}
+
+function getChannelPrototypeConfig(filePath: string, versionRange: string): InstrumentationConfig[] {
+  const module = { name: MODULE_NAME, versionRange, filePath };
+  return [
+    ...CHANNEL_METHODS.map((methodName): InstrumentationConfig => ({
+      channelName: methodName,
+      module,
+      functionQuery: { expressionName: methodName, kind: 'Sync' },
+    })),
+    {
+      channelName: 'confirmPublish',
+      module,
+      // The first `publish` in the file is the one of `Channel`, the second is the one of `ConfirmChannel`.
+      functionQuery: { expressionName: 'publish', index: 1, kind: 'Callback' },
+    },
+  ];
+}
 
 export const amqplibConfig = /* @__PURE__ */ (() =>
   [
-    ...['lib/channel_model.js', 'lib/callback_model.js'].flatMap((filePath): InstrumentationConfig[] => [
-      // Producer span + trace-header injection. `sendToQueue` delegates to `publish`, so it's covered.
-      {
-        channelName: 'publish',
-        module: { ...module, filePath },
-        functionQuery: { className: 'Channel', methodName: 'publish', kind: 'Sync' },
-      },
-      // Confirm-channel producer span; the trailing broker-confirm callback ends the span when the
-      // broker acks/nacks. It internally calls the base `publish`, so the subscriber skips that nested call.
-      {
-        channelName: 'confirmPublish',
-        module: { ...module, filePath },
-        functionQuery: { className: 'ConfirmChannel', methodName: 'publish', kind: 'Callback' },
-      },
-      // `consume` knows the queue and `noAck`, and `registerConsumer` knows the tag. Together they tell the
-      // dispatch hook how to name the consumer span and when to end it. `Sync`, because the callback API
-      // returns the channel and only a synchronous throw leaves the channel open.
-      {
-        channelName: 'consume',
-        module: { ...module, filePath },
-        functionQuery: { className: 'Channel', methodName: 'consume', kind: 'Sync' },
-      },
-      // End the consumer span when the user settles the message.
-      {
-        channelName: 'ack',
-        module: { ...module, filePath },
-        functionQuery: { className: 'Channel', methodName: 'ack', kind: 'Sync' },
-      },
-      {
-        channelName: 'nack',
-        module: { ...module, filePath },
-        functionQuery: { className: 'Channel', methodName: 'nack', kind: 'Sync' },
-      },
-      {
-        channelName: 'reject',
-        module: { ...module, filePath },
-        functionQuery: { className: 'Channel', methodName: 'reject', kind: 'Sync' },
-      },
-      {
-        channelName: 'ackAll',
-        module: { ...module, filePath },
-        functionQuery: { className: 'Channel', methodName: 'ackAll', kind: 'Sync' },
-      },
-      {
-        channelName: 'nackAll',
-        module: { ...module, filePath },
-        functionQuery: { className: 'Channel', methodName: 'nackAll', kind: 'Sync' },
-      },
-    ]),
+    ...getChannelPrototypeConfig('lib/channel_model.js', '>=0.5.5 <0.9.0'),
+    ...getChannelClassConfig('lib/channel_model.js', '>=0.9.0 <3'),
+    ...getChannelPrototypeConfig('lib/callback_model.js', '>=0.5.5 <0.10.4'),
+    ...getChannelClassConfig('lib/callback_model.js', '>=0.10.4 <3'),
     {
       channelName: 'registerConsumer',
-      module: { ...module, filePath: 'lib/channel.js' },
+      module: { name: MODULE_NAME, versionRange: '>=0.5.5 <0.10.4', filePath: 'lib/channel.js' },
+      functionQuery: { expressionName: 'registerConsumer', kind: 'Sync' },
+    },
+    {
+      channelName: 'registerConsumer',
+      module: { name: MODULE_NAME, versionRange: '>=0.10.4 <3', filePath: 'lib/channel.js' },
       functionQuery: { className: 'BaseChannel', methodName: 'registerConsumer', kind: 'Sync' },
     },
     // Per delivered message: creates the consumer span and runs the user callback under it.
     {
       channelName: 'dispatch',
-      module: { ...module, filePath: 'lib/channel.js' },
+      module: { name: MODULE_NAME, versionRange: '>=0.5.5 <0.10.4', filePath: 'lib/channel.js' },
+      functionQuery: { expressionName: 'dispatchMessage', kind: 'Sync' },
+    },
+    {
+      channelName: 'dispatch',
+      module: { name: MODULE_NAME, versionRange: '>=0.10.4 <3', filePath: 'lib/channel.js' },
       functionQuery: { className: 'BaseChannel', methodName: 'dispatchMessage', kind: 'Sync' },
     },
     // Stashes connection attributes (url/host/port/protocol/server product) on the connection object
     // for span-time reads via `channel.connection`.
     {
       channelName: 'connect',
-      module: { ...module, filePath: 'lib/connect.js' },
+      module: { name: MODULE_NAME, versionRange: '>=0.5.5 <3', filePath: 'lib/connect.js' },
       functionQuery: { functionName: 'connect', kind: 'Callback' },
     },
   ] satisfies InstrumentationConfig[])();

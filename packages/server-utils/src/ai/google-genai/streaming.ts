@@ -1,10 +1,10 @@
-import { captureException, SPAN_STATUS_ERROR } from '@sentry/core';
+import { captureException, SPAN_STATUS_ERROR, stringify } from '@sentry/core';
 import type { Span } from '@sentry/core';
 import type { GenAiSpanResult } from '../core/span-hooks';
 import { endStreamSpan, getErrorStatus } from '../core/utils';
 import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
 import { traceStream } from '../core/trace-stream';
-import type { GoogleGenAIResponse } from './types';
+import type { ContentPart, GoogleGenAIResponse } from './types';
 import type { MessagePart } from './utils';
 import { candidatesToMessageParts, setOutputMessagesAttribute } from './utils';
 
@@ -34,6 +34,9 @@ interface StreamingState {
   toolCalls: Array<Record<string, unknown>>;
   /** Accumulated output message parts (for output recording). */
   outputParts: MessagePart[];
+  /** A call whose arguments arrive in later chunks (`streamFunctionCallArguments`), keyed by JSON path. */
+  streamedCall?: { args: Record<string, unknown> };
+  streamedCallPart?: MessagePart;
 }
 
 /**
@@ -78,6 +81,21 @@ function handleResponseMetadata(chunk: GoogleGenAIResponse, state: StreamingStat
   }
 }
 
+/** Top-level arguments drop the `$.` of their JSON path. Nested ones keep the full path. */
+function addPartialArgs(
+  args: Record<string, unknown>,
+  partialArgs: NonNullable<NonNullable<ContentPart['functionCall']>['partialArgs']>,
+): void {
+  for (const { jsonPath, stringValue, numberValue, boolValue, nullValue } of partialArgs) {
+    const value = nullValue ? null : (stringValue ?? numberValue ?? boolValue);
+    const key = jsonPath && /^\$\.[A-Za-z_$][\w$]*$/.test(jsonPath) ? jsonPath.slice(2) : jsonPath;
+    const previous = key && args[key];
+    if (key && value !== undefined) {
+      args[key] = typeof value === 'string' && typeof previous === 'string' ? previous + value : value;
+    }
+  }
+}
+
 /**
  * Processes candidate content from a response chunk
  * @param chunk - The response chunk to process
@@ -85,13 +103,24 @@ function handleResponseMetadata(chunk: GoogleGenAIResponse, state: StreamingStat
  * @param recordOutputs - Whether to record outputs
  */
 function handleCandidateContent(chunk: GoogleGenAIResponse, state: StreamingState, recordOutputs: boolean): void {
-  // The SDK getter already extracts function calls from candidate parts.
-  if (Array.isArray(chunk.functionCalls)) {
-    state.toolCalls.push(...chunk.functionCalls);
-  }
-
+  const newPartsStart = state.outputParts.length;
   if (recordOutputs) {
     state.outputParts.push(...candidatesToMessageParts(chunk.candidates));
+  }
+
+  // The SDK getter already extracts function calls from candidate parts. With `streamFunctionCallArguments`
+  // (Vertex only), one call arrives in several chunks: the first has the name, the rest have `partialArgs`.
+  for (const call of (chunk.functionCalls ?? []) as Array<ContentPart['functionCall']>) {
+    if (call?.name && call.willContinue) {
+      state.streamedCall = { ...call, args: {} };
+      state.toolCalls.push(state.streamedCall);
+      state.streamedCallPart = state.outputParts.slice(newPartsStart).find(part => part.type === 'tool_call');
+    } else if (call?.name) {
+      state.toolCalls.push(call);
+    } else if (state.streamedCall && call?.partialArgs) {
+      addPartialArgs(state.streamedCall.args, call.partialArgs);
+      if (state.streamedCallPart) state.streamedCallPart.arguments = stringify(state.streamedCall.args, String);
+    }
   }
 
   for (const candidate of chunk.candidates ?? []) {

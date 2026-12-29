@@ -177,7 +177,7 @@ describe('workers-ai utils', () => {
       });
     });
 
-    it('records messages and extracts system instructions', () => {
+    it('keeps system messages in the input messages', () => {
       const { span, attributes } = createMockSpan();
 
       addRequestAttributes(
@@ -191,10 +191,13 @@ describe('workers-ai utils', () => {
         'chat',
       );
 
-      expect(attributes[GEN_AI_SYSTEM_INSTRUCTIONS]).toBe(
-        JSON.stringify([{ type: 'text', content: 'You are helpful.' }]),
+      expect(attributes[GEN_AI_SYSTEM_INSTRUCTIONS]).toBeUndefined();
+      expect(attributes[GEN_AI_INPUT_MESSAGES]).toBe(
+        JSON.stringify([
+          { role: 'system', content: 'You are helpful.' },
+          { role: 'user', content: 'Hi' },
+        ]),
       );
-      expect(attributes[GEN_AI_INPUT_MESSAGES]).toBe(JSON.stringify([{ role: 'user', content: 'Hi' }]));
     });
 
     it('records the prompt string directly', () => {

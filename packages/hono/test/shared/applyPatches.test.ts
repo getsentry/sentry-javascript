@@ -466,7 +466,7 @@ describe('applyPatches', () => {
         r => r.method === 'ALL' && r.handler.length === originalLength,
       );
       expect(route).toBeDefined();
-      expect(route!.handler.length).toBe(originalLength);
+      expect(route!.handler).toHaveLength(originalLength);
     });
 
     it('does not alter the behavior of sub-app route handlers (non-middleware)', async () => {

@@ -3,8 +3,8 @@ import type { GenAiSpanResult } from '../core/span-hooks';
 import { getToolCallKey } from '../core/streaming-tool-calls';
 import { endStreamSpan, getErrorStatus, type StreamResponseState } from '../core/utils';
 import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
-import type { WorkersAiUsage } from './types';
-import { setOutputMessagesAttribute } from './utils';
+import type { WorkersAiReasoning, WorkersAiUsage } from './types';
+import { getReasoningText, setOutputMessagesAttribute } from './utils';
 
 interface WorkersAiStreamingToolCall {
   index?: number | null;
@@ -26,7 +26,7 @@ interface WorkersAiStreamChunk {
   id?: unknown;
   model?: unknown;
   choices?: Array<{
-    delta?: { content?: unknown; tool_calls?: WorkersAiStreamingToolCall[] };
+    delta?: WorkersAiReasoning & { content?: unknown; tool_calls?: WorkersAiStreamingToolCall[] };
     finish_reason?: unknown;
   }>;
   usage?: WorkersAiUsage & { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
@@ -97,6 +97,7 @@ function processLine(
   state: StreamResponseState,
   recordOutputs: boolean,
   toolCallAccumulator: ToolCallAccumulator,
+  reasoningTexts: string[],
 ): boolean {
   const trimmed = line.trim();
   if (!trimmed.startsWith('data:')) {
@@ -147,6 +148,10 @@ function processLine(
       if (recordOutputs && typeof choice.delta?.content === 'string' && choice.delta.content) {
         state.responseTexts.push(choice.delta.content);
       }
+      const reasoningText = getReasoningText(choice.delta);
+      if (recordOutputs && reasoningText) {
+        reasoningTexts.push(reasoningText);
+      }
       if (recordOutputs && Array.isArray(choice.delta?.tool_calls)) {
         accumulateStreamingToolCalls(choice.delta.tool_calls, toolCallAccumulator);
       }
@@ -160,7 +165,8 @@ function processLine(
     (typeof parsed.response === 'string' && parsed.response) ||
     (Array.isArray(parsed.tool_calls) && parsed.tool_calls.length) ||
     parsed.choices?.some(
-      ({ delta }) => (typeof delta?.content === 'string' && delta.content) || delta?.tool_calls?.length,
+      ({ delta }) =>
+        (typeof delta?.content === 'string' && delta.content) || getReasoningText(delta) || delta?.tool_calls?.length,
     )
   );
 }
@@ -195,6 +201,7 @@ export function instrumentWorkersAiStream(
   // OpenAI-compatible tool calls arrive fragmented across chunks and are keyed by index;
   // accumulate them here and flatten into `state.toolCalls` once the stream ends.
   const toolCallAccumulator: ToolCallAccumulator = { calls: new Map(), keyByIndex: new Map() };
+  const reasoningTexts: string[] = [];
 
   let buffer = '';
   let spanEnded = false;
@@ -214,6 +221,7 @@ export function instrumentWorkersAiStream(
       // Set the authoritative `gen_ai.output.messages` alongside the deprecated response
       // attributes `endStreamSpan` writes, so tool calls survive Relay's lossy migration.
       setOutputMessagesAttribute(span, {
+        reasoningText: reasoningTexts.join(''),
         responseText: state.responseTexts.join(''),
         toolCalls: state.toolCalls,
       });
@@ -227,7 +235,7 @@ export function instrumentWorkersAiStream(
     // Keep the last (potentially incomplete) line in the buffer unless the stream is done.
     buffer = isDone ? '' : (lines.pop() ?? '');
     for (const line of lines) {
-      if (processLine(line, state, recordOutputs, toolCallAccumulator)) {
+      if (processLine(line, state, recordOutputs, toolCallAccumulator, reasoningTexts)) {
         recordTimeToFirstChunk(span);
       }
     }

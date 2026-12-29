@@ -140,6 +140,48 @@ it('traces a streaming Workers AI text generation request', async ({ signal }) =
   await runner.completed();
 });
 
+const REASONING_OUTPUT_MESSAGES = [
+  {
+    role: 'assistant',
+    parts: [
+      { type: 'reasoning', content: 'The user asks for the weather in Busan.' },
+      { type: 'tool_call', id: 'call_1', name: 'get_weather', arguments: '{"city":"Busan"}' },
+    ],
+  },
+];
+
+it('records the reasoning of a Workers AI reasoning model', async ({ signal }) => {
+  const runner = createRunner(__dirname)
+    .ignore('event')
+    .expect(envelope => {
+      const genAiSpans = getSpansFromEnvelope(envelope).filter(span => getSpanOp(span)?.startsWith('gen_ai.'));
+      expect(genAiSpans).toHaveLength(1);
+
+      const outputMessages = genAiSpans[0]?.attributes[GEN_AI_OUTPUT_MESSAGES]?.value as string;
+      expect(JSON.parse(outputMessages)).toEqual(REASONING_OUTPUT_MESSAGES);
+    })
+    .start(signal);
+  await runner.makeRequest('get', '/reasoning');
+  await runner.completed();
+});
+
+it('records streamed reasoning and its first chunk for a Workers AI reasoning model', async ({ signal }) => {
+  const runner = createRunner(__dirname)
+    .ignore('event')
+    .expect(envelope => {
+      const genAiSpans = getSpansFromEnvelope(envelope).filter(span => getSpanOp(span)?.startsWith('gen_ai.'));
+      expect(genAiSpans).toHaveLength(1);
+
+      const attributes = genAiSpans[0]!.attributes;
+      expect(JSON.parse(attributes[GEN_AI_OUTPUT_MESSAGES]?.value as string)).toEqual(REASONING_OUTPUT_MESSAGES);
+      // The mock pauses 500ms between the reasoning and the tool call.
+      expect(attributes[GEN_AI_RESPONSE_TIME_TO_FIRST_CHUNK]?.value).toBeLessThan(0.5);
+    })
+    .start(signal);
+  await runner.makeRequest('get', '/reasoning-stream');
+  await runner.completed();
+});
+
 it('traces a TypeSafe Jev evaluation like the TypeSafe integration', async ({ signal }) => {
   const runner = createRunner(__dirname)
     .ignore('event')

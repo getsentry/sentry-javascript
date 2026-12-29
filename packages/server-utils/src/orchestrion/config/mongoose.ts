@@ -75,14 +75,11 @@ export const mongooseConfig = /* @__PURE__ */ (() =>
       module: { ...module, filePath: 'lib/model.js' },
       functionQuery: { expressionName: 'bulkWrite', kind: 'Auto' },
     },
-    // `doc.remove()` (a document method, deprecated in 6 and removed in 7)
-    // `expressionName: 'remove'` also matches the sibling `Model.remove`
-    // *static* in this file, which no matcher can tell apart from the prototype
-    // method; that static is deprecated and would just produce a redundant span
-    // so the collision is accepted rather than dropping the doc-method span.
+    // `doc.remove()` (a document method, deprecated in 6 and removed in 7). Only the first match in a file is
+    // wrapped, so this skips the static `Model.remove` further down.
     {
       channelName: 'model_remove',
-      module: { ...module, filePath: 'lib/model.js' },
+      module: { ...module, versionRange: '>=5.9.7 <7', filePath: 'lib/model.js' },
       functionQuery: { expressionName: 'remove', kind: 'Auto' },
     },
     // NOTE: document `updateOne`/`deleteOne` (mongoose 8.21+) are deliberately
