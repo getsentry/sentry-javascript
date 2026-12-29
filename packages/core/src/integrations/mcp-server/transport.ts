@@ -170,7 +170,11 @@ export function wrapTransportOnMessage(
         if (notification) {
           if (notification.method === 'notifications/cancelled') {
             const cancelledRequestId = notification.params?.requestId;
-            if (typeof cancelledRequestId === 'string' || typeof cancelledRequestId === 'number') {
+            // MCP SDK v1 ignores a cancel with a falsy id and still sends the response.
+            if (
+              cancelledRequestId &&
+              (typeof cancelledRequestId === 'string' || typeof cancelledRequestId === 'number')
+            ) {
               cancelSpanForRequest(transport, cancelledRequestId);
             }
           }
