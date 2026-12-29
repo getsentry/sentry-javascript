@@ -22,9 +22,8 @@ const _mcpClientIntegration = (() => {
 }) satisfies IntegrationFn;
 
 function subscribe(): void {
-  diagnosticsChannel
-    .tracingChannel<OrchestrionChannelContext>(CHANNELS.MCP_CLIENT_V1_CONSTRUCTOR)
-    .end.subscribe(message => {
+  for (const channel of [CHANNELS.MCP_CLIENT_V2_CONSTRUCTOR, CHANNELS.MCP_CLIENT_V1_CONSTRUCTOR]) {
+    diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(channel).end.subscribe(message => {
       safeChannelCallback(() => {
         const { self } = message as OrchestrionChannelContext;
         if (self) {
@@ -32,10 +31,11 @@ function subscribe(): void {
         }
       });
     });
+  }
 }
 
 /**
- * Adds tracing for requests sent by MCP clients (`@modelcontextprotocol/sdk` >=1.9.0 <2), and continues
- * their traces in MCP servers instrumented with Sentry.
+ * Adds tracing for requests sent by MCP clients (`@modelcontextprotocol/client` >=2.0.0 <3,
+ * `@modelcontextprotocol/sdk` >=1.9.0 <2), and continues their traces in MCP servers instrumented with Sentry.
  */
 export const mcpClientIntegration = /* @__PURE__ */ defineIntegration(_mcpClientIntegration);
