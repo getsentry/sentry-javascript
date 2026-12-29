@@ -1,9 +1,12 @@
-import { UseFilters } from '@nestjs/common';
+import { IntrinsicException } from '@nestjs/common';
 import { SubscribeMessage, WebSocketGateway, WsException } from '@nestjs/websockets';
 import * as Sentry from '@sentry/nestjs';
-import { SentryGlobalFilter } from '@sentry/nestjs/setup';
 
-@UseFilters(new SentryGlobalFilter())
+// A minifier renames classes, so the SDK must not depend on the name of `IntrinsicException`.
+Object.defineProperty(IntrinsicException, 'name', { value: 'a' });
+
+class ExpectedIntrinsicException extends IntrinsicException {}
+
 @WebSocketGateway()
 export class AppGateway {
   @SubscribeMessage('test-exception')
@@ -14,6 +17,11 @@ export class AppGateway {
   @SubscribeMessage('test-ws-exception')
   handleWsException() {
     throw new WsException('Expected WebSocket exception');
+  }
+
+  @SubscribeMessage('test-intrinsic-exception')
+  handleIntrinsicException() {
+    throw new ExpectedIntrinsicException('Expected intrinsic exception');
   }
 
   @SubscribeMessage('test-manual-capture')

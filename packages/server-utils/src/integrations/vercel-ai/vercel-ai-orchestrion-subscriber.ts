@@ -5,6 +5,7 @@ import {
   debug,
   getActiveSpan,
   isObjectLike,
+  isThenable,
   SPAN_STATUS_ERROR,
   withActiveSpan,
 } from '@sentry/core';
@@ -16,8 +17,6 @@ import type { GenAiSpanResult } from '../../ai/core/span-hooks';
 import {
   captureToolError,
   setThrownToolErrorStatus,
-  clearOperationCallId,
-  clearOperationId,
   copyModelCallStatus,
   createSpanFromMessage,
   enrichSpanOnEnd,
@@ -85,7 +84,7 @@ function nextCallId(): string {
 }
 
 // The message built on `start` for each operation, keyed by the (stable-identity) channel context, so
-// the `beforeSpanEnd` handler can enrich the span from the settled result and clear the `callId` maps.
+// the `beforeSpanEnd` handler can enrich the span from the settled result.
 const messages = new WeakMap<object, VercelAiChannelMessage>();
 // The spans we opened for top-level operations, and each one's `callId`. A model call resolves its
 // parent against this set (so it never mis-attributes to the enclosing `main`/user span) and reads the
@@ -314,12 +313,6 @@ function bindOperation(
           span,
           'error' in data ? { error: data.error } : { response: isStream ? undefined : message.result },
         );
-        // A `streamText`/`streamObject` model call runs after this (synchronously-returning) operation's
-        // span has already ended, so its `callId` entry must outlive the operation — it's cleared once the
-        // model call settles (see `wrapModelMethod`). Every other operation can clear here.
-        if (!isStream) {
-          clearOperationId(message);
-        }
         messages.delete(data);
       },
       // `streamText`/`streamObject` return synchronously, so their operation span would otherwise end
@@ -404,10 +397,6 @@ function deferStreamTextOperationEnd(
  */
 function isStreamingResult(result: unknown): result is Record<string, PromiseLike<unknown> | undefined> {
   return isObjectLike(result) && (isThenable(result.steps) || isThenable(result.usage));
-}
-
-function isThenable(value: unknown): boolean {
-  return isObjectLike(value) && typeof value.then === 'function';
 }
 
 /**
@@ -574,20 +563,11 @@ function wrapModelMethod(
       }
     };
 
-    // `streamText` ends its operation span synchronously, so its `callId` entry was deliberately left in
-    // place for this later model call; drop it now that we've used it.
-    const clearStreamCallId = (): void => {
-      if (method === 'doStream' && callId) {
-        clearOperationCallId(callId);
-      }
-    };
-
     // Both the synchronous throw and the async rejection of the model call must end the span with an
     // error status (an `async` `doGenerate`/`doStream` that throws rejects rather than throwing here).
     const failSpan = (error: unknown): never => {
       span.setStatus({ code: SPAN_STATUS_ERROR, message: error instanceof Error ? error.message : 'unknown_error' });
       endModelCallSpan({ error });
-      clearStreamCallId();
       throw error;
     };
 
@@ -606,7 +586,6 @@ function wrapModelMethod(
               message.result = { ...value, ...streamedResultToChannelResult(final) };
               enrichSpanOnEnd(span, message);
               endModelCallSpan({});
-              clearStreamCallId();
             },
             error => {
               span.setStatus({
@@ -614,7 +593,6 @@ function wrapModelMethod(
                 message: error instanceof Error ? error.message : 'unknown_error',
               });
               endModelCallSpan({ error });
-              clearStreamCallId();
             },
           );
 
@@ -625,7 +603,6 @@ function wrapModelMethod(
         message.result = value;
         enrichSpanOnEnd(span, message);
         endModelCallSpan({ response: value });
-        clearStreamCallId();
 
         return value;
       }, failSpan);

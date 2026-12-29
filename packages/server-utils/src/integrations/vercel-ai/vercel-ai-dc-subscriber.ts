@@ -113,37 +113,33 @@ const VERCEL_AI_MODEL_PROVIDER_ATTRIBUTE = 'vercel.ai.model.provider';
 const VERCEL_AI_SETTINGS_MAX_RETRIES_ATTRIBUTE = 'vercel.ai.settings.maxRetries';
 const VERCEL_AI_TELEMETRY_METADATA_ATTRIBUTE_PREFIX = 'vercel.ai.telemetry.metadata.';
 
-// Tracks the top-level operationId (and whether it streams) per `callId` so a model-call span can
-// name its `doGenerate`/`doStream` operation the same way the OTel integration does. `isStream` is
-// the authoritative event-type signal rather than a substring check on the (possibly custom)
-// operationId. Cleared when the top-level span ends.
-const operationIdByCallId = new Map<string, { operationId: string; isStream: boolean }>();
+// State a top-level operation shares with its model-call and tool events, which carry the same `callId`.
+// It is keyed by the operation span rather than by `callId` because `ai` publishes no `asyncEnd` for a
+// cancelled stream: a global `callId` map would hold the state and its spans forever. Child events
+// start while the operation span is active (the channel re-enters its context), so they find it there.
+interface OperationState {
+  callId: string;
+  // Set for streamed operations, which have no channel result of their own and are enriched from their model calls.
+  streamSpan?: Span;
+  // The OTel-style operationId, so a model-call span can be named `<operationId>.doStream`/`.doGenerate`.
+  // Set only for text and object operations.
+  operationId?: string;
+  // Tool name to description from the operation and model-call `tools`. `executeTool` events carry no
+  // description. Only filled when inputs are recorded, matching the OTel path.
+  toolDescriptions: Map<string, string>;
+  // Only an operation's start event carries `runtimeContext`; its model-call and tool events copy it.
+  runtimeContextAttributes: SpanAttributes;
+}
 
-// Per-operation map of tool name → description, harvested from a model-call /
-// top-level event's `tools` (keyed by the shared `callId`). The AI SDK's
-// `executeTool` event doesn't carry the tool's description, so we backfill it
-// onto the tool span here — without relying on the OTel `vercelAiEventProcessor`
-// (which isn't registered in channel/orchestrion mode). Cleared with the
-// operation. Only populated when inputs are recorded, matching the OTel path
-// (which sources descriptions from the recorded `tool.definitions`).
-const toolDescriptionsByCallId = new Map<string, Map<string, string>>();
+const operationStateBySpan = new WeakMap<Span, OperationState>();
 
-// A streamed `streamText` operation's own channel result is always `undefined` (the SDK exposes the
-// stream only on the model call), so its `invoke_agent` span can't be enriched from the channel. We
-// key the span by `callId` and enrich it as each streamed model call drains — the model calls flush
-// before the operation's own span ends. The running token sum lives on the span's own attributes.
-const invokeAgentSpanByCallId = new Map<string, Span>();
-
-// Only an operation's start event carries `runtimeContext`; its model-call and tool events copy the
-// resulting attributes from here. Cleared with the operation.
-const runtimeContextAttributesByCallId = new Map<string, SpanAttributes>();
+const streamOperationSpanByModelCallSpan = new WeakMap<Span, Span>();
 
 // The `functionId` of the enclosing `generateText`/`streamText`, kept on its `invoke_agent` and tool spans so a
 // decide call inside a tool's `execute` can record the agent it runs under.
 const agentFunctionIdBySpan = new WeakMap<Span, string>();
 
-// Only top-level operations own the `callId` → operationId mapping; `step`/`languageModelCall`/
-// `executeTool` share the parent's `callId`, so they must not clear it.
+// Top-level operations own the per-call state; `step`/`languageModelCall`/`executeTool` share the parent's `callId`.
 const ROOT_OPERATION_TYPES = new Set<ChannelEventType>([
   'generateText',
   'streamText',
@@ -164,29 +160,18 @@ const PARTIAL_COST_OPERATION_TYPES = new Set<ChannelEventType>([
   'embedMany',
 ]);
 
-/** Drop the per-operation `callId` maps once the owning top-level operation settles (success or error). */
-export function clearOperationId(data: VercelAiChannelMessage): void {
-  if (!ROOT_OPERATION_TYPES.has(data.type)) {
-    return;
-  }
-  const callId = asString(data.event.callId);
-  if (callId) {
-    clearOperationCallId(callId);
-  }
+/** The state of the active operation span, if it is the operation `callId` belongs to. */
+function getOperationState(active: Span | undefined, callId: string | undefined): OperationState | undefined {
+  const state = active && callId ? operationStateBySpan.get(active) : undefined;
+  return state?.callId === callId ? state : undefined;
 }
 
-/**
- * Drop the per-operation `callId` maps for a single id. The v6 orchestrion adapter uses this to clear a
- * `streamText`/`streamObject` operation only after its lazily-run model call settles — the operation's own
- * span ends synchronously (when the call returns) but the model call runs later as the stream is consumed,
- * and it still needs the operation's `operationId`/`isStream` entry to name itself `ai.streamText.doStream`
- * (or `ai.streamObject.doStream`).
- */
-export function clearOperationCallId(callId: string): void {
-  operationIdByCallId.delete(callId);
-  toolDescriptionsByCallId.delete(callId);
-  invokeAgentSpanByCallId.delete(callId);
-  runtimeContextAttributesByCallId.delete(callId);
+function getSpanConversationId(span: Span | undefined): string | undefined {
+  return span ? asString(spanToJSON(span).attributes[GEN_AI_CONVERSATION_ID]) : undefined;
+}
+
+function getSpanAgentFunctionId(span: Span | undefined): string | undefined {
+  return span ? agentFunctionIdBySpan.get(span) : undefined;
 }
 
 /**
@@ -208,17 +193,6 @@ function getOpenAiConversationId(providerOptions: unknown): string | undefined {
   return undefined;
 }
 
-/** The `gen_ai.conversation.id` already on the active span, which for a child event is its operation span. */
-function getActiveSpanConversationId(): string | undefined {
-  const active = getActiveSpan();
-  return active ? asString(spanToJSON(active).attributes[GEN_AI_CONVERSATION_ID]) : undefined;
-}
-
-function getActiveSpanAgentFunctionId(): string | undefined {
-  const active = getActiveSpan();
-  return active ? agentFunctionIdBySpan.get(active) : undefined;
-}
-
 /**
  * The `providerMetadata` attributes other than token counts. A partial-cost operation's cost covers
  * only its last provider call, so it stays on the `generate_content` spans.
@@ -237,33 +211,35 @@ function getProviderOnlyAttributes(providerMetadata: unknown, type: ChannelEvent
 }
 
 /** Record tool name → description from an event's `tools`, so tool spans can backfill the description. */
-function recordToolDescriptions(callId: string | undefined, tools: unknown): void {
-  if (!callId || !Array.isArray(tools)) {
+function recordToolDescriptions(state: OperationState | undefined, tools: unknown): void {
+  if (!state || !Array.isArray(tools)) {
     return;
   }
-  let descriptions = toolDescriptionsByCallId.get(callId);
   for (const tool of tools) {
-    if (isObjectLike(tool) && typeof tool.name === 'string' && typeof tool.description === 'string') {
-      descriptions = descriptions ?? new Map();
-      if (!descriptions.has(tool.name)) {
-        descriptions.set(tool.name, tool.description);
-      }
+    if (
+      isObjectLike(tool) &&
+      typeof tool.name === 'string' &&
+      typeof tool.description === 'string' &&
+      !state.toolDescriptions.has(tool.name)
+    ) {
+      state.toolDescriptions.set(tool.name, tool.description);
     }
-  }
-  if (descriptions) {
-    toolDescriptionsByCallId.set(callId, descriptions);
   }
 }
 
 /**
- * Resolve a tool's description, preferring the per-operation map (populated from the model-call /
- * top-level event's `tools`, v7) and falling back to a `tools` collection on the event itself —
- * which may be an array of `{ name, description }` or a record keyed by tool name (v6).
+ * Resolve a tool's description, preferring the operation's recorded tools (v7) and falling back to a
+ * `tools` collection on the event itself — which may be an array of `{ name, description }` or a record
+ * keyed by tool name (v6).
  */
-function resolveToolDescription(callId: string | undefined, toolName: string, tools: unknown): string | undefined {
-  const fromMap = callId ? toolDescriptionsByCallId.get(callId)?.get(toolName) : undefined;
-  if (fromMap) {
-    return fromMap;
+function resolveToolDescription(
+  state: OperationState | undefined,
+  toolName: string,
+  tools: unknown,
+): string | undefined {
+  const fromOperation = state?.toolDescriptions.get(toolName);
+  if (fromOperation) {
+    return fromOperation;
   }
   if (Array.isArray(tools)) {
     const match = tools.find(tool => isObjectLike(tool) && tool.name === toolName);
@@ -370,23 +346,19 @@ export function subscribeVercelAiTracingChannel(
     data => createSpanFromMessage(data, options),
     {
       // The helper ends the span; we enrich it from the settled result first (tokens, output messages,
-      // finish reasons, response model/id, provider metadata) and drop the per-operation `callId` maps.
+      // finish reasons, response model/id, provider metadata).
       beforeSpanEnd: (span, data) => {
         enrichSpanOnEnd(span, data);
         runVercelAiSpanEnd(
           span,
           'error' in data ? { error: data.error } : { response: getNonStreamResult(span, data) },
         );
-        if (data.type === 'languageModelCall') {
-          const callId = asString(data.event.callId);
-          const invokeAgentSpan = callId ? invokeAgentSpanByCallId.get(callId) : undefined;
-          if (invokeAgentSpan) {
-            copyModelCallStatus(span, invokeAgentSpan);
-          }
+        const invokeAgentSpan = streamOperationSpanByModelCallSpan.get(span);
+        if (invokeAgentSpan) {
+          copyModelCallStatus(span, invokeAgentSpan);
         }
         // The result can hold the provider request and response bodies, and spans outlive the call.
         fallbackChannelResults.delete(span);
-        clearOperationId(data);
       },
       // A streamed model call resolves before its stream is drained, so we tap the stream, keep the
       // span open, and end it (via `end`) once the final usage/finish/output chunks arrive.
@@ -416,8 +388,7 @@ function deferStreamedModelCallEnd(span: Span, data: VercelAiChannelMessage, end
     return false;
   }
 
-  const callId = asString(data.event.callId);
-  const invokeAgentSpan = callId ? invokeAgentSpanByCallId.get(callId) : undefined;
+  const invokeAgentSpan = streamOperationSpanByModelCallSpan.get(span);
   const { recordOutputs } = getRecordingOptions(
     data.event,
     invokeAgentSpan && integrationRecordingBySpan.get(invokeAgentSpan),
@@ -557,28 +528,28 @@ function startSpanFromEvent(
   const modelId = asString(event.modelId);
   const callId = asString(event.callId);
   const maxRetries = asNumber(event.maxRetries);
+  const isRoot = ROOT_OPERATION_TYPES.has(type);
+  // A child event starts while its operation span is active (the channel re-enters its context).
+  const parentSpan = isRoot ? undefined : getActiveSpan();
+  const parentState = getOperationState(parentSpan, callId);
 
-  // Harvest tool descriptions from the operation/model-call `tools` so tool spans can backfill them.
-  // Gated on `recordInputs` to match the OTel path, which only records `tool.definitions` then.
-  if (recordInputs) {
-    recordToolDescriptions(callId, event.tools);
-  }
+  // Only an operation's start event carries `providerOptions`; its model-call and tool events inherit the
+  // id from the operation span. A root operation never inherits, so a nested call (e.g. inside a tool's
+  // `execute`) is not folded into the outer conversation.
+  const conversationId = getOpenAiConversationId(event.providerOptions) ?? getSpanConversationId(parentSpan);
 
-  // Only an operation's start event carries `providerOptions`; its model-call and tool events start
-  // while the operation span is active, so they inherit the id from it. A root operation never
-  // inherits, so a nested call (e.g. inside a tool's `execute`) is not folded into the outer conversation.
-  const conversationId =
-    getOpenAiConversationId(event.providerOptions) ??
-    (ROOT_OPERATION_TYPES.has(type) ? undefined : getActiveSpanConversationId());
-
-  const functionId =
-    asString(event.functionId) ?? (ROOT_OPERATION_TYPES.has(type) ? undefined : getActiveSpanAgentFunctionId());
+  const functionId = asString(event.functionId) ?? getSpanAgentFunctionId(parentSpan);
 
   const runtimeContextAttributes =
-    (callId ? runtimeContextAttributesByCallId.get(callId) : undefined) ??
+    parentState?.runtimeContextAttributes ??
     contextAttributes(event, event.runtimeContext, VERCEL_AI_SETTINGS_CONTEXT_KEY_BASE);
-  if (callId && ROOT_OPERATION_TYPES.has(type)) {
-    runtimeContextAttributesByCallId.set(callId, runtimeContextAttributes);
+  const state =
+    parentState ??
+    (isRoot && callId ? { callId, toolDescriptions: new Map<string, string>(), runtimeContextAttributes } : undefined);
+
+  // Gated on `recordInputs` to match the OTel path, which only records `tool.definitions` then.
+  if (recordInputs) {
+    recordToolDescriptions(state, event.tools);
   }
 
   const baseAttributes: SpanAttributes = {
@@ -604,15 +575,15 @@ function startSpanFromEvent(
         event,
         baseAttributes,
         recordInputs,
-        callId,
+        state,
         type === 'streamText' || type === 'streamObject',
       );
     case 'languageModelCall':
       _INTERNAL_skipAiProviderWrapping([WORKERS_AI_INTEGRATION_NAME]);
 
-      return buildModelCallSpan(event, baseAttributes, recordInputs, callId, modelId);
+      return buildModelCallSpan(event, baseAttributes, recordInputs, state, modelId);
     case 'executeTool':
-      return buildToolSpan(event, recordInputs, conversationId, functionId, runtimeContextAttributes);
+      return buildToolSpan(event, recordInputs, state, conversationId, functionId, runtimeContextAttributes);
     case 'embed':
     case 'embedMany': {
       // `embed` carries a single `value`; `embedMany` a `values` array — both map to the embeddings input.
@@ -711,22 +682,21 @@ function buildInvokeAgentSpan(
   event: Record<string, unknown>,
   baseAttributes: SpanAttributes,
   recordInputs: boolean,
-  callId: string | undefined,
+  state: OperationState | undefined,
   isStream: boolean,
 ): Span {
   const functionId = asString(baseAttributes[GEN_AI_FUNCTION_ID]);
   const operationId = asString(event.operationId) ?? (isStream ? 'ai.streamText' : 'ai.generateText');
-  if (callId) {
-    operationIdByCallId.set(callId, { operationId, isStream });
-  }
   const span = startGenAiSpan('invoke_agent', functionId, {
     ...baseAttributes,
     [VERCEL_AI_OPERATION_ID_ATTRIBUTE]: operationId,
     [GEN_AI_RESPONSE_STREAMING]: isStream,
     ...(recordInputs ? buildInputMessageAttributes(event) : {}),
   });
-  if (isStream && callId) {
-    invokeAgentSpanByCallId.set(callId, span);
+  if (state) {
+    state.operationId = operationId;
+    state.streamSpan = isStream ? span : undefined;
+    operationStateBySpan.set(span, state);
   }
   if (functionId) {
     agentFunctionIdBySpan.set(span, functionId);
@@ -739,24 +709,28 @@ function buildModelCallSpan(
   event: Record<string, unknown>,
   baseAttributes: SpanAttributes,
   recordInputs: boolean,
-  callId: string | undefined,
+  state: OperationState | undefined,
   modelId: string | undefined,
 ): Span {
-  const parent = callId ? operationIdByCallId.get(callId) : undefined;
-  const operationId = parent
-    ? `${parent.operationId}.${parent.isStream ? 'doStream' : 'doGenerate'}`
+  const operationId = state?.operationId
+    ? `${state.operationId}.${state.streamSpan ? 'doStream' : 'doGenerate'}`
     : 'ai.generateText.doGenerate';
-  return startGenAiSpan('generate_content', modelId, {
+  const span = startGenAiSpan('generate_content', modelId, {
     ...baseAttributes,
     [VERCEL_AI_OPERATION_ID_ATTRIBUTE]: operationId,
     ...(recordInputs ? buildInputMessageAttributes(event) : {}),
     ...(recordInputs && Array.isArray(event.tools) ? { [GEN_AI_TOOL_DEFINITIONS]: stringify(event.tools) } : {}),
   });
+  if (state?.streamSpan) {
+    streamOperationSpanByModelCallSpan.set(span, state.streamSpan);
+  }
+  return span;
 }
 
 function buildToolSpan(
   event: Record<string, unknown>,
   recordInputs: boolean,
+  state: OperationState | undefined,
   conversationId: string | undefined,
   functionId: string | undefined,
   runtimeContextAttributes: SpanAttributes,
@@ -767,8 +741,7 @@ function buildToolSpan(
   const toolInput = toolCall.input ?? toolCall.args;
   // The `executeTool` event has no description; backfill it from the operation's recorded tools.
   // Gated on `recordInputs` to match the OTel path (descriptions come from the recorded tools list).
-  const description =
-    recordInputs && toolName ? resolveToolDescription(asString(event.callId), toolName, event.tools) : undefined;
+  const description = recordInputs && toolName ? resolveToolDescription(state, toolName, event.tools) : undefined;
   const span = startGenAiSpan('execute_tool', toolName, {
     [SENTRY_ORIGIN]: ORIGIN,
     ...runtimeContextAttributes,

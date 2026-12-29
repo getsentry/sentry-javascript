@@ -28,6 +28,9 @@ const DB_SYSTEM_VALUE_REDIS = 'redis';
 interface RedisCommand {
   name: string;
   args: Array<string | Buffer>;
+  resolve: (result: unknown) => void;
+  reject: (error: unknown) => void;
+  promise?: Promise<unknown>;
 }
 
 interface RedisClientLike {
@@ -36,6 +39,17 @@ interface RedisClientLike {
 
 interface IORedisCommandContext extends OrchestrionChannelContext {
   self?: RedisClientLike;
+}
+
+interface CommandOutcome {
+  result?: unknown;
+  error?: unknown;
+}
+
+interface CommandState {
+  /** Set once the command settled. */
+  outcome?: CommandOutcome;
+  onSettle?: (outcome: CommandOutcome) => void;
 }
 
 function getConnectionOptions(self: RedisClientLike | undefined): { host?: string; port?: number } {
@@ -56,6 +70,38 @@ function connectionAttributes(host: string | undefined, port: number | undefined
 // Track commands we've already traced so each logical command produces one span.
 const tracedCommands = new WeakSet<object>();
 
+const commandStates = new WeakMap<RedisCommand, CommandState>();
+
+/**
+ * Tracks when a command settles. This wraps the command's own `resolve` and `reject` because a handler on its promise
+ * would mark the promise as handled, and hide errors that the user does not handle.
+ */
+function trackCommand(command: RedisCommand): void {
+  const state: CommandState = {};
+  commandStates.set(command, state);
+  const { resolve, reject, promise } = command;
+
+  const settle = (outcome: CommandOutcome): void => {
+    if (!state.outcome) {
+      state.outcome = outcome;
+      state.onSettle?.(outcome);
+    }
+  };
+
+  command.resolve = result => {
+    // Calls `reject` if ioredis cannot transform the result.
+    resolve.call(command, result);
+    settle({ result });
+  };
+  command.reject = error => {
+    reject.call(command, error);
+    // ioredis 5 replaces the promise of a script command with one that sends the script again after this error. The app
+    // does not see the error, and the second command has its own span.
+    const isRetriedScript = command.promise !== promise && String(error).includes('NOSCRIPT');
+    settle(isRetriedScript ? {} : { error });
+  };
+}
+
 /**
  * Builds the db span for an `orchestrion:ioredis:command` payload, or returns `undefined` to skip
  * it: for a non-command payload, or the offline-queue re-send of an already-traced command.
@@ -75,6 +121,10 @@ export function startIORedisCommandSpan(
     return undefined;
   }
   tracedCommands.add(command);
+  // The app can create a command before `Sentry.init()`.
+  if (!commandStates.has(command)) {
+    trackCommand(command);
+  }
   const { host, port } = getConnectionOptions(data.self);
   const statement = defaultDbStatementSerializer(command.name, command.args ?? []);
   const { streamedName, attributes: namingAttributes } = getRedisQueryNaming(command.name, command.args ?? [], {
@@ -108,15 +158,43 @@ export function instrumentIoredis(options: RedisCacheOptions): void {
   const commandChannel = diagnosticsChannel.tracingChannel<IORedisCommandContext, IORedisCommandContext>(
     CHANNELS.IOREDIS_COMMAND,
   );
+  const commandPromiseChannel = diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(
+    CHANNELS.IOREDIS_COMMAND_PROMISE,
+  );
   const connectChannel = diagnosticsChannel.tracingChannel<IORedisCommandContext, IORedisCommandContext>(
     CHANNELS.IOREDIS_CONNECT,
   );
 
+  // A cluster replaces `reject` to retry a command, e.g. after a `MOVED` error. The command must be tracked before that,
+  // or the first error looks like the outcome of the command.
+  commandPromiseChannel.end.subscribe(data => {
+    trackCommand((data as OrchestrionChannelContext).self as RedisCommand);
+  });
+
   bindTracingChannelToSpan(commandChannel, data => startIORedisCommandSpan(data, options), {
     beforeSpanEnd(span, data) {
-      if (!('error' in data)) {
-        applyCacheResponseAttributes(span, data.result);
+      const outcome = commandStates.get(data.arguments[0] as RedisCommand)?.outcome;
+      if (outcome && !('error' in outcome)) {
+        applyCacheResponseAttributes(span, outcome.result);
       }
+    },
+    deferSpanEnd({ data, end }) {
+      const state = commandStates.get(data.arguments[0] as RedisCommand);
+      // If `sendCommand` threw, the command may never settle.
+      if ('error' in data || !state) {
+        return false;
+      }
+
+      // Do not set `data.result` here. The app gets that value if the command settles before `sendCommand` returns.
+      const onSettle = (outcome: CommandOutcome): void => end(outcome.error);
+
+      // The command can settle before `sendCommand` returns, e.g. if the connection is closed.
+      if (state.outcome) {
+        onSettle(state.outcome);
+      } else {
+        state.onSettle = onSettle;
+      }
+      return true;
     },
   });
 
