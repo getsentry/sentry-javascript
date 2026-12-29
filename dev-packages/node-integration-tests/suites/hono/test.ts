@@ -68,8 +68,8 @@ for (const { major, minNode, options } of HONO_MAJORS) {
       'scenario.mjs',
       'instrument.mjs',
       (createRunner, test, mode) => {
-        // Hono 5 ships only ES modules. On Deno the SDK does not instrument
-        // an ES module that loads through `require()`.
+        // Hono 5 ships only ES modules. Deno can `require()` them, but the SDK
+        // cannot instrument them then, so there are no spans to check.
         if (major === 5 && mode === 'cjs' && supports({ runtimes: ['deno'] })) {
           return;
         }
