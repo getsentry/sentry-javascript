@@ -73,6 +73,28 @@ describe('ioredis errors', () => {
     );
   });
 
+  createEsmAndCjsTests(__dirname, 'scenario-script.mjs', 'instrument.mjs', (createTestRunner, test) => {
+    test('ignores the error of a script that ioredis sends again', async () => {
+      await createTestRunner()
+        .expect({
+          span: container => {
+            const scripts = container.items
+              .filter(item => item.attributes[DB_QUERY_TEXT]?.value?.toString().startsWith('evalsha '))
+              .map(item => [item.status, item.attributes[SENTRY_STATUS_MESSAGE]?.value]);
+
+            expect(scripts).toEqual([
+              ['ok', undefined],
+              ['ok', undefined],
+              ['ok', undefined],
+              ['error', 'NOSCRIPT No matching script'],
+            ]);
+          },
+        })
+        .start()
+        .completed();
+    });
+  });
+
   createEsmAndCjsTests(__dirname, 'scenario-unhandled.mjs', 'instrument.mjs', (createTestRunner, test) => {
     test('reports an error that nobody handles', async () => {
       await createTestRunner()

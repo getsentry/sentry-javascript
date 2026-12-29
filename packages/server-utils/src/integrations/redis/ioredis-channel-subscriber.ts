@@ -30,6 +30,7 @@ interface RedisCommand {
   args: Array<string | Buffer>;
   resolve: (result: unknown) => void;
   reject: (error: unknown) => void;
+  promise?: Promise<unknown>;
 }
 
 interface RedisClientLike {
@@ -78,7 +79,7 @@ const commandStates = new WeakMap<RedisCommand, CommandState>();
 function trackCommand(command: RedisCommand): void {
   const state: CommandState = {};
   commandStates.set(command, state);
-  const { resolve, reject } = command;
+  const { resolve, reject, promise } = command;
 
   const settle = (outcome: CommandOutcome): void => {
     if (!state.outcome) {
@@ -94,7 +95,10 @@ function trackCommand(command: RedisCommand): void {
   };
   command.reject = error => {
     reject.call(command, error);
-    settle({ error });
+    // ioredis 5 replaces the promise of a script command with one that sends the script again after this error. The app
+    // does not see the error, and the second command has its own span.
+    const isRetriedScript = command.promise !== promise && String(error).includes('NOSCRIPT');
+    settle(isRetriedScript ? {} : { error });
   };
 }
 
