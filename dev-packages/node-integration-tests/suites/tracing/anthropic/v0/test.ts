@@ -18,9 +18,9 @@ const MESSAGE_CALLS = [
   { id: 'msg_v0_stream_helper', streaming: true },
 ];
 
-// The main suite runs on 1.x. This keeps the last 0.x version covered, including `completions`,
-// which 1.0 removed.
-describe('Anthropic integration (0.x)', () => {
+// The main suite runs on 1.x. This keeps 0.x covered, including `completions`, which 1.0 removed. `messages` moved to
+// another file after 0.32.1.
+describe.each(['0.32.1', '0.133.0'])('Anthropic integration (%s)', version => {
   afterAll(() => {
     cleanupChildProcesses();
   });
@@ -65,6 +65,6 @@ describe('Anthropic integration (0.x)', () => {
           .completed();
       });
     },
-    { additionalDependencies: { '@anthropic-ai/sdk': '0.133.0' } },
+    { additionalDependencies: { '@anthropic-ai/sdk': version } },
   );
 });

@@ -81,11 +81,6 @@ function getServerPort(server: SrvxRequestEvent['server']): number | undefined {
 }
 
 function setupH3TracingChannels(options: { middleware: boolean }): void {
-  // Bail if this is not available
-  if (!diagnosticsChannel.tracingChannel) {
-    return;
-  }
-
   bindTracingChannelToSpan(
     diagnosticsChannel.tracingChannel<H3TracingRequestEvent>('h3.request'),
     data => {
@@ -163,10 +158,6 @@ function setupH3TracingChannels(options: { middleware: boolean }): void {
 }
 
 function setupSrvxTracingChannels(): void {
-  if (!diagnosticsChannel.tracingChannel) {
-    return;
-  }
-
   // Store the parent span per-request so middleware and fetch share the same parent.
   // WeakMap ensures per-request isolation in concurrent environments and automatic cleanup.
   const requestParentSpans = new WeakMap<SrvxRequestEvent['request'], Span>();

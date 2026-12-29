@@ -47,6 +47,16 @@ export type ContentPart = {
     args?: Record<string, unknown>;
     /** Required. The name of the function to call. Matches [FunctionDeclaration.name]. */
     name?: string;
+    /** Vertex only. Argument fragments of a call streamed with `streamFunctionCallArguments`. */
+    partialArgs?: Array<{
+      jsonPath?: string;
+      stringValue?: string;
+      numberValue?: number;
+      boolValue?: boolean;
+      nullValue?: string;
+    }>;
+    /** Vertex only. Whether more fragments of this call follow. */
+    willContinue?: boolean;
   };
   /** Optional. Result of executing the [ExecutableCode]. */
   codeExecutionResult?: unknown;
