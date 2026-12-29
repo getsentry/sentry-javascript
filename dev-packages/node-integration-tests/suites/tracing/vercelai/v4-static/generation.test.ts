@@ -93,48 +93,11 @@ describe('Vercel AI integration (v4)', () => {
             expect(firstGenerateContentSpan!.attributes[SENTRY_OP].value).toBe('gen_ai.generate_content');
             expect(firstGenerateContentSpan!.attributes[GEN_AI_PROVIDER_NAME].value).toBe('mock-provider');
 
-            const secondInvokeAgentSpan = container.items.find(
-              span =>
-                span.name === 'invoke_agent' &&
-                span.attributes[GEN_AI_INPUT_MESSAGES]?.value ===
-                  '[{"role":"user","content":"Where is the second span?"}]',
-            );
-            expect(secondInvokeAgentSpan!.attributes[SENTRY_ORIGIN]).toEqual({ type: 'string', value: expectedOrigin });
-            expect(secondInvokeAgentSpan!.attributes[GEN_AI_OPERATION_NAME]).toEqual({
-              type: 'string',
-              value: 'invoke_agent',
-            });
-            expect(secondInvokeAgentSpan!.attributes[GEN_AI_USAGE_TOTAL_TOKENS]).toEqual({
-              type: 'integer',
-              value: 30,
-            });
-            expect(secondInvokeAgentSpan!.attributes[GEN_AI_USAGE_OUTPUT_TOKENS]).toEqual({
-              type: 'integer',
-              value: 20,
-            });
-            expect(secondInvokeAgentSpan!.attributes[GEN_AI_USAGE_INPUT_TOKENS]).toEqual({
-              type: 'integer',
-              value: 10,
-            });
-            expect(secondInvokeAgentSpan!.attributes[GEN_AI_REQUEST_MODEL]).toEqual({
-              type: 'string',
-              value: 'mock-model-id',
-            });
-            expect(secondInvokeAgentSpan!.status).toBe('ok');
-            expect(secondInvokeAgentSpan!.attributes[SENTRY_OP].value).toBe('gen_ai.invoke_agent');
-            expect(secondInvokeAgentSpan!.attributes[GEN_AI_OUTPUT_MESSAGES].value).toBe(
-              '[{"role":"assistant","parts":[{"type":"text","content":"Second span here!"}],"finish_reason":"stop"}]',
-            );
-
-            const secondGenerateContentSpan = container.items.find(
-              span =>
-                span.name === 'generate_content mock-model-id' &&
-                getStringAttributeValue(span.attributes[GEN_AI_OUTPUT_MESSAGES]?.value)?.includes('Second span here!'),
-            );
-            expect(secondGenerateContentSpan!.status).toBe('ok');
-            expect(secondGenerateContentSpan!.attributes[SENTRY_OP].value).toBe('gen_ai.generate_content');
-            expect(secondGenerateContentSpan!.attributes[GEN_AI_INPUT_MESSAGES]).toBeDefined();
-            expect(secondGenerateContentSpan!.attributes[GEN_AI_OUTPUT_MESSAGES].value).toContain('Second span here!');
+            // `isEnabled: true` on the second call turns on tracing, not content recording.
+            for (const span of container.items) {
+              expect(span.attributes[GEN_AI_INPUT_MESSAGES]).toBeUndefined();
+              expect(span.attributes[GEN_AI_OUTPUT_MESSAGES]).toBeUndefined();
+            }
 
             const toolInvokeAgentSpan = container.items.find(
               span => span.name === 'invoke_agent' && span.attributes[GEN_AI_USAGE_INPUT_TOKENS]?.value === 15,
@@ -234,7 +197,7 @@ describe('Vercel AI integration (v4)', () => {
             expect(firstInvokeAgentSpan!.attributes[SENTRY_OP].value).toBe('gen_ai.invoke_agent');
             expect(firstInvokeAgentSpan!.attributes['vercel.ai.operationId'].value).toBe('ai.generateText');
             expect(firstInvokeAgentSpan!.attributes[GEN_AI_OUTPUT_MESSAGES].value).toBe(
-              '[{"role":"assistant","parts":[{"type":"text","content":"First span here!"}],"finish_reason":"stop"}]',
+              '[{"role":"assistant","parts":[{"type":"text","content":"First span here!"}]}]',
             );
 
             const firstGenerateContentSpan = container.items.find(
@@ -278,8 +241,7 @@ describe('Vercel AI integration (v4)', () => {
             expect(firstGenerateContentSpan!.attributes[GEN_AI_INPUT_MESSAGES]?.value).toEqual(expect.any(String));
             expect(firstGenerateContentSpan!.attributes[GEN_AI_OUTPUT_MESSAGES]).toEqual({
               type: 'string',
-              value:
-                '[{"role":"assistant","parts":[{"type":"text","content":"First span here!"}],"finish_reason":"stop"}]',
+              value: '[{"role":"assistant","parts":[{"type":"text","content":"First span here!"}]}]',
             });
 
             const secondInvokeAgentSpan = container.items.find(
@@ -311,8 +273,7 @@ describe('Vercel AI integration (v4)', () => {
             });
             expect(secondInvokeAgentSpan!.attributes[GEN_AI_OUTPUT_MESSAGES]).toEqual({
               type: 'string',
-              value:
-                '[{"role":"assistant","parts":[{"type":"text","content":"Second span here!"}],"finish_reason":"stop"}]',
+              value: '[{"role":"assistant","parts":[{"type":"text","content":"Second span here!"}]}]',
             });
             expect(secondInvokeAgentSpan!.status).toBe('ok');
             expect(secondInvokeAgentSpan!.attributes[SENTRY_OP].value).toBe('gen_ai.invoke_agent');
@@ -347,7 +308,7 @@ describe('Vercel AI integration (v4)', () => {
             expect(toolInvokeAgentSpan!.attributes[SENTRY_OP].value).toBe('gen_ai.invoke_agent');
             expect(toolInvokeAgentSpan!.attributes[GEN_AI_OUTPUT_MESSAGES]).toEqual({
               type: 'string',
-              value: `[{"role":"assistant","parts":[{"type":"text","content":"Tool call completed!"},{"type":"tool_call","id":"call-1","name":"getWeather","arguments":"${toolCallArgs}"}],"finish_reason":"tool_call"}]`,
+              value: `[{"role":"assistant","parts":[{"type":"text","content":"Tool call completed!"},{"type":"tool_call","id":"call-1","name":"getWeather","arguments":"${toolCallArgs}"}]}]`,
             });
 
             const toolGenerateContentSpan = container.items.find(

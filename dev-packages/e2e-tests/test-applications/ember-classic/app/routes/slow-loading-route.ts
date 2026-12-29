@@ -3,7 +3,7 @@ import { instrumentRoutePerformance } from '@sentry/ember';
 
 import timeout from '../helpers/utils';
 
-const SLOW_TRANSITION_WAIT = 1500;
+const SLOW_TRANSITION_WAIT = 750;
 
 class SlowDefaultLoadingRoute extends Route {
   public beforeModel(): Promise<void> {

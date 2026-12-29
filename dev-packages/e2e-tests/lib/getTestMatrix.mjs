@@ -130,6 +130,7 @@ function addIncludesForTestApp(testApp, includes, { variant }) {
   const variants = packageJson.sentryTest?.[VARIANT_FIELDS[variant]] || [];
   const baseInclude = {
     'test-application': testApp,
+    'needs-browser': packageJson.sentryTest?.['needs-browser'] !== false,
     ...(packageJson.sentryTest?.needsSecrets ? { 'needs-secrets': true } : {}),
   };
 

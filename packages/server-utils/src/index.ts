@@ -81,6 +81,7 @@ export { lruMemoizerIntegration } from './integrations/lru-memoizer';
 export { mongoIntegration } from './integrations/mongodb';
 export { mongooseIntegration } from './integrations/mongoose';
 export { mistralAIIntegration } from './integrations/mistral';
+export { openRouterIntegration } from './integrations/openrouter';
 export { groqIntegration } from './integrations/groq';
 export { togetherAIIntegration } from './integrations/together-ai';
 export { typesafeIntegration } from './integrations/typesafe';

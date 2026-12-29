@@ -26,7 +26,7 @@ test.describe('server-side errors', () => {
         'user-agent': expect.any(String),
       }),
       method: 'GET',
-      url: 'https://localhost:3030/universal-load-error',
+      url: 'http://localhost:3030/universal-load-error',
     });
   });
 
@@ -54,7 +54,7 @@ test.describe('server-side errors', () => {
         'user-agent': expect.any(String),
       }),
       method: 'GET',
-      url: 'https://localhost:3030/server-load-error',
+      url: 'http://localhost:3030/server-load-error',
     });
   });
 
@@ -84,7 +84,7 @@ test.describe('server-side errors', () => {
         accept: expect.any(String),
       }),
       method: 'GET',
-      url: 'https://localhost:3030/server-route-error',
+      url: 'http://localhost:3030/server-route-error',
     });
   });
 });

@@ -23,6 +23,12 @@ export class AppController {
     return firstValueFrom(this.client.send({ cmd: 'exception' }, { id }));
   }
 
+  @Get('test-microservice-rpc-exception/:id')
+  async testMicroserviceRpcException(@Param('id') id: string) {
+    // Without the catch, this HTTP handler would throw the error reply, and that is a second error to report.
+    return firstValueFrom(this.client.send({ cmd: 'rpc-exception' }, { id })).catch(errorReply => ({ errorReply }));
+  }
+
   @Get('test-microservice-manual-capture')
   async testMicroserviceManualCapture() {
     return firstValueFrom(this.client.send({ cmd: 'manual-capture' }, {}));

@@ -22,9 +22,11 @@ import { nextjsClientStackFrameNormalizationIntegration } from './clientNormaliz
 import { getServerTimingRelease } from './release';
 import { createNextRouteProvider } from './routing/routeProvider';
 import { applyTunnelRouteOption } from './tunnelRoute';
+import { tagTurbopackRuntime } from './turbopackRuntimeMetadata';
 
 export * from '@sentry/react';
 export * from '../common';
+export * from './serverWrapperShims';
 export { captureUnderscoreErrorException } from '../common/pages-router-instrumentation/_error';
 
 export { browserTracingIntegration } from './browserTracingIntegration';
@@ -110,6 +112,7 @@ export function init(userOptions: BrowserOptions): Client | undefined {
     // @ts-expect-error `process.turbopack` is a magic string that will be replaced by Next.js
     if (process.turbopack) {
       getGlobalScope().setTag('turbopack', true);
+      tagTurbopackRuntime();
     }
   } catch {
     // Noop

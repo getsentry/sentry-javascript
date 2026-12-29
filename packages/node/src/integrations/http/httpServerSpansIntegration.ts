@@ -33,6 +33,7 @@ import type { Event, Integration, IntegrationFn, Span, SpanAttributes, SpanStatu
 import type { HttpIncomingMessage, HttpServerResponse } from '@sentry/core/server';
 import {
   DEFAULT_IGNORE_STATUS_CODES,
+  filterCollectedUserAgent,
   getClientIPAddress,
   processHttpServerTransactionEvent,
 } from '@sentry/core/server';
@@ -49,6 +50,8 @@ import {
   stripUrlQueryAndFragment,
   isTracingSuppressed,
   bindScopeToEmitter,
+  getCurrentScope,
+  getIsolationScope,
   startSpanManual,
   getUrlFragment,
   getUrlQuery,
@@ -187,7 +190,7 @@ const _httpServerSpansIntegration = ((options: HttpServerSpansIntegrationOptions
                 [URL_QUERY]: filterCollectedUrlQuery(query, client),
                 [URL_FRAGMENT]: filterCollectedUrlFragment(fragment, client),
                 [HTTP_REQUEST_METHOD]: normalizedRequest.method,
-                [USER_AGENT_ORIGINAL]: userAgent,
+                [USER_AGENT_ORIGINAL]: filterCollectedUserAgent(userAgent, client),
                 [URL_SCHEME]: scheme,
                 [SERVER_ADDRESS]: hostname,
                 [NETWORK_PROTOCOL_NAME]: 'http',
@@ -204,8 +207,10 @@ const _httpServerSpansIntegration = ((options: HttpServerSpansIntegrationOptions
                 () => undefined,
               );
 
-              bindScopeToEmitter(request);
-              bindScopeToEmitter(response);
+              const scope = getCurrentScope();
+              const isolationScope = getIsolationScope();
+              bindScopeToEmitter(request, scope, isolationScope);
+              bindScopeToEmitter(response, scope, isolationScope);
 
               // Ensure we only end the span once
               // E.g. error can be emitted before close is emitted

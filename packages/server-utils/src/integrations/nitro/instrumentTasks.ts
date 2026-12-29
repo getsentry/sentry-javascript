@@ -66,7 +66,12 @@ export function instrumentNitroTasks(tasks: NitroTaskRegistry, scheduledTasks: N
                   return withMonitor(
                     event.name,
                     runAndCapture,
-                    cron ? getCronMonitorConfig(cron, undefined, 'croner') : undefined,
+                    cron
+                      ? getCronMonitorConfig(cron, undefined, 'croner', expression => {
+                          // Cloudflare numbers weekdays from Sunday = 1, while Croner uses Sunday = 0.
+                          return !event.context.cloudflare || !/\d/.test(expression.trim().split(/\s+/).at(-1) ?? '');
+                        })
+                      : undefined,
                   );
                 }
               : runAndCapture;

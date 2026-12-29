@@ -13,6 +13,3 @@ Sentry.init({
 Sentry.startSpan({ name: 'sampled via tracesSampleRate fallback' }, () => {
   // no-op
 });
-
-// eslint-disable-next-line @typescript-eslint/no-floating-promises
-Sentry.flush();

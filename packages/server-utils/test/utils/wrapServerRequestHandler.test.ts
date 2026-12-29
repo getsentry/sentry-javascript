@@ -3,8 +3,9 @@ import {
   SENTRY_KIND,
   SENTRY_SEGMENT_NAME_SOURCE,
   URL_PATH_PARAMETER_KEY_BASE,
+  USER_AGENT_ORIGINAL,
 } from '@sentry/conventions/attributes';
-import type { Event } from '@sentry/core';
+import type { DataCollection, Event } from '@sentry/core';
 import { getIsolationScope, Scope, setCurrentClient, withIsolationScope } from '@sentry/core';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { setAsyncLocalStorageAsyncContextStrategy } from '../../src/async-context';
@@ -17,6 +18,7 @@ const MECHANISM = { handled: false, type: 'auto.http.test' };
 function setup(
   options: ServerRequestHandlerConfig['options'] = {},
   extra: Partial<ServerRequestHandlerConfig> = {},
+  dataCollection?: DataCollection,
 ): {
   events: Event[];
   transactions: Event[];
@@ -28,6 +30,7 @@ function setup(
     getDefaultTestClientOptions({
       dsn: 'https://public@dsn.ingest.sentry.io/1337',
       tracesSampleRate: 1,
+      dataCollection,
       beforeSend: event => {
         events.push(event);
         return null;
@@ -244,6 +247,17 @@ describe('wrapServerRequestHandler', () => {
     await vi.waitFor(() => expect(transactions).toHaveLength(1));
 
     expect(transactions[0]?.contexts?.trace?.data?.[SENTRY_KIND]).toBe('server');
+  });
+
+  it('does not set the user agent when request headers are not collected', async () => {
+    const { transactions, serve } = setup({}, {}, { httpHeaders: { request: false } });
+
+    const request = new Request('https://example.com/users', { headers: { 'user-agent': 'curl/8.7.1' } });
+    const response = await serve(request, () => new Response('ok'));
+    expect(await response.text()).toBe('ok');
+    await vi.waitFor(() => expect(transactions).toHaveLength(1));
+
+    expect(transactions[0]?.contexts?.trace?.data?.[USER_AGENT_ORIGINAL]).toBeUndefined();
   });
 
   it('keeps every Set-Cookie header of the response', async () => {

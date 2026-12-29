@@ -497,7 +497,7 @@ function enrichInvokeAgentFromStream(span: Span, final: StreamedModelCallResult,
 
   if (recordOutputs) {
     const parts = partsFromTextAndToolCalls(final.text, final.toolCalls);
-    const outputMessages = buildOutputMessages(parts, getFinishReason({ finishReason: final.finishReason }));
+    const outputMessages = buildOutputMessages(parts);
     if (outputMessages) {
       span.setAttribute(GEN_AI_OUTPUT_MESSAGES, outputMessages);
     }
@@ -540,7 +540,10 @@ export function createSpanFromMessage(
   if (span) {
     integrationRecordingBySpan.set(span, integrationRecording);
     runGenAiSpanStart(channelOptions, span, call);
-    spanEndHooks.set(span, result => runGenAiSpanEnd(channelOptions, span, call, result));
+    spanEndHooks.set(span, result => {
+      const toolError = type === 'executeTool' ? getToolErrorOutput(result.response) : undefined;
+      runGenAiSpanEnd(channelOptions, span, call, toolError ? { error: toolError.error } : result);
+    });
   }
   return span;
 }
@@ -805,12 +808,12 @@ export function enrichSpanOnEnd(span: Span, data: VercelAiChannelMessage): void 
     // From V5 on, tool errors are not rejected (so the `error` channel verb never fires) — they
     // surface as `tool-error` content on the resolved result. Mirror the OTel path by marking the
     // span and capturing the error, which carry the failure instead of the result attribute.
-    const output = isObjectLike(result.output) ? result.output : undefined;
-    if (output?.type === 'tool-error') {
-      captureToolError(span, data, output.error);
+    const toolError = getToolErrorOutput(result);
+    if (toolError) {
+      captureToolError(span, data, toolError.error);
       return;
     }
-    markMcpToolError(span, output);
+    markMcpToolError(span, result.output);
     if (recordOutputs) {
       span.setAttribute(GEN_AI_TOOL_CALL_RESULT, stringify(result.output ?? result));
     }
@@ -848,7 +851,7 @@ export function enrichSpanOnEnd(span: Span, data: VercelAiChannelMessage): void 
   span.setAttributes(getProviderOnlyAttributes(providerMetadata, type));
 
   if (recordOutputs) {
-    const outputMessages = getOutputMessages(type, result, finishReason, data.event);
+    const outputMessages = getOutputMessages(type, result, data.event);
     if (outputMessages) {
       span.setAttribute(GEN_AI_OUTPUT_MESSAGES, outputMessages);
     }
@@ -871,7 +874,6 @@ export function markMcpToolError(span: Span, output: unknown): void {
 function getOutputMessages(
   type: ChannelEventType,
   result: Record<string, unknown>,
-  finishReason: string | undefined,
   event: Record<string, unknown>,
 ): string | undefined {
   if (type === 'experimental_evaluate' || type === 'experimental_decide') {
@@ -888,7 +890,7 @@ function getOutputMessages(
     type === 'languageModelCall' && Array.isArray(result.content)
       ? partsFromContent(result.content)
       : partsFromTextAndToolCalls(result.text, result.toolCalls);
-  return buildOutputMessages(parts, finishReason);
+  return buildOutputMessages(parts);
 }
 
 /** `state` can hold file parts, which keep their place without their bytes. */
@@ -940,11 +942,6 @@ function withProviderAnswerFields(result: Record<string, unknown>): unknown {
     } = answer;
     return { ...answer, confidence, legend };
   });
-}
-
-/** Maps a Vercel AI finish reason to the OTel `gen_ai.output.messages` form (`tool-calls` → `tool_call`). */
-function normalizeFinishReason(finishReason: string | undefined): string {
-  return finishReason === 'tool-calls' ? 'tool_call' : (finishReason ?? 'stop');
 }
 
 /** Reads the finish reason from a result — a string on top-level results, `{ unified }` on model calls. */
@@ -1076,14 +1073,11 @@ function cacheTokens(usage: Record<string, unknown>): { cacheRead?: number; cach
   };
 }
 
-function buildOutputMessages(
-  parts: Array<Record<string, unknown>>,
-  finishReason: string | undefined,
-): string | undefined {
+function buildOutputMessages(parts: Array<Record<string, unknown>>): string | undefined {
   if (!parts.length) {
     return undefined;
   }
-  return stringify([{ role: 'assistant', parts, finish_reason: normalizeFinishReason(finishReason) }]);
+  return stringify([{ role: 'assistant', parts }]);
 }
 
 function toolCallPart(toolCall: Record<string, unknown>): Record<string, unknown> {
@@ -1124,6 +1118,11 @@ function partsFromTextAndToolCalls(text: unknown, toolCalls: unknown): Array<Rec
     }
   }
   return parts;
+}
+
+function getToolErrorOutput(result: unknown): Record<string, unknown> | undefined {
+  const output = isObjectLike(result) ? result.output : undefined;
+  return isObjectLike(output) && output.type === 'tool-error' ? output : undefined;
 }
 
 /** Marks the span of a tool that threw as failed, with the error's name as `error.type`. */
@@ -1182,10 +1181,8 @@ function getRecordingOptions(
  * wins, then the per-call `experimental_telemetry.recordInputs/recordOutputs` flag the AI SDK forwards
  * on the channel event, then the global `dataCollection.genAI` default.
  *
- * NOTE: the OTel integration also defaults recording to `true` for a call with
- * `experimental_telemetry: { isEnabled: true }`. The `ai:telemetry` channel does not expose `isEnabled`
- * (nor a resolved recording flag), so that per-call default cannot be reproduced here — v7 users who
- * want inputs/outputs recorded must enable `dataCollection.genAI` or set `recordInputs`/`recordOutputs`.
+ * NOTE: the OTel integration also defaulted recording to `true` for a call with
+ * `experimental_telemetry: { isEnabled: true }`. We do not, because that flag only asks for tracing.
  *
  * Under `eveMode` (set by `eveIntegration()`) the per-call flag is eve's blanket framework default
  * rather than an end-user decision, so it is skipped: an explicit `dataCollection.genAI` still wins,

@@ -210,6 +210,20 @@ describe.runIf(supports({ min: 22 }))('pi-durable integration', () => {
             expect(fork.parent_span_id).toBe(parent.span_id);
             expect(child.parent_span_id).toBe(fork.span_id);
             expect(fork.attributes[GEN_AI_TOOL_CALL_RESULT]?.value).toBe('Answer: Forked task.');
+            // A subagent joins the conversation that the app set for the run that started it.
+            for (const span of spans) {
+              expect(span.attributes[GEN_AI_CONVERSATION_ID]?.value).toBe('TICKET-1');
+            }
+          },
+        })
+        .expect({
+          span: container => {
+            // An id that a tool sets before it submits wins over the one of its run.
+            const [parent, child] = [true, false].map(isSegment =>
+              container.items.find(span => span.name === 'invoke_agent' && span.is_segment === isSegment),
+            );
+            expect(parent?.attributes[GEN_AI_CONVERSATION_ID]?.value).toBe('TICKET-1');
+            expect(child?.attributes[GEN_AI_CONVERSATION_ID]?.value).toBe('TICKET-2');
           },
         })
         .expect({
@@ -261,11 +275,12 @@ describe.runIf(supports({ min: 22 }))('pi-durable integration', () => {
         .expect(expectRun)
         .expect(expectRun)
         .expect(expectRun)
+        .expect(expectRun)
         .start()
         .completed();
 
-      // `delegate` and `fork_delegate` each start one subagent.
-      expect(subagents).toHaveLength(2);
+      // Two `delegate` calls and one `fork_delegate` call each start one subagent.
+      expect(subagents).toHaveLength(3);
       for (const { parentSpanId, segmentSpanId } of subagents) {
         expect(parentSpanId).toBe(segmentSpanId);
       }
@@ -288,11 +303,9 @@ describe.runIf(supports({ min: 22 }))('pi-durable integration', () => {
             expect(JSON.parse(String(chats[0]!.attributes[GEN_AI_INPUT_MESSAGES]?.value))[0].parts[0].content).toBe(
               'request A',
             );
-            // The run's own conversation id, not the one the request set on its scope.
-            const conversationId = agent.attributes[GEN_AI_CONVERSATION_ID]?.value;
-            expect(conversationId).toMatch(UUID);
+            // The conversation id is the one part of the request's scope that the run takes over.
             for (const span of spans) {
-              expect(span.attributes[GEN_AI_CONVERSATION_ID]?.value).toBe(conversationId);
+              expect(span.attributes[GEN_AI_CONVERSATION_ID]?.value).toBe('scope-of-request A');
               expect(span.attributes['request']).toBeUndefined();
             }
             expect(
@@ -310,10 +323,8 @@ describe.runIf(supports({ min: 22 }))('pi-durable integration', () => {
             expect(JSON.parse(String(chats[0]!.attributes[GEN_AI_INPUT_MESSAGES]?.value))[0].parts[0].content).toBe(
               'request B',
             );
-            const conversationId = agent.attributes[GEN_AI_CONVERSATION_ID]?.value;
-            expect(conversationId).toMatch(UUID);
             for (const span of spans) {
-              expect(span.attributes[GEN_AI_CONVERSATION_ID]?.value).toBe(conversationId);
+              expect(span.attributes[GEN_AI_CONVERSATION_ID]?.value).toBe('scope-of-request B');
               expect(span.attributes['request']).toBeUndefined();
             }
             expect(
@@ -347,9 +358,9 @@ describe.runIf(supports({ min: 22 }))('pi-durable integration', () => {
   });
 
   createEsmTests(__dirname, 'scenario-propagation.mjs', 'instrument.mjs', (createRunner, test) => {
-    test('continues the trace of the request that submitted the input, also after a restart', async () => {
+    test('continues the trace and conversation of the request that submitted the input, also after a restart', async () => {
       const requests = new Map<string, { traceId: string; spanId: string }>();
-      const runs: Array<{ traceId: string; parentSpanId?: string }> = [];
+      const runs: Array<{ traceId: string; parentSpanId?: string; conversationId: unknown }> = [];
 
       const runner = createRunner();
       const submitSpansPromise = runner.collectStreamedSpans(
@@ -364,7 +375,11 @@ describe.runIf(supports({ min: 22 }))('pi-durable integration', () => {
       const spans = [...(await submitSpansPromise), ...(await restartSpansPromise)];
       for (const span of spans.filter(item => item.is_segment)) {
         if (span.name === 'invoke_agent') {
-          runs.push({ traceId: span.trace_id, parentSpanId: span.parent_span_id });
+          runs.push({
+            traceId: span.trace_id,
+            parentSpanId: span.parent_span_id,
+            conversationId: span.attributes[GEN_AI_CONVERSATION_ID]?.value,
+          });
         } else {
           requests.set(span.name, { traceId: span.trace_id, spanId: span.span_id });
         }
@@ -374,8 +389,8 @@ describe.runIf(supports({ min: 22 }))('pi-durable integration', () => {
       expect(requests.get('restart-request')!.traceId).not.toBe(submit.traceId);
       // The run the first Harness started, and the one the second Harness started from storage.
       expect(runs).toEqual([
-        { traceId: submit.traceId, parentSpanId: submit.spanId },
-        { traceId: submit.traceId, parentSpanId: submit.spanId },
+        { traceId: submit.traceId, parentSpanId: submit.spanId, conversationId: 'TICKET-1' },
+        { traceId: submit.traceId, parentSpanId: submit.spanId, conversationId: 'TICKET-1' },
       ]);
     });
   });

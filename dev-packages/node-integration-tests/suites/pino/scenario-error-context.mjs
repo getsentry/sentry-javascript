@@ -23,4 +23,4 @@ setTimeout(() => {
     firstProblem();
     secondProblem();
   });
-}, 500);
+});

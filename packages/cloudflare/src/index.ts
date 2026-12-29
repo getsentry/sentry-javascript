@@ -190,6 +190,7 @@ export {
   mastraIntegration,
   mcpServerIntegration,
   mistralAIIntegration,
+  openRouterIntegration,
   mongoIntegration,
   mongooseIntegration,
   mysql2Integration,

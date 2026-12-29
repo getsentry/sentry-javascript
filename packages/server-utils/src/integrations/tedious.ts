@@ -173,6 +173,9 @@ function subscribeQuery(channelName: string, operation: string): void {
       onlyIfParent: true,
     });
 
+    const originalCallback = request.callback;
+    let wrappedCallback: UnknownFunction | undefined;
+
     const endSpan = once((err?: { message?: string }): void => {
       request.removeListener('done', incrementStatementCount);
       request.removeListener('doneInProc', incrementStatementCount);
@@ -180,6 +183,10 @@ function subscribeQuery(channelName: string, operation: string): void {
       request.removeListener('row', countReturnedRow);
       request.removeListener('error', endSpan);
       connection.removeListener('end', endSpan);
+      // A prepared request is executed many times, so a wrapper that stays would be wrapped again each time.
+      if (wrappedCallback && request.callback === wrappedCallback) {
+        request.callback = originalCallback;
+      }
 
       span.setAttribute('tedious.procedure_count', procCount);
       span.setAttribute('tedious.statement_count', statementCount);
@@ -200,9 +207,8 @@ function subscribeQuery(channelName: string, operation: string): void {
     // tedious invokes `request.callback` when the request settles (passing the error, if any). Wrapping it
     // here (at `start`, before the method body dispatches) is the completion signal. A failed non-preparing
     // request reports its error only through this callback, not via an `'error'` event.
-    if (typeof request.callback === 'function') {
-      const originalCallback = request.callback;
-      request.callback = function (this: unknown, ...args: unknown[]): unknown {
+    if (typeof originalCallback === 'function') {
+      wrappedCallback = function (this: unknown, ...args: unknown[]): unknown {
         const [err] = args;
         // Not the callback's `rowCount`: it also counts the rows a write affected.
         if (!err && operation !== 'execBulkLoad' && operation !== 'prepare') {
@@ -212,6 +218,7 @@ function subscribeQuery(channelName: string, operation: string): void {
 
         return originalCallback.apply(this, args);
       };
+      request.callback = wrappedCallback;
     }
   });
 }

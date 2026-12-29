@@ -2,9 +2,44 @@
 
 ## Unreleased
 
+### Important Changes
+
+- **fix(nuxt): Capture SSR errors on the Vite server ([#27691](https://github.com/getsentry/sentry-javascript/pull/27691))**
+
+  If your app uses the experimental Nuxt Vite server (`server.builder: 'vite'`), Sentry now receives errors that make a page fail during server-side rendering. With the default Nitro server, this already worked.
+
+- **feat(core): Add `dataCollection.hostName` and deprecate `includeServerName` ([#27922](https://github.com/getsentry/sentry-javascript/pull/27922))**
+
+  The new `dataCollection.hostName` option controls whether server SDKs send the machine's host name as `server_name` on events and as `server.address` on logs and metrics. It defaults to `true`. Set it to `false` if the host name can identify a user, for example in a CLI app:
+
+  ```js
+  Sentry.init({
+    dataCollection: { hostName: false },
+  });
+  ```
+
+  A server name that you set with the `serverName` option or the `SENTRY_NAME` environment variable is always sent. `includeServerName` is deprecated and will be removed in v12. It now behaves like `dataCollection.hostName`, so `includeServerName: false` no longer drops a server name that you set. In `@sentry/deno`, `includeServerName: false` now also stops the SDK from sending the host name. Before, Deno ignored this option and always sent `Deno.hostname()`.
+
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 
-Work in this release was contributed by @anonrig. Thank you for your contribution!
+Work in this release was contributed by @Mathe-S, @hanneslipusch, and @okxint. Thank you for your contributions!
+
+### Important Changes
+
+- **feat(nestjs): Capture unhandled HTTP and RPC errors automatically ([#27723](https://github.com/getsentry/sentry-javascript/pull/27723))**
+
+  `@sentry/nestjs` now reports unhandled errors in HTTP and microservice (RPC) handlers without `SentryGlobalFilter`.
+  `HttpException`, `RpcException` and errors that Nest answers with a 4xx status are not reported.
+
+- **feat(astro): Deprecate `trackClientIp` ([#27786](https://github.com/getsentry/sentry-javascript/pull/27786))**
+
+  The `trackClientIp` option of `handleRequest` is deprecated and will be removed in v12. To stop the SDK from collecting the client IP address, set `dataCollection: { userInfo: false }` in your server `Sentry.init()`. `trackClientIp: false` alone does not do that, because it only controls the `setUser` call of the middleware.
+
+- **fix(server-utils): Respect `dataCollection.genAI` for Vercel AI calls with `isEnabled: true` ([#27787](https://github.com/getsentry/sentry-javascript/pull/27787))**
+
+  With `ai` v4 to v6, `experimental_telemetry: { isEnabled: true }` no longer records prompts and replies when `dataCollection.genAI` is off. To record them for a single call, set `recordInputs: true` and `recordOutputs: true` on that call.
+
+Work in this release was contributed by @anonrig and @alanchan-io. Thank you for your contributions!
 
 ## 11.29.0
 

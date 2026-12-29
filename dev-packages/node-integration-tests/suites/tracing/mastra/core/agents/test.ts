@@ -1,5 +1,6 @@
 import {
   GEN_AI_AGENT_NAME,
+  GEN_AI_COST_TOTAL_TOKENS,
   GEN_AI_INPUT_MESSAGES,
   GEN_AI_OPERATION_NAME,
   GEN_AI_OUTPUT_MESSAGES,
@@ -102,13 +103,24 @@ describe.runIf(supports({ min: 22 }))('Mastra integration', () => {
               expect(container.items.find(span => span.is_segment && span.name === 'mastra-test')).toBeDefined();
               const spans = container.items.filter(span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.mastra');
               const agentSpan = spans.find(span => span.name === 'invoke_agent weather_agent')!;
-              expect(agentSpan.attributes[GEN_AI_SYSTEM_INSTRUCTIONS].value).toBe('You report the weather.');
-              expect(agentSpan.attributes[GEN_AI_INPUT_MESSAGES].value).toContain('What is the weather in Berlin?');
-              expect(agentSpan.attributes[GEN_AI_OUTPUT_MESSAGES].value).toContain('It is 22C in Berlin.');
+              expect(JSON.parse(String(agentSpan.attributes[GEN_AI_SYSTEM_INSTRUCTIONS].value))).toEqual([
+                { type: 'text', content: 'You report the weather.' },
+              ]);
 
               const chatSpan = spans.find(span => span.name === 'chat gpt-4o-mini')!;
-              expect(chatSpan.attributes[GEN_AI_INPUT_MESSAGES].value).toContain('What is the weather in Berlin?');
-              expect(chatSpan.attributes[GEN_AI_OUTPUT_MESSAGES].value).toContain('It is 22C in Berlin.');
+              const prompt = { role: 'user', parts: [{ type: 'text', content: 'What is the weather in Berlin?' }] };
+              const reply = { type: 'text', content: 'It is 22C in Berlin.' };
+              expect(JSON.parse(String(agentSpan.attributes[GEN_AI_INPUT_MESSAGES].value))).toEqual([prompt]);
+              expect(JSON.parse(String(chatSpan.attributes[GEN_AI_INPUT_MESSAGES].value))).toEqual([
+                { role: 'system', parts: [{ type: 'text', content: 'You report the weather.' }] },
+                prompt,
+              ]);
+              expect(JSON.parse(String(agentSpan.attributes[GEN_AI_OUTPUT_MESSAGES].value))).toEqual([
+                { role: 'assistant', parts: [reply] },
+              ]);
+              expect(JSON.parse(String(chatSpan.attributes[GEN_AI_OUTPUT_MESSAGES].value))).toEqual([
+                { role: 'assistant', parts: [{ type: 'reasoning', content: 'Check the forecast.' }, reply] },
+              ]);
             },
           })
           .start()
@@ -130,6 +142,7 @@ describe.runIf(supports({ min: 22 }))('Mastra integration', () => {
               const spans = container.items.filter(span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.mastra');
               expect(spans.map(span => span.name).sort()).toEqual([
                 'chat gpt-4o-mini',
+                'chat gpt-4o-nano',
                 'execute_tool get_weather',
                 'invoke_agent weather_agent',
               ]);
@@ -145,6 +158,12 @@ describe.runIf(supports({ min: 22 }))('Mastra integration', () => {
 
               const chatSpan = spans.find(span => span.name === 'chat gpt-4o-mini')!;
               expect(toolSpan.parent_span_id).toBe(chatSpan.span_id);
+              expect(chatSpan.attributes[GEN_AI_AGENT_NAME].value).toBe('weather_agent');
+
+              // Mastra gives a model call inside a tool the tool's entity, so the agent comes from an ancestor.
+              const toolChatSpan = spans.find(span => span.name === 'chat gpt-4o-nano')!;
+              expect(toolChatSpan.parent_span_id).toBe(toolSpan.span_id);
+              expect(toolChatSpan.attributes[GEN_AI_AGENT_NAME].value).toBe('weather_agent');
 
               const agentSpan = spans.find(span => span.name === 'invoke_agent weather_agent')!;
               expect(agentSpan.attributes[GEN_AI_TOOL_DEFINITIONS].value).toContain('get_weather');
@@ -171,11 +190,38 @@ describe.runIf(supports({ min: 22 }))('Mastra integration', () => {
               const segment = container.items.find(span => span.is_segment && span.name === 'mastra-test');
               expect(segment).toBeDefined();
               const spans = container.items.filter(span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.mastra');
-              expect(spans.map(span => span.name)).toEqual(['invoke_agent math_workflow']);
+              expect(spans.map(span => span.name).sort()).toEqual(['chat gpt-4o-mini', 'invoke_agent math_workflow']);
 
-              const workflowSpan = spans[0]!;
+              const workflowSpan = spans.find(span => span.name === 'invoke_agent math_workflow')!;
               expect(workflowSpan.attributes[SENTRY_OP].value).toBe(GEN_AI_INVOKE_AGENT);
               expect(workflowSpan.attributes[GEN_AI_PIPELINE_NAME].value).toBe('math_workflow');
+              expect(workflowSpan.attributes[GEN_AI_AGENT_NAME]).toBeUndefined();
+
+              const chatSpan = spans.find(span => span.name === 'chat gpt-4o-mini')!;
+              expect(chatSpan.parent_span_id).toBe(workflowSpan.span_id);
+              expect(chatSpan.attributes[GEN_AI_AGENT_NAME]).toBeUndefined();
+            },
+          })
+          .start()
+          .completed();
+      });
+    },
+    MASTRA_DEPENDENCIES,
+  );
+
+  createEsmAndCjsTests(
+    join(__dirname, '../..'),
+    'scenario-provider-cost.mjs',
+    'instrument.mjs',
+    (createRunner, test) => {
+      test('records the cost Vercel AI Gateway reports on the chat span', async () => {
+        await createRunner()
+          .expect({
+            span: container => {
+              const chatSpan = container.items.find(
+                span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.mastra' && span.name === 'chat gpt-4o-mini',
+              );
+              expect(chatSpan?.attributes[GEN_AI_COST_TOTAL_TOKENS]?.value).toBe(0.00042);
             },
           })
           .start()

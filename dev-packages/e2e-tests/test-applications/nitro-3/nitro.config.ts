@@ -7,5 +7,7 @@ export default withSentryConfig(
     serverDir: './server',
     experimental: { tasks: true },
     scheduledTasks: { '0 5 * * *': ['test-error', 'test-success'] },
+    // `@sentry/nitro` traces the cache through unstorage, which Nitro only uses for the cache with the `kv` driver.
+    cache: { driver: 'kv' },
   }),
 );

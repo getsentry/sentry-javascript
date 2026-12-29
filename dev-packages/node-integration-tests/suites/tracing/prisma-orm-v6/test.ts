@@ -22,7 +22,7 @@ describeWithDockerCompose('Prisma ORM v6 Tests', { workingDirectory: [__dirname]
     'scenario.mjs',
     'instrument.mjs',
     (createRunner, test) => {
-      test('should instrument PostgreSQL queries from Prisma ORM', { timeout: 75_000 }, async () => {
+      test('should instrument PostgreSQL queries from Prisma ORM', async () => {
         await createRunner()
           .expect({
             span: container => {

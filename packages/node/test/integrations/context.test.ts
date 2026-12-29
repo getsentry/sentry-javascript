@@ -8,7 +8,6 @@ import {
   getDynamicSpanAttributes,
   nodeContextIntegration,
 } from '../../src/integrations/context';
-import { conditionalTest } from '../helpers/conditional';
 
 vi.mock('node:os', async () => {
   const original = await vi.importActual('node:os');
@@ -24,15 +23,12 @@ describe('Context', () => {
       vi.clearAllMocks();
     });
 
-    conditionalTest({ min: 22 })(
-      'returns free_memory if process.availableMemory is defined and returns a valid value',
-      () => {
-        const appContext = getAppContext();
-        expect(appContext.free_memory).toEqual(expect.any(Number));
-      },
-    );
+    it('returns free_memory if process.availableMemory is defined and returns a valid value', () => {
+      const appContext = getAppContext();
+      expect(appContext.free_memory).toEqual(expect.any(Number));
+    });
 
-    conditionalTest({ min: 22 })('returns no free_memory if process.availableMemory ', () => {
+    it('returns no free_memory if process.availableMemory ', () => {
       vi.spyOn(process as any, 'availableMemory').mockReturnValue(undefined as unknown as number);
       const appContext = getAppContext();
       expect(appContext.free_memory).toBeUndefined();

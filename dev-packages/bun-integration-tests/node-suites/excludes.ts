@@ -32,6 +32,7 @@ const NO_HTTP_SERVER_SPANS = [
   'suites/sessions/**',
   'suites/tracing/envelope-header/incoming-trace-without-dsc/test.ts',
   'suites/tracing/envelope-header/sampleRate-propagation/test.ts',
+  'suites/tracing/http-server-listener-isolation/test.ts',
   'suites/tracing/httpIntegration-streamed/test.ts',
   'suites/tracing/httpIntegration/test.ts',
   'suites/tracing/httpServerSpans-unrouted/test.ts',
@@ -69,6 +70,7 @@ const NO_FETCH_INSTRUMENTATION = [
   'suites/tracing/requests/fetch-sampled-no-active-span/test.ts',
   'suites/tracing/requests/fetch-sentry-requests/test.ts',
   'suites/tracing/requests/fetch-unsampled/test.ts',
+  'suites/tracing/requests/spotlight-no-dsn/test.ts',
   'suites/tracing/requests/traceparent/test.ts',
 ];
 
@@ -95,6 +97,7 @@ export const NO_AUTO_INSTRUMENTATION = [
   'suites/tracing/clickhouse/test.ts',
   'suites/tracing/dataloader/test.ts',
   'suites/tracing/fastify/test.ts',
+  'suites/tracing/firebase-functions/test.ts',
   'suites/tracing/flue/test.ts',
   'suites/tracing/genericPool-v2/test.ts',
   'suites/tracing/genericPool/test.ts',
@@ -102,6 +105,7 @@ export const NO_AUTO_INSTRUMENTATION = [
   'suites/tracing/google-genai-v2/test.ts',
   'suites/tracing/google-genai-v3/test.ts',
   'suites/tracing/google-genai/**',
+  'suites/tracing/graphql-positional-execute/test.ts',
   'suites/tracing/groq/test.ts',
   'suites/tracing/hapi/test.ts',
   'suites/tracing/ioredis-dc/test.ts',
@@ -121,6 +125,7 @@ export const NO_AUTO_INSTRUMENTATION = [
   'suites/tracing/mongodb-v5/test.ts',
   'suites/tracing/mongodb-v6/test.ts',
   'suites/tracing/mongodb-v7/test.ts',
+  'suites/tracing/mongodb-v8/test.ts',
   'suites/tracing/mongodb/test.ts',
   'suites/tracing/mongoose-tracing-channel/test.ts',
   'suites/tracing/mongoose-v5/test.ts',
@@ -132,9 +137,11 @@ export const NO_AUTO_INSTRUMENTATION = [
   'suites/tracing/mysql2-tracing-channel/test.ts',
   'suites/tracing/mysql2/test.ts',
   'suites/tracing/neon/test.ts',
+  'suites/tracing/openai/v4/test.ts',
   'suites/tracing/openai/v5/**',
   'suites/tracing/openai/v6/*.test.ts',
   'suites/tracing/openai/v7/test.ts',
+  'suites/tracing/openrouter/test.ts',
   'suites/tracing/orchestrion-lazy-registration/test.ts',
   'suites/tracing/orpc/test.ts',
   'suites/tracing/pi-ai/test.ts',
@@ -266,10 +273,11 @@ const BUN_1_3_BUNDLES_CJS_OUT_OF_ORDER = [
   'suites/tracing/langgraph/v1/test.ts',
 ];
 
-// `mongodb` v7 (also a dependency of `mongoose` v9) calls `isBuildingSnapshot()` from `node:v8`,
-// which Bun 1.3 does not implement, so the scenario throws `NotImplementedError`.
+// `mongodb` v7 (also a dependency of `mongoose` v9) and v8 call `isBuildingSnapshot()` from
+// `node:v8`, which Bun 1.3 does not implement, so the scenario throws `NotImplementedError`.
 const BUN_1_3_NO_V8_IS_BUILDING_SNAPSHOT = [
   'suites/tracing/mongodb-v7/test.ts',
+  'suites/tracing/mongodb-v8/test.ts',
   'suites/tracing/mongoose-tracing-channel/test.ts',
   'suites/tracing/mongoose-v9/test.ts',
 ];

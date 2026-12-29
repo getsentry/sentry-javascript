@@ -170,6 +170,40 @@ describe('setupSentryNitroApp', () => {
     expect(monitor).not.toHaveBeenCalled();
   });
 
+  it.each(['0 9 * * 1', '0 9 * * 1-5', '0 9 * * MON,2'])(
+    'sends no monitor config for Cloudflare schedules with numeric weekdays (%s)',
+    async cron => {
+      enableCronMonitoring();
+      const monitor = vi.spyOn(SentryCore, 'withMonitor').mockImplementation((_slug, callback) => callback());
+      const warn = vi.spyOn(SentryCore.debug, 'warn').mockImplementation(() => undefined);
+      const tasks = createTasks({ run: () => Promise.resolve({ result: 'ok' }) });
+      setupSentryNitroApp(createNitroApp(), tasks, {}, [{ cron, tasks: ['db:cleanup'] }]);
+      const handler = await tasks['db:cleanup'].resolve();
+
+      await handler.run({ ...taskEvent, context: { cloudflare: {} } });
+      expect(monitor).toHaveBeenCalledWith('db:cleanup', expect.any(Function), undefined);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("Can't convert"));
+    },
+  );
+
+  it.each([
+    ['0 9 * * MON', { cloudflare: {} }, '0 9 * * 1'],
+    ['0 9 * * *', { cloudflare: {} }, '0 9 * * *'],
+    ['0 9 * * 1', {}, '0 9 * * 1'],
+  ])('keeps compatible weekday configs (%s)', async (cron, context, expected) => {
+    enableCronMonitoring();
+    const monitor = vi.spyOn(SentryCore, 'withMonitor').mockImplementation((_slug, callback) => callback());
+    const tasks = createTasks({ run: () => Promise.resolve({ result: 'ok' }) });
+    setupSentryNitroApp(createNitroApp(), tasks, {}, [{ cron, tasks: ['db:cleanup'] }]);
+    const handler = await tasks['db:cleanup'].resolve();
+
+    await handler.run({ ...taskEvent, context, payload: { scheduledTime: 123 } });
+    expect(monitor).toHaveBeenCalledWith('db:cleanup', expect.any(Function), {
+      schedule: { type: 'crontab', value: expected },
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    });
+  });
+
   it('warns and sends no monitor config for a task with multiple schedules', async () => {
     enableCronMonitoring();
     const monitor = vi.spyOn(SentryCore, 'withMonitor').mockImplementation((_slug, callback) => callback());

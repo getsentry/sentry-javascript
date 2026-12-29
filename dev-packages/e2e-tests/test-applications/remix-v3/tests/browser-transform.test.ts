@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('the served remix/component runtime is instrumented', async ({ page, baseURL }) => {
+test('the served remix/component runtime is instrumented', async ({ page }) => {
   const served: string[] = [];
   page.on('response', response => {
     if (response.request().resourceType() === 'script') {

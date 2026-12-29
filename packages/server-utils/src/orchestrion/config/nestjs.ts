@@ -39,6 +39,23 @@ export const nestjsConfig = /* @__PURE__ */ (() =>
       module: { name: '@nestjs/core', versionRange: '>=8.0.0 <13', filePath: 'router/router-execution-context.js' },
       functionQuery: { className: 'RouterExecutionContext', methodName: 'create', kind: 'Sync' },
     },
+    // Nest's default filters. They get errors that no filter of the user handles, or that one passes to `super`.
+    {
+      channelName: 'handleUnknownHttpError',
+      module: { name: '@nestjs/core', versionRange: '>=8.0.0 <13', filePath: 'exceptions/base-exception-filter.js' },
+      functionQuery: { className: 'BaseExceptionFilter', methodName: 'handleUnknownError', kind: 'Sync' },
+    },
+    {
+      // Not `handleUnknownError`: newer Nest versions also pass it the inner error of `new RpcException(error)`,
+      // which the user threw on purpose.
+      channelName: 'rpcExceptionFilterCatch',
+      module: {
+        name: '@nestjs/microservices',
+        versionRange: '>=8.0.0 <13',
+        filePath: 'exceptions/base-rpc-exception-filter.js',
+      },
+      functionQuery: { className: 'BaseRpcExceptionFilter', methodName: 'catch', kind: 'Sync' },
+    },
     astQueryInstrumentation({
       // `@nestjs/common/decorators/core/injectable.decorator.js`:
       //   `function Injectable(options) { return (target) => { ... }; }`
@@ -141,6 +158,8 @@ export const nestjsConfig = /* @__PURE__ */ (() =>
 export const nestjsChannels = {
   NESTJS_APP_CREATION: 'orchestrion:@nestjs/core:nestFactoryCreate',
   NESTJS_ROUTER_CONTEXT: 'orchestrion:@nestjs/core:routerExecutionContextCreate',
+  NESTJS_HTTP_UNKNOWN_ERROR: 'orchestrion:@nestjs/core:handleUnknownHttpError',
+  NESTJS_RPC_EXCEPTION: 'orchestrion:@nestjs/microservices:rpcExceptionFilterCatch',
   NESTJS_INJECTABLE: 'orchestrion:@nestjs/common:injectableDecorator',
   NESTJS_CATCH: 'orchestrion:@nestjs/common:catchDecorator',
   NESTJS_SCHEDULE_CRON: 'orchestrion:@nestjs/schedule:cronDecorator',

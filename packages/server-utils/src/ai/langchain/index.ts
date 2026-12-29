@@ -54,6 +54,7 @@ import {
   getConversationIdFromMetadata,
   getInvocationParams,
   getLangGraphRunRecording,
+  markToolMessageError,
 } from './utils';
 
 type LangChainRunCallInfo = Exclude<LangChainCallInfo, { operation: 'embeddings' }>;
@@ -509,6 +510,7 @@ export function createLangChainCallbackHandler(options: LangChainOptions = {}): 
       const run = runs.get(runId);
       const span = run?.span;
       if (run && span?.isRecording()) {
+        markToolMessageError(span, output);
         if (run.recordOutputs) {
           // LangChain tools may return ToolMessage objects — extract the content
           const outputObj = output as Record<string, unknown> | undefined;

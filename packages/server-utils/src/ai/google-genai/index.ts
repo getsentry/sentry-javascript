@@ -488,14 +488,13 @@ function instrumentInteractionsCreate(
           return (async () => {
             try {
               const result = await originalResult;
-              if (params?.stream === true) {
-                return instrumentInteractionStream(
-                  result as AsyncIterable<unknown>,
-                  span,
-                  recordOutputs,
-                  abortSignal,
-                  r => runGenAiSpanEnd(options, span, call, r),
-                );
+              if (
+                params?.stream === true &&
+                instrumentInteractionStream(result, span, recordOutputs, abortSignal, r =>
+                  runGenAiSpanEnd(options, span, call, r),
+                )
+              ) {
+                return result;
               }
               addInteractionResponseAttributes(span, result, recordOutputs);
               runGenAiSpanEnd(options, span, call, { response: result });

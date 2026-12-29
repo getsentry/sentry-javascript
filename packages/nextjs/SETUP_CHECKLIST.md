@@ -53,4 +53,4 @@ Do the Required and Recommended items first. Then look at the ones below. Set th
 
 Tell the user what you set up, the trace sample rate you chose for each environment, which logs you send, whether Session Replay is on, and which situational items you included and why.
 
-Then set `_experiments: { agentSetupComplete: true }` in the server config's `Sentry.init()`. It tells the SDK the setup has been checked, so it stops pointing coding agents to this file.
+Then set `_experiments: { agentSetupComplete: true }` in the server config's `Sentry.init()`. It tells the SDK the setup has been checked, so it stops pointing coding agents to this file. If your configs share their options, set it in the server config file itself: `Sentry.init({ ...sharedOptions, _experiments: { agentSetupComplete: true } })`.

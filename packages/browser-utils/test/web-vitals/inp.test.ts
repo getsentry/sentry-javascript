@@ -99,6 +99,22 @@ describe('INP element name cache', () => {
 
     expect(getCachedInteractionContext({ interactionId: 44 } as any)?.elementName).toBe('<unknown>');
   });
+
+  it('keeps the component name of a target the click handler removed', async () => {
+    const { getCachedInteractionContext, registerInpInteractionListener } = await loadInp();
+    registerInpInteractionListener();
+
+    const tile = document.createElement('button');
+    tile.dataset.sentryComponent = 'Tile';
+    document.body.appendChild(tile);
+    windowListeners.get('click')?.({ target: tile, timeStamp: 4000 });
+    // The handler closes the list, so the entry arrives with `target: null`.
+    tile.remove();
+
+    nameFor(45, 4000);
+
+    expect(getCachedInteractionContext({ interactionId: 45 } as any)?.componentName).toBe('Tile');
+  });
 });
 
 describe('INP subparts', () => {

@@ -406,46 +406,4 @@ describe('getSqlQuerySummary', () => {
       },
     );
   });
-
-  // Tests that require features not yet implemented in our regex-based approach.
-  // The Java implementation uses a full JFlex lexer that supports these patterns.
-  describe.skip('not yet supported', () => {
-    it.each([
-      // CTEs: Java filters CTE names from the summary
-      ['WITH cte AS (SELECT a FROM b) SELECT * FROM cte', 'SELECT b SELECT'],
-      [
-        'With a AS (SELECT * FROM t1), b AS (SELECT * FROM t2) SELECT * FROM a JOIN b ON a.id = b.id',
-        'SELECT t1 SELECT t2 SELECT',
-      ],
-      // LATERAL joins: we capture LATERAL as a table name
-      ['SELECT * FROM t1 CROSS JOIN LATERAL (SELECT * FROM t2 WHERE t2.id = t1.id) AS sub', 'SELECT t1 SELECT t2'],
-      // UPDATE/DELETE with subqueries in WHERE/SET (we return early after matching the operation)
-      [
-        'UPDATE products SET price = price * 1.1 WHERE category_id IN (SELECT id FROM categories WHERE margin_low = ?)',
-        'UPDATE products SELECT categories',
-      ],
-      [
-        'DELETE FROM orders WHERE customer_id NOT IN (SELECT id FROM customers) AND product_id NOT IN (SELECT id FROM products)',
-        'DELETE orders SELECT customers SELECT products',
-      ],
-      // EXPLAIN preserving inner SELECT
-      ['EXPLAIN SELECT * FROM users', 'EXPLAIN SELECT users'],
-      // SQL comments
-      ['select col /* from table2 */ from table', 'select table'],
-      // Multi-statement queries
-      ['SELECT * FROM t1; SELECT * FROM t2', 'SELECT t1; SELECT t2'],
-      // CROSS APPLY (SQL Server specific join-like keyword)
-      ['SELECT * FROM t1 CROSS APPLY t2', 'SELECT t1 t2'],
-      // Comma-separated tables after subquery aliases in FROM
-      ['SELECT * FROM a, (SELECT * FROM b), c', 'SELECT a SELECT b c'],
-      [
-        'SELECT * FROM (SELECT * FROM inner1), (SELECT * FROM inner2), outer_table',
-        'SELECT SELECT inner1 SELECT inner2 outer_table',
-      ],
-      ['SELECT * FROM (SELECT * FROM t1) sub, t3', 'SELECT SELECT t1 t3'],
-      ['SELECT * FROM (SELECT * FROM t1) sub, t2 JOIN t3 ON t2.id = t3.id', 'SELECT SELECT t1 t2 t3'],
-    ])('%j => %j', (input, expected) => {
-      expect(getSqlQuerySummary(input)).toBe(expected);
-    });
-  });
 });

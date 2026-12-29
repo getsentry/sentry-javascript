@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createLogger, resolveConfig } from 'vite';
 import type { NitroLike, SentryNitroOptions } from '../../src/nitro/module';
 import { createSentryNitroModule } from '../../src/nitro/module';
 
@@ -224,6 +225,29 @@ describe('createSentryNitroModule', () => {
 
       expect(rollup.plugins).toBe(plugins);
       expect(nitro.logger.warn).toHaveBeenCalledWith(expect.stringContaining('`sentryRollupPlugin`'));
+    });
+
+    it('warns in an app built with Vite only when the SDK has a Vite plugin to use instead', () => {
+      const { nitro } = createNitro({ builder: 'vite' });
+
+      createSentryNitroModule({}).setup(nitro);
+      expect(nitro.logger.warn).not.toHaveBeenCalled();
+
+      createSentryNitroModule({}, { vitePluginEntry: '@sentry/node/vite' }).setup(nitro);
+      expect(nitro.logger.warn).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining('Use `sentryVitePlugin` from `@sentry/node/vite`'),
+      );
+    });
+
+    it('warns when it is in `plugins` of a Vite config, where it does nothing', async () => {
+      const customLogger = { ...createLogger('silent'), warn: vi.fn() };
+      const sentryNitro = createSentryNitroModule({}, { vitePluginEntry: '@sentry/node/vite' });
+
+      await resolveConfig({ configFile: false, root: rootDir, customLogger, plugins: [sentryNitro] }, 'build');
+
+      expect(customLogger.warn).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining('Use `sentryVitePlugin` from `@sentry/node/vite` there instead'),
+      );
     });
 
     it('warns and adds no transform with a builder other than Rollup or Rolldown', () => {

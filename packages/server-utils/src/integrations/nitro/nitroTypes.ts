@@ -54,7 +54,7 @@ export interface UnstorageTraceContext {
 
 /** Minimal shape of Nitro's `CapturedErrorContext`, passed to the `error` hook. */
 export interface NitroCapturedErrorContext {
-  event?: { req: { method: string; url: string } };
+  event?: { req: { method: string; url: string }; context?: NitroH3Event['context'] };
   tags?: string[];
 }
 

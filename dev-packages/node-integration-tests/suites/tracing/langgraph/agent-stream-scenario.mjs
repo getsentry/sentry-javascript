@@ -41,8 +41,6 @@ async function run() {
       // Consume the stream so the agent and its child spans complete before the root span ends.
     }
   });
-
-  await Sentry.flush(2000);
   server.close();
 }
 

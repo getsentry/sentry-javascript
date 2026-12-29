@@ -6,7 +6,6 @@ process.env.E2E_TEST_TRACE_LIFECYCLE ??= 'stream';
 const config = getPlaywrightConfig(
   {
     startCommand: `pnpm start`,
-    port: 3030,
   },
   {
     globalSetup: './global-setup.mjs',

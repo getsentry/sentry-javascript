@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { ModuleParser } from '@sentry/bundler-plugins/rewriter';
 import { loadParser, parseModule } from '@sentry/bundler-plugins/rewriter';
-import { codingAgentHint, mayShowHint, ownHint, safely, writeHint } from '../common/agentHint';
+import { codingAgentHint, mayShowHint, ownHint, safely, writeHint } from '../common/server/agentHint';
 
 const CONFIG_FILES = /^(instrumentation(-client)?|sentry\.(server|edge|client)\.config)\.[cm]?[jt]s$/;
 const SERVER_CONFIG_FILES = /^(instrumentation|sentry\.server\.config)\.[cm]?[jt]s$/;
@@ -97,9 +97,8 @@ function configFacts(appDir: string, files: RegExp, parse: ModuleParser): Config
       walk(parse(readFileSync(join(folder, file), 'utf8'), join(folder, file)), node => {
         if (node.type === 'CallExpression') {
           const callee = node.callee as Node;
-          const member = callee.type === 'MemberExpression';
-          const called = nameOf(member ? callee.property : callee);
-          if (called === 'init' && member) {
+          const called = nameOf(callee.type === 'MemberExpression' ? callee.property : callee);
+          if (memberPath(callee) === 'Sentry.init') {
             facts.init = true;
             readOptions((node.arguments as Node[])[0], facts);
           } else if (called && LOG_SETUP_CALLS.includes(called)) {
@@ -153,11 +152,13 @@ export async function showCodingAgentBuildHint(cwd: string): Promise<void> {
         const facts = server.init ? server : all;
         // The server config only runs when an instrumentation file loads it.
         const serverRuns = !server.init || [appDir, join(appDir, 'src')].some(folder => instrumentationIn(folder));
-        if (!all.init || all.setupComplete || facts.unknownOptions || facts.disabled || !serverRuns) {
+        if (!all.init || all.setupComplete || facts.disabled || !serverRuns) {
           return;
         }
         const envRate = parseFloat(process.env.SENTRY_TRACES_SAMPLE_RATE || '');
-        writeHint(codingAgentHint(appDir, facts.tracing || (!facts.tracingInCode && envRate > 0), facts.logs));
+        const tracing = facts.tracing || (!facts.tracingInCode && envRate > 0);
+        const notSeen = facts.unknownOptions ? undefined : false;
+        writeHint(codingAgentHint(appDir, tracing || notSeen, facts.logs || notSeen));
       }),
     );
   } catch {

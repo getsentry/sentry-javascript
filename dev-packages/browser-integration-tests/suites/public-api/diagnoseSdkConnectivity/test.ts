@@ -6,19 +6,16 @@ import {
   envelopeRequestParser,
   getEnvelopeType,
   properFullEnvelopeParser,
+  shouldSkipCdnBundleTest,
   shouldSkipTracingTest,
   waitForErrorRequest,
 } from '../../../utils/helpers';
 
 sentryTest.skip(shouldSkipTracingTest());
+// The CDN bundles don't export `diagnoseSdkConnectivity`.
+sentryTest.skip(shouldSkipCdnBundleTest());
 
 sentryTest('makes a call to sentry.io to diagnose SDK connectivity', async ({ getLocalTestUrl, page }) => {
-  const bundle = process.env.PW_BUNDLE;
-  if (!!bundle) {
-    // the CDN bundle doesn't export diagnoseSdkConnectivity. So skipping the test for bundles.
-    sentryTest.skip();
-  }
-
   const spans: SerializedStreamedSpan[] = [];
   page.on('request', request => {
     if (!request.url().startsWith('https://dsn.ingest.sentry.io/')) {

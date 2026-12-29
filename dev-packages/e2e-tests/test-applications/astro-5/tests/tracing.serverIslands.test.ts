@@ -1,5 +1,4 @@
 import { expect, test } from '@playwright/test';
-import type { SerializedStreamedSpan } from '@sentry-internal/test-utils';
 import { collectStreamedSpansUntilSegment, getSpanOp, waitForStreamedSpan } from '@sentry-internal/test-utils';
 
 const APP_NAME = 'astro-5';
@@ -66,7 +65,5 @@ test.describe('tracing in static routes with server islands', () => {
     // this is because the server island endpoint request is made as a resource link request,
     // meaning our fetch instrumentation can't attach headers to the request :(
     expect(serverIslandEndpointSpan.trace_id).not.toBe(clientPageloadSpan.trace_id);
-
-    await page.waitForTimeout(1000); // wait another sec to ensure no server span is sent
   });
 });

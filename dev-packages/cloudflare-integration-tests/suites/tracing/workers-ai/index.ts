@@ -15,7 +15,7 @@ export default Sentry.withSentry(
     tracesSampleRate: 1.0,
     // Responses only. Asserting that prompts are *absent* is what makes this suite fail if the
     // binding is ever wrapped before the SDK is initialized again, since the fallback collects both.
-    dataCollection: { genAI: { inputs: false, outputs: true } },
+    dataCollection: { genAI: { inputs: false } },
   }),
   {
     async fetch(request) {

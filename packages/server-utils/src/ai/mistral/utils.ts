@@ -1,6 +1,7 @@
 /* eslint-disable typescript-eslint/no-deprecated */
 import type { Span, SpanAttributeValue } from '@sentry/core';
 import type { GenAiOutputMessage } from '../core/utils';
+import { contentToString } from '../core/message-content';
 import { setOutputMessagesAttribute } from '../core/utils';
 import {
   GEN_AI_REQUEST_FREQUENCY_PENALTY,
@@ -21,25 +22,6 @@ import {
 } from '@sentry/conventions/attributes';
 
 /**
- * Turn a Mistral message content (string or content-chunk array) into a plain string.
- */
-export function contentToString(content: unknown): string {
-  if (typeof content === 'string') {
-    return content;
-  }
-  if (Array.isArray(content)) {
-    return content
-      .map(part =>
-        part && typeof part === 'object' && typeof (part as { text?: unknown }).text === 'string'
-          ? (part as { text: string }).text
-          : '',
-      )
-      .join('');
-  }
-  return '';
-}
-
-/**
  * Build the span name for an instrumented Mistral call. Agent ids and a missing model are left out
  * to keep the name low cardinality.
  */
@@ -51,15 +33,6 @@ export function getSpanName(operationName: string, attributes: Record<string, un
   }
 
   return `${operationName} ${model}`;
-}
-
-/**
- * Reads the caller's signal from Mistral's request options. The SDK spreads `options` over
- * `options.fetchOptions`, so a top-level `signal` wins.
- */
-export function getMistralRequestSignal(requestOptions: unknown): AbortSignal | undefined {
-  const options = requestOptions as { signal?: AbortSignal; fetchOptions?: { signal?: AbortSignal } } | undefined;
-  return options?.signal ?? options?.fetchOptions?.signal;
 }
 
 /**
@@ -124,7 +97,6 @@ export function addResponseAttributes(span: Span, result: unknown, recordOutputs
         return {
           responseText: contentToString(message?.content),
           toolCalls: Array.isArray(message?.toolCalls) ? message.toolCalls : undefined,
-          finishReason: typeof choice.finishReason === 'string' ? choice.finishReason : undefined,
         };
       });
 

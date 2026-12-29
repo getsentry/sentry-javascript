@@ -1,7 +1,7 @@
 import { SERVER_ADDRESS } from '@sentry/conventions/attributes';
 import type { ServerRuntimeClientOptions } from '@sentry/core/server';
 import { SDK_VERSION } from '@sentry/core';
-import { ServerRuntimeClient } from '@sentry/core/server';
+import { _INTERNAL_safeUnref, resolveDataCollectionOptions, ServerRuntimeClient } from '@sentry/core/server';
 import { registerDiagnosticsChannelInjection } from '@sentry/server-runtime-injection/register';
 import { setAsyncLocalStorageAsyncContextStrategy } from '@sentry/server-utils';
 import process from 'node:process';
@@ -29,7 +29,7 @@ function getHostName(): string | undefined {
  */
 export class DenoClient extends ServerRuntimeClient<DenoClientOptions> {
   private _onExitFlushListener: (() => void) | undefined;
-  private _clientReportInterval: number | undefined;
+  private _clientReportInterval: ReturnType<typeof setInterval> | undefined;
 
   /**
    * Creates a new Deno SDK instance.
@@ -48,7 +48,8 @@ export class DenoClient extends ServerRuntimeClient<DenoClientOptions> {
       version: SDK_VERSION,
     };
 
-    const serverName = options.serverName || getHostName();
+    const serverName =
+      options.serverName || (resolveDataCollectionOptions(options).hostName ? getHostName() : undefined);
 
     const clientOptions: ServerRuntimeClientOptions = {
       ...options,
@@ -129,11 +130,11 @@ export class DenoClient extends ServerRuntimeClient<DenoClientOptions> {
       return;
     }
 
-    // `setInterval` returns a number in Deno. `@types/node` types it as `NodeJS.Timeout`.
-    this._clientReportInterval = setInterval(() => {
-      this._flushOutcomes();
-    }, options.clientReportFlushInterval ?? DEFAULT_CLIENT_REPORT_FLUSH_INTERVAL_MS) as unknown as number;
     // An unref'd interval does not keep the process alive.
-    Deno.unrefTimer(this._clientReportInterval);
+    this._clientReportInterval = _INTERNAL_safeUnref(
+      setInterval(() => {
+        this._flushOutcomes();
+      }, options.clientReportFlushInterval ?? DEFAULT_CLIENT_REPORT_FLUSH_INTERVAL_MS),
+    );
   }
 }

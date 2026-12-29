@@ -22,7 +22,7 @@ describeWithDockerCompose('knex auto instrumentation', { workingDirectory: [__di
 
   describe('with `mysql2` client', () => {
     createEsmAndCjsTests(__dirname, 'scenario.mjs', 'instrument.mjs', (createRunner, test) => {
-      test('should auto-instrument `knex` package', { timeout: 60_000 }, async () => {
+      test('should auto-instrument `knex` package', async () => {
         const EXPECTED_SPANS = [
           expect.objectContaining({
             attributes: expect.objectContaining({

@@ -82,7 +82,7 @@ describeWithDockerCompose('neon auto instrumentation', { workingDirectory: [__di
 
   describe('http driver', () => {
     createEsmAndCjsTests(__dirname, 'scenario-http.mjs', 'instrument.mjs', (createTestRunner, test) => {
-      test('instruments `neon()` queries, templates and transactions', { timeout: 90_000 }, async () => {
+      test('instruments `neon()` queries, templates and transactions', async () => {
         const runner = createTestRunner();
         const spansPromise = runner.collectStreamedSpansUntilSegment('Test Span');
 
@@ -139,7 +139,7 @@ describeWithDockerCompose('neon auto instrumentation', { workingDirectory: [__di
 
   describe('websocket driver', () => {
     createEsmAndCjsTests(__dirname, 'scenario-ws.mjs', 'instrument.mjs', (createTestRunner, test) => {
-      test('instruments `Client` queries', { timeout: 90_000 }, async () => {
+      test('instruments `Client` queries', async () => {
         const runner = createTestRunner();
         const spansPromise = runner.collectStreamedSpansUntilSegment('Test Span');
 
@@ -191,7 +191,7 @@ describeWithDockerCompose('neon auto instrumentation', { workingDirectory: [__di
     createEsmAndCjsTests(__dirname, 'scenario-pool.mjs', 'instrument.mjs', (createTestRunner, test) => {
       // On Bun and Deno the pool's connect callback runs outside the segment's async context, so
       // the queries it issues have no parent span.
-      test.runIf(supports({ runtimes: ['node'] }))('instruments `Pool` queries', { timeout: 90_000 }, async () => {
+      test.runIf(supports({ runtimes: ['node'] }))('instruments `Pool` queries', async () => {
         const runner = createTestRunner();
         const spansPromise = runner.collectStreamedSpansUntilSegment('Test Span');
 

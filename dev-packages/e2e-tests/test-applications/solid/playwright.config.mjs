@@ -5,7 +5,6 @@ process.env.E2E_TEST_TRACE_LIFECYCLE ??= 'stream';
 
 const config = getPlaywrightConfig({
   startCommand: 'pnpm preview --port 3030',
-  port: 3030,
 });
 
 export default config;

@@ -20,7 +20,6 @@ function assertGenAiStreamingSpan(span: SerializedStreamedSpan): void {
       {
         role: 'assistant',
         parts: [{ type: 'text', content: 'The capital of France is Paris.' }],
-        finish_reason: 'stop',
       },
     ]),
   );
