@@ -1,7 +1,13 @@
 import 'reflect-metadata';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { tracingChannel } from 'node:diagnostics_channel';
-import { HTTP_REQUEST_METHOD, HTTP_ROUTE, SENTRY_OP, SENTRY_SEGMENT_NAME_SOURCE } from '@sentry/conventions/attributes';
+import {
+  HTTP_REQUEST_METHOD,
+  HTTP_ROUTE,
+  SENTRY_OP,
+  SENTRY_ORIGIN,
+  SENTRY_SEGMENT_NAME_SOURCE,
+} from '@sentry/conventions/attributes';
 import { HTTP_SERVER } from '@sentry/conventions/op';
 import type { Scope, Span } from '@sentry/core';
 import * as SentryCore from '@sentry/core';
@@ -577,7 +583,7 @@ describe('NestJS orchestrion subscriber: components Nest resolves into an enhanc
 
     expect(guard.canActivate({})).toBe(true);
     expect(spanToJSON(spanInside!).name).toBe('PlainGuard');
-    expect(spanToJSON(spanInside!).attributes['sentry.origin']).toBe('auto.middleware.nestjs.guard');
+    expect(spanToJSON(spanInside!).attributes[SENTRY_ORIGIN]).toBe('auto.middleware.nestjs.guard');
   });
 
   it('opens a span for a middleware that has no @Injectable()', async () => {
@@ -601,7 +607,7 @@ describe('NestJS orchestrion subscriber: components Nest resolves into an enhanc
     middleware.use({}, {}, () => undefined);
 
     expect(spanToJSON(spanInside!).name).toBe('PlainMiddleware');
-    expect(spanToJSON(spanInside!).attributes['sentry.origin']).toBe('auto.middleware.nestjs');
+    expect(spanToJSON(spanInside!).attributes[SENTRY_ORIGIN]).toBe('auto.middleware.nestjs');
   });
 
   it('only opens spans for the role Nest resolved the object in', () => {
