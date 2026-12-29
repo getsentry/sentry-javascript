@@ -21,6 +21,20 @@ export const ioredisConfig = /* @__PURE__ */ (() =>
         functionQuery: { expressionName: 'connect', kind: 'Auto' },
       },
     ]),
+    // Creates the promise of a command, and its `resolve` and `reject`.
+    ...['lib/command.js', 'built/command.js'].map((filePath): InstrumentationConfig => ({
+      channelName: 'command-promise',
+      module: { name: 'ioredis', versionRange: '>=2.0.0 <4.2.1', filePath },
+      functionQuery: { expressionName: 'initPromise', kind: 'Sync' },
+    })),
+    ...[
+      { versionRange: '>=4.2.1 <5.0.0', filePath: 'built/command.js' },
+      { versionRange: '>=5.0.0 <5.11.0', filePath: 'built/Command.js' },
+    ].map((module): InstrumentationConfig => ({
+      channelName: 'command-promise',
+      module: { name: 'ioredis', ...module },
+      functionQuery: { className: 'Command', methodName: 'initPromise', kind: 'Sync' },
+    })),
     {
       channelName: 'command',
       module: { name: 'ioredis', versionRange: '>=5.0.0 <5.11.0', filePath: 'built/Redis.js' },
@@ -37,5 +51,6 @@ export const ioredisModuleNames = /* @__PURE__ */ getModuleNames(ioredisConfig);
 
 export const ioredisChannels = {
   IOREDIS_COMMAND: 'orchestrion:ioredis:command',
+  IOREDIS_COMMAND_PROMISE: 'orchestrion:ioredis:command-promise',
   IOREDIS_CONNECT: 'orchestrion:ioredis:connect',
 } as const;

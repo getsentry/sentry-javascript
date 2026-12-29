@@ -38,10 +38,17 @@ interface RedisClientLike {
 
 interface IORedisCommandContext extends OrchestrionChannelContext {
   self?: RedisClientLike;
+}
+
+interface CommandOutcome {
+  result?: unknown;
+  error?: unknown;
+}
+
+interface CommandState {
   /** Set once the command settled. */
-  _sentrySettled?: { error?: unknown };
-  /** Set once the span can be ended. */
-  _sentryEndSpan?: (error?: unknown) => void;
+  outcome?: CommandOutcome;
+  onSettle?: (outcome: CommandOutcome) => void;
 }
 
 function getConnectionOptions(self: RedisClientLike | undefined): { host?: string; port?: number } {
@@ -62,6 +69,35 @@ function connectionAttributes(host: string | undefined, port: number | undefined
 // Track commands we've already traced so each logical command produces one span.
 const tracedCommands = new WeakSet<object>();
 
+const commandStates = new WeakMap<RedisCommand, CommandState>();
+
+/**
+ * Tracks when a command settles. This wraps the command's own `resolve` and `reject` because a handler on its promise
+ * would mark the promise as handled, and hide errors that the user does not handle.
+ */
+function trackCommand(command: RedisCommand): void {
+  const state: CommandState = {};
+  commandStates.set(command, state);
+  const { resolve, reject } = command;
+
+  const settle = (outcome: CommandOutcome): void => {
+    if (!state.outcome) {
+      state.outcome = outcome;
+      state.onSettle?.(outcome);
+    }
+  };
+
+  command.resolve = result => {
+    // Calls `reject` if ioredis cannot transform the result.
+    resolve.call(command, result);
+    settle({ result });
+  };
+  command.reject = error => {
+    reject.call(command, error);
+    settle({ error });
+  };
+}
+
 /**
  * Builds the db span for an `orchestrion:ioredis:command` payload, or returns `undefined` to skip
  * it: for a non-command payload, or the offline-queue re-send of an already-traced command.
@@ -81,6 +117,10 @@ export function startIORedisCommandSpan(
     return undefined;
   }
   tracedCommands.add(command);
+  // The app can create a command before `Sentry.init()`.
+  if (!commandStates.has(command)) {
+    trackCommand(command);
+  }
   const { host, port } = getConnectionOptions(data.self);
   const statement = defaultDbStatementSerializer(command.name, command.args ?? []);
   const { streamedName, attributes: namingAttributes } = getRedisQueryNaming(command.name, command.args ?? [], {
@@ -105,30 +145,6 @@ export function startIORedisCommandSpan(
 }
 
 /**
- * Ends the span when the command settles. This wraps the command's own `resolve` and `reject` because a handler on its
- * promise would mark the promise as handled, and hide errors that the user does not handle.
- */
-function endSpanOnSettle(data: IORedisCommandContext): void {
-  const command = data.arguments[0] as RedisCommand;
-  const { resolve, reject } = command;
-
-  const settle = (error?: unknown): void => {
-    data._sentrySettled = { error };
-    data._sentryEndSpan?.(error);
-  };
-
-  command.resolve = result => {
-    data.result = result;
-    settle();
-    resolve.call(command, result);
-  };
-  command.reject = error => {
-    settle(error);
-    reject.call(command, error);
-  };
-}
-
-/**
  * Subscribes to `orchestrion:ioredis:command` / `:connect` (injected into ioredis' `<5.11.0`
  * `sendCommand`/`connect`) and creates db spans matching `@opentelemetry/instrumentation-ioredis`.
  * ioredis `>=5.11.0` publishes its own `ioredis:*` diagnostics_channel, handled by the native
@@ -138,41 +154,46 @@ export function instrumentIoredis(options: RedisCacheOptions): void {
   const commandChannel = diagnosticsChannel.tracingChannel<IORedisCommandContext, IORedisCommandContext>(
     CHANNELS.IOREDIS_COMMAND,
   );
+  const commandPromiseChannel = diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(
+    CHANNELS.IOREDIS_COMMAND_PROMISE,
+  );
   const connectChannel = diagnosticsChannel.tracingChannel<IORedisCommandContext, IORedisCommandContext>(
     CHANNELS.IOREDIS_CONNECT,
   );
 
-  bindTracingChannelToSpan(
-    commandChannel,
-    data => {
-      const span = startIORedisCommandSpan(data, options);
-      if (span) {
-        endSpanOnSettle(data);
-      }
-      return span;
-    },
-    {
-      beforeSpanEnd(span, data) {
-        if (!('error' in data)) {
-          applyCacheResponseAttributes(span, data.result);
-        }
-      },
-      deferSpanEnd({ data, end }) {
-        // `sendCommand` threw, so the command may never settle.
-        if ('error' in data) {
-          return false;
-        }
+  // A cluster replaces `reject` to retry a command, e.g. after a `MOVED` error. The command must be tracked before that,
+  // or the first error looks like the outcome of the command.
+  commandPromiseChannel.end.subscribe(data => {
+    trackCommand((data as OrchestrionChannelContext).self as RedisCommand);
+  });
 
-        // The command can settle before `sendCommand` returns, e.g. if the connection is closed.
-        if (data._sentrySettled) {
-          end(data._sentrySettled.error);
-        } else {
-          data._sentryEndSpan = end;
-        }
-        return true;
-      },
+  bindTracingChannelToSpan(commandChannel, data => startIORedisCommandSpan(data, options), {
+    beforeSpanEnd(span, data) {
+      if (!('error' in data)) {
+        applyCacheResponseAttributes(span, data.result);
+      }
     },
-  );
+    deferSpanEnd({ data, end }) {
+      const state = commandStates.get(data.arguments[0] as RedisCommand);
+      // If `sendCommand` threw, the command may never settle.
+      if ('error' in data || !state) {
+        return false;
+      }
+
+      const onSettle = (outcome: CommandOutcome): void => {
+        data.result = outcome.result;
+        end(outcome.error);
+      };
+
+      // The command can settle before `sendCommand` returns, e.g. if the connection is closed.
+      if (state.outcome) {
+        onSettle(state.outcome);
+      } else {
+        state.onSettle = onSettle;
+      }
+      return true;
+    },
+  });
 
   bindTracingChannelToSpan(connectChannel, data => {
     const { host, port } = getConnectionOptions(data.self);

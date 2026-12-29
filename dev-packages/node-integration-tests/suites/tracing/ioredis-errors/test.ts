@@ -34,6 +34,26 @@ describe('ioredis errors', () => {
     });
   });
 
+  createEsmAndCjsTests(__dirname, 'scenario-cluster.mjs', 'instrument.mjs', (createTestRunner, test) => {
+    test('uses the final result of a command that a cluster redirects', async () => {
+      await createTestRunner()
+        .expect({
+          span: container => {
+            const commands = container.items
+              .filter(item => item.attributes[DB_QUERY_TEXT]?.value?.toString().startsWith('get '))
+              .map(item => [item.attributes[DB_QUERY_TEXT]?.value, item.status]);
+
+            expect(commands).toEqual([
+              ['get failed-key', 'error'],
+              ['get moved-key', 'ok'],
+            ]);
+          },
+        })
+        .start()
+        .completed();
+    });
+  });
+
   createEsmAndCjsTests(__dirname, 'scenario-unhandled.mjs', 'instrument.mjs', (createTestRunner, test) => {
     test('reports an error that nobody handles', async () => {
       await createTestRunner()
