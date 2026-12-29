@@ -76,14 +76,23 @@ function getSpanName(loader: DataLoaderInstance | undefined, operation: Operatio
   return name ? `${MODULE_NAME}.${operation} ${name}` : `${MODULE_NAME}.${operation}`;
 }
 
+// `String()` throws for some objects, such as the null-prototype ones that GraphQL passes as input values.
+function stringifyKey(key: unknown): string {
+  try {
+    return String(key);
+  } catch {
+    return Object.prototype.toString.call(key);
+  }
+}
+
 // `load`/`prime`/`clear` receive a single key, `loadMany`/`batch` receive a key array. Normalize
 // both to the `string[]` shape `cache.key` expects. `clearAll` takes no key and yields `undefined`.
 function getCacheKey(keyArg: unknown): string[] | undefined {
   if (Array.isArray(keyArg)) {
-    return keyArg.map(key => String(key));
+    return keyArg.map(stringifyKey);
   }
 
-  return keyArg == null ? undefined : [String(keyArg)];
+  return keyArg == null ? undefined : [stringifyKey(keyArg)];
 }
 
 function makeSpanOptions(
