@@ -34,7 +34,7 @@ export function mergeScopeData(data: ScopeData, mergeData: ScopeData): void {
   data.level = mergeData.level || data.level;
   data.transactionName = mergeData.transactionName || data.transactionName;
 
-  data.breadcrumbs = mergeLists(data.breadcrumbs, mergeData.breadcrumbs);
+  data.breadcrumbs = [...data.breadcrumbs, ...mergeData.breadcrumbs];
   data.fingerprint = mergeLists(data.fingerprint, mergeData.fingerprint);
   data.eventProcessors = mergeLists(data.eventProcessors, mergeData.eventProcessors);
   data.attachments = mergeLists(data.attachments, mergeData.attachments);
