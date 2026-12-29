@@ -249,6 +249,41 @@ describe('wrapServerRequestHandler', () => {
     expect(transactions[0]?.contexts?.trace?.data?.[SENTRY_KIND]).toBe('server');
   });
 
+  it('iterates request headers once when attaching them to the request and span', async () => {
+    const { serve, transactions } = setup();
+    const request = new Request('https://example.com/users', { headers: { 'x-region': 'west' } });
+    const forEach = vi.spyOn(request.headers, 'forEach');
+
+    await serve(request, () => new Response(null, { status: 204 }));
+
+    expect(forEach).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(transactions).toHaveLength(1));
+    expect(transactions[0]?.contexts?.trace?.data?.['http.request.header.x-region']).toEqual(['west']);
+  });
+
+  it.each(['ignoreIncomingRequests', 'ignoreRequestBody'] as const)(
+    'records request headers changed by %s on the span',
+    async hook => {
+      const { serve, transactions } = setup({
+        maxRequestBodySize: hook === 'ignoreRequestBody' ? 'small' : 'none',
+        [hook]: (_url: string, request: Request) => {
+          request.headers.set('x-region', 'east');
+          return false;
+        },
+      });
+      const request = new Request('https://example.com/users', {
+        method: 'POST',
+        body: 'data',
+        headers: { 'x-region': 'west' },
+      });
+
+      await serve(request, () => new Response(null, { status: 204 }));
+
+      await vi.waitFor(() => expect(transactions).toHaveLength(1));
+      expect(transactions[0]?.contexts?.trace?.data?.['http.request.header.x-region']).toEqual(['east']);
+    },
+  );
+
   it('does not set the user agent when request headers are not collected', async () => {
     const { transactions, serve } = setup({}, {}, { httpHeaders: { request: false } });
 
