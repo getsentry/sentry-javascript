@@ -24,8 +24,7 @@ const NODE_EXPORTS_IGNORE = [
   '_INTERNAL_normalizeCollectionInterval',
   // Only the code that the Vite plugins of the Node and Bun SDKs add to a Void app calls them
   '_INTERNAL_wrapMiddlewareWithNamedSpan',
-  '_INTERNAL_wrapVoidCacheableRender',
-  '_INTERNAL_wrapVoidPageAssetTags',
+  '_INTERNAL_addVoidServerTimingTraceHeader',
   // Only needed by framework SDKs that send the request trace to the browser
   'addServerTimingTraceHeader',
   // not exported by bun

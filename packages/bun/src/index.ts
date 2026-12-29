@@ -228,8 +228,6 @@ export {
   eveIntegration,
   getInstrumentedModuleNames,
   _INTERNAL_wrapMiddlewareWithNamedSpan,
-  _INTERNAL_wrapVoidCacheableRender,
-  _INTERNAL_wrapVoidPageAssetTags,
 } from '@sentry/node';
 export type { HandleTunnelRequestOptions, ServerTunnelOptions, TunnelRequestLike } from '@sentry/node';
 
@@ -250,6 +248,7 @@ export {
   init,
   initWithoutDefaultIntegrations,
 } from './sdk';
+export { addVoidServerTimingTraceHeader as _INTERNAL_addVoidServerTimingTraceHeader } from '@sentry/server-utils/request-handler';
 export { bunServerIntegration } from './integrations/bunserver';
 export { serveTunnelIntegration } from './integrations/serveTunnel';
 export type { BunServerIntegrationOptions } from './integrations/bunserver';

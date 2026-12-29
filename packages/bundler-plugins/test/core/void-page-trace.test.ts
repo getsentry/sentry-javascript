@@ -14,14 +14,10 @@ describe('voidPageTraceRule', () => {
     ['does not say which cache it has', '{}'],
   ])('tells the SDK about the platform cache when the build %s', (_, options) => {
     const result = createCallSiteRewriter([createVoidPageTraceRule('@sentry/cloudflare')]).transform(
-      `const __routingRuntime = __createRoutingRuntime(app, ${options});
-const getPagesAssetTags = __createClientAssetTags({ kind: "pages" }, __loadPagesManifest);
-`,
+      `const __routingRuntime = __createRoutingRuntime(app, ${options});`,
       'virtual:void-routes',
     );
 
-    expect((result as { code: string }).code).toContain(
-      'const getPagesAssetTags = __sentryPageAssetTags(__createClientAssetTags({ kind: "pages" }, __loadPagesManifest), true);',
-    );
+    expect((result as { code: string }).code).toContain('__sentryTraceHeader(true);');
   });
 });

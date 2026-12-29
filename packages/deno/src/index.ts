@@ -214,8 +214,6 @@ export {
   eveIntegration,
   getInstrumentedModuleNames,
   wrapMiddlewareWithNamedSpan as _INTERNAL_wrapMiddlewareWithNamedSpan,
-  wrapVoidCacheableRender as _INTERNAL_wrapVoidCacheableRender,
-  wrapVoidPageAssetTags as _INTERNAL_wrapVoidPageAssetTags,
 } from '@sentry/server-utils';
 export {
   // oxlint-disable-next-line typescript/no-deprecated
@@ -225,6 +223,7 @@ export {
   // oxlint-disable-next-line typescript/no-deprecated
   setupHapiErrorHandler,
 } from '@sentry/server-utils';
+export { addVoidServerTimingTraceHeader as _INTERNAL_addVoidServerTimingTraceHeader } from '@sentry/server-utils/request-handler';
 export { openTelemetryIntegration, getOtlpTracesEndpoint } from '@sentry/server-utils/no-diagnostic-channels';
 // Deprecated aliases kept for back-compat. Each forwards to the shared
 // integration above, so its name is the shared name (e.g. `Mysql`), not the old

@@ -135,7 +135,10 @@ export { _INTERNAL_wrapRequestHandler, getDefaultIntegrations, init as _INTERNAL
 export { getFinalOptions as _INTERNAL_getFinalOptions } from './options';
 
 export { httpServerIntegration } from './integrations/httpServer';
-export { addServerTimingTraceHeader } from '@sentry/server-utils/request-handler';
+export {
+  addServerTimingTraceHeader,
+  addVoidServerTimingTraceHeader as _INTERNAL_addVoidServerTimingTraceHeader,
+} from '@sentry/server-utils/request-handler';
 export { fetchIntegration } from './integrations/fetch';
 export type { FetchIntegrationOptions } from '@sentry/core';
 export { spotlightIntegration } from './integrations/spotlight';
@@ -160,8 +163,6 @@ export {
   honoIntegration,
   honoMiddleware,
   wrapMiddlewareWithNamedSpan as _INTERNAL_wrapMiddlewareWithNamedSpan,
-  wrapVoidCacheableRender as _INTERNAL_wrapVoidCacheableRender,
-  wrapVoidPageAssetTags as _INTERNAL_wrapVoidPageAssetTags,
   eveConversationHook,
   eveIntegration,
   getInstrumentedModuleNames,

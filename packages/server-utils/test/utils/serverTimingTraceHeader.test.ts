@@ -1,8 +1,8 @@
 import type { Client } from '@sentry/core';
-import { setCurrentClient, withIsolationScope } from '@sentry/core';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { GLOBAL_OBJ, setCurrentClient, withIsolationScope } from '@sentry/core';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { setAsyncLocalStorageAsyncContextStrategy } from '../../src/async-context';
-import { addServerTimingTraceHeader } from '../../src/utils/serverTimingTraceHeader';
+import { addServerTimingTraceHeader, addVoidServerTimingTraceHeader } from '../../src/utils/serverTimingTraceHeader';
 import { wrapServerRequestHandler } from '../../src/utils/wrapServerRequestHandler';
 import { getDefaultTestClientOptions, TestClient } from '../mocks/client';
 
@@ -131,5 +131,26 @@ describe('addServerTimingTraceHeader', () => {
     expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8');
     expect(response.headers.get('server-timing')).toContain('sentry-trace;desc="');
     expect(await response.text()).toBe('<html></html>');
+  });
+});
+
+describe('addVoidServerTimingTraceHeader', () => {
+  afterEach(() => {
+    delete (GLOBAL_OBJ as { __SENTRY_VOID_APP__?: unknown }).__SENTRY_VOID_APP__;
+  });
+
+  it('sends the trace only to requests that the cache of the Void platform does not store', async () => {
+    const { serve } = setup({ enabled: false });
+    addVoidServerTimingTraceHeader(true);
+
+    const [anonymous, cookie, authorization] = await Promise.all([
+      serve(() => html()),
+      serve(() => html(), { cookie: 'session=1' }),
+      serve(() => html(), { authorization: 'Bearer 1' }),
+    ]);
+
+    expect(anonymous.headers.get('server-timing')).toBeNull();
+    expect(cookie.headers.get('server-timing')).toContain('sentry-trace');
+    expect(authorization.headers.get('server-timing')).toContain('sentry-trace');
   });
 });

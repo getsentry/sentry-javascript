@@ -191,7 +191,7 @@ export async function wrapServerRequestHandler<R extends Response | undefined = 
       if (!createSpan) {
         let response: R;
         try {
-          response = withServerTimingTraceHeader(client, await handler());
+          response = withServerTimingTraceHeader(client, request, await handler());
         } catch (e) {
           captureError(e);
           finish(undefined);
@@ -268,7 +268,7 @@ export async function wrapServerRequestHandler<R extends Response | undefined = 
 
         let response: R;
         try {
-          response = withServerTimingTraceHeader(client, await handler());
+          response = withServerTimingTraceHeader(client, request, await handler());
         } catch (e) {
           span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
           span.end();
