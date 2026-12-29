@@ -8,6 +8,10 @@ import { wrapFunctionsRegistration } from './functions';
 
 // The context orchestrion's transform attaches to each firestore channel: `arguments` is the live args
 // of the wrapped `addDoc`/`getDocs`/`setDoc`/`deleteDoc` call, `arguments[0]` the reference.
+interface FirestoreChannelContext extends OrchestrionChannelContext {
+  arguments: [reference?: FirestoreReference, ...rest: unknown[]];
+}
+
 // The firestore operations, keyed by channel. `useParent` mirrors the OTel integration: `setDoc`/
 // `deleteDoc` take a *document* reference but the span is named after its parent *collection*.
 const FIRESTORE_OPERATIONS = /* @__PURE__ */ ((): Array<{ channel: string; spanName: string; useParent: boolean }> => [
@@ -40,8 +44,8 @@ const NOOP = (): void => {};
 
 export function instrumentFirebase() {
   for (const { channel, spanName, useParent } of FIRESTORE_OPERATIONS) {
-    bindTracingChannelToSpan(diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(channel), data => {
-      const reference = data.arguments[0] as FirestoreReference | undefined;
+    bindTracingChannelToSpan(diagnosticsChannel.tracingChannel<FirestoreChannelContext>(channel), data => {
+      const reference = data.arguments[0];
       if (!reference) {
         return undefined;
       }

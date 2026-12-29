@@ -67,6 +67,12 @@ interface NodeRedisClient {
   options?: NodeRedisClientOptions;
 }
 
+interface LegacyRedisCommandContext extends OrchestrionChannelContext {
+  arguments: [command?: LegacyRedisCommand];
+  self?: LegacyRedisClient;
+  _sentrySpan?: Span;
+}
+
 function endSpan(span: Span, err: unknown): void {
   if (err) {
     span.setStatus({ code: SPAN_STATUS_ERROR, message: err instanceof Error ? err.message : String(err) });
@@ -133,14 +139,14 @@ function startCommandSpan(
 // Settles via `command_obj.callback`, not the sync return — so instead of
 // `bindTracingChannelToSpan` we open the span in `start`, wrap the callback to end it, and end on `error` for sync throws.
 function subscribeLegacyRedisCommand(cacheOptions: RedisCacheOptions): void {
-  const channel = diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.REDIS_COMMAND);
+  const channel = diagnosticsChannel.tracingChannel<LegacyRedisCommandContext>(CHANNELS.REDIS_COMMAND);
   const noop = (): void => {};
   channel.subscribe({
     end: noop,
     asyncStart: noop,
     asyncEnd: noop,
     start(data) {
-      const command = data.arguments[0] as LegacyRedisCommand | undefined;
+      const command = data.arguments[0];
       if (!command || typeof command !== 'object') {
         return;
       }
@@ -150,7 +156,7 @@ function subscribeLegacyRedisCommand(cacheOptions: RedisCacheOptions): void {
       if (typeof originalCallback !== 'function') {
         return;
       }
-      const client = data.self as LegacyRedisClient | undefined;
+      const client = data.self;
       const attributes: SpanAttributes = {
         [DB_SYSTEM_NAME]: DB_SYSTEM_VALUE_REDIS,
         [SENTRY_ORIGIN]: ORIGIN,
@@ -163,7 +169,7 @@ function subscribeLegacyRedisCommand(cacheOptions: RedisCacheOptions): void {
         attributes[SERVER_PORT] = client.connection_options.port;
       }
       const span = startCommandSpan(command.command, command.args ?? [], attributes, cacheOptions);
-      (data as OrchestrionChannelContext & { _sentrySpan?: Span })._sentrySpan = span;
+      data._sentrySpan = span;
 
       const parentSpan = getActiveSpan();
       command.callback = function (this: unknown, err: Error | null | undefined, reply: unknown) {
@@ -178,7 +184,7 @@ function subscribeLegacyRedisCommand(cacheOptions: RedisCacheOptions): void {
     },
     error(data) {
       // Synchronous throw: the wrapped callback never fires, so end here instead.
-      const span = (data as OrchestrionChannelContext & { _sentrySpan?: Span })._sentrySpan;
+      const span = data._sentrySpan;
       if (span) {
         endSpan(span, data.error);
       }

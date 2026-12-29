@@ -29,6 +29,7 @@ const INTEGRATION_NAME = 'Aws' as const;
 // wrapped `Client.prototype.send` call (`[command, ...]`), `self` the client, `result`/`error` the
 // settled value. The `_sentry*` fields are stashed by us across the call's lifecycle.
 interface AwsSendChannelContext extends OrchestrionChannelContext {
+  arguments: [command?: AwsV3Command, options?: { abortSignal?: AbortSignal }, ...rest: unknown[]];
   self?: { config?: AwsClientConfig; constructor?: { name?: string } };
   _sentryNormalizedRequest?: NormalizedRequest;
   _sentryRequestMetadata?: RequestMetadata;
@@ -87,7 +88,7 @@ function getSpanOrigin(op: string): string {
 
 function instrumentAwsSdk(servicesExtensions: ServicesExtensions): void {
   const getSpan = (data: AwsSendChannelContext): Span | undefined => {
-    const command = data.arguments[0] as AwsV3Command | undefined;
+    const command = data.arguments[0];
     const commandName = command?.constructor?.name;
     if (!command || !commandName) {
       // Not a recognizable v3 command call; leave the active context untouched.
@@ -111,7 +112,7 @@ function instrumentAwsSdk(servicesExtensions: ServicesExtensions): void {
       command.input = {};
     }
     const normalizedRequest = normalizeV3Request(serviceName, commandName, command.input, undefined);
-    normalizedRequest.abortSignal = (data.arguments[1] as { abortSignal?: AbortSignal } | undefined)?.abortSignal;
+    normalizedRequest.abortSignal = data.arguments[1]?.abortSignal;
     const requestMetadata = servicesExtensions.requestPreSpanHook(normalizedRequest);
 
     // `rpc` matches what the exporter infers from `rpc.service` for the OTel aws-sdk spans;

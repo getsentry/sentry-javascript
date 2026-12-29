@@ -45,6 +45,7 @@ export interface ExpressResponse {
  * channel's `error` event.
  */
 export interface HandleChannelContext extends OrchestrionChannelContext {
+  arguments: [req?: ExpressRequest, res?: ExpressResponse, next?: unknown];
   self?: ExpressLayer;
   _sentryCleanup?: () => void;
   _sentryStoredLayer?: boolean;
