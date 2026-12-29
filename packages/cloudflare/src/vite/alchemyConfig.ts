@@ -22,7 +22,14 @@ export function resolveAlchemyConfig(
   }
 
   return {
-    config: { main, durableObjects: [], workflows: [], workerEntrypoints: [], sameWorkerBindings: [] },
+    config: {
+      main,
+      durableObjects: [],
+      workflows: [],
+      workerEntrypoints: [],
+      sameWorkerBindings: [],
+      wrapUnlistedClasses: true,
+    },
     configDir: root,
   };
 }

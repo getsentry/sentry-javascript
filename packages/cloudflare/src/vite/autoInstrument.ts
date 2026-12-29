@@ -235,15 +235,15 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
 
     // An `agents` Agent is a Durable Object, so wrangler lists it among the DO bindings and only
     // its base-class chain tells the two apart. Detection walks the module graph (base classes
-    // usually live in their own file), so it is limited to the configured DO classes and the
-    // class exports of the entry, which no config has to list.
+    // usually live in their own file), so it is limited to the configured DO classes. An Alchemy
+    // app has no config that lists them, so there the class exports of the entry are checked.
     //
     // Only `resolve` is handed over — never `load`: awaiting `load()` from inside a transform
     // hook deadlocks the build, since the module can't finish loading while this transform is
     // still pending. `agentClass` reads sibling modules off disk instead.
     const agentCandidates = collectAgentCandidates(ast, [
       ...[...classWrappers].filter(([, kind]) => kind === 'durableObject').map(([name]) => name),
-      ...collectClassExportNames(ast),
+      ...(config.wrapUnlistedClasses ? collectClassExportNames(ast) : []),
     ]);
     const agentClasses =
       agentCandidates.size > 0
@@ -278,6 +278,7 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
       {
         classWrappers,
         agentClasses,
+        wrapUnlistedClasses: config.wrapUnlistedClasses,
         optionsFn,
         optionsImport,
         sameWorkerBindings: config.sameWorkerBindings,
