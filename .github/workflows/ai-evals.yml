@@ -16,7 +16,7 @@ jobs:
         (github.event.action == 'labeled' && startsWith(github.event.label.name, 'ai-evals:')) ||
         (github.event.action == 'synchronize' && contains(join(github.event.pull_request.labels.*.name, ','), 'ai-evals:'))
       )
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       runs: ${{ steps.plan.outputs.runs }}
@@ -99,7 +99,7 @@ jobs:
     needs: [plan, build]
     permissions:
       pull-requests: read
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       runs: ${{ steps.create.outputs.runs }}
@@ -145,7 +145,7 @@ jobs:
         ai-evals-${{ github.event.pull_request.number }}-${{ matrix.job.label }} ${{ matrix.job.revision }}-${{
         matrix.job.target.name }}-${{ matrix.job.test-index }}
       cancel-in-progress: true
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -186,7 +186,7 @@ jobs:
   report:
     needs: [plan, create, eval]
     if: ${{ !cancelled() && (needs.eval.result == 'success' || needs.eval.result == 'failure') }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - *evals-token
