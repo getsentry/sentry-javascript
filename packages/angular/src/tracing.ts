@@ -13,7 +13,7 @@ import {
   browserTracingIntegration as originalBrowserTracingIntegration,
   getActiveSpan,
   getClient,
-  getCurrentScope,
+  getIsolationScope,
   getRootSpan,
   spanToJSON,
   startBrowserTracingNavigationSpan,
@@ -189,7 +189,7 @@ export class TraceService implements OnDestroy {
       );
 
       if (route) {
-        getCurrentScope().setTransactionName(route);
+        getIsolationScope().setTransactionName(route);
       }
 
       const activeSpan = getActiveSpan();

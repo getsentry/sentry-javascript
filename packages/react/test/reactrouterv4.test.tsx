@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-import { createTransport, getCurrentScope, setCurrentClient } from '@sentry/core';
+import { createTransport, getCurrentScope, getIsolationScope, setCurrentClient } from '@sentry/core';
 import { render } from '@testing-library/react';
 import { createMemoryHistory } from 'history-4';
 import * as React from 'react';
@@ -95,7 +95,7 @@ describe('browserTracingReactRouterV4', () => {
 
     client.init();
 
-    expect(getCurrentScope().getScopeData().transactionName).toEqual('/');
+    expect(getIsolationScope().getScopeData().transactionName).toEqual('/');
   });
 
   it('starts a navigation transaction', () => {
@@ -403,12 +403,12 @@ describe('browserTracingReactRouterV4', () => {
       history.push('/organizations/1234/v1/758');
     });
 
-    expect(getCurrentScope().getScopeData().transactionName).toEqual('/organizations/:orgid/v1/:teamid');
+    expect(getIsolationScope().getScopeData().transactionName).toEqual('/organizations/:orgid/v1/:teamid');
 
     act(() => {
       history.push('/organizations/1234');
     });
 
-    expect(getCurrentScope().getScopeData().transactionName).toEqual('/organizations/:orgid');
+    expect(getIsolationScope().getScopeData().transactionName).toEqual('/organizations/:orgid');
   });
 });

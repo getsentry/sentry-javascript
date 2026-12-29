@@ -8,7 +8,7 @@ import type { Client, Integration, Span, TransactionSource } from '@sentry/core'
 import {
   defineIntegration,
   getActiveSpan,
-  getCurrentScope,
+  getIsolationScope,
   getRootSpan,
   hasSpanStreamingEnabled,
   NAVIGATION_SPAN_NAME_FALLBACK,
@@ -262,7 +262,7 @@ export function withSentryRouting<P extends Record<string, any>, R extends React
       const route = props.computedMatch.path;
       const activeRootSpan = getActiveRootSpan();
 
-      getCurrentScope().setTransactionName(route);
+      getIsolationScope().setTransactionName(route);
 
       if (activeRootSpan) {
         activeRootSpan.updateName(route);

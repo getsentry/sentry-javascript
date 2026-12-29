@@ -9,7 +9,8 @@ vi.mock('@sentry/core', () => ({
   getActiveSpan: vi.fn(),
   getRootSpan: vi.fn(),
   updateSpanName: vi.fn(),
-  getCurrentScope: vi.fn(() => ({ setTransactionName: vi.fn() })),
+  getIsolationScope: vi.fn(() => ({ setTransactionName: vi.fn() })),
+  getDefaultIsolationScope: vi.fn(),
   GLOBAL_OBJ: globalThis,
 }));
 

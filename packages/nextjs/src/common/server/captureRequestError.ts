@@ -38,6 +38,7 @@ export function captureRequestError(error: unknown, request: RequestInfo, errorC
       route_type: errorContext.routeType,
     });
 
+    // oxlint-disable-next-line sdk/no-transaction-name-on-current-scope -- only names this error
     scope.setTransactionName(`${request.method} ${errorContext.routePath}`);
 
     captureException(error, {

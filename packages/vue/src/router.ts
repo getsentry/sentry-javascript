@@ -13,7 +13,7 @@ import type { Span, SpanAttributes, StartSpanOptions, TransactionSource } from '
 import {
   getActiveSpan,
   getClient,
-  getCurrentScope,
+  getIsolationScope,
   getRootSpan,
   hasSpanStreamingEnabled,
   NAVIGATION_SPAN_NAME_FALLBACK,
@@ -116,7 +116,7 @@ export function instrumentVueRouter(
       attributes[ROUTER_NAVIGATION_ROUTE_ID] = to.name.toString();
     }
 
-    getCurrentScope().setTransactionName(spanName);
+    getIsolationScope().setTransactionName(spanName);
 
     // Update the existing page load span with parametrized route information
     if (options.instrumentPageLoad && activePageLoadSpan) {

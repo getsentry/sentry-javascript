@@ -62,10 +62,10 @@ export function wrapRouteHandlerWithSentry<F extends (...args: any[]) => any>(
 
       return withIsolationScope(
         process.env.NEXT_RUNTIME === 'edge' ? edgeRuntimeIsolationScopeOverride : getIsolationScope(),
-        () => {
-          return withScope(async scope => {
-            scope.setTransactionName(`${method} ${parameterizedRoute}`);
+        isolationScope => {
+          isolationScope.setTransactionName(`${method} ${parameterizedRoute}`);
 
+          return withScope(async scope => {
             if (process.env.NEXT_RUNTIME === 'edge') {
               const completeHeadersDict: Record<string, string> = headers ? winterCGHeadersToDict(headers) : {};
               const incomingPropagationContext = propagationContextFromHeaders(

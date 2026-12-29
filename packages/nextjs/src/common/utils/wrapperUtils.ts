@@ -2,11 +2,11 @@ import {
   isObjectLike,
   captureException,
   getActiveSpan,
-  getCurrentScope,
   getIsolationScope,
   getRootSpan,
   getTraceData,
   isThenable,
+  withScope,
 } from '@sentry/core';
 import type { IncomingMessage, ServerResponse } from 'http';
 import { TRANSACTION_ATTR_SENTRY_ROUTE_BACKFILL } from '../span-attributes-with-logic-attached';
@@ -69,7 +69,6 @@ export function withTracedServerSideDataFetcher<F extends (...args: any[]) => Pr
     ...args: Parameters<F>
   ): Promise<{ data: ReturnType<F>; sentryTrace?: string; baggage?: string }> {
     const normalizedRequest = pagesRouterRequestToRequestData(req);
-    getCurrentScope().setTransactionName(`${options.dataFetchingMethodName} (${options.dataFetcherRouteName})`);
     getIsolationScope().setSDKProcessingMetadata({ normalizedRequest });
 
     const span = getActiveSpan();
@@ -85,7 +84,11 @@ export function withTracedServerSideDataFetcher<F extends (...args: any[]) => Pr
     return {
       sentryTrace: sentryTrace,
       baggage: baggage,
-      data: await origDataFetcher.apply(this, args),
+      data: await withScope(scope => {
+        // oxlint-disable-next-line sdk/no-transaction-name-on-current-scope -- the page render of the request keeps its own name
+        scope.setTransactionName(`${options.dataFetchingMethodName} (${options.dataFetcherRouteName})`);
+        return origDataFetcher.apply(this, args);
+      }),
     };
   };
 }

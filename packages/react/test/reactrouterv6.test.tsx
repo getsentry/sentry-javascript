@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-import { createTransport, getCurrentScope, setCurrentClient } from '@sentry/core';
+import { createTransport, getCurrentScope, getIsolationScope, setCurrentClient } from '@sentry/core';
 import { SENTRY_SEGMENT_NAME_SOURCE, URL_TEMPLATE, SENTRY_OP, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { fireEvent, render } from '@testing-library/react';
 import * as React from 'react';
@@ -321,7 +321,7 @@ describe('reactRouterV6BrowserTracingIntegration', () => {
         </MemoryRouter>,
       );
 
-      expect(getCurrentScope().getScopeData().transactionName).toEqual('/');
+      expect(getIsolationScope().getScopeData().transactionName).toEqual('/');
     });
 
     it('skips pageload transaction with `instrumentPageLoad: false`', () => {
@@ -837,7 +837,7 @@ describe('reactRouterV6BrowserTracingIntegration', () => {
         </MemoryRouter>,
       );
 
-      expect(getCurrentScope().getScopeData().transactionName).toBe('/about/:page');
+      expect(getIsolationScope().getScopeData().transactionName).toBe('/about/:page');
     });
   });
 
@@ -913,7 +913,7 @@ describe('reactRouterV6BrowserTracingIntegration', () => {
         </MemoryRouter>,
       );
 
-      expect(getCurrentScope().getScopeData().transactionName).toEqual('/');
+      expect(getIsolationScope().getScopeData().transactionName).toEqual('/');
     });
 
     it('skips pageload transaction with `instrumentPageLoad: false`', () => {
@@ -1590,7 +1590,7 @@ describe('reactRouterV6BrowserTracingIntegration', () => {
         </MemoryRouter>,
       );
 
-      expect(getCurrentScope().getScopeData().transactionName).toBe('/about');
+      expect(getIsolationScope().getScopeData().transactionName).toBe('/about');
     });
   });
 });

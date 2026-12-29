@@ -25,7 +25,6 @@ vi.mock('@sentry/core', async () => {
     browserPerformanceTimeOrigin: vi.fn(),
     _INTERNAL_performanceTimeToSeconds: vi.fn(),
     timestampInSeconds: vi.fn(),
-    getCurrentScope: vi.fn(),
     getClient: vi.fn(),
     getActiveSpan: vi.fn(),
     getRootSpan: vi.fn(),
@@ -69,14 +68,8 @@ describe('_emitWebVitalSpan', () => {
     end: vi.fn(),
   };
 
-  const mockScope = {
-    getScopeData: vi.fn().mockReturnValue({
-      transactionName: 'test-transaction',
-    }),
-  };
-
   beforeEach(() => {
-    vi.mocked(SentryCore.getCurrentScope).mockReturnValue(mockScope as any);
+    SentryCore.getIsolationScope().setTransactionName('test-transaction');
     vi.mocked(SentryCoreBrowser.startInactiveSpan).mockReturnValue(mockSpan as any);
     vi.mocked(SentryCore.spanToJSON).mockImplementation(
       (span: any) =>
@@ -339,14 +332,8 @@ describe('_sendLcpSpan', () => {
     end: vi.fn(),
   };
 
-  const mockScope = {
-    getScopeData: vi.fn().mockReturnValue({
-      transactionName: 'test-route',
-    }),
-  };
-
   beforeEach(() => {
-    vi.mocked(SentryCore.getCurrentScope).mockReturnValue(mockScope as any);
+    SentryCore.getIsolationScope().setTransactionName('test-route');
     vi.mocked(SentryCore.browserPerformanceTimeOrigin).mockReturnValue(1000);
     vi.mocked(SentryCore._INTERNAL_performanceTimeToSeconds).mockImplementation(
       (time, entryStartTime = time) => (SentryCore.browserPerformanceTimeOrigin(entryStartTime)! + time) / 1000,
@@ -597,14 +584,8 @@ describe('_sendClsSpan', () => {
     end: vi.fn(),
   };
 
-  const mockScope = {
-    getScopeData: vi.fn().mockReturnValue({
-      transactionName: 'test-route',
-    }),
-  };
-
   beforeEach(() => {
-    vi.mocked(SentryCore.getCurrentScope).mockReturnValue(mockScope as any);
+    SentryCore.getIsolationScope().setTransactionName('test-route');
     vi.mocked(SentryCore.browserPerformanceTimeOrigin).mockReturnValue(1000);
     vi.mocked(SentryCore._INTERNAL_performanceTimeToSeconds).mockImplementation(time => (1000 + time) / 1000);
     vi.mocked(SentryCore.timestampInSeconds).mockReturnValue(1.5);
@@ -714,14 +695,8 @@ describe('_sendInpSpan', () => {
     end: vi.fn(),
   };
 
-  const mockScope = {
-    getScopeData: vi.fn().mockReturnValue({
-      transactionName: 'test-route',
-    }),
-  };
-
   beforeEach(() => {
-    vi.mocked(SentryCore.getCurrentScope).mockReturnValue(mockScope as any);
+    SentryCore.getIsolationScope().setTransactionName('test-route');
     vi.mocked(SentryCore.browserPerformanceTimeOrigin).mockReturnValue(1000);
     vi.mocked(SentryCore._INTERNAL_performanceTimeToSeconds).mockImplementation(time => (1000 + time) / 1000);
     vi.mocked(htmlTreeAsString).mockReturnValue('<button>');
@@ -916,10 +891,6 @@ describe('trackInpAsSpan', () => {
   // A streaming client keeps these emission-focused tests out of the standalone-buffer branch.
   const streamingClient = { getOptions: () => ({ traceLifecycle: 'stream' }), on: vi.fn() } as any;
 
-  const mockScope = {
-    getScopeData: vi.fn().mockReturnValue({ transactionName: 'test-route' }),
-  };
-
   const validMetric = {
     value: 120,
     entries: [{ name: 'pointerdown', startTime: 500, duration: 120, interactionId: 1, target: { tagName: 'button' } }],
@@ -930,7 +901,7 @@ describe('trackInpAsSpan', () => {
   beforeEach(() => {
     vi.mocked(SentryCore.browserPerformanceTimeOrigin).mockReturnValue(1000);
     vi.mocked(SentryCore._INTERNAL_performanceTimeToSeconds).mockImplementation(time => (1000 + time) / 1000);
-    vi.mocked(SentryCore.getCurrentScope).mockReturnValue(mockScope as any);
+    SentryCore.getIsolationScope().setTransactionName('test-route');
     vi.mocked(SentryCore.getActiveSpan).mockReturnValue(undefined);
     vi.mocked(SentryCoreBrowser.startInactiveSpan).mockReturnValue({ end: vi.fn() } as any);
     vi.mocked(SentryCore.spanToJSON).mockImplementation(
@@ -996,10 +967,6 @@ describe('trackInpAsSpan', () => {
 });
 
 describe('soft navigation web vitals', () => {
-  const mockScope = {
-    getScopeData: vi.fn().mockReturnValue({ transactionName: 'test-route' }),
-  };
-
   const navigationSpan = { spanContext: () => ({ spanId: 'nav-1' }) } as any;
   const pageloadSpan = createMockPageloadSpan('pageload-1');
   const bfcacheNavigationSpan = { spanContext: () => ({ spanId: 'bfcache-nav' }) } as any;
@@ -1020,7 +987,7 @@ describe('soft navigation web vitals', () => {
     });
     vi.mocked(SentryCore.browserPerformanceTimeOrigin).mockReturnValue(1000);
     vi.mocked(SentryCore._INTERNAL_performanceTimeToSeconds).mockImplementation(time => (1000 + time) / 1000);
-    vi.mocked(SentryCore.getCurrentScope).mockReturnValue(mockScope as any);
+    SentryCore.getIsolationScope().setTransactionName('test-route');
     vi.mocked(SentryCoreBrowser.startInactiveSpan).mockReturnValue({ end: vi.fn() } as any);
     vi.mocked(SentryCore.spanToJSON).mockImplementation(
       (span: any) =>

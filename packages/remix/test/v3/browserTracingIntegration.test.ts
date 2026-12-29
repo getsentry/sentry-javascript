@@ -45,7 +45,7 @@ vi.mock('@sentry/browser', () => ({
   },
   startBrowserTracingNavigationSpan: (...args: unknown[]) => startBrowserTracingNavigationSpan(...args),
   getActiveSpan: () => activeSpan,
-  getCurrentScope: () => scope,
+  getIsolationScope: () => scope,
   getRootSpan: (span: unknown) => span,
   getRouteProvider: () => registeredProvider,
   resolveRoute: (url: string) => registeredProvider?.resolveRoute(new URL(url, 'https://app.test')),

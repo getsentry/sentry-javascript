@@ -1,7 +1,7 @@
 import {
   browserTracingIntegration as originalBrowserTracingIntegration,
   getActiveSpan,
-  getCurrentScope,
+  getIsolationScope,
   getRootSpan,
   getRouteProvider,
   resolveCurrentRoute,
@@ -159,7 +159,7 @@ function applyRoute(span: Span, route: string): void {
   span.setAttributes({ [SENTRY_SEGMENT_NAME_SOURCE]: 'route', [URL_TEMPLATE]: route });
   const activeSpan = getActiveSpan();
   if (activeSpan && getRootSpan(activeSpan) === span) {
-    getCurrentScope().setTransactionName(route);
+    getIsolationScope().setTransactionName(route);
   }
 }
 

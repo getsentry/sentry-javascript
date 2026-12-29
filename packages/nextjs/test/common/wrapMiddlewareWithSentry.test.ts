@@ -55,7 +55,7 @@ describe('wrapMiddlewareWithSentry', () => {
     try {
       const transactionNames: (string | undefined)[] = [];
       const wrapped = wrapMiddlewareWithSentry(async (_req: Request) => {
-        transactionNames.push(SentryCore.getCurrentScope().getScopeData().transactionName);
+        transactionNames.push(SentryCore.getIsolationScope().getScopeData().transactionName);
         return new Response('ok');
       });
 

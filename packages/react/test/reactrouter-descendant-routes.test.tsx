@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-import { createTransport, getCurrentScope, setCurrentClient } from '@sentry/core';
+import { createTransport, getCurrentScope, getIsolationScope, setCurrentClient } from '@sentry/core';
 import { SENTRY_SEGMENT_NAME_SOURCE, URL_TEMPLATE, SENTRY_OP, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { render } from '@testing-library/react';
 import * as React from 'react';
@@ -116,7 +116,7 @@ describe('React Router Descendant Routes', () => {
 
       expect(container.innerHTML).toContain('Child');
       expect(mockStartBrowserTracingPageLoadSpan).toHaveBeenCalledTimes(1);
-      expect(getCurrentScope().getScopeData().transactionName).toEqual('/child/:id');
+      expect(getIsolationScope().getScopeData().transactionName).toEqual('/child/:id');
     });
 
     it('re-matches the descendant remainder without decoding it twice', () => {
@@ -152,7 +152,7 @@ describe('React Router Descendant Routes', () => {
         );
 
         expect(container.innerHTML).toContain('Child');
-        expect(getCurrentScope().getScopeData().transactionName).toEqual('/child/:id');
+        expect(getIsolationScope().getScopeData().transactionName).toEqual('/child/:id');
         expect(warnSpy).not.toHaveBeenCalledWith(expect.stringContaining('could not be decoded'));
       } finally {
         warnSpy.mockRestore();

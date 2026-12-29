@@ -61,9 +61,9 @@ export async function sentryCaptureErrorHook(error: Error, errorContext: Capture
   const pathname = stripUrlQueryAndFragment(path);
   const structuredContext = extractErrorContext(errorContext);
 
-  // On the current scope, the name would also apply to every later event of that scope.
   withScope(scope => {
     if (pathname) {
+      // oxlint-disable-next-line sdk/no-transaction-name-on-current-scope -- only names this error
       scope.setTransactionName(`${method} ${pathname}`);
     }
 

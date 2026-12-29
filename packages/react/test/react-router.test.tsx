@@ -5,7 +5,7 @@
  * directly from `react` / `react-router` so `reactRouterBrowserTracingIntegration()` can be used
  * without passing them in.
  */
-import { createTransport, getCurrentScope, setCurrentClient } from '@sentry/core';
+import { createTransport, getCurrentScope, getIsolationScope, setCurrentClient } from '@sentry/core';
 import { SENTRY_SEGMENT_NAME_SOURCE, URL_TEMPLATE, SENTRY_OP, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { fireEvent, render } from '@testing-library/react';
 import * as React from 'react';
@@ -71,7 +71,7 @@ describe('@sentry/react/react-router', () => {
     );
 
     expect(mockStartBrowserTracingPageLoadSpan).toHaveBeenCalledTimes(1);
-    expect(getCurrentScope().getScopeData().transactionName).toEqual('/clubs/:clubId');
+    expect(getIsolationScope().getScopeData().transactionName).toEqual('/clubs/:clubId');
   });
 
   it('parameterizes a navigation whose pathname has a percent-encoded parameter', () => {

@@ -31,17 +31,16 @@ export function wrapMiddlewareWithSentry<H extends EdgeRouteHandler>(
       // TODO: We still should add central isolation scope creation for when our build-time instrumentation does not work anymore with turbopack.
       return withIsolationScope(isolationScope => {
         const req: unknown = args[0];
-        const currentScope = getCurrentScope();
 
         if (req instanceof Request) {
           isolationScope.setSDKProcessingMetadata({
             normalizedRequest: winterCGRequestToRequestData(req),
           });
-          currentScope.setTransactionName(
+          isolationScope.setTransactionName(
             getMiddlewareSegmentForPath(req.method, parseStringToURLObject(req.url)?.pathname).name,
           );
         } else {
-          currentScope.setTransactionName('middleware');
+          isolationScope.setTransactionName('middleware');
         }
 
         const activeSpan = getActiveSpan();
@@ -50,7 +49,7 @@ export function wrapMiddlewareWithSentry<H extends EdgeRouteHandler>(
           // Bind our forked scopes to it so the transaction picks up the isolation scope instead of the global one.
           const rootSpan = getRootSpan(activeSpan);
           if (rootSpan) {
-            setCapturedScopesOnSpan(rootSpan, currentScope, isolationScope);
+            setCapturedScopesOnSpan(rootSpan, getCurrentScope(), isolationScope);
           }
         }
 

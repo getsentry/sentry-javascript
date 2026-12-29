@@ -19,6 +19,7 @@ import {
   getClient,
   getCurrentScope,
   getDynamicSamplingContextFromSpan,
+  getIsolationScope,
   hasSpansEnabled,
   hasSpanStreamingEnabled,
   NAVIGATION_SPAN_NAME_FALLBACK,
@@ -822,7 +823,7 @@ export function startBrowserTracingPageLoadSpan(
   // `Pageload` is a low-cardinality span name, not a description of the page. The scope's
   // transaction name is what error events are grouped by, so it keeps the URL instead.
   const isFallbackSpanName = spanOptions.name === PAGELOAD_SPAN_NAME_FALLBACK;
-  getCurrentScope().setTransactionName(isFallbackSpanName ? WINDOW.location?.pathname : spanOptions.name);
+  setPageTransactionName(isFallbackSpanName ? WINDOW.location?.pathname : spanOptions.name);
   // A pageload span always covers the entire page load, no matter how late the SDK or a routing
   // instrumentation gets around to starting it. Everything that happened before (DNS, TLS, TTFB,
   // HTML parsing, chunk loading) is part of the page load and the performance child spans we attach
@@ -858,19 +859,18 @@ export function startBrowserTracingNavigationSpan(
   client.emit('beforeStartNavigationSpan', spanOptions, { isRedirect, url });
   client.emit('startNavigationSpan', spanOptions, { isRedirect, url });
 
-  const scope = getCurrentScope();
   // `Navigation` is a low-cardinality span name, not a description of the page. The scope's
   // transaction name is what error events are grouped by, so it keeps the URL instead. `url` is the
   // destination, while `location` still points at the previous page during a `pushState`.
   const isFallbackSpanName = spanOptions.name === NAVIGATION_SPAN_NAME_FALLBACK;
-  scope.setTransactionName(
+  setPageTransactionName(
     isFallbackSpanName ? (url && parseStringToURLObject(url)?.pathname) || WINDOW.location?.pathname : spanOptions.name,
   );
 
   // We store the normalized request data on the scope, so we get the request data at time of span creation
   // otherwise, the URL etc. may already be of the following navigation, and we'd report the wrong URL
   if (url && !isRedirect) {
-    scope.setSDKProcessingMetadata({
+    getCurrentScope().setSDKProcessingMetadata({
       normalizedRequest: {
         ...getHttpRequestData(client),
         url: filterCollectedUrl(url, client),
@@ -879,6 +879,14 @@ export function startBrowserTracingNavigationSpan(
   }
 
   return getActiveIdleSpan(client);
+}
+
+function setPageTransactionName(name: string | undefined): void {
+  getIsolationScope().setTransactionName(name);
+  // The current scope wins over the isolation scope, so a name that the app set there for the previous page would
+  // stick to all later pages.
+  // oxlint-disable-next-line sdk/no-transaction-name-on-current-scope -- only clears the name
+  getCurrentScope().setTransactionName(undefined);
 }
 
 /** Returns the value of a meta tag */

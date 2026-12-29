@@ -1,5 +1,5 @@
 import { SENTRY_SEGMENT_NAME_SOURCE, HTTP_ROUTE, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
-import { getActiveSpan, getCurrentScope, getRootSpan, updateSpanName } from '@sentry/core';
+import { getActiveSpan, getDefaultIsolationScope, getIsolationScope, getRootSpan, updateSpanName } from '@sentry/core';
 import { flushIfServerless } from '@sentry/core/server';
 import type { AppLoadContext, EntryContext, RouterContextProvider } from 'react-router';
 import { registerServerBuildGlobal } from './serverBuild';
@@ -76,7 +76,11 @@ export function wrapSentryHandleRequest(
       const transactionName = `${request.method} ${routeName}`;
 
       updateSpanName(rootSpan, transactionName);
-      getCurrentScope().setTransactionName(transactionName);
+
+      const isolationScope = getIsolationScope();
+      if (isolationScope !== getDefaultIsolationScope()) {
+        isolationScope.setTransactionName(transactionName);
+      }
 
       // Set route attributes - acts as fallback for lazy-only routes when using instrumentation API
       // Don't override origin when instrumentation API is used (preserve instrumentation_api origin)
