@@ -235,7 +235,9 @@ function bindOperation(
   // `resolveModelCallParent` reads. It also sets `data._sentrySpan`, so we don't here.
   const buildOperationSpan = (data: TracingChannelPayloadWithSpan<OrchestrionChannelContext>): Span | undefined => {
     const callOptions = isObjectLike(data.arguments[0]) ? data.arguments[0] : {};
-    const telemetry = isObjectLike(callOptions.experimental_telemetry) ? callOptions.experimental_telemetry : {};
+    // `ai` passes the operation's `experimental_telemetry` to its internal `executeToolCall` as `telemetry`.
+    const telemetryOption = callOptions.telemetry ?? callOptions.experimental_telemetry;
+    const telemetry = isObjectLike(telemetryOption) ? telemetryOption : {};
     // `isEnabled === false` means the user opted out — emit no span. But `isEnabled` is also `false` on
     // the telemetry object we swap in to suppress native spans, so don't mistake our own object for a
     // user opt-out (which would drop the span on a call whose options we already neutralized).
