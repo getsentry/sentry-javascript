@@ -11,8 +11,12 @@ test('Creates spans for a guard, pipe, interceptor and middleware without @Injec
 
   const spans = await spansPromise;
 
-  const origins = Object.fromEntries(spans.map(span => [span.name, span.attributes?.['sentry.origin']?.value]));
-  expect(origins).toMatchObject({
+  const undecoratedSpans = spans
+    .filter(span => span.name.startsWith('Undecorated'))
+    .map(span => [span.name, span.attributes?.['sentry.origin']?.value]);
+
+  expect(undecoratedSpans).toHaveLength(5);
+  expect(Object.fromEntries(undecoratedSpans)).toEqual({
     UndecoratedGlobalGuard: 'auto.middleware.nestjs.guard',
     UndecoratedGuard: 'auto.middleware.nestjs.guard',
     UndecoratedPipe: 'auto.middleware.nestjs.pipe',
