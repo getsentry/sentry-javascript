@@ -55,7 +55,7 @@ async function run() {
 
   await Sentry.startSpan({ op: 'function', name: 'main' }, async () => {
     const client = new OpenRouter({ apiKey: 'mock-api-key', serverURL: server.url });
-    // The SDK sends `state` and `questions` as written, so media parts take the API's snake_case keys.
+    // The SDK sends the media parts of `state` and `questions` as written, so they take the API's snake_case keys.
     const request = {
       state: {
         takenAt: new Date('2026-06-21T08:00:00.000Z'),

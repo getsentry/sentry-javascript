@@ -196,7 +196,9 @@ export function addResponseAttributes(span: Span, result: unknown, recordOutputs
 
 // The SDK takes and returns some decision fields in camelCase, but the conventions use the field names of the API.
 function toWireQuestion(question: Record<string, unknown>): Record<string, unknown> {
-  return isObjectLike(question.criteria) && 'nullThreshold' in question.criteria
+  // The `criteria` keys of other questions, such as `choice`, are the caller's option names.
+  const isExtract = typeof question.type === 'string' && /^(multi_)?extract_/.test(question.type);
+  return isExtract && isObjectLike(question.criteria) && 'nullThreshold' in question.criteria
     ? { ...question, criteria: renameKeys(question.criteria, { nullThreshold: 'null_threshold' }) }
     : question;
 }

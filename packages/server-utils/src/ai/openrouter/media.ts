@@ -1,7 +1,7 @@
 import { isObjectLike } from '@sentry/core';
 
-// The SDK converts the keys of embeddings inputs to snake_case, but sends a decision's `state`, `questions` and
-// `answers` as written, so both spellings occur.
+// The SDK converts the keys of embeddings inputs to snake_case, but sends and returns the media parts of a decision
+// as written, so both spellings occur.
 const MEDIA_PARTS: Record<string, { keys: string[]; fields: string[]; modality: string }> = {
   image_url: { keys: ['imageUrl', 'image_url'], fields: ['url'], modality: 'image' },
   video_url: { keys: ['videoUrl', 'video_url'], fields: ['url'], modality: 'video' },
