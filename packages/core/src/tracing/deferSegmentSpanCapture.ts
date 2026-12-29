@@ -33,6 +33,7 @@ const CLIENT_QUEUES = new WeakMap<Client, (capture: () => void) => void>();
  * emitted as its own orphan transaction. Pending captures drain on the client's `flush` hook, so
  * `Sentry.flush()` / `client.close()` cannot resolve before they run.
  */
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export function _INTERNAL_setDeferSegmentSpanCapture(client: Client): void {
   if (!getSegmentSpanCaptureStrategy()) {
     setSegmentSpanCaptureStrategy(deferredSegmentSpanCaptureStrategy);
