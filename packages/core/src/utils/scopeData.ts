@@ -3,6 +3,7 @@ import type { Scope, ScopeData } from '../scope';
 import { getDynamicSamplingContextFromSpan } from '../tracing/dynamicSamplingContext';
 import type { Event } from '../types/event';
 import type { Span } from '../types/span';
+import { arrayify } from './array';
 import { merge } from './merge';
 import { getRootSpan, spanToStaticSpanJSON, spanToTraceContext } from './spanUtils';
 
@@ -12,7 +13,8 @@ import { getRootSpan, spanToStaticSpanJSON, spanToTraceContext } from './spanUti
 export function applyScopeDataToEvent(event: Event, data: ScopeData): void {
   applyDataToEvent(event, data);
 
-  const fingerprint = [...(event.fingerprint || []), ...data.fingerprint];
+  // Plain JS users can set `event.fingerprint` to a single value
+  const fingerprint = [...arrayify(event.fingerprint || []), ...data.fingerprint];
   event.fingerprint = fingerprint.length ? fingerprint : undefined;
 
   // Always a copy, because `data.breadcrumbs` can be the live list of a scope
