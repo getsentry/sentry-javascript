@@ -11,8 +11,5 @@ Sentry.init({
     bufferSize: 1000,
   },
   // The cron job throws the same error on every run, which Dedupe would drop after the first run.
-  integrations: integrations => [
-    ...integrations.filter(integration => integration.name !== 'Dedupe' && integration.name !== 'Nest'),
-    Sentry.nestIntegration({ traceUndecoratedComponents: true }),
-  ],
+  integrations: integrations => integrations.filter(integration => integration.name !== 'Dedupe'),
 });
