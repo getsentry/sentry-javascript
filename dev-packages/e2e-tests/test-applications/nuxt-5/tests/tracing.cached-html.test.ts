@@ -45,13 +45,9 @@ test.describe('Rendering Modes with Cached HTML', () => {
       serverSpanPromise,
       expect(page.getByText('CDN Cached Page', { exact: true })).toBeVisible(),
     ]);
-    const cacheOrigin = await getCacheOriginMetaTag(page);
 
     expect(response?.headers()['cdn-cache-control']).toBe('max-age=60');
-    expect(cacheOrigin).toBe(`${serverSpan.trace_id}-${serverSpan.span_id}-1`);
-    expect(clientSpan.parent_span_id).toBeUndefined();
     expect(clientSpan.trace_id).not.toBe(serverSpan.trace_id);
-    expect(clientSpan.attributes?.[PAGE_SERVER_RENDERING_TYPE]).toEqual({ type: 'string', value: 'static' });
     expect(clientSpan.links).toEqual([
       {
         trace_id: serverSpan.trace_id,

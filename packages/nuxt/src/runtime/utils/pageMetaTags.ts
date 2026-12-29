@@ -17,10 +17,6 @@ interface RequestStartContext {
   _sentryRequestStart?: number;
 }
 
-interface PageMetaTagsContext {
-  _sentryPageMetaTags?: { tracingTags: string; cacheOriginTags: string };
-}
-
 interface RouteRulesContext {
   // Nitro v2: the Nuxt renderer writes the merged rules here before `render:html`.
   _nitro?: { routeRules?: RouteRules };
@@ -54,41 +50,16 @@ export function addSentryPageMetaTags(
   traceData?: SerializedTraceData,
 ): void {
   const isPrerender = isPrerenderRequest(event);
+  if (!isPrerender && !isCachedRoute(event) && !isSharedCacheableResponse(event)) {
+    addSentryTracingMetaTags(head, traceData);
+    return;
+  }
+
+  debug.log(`Adding the Sentry cache origin meta tag to the reused page ${getEventRequestInfo(event).path}.`);
   // Sentry skips its server init in the prerender build, so a prerendered page has no trace to link.
   const renderTrace = isPrerender ? undefined : (traceData?.['sentry-trace'] ?? _INTERNAL_getRootSpanSentryTrace());
   const requestStart = (event.context as RequestStartContext | undefined)?._sentryRequestStart ?? timestampInSeconds();
-  const cacheOriginTags = _INTERNAL_getCacheOriginMetaTags(renderTrace, requestStart);
-
-  if (isPrerender || isCachedRoute(event) || isSharedCacheableResponse(event)) {
-    debug.log(`Adding the Sentry cache origin meta tag to the reused page ${getEventRequestInfo(event).path}.`);
-    head.push(cacheOriginTags);
-    return;
-  }
-
-  const tracingTags = addSentryTracingMetaTags(head, traceData);
-  if (tracingTags && event.context) {
-    (event.context as PageMetaTagsContext)._sentryPageMetaTags = { tracingTags, cacheOriginTags };
-  }
-}
-
-/**
- * Replaces the tracing meta tags of a rendered page with a `sentry-cache-origin` tag when a response
- * header set after `render:html` lets a shared cache store the page.
- *
- * Nitro v2 calls `beforeResponse` once the headers from `render:response` are on the event. Nitro v3 has
- * no hook that can still change the document at that point.
- */
-export function replaceTracingMetaTags(event: H3Event, response: { body?: unknown }): void {
-  const tags = (event.context as PageMetaTagsContext | undefined)?._sentryPageMetaTags;
-  if (!tags || !isSharedCacheableResponse(event)) {
-    return;
-  }
-
-  // Without a `render:response` listener of the app, Nuxt passes the document encoded as UTF-8.
-  const html = ArrayBuffer.isView(response.body) ? new TextDecoder().decode(response.body) : response.body;
-  if (typeof html === 'string') {
-    response.body = html.replace(tags.tracingTags, () => tags.cacheOriginTags);
-  }
+  head.push(_INTERNAL_getCacheOriginMetaTags(renderTrace, requestStart));
 }
 
 function isSharedCacheableResponse(event: H3Event): boolean {

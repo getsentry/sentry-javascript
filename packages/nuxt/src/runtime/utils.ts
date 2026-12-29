@@ -51,30 +51,24 @@ export function extractErrorContext(errorContext: CapturedErrorContext | undefin
 }
 
 /**
- * Adds Sentry tracing <meta> tags to the returned html page, and returns the tags it added.
+ * Adds Sentry tracing <meta> tags to the returned html page.
  *
  * Exported only for testing
  */
-export function addSentryTracingMetaTags(
-  head: NuxtRenderHTMLContext['head'],
-  traceData?: SerializedTraceData,
-): string | undefined {
+export function addSentryTracingMetaTags(head: NuxtRenderHTMLContext['head'], traceData?: SerializedTraceData): void {
   const metaTags = getTraceMetaTags(traceData);
 
   if (head.some(tag => tag.includes('meta') && tag.includes('sentry-trace'))) {
     debug.warn(
       'Skipping addition of meta tags. Sentry tracing meta tags are already present in HTML page. Make sure to only set up Sentry once on the server-side. ',
     );
-    return undefined;
+    return;
   }
 
   if (metaTags) {
     debug.log('Adding Sentry tracing meta tags to HTML page:', metaTags);
     head.push(metaTags);
-    return metaTags;
   }
-
-  return undefined;
 }
 
 /**

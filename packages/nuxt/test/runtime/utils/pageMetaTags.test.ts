@@ -6,7 +6,6 @@ import {
   addSentryPageMetaTags,
   NUXT_NITRO_PRESET_FLAG,
   recordRequestStart,
-  replaceTracingMetaTags,
 } from '../../../src/runtime/utils/pageMetaTags';
 
 vi.mock(import('@sentry/core'), async importOriginal => {
@@ -39,16 +38,11 @@ const PATH = '/rendering-modes/swr-cached-page';
 
 // h3 v1 (Nitro v2): Node request, with web `Headers` built from it. The Nuxt renderer resolves the
 // route rules.
-function h3v1Event(
-  routeRules: Record<string, unknown> = {},
-  headers: Record<string, string> = {},
-  responseHeaders: Record<string, string> = {},
-): H3Event {
+function h3v1Event(routeRules: Record<string, unknown> = {}, headers: Record<string, string> = {}): H3Event {
   const nodeReq = { url: PATH, headers };
-  const nodeRes = { getHeader: (name: string) => responseHeaders[name] };
   return {
     path: PATH,
-    node: { req: nodeReq, res: nodeRes },
+    node: { req: nodeReq },
     get headers() {
       return new Headers(nodeReq.headers);
     },
@@ -57,18 +51,11 @@ function h3v1Event(
 }
 
 // h3 v2 (Nitro v3): web `Request`, route rules stored by name.
-function h3v2Event(
-  routeRules: Record<string, unknown> = {},
-  headers: Record<string, string> = {},
-  responseHeaders: Record<string, string> = {},
-): H3Event {
+function h3v2Event(routeRules: Record<string, unknown> = {}, headers: Record<string, string> = {}): H3Event {
   const url = `https://shop.example.com${PATH}`;
   const req = new Request(url, { headers });
   return {
     req,
-    res: { headers: new Headers(responseHeaders) },
-    // On Node, h3 v2 also exposes the Node response, without the headers that the app sets on `event.res`.
-    node: { res: { getHeader: () => undefined } },
     url: new URL(url),
     get headers() {
       return req.headers;
@@ -178,70 +165,6 @@ describe('addSentryPageMetaTags', () => {
     addSentryPageMetaTags(head, h3v2Event(nitroV3Rule('isr', true)));
 
     expect(head).toEqual([LIVE_TRACE_META_TAGS]);
-  });
-});
-
-describe('shared cacheable responses', () => {
-  const CDN_CACHED = { 'cloudflare-cdn-cache-control': 'max-age=60, stale-while-revalidate=600' };
-  const DOCUMENT = `<html><head>${LIVE_TRACE_META_TAGS}</head><body></body></html>`;
-  const CACHE_ORIGIN_DOCUMENT = `<html><head>${cacheOriginMetaTags(SENTRY_TRACE)}</head><body></body></html>`;
-
-  afterEach(() => {
-    vi.resetAllMocks();
-  });
-
-  it.each([
-    { nitro: 'Nitro v2', event: h3v1Event({}, {}, CDN_CACHED) },
-    { nitro: 'Nitro v3', event: h3v2Event({}, {}, CDN_CACHED) },
-  ])(
-    'adds the cache origin tags when a header set before `render:html` lets a CDN store the page ($nitro)',
-    ({ event }) => {
-      (_INTERNAL_getRootSpanSentryTrace as Mock).mockReturnValue(SENTRY_TRACE);
-      const head: string[] = [];
-
-      addSentryPageMetaTags(head, event);
-
-      expect(head).toEqual([cacheOriginMetaTags(SENTRY_TRACE)]);
-    },
-  );
-
-  it('replaces the tracing meta tags when a header set after `render:html` lets a CDN store the page', () => {
-    (getTraceMetaTags as Mock).mockReturnValue(LIVE_TRACE_META_TAGS);
-    (_INTERNAL_getRootSpanSentryTrace as Mock).mockReturnValue(SENTRY_TRACE);
-    const responseHeaders: Record<string, string> = {};
-    const event = h3v1Event({}, {}, responseHeaders);
-    addSentryPageMetaTags([], event);
-    Object.assign(responseHeaders, CDN_CACHED);
-    const response = { body: DOCUMENT };
-
-    replaceTracingMetaTags(event, response);
-
-    expect(response.body).toBe(CACHE_ORIGIN_DOCUMENT);
-  });
-
-  it('replaces the tracing meta tags in a document that Nuxt passes encoded as UTF-8', () => {
-    (getTraceMetaTags as Mock).mockReturnValue(LIVE_TRACE_META_TAGS);
-    (_INTERNAL_getRootSpanSentryTrace as Mock).mockReturnValue(SENTRY_TRACE);
-    const responseHeaders: Record<string, string> = {};
-    const event = h3v1Event({}, {}, responseHeaders);
-    addSentryPageMetaTags([], event);
-    Object.assign(responseHeaders, CDN_CACHED);
-    const response: { body: unknown } = { body: new TextEncoder().encode(DOCUMENT) };
-
-    replaceTracingMetaTags(event, response);
-
-    expect(response.body).toBe(CACHE_ORIGIN_DOCUMENT);
-  });
-
-  it('keeps the tracing meta tags when the response headers keep shared caches from storing the page', () => {
-    (getTraceMetaTags as Mock).mockReturnValue(LIVE_TRACE_META_TAGS);
-    const event = h3v1Event({}, {}, { 'cache-control': 'private, max-age=60' });
-    addSentryPageMetaTags([], event);
-    const response = { body: DOCUMENT };
-
-    replaceTracingMetaTags(event, response);
-
-    expect(response.body).toBe(DOCUMENT);
   });
 });
 

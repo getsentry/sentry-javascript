@@ -21,7 +21,7 @@ import { updateRouteBeforeResponse } from '../hooks/updateRouteBeforeResponse';
 import { isCloudflareEntryWrapped } from '../utils/cloudflare-entry';
 import { getCfProperties, getCloudflareProperties, hasCfProperty, isEventType } from '../utils/event-type-check';
 import { withNuxtTracingChannelIntegration } from '../utils/nuxtTracingChannelIntegration';
-import { addSentryPageMetaTags, recordRequestStart, replaceTracingMetaTags } from '../utils/pageMetaTags';
+import { addSentryPageMetaTags, recordRequestStart } from '../utils/pageMetaTags';
 
 function getRequestHandlerOptions(cloudflareOptions: CloudflareOptions): CloudflareOptions {
   const userOptions = _INTERNAL_captureOptionsSetByUser(cloudflareOptions);
@@ -219,7 +219,6 @@ export const sentryCloudflareNitroPlugin =
         addSentryPageMetaTags(html.head, event);
       }
     });
-    nitroApp.hooks.hook('beforeResponse', replaceTracingMetaTags);
 
     nitroApp.hooks.hook('error', sentryCaptureErrorHook);
   };
