@@ -6,27 +6,24 @@ import { getModuleNames } from './module-names';
 // the app's client actually extends is ever invoked.
 //
 // - `@smithy/core` >= 3.24.0: the `Client` class moved into the `client` submodule bundle.
+//   `@smithy/smithy-client` >= 4.13.0 re-exports it.
 // - `@smithy/smithy-client`: the `Client` class for aws-sdk v3.363.0+ (pre-`@smithy/core` stack).
-// - `@aws-sdk/smithy-client`: the `Client` class for older aws-sdk v3 releases.
+// - `@aws-sdk/smithy-client`: the `Client` class for older aws-sdk v3 releases. Later ones re-export `@smithy/smithy-client`.
 //
 // `send` is `async send(command, options)` (returns a promise), so `kind: 'Async'`.
-export const awsSdkConfig = [
-  {
-    channelName: 'send',
-    module: { name: '@smithy/core', versionRange: '>=3.24.0 <4', filePath: 'dist-cjs/submodules/client/index.js' },
-    functionQuery: { className: 'Client', methodName: 'send', kind: 'Async' },
-  },
-  {
-    channelName: 'send',
-    module: { name: '@smithy/smithy-client', versionRange: '>=1.0.3 <5', filePath: 'dist-cjs/index.js' },
-    functionQuery: { className: 'Client', methodName: 'send', kind: 'Async' },
-  },
-  {
-    channelName: 'send',
-    module: { name: '@aws-sdk/smithy-client', versionRange: '^3.1.0', filePath: 'dist-cjs/index.js' },
-    functionQuery: { className: 'Client', methodName: 'send', kind: 'Async' },
-  },
-] satisfies InstrumentationConfig[];
+const CLIENT_FILES = [
+  { name: '@smithy/core', versionRange: '>=3.24.0 <4', filePath: 'dist-cjs/submodules/client/index.js' },
+  { name: '@smithy/smithy-client', versionRange: '>=2.3.0 <4.13.0', filePath: 'dist-cjs/index.js' },
+  { name: '@smithy/smithy-client', versionRange: '>=1.0.3 <2.3.0', filePath: 'dist-cjs/client.js' },
+  { name: '@aws-sdk/smithy-client', versionRange: '^3.1.0', filePath: /^dist[-/]cjs\/client\.js$/ },
+];
+
+export const awsSdkConfig = /* @__PURE__ */ CLIENT_FILES.map((module): InstrumentationConfig => ({
+  channelName: 'send',
+  module,
+  // No `className`: some builds declare `var _Client = class _Client`.
+  functionQuery: { methodName: 'send', kind: 'Async' },
+}));
 
 export const awsSdkModuleNames = /* @__PURE__ */ getModuleNames(awsSdkConfig);
 

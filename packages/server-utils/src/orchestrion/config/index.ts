@@ -152,9 +152,10 @@ export const SENTRY_INSTRUMENTATIONS = /* @__PURE__ */ ((): InstrumentationConfi
 export const SENTRY_RUNTIME_INSTRUMENTATIONS = /* @__PURE__ */ ((): InstrumentationConfig[] =>
   SENTRY_INSTRUMENTATIONS.filter(config => !config.transform))();
 
-// `@nestjs/microservices` imports packages like `kafkajs` and `mqtt`, which most apps don't have installed.
-// Bundling it would then fail the build.
-const NOT_FORCE_BUNDLED_MODULE_NAMES = ['@nestjs/microservices'];
+// Bundling these would fail the build of many apps:
+// - `@nestjs/microservices` imports packages like `kafkajs` and `mqtt`, which most apps don't have installed.
+// - `@nestjs/websockets` is an optional import of `@nestjs/core`. Apps that don't have it installed mark it as external.
+const NOT_FORCE_BUNDLED_MODULE_NAMES = ['@nestjs/microservices', '@nestjs/websockets'];
 
 /**
  * The unique set of package names instrumented by `SENTRY_INSTRUMENTATIONS`

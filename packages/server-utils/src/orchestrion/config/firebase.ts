@@ -19,44 +19,45 @@ const FIRESTORE_OPERATIONS = [
   { functionName: 'deleteDoc', channelName: 'delete-doc' },
 ] as const;
 
-// firebase-functions v2 (CJS-only). The `onX` provider functions *register* a handler and return a
-// synchronous cloud function, so `Sync` is required — the span itself is opened later, when the handler
-// runs, by rewrapping the handler argument in the channel's `start` (see `./firebase/functions`). One
-// channel per faas trigger so the subscriber knows the trigger type without inspecting arguments.
-const FUNCTIONS_VERSION_RANGE = '>=6.0.0 <7';
+// The v2 functions of firebase-functions, which ships an ESM build next to the CJS one from 7.0.0. The `onX`
+// provider functions *register* a handler and return a synchronous cloud function, so `Sync` is required — the
+// span itself is opened later, when the handler runs, by rewrapping the handler argument in the channel's
+// `start` (see `./firebase/functions`). One channel per faas trigger so the subscriber knows the trigger type
+// without inspecting arguments.
+const FUNCTIONS_VERSION_RANGE = '>=6.0.0 <8';
 const FUNCTIONS_TRIGGERS = [
-  { file: 'lib/v2/providers/https.js', functionName: 'onRequest', channelName: 'http-request' },
-  { file: 'lib/v2/providers/https.js', functionName: 'onCall', channelName: 'http-call' },
-  { file: 'lib/v2/providers/firestore.js', functionName: 'onDocumentCreated', channelName: 'firestore-created' },
+  { provider: 'https', functionName: 'onRequest', channelName: 'http-request' },
+  { provider: 'https', functionName: 'onCall', channelName: 'http-call' },
+  { provider: 'firestore', functionName: 'onDocumentCreated', channelName: 'firestore-created' },
   {
-    file: 'lib/v2/providers/firestore.js',
+    provider: 'firestore',
     functionName: 'onDocumentCreatedWithAuthContext',
     channelName: 'firestore-created',
   },
-  { file: 'lib/v2/providers/firestore.js', functionName: 'onDocumentUpdated', channelName: 'firestore-updated' },
+  { provider: 'firestore', functionName: 'onDocumentUpdated', channelName: 'firestore-updated' },
   {
-    file: 'lib/v2/providers/firestore.js',
+    provider: 'firestore',
     functionName: 'onDocumentUpdatedWithAuthContext',
     channelName: 'firestore-updated',
   },
-  { file: 'lib/v2/providers/firestore.js', functionName: 'onDocumentDeleted', channelName: 'firestore-deleted' },
+  { provider: 'firestore', functionName: 'onDocumentDeleted', channelName: 'firestore-deleted' },
   {
-    file: 'lib/v2/providers/firestore.js',
+    provider: 'firestore',
     functionName: 'onDocumentDeletedWithAuthContext',
     channelName: 'firestore-deleted',
   },
-  { file: 'lib/v2/providers/firestore.js', functionName: 'onDocumentWritten', channelName: 'firestore-written' },
+  { provider: 'firestore', functionName: 'onDocumentWritten', channelName: 'firestore-written' },
   {
-    file: 'lib/v2/providers/firestore.js',
+    provider: 'firestore',
     functionName: 'onDocumentWrittenWithAuthContext',
     channelName: 'firestore-written',
   },
-  { file: 'lib/v2/providers/scheduler.js', functionName: 'onSchedule', channelName: 'scheduler' },
-  { file: 'lib/v2/providers/storage.js', functionName: 'onObjectFinalized', channelName: 'storage-finalized' },
-  { file: 'lib/v2/providers/storage.js', functionName: 'onObjectArchived', channelName: 'storage-archived' },
-  { file: 'lib/v2/providers/storage.js', functionName: 'onObjectDeleted', channelName: 'storage-deleted' },
+  { provider: 'scheduler', functionName: 'onSchedule', channelName: 'scheduler' },
+  { provider: 'storage', functionName: 'onObjectFinalized', channelName: 'storage-finalized' },
+  { provider: 'storage', functionName: 'onObjectArchived', channelName: 'storage-archived' },
+  { provider: 'storage', functionName: 'onObjectDeleted', channelName: 'storage-deleted' },
   {
-    file: 'lib/v2/providers/storage.js',
+    provider: 'storage',
     functionName: 'onObjectMetadataUpdated',
     channelName: 'storage-metadata-updated',
   },
@@ -69,9 +70,13 @@ export const firebaseConfig = /* @__PURE__ */ (() =>
       module: { name: '@firebase/firestore', versionRange: FIRESTORE_VERSION_RANGE, filePath: FIRESTORE_FILE },
       functionQuery: { functionName, kind: 'Auto' as const },
     })),
-    ...FUNCTIONS_TRIGGERS.map(({ file, functionName, channelName }) => ({
+    ...FUNCTIONS_TRIGGERS.map(({ provider, functionName, channelName }) => ({
       channelName,
-      module: { name: 'firebase-functions', versionRange: FUNCTIONS_VERSION_RANGE, filePath: file },
+      module: {
+        name: 'firebase-functions',
+        versionRange: FUNCTIONS_VERSION_RANGE,
+        filePath: new RegExp(`^lib/(?:esm/)?v2/providers/${provider}\\.m?js$`),
+      },
       functionQuery: { functionName, kind: 'Sync' as const },
     })),
   ] satisfies InstrumentationConfig[])();

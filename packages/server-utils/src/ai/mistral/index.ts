@@ -10,6 +10,7 @@ import {
   GEN_AI_TOOL_DEFINITIONS,
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
+import { getFetchOptionsRequestSignal } from '../core/request-signal';
 import { runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
 import type { InstrumentedMethodEntry } from '../core/utils';
 import {
@@ -24,7 +25,7 @@ import { GEN_AI_REQUEST_STREAM_ATTRIBUTE } from '../core/gen-ai-attributes';
 import { MISTRAL_METHOD_REGISTRY, MISTRAL_ORIGIN, MISTRAL_PROVIDER_NAME } from './constants';
 import { instrumentEventStream } from './streaming';
 import type { MistralCallInfo, MistralOptions } from './types';
-import { addResponseAttributes, extractRequestParameters, getMistralRequestSignal, getSpanName } from './utils';
+import { addResponseAttributes, extractRequestParameters, getSpanName } from './utils';
 
 /**
  * Serialize tool definitions from request parameters, if present.
@@ -113,7 +114,7 @@ function instrumentMethod<T extends unknown[], R>(
     const operationName = instrumentedMethod.operation || 'unknown';
     const isStreamRequested = !!instrumentedMethod.streaming;
     const params = args[0] as Record<string, unknown> | undefined;
-    const abortSignal = getMistralRequestSignal(args[1]);
+    const abortSignal = getFetchOptionsRequestSignal(args[1]);
     const call: MistralCallInfo = { operation: operationName, request: params };
     const { recordInputs, recordOutputs } = resolveGenAiCallRecording(options, call);
     const requestAttributes = extractRequestAttributes(args, operationName, recordInputs, isStreamRequested);

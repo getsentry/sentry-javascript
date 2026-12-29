@@ -4,7 +4,9 @@ import { getModuleNames } from './module-names';
 
 // `parse`/`validate`/`execute` are top-level named `function` declarations in graphql's compiled
 // files, stable across the supported majors, so `functionName` matches. `execute` returns
-// `PromiseOrValue`, so `Auto` covers both async (settles on `asyncEnd`) and sync (`end`) schemas.
+// `PromiseOrValue`, and `Async` covers sync results too (`end`). It must not be `Auto`: before v16,
+// `execute` takes `fieldResolver` and `typeResolver` as its last arguments, and `Auto` would wrap them as
+// a callback.
 // graphql ships dual CJS/ESM and the matcher compares `filePath` exactly, hence one entry per built
 // file (`.js` for `require`, `.mjs` for `import`) — a bundler resolving the ESM build (e.g. webpack
 // with `outputModule`) would otherwise never be transformed.
@@ -23,7 +25,7 @@ export const graphqlConfig = /* @__PURE__ */ (() =>
     ...['execution/execute.js', 'execution/execute.mjs'].map(filePath => ({
       channelName: 'execute',
       module: { name: 'graphql', versionRange: '>=14.0.0 <17', filePath },
-      functionQuery: { functionName: 'execute', kind: 'Auto' as const },
+      functionQuery: { functionName: 'execute', kind: 'Async' as const },
     })),
   ] satisfies InstrumentationConfig[])();
 
