@@ -250,9 +250,9 @@ describe.runIf(supports({ min: 22 }))('Google GenAI integration (v3)', () => {
         await runner.start().completed();
 
         const allSpans = await spansPromise;
-        // The SDK keeps the stream open after a `break` when read with `values({ preventCancel: true })`.
+        // `preventCancel` keeps the stream open after a `break`, but the SDK's stream ignores it on Bun before 1.4.
         const mainSpan = allSpans.find(span => span.name === 'main');
-        expect(mainSpan!.attributes['remaining_events']?.value).toBe(3);
+        expect(mainSpan!.attributes['remaining_events']?.value).toBe(supports({ bunMin: '1.4.0' }) ? 3 : 0);
 
         const spans = allSpans.filter(span => span.attributes[SENTRY_ORIGIN]?.value === EXPECTED_ORIGIN);
         const summary = spans.map(span => ({
