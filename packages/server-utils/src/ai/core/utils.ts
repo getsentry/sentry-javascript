@@ -1,8 +1,18 @@
+/* eslint-disable max-lines */
 /* eslint-disable typescript-eslint/no-deprecated */
 /**
  * Shared utils for AI integrations (OpenAI, Anthropic, Verce.AI, etc.)
  */
-import { debug, getClient, isObjectLike, isThenable, SPAN_STATUS_ERROR, stringify } from '@sentry/core';
+import {
+  debug,
+  getCapturedScopesOnSpan,
+  getClient,
+  isObjectLike,
+  isThenable,
+  SPAN_STATUS_ERROR,
+  stringify,
+  withScope,
+} from '@sentry/core';
 import type { Span, SpanStatus } from '@sentry/core';
 import {
   GEN_AI_OUTPUT_MESSAGES,
@@ -371,8 +381,11 @@ export function endStreamSpan(
   }
 
   span.setAttributes(attrs);
-  beforeSpanEnd?.();
-  span.end();
+  // On Workers, a returned stream can end outside the request's async context, where there is no client.
+  withScope(getCapturedScopesOnSpan(span).scope, () => {
+    beforeSpanEnd?.();
+    span.end();
+  });
 }
 
 /**

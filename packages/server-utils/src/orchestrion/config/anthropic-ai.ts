@@ -2,12 +2,19 @@ import type { InstrumentationConfig } from '../apmTypes';
 
 import { getModuleNames } from './module-names';
 
+const MESSAGES_FILES = [
+  { name: '@anthropic-ai/sdk', versionRange: '>=0.19.2 <0.33.0', filePath: 'resources/messages.js' },
+  { name: '@anthropic-ai/sdk', versionRange: '>=0.19.2 <0.33.0', filePath: 'resources/messages.mjs' },
+  { name: '@anthropic-ai/sdk', versionRange: '>=0.33.0 <2', filePath: 'resources/messages/messages.js' },
+  { name: '@anthropic-ai/sdk', versionRange: '>=0.33.0 <2', filePath: 'resources/messages/messages.mjs' },
+];
+
 export const anthropicAiConfig = /* @__PURE__ */ (() =>
   [
     // One entry each for CJS/ESM
-    ...['resources/messages/messages.js', 'resources/messages/messages.mjs'].map(filePath => ({
+    ...MESSAGES_FILES.map(module => ({
       channelName: 'chat',
-      module: { name: '@anthropic-ai/sdk', versionRange: '>=0.19.2 <2', filePath },
+      module,
       functionQuery: { className: 'Messages', methodName: 'create', kind: 'Sync' as const },
     })),
     // Removed in 1.0.
@@ -18,14 +25,14 @@ export const anthropicAiConfig = /* @__PURE__ */ (() =>
     })),
     ...['resources/beta/messages/messages.js', 'resources/beta/messages/messages.mjs'].map(filePath => ({
       channelName: 'chat',
-      module: { name: '@anthropic-ai/sdk', versionRange: '>=0.19.2 <2', filePath },
+      module: { name: '@anthropic-ai/sdk', versionRange: '>=0.29.0 <2', filePath },
       functionQuery: { className: 'Messages', methodName: 'create', kind: 'Sync' as const },
     })),
     // `messages.stream()` returns a synchronous emitter, not a promise, so `kind: 'Sync'` is required:
     // `Auto`'s promise wrapper never publishes `end` for a non-thenable return, so the span would never end.
-    ...['resources/messages/messages.js', 'resources/messages/messages.mjs'].map(filePath => ({
+    ...MESSAGES_FILES.map(module => ({
       channelName: 'messages-stream',
-      module: { name: '@anthropic-ai/sdk', versionRange: '>=0.19.2 <2', filePath },
+      module,
       functionQuery: { className: 'Messages', methodName: 'stream', kind: 'Sync' as const },
     })),
     ...['resources/beta/messages/messages.js', 'resources/beta/messages/messages.mjs'].map(filePath => ({

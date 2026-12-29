@@ -11,6 +11,7 @@ import {
 } from '@sentry/core';
 import { wrapApiPromiseResponse } from '../ai/core/apiPromise';
 import { getGenAiSpanOp, markCancelledIfAborted, resolveGenAiCallRecording } from '../ai/core/utils';
+import { patchStreamInPlace } from '../ai/core/patch-stream-in-place';
 import { type GenAiSpanResult, runGenAiSpanEnd, runGenAiSpanStart } from '../ai/core/span-hooks';
 import {
   addPrivateRequestAttributes,
@@ -19,6 +20,7 @@ import {
   getCallAbortSignal,
   resolveChatParams,
 } from '../ai/google-genai';
+import { GOOGLE_GENAI_INTEGRATION_NAME } from '../ai/google-genai/constants';
 import { getInteractionOperation, instrumentInteractionStream } from '../ai/google-genai/interactions';
 import { shouldSkipAiProviderSpan } from '../ai/pi-ai/providers';
 import { instrumentStream } from '../ai/google-genai/streaming';
@@ -28,10 +30,6 @@ import { CHANNELS } from '../orchestrion/channels';
 import { bindTracingChannelToSpan } from '../tracing-channel';
 import { googleGenAiModuleNames } from '../orchestrion/config/google-genai';
 import { invokeOrchestrionInstrumentation } from '../orchestrion/instrumentation';
-
-// Same name as the OTel integration by design, so the OTel 'Google_GenAI'
-// integration is deduplicated out of the default set.
-const INTEGRATION_NAME = 'Google_GenAI' as const;
 
 const ORIGIN = 'auto.ai.google_genai';
 
@@ -54,7 +52,7 @@ const INSTRUMENTED_CHANNELS = /* @__PURE__ */ (() =>
 
 const _googleGenAIIntegration = ((options: GoogleGenAIOptions = {}) => {
   return {
-    name: INTEGRATION_NAME,
+    name: GOOGLE_GENAI_INTEGRATION_NAME,
     setup(client) {
       invokeOrchestrionInstrumentation(client, googleGenAiModuleNames, instrumentGoogleGenai, [options]);
     },
@@ -108,7 +106,7 @@ function createGenAiSpan(
   operation: string,
   options: GoogleGenAIOptions,
 ): Span | undefined {
-  if (shouldSkipAiProviderSpan(INTEGRATION_NAME)) {
+  if (shouldSkipAiProviderSpan(GOOGLE_GENAI_INTEGRATION_NAME)) {
     return undefined;
   }
 
@@ -165,42 +163,16 @@ function createGenAiSpan(
   return span;
 }
 
-type AsyncIterableStream = { [Symbol.asyncIterator]: () => AsyncIterator<unknown> };
-
-function isAsyncIterable(value: unknown): value is AsyncIterableStream {
-  return !!value && typeof (value as AsyncIterableStream)[Symbol.asyncIterator] === 'function';
-}
-
-/**
- * Only streaming calls resolve to an async iterable. For a stream we patch `result[Symbol.asyncIterator]` in
- * place so the stream instrumentation ends the span when iteration finishes. From `@google/genai` 2.9 an
- * interactions stream can be a Proxy whose iterator reads this property again from its target, which would
- * call the patched iterator from inside itself. So the source iterator comes from the prototype, called on
- * the receiver the iterator was invoked on (the target, for such a Proxy).
- */
 function wrapStreamResult(span: Span, data: GoogleGenAIChannelContext, operation: string): boolean {
-  const result = data.result;
-  if (!isAsyncIterable(result)) {
-    return false;
-  }
-
   const params = resolveChatParams(operation, data.arguments?.[0] as Record<string, unknown> | undefined, data.self);
-  const instrument = operation === 'interactions' ? instrumentInteractionStream : instrumentStream;
-  const original = result[Symbol.asyncIterator];
-  result[Symbol.asyncIterator] = function (this: AsyncIterableStream) {
-    // `generateContentStream` returns an object whose own iterator this patch replaces, so fall back to it.
-    const iterate = (Object.getPrototypeOf(this) as Partial<AsyncIterableStream>)[Symbol.asyncIterator] ?? original;
-    const source = { [Symbol.asyncIterator]: () => iterate.call(this) };
-    return instrument(
-      source as AsyncIterable<never>,
-      span,
-      !!data._sentryRecordOutputs,
-      getCallAbortSignal(operation, params, data.arguments?.[1]),
-      data._sentryOnSpanEnd,
-    );
-  };
-
-  return true;
+  const abortSignal = getCallAbortSignal(operation, params, data.arguments?.[1]);
+  const recordOutputs = !!data._sentryRecordOutputs;
+  if (operation === 'interactions') {
+    return instrumentInteractionStream(data.result, span, recordOutputs, abortSignal, data._sentryOnSpanEnd);
+  }
+  return patchStreamInPlace(data.result, source =>
+    instrumentStream(source, span, recordOutputs, abortSignal, data._sentryOnSpanEnd),
+  );
 }
 
 /**

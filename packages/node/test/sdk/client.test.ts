@@ -201,16 +201,41 @@ describe('NodeClient', () => {
       expect(event.server_name).toEqual(os.hostname());
     });
 
-    test('does not add hostname when includeServerName = false', () => {
-      const options = getDefaultNodeClientOptions({});
-      options.includeServerName = false;
-      const client = new NodeClient(options);
+    test.each([
+      { name: 'dataCollection.hostName is false', options: { dataCollection: { hostName: false } } },
+      { name: 'the deprecated includeServerName is false', options: { includeServerName: false } },
+    ])('does not add hostname when $name', ({ options }) => {
+      const client = new NodeClient(getDefaultNodeClientOptions(options));
 
       const event: Event = {};
       const hint: EventHint = {};
       client['_prepareEvent'](event, hint, currentScope, isolationScope);
 
       expect(event.server_name).toBeUndefined();
+    });
+
+    test('adds hostname when dataCollection.hostName overrides the deprecated includeServerName', () => {
+      const options = getDefaultNodeClientOptions({ dataCollection: { hostName: true }, includeServerName: false });
+      const client = new NodeClient(options);
+
+      const event: Event = {};
+      const hint: EventHint = {};
+      client['_prepareEvent'](event, hint, currentScope, isolationScope);
+
+      expect(event.server_name).toEqual(os.hostname());
+    });
+
+    test.each([
+      { name: 'dataCollection.hostName is false', options: { dataCollection: { hostName: false } } },
+      { name: 'the deprecated includeServerName is false', options: { includeServerName: false } },
+    ])('adds the serverName option when $name', ({ options }) => {
+      const client = new NodeClient(getDefaultNodeClientOptions({ ...options, serverName: 'api-eu-west-1' }));
+
+      const event: Event = {};
+      const hint: EventHint = {};
+      client['_prepareEvent'](event, hint, currentScope, isolationScope);
+
+      expect(event.server_name).toEqual('api-eu-west-1');
     });
 
     test("doesn't clobber existing runtime data", () => {
