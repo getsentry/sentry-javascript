@@ -34,7 +34,8 @@ const expectedProducerSpan = (routingKey: string) =>
       [NETWORK_PROTOCOL_VERSION]: { type: 'string', value: '0.9.1' },
       [SERVER_ADDRESS]: { type: 'string', value: 'localhost' },
       [SERVER_PORT]: { type: 'integer', value: 5672 },
-      [URL_FULL]: { type: 'string', value: 'amqp://sentry:***@localhost:5672/' },
+      // RabbitMQ 4 rejects the smaller default frame size of amqplib before 0.10.6, so the scenarios set the newer default.
+      [URL_FULL]: { type: 'string', value: 'amqp://sentry:***@localhost:5672/?frameMax=131072' },
       [SENTRY_KIND]: { type: 'string', value: 'producer' },
       [SENTRY_OP]: { type: 'string', value: QUEUE_PUBLISH },
       [SENTRY_ORIGIN]: { type: 'string', value: 'auto.queue.amqplib.publisher' },

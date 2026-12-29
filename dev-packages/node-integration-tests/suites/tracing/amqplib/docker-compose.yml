@@ -1,7 +1,6 @@
 services:
   rabbitmq:
-    # RabbitMQ 4 rejects the default frame size of amqplib before 0.10.
-    image: rabbitmq:3
+    image: rabbitmq:latest
     environment:
       - RABBITMQ_DEFAULT_USER=sentry
       - RABBITMQ_DEFAULT_PASS=sentry
