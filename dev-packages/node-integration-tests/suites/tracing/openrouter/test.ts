@@ -214,9 +214,10 @@ describe('OpenRouter integration', () => {
       const spans = getOpenRouterSpans(await spansPromise);
       const chatSpan = spans['openai/gpt-4o-mini'];
 
+      expect(chatSpan!.attributes[GEN_AI_SYSTEM_INSTRUCTIONS]).toBeUndefined();
       expect(getAttributeValues(chatSpan)).toMatchObject({
-        [GEN_AI_SYSTEM_INSTRUCTIONS]: '[{"type":"text","content":"You are a helpful assistant."}]',
-        [GEN_AI_INPUT_MESSAGES]: '[{"role":"user","content":"What is the weather in Paris?"}]',
+        [GEN_AI_INPUT_MESSAGES]:
+          '[{"role":"system","content":"You are a helpful assistant."},{"role":"user","content":"What is the weather in Paris?"}]',
         [GEN_AI_TOOL_DEFINITIONS]: expect.stringContaining('get_weather'),
         [GEN_AI_OUTPUT_MESSAGES]: JSON.stringify([
           {
@@ -289,11 +290,9 @@ describe('OpenRouter integration', () => {
       });
 
       expect(getAttributeValues(spans['openai/gpt-beta-responses'])).toMatchObject({
-        [GEN_AI_SYSTEM_INSTRUCTIONS]: JSON.stringify([
-          { type: 'text', content: 'You are a helpful assistant.' },
-          { type: 'text', content: 'Answer in one sentence.' },
-        ]),
+        [GEN_AI_SYSTEM_INSTRUCTIONS]: '[{"type":"text","content":"You are a helpful assistant."}]',
         [GEN_AI_INPUT_MESSAGES]: JSON.stringify([
+          { role: 'system', parts: [{ type: 'text', content: 'Answer in one sentence.' }] },
           { role: 'user', parts: [{ type: 'text', content: 'What is the weather in Paris?' }] },
           {
             role: 'assistant',

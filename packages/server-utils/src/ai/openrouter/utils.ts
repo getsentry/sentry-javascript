@@ -31,13 +31,7 @@ import {
 } from '../core/gen-ai-attributes';
 import type { GenAiOutputMessage } from '../core/utils';
 import { contentToString } from '../core/message-content';
-import {
-  extractSystemInstructions,
-  getErrorStatus,
-  getTokenUsageAttributes,
-  mapObjectValues,
-  setOutputMessagesAttribute,
-} from '../core/utils';
+import { getErrorStatus, getTokenUsageAttributes, mapObjectValues, setOutputMessagesAttribute } from '../core/utils';
 import { OPENROUTER_ORIGIN, OPENROUTER_PROVIDER_NAME } from './constants';
 import { withoutInlineMedia } from './media';
 import { toResponsesInputMessages, toResponsesOutputParts } from './responses-messages';
@@ -108,24 +102,14 @@ export function extractRequestAttributes(
     }
 
     // The Responses API takes `input`, as a string or a list of items, and its system prompt as `instructions`.
+    // System messages in the chat history stay in the input messages.
     const isResponses = request.messages === undefined && request.input !== undefined;
     const messages = isResponses ? (Array.isArray(request.input) ? request.input : [request.input]) : request.messages;
-    const instructions: unknown[] =
-      typeof request.instructions === 'string' && request.instructions
-        ? [{ type: 'text', content: request.instructions }]
-        : [];
     if (Array.isArray(messages) && messages.length > 0) {
-      const { systemInstructions, filteredMessages } = extractSystemInstructions(messages);
-      if (systemInstructions) {
-        instructions.push(...(JSON.parse(systemInstructions) as unknown[]));
-      }
-      const inputMessages = isResponses
-        ? toResponsesInputMessages(typeof request.input === 'string' ? request.input : filteredMessages)
-        : filteredMessages;
-      attributes[GEN_AI_INPUT_MESSAGES] = stringify(inputMessages);
+      attributes[GEN_AI_INPUT_MESSAGES] = stringify(isResponses ? toResponsesInputMessages(request.input) : messages);
     }
-    if (instructions.length > 0) {
-      attributes[GEN_AI_SYSTEM_INSTRUCTIONS] = JSON.stringify(instructions);
+    if (typeof request.instructions === 'string' && request.instructions) {
+      attributes[GEN_AI_SYSTEM_INSTRUCTIONS] = JSON.stringify([{ type: 'text', content: request.instructions }]);
     }
   }
 

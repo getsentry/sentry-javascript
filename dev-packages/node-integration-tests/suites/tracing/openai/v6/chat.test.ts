@@ -366,12 +366,10 @@ describe('OpenAI integration (V6)', () => {
         });
         expect(chatCompletionSpan!.attributes[GEN_AI_INPUT_MESSAGES]).toEqual({
           type: 'string',
-          value: '[{"role":"user","content":"What is the capital of France?"}]',
+          value:
+            '[{"role":"system","content":"You are a helpful assistant."},{"role":"user","content":"What is the capital of France?"}]',
         });
-        expect(chatCompletionSpan!.attributes[GEN_AI_SYSTEM_INSTRUCTIONS]).toEqual({
-          type: 'string',
-          value: '[{"type":"text","content":"You are a helpful assistant."}]',
-        });
+        expect(chatCompletionSpan!.attributes[GEN_AI_SYSTEM_INSTRUCTIONS]).toBeUndefined();
         expect(chatCompletionSpan!.attributes[GEN_AI_RESPONSE_MODEL]).toEqual({
           type: 'string',
           value: 'gpt-3.5-turbo',
@@ -519,12 +517,10 @@ describe('OpenAI integration (V6)', () => {
         });
         expect(streamingChatCompletionSpan!.attributes[GEN_AI_INPUT_MESSAGES]).toEqual({
           type: 'string',
-          value: '[{"role":"user","content":"Tell me about streaming"}]',
+          value:
+            '[{"role":"system","content":"You are a helpful assistant."},{"role":"user","content":"Tell me about streaming"}]',
         });
-        expect(streamingChatCompletionSpan!.attributes[GEN_AI_SYSTEM_INSTRUCTIONS]).toEqual({
-          type: 'string',
-          value: '[{"type":"text","content":"You are a helpful assistant."}]',
-        });
+        expect(streamingChatCompletionSpan!.attributes[GEN_AI_SYSTEM_INSTRUCTIONS]).toBeUndefined();
         expect(streamingChatCompletionSpan!.attributes[GEN_AI_RESPONSE_TEXT]).toEqual({
           type: 'string',
           value: 'Hello from OpenAI streaming!',
@@ -687,10 +683,7 @@ describe('OpenAI integration (V6)', () => {
           type: 'string',
           value: expect.any(String),
         });
-        expect(chatCompletionSpan!.attributes[GEN_AI_SYSTEM_INSTRUCTIONS]).toMatchObject({
-          type: 'string',
-          value: expect.any(String),
-        });
+        expect(chatCompletionSpan!.attributes[GEN_AI_SYSTEM_INSTRUCTIONS]).toBeUndefined();
         expect(chatCompletionSpan!.attributes[GEN_AI_RESPONSE_TEXT]).toMatchObject({
           type: 'string',
           value: expect.any(String),
@@ -707,10 +700,7 @@ describe('OpenAI integration (V6)', () => {
           type: 'string',
           value: expect.any(String),
         });
-        expect(streamingChatCompletionSpan!.attributes[GEN_AI_SYSTEM_INSTRUCTIONS]).toMatchObject({
-          type: 'string',
-          value: expect.any(String),
-        });
+        expect(streamingChatCompletionSpan!.attributes[GEN_AI_SYSTEM_INSTRUCTIONS]).toBeUndefined();
         expect(streamingChatCompletionSpan!.attributes[GEN_AI_RESPONSE_TEXT]).toMatchObject({
           type: 'string',
           value: expect.any(String),
