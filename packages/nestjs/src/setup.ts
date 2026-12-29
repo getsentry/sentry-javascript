@@ -1,4 +1,6 @@
 import type { ArgumentsHost, CallHandler, DynamicModule, ExecutionContext, NestInterceptor } from '@nestjs/common';
+// A namespace import, because a named import of `IntrinsicException` fails before Nest 11 (no such export).
+import * as NestCommon from '@nestjs/common';
 import { Catch, Global, HttpException, Injectable, Logger, Module } from '@nestjs/common';
 import { APP_INTERCEPTOR, BaseExceptionFilter } from '@nestjs/core';
 import { SENTRY_OP, SENTRY_ORIGIN, WEBSOCKET_EVENT_NAME, WEBSOCKET_NAMESPACE } from '@sentry/conventions/attributes';
@@ -15,9 +17,12 @@ import {
   withIsolationScope,
 } from '@sentry/core';
 import type { ReflectWithMetadata } from './helpers';
-import { isExpectedError, isWsOrRpcException } from './helpers';
+import { isExpectedError, isWsOrRpcException, registerIntrinsicException } from './helpers';
 import type { Observable as InstrumentedObservable } from './observable';
 import { instrumentObservable } from './observable';
+
+// The main entry registers the class only when Nest is instrumented. `SentryGlobalFilter` also works without that.
+registerIntrinsicException(NestCommon);
 
 // `@nestjs/websockets`' metadata key for the `@WebSocketGateway()` options.
 const GATEWAY_OPTIONS = 'websockets:gateway_options';
@@ -159,6 +164,9 @@ Injectable()(SentryTracingInterceptor);
 
 /**
  * Global filter to handle exceptions and report them to Sentry.
+ *
+ * The SDK also reports unhandled errors without this filter, so you can remove it.
+ * In an ESM app, keep it if you cannot load `instrument.js` (containing `Sentry.init()`) with `node --import`.
  */
 class SentryGlobalFilter extends BaseExceptionFilter {
   // No constructor with parameters: the build emits no `design:paramtypes`, so Nest >=12.4.1 would warn on boot.
