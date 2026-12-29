@@ -7,24 +7,36 @@ describe('lru-memoizer', () => {
     cleanupChildProcesses();
   });
 
-  createEsmAndCjsTests(__dirname, 'scenario.mjs', 'instrument.mjs', (createTestRunner, test) => {
-    test('keeps outer context inside the memoized inner functions', async () => {
-      await createTestRunner()
-        .expect({
-          span: container => {
-            expect(container.items.find(item => item.is_segment)).toMatchObject({
-              name: 'test-name',
-              attributes: expect.objectContaining({
-                'sentry.op': { type: 'string', value: 'run' },
-                'sentry.origin': { type: 'string', value: 'manual' },
-                'memoized.context_preserved': { type: 'boolean', value: true },
-              }),
-            });
-          },
-        })
-        .start()
-        .completed();
-    });
+  describe.each([
+    ['2.3', {}],
+    ['2.1', { 'lru-memoizer': '2.1.0' }],
+    ['3', { 'lru-memoizer': '^3.0.0' }],
+  ])('v%s', (_version, additionalDependencies) => {
+    createEsmAndCjsTests(
+      __dirname,
+      'scenario.mjs',
+      'instrument.mjs',
+      (createTestRunner, test) => {
+        test('keeps outer context inside the memoized inner functions', async () => {
+          await createTestRunner()
+            .expect({
+              span: container => {
+                expect(container.items.find(item => item.is_segment)).toMatchObject({
+                  name: 'test-name',
+                  attributes: expect.objectContaining({
+                    'sentry.op': { type: 'string', value: 'run' },
+                    'sentry.origin': { type: 'string', value: 'manual' },
+                    'memoized.context_preserved': { type: 'boolean', value: true },
+                  }),
+                });
+              },
+            })
+            .start()
+            .completed();
+        });
+      },
+      { additionalDependencies },
+    );
   });
 
   // CJS-only: the parallel scenario is flaky in ESM (see #21729).

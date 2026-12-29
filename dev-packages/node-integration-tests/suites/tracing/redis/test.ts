@@ -19,7 +19,7 @@ import {
   SERVER_PORT,
 } from '@sentry/conventions/attributes';
 import { DB_QUERY } from '@sentry/conventions/op';
-import { afterAll, expect } from 'vitest';
+import { afterAll, describe, expect } from 'vitest';
 import { EXPECTED_SDK_NAME } from '../../../utils';
 import { cleanupChildProcesses, createEsmAndCjsTests, describeWithDockerCompose } from '../../../utils/runner';
 
@@ -84,31 +84,73 @@ describeWithDockerCompose('redis auto instrumentation', { workingDirectory: [__d
     };
   }
 
-  createEsmAndCjsTests(__dirname, 'scenario-ioredis.mjs', 'instrument.mjs', (createTestRunner, test) => {
-    test('should auto-instrument `ioredis` package when using redis.set() and redis.get()', async () => {
-      await createTestRunner()
-        .expect({
-          span: container => {
-            const segmentSpan = container.items.find(item => item.is_segment);
-            expect(segmentSpan?.name).toBe('Test Span');
+  describe.each([
+    ['v5', {}],
+    ['v4', { ioredis: '4.28.5' }],
+    ['v3', { ioredis: '3.0.0' }],
+  ])('ioredis %s', (_version, additionalDependencies) => {
+    createEsmAndCjsTests(
+      __dirname,
+      'scenario-ioredis.mjs',
+      'instrument.mjs',
+      (createTestRunner, test) => {
+        test('should auto-instrument `ioredis` package when using redis.set() and redis.get()', async () => {
+          await createTestRunner()
+            .expect({
+              span: container => {
+                const segmentSpan = container.items.find(item => item.is_segment);
+                expect(segmentSpan?.name).toBe('Test Span');
 
-            const dbSpans = container.items.filter(item => item.attributes[SENTRY_OP]?.value === redisSpanOp);
+                const dbSpans = container.items.filter(item => item.attributes[SENTRY_OP]?.value === redisSpanOp);
 
-            expect(dbSpans).toEqual([
-              expectedDbSpan({ operation: 'set', statement: 'set test-key [1 other arguments]' }),
-              expectedDbSpan({ operation: 'get', statement: 'get test-key' }),
-              // a failing command produces a span with an error status
-              expectedDbSpan({
-                operation: 'incr',
-                statement: 'incr test-key',
-                status: 'error',
-                errorMessage: 'ERR value is not an integer or out of range',
-              }),
-            ]);
-          },
-        })
-        .start()
-        .completed();
-    });
+                expect(dbSpans).toEqual([
+                  expectedDbSpan({ operation: 'set', statement: 'set test-key [1 other arguments]' }),
+                  expectedDbSpan({ operation: 'get', statement: 'get test-key' }),
+                  // a failing command produces a span with an error status
+                  expectedDbSpan({
+                    operation: 'incr',
+                    statement: 'incr test-key',
+                    status: 'error',
+                    errorMessage: 'ERR value is not an integer or out of range',
+                  }),
+                ]);
+              },
+            })
+            .start()
+            .completed();
+        });
+      },
+      { additionalDependencies },
+    );
+  });
+
+  describe('redis v3', () => {
+    createEsmAndCjsTests(
+      __dirname,
+      'scenario-redis-legacy.mjs',
+      'instrument.mjs',
+      (createTestRunner, test) => {
+        test('instruments commands', async () => {
+          await createTestRunner()
+            .expect({
+              span: container => {
+                // The client also sends `info` and `quit` on its own, outside of the test span.
+                const segmentSpan = container.items.find(item => item.is_segment && item.name === 'Test Span');
+                const dbSpans = container.items.filter(item => item.parent_span_id === segmentSpan?.span_id);
+                expect(
+                  dbSpans.map(({ name, status, attributes }) => [name, attributes[DB_QUERY_TEXT]?.value, status]),
+                ).toEqual([
+                  ['set localhost:6380', 'set legacy-test-key [1 other arguments]', 'ok'],
+                  ['get localhost:6380', 'get legacy-test-key', 'ok'],
+                  ['incr localhost:6380', 'incr legacy-test-key', 'error'],
+                ]);
+              },
+            })
+            .start()
+            .completed();
+        });
+      },
+      { additionalDependencies: { redis: '3.1.2' } },
+    );
   });
 });

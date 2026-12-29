@@ -223,4 +223,25 @@ describe.runIf(supports({ min: 22 }))('pi-ai integration', () => {
       });
     },
   );
+
+  createEsmTests(
+    __dirname,
+    'scenario.mjs',
+    'instrument.mjs',
+    (createRunner, test) => {
+      test('traces the requests sent through a `Models` collection on 0.80.1', async () => {
+        await createRunner()
+          .expect({
+            span: container => {
+              const root = container.items.find(span => span.is_segment)!;
+              const chats = chatSpans(container.items, root.span_id);
+              expect(chats.map(chat => chat.name)).toEqual(['chat faux-model', 'chat faux-model']);
+            },
+          })
+          .start()
+          .completed();
+      });
+    },
+    { additionalDependencies: { '@earendil-works/pi-ai': '0.80.1' } },
+  );
 });

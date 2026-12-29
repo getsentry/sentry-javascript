@@ -219,4 +219,29 @@ describeWithDockerCompose('neon auto instrumentation', { workingDirectory: [__di
       });
     });
   });
+
+  createEsmAndCjsTests(
+    __dirname,
+    'scenario-http.mjs',
+    'instrument.mjs',
+    (createTestRunner, test) => {
+      test('instruments `neon()` queries on 1.0.0', async () => {
+        const runner = createTestRunner();
+        const spansPromise = runner.collectStreamedSpansUntilSegment('Test Span');
+
+        await runner.start().completed();
+
+        const neonSpans = getNeonSpans(await spansPromise);
+        expect(neonSpans.map(span => [span.attributes[DB_OPERATION_NAME]?.value, span.status])).toEqual([
+          ['CREATE', 'ok'],
+          ['INSERT', 'ok'],
+          ['SELECT', 'ok'],
+          ['BATCH SELECT', 'ok'],
+          ['SELECT', 'error'],
+          ['DROP', 'ok'],
+        ]);
+      });
+    },
+    { additionalDependencies: { '@neondatabase/serverless': '1.0.0' } },
+  );
 });

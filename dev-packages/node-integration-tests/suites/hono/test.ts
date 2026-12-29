@@ -505,3 +505,24 @@ for (const { minNode, options } of HONO_MAJORS.filter(({ major }) => major === 5
     );
   });
 }
+
+// Hono 4.4.9 is the first version that passes the matched handlers to `new Context()`.
+describe('hono auto-instrumentation on Hono 4.4.9', () => {
+  afterAll(() => {
+    cleanupChildProcesses();
+  });
+
+  createEsmAndCjsTests(
+    __dirname,
+    'scenario.mjs',
+    'instrument.mjs',
+    (createRunner, test) => {
+      test('names the request span after the route', async () => {
+        const runner = createRunner().expect(segmentNamed('GET /hello/:name', '/hello/:name')).start();
+        await runner.makeRequest('get', '/hello/world');
+        await runner.completed();
+      });
+    },
+    { additionalDependencies: { hono: '4.4.9' } },
+  );
+});

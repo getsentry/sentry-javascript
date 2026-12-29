@@ -1,7 +1,7 @@
 import { afterAll, describe, expect } from 'vitest';
 import { cleanupChildProcesses, createEsmAndCjsTests } from '../../../utils/runner';
 
-describe('GraphQL positional `execute` arguments', () => {
+describe.each(['14.0.0', '^15'])('GraphQL positional `execute` arguments (graphql %s)', version => {
   afterAll(() => {
     cleanupChildProcesses();
   });
@@ -29,6 +29,6 @@ describe('GraphQL positional `execute` arguments', () => {
           .completed();
       });
     },
-    { additionalDependencies: { graphql: '^15' } },
+    { additionalDependencies: { graphql: version } },
   );
 });

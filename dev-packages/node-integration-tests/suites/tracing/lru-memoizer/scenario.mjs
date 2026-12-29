@@ -3,13 +3,13 @@ import memoizer from 'lru-memoizer';
 
 const run = async () => {
   // The sync memoizer is passed through untouched by the instrumentation.
-  const memoizedSync = memoizer.sync({ load: () => 'foo', hash: () => 'bar' });
+  const memoizedSync = memoizer.sync({ load: () => 'foo', hash: () => 'bar', max: 10 });
   if (memoizedSync({ foo: 'bar' }) !== 'foo') {
     throw new Error('Sync memoizer should return the loaded value');
   }
 
   // A non-function last argument must be passed through without throwing.
-  const memoizedNoCallback = memoizer({ load: () => {}, hash: () => 'bar' });
+  const memoizedNoCallback = memoizer({ load: () => {}, hash: () => 'bar', max: 10 });
   memoizedNoCallback({ foo: 'bar' }, null);
 
   // lru-memoizer's only job is to bind the active context onto the memoized callback, so it runs in
@@ -24,6 +24,7 @@ const run = async () => {
       memoizerLoadCallback = callback;
     },
     hash: () => 'bar',
+    max: 10,
   });
 
   // Keep the span open until the memoized callback fires, recording on the transaction whether the

@@ -258,4 +258,25 @@ describe('mysql auto instrumentation', () => {
       });
     });
   }
+
+  createEsmAndCjsTests(
+    __dirname,
+    'scenario-withPool.mjs',
+    'instrument.mjs',
+    (createRunner, test) => {
+      test.runIf(supports({ runtimes: ['node', 'bun'] }))('instruments pool queries on 2.0.0', async () => {
+        await createRunner()
+          .withEnv({ MYSQL_PORT: String(mysqlPort) })
+          .expect({
+            span: container => {
+              const spans = container.items.filter(span => span.attributes[SENTRY_OP]?.value === DB);
+              expect(spans).toEqual(expectedSpans(mysqlPort, CHANNEL_ORIGIN, { returnedRows: 0 }));
+            },
+          })
+          .start()
+          .completed();
+      });
+    },
+    { additionalDependencies: { mysql: '2.0.0' } },
+  );
 });

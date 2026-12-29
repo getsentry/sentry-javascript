@@ -256,4 +256,27 @@ describe('hapi auto-instrumentation', () => {
       });
     },
   );
+
+  // hapi before 20 cannot read request payloads on current Node versions, so this only sends a `GET` request.
+  createEsmAndCjsTests(
+    __dirname,
+    'scenario.mjs',
+    'instrument.mjs',
+    (createRunner, test) => {
+      test('instruments routes and server extensions on v17', async () => {
+        const runner = createRunner();
+        const spansPromise = runner.collectStreamedSpansUntilSegment('GET /plugin-route');
+        const started = runner.start();
+        await started.makeRequest('get', '/plugin-route');
+        await started.completed();
+
+        const hapiSpans = (await spansPromise).filter(span => span.attributes['sentry.origin']?.value === origin);
+        expect(hapiSpans.map(span => [span.name, span.attributes['sentry.op']?.value]).sort()).toEqual([
+          ['/plugin-route', 'handler'],
+          ['ext - onPreResponse', 'middleware'],
+        ]);
+      });
+    },
+    { additionalDependencies: { '@hapi/hapi': '17.9.0' } },
+  );
 });

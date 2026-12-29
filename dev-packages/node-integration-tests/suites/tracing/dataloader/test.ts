@@ -137,4 +137,28 @@ describe('dataloader auto-instrumentation', () => {
       await runner.completed();
     }, 30_000);
   });
+
+  createEsmAndCjsTests(
+    __dirname,
+    'scenario.mjs',
+    'instrument.mjs',
+    (createRunner, test) => {
+      test('instruments load and batch on 2.0.0', async () => {
+        const runner = createRunner()
+          .expect({
+            span: container => {
+              const loadSpan = container.items.find(span => span.attributes[DB_OPERATION_NAME]?.value === 'load');
+              const batchSpan = container.items.find(span => span.attributes[DB_OPERATION_NAME]?.value === 'batch');
+              expect(loadSpan?.attributes[SENTRY_ORIGIN]?.value).toBe(ORIGIN);
+              expect(loadSpan?.attributes[CACHE_KEY]?.value).toEqual(['user-1']);
+              expect(batchSpan?.parent_span_id).toBe(loadSpan?.span_id);
+            },
+          })
+          .start();
+        await runner.makeRequest('get', '/load');
+        await runner.completed();
+      });
+    },
+    { additionalDependencies: { dataloader: '2.0.0' } },
+  );
 });
