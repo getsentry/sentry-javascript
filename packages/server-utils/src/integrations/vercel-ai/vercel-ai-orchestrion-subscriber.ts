@@ -229,8 +229,6 @@ function bindOperation(
   options: VercelAiChannelOptions,
 ): void {
   const channel = tracingChannel<OrchestrionChannelContext>(channelName);
-  // `executeToolCall` is internal to `ai` and gets the operation's telemetry settings under another name.
-  const isToolCall = channelName === CHANNELS.VERCEL_AI_EXECUTE_TOOL_CALL;
 
   // Build the operation span from the wrapped call's first argument and track it (so a model call can
   // resolve it as its parent). `bindTracingChannelToSpan` calls this once at channel `start` and makes
@@ -238,7 +236,8 @@ function bindOperation(
   // `resolveModelCallParent` reads. It also sets `data._sentrySpan`, so we don't here.
   const buildOperationSpan = (data: TracingChannelPayloadWithSpan<OrchestrionChannelContext>): Span | undefined => {
     const callOptions = isObjectLike(data.arguments[0]) ? data.arguments[0] : {};
-    const telemetryOption = isToolCall ? callOptions.telemetry : callOptions.experimental_telemetry;
+    // `ai` passes the operation's `experimental_telemetry` to its internal `executeToolCall` as `telemetry`.
+    const telemetryOption = callOptions.telemetry ?? callOptions.experimental_telemetry;
     const telemetry = isObjectLike(telemetryOption) ? telemetryOption : {};
     // `isEnabled === false` means the user opted out — emit no span. But `isEnabled` is also `false` on
     // the telemetry object we swap in to suppress native spans, so don't mistake our own object for a
@@ -250,10 +249,7 @@ function bindOperation(
     // Stop `ai` from emitting its own native OTel spans for this call — we build the equivalent spans
     // from the channels, so the SDK's would be duplicates. Reads above have already captured everything
     // we need off `telemetry`.
-    // A tool call already runs with the operation's suppressed telemetry.
-    if (!isToolCall) {
-      suppressNativeTelemetry(callOptions, telemetry);
-    }
+    suppressNativeTelemetry(callOptions, telemetry);
     // The span active here is the operation's call site — `bindTracingChannelToSpan` only makes the
     // operation span active *after* this returns — so this is the span we later restore for a bubbled error.
     const callSiteSpan = getActiveSpan();
