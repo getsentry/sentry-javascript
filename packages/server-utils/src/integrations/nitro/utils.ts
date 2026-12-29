@@ -71,19 +71,33 @@ export function getProxyRuleRoute(
   }
 
   const baseURL = runtimeConfig?.app?.baseURL;
+  const ruleTable = runtimeConfig?.nitro?.routeRules;
   // A rule key does not have the base URL of the app.
   const keyPath = path && (withoutBaseURL(path, baseURL) || '/');
   // Nitro also matches a rule when the URL has a slash at the end.
   const exactKey = keyPath && keyPath.length > 1 && keyPath.endsWith('/') ? keyPath.slice(0, -1) : keyPath;
 
-  if (exactKey && runtimeConfig?.nitro?.routeRules?.[exactKey]?.proxy) {
+  if (exactKey && ruleTable?.[exactKey]?.proxy) {
     return exactKey;
   }
 
   const base = proxy.base ?? proxy._proxyStripBase;
 
-  // Nitro v3 and nitropack from 2.14 put the base URL in front of the proxy base.
-  return base === undefined ? undefined : `${withoutBaseURL(base, baseURL)}/**`;
+  if (base === undefined) {
+    return undefined;
+  }
+
+  // Nitro v3 and Nuxt 4 (from 4.6.4) put the base URL in front of the proxy base.
+  const route = `${withoutBaseURL(base, baseURL)}/**`;
+
+  if (proxy.base !== undefined || ruleTable?.[route]) {
+    return route;
+  }
+
+  return Object.keys(ruleTable ?? {}).find(key => {
+    // Nuxt 4 (from 4.6.4) takes `_proxyStripBase` from the request URL, so its letter case can differ from the key.
+    return key.toLowerCase() === route.toLowerCase();
+  });
 }
 
 function withoutBaseURL(path: string, baseURL: string | undefined): string {

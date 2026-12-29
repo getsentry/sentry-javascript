@@ -211,6 +211,13 @@ test('names the root span of a failed API route after its route', async ({ reque
     status: 200,
     name: 'GET /proxy/nested/user/exact',
   },
+  // Nuxt 4 matches a route rule without regard to letter case.
+  {
+    description: 'a proxied request with another letter case in its URL',
+    path: '/Proxy/NESTED/user/1234',
+    status: 200,
+    name: 'GET /proxy/nested/user/**',
+  },
   {
     description: 'a proxied request with a target that is down',
     path: '/proxy/nested/down/1234',

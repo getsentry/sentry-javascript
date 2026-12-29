@@ -33,7 +33,7 @@ describe('getProxyRuleRoute', () => {
     },
     {
       description: 'the `/**` rule without the base URL that Nitro puts in front of the proxy base',
-      // The shape of nitropack from 2.14.
+      // The shape of Nuxt 4 from 4.6.4.
       routeRules: { proxy: { to: 'https://backend.example.com/**', _proxyStripBase: '/app/api/nested' } },
       path: '/app/api/nested/1234',
       baseURL: '/app/',
