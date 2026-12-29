@@ -74,10 +74,6 @@ Uses **Git Flow** (see `docs/gitflow.md`).
 - `Sentry.init()` follows one rule for repeated calls: the first call wins. See
   `docs/repeated-init.md` before you add or change an `init()`.
 
-- Span origins are `<type>.<category>.<integration_name>.<integration_part>`, and the category
-  is the span op category (`auto.queue.kafkajs.producer`, not `auto.kafkajs.producer`).
-  `sdk/valid-span-origin` checks the rest.
-
 - Prefer the call-site rewriter in `@sentry/bundler-plugins/rewriter`
   (`packages/bundler-plugins/src/rewriter/`) for build-time code that rewrites, wraps or injects
   into a module. Write a `RewriteRule` and run it with `createTransformPlugin` (Vite, Rollup) or
