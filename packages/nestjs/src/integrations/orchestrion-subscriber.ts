@@ -26,6 +26,18 @@ import { getAppCreationSpanOptions, wrapRequestContextHandler, wrapRouteHandler 
 
 const NOOP = (): void => {};
 
+interface DecoratorChannelContext<T> extends OrchestrionChannelContext {
+  arguments: [target?: T];
+}
+
+interface AppCreationChannelContext extends OrchestrionChannelContext {
+  arguments: [moduleCls?: { name?: string }, ...rest: unknown[]];
+}
+
+interface RouterChannelContext extends OrchestrionChannelContext {
+  arguments: [instance?: { constructor?: { name?: string } }, callback?: AnyFn, ...rest: unknown[]];
+}
+
 /**
  * Subscribe to a decorator channel (`Injectable`/`Catch`).
  *
@@ -35,9 +47,9 @@ const NOOP = (): void => {};
  * spans later.
  */
 function subscribeDecoratorChannel<T>(channelName: string, patch: (target: T) => void): void {
-  diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(channelName).subscribe({
+  diagnosticsChannel.tracingChannel<DecoratorChannelContext<T>>(channelName).subscribe({
     start(data) {
-      const target = data.arguments[0] as T | undefined;
+      const target = data.arguments[0];
       if (target) {
         patch(target);
       }
@@ -204,9 +216,9 @@ export function subscribeToNestChannels(): void {
   // `start`, makes it the active context for the bootstrap, and ends it
   // on `asyncEnd` (or `end` if `create` throws synchronously).
   bindTracingChannelToSpan(
-    diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.NESTJS_APP_CREATION),
+    diagnosticsChannel.tracingChannel<AppCreationChannelContext>(CHANNELS.NESTJS_APP_CREATION),
     data => {
-      const moduleCls = data.arguments[0] as { name?: string } | undefined;
+      const moduleCls = data.arguments[0];
       return startInactiveSpan(getAppCreationSpanOptions(data.moduleVersion, moduleCls?.name));
     },
   );
@@ -217,9 +229,9 @@ export function subscribeToNestChannels(): void {
   // (-> handler span per call) and `end` reassigns `data.result` to
   // replace the returned handler (-> request_context span per request).
   const routerMeta = new WeakMap<object, { instanceName: string; callbackName: string; moduleVersion?: string }>();
-  diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.NESTJS_ROUTER_CONTEXT).subscribe({
+  diagnosticsChannel.tracingChannel<RouterChannelContext>(CHANNELS.NESTJS_ROUTER_CONTEXT).subscribe({
     start(data) {
-      const instance = data.arguments[0] as { constructor?: { name?: string } } | undefined;
+      const instance = data.arguments[0];
       const callback = data.arguments[1];
       routerMeta.set(data, {
         instanceName: instance?.constructor?.name || 'UnnamedInstance',
@@ -227,7 +239,7 @@ export function subscribeToNestChannels(): void {
         moduleVersion: data.moduleVersion,
       });
       if (typeof callback === 'function') {
-        data.arguments[1] = wrapRouteHandler(callback as AnyFn, data.moduleVersion);
+        data.arguments[1] = wrapRouteHandler(callback, data.moduleVersion);
       }
     },
     end(data) {
