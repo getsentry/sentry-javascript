@@ -181,7 +181,8 @@ export async function wrapServerRequestHandler<R extends Response | undefined = 
   const urlPath = urlObject ? `${urlObject.pathname}${urlObject.search}` : '/';
   const createSpan = shouldCreateSpan(client, options, request, urlPath);
   // Request hooks and asynchronous body capture can leave the initial header snapshot stale.
-  const cachedHeaders = mayCaptureBody || options?.ignoreIncomingRequests ? undefined : requestData.headers;
+  const cachedHeaders =
+    mayCaptureBody || options?.ignoreIncomingRequests || config.onTraceContinued ? undefined : requestData.headers;
 
   return continueTrace(
     {

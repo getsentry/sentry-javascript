@@ -284,6 +284,16 @@ describe('wrapServerRequestHandler', () => {
     },
   );
 
+  it('records header changes made by onTraceContinued before the span starts', async () => {
+    const request = new Request('https://example.com/users', { headers: { 'x-region': 'west' } });
+    const { serve, transactions } = setup({}, { onTraceContinued: () => request.headers.set('x-region', 'east') });
+
+    await serve(request, () => new Response(null, { status: 204 }));
+
+    await vi.waitFor(() => expect(transactions).toHaveLength(1));
+    expect(transactions[0]?.contexts?.trace?.data?.['http.request.header.x-region']).toEqual(['east']);
+  });
+
   it('does not set the user agent when request headers are not collected', async () => {
     const { transactions, serve } = setup({}, {}, { httpHeaders: { request: false } });
 
