@@ -33,7 +33,6 @@ function startMockApi() {
           score: 1,
           legend: { 1: { type: 'image_url', image_url: { url: 'data:image/png;base64,iVBORw0KGgo=' } } },
         },
-        // Only the top-level `decisions` answers extract questions.
         ...(req.path === '/decisions' && {
           highs: {
             type: 'extract_forecast',
@@ -76,7 +75,20 @@ async function run() {
       },
     };
 
-    await client.decisions.create({ decisionsV1Request: { ...request, model: 'openai/gpt-decide' } });
+    // Only the top-level `decisions` takes extract questions.
+    await client.decisions.create({
+      decisionsV1Request: {
+        ...request,
+        questions: {
+          ...request.questions,
+          highs: {
+            type: 'extract_forecast',
+            criteria: { horizon: 2, interval: 'day', min: -20, max: 50, nullThreshold: 0.5 },
+          },
+        },
+        model: 'openai/gpt-decide',
+      },
+    });
     // `alpha.decisions` has its own server, so it ignores the client's `serverURL`.
     await client.alpha.decisions.create(
       { decisionsRequest: { ...request, model: 'openai/gpt-decide-alpha' } },

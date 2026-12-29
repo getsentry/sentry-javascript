@@ -97,7 +97,9 @@ export function extractRequestAttributes(
     if (recordInputs) {
       attributes[GEN_AI_INPUT_MESSAGES] = getEvaluationInputMessages({
         state: withoutInlineMedia(request.state),
-        questions: withoutInlineMedia(request.questions),
+        questions: withoutInlineMedia(
+          isObjectLike(request.questions) ? mapObjectValues(request.questions, toWireQuestion) : request.questions,
+        ),
       });
     }
   } else if (recordInputs) {
@@ -192,7 +194,13 @@ export function addResponseAttributes(span: Span, result: unknown, recordOutputs
   }
 }
 
-// The SDK parses answers to camelCase, but the conventions use the field names of the API.
+// The SDK takes and returns some decision fields in camelCase, but the conventions use the field names of the API.
+function toWireQuestion(question: Record<string, unknown>): Record<string, unknown> {
+  return isObjectLike(question.criteria) && 'nullThreshold' in question.criteria
+    ? { ...question, criteria: renameKeys(question.criteria, { nullThreshold: 'null_threshold' }) }
+    : question;
+}
+
 const WIRE_ANSWER_KEYS: Record<string, string> = {
   pNull: 'p_null',
   spellConfidence: 'spell_confidence',

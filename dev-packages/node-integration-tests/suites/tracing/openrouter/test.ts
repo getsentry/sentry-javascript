@@ -425,6 +425,12 @@ describe('OpenRouter integration', () => {
                     { type: 'uri', modality: 'image', uri: 'https://example.com/sunny.png' },
                   ],
                 },
+                ...(model === 'openai/gpt-decide' && {
+                  highs: {
+                    type: 'extract_forecast',
+                    criteria: { horizon: 2, interval: 'day', min: -20, max: 50, null_threshold: 0.5 },
+                  },
+                }),
               },
             },
           ]);
