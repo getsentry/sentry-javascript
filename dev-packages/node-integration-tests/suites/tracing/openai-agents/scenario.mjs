@@ -16,6 +16,11 @@ function startMockApi() {
       return;
     }
 
+    if (model === 'hanging-model') {
+      // Only ends when the client gives up on it.
+      return;
+    }
+
     const response = openAiResponse(model, { text: 'Your order is refunded.' });
     const handoff = tools.find(tool => tool.name.startsWith('transfer_to_'));
     if (handoff) {
@@ -46,6 +51,7 @@ async function run() {
 
   const returns = new Agent({ name: 'Returns' });
   const broken = new Agent({ name: 'Broken', model: 'error-model' });
+  const slow = new Agent({ name: 'Slow', model: 'hanging-model' });
   const runner = new Runner({
     workflowName: 'Customer service',
     model: 'gpt-4.1-mini',
@@ -73,6 +79,14 @@ async function run() {
           await runner.run(new Agent({ name: 'Support', handoffs: [broken] }), 'Refund my order');
         } catch {
           // expected
+        }
+      }),
+      Sentry.startSpan({ name: 'timeout' }, async () => {
+        try {
+          const result = await runner.run(slow, 'Refund my order', { stream: true, signal: AbortSignal.timeout(1000) });
+          await result.completed;
+        } catch {
+          // Older versions of the SDK do not reject here.
         }
       }),
     ]),

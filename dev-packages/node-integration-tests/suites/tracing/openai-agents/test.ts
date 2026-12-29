@@ -54,6 +54,7 @@ describe.runIf(supports({ min: 22 })).each(['0.5.0', '0.25.0'])('OpenAI Agents i
           '  invoke_agent Broken: error',
           '    chat error-model: error',
         ]);
+        expect(getAgentTree(spans, 'timeout')).toEqual(['invoke_agent Slow: error', '  chat hanging-model: error']);
 
         const support = spans.find(span => span.name === 'invoke_agent Support');
         expect(support!.attributes).toMatchObject({

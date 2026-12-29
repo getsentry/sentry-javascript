@@ -7,7 +7,7 @@ import {
 import { GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
 import type { IntegrationFn, Span, SpanAttributes } from '@sentry/core';
 import { defineIntegration, getActiveSpan, startInactiveSpan } from '@sentry/core';
-import { getErrorStatus, getRequestSignal, isCallerAbort } from '../ai/core/utils';
+import { getErrorStatus, getRequestSignal } from '../ai/core/utils';
 import { CHANNELS } from '../orchestrion/channels';
 import { openaiAgentsModuleNames } from '../orchestrion/config/openai-agents';
 import { invokeOrchestrionInstrumentation } from '../orchestrion/instrumentation';
