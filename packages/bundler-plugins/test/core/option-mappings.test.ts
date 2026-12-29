@@ -29,8 +29,6 @@ describe('normalizeUserOptions()', () => {
         setCommits: {
           auto: true,
           shouldNotThrowOnFailure: true,
-          ignoreEmpty: true,
-          ignoreMissing: true,
         },
       },
       silent: false,
@@ -86,8 +84,6 @@ describe('normalizeUserOptions()', () => {
         setCommits: {
           auto: true,
           shouldNotThrowOnFailure: true,
-          ignoreEmpty: true,
-          ignoreMissing: true,
         },
       },
       silent: false,
@@ -418,6 +414,23 @@ describe('validateOptions', () => {
       expect.stringMatching(/Ignoring.*repo.*commit/),
       expect.stringMatching(/set.*either.*auto.*repo.*commit/),
     );
+  });
+
+  it.each(['ignoreMissing', 'ignoreEmpty'])('should warn that `setCommits.%s` has no effect', option => {
+    const options = { release: { setCommits: { auto: true, [option]: false } } };
+
+    expect(validateOptions(options as unknown as NormalizedOptions, mockedLogger)).toBe(true);
+    expect(mockedLogger.warn).toHaveBeenCalledTimes(1);
+    expect(mockedLogger.warn).toHaveBeenCalledWith(
+      expect.stringMatching(new RegExp(`setCommits\\.${option}.*no effect.*v12`)),
+    );
+  });
+
+  it('should not warn about the default `setCommits`', () => {
+    const options = normalizeUserOptions({ org: 'my-org', project: 'my-project', release: { name: 'my-release' } });
+
+    expect(validateOptions(options, mockedLogger)).toBe(true);
+    expect(mockedLogger.warn).not.toHaveBeenCalled();
   });
 
   it('should return `false` if `deploy`is set but `env` is not provided', () => {
