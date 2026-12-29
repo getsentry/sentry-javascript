@@ -13,13 +13,36 @@ function startMockApi() {
       id: `dec-${req.path.split('/').pop()}`,
       model: req.body.model,
       answers: {
-        sunny: { type: 'noul', noul: 0.92 },
+        sunny: {
+          type: 'noul',
+          noul: 0.92,
+          evidence: [
+            {
+              text: 'clear sky',
+              start: 0,
+              end: 9,
+              score: 0.8,
+              sources: [],
+              native_sources: [{ message: 0, block: null }],
+            },
+          ],
+        },
         // A score answer's `legend` returns a criterion that is an image as the image part.
         brightness: {
           type: 'score',
           score: 1,
           legend: { 1: { type: 'image_url', image_url: { url: 'data:image/png;base64,iVBORw0KGgo=' } } },
         },
+        // Only the top-level `decisions` answers extract questions.
+        ...(req.path === '/decisions' && {
+          highs: {
+            type: 'extract_forecast',
+            value: [24, 26],
+            p_null: 0.05,
+            spell_confidence: 0.9,
+            steps: [{ value: 24, p_above: 0.3, p_below: 0.6 }],
+          },
+        }),
       },
       usage: { input_tokens: 40, output_tokens: 2 },
     });

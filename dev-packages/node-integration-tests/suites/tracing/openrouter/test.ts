@@ -405,7 +405,7 @@ describe('OpenRouter integration', () => {
           'openai/gpt-decide-alpha',
           'openai/gpt-system-one',
         ]);
-        for (const span of Object.values(spans)) {
+        for (const [model, span] of Object.entries(spans)) {
           expect(span.attributes[SENTRY_OP]?.value).toBe(GEN_AI_DECIDE);
           expect(JSON.parse(span.attributes[GEN_AI_INPUT_MESSAGES]?.value as string)).toEqual([
             {
@@ -432,12 +432,34 @@ describe('OpenRouter integration', () => {
             {
               type: 'evaluation',
               answers: {
-                sunny: { type: 'noul', noul: 0.92 },
+                sunny: {
+                  type: 'noul',
+                  noul: 0.92,
+                  evidence: [
+                    {
+                      text: 'clear sky',
+                      start: 0,
+                      end: 9,
+                      score: 0.8,
+                      sources: [],
+                      native_sources: [{ message: 0, block: null }],
+                    },
+                  ],
+                },
                 brightness: {
                   type: 'score',
                   score: 1,
                   legend: { 1: { type: 'blob', modality: 'image', mime_type: 'image/png' } },
                 },
+                ...(model === 'openai/gpt-decide' && {
+                  highs: {
+                    type: 'extract_forecast',
+                    value: [24, 26],
+                    p_null: 0.05,
+                    spell_confidence: 0.9,
+                    steps: [{ value: 24, p_above: 0.3, p_below: 0.6 }],
+                  },
+                }),
               },
             },
           ]);

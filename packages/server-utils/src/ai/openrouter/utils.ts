@@ -35,6 +35,7 @@ import {
   extractSystemInstructions,
   getErrorStatus,
   getTokenUsageAttributes,
+  mapObjectValues,
   setOutputMessagesAttribute,
 } from '../core/utils';
 import { OPENROUTER_ORIGIN, OPENROUTER_PROVIDER_NAME } from './constants';
@@ -142,7 +143,7 @@ function getEmbeddingsAttributes(request: Record<string, unknown>, recordInputs:
   return attributes;
 }
 
-/** Records the response of a method as the SDK returns it, with camelCase fields. */
+/** Records the response of a method as the SDK returns it, with camelCase fields except in decision answers. */
 export function addResponseAttributes(span: Span, result: unknown, recordOutputs: boolean): void {
   if (!isObjectLike(result)) {
     return;
@@ -165,7 +166,9 @@ export function addResponseAttributes(span: Span, result: unknown, recordOutputs
   // A decision answers each question of the request, keyed like the questions.
   if (isObjectLike(result.answers)) {
     // A score answer's `legend` returns a criterion that is an image as the image part.
-    const outputMessages = recordOutputs ? getEvaluationOutputMessages(withoutInlineMedia(result.answers)) : undefined;
+    const outputMessages = recordOutputs
+      ? getEvaluationOutputMessages(withoutInlineMedia(mapObjectValues(result.answers, toWireAnswer)))
+      : undefined;
     if (outputMessages) {
       attrs[GEN_AI_OUTPUT_MESSAGES] = outputMessages;
     }
@@ -187,6 +190,31 @@ export function addResponseAttributes(span: Span, result: unknown, recordOutputs
   if (recordOutputs) {
     setOutputMessagesAttribute(span, choices.map(toOutputMessage));
   }
+}
+
+// The SDK parses answers to camelCase, but the conventions use the field names of the API.
+const WIRE_ANSWER_KEYS: Record<string, string> = {
+  pNull: 'p_null',
+  spellConfidence: 'spell_confidence',
+  pAbove: 'p_above',
+  pBelow: 'p_below',
+};
+
+function toWireAnswer(answer: Record<string, unknown>): Record<string, unknown> {
+  const wire = renameKeys(answer, WIRE_ANSWER_KEYS);
+  if (Array.isArray(wire.steps)) {
+    wire.steps = wire.steps.map(step => (isObjectLike(step) ? renameKeys(step, WIRE_ANSWER_KEYS) : step));
+  }
+  if (Array.isArray(wire.evidence)) {
+    wire.evidence = wire.evidence.map(item =>
+      isObjectLike(item) ? renameKeys(item, { nativeSources: 'native_sources' }) : item,
+    );
+  }
+  return wire;
+}
+
+function renameKeys(record: Record<string, unknown>, names: Record<string, string>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(record).map(([key, value]) => [names[key] ?? key, value]));
 }
 
 /** A Responses API response lists its text and tool calls as output items, and reports how it ended as `status`. */
