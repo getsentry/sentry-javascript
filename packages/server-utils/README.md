@@ -16,9 +16,8 @@
 
 Shared server-side utilities used by Sentry’s JavaScript SDKs.
 
-> [!WARNING]
-> Do not use this package directly. It is internal to Sentry’s JavaScript SDKs, is not part of the public API, and may
-> change in any release without following SemVer.
+> **Do not use this package directly.** It is internal to Sentry’s JavaScript SDKs, is not part of the public API, and
+> may change in any release without following SemVer.
 >
 > Use the SDK for your platform instead, such as `@sentry/node` or `@sentry/cloudflare`. See the
 > [documentation](https://docs.sentry.io/platforms/javascript/) to find the right SDK and set it up.

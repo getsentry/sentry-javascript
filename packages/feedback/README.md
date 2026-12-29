@@ -12,9 +12,8 @@
 
 Sentry SDK integration for user feedback.
 
-> [!WARNING]
-> Do not use this package directly. It is internal to Sentry’s JavaScript SDKs, is not part of the public API, and may
-> change in any release without following SemVer.
+> **Do not use this package directly.** It is internal to Sentry’s JavaScript SDKs, is not part of the public API, and
+> may change in any release without following SemVer.
 >
 > Use `feedbackIntegration` from `@sentry/browser` or the SDK for your framework instead, such as `@sentry/react` or
 > `@sentry/vue`. See the [User Feedback documentation](https://docs.sentry.io/platforms/javascript/user-feedback/)

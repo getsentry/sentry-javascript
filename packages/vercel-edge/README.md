@@ -16,9 +16,8 @@
 
 Internal Sentry SDK for the Vercel Edge Runtime.
 
-> [!WARNING]
-> Do not use this package directly. It is internal to Sentry’s JavaScript SDKs, is not part of the public API, and may
-> change in any release without following SemVer.
+> **Do not use this package directly.** It is internal to Sentry’s JavaScript SDKs, is not part of the public API, and
+> may change in any release without following SemVer.
 >
 > Use `@sentry/nextjs` instead. See the [Next.js documentation](https://docs.sentry.io/platforms/javascript/guides/nextjs/)
 > to set it up.
