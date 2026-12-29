@@ -4,6 +4,10 @@
 
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 
+- **perf(core): Do not copy attributes in `spanToJSON` ([#27987](https://github.com/getsentry/sentry-javascript/pull/27987))**
+
+  The `attributes` that `Sentry.spanToJSON()` returns can now be the attributes of the span itself instead of a copy, as in v10. If you change them, the span that is sent to Sentry changes too. To avoid that, copy them first: `const attributes = { ...Sentry.spanToJSON(span).attributes }`.
+
 ## 11.30.0
 
 ### Important Changes
