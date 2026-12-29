@@ -1,10 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import * as Sentry from '@sentry/cloudflare';
 
-interface Env {
-  SENTRY_DSN: string;
-}
-
 const usage = { total_input_tokens: 10, total_output_tokens: 6, total_tokens: 16 };
 
 const events = [
@@ -29,23 +25,17 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   });
 }) as typeof fetch;
 
-export default Sentry.withSentry(
-  (env: Env) => ({
-    dsn: env.SENTRY_DSN,
-    tracesSampleRate: 1.0,
-  }),
-  {
-    async fetch() {
-      const client = Sentry.instrumentGoogleGenAIClient(new GoogleGenAI({ apiKey: 'mock-api-key' }));
+export default {
+  async fetch() {
+    const client = Sentry.instrumentGoogleGenAIClient(new GoogleGenAI({ apiKey: 'mock-api-key' }));
 
-      const stream = await client.interactions.create({
-        model: 'gemini-2.5-flash',
-        input: 'What is the capital of France?',
-        stream: true,
-      });
+    const stream = await client.interactions.create({
+      model: 'gemini-2.5-flash',
+      input: 'What is the capital of France?',
+      stream: true,
+    });
 
-      // Workers usually hand the stream on as a response body.
-      return new Response(stream.toReadableStream(), { headers: { 'content-type': 'application/x-ndjson' } });
-    },
+    // Workers usually hand the stream on as a response body.
+    return new Response(stream.toReadableStream(), { headers: { 'content-type': 'application/x-ndjson' } });
   },
-);
+} satisfies ExportedHandler;

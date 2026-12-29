@@ -1,10 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import * as Sentry from '@sentry/cloudflare';
 
-interface Env {
-  SENTRY_DSN: string;
-}
-
 const message = { id: 'msg_stream123', type: 'message', role: 'assistant', model: 'claude-3-haiku-20240307' };
 
 const events = [
@@ -23,24 +19,18 @@ const mockFetch: typeof fetch = async () =>
     headers: { 'content-type': 'text/event-stream' },
   });
 
-export default Sentry.withSentry(
-  (env: Env) => ({
-    dsn: env.SENTRY_DSN,
-    tracesSampleRate: 1.0,
-  }),
-  {
-    async fetch() {
-      const client = Sentry.instrumentAnthropicAiClient(new Anthropic({ apiKey: 'mock-api-key', fetch: mockFetch }));
+export default {
+  async fetch() {
+    const client = Sentry.instrumentAnthropicAiClient(new Anthropic({ apiKey: 'mock-api-key', fetch: mockFetch }));
 
-      const stream = await client.messages.create({
-        model: 'claude-3-haiku-20240307',
-        messages: [{ role: 'user', content: 'What is the capital of France?' }],
-        max_tokens: 100,
-        stream: true,
-      });
+    const stream = await client.messages.create({
+      model: 'claude-3-haiku-20240307',
+      messages: [{ role: 'user', content: 'What is the capital of France?' }],
+      max_tokens: 100,
+      stream: true,
+    });
 
-      // Workers usually hand the stream on as a response body.
-      return new Response(stream.toReadableStream(), { headers: { 'content-type': 'application/x-ndjson' } });
-    },
+    // Workers usually hand the stream on as a response body.
+    return new Response(stream.toReadableStream(), { headers: { 'content-type': 'application/x-ndjson' } });
   },
-);
+} satisfies ExportedHandler;
