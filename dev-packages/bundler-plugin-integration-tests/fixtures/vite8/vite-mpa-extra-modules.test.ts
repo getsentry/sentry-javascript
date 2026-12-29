@@ -8,10 +8,17 @@ test(import.meta.url, ({ runBundler, readOutputFiles }) => {
       "shared-module.js": "//#region \\0vite/modulepreload-polyfill.js
     (function() {
     	try {
-    		var e = "undefined" != typeof globalThis ? globalThis : "undefined" != typeof window ? window : "undefined" != typeof global ? global : "undefined" != typeof self ? self : {};
-    		e.SENTRY_RELEASE = { id: "CURRENT_SHA" };
-    		var n = new e.Error().stack;
-    		n && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[n] = "00000000-0000-0000-0000-000000000000", e._sentryDebugIdIdentifier = "sentry-dbid-00000000-0000-0000-0000-000000000000");
+    		var e = "undefined" != typeof globalThis ? globalThis : self, r = e.Error, l = r.stackTraceLimit;
+    		try {
+    			l > 1 && (r.stackTraceLimit = 1);
+    		} catch (e) {}
+    		try {
+    			e.SENTRY_RELEASE = { id: "CURRENT_SHA" };
+    			var n = new e.Error().stack;
+    			n && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[n] = "00000000-0000-0000-0000-000000000000", e._sentryDebugIdIdentifier = "sentry-dbid-00000000-0000-0000-0000-000000000000");
+    		} finally {
+    			l > 1 && (r.stackTraceLimit = l);
+    		}
     	} catch (e) {}
     })();
     (function polyfill() {
@@ -52,7 +59,7 @@ test(import.meta.url, ({ runBundler, readOutputFiles }) => {
     //#endregion
 
     //# sourceMappingURL=shared-module.js.map",
-      "shared-module.js.map": "{"version":3,"file":"shared-module.js","names":[],"sources":["../../src/shared-module.js"],"sourcesContent":["// This is a shared module that is used by multiple HTML pages\\nexport function greet(name) {\\n  // eslint-disable-next-line no-console\\n  console.log(\`Hello, \${String(name)}!\`);\\n}\\n\\nexport const VERSION = \\"1.0.0\\";\\n\\n// Side effect: greet on load\\ngreet(\\"World\\");\\n"],"mappings":";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AACA,SAAgB,MAAM,MAAM;CAE1B,QAAQ,IAAI,UAAU,OAAO,IAAI,EAAE,EAAE;AACvC;AAKA,MAAM,OAAO"}",
+      "shared-module.js.map": "{"version":3,"file":"shared-module.js","names":[],"sources":["../../src/shared-module.js"],"sourcesContent":["// This is a shared module that is used by multiple HTML pages\\nexport function greet(name) {\\n  // eslint-disable-next-line no-console\\n  console.log(\`Hello, \${String(name)}!\`);\\n}\\n\\nexport const VERSION = \\"1.0.0\\";\\n\\n// Side effect: greet on load\\ngreet(\\"World\\");\\n"],"mappings":";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AACA,SAAgB,MAAM,MAAM;CAE1B,QAAQ,IAAI,UAAU,OAAO,IAAI,EAAE,EAAE;AACvC;AAKA,MAAM,OAAO"}",
       "src/vite-mpa-index.html": "<!doctype html>
     <html lang="en">
       <head>

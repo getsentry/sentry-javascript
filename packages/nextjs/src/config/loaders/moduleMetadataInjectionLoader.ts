@@ -31,6 +31,7 @@ export default function moduleMetadataInjectionLoader(
   // so that injection failures in node_modules or unusual environments never break the module.
   // The IIFE resolves the global object and stores metadata keyed by (new Error).stack
   // so the SDK can map chunk filenames to metadata at runtime.
+  // Unlike CodeInjection, it keeps the full stack, because `tagTurbopackRuntime` finds the runtime file in it.
   // Not putting any newlines in the generated code will decrease the likelihood of sourcemaps breaking.
   const metadata = stringifyForCodeInjection({ [`_sentryBundlerPluginAppKey:${applicationKey}`]: true });
   const injectedCode =

@@ -476,21 +476,23 @@ export function containsOnlyImports(code: string): boolean {
 }
 
 export class CodeInjection {
-  // The code below is mostly ternary operators because it saves bundle size.
-  // The checks are to support as many environments as possible. (Node.js, Browser, webworkers, etc.)
   private readonly header: string;
   private readonly footer: string;
 
   constructor(private body: string = '') {
-    // `globalThis` is checked first so the other identifiers are never evaluated
-    // where it exists. A downstream bundler that runs over an already-injected
-    // chunk can turn a free `global` into a `const` it declares further down the
-    // file (Nitro's node compat does this). Reading that binding from the top of
-    // the file hits the temporal dead zone, and `typeof` throws there instead of
-    // returning "undefined", so the whole injection was silently swallowed by the
-    // `catch` below and the chunk registered no debug ID.
-    this.header = `!function(){try{var e="undefined"!=typeof globalThis?globalThis:"undefined"!=typeof window?window:"undefined"!=typeof global?global:"undefined"!=typeof self?self:{};`;
-    this.footer = '}catch(e){}}();';
+    // The `self` fallback is for old browsers. A polyfill cannot help there, because this code runs before the bundle.
+    // `global` and `window` are not used, because a later bundler can redeclare them further down in the file (Nitro
+    // does this), and `typeof` then throws.
+    //
+    // TODO(v12): Use only `globalThis`. This drops old browsers, so it was reverted outside of a major before:
+    // https://github.com/getsentry/sentry-javascript-bundler-plugins/pull/610
+    // https://github.com/getsentry/sentry-javascript-bundler-plugins/pull/610#issuecomment-2591919621
+    //
+    // Debug IDs and module metadata read `Error().stack` for the URL of their own file, which the innermost frame has.
+    // The next frame is the top-level code of the file, and V8 parses the whole file again to get its line number.
+    // The limit has its own `try` because writing it throws in ES modules when `Error` is frozen.
+    this.header = `!function(){try{var e="undefined"!=typeof globalThis?globalThis:self,r=e.Error,l=r.stackTraceLimit;try{l>1&&(r.stackTraceLimit=1)}catch(e){}try{`;
+    this.footer = '}finally{l>1&&(r.stackTraceLimit=l)}}catch(e){}}();';
   }
 
   public code(): string {

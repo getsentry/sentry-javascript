@@ -93,7 +93,7 @@ describe('sentryWebpackPlugin', () => {
 
     expect(outputMap?.sources).toEqual(['application.js']);
     expect(outputMap?.sourcesContent).toEqual([code]);
-    expect(outputMap?.mappings).toBe('AAAA,CAAC,GAAG,CAAC,MAAM,CAAC;AACZ,+YAAU,CAAC,kBAAkB,CAAC,CAAC,CAAC,IAAI');
+    expect(outputMap?.mappings).toBe('AAAA,CAAC,GAAG,CAAC,MAAM,CAAC;AACZ,8ZAAU,CAAC,kBAAkB,CAAC,CAAC,CAAC,IAAI');
   });
 
   it('derives the debug ID from the Webpack chunk hash', () => {
