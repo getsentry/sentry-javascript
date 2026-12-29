@@ -643,7 +643,7 @@ describe('OpenAI integration', () => {
     'scenario-system-instructions.mjs',
     'instrument-with-pii.mjs',
     (createRunner, test) => {
-      test('keeps system messages in the input messages', async () => {
+      test('keeps system messages in the input messages and records separate instructions', async () => {
         let receivedSpans: SerializedStreamedSpanContainer['items'] = [];
 
         await createRunner()
@@ -658,8 +658,9 @@ describe('OpenAI integration', () => {
           .completed();
 
         const spans = receivedSpans.filter(span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.openai');
-        expect(spans).toHaveLength(1);
-        const [firstSpan] = spans;
+        expect(spans).toHaveLength(2);
+        const firstSpan = spans.find(span => span.attributes[GEN_AI_REQUEST_MODEL]?.value === 'gpt-3.5-turbo');
+        const followUpSpan = spans.find(span => span.attributes[GEN_AI_REQUEST_MODEL]?.value === 'gpt-4o');
 
         expect(firstSpan!.attributes[GEN_AI_SYSTEM_INSTRUCTIONS]).toBeUndefined();
         expect(firstSpan!.attributes[GEN_AI_INPUT_MESSAGES]).toEqual({
@@ -669,6 +670,12 @@ describe('OpenAI integration', () => {
             { role: 'user', content: 'Hello' },
           ]),
         });
+
+        expect(followUpSpan!.attributes[GEN_AI_SYSTEM_INSTRUCTIONS]).toEqual({
+          type: 'string',
+          value: JSON.stringify([{ type: 'text', content: 'Be brief' }]),
+        });
+        expect(followUpSpan!.attributes[GEN_AI_INPUT_MESSAGES]).toBeUndefined();
       });
     },
   );
