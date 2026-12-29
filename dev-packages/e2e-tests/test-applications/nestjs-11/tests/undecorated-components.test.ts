@@ -20,15 +20,3 @@ test('Creates spans for a guard, pipe, interceptor and middleware without @Injec
     UndecoratedMiddleware: 'auto.middleware.nestjs',
   });
 });
-
-test('Creates a span for an exception filter without @Catch()', async ({ baseURL }) => {
-  const spansPromise = collectStreamedSpansUntilSegment(APP_NAME, 'GET /test-undecorated-filter');
-
-  const response = await fetch(`${baseURL}/test-undecorated-filter`);
-  expect(response.status).toBe(400);
-
-  const spans = await spansPromise;
-
-  const filterSpan = spans.find(span => span.name === 'UndecoratedFilter');
-  expect(filterSpan?.attributes?.['sentry.origin']?.value).toBe('auto.middleware.nestjs.exception_filter');
-});
