@@ -15,6 +15,13 @@ describe('isExpectedError', () => {
     expect(isExpectedError(rpcLike)).toBe(true);
   });
 
+  it('should return true for a subclass of IntrinsicException by its class name', () => {
+    class IntrinsicException extends Error {}
+    class QuotaExceededException extends IntrinsicException {}
+
+    expect(isExpectedError(new QuotaExceededException('Quota exceeded'))).toBe(true);
+  });
+
   it('should return false for plain Error', () => {
     expect(isExpectedError(new Error('test'))).toBe(false);
   });

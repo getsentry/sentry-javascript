@@ -64,6 +64,7 @@ function extractEmbeddingAttributes(instance: unknown): Record<string, unknown> 
  * @internal Exported so the diagnostics-channel (orchestrion) instrumentation can build the same
  * span as the prototype-patching path below.
  */
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export function _INTERNAL_getLangChainEmbeddingsSpanOptions(
   instance: unknown,
   call: LangChainEmbeddingsCallInfo,

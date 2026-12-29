@@ -86,11 +86,6 @@ function setupStorageTracingChannel(operation: TracedOperation): void {
   const keys = (data: UnstorageTraceContext): string[] => data.keys ?? [];
   const mountBase = (data: UnstorageTraceContext): string => (data.base ?? '').replace(/:$/, '');
 
-  // Bail if this is not available
-  if (!diagnosticsChannel.tracingChannel) {
-    return;
-  }
-
   bindTracingChannelToSpan(
     diagnosticsChannel.tracingChannel<UnstorageTraceContext>(`unstorage.${operation}`),
     data => {

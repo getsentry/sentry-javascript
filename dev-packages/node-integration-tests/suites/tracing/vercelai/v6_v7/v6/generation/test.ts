@@ -1,5 +1,12 @@
 import { afterAll, expect, describe } from 'vitest';
-import { SENTRY_OP, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
+import {
+  GEN_AI_TOOL_CALL_ARGUMENTS,
+  GEN_AI_TOOL_CALL_RESULT,
+  GEN_AI_TOOL_NAME,
+  SENTRY_OP,
+  SENTRY_ORIGIN,
+} from '@sentry/conventions/attributes';
+import { GEN_AI_EXECUTE_TOOL } from '@sentry/conventions/op';
 import { cleanupChildProcesses, createEsmAndCjsTests } from '../../../../../../utils/runner';
 import { registerVercelAiGenerationTests } from '../../suite';
 import { join } from 'node:path';
@@ -85,6 +92,43 @@ describe('Vercel AI span hooks (v6)', () => {
                 ['ai.generateText.doGenerate', 'languageModelCall:public', '30:response'],
                 ['ai.streamText', 'streamText:public', '30:no response'],
                 ['ai.streamText.doStream', 'languageModelCall:public', '30:no response'],
+              ]);
+            },
+          })
+          .start()
+          .completed();
+      });
+    },
+    { additionalDependencies: { ai: '^6.0.0' } },
+  );
+});
+
+describe('Vercel AI telemetry options on tool calls (v6)', () => {
+  afterAll(() => {
+    cleanupChildProcesses();
+  });
+
+  createEsmAndCjsTests(
+    join(__dirname, '../..'),
+    'scenario-tool-telemetry-options.mjs',
+    'instrument-with-pii.mjs',
+    (createRunner, test) => {
+      test('applies recordInputs, recordOutputs and isEnabled to tool spans', async () => {
+        await createRunner()
+          .expect({
+            span: container => {
+              const toolSpans = container.items.filter(
+                span => span.attributes[SENTRY_OP]?.value === GEN_AI_EXECUTE_TOOL,
+              );
+              expect(
+                toolSpans.map(({ attributes }) => ({
+                  tool: attributes[GEN_AI_TOOL_NAME]?.value,
+                  input: attributes[GEN_AI_TOOL_CALL_ARGUMENTS]?.value,
+                  output: attributes[GEN_AI_TOOL_CALL_RESULT]?.value,
+                })),
+              ).toEqual([
+                { tool: 'withoutInputs', input: undefined, output: 'Sunny in San Francisco' },
+                { tool: 'withoutOutputs', input: expect.stringContaining('San Francisco'), output: undefined },
               ]);
             },
           })

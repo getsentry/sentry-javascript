@@ -15,11 +15,13 @@ export type FeatureFlag = { readonly flag: string; readonly result: boolean };
 /**
  * Max size of the LRU flag buffer stored in Sentry scope and event contexts.
  */
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export const _INTERNAL_FLAG_BUFFER_SIZE = 100;
 
 /**
  * Max number of flag evaluations to record per span.
  */
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export const _INTERNAL_MAX_FLAGS_PER_SPAN = 10;
 
 const SPAN_FLAG_ATTRIBUTE_PREFIX = 'flag.evaluation.';
@@ -27,6 +29,7 @@ const SPAN_FLAG_ATTRIBUTE_PREFIX = 'flag.evaluation.';
 /**
  * Copies feature flags that are in current scope context to the event context
  */
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export function _INTERNAL_copyFlagsFromScopeToEvent(event: Event): Event {
   if (event.type) {
     // No need to add the flags context to transaction events.
@@ -60,6 +63,7 @@ export function _INTERNAL_copyFlagsFromScopeToEvent(event: Event): Event {
  * @param value    Value of the feature flag.
  * @param maxSize  Max number of flags the buffer should store. Default value should always be used in production.
  */
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export function _INTERNAL_insertFlagToScope(
   name: string,
   value: unknown,
@@ -85,6 +89,7 @@ export function _INTERNAL_insertFlagToScope(
  * @param value      Value of the feature flag.
  * @param maxSize    Max number of flags the buffer should store. Default value should always be used in production.
  */
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export function _INTERNAL_insertToFlagBuffer(
   flags: FeatureFlag[],
   name: string,
@@ -129,6 +134,7 @@ export function _INTERNAL_insertToFlagBuffer(
  * @param value            Value of the feature flag. Non-boolean values are ignored.
  * @param maxFlagsPerSpan  Max number of flags a buffer should store. Default value should always be used in production.
  */
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export function _INTERNAL_addFeatureFlagToActiveSpan(
   name: string,
   value: unknown,

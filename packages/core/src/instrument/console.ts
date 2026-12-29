@@ -47,6 +47,7 @@ export function addConsoleInstrumentationFilter(filter: (string | RegExp)[]): ()
 }
 
 /** Only exported for tests. */
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export function _INTERNAL_resetConsoleInstrumentationOptions(): void {
   _filter.clear();
 }

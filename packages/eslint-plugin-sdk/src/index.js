@@ -25,6 +25,7 @@ module.exports = {
     'no-unsafe-html-writes': require('./rules/no-unsafe-html-writes'),
     'require-define-integration': require('./rules/require-define-integration'),
     'no-impure-module-scope': require('./rules/no-impure-module-scope'),
+    'no-internal-prefix-exports': require('./rules/no-internal-prefix-exports'),
     'valid-span-origin': require('./rules/valid-span-origin'),
   },
 };
