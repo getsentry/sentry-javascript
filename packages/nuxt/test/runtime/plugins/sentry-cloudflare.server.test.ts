@@ -36,7 +36,7 @@ async function handleRequest(
   { path = '/api/db-mysql', method = 'GET', body }: { path?: string; method?: string; body?: string } = {},
 ): Promise<{ response: unknown; localFetch: ReturnType<typeof vi.fn> }> {
   const localFetch = vi.fn(() => new Response('app'));
-  const nitroApp = { localFetch, hooks: { hook: vi.fn(), afterEach: vi.fn() } } as unknown as NitroApp;
+  const nitroApp = { localFetch, hooks: { hook: vi.fn() } } as unknown as NitroApp;
   sentryCloudflareNitroPlugin(options)(nitroApp);
 
   const event = {

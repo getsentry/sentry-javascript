@@ -23,13 +23,6 @@ interface TracingMetaTagsContext {
   _sentryTracingMetaTags?: { tags: string; renderTrace?: string };
 }
 
-type HeaderGetter = (name: string) => string | undefined;
-
-interface RenderResponse {
-  body?: unknown;
-  headers?: Record<string, unknown>;
-}
-
 interface ResponseEvent {
   // h3 v1 (Nitro v2)
   node?: { res?: { getHeader?: (name: string) => unknown } };
@@ -86,25 +79,14 @@ export function addSentryPageMetaTags(
 
 /**
  * Replaces the tracing meta tags of a rendered page with a `sentry-cache-origin` tag when a response
- * header set after `render:html` lets a shared cache store the page. Pass it to `afterEach` of the Nitro
- * v2 hooks: after the last `render:response` listener, the document and its headers are final.
+ * header set after `render:html` lets a shared cache store the page.
+ *
+ * Nitro v2 calls `beforeResponse` once the headers from `render:response` are on the event. Nitro v3 has
+ * no hook that can still change the document at that point.
  */
-export function replaceTracingMetaTagsAfterRenderResponse({ name, args }: { name: string; args: unknown[] }): void {
-  if (name !== 'render:response') {
-    return;
-  }
-
-  const [response, renderContext] = args as [RenderResponse | undefined, { event?: H3Event } | undefined];
-  const event = renderContext?.event;
-  const tracingMetaTags = (event?.context as TracingMetaTagsContext | undefined)?._sentryTracingMetaTags;
-  if (!response || !event || !tracingMetaTags) {
-    return;
-  }
-
-  const getEventHeader = getResponseHeaderGetter(event);
-  const getHeader: HeaderGetter = headerName =>
-    getRecordHeader(response.headers, headerName) ?? getEventHeader(headerName);
-  if (!isSharedCacheable(getHeader)) {
+export function replaceTracingMetaTags(event: H3Event, response: { body?: unknown }): void {
+  const tracingMetaTags = (event.context as TracingMetaTagsContext | undefined)?._sentryTracingMetaTags;
+  if (!tracingMetaTags || !isSharedCacheable(getResponseHeaderGetter(event))) {
     return;
   }
 
@@ -127,7 +109,7 @@ function getCacheOriginMetaTags(event: H3Event, renderTrace: string | undefined)
   return _INTERNAL_getCacheOriginMetaTags(renderTrace, requestStart);
 }
 
-function getResponseHeaderGetter(event: H3Event): HeaderGetter {
+function getResponseHeaderGetter(event: H3Event): (name: string) => string | undefined {
   const { node, res } = event as unknown as ResponseEvent;
   return name => {
     const value = node?.res?.getHeader ? node.res.getHeader(name) : res?.headers?.get(name);
@@ -136,16 +118,6 @@ function getResponseHeaderGetter(event: H3Event): HeaderGetter {
     }
     return Array.isArray(value) ? value.join(', ') : String(value);
   };
-}
-
-// The renderer of older Nuxt versions passes a plain record with header names in any case.
-function getRecordHeader(headers: Record<string, unknown> | undefined, name: string): string | undefined {
-  if (!headers) {
-    return undefined;
-  }
-  const key = Object.keys(headers).find(key => key.toLowerCase() === name);
-  const value = key === undefined ? undefined : headers[key];
-  return value === undefined || value === null ? undefined : String(value);
 }
 
 // The Nitro prerenderer sends this header with each route it renders (Nitro v2 and v3). h3 v2 deprecates
