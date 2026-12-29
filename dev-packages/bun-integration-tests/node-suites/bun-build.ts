@@ -21,9 +21,17 @@ const result = await Bun.build({
   outdir: join(BUILD_ROOT, relative(NODE_SUITES_ROOT, dirname(entry))),
   sourcemap: 'linked',
   // The instrument file is preloaded unbundled, so the bundle must share its `@sentry/*` packages.
-  // knex requires the drivers of all its dialects, and the ones that are not installed must stay
-  // external so the bundle still builds.
-  external: ['@sentry/*', '@sentry-internal/*', 'better-sqlite3', 'oracledb', 'pg-query-stream', 'sqlite3'],
+  // knex requires the drivers of all its dialects, and `pg` 8.0 the optional `pg-native`. The ones
+  // that are not installed must stay external so the bundle still builds.
+  external: [
+    '@sentry/*',
+    '@sentry-internal/*',
+    'better-sqlite3',
+    'oracledb',
+    'pg-native',
+    'pg-query-stream',
+    'sqlite3',
+  ],
   plugins: [sentryBunPlugin()],
 });
 

@@ -34,7 +34,8 @@ const expectedProducerSpan = (routingKey: string) =>
       [NETWORK_PROTOCOL_VERSION]: { type: 'string', value: '0.9.1' },
       [SERVER_ADDRESS]: { type: 'string', value: 'localhost' },
       [SERVER_PORT]: { type: 'integer', value: 5672 },
-      [URL_FULL]: { type: 'string', value: 'amqp://sentry:***@localhost:5672/' },
+      // RabbitMQ 4 rejects the smaller default frame size of amqplib before 0.10.6, so the scenarios set the newer default.
+      [URL_FULL]: { type: 'string', value: 'amqp://sentry:***@localhost:5672/?frameMax=131072' },
       [SENTRY_KIND]: { type: 'string', value: 'producer' },
       [SENTRY_OP]: { type: 'string', value: QUEUE_PUBLISH },
       [SENTRY_ORIGIN]: { type: 'string', value: 'auto.queue.amqplib.publisher' },
@@ -63,6 +64,7 @@ describeWithDockerCompose('amqplib auto-instrumentation', { workingDirectory: [_
   });
 
   describe.each([
+    ['v0.8', { amqplib: '0.8.0' }],
     ['v0', {}],
     ['v1', { amqplib: '^1.0.0' }],
     ['v2', { amqplib: '^2.0.0' }],
@@ -196,29 +198,41 @@ describeWithDockerCompose('amqplib auto-instrumentation', { workingDirectory: [_
     );
   });
 
-  createEsmAndCjsTests(__dirname, 'scenario-callback-api.mjs', 'instrument.mjs', (createTestRunner, test) => {
-    test('instruments publish and noAck consume on the callback API', async () => {
-      // The queue is exclusive, and the broker can still hold the lock of the previous run.
-      const queueName = `callback-queue-${randomUUID()}`;
+  // From 1.x on, this API is only exported as `amqplib/callback_api`, which ESM can't resolve on 0.x.
+  describe.each([
+    ['v0.8', { amqplib: '0.8.0' }],
+    ['v0', {}],
+  ])('callback API %s', (_version, additionalDependencies) => {
+    createEsmAndCjsTests(
+      __dirname,
+      'scenario-callback-api.mjs',
+      'instrument.mjs',
+      (createTestRunner, test) => {
+        test('instruments publish and noAck consume', async () => {
+          // The queue is exclusive, and the broker can still hold the lock of the previous run.
+          const queueName = `callback-queue-${randomUUID()}`;
 
-      await createTestRunner()
-        .withEnv({ AMQP_QUEUE_NAME: queueName })
-        .expect({
-          span: container => {
-            const producerSpan = container.items.find(
-              span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.queue.amqplib.publisher',
-            );
-            expect(producerSpan?.name).toBe(`send ${queueName}`);
+          await createTestRunner()
+            .withEnv({ AMQP_QUEUE_NAME: queueName })
+            .expect({
+              span: container => {
+                const producerSpan = container.items.find(
+                  span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.queue.amqplib.publisher',
+                );
+                expect(producerSpan?.name).toBe(`send ${queueName}`);
 
-            const consumerSpan = container.items.find(
-              span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.queue.amqplib.consumer',
-            );
-            expect(consumerSpan?.name).toBe(`process ${queueName}`);
-            expect(consumerSpan?.status).toBe('ok');
-          },
-        })
-        .start()
-        .completed();
-    });
+                const consumerSpan = container.items.find(
+                  span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.queue.amqplib.consumer',
+                );
+                expect(consumerSpan?.name).toBe(`process ${queueName}`);
+                expect(consumerSpan?.status).toBe('ok');
+              },
+            })
+            .start()
+            .completed();
+        });
+      },
+      { additionalDependencies },
+    );
   });
 });

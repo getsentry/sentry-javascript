@@ -173,27 +173,38 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
       ]),
     };
 
-    createEsmAndCjsTests(__dirname, 'scenario.mjs', 'instrument.mjs', (createTestRunner, test) => {
-      test('should auto-instrument `pg` package', async () => {
-        await createTestRunner()
-          .expect({
-            span: container => {
-              expect(container).toMatchObject(EXPECTED_SPANS);
-              const dbSpans = container.items.filter(span => span.attributes[SENTRY_OP]?.value === DB);
-              expect(dbSpans.map(span => span.name)).toEqual([
-                'pg.connect',
-                'CREATE TABLE "User"',
-                'INSERT "User"',
-                'SELECT "User"',
-                'SELECT "User"',
-                'SELECT "does_not_exist_table"',
-                'DROP TABLE "User"',
-              ]);
-            },
-          })
-          .start()
-          .completed();
-      });
+    describe.each([
+      ['v8.0', { pg: '8.0.3' }],
+      ['v8', {}],
+    ])('%s', (_version, additionalDependencies) => {
+      createEsmAndCjsTests(
+        __dirname,
+        'scenario.mjs',
+        'instrument.mjs',
+        (createTestRunner, test) => {
+          test('should auto-instrument `pg` package', async () => {
+            await createTestRunner()
+              .expect({
+                span: container => {
+                  expect(container).toMatchObject(EXPECTED_SPANS);
+                  const dbSpans = container.items.filter(span => span.attributes[SENTRY_OP]?.value === DB);
+                  expect(dbSpans.map(span => span.name)).toEqual([
+                    'pg.connect',
+                    'CREATE TABLE "User"',
+                    'INSERT "User"',
+                    'SELECT "User"',
+                    'SELECT "User"',
+                    'SELECT "does_not_exist_table"',
+                    'DROP TABLE "User"',
+                  ]);
+                },
+              })
+              .start()
+              .completed();
+          });
+        },
+        { additionalDependencies },
+      );
     });
   });
 
