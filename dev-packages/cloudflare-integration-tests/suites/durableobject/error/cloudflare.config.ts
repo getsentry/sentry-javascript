@@ -6,6 +6,9 @@ const name = 'durableobject-error-worker';
 export default defineConfig({
   worker: {
     name,
+    // From `2026-04-21`, `enhanced_error_serialization` keeps the `__sentry_captured__` property on an error that a
+    // Durable Object throws, so the calling Worker does not report it again. This suite covers the older behavior,
+    // and `error-enhanced-serialization` covers the newer one.
     compatibilityDate: '2025-06-17',
     compatibilityFlags: ['nodejs_compat'],
     entrypoint,
