@@ -27,9 +27,12 @@ import { addHeadersAsAttributes } from '../common/utils/addHeadersAsAttributes';
 import { backfillHttpResponseStatusCode } from '../common/utils/backfillHttpResponseStatusCode';
 import { backfillHttpServerStatus } from '../common/utils/backfillHttpServerStatus';
 import { createLiveRootSpanAdapter } from '../common/utils/liveRootSpanAdapter';
-import { dropMiddlewareTunnelRequests, getTunnelRouteIgnoreSpans } from '../common/utils/dropMiddlewareTunnelRequests';
+import {
+  dropMiddlewareTunnelRequests,
+  getTunnelRouteIgnoreSpans,
+} from '../common/server/utils/dropMiddlewareTunnelRequests';
 import { getTunnelRouteServerOptions } from '../common/utils/tunnelPathnameMatch';
-import { maybeForkIsolationScopeForRootSpan } from '../common/utils/forkIsolationScopeForRootSpan';
+import { maybeForkIsolationScopeForRootSpan } from '../common/server/utils/forkIsolationScopeForRootSpan';
 import { getNormalizedRequestFromAttributes } from '../common/utils/getNormalizedRequestFromAttributes';
 import { isBuild } from '../common/utils/isBuild';
 import {
@@ -38,7 +41,7 @@ import {
   isCloudflareWaitUntilAvailable,
   setCloudflareWorkerRelease,
   waitUntil,
-} from '../common/utils/responseEnd';
+} from '../common/server/utils/responseEnd';
 import { setUrlProcessingMetadata } from '../common/utils/setUrlProcessingMetadata';
 import { distDirRewriteFramesIntegration } from './distDirRewriteFramesIntegration';
 import { enhanceMiddlewareRootSpan } from '../common/enhanceMiddlewareRootSpan';
@@ -58,7 +61,7 @@ import { HTTP_SERVER, MIDDLEWARE } from '@sentry/conventions/op';
 
 export * from '@sentry/vercel-edge';
 export * from '../common';
-export { captureUnderscoreErrorException } from '../common/pages-router-instrumentation/_error';
+export * from '../common/server';
 
 export { pinoIntegration } from '../common/pinoIntegrationShim';
 export { vercelAIIntegration } from '../common/vercelAIIntegrationShim';

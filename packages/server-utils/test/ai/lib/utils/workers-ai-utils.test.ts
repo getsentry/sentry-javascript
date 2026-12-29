@@ -395,7 +395,7 @@ describe('workers-ai utils', () => {
         [GEN_AI_RESPONSE_MODEL]: '@cf/google/gemma-4-26b-a4b-it',
         [GEN_AI_RESPONSE_FINISH_REASONS]: JSON.stringify(['stop']),
         [GEN_AI_OUTPUT_MESSAGES]: JSON.stringify([
-          { role: 'assistant', parts: [{ type: 'text', content: 'Hello there!' }], finish_reason: 'stop' },
+          { role: 'assistant', parts: [{ type: 'text', content: 'Hello there!' }] },
         ]),
         [GEN_AI_USAGE_INPUT_TOKENS]: 19,
         [GEN_AI_USAGE_OUTPUT_TOKENS]: 4,
@@ -421,7 +421,6 @@ describe('workers-ai utils', () => {
           {
             role: 'assistant',
             parts: [{ type: 'tool_call', id: 'call_1', name: 'lookup', arguments: '{"city":"Paris"}' }],
-            finish_reason: 'tool_calls',
           },
         ]),
       });

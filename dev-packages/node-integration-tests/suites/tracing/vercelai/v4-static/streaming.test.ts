@@ -51,6 +51,23 @@ describe('Vercel AI integration (v4)', () => {
     });
   });
 
+  createEsmAndCjsTests(__dirname, 'scenario-stream-text-errors.mjs', 'instrument.mjs', (createRunner, test) => {
+    test('captures the error of a failed streamText call, but not of a cancelled one', async () => {
+      await createRunner()
+        .ignore('transaction', 'span')
+        .expect({
+          event: {
+            exception: {
+              values: [{ value: 'Provider is down', mechanism: { type: 'auto.ai.vercelai', handled: false } }],
+            },
+          },
+        })
+        .expect({ event: { message: 'done' } })
+        .start()
+        .completed();
+    });
+  });
+
   createEsmAndCjsTests(__dirname, 'scenario-stream-object.mjs', 'instrument-streamed.mjs', (createRunner, test) => {
     test('creates ai spans for streamObject (doStream)', async () => {
       await createRunner()

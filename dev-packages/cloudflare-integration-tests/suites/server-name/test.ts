@@ -7,6 +7,7 @@ it('uses the SENTRY_NAME env variable as server_name', async ({ signal }) => {
     .expect(
       eventEnvelope(
         {
+          transaction: 'GET /',
           level: 'error',
           server_name: 'my-worker',
           contexts: { runtime: { name: 'cloudflare', version: '2025-01-15' } },

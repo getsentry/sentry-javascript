@@ -8,6 +8,7 @@ import {
   TEAM_REVIEW_LABEL,
 } from './team-review-gate.mjs';
 
+const automation = '[automation `sched_1`](https://junior-prod.sentry.dev/automations/sched_1) · Run ID `sched_1:1`';
 const labeled = { labels: [{ name: TEAM_REVIEW_LABEL }] };
 
 describe('labelJuniorPrForTeamReview', () => {
@@ -51,6 +52,21 @@ describe('labelJuniorPrForTeamReview', () => {
     });
     await run();
     expect(github.rest.issues.addLabels).not.toHaveBeenCalled();
+  });
+
+  it('does not label a Junior PR requested by an automation', async () => {
+    const { github, run } = setup(labelJuniorPrForTeamReview, { user: junior, body: attribution(automation) });
+    await run();
+    expect(github.rest.issues.addLabels).not.toHaveBeenCalled();
+  });
+
+  it('labels a Junior PR requested by an automation and someone outside the SDK team', async () => {
+    const { github, run } = setup(labelJuniorPrForTeamReview, {
+      user: junior,
+      body: attribution(`${automation}, @outsider`),
+    });
+    await run();
+    expect(github.rest.issues.addLabels).toHaveBeenCalled();
   });
 
   it('does not label PRs opened by people', async () => {

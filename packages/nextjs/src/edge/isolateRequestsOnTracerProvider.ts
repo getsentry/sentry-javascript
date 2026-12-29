@@ -1,8 +1,8 @@
 import type { SpanOptions, Tracer, TracerProvider } from '@opentelemetry/api';
 import { context, createContextKey } from '@opentelemetry/api';
-import { withIsolationScope } from '@sentry/core';
+import { getDefaultIsolationScope, getIsolationScope, withIsolationScope } from '@sentry/core';
 import { ATTR_NEXT_SPAN_TYPE } from '../common/nextSpanAttributes';
-import { REQUEST_ROOT_SPAN_TYPES } from '../common/utils/forkIsolationScopeForRootSpan';
+import { REQUEST_ROOT_SPAN_TYPES } from '../common/server/utils/forkIsolationScopeForRootSpan';
 
 const REQUEST_ISOLATED_CONTEXT_KEY = createContextKey('sentry.nextjs.request_isolated');
 
@@ -26,7 +26,9 @@ function wrapTracer(tracer: Tracer): Tracer {
     startActiveSpan: (name: string, ...args: unknown[]) => {
       const options = typeof args[0] === 'function' ? undefined : (args[0] as SpanOptions | undefined);
 
-      if (!isRequestRootSpanStart(options) || isRequestIsolated()) {
+      // The HTTP integration of the Node SDK already isolates the requests it sees. A second fork would also start a
+      // new trace.
+      if (!isRequestRootSpanStart(options) || getIsolationScope() !== getDefaultIsolationScope()) {
         return startActiveSpan(name, ...args);
       }
 

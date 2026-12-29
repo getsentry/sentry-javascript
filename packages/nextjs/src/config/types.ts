@@ -206,7 +206,7 @@ export type SentryBuildOptions = Omit<
    *
    * This value can also be specified via the `SENTRY_PROJECT` environment variable.
    */
-  project?: string | string[];
+  project?: string | string[] | undefined;
 
   /**
    * Options for source maps uploading.
@@ -276,7 +276,7 @@ export type SentryBuildOptions = Omit<
    *
    * @see https://docs.sentry.io/platforms/javascript/configuration/filtering/#using-thirdpartyerrorfilterintegration
    */
-  applicationKey?: string;
+  applicationKey?: string | undefined;
 
   /**
    * Skip application key metadata injection for dependencies in Turbopack builds with Next.js 16+.

@@ -1,4 +1,5 @@
 import {
+  FAAS_COLDSTART,
   SENTRY_SEGMENT_NAME_SOURCE,
   HTTP_METHOD,
   HTTP_REQUEST_METHOD,
@@ -22,11 +23,12 @@ import { ATTR_NEXT_ROUTE, ATTR_NEXT_SPAN_NAME, ATTR_NEXT_SPAN_TYPE } from '../co
 import { TRANSACTION_ATTR_SHOULD_DROP_TRANSACTION } from '../common/span-attributes-with-logic-attached';
 import { addHeadersAsAttributes } from '../common/utils/addHeadersAsAttributes';
 import { backfillHttpServerStatus } from '../common/utils/backfillHttpServerStatus';
-import { dropMiddlewareTunnelRequests } from '../common/utils/dropMiddlewareTunnelRequests';
+import { dropMiddlewareTunnelRequests } from '../common/server/utils/dropMiddlewareTunnelRequests';
 import { createLiveRootSpanAdapter } from '../common/utils/liveRootSpanAdapter';
-import { maybeForkIsolationScopeForRootSpan } from '../common/utils/forkIsolationScopeForRootSpan';
+import { maybeForkIsolationScopeForRootSpan } from '../common/server/utils/forkIsolationScopeForRootSpan';
 import { setUrlProcessingMetadata } from '../common/utils/setUrlProcessingMetadata';
 import { maybeEnhanceServerComponentSpanName } from '../common/utils/tracingUtils';
+import { isRequestIsolated } from '../edge/isolateRequestsOnTracerProvider';
 import { enhanceHandleRequestRootSpan } from './enhanceHandleRequestRootSpan';
 import {
   maybeCleanupQueueSpan,
@@ -35,6 +37,8 @@ import {
 } from './vercelQueuesMonitoring';
 
 const NEXTJS_ERROR_PAGE_ROUTES = ['/500', '/_error'];
+
+const INSTRUMENTATION_SPAN_TYPES: unknown[] = ['Instrumentation.loadModule', 'Instrumentation.register'];
 
 export const NEXTJS_SERVER_IGNORE_SPANS: NonNullable<Options['ignoreSpans']> = [
   // Static assets (matches `_next/static` anywhere in the name to handle custom basePath)
@@ -56,6 +60,14 @@ export const NEXTJS_SERVER_IGNORE_SPANS: NonNullable<Options['ignoreSpans']> = [
  * Registers the hooks that name, enrich and filter the spans and events of the Next.js server on `client`.
  */
 export function addNextjsServerSpanHooks(client: Client): void {
+  // Drops the setup spans that `next start` creates at boot, which would become segments of their own. This hook only
+  // runs for spans without a local parent, so setup spans inside a request are kept. `ignoreSpans` would drop both.
+  client.on('beforeSampling', samplingData => {
+    if (INSTRUMENTATION_SPAN_TYPES.includes(samplingData.spanAttributes[ATTR_NEXT_SPAN_TYPE])) {
+      samplingData.parentSampled = false;
+    }
+  });
+
   client.on('spanStart', span => handleOnSpanStart(span, client));
 
   // Normalize name/op/source/status on the request root span at span end, before it is serialized into
@@ -171,6 +183,13 @@ export function handleOnSpanStart(span: Span, client: Client): void {
 
   dropMiddlewareTunnelRequests(span, spanAttributes, client);
 
+  // Since Next.js 16.4.3, the request that registers `instrumentation.ts` starts before the registration, so its
+  // duration includes the setup. The user waited for it, so the duration stays and the segment gets marked instead.
+  // Only on Vercel, as the first request of a self-hosted server is not a cold start of a function.
+  if (process.env.VERCEL && !isRootSpan && INSTRUMENTATION_SPAN_TYPES.includes(spanAttributes?.[ATTR_NEXT_SPAN_TYPE])) {
+    rootSpan.setAttribute(FAAS_COLDSTART, true);
+  }
+
   // Next.js names the incoming-request span after the raw URL. With span streaming, span names have to
   // be low cardinality, so we replace it here at span start; the `next.route` hoisting below renames it
   // to `${method} ${route}` once Next.js reports a route.
@@ -213,7 +232,9 @@ export function handleOnSpanStart(span: Span, client: Client): void {
     addHeadersAsAttributes(headers, rootSpan);
   }
 
-  maybeForkIsolationScopeForRootSpan(span, spanAttributes);
+  if (!isRequestIsolated()) {
+    maybeForkIsolationScopeForRootSpan(span, spanAttributes);
+  }
 
   maybeEnhanceServerComponentSpanName(span, spanAttributes, rootSpanAttributes, client);
 

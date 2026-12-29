@@ -545,6 +545,45 @@ describe('devErrorSymbolicationEventProcessor', () => {
       ]);
     });
 
+    it('uses the source path of bundled dependencies without a code frame on Windows', async () => {
+      (GLOBAL_OBJ as any)._sentryNextJsVersion = '16.0.0';
+
+      const withoutCodeFrame = (file: string) => ({
+        value: { originalStackFrame: { file, line1: 7, column1: 3, methodName: 'fn' }, originalCodeFrame: null },
+      });
+      vi.mocked(fetch).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => [
+          withoutCodeFrame('node_modules\\pg\\lib\\client.js'),
+          withoutCodeFrame('..\\node_modules\\openai\\src\\client.ts'),
+        ],
+      } as any);
+
+      const externalFrame = {
+        filename: 'C:\\project\\node_modules\\pg\\lib\\client.js',
+        lineno: 7,
+        context_line: 'pg();',
+      };
+      const chunkFrame = {
+        filename: 'C:\\project\\.next\\dev\\server\\chunks\\node_modules_openai_1234.js',
+        lineno: 900,
+        context_line: 'chunk();',
+      };
+
+      const result = await devErrorSymbolicationEventProcessor(
+        { exception: { values: [{ stacktrace: { frames: [externalFrame, chunkFrame] } }] } },
+        {
+          originalException: errorWithStack(`fn (${chunkFrame.filename}:900:1)`, `fn (${externalFrame.filename}:7:3)`),
+        },
+      );
+
+      expect(result?.exception?.values?.[0]?.stacktrace?.frames).toEqual([
+        { ...externalFrame, in_app: false },
+        { filename: '..\\node_modules\\openai\\src\\client.ts', lineno: 7, colno: 3, in_app: false },
+      ]);
+    });
+
     it("symbolicates the original exception's frames, not those of its cause", async () => {
       (GLOBAL_OBJ as any)._sentryNextJsVersion = '16.0.0';
 

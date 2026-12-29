@@ -7,6 +7,7 @@ it('Only sends one error event when withSentry is called twice', async ({ signal
     .expect(
       eventEnvelope(
         {
+          transaction: 'GET /error',
           level: 'error',
           exception: {
             values: [

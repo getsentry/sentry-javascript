@@ -72,7 +72,6 @@ describe.runIf(supports({ min: 22 }))('pi-ai integration', () => {
               {
                 role: 'assistant',
                 parts: [{ type: 'tool_call', id: 'call_1', name: 'get_weather', arguments: '{"city":"Berlin"}' }],
-                finish_reason: 'tool_call',
               },
             ]);
 

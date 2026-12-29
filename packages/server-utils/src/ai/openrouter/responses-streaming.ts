@@ -16,6 +16,7 @@ interface StreamState {
   /** The response of an earlier event, such as `response.created`, which still has no output. */
   partial?: Record<string, unknown>;
   text: string;
+  reasoning: string;
   /** Tool calls by output index, with the arguments or input streamed so far. */
   items: Map<unknown, Record<string, unknown>>;
   error?: Record<string, unknown>;
@@ -68,6 +69,9 @@ function processEvent(event: Record<string, unknown>, state: StreamState, record
   if (type === 'response.output_text.delta' || type === 'response.refusal.delta') {
     state.text += delta;
   }
+  if (type === 'response.reasoning_text.delta' || type === 'response.reasoning_summary_text.delta') {
+    state.reasoning += delta;
+  }
   const item = state.items.get(event.outputIndex);
   if (item && type === 'response.function_call_arguments.delta') {
     item.arguments += delta;
@@ -82,7 +86,11 @@ function toPartialResponse(state: StreamState): Record<string, unknown> {
   return {
     id: state.partial?.id,
     model: state.partial?.model,
-    output: [{ type: 'message', content: [{ type: 'output_text', text: state.text }] }, ...state.items.values()],
+    output: [
+      ...(state.reasoning ? [{ type: 'reasoning', summary: [{ type: 'summary_text', text: state.reasoning }] }] : []),
+      { type: 'message', content: [{ type: 'output_text', text: state.text }] },
+      ...state.items.values(),
+    ],
   };
 }
 
@@ -100,7 +108,7 @@ export function instrumentResponsesStream(
   abortSignal: AbortSignal | undefined,
   onEnd: (result: GenAiSpanResult<unknown>) => void,
 ): boolean {
-  const state: StreamState = { text: '', items: new Map() };
+  const state: StreamState = { text: '', reasoning: '', items: new Map() };
 
   return traceEventStream(
     stream,

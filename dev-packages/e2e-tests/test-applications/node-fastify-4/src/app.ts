@@ -91,6 +91,11 @@ app.get('/test-error-not-captured', async function () {
   throw new Error('This is an error that will not be captured');
 });
 
+app.get('/flush', async function (_req, res) {
+  await Sentry.flush();
+  res.send({ ok: true });
+});
+
 app.get('/test-4xx-error', async function (req, res) {
   res.code(400);
   throw new Error('This is a 4xx error');

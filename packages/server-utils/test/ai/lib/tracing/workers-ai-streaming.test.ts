@@ -128,7 +128,6 @@ describe('instrumentWorkersAiStream', () => {
       {
         role: 'assistant',
         parts: [{ type: 'text', content: 'The capital of France is Paris.' }],
-        finish_reason: 'stop',
       },
     ]);
     expect(attributes[GEN_AI_USAGE_INPUT_TOKENS]).toBe(12);
@@ -170,7 +169,6 @@ describe('instrumentWorkersAiStream', () => {
             arguments: '{"owner":"cloudflare","name":"agents"}',
           },
         ],
-        finish_reason: 'tool_calls',
       },
     ]);
   });
@@ -343,7 +341,6 @@ describe('instrumentWorkersAiStream', () => {
       {
         role: 'assistant',
         parts: [{ type: 'tool_call', id: 'call_1', name: 'getRepoInfo', arguments: '{"owner":"cloudflare"}' }],
-        finish_reason: 'tool_calls',
       },
     ]);
   });

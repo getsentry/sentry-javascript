@@ -16,6 +16,7 @@ import {
   URL_FULL,
   URL_PATH,
   URL_QUERY,
+  USER_AGENT_ORIGINAL,
 } from '@sentry/conventions/attributes';
 import { HTTP_SERVER } from '@sentry/conventions/op';
 import * as http from 'node:http';
@@ -247,6 +248,32 @@ describe('getHttpServerSubscriptions', () => {
     const data = transaction.contexts?.trace?.data;
     expect(data).not.toHaveProperty(CLIENT_ADDRESS);
     expect(data).not.toHaveProperty(NETWORK_PEER_ADDRESS);
+  });
+
+  it.each([
+    { request: false, expected: undefined },
+    { request: { deny: ['user-agent'] }, expected: '[Filtered]' },
+  ])('reports $expected as the user agent when `httpHeaders.request` is $request', async ({ request, expected }) => {
+    client = new TestClient(
+      getDefaultTestClientOptions({ tracesSampleRate: 1, dataCollection: { httpHeaders: { request } } }),
+    );
+    const originalSendEvent = client.sendEvent.bind(client);
+    client.sendEvent = (event, hint) => {
+      events.push(event);
+      return originalSendEvent(event, hint);
+    };
+    setCurrentClient(client);
+    client.init();
+    getIsolationScope().setClient(client);
+
+    server = http.createServer((_req, res) => res.end('ok'));
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', () => resolve()));
+    instrument(true);
+
+    await makeRequest('/users/42', 'GET', { 'User-Agent': 'curl/8.7.1' });
+    const transaction = await waitForTransaction();
+
+    expect(transaction.contexts?.trace?.data?.[USER_AGENT_ORIGINAL]).toBe(expected);
   });
 
   // `url.query` and `url.full` both carry the query string, so both have to respect

@@ -108,3 +108,18 @@ describe.each(['stream', 'static'] as const)('keeps the instance alive for telem
     await vi.waitFor(() => expect(runner.getLogs().join('\n')).toContain('WAITUNTIL registered=1 late=0'));
   });
 });
+
+test('does not wait for the remote parent of a request without a server span', async () => {
+  const runner = createRunner(__dirname, 'scenario.ts')
+    .withEnv({ VERCEL: '1', TEST_CASE: 'remote-parent' })
+    .unordered()
+    .expect({ log: { items: [expect.objectContaining({ body: 'keep alive log' })] } })
+    .expect({ trace_metric: { items: [expect.objectContaining({ name: 'keep_alive_metric', value: 1 })] } })
+    .start();
+
+  await runner.completed();
+
+  await vi.waitFor(() =>
+    expect(runner.getLogs().join('\n')).toContain('WAITUNTIL registered=1 late=0 reachedTimeout=false'),
+  );
+});

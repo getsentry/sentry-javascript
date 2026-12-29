@@ -19,24 +19,6 @@ test('Should create a transaction for node route handlers', async ({ request }) 
   expect(routehandlerTransaction.contexts?.trace?.data?.['http.request.header.x-charly']).toEqual(['gomez']);
 });
 
-test('Should create a transaction for edge route handlers', async ({ request }) => {
-  // This test only works for webpack builds on non-async param extraction
-  // todo: check if we can set request headers for edge on sdkProcessingMetadata
-  test.skip();
-  const routehandlerTransactionPromise = waitForTransaction('nextjs-16', async transactionEvent => {
-    return transactionEvent?.transaction === 'GET /route-handler/[xoxo]/edge';
-  });
-
-  const response = await request.get('/route-handler/123/edge', { headers: { 'x-charly': 'gomez' } });
-  expect(await response.json()).toStrictEqual({ message: 'Hello Edge Route Handler' });
-
-  const routehandlerTransaction = await routehandlerTransactionPromise;
-
-  expect(routehandlerTransaction.contexts?.trace?.status).toBe('ok');
-  expect(routehandlerTransaction.contexts?.trace?.op).toBe('http.server');
-  expect(routehandlerTransaction.contexts?.trace?.data?.['http.request.header.x-charly']).toEqual(['gomez']);
-});
-
 test('Should report an error with a parameterized transaction name for a throwing route handler', async ({
   request,
 }) => {

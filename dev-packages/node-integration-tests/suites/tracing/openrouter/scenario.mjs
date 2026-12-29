@@ -215,6 +215,13 @@ function erroringResponsesStream(model) {
       delta: 'Let me check',
       logprobs: [],
     },
+    {
+      type: 'response.reasoning_summary_text.delta',
+      item_id: 'rs_1',
+      output_index: 3,
+      summary_index: 0,
+      delta: 'Look it up.',
+    },
     { type: 'response.refusal.delta', item_id: 'msg_1', output_index: 0, content_index: 1, delta: ', but I cannot.' },
     // Items may come without an `id`.
     {
@@ -239,7 +246,22 @@ const refusalOutput = [
   { type: 'reasoning', id: 'rs_1', summary: [{ type: 'summary_text', text: 'The user wants the weather.' }] },
   { type: 'custom_tool_call', id: 'ctc_1', call_id: 'call_2', name: 'run_query', input: 'weather Paris' },
   { type: 'web_search_call', id: 'ws_1', status: 'completed' },
+  {
+    type: 'openrouter:browser_use',
+    id: 'bu_1',
+    status: 'completed',
+    action: 'screenshot',
+    screenshotB64: 'iVBORw0KGgo=',
+  },
   { type: 'image_generation_call', id: 'ig_1', status: 'completed', result: 'iVBORw0KGgo=' },
+  { type: 'openrouter:image_generation', id: 'ig_2', status: 'failed', error: 'Blocked by the content policy' },
+  // An item type the SDK doesn't know yet.
+  {
+    type: 'future_tool_call',
+    id: 'ft_1',
+    details: { encrypted_content: 'c2VjcmV0', preview: 'data:image/png;base64,iVBORw0KGgo=', label: 'Paris' },
+  },
+  { type: 'openrouter:image_generation', id: 'ig_3', status: 'completed', result: 'https://example.com/sunny.png' },
   {
     type: 'message',
     id: 'msg_1',
@@ -410,7 +432,23 @@ async function run() {
           { role: 'system', content: 'Answer in one sentence.' },
           { role: 'user', content: 'What is the weather in Paris?' },
           { type: 'function_call', callId: 'call_1', name: 'get_weather', arguments: '{"city":"Paris"}' },
-          { type: 'function_call_output', callId: 'call_1', output: 'Sunny, 25°C' },
+          {
+            type: 'function_call_output',
+            callId: 'call_1',
+            output: [
+              { type: 'input_text', text: 'Sunny, 25°C' },
+              { type: 'input_image', imageUrl: 'data:image/png;base64,iVBORw0KGgo=', detail: 'auto' },
+            ],
+          },
+          {
+            type: 'agent_message',
+            author: 'planner',
+            recipient: 'assistant',
+            content: [
+              { type: 'input_text', text: 'Check the photo.' },
+              { type: 'encrypted_content', encryptedContent: 'c2VjcmV0' },
+            ],
+          },
           {
             role: 'user',
             content: [

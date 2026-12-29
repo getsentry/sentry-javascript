@@ -75,3 +75,16 @@ it('a nested call into another instrumented handler shares the same isolation sc
     expect(event.user).toBeUndefined();
   });
 });
+
+// Regression test for https://github.com/getsentry/sentry-javascript/issues/27881
+it('a HEAD request does not leak its isolation scope into later requests', async ({ signal }) => {
+  const runner = createRunner(__dirname).ignore('span').start(signal);
+
+  await runner.makeRequest('head', '/');
+
+  await runner.makeRequestAndWaitForEnvelope('get', '/worker-scope', (envelope: Envelope) => {
+    const event = envelope[1]?.[0]?.[1] as Event;
+    expect(event.exception?.values?.[0]?.value).toBe('Worker scope probe');
+    expect(event.tags?.head_tag).toBeUndefined();
+  });
+});

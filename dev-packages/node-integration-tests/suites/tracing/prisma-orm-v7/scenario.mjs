@@ -32,9 +32,7 @@ async function run() {
         },
       });
 
-      setTimeout(async () => {
-        await client.$disconnect();
-      }, 500);
+      await client.$disconnect();
     },
   );
 }

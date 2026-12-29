@@ -80,7 +80,6 @@ describe('TanStack AI integration', () => {
               {
                 role: 'assistant',
                 parts: [{ type: 'text', content: 'It is 21 degrees in Kyoto.' }],
-                finish_reason: 'stop',
               },
             ]);
 
@@ -107,7 +106,6 @@ describe('TanStack AI integration', () => {
                   { type: 'text', content: 'Let me check.' },
                   { type: 'tool_call', id: 'call_1', name: 'get_weather', arguments: '{"city":"Kyoto"}' },
                 ],
-                finish_reason: 'tool_calls',
               },
             ]);
             expect(JSON.parse(String(attr(answer, GEN_AI_INPUT_MESSAGES)))).toHaveLength(3);

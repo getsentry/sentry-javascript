@@ -7,6 +7,7 @@ import { DEBUG_BUILD } from '../debug-build';
  *
  * Profiling starts only when the integration sampled the current session and `profileLifecycle` is `manual`.
  * While running, the profiler periodically sends profile chunks to Sentry until `stopProfiler()` is called.
+ * It pauses while the tab is hidden and continues when the tab is visible again.
  */
 function startProfiler(): void {
   const client = getClient();

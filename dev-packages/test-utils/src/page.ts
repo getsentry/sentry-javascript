@@ -1,5 +1,10 @@
 import type { Page } from '@playwright/test';
 
+// React internals, the same in React 18 and 19
+interface ReactContainer {
+  stateNode: { current: { memoizedState: { isDehydrated: boolean } } };
+}
+
 /**
  * Hides the page so the SDK reports the web vitals that are only finalized on pagehide.
  */
@@ -102,6 +107,25 @@ export async function waitForSoftNavigation(page: Page): Promise<void> {
       });
       observer.observe({ type: 'soft-navigation', buffered: true });
     });
+  });
+  /* oxlint-enable no-restricted-globals */
+}
+
+/**
+ * Waits until a page of the Next.js App Router reacts to clicks. Call it after `page.goto()` and before the first
+ * interaction.
+ *
+ * Once the root is hydrated, React hydrates the parts of the page that are still pending when they are clicked.
+ */
+export async function waitForNextjsHydration(page: Page): Promise<void> {
+  /* oxlint-disable no-restricted-globals */
+  await page.waitForFunction(() => {
+    const containerKey = Object.keys(document).find(key => key.startsWith('__reactContainer$'));
+    const container = containerKey && (document as unknown as Record<string, ReactContainer | undefined>)[containerKey];
+    const isHydrated = !!container && !container.stateNode.current.memoizedState.isDehydrated;
+
+    // The SDK can only instrument navigations once the router is available.
+    return isHydrated && !!(window as { next?: { router?: unknown } }).next?.router;
   });
   /* oxlint-enable no-restricted-globals */
 }

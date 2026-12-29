@@ -53,7 +53,7 @@ function isPromise(value: unknown): value is Promise<unknown> {
  * Walks the query/mutation type tree and swaps each field's `resolve` for a span-creating proxy.
  * Idempotent per type via {@link GRAPHQL_PATCHED_SYMBOL}.
  */
-export function wrapFields(type: Maybe<GraphQLObjectType & Patched>, getConfig: () => GraphqlResolvedConfig): void {
+export function wrapFields(type: Maybe<GraphQLObjectType & Patched>, config: GraphqlResolvedConfig): void {
   if (!type || type[GRAPHQL_PATCHED_SYMBOL]) {
     return;
   }
@@ -68,19 +68,19 @@ export function wrapFields(type: Maybe<GraphQLObjectType & Patched>, getConfig: 
     }
 
     if (field.resolve) {
-      field.resolve = wrapFieldResolver(getConfig, field.resolve);
+      field.resolve = wrapFieldResolver(config, field.resolve);
     }
 
     if (field.type) {
       for (const unwrappedType of unwrapType(field.type)) {
-        wrapFields(unwrappedType, getConfig);
+        wrapFields(unwrappedType, config);
       }
     }
   });
 }
 
 export function wrapFieldResolver(
-  getConfig: () => GraphqlResolvedConfig,
+  config: GraphqlResolvedConfig,
   fieldResolver: Maybe<GraphQLFieldResolver & Patched>,
   isDefaultResolver = false,
 ): GraphQLFieldResolver & Patched {
@@ -103,7 +103,6 @@ export function wrapFieldResolver(
     }
 
     const contextValue = (rawContextValue ?? {}) as ObjectWithGraphQLData;
-    const config = getConfig();
 
     // Mirror graphql's own "trivial resolver" check: a default resolver that just reads a
     // non-function property is not worth a span.

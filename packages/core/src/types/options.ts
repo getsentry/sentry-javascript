@@ -56,14 +56,13 @@ export interface ServerRuntimeOptions {
   spotlight?: boolean | string;
 
   /**
-   * If set to `false`, the SDK will not automatically detect the `serverName`.
-   *
-   * This is useful if you are using the SDK in a CLI app or Electron where the
-   * hostname might be considered PII.
+   * If set to `false`, the SDK does not send the machine's host name as the server name.
    *
    * @default true
+   *
+   * @deprecated Use `dataCollection.hostName` instead. This option will be removed in v12.
    */
-  includeServerName?: boolean;
+  includeServerName?: boolean; // TODO(v12): remove this option
 
   /**
    * Controls how many milliseconds to wait before shutting down. The default is 2 seconds. Setting this too low can cause
@@ -359,6 +358,10 @@ export interface ClientOptions<TO extends BaseTransportOptions = BaseTransportOp
    * If you specify a pattern {@link IgnoreSpanFilter}, at least one
    * of the properties (`name`, `op`, or `attributes`) must be set.
    * When multiple properties are set, all must match for the span to be ignored.
+   *
+   * With span streaming (`traceLifecycle: 'stream'`, the default), the filters run when a span starts. `attributes` then
+   * match the attributes the span starts with and those set on the scope, for example with `Sentry.setAttribute()`. If both
+   * have the same key, the span's value is used. Attributes set later have no effect.
    *
    * @default []
    */

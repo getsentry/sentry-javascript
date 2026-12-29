@@ -53,15 +53,6 @@ export function getRequestBody(args: unknown[] | undefined, keys: string[]): Rec
   return keys.map(key => request[key]).find(isObjectLike);
 }
 
-/**
- * Reads the caller's signal from the SDK's request options. The SDK spreads `options` over `options.fetchOptions`, so
- * a top-level `signal` wins.
- */
-export function getOpenRouterRequestSignal(requestOptions: unknown): AbortSignal | undefined {
-  const options = requestOptions as { signal?: AbortSignal; fetchOptions?: { signal?: AbortSignal } } | undefined;
-  return options?.signal ?? options?.fetchOptions?.signal;
-}
-
 /** Builds the span name. A request without a model leaves it out, as OpenRouter then picks the account default. */
 export function getSpanName(operationName: string, attributes: Record<string, unknown>): string {
   const model = attributes[GEN_AI_REQUEST_MODEL];

@@ -11,6 +11,7 @@
     "start:cloudflare": "vite preview --port 3030 --strictPort",
     "test": "playwright test",
     "test:build": "rm -r durable-objects workflows worker.exports.ts routes/api/native-counter.ts routes/api/workflow.ts routes/api/greeting.ts routes/ws && pnpm install && pnpm build",
+    "test:build:without-node-sdk": "pnpm remove @sentry/node && pnpm test:build",
     "test:build:cloudflare": "pnpm install && pnpm build",
     "test:build:existing-worker": "rm -r durable-objects workflows worker.exports.ts routes middleware && cp void.existing-worker.config.ts void.config.ts && pnpm install && pnpm build",
     "test:assert": "pnpm test",
@@ -50,11 +51,13 @@
     "optionalVariants": [
       {
         "runtime": "bun",
+        "build-command": "pnpm test:build:without-node-sdk",
         "label": "void (bun)"
       },
       {
         "runtime": "deno",
         "deno-version": "v2.9.0",
+        "build-command": "pnpm test:build:without-node-sdk",
         "label": "void (deno)"
       }
     ]

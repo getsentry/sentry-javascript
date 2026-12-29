@@ -1,7 +1,7 @@
 import type { ClientReport, Envelope } from '@sentry/core';
 import { forEachEnvelopeItem } from '@sentry/core';
 import { assertEquals } from 'https://deno.land/std@0.212.0/assert/assert_equals.ts';
-import { close, flush, getCurrentScope, init } from '../build/esm/index.js';
+import { close, denoRuntimeMetricsIntegration, flush, getCurrentScope, init } from '../build/esm/index.js';
 import type { DenoOptions } from '../build/esm/index.js';
 import { makeTestTransport } from './transport.ts';
 
@@ -106,4 +106,22 @@ Deno.test('does not send client reports when sendClientReports is false', async 
   await close();
 
   assertEquals(clientReports, []);
+});
+
+Deno.test('init does not pass Timeout objects to Deno.unrefTimer', async () => {
+  // Older Deno versions only accept a number here, but `setInterval` returns a `Timeout` in npm packages.
+  const originalUnrefTimer = Deno.unrefTimer;
+  Deno.unrefTimer = id => {
+    if (typeof id !== 'number') {
+      throw new TypeError('expected f64');
+    }
+    originalUnrefTimer(id);
+  };
+
+  try {
+    initWithClientReports({ integrations: [denoRuntimeMetricsIntegration()] });
+  } finally {
+    Deno.unrefTimer = originalUnrefTimer;
+    await close();
+  }
 });
