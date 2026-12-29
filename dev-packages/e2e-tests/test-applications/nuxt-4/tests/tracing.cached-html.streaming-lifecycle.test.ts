@@ -27,6 +27,14 @@ test.describe('Rendering Modes with Cached HTML', () => {
     await testCacheOriginOnRuntimeCachedPage(page, '/rendering-modes/swr-1h-cached-page', 'SWR 1h Cached Page');
   });
 
+  test('links the render as cache origin on a page whose header lets a CDN store it', async ({ page }) => {
+    await testCacheOriginOnCdnCachedPage(page, '/rendering-modes/cdn-cached-page', 'CDN Cached Page');
+  });
+
+  test('links the render as cache origin when the CDN header is set after `render:html`', async ({ page }) => {
+    await testCacheOriginOnCdnCachedPage(page, '/rendering-modes/cdn-cached-late-page', 'CDN Cached Late Page');
+  });
+
   test('marks pageloads of pre-rendered page as static without a cache origin link', async ({ page }) => {
     await testEmptyCacheOriginOnPrerenderedPage(page, '/rendering-modes/pre-rendered-page', 'Pre-Rendered Page');
   });
@@ -215,6 +223,37 @@ export async function testCacheOriginOnRuntimeCachedPage(
       value: expectedRenderAge(clientSpan2.start_timestamp, renderStart1),
     });
   });
+}
+
+/**
+ * Tests a page that a CDN in front of the app may store. The app renders it for every request, and
+ * each render puts its own `sentry-trace` value in the `sentry-cache-origin` tag.
+ */
+async function testCacheOriginOnCdnCachedPage(page: Page, routePath: string, expectedPageText: string): Promise<void> {
+  const clientSpanPromise = waitForPageloadSegment(routePath);
+  const serverSpanPromise = waitForServerSegment(routePath);
+
+  const [response, clientSpan, serverSpan] = await Promise.all([
+    page.goto(routePath),
+    clientSpanPromise,
+    serverSpanPromise,
+    expect(page.getByText(expectedPageText, { exact: true })).toBeVisible(),
+  ]);
+  const cacheOrigin = await getCacheOriginMetaTag(page);
+
+  expect(response?.headers()['cdn-cache-control']).toBe('max-age=60');
+  expect(cacheOrigin).toBe(`${serverSpan.trace_id}-${serverSpan.span_id}-1`);
+  expect(clientSpan.parent_span_id).toBeUndefined();
+  expect(clientSpan.trace_id).not.toBe(serverSpan.trace_id);
+  expect(clientSpan.attributes?.[PAGE_SERVER_RENDERING_TYPE]).toEqual({ type: 'string', value: 'static' });
+  expect(clientSpan.links).toEqual([
+    {
+      trace_id: serverSpan.trace_id,
+      span_id: serverSpan.span_id,
+      sampled: true,
+      attributes: { [SENTRY_LINK_TYPE]: { type: 'string', value: 'cache_origin' } },
+    },
+  ]);
 }
 
 /**
