@@ -17,7 +17,7 @@ async function run() {
       return getWeather.invoke({ city: answer.content }, config);
     });
 
-    await step.invoke('Which city has the best weather?');
+    await step.invoke('Which city has the best weather?', { configurable: { thread_id: 'passed_thread' } });
   });
 }
 
