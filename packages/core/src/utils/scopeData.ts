@@ -14,12 +14,9 @@ export function applyScopeDataToEvent(event: Event, data: ScopeData): void {
 
   // Not a spread, because users can set `event.fingerprint` to a string
   const fingerprint = ([] as string[]).concat(event.fingerprint || [], data.fingerprint);
-  if (fingerprint.length) {
-    event.fingerprint = fingerprint;
-  } else {
-    delete event.fingerprint;
-  }
+  event.fingerprint = fingerprint.length ? fingerprint : undefined;
 
+  // Always a copy, because `data.breadcrumbs` can be the live list of a scope
   const breadcrumbs = [...(event.breadcrumbs || []), ...data.breadcrumbs];
   event.breadcrumbs = breadcrumbs.length ? breadcrumbs : undefined;
 
