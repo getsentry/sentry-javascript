@@ -402,6 +402,21 @@ describe('sentryBunPlugin', () => {
     });
   });
 
+  it.each([
+    [{ enabled: true }, 1],
+    [{ enabled: false }, 0],
+    [undefined, 0],
+  ])('warns that component annotation is not supported with `reactComponentAnnotation: %j`', (option, warnings) => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    sentryBunPlugin({ telemetry: false, reactComponentAnnotation: option });
+
+    expect(warnSpy.mock.calls).toEqual(
+      new Array(warnings).fill([expect.stringContaining('Component name annotation is not supported in Bun')]),
+    );
+    warnSpy.mockRestore();
+  });
+
   it('does not inject or upload with `sourcemaps.disable: true`', async () => {
     const config: Config = { sourcemap: 'external', outdir: outDir };
     const { end } = setupPlugin(

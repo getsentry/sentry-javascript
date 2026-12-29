@@ -3,6 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as esbuild from 'esbuild';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import type { InternalOptions } from '../../src/core';
 import { sentryEsbuildPlugin } from '../../src/esbuild';
 
 const DEBUG_ID_MARKER = /sentry-dbid-([0-9a-f-]{36})/;
@@ -67,6 +68,10 @@ describe('sourcemaps.disable: "disable-upload"', () => {
 
   it('stamps the bundle before it deletes a source map the SDK turned on', async () => {
     const outDir = path.join(tmpDir, 'dist');
+    const options: InternalOptions = {
+      telemetry: false,
+      sourcemaps: { disable: 'disable-upload', sdkDeleteSourceMaps: true },
+    };
 
     await esbuild.build({
       entryPoints: [entry],
@@ -74,12 +79,7 @@ describe('sourcemaps.disable: "disable-upload"', () => {
       sourcemap: 'external',
       outdir: outDir,
       absWorkingDir: tmpDir,
-      plugins: [
-        sentryEsbuildPlugin({
-          telemetry: false,
-          sourcemaps: { disable: 'disable-upload', sdkDeleteSourceMaps: true },
-        }),
-      ],
+      plugins: [sentryEsbuildPlugin(options)],
     });
 
     const bundle = fs.readFileSync(path.join(outDir, 'entry.js'), 'utf8');

@@ -425,7 +425,7 @@ export type SentryBuildOptions = Omit<
       };
 
   /**
-   * When true (and Next.js >= 15), use the runAfterProductionCompile hook to consolidate sourcemap uploads
+   * When true (and Next.js >= 15.4.1), use the runAfterProductionCompile hook to consolidate sourcemap uploads
    * into a single operation after builds complete, reducing build time.
    *
    * When false, use the traditional approach of uploading sourcemaps during each webpack build. For Turbopack no sourcemaps will be uploaded.

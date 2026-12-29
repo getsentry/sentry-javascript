@@ -118,6 +118,12 @@ export function sentryBunPlugin(userOptions: Options = {}): BunPlugin {
     staticInjectionCode.append(generateModuleMetadataInjectorCode(bundleMetadata));
   }
 
+  if (options.reactComponentAnnotation?.enabled) {
+    logger.warn(
+      'Component name annotation is not supported in Bun. Please use a separate transform step or consider using a different bundler.',
+    );
+  }
+
   void sentryBuildPluginManager.telemetry.emitBundlerPluginExecutionSignal().catch(() => {
     // Telemetry failures are acceptable
   });
@@ -207,9 +213,8 @@ export function sentryBunPlugin(userOptions: Options = {}): BunPlugin {
               const { uploaded, uploadedSourceMapPaths, unpreparedBundles } = await upload(bundlePaths);
 
               // Bun writes before `onEnd` runs, so the maps are deleted from
-              // disk. A map the plugin turned on never stays in the output. A
-              // map the user turned on is only deleted once it was uploaded,
-              // unless `sourcemaps.delete` asks for it.
+              // disk. When the upload fails, they stay so that they can still
+              // be uploaded, unless `sourcemaps.delete` is `true`.
               if (sourceMapDecision.deleteAfterUpload && !deleteWithoutUpload) {
                 const mapsToDelete = sourceMapDecision.removeAllSourceMaps ? allMaps : uploadedSourceMapPaths;
 

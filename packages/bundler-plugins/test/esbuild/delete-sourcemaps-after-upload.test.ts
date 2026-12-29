@@ -244,6 +244,26 @@ describe('sourcemaps.deleteSourcemapsAfterUpload (esbuild)', () => {
     expect(infoSpy).not.toHaveBeenCalledWith(expect.stringContaining('Enabling hidden source maps'));
   });
 
+  it('does not upload the files of an earlier build when the build does not write', async () => {
+    await build({}, { sourcemap: 'external' });
+    uploads.length = 0;
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await build({ silent: false }, { write: false, sourcemap: 'external' });
+
+    expect(uploads).toHaveLength(0);
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('`write` is `false`'));
+  });
+
+  it('does not warn about `write: false` when no upload can run', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await build({ silent: false, sourcemaps: { upload: false } }, { write: false });
+
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
   it('keeps the source maps the user enabled when the build does not write', async () => {
     const rmSpy = vi.spyOn(fs.promises, 'rm');
     const result = await build(
