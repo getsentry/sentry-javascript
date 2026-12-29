@@ -116,11 +116,24 @@ describe('Google GenAI integration', () => {
               span => span.attributes[GEN_AI_RESPONSE_ID]?.value === 'mock-response-fragments-id',
             );
             expect(JSON.parse(fragmentsSpan!.attributes[GEN_AI_RESPONSE_TOOL_CALLS].value as string)).toEqual([
-              { name: 'controlLight', willContinue: true },
+              {
+                name: 'controlLight',
+                willContinue: true,
+                args: { '$.brightness': 40, '$.colorTemperature': 'warm' },
+              },
             ]);
             expect(fragmentsSpan!.attributes[GEN_AI_OUTPUT_MESSAGES].value).toBe(
               JSON.stringify([
-                { role: 'assistant', parts: [{ type: 'tool_call', name: 'controlLight', arguments: '{}' }] },
+                {
+                  role: 'assistant',
+                  parts: [
+                    {
+                      type: 'tool_call',
+                      name: 'controlLight',
+                      arguments: '{"$.brightness":40,"$.colorTemperature":"warm"}',
+                    },
+                  ],
+                },
               ]),
             );
 

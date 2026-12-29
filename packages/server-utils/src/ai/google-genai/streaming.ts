@@ -1,4 +1,4 @@
-import { captureException, SPAN_STATUS_ERROR } from '@sentry/core';
+import { captureException, SPAN_STATUS_ERROR, stringify } from '@sentry/core';
 import type { Span } from '@sentry/core';
 import type { GenAiSpanResult } from '../core/span-hooks';
 import { endStreamSpan, getErrorStatus } from '../core/utils';
@@ -34,6 +34,9 @@ interface StreamingState {
   toolCalls: Array<Record<string, unknown>>;
   /** Accumulated output message parts (for output recording). */
   outputParts: MessagePart[];
+  /** A call whose arguments arrive in later chunks (`streamFunctionCallArguments`), keyed by JSON path. */
+  streamedCall?: { args: Record<string, unknown> };
+  streamedCallPart?: MessagePart;
 }
 
 /**
@@ -85,14 +88,31 @@ function handleResponseMetadata(chunk: GoogleGenAIResponse, state: StreamingStat
  * @param recordOutputs - Whether to record outputs
  */
 function handleCandidateContent(chunk: GoogleGenAIResponse, state: StreamingState, recordOutputs: boolean): void {
-  // The SDK getter already extracts function calls from candidate parts. With `streamFunctionCallArguments`
-  // (Vertex only), one call arrives in several chunks and only the first one has the name.
-  if (Array.isArray(chunk.functionCalls)) {
-    state.toolCalls.push(...chunk.functionCalls.filter((call: ContentPart['functionCall']) => call?.name));
-  }
-
+  const newPartsStart = state.outputParts.length;
   if (recordOutputs) {
     state.outputParts.push(...candidatesToMessageParts(chunk.candidates));
+  }
+
+  // The SDK getter already extracts function calls from candidate parts. With `streamFunctionCallArguments`
+  // (Vertex only), one call arrives in several chunks: the first has the name, the rest have `partialArgs`.
+  for (const call of (chunk.functionCalls ?? []) as Array<ContentPart['functionCall']>) {
+    if (call?.name && call.willContinue) {
+      state.streamedCall = { ...call, args: {} };
+      state.toolCalls.push(state.streamedCall);
+      state.streamedCallPart = state.outputParts.slice(newPartsStart).find(part => part.type === 'tool_call');
+    } else if (call?.name) {
+      state.toolCalls.push(call);
+    } else if (state.streamedCall && call?.partialArgs) {
+      const args = state.streamedCall.args;
+      for (const { jsonPath, stringValue, numberValue, boolValue, nullValue } of call.partialArgs) {
+        const value = nullValue ? null : (stringValue ?? numberValue ?? boolValue);
+        const previous = jsonPath && args[jsonPath];
+        if (jsonPath && value !== undefined) {
+          args[jsonPath] = typeof value === 'string' && typeof previous === 'string' ? previous + value : value;
+        }
+      }
+      if (state.streamedCallPart) state.streamedCallPart.arguments = stringify(args, String);
+    }
   }
 
   for (const candidate of chunk.candidates ?? []) {

@@ -44,9 +44,16 @@ function startMockGoogleGenAIServer() {
       const chunks = googleGenAiStreamChunks({
         parts: [
           { functionCall: { name: 'controlLight', willContinue: true } },
+          { functionCall: { partialArgs: [{ jsonPath: '$.brightness', numberValue: 40 }], willContinue: true } },
           {
             functionCall: {
-              partialArgs: [{ jsonPath: '$.colorTemperature', stringValue: 'warm', willContinue: true }],
+              partialArgs: [{ jsonPath: '$.colorTemperature', stringValue: 'wa', willContinue: true }],
+              willContinue: true,
+            },
+          },
+          {
+            functionCall: {
+              partialArgs: [{ jsonPath: '$.colorTemperature', stringValue: 'rm', willContinue: true }],
               willContinue: true,
             },
           },
