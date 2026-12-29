@@ -79,7 +79,7 @@ function instrumentOpenAIAgents(): void {
         const signal = getRequestSignal(data.arguments[2]);
         const agentSpan = agentRuns.get(span);
         agentRuns.delete(span);
-        if ('error' in data || isCallerAbort(signal)) {
+        if ('error' in data || signal?.aborted) {
           // Replaces the message of the error, which can contain what a tool or the model received.
           span.setStatus(getErrorStatus(signal));
           agentSpan?.setStatus(getErrorStatus(signal));
