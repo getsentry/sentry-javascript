@@ -11,7 +11,6 @@ import {
   SENTRY_OP,
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
-import { SEMANTIC_ATTRIBUTE_SENTRY_CUSTOM_SPAN_NAME } from '../semanticAttributes';
 import type { SentrySpan } from '../tracing/sentrySpan';
 import { isStatusErrorMessageValid, SPAN_STATUS_OK, SPAN_STATUS_UNSET } from '../tracing/spanstatus';
 import { getCapturedScopesOnSpan } from '../tracing/utils';
@@ -491,26 +490,17 @@ export function getActiveSpan(scope?: Scope): Span | undefined {
 }
 
 /**
- * Updates the name of the given span and ensures that the span name is not
- * overwritten by the Sentry SDK.
+ * Updates the name of the given span and marks it as a custom name.
  *
- * Use this function instead of `span.updateName()` if you want to make sure that
- * your name is kept. For some spans, for example root `http.server` spans the
- * Sentry SDK would otherwise overwrite the span name with a high-quality name
- * it infers when the span ends.
- *
- * Use this function in server code or when your span is started on the server
- * and on the client (browser). If you only update a span name on the client,
- * you can also use `span.updateName()` the SDK does not overwrite the name.
+ * Instrumentation that runs later can still change the name, for example when a
+ * framework resolves the route of an `http.server` span. To keep your name, call
+ * this after that, for example in your route handler.
  *
  * @param span - The span to update the name of.
  * @param name - The name to set on the span.
  */
 export function updateSpanName(span: Span, name: string): void {
   span.updateName(name);
-  span.setAttributes({
-    [SEMANTIC_ATTRIBUTE_SENTRY_CUSTOM_SPAN_NAME]: name,
-  });
   INTERNAL_setSegmentNameSourceIfSegment(span, 'custom');
 }
 

@@ -32,7 +32,6 @@ import {
   isTracingSuppressed,
   LRUMap,
   safeCallback,
-  SEMANTIC_ATTRIBUTE_SENTRY_CUSTOM_SPAN_NAME,
   SPAN_STATUS_ERROR,
   startInactiveSpan,
   stripDataUrlContent,
@@ -247,9 +246,7 @@ function onRequestCreated(config: NodeFetchOptions, { request }: RequestMessage)
 
   // Sanitize data URLs to prevent long base64 strings in span attributes
   if (url.startsWith('data:')) {
-    const sanitizedUrl = stripDataUrlContent(url);
-    attributes[URL_FULL] = sanitizedUrl;
-    attributes[SEMANTIC_ATTRIBUTE_SENTRY_CUSTOM_SPAN_NAME] = `${request.method || 'GET'} ${sanitizedUrl}`;
+    attributes[URL_FULL] = stripDataUrlContent(url);
   }
 
   const schemePorts: Record<string, string> = { https: '443', http: '80' };
