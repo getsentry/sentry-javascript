@@ -13,21 +13,17 @@ function declaresRouter(node: BaseNode): boolean {
   });
 }
 
-/**
- * Lets `voidRouterBrowserTracingIntegration` find the page of a URL in a Void app. The rule uses a global and not an
- * import from an SDK, because the browser SDK of the app is not known.
- */
+/** Uses a global and not an SDK import, because the rule does not know which browser SDK the app uses. */
 export function createVoidRouterRule(): RewriteRule {
   return {
     name: 'void-router',
-    // The ID starts with a null byte, because the module is virtual.
     include: { id: /virtual:void-pages-client$/ },
     apply({ ast, state }) {
       const start = ast.body.find(declaresRouter);
       if (!start) return;
 
       addImport(state, ast, `import { matchPage as ${MATCH_PAGE} } from "void/pages-client";`);
-      // Before the router starts, because the layout of the app, which can call `Sentry.init()`, loads during the start.
+      // The start of the router loads the layout, which can call `Sentry.init()`.
       state.insert(
         start.start,
         `(globalThis.__SENTRY_VOID__ ??= {}).matchPage = ${MATCH_PAGE};\nglobalThis.__SENTRY_VOID__.onPages?.();\n`,

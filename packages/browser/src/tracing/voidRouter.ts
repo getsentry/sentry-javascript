@@ -43,7 +43,7 @@ interface VoidClient {
 interface Visit {
   span: Span | undefined;
   url: URL;
-  /** Void uses one signal for all requests of a visit, for example when it follows a redirect. */
+  /** The same for all requests of a visit, also after a redirect. */
   signal: AbortSignal | undefined;
 }
 
@@ -52,21 +52,15 @@ function getVoidClient(): VoidClient {
   return (global.__SENTRY_VOID__ ??= {});
 }
 
-/**
- * The page that a request loads the data for, or `undefined` for all other requests.
- *
- * Void changes the history only after this data is there, so the request is the first sign of a navigation. A call of
- * `router.visit()` is not: the app can still ask the user to stay on the page.
- */
+/** A navigation starts with the page data request, because the user can still cancel a `router.visit()` before it. */
 function getVisitUrl({ fetchData, headers }: HandlerDataFetch): URL | undefined {
-  // Only prefetches and requests that follow another one have these headers.
   if (fetchData.method !== 'GET' || headers?.has('Purpose') || headers?.has('X-VoidPages-Followup')) {
     return undefined;
   }
 
   const { href, origin, pathname, search } = WINDOW.location;
   const url = new URL(fetchData.url, href);
-  // The data of a prerendered page is in a file, which has no query.
+  // Prerendered pages load their data from a file.
   const file = /^\/_void\/pages\/(.+)\.json$/.exec(url.pathname)?.[1];
   if (file) {
     url.pathname = file.replace(/(^|\/)index$/, '$1');
@@ -74,7 +68,6 @@ function getVisitUrl({ fetchData, headers }: HandlerDataFetch): URL | undefined 
     return undefined;
   }
 
-  // A refresh stays on the page. Back and forward change the location first, so the history handler sees them.
   const isCurrentPage = url.pathname === pathname && (!!file || url.search === search);
   return url.origin === origin && !isCurrentPage ? url : undefined;
 }
@@ -84,7 +77,6 @@ function getSignal({ args }: HandlerDataFetch): AbortSignal | undefined {
 }
 
 function getRouteName(client: Client, url: URL, streamedFallback: string): string {
-  // With span streaming, span names must have a low cardinality, so the URL is not a fallback.
   return resolveRoute(url, client) || (hasSpanStreamingEnabled(client) ? streamedFallback : url.pathname);
 }
 
@@ -126,7 +118,6 @@ function updateVisit(client: Client, visit: Visit, url: URL): void {
 function updateRoute(client: Client, span: Span | undefined, name: string, url: URL, previousUrl: URL): void {
   getCurrentScope().setTransactionName(resolveRoute(url, client) || url.pathname);
 
-  // Keep a name that the app set, for example in `beforeStartSpan`.
   if (span && spanToJSON(span).attributes[SENTRY_SEGMENT_NAME_SOURCE] !== 'custom') {
     const previousKeys = Object.keys(getRouteAttributes(client, previousUrl));
     span.updateName(name);
@@ -163,7 +154,6 @@ export const voidRouterBrowserTracingIntegration = defineIntegration(
     });
     const { instrumentPageLoad = true, instrumentNavigation = true } = options;
 
-    // The navigation that waits for its history entry.
     let currentVisit: Visit | undefined;
 
     return {
@@ -173,13 +163,12 @@ export const voidRouterBrowserTracingIntegration = defineIntegration(
           return;
         }
 
-        // Before the handler that creates the span of the request, so that the span is a child of the navigation.
+        // Must run before the handler that creates the `http.client` span, so that it is a child of the navigation.
         addFetchInstrumentationHandler(data => {
           const signal = getSignal(data);
           const visit = currentVisit?.signal === signal ? currentVisit : undefined;
 
           if (data.endTimestamp) {
-            // A visit that fails, or that another visit replaces, gets no history entry.
             if (data.error && visit) {
               currentVisit = undefined;
             }
@@ -187,7 +176,6 @@ export const voidRouterBrowserTracingIntegration = defineIntegration(
           }
 
           const url = getVisitUrl(data);
-          // A URL that is not a page loads a new document.
           if (!url || !resolveRoute(url, client)) {
             return;
           }
@@ -221,7 +209,7 @@ export const voidRouterBrowserTracingIntegration = defineIntegration(
             attributes: { ...getRouteAttributes(client, pageloadUrl), [SENTRY_ORIGIN]: 'auto.pageload.void' },
           });
 
-          // The `appSetup` file of a Vue app runs `Sentry.init()` before Void knows its pages.
+          // In Vue apps, `Sentry.init()` can run before Void knows its pages.
           getVoidClient().onPages = () => {
             const name = getRouteName(client, pageloadUrl, PAGELOAD_SPAN_NAME_FALLBACK);
             updateRoute(client, span, name, pageloadUrl, pageloadUrl);
@@ -234,7 +222,7 @@ export const voidRouterBrowserTracingIntegration = defineIntegration(
             const visit = currentVisit;
             currentVisit = undefined;
 
-            // Back and forward have changed the location already. They end a visit that still waits for its data.
+            // On back and forward, the location has already changed.
             if (visit && url.href !== WINDOW.location.href) {
               updateVisit(client, visit, url);
             } else if (from !== undefined || url.href !== pageloadUrl.href) {

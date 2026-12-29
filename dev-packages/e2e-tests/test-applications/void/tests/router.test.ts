@@ -18,7 +18,6 @@ import { APP_NAME, RUNTIME } from './constants';
 
 type Spans = Awaited<ReturnType<typeof collectStreamedSpansUntilSegment>>;
 
-/** Collects the spans in the trace of the navigation to this path. */
 function waitForNavigation(path: string): Promise<Spans> {
   return collectStreamedSpansUntilSegment(
     APP_NAME,
@@ -34,7 +33,6 @@ function getRequest(spans: Spans, navigation: Spans[number]): Spans[number] | un
   return spans.find(span => getSpanOp(span) === HTTP_CLIENT && span.parent_span_id === navigation.span_id);
 }
 
-/** Collects the names of all navigations, sorted, because the spans of different traces can arrive in any order. */
 async function getNavigationNamesUntil(lastName: string): Promise<string[]> {
   const names: string[] = [];
   await waitForStreamedSpan(APP_NAME, span => {
@@ -43,6 +41,7 @@ async function getNavigationNamesUntil(lastName: string): Promise<string[]> {
     }
     return getSpanOp(span) === NAVIGATION && span.name === lastName;
   });
+  // The spans of different traces can arrive in any order.
   return names.sort();
 }
 
@@ -89,7 +88,6 @@ test('sends one navigation for each history change', async ({ page }) => {
   // The promise of this visit settles before Void changes the history.
   await page.getByRole('button', { name: 'Visit' }).click();
   await expect(page.getByText('User 42')).toBeVisible();
-  // Back ends the visit to the slow page before its data arrives.
   const slowRequest = page.waitForRequest('**/slow');
   await clickLink(page, 'Slow');
   await slowRequest;
