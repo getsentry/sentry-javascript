@@ -1,12 +1,5 @@
 import * as diagnosticsChannel from 'node:diagnostics_channel';
-import {
-  addNonEnumerableProperty,
-  captureException,
-  debug,
-  getClient,
-  isObjectLike,
-  startInactiveSpan,
-} from '@sentry/core';
+import { addNonEnumerableProperty, captureException, debug, isObjectLike, startInactiveSpan } from '@sentry/core';
 import type { Mechanism } from '@sentry/core';
 import type { OrchestrionChannelContext } from '@sentry/server-utils';
 import { bindTracingChannelToSpan } from '@sentry/server-utils';
@@ -16,9 +9,14 @@ import { filterReportsExceptions, isExpectedError, registerIntrinsicException } 
 import { registerCronMonitor } from './cron-monitoring';
 import type { AnyFn } from './helpers';
 import { isWrapped, markWrapped, setNestScheduleVersion } from './helpers';
-import { isInstanceDiscoveryEnabled, supportsInstanceDecorator } from './instance-discovery';
 import type { CatchTarget, InjectableTarget, MinimalNestJsExecutionContext } from './types';
-import { createSentryInstanceDecorator, patchCatchTarget, patchInjectableTarget } from './wrap-components';
+import type { EnhancerRole } from './wrap-components';
+import {
+  patchCatchTarget,
+  patchInjectableTarget,
+  patchResolvedEnhancer,
+  patchResolvedMiddleware,
+} from './wrap-components';
 import {
   extractQueueName,
   MECHANISM_INTERVAL,
@@ -221,42 +219,6 @@ export function subscribeToNestChannels(): void {
     },
   );
 
-  const sentryInstanceDecorator = createSentryInstanceDecorator(seenInterceptorContexts);
-  diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.NESTJS_APP_CREATION).subscribe({
-    start(data) {
-      const client = getClient();
-      if (!client || !isInstanceDiscoveryEnabled(client)) {
-        return;
-      }
-      if (!supportsInstanceDecorator(data.moduleVersion)) {
-        DEBUG_BUILD &&
-          debug.log('[Nest] `traceUndecoratedComponents` needs @nestjs/core >=11.2.2, found:', data.moduleVersion);
-        return;
-      }
-
-      const args = data.arguments;
-
-      const hasAdapter = typeof (args[1] as { patch?: unknown } | undefined)?.patch === 'function';
-      const index = hasAdapter ? 2 : 1;
-
-      const options = (args[index] ?? {}) as { instrument?: { instanceDecorator?: (i: unknown) => unknown } };
-      const userDecorator = options.instrument?.instanceDecorator;
-
-      args[index] = {
-        ...options,
-        instrument: {
-          ...options.instrument,
-          instanceDecorator: (instance: unknown) =>
-            sentryInstanceDecorator(userDecorator ? userDecorator(instance) : instance),
-        },
-      };
-    },
-    end: NOOP,
-    asyncStart: NOOP,
-    asyncEnd: NOOP,
-    error: NOOP,
-  });
-
   // request_context + request_handler. `RouterExecutionContext.create`
   // runs once per route at setup: it receives `(instance, callback, ...)`
   // and RETURNS the per-request handler. `start` wraps the callback arg
@@ -315,6 +277,45 @@ export function subscribeToNestChannels(): void {
     loadIntrinsicException();
     patchInjectableTarget(target, seenInterceptorContexts);
   });
+
+  // Does not handle the same way as other enhancers so requires a separate method.
+  // Patch is in place before Nest binds `instance.use`.
+  diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.NESTJS_MIDDLEWARE_CREATE_PROXY).subscribe({
+    start(data) {
+      try {
+        patchResolvedMiddleware(data.arguments?.[0]);
+      } catch (e) {
+        DEBUG_BUILD && debug.error('[Nest] Failed to patch a resolved middleware', e);
+      }
+    },
+    end: NOOP,
+    asyncStart: NOOP,
+    asyncEnd: NOOP,
+    error: NOOP,
+  });
+
+  const resolutionChannels: Array<[string, EnhancerRole]> = [
+    [CHANNELS.NESTJS_GET_GUARD_INSTANCE, 'guard'],
+    [CHANNELS.NESTJS_GET_PIPE_INSTANCE, 'pipe'],
+    [CHANNELS.NESTJS_GET_INTERCEPTOR_INSTANCE, 'interceptor'],
+  ];
+
+  for (const [channelName, role] of resolutionChannels) {
+    diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(channelName).subscribe({
+      start: NOOP,
+      end(data) {
+        try {
+          patchResolvedEnhancer(role, data.result, seenInterceptorContexts);
+        } catch (e) {
+          DEBUG_BUILD && debug.error('[Nest] Failed to patch a resolved', role, e);
+        }
+      },
+      asyncStart: NOOP,
+      asyncEnd: NOOP,
+      error: NOOP,
+    });
+  }
+
   subscribeDecoratorChannel<CatchTarget>(CHANNELS.NESTJS_CATCH, patchCatchTarget);
 
   // @Cron/@Interval/@Timeout (schedule), @OnEvent (event), @Processor (bullmq)

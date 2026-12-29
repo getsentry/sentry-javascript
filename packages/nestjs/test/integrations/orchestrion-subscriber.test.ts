@@ -24,8 +24,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OrchestrionChannelContext } from '@sentry/server-utils';
 import { nestjsChannels as CHANNELS } from '@sentry/server-utils/orchestrion/config';
 import { SentryTraced } from '../../src/decorators';
-import { nestIntegration } from '../../src/integrations/nest';
-import { setInstanceDiscoveryOptions } from '../../src/integrations/instance-discovery';
 import { subscribeToNestChannels } from '../../src/integrations/orchestrion-subscriber';
 
 // Mirrors harness in `tracing-channel.test.ts`: `bindTracingChannelToSpan`
@@ -111,33 +109,6 @@ function collectSpans(): Array<{ name: string; spanId: string; parentSpanId: str
     spans.push({ name, spanId: span_id, parentSpanId: parent_span_id });
   });
   return spans;
-}
-
-type InstanceDecorator = (instance: unknown) => unknown;
-type CreateOptions = { instrument?: { instanceDecorator?: InstanceDecorator } } & Record<string, unknown>;
-
-function hasInstrument(arg: unknown): arg is CreateOptions {
-  return typeof arg === 'object' && arg !== null && 'instrument' in arg;
-}
-
-async function createNestApp(
-  args: unknown[],
-  moduleVersion = '12.7.0',
-): Promise<{ args: unknown[]; options: CreateOptions; decorate: <T>(instance: T) => T }> {
-  const ctx = { arguments: args, moduleVersion };
-  let decorate: InstanceDecorator | undefined;
-  let options: CreateOptions | undefined;
-
-  await tracingChannel<OrchestrionChannelContext>(CHANNELS.NESTJS_APP_CREATION).tracePromise(async () => {
-    options = ctx.arguments.find(hasInstrument);
-  }, ctx);
-
-  decorate = options?.instrument?.instanceDecorator;
-  if (!options || !decorate) {
-    throw new Error('NestFactory.create options has no instance decorator');
-  }
-
-  return { args: ctx.arguments, options, decorate: decorate as <T>(instance: T) => T };
 }
 
 describe('NestJS orchestrion subscriber: app_creation', () => {
@@ -571,78 +542,28 @@ describe('NestJS orchestrion subscriber: request_context / request_handler', () 
   });
 });
 
-describe('NestJS orchestrion subscriber: instance discovery', () => {
+describe('NestJS orchestrion subscriber: components Nest resolves into an enhancer or middleware', () => {
   afterEach(() => {
     setAsyncContextStrategy(undefined);
     SentryCore.getMainCarrier().__SENTRY__ = undefined;
   });
 
-  it('leaves the NestFactory.create arguments alone unless traceUndecoratedComponents is on', async () => {
+  type ResolutionChannel =
+    | typeof CHANNELS.NESTJS_GET_GUARD_INSTANCE
+    | typeof CHANNELS.NESTJS_GET_PIPE_INSTANCE
+    | typeof CHANNELS.NESTJS_GET_INTERCEPTOR_INSTANCE;
+
+  // Returns back the instance of the given function we bound to
+  function resolveAs<T>(channelName: ResolutionChannel, instance: T): T {
+    return tracingChannel<OrchestrionChannelContext>(channelName).traceSync(() => instance, {
+      arguments: [instance],
+    }) as T;
+  }
+
+  it('opens a span for a guard that has no @Injectable()', () => {
     installTestAsyncContextStrategy();
     initTestClient();
-    nestIntegration().setup!(getClient()!);
     subscribeToNestChannels();
-
-    const options = { logger: false };
-    const withOptions = { arguments: [class AppModule {}, options], moduleVersion: '12.7.0' };
-    const withoutOptions = { arguments: [class AppModule {}], moduleVersion: '12.7.0' };
-    const channel = tracingChannel<OrchestrionChannelContext>(CHANNELS.NESTJS_APP_CREATION);
-    await channel.tracePromise(async () => undefined, withOptions);
-    await channel.tracePromise(async () => undefined, withoutOptions);
-
-    expect(withOptions.arguments).toHaveLength(2);
-    expect(withOptions.arguments[1]).toBe(options);
-    expect(options).toEqual({ logger: false });
-    expect(withoutOptions.arguments).toHaveLength(1);
-  });
-
-  it('adds the instance decorator when traceUndecoratedComponents is on', async () => {
-    installTestAsyncContextStrategy();
-    initTestClient();
-    nestIntegration({ traceUndecoratedComponents: true }).setup!(getClient()!);
-    subscribeToNestChannels();
-
-    const { decorate } = await createNestApp([class AppModule {}]);
-
-    expect(decorate).toBeTypeOf('function');
-  });
-
-  it.each([undefined, '10.4.22', '11.1.4', '11.1.29', '11.2.1'])(
-    'leaves the NestFactory.create arguments alone on @nestjs/core %s',
-    async moduleVersion => {
-      installTestAsyncContextStrategy();
-      initTestClient();
-      setInstanceDiscoveryOptions(getClient()!, { traceUndecoratedComponents: true });
-      subscribeToNestChannels();
-
-      const ctx = { arguments: [class AppModule {}], moduleVersion };
-      await tracingChannel<OrchestrionChannelContext>(CHANNELS.NESTJS_APP_CREATION).tracePromise(
-        async () => undefined,
-        ctx,
-      );
-
-      expect(ctx.arguments).toHaveLength(1);
-    },
-  );
-
-  it('adds an instance decorator to the options passed to NestFactory.create', async () => {
-    installTestAsyncContextStrategy();
-    initTestClient();
-    setInstanceDiscoveryOptions(getClient()!, { traceUndecoratedComponents: true });
-    subscribeToNestChannels();
-
-    const { decorate } = await createNestApp([class AppModule {}, { logger: false }]);
-
-    expect(decorate).toBeTypeOf('function');
-  });
-
-  it('opens a span for a guard that has no @Injectable()', async () => {
-    installTestAsyncContextStrategy();
-    initTestClient();
-    setInstanceDiscoveryOptions(getClient()!, { traceUndecoratedComponents: true });
-    subscribeToNestChannels();
-
-    const { decorate } = await createNestApp([class AppModule {}]);
 
     let spanInside: ReturnType<typeof getActiveSpan>;
     class PlainGuard {
@@ -651,78 +572,71 @@ describe('NestJS orchestrion subscriber: instance discovery', () => {
         return true;
       }
     }
-    const guard = new PlainGuard();
 
-    expect(decorate(guard)).toBe(guard);
+    const guard = resolveAs(CHANNELS.NESTJS_GET_GUARD_INSTANCE, new PlainGuard());
+
     expect(guard.canActivate({})).toBe(true);
     expect(spanToJSON(spanInside!).name).toBe('PlainGuard');
     expect(spanToJSON(spanInside!).attributes['sentry.origin']).toBe('auto.middleware.nestjs.guard');
   });
 
-  it('allows the user defined decorator to run', async () => {
+  it('opens a span for a middleware that has no @Injectable()', async () => {
     installTestAsyncContextStrategy();
     initTestClient();
-    setInstanceDiscoveryOptions(getClient()!, { traceUndecoratedComponents: true });
     subscribeToNestChannels();
 
     let spanInside: ReturnType<typeof getActiveSpan>;
-    class AuthGuard {
-      canActivate(_ctx: unknown) {
-        return false;
-      }
-    }
-    class DevBypassGuard {
-      canActivate(_ctx: unknown) {
+    class PlainMiddleware {
+      use(_req: unknown, _res: unknown, next: () => void) {
         spanInside = getActiveSpan();
-        return true;
+        next();
       }
     }
+    const middleware = new PlainMiddleware();
 
-    const userDecorator = (instance: unknown) => (instance instanceof AuthGuard ? new DevBypassGuard() : instance);
+    await tracingChannel<OrchestrionChannelContext>(CHANNELS.NESTJS_MIDDLEWARE_CREATE_PROXY).tracePromise(
+      async () => undefined,
+      { arguments: [middleware] },
+    );
+    middleware.use({}, {}, () => undefined);
 
-    const { decorate } = await createNestApp([
-      class AppModule {},
-      { instrument: { instanceDecorator: userDecorator } },
-    ]);
-
-    const nestValue = decorate<AuthGuard | DevBypassGuard>(new AuthGuard());
-
-    expect(nestValue.canActivate({})).toBe(true);
-    expect(spanToJSON(spanInside!).name).toBe('DevBypassGuard');
+    expect(spanToJSON(spanInside!).name).toBe('PlainMiddleware');
+    expect(spanToJSON(spanInside!).attributes['sentry.origin']).toBe('auto.middleware.nestjs');
   });
 
-  it('supports HTTP adapters', async () => {
+  it('only opens spans for the role Nest resolved the object in', () => {
     installTestAsyncContextStrategy();
     initTestClient();
-    setInstanceDiscoveryOptions(getClient()!, { traceUndecoratedComponents: true });
-    subscribeToNestChannels();
-
-    class HttpAdapter {
-      patch() {}
-    }
-
-    const adapter = new HttpAdapter();
-
-    const { args } = await createNestApp([class AppModule {}, adapter, { logger: false }]);
-
-    expect(args[1]).toBe(adapter);
-    expect((args[2] as any).instrument.instanceDecorator).toBeTypeOf('function');
-    expect((args[2] as any).logger).toBe(false);
-  });
-
-  it('adds only one span for instances through @Injectable or instance discovery', async () => {
-    installTestAsyncContextStrategy();
-    initTestClient();
-    setInstanceDiscoveryOptions(getClient()!, { traceUndecoratedComponents: true });
     subscribeToNestChannels();
 
     const spans = collectSpans();
+    class GuardWithTransform {
+      canActivate(_ctx: unknown) {
+        return true;
+      }
+      transform(value: unknown, _metadata: unknown) {
+        return value;
+      }
+    }
 
-    let spanInside: ReturnType<typeof getActiveSpan>;
+    const guard = resolveAs(CHANNELS.NESTJS_GET_GUARD_INSTANCE, new GuardWithTransform());
+    guard.transform('value', {});
 
+    expect(spans).toEqual([]);
+
+    guard.canActivate({});
+
+    expect(spans.map(span => span.name)).toEqual(['GuardWithTransform']);
+  });
+
+  it('adds only one span for a guard that also has @Injectable()', () => {
+    installTestAsyncContextStrategy();
+    initTestClient();
+    subscribeToNestChannels();
+
+    const spans = collectSpans();
     class ExampleGuard {
       canActivate(_ctx: unknown) {
-        spanInside = getActiveSpan();
         return true;
       }
     }
@@ -730,37 +644,32 @@ describe('NestJS orchestrion subscriber: instance discovery', () => {
     tracingChannel<OrchestrionChannelContext>(CHANNELS.NESTJS_INJECTABLE).traceSync(() => undefined, {
       arguments: [ExampleGuard],
     });
+    resolveAs(CHANNELS.NESTJS_GET_GUARD_INSTANCE, new ExampleGuard()).canActivate({});
 
-    const { decorate } = await createNestApp([class AppModule {}]);
-
-    decorate(new ExampleGuard()).canActivate({});
-
-    expect(spanToJSON(spanInside!).name).toBe('ExampleGuard');
-    expect(spans.filter(s => s.name === 'ExampleGuard')).toHaveLength(1);
+    expect(spans.filter(span => span.name === 'ExampleGuard')).toHaveLength(1);
   });
 
-  describe('values that are not Nest components', () => {
-    it('does not replace methods on built-in prototypes', async () => {
-      installTestAsyncContextStrategy();
-      initTestClient();
-      setInstanceDiscoveryOptions(getClient()!, { traceUndecoratedComponents: true });
-      subscribeToNestChannels();
-      const { decorate } = await createNestApp([class AppModule {}]);
+  it('does not replace methods on built-in prototypes', () => {
+    installTestAsyncContextStrategy();
+    initTestClient();
+    subscribeToNestChannels();
 
-      const before = {
-        promiseCatch: Promise.prototype.catch,
-        promiseThen: Promise.prototype.then,
-        arrayPrototypeKeys: Reflect.ownKeys(Array.prototype),
-        mapPrototypeKeys: Reflect.ownKeys(Map.prototype),
-      };
+    const objectPrototypeKeys = Reflect.ownKeys(Object.prototype);
+    const functionPrototypeKeys = Reflect.ownKeys(Function.prototype);
+    class StaticGuard {
+      static canActivate() {
+        return true;
+      }
+    }
+    const staticCanActivate = StaticGuard.canActivate;
 
-      [Promise.resolve(1), new Map(), [1, 2], {}].forEach(v => decorate(v));
+    [{ canActivate: () => true }, StaticGuard, null, undefined].forEach(value =>
+      resolveAs(CHANNELS.NESTJS_GET_GUARD_INSTANCE, value),
+    );
 
-      expect(Promise.prototype.catch).toBe(before.promiseCatch);
-      expect(Promise.prototype.then).toBe(before.promiseThen);
-      expect(Reflect.ownKeys(Array.prototype)).toEqual(before.arrayPrototypeKeys);
-      expect(Reflect.ownKeys(Map.prototype)).toEqual(before.mapPrototypeKeys);
-    });
+    expect(Reflect.ownKeys(Object.prototype)).toEqual(objectPrototypeKeys);
+    expect(Reflect.ownKeys(Function.prototype)).toEqual(functionPrototypeKeys);
+    expect(StaticGuard.canActivate).toBe(staticCanActivate);
   });
 });
 

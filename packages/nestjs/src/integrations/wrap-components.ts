@@ -12,46 +12,6 @@ import type {
   MinimalNestJsExecutionContext,
 } from './types';
 
-const INJECTABLE_METHODS = ['use', 'canActivate', 'transform', 'intercept'] as const;
-
-/**
- * Creates the function the SDK sets as Nest's `instrument.instanceDecorator` when the `traceUndecoratedComponents` open is on.
- * Nest passes it the instances it creates and the ones given to `app.useGlobal*()`. Guards, pipes, interceptors,
- * middleware and exception filters get spans without needing `@Injectable()` or `@Catch()`.
- *
- * Patches instance once, and always returns the instance the function was given.
- *
- * @param seenContexts Shared with the `@Injectable()` channel.
- */
-export function createSentryInstanceDecorator(
-  seenContexts: WeakSet<MinimalNestJsExecutionContext>,
-): <T>(instance: T) => T {
-  return function sentryInstanceDecorator<T>(instance: T): T {
-    try {
-      if (!instance || typeof instance !== 'object') return instance;
-      if (isThenable(instance)) return instance;
-
-      const proto: ComponentPrototype | null = Object.getPrototypeOf(instance);
-
-      if (!proto || proto === Object.prototype) return instance;
-
-      const target = proto.constructor;
-
-      if (INJECTABLE_METHODS.some(method => typeof proto[method] === 'function')) {
-        patchInjectableTarget(target, seenContexts);
-      }
-
-      if (typeof proto.catch === 'function') {
-        patchCatchTarget(target);
-      }
-    } catch {
-      // Prevent failures from modifying the behavior
-    }
-
-    return instance;
-  };
-}
-
 /**
  * Shared span-emitting logic for `@Injectable`
  * (middleware/guard/pipe/interceptor) and `@Catch` (exception filter) classes.
@@ -237,6 +197,102 @@ export function patchInjectableTarget(
     proto.intercept = patchInterceptor(
       target,
       proto.intercept as AnyFn,
+      seenContexts,
+    ) as InjectableTarget['prototype']['intercept'];
+  }
+}
+
+/**
+ * Opens a middleware span for each `use` call on the class of an object that Nest binds as a middleware.
+ * */
+export function patchResolvedMiddleware(instance: unknown): void {
+  if (!instance || typeof instance !== 'object') {
+    return;
+  }
+  const proto: ComponentPrototype | null = Object.getPrototypeOf(instance);
+  if (!proto || proto === Object.prototype) {
+    return;
+  }
+  const target = proto.constructor as InjectableTarget;
+  if (!target || target.prototype !== proto || target.__SENTRY_INTERNAL__ || !isUnwrappedMethod(proto.use)) {
+    return;
+  }
+  // `exclude()` makes Nest bind a subclass whose `use` calls `super.use`. If the parent is already patched,
+  // patching the subclass too would open two spans.
+  const parentProto: ComponentPrototype | null = Object.getPrototypeOf(proto);
+  const parentUse: unknown = parentProto?.use;
+  if (typeof parentUse === 'function' && methodProxies.has(parentUse)) {
+    return;
+  }
+  if (isTargetPatched(target, 'sentryPatchedMiddleware')) {
+    return;
+  }
+  proto.use = createMethodProxy(proto.use, {
+    apply: (originalUse, thisArgUse, argsUse) => {
+      const [req, res, next] = argsUse as unknown[];
+      if (!req || !res || !next || typeof next !== 'function') {
+        return originalUse.apply(thisArgUse, argsUse);
+      }
+      const prevSpan = getActiveSpan();
+      return startSpanManual(getMiddlewareSpanOptions(target), (span: Span) => {
+        const nextProxy = getNextProxy(next as AnyFn, span, prevSpan);
+        const rest = (argsUse as unknown[]).slice(3);
+        return originalUse.apply(thisArgUse, [req, res, nextProxy, ...rest]);
+      });
+    },
+  }) as InjectableTarget['prototype']['use'];
+}
+
+export type EnhancerRole = 'guard' | 'pipe' | 'interceptor';
+
+/** Opens a span for each call of the role's method on the class of an object that Nest resolved in that role. */
+export function patchResolvedEnhancer(
+  role: EnhancerRole,
+  instance: unknown,
+  seenContexts: WeakSet<MinimalNestJsExecutionContext>,
+): void {
+  if (!instance || typeof instance !== 'object') {
+    return;
+  }
+  const proto: ComponentPrototype | null = Object.getPrototypeOf(instance);
+  if (!proto || proto === Object.prototype) {
+    return;
+  }
+  const target = proto.constructor as InjectableTarget;
+  if (!target || target.prototype !== proto || target.__SENTRY_INTERNAL__) {
+    return;
+  }
+
+  if (role === 'guard') {
+    if (isUnwrappedMethod(proto.canActivate) && !isTargetPatched(target, 'sentryPatchedGuard')) {
+      proto.canActivate = createMethodProxy(proto.canActivate, {
+        apply: (originalCanActivate, thisArg, args) => {
+          if (!args[0]) {
+            return originalCanActivate.apply(thisArg, args);
+          }
+          return startSpan(getMiddlewareSpanOptions(target, undefined, 'guard'), () =>
+            originalCanActivate.apply(thisArg, args),
+          );
+        },
+      }) as InjectableTarget['prototype']['canActivate'];
+    }
+  } else if (role === 'pipe') {
+    if (isUnwrappedMethod(proto.transform) && !isTargetPatched(target, 'sentryPatchedPipe')) {
+      proto.transform = createMethodProxy(proto.transform, {
+        apply: (originalTransform, thisArg, args) => {
+          if (!args[0] || !args[1]) {
+            return originalTransform.apply(thisArg, args);
+          }
+          return startSpan(getMiddlewareSpanOptions(target, undefined, 'pipe'), () =>
+            originalTransform.apply(thisArg, args),
+          );
+        },
+      });
+    }
+  } else if (isUnwrappedMethod(proto.intercept) && !isTargetPatched(target, 'sentryPatchedInterceptor')) {
+    proto.intercept = patchInterceptor(
+      target,
+      proto.intercept,
       seenContexts,
     ) as InjectableTarget['prototype']['intercept'];
   }
