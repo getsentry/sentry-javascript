@@ -55,6 +55,47 @@ export class MockAi {
       };
     }
 
+    if (model === '@cf/google/gemma-4-26b-a4b-it' && inputs?.stream === true) {
+      const encoder = new TextEncoder();
+      const events = [
+        '{"choices":[{"delta":{"reasoning_content":"The user asks for "},"finish_reason":null}]}',
+        '{"choices":[{"delta":{"reasoning_content":"the weather in Busan."},"finish_reason":null}]}',
+        // The pause stands in for a long reasoning phase, so time to first chunk must not wait for the tool call.
+        'pause',
+        '{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"get_weather","arguments":"{\\"city\\":\\"Busan\\"}"}}]},"finish_reason":"tool_calls"}]}',
+        '[DONE]',
+      ];
+      return new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          const event = events.shift();
+          if (event === undefined) {
+            controller.close();
+          } else if (event === 'pause') {
+            await new Promise(resolve => setTimeout(resolve, 500));
+          } else {
+            controller.enqueue(encoder.encode(`data: ${event}\n\n`));
+          }
+        },
+      });
+    }
+
+    if (model === '@cf/google/gemma-4-26b-a4b-it') {
+      return {
+        choices: [
+          {
+            message: {
+              content: null,
+              reasoning: 'The user asks for the weather in Busan.',
+              tool_calls: [
+                { id: 'call_1', type: 'function', function: { name: 'get_weather', arguments: '{"city":"Busan"}' } },
+              ],
+            },
+            finish_reason: 'tool_calls',
+          },
+        ],
+      };
+    }
+
     if (inputs?.stream === true) {
       return createSseStream([
         '{"response":"The capital "}',
