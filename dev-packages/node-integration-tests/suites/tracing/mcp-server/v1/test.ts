@@ -56,4 +56,18 @@ describe('MCP server spans (streamed, auto-instrumentation, v1)', () => {
       expect(tool.name).toBe('tools/call echo');
     });
   });
+
+  createEsmAndCjsTests(__dirname, 'scenario-cancel.mjs', 'instrument.mjs', (createTestRunner, test) => {
+    test('ends the span of a cancelled request while the transport is open', async () => {
+      const runner = createTestRunner();
+      const toolPromise = runner.collectStreamedSpans(spans =>
+        spans.some(span => span.attributes['mcp.method.name']?.value === 'tools/call'),
+      );
+
+      await runner.start().completed();
+
+      const tool = mcpSpan({ items: await toolPromise }, 'tools/call');
+      expect(tool.name).toBe('tools/call slow');
+    });
+  });
 });
