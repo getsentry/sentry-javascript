@@ -102,17 +102,24 @@ function instrumentFetch(onFetchResolved?: (response: Response) => void): void {
           }
         };
 
+        const handleError = (error: unknown): void => {
+          // With `onFetchResolved`, the direct instrumentation already reports the error.
+          if (!onFetchResolved) {
+            triggerHandlers('fetch', {
+              ...handlerData,
+              endTimestamp: timestampInSeconds() * 1000,
+              error,
+            });
+          }
+        };
+
         // A `fetch` wrapped before the SDK instrumented it (by a host, an extension or a WebView) may
         // throw synchronously or return a non-promise. The app must still get that outcome unchanged.
         let fetchResult: Promise<Response>;
         try {
           fetchResult = Reflect.apply(target, GLOBAL_OBJ, args);
         } catch (error) {
-          triggerHandlers('fetch', {
-            ...handlerData,
-            endTimestamp: timestampInSeconds() * 1000,
-            error,
-          });
+          handleError(error);
           throw error;
         }
 
@@ -127,11 +134,7 @@ function instrumentFetch(onFetchResolved?: (response: Response) => void): void {
             return response;
           },
           (error: Error) => {
-            triggerHandlers('fetch', {
-              ...handlerData,
-              endTimestamp: timestampInSeconds() * 1000,
-              error,
-            });
+            handleError(error);
 
             if (isError(error) && error.stack === undefined) {
               // Kept off `error.stack`, so that the app gets the error as the browser threw it:

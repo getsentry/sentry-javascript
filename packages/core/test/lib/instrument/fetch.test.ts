@@ -83,9 +83,12 @@ describe('instrument > addFetchInstrumentationHandler', () => {
   }
 
   let addFetchInstrumentationHandler: Awaited<ReturnType<typeof loadFetchModule>>['addFetchInstrumentationHandler'];
+  let addFetchEndInstrumentationHandler: Awaited<
+    ReturnType<typeof loadFetchModule>
+  >['addFetchEndInstrumentationHandler'];
 
   beforeEach(async () => {
-    ({ addFetchInstrumentationHandler } = await loadFetchModule());
+    ({ addFetchEndInstrumentationHandler, addFetchInstrumentationHandler } = await loadFetchModule());
   });
 
   afterEach(() => {
@@ -167,6 +170,25 @@ describe('instrument > addFetchInstrumentationHandler', () => {
     expect(handlerCalls).toHaveLength(2);
     expect(handlerCalls[1]?.endTimestamp).toBeTypeOf('number');
     expect(handlerCalls[1]?.error).toBe(error);
+  });
+
+  it.each([
+    [
+      'synchronous throw',
+      () => {
+        throw new TypeError('Request blocked');
+      },
+    ],
+    ['rejection', () => Promise.reject(new TypeError('Request blocked'))],
+  ])('reports a %s once when the response body is also tracked', async (_name, fetchImplementation) => {
+    globalWithFetch.fetch = fetchImplementation;
+    const handlerCalls: HandlerDataFetch[] = [];
+    addFetchInstrumentationHandler(data => handlerCalls.push(data));
+    addFetchEndInstrumentationHandler(() => {});
+
+    await expect(async () => globalThis.fetch('https://api.example.com/users/42')).rejects.toThrow('Request blocked');
+
+    expect(handlerCalls.filter(data => data.error)).toHaveLength(1);
   });
 
   describe('relative URLs', () => {
