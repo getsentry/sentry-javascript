@@ -48,10 +48,10 @@ export type SerializedStreamedSpanWithSegmentSpan = SerializedStreamedSpan & {
 export function captureSpan(span: Span, client: Client): SerializedStreamedSpanWithSegmentSpan {
   // Convert to JSON FIRST - we cannot write to an already-ended span
   const spanJSON = spanToJSON(span);
-  if (spanJSON.attributes) {
-    // oxlint-disable-next-line typescript/no-dynamic-delete
-    delete spanJSON.attributes[SEMANTIC_ATTRIBUTE_SENTRY_CUSTOM_SPAN_NAME];
-  }
+  // `spanToJSON` can return the attributes of the span itself, which the code and hooks below must not change
+  spanJSON.attributes = { ...spanJSON.attributes };
+  // oxlint-disable-next-line typescript/no-dynamic-delete
+  delete spanJSON.attributes[SEMANTIC_ATTRIBUTE_SENTRY_CUSTOM_SPAN_NAME];
 
   const segmentSpan = INTERNAL_getSegmentSpan(span);
   const serializedSegmentSpan = spanToJSON(segmentSpan);

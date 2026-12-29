@@ -5,6 +5,7 @@ import {
   debug,
   SEMANTIC_ATTRIBUTE_SENTRY_SAMPLE_RATE,
   spanStreamingIntegration,
+  spanToJSON,
   startInactiveSpan,
   startSpan,
   withStaticSpan,
@@ -423,6 +424,25 @@ describe('captureSpan', () => {
       expect(processSegmentSpanFn).toHaveBeenCalledWith(
         expect.objectContaining({ span_id: span.spanContext().spanId }),
       );
+    });
+
+    it('does not change the attributes of the span itself', () => {
+      const client = new TestClient(
+        getDefaultTestClientOptions({ dsn: 'https://dsn@ingest.f00.f00/1', tracesSampleRate: 1 }),
+      );
+      client.on('processSpan', spanJSON => {
+        spanJSON.attributes['from.hook'] = true;
+      });
+
+      const span = withScope(scope => {
+        scope.setClient(client);
+        return startInactiveSpan({ name: 'my-span' });
+      });
+      span.end();
+      const attributesBefore = { ...spanToJSON(span).attributes };
+
+      expect(captureSpan(span, client).attributes).toHaveProperty('from.hook');
+      expect(spanToJSON(span).attributes).toEqual(attributesBefore);
     });
 
     it('only calls processSpan hook for a child span', () => {

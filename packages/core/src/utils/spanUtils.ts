@@ -227,6 +227,7 @@ export function spanToStaticSpanJSON(span: Span): SpanJSON {
 
 /**
  * Convert a span to a JSON representation.
+ * Do not change the returned `attributes`, as they can be the attributes of the span itself.
  */
 export function spanToJSON(span: Span): StreamedSpanJSON {
   if (spanIsSentrySpan(span)) {
@@ -367,16 +368,15 @@ export function getSimpleStatus(status: SpanStatus | undefined): 'ok' | 'error' 
  * if the span has an error status message worth preserving.
  *
  * An explicitly set attribute is never overwritten.
+ * This returns `attributes` itself if there is nothing to add, as copying it for every `spanToJSON` call is slow.
  */
 export function addStatusMessageAttribute(
   attributes: SpanAttributes,
   status: SpanStatus | undefined,
 ): RawAttributes<Record<string, unknown>> {
-  const statusMessage = getSimpleStatus(status) === 'error' ? status?.message : undefined;
-  return {
-    ...(statusMessage && { [SENTRY_STATUS_MESSAGE]: statusMessage }),
-    ...attributes,
-  };
+  return status?.message && getSimpleStatus(status) === 'error'
+    ? { [SENTRY_STATUS_MESSAGE]: status.message, ...attributes }
+    : attributes;
 }
 
 const CHILD_SPANS_FIELD = '_sentryChildSpans';
