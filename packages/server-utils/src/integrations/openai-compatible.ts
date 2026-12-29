@@ -16,6 +16,7 @@ import { bindTracingChannelToSpan } from '../tracing-channel';
 
 // The recording decision is made once, when the span starts, in the caller's async context.
 type OpenAiChannelContext = OrchestrionChannelContext & {
+  arguments: [params?: Record<string, unknown>, requestOptions?: unknown, ...rest: unknown[]];
   _sentryRecordOutputs?: boolean;
   _sentryOnSpanEnd?: (result: GenAiSpanResult<unknown>) => void;
 };
@@ -100,7 +101,7 @@ function createGenAiSpan(
   }
 
   const args = data.arguments;
-  const params = args[0] as Record<string, unknown> | undefined;
+  const params = args[0];
 
   const call: OpenAiCallInfo = { operation, request: params };
   const { recordInputs, recordOutputs } = resolveGenAiCallRecording(options, call);

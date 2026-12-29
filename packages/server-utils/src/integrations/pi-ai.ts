@@ -20,6 +20,7 @@ import { bindTracingChannelToSpan } from '../tracing-channel';
 export type PiAiOptions = GenAiCallOptions<PiAiCallInfo> & GenAiSpanHooks<PiAiCallInfo, PiAssistantMessage>;
 
 type PiAiChannelContext = OrchestrionChannelContext & {
+  arguments: [model?: PiModel, context?: PiAiCallInfo['context'], options?: PiStreamOptions];
   _sentryRecordOutputs?: boolean;
   /** The message a stream's `result()` settled with. */
   _sentryMessage?: unknown;
@@ -45,11 +46,7 @@ function instrumentPiAi(options: PiAiOptions): void {
     if (isInsidePiAiSpan()) {
       return undefined;
     }
-    const [model, context, callOptions] = data.arguments as [
-      PiModel | undefined,
-      PiAiCallInfo['context'],
-      PiStreamOptions | undefined,
-    ];
+    const [model, context, callOptions] = data.arguments;
     const call: PiAiCallInfo = { model, context, options: callOptions };
     // Flue and pi-durable put their own options on the scope of the requests they send.
     const driver = getPiAiDriver();

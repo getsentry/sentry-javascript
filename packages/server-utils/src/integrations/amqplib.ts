@@ -127,13 +127,34 @@ interface AmqpChannelContext extends OrchestrionChannelContext {
   self?: ChannelLike;
 }
 
+interface AmqpPublishContext extends AmqpChannelContext {
+  arguments: [
+    exchange?: unknown,
+    routingKey?: unknown,
+    content?: unknown,
+    options?: PublishOptions,
+    ...rest: unknown[],
+  ];
+}
+
+/** `ack` and `nack` take `allUpTo` second and `nack` takes `requeue` third. `reject` takes `requeue` second. */
+interface AmqpSettleContext extends AmqpChannelContext {
+  arguments: [message?: ConsumeMessage, allUpToOrRequeue?: boolean, requeue?: boolean];
+}
+
+interface AmqpNackAllContext extends AmqpChannelContext {
+  arguments: [requeue?: boolean];
+}
+
 interface AmqpDispatchContext extends AmqpChannelContext {
+  arguments: [fields?: MessageFields, message?: ConsumeMessage | null];
   // Whether the delivering consumer registered with `noAck`; set at span creation so `deferSpanEnd`
   // knows whether the helper should end the span (noAck) or leave it open until ack/nack (manual ack).
   _sentryNoAck?: boolean;
 }
 
 interface AmqpConsumeContext extends AmqpChannelContext {
+  arguments: [queue?: unknown, callback?: unknown, options?: { noAck?: boolean }, ...rest: unknown[]];
   // The entry this call queued, so the error hook can drop it.
   _sentryPendingConsumer?: PendingConsumer;
 }
@@ -165,7 +186,7 @@ function instrumentAmqplib(): void {
  * channel's internal `super.publish` call, which is already handled by {@link subscribeConfirmPublish}.
  */
 function subscribePublish(): void {
-  bindTracingChannelToSpan(diagnosticsChannel.tracingChannel<AmqpChannelContext>(CHANNELS.AMQPLIB_PUBLISH), data => {
+  bindTracingChannelToSpan(diagnosticsChannel.tracingChannel<AmqpPublishContext>(CHANNELS.AMQPLIB_PUBLISH), data => {
     if (data.self?.[CHANNEL_IS_CONFIRM_PUBLISHING]) {
       return undefined;
     }
@@ -179,7 +200,7 @@ function subscribePublish(): void {
  * flag on the channel suppresses the base `publish` channel that `super.publish` triggers.
  */
 function subscribeConfirmPublish(): void {
-  const channel = diagnosticsChannel.tracingChannel<AmqpChannelContext>(CHANNELS.AMQPLIB_CONFIRM_PUBLISH);
+  const channel = diagnosticsChannel.tracingChannel<AmqpPublishContext>(CHANNELS.AMQPLIB_CONFIRM_PUBLISH);
 
   bindTracingChannelToSpan(channel, data => {
     if (data.self) {
@@ -213,7 +234,7 @@ function subscribeConsume(): void {
     const queueArg = data.arguments[0];
     const queue = typeof queueArg === 'string' ? queueArg : '<unknown>';
     const callback = data.arguments[1];
-    const options = data.arguments[2] as { noAck?: boolean } | undefined;
+    const options = data.arguments[2];
     const entry = { callback, info: { noAck: !!options?.noAck, queue } };
     consumerChannel[CHANNEL_PENDING_CONSUMERS]?.push(entry);
     data._sentryPendingConsumer = entry;
@@ -270,8 +291,8 @@ function subscribeDispatch(): void {
     diagnosticsChannel.tracingChannel<AmqpDispatchContext>(CHANNELS.AMQPLIB_DISPATCH),
     data => {
       const channel = data.self;
-      const fields = data.arguments[0] as MessageFields | undefined;
-      const msg = data.arguments[1] as ConsumeMessage | null | undefined;
+      const fields = data.arguments[0];
+      const msg = data.arguments[1];
       // `message` is null for a consumer-cancel notification: not a real message, so no span.
       if (!channel || !msg) {
         return undefined;
@@ -313,24 +334,24 @@ function subscribeDispatch(): void {
 /** Ends consumer spans when the user acks/nacks/rejects a message or the channel closes/errors. */
 function subscribeSettle(): void {
   diagnosticsChannel
-    .tracingChannel<AmqpChannelContext>(CHANNELS.AMQPLIB_ACK)
-    .start.subscribe(message => handleAck(message as AmqpChannelContext, false, END_OP.Ack));
+    .tracingChannel<AmqpSettleContext>(CHANNELS.AMQPLIB_ACK)
+    .start.subscribe(message => handleAck(message as AmqpSettleContext, false, END_OP.Ack));
   diagnosticsChannel
-    .tracingChannel<AmqpChannelContext>(CHANNELS.AMQPLIB_NACK)
-    .start.subscribe(message => handleAck(message as AmqpChannelContext, true, END_OP.Nack));
+    .tracingChannel<AmqpSettleContext>(CHANNELS.AMQPLIB_NACK)
+    .start.subscribe(message => handleAck(message as AmqpSettleContext, true, END_OP.Nack));
   diagnosticsChannel
-    .tracingChannel<AmqpChannelContext>(CHANNELS.AMQPLIB_REJECT)
-    .start.subscribe(message => handleAck(message as AmqpChannelContext, true, END_OP.Reject));
+    .tracingChannel<AmqpSettleContext>(CHANNELS.AMQPLIB_REJECT)
+    .start.subscribe(message => handleAck(message as AmqpSettleContext, true, END_OP.Reject));
   diagnosticsChannel.tracingChannel<AmqpChannelContext>(CHANNELS.AMQPLIB_ACK_ALL).start.subscribe(message => {
     const data = message as AmqpChannelContext;
     if (data.self) {
       endAllSpansOnChannel(data.self, false, END_OP.AckAll, undefined);
     }
   });
-  diagnosticsChannel.tracingChannel<AmqpChannelContext>(CHANNELS.AMQPLIB_NACK_ALL).start.subscribe(message => {
-    const data = message as AmqpChannelContext;
+  diagnosticsChannel.tracingChannel<AmqpNackAllContext>(CHANNELS.AMQPLIB_NACK_ALL).start.subscribe(message => {
+    const data = message as AmqpNackAllContext;
     if (data.self) {
-      endAllSpansOnChannel(data.self, true, END_OP.NackAll, data.arguments[0] as boolean | undefined);
+      endAllSpansOnChannel(data.self, true, END_OP.NackAll, data.arguments[0]);
     }
   });
 }
@@ -353,19 +374,19 @@ function subscribeConnect(): void {
   });
 }
 
-function handleAck(data: AmqpChannelContext, isRejected: boolean, endOperation: EndOp): void {
+function handleAck(data: AmqpSettleContext, isRejected: boolean, endOperation: EndOp): void {
   const channel = data.self;
   if (!channel) {
     return;
   }
-  const message = data.arguments[0] as ConsumeMessage | undefined;
+  const message = data.arguments[0];
   if (!message) {
     return;
   }
 
   // `reject(message, requeue)` carries requeue in arg 1; `ack`/`nack` carry `allUpTo` in arg 1.
-  const allUpToOrRequeue = data.arguments[1] as boolean | undefined;
-  const requeue = data.arguments[2] as boolean | undefined;
+  const allUpToOrRequeue = data.arguments[1];
+  const requeue = data.arguments[2];
   const requeueResolved = endOperation === END_OP.Reject ? allUpToOrRequeue : requeue;
 
   const spansNotEnded = channel[CHANNEL_SPANS_NOT_ENDED] ?? [];
@@ -477,12 +498,12 @@ function endConsumerSpan(
 }
 
 /** Starts an inactive PRODUCER span and propagates its trace into the publish `options.headers`. */
-function startPublishSpan(data: AmqpChannelContext): Span {
+function startPublishSpan(data: AmqpPublishContext): Span {
   const exchangeArg = data.arguments[0];
   const routingKeyArg = data.arguments[1];
   const exchange = typeof exchangeArg === 'string' ? exchangeArg : '';
   const routingKey = typeof routingKeyArg === 'string' ? routingKeyArg : '';
-  let options = data.arguments[3] as PublishOptions | undefined;
+  let options = data.arguments[3];
 
   const client = getClient();
   const destination = resolveDestination(exchange, routingKey);

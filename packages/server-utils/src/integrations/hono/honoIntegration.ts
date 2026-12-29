@@ -24,6 +24,14 @@ import type { SentryHonoMiddlewareOptions } from './types';
 // forwarded defaults and the two never stack.
 const INTEGRATION_NAME = 'Hono' as const;
 
+interface HonoContextChannelContext extends OrchestrionChannelContext {
+  arguments: [request?: unknown, options?: { matchResult?: [unknown[], unknown] }];
+}
+
+interface HonoRequestChannelContext extends OrchestrionChannelContext {
+  arguments: [input?: unknown, requestInit?: RequestInit, ...rest: unknown[]];
+}
+
 export interface HonoIntegrationOptions extends SentryHonoMiddlewareOptions {}
 
 function getHonoRuntime(): HonoRuntime {
@@ -69,11 +77,11 @@ function wrapMatchedMiddleware(handlers: MatchedHandler[], middlewareFlags: bool
  * Running per request (no module-scope state) is what lets this work on Cloudflare.
  */
 function injectHonoInstrumentation(
-  message: OrchestrionChannelContext,
+  message: HonoContextChannelContext,
   requestMiddleware: MiddlewareHandler,
   injectedHandlerLists: WeakSet<object>,
 ): void {
-  const ctorOptions = message.arguments[1] as { matchResult?: [unknown[], unknown] } | undefined;
+  const ctorOptions = message.arguments[1];
   const handlers = ctorOptions?.matchResult?.[0];
   if (!Array.isArray(handlers) || injectedHandlerLists.has(handlers)) {
     return;
@@ -98,7 +106,7 @@ function injectHonoInstrumentation(
  */
 function instrumentInternalRequests(): void {
   bindTracingChannelToSpan(
-    diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.HONO_REQUEST),
+    diagnosticsChannel.tracingChannel<HonoRequestChannelContext>(CHANNELS.HONO_REQUEST),
     data => {
       // Alongside the manual middleware, the instance `app.request` Proxy has already opened this
       // span and is calling through — returning `undefined` (no span) avoids nesting a duplicate.
@@ -107,9 +115,7 @@ function instrumentInternalRequests(): void {
       }
 
       const [input, requestInit] = data.arguments;
-      const method = (
-        (requestInit as RequestInit | undefined)?.method ?? (input instanceof Request ? input.method : 'GET')
-      ).toUpperCase();
+      const method = (requestInit?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
       return startInactiveSpan({
         name: `${method} ${extractPathname(input)}`,
         onlyIfParent: true,
@@ -145,9 +151,9 @@ function instrumentHono(options: HonoIntegrationOptions): void {
 
   // The Context constructor's `end` fires synchronously inside `new Context()`, before `#dispatch`
   // reads `matchResult[0].length`, so the injected middleware is in place for the same request.
-  diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.HONO_CONTEXT).end.subscribe(message => {
+  diagnosticsChannel.tracingChannel<HonoContextChannelContext>(CHANNELS.HONO_CONTEXT).end.subscribe(message => {
     safeChannelCallback(() =>
-      injectHonoInstrumentation(message as OrchestrionChannelContext, requestMiddleware, injectedHandlerLists),
+      injectHonoInstrumentation(message as HonoContextChannelContext, requestMiddleware, injectedHandlerLists),
     );
   });
 

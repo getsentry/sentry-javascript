@@ -28,6 +28,10 @@ import { invokeOrchestrionInstrumentation } from '../orchestrion/instrumentation
 // deduplicated out of the default set.
 const INTEGRATION_NAME = LANGCHAIN_INTEGRATION_NAME;
 
+interface ChatModelChannelContext extends OrchestrionChannelContext {
+  arguments: [input?: unknown, options?: Record<string, unknown>, ...rest: unknown[]];
+}
+
 type EmbeddingsChannelContext = OrchestrionChannelContext & {
   _sentryOnSpanEnd?: (result: GenAiSpanResult<unknown>) => void;
 };
@@ -77,8 +81,8 @@ function instrumentChatModels(options: LangChainOptions): void {
   // callback dispatch then creates the spans, exactly as in the OTel path, so no span is opened
   // here — a `start` subscriber (which also makes orchestrion wrap the function) is enough.
   const injectHandler = (message: unknown): void => {
-    const args = (message as OrchestrionChannelContext).arguments;
-    let callOptions = args[1] as Record<string, unknown> | undefined;
+    const args = (message as ChatModelChannelContext).arguments;
+    let callOptions = args[1];
     if (!callOptions || typeof callOptions !== 'object' || Array.isArray(callOptions)) {
       callOptions = {};
       args[1] = callOptions;

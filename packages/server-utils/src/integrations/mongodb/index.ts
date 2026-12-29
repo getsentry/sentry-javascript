@@ -18,8 +18,12 @@ const ORIGIN = 'auto.db.mongo';
  * `self` is the `this`, plus args.
  */
 interface MongoChannelContext extends OrchestrionChannelContext {
+  arguments: [ns?: MongodbNamespace, command?: Record<string, unknown>, ...rest: unknown[]];
   self?: { address?: string };
 }
+
+/** The third argument depends on the operation. */
+type V3Arguments<T> = [topology: MongoV3Topology | undefined, ns: string, third?: T, ...rest: unknown[]];
 
 // Details extracted from a v3 wireprotocol call's arguments to build its span.
 interface V3CallInfo {
@@ -66,8 +70,8 @@ function instrumentMongodb(): void {
 function subscribeV4Command(): void {
   bindTracingChannelToSpan(diagnosticsChannel.tracingChannel<MongoChannelContext>(CHANNELS.MONGODB_COMMAND), data => {
     const args = data.arguments;
-    const ns = args[0] as MongodbNamespace | undefined;
-    const cmd = args[1] as Record<string, unknown> | undefined;
+    const ns = args[0];
+    const cmd = args[1];
     // Skip handshake/heartbeat commands (matches otel).
     if (!ns || !cmd || typeof cmd !== 'object' || cmd.ismaster || cmd.hello) {
       return undefined;
@@ -101,50 +105,53 @@ function subscribeV3Wireprotocol(): void {
         : operation === 'update'
           ? CHANNELS.MONGODB_V3_UPDATE
           : CHANNELS.MONGODB_V3_REMOVE;
-    bindV3(channel, args => ({
-      topology: args[0] as MongoV3Topology | undefined,
-      ns: args[1] as string,
-      command: (args[2] as Record<string, unknown>[] | undefined)?.[0],
+    bindV3<Record<string, unknown>[]>(channel, args => ({
+      topology: args[0],
+      ns: args[1],
+      command: args[2]?.[0],
       operation,
     }));
   }
 
   // `command`(server, ns, cmd, options, callback) operation derived from the
   // command doc. Skips commands that have a dedicated channel. See set above.
-  bindV3(CHANNELS.MONGODB_V3_COMMAND, args => {
-    const command = args[2] as Record<string, unknown> | undefined;
+  bindV3<Record<string, unknown>>(CHANNELS.MONGODB_V3_COMMAND, args => {
+    const command = args[2];
     const type = command ? Object.keys(command)[0] : undefined;
     if (type && V3_DEDICATED_COMMANDS.has(type)) {
       return undefined;
     }
     return {
-      topology: args[0] as MongoV3Topology | undefined,
-      ns: args[1] as string,
+      topology: args[0],
+      ns: args[1],
       command,
       operation: command ? getV3CommandOperation(command) : undefined,
     };
   });
 
   // `query`(server, ns, cmd, cursorState, options, callback). a find.
-  bindV3(CHANNELS.MONGODB_V3_QUERY, args => ({
-    topology: args[0] as MongoV3Topology | undefined,
-    ns: args[1] as string,
-    command: args[2] as Record<string, unknown> | undefined,
+  bindV3<Record<string, unknown>>(CHANNELS.MONGODB_V3_QUERY, args => ({
+    topology: args[0],
+    ns: args[1],
+    command: args[2],
     operation: 'find',
   }));
 
   // `getMore`(server, ns, cursorState, batchSize, options, callback)
   // command doc is `cursorState.cmd`.
-  bindV3(CHANNELS.MONGODB_V3_GET_MORE, args => ({
-    topology: args[0] as MongoV3Topology | undefined,
-    ns: args[1] as string,
-    command: (args[2] as { cmd?: Record<string, unknown> } | undefined)?.cmd,
+  bindV3<{ cmd?: Record<string, unknown> }>(CHANNELS.MONGODB_V3_GET_MORE, args => ({
+    topology: args[0],
+    ns: args[1],
+    command: args[2]?.cmd,
     operation: 'getMore',
   }));
 }
 
-function bindV3(channelName: string, extract: (args: unknown[]) => V3CallInfo | undefined): void {
-  bindTracingChannelToSpan(diagnosticsChannel.tracingChannel<MongoChannelContext>(channelName), data => {
+function bindV3<T>(channelName: string, extract: (args: V3Arguments<T>) => V3CallInfo | undefined): void {
+  const channel = diagnosticsChannel.tracingChannel<OrchestrionChannelContext & { arguments: V3Arguments<T> }>(
+    channelName,
+  );
+  bindTracingChannelToSpan(channel, data => {
     const args = data.arguments;
     const info = extract(args);
     if (!info || typeof info.ns !== 'string') {

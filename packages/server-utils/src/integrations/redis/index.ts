@@ -67,6 +67,18 @@ interface NodeRedisClient {
   options?: NodeRedisClientOptions;
 }
 
+interface NodeRedisChannelContext extends OrchestrionChannelContext {
+  self?: NodeRedisClient;
+}
+
+interface NodeRedisSendCommandContext extends NodeRedisChannelContext {
+  arguments: [args?: Array<string | Buffer>, ...rest: unknown[]];
+}
+
+interface NodeRedisExecutorContext extends NodeRedisChannelContext {
+  arguments: [command?: RedisCommandDefinition, jsArgs?: unknown[], ...rest: unknown[]];
+}
+
 interface LegacyRedisCommandContext extends OrchestrionChannelContext {
   arguments: [command?: LegacyRedisCommand];
   self?: LegacyRedisClient;
@@ -194,12 +206,12 @@ function subscribeLegacyRedisCommand(cacheOptions: RedisCacheOptions): void {
 
 // --- node-redis v4/v5 (`@redis/client`) ---
 
-function bindNodeRedisCommandChannel(
+function bindNodeRedisCommandChannel<T extends NodeRedisChannelContext>(
   channelName: string,
-  getWireArgs: (data: OrchestrionChannelContext) => Array<string | Buffer> | undefined,
+  getWireArgs: (data: T) => Array<string | Buffer> | undefined,
   cacheOptions: RedisCacheOptions,
 ): void {
-  const channel = diagnosticsChannel.tracingChannel<OrchestrionChannelContext, OrchestrionChannelContext>(channelName);
+  const channel = diagnosticsChannel.tracingChannel<T, T>(channelName);
   bindTracingChannelToSpan(
     channel,
     data => {
@@ -208,7 +220,7 @@ function bindNodeRedisCommandChannel(
         return undefined;
       }
       const commandName = String(wireArgs[0]);
-      const options = (data.self as NodeRedisClient | undefined)?.options;
+      const options = data.self?.options;
       return startCommandSpan(commandName, wireArgs.slice(1), nodeRedisAttributes(options), cacheOptions);
     },
     {
@@ -222,15 +234,15 @@ function bindNodeRedisCommandChannel(
 }
 
 // `sendCommand(args, options)` — `args` are already the wire arguments.
-function getSendCommandArgs(data: OrchestrionChannelContext): Array<string | Buffer> | undefined {
+function getSendCommandArgs(data: NodeRedisSendCommandContext): Array<string | Buffer> | undefined {
   const args = data.arguments[0];
-  return Array.isArray(args) ? (args as Array<string | Buffer>) : undefined;
+  return Array.isArray(args) ? args : undefined;
 }
 
 // `commandsExecutor(command, jsArgs)` — derive the wire arguments the same way
 // `@redis/client` does internally, via `command.transformArguments`.
-function getExecutorArgs(data: OrchestrionChannelContext): Array<string | Buffer> | undefined {
-  const command = data.arguments[0] as RedisCommandDefinition | undefined;
+function getExecutorArgs(data: NodeRedisExecutorContext): Array<string | Buffer> | undefined {
+  const command = data.arguments[0];
   const jsArgs = data.arguments[1];
   if (typeof command?.transformArguments !== 'function' || !Array.isArray(jsArgs)) {
     return undefined;
@@ -243,11 +255,11 @@ function getExecutorArgs(data: OrchestrionChannelContext): Array<string | Buffer
 }
 
 function bindNodeRedisConnectChannel(): void {
-  const channel = diagnosticsChannel.tracingChannel<OrchestrionChannelContext, OrchestrionChannelContext>(
+  const channel = diagnosticsChannel.tracingChannel<NodeRedisChannelContext, NodeRedisChannelContext>(
     CHANNELS.NODE_REDIS_CONNECT,
   );
   bindTracingChannelToSpan(channel, data => {
-    const options = (data.self as NodeRedisClient | undefined)?.options;
+    const options = data.self?.options;
     return startInactiveSpan({
       name: 'redis-connect',
       attributes: {
@@ -266,11 +278,11 @@ function bindNodeRedisBatchChannel(
   channelName: string,
   getOperation: (data: OrchestrionChannelContext) => string,
 ): void {
-  const channel = diagnosticsChannel.tracingChannel<OrchestrionChannelContext, OrchestrionChannelContext>(channelName);
+  const channel = diagnosticsChannel.tracingChannel<NodeRedisChannelContext, NodeRedisChannelContext>(channelName);
   bindTracingChannelToSpan(channel, data => {
     const commands = data.arguments[0];
     const size = Array.isArray(commands) ? commands.length : undefined;
-    const options = (data.self as NodeRedisClient | undefined)?.options;
+    const options = data.self?.options;
     const operation = getOperation(data);
     return startInactiveSpan({
       name: operation,
