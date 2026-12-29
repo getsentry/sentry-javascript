@@ -7,7 +7,7 @@ const routingKey = 'order.created.12345';
 const amqpUsername = 'sentry';
 const amqpPassword = 'sentry';
 
-const AMQP_URL = `amqp://${amqpUsername}:${amqpPassword}@localhost:5672/`;
+const AMQP_URL = `amqp://${amqpUsername}:${amqpPassword}@localhost:5672/?frameMax=131072`;
 
 // A `noAck` consumer never settles a message, so its span has to end when dispatch returns.
 const NO_ACKNOWLEDGEMENT = { noAck: true };

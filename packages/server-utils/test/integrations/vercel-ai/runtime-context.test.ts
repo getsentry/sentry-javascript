@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { getMainCarrier, setCurrentClient, spanToStaticSpanJSON } from '@sentry/core';
+import { getMainCarrier, setCurrentClient, spanToStaticSpanJSON, withActiveSpan } from '@sentry/core';
 import type { Span } from '@sentry/core';
 import {
-  clearOperationId,
   createSpanFromMessage,
   type VercelAiChannelMessage,
 } from '../../../src/integrations/vercel-ai/vercel-ai-dc-subscriber';
@@ -101,34 +100,58 @@ describe('Vercel AI runtime and tool context', () => {
       type: 'generateText',
       event: { aiVersion: '7.0.154', callId: 'call-copy', runtimeContext: { tenantId: 'acme' } },
     };
-    const rootSpan = createSpanFromMessage(root, {});
+    const rootSpan = createSpanFromMessage(root, {})!;
 
-    const modelCallData = spanData(
-      { type: 'languageModelCall', event: { aiVersion: '7.0.154', callId: 'call-copy', modelId: 'm' } },
-      endedSpans,
-    );
-    const toolData = spanData(
-      {
-        type: 'executeTool',
-        event: {
-          aiVersion: '7.0.154',
-          callId: 'call-copy',
-          toolCall: { toolName: 'getWeather', toolCallId: 'tc-1' },
+    // Child events start while the operation span is active (the channel binds it as context).
+    const [modelCallData, toolData] = withActiveSpan(rootSpan, () => [
+      spanData(
+        { type: 'languageModelCall', event: { aiVersion: '7.0.154', callId: 'call-copy', modelId: 'm' } },
+        endedSpans,
+      ),
+      spanData(
+        {
+          type: 'executeTool',
+          event: {
+            aiVersion: '7.0.154',
+            callId: 'call-copy',
+            toolCall: { toolName: 'getWeather', toolCallId: 'tc-1' },
+          },
         },
-      },
-      endedSpans,
-    );
-    expect(modelCallData['vercel.ai.settings.context.tenantId']).toBe('acme');
-    expect(toolData['vercel.ai.settings.context.tenantId']).toBe('acme');
+        endedSpans,
+      ),
+    ]);
+    expect(modelCallData!['vercel.ai.settings.context.tenantId']).toBe('acme');
+    expect(toolData!['vercel.ai.settings.context.tenantId']).toBe('acme');
 
-    clearOperationId(root);
-    rootSpan?.end();
+    rootSpan.end();
 
     const laterData = spanData(
       { type: 'languageModelCall', event: { aiVersion: '7.0.154', callId: 'call-copy', modelId: 'm' } },
       endedSpans,
     );
     expect(laterData).not.toHaveProperty('vercel.ai.settings.context.tenantId');
+  });
+
+  it('does not copy runtimeContext to a model call of another operation under the active span', () => {
+    const endedSpans = setupClient();
+    const rootSpan = createSpanFromMessage(
+      {
+        type: 'streamText',
+        event: { aiVersion: '7.0.154', callId: 'call-outer', runtimeContext: { tenantId: 'acme' } },
+      },
+      {},
+    )!;
+
+    const data = withActiveSpan(rootSpan, () =>
+      spanData(
+        { type: 'languageModelCall', event: { aiVersion: '7.0.154', callId: 'call-other', modelId: 'm' } },
+        endedSpans,
+      ),
+    );
+    rootSpan.end();
+
+    expect(data).not.toHaveProperty('vercel.ai.settings.context.tenantId');
+    expect(data['vercel.ai.operationId']).toBe('ai.generateText.doGenerate');
   });
 
   it('records toolContext keys on the tool span', () => {

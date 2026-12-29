@@ -10,11 +10,7 @@ import {
 } from '@sentry/core';
 import type { Span } from '@sentry/core';
 import { getProviderMetadataAttributes } from '../../../src/ai/vercel-ai';
-import {
-  clearOperationCallId,
-  createSpanFromMessage,
-  enrichSpanOnEnd,
-} from '../../../src/integrations/vercel-ai/vercel-ai-dc-subscriber';
+import { createSpanFromMessage, enrichSpanOnEnd } from '../../../src/integrations/vercel-ai/vercel-ai-dc-subscriber';
 import { getDefaultTestClientOptions, TestClient } from '../../mocks/client';
 
 type Message = Parameters<typeof createSpanFromMessage>[0];
@@ -41,7 +37,6 @@ describe('Vercel AI SDK conversation id', () => {
 
   afterEach(() => {
     setConversationId(undefined);
-    clearOperationCallId('call-1');
     getMainCarrier().__SENTRY__ = undefined;
   });
 
@@ -116,7 +111,6 @@ describe('Vercel AI SDK conversation id', () => {
       }),
     );
     outer.end();
-    clearOperationCallId('call-outer');
 
     expect(inner[GEN_AI_CONVERSATION_ID]).toBeUndefined();
   });

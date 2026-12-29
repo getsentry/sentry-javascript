@@ -24,6 +24,7 @@ const SKIPPED_AI_PROVIDERS = new Set<string>();
  * _INTERNAL_skipAiProviderWrapping(['@anthropic-ai/sdk', 'openai', '@google/generative-ai']);
  * ```
  */
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export function _INTERNAL_skipAiProviderWrapping(modules: string[]): void {
   modules.forEach(module => {
     SKIPPED_AI_PROVIDERS.add(module);
@@ -46,6 +47,7 @@ export function _INTERNAL_skipAiProviderWrapping(modules: string[]): void {
  * }
  * ```
  */
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export function _INTERNAL_shouldSkipAiProviderWrapping(module: string): boolean {
   return SKIPPED_AI_PROVIDERS.has(module);
 }
@@ -58,6 +60,7 @@ export function _INTERNAL_shouldSkipAiProviderWrapping(module: string): boolean 
  *
  * @internal
  */
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export function _INTERNAL_clearAiProviderSkips(): void {
   SKIPPED_AI_PROVIDERS.clear();
   DEBUG_BUILD && debug.log('Cleared AI provider skip registrations');

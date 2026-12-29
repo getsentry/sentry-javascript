@@ -137,9 +137,6 @@ const _postgresJsIntegration = ((options: PostgresJsIntegrationOptions = {}) => 
     setupOnce() {
       // postgres >= 4 publishes its own `postgres:query` tracing channel, with no orchestrion event to
       // signal that it was loaded, so subscribe eagerly.
-      if (!diagnosticsChannel.tracingChannel) {
-        return;
-      }
       subscribePostgresJsDiagnosticChannels(diagnosticsChannel.tracingChannel, options);
     },
     setup(client) {

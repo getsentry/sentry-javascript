@@ -1,6 +1,7 @@
 import { runInNewContext } from 'node:vm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseFetchArgs } from '../../../src/instrument/fetch';
+import type { HandlerDataFetch } from '../../../src/types/instrument';
 import { getFetchErrorStack } from '../../../src/utils/eventbuilder';
 import { GLOBAL_OBJ } from '../../../src/utils/worldwide';
 
@@ -82,9 +83,12 @@ describe('instrument > addFetchInstrumentationHandler', () => {
   }
 
   let addFetchInstrumentationHandler: Awaited<ReturnType<typeof loadFetchModule>>['addFetchInstrumentationHandler'];
+  let addFetchEndInstrumentationHandler: Awaited<
+    ReturnType<typeof loadFetchModule>
+  >['addFetchEndInstrumentationHandler'];
 
   beforeEach(async () => {
-    ({ addFetchInstrumentationHandler } = await loadFetchModule());
+    ({ addFetchEndInstrumentationHandler, addFetchInstrumentationHandler } = await loadFetchModule());
   });
 
   afterEach(() => {
@@ -137,6 +141,54 @@ describe('instrument > addFetchInstrumentationHandler', () => {
     expect(error.stack).toBeUndefined();
     expect(Object.keys(error)).toEqual([]);
     expect(getFetchErrorStack(error)).toContain('fetch.test.ts');
+  });
+
+  it('returns a non-promise fetch result unchanged and ends the request', () => {
+    const response = new Response('cached');
+    globalWithFetch.fetch = () => response;
+    const handlerCalls: HandlerDataFetch[] = [];
+    addFetchInstrumentationHandler(data => handlerCalls.push(data));
+
+    const result = globalThis.fetch('https://api.example.com/users/42');
+
+    expect(result).toBe(response);
+    expect(handlerCalls).toHaveLength(2);
+    expect(handlerCalls[1]?.endTimestamp).toBeTypeOf('number');
+    expect(handlerCalls[1]?.response).toBe(response);
+  });
+
+  it('rethrows a synchronous fetch error and ends the request with that error', () => {
+    const error = new TypeError('Request blocked');
+    globalWithFetch.fetch = () => {
+      throw error;
+    };
+    const handlerCalls: HandlerDataFetch[] = [];
+    addFetchInstrumentationHandler(data => handlerCalls.push(data));
+
+    expect(() => globalThis.fetch('https://api.example.com/users/42')).toThrow(error);
+
+    expect(handlerCalls).toHaveLength(2);
+    expect(handlerCalls[1]?.endTimestamp).toBeTypeOf('number');
+    expect(handlerCalls[1]?.error).toBe(error);
+  });
+
+  it.each([
+    [
+      'synchronous throw',
+      () => {
+        throw new TypeError('Request blocked');
+      },
+    ],
+    ['rejection', () => Promise.reject(new TypeError('Request blocked'))],
+  ])('reports a %s once when the response body is also tracked', async (_name, fetchImplementation) => {
+    globalWithFetch.fetch = fetchImplementation;
+    const handlerCalls: HandlerDataFetch[] = [];
+    addFetchInstrumentationHandler(data => handlerCalls.push(data));
+    addFetchEndInstrumentationHandler(() => {});
+
+    await expect(async () => globalThis.fetch('https://api.example.com/users/42')).rejects.toThrow('Request blocked');
+
+    expect(handlerCalls.filter(data => data.error)).toHaveLength(1);
   });
 
   describe('relative URLs', () => {

@@ -78,6 +78,7 @@
       "rules": {
         "sdk/require-timer-unref": "error",
         "sdk/no-unfiltered-url-attributes": "error",
+        "sdk/no-internal-prefix-exports": "error",
         "sdk/valid-span-origin": "error"
       }
     },

@@ -6,7 +6,8 @@ import { registrationOnly } from './registration-only';
 // Ports `@opentelemetry/instrumentation-mysql2` (which patches `query`/`execute` on the connection
 // prototype) to orchestrion channel injection.
 //
-// Two file layouts across the supported range:
+// Three layouts across the supported range:
+//   - `< 1.6.2`   → `query`/`execute` assigned to `Connection.prototype` in `lib/connection.js`
 //   - `< 3.11.5`  → `class Connection` with `query`/`execute` in `lib/connection.js`
 //   - `>= 3.11.5` → the methods moved to `class BaseConnection` in `lib/base/connection.js`
 //
@@ -27,12 +28,22 @@ export const mysql2Config = /* @__PURE__ */ (() =>
     registrationOnly({ name: 'mysql2', versionRange: '>=3.20.0', filePath: 'lib/base/connection.js' }),
     {
       channelName: 'query',
-      module: { name: 'mysql2', versionRange: '>=1.4.2 <3.11.5', filePath: 'lib/connection.js' },
+      module: { name: 'mysql2', versionRange: '>=1.4.2 <1.6.2', filePath: 'lib/connection.js' },
+      functionQuery: { expressionName: 'query', kind: 'Callback' },
+    },
+    {
+      channelName: 'execute',
+      module: { name: 'mysql2', versionRange: '>=1.4.2 <1.6.2', filePath: 'lib/connection.js' },
+      functionQuery: { expressionName: 'execute', kind: 'Callback' },
+    },
+    {
+      channelName: 'query',
+      module: { name: 'mysql2', versionRange: '>=1.6.2 <3.11.5', filePath: 'lib/connection.js' },
       functionQuery: { className: 'Connection', methodName: 'query', kind: 'Callback' },
     },
     {
       channelName: 'execute',
-      module: { name: 'mysql2', versionRange: '>=1.4.2 <3.11.5', filePath: 'lib/connection.js' },
+      module: { name: 'mysql2', versionRange: '>=1.6.2 <3.11.5', filePath: 'lib/connection.js' },
       functionQuery: { className: 'Connection', methodName: 'execute', kind: 'Callback' },
     },
     {
