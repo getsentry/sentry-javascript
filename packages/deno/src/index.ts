@@ -184,6 +184,7 @@ export {
   mastraIntegration,
   piAiIntegration,
   piDurableIntegration,
+  mcpClientIntegration,
   mcpServerIntegration,
   SentryMastraExporter,
   createFlueInstrumentation,

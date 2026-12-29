@@ -20,6 +20,7 @@ import { langchainChannels } from './config/langchain';
 import { langgraphChannels } from './config/langgraph';
 import { lruMemoizerChannels } from './config/lru-memoizer';
 import { mastraChannels } from './config/mastra';
+import { mcpClientChannels } from './config/mcp-client';
 import { mcpServerChannels } from './config/mcp-server';
 import { mistralChannels } from './config/mistral';
 import { openRouterChannels } from './config/openrouter';
@@ -86,6 +87,7 @@ export const CHANNELS = /* @__PURE__ */ (() =>
     ...langgraphChannels,
     ...lruMemoizerChannels,
     ...mastraChannels,
+    ...mcpClientChannels,
     ...mcpServerChannels,
     ...mistralChannels,
     ...openRouterChannels,

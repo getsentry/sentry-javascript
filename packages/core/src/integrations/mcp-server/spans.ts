@@ -43,6 +43,21 @@ function createSpanName(method: string, target?: string): string {
 }
 
 /**
+ * Returns `<method> <target>` for an MCP request, or `undefined` without a method.
+ * With span streaming, span names have to be low cardinality, so high-cardinality targets (e.g. resource URIs) are left out.
+ */
+export function getMcpRequestSpanName(method: string, params: Record<string, unknown> | undefined): string | undefined {
+  if (!method) {
+    return undefined;
+  }
+  const client = getClient();
+  const spanStreamingEnabled = !!client && hasSpanStreamingEnabled(client);
+  const targetInfo = extractTargetInfo(method, params || {});
+  const target = spanStreamingEnabled && !targetInfo.targetIsLowCardinality ? undefined : targetInfo.target;
+  return createSpanName(method, target);
+}
+
+/**
  * Build Sentry-specific attributes based on span type
  * @internal
  * @param type - Span type configuration
@@ -166,11 +181,7 @@ export function buildMcpServerSpanConfig(
   const params = jsonRpcMessage.params;
 
   const client = getClient();
-  const spanStreamingEnabled = !!client && hasSpanStreamingEnabled(client);
-
-  const targetInfo = extractTargetInfo(method, params || {});
-  const target = spanStreamingEnabled && !targetInfo.targetIsLowCardinality ? undefined : targetInfo.target;
-  const spanName = method ? createSpanName(method, target) : MCP_SERVER_SPAN_NAME_FALLBACK;
+  const spanName = getMcpRequestSpanName(method, params) ?? MCP_SERVER_SPAN_NAME_FALLBACK;
 
   const rawAttributes: Record<string, string | number> = {
     ...buildTransportAttributes(transport, extra, jsonRpcMessage),
