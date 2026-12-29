@@ -24,9 +24,9 @@ test.describe('Orchestrion build-time injection', () => {
     // Each transformed module carries the module-injected snippet that records it
     // on the global marker (and registers its subscriber factory) when evaluated.
     expect(serverBundle).toContain('orchestrionModuleInjected');
-    expect(serverBundle).toMatch(/tracingChannel\(["']orchestrion:mysql:query["']\)/);
-    expect(serverBundle).toMatch(/tracingChannel\(["']orchestrion:ioredis:command["']\)/);
-    expect(serverBundle).toMatch(/tracingChannel\(["']orchestrion:ioredis:connect["']\)/);
+    expect(serverBundle).toMatch(/tracingChannel\d*\(["']orchestrion:mysql:query["']\)/);
+    expect(serverBundle).toMatch(/tracingChannel\d*\(["']orchestrion:ioredis:command["']\)/);
+    expect(serverBundle).toMatch(/tracingChannel\d*\(["']orchestrion:ioredis:connect["']\)/);
   });
 
   test('does not inject diagnostics-channel publishers into the client build', () => {
@@ -34,7 +34,7 @@ test.describe('Orchestrion build-time injection', () => {
     // (it's environment-agnostic and harmless in a browser), but the actual `tracingChannel` publishers
     // and their channel names must never leak — `applyToEnvironment` keeps the transform server-only, so
     // a browser never hits a `diagnostics_channel` call that would throw.
-    expect(clientBundle).not.toMatch(/tracingChannel\(/);
+    expect(clientBundle).not.toMatch(/tracingChannel\d*\(/);
     expect(clientBundle).not.toMatch(/orchestrion:[a-z]/);
   });
 });
