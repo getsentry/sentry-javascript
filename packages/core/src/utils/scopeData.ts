@@ -21,33 +21,26 @@ export function applyScopeDataToEvent(event: Event, data: ScopeData): void {
 
 /** Merge data of two scopes together. */
 export function mergeScopeData(data: ScopeData, mergeData: ScopeData): void {
-  for (const key of ['extra', 'tags', 'attributes', 'user', 'contexts'] as const) {
-    mergeAndOverwriteScopeData(data, key, mergeData[key]);
-  }
+  data.extra = merge(data.extra, mergeData.extra, 1);
+  data.tags = merge(data.tags, mergeData.tags, 1);
+  data.attributes = merge(data.attributes, mergeData.attributes, 1);
+  data.user = merge(data.user, mergeData.user, 1);
+  data.contexts = merge(data.contexts, mergeData.contexts, 1);
 
   data.sdkProcessingMetadata = merge(data.sdkProcessingMetadata, mergeData.sdkProcessingMetadata, 2);
   data.level = mergeData.level || data.level;
   data.transactionName = mergeData.transactionName || data.transactionName;
 
-  for (const key of ['breadcrumbs', 'fingerprint', 'eventProcessors', 'attachments'] as const) {
-    const current = data[key] as unknown[];
-    const added = mergeData[key] as unknown[];
-    // This runs for every span, log and metric, so only copy when both sides have entries
-    (data[key] as unknown[]) = !current.length ? added : added.length ? [...current, ...added] : current;
-  }
+  data.breadcrumbs = mergeLists(data.breadcrumbs, mergeData.breadcrumbs);
+  data.fingerprint = mergeLists(data.fingerprint, mergeData.fingerprint);
+  data.eventProcessors = mergeLists(data.eventProcessors, mergeData.eventProcessors);
+  data.attachments = mergeLists(data.attachments, mergeData.attachments);
 
   data.propagationContext = { ...data.propagationContext, ...mergeData.propagationContext };
 }
 
-/**
- * Merges certain scope data. Undefined values will overwrite any existing values.
- * Exported only for tests.
- */
-export function mergeAndOverwriteScopeData<
-  Prop extends 'extra' | 'tags' | 'attributes' | 'user' | 'contexts' | 'sdkProcessingMetadata',
-  Data extends ScopeData,
->(data: Data, prop: Prop, mergeVal: Data[Prop]): void {
-  data[prop] = merge(data[prop], mergeVal, 1);
+function mergeLists<T>(list: T[], added: T[]): T[] {
+  return !added.length ? list : list.length ? [...list, ...added] : added;
 }
 
 /** Exported only for tests */
