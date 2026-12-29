@@ -152,12 +152,12 @@ type StartResult = {
   /** The port wrangler serves the worker on, once it is ready. */
   getPort(): Promise<number>;
   makeRequest<T>(
-    method: 'get' | 'post',
+    method: 'get' | 'post' | 'head',
     path: string,
     options?: { headers?: Record<string, string>; data?: BodyInit; expectError?: boolean },
   ): Promise<T | undefined>;
   makeRequestAndWaitForEnvelope<T>(
-    method: 'get' | 'post',
+    method: 'get' | 'post' | 'head',
     path: string,
     expected: Expected | Expected[],
     options?: { headers?: Record<string, string>; data?: BodyInit; expectError?: boolean },
@@ -595,7 +595,7 @@ export function createRunner(...paths: string[]) {
           return workerPortPromise;
         },
         makeRequest: async function <T>(
-          method: 'get' | 'post',
+          method: 'get' | 'post' | 'head',
           path: string,
           options: { headers?: Record<string, string>; data?: BodyInit; expectError?: boolean } = {},
         ): Promise<T | undefined> {
@@ -637,7 +637,7 @@ export function createRunner(...paths: string[]) {
           return (await res.text()) as T;
         },
         makeRequestAndWaitForEnvelope: async function <T>(
-          method: 'get' | 'post',
+          method: 'get' | 'post' | 'head',
           path: string,
           expected: Expected | Expected[],
           options: { headers?: Record<string, string>; data?: BodyInit; expectError?: boolean } = {},
