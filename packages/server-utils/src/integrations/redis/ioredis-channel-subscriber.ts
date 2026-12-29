@@ -169,8 +169,9 @@ export function instrumentIoredis(options: RedisCacheOptions): void {
 
   bindTracingChannelToSpan(commandChannel, data => startIORedisCommandSpan(data, options), {
     beforeSpanEnd(span, data) {
-      if (!('error' in data)) {
-        applyCacheResponseAttributes(span, data.result);
+      const outcome = commandStates.get(data.arguments[0] as RedisCommand)?.outcome;
+      if (outcome && !('error' in outcome)) {
+        applyCacheResponseAttributes(span, outcome.result);
       }
     },
     deferSpanEnd({ data, end }) {
@@ -180,10 +181,8 @@ export function instrumentIoredis(options: RedisCacheOptions): void {
         return false;
       }
 
-      const onSettle = (outcome: CommandOutcome): void => {
-        data.result = outcome.result;
-        end(outcome.error);
-      };
+      // Do not set `data.result` here. The app gets that value if the command settles before `sendCommand` returns.
+      const onSettle = (outcome: CommandOutcome): void => end(outcome.error);
 
       // The command can settle before `sendCommand` returns, e.g. if the connection is closed.
       if (state.outcome) {

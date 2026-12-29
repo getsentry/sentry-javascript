@@ -2,7 +2,8 @@ import { createServer } from 'node:net';
 import * as Sentry from '@sentry/node';
 import Redis from 'ioredis';
 
-let firstNode;
+// The port of the node that owns all slots.
+let slotOwner;
 
 function startNode(onGet) {
   const server = createServer(socket => {
@@ -14,8 +15,7 @@ function startNode(onGet) {
         .slice(1)) {
         const [, name, , key] = command.split('\r\n');
         if (name === 'cluster') {
-          const { port } = firstNode.address();
-          socket.write(`*1\r\n*3\r\n:0\r\n:16383\r\n*2\r\n$9\r\n127.0.0.1\r\n:${port}\r\n`);
+          socket.write(`*1\r\n*3\r\n:0\r\n:16383\r\n*2\r\n$9\r\n127.0.0.1\r\n:${slotOwner}\r\n`);
         } else {
           socket.write(name === 'get' ? onGet(key) : '+OK\r\n');
         }
@@ -27,9 +27,15 @@ function startNode(onGet) {
 
 async function run() {
   const secondNode = await startNode(() => '$5\r\nhello\r\n');
-  firstNode = await startNode(key =>
-    key === 'moved-key' ? `-MOVED 1 127.0.0.1:${secondNode.address().port}\r\n` : `-ERR cannot get ${key}\r\n`,
-  );
+  const secondPort = secondNode.address().port;
+  const firstNode = await startNode(key => {
+    if (key !== 'moved-key') {
+      return `-ERR cannot get ${key}\r\n`;
+    }
+    slotOwner = secondPort;
+    return `-MOVED 1 127.0.0.1:${secondPort}\r\n`;
+  });
+  slotOwner = firstNode.address().port;
 
   const cluster = new Redis.Cluster([{ host: '127.0.0.1', port: firstNode.address().port }], {
     enableReadyCheck: false,

@@ -34,6 +34,13 @@ server.listen(0, async () => {
     await new Promise(resolve => redis.once('end', resolve));
     // Fails before the command is sent.
     await new Promise(resolve => redis.incr('closed-key', resolve));
+    // The user must still get the error. If not, this error causes an event and fails the test.
+    await redis.incr('closed-promise-key').then(
+      () => {
+        throw new Error('The command did not reject');
+      },
+      () => {},
+    );
   });
 
   server.close();

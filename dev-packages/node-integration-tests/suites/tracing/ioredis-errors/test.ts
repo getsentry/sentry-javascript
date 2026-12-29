@@ -26,6 +26,7 @@ describe('ioredis errors', () => {
               ['incr pipeline-key', 'ERR cannot increment pipeline-key'],
               ['connect', 'Redis is already connecting/connected'],
               ['incr closed-key', 'Connection is closed.'],
+              ['incr closed-promise-key', 'Connection is closed.'],
             ]);
           },
         })
