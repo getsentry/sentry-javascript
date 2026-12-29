@@ -33,7 +33,6 @@ import {
 } from '@sentry/conventions/attributes';
 import { GEN_AI_EXECUTE_TOOL, GEN_AI_GENERATE_CONTENT, GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
 import { GEN_AI_TOOL_CALL_ID_ATTRIBUTE } from '../../../../../../packages/server-utils/src/ai/core/gen-ai-attributes';
-import { SUPPORTS_REQUIRE_OF_ESM } from '../../../../utils';
 import { cleanupChildProcesses, createEsmAndCjsTests, createEsmTests } from '../../../../utils/runner';
 
 export function registerVercelAiGenerationTests(version: '6' | '7', vercelAiVersion: string): void {
@@ -289,7 +288,6 @@ export function registerVercelAiGenerationTests(version: '6' | '7', vercelAiVers
       additionalDependencies: {
         ai: vercelAiVersion,
       },
-      failsOnCjs: version === '7' && !SUPPORTS_REQUIRE_OF_ESM,
     },
   );
   createEsmTests(

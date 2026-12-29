@@ -102,7 +102,7 @@ async function run() {
 
   const connection = await connect();
 
-  await Sentry.startSpan({ name: 'Test Transaction' }, async () => {
+  await Sentry.startSpan({ name: 'Test Transaction' }, async span => {
     await query(connection, 'SELECT 1 + 1 AS solution');
     await query(connection, 'SELECT 42; SELECT 42;', 'execSqlBatch');
 
@@ -119,7 +119,9 @@ async function run() {
       `if object_id('${PREPARED_TABLE}') is null CREATE TABLE ${PREPARED_TABLE} (c1 int, c2 int)`,
     );
     const prepared = await prepare(connection);
+    const { callback } = prepared;
     await execute(connection, prepared);
+    span.setAttribute('test.callback_restored', prepared.callback === callback);
 
     await query(
       connection,

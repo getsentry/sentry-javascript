@@ -12,10 +12,12 @@
 
 Canvas recording support for Sentry Session Replay.
 
-> [!NOTE]
-> This package is an internal library published for use by Sentry-owned JavaScript SDK packages. It is re-exported from
-> `@sentry/browser` and other browser-related SDKs like `@sentry/react` and `@sentry/vue`. It is not part of the public
-> API contract and may change in any release. Do not rely on SemVer compatibility if you depend on it directly.
+> [!WARNING]
+> Do not use this package directly. It is internal to Sentry’s JavaScript SDKs, is not part of the public API, and may
+> change in any release without following SemVer.
+> Use `replayCanvasIntegration` from `@sentry/browser` or the SDK for your framework instead, such as `@sentry/react` or
+> `@sentry/vue`. See the [canvas recording documentation](https://docs.sentry.io/platforms/javascript/session-replay/#canvas-recording)
+> to set it up.
 
 ## Documentation
 
