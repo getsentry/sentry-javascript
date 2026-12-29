@@ -115,7 +115,6 @@ export class SentrySpan implements Span {
     if (op) {
       this._attributes[SENTRY_OP] = op;
     }
-    // Not a spread, because that would keep nullish attributes
     for (const key in attributes) {
       if (attributes[key] != null) {
         this._attributes[key] = attributes[key];
