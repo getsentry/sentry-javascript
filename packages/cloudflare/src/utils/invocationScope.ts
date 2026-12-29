@@ -2,24 +2,26 @@ import { getDefaultIsolationScope, getIsolationScope, type Scope, withIsolationS
 import type { ExecutionContextCompat } from '../executionContext';
 import { setInvocationState } from './invocationContext';
 
-const constructionScopes = new WeakSet<Scope>();
+const unflushedScopes = new WeakSet<Scope>();
 
 /**
- * Runs a Durable Object constructor on a forked isolation scope.
+ * Runs `callback` on a forked isolation scope when no flush follows it: a Durable Object constructor, or
+ * a `HEAD` or `OPTIONS` request, which skips the SDK initialization.
  *
- * Async work the constructor starts, such as a `blockConcurrencyWhile` callback, runs after the RPC
+ * Its telemetry is sent at once and kept alive by the `waitUntil` of `context`. The scope is not an
+ * invocation: an instrumented handler that `callback` calls still forks a scope of its own.
+ *
+ * Async work that a constructor starts, such as a `blockConcurrencyWhile` callback, runs after the RPC
  * wrappers are installed and inherits this scope, so the calls it makes to the instance's own methods
- * are not treated as incoming RPC calls. The scope is not an invocation: an instrumented handler that
- * this work calls still forks a scope of its own. No flush follows the constructor, so its telemetry is
- * sent at once and kept alive by the `waitUntil` of the Durable Object.
+ * are not treated as incoming RPC calls.
  */
-export function withConstructionIsolationScope<T>(callback: () => T, context?: ExecutionContextCompat): T {
+export function withUnflushedIsolationScope<T>(callback: () => T, context?: ExecutionContextCompat): T {
   if (getIsolationScope() !== getDefaultIsolationScope()) {
     return callback();
   }
 
   return withIsolationScope(scope => {
-    constructionScopes.add(scope);
+    unflushedScopes.add(scope);
     setInvocationState(scope, { ctx: context, flushPointReached: true });
     return callback();
   });
@@ -42,7 +44,7 @@ export function withConstructionIsolationScope<T>(callback: () => T, context?: E
  *
  * The AsyncLocalStorage strategy hands the default isolation scope back whenever no invocation is in
  * flight, and a forked one while inside `withIsolationScope`. Reference-comparing against the default
- * and the construction scopes (see {@link withConstructionIsolationScope}) is therefore enough to tell
+ * and the unflushed scopes (see {@link withUnflushedIsolationScope}) is therefore enough to tell
  * the two cases apart. The stack fallback does not fork, so it reports the default scope even inside an
  * invocation; there the fork degrades to a no-op, which the stack strategy tolerates. This matches the
  * approach used by `patchEventHandler` in Nuxt.
@@ -50,7 +52,7 @@ export function withConstructionIsolationScope<T>(callback: () => T, context?: E
 export function withInvocationIsolationScope<T>(callback: (scope: Scope) => T, context?: ExecutionContextCompat): T {
   const isolationScope = getIsolationScope();
 
-  const isEntryPoint = isolationScope === getDefaultIsolationScope() || constructionScopes.has(isolationScope);
+  const isEntryPoint = isolationScope === getDefaultIsolationScope() || unflushedScopes.has(isolationScope);
   const newIsolationScope = isEntryPoint ? isolationScope.clone() : isolationScope;
 
   if (isEntryPoint) {
