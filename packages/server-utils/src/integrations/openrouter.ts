@@ -2,17 +2,12 @@ import * as diagnosticsChannel from '../utils/diagnosticsChannel';
 import type { IntegrationFn, Span } from '@sentry/core';
 import { defineIntegration, startInactiveSpan } from '@sentry/core';
 import { getGenAiSpanOp, markCancelledIfAborted, resolveGenAiCallRecording } from '../ai/core/utils';
+import { getFetchOptionsRequestSignal } from '../ai/core/request-signal';
 import { type GenAiSpanResult, runGenAiSpanEnd, runGenAiSpanStart } from '../ai/core/span-hooks';
 import { OPENROUTER_INTEGRATION_NAME } from '../ai/openrouter/constants';
 import { instrumentChatStream } from '../ai/openrouter/streaming';
 import type { OpenRouterCallInfo, OpenRouterOptions } from '../ai/openrouter/types';
-import {
-  addResponseAttributes,
-  extractRequestAttributes,
-  getChatRequest,
-  getOpenRouterRequestSignal,
-  getSpanName,
-} from '../ai/openrouter/utils';
+import { addResponseAttributes, extractRequestAttributes, getChatRequest, getSpanName } from '../ai/openrouter/utils';
 import { shouldSkipAiProviderSpan } from '../ai/pi-ai/providers';
 import type { OrchestrionChannelContext } from '../orchestrion/types';
 import { CHANNELS } from '../orchestrion/channels';
@@ -44,7 +39,7 @@ function instrumentOpenRouter(options: OpenRouterOptions): void {
     {
       beforeSpanEnd: (span, data) => {
         if ('error' in data) {
-          markCancelledIfAborted(span, getOpenRouterRequestSignal(data.arguments?.[1]));
+          markCancelledIfAborted(span, getFetchOptionsRequestSignal(data.arguments?.[1]));
         }
         addResponseAttributes(span, data.result, !!data._sentryRecordOutputs);
         data._sentryOnSpanEnd?.('error' in data ? { error: data.error } : { response: data.result });
@@ -56,7 +51,7 @@ function instrumentOpenRouter(options: OpenRouterOptions): void {
           data.result,
           span,
           !!data._sentryRecordOutputs,
-          getOpenRouterRequestSignal(data.arguments?.[1]),
+          getFetchOptionsRequestSignal(data.arguments?.[1]),
           result => data._sentryOnSpanEnd?.(result),
         ),
     },
