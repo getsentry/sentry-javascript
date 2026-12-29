@@ -227,7 +227,7 @@ export function spanToStaticSpanJSON(span: Span): SpanJSON {
 
 /**
  * Convert a span to a JSON representation.
- * Do not change the returned `attributes`, as they can be the attributes of the span itself.
+ * Do not mutate the returned `attributes`, as they can be the attributes of the span itself.
  */
 export function spanToJSON(span: Span): StreamedSpanJSON {
   if (spanIsSentrySpan(span)) {
