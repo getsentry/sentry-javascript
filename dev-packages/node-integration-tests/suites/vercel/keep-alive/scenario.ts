@@ -34,7 +34,8 @@ function loggingTransport(_options: BaseTransportOptions): Transport {
 }
 
 // Cases: `default`, `no-tracing` (no `tracesSampleRate`), `head` (HEAD requests never get a server span),
-// `slow` (the handler responds late) and `late-root` (the root span ends after the response closes).
+// `slow` (the handler responds late), `late-root` (the root span ends after the response closes) and `remote-parent`
+// (trace headers but no server span, so the active span is the remote parent, as in a Next.js proxy).
 const testCase = process.env.TEST_CASE || 'default';
 
 Sentry.init({
@@ -43,7 +44,9 @@ Sentry.init({
   enableLogs: true,
   traceLifecycle: process.env.TRACE_LIFECYCLE === 'stream' ? 'stream' : 'static',
   transport: loggingTransport,
-  integrations: testCase === 'late-root' ? [Sentry.httpIntegration({ spans: false })] : [],
+  enableOpenTelemetrySetup: testCase === 'remote-parent',
+  integrations:
+    testCase === 'late-root' || testCase === 'remote-parent' ? [Sentry.httpIntegration({ spans: false })] : [],
 });
 
 const server = http.createServer(async (_req, res) => {
@@ -109,7 +112,9 @@ server.listen(0, async () => {
   await new Promise<void>(resolve => {
     const socket = net.connect(port, 'localhost', () => {
       socket.write(
-        `${testCase === 'head' ? 'HEAD' : 'GET'} / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n`,
+        `${testCase === 'head' ? 'HEAD' : 'GET'} / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n${
+          testCase === 'remote-parent' ? 'sentry-trace: 12345678901234567890123456789012-1234567890123456-0\r\n' : ''
+        }\r\n`,
       );
     });
     socket.resume();
@@ -117,8 +122,10 @@ server.listen(0, async () => {
   });
 
   // The freeze: only what was registered in time keeps the instance alive.
+  const closedAt = performance.now();
   await Promise.all(registered);
+  const reachedTimeout = performance.now() - closedAt > 1500;
   // eslint-disable-next-line no-console
-  console.log(`WAITUNTIL registered=${registered.length} late=${late}`);
+  console.log(`WAITUNTIL registered=${registered.length} late=${late} reachedTimeout=${reachedTimeout}`);
   process.exit(0);
 });

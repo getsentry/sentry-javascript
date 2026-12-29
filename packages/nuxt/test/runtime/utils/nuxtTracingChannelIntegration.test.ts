@@ -250,6 +250,7 @@ describe('nuxtTracingChannelIntegration', () => {
       { description: 'a 503 error with the deprecated `statusCode`', error: { statusCode: 503 } },
       { description: 'a 299 status', error: { status: 299 } },
       { description: 'a 500 status', error: { status: 500 } },
+      { description: 'a 401 from an upstream API that Nuxt wraps', error: { status: 401, unhandled: true } },
     ])('sets the error status when the payload has $description', async ({ error }) => {
       const spans = await render({ ssrContext: { error: false, payload: { error } }, streaming: false });
 

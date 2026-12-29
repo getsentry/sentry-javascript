@@ -16,10 +16,10 @@ import { registerPrepareSpanScope, setOpenTelemetryContextAsyncContextStrategy }
 import { forwardTunnelRequest, setTunnelDefaults } from '@sentry/core/server';
 import { ATTR_NEXT_SPAN_TYPE } from '../common/nextSpanAttributes';
 import { getInjectedBasePath } from '../common/utils/basePath';
-import { isTunnelRouteSpan } from '../common/utils/dropMiddlewareTunnelRequests';
+import { isTunnelRouteSpan } from '../common/server/utils/dropMiddlewareTunnelRequests';
 import { getTunnelRouteServerOptions } from '../common/utils/tunnelPathnameMatch';
 import { dropReactControlFlowErrorsEventProcessor } from '../common/utils/dropReactControlFlowErrors';
-import { markAsyncContextOwnedByNextjsCloudflare } from '../common/utils/responseEnd';
+import { markAsyncContextOwnedByNextjsCloudflare } from '../common/server/utils/responseEnd';
 import { NextSentryPropagator } from '../server/nextSentryPropagator';
 import { prepareSafeIdGeneratorContext } from '../server/prepareSafeIdGeneratorContext';
 import { getGlobalTracerProvider, markPrerendersOnTracerProvider } from '../server/prerenderContext';

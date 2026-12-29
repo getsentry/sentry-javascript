@@ -1,7 +1,7 @@
 import type { Span, Tracer, TracerProvider } from '@opentelemetry/api';
 import { trace } from '@opentelemetry/api';
 import type { Scope } from '@sentry/core';
-import { getIsolationScope } from '@sentry/core';
+import { getIsolationScope, withIsolationScope } from '@sentry/core';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ATTR_NEXT_SPAN_TYPE } from '../../src/common/nextSpanAttributes';
 import { init } from '../../src/edge';
@@ -47,6 +47,16 @@ describe('isolateRequestsOnTracerProvider', () => {
     });
 
     expect(isolationScopes[1]).toBe(isolationScopes[0]);
+  });
+
+  it('keeps the isolation scope of a request that is already isolated', () => {
+    withIsolationScope(isolationScope => {
+      const isolationScopeInsideSpan = tracer.startActiveSpan('request', spanOptions('BaseServer.handleRequest'), () =>
+        getIsolationScope(),
+      );
+
+      expect(isolationScopeInsideSpan).toBe(isolationScope);
+    });
   });
 
   it('does not fork the isolation scope for other span types', () => {

@@ -1,5 +1,6 @@
 import { SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { _INTERNAL_safeDateNow, defineIntegration, metrics } from '@sentry/core';
+import { _INTERNAL_safeUnref } from '@sentry/core/server';
 
 const INTEGRATION_NAME = 'DenoRuntimeMetrics' as const;
 const DEFAULT_INTERVAL_MS = 30_000;
@@ -77,7 +78,7 @@ export const denoRuntimeMetricsIntegration = defineIntegration((options: DenoRun
     ...options.collect,
   };
 
-  let intervalId: number | undefined;
+  let intervalId: ReturnType<typeof setInterval> | undefined;
   let prevFlushTime: number = 0;
 
   const METRIC_ATTRIBUTES_BYTE = { unit: 'byte', attributes: { [SENTRY_ORIGIN]: 'auto.deno.runtime_metrics' } };
@@ -120,10 +121,7 @@ export const denoRuntimeMetricsIntegration = defineIntegration((options: DenoRun
       if (intervalId) {
         clearInterval(intervalId);
       }
-      // setInterval in Deno returns a number at runtime (global API, not node:timers).
-      // @types/node in the monorepo overrides the global type to NodeJS.Timeout, so we cast.
-      intervalId = setInterval(collectMetrics, collectionIntervalMs) as unknown as number;
-      Deno.unrefTimer(intervalId);
+      intervalId = _INTERNAL_safeUnref(setInterval(collectMetrics, collectionIntervalMs));
     },
 
     teardown(): void {

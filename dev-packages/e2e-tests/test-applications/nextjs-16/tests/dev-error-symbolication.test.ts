@@ -28,4 +28,8 @@ test('should have symbolicated dev errors', async ({ page }) => {
       post_context: ['       }}', '     >', '       click to throw error'],
     }),
   );
+
+  const reactFrame = errorEventFrames?.find(frame => frame.function === 'executeDispatch');
+  expect(reactFrame?.filename).toContain('/node_modules/next/dist/compiled/react-dom/');
+  expect(reactFrame?.in_app).toBe(false);
 });

@@ -55,7 +55,6 @@ export async function makeCustomSentryVitePlugins(
   warnOnConflictingSourceMapOptions(options?.sourcemaps);
 
   const defaultPluginOptions: SentryVitePluginOptions = {
-    release: { name: releaseName },
     _metaOptions: {
       telemetry: {
         metaFramework: 'sveltekit',
@@ -74,8 +73,8 @@ export async function makeCustomSentryVitePlugins(
     ...defaultPluginOptions,
     ...options,
     release: {
-      ...defaultPluginOptions.release,
       ...options?.release,
+      name: options?.release?.name ?? releaseName,
     },
     sourcemaps: {
       ...options?.sourcemaps,

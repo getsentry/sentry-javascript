@@ -1,9 +1,10 @@
-import { captureException, SPAN_STATUS_ERROR } from '@sentry/core';
+import { captureException, getCapturedScopesOnSpan, SPAN_STATUS_ERROR, withScope } from '@sentry/core';
 import type { Span } from '@sentry/core';
 import { getToolCallKey } from '../core/streaming-tool-calls';
 import type { GenAiSpanResult } from '../core/span-hooks';
 import { endStreamSpan, getErrorStatus } from '../core/utils';
 import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
+import { patchStreamInPlace } from '../core/patch-stream-in-place';
 import { traceStream } from '../core/trace-stream';
 import { RESPONSE_EVENT_TYPES } from './constants';
 import type {
@@ -285,7 +286,26 @@ export function instrumentStream<T>(
         span.setStatus(getErrorStatus(abortSignal));
       }
       const allToolCalls = [...state.chatCompletionToolCalls.values(), ...state.responsesApiToolCalls];
-      endStreamSpan(span, { ...state, toolCalls: allToolCalls }, recordOutputs, () => beforeSpanEnd?.(result));
+      // On Workers, a returned stream can end outside the request's async context, where there is no client.
+      withScope(getCapturedScopesOnSpan(span).scope, () =>
+        endStreamSpan(span, { ...state, toolCalls: allToolCalls }, recordOutputs, () => beforeSpanEnd?.(result)),
+      );
     },
+  );
+}
+
+/**
+ * Patches a streamed result in place, so the caller keeps the SDK's `Stream` with its `controller`, `tee()` and
+ * `toReadableStream()`. Returns `false` when the result is not a stream, which leaves ending the span to the caller.
+ */
+export function instrumentStreamInPlace(
+  result: unknown,
+  span: Span,
+  recordOutputs: boolean,
+  abortSignal: AbortSignal | undefined,
+  beforeSpanEnd?: (result: GenAiSpanResult<never>) => void,
+): boolean {
+  return patchStreamInPlace(result, source =>
+    instrumentStream(source, span, recordOutputs, abortSignal, beforeSpanEnd),
   );
 }

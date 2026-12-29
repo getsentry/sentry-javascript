@@ -15,9 +15,7 @@ async function run() {
         query: '{hello}',
       });
 
-      setTimeout(() => {
-        server.stop();
-      }, 500);
+      await server.stop();
     },
   );
 }

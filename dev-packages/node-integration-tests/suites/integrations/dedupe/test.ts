@@ -24,6 +24,25 @@ describe('Dedupe integration', () => {
       .completed();
   });
 
+  test('compares all linked errors of an event', async () => {
+    await createRunner(__dirname, 'scenario-linked-errors.ts')
+      .unignore('client_report')
+      // Event processing is async, so on Bun a later event can be sent before an earlier one.
+      .unordered()
+      .expect({ event: { exception: { values: [{ value: 'shared cause' }, { value: 'first error' }] } } })
+      .expect({ event: { exception: { values: [{ value: 'shared cause' }, { value: 'second error' }] } } })
+      // Same errors, but captured in two different places.
+      .expect({ event: { exception: { values: [{ value: 'cause without frames' }, { value: 'same message' }] } } })
+      .expect({ event: { exception: { values: [{ value: 'cause without frames' }, { value: 'same message' }] } } })
+      .expect({
+        client_report: {
+          discarded_events: [{ category: 'error', quantity: 1, reason: 'event_processor' }],
+        },
+      })
+      .start()
+      .completed();
+  });
+
   test('sends duplicate events when the integration is removed', async () => {
     await createRunner(__dirname, 'scenario-without-dedupe.ts')
       .expect({ event: { exception: { values: [{ type: 'Error', value: 'duplicate error' }] } } })

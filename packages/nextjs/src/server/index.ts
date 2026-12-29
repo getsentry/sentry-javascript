@@ -22,7 +22,7 @@ import { ATTR_NEXT_SPAN_TYPE } from '../common/nextSpanAttributes';
 import { getInjectedBasePath } from '../common/utils/basePath';
 import { devErrorSymbolicationEventProcessor } from '../common/devErrorSymbolicationEventProcessor';
 import { dropReactControlFlowErrorsEventProcessor } from '../common/utils/dropReactControlFlowErrors';
-import { getTunnelRouteIgnoreSpans } from '../common/utils/dropMiddlewareTunnelRequests';
+import { getTunnelRouteIgnoreSpans } from '../common/server/utils/dropMiddlewareTunnelRequests';
 import { getTunnelRouteServerOptions } from '../common/utils/tunnelPathnameMatch';
 import { isBuild } from '../common/utils/isBuild';
 import {
@@ -30,7 +30,8 @@ import {
   isAsyncContextOwnedByNextjsCloudflare,
   isCloudflareWaitUntilAvailable,
   setCloudflareWorkerRelease,
-} from '../common/utils/responseEnd';
+} from '../common/server/utils/responseEnd';
+import { isolateRequestsOnTracerProvider } from '../edge/isolateRequestsOnTracerProvider';
 import { showCodingAgentHint } from './agentHint';
 import { distDirRewriteFramesIntegration } from './distDirRewriteFramesIntegration';
 import { registerNextSentryPropagator } from './nextSentryPropagator';
@@ -43,8 +44,6 @@ export * from '@sentry/node';
 // Explicitly re-export so these are statically detectable by turbopack
 export { pinoIntegration, vercelAIIntegration } from '@sentry/node';
 export { serveTunnelIntegration } from './serveTunnel';
-
-export { captureUnderscoreErrorException } from '../common/pages-router-instrumentation/_error';
 
 // Override core span methods with Next.js-specific implementations that support Cache Components
 export { startSpan, startSpanManual, startInactiveSpan } from '../common/utils/nextSpan';
@@ -224,6 +223,8 @@ export function init(userOptions: NodeOptions): NodeClient | undefined {
   // provider and propagator.
   if (client?.traceProvider) {
     registerNextSentryPropagator(client.traceProvider);
+    // On a serverless cold start, `init` runs inside the first request, too late for the HTTP integration to isolate it.
+    isolateRequestsOnTracerProvider(client.traceProvider);
   }
 
   // On the client, not the global scope, so a later `init()` after
@@ -271,8 +272,9 @@ export function init(userOptions: NodeOptions): NodeClient | undefined {
 }
 
 export * from '../common';
+export * from '../common/server';
 
-export { wrapApiHandlerWithSentry } from '../common/pages-router-instrumentation/wrapApiHandlerWithSentry';
+export { wrapApiHandlerWithSentry } from '../common/server/pages-router-instrumentation/wrapApiHandlerWithSentry';
 
 // For apps that set up OpenTelemetry themselves (`enableOpenTelemetrySetup: false`), which otherwise
 // write the trace meta tags of a prerendered shell with the propagator they registered.

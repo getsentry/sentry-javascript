@@ -1,6 +1,6 @@
 import * as SentryCore from '@sentry/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { wrapMiddlewareWithSentry } from '../../src/common/wrapMiddlewareWithSentry';
+import { wrapMiddlewareWithSentry } from '../../src/common/server/wrapMiddlewareWithSentry';
 
 describe('wrapMiddlewareWithSentry', () => {
   beforeEach(() => {

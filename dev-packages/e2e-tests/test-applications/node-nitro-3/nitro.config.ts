@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
-import { sentryNitro } from '@sentry/node/nitro';
 import { defineConfig } from 'nitro';
+import { sentryNitro } from './sentry-nitro.ts';
 
 // `E2E_SENTRY_SETUP=vite` sets Sentry up with `sentryVitePlugin` alone, see `vite.config.ts`.
 export default defineConfig({
@@ -18,6 +18,9 @@ export default defineConfig({
             debug: true,
           }),
         ],
+  // The prerenderer runs the server on Node, also in the Deno builds, where `init()` from `@sentry/deno` throws.
+  prerender: { routes: ['/api/test-prerender'] },
+  devServer: { runner: process.env.E2E_DEV_RUNNER },
   experimental: { tasks: true },
   // Nitro's default in-memory cache does not go through unstorage, which publishes the channels for cache spans.
   cache: { driver: 'kv' },
@@ -30,6 +33,8 @@ export default defineConfig({
     '/api/test-error-ignored': './server/api/test-error-ignored.ts',
     '/api/test-generic-pool': './server/api/test-generic-pool.ts',
     '/api/test-param/:id': './server/api/test-param/[id].ts',
+    '/api/test-param-error/:id': './server/api/test-param-error/[id].ts',
+    '/api/test-prerender': './server/api/test-prerender.ts',
     '/api/test-static': './server/api/test-static.ts',
     '/api/test-task-error': './server/api/test-task-error.ts',
     '/api/test-task-error-ignored': './server/api/test-task-error-ignored.ts',

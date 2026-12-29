@@ -13,10 +13,9 @@ export default [
   orchestrionRuntimeHook,
   ...makeNPMConfigVariants(
     makeBaseNPMConfig({
-      // `src/plugin.ts` backs the `@sentry/bun/plugin` subpath (the orchestrion
-      // `bun build` plugin). It isn't reachable from `src/index.ts`, so we list it
-      // as a separate entrypoint to get both ESM and CJS builds.
-      entrypoints: ['src/index.ts', 'src/plugin.ts'],
+      // The `@sentry/bun/{plugin,vite,nitro}` subpaths aren't reachable from `src/index.ts`,
+      // so they are separate entrypoints, to get both ESM and CJS builds.
+      entrypoints: ['src/index.ts', 'src/plugin.ts', 'src/vite.ts', 'src/nitro.ts'],
     }),
   ),
 ];

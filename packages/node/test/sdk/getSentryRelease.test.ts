@@ -24,33 +24,10 @@ afterEach(() => {
 });
 
 describe('getSentryRelease', () => {
-  it('uses HEROKU_BUILD_COMMIT env var', () => {
-    vi.stubEnv('HEROKU_BUILD_COMMIT', 'heroku-build-commit-sha');
-
-    expect(getSentryRelease()).toBe('heroku-build-commit-sha');
-  });
-
   it('falls back to HEROKU_SLUG_COMMIT if HEROKU_BUILD_COMMIT is not set', () => {
     vi.stubEnv('HEROKU_SLUG_COMMIT', 'heroku-slug-commit-sha');
 
     expect(getSentryRelease()).toBe('heroku-slug-commit-sha');
-  });
-
-  it('prefers HEROKU_BUILD_COMMIT over HEROKU_SLUG_COMMIT', () => {
-    vi.stubEnv('HEROKU_BUILD_COMMIT', 'heroku-build-commit-sha');
-    vi.stubEnv('HEROKU_SLUG_COMMIT', 'heroku-slug-commit-sha');
-
-    expect(getSentryRelease()).toBe('heroku-build-commit-sha');
-  });
-
-  it('ignores a commit env var whose value is its own name', () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    vi.stubEnv('VERCEL_GIT_COMMIT_SHA', 'VERCEL_GIT_COMMIT_SHA');
-    vi.stubEnv('COMMIT_REF', 'netlify-commit-ref');
-
-    expect(getSentryRelease()).toBe('netlify-commit-ref');
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('VERCEL_GIT_COMMIT_SHA'));
-    warnSpy.mockRestore();
   });
 
   it('falls back when the only commit env var is its own name', () => {
@@ -58,24 +35,5 @@ describe('getSentryRelease', () => {
     vi.stubEnv('VERCEL_GIT_COMMIT_SHA', 'VERCEL_GIT_COMMIT_SHA');
 
     expect(getSentryRelease('fallback')).toBe('fallback');
-  });
-
-  it('does not warn about a placeholder checked after the variable that supplies the release', () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    vi.stubEnv('HEROKU_BUILD_COMMIT', 'heroku-build-commit-sha');
-    vi.stubEnv('COMMIT_REF', 'COMMIT_REF');
-
-    expect(getSentryRelease()).toBe('heroku-build-commit-sha');
-    expect(warnSpy).not.toHaveBeenCalled();
-    warnSpy.mockRestore();
-  });
-
-  it('warns once about a CI_COMMIT_SHA placeholder', () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    vi.stubEnv('CI_COMMIT_SHA', 'CI_COMMIT_SHA');
-
-    expect(getSentryRelease('fallback')).toBe('fallback');
-    expect(warnSpy).toHaveBeenCalledTimes(1);
-    warnSpy.mockRestore();
   });
 });

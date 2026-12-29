@@ -11,7 +11,7 @@
     "test:assert": "TEST_ENV=production playwright test && TEST_ENV=development playwright test"
   },
   "dependencies": {
-    "@sentry/solidstart": "latest || *",
+    "@sentry/solidstart": "file:../../packed/sentry-solidstart-packed.tgz",
     "nitro": "3.0.260610-beta"
   },
   "devDependencies": {

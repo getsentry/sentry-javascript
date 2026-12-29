@@ -1,4 +1,10 @@
-import { CONTRACTORS, getJuniorRequesters, JUNIOR_LOGIN, TEAM_SLUG } from './junior-requesters.mjs';
+import {
+  CONTRACTORS,
+  getJuniorRequesters,
+  isRequestedByAutomation,
+  JUNIOR_LOGIN,
+  TEAM_SLUG,
+} from './junior-requesters.mjs';
 
 export const TEAM_REVIEW_LABEL = 'Waiting for: Team Review';
 // Only the app that clears the label after a qualifying review may remove it.
@@ -16,7 +22,8 @@ const isTrusted = (trusted, login) => trusted.some(trustedLogin => sameLogin(tru
 
 /**
  * Junior opens PRs as a bot, so whoever asked for one can approve it. Unless every requester is on the SDK team or a
- * contractor, the PR gets a label that blocks merging until the team or a contractor approves it.
+ * contractor, the PR gets a label that blocks merging until the team or a contractor approves it. PRs that only
+ * automations asked for have no requester, so they don't get the label.
  */
 export async function labelJuniorPrForTeamReview({ github, context, core }) {
   const { owner, repo } = context.repo;
@@ -24,6 +31,11 @@ export async function labelJuniorPrForTeamReview({ github, context, core }) {
 
   const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number });
   if (pr.user.login !== JUNIOR_LOGIN) {
+    return;
+  }
+
+  if (isRequestedByAutomation(pr.body)) {
+    core.info('Requested by an automation, no team review needed.');
     return;
   }
 

@@ -25,6 +25,43 @@
       }
     },
     {
+      "files": ["src/index.client.ts", "src/client/**", "src/common/**"],
+      "excludeFiles": ["src/common/server/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^@sentry/(bun|bundler-plugins|deno|node|opentelemetry|server-runtime-injection|server-utils|vercel-edge)(/.*)?$",
+                "allowTypeImports": true,
+                "message": "The client bundle can reach this file, so it must not import server-only code. Move the code that needs it to `src/common/server`."
+              },
+              {
+                "group": [
+                  "**/server",
+                  "**/server/**",
+                  "**/edge",
+                  "**/edge/**",
+                  "**/cloudflare",
+                  "**/cloudflare/**",
+                  "**/config",
+                  "**/config/**"
+                ],
+                "allowTypeImports": true,
+                "message": "The client bundle can reach this file, so it must not import server-only code. Move the code that needs it to `src/common/server`."
+              },
+              {
+                "regex": "^(node:.+|(assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(/.*)?)$",
+                "allowTypeImports": true,
+                "message": "The client bundle can reach this file, so it must not import server-only code. Move the code that needs it to `src/common/server`."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["test/**/*.ts", "test/**/*.tsx"],
       "rules": {
         "sdk/no-unsafe-random-apis": "off"

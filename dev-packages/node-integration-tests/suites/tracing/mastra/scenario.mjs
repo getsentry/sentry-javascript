@@ -26,6 +26,7 @@ function startMockProvider(responses) {
           message: {
             role: 'assistant',
             content: response.content ?? null,
+            reasoning_content: response.reasoning,
             ...(response.toolCalls ? { tool_calls: response.toolCalls } : {}),
           },
         },
@@ -45,6 +46,7 @@ const provider = startMockProvider([
   {
     id: 'chatcmpl-1',
     content: 'It is 22C in Berlin.',
+    reasoning: 'Check the forecast.',
     usage: { prompt_tokens: 12, completion_tokens: 7, total_tokens: 19 },
   },
 ]);
