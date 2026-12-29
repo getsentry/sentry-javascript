@@ -2,9 +2,10 @@ import type { Span, SpanAttributeValue } from '@sentry/core';
 import { isObjectLike, stringify } from '@sentry/core';
 import {
   GEN_AI_COST_TOTAL_TOKENS,
+  GEN_AI_EMBEDDINGS_INPUT,
   GEN_AI_INPUT_MESSAGES,
-  GEN_AI_OPERATION_NAME,
   GEN_AI_OUTPUT_MESSAGES,
+  GEN_AI_OPERATION_NAME,
   GEN_AI_PROVIDER_NAME,
   GEN_AI_REQUEST_FREQUENCY_PENALTY,
   GEN_AI_REQUEST_MAX_TOKENS,
@@ -22,25 +23,35 @@ import {
   GEN_AI_USAGE_REASONING_OUTPUT_TOKENS,
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
-import { GEN_AI_REQUEST_STREAM_ATTRIBUTE } from '../core/gen-ai-attributes';
+import { getEvaluationInputMessages, getEvaluationOutputMessages } from '../core/decide';
+import {
+  GEN_AI_REQUEST_DIMENSIONS_ATTRIBUTE,
+  GEN_AI_REQUEST_ENCODING_FORMAT_ATTRIBUTE,
+  GEN_AI_REQUEST_STREAM_ATTRIBUTE,
+} from '../core/gen-ai-attributes';
 import type { GenAiOutputMessage } from '../core/utils';
 import { contentToString } from '../core/message-content';
 import {
   extractSystemInstructions,
   getErrorStatus,
   getTokenUsageAttributes,
+  mapObjectValues,
   setOutputMessagesAttribute,
 } from '../core/utils';
 import { OPENROUTER_ORIGIN, OPENROUTER_PROVIDER_NAME } from './constants';
+import { withoutInlineMedia } from './media';
 import { toResponsesInputMessages, toResponsesOutputParts } from './responses-messages';
 
 /**
- * Reads the request body from the first argument of a `send` method. The SDK nests the body under a key such as
+ * Reads the request body from the first argument of an SDK method. The SDK nests the body under a key such as
  * `chatRequest`, next to the request headers.
  */
-export function getRequestBody(args: unknown[] | undefined, key: string): Record<string, unknown> | undefined {
+export function getRequestBody(args: unknown[] | undefined, keys: string[]): Record<string, unknown> | undefined {
   const request = args?.[0];
-  return isObjectLike(request) && isObjectLike(request[key]) ? request[key] : undefined;
+  if (!isObjectLike(request)) {
+    return undefined;
+  }
+  return keys.map(key => request[key]).find(isObjectLike);
 }
 
 /** Builds the span name. A request without a model leaves it out, as OpenRouter then picks the account default. */
@@ -80,7 +91,18 @@ export function extractRequestAttributes(
   }
   if (typeof request.seed === 'number') attributes[GEN_AI_REQUEST_SEED] = request.seed;
 
-  if (recordInputs) {
+  if (operationName === 'embeddings') {
+    Object.assign(attributes, getEmbeddingsAttributes(request, recordInputs));
+  } else if (operationName === 'decide') {
+    if (recordInputs) {
+      attributes[GEN_AI_INPUT_MESSAGES] = getEvaluationInputMessages({
+        state: withoutInlineMedia(request.state),
+        questions: withoutInlineMedia(
+          isObjectLike(request.questions) ? mapObjectValues(request.questions, toWireQuestion) : request.questions,
+        ),
+      });
+    }
+  } else if (recordInputs) {
     if (Array.isArray(request.tools) && request.tools.length > 0) {
       attributes[GEN_AI_TOOL_DEFINITIONS] = stringify(request.tools);
     }
@@ -110,7 +132,20 @@ export function extractRequestAttributes(
   return attributes as Record<string, SpanAttributeValue>;
 }
 
-/** Records a chat completion or a Responses API response as the SDK returns it, with camelCase fields. */
+function getEmbeddingsAttributes(request: Record<string, unknown>, recordInputs: boolean): Record<string, unknown> {
+  const attributes: Record<string, unknown> = {};
+  if (typeof request.dimensions === 'number') attributes[GEN_AI_REQUEST_DIMENSIONS_ATTRIBUTE] = request.dimensions;
+  if (typeof request.encodingFormat === 'string') {
+    attributes[GEN_AI_REQUEST_ENCODING_FORMAT_ATTRIBUTE] = request.encodingFormat;
+  }
+  const { input } = request;
+  if (recordInputs && input != null && input !== '' && !(Array.isArray(input) && input.length === 0)) {
+    attributes[GEN_AI_EMBEDDINGS_INPUT] = stringify(withoutInlineMedia(input), String);
+  }
+  return attributes;
+}
+
+/** Records the response of a method as the SDK returns it, with camelCase fields except in decision answers. */
 export function addResponseAttributes(span: Span, result: unknown, recordOutputs: boolean): void {
   if (!isObjectLike(result)) {
     return;
@@ -130,6 +165,19 @@ export function addResponseAttributes(span: Span, result: unknown, recordOutputs
     return;
   }
 
+  // A decision answers each question of the request, keyed like the questions.
+  if (isObjectLike(result.answers)) {
+    // A score answer's `legend` returns a criterion that is an image as the image part.
+    const outputMessages = recordOutputs
+      ? getEvaluationOutputMessages(withoutInlineMedia(mapObjectValues(result.answers, toWireAnswer)))
+      : undefined;
+    if (outputMessages) {
+      attrs[GEN_AI_OUTPUT_MESSAGES] = outputMessages;
+    }
+    span.setAttributes(attrs);
+    return;
+  }
+
   const choices = Array.isArray(result.choices) ? result.choices.filter(isObjectLike) : [];
 
   const finishReasons = choices
@@ -144,6 +192,39 @@ export function addResponseAttributes(span: Span, result: unknown, recordOutputs
   if (recordOutputs) {
     setOutputMessagesAttribute(span, choices.map(toOutputMessage));
   }
+}
+
+// The SDK takes and returns some decision fields in camelCase, but the conventions use the field names of the API.
+function toWireQuestion(question: Record<string, unknown>): Record<string, unknown> {
+  // The `criteria` keys of other questions, such as `choice`, are the caller's option names.
+  const isExtract = typeof question.type === 'string' && /^(multi_)?extract_/.test(question.type);
+  return isExtract && isObjectLike(question.criteria) && 'nullThreshold' in question.criteria
+    ? { ...question, criteria: renameKeys(question.criteria, { nullThreshold: 'null_threshold' }) }
+    : question;
+}
+
+const WIRE_ANSWER_KEYS: Record<string, string> = {
+  pNull: 'p_null',
+  spellConfidence: 'spell_confidence',
+  pAbove: 'p_above',
+  pBelow: 'p_below',
+};
+
+function toWireAnswer(answer: Record<string, unknown>): Record<string, unknown> {
+  const wire = renameKeys(answer, WIRE_ANSWER_KEYS);
+  if (Array.isArray(wire.steps)) {
+    wire.steps = wire.steps.map(step => (isObjectLike(step) ? renameKeys(step, WIRE_ANSWER_KEYS) : step));
+  }
+  if (Array.isArray(wire.evidence)) {
+    wire.evidence = wire.evidence.map(item =>
+      isObjectLike(item) ? renameKeys(item, { nativeSources: 'native_sources' }) : item,
+    );
+  }
+  return wire;
+}
+
+function renameKeys(record: Record<string, unknown>, names: Record<string, string>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(record).map(([key, value]) => [names[key] ?? key, value]));
 }
 
 /** A Responses API response lists its text and tool calls as output items, and reports how it ended as `status`. */
