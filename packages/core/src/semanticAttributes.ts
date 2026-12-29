@@ -107,6 +107,14 @@ export const SEMANTIC_ATTRIBUTE_USER_IP_ADDRESS = 'user.ip_address';
 export const SEMANTIC_ATTRIBUTE_USER_USERNAME = 'user.name';
 
 /**
+ * @deprecated This is no longer set or read by the SDK and will be removed in v12.
+ *
+ * @internal
+ * @hidden
+ */
+export const SEMANTIC_ATTRIBUTE_SENTRY_CUSTOM_SPAN_NAME = 'sentry.custom_span_name';
+
+/**
  * The id of the profile that this span occurred in.
  * @deprecated Use `SENTRY_PROFILE_ID` from `@sentry/conventions/attributes` instead.
  */
