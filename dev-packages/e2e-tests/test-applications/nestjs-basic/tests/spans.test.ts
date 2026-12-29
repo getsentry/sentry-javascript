@@ -206,6 +206,37 @@ test('Sends streamed spans for an API route', async ({ baseURL }) => {
   expect(findSpan(spans, 'child-span')).toEqual(manualSpan(segmentSpan, 'child-span', testSpan!.span_id));
 });
 
+test.describe('middleware bound with exclude()', () => {
+  async function middlewareSpanNames(baseURL: string | undefined, route: string, spec: string): Promise<string[]> {
+    const spansPromise = collectSpansOfRequest(`GET /test-middleware-exclude/${route}`, spec);
+
+    const response = await fetch(`${baseURL}/test-middleware-exclude/${route}?spec=${spec}`);
+    expect(response.status).toBe(200);
+
+    return (await spansPromise).map(span => span.name).filter(name => name.endsWith('ExcludeMiddleware'));
+  }
+
+  test('@Injectable() middleware gets one span on a route that is not excluded', async ({ baseURL }) => {
+    const names = await middlewareSpanNames(baseURL, 'included', 'decorated-included');
+    expect(names.filter(name => name === 'DecoratedExcludeMiddleware')).toHaveLength(1);
+  });
+
+  test('@Injectable() middleware gets no span on an excluded route', async ({ baseURL }) => {
+    const names = await middlewareSpanNames(baseURL, 'excluded', 'decorated-excluded');
+    expect(names.filter(name => name === 'DecoratedExcludeMiddleware')).toHaveLength(0);
+  });
+
+  test('middleware without @Injectable() gets one span on a route that is not excluded', async ({ baseURL }) => {
+    const names = await middlewareSpanNames(baseURL, 'included', 'undecorated-included');
+    expect(names.filter(name => name === 'UndecoratedExcludeMiddleware')).toHaveLength(1);
+  });
+
+  test('middleware without @Injectable() gets no span on an excluded route', async ({ baseURL }) => {
+    const names = await middlewareSpanNames(baseURL, 'excluded', 'undecorated-excluded');
+    expect(names.filter(name => name === 'UndecoratedExcludeMiddleware')).toHaveLength(0);
+  });
+});
+
 test('API route trace includes nest middleware span. Spans created in and after middleware are nested correctly', async ({
   baseURL,
 }) => {
