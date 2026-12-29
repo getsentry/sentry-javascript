@@ -32,70 +32,6 @@ describe('MCP Server Error Capture', () => {
       });
     });
 
-    it('should capture transport errors', () => {
-      const error = new Error('Connection failed');
-
-      captureError(error, 'transport');
-
-      expect(captureExceptionSpy).toHaveBeenCalledWith(error, {
-        mechanism: {
-          type: 'auto.ai.mcp_server',
-          handled: false,
-          data: {
-            error_type: 'transport',
-          },
-        },
-      });
-    });
-
-    it('should capture protocol errors', () => {
-      const error = new Error('Invalid JSON-RPC request');
-
-      captureError(error, 'protocol');
-
-      expect(captureExceptionSpy).toHaveBeenCalledWith(error, {
-        mechanism: {
-          type: 'auto.ai.mcp_server',
-          handled: false,
-          data: {
-            error_type: 'protocol',
-          },
-        },
-      });
-    });
-
-    it('should capture validation errors', () => {
-      const error = new Error('Invalid parameters');
-
-      captureError(error, 'validation');
-
-      expect(captureExceptionSpy).toHaveBeenCalledWith(error, {
-        mechanism: {
-          type: 'auto.ai.mcp_server',
-          handled: false,
-          data: {
-            error_type: 'validation',
-          },
-        },
-      });
-    });
-
-    it('should capture timeout errors', () => {
-      const error = new Error('Operation timed out');
-
-      captureError(error, 'timeout');
-
-      expect(captureExceptionSpy).toHaveBeenCalledWith(error, {
-        mechanism: {
-          type: 'auto.ai.mcp_server',
-          handled: false,
-          data: {
-            error_type: 'timeout',
-          },
-        },
-      });
-    });
-
     it('should capture errors with MCP data for filtering', () => {
       const error = new Error('Tool failed');
 
@@ -132,16 +68,6 @@ describe('MCP Server Error Capture', () => {
 
       // Should not throw
       expect(() => captureError(error, 'tool_execution')).not.toThrow();
-    });
-
-    it('should handle undefined client gracefully', () => {
-      getClientSpy.mockReturnValue(undefined);
-
-      const error = new Error('Test error');
-
-      // Should not throw and not capture
-      expect(() => captureError(error, 'tool_execution')).not.toThrow();
-      expect(captureExceptionSpy).not.toHaveBeenCalled();
     });
   });
 

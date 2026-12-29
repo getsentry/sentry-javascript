@@ -32,7 +32,7 @@
     "`@nuxt/nitro-server` only has `nitro` as an optional peer dependency, so the app installs it."
   ],
   "dependencies": {
-    "@pinia/nuxt": "^0.11.3",
+    "@pinia/nuxt": "^1.0.4",
     "@sentry/bun": "file:../../packed/sentry-bun-packed.tgz",
     "@sentry/cloudflare": "file:../../packed/sentry-cloudflare-packed.tgz",
     "@sentry/deno": "file:../../packed/sentry-deno-packed.tgz",
@@ -43,6 +43,7 @@
     "nitro": "latest",
     "ofetch": "^2.0.0-alpha.3",
     "nuxt": "npm:nuxt-nightly@5x",
+    "pinia": "^4.1.1",
     "vue": "^3.5.41",
     "vue-router": "^5.5.0"
   },

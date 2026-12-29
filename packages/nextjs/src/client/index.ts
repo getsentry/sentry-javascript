@@ -26,6 +26,7 @@ import { tagTurbopackRuntime } from './turbopackRuntimeMetadata';
 
 export * from '@sentry/react';
 export * from '../common';
+export * from './serverWrapperShims';
 export { captureUnderscoreErrorException } from '../common/pages-router-instrumentation/_error';
 
 export { browserTracingIntegration } from './browserTracingIntegration';

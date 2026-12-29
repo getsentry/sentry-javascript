@@ -208,14 +208,13 @@ describe('Mistral integration', () => {
 
         const chatSpan = container.items.find(s => s.attributes[GEN_AI_RESPONSE_ID]?.value === 'chatcmpl-mock123');
         expect(chatSpan).toBeDefined();
-        // The system message is split out into gen_ai.system_instructions.
-        expect(chatSpan!.attributes[GEN_AI_SYSTEM_INSTRUCTIONS]?.value).toContain('You are a helpful assistant.');
+        expect(chatSpan!.attributes[GEN_AI_SYSTEM_INSTRUCTIONS]).toBeUndefined();
         expect(chatSpan!.attributes[GEN_AI_INPUT_MESSAGES]?.value).toBe(
-          '[{"role":"user","content":"What is the capital of France?"}]',
+          '[{"role":"system","content":"You are a helpful assistant."},{"role":"user","content":"What is the capital of France?"}]',
         );
         expect(chatSpan!.attributes[GEN_AI_RESPONSE_TEXT]?.value).toBe('["Hello from Mistral mock!"]');
         expect(chatSpan!.attributes[GEN_AI_OUTPUT_MESSAGES]?.value).toBe(
-          '[{"role":"assistant","parts":[{"type":"text","content":"Hello from Mistral mock!"}],"finish_reason":"stop"}]',
+          '[{"role":"assistant","parts":[{"type":"text","content":"Hello from Mistral mock!"}]}]',
         );
       });
 
@@ -271,7 +270,7 @@ describe('Mistral integration', () => {
             expect(chatSpan!.attributes[GEN_AI_INPUT_MESSAGES]?.value).toContain('What is the capital of France?');
             expect(chatSpan!.attributes[GEN_AI_RESPONSE_TEXT]?.value).toBe('["Hello from Mistral mock!"]');
             expect(chatSpan!.attributes[GEN_AI_OUTPUT_MESSAGES]?.value).toBe(
-              '[{"role":"assistant","parts":[{"type":"text","content":"Hello from Mistral mock!"}],"finish_reason":"stop"}]',
+              '[{"role":"assistant","parts":[{"type":"text","content":"Hello from Mistral mock!"}]}]',
             );
           },
         })

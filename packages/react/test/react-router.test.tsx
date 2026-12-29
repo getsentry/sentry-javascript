@@ -49,37 +49,6 @@ describe('@sentry/react/react-router', () => {
     allRoutes.clear();
   });
 
-  it('reactRouterBrowserTracingIntegration() instruments a pageload without passing router hooks', () => {
-    const client = createMockBrowserClient();
-    setCurrentClient(client);
-
-    // No arguments - the hooks are pulled from `react` / `react-router` by the entry point.
-    client.addIntegration(reactRouterBrowserTracingIntegration());
-
-    const SentryRoutes = wrapReactRouterRouting(Routes);
-
-    render(
-      <MemoryRouter initialEntries={['/about']}>
-        <SentryRoutes>
-          <Route path="/" element={<div>Home</div>} />
-          <Route path="/about" element={<div>About</div>} />
-        </SentryRoutes>
-      </MemoryRouter>,
-    );
-
-    expect(mockStartBrowserTracingPageLoadSpan).toHaveBeenCalledTimes(1);
-    expect(mockStartBrowserTracingPageLoadSpan).toHaveBeenLastCalledWith(expect.any(BrowserClient), {
-      name: 'Pageload',
-      attributes: {
-        [SENTRY_SEGMENT_NAME_SOURCE]: 'url',
-        [SENTRY_OP]: 'pageload',
-        // version-agnostic origin (no `_v6`/`_v7` suffix)
-        [SENTRY_ORIGIN]: 'auto.pageload.react.reactrouter',
-      },
-    });
-    expect(getCurrentScope().getScopeData().transactionName).toEqual('/about');
-  });
-
   it.each([
     ['/clubs/%ED%95%9C%EA%B8%80', 'non-ASCII, what a browser holds for `/clubs/한글`'],
     ['/clubs/%2541', 'still looks percent-encoded after decoding (`%41`)'],
@@ -139,46 +108,6 @@ describe('@sentry/react/react-router', () => {
       attributes: {
         [SENTRY_SEGMENT_NAME_SOURCE]: 'route',
         [URL_TEMPLATE]: '/clubs/:clubId',
-        [SENTRY_OP]: 'navigation',
-        [SENTRY_ORIGIN]: 'auto.navigation.react.reactrouter',
-      },
-    });
-  });
-
-  it('reactRouterBrowserTracingIntegration() instruments a navigation without passing router hooks', () => {
-    const client = createMockBrowserClient();
-    setCurrentClient(client);
-
-    client.addIntegration(reactRouterBrowserTracingIntegration());
-
-    const SentryRoutes = wrapReactRouterRouting(Routes);
-
-    function Home(): React.ReactElement {
-      const navigate = useNavigate();
-      return (
-        <button type="button" onClick={() => navigate('/about')}>
-          to about
-        </button>
-      );
-    }
-
-    const { getByText } = render(
-      <MemoryRouter initialEntries={['/']}>
-        <SentryRoutes>
-          <Route path="/" element={<Home />} />
-          <Route path="/about" element={<div>About</div>} />
-        </SentryRoutes>
-      </MemoryRouter>,
-    );
-
-    fireEvent.click(getByText('to about'));
-
-    expect(mockStartBrowserTracingNavigationSpan).toHaveBeenCalledTimes(1);
-    expect(mockStartBrowserTracingNavigationSpan).toHaveBeenLastCalledWith(expect.any(BrowserClient), {
-      name: '/about',
-      attributes: {
-        [SENTRY_SEGMENT_NAME_SOURCE]: 'route',
-        [URL_TEMPLATE]: '/about',
         [SENTRY_OP]: 'navigation',
         [SENTRY_ORIGIN]: 'auto.navigation.react.reactrouter',
       },

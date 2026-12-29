@@ -172,7 +172,30 @@ describe('LangChain integration', () => {
             expect(firstSpan!.attributes[GEN_AI_USAGE_OUTPUT_TOKENS].value).toBe(30);
             expect(firstSpan!.attributes[GEN_AI_USAGE_TOTAL_TOKENS].value).toBe(50);
             expect(firstSpan!.attributes[GEN_AI_RESPONSE_STOP_REASON_ATTRIBUTE].value).toBe('tool_use');
-            expect(firstSpan!.attributes[GEN_AI_RESPONSE_TOOL_CALLS]).toBeDefined();
+            expect(firstSpan!.attributes[GEN_AI_RESPONSE_TOOL_CALLS]).toBeUndefined();
+          },
+        })
+        .start()
+        .completed();
+    });
+  });
+
+  createEsmAndCjsTests(__dirname, 'scenario-tools.mjs', 'instrument-with-pii.mjs', (createRunner, test) => {
+    test('records tool calls with genAI recording enabled', async () => {
+      await createRunner()
+        .expect({
+          span: container => {
+            const spans = container.items.filter(span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.langchain');
+            expect(spans).toHaveLength(1);
+            const toolCalls = JSON.parse(String(spans[0]!.attributes[GEN_AI_RESPONSE_TOOL_CALLS]?.value));
+            expect(toolCalls).toEqual([
+              {
+                type: 'tool_call',
+                id: 'toolu_01A09q90qw90lq917835lq9',
+                name: 'get_weather',
+                args: { location: 'San Francisco, CA' },
+              },
+            ]);
           },
         })
         .start()
@@ -207,7 +230,7 @@ describe('LangChain integration', () => {
     'scenario-system-instructions.mjs',
     'instrument-with-pii.mjs',
     (createRunner, test) => {
-      test('extracts system instructions from messages', async () => {
+      test('keeps system messages in the input messages', async () => {
         await createRunner()
           .expect({
             span: container => {
@@ -218,11 +241,14 @@ describe('LangChain integration', () => {
               expect(spans).toHaveLength(1);
               const [firstSpan] = spans;
 
-              // [0] chat with extracted system instructions
               expect(firstSpan!.name).toBe('chat claude-3-5-sonnet-20241022');
               expect(firstSpan!.attributes[SENTRY_OP].value).toBe('gen_ai.chat');
-              expect(firstSpan!.attributes[GEN_AI_SYSTEM_INSTRUCTIONS].value).toBe(
-                JSON.stringify([{ type: 'text', content: 'You are a helpful assistant' }]),
+              expect(firstSpan!.attributes[GEN_AI_SYSTEM_INSTRUCTIONS]).toBeUndefined();
+              expect(firstSpan!.attributes[GEN_AI_INPUT_MESSAGES].value).toBe(
+                JSON.stringify([
+                  { role: 'system', content: 'You are a helpful assistant' },
+                  { role: 'user', content: 'Hello' },
+                ]),
               );
             },
           })

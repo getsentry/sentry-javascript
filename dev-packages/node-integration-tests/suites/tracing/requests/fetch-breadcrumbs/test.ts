@@ -1,3 +1,4 @@
+import type { Event } from '@sentry/core';
 import { createTestServer } from '@sentry-internal/test-utils';
 import { describe, expect } from 'vitest';
 import { EXPECTED_FETCH_BREADCRUMB_CATEGORY } from '../../../../utils';
@@ -76,6 +77,27 @@ describe('outgoing fetch', () => {
         .completed();
 
       closeTestServer();
+    });
+  });
+
+  createEsmAndCjsTests(__dirname, 'scenario-connection-reuse.mjs', 'instrument.mjs', (createRunner, test) => {
+    test('adds breadcrumbs to the request that called fetch when the connection is reused', async () => {
+      const connections: unknown[] = [];
+      const expectOwnBreadcrumb = (path: string) => (event: Event) => {
+        expect(event.exception?.values?.[0]?.value).toBe(path);
+        expect(event.breadcrumbs?.map(breadcrumb => breadcrumb.data?.ADDED_PATH)).toEqual([`/called-by${path}`]);
+        connections.push(event.tags?.api_connection);
+      };
+
+      await createRunner()
+        .ignore('span')
+        .expect({ event: expectOwnBreadcrumb('/second') })
+        .expect({ event: expectOwnBreadcrumb('/first') })
+        .start()
+        .completed();
+
+      expect(connections[0]).toMatch(/^\d+$/);
+      expect(connections[1]).toBe(connections[0]);
     });
   });
 });

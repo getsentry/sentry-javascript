@@ -278,22 +278,22 @@ importers:
         specifier: 1.64.1
         version: 1.64.1
       '@sentry/browser':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/browser
       '@sentry/browser-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/browser-utils
       '@sentry/conventions':
         specifier: 0.39.0
         version: 0.39.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/core
       '@sentry/replay':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/replay-internal
       '@sentry/replay-canvas':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/replay-canvas
       '@sentry/rrweb':
         specifier: 2.48.2
@@ -302,7 +302,7 @@ importers:
         specifier: ^2.48.2
         version: 2.48.2
       '@sentry/wasm':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/wasm
       '@supabase/supabase-js':
         specifier: 2.109.0
@@ -332,25 +332,25 @@ importers:
   dev-packages/browser-min-version-tests:
     devDependencies:
       '@sentry-internal/test-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../test-utils
 
   dev-packages/bun-integration-tests:
     devDependencies:
       '@sentry-internal/node-integration-tests':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../node-integration-tests
       '@sentry/bun':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/bun
       '@sentry/conventions':
         specifier: 0.39.0
         version: 0.39.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/core
       '@sentry/hono':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/hono
       '@types/mysql':
         specifier: ^2.15.27
@@ -363,7 +363,7 @@ importers:
         version: 1.2.9
       hono:
         specifier: ^4.13.7
-        version: 4.13.16
+        version: 4.13.26
       mysql:
         specifier: ^2.18.1
         version: 2.18.1
@@ -377,7 +377,7 @@ importers:
   dev-packages/bundler-plugin-integration-tests:
     devDependencies:
       '@sentry/bundler-plugins':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/bundler-plugins
       sentry:
         specifier: ^0.50.0
@@ -395,52 +395,52 @@ importers:
         specifier: ^16.0.3
         version: 16.0.3(rollup@4.68.3)
       '@sentry/astro':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/astro
       '@sentry/browser':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/browser
       '@sentry/bun':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/bun
       '@sentry/cloudflare':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/cloudflare
       '@sentry/deno':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/deno
       '@sentry/nextjs':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/nextjs
       '@sentry/nitro':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/nitro
       '@sentry/node':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/node
       '@sentry/nuxt':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/nuxt
       '@sentry/react-router':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/react-router
       '@sentry/remix':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/remix
       '@sentry/solid':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/solid
       '@sentry/solidstart':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/solidstart
       '@sentry/sveltekit':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/sveltekit
       '@sentry/tanstackstart-react':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/tanstackstart-react
       '@sentry/vercel-edge':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/vercel-edge
       '@vercel/nft':
         specifier: ^1.11.16
@@ -518,22 +518,22 @@ importers:
         specifier: 6.15.0
         version: 6.15.0(prisma@6.15.0(magicast@0.3.5)(typescript@7.1.2))(typescript@7.1.2)
       '@sentry-internal/test-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../test-utils
       '@sentry/cloudflare':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/cloudflare
       '@sentry/conventions':
         specifier: 0.39.0
         version: 0.39.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/core
       '@sentry/hono':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/hono
       '@sentry/mcp':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/mcp
       '@tanstack/ai':
         specifier: ^1.8.0
@@ -546,7 +546,7 @@ importers:
         version: ai@6.0.218(zod@4.6.7)
       hono:
         specifier: ^4.13.7
-        version: 4.13.16
+        version: 4.13.26
       openai:
         specifier: 5.18.1
         version: 5.18.1(ws@8.23.0)(zod@4.6.7)
@@ -569,16 +569,16 @@ importers:
   dev-packages/deno-integration-tests:
     devDependencies:
       '@sentry-internal/node-integration-tests':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../node-integration-tests
       '@sentry/conventions':
         specifier: ^0.39.0
         version: 0.39.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/core
       '@sentry/deno':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/deno
       mysql:
         specifier: ^2.18.1
@@ -662,7 +662,7 @@ importers:
         version: 21.3.10
       '@hono/node-server':
         specifier: ^2.1.5
-        version: 2.1.7(hono@4.13.16)
+        version: 2.1.7(hono@4.13.26)
       '@koa/router':
         specifier: ^12.0.1
         version: 12.0.2(supports-color@10.0.0)
@@ -709,49 +709,49 @@ importers:
         specifier: 6.15.0
         version: 6.15.0(prisma@6.15.0(magicast@0.3.5)(typescript@7.1.2))(typescript@7.1.2)
       '@prisma/orm-family-sql':
-        specifier: 8.0.0-rc.29
-        version: 8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(@prisma/orm-toolchain@8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(typescript@7.1.2)
+        specifier: 8.0.1
+        version: 8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(@prisma/orm-toolchain@8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(typescript@7.1.2)
       '@prisma/orm-framework':
-        specifier: 8.0.0-rc.29
-        version: 8.0.0-rc.29(typescript@7.1.2)
+        specifier: 8.0.1
+        version: 8.0.1(typescript@7.1.2)
       '@prisma/orm-postgres':
-        specifier: 8.0.0-rc.29
-        version: 8.0.0-rc.29(@prisma/orm-family-sql@8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(@prisma/orm-toolchain@8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(typescript@7.1.2))(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(@prisma/orm-target-postgres@8.0.0-rc.29(@prisma/orm-family-sql@8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(@prisma/orm-toolchain@8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(typescript@7.1.2))(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(@prisma/orm-toolchain@8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(@types/pg@8.23.1)(pg@8.23.1)(typescript@7.1.2))(@prisma/orm-toolchain@8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(@types/pg@8.23.1)(pg@8.23.1)(typescript@7.1.2)
+        specifier: 8.0.1
+        version: 8.0.1(@prisma/orm-family-sql@8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(@prisma/orm-toolchain@8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(typescript@7.1.2))(@prisma/orm-framework@8.0.1(typescript@7.1.2))(@prisma/orm-target-postgres@8.0.1(@prisma/orm-family-sql@8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(@prisma/orm-toolchain@8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(typescript@7.1.2))(@prisma/orm-framework@8.0.1(typescript@7.1.2))(@prisma/orm-toolchain@8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(@types/pg@8.23.1)(pg@8.23.1)(typescript@7.1.2))(@prisma/orm-toolchain@8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(@types/pg@8.23.1)(pg@8.23.1)(typescript@7.1.2)
       '@prisma/orm-target-postgres':
-        specifier: 8.0.0-rc.29
-        version: 8.0.0-rc.29(@prisma/orm-family-sql@8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(@prisma/orm-toolchain@8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(typescript@7.1.2))(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(@prisma/orm-toolchain@8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(@types/pg@8.23.1)(pg@8.23.1)(typescript@7.1.2)
+        specifier: 8.0.1
+        version: 8.0.1(@prisma/orm-family-sql@8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(@prisma/orm-toolchain@8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(typescript@7.1.2))(@prisma/orm-framework@8.0.1(typescript@7.1.2))(@prisma/orm-toolchain@8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(@types/pg@8.23.1)(pg@8.23.1)(typescript@7.1.2)
       '@prisma/orm-toolchain':
-        specifier: 8.0.0-rc.29
-        version: 8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2)
+        specifier: 8.0.1
+        version: 8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2)
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../rollup-utils
       '@sentry-internal/test-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../test-utils
       '@sentry/aws-serverless':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/aws-serverless
       '@sentry/conventions':
         specifier: 0.39.0
         version: 0.39.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/core
       '@sentry/hono':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/hono
       '@sentry/node':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/node
       '@sentry/node-native':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/node-native
       '@sentry/server-runtime-injection':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/server-runtime-injection
       '@sentry/server-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/server-utils
       '@smithy/core':
         specifier: 3.38.1
@@ -821,7 +821,7 @@ importers:
         version: 2.0.1-rc.22(crossws@0.4.17(srvx@0.11.22))
       hono:
         specifier: ^4.13.7
-        version: 4.13.16
+        version: 4.13.26
       ioredis:
         specifier: 5.10.1
         version: 5.10.1(supports-color@10.0.0)
@@ -926,7 +926,7 @@ importers:
         version: 8.23.0
       yaml:
         specifier: ^2.9.0
-        version: 2.9.0
+        version: 2.9.1
       yargs:
         specifier: ^18.2.0
         version: 18.2.0
@@ -994,10 +994,10 @@ importers:
         specifier: 1.64.1
         version: 1.64.1
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../rollup-utils
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../packages/core
       '@types/express':
         specifier: ^4.17.21
@@ -1009,13 +1009,13 @@ importers:
   packages/angular:
     dependencies:
       '@sentry/browser':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../browser
       '@sentry/conventions':
         specifier: ^0.39.0
         version: 0.39.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
       tslib:
         specifier: ^2.4.1
@@ -1061,38 +1061,38 @@ importers:
   packages/astro:
     dependencies:
       '@sentry/browser':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../browser
       '@sentry/bundler-plugins':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../bundler-plugins
       '@sentry/cloudflare':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../cloudflare
       '@sentry/conventions':
         specifier: ^0.39.0
         version: 0.39.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
       '@sentry/node':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../node
       '@sentry/server-runtime-injection':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../server-runtime-injection
       '@sentry/server-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../server-utils
     devDependencies:
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       '@sentry/bun':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../bun
       '@sentry/deno':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../deno
       astro:
         specifier: ^4.16.19
@@ -1107,23 +1107,23 @@ importers:
         specifier: ^0.39.0
         version: 0.39.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
       '@sentry/node':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../node
       '@sentry/server-runtime-injection':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../server-runtime-injection
       '@sentry/server-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../server-utils
       '@types/aws-lambda':
         specifier: ^8.10.164
         version: 8.10.164
     devDependencies:
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       '@types/node':
         specifier: ^20.19.0
@@ -1135,29 +1135,29 @@ importers:
   packages/browser:
     dependencies:
       '@sentry/browser-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../browser-utils
       '@sentry/conventions':
         specifier: ^0.39.0
         version: 0.39.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
       '@sentry/feedback':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../feedback
       '@sentry/replay':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../replay-internal
       '@sentry/replay-canvas':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../replay-canvas
     devDependencies:
       '@sentry-internal/integration-shims':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../integration-shims
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       fake-indexeddb:
         specifier: ^6.2.7
@@ -1169,39 +1169,39 @@ importers:
         specifier: ^0.39.0
         version: 0.39.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
       web-vitals:
         specifier: ^6.2.3
         version: 6.2.3
     devDependencies:
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
 
   packages/bun:
     dependencies:
       '@sentry/bundler-plugins':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../bundler-plugins
       '@sentry/conventions':
         specifier: ^0.39.0
         version: 0.39.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
       '@sentry/node':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../node
       '@sentry/server-runtime-injection':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../server-runtime-injection
       '@sentry/server-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../server-utils
     devDependencies:
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       bun-types:
         specifier: ^1.2.9
@@ -1210,7 +1210,7 @@ importers:
   packages/bundler-plugins:
     dependencies:
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
       glob:
         specifier: ^14.0.6
@@ -1235,10 +1235,10 @@ importers:
         specifier: ^7.23.3
         version: 7.29.7(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1)
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       '@sentry-internal/test-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/test-utils
       '@types/babel__core':
         specifier: ^7.20.5
@@ -1265,19 +1265,19 @@ importers:
         specifier: ^1.9.1
         version: 1.10.0
       '@sentry/bundler-plugins':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../bundler-plugins
       '@sentry/conventions':
         specifier: ^0.39.0
         version: 0.39.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
       '@sentry/opentelemetry':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../opentelemetry
       '@sentry/server-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../server-utils
       magic-string:
         specifier: ~0.30.21
@@ -1290,7 +1290,7 @@ importers:
         specifier: 5.20260710.1
         version: 5.20260710.1
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       '@types/node':
         specifier: ^20.19.0
@@ -1309,7 +1309,7 @@ importers:
         version: 0.39.0
     devDependencies:
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       zod:
         specifier: ^4.6.7
@@ -1320,43 +1320,46 @@ importers:
       '@opentelemetry/api':
         specifier: ^1.9.1
         version: 1.10.0
+      '@sentry/bundler-plugins':
+        specifier: 11.30.0
+        version: link:../bundler-plugins
       '@sentry/conventions':
         specifier: ^0.39.0
         version: 0.39.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
       '@sentry/server-runtime-injection':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../server-runtime-injection
       '@sentry/server-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../server-utils
     devDependencies:
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
 
   packages/effect:
     dependencies:
       '@sentry/browser':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../browser
       '@sentry/conventions':
         specifier: ^0.39.0
         version: 0.39.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
       '@sentry/node':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../node
     devDependencies:
       '@effect/vitest':
         specifier: ^4.0.0
         version: 4.0.0(effect@4.1.4)(vitest@4.1.12)
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       effect:
         specifier: ^4.0.0
@@ -1365,17 +1368,17 @@ importers:
   packages/elysia:
     dependencies:
       '@sentry/bun':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../bun
       '@sentry/conventions':
         specifier: ^0.39.0
         version: 0.39.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
     devDependencies:
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       bun-types:
         specifier: ^1.2.9
@@ -1393,13 +1396,13 @@ importers:
         specifier: ^1.20.2
         version: 1.20.6(@babel/core@8.1.0)(@glint/template@1.8.0)(supports-color@10.0.0)
       '@sentry/browser':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../browser
       '@sentry/conventions':
         specifier: ^0.39.0
         version: 0.39.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
     devDependencies:
       '@babel/core':
@@ -1445,20 +1448,20 @@ importers:
   packages/esbuild-plugin:
     dependencies:
       '@sentry/bundler-plugins':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../bundler-plugins
     devDependencies:
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
 
   packages/eslint-config-sdk:
     dependencies:
       '@sentry/eslint-plugin-sdk':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../eslint-plugin-sdk
       '@sentry/typescript':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../typescript
       '@typescript-eslint/eslint-plugin':
         specifier: ^5.62.0
@@ -1498,11 +1501,11 @@ importers:
   packages/feedback:
     dependencies:
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
     devDependencies:
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       preact:
         specifier: ^10.29.8
@@ -1511,17 +1514,17 @@ importers:
   packages/gatsby:
     dependencies:
       '@sentry/bundler-plugins':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../bundler-plugins
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
       '@sentry/react':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../react
     devDependencies:
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       react:
         specifier: ^18.3.1
@@ -1539,13 +1542,13 @@ importers:
         specifier: ^0.39.0
         version: 0.39.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
       '@sentry/node':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../node
       '@sentry/server-runtime-injection':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../server-runtime-injection
     devDependencies:
       '@google-cloud/bigquery':
@@ -1555,7 +1558,7 @@ importers:
         specifier: ^3.4.1
         version: 3.6.0(encoding@0.1.13)(supports-color@10.0.0)
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       '@types/express':
         specifier: ^5.0.6
@@ -1570,39 +1573,39 @@ importers:
   packages/hono:
     dependencies:
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
       '@sentry/server-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../server-utils
     devDependencies:
       '@cloudflare/workers-types':
         specifier: 4.20250922.0
         version: 4.20250922.0
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       '@sentry/bun':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../bun
       '@sentry/cloudflare':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../cloudflare
       '@sentry/conventions':
         specifier: ^0.39.0
         version: 0.39.0
       '@sentry/deno':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../deno
       '@sentry/node':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../node
       '@types/node':
         specifier: ^20.19.0
         version: 20.19.43
       hono:
-        specifier: 4.13.16
-        version: 4.13.16
+        specifier: 4.13.26
+        version: 4.13.26
       hono-5:
         specifier: npm:hono@5.0.0-rc.1
         version: hono@5.0.0-rc.1
@@ -1610,11 +1613,11 @@ importers:
   packages/integration-shims:
     dependencies:
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
     devDependencies:
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
 
   packages/mcp:
@@ -1624,10 +1627,10 @@ importers:
         version: 0.39.0
     devDependencies:
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
       zod:
         specifier: ^4.6.7
@@ -1639,13 +1642,13 @@ importers:
         specifier: ^0.39.0
         version: 0.39.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
       '@sentry/node':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../node
       '@sentry/server-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../server-utils
     devDependencies:
       '@nestjs/common':
@@ -1655,7 +1658,7 @@ importers:
         specifier: ^10.4.22
         version: 10.4.22(@nestjs/common@10.4.22(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@10.0.0))(encoding@0.1.13)(reflect-metadata@0.2.2)(rxjs@7.8.2)
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       reflect-metadata:
         specifier: ^0.2.2
@@ -1673,50 +1676,50 @@ importers:
         specifier: 28.0.1
         version: 28.0.1(rollup@4.68.3)
       '@sentry/browser-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../browser-utils
       '@sentry/bundler-plugins':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../bundler-plugins
       '@sentry/cloudflare':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../cloudflare
       '@sentry/conventions':
         specifier: ^0.39.0
         version: 0.39.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
       '@sentry/node':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../node
       '@sentry/opentelemetry':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../opentelemetry
       '@sentry/react':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../react
       '@sentry/server-runtime-injection':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../server-runtime-injection
       '@sentry/server-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../server-utils
       '@sentry/vercel-edge':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../vercel-edge
       rollup:
         specifier: ^4.60.3
         version: 4.68.3
     devDependencies:
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       '@sentry/bun':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../bun
       '@sentry/deno':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../deno
       cjs-module-lexer:
         specifier: ^2.2.0
@@ -1734,23 +1737,23 @@ importers:
   packages/nitro:
     dependencies:
       '@sentry/bundler-plugins':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../bundler-plugins
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
       '@sentry/node':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../node
       '@sentry/server-runtime-injection':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../server-runtime-injection
       '@sentry/server-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../server-utils
     devDependencies:
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       h3:
         specifier: ^2.0.1-rc.20
@@ -1768,26 +1771,26 @@ importers:
         specifier: ^1.9.1
         version: 1.10.0
       '@sentry/bundler-plugins':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../bundler-plugins
       '@sentry/conventions':
         specifier: ^0.39.0
         version: 0.39.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
       '@sentry/opentelemetry':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../opentelemetry
       '@sentry/server-runtime-injection':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../server-runtime-injection
       '@sentry/server-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../server-utils
     devDependencies:
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       '@types/node':
         specifier: ^20.19.0
@@ -1796,17 +1799,17 @@ importers:
   packages/node-native:
     dependencies:
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
       '@sentry/node':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../node
       '@sentry/node-native-stacktrace':
         specifier: ^0.5.1
         version: 0.5.1
     devDependencies:
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       '@types/node':
         specifier: ^20.19.0
@@ -1818,31 +1821,31 @@ importers:
         specifier: ^4.6.0
         version: 4.6.4(@nuxt/schema@4.6.4)(confbox@0.2.4)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.152.0)(rolldown@1.5.0)(unplugin@3.7.0(esbuild@0.28.1)(rolldown@1.5.0)(rollup@4.68.3)(vite@8.4.4(@types/node@20.19.43)(esbuild@0.28.1)(jiti@2.7.0)(less@4.2.0(supports-color@10.0.0))(sass@1.72.0)(stylus@0.59.0(supports-color@10.0.0))(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.0))(webpack@5.112.2(clean-css@5.2.2)(cssnano@9.9.0(postcss@8.5.35))(csso@5.0.5)(esbuild@0.28.1)(html-minifier-terser@6.1.0)(lightningcss@1.33.0)(postcss@8.5.35)(sharp@0.35.5(@types/node@20.19.43))(svgo@4.1.0)(uglify-js@3.13.3)))
       '@sentry/browser':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../browser
       '@sentry/bundler-plugins':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../bundler-plugins
       '@sentry/cloudflare':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../cloudflare
       '@sentry/conventions':
         specifier: ^0.39.0
         version: 0.39.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
       '@sentry/node':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../node
       '@sentry/server-runtime-injection':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../server-runtime-injection
       '@sentry/server-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../server-utils
       '@sentry/vue':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../vue
     devDependencies:
       '@cloudflare/workers-types':
@@ -1855,7 +1858,7 @@ importers:
         specifier: ^4.6.4
         version: 4.6.4
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       db0:
         specifier: ^0.3.4
@@ -1888,14 +1891,14 @@ importers:
         specifier: ^0.39.0
         version: 0.39.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
     devDependencies:
       '@opentelemetry/api':
         specifier: ^1.9.1
         version: 1.10.0
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
 
   packages/profiling-node:
@@ -1904,17 +1907,17 @@ importers:
         specifier: ^0.39.0
         version: 0.39.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
       '@sentry/node':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../node
       '@sentry/node-cpu-profiler':
         specifier: ^2.5.0
         version: 2.5.0
     devDependencies:
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       '@types/node':
         specifier: ^20.19.0
@@ -1923,17 +1926,17 @@ importers:
   packages/react:
     dependencies:
       '@sentry/browser':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../browser
       '@sentry/conventions':
         specifier: ^0.39.0
         version: 0.39.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
     devDependencies:
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       '@testing-library/react':
         specifier: ^15.0.5
@@ -1984,25 +1987,25 @@ importers:
   packages/react-router:
     dependencies:
       '@sentry/browser':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../browser
       '@sentry/bundler-plugins':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../bundler-plugins
       '@sentry/conventions':
         specifier: ^0.39.0
         version: 0.39.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
       '@sentry/node':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../node
       '@sentry/react':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../react
       '@sentry/server-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../server-utils
       sentry:
         specifier: ^0.50.0
@@ -2015,7 +2018,7 @@ importers:
         specifier: ^7.15.0
         version: 7.18.7(react-router@7.18.7(@types/react@17.0.3)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(typescript@6.0.3)
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       '@testing-library/react':
         specifier: ^15.0.5
@@ -2042,28 +2045,28 @@ importers:
         specifier: ^1.23.4
         version: 1.23.4
       '@sentry/browser':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../browser
       '@sentry/bundler-plugins':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../bundler-plugins
       '@sentry/conventions':
         specifier: ^0.39.0
         version: 0.39.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
       '@sentry/node':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../node
       '@sentry/react':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../react
       '@sentry/server-runtime-injection':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../server-runtime-injection
       '@sentry/server-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../server-utils
       sentry:
         specifier: ^0.50.0
@@ -2082,7 +2085,7 @@ importers:
         specifier: ^2.17.4
         version: 2.17.5(typescript@5.8.3)
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       '@types/react':
         specifier: 17.0.3
@@ -2106,17 +2109,17 @@ importers:
   packages/replay-canvas:
     dependencies:
       '@sentry/browser-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../browser-utils
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
       '@sentry/replay':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../replay-internal
     devDependencies:
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       '@sentry/rrweb':
         specifier: 2.48.2
@@ -2125,17 +2128,17 @@ importers:
   packages/replay-internal:
     dependencies:
       '@sentry/browser-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../browser-utils
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
     devDependencies:
       '@sentry-internal/replay-worker':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../replay-worker
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       '@sentry/conventions':
         specifier: ^0.39.0
@@ -2160,26 +2163,26 @@ importers:
         version: 0.8.3
     devDependencies:
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
 
   packages/rollup-plugin:
     dependencies:
       '@sentry/bundler-plugins':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../bundler-plugins
     devDependencies:
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
 
   packages/server-runtime-injection:
     dependencies:
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
       '@sentry/server-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../server-utils
     devDependencies:
       '@apm-js-collab/code-transformer':
@@ -2189,7 +2192,7 @@ importers:
         specifier: ^0.14.0
         version: 0.14.0(supports-color@7.2.0)
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       '@types/node':
         specifier: ^20.19.0
@@ -2213,7 +2216,7 @@ importers:
         specifier: ^0.39.0
         version: 0.39.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
     devDependencies:
       '@apm-js-collab/code-transformer-bundler-plugins':
@@ -2223,7 +2226,7 @@ importers:
         specifier: 1.2.0
         version: 1.2.0
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       '@types/node':
         specifier: ^20.19.0
@@ -2241,23 +2244,23 @@ importers:
   packages/solid:
     dependencies:
       '@sentry/browser':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../browser
       '@sentry/conventions':
         specifier: ^0.39.0
         version: 0.39.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
       '@sentry/node':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../node
     devDependencies:
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       '@sentry/cloudflare':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../cloudflare
       '@solidjs/router':
         specifier: ^1.0.0
@@ -2299,29 +2302,29 @@ importers:
   packages/solidstart:
     dependencies:
       '@sentry/bundler-plugins':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../bundler-plugins
       '@sentry/conventions':
         specifier: 0.39.0
         version: 0.39.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
       '@sentry/node':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../node
       '@sentry/server-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../server-utils
       '@sentry/solid':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../solid
     devDependencies:
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       '@sentry/browser':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../browser
       '@solidjs/router':
         specifier: ^1.0.0
@@ -2360,20 +2363,20 @@ importers:
   packages/svelte:
     dependencies:
       '@sentry/browser':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../browser
       '@sentry/conventions':
         specifier: ^0.39.0
         version: 0.39.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
       magic-string:
         specifier: ~0.30.0
         version: 0.30.21
     devDependencies:
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       '@sveltejs/vite-plugin-svelte':
         specifier: 1.4.0
@@ -2394,25 +2397,25 @@ importers:
         specifier: ^1.9.1
         version: 1.10.0
       '@sentry/bundler-plugins':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../bundler-plugins
       '@sentry/cloudflare':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../cloudflare
       '@sentry/conventions':
         specifier: ^0.39.0
         version: 0.39.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
       '@sentry/node':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../node
       '@sentry/server-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../server-utils
       '@sentry/svelte':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../svelte
       magic-string:
         specifier: ~0.30.0
@@ -2422,10 +2425,10 @@ importers:
         version: 1.0.0
     devDependencies:
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       '@sentry/browser':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../browser
       '@sveltejs/kit':
         specifier: ^2.70.4
@@ -2446,29 +2449,29 @@ importers:
   packages/tanstackstart-react:
     dependencies:
       '@sentry/bundler-plugins':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../bundler-plugins
       '@sentry/conventions':
         specifier: ^0.39.0
         version: 0.39.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
       '@sentry/node':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../node
       '@sentry/react':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../react
       '@sentry/server-runtime-injection':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../server-runtime-injection
       '@sentry/server-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../server-utils
     devDependencies:
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       '@types/node':
         specifier: ^20.19.0
@@ -2485,46 +2488,46 @@ importers:
         specifier: ^1.9.1
         version: 1.10.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
       '@sentry/server-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../server-utils
     devDependencies:
       '@edge-runtime/types':
         specifier: 4.0.0
         version: 4.0.0
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       '@sentry/opentelemetry':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../opentelemetry
 
   packages/vite-plugin:
     dependencies:
       '@sentry/bundler-plugins':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../bundler-plugins
     devDependencies:
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
 
   packages/vue:
     dependencies:
       '@sentry/browser':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../browser
       '@sentry/conventions':
         specifier: ^0.39.0
         version: 0.39.0
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
     devDependencies:
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
       '@tanstack/vue-router':
         specifier: ^1.64.0
@@ -2536,21 +2539,21 @@ importers:
   packages/wasm:
     dependencies:
       '@sentry/core':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../core
     devDependencies:
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
 
   packages/webpack-plugin:
     dependencies:
       '@sentry/bundler-plugins':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../bundler-plugins
     devDependencies:
       '@sentry-internal/rollup-utils':
-        specifier: 11.29.0
+        specifier: 11.30.0
         version: link:../../dev-packages/rollup-utils
 
 packages:
@@ -6622,31 +6625,31 @@ packages:
   '@prisma/get-platform@6.15.0':
     resolution: {integrity: sha512-Jbb+Xbxyp05NSR1x2epabetHiXvpO8tdN2YNoWoA/ZsbYyxxu/CO/ROBauIFuMXs3Ti+W7N7SJtWsHGaWte9Rg==}
 
-  '@prisma/orm-family-sql@8.0.0-rc.29':
-    resolution: {integrity: sha512-N5X8FO8kjV6Vjf8D+xgV/9pSIa4LnElIxDZBrPJsjHL6lvl4uXyVJaXE67JZULJhq/JkB80sPS2EiXz34r8A6w==}
+  '@prisma/orm-family-sql@8.0.1':
+    resolution: {integrity: sha512-N0DswOI2/LMSO7Svl/UzC32HN0SE/ysSme4NACx6YRTKNw8pucrKjV6oq+UGOB1rhCvcbnsO6DaS2lUCkam1Qw==}
     peerDependencies:
-      '@prisma/orm-framework': 8.0.0-rc.29
-      '@prisma/orm-toolchain': 8.0.0-rc.29
+      '@prisma/orm-framework': ~8.0.1
+      '@prisma/orm-toolchain': ~8.0.1
       typescript: '>=5.9'
     peerDependenciesMeta:
       typescript:
         optional: true
 
-  '@prisma/orm-framework@8.0.0-rc.29':
-    resolution: {integrity: sha512-3/0lYS9VOpYVJeUpMyvFhfzJpHAQAmMetKUnpVW5YxYqdDrACnvVdmjGN0Mkklb+stEYpaH4joUohg4HU3NrnQ==}
+  '@prisma/orm-framework@8.0.1':
+    resolution: {integrity: sha512-ndYuSy3QEtQE8HWx0WWi2E8fJxRqERxlM4xOda13RPUTSCY0S1GxH/qW/q4dPVhv7aQ6OqwIwN6z52iXDFhe6A==}
     peerDependencies:
       typescript: '>=5.9'
     peerDependenciesMeta:
       typescript:
         optional: true
 
-  '@prisma/orm-postgres@8.0.0-rc.29':
-    resolution: {integrity: sha512-+vry6OG6iWf9h7aJtkFwB51H0C4x98doV7XkZPfItPSMnEjN8lnsHve4sXL/xWDXjndETNgjAFf8Q9Vo1DhwjQ==}
+  '@prisma/orm-postgres@8.0.1':
+    resolution: {integrity: sha512-59ygCQd3+kH8nR2vM/jiyvbP8PIJi3ZjwNIPmYpyOJsZvU4tTfVBDcAUjnfu0ykzdstDQVpJ/lMhgxXdDC0u4A==}
     peerDependencies:
-      '@prisma/orm-family-sql': 8.0.0-rc.29
-      '@prisma/orm-framework': 8.0.0-rc.29
-      '@prisma/orm-target-postgres': 8.0.0-rc.29
-      '@prisma/orm-toolchain': 8.0.0-rc.29
+      '@prisma/orm-family-sql': ~8.0.1
+      '@prisma/orm-framework': ~8.0.1
+      '@prisma/orm-target-postgres': ~8.0.1
+      '@prisma/orm-toolchain': ~8.0.1
       '@types/pg': ^8.20.0
       pg: ^8.22.0
       temporal-polyfill: ^1.0.8
@@ -6655,12 +6658,12 @@ packages:
       typescript:
         optional: true
 
-  '@prisma/orm-target-postgres@8.0.0-rc.29':
-    resolution: {integrity: sha512-VN1FC5SnvG3Qp0FQr1rbPutRHV8IbLi9u4VkoilgvovnCzCtc+TA8Kgv95dqY6QQYzCnjeMYcTyVt1suC68E9A==}
+  '@prisma/orm-target-postgres@8.0.1':
+    resolution: {integrity: sha512-YxT84KWVnTbyKNy4RN9OEVw7dauCp4MbkJ+zTLAe5MtMErZU2EbZUU+trigvf5Ln5doq28e0leylaScbh5MRPw==}
     peerDependencies:
-      '@prisma/orm-family-sql': 8.0.0-rc.29
-      '@prisma/orm-framework': 8.0.0-rc.29
-      '@prisma/orm-toolchain': 8.0.0-rc.29
+      '@prisma/orm-family-sql': ~8.0.1
+      '@prisma/orm-framework': ~8.0.1
+      '@prisma/orm-toolchain': ~8.0.1
       '@types/pg': ^8.20.0
       pg: ^8.22.0
       temporal-polyfill: ^1.0.8
@@ -6669,11 +6672,11 @@ packages:
       typescript:
         optional: true
 
-  '@prisma/orm-toolchain@8.0.0-rc.29':
-    resolution: {integrity: sha512-Gi3f4zO9F2Toy9jqmazOrkRnchrxwK9ODA0i6nGx3S1xrAPzR7MK13ZlW0kCIB0EJbo5YU9W6uE9xT7IEDDX3w==}
+  '@prisma/orm-toolchain@8.0.1':
+    resolution: {integrity: sha512-6p4uXuHEVZJPJyvEhJh/xiWXtG19mNgAUj6mf0ffc2FfETZ5lCXysBlz4UBGrEBdYn3RhjE5KdqkRHFYMPXZSg==}
     peerDependencies:
-      '@prisma/cli-engine': 0.12.2
-      '@prisma/orm-framework': 8.0.0-rc.29
+      '@prisma/cli-engine': 0.12.5
+      '@prisma/orm-framework': ~8.0.1
       typescript: '>=5.9'
     peerDependenciesMeta:
       typescript:
@@ -8436,8 +8439,8 @@ packages:
     resolution: {integrity: sha512-aHF6cO0yruJlX3qAQ3PvPMmOE089gIeWCMFmfqSXOpFPtBaHkh8Tdf2+k7dFDW8qzjWNpG9i7vFNrsYO2m8ywA==}
     engines: {node: '>= 22'}
 
-  '@vercel/detect-agent@1.2.7':
-    resolution: {integrity: sha512-5tWaC9V+u4SHcSMKBz9FQb3Dhl/1A2lQ6QqHovu8uQeb8dTyjEevpJMANm/uQEn/usYB63fpdjWYjkJ8/bGtjA==}
+  '@vercel/detect-agent@1.2.3':
+    resolution: {integrity: sha512-VYNCgUc0nOmC4WJmWw9GkrKdfr8Zl4/rxhC5SvgacBgxiW9W/9NRttUoHHXV8xdII3MaRgkZZVX8Ikzc/Jmjag==}
     engines: {node: '>=14'}
 
   '@vercel/nft@1.11.16':
@@ -11499,8 +11502,8 @@ packages:
   hoist-non-react-statics@3.3.2:
     resolution: {integrity: sha512-/gGivxi8JPKWNm/W0jSmzcMPpfpPLc3dY/6GxhX2hQ9iGj3aDfklV4ET7NjKpSinLpJ5vafa9iiGIEZg10SfBw==}
 
-  hono@4.13.16:
-    resolution: {integrity: sha512-AOLOEhvrV+iH92xXCnFr/5+3KjPKcI3xP63XJtX5spAnkznPdHijlIsUTpi7/9EhWqrTCekw5c5zh1K+YsVw7A==}
+  hono@4.13.26:
+    resolution: {integrity: sha512-VHFrQfA69ha3J0bpxZ0P0GgoKVv6vMH6kmhYC5jmWfRrDt3z5GspR7UrCSyDAc63reI9VvsfdWvPUXjzNU3xYQ==}
     engines: {node: '>=16.9.0'}
 
   hono@5.0.0-rc.1:
@@ -13303,8 +13306,8 @@ packages:
     resolution: {integrity: sha512-dRB78srN/l6gqWulah9SrxeYnxeddIG30+GOqK/9OlLVyLg3HPnr6SqOWTWOXKRwC2eGYCkZ59NNuSgvSrpgOA==}
     engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
 
-  node-forge@1.4.4:
-    resolution: {integrity: sha512-T6VRRpF3+czIGcXW/LOeoD7Ej28d8CF1UMEAbJyJRUtYMvyXAgxUPW2kbUibumvV9LiUQAznJOFyeYclzSJMMg==}
+  node-forge@1.5.0:
+    resolution: {integrity: sha512-tgu4P1sZf7VLoFb6MYApMTG1R2wEItBN7GFtY180fgwO7ePGH7yIzRK97YsRiRJJZZTwEFOHnz+naCvz8DJgMQ==}
     engines: {node: '>= 6.13.0'}
 
   node-gyp-build-optional-packages@5.2.2:
@@ -16994,6 +16997,11 @@ packages:
     engines: {node: '>= 14.6'}
     hasBin: true
 
+  yaml@2.9.1:
+    resolution: {integrity: sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw==}
+    engines: {node: '>= 14.6'}
+    hasBin: true
+
   yargs-parser@21.1.1:
     resolution: {integrity: sha512-tVpsJW7DdjecAiFpbIB1e3qxIQsE6NoPc5/eTdrbbIC4h0LVsWhnoa3g+m2HclBIujHzsxZ4VJVA+GUuc2/LBw==}
     engines: {node: '>=12'}
@@ -20169,7 +20177,7 @@ snapshots:
   '@effect/vitest@4.0.0(effect@4.1.4)(vitest@4.1.12)':
     dependencies:
       effect: 4.1.4
-      vitest: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@20.19.43)(@vitest/coverage-v8@4.1.12)(esbuild@0.28.1)(jiti@2.7.0)(jsdom@21.1.2(supports-color@10.0.0))(less@4.2.0(supports-color@10.0.0))(sass@1.72.0)(stylus@0.59.0(supports-color@10.0.0))(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.0)
+      vitest: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@20.19.43)(@vitest/coverage-v8@4.1.12)(esbuild@0.28.1)(jiti@2.7.0)(jsdom@21.1.2(supports-color@10.0.0))(less@4.2.0(supports-color@10.0.0))(sass@1.72.0)(stylus@0.59.0(supports-color@10.0.0))(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1)
 
   '@ember-data/rfc395-data@0.0.4': {}
 
@@ -20704,10 +20712,10 @@ snapshots:
     dependencies:
       '@earendil-works/pi-agent-core': 1.4.0(@aws-sdk/credential-provider-node@3.972.92)(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.1)(supports-color@10.0.0)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(supports-color@10.0.0)(undici@8.12.4)(ws@8.23.0)(zod@4.6.7)
       '@earendil-works/pi-ai': 1.4.0(@aws-sdk/credential-provider-node@3.972.92)(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.1)(supports-color@10.0.0)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(supports-color@10.0.0)(undici@8.12.4)(ws@8.23.0)(zod@4.6.7)
-      '@hono/node-server': 2.1.7(hono@4.13.16)
+      '@hono/node-server': 2.1.7(hono@4.13.26)
       '@modelcontextprotocol/client': 2.0.0
       '@valibot/to-json-schema': 1.8.0(valibot@1.5.0(typescript@7.1.2))
-      hono: 4.13.16
+      hono: 4.13.26
       js-yaml: 5.5.0
       ulidx: 2.4.1
       valibot: 1.5.0(typescript@7.1.2)
@@ -21037,9 +21045,9 @@ snapshots:
       '@hapi/bourne': 3.0.0
       '@hapi/hoek': 11.0.4
 
-  '@hono/node-server@2.1.7(hono@4.13.16)':
+  '@hono/node-server@2.1.7(hono@4.13.26)':
     dependencies:
-      hono: 4.13.16
+      hono: 4.13.26
 
   '@humanwhocodes/config-array@0.11.14(supports-color@10.0.0)':
     dependencies:
@@ -21519,7 +21527,7 @@ snapshots:
 
   '@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.1)(supports-color@10.0.0)(zod@4.6.7)':
     dependencies:
-      '@hono/node-server': 2.1.7(hono@4.13.16)
+      '@hono/node-server': 2.1.7(hono@4.13.26)
       ajv: 8.20.0
       ajv-formats: 3.0.1
       content-type: 1.0.5
@@ -21529,7 +21537,7 @@ snapshots:
       eventsource-parser: 3.1.1
       express: 5.3.0(supports-color@10.0.0)
       express-rate-limit: 8.7.1(express@5.3.0(supports-color@10.0.0))(supports-color@10.0.0)
-      hono: 4.13.16
+      hono: 4.13.26
       jose: 6.2.10
       json-schema-typed: 8.0.2
       pkce-challenge: 5.0.1
@@ -22549,10 +22557,10 @@ snapshots:
     dependencies:
       '@prisma/debug': 6.15.0
 
-  '@prisma/orm-family-sql@8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(@prisma/orm-toolchain@8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(typescript@7.1.2)':
+  '@prisma/orm-family-sql@8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(@prisma/orm-toolchain@8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(typescript@7.1.2)':
     dependencies:
-      '@prisma/orm-framework': 8.0.0-rc.29(typescript@7.1.2)
-      '@prisma/orm-toolchain': 8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2)
+      '@prisma/orm-framework': 8.0.1(typescript@7.1.2)
+      '@prisma/orm-toolchain': 8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2)
       '@standard-schema/spec': 1.1.0
       arktype: 2.2.9
       pathe: 2.0.3
@@ -22562,7 +22570,7 @@ snapshots:
     optionalDependencies:
       typescript: 7.1.2
 
-  '@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2)':
+  '@prisma/orm-framework@8.0.1(typescript@7.1.2)':
     dependencies:
       '@standard-schema/spec': 1.1.0
       arktype: 2.2.9
@@ -22574,12 +22582,12 @@ snapshots:
     optionalDependencies:
       typescript: 7.1.2
 
-  '@prisma/orm-postgres@8.0.0-rc.29(@prisma/orm-family-sql@8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(@prisma/orm-toolchain@8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(typescript@7.1.2))(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(@prisma/orm-target-postgres@8.0.0-rc.29(@prisma/orm-family-sql@8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(@prisma/orm-toolchain@8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(typescript@7.1.2))(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(@prisma/orm-toolchain@8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(@types/pg@8.23.1)(pg@8.23.1)(typescript@7.1.2))(@prisma/orm-toolchain@8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(@types/pg@8.23.1)(pg@8.23.1)(typescript@7.1.2)':
+  '@prisma/orm-postgres@8.0.1(@prisma/orm-family-sql@8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(@prisma/orm-toolchain@8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(typescript@7.1.2))(@prisma/orm-framework@8.0.1(typescript@7.1.2))(@prisma/orm-target-postgres@8.0.1(@prisma/orm-family-sql@8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(@prisma/orm-toolchain@8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(typescript@7.1.2))(@prisma/orm-framework@8.0.1(typescript@7.1.2))(@prisma/orm-toolchain@8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(@types/pg@8.23.1)(pg@8.23.1)(typescript@7.1.2))(@prisma/orm-toolchain@8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(@types/pg@8.23.1)(pg@8.23.1)(typescript@7.1.2)':
     dependencies:
-      '@prisma/orm-family-sql': 8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(@prisma/orm-toolchain@8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(typescript@7.1.2)
-      '@prisma/orm-framework': 8.0.0-rc.29(typescript@7.1.2)
-      '@prisma/orm-target-postgres': 8.0.0-rc.29(@prisma/orm-family-sql@8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(@prisma/orm-toolchain@8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(typescript@7.1.2))(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(@prisma/orm-toolchain@8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(@types/pg@8.23.1)(pg@8.23.1)(typescript@7.1.2)
-      '@prisma/orm-toolchain': 8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2)
+      '@prisma/orm-family-sql': 8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(@prisma/orm-toolchain@8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(typescript@7.1.2)
+      '@prisma/orm-framework': 8.0.1(typescript@7.1.2)
+      '@prisma/orm-target-postgres': 8.0.1(@prisma/orm-family-sql@8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(@prisma/orm-toolchain@8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(typescript@7.1.2))(@prisma/orm-framework@8.0.1(typescript@7.1.2))(@prisma/orm-toolchain@8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(@types/pg@8.23.1)(pg@8.23.1)(typescript@7.1.2)
+      '@prisma/orm-toolchain': 8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2)
       '@types/node': 26.1.2
       '@types/pg': 8.23.1
       arktype: 2.2.9
@@ -22592,11 +22600,11 @@ snapshots:
     optionalDependencies:
       typescript: 7.1.2
 
-  '@prisma/orm-target-postgres@8.0.0-rc.29(@prisma/orm-family-sql@8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(@prisma/orm-toolchain@8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(typescript@7.1.2))(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(@prisma/orm-toolchain@8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(@types/pg@8.23.1)(pg@8.23.1)(typescript@7.1.2)':
+  '@prisma/orm-target-postgres@8.0.1(@prisma/orm-family-sql@8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(@prisma/orm-toolchain@8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(typescript@7.1.2))(@prisma/orm-framework@8.0.1(typescript@7.1.2))(@prisma/orm-toolchain@8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(@types/pg@8.23.1)(pg@8.23.1)(typescript@7.1.2)':
     dependencies:
-      '@prisma/orm-family-sql': 8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(@prisma/orm-toolchain@8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(typescript@7.1.2)
-      '@prisma/orm-framework': 8.0.0-rc.29(typescript@7.1.2)
-      '@prisma/orm-toolchain': 8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2)
+      '@prisma/orm-family-sql': 8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(@prisma/orm-toolchain@8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2))(typescript@7.1.2)
+      '@prisma/orm-framework': 8.0.1(typescript@7.1.2)
+      '@prisma/orm-toolchain': 8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2)
       '@standard-schema/spec': 1.1.0
       '@types/node': 26.1.2
       '@types/pg': 8.23.1
@@ -22610,16 +22618,15 @@ snapshots:
     optionalDependencies:
       typescript: 7.1.2
 
-  '@prisma/orm-toolchain@8.0.0-rc.29(@prisma/orm-framework@8.0.0-rc.29(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2)':
+  '@prisma/orm-toolchain@8.0.1(@prisma/orm-framework@8.0.1(typescript@7.1.2))(magicast@0.3.5)(typescript@7.1.2)':
     dependencies:
-      '@prisma/orm-framework': 8.0.0-rc.29(typescript@7.1.2)
-      '@vercel/detect-agent': 1.2.7
+      '@prisma/orm-framework': 8.0.1(typescript@7.1.2)
+      '@vercel/detect-agent': 1.2.3
       arktype: 2.2.9
       c12: 3.3.4(magicast@0.3.5)
       clipanion: 4.0.0-rc.4
       closest-match: 1.3.3
       colorette: 2.0.20
-      esbuild: 0.28.2
       jsonc-parser: 3.3.1
       package-manager-detector: 1.9.0
       pathe: 2.0.3
@@ -22632,6 +22639,7 @@ snapshots:
       vscode-languageserver: 10.1.2
       vscode-languageserver-textdocument: 1.0.16
       wrap-ansi: 10.0.2
+      yaml: 2.9.1
     optionalDependencies:
       typescript: 7.1.2
     transitivePeerDependencies:
@@ -24550,7 +24558,7 @@ snapshots:
     dependencies:
       execa: 5.1.1
 
-  '@vercel/detect-agent@1.2.7': {}
+  '@vercel/detect-agent@1.2.3': {}
 
   '@vercel/nft@1.11.16(encoding@0.1.13)(rollup@4.68.3)(supports-color@10.0.0)':
     dependencies:
@@ -24610,7 +24618,7 @@ snapshots:
       http-shutdown: 1.2.2
       jiti: 1.21.6
       mlly: 1.8.2
-      node-forge: 1.4.4
+      node-forge: 1.5.0
       pathe: 1.1.2
       std-env: 3.10.0
       ufo: 1.6.4
@@ -24689,6 +24697,14 @@ snapshots:
       magic-string: 0.30.21
     optionalDependencies:
       vite: 8.4.4(@types/node@20.19.43)(esbuild@0.28.1)(jiti@2.7.0)(less@4.2.0(supports-color@10.0.0))(sass@1.72.0)(stylus@0.59.0(supports-color@10.0.0))(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.0)
+
+  '@vitest/mocker@4.1.12(vite@8.4.4(@types/node@20.19.43)(esbuild@0.28.1)(jiti@2.7.0)(less@4.2.0(supports-color@10.0.0))(sass@1.72.0)(stylus@0.59.0(supports-color@10.0.0))(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))':
+    dependencies:
+      '@vitest/spy': 4.1.12
+      estree-walker: 3.0.3
+      magic-string: 0.30.21
+    optionalDependencies:
+      vite: 8.4.4(@types/node@20.19.43)(esbuild@0.28.1)(jiti@2.7.0)(less@4.2.0(supports-color@10.0.0))(sass@1.72.0)(stylus@0.59.0(supports-color@10.0.0))(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1)
 
   '@vitest/pretty-format@4.1.12':
     dependencies:
@@ -28319,7 +28335,7 @@ snapshots:
 
   google-p12-pem@3.1.4:
     dependencies:
-      node-forge: 1.4.4
+      node-forge: 1.5.0
 
   gopd@1.2.0: {}
 
@@ -28569,7 +28585,7 @@ snapshots:
     dependencies:
       react-is: 16.13.1
 
-  hono@4.13.16: {}
+  hono@4.13.26: {}
 
   hono@5.0.0-rc.1: {}
 
@@ -29598,7 +29614,7 @@ snapshots:
       h3: 1.15.11
       http-shutdown: 1.2.2
       jiti: 2.7.0
-      node-forge: 1.4.4
+      node-forge: 1.5.0
       pathe: 2.0.3
       std-env: 4.3.0
       tinyclip: 0.1.15
@@ -30872,7 +30888,7 @@ snapshots:
       fetch-blob: 3.2.0
       formdata-polyfill: 4.0.10
 
-  node-forge@1.4.4: {}
+  node-forge@1.5.0: {}
 
   node-gyp-build-optional-packages@5.2.2:
     dependencies:
@@ -34568,6 +34584,26 @@ snapshots:
       tsx: 4.23.15
       yaml: 2.9.0
 
+  vite@8.4.4(@types/node@20.19.43)(esbuild@0.28.1)(jiti@2.7.0)(less@4.2.0(supports-color@10.0.0))(sass@1.72.0)(stylus@0.59.0(supports-color@10.0.0))(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1):
+    dependencies:
+      lightningcss: 1.33.0
+      picomatch: 4.0.7
+      postcss: 8.5.35
+      rolldown: 1.5.0
+      tinyglobby: 0.2.17
+    optionalDependencies:
+      '@types/node': 20.19.43
+      esbuild: 0.28.1
+      fsevents: 2.3.3
+      jiti: 2.7.0
+      less: 4.2.0(supports-color@10.0.0)
+      napi-windows-process-start-time: 0.1.0
+      sass: 1.72.0
+      stylus: 0.59.0(supports-color@10.0.0)
+      terser: 5.51.2
+      tsx: 4.23.15
+      yaml: 2.9.1
+
   vite@8.4.4(@types/node@20.19.43)(esbuild@0.28.1)(jiti@2.7.0)(less@4.2.0(supports-color@8.1.1))(sass@1.72.0)(stylus@0.59.0(supports-color@8.1.1))(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.0):
     dependencies:
       lightningcss: 1.33.0
@@ -34621,6 +34657,47 @@ snapshots:
       tinyglobby: 0.2.17
       tinyrainbow: 3.1.1
       vite: 8.4.4(@types/node@20.19.43)(esbuild@0.28.1)(jiti@2.7.0)(less@4.2.0(supports-color@10.0.0))(sass@1.72.0)(stylus@0.59.0(supports-color@10.0.0))(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.0)
+      why-is-node-running: 2.3.0
+    optionalDependencies:
+      '@opentelemetry/api': 1.10.0
+      '@types/node': 20.19.43
+      '@vitest/coverage-v8': 4.1.12(vitest@4.1.12)
+      jsdom: 21.1.2(supports-color@10.0.0)
+    transitivePeerDependencies:
+      - '@vitejs/devtools'
+      - esbuild
+      - jiti
+      - less
+      - msw
+      - sass
+      - sass-embedded
+      - stylus
+      - sugarss
+      - terser
+      - tsx
+      - yaml
+
+  vitest@4.1.12(@opentelemetry/api@1.10.0)(@types/node@20.19.43)(@vitest/coverage-v8@4.1.12)(esbuild@0.28.1)(jiti@2.7.0)(jsdom@21.1.2(supports-color@10.0.0))(less@4.2.0(supports-color@10.0.0))(sass@1.72.0)(stylus@0.59.0(supports-color@10.0.0))(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1):
+    dependencies:
+      '@vitest/expect': 4.1.12
+      '@vitest/mocker': 4.1.12(vite@8.4.4(@types/node@20.19.43)(esbuild@0.28.1)(jiti@2.7.0)(less@4.2.0(supports-color@10.0.0))(sass@1.72.0)(stylus@0.59.0(supports-color@10.0.0))(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))
+      '@vitest/pretty-format': 4.1.12
+      '@vitest/runner': 4.1.12
+      '@vitest/snapshot': 4.1.12
+      '@vitest/spy': 4.1.12
+      '@vitest/utils': 4.1.12
+      es-module-lexer: 2.1.0
+      expect-type: 1.4.0
+      magic-string: 0.30.21
+      obug: 2.1.4
+      pathe: 2.0.3
+      picomatch: 4.0.7
+      std-env: 4.3.0
+      tinybench: 2.9.0
+      tinyexec: 1.3.1
+      tinyglobby: 0.2.17
+      tinyrainbow: 3.1.1
+      vite: 8.4.4(@types/node@20.19.43)(esbuild@0.28.1)(jiti@2.7.0)(less@4.2.0(supports-color@10.0.0))(sass@1.72.0)(stylus@0.59.0(supports-color@10.0.0))(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1)
       why-is-node-running: 2.3.0
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
@@ -35137,6 +35214,8 @@ snapshots:
   yallist@5.0.0: {}
 
   yaml@2.9.0: {}
+
+  yaml@2.9.1: {}
 
   yargs-parser@21.1.1: {}
 

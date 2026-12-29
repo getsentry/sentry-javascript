@@ -75,12 +75,18 @@ export {
   installedIntegrations,
 } from './integration';
 export {
+  // oxlint-disable-next-line sdk/no-internal-prefix-exports
   _INTERNAL_skipAiProviderWrapping,
+  // oxlint-disable-next-line sdk/no-internal-prefix-exports
   _INTERNAL_shouldSkipAiProviderWrapping,
+  // oxlint-disable-next-line sdk/no-internal-prefix-exports
   _INTERNAL_clearAiProviderSkips,
 } from './utils/ai/providerSkip';
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export { filterKeyValueData as _INTERNAL_filterKeyValueData } from './utils/data-collection/filterKeyValueData';
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export { filterCookies as _INTERNAL_filterCookies } from './utils/data-collection/filterCookies';
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export { filterQueryParams as _INTERNAL_filterQueryParams } from './utils/data-collection/filterQueryParams';
 export {
   filterCollectedUrl,
@@ -126,12 +132,16 @@ export {
   updateSpanName,
   INTERNAL_setSegmentNameSourceIfSegment,
 } from './utils/spanUtils';
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export { _setSpanForScope as _INTERNAL_setSpanForScope } from './utils/spanOnScope';
 export { parseSampleRate } from './utils/parseSampleRate';
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export { applySdkMetadata, captureOptionsSetByUser as _INTERNAL_captureOptionsSetByUser } from './utils/sdkMetadata';
 export { getTraceData } from './utils/traceData';
 export { matchesTracePropagationTargets, shouldPropagateTraceForUrl } from './utils/tracePropagationTargets';
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export { getTraceMetaTags, RELEASE_META_TAG_NAME as _INTERNAL_RELEASE_META_TAG_NAME } from './utils/meta';
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export { _INTERNAL_CACHE_ORIGIN_META_TAG_NAME, _INTERNAL_RENDER_START_META_TAG_NAME } from './utils/cacheOrigin';
 export { getTraceServerTimingHeader, isSharedCacheable } from './utils/serverTiming';
 export { debounce } from './utils/debounce';
@@ -181,7 +191,7 @@ export type { FetchIntegrationOptions } from './integrations/fetch';
 export { profiler } from './profiling';
 // eslint thinks the entire function is deprecated (while only one overload is actually deprecated)
 // Therefore:
-// eslint-disable-next-line typescript/no-deprecated
+// eslint-disable-next-line typescript/no-deprecated, sdk/no-internal-prefix-exports
 export { instrumentFetchRequest, _INTERNAL_getTracingHeadersForFetchRequest } from './fetch';
 export { captureFeedback } from './feedback';
 export type { ReportDialogOptions } from './report-dialog';
@@ -189,11 +199,11 @@ export {
   captureLogEvent,
   flushLogsBuffer,
   bufferSerializedLog,
-  // oxlint-disable-next-line typescript/no-deprecated
+  // oxlint-disable-next-line typescript/no-deprecated, sdk/no-internal-prefix-exports
   _INTERNAL_captureLog,
-  // oxlint-disable-next-line typescript/no-deprecated
+  // oxlint-disable-next-line typescript/no-deprecated, sdk/no-internal-prefix-exports
   _INTERNAL_flushLogsBuffer,
-  // oxlint-disable-next-line typescript/no-deprecated
+  // oxlint-disable-next-line typescript/no-deprecated, sdk/no-internal-prefix-exports
   _INTERNAL_captureSerializedLog,
 } from './logs/internal';
 export { logger } from './logs/public-api';
@@ -202,11 +212,11 @@ export {
   flushMetricsBuffer,
   captureMetricEvent,
   bufferSerializedMetric,
-  // oxlint-disable-next-line typescript/no-deprecated
+  // oxlint-disable-next-line typescript/no-deprecated, sdk/no-internal-prefix-exports
   _INTERNAL_flushMetricsBuffer,
-  // oxlint-disable-next-line typescript/no-deprecated
+  // oxlint-disable-next-line typescript/no-deprecated, sdk/no-internal-prefix-exports
   _INTERNAL_captureMetric,
-  // oxlint-disable-next-line typescript/no-deprecated
+  // oxlint-disable-next-line typescript/no-deprecated, sdk/no-internal-prefix-exports
   _INTERNAL_captureSerializedMetric,
 } from './metrics/internal';
 export { metrics } from './metrics/public-api';
@@ -216,8 +226,11 @@ export { SpanBuffer } from './tracing/spans/spanBuffer';
 export { hasSpanStreamingEnabled } from './tracing/spans/hasSpanStreamingEnabled';
 export type { FeatureFlag } from './utils/featureFlags';
 export {
+  // oxlint-disable-next-line sdk/no-internal-prefix-exports
   _INTERNAL_copyFlagsFromScopeToEvent,
+  // oxlint-disable-next-line sdk/no-internal-prefix-exports
   _INTERNAL_insertFlagToScope,
+  // oxlint-disable-next-line sdk/no-internal-prefix-exports
   _INTERNAL_addFeatureFlagToActiveSpan,
 } from './utils/featureFlags';
 export { applyAggregateErrorsToEvent } from './utils/aggregate-errors';
@@ -309,6 +322,7 @@ export { SyncPromise, rejectedSyncPromise, resolvedSyncPromise } from './utils/s
 export {
   browserPerformanceTimeOrigin,
   dateTimestampInSeconds,
+  // oxlint-disable-next-line sdk/no-internal-prefix-exports
   performanceTimeToSeconds as _INTERNAL_performanceTimeToSeconds,
   timestampInSeconds,
 } from './utils/time';
@@ -375,6 +389,7 @@ export {
   eventFromUnknownInput,
   exceptionFromError,
   parseStackFrames,
+  // oxlint-disable-next-line sdk/no-internal-prefix-exports
   _enhanceErrorWithSentryInfo as _INTERNAL_enhanceErrorWithSentryInfo,
   getFetchErrorStack,
   setFetchErrorStack,
@@ -585,10 +600,14 @@ export type {
   ReactComponentAnnotationOptions,
   ResolveSourceMapHook,
 } from './build-time-plugins/buildTimeOptionsBase';
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export type { RandomSafeContextRunner as _INTERNAL_RandomSafeContextRunner } from './utils/randomSafeContext';
 export {
+  // oxlint-disable-next-line sdk/no-internal-prefix-exports
   withRandomSafeContext as _INTERNAL_withRandomSafeContext,
+  // oxlint-disable-next-line sdk/no-internal-prefix-exports
   safeMathRandom as _INTERNAL_safeMathRandom,
+  // oxlint-disable-next-line sdk/no-internal-prefix-exports
   safeDateNow as _INTERNAL_safeDateNow,
 } from './utils/randomSafeContext';
 export { warnOnRemovedBuildOptions } from './build-time-plugins/warnOnRemovedBuildOptions';

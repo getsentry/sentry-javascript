@@ -1,8 +1,18 @@
+/* eslint-disable max-lines */
 /* eslint-disable typescript-eslint/no-deprecated */
 /**
  * Shared utils for AI integrations (OpenAI, Anthropic, Verce.AI, etc.)
  */
-import { debug, getClient, isObjectLike, isThenable, SPAN_STATUS_ERROR, stringify } from '@sentry/core';
+import {
+  debug,
+  getCapturedScopesOnSpan,
+  getClient,
+  isObjectLike,
+  isThenable,
+  SPAN_STATUS_ERROR,
+  stringify,
+  withScope,
+} from '@sentry/core';
 import type { Span, SpanStatus } from '@sentry/core';
 import {
   GEN_AI_OUTPUT_MESSAGES,
@@ -207,12 +217,12 @@ export function mapObjectValues(
 
 /** One assistant turn for {@link setOutputMessagesAttribute}. */
 export interface GenAiOutputMessage {
+  /** The model's reasoning text, recorded as the first part. */
+  reasoningText?: string;
   /** The message's text content, already flattened out of any content-part array. */
   responseText?: string;
   /** Tool calls in either the OpenAI-compatible (`function.name`) or flat (`name`) shape. */
   toolCalls?: unknown[];
-  /** Recorded as `finish_reason` on the message, per the `gen_ai.output.messages` schema. */
-  finishReason?: string;
   /** Parts recorded as they are, after the text, such as a `blob` part for media output. */
   parts?: Array<Record<string, unknown>>;
 }
@@ -239,12 +249,12 @@ export function setOutputMessagesAttribute(span: Span, messages: GenAiOutputMess
 }
 
 function buildOutputMessage({
+  reasoningText,
   responseText,
   toolCalls,
-  finishReason,
   parts: extraParts,
 }: GenAiOutputMessage): Record<string, unknown> | undefined {
-  const parts: Array<Record<string, unknown>> = [];
+  const parts: Array<Record<string, unknown>> = reasoningText ? [{ type: 'reasoning', content: reasoningText }] : [];
 
   if (typeof responseText === 'string' && responseText.length > 0) {
     parts.push({ type: 'text', content: responseText });
@@ -279,7 +289,7 @@ function buildOutputMessage({
     return undefined;
   }
 
-  return finishReason ? { role: 'assistant', parts, finish_reason: finishReason } : { role: 'assistant', parts };
+  return { role: 'assistant', parts };
 }
 
 export interface StreamResponseState {
@@ -374,49 +384,11 @@ export function endStreamSpan(
   }
 
   span.setAttributes(attrs);
-  beforeSpanEnd?.();
-  span.end();
-}
-
-/**
- * Extract system instructions from messages array.
- * Finds the first system message and formats it according to OpenTelemetry semantic conventions.
- *
- * @param messages - Array of messages to extract system instructions from
- * @returns systemInstructions (JSON string) and filteredMessages (without system message)
- */
-export function extractSystemInstructions(messages: unknown[] | unknown): {
-  systemInstructions: string | undefined;
-  filteredMessages: unknown[] | unknown;
-} {
-  if (!Array.isArray(messages)) {
-    return { systemInstructions: undefined, filteredMessages: messages };
-  }
-
-  const systemMessageIndex = messages.findIndex(
-    msg => msg && typeof msg === 'object' && 'role' in msg && (msg as { role: string }).role === 'system',
-  );
-
-  if (systemMessageIndex === -1) {
-    return { systemInstructions: undefined, filteredMessages: messages };
-  }
-
-  const systemMessage = messages[systemMessageIndex] as { role: string; content?: string | unknown };
-  const systemContent =
-    typeof systemMessage.content === 'string'
-      ? systemMessage.content
-      : systemMessage.content !== undefined
-        ? JSON.stringify(systemMessage.content)
-        : undefined;
-
-  if (!systemContent) {
-    return { systemInstructions: undefined, filteredMessages: messages };
-  }
-
-  const systemInstructions = JSON.stringify([{ type: 'text', content: systemContent }]);
-  const filteredMessages = [...messages.slice(0, systemMessageIndex), ...messages.slice(systemMessageIndex + 1)];
-
-  return { systemInstructions, filteredMessages };
+  // On Workers, a returned stream can end outside the request's async context, where there is no client.
+  withScope(getCapturedScopesOnSpan(span).scope, () => {
+    beforeSpanEnd?.();
+    span.end();
+  });
 }
 
 /**

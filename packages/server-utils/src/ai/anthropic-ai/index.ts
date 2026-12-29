@@ -23,10 +23,10 @@ import {
   wrapPromiseWithMethods,
 } from '../core/utils';
 import { ANTHROPIC_AI_ORIGIN, ANTHROPIC_METHOD_REGISTRY } from './constants';
-import { instrumentAsyncIterableStream, instrumentMessageStream } from './streaming';
+import { instrumentMessageStream, instrumentStreamInPlace } from './streaming';
 import { instrumentSessionToolRunner, instrumentToolRunner, instrumentToolRunnerFactory } from './tool-runner';
-import type { AnthropicAiCallInfo, AnthropicAiOptions, AnthropicAiResponse, AnthropicAiStreamingEvent } from './types';
-import { addResponseAttributes, getMessagesAttributes, getProviderName, messagesFromParams } from './utils';
+import type { AnthropicAiCallInfo, AnthropicAiOptions, AnthropicAiResponse } from './types';
+import { addResponseAttributes, getMessagesAttributes, getProviderName } from './utils';
 
 // Set only while a streaming helper (e.g. `messages.stream()`) synchronously delegates to the
 // underlying `create`. The SDK invokes that internal `create` synchronously, so a plain flag
@@ -77,8 +77,7 @@ export function extractRequestAttributes(
  * This is only recorded if recordInputs is true.
  */
 export function addPrivateRequestAttributes(span: Span, params: Record<string, unknown>): void {
-  const messages = messagesFromParams(params);
-  span.setAttributes(getMessagesAttributes(messages));
+  span.setAttributes(getMessagesAttributes(params));
 }
 
 /**
@@ -130,12 +129,12 @@ function handleStreamingRequest<T extends unknown[], R>(
       return (async () => {
         try {
           const result = await originalResult;
-          return instrumentAsyncIterableStream(
-            result as AsyncIterable<AnthropicAiStreamingEvent>,
-            span,
-            recordOutputs,
-            onSpanEnd,
-          ) as unknown as R;
+          if (!instrumentStreamInPlace(result, span, recordOutputs, onSpanEnd)) {
+            addResponseAttributes(span, result as AnthropicAiResponse, recordOutputs);
+            onSpanEnd({ response: result });
+            span.end();
+          }
+          return result;
         } catch (error) {
           return handleStreamingError(error, span, abortSignal, onSpanEnd);
         }

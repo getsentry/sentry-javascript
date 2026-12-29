@@ -12,9 +12,7 @@ async function run() {
       variables: { email: 'test@email.com' },
     });
 
-    setTimeout(() => {
-      server.stop();
-    }, 500);
+    await server.stop();
   });
 }
 

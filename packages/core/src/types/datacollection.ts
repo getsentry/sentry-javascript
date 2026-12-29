@@ -121,6 +121,15 @@ export interface DataCollection {
   queues?: boolean;
 
   /**
+   * Send the machine's host name as the server name: `server_name` on events, and `server.address` on logs and
+   * metrics. Applies to server SDKs only.
+   *
+   * A server name that you set with the `serverName` option or the `SENTRY_NAME` environment variable is always sent.
+   * @default true
+   */
+  hostName?: boolean;
+
+  /**
    * Capture local variable values in stack frames.
    *
    * Accepts a Boolean (`true` collects all variables, `false` collects none) or a `CollectBehavior` to filter which

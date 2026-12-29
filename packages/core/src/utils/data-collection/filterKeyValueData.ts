@@ -1,9 +1,8 @@
 import type { CollectBehavior } from '../../types/datacollection';
 import { FILTERED_VALUE as FILTERED, SENSITIVE_KEY_SNIPPETS } from './filtering-snippets';
 
-function isSensitiveKey(lower: string, denySnippets: string[]): boolean {
-  return denySnippets.some(snippet => lower.includes(snippet));
-}
+// Runs for every header, cookie and query param of a request. One regex is much faster than checking each snippet.
+const SENSITIVE_KEY_REGEX = /* @__PURE__ */ (() => new RegExp(SENSITIVE_KEY_SNIPPETS.join('|')))();
 
 export function shouldFilterDataKey(key: string, behavior: CollectBehavior, additionalDenyTerms?: string[]): boolean {
   if (behavior === false) {
@@ -11,10 +10,8 @@ export function shouldFilterDataKey(key: string, behavior: CollectBehavior, addi
   }
 
   const lowerKey = key.toLowerCase();
-  const denySnippets =
-    additionalDenyTerms != null ? [...SENSITIVE_KEY_SNIPPETS, ...additionalDenyTerms] : SENSITIVE_KEY_SNIPPETS;
 
-  if (isSensitiveKey(lowerKey, denySnippets)) {
+  if (SENSITIVE_KEY_REGEX.test(lowerKey) || additionalDenyTerms?.some(snippet => lowerKey.includes(snippet))) {
     return true;
   }
 

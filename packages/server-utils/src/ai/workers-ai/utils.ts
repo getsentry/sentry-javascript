@@ -17,7 +17,6 @@ import {
   GEN_AI_RESPONSE_MODEL,
   GEN_AI_RESPONSE_TEXT,
   GEN_AI_RESPONSE_TOOL_CALLS,
-  GEN_AI_SYSTEM_INSTRUCTIONS,
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
 import { GEN_AI_CHAT, GEN_AI_EMBEDDINGS, GEN_AI_DECIDE, GEN_AI_EXTRACT } from '@sentry/conventions/op';
@@ -25,17 +24,12 @@ import { isObjectLike, stringify } from '@sentry/core';
 import type { Span, SpanAttributeValue } from '@sentry/core';
 import { getEvaluationInputMessages } from '../core/decide';
 import { GEN_AI_REQUEST_STREAM_ATTRIBUTE } from '../core/gen-ai-attributes';
-import {
-  BLOB_SUBSTITUTE,
-  extractSystemInstructions,
-  getTokenUsageAttributes,
-  setOutputMessagesAttribute,
-} from '../core/utils';
+import { BLOB_SUBSTITUTE, getTokenUsageAttributes, setOutputMessagesAttribute } from '../core/utils';
 import { addResponseAttributes as addDecideResponseAttributes } from '../typesafe';
 // Re-exported so `workers-ai/streaming.ts` keeps importing it from this module.
 export { setOutputMessagesAttribute };
 import { WORKERS_AI_ORIGIN, WORKERS_AI_PROVIDER_NAME } from './constants';
-import type { WorkersAiChoice, WorkersAiInput, WorkersAiOutput } from './types';
+import type { WorkersAiChoice, WorkersAiInput, WorkersAiOutput, WorkersAiReasoning } from './types';
 
 export type WorkersAiOperationName = 'chat' | 'embeddings' | 'decide' | 'extract';
 
@@ -168,13 +162,7 @@ export function addRequestAttributes(span: Span, inputs: unknown, operationName:
     return;
   }
 
-  const { systemInstructions, filteredMessages } = extractSystemInstructions(src);
-
-  if (systemInstructions) {
-    span.setAttribute(GEN_AI_SYSTEM_INSTRUCTIONS, systemInstructions);
-  }
-
-  span.setAttribute(GEN_AI_INPUT_MESSAGES, stringify(filteredMessages));
+  span.setAttribute(GEN_AI_INPUT_MESSAGES, stringify(src));
 }
 
 /**
@@ -256,13 +244,19 @@ function addChoicesResponseAttributes(span: Span, choices: WorkersAiChoice[], re
     return;
   }
 
-  const messages = choices.map(({ message, finish_reason }) => ({
+  const messages = choices.map(({ message }) => ({
+    reasoningText: getReasoningText(message),
     responseText: typeof message?.content === 'string' ? message.content : undefined,
     toolCalls: message?.tool_calls,
-    finishReason: typeof finish_reason === 'string' ? finish_reason : undefined,
   }));
 
   setOutputMessagesAttribute(span, messages);
+}
+
+/** Returns the reasoning text of a chat-completion message or stream delta. */
+export function getReasoningText(value: WorkersAiReasoning | undefined): string | undefined {
+  const reasoning = value?.reasoning_content ?? value?.reasoning;
+  return typeof reasoning === 'string' && reasoning ? reasoning : undefined;
 }
 
 function addExtractResponseAttributes(span: Span, body: unknown, recordOutputs: boolean): void {

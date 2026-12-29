@@ -248,10 +248,3 @@ export interface ChatCompletionChunk {
     };
   };
 }
-
-/**
- * Represents a stream of events from OpenAI APIs
- */
-export interface OpenAIStream<T> extends AsyncIterable<T> {
-  [Symbol.asyncIterator](): AsyncIterator<T>;
-}

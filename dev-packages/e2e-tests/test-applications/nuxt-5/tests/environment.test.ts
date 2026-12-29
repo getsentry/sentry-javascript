@@ -61,15 +61,18 @@ test.describe('environment detection', async () => {
 
   test('sets correct environment for server-side spans', async ({ page }) => {
     const serverSpanPromise = waitForStreamedSpan('nuxt-5', span => {
-      return span.is_segment && span.attributes['url.path']?.value === '/api/nitro-fetch';
+      // After the pageload span ended, the browser's `http.client` span is a segment with the same path.
+      return (
+        span.is_segment &&
+        getSpanOp(span) === 'http.server' &&
+        span.attributes['url.path']?.value === '/api/nitro-fetch'
+      );
     });
 
     await page.goto(`/fetch-server-routes`, isDevMode ? { waitUntil: 'networkidle' } : {});
     await page.getByText('Fetch Nitro $fetch', { exact: true }).click();
 
     const serverSpan = await serverSpanPromise;
-
-    expect(getSpanOp(serverSpan)).toBe('http.server');
 
     if (isDevMode) {
       expect(serverSpan.attributes['sentry.environment']?.value).toBe('development');

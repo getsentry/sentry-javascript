@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   dropMiddlewareTunnelRequests,
   getTunnelRouteIgnoreSpans,
-} from '../../src/common/utils/dropMiddlewareTunnelRequests';
+} from '../../src/common/server/utils/dropMiddlewareTunnelRequests';
 import { ATTR_NEXT_ROUTE, ATTR_NEXT_SPAN_TYPE } from '../../src/common/nextSpanAttributes';
 import { TRANSACTION_ATTR_SHOULD_DROP_TRANSACTION } from '../../src/common/span-attributes-with-logic-attached';
 

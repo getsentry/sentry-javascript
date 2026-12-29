@@ -39,6 +39,42 @@ function startMockGoogleGenAIServer() {
 
   // Streaming endpoint for models.generateContentStream and chat.sendMessageStream
   app.post('/v1beta/models/:model\\:streamGenerateContent', (req, res) => {
+    // With `streamFunctionCallArguments` (Vertex only), one call arrives in fragments over several chunks.
+    if (req.params.model === 'gemini-3-pro-preview') {
+      const chunks = googleGenAiStreamChunks({
+        parts: [
+          { functionCall: { name: 'controlLight', willContinue: true } },
+          {
+            functionCall: {
+              partialArgs: [
+                { jsonPath: '$.brightness', numberValue: 40 },
+                { jsonPath: '$.target.room', stringValue: 'kitchen' },
+              ],
+              willContinue: true,
+            },
+          },
+          {
+            functionCall: {
+              partialArgs: [{ jsonPath: '$.colorTemperature', stringValue: 'wa', willContinue: true }],
+              willContinue: true,
+            },
+          },
+          {
+            functionCall: {
+              partialArgs: [{ jsonPath: '$.colorTemperature', stringValue: 'rm', willContinue: true }],
+              willContinue: true,
+            },
+          },
+          { functionCall: { partialArgs: [{ jsonPath: '$.colorTemperature' }], willContinue: true } },
+          { functionCall: {} },
+        ],
+        responseId: 'mock-response-fragments-id',
+        modelVersion: 'gemini-3-pro-preview',
+      });
+      streamSseEvents(res, chunks);
+      return;
+    }
+
     const withTools = req.body.tools?.length > 0;
     const chunks = googleGenAiStreamChunks({
       parts: withTools
@@ -136,7 +172,16 @@ async function run() {
       void _;
     }
 
-    // Test 3: Without tools for comparison
+    // Test 3: Streaming with the function call arguments streamed in fragments
+    const fragmentsStream = await client.models.generateContentStream({
+      model: 'gemini-3-pro-preview',
+      contents: 'Make the lights warm.',
+    });
+    for await (const _ of fragmentsStream) {
+      void _;
+    }
+
+    // Test 4: Without tools for comparison
     await client.models.generateContent({
       model: 'gemini-2.0-flash-001',
       contents: 'Tell me about the weather.',

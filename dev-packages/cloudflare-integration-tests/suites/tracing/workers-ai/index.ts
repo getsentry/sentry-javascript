@@ -63,6 +63,15 @@ export default Sentry.withSentry(
         return new Response(JSON.stringify(result));
       }
 
+      if (url.pathname === '/reasoning' || url.pathname === '/reasoning-stream') {
+        const stream = url.pathname === '/reasoning-stream';
+        const result = await ai.run('@cf/google/gemma-4-26b-a4b-it', {
+          messages: [{ role: 'user', content: 'Weather in Busan tomorrow? Use the tool.' }],
+          stream,
+        });
+        return new Response(stream ? await new Response(result as ReadableStream).text() : JSON.stringify(result));
+      }
+
       if (url.pathname === '/stream') {
         const stream = (await ai.run('@cf/meta/llama-3.1-8b-instruct', {
           messages: [{ role: 'user', content: 'What is the capital of France?' }],

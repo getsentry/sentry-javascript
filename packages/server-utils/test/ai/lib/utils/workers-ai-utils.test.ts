@@ -177,7 +177,7 @@ describe('workers-ai utils', () => {
       });
     });
 
-    it('records messages and extracts system instructions', () => {
+    it('keeps system messages in the input messages', () => {
       const { span, attributes } = createMockSpan();
 
       addRequestAttributes(
@@ -191,10 +191,13 @@ describe('workers-ai utils', () => {
         'chat',
       );
 
-      expect(attributes[GEN_AI_SYSTEM_INSTRUCTIONS]).toBe(
-        JSON.stringify([{ type: 'text', content: 'You are helpful.' }]),
+      expect(attributes[GEN_AI_SYSTEM_INSTRUCTIONS]).toBeUndefined();
+      expect(attributes[GEN_AI_INPUT_MESSAGES]).toBe(
+        JSON.stringify([
+          { role: 'system', content: 'You are helpful.' },
+          { role: 'user', content: 'Hi' },
+        ]),
       );
-      expect(attributes[GEN_AI_INPUT_MESSAGES]).toBe(JSON.stringify([{ role: 'user', content: 'Hi' }]));
     });
 
     it('records the prompt string directly', () => {
@@ -395,7 +398,7 @@ describe('workers-ai utils', () => {
         [GEN_AI_RESPONSE_MODEL]: '@cf/google/gemma-4-26b-a4b-it',
         [GEN_AI_RESPONSE_FINISH_REASONS]: JSON.stringify(['stop']),
         [GEN_AI_OUTPUT_MESSAGES]: JSON.stringify([
-          { role: 'assistant', parts: [{ type: 'text', content: 'Hello there!' }], finish_reason: 'stop' },
+          { role: 'assistant', parts: [{ type: 'text', content: 'Hello there!' }] },
         ]),
         [GEN_AI_USAGE_INPUT_TOKENS]: 19,
         [GEN_AI_USAGE_OUTPUT_TOKENS]: 4,
@@ -421,7 +424,6 @@ describe('workers-ai utils', () => {
           {
             role: 'assistant',
             parts: [{ type: 'tool_call', id: 'call_1', name: 'lookup', arguments: '{"city":"Paris"}' }],
-            finish_reason: 'tool_calls',
           },
         ]),
       });

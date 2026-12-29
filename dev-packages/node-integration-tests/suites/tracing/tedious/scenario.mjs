@@ -4,6 +4,9 @@ import { Connection, Request, TYPES } from 'tedious';
 
 const config = {
   server: '127.0.0.1',
+  // tedious 2 reads the credentials from here.
+  userName: 'sa',
+  password: 'TESTing123',
   authentication: {
     type: 'default',
     options: {
@@ -88,7 +91,12 @@ function bulkLoad(connection) {
     const request = connection.newBulkLoad(BULK_TABLE, { keepNulls: true }, err => (err ? reject(err) : resolve()));
     request.addColumn('c1', TYPES.Int, { nullable: true });
     request.addColumn('c2', TYPES.NVarChar, { length: 50, nullable: true });
-    connection.execBulkLoad(request, [{ c1: 1 }, { c1: 2, c2: 'hello' }]);
+    const rows = [{ c1: 1 }, { c1: 2, c2: 'hello' }];
+    // Older versions take the rows from the request and ignore the second argument.
+    if (request.addRow) {
+      rows.forEach(row => request.addRow(row));
+    }
+    connection.execBulkLoad(request, rows);
   });
 }
 
@@ -102,7 +110,7 @@ async function run() {
 
   const connection = await connect();
 
-  await Sentry.startSpan({ name: 'Test Transaction' }, async () => {
+  await Sentry.startSpan({ name: 'Test Transaction' }, async span => {
     await query(connection, 'SELECT 1 + 1 AS solution');
     await query(connection, 'SELECT 42; SELECT 42;', 'execSqlBatch');
 
@@ -119,7 +127,9 @@ async function run() {
       `if object_id('${PREPARED_TABLE}') is null CREATE TABLE ${PREPARED_TABLE} (c1 int, c2 int)`,
     );
     const prepared = await prepare(connection);
+    const { callback } = prepared;
     await execute(connection, prepared);
+    span.setAttribute('test.callback_restored', prepared.callback === callback);
 
     await query(
       connection,

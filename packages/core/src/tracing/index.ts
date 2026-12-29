@@ -8,6 +8,7 @@ export {
 } from './utils';
 export { TRACING_DEFAULTS } from './idleSpan';
 export { SentrySpan } from './sentrySpan';
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export { _INTERNAL_setDeferSegmentSpanCapture } from './deferSegmentSpanCapture';
 export { SentryNonRecordingSpan } from './sentryNonRecordingSpan';
 export {

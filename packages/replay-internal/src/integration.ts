@@ -44,6 +44,7 @@ let _isRequestInstrumented = false;
  * This allows us to retrieve the original body value later, since Request
  * converts string bodies to ReadableStreams.
  */
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export function _INTERNAL_instrumentRequestInterface(): void {
   if (typeof Request === 'undefined' || _isRequestInstrumented) {
     return;

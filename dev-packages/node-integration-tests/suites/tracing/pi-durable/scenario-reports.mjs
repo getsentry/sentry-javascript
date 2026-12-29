@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/node';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { createModels } from '@earendil-works/pi-ai/models';
 import { fauxAssistantMessage, fauxProvider } from '@earendil-works/pi-ai/providers/faux';
@@ -23,6 +24,8 @@ faux.setResponses([
   fauxAssistantMessage('First answer with some detail.'),
   fauxAssistantMessage('Second answer with more detail.'),
   fauxAssistantMessage('Summary of the conversation.'),
+  fauxAssistantMessage('Third answer with even more detail.'),
+  fauxAssistantMessage('Summary of the ticket.'),
 ]);
 
 const Charge = defineTask({
@@ -66,5 +69,11 @@ await (await root.submit({ type: 'input', content: 'Second question.' }, context
 const charge = await root.commit(tx => tx.createTask(Charge, {}, { ownership: { kind: 'conversation' } }), context);
 await harness.waitForTask(charge, context);
 
+await harness.waitForTask(await root.compact(undefined, context), context);
+
+await Sentry.withIsolationScope(async () => {
+  Sentry.setConversationId('TICKET-1');
+  await (await root.submit({ type: 'input', content: 'Third question.' }, context)).wait(context);
+});
 await harness.waitForTask(await root.compact(undefined, context), context);
 await harness.close(context);

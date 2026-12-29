@@ -7,7 +7,6 @@ import {
   GEN_AI_REQUEST_MODEL,
   GEN_AI_RESPONSE_MODEL,
   GEN_AI_RESPONSE_TEXT,
-  GEN_AI_SYSTEM_INSTRUCTIONS,
   GEN_AI_USAGE_INPUT_TOKENS,
   GEN_AI_USAGE_OUTPUT_TOKENS,
   GEN_AI_USAGE_TOTAL_TOKENS,
@@ -83,10 +82,10 @@ describe('instrumentWorkersAiClient', () => {
       [GEN_AI_REQUEST_MODEL]: MODEL,
     };
 
-    /** Everything gated behind `recordInputs`. The system message is split into its own attribute. */
+    /** Everything gated behind `recordInputs`. */
     const PROMPT_ATTRIBUTES = {
-      [GEN_AI_SYSTEM_INSTRUCTIONS]: '[{"type":"text","content":"Answer in one word."}]',
-      [GEN_AI_INPUT_MESSAGES]: '[{"role":"user","content":"Capital of France?"}]',
+      [GEN_AI_INPUT_MESSAGES]:
+        '[{"role":"system","content":"Answer in one word."},{"role":"user","content":"Capital of France?"}]',
     };
 
     /** Everything gated behind `recordOutputs`. */

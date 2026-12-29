@@ -10,9 +10,7 @@ async function run() {
       query: 'query GetHello {hello}',
     });
 
-    setTimeout(() => {
-      server.stop();
-    }, 500);
+    await server.stop();
   });
 }
 

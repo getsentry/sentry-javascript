@@ -1,16 +1,13 @@
-import { PassThrough } from 'node:stream';
 import { SENTRY_SEGMENT_NAME_SOURCE, HTTP_ROUTE, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
-import { getActiveSpan, getRootSpan, getTraceMetaTags } from '@sentry/core';
+import { getActiveSpan, getRootSpan } from '@sentry/core';
 import { flushIfServerless } from '@sentry/core/server';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { getMetaTagTransformer } from '../../src/server/getMetaTagTransformer';
 import { wrapSentryHandleRequest } from '../../src/server/wrapSentryHandleRequest';
 
 vi.mock('@sentry/core', () => ({
   SEMANTIC_ATTRIBUTE_SENTRY_ORIGIN: 'sentry.origin',
   getActiveSpan: vi.fn(),
   getRootSpan: vi.fn(),
-  getTraceMetaTags: vi.fn(),
   updateSpanName: vi.fn(),
   getCurrentScope: vi.fn(() => ({ setTransactionName: vi.fn() })),
   GLOBAL_OBJ: globalThis,
@@ -228,76 +225,6 @@ describe('wrapSentryHandleRequest', () => {
     expect(mockRootSpan.setAttributes).toHaveBeenCalledWith({
       [HTTP_ROUTE]: '/some-path',
       [SENTRY_SEGMENT_NAME_SOURCE]: 'route',
-    });
-  });
-});
-
-describe('getMetaTagTransformer', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    (getTraceMetaTags as unknown as ReturnType<typeof vi.fn>).mockReturnValue(
-      '<meta name="sentry-trace" content="test-trace-id">',
-    );
-  });
-
-  test('should inject meta tags before closing head tag', () => {
-    return new Promise<void>(resolve => {
-      const bodyStream = new PassThrough();
-      const transformer = getMetaTagTransformer(bodyStream);
-
-      let outputData = '';
-      bodyStream.on('data', chunk => {
-        outputData += chunk.toString();
-      });
-
-      bodyStream.on('end', () => {
-        expect(outputData).toContain('<meta name="sentry-trace" content="test-trace-id"></head>');
-        expect(outputData).not.toContain('</head></head>');
-        resolve();
-      });
-
-      transformer.write('<html><head></head><body>Test</body></html>');
-      transformer.end();
-    });
-  });
-
-  test('should not modify chunks without head closing tag', () => {
-    return new Promise<void>(resolve => {
-      const bodyStream = new PassThrough();
-      const transformer = getMetaTagTransformer(bodyStream);
-
-      let outputData = '';
-      bodyStream.on('data', chunk => {
-        outputData += chunk.toString();
-      });
-
-      bodyStream.on('end', () => {
-        expect(outputData).toBe('<html><body>Test</body></html>');
-        resolve();
-      });
-
-      transformer.write('<html><body>Test</body></html>');
-      transformer.end();
-    });
-  });
-
-  test('should handle buffer input', () => {
-    return new Promise<void>(resolve => {
-      const bodyStream = new PassThrough();
-      const transformer = getMetaTagTransformer(bodyStream);
-
-      let outputData = '';
-      bodyStream.on('data', chunk => {
-        outputData += chunk.toString();
-      });
-
-      bodyStream.on('end', () => {
-        expect(outputData).toContain('<meta name="sentry-trace" content="test-trace-id"></head>');
-        resolve();
-      });
-
-      transformer.write(Buffer.from('<html><head></head><body>Test</body></html>'));
-      transformer.end();
     });
   });
 });

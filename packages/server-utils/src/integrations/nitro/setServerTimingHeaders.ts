@@ -20,11 +20,6 @@ export function captureServerTimingHeaders(): void {
     return;
   }
 
-  // Bail if this is not available (e.g. Node without tracing channel support)
-  if (!diagnosticsChannel.tracingChannel) {
-    return;
-  }
-
   diagnosticsChannel.tracingChannel<H3TracingRequestEvent>('h3.request').start.subscribe(message => {
     setServerTimingHeaders((message as H3TracingRequestEvent).event);
   });

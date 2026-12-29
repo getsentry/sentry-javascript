@@ -513,7 +513,6 @@ describe('instrumentMistralAiClient', () => {
         {
           role: 'assistant',
           parts: [{ type: 'text', content: 'Hello from Mistral mock!' }],
-          finish_reason: 'stop',
         },
       ]);
     });
@@ -544,7 +543,6 @@ describe('instrumentMistralAiClient', () => {
         {
           role: 'assistant',
           parts: [{ type: 'tool_call', id: 'call_1', name: 'get_weather', arguments: '{"city":"Paris"}' }],
-          finish_reason: 'tool_calls',
         },
       ]);
     });
@@ -563,7 +561,6 @@ describe('instrumentMistralAiClient', () => {
         {
           role: 'assistant',
           parts: [{ type: 'text', content: 'Hello from Mistral' }],
-          finish_reason: 'stop',
         },
       ]);
     });

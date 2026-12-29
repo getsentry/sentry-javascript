@@ -33,7 +33,7 @@ describe('Google GenAI integration', () => {
             const spans = container.items.filter(
               span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.google_genai',
             );
-            expect(spans).toHaveLength(3);
+            expect(spans).toHaveLength(4);
             const nonStreamingToolsSpan = spans.find(
               span =>
                 span.attributes[GEN_AI_TOOL_DEFINITIONS]?.value === EXPECTED_AVAILABLE_TOOLS_JSON &&
@@ -112,7 +112,36 @@ describe('Google GenAI integration', () => {
             expect(streamingToolsSpan!.attributes[GEN_AI_USAGE_OUTPUT_TOKENS].value).toBe(10);
             expect(streamingToolsSpan!.attributes[GEN_AI_USAGE_TOTAL_TOKENS].value).toBe(22);
 
-            const noToolsSpan = spans.find(span => span.attributes[GEN_AI_TOOL_DEFINITIONS] === undefined);
+            const fragmentsSpan = spans.find(
+              span => span.attributes[GEN_AI_RESPONSE_ID]?.value === 'mock-response-fragments-id',
+            );
+            expect(JSON.parse(fragmentsSpan!.attributes[GEN_AI_RESPONSE_TOOL_CALLS].value as string)).toEqual([
+              {
+                name: 'controlLight',
+                willContinue: true,
+                args: { brightness: 40, '$.target.room': 'kitchen', colorTemperature: 'warm' },
+              },
+            ]);
+            expect(fragmentsSpan!.attributes[GEN_AI_OUTPUT_MESSAGES].value).toBe(
+              JSON.stringify([
+                {
+                  role: 'assistant',
+                  parts: [
+                    {
+                      type: 'tool_call',
+                      name: 'controlLight',
+                      arguments: '{"brightness":40,"$.target.room":"kitchen","colorTemperature":"warm"}',
+                    },
+                  ],
+                },
+              ]),
+            );
+
+            const noToolsSpan = spans.find(
+              span =>
+                span.attributes[GEN_AI_TOOL_DEFINITIONS] === undefined &&
+                span.attributes[GEN_AI_RESPONSE_STREAMING] === undefined,
+            );
             expect(noToolsSpan!.name).toBe('generate_content gemini-2.0-flash-001');
             expect(noToolsSpan!.status).toBe('ok');
             expect(noToolsSpan!.attributes[GEN_AI_OPERATION_NAME].value).toBe('generate_content');

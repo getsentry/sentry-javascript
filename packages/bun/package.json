@@ -1,6 +1,6 @@
 {
   "name": "@sentry/bun",
-  "version": "11.29.0",
+  "version": "11.30.0",
   "description": "Official Sentry SDK for bun",
   "repository": "git://github.com/getsentry/sentry-javascript.git",
   "homepage": "https://github.com/getsentry/sentry-javascript/tree/master/packages/bun",
@@ -38,6 +38,22 @@
         "default": "./build/cjs/plugin.js"
       }
     },
+    "./vite": {
+      "import": {
+        "types": "./build/types/vite.d.ts",
+        "default": "./build/esm/vite.js"
+      },
+      "require": {
+        "types": "./build/types/vite.d.ts",
+        "default": "./build/cjs/vite.js"
+      }
+    },
+    "./nitro": {
+      "import": {
+        "types": "./build/types/nitro.d.ts",
+        "default": "./build/esm/nitro.js"
+      }
+    },
     "./import": {
       "import": "./build/import.mjs"
     }
@@ -46,15 +62,15 @@
     "access": "public"
   },
   "dependencies": {
-    "@sentry/bundler-plugins": "11.29.0",
-    "@sentry/core": "11.29.0",
+    "@sentry/bundler-plugins": "11.30.0",
+    "@sentry/core": "11.30.0",
     "@sentry/conventions": "^0.39.0",
-    "@sentry/node": "11.29.0",
-    "@sentry/server-runtime-injection": "11.29.0",
-    "@sentry/server-utils": "11.29.0"
+    "@sentry/node": "11.30.0",
+    "@sentry/server-runtime-injection": "11.30.0",
+    "@sentry/server-utils": "11.30.0"
   },
   "devDependencies": {
-    "@sentry-internal/rollup-utils": "11.29.0",
+    "@sentry-internal/rollup-utils": "11.30.0",
     "bun-types": "^1.2.9"
   },
   "scripts": {

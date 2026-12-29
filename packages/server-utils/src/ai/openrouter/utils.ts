@@ -2,7 +2,9 @@ import type { Span, SpanAttributeValue } from '@sentry/core';
 import { isObjectLike, stringify } from '@sentry/core';
 import {
   GEN_AI_COST_TOTAL_TOKENS,
+  GEN_AI_EMBEDDINGS_INPUT,
   GEN_AI_INPUT_MESSAGES,
+  GEN_AI_OUTPUT_MESSAGES,
   GEN_AI_OPERATION_NAME,
   GEN_AI_PROVIDER_NAME,
   GEN_AI_REQUEST_FREQUENCY_PENALTY,
@@ -21,28 +23,29 @@ import {
   GEN_AI_USAGE_REASONING_OUTPUT_TOKENS,
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
-import { GEN_AI_REQUEST_STREAM_ATTRIBUTE } from '../core/gen-ai-attributes';
+import { getEvaluationInputMessages, getEvaluationOutputMessages } from '../core/decide';
+import {
+  GEN_AI_REQUEST_DIMENSIONS_ATTRIBUTE,
+  GEN_AI_REQUEST_ENCODING_FORMAT_ATTRIBUTE,
+  GEN_AI_REQUEST_STREAM_ATTRIBUTE,
+} from '../core/gen-ai-attributes';
 import type { GenAiOutputMessage } from '../core/utils';
 import { contentToString } from '../core/message-content';
-import { extractSystemInstructions, getTokenUsageAttributes, setOutputMessagesAttribute } from '../core/utils';
+import { getErrorStatus, getTokenUsageAttributes, mapObjectValues, setOutputMessagesAttribute } from '../core/utils';
 import { OPENROUTER_ORIGIN, OPENROUTER_PROVIDER_NAME } from './constants';
+import { withoutInlineMedia } from './media';
+import { toResponsesInputMessages, toResponsesOutputParts } from './responses-messages';
 
 /**
- * Reads the request body from the first argument of `chat.send`. The SDK nests the body under `chatRequest`, next to
- * the request headers.
+ * Reads the request body from the first argument of an SDK method. The SDK nests the body under a key such as
+ * `chatRequest`, next to the request headers.
  */
-export function getChatRequest(args: unknown[] | undefined): Record<string, unknown> | undefined {
+export function getRequestBody(args: unknown[] | undefined, keys: string[]): Record<string, unknown> | undefined {
   const request = args?.[0];
-  return isObjectLike(request) && isObjectLike(request.chatRequest) ? request.chatRequest : undefined;
-}
-
-/**
- * Reads the caller's signal from the SDK's request options. The SDK spreads `options` over `options.fetchOptions`, so
- * a top-level `signal` wins.
- */
-export function getOpenRouterRequestSignal(requestOptions: unknown): AbortSignal | undefined {
-  const options = requestOptions as { signal?: AbortSignal; fetchOptions?: { signal?: AbortSignal } } | undefined;
-  return options?.signal ?? options?.fetchOptions?.signal;
+  if (!isObjectLike(request)) {
+    return undefined;
+  }
+  return keys.map(key => request[key]).find(isObjectLike);
 }
 
 /** Builds the span name. A request without a model leaves it out, as OpenRouter then picks the account default. */
@@ -72,7 +75,7 @@ export function extractRequestAttributes(
   if (typeof request.temperature === 'number') attributes[GEN_AI_REQUEST_TEMPERATURE] = request.temperature;
   if (typeof request.topP === 'number') attributes[GEN_AI_REQUEST_TOP_P] = request.topP;
   if (typeof request.topK === 'number') attributes[GEN_AI_REQUEST_TOP_K] = request.topK;
-  const maxTokens = request.maxCompletionTokens ?? request.maxTokens;
+  const maxTokens = request.maxCompletionTokens ?? request.maxTokens ?? request.maxOutputTokens;
   if (typeof maxTokens === 'number') attributes[GEN_AI_REQUEST_MAX_TOKENS] = maxTokens;
   if (typeof request.frequencyPenalty === 'number') {
     attributes[GEN_AI_REQUEST_FREQUENCY_PENALTY] = request.frequencyPenalty;
@@ -82,24 +85,51 @@ export function extractRequestAttributes(
   }
   if (typeof request.seed === 'number') attributes[GEN_AI_REQUEST_SEED] = request.seed;
 
-  if (recordInputs) {
+  if (operationName === 'embeddings') {
+    Object.assign(attributes, getEmbeddingsAttributes(request, recordInputs));
+  } else if (operationName === 'decide') {
+    if (recordInputs) {
+      attributes[GEN_AI_INPUT_MESSAGES] = getEvaluationInputMessages({
+        state: withoutInlineMedia(request.state),
+        questions: withoutInlineMedia(
+          isObjectLike(request.questions) ? mapObjectValues(request.questions, toWireQuestion) : request.questions,
+        ),
+      });
+    }
+  } else if (recordInputs) {
     if (Array.isArray(request.tools) && request.tools.length > 0) {
       attributes[GEN_AI_TOOL_DEFINITIONS] = stringify(request.tools);
     }
 
-    if (Array.isArray(request.messages) && request.messages.length > 0) {
-      const { systemInstructions, filteredMessages } = extractSystemInstructions(request.messages);
-      if (systemInstructions) {
-        attributes[GEN_AI_SYSTEM_INSTRUCTIONS] = systemInstructions;
-      }
-      attributes[GEN_AI_INPUT_MESSAGES] = stringify(filteredMessages);
+    // The Responses API takes `input`, as a string or a list of items, and its system prompt as `instructions`.
+    // System messages in the chat history stay in the input messages.
+    const isResponses = request.messages === undefined && request.input !== undefined;
+    const messages = isResponses ? (Array.isArray(request.input) ? request.input : [request.input]) : request.messages;
+    if (Array.isArray(messages) && messages.length > 0) {
+      attributes[GEN_AI_INPUT_MESSAGES] = stringify(isResponses ? toResponsesInputMessages(request.input) : messages);
+    }
+    if (typeof request.instructions === 'string' && request.instructions) {
+      attributes[GEN_AI_SYSTEM_INSTRUCTIONS] = JSON.stringify([{ type: 'text', content: request.instructions }]);
     }
   }
 
   return attributes as Record<string, SpanAttributeValue>;
 }
 
-/** Records a chat completion as the SDK returns it, with camelCase fields. */
+function getEmbeddingsAttributes(request: Record<string, unknown>, recordInputs: boolean): Record<string, unknown> {
+  const attributes: Record<string, unknown> = {};
+  if (typeof request.dimensions === 'number') attributes[GEN_AI_REQUEST_DIMENSIONS_ATTRIBUTE] = request.dimensions;
+  if (typeof request.encodingFormat === 'string') {
+    attributes[GEN_AI_REQUEST_ENCODING_FORMAT_ATTRIBUTE] = request.encodingFormat;
+  }
+  const { input } = request;
+  if (recordInputs && input != null && input !== '' && !(Array.isArray(input) && input.length === 0)) {
+    attributes[GEN_AI_EMBEDDINGS_INPUT] = stringify(withoutInlineMedia(input), String);
+  }
+  return attributes;
+}
+
+/** Records the response of a method as the SDK returns it, with camelCase fields except in decision answers. */
 export function addResponseAttributes(span: Span, result: unknown, recordOutputs: boolean): void {
   if (!isObjectLike(result)) {
     return;
@@ -112,6 +142,24 @@ export function addResponseAttributes(span: Span, result: unknown, recordOutputs
 
   if (isObjectLike(result.usage)) {
     Object.assign(attrs, getUsageAttributes(result.usage));
+  }
+
+  if (Array.isArray(result.output)) {
+    addResponsesOutput(span, result, result.output, attrs, recordOutputs);
+    return;
+  }
+
+  // A decision answers each question of the request, keyed like the questions.
+  if (isObjectLike(result.answers)) {
+    // A score answer's `legend` returns a criterion that is an image as the image part.
+    const outputMessages = recordOutputs
+      ? getEvaluationOutputMessages(withoutInlineMedia(mapObjectValues(result.answers, toWireAnswer)))
+      : undefined;
+    if (outputMessages) {
+      attrs[GEN_AI_OUTPUT_MESSAGES] = outputMessages;
+    }
+    span.setAttributes(attrs);
+    return;
   }
 
   const choices = Array.isArray(result.choices) ? result.choices.filter(isObjectLike) : [];
@@ -130,6 +178,68 @@ export function addResponseAttributes(span: Span, result: unknown, recordOutputs
   }
 }
 
+// The SDK takes and returns some decision fields in camelCase, but the conventions use the field names of the API.
+function toWireQuestion(question: Record<string, unknown>): Record<string, unknown> {
+  // The `criteria` keys of other questions, such as `choice`, are the caller's option names.
+  const isExtract = typeof question.type === 'string' && /^(multi_)?extract_/.test(question.type);
+  return isExtract && isObjectLike(question.criteria) && 'nullThreshold' in question.criteria
+    ? { ...question, criteria: renameKeys(question.criteria, { nullThreshold: 'null_threshold' }) }
+    : question;
+}
+
+const WIRE_ANSWER_KEYS: Record<string, string> = {
+  pNull: 'p_null',
+  spellConfidence: 'spell_confidence',
+  pAbove: 'p_above',
+  pBelow: 'p_below',
+};
+
+function toWireAnswer(answer: Record<string, unknown>): Record<string, unknown> {
+  const wire = renameKeys(answer, WIRE_ANSWER_KEYS);
+  if (Array.isArray(wire.steps)) {
+    wire.steps = wire.steps.map(step => (isObjectLike(step) ? renameKeys(step, WIRE_ANSWER_KEYS) : step));
+  }
+  if (Array.isArray(wire.evidence)) {
+    wire.evidence = wire.evidence.map(item =>
+      isObjectLike(item) ? renameKeys(item, { nativeSources: 'native_sources' }) : item,
+    );
+  }
+  return wire;
+}
+
+function renameKeys(record: Record<string, unknown>, names: Record<string, string>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(record).map(([key, value]) => [names[key] ?? key, value]));
+}
+
+/** A Responses API response lists its text and tool calls as output items, and reports how it ended as `status`. */
+function addResponsesOutput(
+  span: Span,
+  result: Record<string, unknown>,
+  output: unknown[],
+  attrs: Record<string, SpanAttributeValue>,
+  recordOutputs: boolean,
+): void {
+  // A truncated response is `incomplete`, with the reason it stopped in `incompleteDetails`.
+  const incompleteReason = isObjectLike(result.incompleteDetails) ? result.incompleteDetails.reason : undefined;
+  const finishReason = typeof incompleteReason === 'string' ? incompleteReason : result.status;
+  if (typeof finishReason === 'string') {
+    attrs[GEN_AI_RESPONSE_FINISH_REASONS] = JSON.stringify([finishReason]);
+  }
+  span.setAttributes(attrs);
+
+  if (result.status === 'failed') {
+    span.setStatus(getErrorStatus(undefined));
+  }
+
+  if (recordOutputs) {
+    // A stream that stopped early can leave an empty text part.
+    const parts = toResponsesOutputParts(output).filter(part => part.type !== 'text' || part.content);
+    if (parts.length > 0) {
+      span.setAttribute(GEN_AI_OUTPUT_MESSAGES, stringify([{ role: 'assistant', parts }]));
+    }
+  }
+}
+
 function toOutputMessage(choice: Record<string, unknown>): GenAiOutputMessage {
   const message = isObjectLike(choice.message) ? choice.message : undefined;
   return {
@@ -140,13 +250,16 @@ function toOutputMessage(choice: Record<string, unknown>): GenAiOutputMessage {
   };
 }
 
+/** Chat completions report `promptTokens`/`completionTokens`, the Responses API `inputTokens`/`outputTokens`. */
 function getUsageAttributes(usage: Record<string, unknown>): Record<string, SpanAttributeValue> {
-  const promptDetails = isObjectLike(usage.promptTokensDetails) ? usage.promptTokensDetails : {};
-  const completionDetails = isObjectLike(usage.completionTokensDetails) ? usage.completionTokensDetails : {};
+  const inputDetails = usage.promptTokensDetails ?? usage.inputTokensDetails;
+  const outputDetails = usage.completionTokensDetails ?? usage.outputTokensDetails;
+  const promptDetails = isObjectLike(inputDetails) ? inputDetails : {};
+  const completionDetails = isObjectLike(outputDetails) ? outputDetails : {};
 
   const attrs: Record<string, SpanAttributeValue> = getTokenUsageAttributes(
-    asNumber(usage.promptTokens),
-    asNumber(usage.completionTokens),
+    asNumber(usage.promptTokens ?? usage.inputTokens),
+    asNumber(usage.completionTokens ?? usage.outputTokens),
     asNumber(promptDetails.cacheWriteTokens),
     asNumber(promptDetails.cachedTokens),
     asNumber(usage.totalTokens),

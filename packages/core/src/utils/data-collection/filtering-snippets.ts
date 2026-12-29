@@ -1,5 +1,6 @@
 export const FILTERED_VALUE = '[Filtered]';
 
+/** These are joined into a regex, so they must not contain special regex characters. */
 export const SENSITIVE_KEY_SNIPPETS = [
   'auth',
   'token',

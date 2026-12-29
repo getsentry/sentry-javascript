@@ -14,7 +14,7 @@ export interface Options {
    *
    * This value can also be specified via the `SENTRY_ORG` environment variable.
    */
-  org?: string;
+  org?: string | undefined;
 
   /**
    * The slug of the Sentry project associated with the app.
@@ -25,7 +25,7 @@ export interface Options {
    *
    * This value can also be specified via the `SENTRY_PROJECT` environment variable.
    */
-  project?: string | string[];
+  project?: string | string[] | undefined;
 
   /**
    * The authentication token to use for all communication with Sentry.
@@ -45,7 +45,7 @@ export interface Options {
    *
    * @default The server that a `sntrys_` organization auth token was created on, otherwise "https://sentry.io"
    */
-  url?: string;
+  url?: string | undefined;
 
   /**
    * Additional headers to send with every outgoing request to Sentry.
@@ -268,7 +268,7 @@ export interface Options {
      *
      * If no `name` is provided and the plugin can't automatically detect one, no release will be created.
      */
-    name?: string;
+    name?: string | undefined;
 
     /**
      * Whether the plugin should inject release information into the build for the SDK to pick it up when sending events. (recommended)
@@ -313,7 +313,7 @@ export interface Options {
      *
      * Usually your build number.
      */
-    dist?: string;
+    dist?: string | undefined;
 
     /**
      * Version control system (VCS) remote name.
@@ -322,7 +322,7 @@ export interface Options {
      *
      * @default "origin"
      */
-    vcsRemote?: string;
+    vcsRemote?: string | undefined;
 
     /**
      * Configuration for associating the release with its commits in Sentry.
@@ -511,7 +511,7 @@ export interface Options {
    * A key which will embedded in all the bundled files. The SDK will be able to use the key to apply filtering
    * rules, for example using the `thirdPartyErrorFilterIntegration`.
    */
-  applicationKey?: string;
+  applicationKey?: string | undefined;
 
   /**
    * Injects the installed versions of the app's dependencies for the Node SDK's `modulesIntegration`, which
@@ -675,7 +675,7 @@ export type SetCommitsOptions = (AutoSetCommitsOptions | ManualSetCommitsOptions
    *
    * If there was no previous release, the last 10 commits will be used.
    */
-  previousCommit?: string;
+  previousCommit?: string | undefined;
 
   /**
    * If the flag is to `true` and the previous release commit was not found
@@ -756,12 +756,12 @@ type DeployOptions = {
   /**
    * Human-readable name for the deployment.
    */
-  name?: string;
+  name?: string | undefined;
 
   /**
    * URL that points to the deployment.
    */
-  url?: string;
+  url?: string | undefined;
 };
 
 export type HandleRecoverableErrorFn = (error: unknown, throwByDefault: boolean) => void;

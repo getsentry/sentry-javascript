@@ -8,16 +8,14 @@ test('should not capture serverside suspense errors', async ({ page }) => {
 
   let errorEvent;
   waitForError('nextjs-16', async errorEvent => {
-    return errorEvent?.transaction === 'Page Server Component (/suspense-error)';
+    return !!errorEvent.exception?.values?.[0]?.value?.includes('Suspense Exception');
   }).then(event => {
     errorEvent = event;
   });
 
   await page.goto(`/suspense-error`);
 
-  // Just to be a little bit more sure
-  await page.waitForTimeout(5000);
-
+  // The page flushes the SDK before it responds, so an error would arrive before the segment.
   const pageServerComponentSpan = await pageServerComponentSpanPromise;
   expect(pageServerComponentSpan).toBeDefined();
 

@@ -6,7 +6,7 @@ const queueName = 'queue-error';
 const amqpUsername = 'sentry';
 const amqpPassword = 'sentry';
 
-const AMQP_URL = `amqp://${amqpUsername}:${amqpPassword}@localhost:5672/`;
+const AMQP_URL = `amqp://${amqpUsername}:${amqpPassword}@localhost:5672/?frameMax=131072`;
 const ACKNOWLEDGEMENT = { noAck: false };
 
 const QUEUE_OPTIONS = {
