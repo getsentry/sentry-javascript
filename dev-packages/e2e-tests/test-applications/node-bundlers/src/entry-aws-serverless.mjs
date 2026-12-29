@@ -9,8 +9,7 @@ async function main() {
   Sentry.init({
     dsn: 'https://public@dsn.ingest.sentry.io/1337',
     tracesSampleRate: 1,
-    // `@sentry/aws-serverless` leaves the performance integrations out by default, so the ones
-    // that subscribe to the graphql and koa channels have to be added for the spans to show up.
+    // `@sentry/aws-serverless` does not add tracing integrations by default
     integrations: [Sentry.graphqlIntegration(), Sentry.koaIntegration()],
     // Isolate the build-time path: with the runtime hook off, the bundler plugin is the only possible
     // injector, so a `plain` (no-plugin) build is a true negative.
