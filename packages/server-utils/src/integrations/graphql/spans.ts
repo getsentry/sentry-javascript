@@ -1,8 +1,7 @@
 /*
- * Span builders for the orchestrion graphql channels (v14–16). They emit the same spans as the native
- * `diagnostics_channel` subscriber (`../../../graphql/graphql-dc-subscriber.ts`, graphql >= 17) by
- * reusing its `utils` and conventions — only the data source differs: here the payloads are the raw
- * arguments of the injected `parse`/`validate`/`execute` calls rather than graphql's native events.
+ * Span builders for both graphql paths. The orchestrion channels (v14–16) carry the raw arguments of the
+ * injected `parse`/`validate`/`execute` calls, so `startExecuteSpan` reads the operation from those. The native
+ * channels (>= 17, see `graphql-dc-subscriber.ts`) provide it on the event.
  */
 
 import {
@@ -38,6 +37,12 @@ import type {
   ObjectWithGraphQLData,
 } from './types';
 
+interface GraphqlOperation {
+  document?: GraphqlDocumentNode;
+  operationType?: string;
+  operationName?: string;
+}
+
 const BASE_ATTRIBUTES = /* @__PURE__ */ (() =>
   ({
     [SENTRY_ORIGIN]: ORIGIN,
@@ -72,6 +77,35 @@ export function finalizeValidateSpan(span: Span, result: unknown): void {
   if (Array.isArray(result) && result.length > 0) {
     span.setStatus({ code: SPAN_STATUS_ERROR, message: 'invalid_argument' });
   }
+}
+
+/** Opens the span of an `execute` or `subscribe` call, and adds its operation to the root span if enabled. */
+export function startOperationSpan(
+  { document, operationType, operationName }: GraphqlOperation,
+  fallbackName: string,
+  useOperationNameForRootSpan: boolean,
+): Span {
+  const client = getClient();
+
+  const span = startInactiveSpan({
+    name:
+      client && hasSpanStreamingEnabled(client)
+        ? `GraphQL ${operationType || PROCESSING_TYPE_EXECUTE}`
+        : getOperationSpanName(operationType, operationName || undefined, fallbackName),
+    attributes: {
+      ...BASE_ATTRIBUTES,
+      [GRAPHQL_PROCESSING_TYPE]: PROCESSING_TYPE_EXECUTE,
+      [GRAPHQL_OPERATION_TYPE]: operationType,
+      [GRAPHQL_OPERATION_NAME]: operationName || undefined,
+      [GRAPHQL_DOCUMENT]: collectGraphqlDocument(document),
+    },
+  });
+
+  if (useOperationNameForRootSpan && operationType) {
+    renameRootSpanWithOperation(span, operationType, operationName || undefined);
+  }
+
+  return span;
 }
 
 /** Positional slots of a `graphql.execute(schema, document, …)` call (v14/v15 legacy signature). */
@@ -139,12 +173,7 @@ function normalizeExecuteArgs(argsArray: unknown[]): NormalizedExecuteArgs {
  * so the wrapped `execute` call runs with them. Always returns a span; the caller guards against
  * throws (see `safe` in `index.ts`).
  */
-export function startExecuteSpan(
-  argsArray: unknown[],
-  self: unknown,
-  config: GraphqlResolvedConfig,
-  getConfig: () => GraphqlResolvedConfig,
-): Span {
+export function startExecuteSpan(argsArray: unknown[], self: unknown, config: GraphqlResolvedConfig): Span {
   const args = normalizeExecuteArgs(argsArray);
   const { schema, document } = args;
   let { contextValue, fieldResolver } = args;
@@ -158,12 +187,12 @@ export function startExecuteSpan(
       ?.defaultFieldResolver;
     const fieldResolverForExecute = fieldResolver ?? defaultFieldResolver;
     if (fieldResolverForExecute) {
-      fieldResolver = wrapFieldResolver(getConfig, fieldResolverForExecute, isUsingDefaultResolver);
+      fieldResolver = wrapFieldResolver(config, fieldResolverForExecute, isUsingDefaultResolver);
     }
 
     if (schema) {
-      wrapFields(schema.getQueryType(), getConfig);
-      wrapFields(schema.getMutationType(), getConfig);
+      wrapFields(schema.getQueryType(), config);
+      wrapFields(schema.getMutationType(), config);
     }
   }
 
@@ -173,26 +202,11 @@ export function startExecuteSpan(
   const operationType = operation?.operation;
   const operationName = operation?.name?.value ?? args.operationName ?? undefined;
 
-  const client = getClient();
-  const streamedName = `GraphQL ${operationType || PROCESSING_TYPE_EXECUTE}`;
-
-  const span = startInactiveSpan({
-    name:
-      client && hasSpanStreamingEnabled(client)
-        ? streamedName
-        : getOperationSpanName(operationType, operationName || undefined, SPAN_NAME_EXECUTE),
-    attributes: {
-      ...BASE_ATTRIBUTES,
-      [GRAPHQL_PROCESSING_TYPE]: PROCESSING_TYPE_EXECUTE,
-      [GRAPHQL_OPERATION_TYPE]: operationType,
-      [GRAPHQL_OPERATION_NAME]: operationName || undefined,
-      [GRAPHQL_DOCUMENT]: collectGraphqlDocument(document),
-    },
-  });
-
-  if (config.useOperationNameForRootSpan && operationType) {
-    renameRootSpanWithOperation(span, operationType, operationName || undefined);
-  }
+  const span = startOperationSpan(
+    { document, operationType, operationName },
+    SPAN_NAME_EXECUTE,
+    config.useOperationNameForRootSpan,
+  );
 
   // The resolver proxies read the execute span (and their own bookkeeping) off this symbol.
   contextValue[GRAPHQL_DATA_SYMBOL] = { source: document, span, fields: {} };

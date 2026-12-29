@@ -16,8 +16,11 @@
 
 Shared foundations and utilities for Sentry’s JavaScript SDKs.
 
-> [!NOTE]
-> Please consider all classes and exported functions and interfaces `internal`.
+> [!WARNING]
+> Do not use this package directly. It is internal to Sentry’s JavaScript SDKs, is not part of the public API, and may
+> change in any release without following SemVer.
+> Use the SDK for your platform instead, such as `@sentry/browser` or `@sentry/node`. See the
+> [documentation](https://docs.sentry.io/platforms/javascript/) to find the right SDK and set it up.
 
 ## Documentation
 

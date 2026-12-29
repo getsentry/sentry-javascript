@@ -3,6 +3,7 @@ import { getClient } from '../../currentScopes';
 import { hasSpanStreamingEnabled } from '../../tracing/spans/hasSpanStreamingEnabled';
 import { HTTP_SPAN_NAME_FALLBACK } from '../../tracing/spans/spanNames';
 import { filterCollectedUrl } from '../../utils/data-collection/filterCollectedUrl';
+import { filterCollectedUserAgent } from '../../utils/data-collection/filterCollectedUserAgent';
 import { getContentLengthFromHeaders } from '../../utils/request';
 import { getHttpSpanDetailsFromUrlObject, isURLObjectRelative, parseStringToURLObject } from '../../utils/url';
 import type { HttpClientRequest, HttpIncomingMessage } from './types';
@@ -59,7 +60,7 @@ export function getOutgoingRequestSpanData(request: HttpClientRequest): StartSpa
       // `url.query` and `http.request.method` all come from `attributes` below.
       [SERVER_ADDRESS]: request.host,
       [SERVER_PORT]: typeof request.port === 'number' && !isNaN(request.port) ? request.port : undefined,
-      [USER_AGENT_ORIGINAL]: userAgent || undefined,
+      [USER_AGENT_ORIGINAL]: filterCollectedUserAgent(userAgent, client),
       ...attributes,
     },
     onlyIfParent: true,

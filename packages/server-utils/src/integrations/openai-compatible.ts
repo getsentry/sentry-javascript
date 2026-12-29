@@ -1,19 +1,15 @@
 import * as diagnosticsChannel from '../utils/diagnosticsChannel';
 import type { Integration, IntegrationFn, Span, SpanAttributeValue } from '@sentry/core';
-import {
-  _INTERNAL_shouldSkipAiProviderWrapping,
-  getClient,
-  hasSpanStreamingEnabled,
-  startInactiveSpan,
-} from '@sentry/core';
+import { getClient, hasSpanStreamingEnabled, startInactiveSpan } from '@sentry/core';
 import { GEN_AI_PROVIDER_NAME, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { getGenAiSpanOp, getRequestSignal, markCancelledIfAborted, resolveGenAiCallRecording } from '../ai/core/utils';
 import { wrapApiPromiseResponse } from '../ai/core/apiPromise';
 import { type GenAiSpanResult, runGenAiSpanEnd, runGenAiSpanStart } from '../ai/core/span-hooks';
 import { addRequestAttributes, extractRequestAttributes } from '../ai/openai';
-import { instrumentStream } from '../ai/openai/streaming';
+import { instrumentStreamInPlace } from '../ai/openai/streaming';
 import type { OpenAiCallInfo, OpenAiOptions } from '../ai/openai/types';
 import { addResponseAttributes } from '../ai/openai/utils';
+import { shouldSkipAiProviderSpan } from '../ai/pi-ai/providers';
 import type { OrchestrionChannelContext } from '../orchestrion/types';
 import { invokeOrchestrionInstrumentation } from '../orchestrion/instrumentation';
 import { bindTracingChannelToSpan } from '../tracing-channel';
@@ -25,8 +21,8 @@ type OpenAiChannelContext = OrchestrionChannelContext & {
 };
 
 /**
- * Describes an OpenAI-compatible provider whose SDK mirrors the openai wire format (Groq, Together, ...),
- * so the span building, streaming and response parsing can all be reused from `ai/openai`.
+ * Describes OpenAI, or a provider whose SDK mirrors the openai wire format (Groq, Together, ...), so the span
+ * building, streaming and response parsing can all be reused from `ai/openai`.
  */
 export interface OpenAiCompatibleProvider {
   /** Integration name; also the key used to skip double-wrapping when another provider drives the SDK. */
@@ -37,27 +33,19 @@ export interface OpenAiCompatibleProvider {
   origin: string;
   /** The instrumented `module.name`s (from the orchestrion config's `getModuleNames`). */
   moduleNames: string[];
-  /** The fully-qualified orchestrion channels this provider publishes to. */
-  channels: { chat: string; embeddings: string };
+  /** The fully-qualified orchestrion channels this provider publishes to, by the gen_ai operation their spans report. */
+  channels: { chat: string; embeddings: string; decide?: string };
 }
 
 /**
- * Builds a diagnostics-channel integration for an OpenAI-compatible provider SDK. It subscribes to the
- * `orchestrion:<module>:{chat,embeddings}` channels injected into the SDK's `create` methods, so it
- * requires the Sentry runtime hook or bundler plugin. Everything below the channel — request/response
- * attributes and streaming — is shared with the openai integration; only the provider name and origin
- * differ.
+ * Builds a diagnostics-channel integration for the OpenAI SDK or an OpenAI-compatible one. It subscribes to the
+ * channels injected into the SDK's `create` methods, so it requires the Sentry runtime hook or bundler plugin.
  */
 export function createOpenAiCompatibleIntegration<T extends OpenAiCompatibleProvider>(
   provider: T,
 ): (options?: OpenAiOptions) => Integration & { name: T['integrationName'] } {
-  const instrumentedChannels = [
-    { channel: provider.channels.chat, operation: 'chat' },
-    { channel: provider.channels.embeddings, operation: 'embeddings' },
-  ] as const;
-
   function instrument(options: OpenAiOptions): void {
-    for (const { channel, operation } of instrumentedChannels) {
+    for (const [operation, channel] of Object.entries(provider.channels)) {
       bindTracingChannelToSpan(
         diagnosticsChannel.tracingChannel<OpenAiChannelContext>(channel),
         data => createGenAiSpan(data, operation, provider, options),
@@ -66,7 +54,7 @@ export function createOpenAiCompatibleIntegration<T extends OpenAiCompatibleProv
             if ('error' in data) {
               markCancelledIfAborted(span, getRequestSignal(data.arguments?.[1]));
             }
-            addResponseAttributes(span, data.result, !!data._sentryRecordOutputs);
+            addResponseAttributes(span, data.result, !!data._sentryRecordOutputs, operation);
             data._sentryOnSpanEnd?.('error' in data ? { error: data.error } : { response: data.result });
           },
           deferSpanEnd: ({ span, data, end }) =>
@@ -74,6 +62,7 @@ export function createOpenAiCompatibleIntegration<T extends OpenAiCompatibleProv
               data.result,
               response => {
                 data.result = response;
+                // stream responses should end only after iteration is completed
                 if (!wrapStreamResult(span, data)) {
                   end();
                 }
@@ -106,9 +95,7 @@ function createGenAiSpan(
   provider: OpenAiCompatibleProvider,
   options: OpenAiOptions,
 ): Span | undefined {
-  // When another provider (e.g. LangChain) is driving the SDK, it records the spans itself and marks this
-  // provider as skipped; skip here to avoid double spans.
-  if (_INTERNAL_shouldSkipAiProviderWrapping(provider.integrationName)) {
+  if (shouldSkipAiProviderSpan(provider.integrationName)) {
     return undefined;
   }
 
@@ -143,36 +130,12 @@ function createGenAiSpan(
   return span;
 }
 
-type AsyncIterableStream = { [Symbol.asyncIterator]: () => AsyncIterator<unknown> };
-
-function isAsyncIterable(value: unknown): value is AsyncIterableStream {
-  return !!value && typeof (value as AsyncIterableStream)[Symbol.asyncIterator] === 'function';
-}
-
-/**
- * For a streaming `create({ stream: true })` the result is a `Stream` the caller consumes later. We can't
- * swap what `create` returns, but the `Stream` in `data.result` is the same instance the caller holds and
- * we observe it before the caller iterates — so we patch its async iterator in place to run through
- * `instrumentStream`, which accumulates the streamed attributes and ends the span when iteration finishes.
- * Only a streaming call resolves to an async-iterable, so that check alone distinguishes it. Returns `true`
- * to hand span-ending ownership to `instrumentStream`; `false` for non-streaming/errored results, which end
- * via the normal `beforeSpanEnd` path.
- */
 function wrapStreamResult(span: Span, data: OpenAiChannelContext): boolean {
-  const result = data.result;
-  if (!isAsyncIterable(result)) {
-    return false;
-  }
-
-  const iterate = result[Symbol.asyncIterator].bind(result);
-  const instrumented = instrumentStream(
-    { [Symbol.asyncIterator]: iterate },
+  return instrumentStreamInPlace(
+    data.result,
     span,
     !!data._sentryRecordOutputs,
     getRequestSignal(data.arguments?.[1]),
     data._sentryOnSpanEnd,
   );
-  result[Symbol.asyncIterator] = () => instrumented;
-
-  return true;
 }

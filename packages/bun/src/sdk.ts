@@ -1,4 +1,3 @@
-import * as os from 'node:os';
 import type { Integration, Options } from '@sentry/core';
 import {
   _INTERNAL_captureOptionsSetByUser,
@@ -154,7 +153,6 @@ function _init(
     ..._INTERNAL_captureOptionsSetByUser(userOptions),
     platform: 'javascript',
     runtime: userOptions.runtime || { name: 'bun', version: typeof Bun !== 'undefined' ? Bun.version : 'unknown' },
-    serverName: userOptions.serverName || global.process.env.SENTRY_NAME || os.hostname(),
   };
 
   options.transport = options.transport || makeFetchTransport;

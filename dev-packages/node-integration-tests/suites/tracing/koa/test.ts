@@ -1,5 +1,4 @@
 import { afterAll, describe, expect } from 'vitest';
-import { SUPPORTS_REQUIRE_OF_ESM } from '../../../utils';
 import { cleanupChildProcesses, createEsmAndCjsTests } from '../../../utils/runner';
 
 describe('koa auto-instrumentation', () => {
@@ -33,7 +32,7 @@ describe('koa auto-instrumentation', () => {
   describe.each([
     ['v2', {}],
     ['v3', { koa: '^3.0.0' }],
-  ])('%s', (version, additionalDependencies) => {
+  ])('%s', (_version, additionalDependencies) => {
     createEsmAndCjsTests(
       __dirname,
       'scenario.mjs',
@@ -132,9 +131,6 @@ describe('koa auto-instrumentation', () => {
       },
       {
         additionalDependencies,
-        // Koa 2 depends on `generator-function`, which `require()`s an ES module.
-        failsOnEsm: version === 'v2' && !SUPPORTS_REQUIRE_OF_ESM,
-        failsOnCjs: version === 'v2' && !SUPPORTS_REQUIRE_OF_ESM,
       },
     );
   });

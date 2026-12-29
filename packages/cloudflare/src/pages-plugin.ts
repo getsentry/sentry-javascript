@@ -4,6 +4,7 @@ import type { ExecutionContextCompat } from './executionContext';
 import { wrapRequestHandlerWithInit } from './wrapRequestHandlerWithInit';
 import { init } from './sdk';
 import type { StrictCloudflareOptions } from './types';
+import { withUnflushedIsolationScope } from './utils/invocationScope';
 
 /**
  * Plugin middleware for Cloudflare Pages.
@@ -77,14 +78,15 @@ export function sentryPagesPlugin<
 ): PagesPluginFunction<Env, Params, Data, PluginParams> {
   setAsyncLocalStorageAsyncContextStrategy();
   return context => {
-    if (context.request.method === 'OPTIONS' || context.request.method === 'HEAD') {
-      return context.next();
-    }
-
-    const options = typeof handlerOrOptions === 'function' ? handlerOrOptions(context) : handlerOrOptions;
     // A Pages `EventPluginContext` is not a Workers `ExecutionContext`, but `wrapRequestHandler` only
     // uses `waitUntil` and a `'storage' in context` check, both of which this satisfies.
     const executionContext = { ...context, props: {} } as unknown as ExecutionContextCompat;
+
+    if (context.request.method === 'OPTIONS' || context.request.method === 'HEAD') {
+      return withUnflushedIsolationScope(() => context.next(), executionContext);
+    }
+
+    const options = typeof handlerOrOptions === 'function' ? handlerOrOptions(context) : handlerOrOptions;
     return wrapRequestHandlerWithInit(
       { options, request: context.request, context: executionContext },
       () => context.next(),

@@ -17,6 +17,6 @@ const _firebaseIntegration = (() => {
 
 /**
  * Adds tracing for Firestore operations (`@firebase/firestore` >=3 <5) and Cloud Functions for Firebase
- * (`firebase-functions` >=6 <7). Requires the Sentry runtime hook (`--import`) or a Sentry bundler plugin.
+ * (`firebase-functions` >=6 <8). Requires the Sentry runtime hook (`--import`) or a Sentry bundler plugin.
  */
 export const firebaseIntegration = /* @__PURE__ */ defineIntegration(_firebaseIntegration);

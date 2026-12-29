@@ -33,7 +33,6 @@ import {
 } from '@sentry/conventions/attributes';
 import { GEN_AI_EXECUTE_TOOL, GEN_AI_GENERATE_CONTENT, GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
 import { GEN_AI_TOOL_CALL_ID_ATTRIBUTE } from '../../../../../../packages/server-utils/src/ai/core/gen-ai-attributes';
-import { SUPPORTS_REQUIRE_OF_ESM } from '../../../../utils';
 import { cleanupChildProcesses, createEsmAndCjsTests, createEsmTests } from '../../../../utils/runner';
 
 export function registerVercelAiGenerationTests(version: '6' | '7', vercelAiVersion: string): void {
@@ -289,7 +288,6 @@ export function registerVercelAiGenerationTests(version: '6' | '7', vercelAiVers
       additionalDependencies: {
         ai: vercelAiVersion,
       },
-      failsOnCjs: version === '7' && !SUPPORTS_REQUIRE_OF_ESM,
     },
   );
   createEsmTests(
@@ -510,7 +508,7 @@ export function registerVercelAiGenerationTests(version: '6' | '7', vercelAiVers
   createEsmTests(
     __dirname,
     'scenario-error-in-tool.mjs',
-    'instrument.mjs',
+    'instrument-with-span-hooks.mjs',
     (createRunner, test) => {
       test('captures error in tool', async () => {
         let receivedSpans: SerializedStreamedSpanContainer['items'] = [];
@@ -576,6 +574,8 @@ export function registerVercelAiGenerationTests(version: '6' | '7', vercelAiVers
         expect(toolSpan.attributes[ERROR_TYPE]?.value).toBe('Error');
         expect(toolSpan.attributes[SENTRY_OP]?.value).toBe('gen_ai.execute_tool');
         expect(toolSpan.attributes[GEN_AI_TOOL_NAME]?.value).toBe('getWeather');
+        // `ai` resolves a failed tool call, but the hook still gets the error, and no response.
+        expect(toolSpan.attributes['test.end']?.value).toBe(':Error in tool');
 
         expect(errorEvent!.level).toBe('error');
         expect(errorEvent!.tags).toEqual({
