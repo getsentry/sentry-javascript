@@ -24,21 +24,29 @@ export { wrapMcpServerWithSentry } from './integrations/mcp-server';
 export { isNodeEnv, loadModule } from './utils/node';
 export { filenameIsInApp, node, nodeStackLineParser } from './utils/node-stack-trace';
 export { vercelWaitUntil } from './utils/vercelWaitUntil';
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export { getReleaseMetaTag as _INTERNAL_getReleaseMetaTag } from './utils/meta';
 export {
+  // oxlint-disable-next-line sdk/no-internal-prefix-exports
   _INTERNAL_getCacheOriginMetaTags,
+  // oxlint-disable-next-line sdk/no-internal-prefix-exports
   _INTERNAL_getRenderStart,
+  // oxlint-disable-next-line sdk/no-internal-prefix-exports
   _INTERNAL_getRootSpanSentryTrace,
 } from './utils/cacheOrigin';
 export {
+  // oxlint-disable-next-line sdk/no-internal-prefix-exports
   getReleaseFromCommitEnv as _INTERNAL_getReleaseFromCommitEnv,
+  // oxlint-disable-next-line sdk/no-internal-prefix-exports
   readCommitEnvVar as _INTERNAL_readCommitEnvVar,
 } from './utils/commitEnv';
 export {
   flushIfServerless,
+  // oxlint-disable-next-line sdk/no-internal-prefix-exports
   setScopeFlushedByRuntime as _INTERNAL_setScopeFlushedByRuntime,
 } from './utils/flushIfServerless';
 export { callFrameToStackFrame, watchdogTimer } from './utils/anr';
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export { safeUnref as _INTERNAL_safeUnref } from './utils/timer';
 export { patchHttpModuleClient } from './integrations/http/client-patch';
 export { getHttpClientSubscriptions } from './integrations/http/client-subscriptions';

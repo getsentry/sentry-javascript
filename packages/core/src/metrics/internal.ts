@@ -86,6 +86,7 @@ export function bufferSerializedMetric(client: Client, serializedMetric: Seriali
  * @deprecated Use `bufferSerializedMetric` instead.
  */
 // TODO(v12): Remove once the Electron SDK no longer uses it.
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export const _INTERNAL_captureSerializedMetric = bufferSerializedMetric;
 
 /**
@@ -241,6 +242,7 @@ export function captureMetricEvent(beforeMetric: Metric, options?: InternalCaptu
  * @deprecated Use `captureMetricEvent` instead.
  */
 // TODO(v12): Remove once the Electron SDK no longer uses it.
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export const _INTERNAL_captureMetric = captureMetricEvent;
 
 /**
@@ -281,6 +283,7 @@ export function flushMetricsBuffer(client: Client, maybeMetricBuffer?: Array<Ser
  * @deprecated Use `flushMetricsBuffer` instead.
  */
 // TODO(v12): Remove.
+// oxlint-disable-next-line sdk/no-internal-prefix-exports
 export const _INTERNAL_flushMetricsBuffer = flushMetricsBuffer;
 
 /**

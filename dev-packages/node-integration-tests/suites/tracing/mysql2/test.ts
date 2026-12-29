@@ -1,6 +1,7 @@
 import { DB_RESPONSE_RETURNED_ROWS } from '@sentry/conventions/attributes';
 import { DB } from '@sentry/conventions/op';
-import { afterAll, expect } from 'vitest';
+import { afterAll, describe, expect } from 'vitest';
+import { supports } from '../../../utils';
 import { cleanupChildProcesses, createEsmAndCjsTests, describeWithDockerCompose } from '../../../utils/runner';
 
 describeWithDockerCompose('mysql2 auto instrumentation', { workingDirectory: [__dirname] }, () => {
@@ -78,18 +79,21 @@ describeWithDockerCompose('mysql2 auto instrumentation', { workingDirectory: [__
     ]),
   };
 
-  createEsmAndCjsTests(
-    __dirname,
-    'scenario.mjs',
-    'instrument.mjs',
-    (createTestRunner, test) => {
-      test('should auto-instrument `mysql2` package without connection.connect()', async () => {
-        await createTestRunner().expect({ transaction: EXPECTED_TRANSACTION }).start().completed();
-      });
-    },
-    // mysql2 >= 3.20.0 publishes its own diagnostics channels, which the SDK subscribes to instead
-    // of the orchestrion path asserted here. That range is covered by `mysql2-tracing-channel`, so
-    // this suite pins a version below the boundary regardless of the version the workspace installs.
-    { additionalDependencies: { mysql2: '3.19.1' } },
-  );
+  // mysql2 >= 3.20.0 publishes its own diagnostics channels, which the SDK subscribes to instead
+  // of the orchestrion path asserted here. That range is covered by `mysql2-tracing-channel`, so
+  // this suite pins versions below the boundary regardless of the version the workspace installs.
+  // `Bun.build` can't bundle 1.x, because it calls `require()` with a computed path.
+  describe.each(supports({ runtimes: ['node', 'deno'] }) ? ['1.4.2', '3.19.1'] : ['3.19.1'])('v%s', version => {
+    createEsmAndCjsTests(
+      __dirname,
+      'scenario.mjs',
+      'instrument.mjs',
+      (createTestRunner, test) => {
+        test('should auto-instrument `mysql2` package without connection.connect()', async () => {
+          await createTestRunner().expect({ transaction: EXPECTED_TRANSACTION }).start().completed();
+        });
+      },
+      { additionalDependencies: { mysql2: version } },
+    );
+  });
 });

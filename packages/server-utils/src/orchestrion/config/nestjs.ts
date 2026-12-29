@@ -56,6 +56,26 @@ export const nestjsConfig = /* @__PURE__ */ (() =>
       },
       functionQuery: { className: 'BaseRpcExceptionFilter', methodName: 'catch', kind: 'Sync' },
     },
+    {
+      // Not `handleUnknownError`, for the same reason as for RPC (`new WsException(error)`).
+      channelName: 'wsExceptionFilterHandleError',
+      module: {
+        name: '@nestjs/websockets',
+        versionRange: '>=8.0.0 <13',
+        filePath: 'exceptions/base-ws-exception-filter.js',
+      },
+      functionQuery: { className: 'BaseWsExceptionFilter', methodName: 'handleError', kind: 'Sync' },
+    },
+    {
+      // The filter for contexts that are not HTTP, RPC or WebSocket, such as GraphQL.
+      channelName: 'externalExceptionFilterCatch',
+      module: {
+        name: '@nestjs/core',
+        versionRange: '>=8.0.0 <13',
+        filePath: 'exceptions/external-exception-filter.js',
+      },
+      functionQuery: { className: 'ExternalExceptionFilter', methodName: 'catch', kind: 'Sync' },
+    },
     astQueryInstrumentation({
       // `@nestjs/common/decorators/core/injectable.decorator.js`:
       //   `function Injectable(options) { return (target) => { ... }; }`
@@ -93,29 +113,34 @@ export const nestjsConfig = /* @__PURE__ */ (() =>
     // factory function and reassign `data.result` in `end` to wrap the
     // decorator it returns (which rewrites the user handler `descriptor.value`
     // with isolation-scope + error capture).
-    // Mirrors `SentryNestScheduleInstrumentation`, whose supported range we
-    // match so opting in doesn't drop coverage the OTel path had. The compiled
-    // `function Cron(...)` declaration is unchanged across 2.x–5.x.
     {
       channelName: 'cronDecorator',
-      module: { name: '@nestjs/schedule', versionRange: '>=2.0.0', filePath: 'dist/decorators/cron.decorator.js' },
+      module: { name: '@nestjs/schedule', versionRange: '>=2.0.0 <13', filePath: 'dist/decorators/cron.decorator.js' },
       functionQuery: { functionName: 'Cron', kind: 'Sync' },
     },
     {
       channelName: 'intervalDecorator',
-      module: { name: '@nestjs/schedule', versionRange: '>=2.0.0', filePath: 'dist/decorators/interval.decorator.js' },
+      module: {
+        name: '@nestjs/schedule',
+        versionRange: '>=2.0.0 <13',
+        filePath: 'dist/decorators/interval.decorator.js',
+      },
       functionQuery: { functionName: 'Interval', kind: 'Sync' },
     },
     {
       channelName: 'timeoutDecorator',
-      module: { name: '@nestjs/schedule', versionRange: '>=2.0.0', filePath: 'dist/decorators/timeout.decorator.js' },
+      module: {
+        name: '@nestjs/schedule',
+        versionRange: '>=2.0.0 <13',
+        filePath: 'dist/decorators/timeout.decorator.js',
+      },
       functionQuery: { functionName: 'Timeout', kind: 'Sync' },
     },
     {
       // The function `ScheduleExplorer` returns here is what `@nestjs/schedule` passes to `CronJob` as `onTick`.
       // From 6.0.0 it uses `cron` 4.3+, whose jobs have names.
       channelName: 'scheduleExplorerWrap',
-      module: { name: '@nestjs/schedule', versionRange: '>=6.0.0', filePath: 'dist/schedule.explorer.js' },
+      module: { name: '@nestjs/schedule', versionRange: '>=6.0.0 <13', filePath: 'dist/schedule.explorer.js' },
       functionQuery: { className: 'ScheduleExplorer', methodName: 'wrapFunctionInTryCatchBlocks', kind: 'Sync' },
     },
     {
@@ -126,12 +151,10 @@ export const nestjsConfig = /* @__PURE__ */ (() =>
       // `OnEvent` is an arrow assigned to a const, so `expressionName`. `end`
       // reassigns `data.result` to wrap the returned decorator, which rewrites
       // the handler to open an `event.nestjs` span.
-      // Mirrors `SentryNestEventInstrumentation`; the `const OnEvent = (...) =>`
-      // shape is unchanged across 2.x–3.x.
       channelName: 'onEventDecorator',
       module: {
         name: '@nestjs/event-emitter',
-        versionRange: '>=2.0.0',
+        versionRange: '>=2.0.0 <13',
         filePath: 'dist/decorators/on-event.decorator.js',
       },
       functionQuery: { expressionName: 'OnEvent', kind: 'Sync' },
@@ -142,13 +165,10 @@ export const nestjsConfig = /* @__PURE__ */ (() =>
       // The factory arg carries the queue name, so we match the factory and
       // reassign `data.result` in `end` to wrap the returned class decorator
       // (which patches `target.prototype.process`).
-      // Mirrors `SentryNestBullMQInstrumentation`; the `function Processor(...)`
-      // declaration is unchanged across
-      // 10.x–11.x.
       channelName: 'processorDecorator',
       module: {
         name: '@nestjs/bullmq',
-        versionRange: '>=10.0.0',
+        versionRange: '>=10.0.0 <13',
         filePath: 'dist/decorators/processor.decorator.js',
       },
       functionQuery: { functionName: 'Processor', kind: 'Sync' },
@@ -160,6 +180,8 @@ export const nestjsChannels = {
   NESTJS_ROUTER_CONTEXT: 'orchestrion:@nestjs/core:routerExecutionContextCreate',
   NESTJS_HTTP_UNKNOWN_ERROR: 'orchestrion:@nestjs/core:handleUnknownHttpError',
   NESTJS_RPC_EXCEPTION: 'orchestrion:@nestjs/microservices:rpcExceptionFilterCatch',
+  NESTJS_WS_EXCEPTION: 'orchestrion:@nestjs/websockets:wsExceptionFilterHandleError',
+  NESTJS_EXTERNAL_EXCEPTION: 'orchestrion:@nestjs/core:externalExceptionFilterCatch',
   NESTJS_INJECTABLE: 'orchestrion:@nestjs/common:injectableDecorator',
   NESTJS_CATCH: 'orchestrion:@nestjs/common:catchDecorator',
   NESTJS_SCHEDULE_CRON: 'orchestrion:@nestjs/schedule:cronDecorator',

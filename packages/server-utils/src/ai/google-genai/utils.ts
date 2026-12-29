@@ -61,6 +61,9 @@ export function partToMessagePart(part: unknown): MessagePart | undefined {
   const { functionCall, functionResponse, inlineData, fileData } = part;
 
   if (isObjectLike(functionCall)) {
+    if (!functionCall.name) {
+      return undefined;
+    }
     return {
       type: 'tool_call',
       id: functionCall.id,
