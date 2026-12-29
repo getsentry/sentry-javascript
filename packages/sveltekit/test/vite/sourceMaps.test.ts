@@ -286,6 +286,15 @@ describe('makeCustomSentryVitePlugins()', () => {
       expect(plugins.map(plugin => plugin.name)).toContain('sentry-sveltekit-release-injection-plugin');
     });
 
+    it('injects the detected release if the release name is `undefined`', async () => {
+      const plugins = await getPlugins({ name: undefined });
+
+      expect(sentryVitePlugin).toHaveBeenCalledWith(
+        expect.objectContaining({ release: { name: expect.any(String), inject: false } }),
+      );
+      expect(plugins.map(plugin => plugin.name)).toContain('sentry-sveltekit-release-injection-plugin');
+    });
+
     it('injects no release if the user turned injection off', async () => {
       const plugins = await getPlugins({ name: '1.0.0', inject: false });
 

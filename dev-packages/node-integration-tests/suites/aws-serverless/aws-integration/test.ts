@@ -9,19 +9,19 @@ const RPC_ORIGIN = 'auto.rpc.aws_sdk';
 const DB_ORIGIN = 'auto.db.aws_sdk';
 const QUEUE_ORIGIN = 'auto.queue.aws_sdk';
 
-// The aws-sdk instrumentation creates spans by patching the underlying smithy middleware stack. The
-// patch target differs between aws-sdk versions, so we run the exact same assertions against both:
-// - the current aws-sdk (default, resolved from the workspace) which routes through `@smithy/core` >= 3.24.0
-// - aws-sdk 3.1041.0 pinned together with the pre-`@smithy/core` stack (`@smithy/middleware-stack`)
+function awsClients(version: string): Record<string, string> {
+  return Object.fromEntries(
+    ['dynamodb', 'kinesis', 'lambda', 's3', 'secrets-manager', 'sfn', 'sns', 'sqs'].map(service => [
+      `@aws-sdk/client-${service}`,
+      version,
+    ]),
+  );
+}
+
+// The instrumented smithy `Client` class moved between packages and files over the aws-sdk versions, so we run the
+// exact same assertions against one version for each location. The current aws-sdk is resolved from the workspace.
 const LEGACY_AWS_SDK_DEPENDENCIES = {
-  '@aws-sdk/client-dynamodb': '3.1041.0',
-  '@aws-sdk/client-kinesis': '3.1041.0',
-  '@aws-sdk/client-lambda': '3.1041.0',
-  '@aws-sdk/client-s3': '3.1041.0',
-  '@aws-sdk/client-secrets-manager': '3.1041.0',
-  '@aws-sdk/client-sfn': '3.1041.0',
-  '@aws-sdk/client-sns': '3.1041.0',
-  '@aws-sdk/client-sqs': '3.1041.0',
+  ...awsClients('3.1041.0'),
   // Pin the smithy layer to the pre-`@smithy/core` versions, otherwise the 3.1041.0 clients still
   // resolve `@smithy/smithy-client` >= 4.13 (which routes through `@smithy/core` >= 3.24.0).
   '@smithy/smithy-client': '4.12.13',
@@ -253,6 +253,12 @@ describe('awsIntegration', () => {
   describe.each([
     { label: 'latest', additionalDependencies: undefined },
     { label: 'v3.1041.0 (@smithy/middleware-stack)', additionalDependencies: LEGACY_AWS_SDK_DEPENDENCIES },
+    { label: 'v3.600.0 (@smithy/smithy-client v3)', additionalDependencies: awsClients('3.600.0') },
+    {
+      label: 'v3.300.0 (@aws-sdk/smithy-client)',
+      // The scenario mocks the JSON protocol, which the SQS client doesn't use in 3.300.0.
+      additionalDependencies: { ...awsClients('3.300.0'), '@aws-sdk/client-sqs': '3.600.0' },
+    },
   ])('aws-sdk $label', ({ additionalDependencies }) => {
     createEsmAndCjsTests(
       __dirname,

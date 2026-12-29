@@ -89,6 +89,16 @@ export default Sentry.withSentry(
     async fetch(request, env) {
       const url = new URL(request.url);
 
+      if (request.method === 'HEAD') {
+        Sentry.setTag('head_tag', 'from-head-request');
+        return new Response(null);
+      }
+
+      if (url.pathname === '/worker-scope') {
+        Sentry.captureException(new Error('Worker scope probe'));
+        return new Response('ok');
+      }
+
       if (url.pathname === '/scope') {
         // Always the same instance, so both invocations land on the same Durable Object.
         const stub = env.SCOPE_DO.get(env.SCOPE_DO.idFromName('scope-do')) as DurableObjectStub<ScopeDurableObjectBase>;

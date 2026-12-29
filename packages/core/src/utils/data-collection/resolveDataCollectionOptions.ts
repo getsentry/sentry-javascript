@@ -38,7 +38,10 @@ function resolveHttpHeaders(httpHeaders: DataCollection['httpHeaders']): Resolve
  * 1. Spec defaults
  * 2. Fields explicitly set in `dataCollection`
  */
-export function resolveDataCollectionOptions(options: { dataCollection?: DataCollection }): ResolvedDataCollection {
+export function resolveDataCollectionOptions(options: {
+  dataCollection?: DataCollection;
+  includeServerName?: boolean;
+}): ResolvedDataCollection {
   const dc = options.dataCollection ?? {};
 
   return {
@@ -61,6 +64,9 @@ export function resolveDataCollectionOptions(options: { dataCollection?: DataCol
     },
     databaseQueryData: dc.databaseQueryData ?? true,
     queues: dc.queues ?? true,
+    // TODO(v12): Remove the `includeServerName` fallback.
+    // oxlint-disable-next-line typescript/no-deprecated
+    hostName: dc.hostName ?? options.includeServerName ?? true,
     stackFrameVariables: dc.stackFrameVariables ?? true,
     frameContextLines: dc.frameContextLines ?? 5,
   };

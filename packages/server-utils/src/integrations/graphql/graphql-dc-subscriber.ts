@@ -1,13 +1,7 @@
 import type { TracingChannel } from 'node:diagnostics_channel';
-import {
-  GRAPHQL_DOCUMENT,
-  GRAPHQL_OPERATION_NAME,
-  GRAPHQL_OPERATION_TYPE,
-  SENTRY_OP,
-  SENTRY_ORIGIN,
-} from '@sentry/conventions/attributes';
+import { SENTRY_OP, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { GRAPHQL } from '@sentry/conventions/op';
-import { getClient, hasSpanStreamingEnabled, SPAN_STATUS_ERROR, startInactiveSpan } from '@sentry/core';
+import { getClient, hasSpanStreamingEnabled, startInactiveSpan } from '@sentry/core';
 import { bindTracingChannelToSpan } from '../../tracing-channel';
 import {
   GRAPHQL_FIELD_NAME,
@@ -16,18 +10,19 @@ import {
   GRAPHQL_PARENT_NAME,
   GRAPHQL_PROCESSING_TYPE,
   ORIGIN,
-  PROCESSING_TYPE_EXECUTE,
-  PROCESSING_TYPE_PARSE,
   PROCESSING_TYPE_RESOLVE,
-  PROCESSING_TYPE_VALIDATE,
   SPAN_NAME_EXECUTE,
-  SPAN_NAME_PARSE,
   SPAN_NAME_RESOLVE,
   SPAN_NAME_SUBSCRIBE,
-  SPAN_NAME_VALIDATE,
 } from './constants';
-import type { GraphqlDocumentNode } from './types';
-import { collectGraphqlDocument, getOperationSpanName, hasResultErrors, renameRootSpanWithOperation } from './utils';
+import {
+  finalizeExecuteSpan,
+  finalizeValidateSpan,
+  startOperationSpan,
+  startParseSpan,
+  startValidateSpan,
+} from './spans';
+import type { GraphqlDocumentNode, GraphqlResolvedConfig } from './types';
 
 // Channel names published by graphql >= 17.0.0 (see graphql-js `src/diagnostics.ts`).
 // Hardcoded so the subscriber does not have to import graphql — the channels just
@@ -135,105 +130,32 @@ export type GraphqlTracingChannelFactory = <T extends object>(name: string) => T
  */
 export function subscribeGraphqlDiagnosticChannels(
   tracingChannel: GraphqlTracingChannelFactory,
-  options: GraphQLOptions = {},
+  config: GraphqlResolvedConfig,
 ): void {
-  const ignoreResolveSpans = options.ignoreResolveSpans !== false;
-  const ignoreTrivialResolveSpans = options.ignoreTrivialResolveSpans !== false;
-  const useOperationNameForRootSpan = options.useOperationNameForRootSpan !== false;
-
-  setupParseChannel(tracingChannel);
-  setupValidateChannel(tracingChannel);
-  setupOperationChannel(tracingChannel, GRAPHQL_DC_CHANNEL_EXECUTE, SPAN_NAME_EXECUTE, useOperationNameForRootSpan);
-  setupOperationChannel(tracingChannel, GRAPHQL_DC_CHANNEL_SUBSCRIBE, SPAN_NAME_SUBSCRIBE, useOperationNameForRootSpan);
-
-  if (!ignoreResolveSpans) {
-    setupResolveChannel(tracingChannel, ignoreTrivialResolveSpans);
-  }
-}
-
-function setupParseChannel(tracingChannel: GraphqlTracingChannelFactory): void {
-  bindTracingChannelToSpan(tracingChannel<GraphqlParseData>(GRAPHQL_DC_CHANNEL_PARSE), () => {
-    const client = getClient();
-
-    return startInactiveSpan({
-      name: client && hasSpanStreamingEnabled(client) ? `GraphQL ${PROCESSING_TYPE_PARSE}` : SPAN_NAME_PARSE,
-      attributes: {
-        [SENTRY_ORIGIN]: ORIGIN,
-        [SENTRY_OP]: GRAPHQL,
-        [GRAPHQL_PROCESSING_TYPE]: PROCESSING_TYPE_PARSE,
-      },
-    });
-  });
-}
-
-function setupValidateChannel(tracingChannel: GraphqlTracingChannelFactory): void {
+  bindTracingChannelToSpan(tracingChannel<GraphqlParseData>(GRAPHQL_DC_CHANNEL_PARSE), () => startParseSpan());
   bindTracingChannelToSpan(
     tracingChannel<GraphqlValidateData>(GRAPHQL_DC_CHANNEL_VALIDATE),
-    data => {
-      const client = getClient();
-
-      return startInactiveSpan({
-        name: client && hasSpanStreamingEnabled(client) ? `GraphQL ${PROCESSING_TYPE_VALIDATE}` : SPAN_NAME_VALIDATE,
-        attributes: {
-          [SENTRY_ORIGIN]: ORIGIN,
-          [SENTRY_OP]: GRAPHQL,
-          [GRAPHQL_PROCESSING_TYPE]: PROCESSING_TYPE_VALIDATE,
-          [GRAPHQL_DOCUMENT]: collectGraphqlDocument(data.document),
-        },
-      });
-    },
-    {
-      beforeSpanEnd: (span, data) => {
-        // Validation completes normally even when it returns errors, so flag the span here.
-        if (Array.isArray(data.result) && data.result.length > 0) {
-          span.setStatus({ code: SPAN_STATUS_ERROR, message: 'invalid_argument' });
-        }
-      },
-    },
+    data => startValidateSpan(data.document),
+    { beforeSpanEnd: (span, data) => finalizeValidateSpan(span, data.result) },
   );
+  setupOperationChannel(tracingChannel, GRAPHQL_DC_CHANNEL_EXECUTE, SPAN_NAME_EXECUTE, config);
+  setupOperationChannel(tracingChannel, GRAPHQL_DC_CHANNEL_SUBSCRIBE, SPAN_NAME_SUBSCRIBE, config);
+
+  if (!config.ignoreResolveSpans) {
+    setupResolveChannel(tracingChannel, config.ignoreTrivialResolveSpans);
+  }
 }
 
 function setupOperationChannel(
   tracingChannel: GraphqlTracingChannelFactory,
   channelName: string,
   fallbackName: string,
-  useOperationNameForRootSpan: boolean,
+  config: GraphqlResolvedConfig,
 ): void {
   bindTracingChannelToSpan(
     tracingChannel<GraphqlOperationData>(channelName),
-    data => {
-      const client = getClient();
-      const streamedName = `GraphQL ${data.operationType || PROCESSING_TYPE_EXECUTE}`;
-
-      const span = startInactiveSpan({
-        name:
-          client && hasSpanStreamingEnabled(client)
-            ? streamedName
-            : getOperationSpanName(data.operationType, data.operationName, fallbackName),
-        attributes: {
-          [SENTRY_ORIGIN]: ORIGIN,
-          [SENTRY_OP]: GRAPHQL,
-          [GRAPHQL_PROCESSING_TYPE]: PROCESSING_TYPE_EXECUTE,
-          [GRAPHQL_OPERATION_TYPE]: data.operationType,
-          [GRAPHQL_OPERATION_NAME]: data.operationName || undefined,
-          [GRAPHQL_DOCUMENT]: collectGraphqlDocument(data.document),
-        },
-      });
-
-      if (useOperationNameForRootSpan && data.operationType) {
-        renameRootSpanWithOperation(span, data.operationType, data.operationName);
-      }
-
-      return span;
-    },
-    {
-      beforeSpanEnd: (span, data) => {
-        // GraphQL errors are returned on `result.errors`, not as a thrown error, so flag the span here.
-        if (hasResultErrors(data.result)) {
-          span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
-        }
-      },
-    },
+    data => startOperationSpan(data, fallbackName, config.useOperationNameForRootSpan),
+    { beforeSpanEnd: (span, data) => finalizeExecuteSpan(span, data.result) },
   );
 }
 

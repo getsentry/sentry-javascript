@@ -32,7 +32,7 @@ import {
 } from '@sentry/conventions/op';
 import type { SerializedStreamedSpan } from '@sentry/core';
 import { SDK_VERSION } from '@sentry/core';
-import { EXPECTED_SDK_NAME, SUPPORTS_REQUIRE_OF_ESM } from '../../../../../../utils';
+import { EXPECTED_SDK_NAME } from '../../../../../../utils';
 import { cleanupChildProcesses, createEsmAndCjsTests, createEsmTests } from '../../../../../../utils/runner';
 import { registerVercelAiGenerationTests } from '../../suite';
 import { join } from 'node:path';
@@ -585,7 +585,7 @@ describe('Vercel AI recording functions (v7)', () => {
           .completed();
       });
     },
-    { additionalDependencies: { ai: '^7.0.0' }, failsOnCjs: !SUPPORTS_REQUIRE_OF_ESM },
+    { additionalDependencies: { ai: '^7.0.0' } },
   );
 });
 
@@ -624,6 +624,6 @@ describe('Vercel AI span hooks (v7)', () => {
           .completed();
       });
     },
-    { additionalDependencies: { ai: '^7.0.0' }, failsOnCjs: !SUPPORTS_REQUIRE_OF_ESM },
+    { additionalDependencies: { ai: '^7.0.0' } },
   );
 });
