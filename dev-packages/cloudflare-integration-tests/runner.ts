@@ -28,6 +28,14 @@ export function cleanupChildProcesses(): void {
 
 process.on('exit', cleanupChildProcesses);
 
+async function waitForExit(childProcess: ReturnType<typeof spawn> | undefined): Promise<void> {
+  // A process that failed to spawn has no `pid` and never emits `exit`.
+  if (childProcess?.pid === undefined || childProcess.exitCode !== null || childProcess.signalCode !== null) {
+    return;
+  }
+  await new Promise(resolve => childProcess.once('exit', resolve));
+}
+
 function getViteConfigArgs(testPath: string): string[] {
   return existsSync(join(testPath, 'vite.config.mts')) ? [] : ['--config', join(__dirname, 'vite.worker.config.mts')];
 }
@@ -378,7 +386,11 @@ export function createRunner(...paths: string[]) {
       // settles and its worker would stay alive until the vitest process exits. With one such suite
       // per file, a full run ends up with dozens of Worker processes competing for the
       // machine, and the later suites time out. Tie the teardown to the test instead.
-      onTestFinished(cleanupThisRunner);
+      onTestFinished(async () => {
+        cleanupThisRunner();
+        // The next test of the suite uses the same folder, so the Worker must not write to it anymore.
+        await Promise.all([waitForExit(child), waitForExit(childSubWorker)]);
+      });
       CLEANUP_STEPS.add(cleanupThisRunner);
 
       const { resolve, reject, promise: isComplete } = deferredPromise();
