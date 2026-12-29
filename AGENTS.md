@@ -61,7 +61,7 @@ Uses **Git Flow** (see `docs/gitflow.md`).
 
 - Use `.github/PULL_REQUEST_TEMPLATE.md` for the body (`gh pr create --body` skips it). Ideally 1-2 sentences per field, no AI walkthrough.
 - Always open PRs as draft.
-- Never apply the `Accept Bundlesize Increase` label.
+- Never apply the `Accept Bundlesize Increase` or `Accept Missing Test` label.
 - When you review, do not ask for a regression test on a `fix(deps)` PR that only bumps a first-party package (`sentry`,
   `@sentry/*`) to a version with the fix, or on an early PR of a stack when a later PR of the stack adds the tests.
 - Junior (`sentry-junior[bot]`), on a PR that you opened: a comment that only asks `@sentry-junior` for a review starts
