@@ -81,6 +81,21 @@ function handleResponseMetadata(chunk: GoogleGenAIResponse, state: StreamingStat
   }
 }
 
+/** Top-level arguments drop the `$.` of their JSON path. Nested ones keep the full path. */
+function addPartialArgs(
+  args: Record<string, unknown>,
+  partialArgs: NonNullable<NonNullable<ContentPart['functionCall']>['partialArgs']>,
+): void {
+  for (const { jsonPath, stringValue, numberValue, boolValue, nullValue } of partialArgs) {
+    const value = nullValue ? null : (stringValue ?? numberValue ?? boolValue);
+    const key = jsonPath && /^\$\.[A-Za-z_$][\w$]*$/.test(jsonPath) ? jsonPath.slice(2) : jsonPath;
+    const previous = key && args[key];
+    if (key && value !== undefined) {
+      args[key] = typeof value === 'string' && typeof previous === 'string' ? previous + value : value;
+    }
+  }
+}
+
 /**
  * Processes candidate content from a response chunk
  * @param chunk - The response chunk to process
@@ -103,15 +118,8 @@ function handleCandidateContent(chunk: GoogleGenAIResponse, state: StreamingStat
     } else if (call?.name) {
       state.toolCalls.push(call);
     } else if (state.streamedCall && call?.partialArgs) {
-      const args = state.streamedCall.args;
-      for (const { jsonPath, stringValue, numberValue, boolValue, nullValue } of call.partialArgs) {
-        const value = nullValue ? null : (stringValue ?? numberValue ?? boolValue);
-        const previous = jsonPath && args[jsonPath];
-        if (jsonPath && value !== undefined) {
-          args[jsonPath] = typeof value === 'string' && typeof previous === 'string' ? previous + value : value;
-        }
-      }
-      if (state.streamedCallPart) state.streamedCallPart.arguments = stringify(args, String);
+      addPartialArgs(state.streamedCall.args, call.partialArgs);
+      if (state.streamedCallPart) state.streamedCallPart.arguments = stringify(state.streamedCall.args, String);
     }
   }
 

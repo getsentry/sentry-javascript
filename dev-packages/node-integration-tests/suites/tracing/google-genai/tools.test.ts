@@ -119,7 +119,7 @@ describe('Google GenAI integration', () => {
               {
                 name: 'controlLight',
                 willContinue: true,
-                args: { '$.brightness': 40, '$.colorTemperature': 'warm' },
+                args: { brightness: 40, '$.target.room': 'kitchen', colorTemperature: 'warm' },
               },
             ]);
             expect(fragmentsSpan!.attributes[GEN_AI_OUTPUT_MESSAGES].value).toBe(
@@ -130,7 +130,7 @@ describe('Google GenAI integration', () => {
                     {
                       type: 'tool_call',
                       name: 'controlLight',
-                      arguments: '{"$.brightness":40,"$.colorTemperature":"warm"}',
+                      arguments: '{"brightness":40,"$.target.room":"kitchen","colorTemperature":"warm"}',
                     },
                   ],
                 },
