@@ -12,7 +12,8 @@ export const expressConfig = [
   // last argument is `next`, so the transform ends the traced operation when
   // `next` is invoked (and publishes `error` when it's called with an error).
   //
-  // Express v4 ships its own router in `express/lib/router/layer.js`.
+  // Express v4 ships its own router in `express/lib/router/layer.js`. `handle_request` was added in 4.6.0. Before
+  // that, the router calls the user's handler directly, so there is no single method to instrument.
   {
     channelName: 'handle',
     module: { name: 'express', versionRange: '>=4.6.0 <5', filePath: 'lib/router/layer.js' },

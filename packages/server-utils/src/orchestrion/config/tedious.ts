@@ -5,7 +5,6 @@ import { getModuleNames } from './module-names';
 const MODULE_NAME = 'tedious';
 
 const FILE_PATH = 'lib/connection.js';
-const VERSION_RANGE = '>=3.0.0 <21';
 
 // `Connection` methods that dispatch a request (each traced as one db span) plus `connect`, which the
 // subscriber wraps for bookkeeping only (tracking the connection's active database, read into `db.name`).
@@ -14,11 +13,19 @@ const VERSION_RANGE = '>=3.0.0 <21';
 const METHODS = ['connect', 'execSql', 'execSqlBatch', 'callProcedure', 'execBulkLoad', 'prepare', 'execute'] as const;
 
 export const tediousConfig = /* @__PURE__ */ ((): InstrumentationConfig[] =>
-  METHODS.map(methodName => ({
-    channelName: methodName,
-    module: { name: MODULE_NAME, versionRange: VERSION_RANGE, filePath: FILE_PATH },
-    functionQuery: { className: 'Connection', methodName, kind: 'Sync' },
-  })))();
+  METHODS.flatMap((methodName): InstrumentationConfig[] => [
+    {
+      channelName: methodName,
+      module: { name: MODULE_NAME, versionRange: '>=3.0.0 <21', filePath: FILE_PATH },
+      functionQuery: { className: 'Connection', methodName, kind: 'Sync' },
+    },
+    // Older versions assign the methods to `Connection.prototype`. `className` would match the constructor there.
+    {
+      channelName: methodName,
+      module: { name: MODULE_NAME, versionRange: '>=1.11.0 <3.0.0', filePath: FILE_PATH },
+      functionQuery: { expressionName: methodName, kind: 'Sync' },
+    },
+  ]))();
 
 export const tediousModuleNames = /* @__PURE__ */ getModuleNames(tediousConfig);
 

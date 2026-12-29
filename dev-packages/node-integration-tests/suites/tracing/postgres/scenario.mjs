@@ -1,7 +1,9 @@
 import * as Sentry from '@sentry/node';
 import { uuid4 } from '@sentry/core';
 import { waitForConnection } from '@sentry-internal/node-integration-tests';
-import { Client } from 'pg';
+import pg from 'pg';
+
+const { Client } = pg;
 
 const connectionConfig = { port: 5494, user: 'test', password: 'test', database: 'tests' };
 const client = new Client(connectionConfig);
