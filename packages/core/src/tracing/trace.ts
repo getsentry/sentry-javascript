@@ -346,6 +346,8 @@ function createChildOrRootSpan({
   getClient()?.emit('prepareSpanScope', spanScope);
   const { scope, parentSpan } = spanScope;
 
+  // `hasSpansEnabled()` already checks this flag, but Turbopack does not inline it, so it would keep
+  // the span code below when tracing is excluded at build time. Checking the flag here lets it drop it.
   if ((typeof __SENTRY_TRACING__ === 'boolean' && !__SENTRY_TRACING__) || !hasSpansEnabled()) {
     const scopePropagationContext = scope.getPropagationContext();
     const traceId = parentSpan ? parentSpan.spanContext().traceId : scopePropagationContext.traceId;
