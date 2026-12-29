@@ -28,6 +28,8 @@ const DB_SYSTEM_VALUE_REDIS = 'redis';
 interface RedisCommand {
   name: string;
   args: Array<string | Buffer>;
+  resolve: (result: unknown) => void;
+  reject: (error: unknown) => void;
 }
 
 interface RedisClientLike {
@@ -36,6 +38,10 @@ interface RedisClientLike {
 
 interface IORedisCommandContext extends OrchestrionChannelContext {
   self?: RedisClientLike;
+  /** Set once the command settled. */
+  _sentrySettled?: { error?: unknown };
+  /** Set once the span can be ended. */
+  _sentryEndSpan?: (error?: unknown) => void;
 }
 
 function getConnectionOptions(self: RedisClientLike | undefined): { host?: string; port?: number } {
@@ -99,6 +105,30 @@ export function startIORedisCommandSpan(
 }
 
 /**
+ * Ends the span when the command settles. This wraps the command's own `resolve` and `reject` because a handler on its
+ * promise would mark the promise as handled, and hide errors that the user does not handle.
+ */
+function endSpanOnSettle(data: IORedisCommandContext): void {
+  const command = data.arguments[0] as RedisCommand;
+  const { resolve, reject } = command;
+
+  const settle = (error?: unknown): void => {
+    data._sentrySettled = { error };
+    data._sentryEndSpan?.(error);
+  };
+
+  command.resolve = result => {
+    data.result = result;
+    settle();
+    resolve.call(command, result);
+  };
+  command.reject = error => {
+    settle(error);
+    reject.call(command, error);
+  };
+}
+
+/**
  * Subscribes to `orchestrion:ioredis:command` / `:connect` (injected into ioredis' `<5.11.0`
  * `sendCommand`/`connect`) and creates db spans matching `@opentelemetry/instrumentation-ioredis`.
  * ioredis `>=5.11.0` publishes its own `ioredis:*` diagnostics_channel, handled by the native
@@ -112,13 +142,37 @@ export function instrumentIoredis(options: RedisCacheOptions): void {
     CHANNELS.IOREDIS_CONNECT,
   );
 
-  bindTracingChannelToSpan(commandChannel, data => startIORedisCommandSpan(data, options), {
-    beforeSpanEnd(span, data) {
-      if (!('error' in data)) {
-        applyCacheResponseAttributes(span, data.result);
+  bindTracingChannelToSpan(
+    commandChannel,
+    data => {
+      const span = startIORedisCommandSpan(data, options);
+      if (span) {
+        endSpanOnSettle(data);
       }
+      return span;
     },
-  });
+    {
+      beforeSpanEnd(span, data) {
+        if (!('error' in data)) {
+          applyCacheResponseAttributes(span, data.result);
+        }
+      },
+      deferSpanEnd({ data, end }) {
+        // `sendCommand` threw, so the command may never settle.
+        if ('error' in data) {
+          return false;
+        }
+
+        // The command can settle before `sendCommand` returns, e.g. if the connection is closed.
+        if (data._sentrySettled) {
+          end(data._sentrySettled.error);
+        } else {
+          data._sentryEndSpan = end;
+        }
+        return true;
+      },
+    },
+  );
 
   bindTracingChannelToSpan(connectChannel, data => {
     const { host, port } = getConnectionOptions(data.self);
