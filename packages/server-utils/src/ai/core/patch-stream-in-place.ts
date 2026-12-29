@@ -1,4 +1,9 @@
-import { type AsyncIterableStream, isAsyncIterable } from './trace-event-stream';
+export type AsyncIterableStream = { [Symbol.asyncIterator]: (...args: unknown[]) => AsyncIterator<unknown> };
+
+/** Whether a value can be drained with `for await`. */
+export function isAsyncIterable(value: unknown): value is AsyncIterableStream {
+  return !!value && typeof (value as AsyncIterableStream)[Symbol.asyncIterator] === 'function';
+}
 
 /**
  * Patches the async iterator of a streamed SDK result in place, so the caller keeps the SDK's own stream object.
@@ -14,19 +19,19 @@ export function patchStreamInPlace(
     return false;
   }
 
-  // A `@google/genai` >=2.9 stream is a Proxy whose iterator reads this property again from its target, so read and
-  // restore the target's own iterator, never the Proxy's, or it calls itself.
+  // A `@google/genai` >=2.9 stream is a Proxy whose iterator reads this property again from its target, so restore the
+  // target's own iterator, never the Proxy's, or it calls itself.
   const ownIterator = Object.getOwnPropertyDescriptor(result, Symbol.asyncIterator)?.value as
     | AsyncIterableStream[typeof Symbol.asyncIterator]
     | undefined;
-  const original = ownIterator ?? result[Symbol.asyncIterator];
-  result[Symbol.asyncIterator] = () => {
+  result[Symbol.asyncIterator] = function (this: AsyncIterableStream, ...args) {
     if (ownIterator) {
       result[Symbol.asyncIterator] = ownIterator;
     } else {
       Reflect.deleteProperty(result, Symbol.asyncIterator);
     }
-    return instrument({ [Symbol.asyncIterator]: () => original.call(result) } as AsyncIterable<never>);
+    // Read from `this`, since that Proxy's own iterator drops the options of `values({ preventCancel: true })`.
+    return instrument({ [Symbol.asyncIterator]: () => this[Symbol.asyncIterator](...args) } as AsyncIterable<never>);
   };
 
   return true;
