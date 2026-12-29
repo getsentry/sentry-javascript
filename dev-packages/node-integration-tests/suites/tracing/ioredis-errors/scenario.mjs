@@ -36,11 +36,5 @@ server.listen(0, async () => {
     await new Promise(resolve => redis.incr('closed-key', resolve));
   });
 
-  const otherRedis = new Redis(options);
-  await otherRedis.set('test-key', 'test-value');
-  otherRedis.incr('unhandled-key');
-  await new Promise(resolve => setTimeout(resolve, 100));
-
-  otherRedis.disconnect();
   server.close();
 });

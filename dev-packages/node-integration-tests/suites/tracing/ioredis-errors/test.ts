@@ -8,10 +8,9 @@ describe('ioredis errors', () => {
   });
 
   createEsmAndCjsTests(__dirname, 'scenario.mjs', 'instrument.mjs', (createTestRunner, test) => {
-    test('reports only the errors that the user does not handle', async () => {
+    test('does not report errors that the user handles', async () => {
+      // An event for one of the errors arrives before the spans and fails the test.
       await createTestRunner()
-        // The other errors happen earlier, so an event for one of them would arrive first and fail the test.
-        .expect({ event: { exception: { values: [{ value: 'ERR cannot increment unhandled-key' }] } } })
         .expect({
           span: container => {
             const failedSpans = container.items
@@ -29,6 +28,18 @@ describe('ioredis errors', () => {
               ['incr closed-key', 'Connection is closed.'],
             ]);
           },
+        })
+        .start()
+        .completed();
+    });
+  });
+
+  createEsmAndCjsTests(__dirname, 'scenario-unhandled.mjs', 'instrument.mjs', (createTestRunner, test) => {
+    test('reports an error that nobody handles', async () => {
+      await createTestRunner()
+        .ignore('span')
+        .expect({
+          event: { exception: { values: [{ value: 'ERR cannot increment unhandled-key' }] } },
         })
         .start()
         .completed();
