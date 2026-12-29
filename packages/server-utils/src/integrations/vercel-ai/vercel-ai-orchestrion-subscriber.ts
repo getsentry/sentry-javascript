@@ -5,6 +5,7 @@ import {
   debug,
   getActiveSpan,
   isObjectLike,
+  isThenable,
   SPAN_STATUS_ERROR,
   withActiveSpan,
 } from '@sentry/core';
@@ -406,10 +407,6 @@ function deferStreamTextOperationEnd(
  */
 function isStreamingResult(result: unknown): result is Record<string, PromiseLike<unknown> | undefined> {
   return isObjectLike(result) && (isThenable(result.steps) || isThenable(result.usage));
-}
-
-function isThenable(value: unknown): boolean {
-  return isObjectLike(value) && typeof value.then === 'function';
 }
 
 /**
