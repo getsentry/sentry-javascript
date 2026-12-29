@@ -65,6 +65,14 @@ export interface WorkersAiOutput {
  * The (subset of) a choice in the OpenAI chat-completion format that we read from.
  */
 export interface WorkersAiChoice {
-  message?: { content?: unknown; tool_calls?: unknown[] };
+  message?: WorkersAiReasoning & { content?: unknown; tool_calls?: unknown[] };
   finish_reason?: unknown;
+}
+
+/**
+ * Reasoning models return their reasoning in either field, in messages and in stream deltas.
+ */
+export interface WorkersAiReasoning {
+  reasoning_content?: unknown;
+  reasoning?: unknown;
 }

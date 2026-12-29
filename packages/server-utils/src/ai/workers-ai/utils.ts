@@ -35,7 +35,7 @@ import { addResponseAttributes as addDecideResponseAttributes } from '../typesaf
 // Re-exported so `workers-ai/streaming.ts` keeps importing it from this module.
 export { setOutputMessagesAttribute };
 import { WORKERS_AI_ORIGIN, WORKERS_AI_PROVIDER_NAME } from './constants';
-import type { WorkersAiChoice, WorkersAiInput, WorkersAiOutput } from './types';
+import type { WorkersAiChoice, WorkersAiInput, WorkersAiOutput, WorkersAiReasoning } from './types';
 
 export type WorkersAiOperationName = 'chat' | 'embeddings' | 'decide' | 'extract';
 
@@ -257,11 +257,18 @@ function addChoicesResponseAttributes(span: Span, choices: WorkersAiChoice[], re
   }
 
   const messages = choices.map(({ message }) => ({
+    reasoningText: getReasoningText(message),
     responseText: typeof message?.content === 'string' ? message.content : undefined,
     toolCalls: message?.tool_calls,
   }));
 
   setOutputMessagesAttribute(span, messages);
+}
+
+/** Returns the reasoning text of a chat-completion message or stream delta. */
+export function getReasoningText(value: WorkersAiReasoning | undefined): string | undefined {
+  const reasoning = value?.reasoning_content ?? value?.reasoning;
+  return typeof reasoning === 'string' && reasoning ? reasoning : undefined;
 }
 
 function addExtractResponseAttributes(span: Span, body: unknown, recordOutputs: boolean): void {
