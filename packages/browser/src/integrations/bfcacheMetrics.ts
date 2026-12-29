@@ -12,15 +12,8 @@ import {
   BROWSER_BFCACHE_RELOAD_DURATION,
 } from '@sentry/conventions/metrics';
 import type { IntegrationFn, SpanAttributes } from '@sentry/core';
-import {
-  debug,
-  defineIntegration,
-  getCombinedScopeData,
-  getCurrentScope,
-  getIsolationScope,
-  metrics,
-} from '@sentry/core';
-import { resolveCurrentRoute } from '@sentry/browser-utils';
+import { debug, defineIntegration, metrics } from '@sentry/core';
+import { getTransactionName, resolveCurrentRoute } from '@sentry/browser-utils';
 import { DEBUG_BUILD } from '../debug-build';
 import { WINDOW } from '../helpers';
 
@@ -156,11 +149,7 @@ function _captureBFCacheReason({ reason, frame }: CollectedReason, routeName?: s
  * Exported for tests only.
  */
 export function _getSegmentName(): string | undefined {
-  return (
-    resolveCurrentRoute() ||
-    getCombinedScopeData(getIsolationScope(), getCurrentScope()).transactionName ||
-    WINDOW.location?.pathname
-  );
+  return resolveCurrentRoute() || getTransactionName() || WINDOW.location?.pathname;
 }
 
 /**
