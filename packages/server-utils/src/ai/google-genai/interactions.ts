@@ -20,7 +20,7 @@ import type { Span, SpanAttributeValue } from '@sentry/core';
 import { isObjectLike, SPAN_STATUS_ERROR, stringify } from '@sentry/core';
 import type { GenAiSpanResult } from '../core/span-hooks';
 import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
-import { traceStream } from '../core/trace-stream';
+import { traceEventStream } from '../core/trace-event-stream';
 import type { StreamResponseState } from '../core/utils';
 import { endStreamSpan, getErrorStatus, getTokenUsageAttributes } from '../core/utils';
 import type { GenAiMessage, GenAiMessagePart } from '../types';
@@ -207,19 +207,22 @@ export function addInteractionResponseAttributes(span: Span, response: unknown, 
   }
 }
 
-/** Collects the streamed events. Usage, id and model arrive on the final `interaction.complete(d)` event. */
+/**
+ * Instruments a streamed interaction in place and ends `span` when it finishes. Usage, id and model arrive on the
+ * final `interaction.complete(d)` event. Returns `false` for a value that is not a stream, leaving it untouched.
+ */
 export function instrumentInteractionStream(
-  stream: AsyncIterable<unknown>,
+  stream: unknown,
   span: Span,
   recordOutputs: boolean,
   abortSignal?: AbortSignal,
   beforeSpanEnd?: (result: GenAiSpanResult<never>) => void,
-): AsyncGenerator<unknown, void, unknown> {
+): boolean {
   const state: StreamResponseState = { responseTexts: [], finishReasons: [], toolCalls: [] };
   const outputParts: GenAiMessagePart[] = [];
   // From 2.0 a tool call starts with a `step.start` event, and its arguments can follow as `arguments_delta` parts.
   const toolCalls = new Map<unknown, GenAiMessagePart>();
-  return traceStream(
+  return traceEventStream(
     stream,
     event => {
       if (isObjectLike(event)) {
