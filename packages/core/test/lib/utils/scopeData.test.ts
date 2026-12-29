@@ -6,29 +6,7 @@ import type { Attachment } from '../../../src/types/attachment';
 import type { Breadcrumb } from '../../../src/types/breadcrumb';
 import type { Event, EventType } from '../../../src/types/event';
 import type { EventProcessor } from '../../../src/types/eventprocessor';
-import { applyScopeDataToEvent, getCombinedScopeData, mergeArray, mergeScopeData } from '../../../src/utils/scopeData';
-
-describe('mergeArray', () => {
-  it.each([
-    [[], [], undefined],
-    [undefined, [], undefined],
-    [['a'], [], ['a']],
-    [['a'], ['b', 'c'], ['a', 'b', 'c']],
-    [[], ['b', 'c'], ['b', 'c']],
-    [undefined, ['b', 'c'], ['b', 'c']],
-  ])('works with %s and %s', (a, b, expected) => {
-    const data = { fingerprint: a };
-    mergeArray(data, 'fingerprint', b);
-    expect(data.fingerprint).toEqual(expected);
-  });
-
-  it('does not mutate the original array if no changes are made', () => {
-    const fingerprint = ['a'];
-    const data = { fingerprint };
-    mergeArray(data, 'fingerprint', []);
-    expect(data.fingerprint).toBe(fingerprint);
-  });
-});
+import { applyScopeDataToEvent, getCombinedScopeData, mergeScopeData } from '../../../src/utils/scopeData';
 
 describe('mergeScopeData', () => {
   it('works with empty data', () => {

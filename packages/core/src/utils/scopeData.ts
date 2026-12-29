@@ -43,23 +43,6 @@ function mergeLists<T>(list: T[], added: T[]): T[] {
   return !added.length ? list : list.length ? [...list, ...added] : added;
 }
 
-/** Exported only for tests */
-export function mergeArray<Prop extends 'breadcrumbs' | 'fingerprint'>(
-  event: Event,
-  prop: Prop,
-  mergeVal: ScopeData[Prop],
-): void {
-  const prevVal = event[prop];
-  // If we are not merging any new values,
-  // we only need to proceed if there was an empty array before (as we want to replace it with undefined)
-  if (!mergeVal.length && (!prevVal || prevVal.length)) {
-    return;
-  }
-
-  const merged = [...(prevVal || []), ...mergeVal] as ScopeData[Prop];
-  event[prop] = merged.length ? merged : undefined;
-}
-
 /**
  * Get the scope data for the current scope after merging with the
  * global scope and isolation scope.
