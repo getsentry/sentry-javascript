@@ -12,8 +12,7 @@ import { getRootSpan, spanToStaticSpanJSON, spanToTraceContext } from './spanUti
 export function applyScopeDataToEvent(event: Event, data: ScopeData): void {
   applyDataToEvent(event, data);
 
-  // Not a spread, because users can set `event.fingerprint` to a string
-  const fingerprint = ([] as string[]).concat(event.fingerprint || [], data.fingerprint);
+  const fingerprint = [...(event.fingerprint || []), ...data.fingerprint];
   event.fingerprint = fingerprint.length ? fingerprint : undefined;
 
   // Always a copy, because `data.breadcrumbs` can be the live list of a scope
