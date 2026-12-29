@@ -58,9 +58,6 @@ const _mongooseIntegration = (() => {
     setupOnce() {
       // mongoose >= 9.7 publishes via its own diagnostics_channel; reuse the
       // shared native subscriber eagerly
-      if (!diagnosticsChannel.tracingChannel) {
-        return;
-      }
       subscribeMongooseDiagnosticChannels(diagnosticsChannel.tracingChannel);
     },
     setup(client) {
