@@ -4,7 +4,7 @@ import type { GenAiSpanResult } from '../core/span-hooks';
 import { endStreamSpan, getErrorStatus } from '../core/utils';
 import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
 import { traceStream } from '../core/trace-stream';
-import type { GoogleGenAIResponse } from './types';
+import type { ContentPart, GoogleGenAIResponse } from './types';
 import type { MessagePart } from './utils';
 import { candidatesToMessageParts, setOutputMessagesAttribute } from './utils';
 
@@ -85,9 +85,10 @@ function handleResponseMetadata(chunk: GoogleGenAIResponse, state: StreamingStat
  * @param recordOutputs - Whether to record outputs
  */
 function handleCandidateContent(chunk: GoogleGenAIResponse, state: StreamingState, recordOutputs: boolean): void {
-  // The SDK getter already extracts function calls from candidate parts.
+  // The SDK getter already extracts function calls from candidate parts. With `streamFunctionCallArguments`
+  // (Vertex only), one call arrives in several chunks and only the first one has the name.
   if (Array.isArray(chunk.functionCalls)) {
-    state.toolCalls.push(...chunk.functionCalls);
+    state.toolCalls.push(...chunk.functionCalls.filter((call: ContentPart['functionCall']) => call?.name));
   }
 
   if (recordOutputs) {
