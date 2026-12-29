@@ -2,16 +2,12 @@ import { expect, test } from '@playwright/test';
 import { HTTP_REQUEST_METHOD, URL_FULL } from '@sentry/conventions/attributes';
 import { getSpanOp, waitForRequest, waitForStreamedSpan, waitForStreamedSpans } from '@sentry-internal/test-utils';
 import type { Event, SerializedStreamedSpan } from '@sentry/core';
+import { getStringAttribute, isPageloadSpan } from './spans';
 
 test.skip(
   process.env.NEXT_PUBLIC_E2E_TEST_TUNNEL_MODE === 'managed',
   'The managed variants have no tunnel route, see tunnel-managed.test.ts',
 );
-
-function getStringAttribute(span: SerializedStreamedSpan, key: string): string | undefined {
-  const attribute = span.attributes[key];
-  return attribute?.type === 'string' ? attribute.value : undefined;
-}
 
 // `tunnelRoute: '/monitoring'` in the `path` variant, `tunnelRoute: true` (the path derived from the DSN) otherwise.
 function isTunnelPath(pathname: string): boolean {
@@ -21,9 +17,7 @@ function isTunnelPath(pathname: string): boolean {
 }
 
 test('sends the pageload span through the tunnel route', async ({ page, baseURL }) => {
-  const pageloadSpanPromise = waitForStreamedSpan('nextjs-16-tunnel', span => {
-    return getSpanOp(span) === 'pageload' && span.name === '/' && span.is_segment;
-  });
+  const pageloadSpanPromise = waitForStreamedSpan('nextjs-16-tunnel', span => isPageloadSpan(span, '?test=pageload'));
   const tunnelResponsePromise = page.waitForResponse(
     response =>
       response.request().method() === 'POST' &&
@@ -31,7 +25,7 @@ test('sends the pageload span through the tunnel route', async ({ page, baseURL 
       (response.request().postData() ?? '').includes('pageload'),
   );
 
-  await page.goto('/');
+  await page.goto('/?test=pageload');
 
   const tunnelResponse = await tunnelResponsePromise;
   const pageloadSpan = await pageloadSpanPromise;
@@ -42,17 +36,13 @@ test('sends the pageload span through the tunnel route', async ({ page, baseURL 
 });
 
 test('sends the pageload spans of every page load through the tunnel route', async ({ page }) => {
-  const firstPageloadPromise = waitForStreamedSpan('nextjs-16-tunnel', span => {
-    return getSpanOp(span) === 'pageload' && span.name === '/' && span.is_segment;
-  });
+  const firstPageloadPromise = waitForStreamedSpan('nextjs-16-tunnel', span => isPageloadSpan(span, '?test=reload'));
 
-  await page.goto('/');
+  await page.goto('/?test=reload');
 
   expect((await firstPageloadPromise).status).toBe('ok');
 
-  const secondPageloadPromise = waitForStreamedSpan('nextjs-16-tunnel', span => {
-    return getSpanOp(span) === 'pageload' && span.name === '/' && span.is_segment;
-  });
+  const secondPageloadPromise = waitForStreamedSpan('nextjs-16-tunnel', span => isPageloadSpan(span, '?test=reload'));
 
   await page.reload();
 

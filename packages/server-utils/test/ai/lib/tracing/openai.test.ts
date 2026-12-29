@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GEN_AI_INPUT_MESSAGES, GEN_AI_OUTPUT_MESSAGES } from '@sentry/conventions/attributes';
+import {
+  GEN_AI_INPUT_MESSAGES,
+  GEN_AI_OUTPUT_MESSAGES,
+  GEN_AI_RESPONSE_ID,
+  GEN_AI_USAGE_TOTAL_TOKENS,
+} from '@sentry/conventions/attributes';
 import { GEN_AI_DECIDE } from '@sentry/conventions/op';
 import { getMainCarrier, setCurrentClient, spanToStaticSpanJSON } from '@sentry/core';
 import type { Span } from '@sentry/core';
@@ -91,6 +96,24 @@ describe('instrumentOpenAiClient span names', () => {
     });
 
     expect(spanToStaticSpanJSON(endedSpans[0]!).description).toBe('chat');
+  });
+
+  it('records the response when a client answers a streamed call without a stream', async () => {
+    const endedSpans = setupClient('stream');
+    const client = fakeClient();
+    client.chat.completions.create.mockResolvedValue({
+      id: 'chatcmpl-1',
+      choices: [],
+      usage: { prompt_tokens: 10, completion_tokens: 1, total_tokens: 11 },
+    });
+
+    await instrumentOpenAiClient(client).chat.completions.create({ model: 'gpt-4', messages: [], stream: true });
+
+    expect(endedSpans).toHaveLength(1);
+    expect(spanToStaticSpanJSON(endedSpans[0]!).data).toMatchObject({
+      [GEN_AI_RESPONSE_ID]: 'chatcmpl-1',
+      [GEN_AI_USAGE_TOTAL_TOKENS]: 11,
+    });
   });
 
   it('records `decisions.create` as a decide span', async () => {

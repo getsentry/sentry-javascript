@@ -1,4 +1,4 @@
 dist
-.wrangler
+.cloudflare
 test-results
 pnpm-lock.yaml

@@ -12,7 +12,7 @@ import { getFinalOptions } from './options';
 import { flushDeferredChannelEvents } from './orchestrion-deferred-channels';
 import { init } from './sdk';
 import { instrumentContext } from './utils/instrumentContext';
-import { withConstructionIsolationScope } from './utils/invocationScope';
+import { withUnflushedIsolationScope } from './utils/invocationScope';
 import { hasRpcMeta } from './utils/rpcMeta';
 import { instrumentCloudflareAgent } from './instrumentations/agents';
 import type { DefaultEnv, ResolveEnv, StrictCloudflareOptions } from './types';
@@ -74,7 +74,7 @@ export function constructInstrumentedDurableObject<E, T extends DurableObject<E>
   // Pass `newTarget` so that subclasses of the instrumented class (e.g. the wrapper classes
   // created by wrangler's local dev tooling or `@cloudflare/vitest-pool-workers`) keep their
   // own prototype — otherwise subclass methods disappear and `instanceof` checks break.
-  const obj = withConstructionIsolationScope(() => {
+  const obj = withUnflushedIsolationScope(() => {
     // The constructor can already use instrumented libraries, e.g. open a pi-durable Harness in
     // `blockConcurrencyWhile`. Their channel integrations only subscribe in `init()`, and an isolate
     // that runs only this Durable Object has no earlier handler that called it. A per-invocation

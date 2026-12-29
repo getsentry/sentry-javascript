@@ -16,10 +16,12 @@
 
 Session Replay integration for Sentry’s JavaScript SDKs.
 
-> [!NOTE]
-> This package is an internal library published for use by Sentry-owned JavaScript SDK packages. It is re-exported from
-> `@sentry/browser` and other browser-related SDKs like `@sentry/react` and `@sentry/vue`. It is not part of the public
-> API contract and may change in any release. Do not rely on SemVer compatibility if you depend on it directly.
+> [!WARNING]
+> Do not use this package directly. It is internal to Sentry’s JavaScript SDKs, is not part of the public API, and may
+> change in any release without following SemVer.
+> Use `replayIntegration` from `@sentry/browser` or the SDK for your framework instead, such as `@sentry/react` or
+> `@sentry/vue`. See the [Session Replay documentation](https://docs.sentry.io/platforms/javascript/session-replay/)
+> to set it up.
 
 ## Documentation
 

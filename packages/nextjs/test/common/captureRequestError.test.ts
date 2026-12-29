@@ -2,7 +2,7 @@ import type { Event } from '@sentry/core';
 import { requestDataIntegration, withScope } from '@sentry/core';
 import { NodeClient } from '@sentry/node';
 import { describe, expect, it } from 'vitest';
-import { captureRequestError } from '../../src/common/captureRequestError';
+import { captureRequestError } from '../../src/common/server/captureRequestError';
 
 describe('captureRequestError', () => {
   it('omits the query from the request context when query collection is disabled', async () => {

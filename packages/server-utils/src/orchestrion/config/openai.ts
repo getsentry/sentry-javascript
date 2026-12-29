@@ -7,7 +7,12 @@ export const openaiConfig = /* @__PURE__ */ (() =>
     // Sync tracing preserves APIPromise's lazy body parsing; Auto would trigger it via .then().
     ...['resources/chat/completions/completions.js', 'resources/chat/completions/completions.mjs'].map(filePath => ({
       channelName: 'chat',
-      module: { name: 'openai', versionRange: '>=4.0.0 <8', filePath },
+      module: { name: 'openai', versionRange: '>=4.85.0 <8', filePath },
+      functionQuery: { className: 'Completions', methodName: 'create', kind: 'Sync' as const },
+    })),
+    ...['resources/chat/completions.js', 'resources/chat/completions.mjs'].map(filePath => ({
+      channelName: 'chat',
+      module: { name: 'openai', versionRange: '>=4.0.0 <4.85.0', filePath },
       functionQuery: { className: 'Completions', methodName: 'create', kind: 'Sync' as const },
     })),
     // OpenAI responses API — same `create(body, options)` shape as chat completions.

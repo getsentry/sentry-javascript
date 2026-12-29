@@ -11,8 +11,8 @@
     "test:assert": "TEST_ENV=production playwright test && TEST_ENV=development playwright test"
   },
   "dependencies": {
-    "@sentry/browser": "latest || *",
-    "@sentry/node": "latest || *",
+    "@sentry/browser": "file:../../packed/sentry-browser-packed.tgz",
+    "@sentry/node": "file:../../packed/sentry-node-packed.tgz",
     "nitro": "^3.0.261103-rc"
   },
   "devDependencies": {

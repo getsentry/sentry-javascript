@@ -39,6 +39,10 @@ describeWithDockerCompose('tedious auto instrumentation', { workingDirectory: [_
 
   const EXPECTED_SPANS = {
     items: expect.arrayContaining([
+      expect.objectContaining({
+        is_segment: true,
+        attributes: expect.objectContaining({ 'test.callback_restored': { type: 'boolean', value: true } }),
+      }),
       dbSpan('SELECT ? + ? AS solution'),
       dbSpan('SELECT ?; SELECT ?'),
       dbSpan('select !', 'error'),

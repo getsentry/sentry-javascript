@@ -22,8 +22,11 @@ Sentry.init({
     return span;
   },
   beforeSendTransaction(event) {
-    lastTransactionId = event.event_id;
-    lastTransactionTraceId = event.contexts?.trace?.trace_id;
+    // The tests run in parallel, so the transactions of other requests also end up here.
+    if (event.transaction === 'test-transaction') {
+      lastTransactionId = event.event_id;
+      lastTransactionTraceId = event.contexts?.trace?.trace_id;
+    }
     return event;
   },
 });

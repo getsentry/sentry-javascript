@@ -33,6 +33,12 @@ const run = async () => {
     res.send({ user });
   });
 
+  app.get('/null-prototype-key', async (_req, res) => {
+    const dataloader = new Dataloader(batchLoadFn, { cache: false });
+    const user = await dataloader.load(Object.assign(Object.create(null), { id: 'user-1' }));
+    res.send({ user });
+  });
+
   startExpressServerAndSendPortToRunner(app);
 };
 

@@ -20,11 +20,11 @@
     "test:assert:cloudflare": "vite build && RUNTIME=cloudflare pnpm test && RUNTIME=cloudflare pnpm test:dev"
   },
   "dependencies": {
-    "@sentry/bun": "latest || *",
-    "@sentry/cloudflare": "latest || *",
-    "@sentry/core": "latest || *",
+    "@sentry/bun": "file:../../packed/sentry-bun-packed.tgz",
+    "@sentry/cloudflare": "file:../../packed/sentry-cloudflare-packed.tgz",
+    "@sentry/core": "file:../../packed/sentry-core-packed.tgz",
     "@sentry/deno": "latest || *",
-    "@sentry/node": "latest || *",
+    "@sentry/node": "file:../../packed/sentry-node-packed.tgz",
     "@hono/node-server": "^2.1.7",
     "hono": "^5.0.0-0"
   },

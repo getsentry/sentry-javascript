@@ -10,11 +10,10 @@ const NODE_ONLY = [
   'suites/thread-blocked-native/test.ts',
 ];
 
-// In the CJS tests Deno cannot `require()` a dependency that ships only ES modules:
-// `escape-string-regexp` under `mastra`, and `@prisma/orm-postgres`. The ESM tests of `mastra` also
-// check `fetch` spans. The ESM test of `prisma-orm-v8` imports JSON with `with { type: 'json' }`,
-// which any module load hook breaks on Deno 2.8.3 (the CI version); it passes on Deno 2.9.0.
-const REQUIRE_OF_ESM_ONLY_DEPENDENCY = ['suites/tracing/mastra/**', 'suites/tracing/prisma-orm-v8/test.ts'];
+// `@prisma/orm-postgres` ships only ES modules, and the CJS test sends no spans on Deno. The ESM
+// test imports JSON with `with { type: 'json' }`, which any module load hook breaks on Deno 2.8.3
+// (the CI version); it passes on Deno 2.9.0.
+const REQUIRE_OF_ESM_ONLY_DEPENDENCY = ['suites/tracing/prisma-orm-v8/test.ts'];
 
 // Some or all tests fail on Deno. The cause is not investigated yet. `mongodb` fails on Deno 2.8.3
 // (the CI version) and passes on Deno 2.9.0.

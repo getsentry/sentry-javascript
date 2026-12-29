@@ -80,6 +80,7 @@ import {
   filterCollectedUrlFragment,
   filterCollectedUrlQuery,
 } from '../../utils/data-collection/filterCollectedUrl';
+import { filterCollectedUserAgent } from '../../utils/data-collection/filterCollectedUserAgent';
 import { getClientIPAddress } from '../../utils/clientIPAddress';
 
 // Tree-shakable guard to remove all code related to tracing
@@ -399,7 +400,7 @@ function buildServerSpanWrap(
             [HTTP_REQUEST_METHOD]: method,
             [NETWORK_PROTOCOL_NAME]: 'http',
             [NETWORK_PROTOCOL_VERSION]: httpVersion,
-            [USER_AGENT_ORIGINAL]: userAgent,
+            [USER_AGENT_ORIGINAL]: filterCollectedUserAgent(userAgent, client),
             [URL_SCHEME]: scheme,
             [NETWORK_TRANSPORT]: httpVersion?.toUpperCase() === 'QUIC' ? 'udp' : 'tcp',
             [HTTP_REQUEST_BODY_SIZE]: getContentLengthFromHeaders(request.headers),

@@ -34,6 +34,7 @@ import type { ServerRequestOptions } from '@sentry/core/server';
 import {
   isServedTunnelRequest,
   classifyResponseStreaming,
+  filterCollectedUserAgent,
   getClientIPAddress,
   isStaticAssetRequest,
   startRequestSession,
@@ -227,7 +228,7 @@ export async function wrapServerRequestHandler<R extends Response | undefined = 
       if (contentLength) {
         attributes[HTTP_REQUEST_BODY_SIZE] = parseInt(contentLength, 10);
       }
-      const userAgent = request.headers.get('user-agent');
+      const userAgent = filterCollectedUserAgent(request.headers.get('user-agent') ?? undefined, client);
       if (userAgent) {
         attributes[USER_AGENT_ORIGINAL] = userAgent;
       }

@@ -278,3 +278,64 @@ sentryTest(
     expect(secondSession.session?.segmentId).toBe(0);
   },
 );
+
+[
+  { outcome: 'succeeds', status: 200 },
+  { outcome: 'fails', status: 500 },
+].forEach(({ outcome, status }) => {
+  sentryTest(
+    `keeps buffering a refreshed session when a stalled upload of the old session ${outcome}`,
+    async ({ getLocalTestUrl, page }) => {
+      let releaseUpload: () => void = () => {};
+      const uploadReleased = new Promise<void>(resolve => {
+        releaseUpload = resolve;
+      });
+
+      const url = await getLocalTestUrl({ testDir: __dirname, skipDsnRouteHandler: true });
+
+      await page.route(/^https:\/\/dsn\.ingest\.sentry\.io\//, async route => {
+        const isReplay = isReplayEvent(envelopeRequestParser(route.request()));
+        if (isReplay) {
+          await uploadReleased;
+        }
+
+        return route.fulfill({
+          status: isReplay ? status : 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ id: 'test-id' }),
+        });
+      });
+
+      await page.goto(url);
+      await waitForReplayRunning(page);
+
+      const uploadRequestPromise = page.waitForRequest(req => isReplayEvent(envelopeRequestParser(req)));
+      const uploadResponsePromise = waitForReplayRequest(page);
+      await page.locator('#error1').click();
+      await uploadRequestPromise;
+      const oldSessionId = (await getReplaySnapshot(page)).session?.id;
+
+      // Expire the session, the focus event then refreshes it
+      await page.evaluate(() => {
+        const replay = (window as any).Replay['_replay'];
+        replay.session.started = Date.now() - 2 * 60 * 60 * 1000;
+        window.dispatchEvent(new Event('focus'));
+      });
+      await waitForReplayRunning(page);
+
+      const refreshed = await getReplaySnapshot(page);
+      expect(refreshed.session?.id).not.toBe(oldSessionId);
+      expect(refreshed.recordingMode).toBe('buffer');
+
+      releaseUpload();
+      await uploadResponsePromise;
+      // Give the SDK time to handle the response
+      await page.waitForTimeout(500);
+
+      const settled = await getReplaySnapshot(page);
+      expect(settled.session?.id).toBe(refreshed.session?.id);
+      expect(settled._isEnabled).toBe(true);
+      expect(settled.recordingMode).toBe('buffer');
+    },
+  );
+});

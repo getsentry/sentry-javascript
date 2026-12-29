@@ -11,9 +11,12 @@ Sentry.init({
       onSpanStart: (span, { type }) => {
         span.setAttribute('test.start', [type, Sentry.getCurrentScope().getScopeData().tags.privacy].join(':'));
       },
-      onSpanEnd: (span, _call, { response }) => {
+      onSpanEnd: (span, _call, { response, error }) => {
         const totalTokens = Sentry.spanToJSON(span).attributes['gen_ai.usage.total_tokens'];
-        span.setAttribute('test.end', [totalTokens, response ? 'response' : 'no response'].join(':'));
+        span.setAttribute(
+          'test.end',
+          [totalTokens, response ? 'response' : (error?.message ?? 'no response')].join(':'),
+        );
       },
     }),
   ],

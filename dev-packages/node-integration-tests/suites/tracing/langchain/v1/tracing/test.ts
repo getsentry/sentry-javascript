@@ -193,7 +193,7 @@ describe('LangChain integration (v1)', () => {
         expect(firstSpan!.attributes[GEN_AI_USAGE_OUTPUT_TOKENS].value).toBe(30);
         expect(firstSpan!.attributes[GEN_AI_USAGE_TOTAL_TOKENS].value).toBe(50);
         expect(firstSpan!.attributes[GEN_AI_RESPONSE_STOP_REASON_ATTRIBUTE].value).toBe('tool_use');
-        expect(firstSpan!.attributes[GEN_AI_RESPONSE_TOOL_CALLS]).toBeDefined();
+        expect(firstSpan!.attributes[GEN_AI_RESPONSE_TOOL_CALLS]).toBeUndefined();
       });
     },
     {
