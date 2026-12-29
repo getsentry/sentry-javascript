@@ -141,13 +141,13 @@ type DefaultFilterMechanism = Pick<Mechanism, 'type' | 'data'>;
 function getExternalContextMechanism(args: unknown[]): DefaultFilterMechanism {
   const host = args[1];
   const contextType = isObjectLike(host) && typeof host.getType === 'function' ? host.getType() : undefined;
-  if (contextType === 'graphql') {
-    return { type: 'auto.graphql.nestjs.default_filter' };
+  if (typeof contextType !== 'string') {
+    return { type: 'auto.function.nestjs.default_filter' };
   }
-  return {
-    type: 'auto.function.nestjs.default_filter',
-    ...(typeof contextType === 'string' && { data: { context_type: contextType } }),
-  };
+
+  // The context type can be any string (e.g. `necord`), and the type must name a span op category.
+  const category = contextType === 'graphql' || contextType === 'mcp' ? contextType : 'function';
+  return { type: `auto.${category}.nestjs.default_filter`, data: { context_type: contextType } };
 }
 
 interface DefaultFilterChannelOptions {

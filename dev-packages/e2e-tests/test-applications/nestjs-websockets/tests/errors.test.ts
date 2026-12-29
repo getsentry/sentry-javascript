@@ -58,7 +58,7 @@ test('Captures an unexpected error in a context that is not HTTP, RPC or WebSock
   expect(error.exception?.values?.[0]?.mechanism).toEqual({
     handled: false,
     type: 'auto.function.nestjs.default_filter',
-    data: { context_type: 'mcp' },
+    data: { context_type: 'necord' },
   });
 });
 

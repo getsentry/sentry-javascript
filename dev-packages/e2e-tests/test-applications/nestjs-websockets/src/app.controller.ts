@@ -10,7 +10,8 @@ export class AppController {
     return { message: 'ok' };
   }
 
-  // Runs a handler in a context that is not HTTP, RPC or WebSocket, the way `@nestjs/graphql` and `@nestjs/mcp` do.
+  // Runs a handler in a context that is not HTTP, RPC or WebSocket, the way `@nestjs/graphql`, `@nestjs/mcp` and
+  // Necord do. The SDK has no mechanism type of its own for the `necord` context.
   @Get('/test-external-context-exception')
   async testExternalContextException() {
     const handler = this.externalContextCreator.create(
@@ -22,7 +23,7 @@ export class AppController {
       undefined,
       undefined,
       undefined,
-      'mcp',
+      'necord',
     );
 
     try {

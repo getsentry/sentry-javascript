@@ -110,6 +110,7 @@ test('Sends graphql exception to Sentry', async ({ baseURL }) => {
   expect(errorEvent.exception?.values?.[0]?.mechanism).toEqual({
     handled: false,
     type: 'auto.graphql.nestjs.default_filter',
+    data: { context_type: 'graphql' },
   });
 
   expect(errorEvent.request).toEqual({
