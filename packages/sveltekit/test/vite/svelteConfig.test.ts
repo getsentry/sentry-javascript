@@ -117,6 +117,46 @@ describe('getAdapterOutputDir', () => {
     expect(await getAdapterOutputDir({ adapter: nodeAdapter }, 'node')).toEqual(absoluteOutput);
   });
 
+  it.each([
+    { out: '../dist', kitVersion: '3.6.0', viteRoot: '.', expected: '../dist' },
+    { out: 'build', kitVersion: '3.6.0', viteRoot: 'app', expected: 'app/build' },
+    { out: 'build', kitVersion: '3.5.0', viteRoot: 'app', expected: 'build' },
+  ])(
+    'maps the Node adapter output dir back to the app (out: $out, Kit $kitVersion, Vite root: $viteRoot)',
+    async ({ out, kitVersion, viteRoot, expected }) => {
+      const actualFs = await vi.importActual<typeof FsModule>('fs');
+      const originalCwd = process.cwd();
+      const projectDir = actualFs.realpathSync(actualFs.mkdtempSync(path.join(os.tmpdir(), 'sentry-sveltekit-test-')));
+      actualFs.mkdirSync(path.join(projectDir, 'node_modules', '@sveltejs', 'kit'), { recursive: true });
+      actualFs.writeFileSync(
+        path.join(projectDir, 'node_modules', '@sveltejs', 'kit', 'package.json'),
+        JSON.stringify({ name: '@sveltejs/kit', version: kitVersion }),
+      );
+
+      // Like `@sveltejs/adapter-node` 6.0.8
+      const nodeAdapter = {
+        name: '@sveltejs/adapter-node',
+        adapt(builder: any) {
+          builder.writeClient(`${path.resolve(builder.root ?? '', out)}/client`);
+        },
+      };
+
+      process.chdir(projectDir);
+      try {
+        const outputDir = await getAdapterOutputDir(
+          { adapter: nodeAdapter },
+          'node',
+          path.resolve(projectDir, viteRoot),
+        );
+
+        expect(outputDir).toEqual(expected);
+      } finally {
+        process.chdir(originalCwd);
+        actualFs.rmSync(projectDir, { force: true, recursive: true });
+      }
+    },
+  );
+
   it('returns the output directory of the Cloudflare adapter', async () => {
     const outputDir = await getAdapterOutputDir({ outDir: 'customOutDir' }, 'cloudflare');
     expect(outputDir).toEqual('customOutDir/cloudflare');

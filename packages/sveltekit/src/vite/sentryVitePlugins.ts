@@ -44,7 +44,8 @@ export async function sentrySvelteKit(options: SentrySvelteKitPluginOptions = {}
   // anything, never from a late hook like `closeBundle`, in case an adapter deletes an absolute `out`.
   let adapterOutputDirPromise: Promise<string> | undefined;
   const getAdapterOutputDirOnce = (): Promise<string> =>
-    (adapterOutputDirPromise ??= (async () => getAdapterOutputDir(await getKitConfig(), await getAdapter()))());
+    (adapterOutputDirPromise ??= (async () =>
+      getAdapterOutputDir(await getKitConfig(), await getAdapter(), kitConfigResolver.getViteRoot()))());
 
   const mergedOptions = {
     ...DEFAULT_PLUGIN_OPTIONS,
