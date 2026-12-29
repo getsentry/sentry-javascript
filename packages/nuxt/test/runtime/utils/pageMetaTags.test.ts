@@ -67,6 +67,8 @@ function h3v2Event(
   return {
     req,
     res: { headers: new Headers(responseHeaders) },
+    // On Node, h3 v2 also exposes the Node response, without the headers that the app sets on `event.res`.
+    node: { res: { getHeader: () => undefined } },
     url: new URL(url),
     get headers() {
       return req.headers;
@@ -224,11 +226,11 @@ describe('shared cacheable responses', () => {
     const event = h3v1Event({}, {}, responseHeaders);
     addSentryPageMetaTags([], event);
     Object.assign(responseHeaders, CDN_CACHED);
-    const response = { body: new TextEncoder().encode(DOCUMENT) };
+    const response: { body: unknown } = { body: new TextEncoder().encode(DOCUMENT) };
 
     replaceTracingMetaTags(event, response);
 
-    expect(new TextDecoder().decode(response.body)).toBe(CACHE_ORIGIN_DOCUMENT);
+    expect(response.body).toBe(CACHE_ORIGIN_DOCUMENT);
   });
 
   it('keeps the tracing meta tags when the response headers keep shared caches from storing the page', () => {

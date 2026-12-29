@@ -17,17 +17,8 @@ interface RequestStartContext {
   _sentryRequestStart?: number;
 }
 
-interface TracingMetaTagsContext {
-  // The tracing meta tags added to a page that no shared cache could store at `render:html`, and the
-  // `sentry-trace` of its render.
-  _sentryTracingMetaTags?: { tags: string; renderTrace?: string };
-}
-
-interface ResponseEvent {
-  // h3 v1 (Nitro v2)
-  node?: { res?: { getHeader?: (name: string) => unknown } };
-  // h3 v2 (Nitro v3)
-  res?: { headers?: Headers };
+interface PageMetaTagsContext {
+  _sentryPageMetaTags?: { tracingTags: string; cacheOriginTags: string };
 }
 
 interface RouteRulesContext {
@@ -65,15 +56,18 @@ export function addSentryPageMetaTags(
   const isPrerender = isPrerenderRequest(event);
   // Sentry skips its server init in the prerender build, so a prerendered page has no trace to link.
   const renderTrace = isPrerender ? undefined : (traceData?.['sentry-trace'] ?? _INTERNAL_getRootSpanSentryTrace());
+  const requestStart = (event.context as RequestStartContext | undefined)?._sentryRequestStart ?? timestampInSeconds();
+  const cacheOriginTags = _INTERNAL_getCacheOriginMetaTags(renderTrace, requestStart);
 
-  if (isPrerender || isCachedRoute(event) || isSharedCacheable(getResponseHeaderGetter(event))) {
-    head.push(getCacheOriginMetaTags(event, renderTrace));
+  if (isPrerender || isCachedRoute(event) || isSharedCacheableResponse(event)) {
+    debug.log(`Adding the Sentry cache origin meta tag to the reused page ${getEventRequestInfo(event).path}.`);
+    head.push(cacheOriginTags);
     return;
   }
 
-  const tags = addSentryTracingMetaTags(head, traceData);
-  if (tags && event.context) {
-    (event.context as TracingMetaTagsContext)._sentryTracingMetaTags = { tags, renderTrace };
+  const tracingTags = addSentryTracingMetaTags(head, traceData);
+  if (tracingTags && event.context) {
+    (event.context as PageMetaTagsContext)._sentryPageMetaTags = { tracingTags, cacheOriginTags };
   }
 }
 
@@ -85,39 +79,22 @@ export function addSentryPageMetaTags(
  * no hook that can still change the document at that point.
  */
 export function replaceTracingMetaTags(event: H3Event, response: { body?: unknown }): void {
-  const tracingMetaTags = (event.context as TracingMetaTagsContext | undefined)?._sentryTracingMetaTags;
-  if (!tracingMetaTags || !isSharedCacheable(getResponseHeaderGetter(event))) {
+  const tags = (event.context as PageMetaTagsContext | undefined)?._sentryPageMetaTags;
+  if (!tags || !isSharedCacheableResponse(event)) {
     return;
   }
 
-  const body = response.body;
   // Without a `render:response` listener of the app, Nuxt passes the document encoded as UTF-8.
-  const isEncoded = ArrayBuffer.isView(body);
-  const html = isEncoded ? new TextDecoder().decode(body) : body;
-  if (typeof html !== 'string' || !html.includes(tracingMetaTags.tags)) {
-    return;
+  const html = ArrayBuffer.isView(response.body) ? new TextDecoder().decode(response.body) : response.body;
+  if (typeof html === 'string') {
+    response.body = html.replace(tags.tracingTags, () => tags.cacheOriginTags);
   }
-
-  const cacheOriginMetaTags = getCacheOriginMetaTags(event, tracingMetaTags.renderTrace);
-  const replaced = html.replace(tracingMetaTags.tags, () => cacheOriginMetaTags);
-  response.body = isEncoded ? new TextEncoder().encode(replaced) : replaced;
 }
 
-function getCacheOriginMetaTags(event: H3Event, renderTrace: string | undefined): string {
-  debug.log(`Adding the Sentry cache origin meta tag to the reused page ${getEventRequestInfo(event).path}.`);
-  const requestStart = (event.context as RequestStartContext | undefined)?._sentryRequestStart ?? timestampInSeconds();
-  return _INTERNAL_getCacheOriginMetaTags(renderTrace, requestStart);
-}
-
-function getResponseHeaderGetter(event: H3Event): (name: string) => string | undefined {
-  const { node, res } = event as unknown as ResponseEvent;
-  return name => {
-    const value = node?.res?.getHeader ? node.res.getHeader(name) : res?.headers?.get(name);
-    if (value === undefined || value === null) {
-      return undefined;
-    }
-    return Array.isArray(value) ? value.join(', ') : String(value);
-  };
+function isSharedCacheableResponse(event: H3Event): boolean {
+  // h3 v2 (Nitro v3) keeps the response headers on `event.res`.
+  const { res } = event as unknown as { res?: { headers?: Headers } };
+  return isSharedCacheable(name => (event.node?.res?.getHeader(name) ?? res?.headers?.get(name))?.toString());
 }
 
 // The Nitro prerenderer sends this header with each route it renders (Nitro v2 and v3). h3 v2 deprecates
