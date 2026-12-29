@@ -68,6 +68,18 @@ export type PatchableExtMethod = LifecycleMethod & {
 
 export type ServerExtDirectInput = [ServerRequestExtType, LifecycleMethod, (ServerExtOptions | undefined)?];
 
+export type ServerRouteArguments = [route: PatchableServerRoute | PatchableServerRoute[], ...rest: unknown[]];
+
+export type ServerExtArguments = [
+  events:
+    | ServerExtEventsObject[]
+    | ServerExtEventsRequestObject[]
+    | ServerExtEventsRequestObject
+    | ServerRequestExtType,
+  method?: LifecycleMethod,
+  options?: ServerExtOptions,
+];
+
 export const HapiLayerType = {
   ROUTER: 'router',
   PLUGIN: 'plugin',

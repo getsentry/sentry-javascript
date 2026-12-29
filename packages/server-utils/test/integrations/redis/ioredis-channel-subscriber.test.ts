@@ -5,10 +5,12 @@ import { startIORedisCommandSpan } from '../../../src/integrations/redis/ioredis
 
 const CONNECTION = { host: 'localhost', port: 6379 };
 
+type CommandContext = Parameters<typeof startIORedisCommandSpan>[0];
+
 function ctx(
-  command: unknown,
+  command: CommandContext['arguments'][0],
   connection: { host?: string; port?: number } = CONNECTION,
-): { arguments: unknown[]; self: { options: { host?: string; port?: number } } } {
+): CommandContext {
   return { arguments: [command], self: { options: connection } };
 }
 

@@ -6,7 +6,7 @@ import { CHANNELS } from '../../orchestrion/channels';
 import { hapiModuleNames } from '../../orchestrion/config/hapi';
 import { invokeOrchestrionInstrumentation } from '../../orchestrion/instrumentation';
 import { attachHapiErrorHandler } from './hapi-error-handler';
-import type { HapiServer, HapiShouldHandleError } from './hapi-types';
+import type { HapiServer, HapiShouldHandleError, ServerExtArguments, ServerRouteArguments } from './hapi-types';
 import { wrapExtArguments, wrapRouteArguments } from './hapi-utils';
 
 // NOTE: same name as the OTel integration by design — when enabled, the OTel
@@ -47,7 +47,8 @@ interface HapiIntegrationOptions {
  * the hapi server instance: the root server has `self.realm.plugin === undefined`,
  * while a plugin's clone server exposes the registering plugin's name there.
  */
-interface HapiChannelContext extends OrchestrionChannelContext {
+interface HapiChannelContext<T extends unknown[]> extends OrchestrionChannelContext {
+  arguments: T;
   self?: { realm?: { plugin?: string } };
 }
 
@@ -76,7 +77,7 @@ function instrumentHapi(shouldHandleError?: HapiShouldHandleError): void {
   // the moment we mutate the handlers in place.
   diagnosticsChannel.tracingChannel(CHANNELS.HAPI_ROUTE).subscribe({
     start(rawCtx) {
-      const ctx = rawCtx as HapiChannelContext;
+      const ctx = rawCtx as HapiChannelContext<ServerRouteArguments>;
       wrapRouteArguments(ctx.arguments, ctx.self?.realm?.plugin);
     },
     end() {},
@@ -87,7 +88,7 @@ function instrumentHapi(shouldHandleError?: HapiShouldHandleError): void {
 
   diagnosticsChannel.tracingChannel(CHANNELS.HAPI_EXT).subscribe({
     start(rawCtx) {
-      const ctx = rawCtx as HapiChannelContext;
+      const ctx = rawCtx as HapiChannelContext<ServerExtArguments>;
       wrapExtArguments(ctx.arguments, ctx.self?.realm?.plugin);
     },
     end() {},

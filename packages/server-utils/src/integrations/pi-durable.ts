@@ -12,6 +12,10 @@ import { CHANNELS } from '../orchestrion/channels';
 import { piDurableModuleNames } from '../orchestrion/config/pi-durable';
 import { invokeOrchestrionInstrumentation } from '../orchestrion/instrumentation';
 
+interface HarnessOpenChannelContext extends OrchestrionChannelContext {
+  arguments: [storage?: unknown, options?: PiHarnessOptions, ...rest: unknown[]];
+}
+
 const _piDurableIntegration = ((options: PiDurableOptions = {}) => {
   return {
     name: PI_DURABLE_INTEGRATION_NAME,
@@ -25,7 +29,7 @@ const _piDurableIntegration = ((options: PiDurableOptions = {}) => {
 }) satisfies IntegrationFn;
 
 function instrumentPiDurable(options: PiDurableOptions): void {
-  const harnessOpen = diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.PI_DURABLE_HARNESS_OPEN);
+  const harnessOpen = diagnosticsChannel.tracingChannel<HarnessOpenChannelContext>(CHANNELS.PI_DURABLE_HARNESS_OPEN);
 
   // `PiHarness` of Cloudflare's Agents SDK calls the `harness` function of its options to open the
   // Harness. The storage it passes is the one thing that function has to hand to `Harness.open()`.
@@ -53,11 +57,11 @@ function instrumentPiDurable(options: PiDurableOptions): void {
     });
 
   harnessOpen.start.subscribe(message => {
-    const args = (message as OrchestrionChannelContext).arguments;
+    const args = (message as HarnessOpenChannelContext).arguments;
     try {
       if (isObjectLike(args[1])) {
         const agentName = isObjectLike(args[0]) ? cloudflareAgentNames.get(args[0]) : undefined;
-        args[1] = instrumentPiDurableHarnessOptions(args[1] as PiHarnessOptions, options, agentName);
+        args[1] = instrumentPiDurableHarnessOptions(args[1], options, agentName);
       }
     } catch (error) {
       DEBUG_BUILD && debug.error('[instrumentation:pi-durable] failed to instrument Harness options', error);
@@ -65,7 +69,7 @@ function instrumentPiDurable(options: PiDurableOptions): void {
   });
 
   harnessOpen.asyncEnd.subscribe(message => {
-    const { arguments: args, result } = message as OrchestrionChannelContext;
+    const { arguments: args, result } = message as HarnessOpenChannelContext;
     try {
       if (isObjectLike(args[1])) {
         endRunsOnClose(args[1], result);

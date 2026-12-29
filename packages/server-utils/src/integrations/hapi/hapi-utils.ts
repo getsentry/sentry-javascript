@@ -34,10 +34,11 @@ import type {
   LifecycleMethod,
   PatchableExtMethod,
   PatchableServerRoute,
+  ServerExtArguments,
   ServerExtDirectInput,
-  ServerExtEventsObject,
   ServerExtEventsRequestObject,
   ServerRequestExtType,
+  ServerRouteArguments,
   ServerRouteOptions,
 } from './hapi-types';
 import { handlerPatched, HapiLayerType, HapiLifecycleMethodNames } from './hapi-types';
@@ -270,8 +271,8 @@ function wrapExtMethods<T extends PatchableExtMethod | PatchableExtMethod[]>(
  * `args[0]` in place. `args[0]` is either a single route options object or an
  * array of them. Idempotent via the `handlerPatched` marker.
  */
-export function wrapRouteArguments(args: unknown[], pluginName?: string): void {
-  const route = args[0] as PatchableServerRoute | PatchableServerRoute[];
+export function wrapRouteArguments(args: ServerRouteArguments, pluginName?: string): void {
+  const route = args[0];
   if (Array.isArray(route)) {
     for (const [i, r] of route.entries()) {
       route[i] = wrapRouteHandler(r, pluginName);
@@ -287,9 +288,9 @@ export function wrapRouteArguments(args: unknown[], pluginName?: string): void {
  * `(eventsArray)`, `(lifecycleEventObject)`, and `(extTypeString, method, options)`.
  * Idempotent via the `handlerPatched` marker.
  */
-export function wrapExtArguments(args: unknown[], pluginName?: string): void {
+export function wrapExtArguments(args: ServerExtArguments, pluginName?: string): void {
   if (Array.isArray(args[0])) {
-    const eventsList = args[0] as ServerExtEventsObject[] | ServerExtEventsRequestObject[];
+    const eventsList = args[0];
     for (const [i, eventObj] of eventsList.entries()) {
       if (isLifecycleExtType(eventObj.type)) {
         const lifecycleEventObj = eventObj as ServerExtEventsRequestObject;
