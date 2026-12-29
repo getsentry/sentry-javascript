@@ -3,7 +3,12 @@ import * as os from 'os';
 import * as path from 'path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SupportedSvelteKitAdapters } from '../../src/vite/detectAdapter';
-import { getAdapterOutputDir, getHooksFileName, loadSvelteConfig } from '../../src/vite/svelteConfig';
+import {
+  getAdapterOutputDir,
+  getHooksFileName,
+  getRuntimeOutputDir,
+  loadSvelteConfig,
+} from '../../src/vite/svelteConfig';
 
 let existsFile: any;
 
@@ -118,12 +123,12 @@ describe('getAdapterOutputDir', () => {
   });
 
   it.each([
-    { out: '../dist', kitVersion: '3.6.0', viteRoot: '.', expected: '../dist' },
-    { out: 'build', kitVersion: '3.6.0', viteRoot: 'app', expected: 'app/build' },
-    { out: 'build', kitVersion: '3.5.0', viteRoot: 'app', expected: 'build' },
+    { out: '../dist', kitVersion: '3.6.0', viteRoot: '.', expected: '../dist', expectedRuntime: 'dist' },
+    { out: 'build', kitVersion: '3.6.0', viteRoot: 'app', expected: 'app/build', expectedRuntime: 'build' },
+    { out: 'build', kitVersion: '3.5.0', viteRoot: 'app', expected: 'build', expectedRuntime: 'build' },
   ])(
     'maps the Node adapter output dir back to the app (out: $out, Kit $kitVersion, Vite root: $viteRoot)',
-    async ({ out, kitVersion, viteRoot, expected }) => {
+    async ({ out, kitVersion, viteRoot, expected, expectedRuntime }) => {
       const actualFs = await vi.importActual<typeof FsModule>('fs');
       const originalCwd = process.cwd();
       // A `client` folder in the app path must not cut the output dir short
@@ -151,6 +156,7 @@ describe('getAdapterOutputDir', () => {
         );
 
         expect(outputDir).toEqual(expected);
+        expect(getRuntimeOutputDir(outputDir, 'node', path.resolve(projectDir, viteRoot))).toEqual(expectedRuntime);
       } finally {
         process.chdir(originalCwd);
         actualFs.rmSync(projectDir, { force: true, recursive: true });

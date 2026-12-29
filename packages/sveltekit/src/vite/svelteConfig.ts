@@ -1,4 +1,4 @@
-import { escapeStringForRegex } from '@sentry/core';
+import { escapeStringForRegex, parseSemver } from '@sentry/core';
 import type { Builder } from '@sveltejs/kit';
 import * as fs from 'fs';
 import { createRequire } from 'module';
@@ -196,6 +196,19 @@ async function getNodeAdapterOutputDir(kitConfig: ResolvedKitConfig, builderRoot
 }
 
 /**
+ * The output dir that server stack frames are matched against at runtime: relative to the dir the adapter resolves
+ * `out` from, and without leading `../`, as often only the output dir itself is deployed.
+ */
+export function getRuntimeOutputDir(outputDir: string, adapter: SupportedSvelteKitAdapters, viteRoot?: string): string {
+  const baseDir = (adapter === 'node' && viteRoot && getBuilderRoot(viteRoot)) || process.cwd();
+  return path
+    .relative(baseDir, path.resolve(outputDir))
+    .split(path.sep)
+    .join('/')
+    .replace(/^(\.\.\/)+/, '');
+}
+
+/**
  * SvelteKit 3.6+ sets `builder.root` to the Vite root, and `@sveltejs/adapter-node` 6.0.8+ resolves its
  * output dir against it. Older Kit versions don't set it, so the adapter resolves against the cwd.
  */
@@ -203,7 +216,7 @@ function getBuilderRoot(viteRoot: string): string | undefined {
   try {
     const kitPackageJson = createRequire(path.join(viteRoot, 'package.json')).resolve('@sveltejs/kit/package.json');
     const { version } = JSON.parse(fs.readFileSync(kitPackageJson, 'utf8')) as { version: string };
-    const [major = 0, minor = 0] = version.split('.').map(part => parseInt(part, 10));
+    const { major = 0, minor = 0 } = parseSemver(version);
     return major > 3 || (major === 3 && minor >= 6) ? viteRoot : undefined;
   } catch {
     return undefined;
