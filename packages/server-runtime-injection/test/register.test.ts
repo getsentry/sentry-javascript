@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-type LoadResult = { format?: string | null };
+type LoadResult = { format?: string | null; source?: string };
 type LoadHook = (url: string, context: unknown, nextLoad: (url: string, context: unknown) => LoadResult) => unknown;
 
 // The registration installs real Node module hooks, which we neither want nor need here. Stub the
@@ -317,6 +317,30 @@ describe('registerDiagnosticsChannelInjection - Deno module formats', () => {
     const url = pathToFileURL(join(fixtureDir, 'cjs-package', 'index.js')).href;
 
     expect(loadHook(url, {}, () => ({ format: null }))).toEqual({ format: null });
+  });
+
+  it.each([
+    ['a `.js` file in a `"type": "module"` package', 'esm-package/lib/index.js'],
+    ['an `.mjs` file', 'cjs-package/other.mjs'],
+  ])('gives no source for `require()` of %s', (_label, file) => {
+    const url = pathToFileURL(join(fixtureDir, file)).href;
+    const nextLoad = (): { source: string } => ({ source: 'export default 1;' });
+
+    expect(loadHook(url, { conditions: ['node', 'require'] }, nextLoad)).toEqual({
+      format: 'module',
+      source: undefined,
+    });
+    expect(loadHook(url, { conditions: ['node', 'import'] }, nextLoad)).toEqual({
+      format: 'module',
+      source: 'export default 1;',
+    });
+  });
+
+  it('keeps the source for `require()` of a CommonJS file', () => {
+    const url = pathToFileURL(join(fixtureDir, 'cjs-package', 'index.js')).href;
+    const nextLoad = (): { source: string } => ({ source: 'module.exports = 1;' });
+
+    expect(loadHook(url, { conditions: ['node', 'require'] }, nextLoad)).toEqual({ source: 'module.exports = 1;' });
   });
 
   it('keeps a format that Deno reports', () => {

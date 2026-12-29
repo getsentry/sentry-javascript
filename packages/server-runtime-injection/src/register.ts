@@ -94,6 +94,22 @@ function withDenoFormats(loadHook: Function): Function {
 }
 
 /**
+ * On Deno, a `require()`d ES module cannot load its own imports when a
+ * load hook gives its source. Without a source, Deno uses its own loader.
+ * That loader runs no hooks for ES modules, so we do not instrument them.
+ * https://github.com/denoland/deno/issues/37129
+ */
+function withDenoRequiredEsModules(loadHook: Function): Function {
+  return (url: string, context: { conditions?: string[] }, nextLoad: Function) => {
+    if (url.startsWith('file:') && context.conditions?.includes('require') && getMissingDenoFormat(url) === 'module') {
+      nextLoad(url, context);
+      return { format: 'module', source: undefined };
+    }
+    return loadHook(url, context, nextLoad);
+  };
+}
+
+/**
  * Emit an always-on warning. Unlike `debug.warn` (gated behind `debug: true`), this reaches every
  * user — otherwise a broken transform silently records no channel-based spans.
  */
@@ -238,7 +254,7 @@ export function registerDiagnosticsChannelInjection(): void {
     if (typeof mod.registerHooks === 'function' && stableSyncHooks) {
       initialize({ instrumentations: SENTRY_RUNTIME_INSTRUMENTATIONS });
       const filesLoadedByHook = new Map<string, string>();
-      const loadHook = globalAny.Deno ? withDenoFormats(load) : load;
+      const loadHook = globalAny.Deno ? withDenoRequiredEsModules(withDenoFormats(load)) : load;
       mod.registerHooks({
         resolve,
         load: (url: string, context: { format?: string }, nextLoad: Function) => {
@@ -265,6 +281,16 @@ export function registerDiagnosticsChannelInjection(): void {
       new ModulePatch({ instrumentations: SENTRY_RUNTIME_INSTRUMENTATIONS }).patch();
       const patchedCompile = prototype._compile;
       prototype._compile = function (content, filename, ...args) {
+        // The same Deno bug occurs here when a load hook gave the source or
+        // a resolve hook saw the file. The second extra argument marks the
+        // first case. An empty compile clears Deno's record of the second.
+        if (globalAny.Deno && args[0] !== 'commonjs') {
+          args.splice(1);
+          originalCompile.call(this, '', filename, 'commonjs');
+          if (args[0] === 'module') {
+            return originalCompile.call(this, content, filename, ...args);
+          }
+        }
         const url = pathToFileURL(filename).href;
         const loadedSourceHash = filesLoadedByHook.get(url);
         filesLoadedByHook.delete(url);
