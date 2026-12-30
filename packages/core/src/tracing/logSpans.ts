@@ -1,7 +1,8 @@
+import { SENTRY_OP } from '@sentry/conventions/attributes';
 import { DEBUG_BUILD } from '../debug-build';
 import type { Span } from '../types/span';
 import { debug } from '../utils/debug-logger';
-import { getRootSpan, spanIsSampled, spanToStaticSpanJSON } from '../utils/spanUtils';
+import { getRootSpan, spanIsSampled, spanToJSON } from '../utils/spanUtils';
 
 /**
  * Print a log message for a started span.
@@ -9,11 +10,8 @@ import { getRootSpan, spanIsSampled, spanToStaticSpanJSON } from '../utils/spanU
 export function logSpanStart(span: Span): void {
   if (!(DEBUG_BUILD && debug.isEnabled())) return;
 
-  const {
-    description = '< unknown name >',
-    op = '< unknown op >',
-    parent_span_id: parentSpanId,
-  } = spanToStaticSpanJSON(span);
+  const { name, attributes, parent_span_id: parentSpanId } = spanToJSON(span);
+  const op = attributes[SENTRY_OP] ?? '< unknown op >';
   const { spanId } = span.spanContext();
 
   const sampled = spanIsSampled(span);
@@ -22,14 +20,15 @@ export function logSpanStart(span: Span): void {
 
   const header = `[Tracing] Starting ${sampled ? 'sampled' : 'unsampled'} ${isRootSpan ? 'root ' : ''}span`;
 
-  const infoParts: string[] = [`op: ${op}`, `name: ${description}`, `ID: ${spanId}`];
+  const infoParts: string[] = [`op: ${op}`, `name: ${name || '< unknown name >'}`, `ID: ${spanId}`];
 
   if (parentSpanId) {
     infoParts.push(`parent ID: ${parentSpanId}`);
   }
 
   if (!isRootSpan) {
-    const { op, description } = spanToStaticSpanJSON(rootSpan);
+    const { name: description, attributes } = spanToJSON(rootSpan);
+    const op = attributes[SENTRY_OP];
     infoParts.push(`root ID: ${rootSpan.spanContext().spanId}`);
     if (op) {
       infoParts.push(`root op: ${op}`);
@@ -49,7 +48,9 @@ export function logSpanStart(span: Span): void {
 export function logSpanEnd(span: Span): void {
   if (!(DEBUG_BUILD && debug.isEnabled())) return;
 
-  const { description = '< unknown name >', op = '< unknown op >' } = spanToStaticSpanJSON(span);
+  const { name, attributes } = spanToJSON(span);
+  const description = name || '< unknown name >';
+  const op = attributes[SENTRY_OP] ?? '< unknown op >';
   const { spanId } = span.spanContext();
   const rootSpan = getRootSpan(span);
   const isRootSpan = rootSpan === span;

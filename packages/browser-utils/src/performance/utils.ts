@@ -1,5 +1,5 @@
 import type { SentrySpan, Span, SpanTimeInput, StartSpanOptions } from '@sentry/core';
-import { spanToStaticSpanJSON, withActiveSpan } from '@sentry/core';
+import { spanToJSON, withActiveSpan } from '@sentry/core';
 import { startInactiveSpan } from '@sentry/core/browser';
 import { WINDOW } from '../types';
 
@@ -21,7 +21,7 @@ export function startAndEndSpan(
   endTime: SpanTimeInput,
   { ...ctx }: StartSpanOptions,
 ): Span | undefined {
-  const parentStartTime = spanToStaticSpanJSON(parentSpan).start_timestamp;
+  const parentStartTime = spanToJSON(parentSpan).start_timestamp;
   if (parentStartTime && parentStartTime > startTimeInSeconds) {
     // We can only do this for SentrySpans...
     if (typeof (parentSpan as Partial<SentrySpan>).updateStartTime === 'function') {

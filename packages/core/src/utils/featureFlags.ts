@@ -2,7 +2,7 @@ import { getCurrentScope } from '../currentScopes';
 import { DEBUG_BUILD } from '../debug-build';
 import { type Event } from '../types/event';
 import { debug } from './debug-logger';
-import { getActiveSpan, spanToStaticSpanJSON } from './spanUtils';
+import { getActiveSpan, spanToJSON } from './spanUtils';
 
 /**
  * Ordered LRU cache for storing feature flags in the scope context. The name
@@ -149,7 +149,7 @@ export function _INTERNAL_addFeatureFlagToActiveSpan(
     return;
   }
 
-  const attributes = spanToStaticSpanJSON(span).data;
+  const attributes = spanToJSON(span).attributes;
 
   // If the flag already exists, always update it
   if (`${SPAN_FLAG_ATTRIBUTE_PREFIX}${name}` in attributes) {

@@ -1,10 +1,10 @@
-import { GEN_AI_CONVERSATION_ID } from '@sentry/conventions/attributes';
+import { GEN_AI_CONVERSATION_ID, SENTRY_OP } from '@sentry/conventions/attributes';
 import type { Client } from '../client';
 import { getCurrentScope, getIsolationScope } from '../currentScopes';
 import { defineIntegration } from '../integration';
 import type { IntegrationFn } from '../types/integration';
 import type { Span } from '../types/span';
-import { spanToStaticSpanJSON } from '../utils/spanUtils';
+import { spanToJSON } from '../utils/spanUtils';
 
 const INTEGRATION_NAME = 'ConversationId' as const;
 
@@ -19,13 +19,14 @@ const _conversationIdIntegration = (() => {
         const conversationId = scopeData.conversationId || isolationScopeData.conversationId;
 
         if (conversationId) {
-          const { op, data: attributes, description: name } = spanToStaticSpanJSON(span);
+          const { attributes, name } = spanToJSON(span);
+          const op = attributes[SENTRY_OP] as string | undefined;
 
           // Only apply conversation ID to gen_ai spans.
           // We also check for Vercel AI spans (ai.operationId attribute or ai.* span name)
           // because the Vercel AI integration sets the gen_ai.* op in its own spanStart handler
           // which fires after this, so the op is not yet available at this point.
-          if (!op?.startsWith('gen_ai.') && !attributes['ai.operationId'] && !name?.startsWith('ai.')) {
+          if (!op?.startsWith('gen_ai.') && !attributes['ai.operationId'] && !name.startsWith('ai.')) {
             return;
           }
 
