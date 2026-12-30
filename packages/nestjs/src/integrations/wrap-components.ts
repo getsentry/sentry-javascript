@@ -15,7 +15,7 @@ import { filterReportsExceptions, isExpectedError } from '../helpers';
 import type { AnyFn } from './helpers';
 import type { Observable } from '../observable';
 import { instrumentObservable } from '../observable';
-import { getMiddlewareSpanOptions, getNextProxy, isTargetPatched } from './helpers';
+import { copyDecoratorState, getMiddlewareSpanOptions, getNextProxy, isTargetPatched } from './helpers';
 import type { CallHandler, CatchTarget, InjectableTarget, MinimalNestJsExecutionContext } from './types';
 
 /**
@@ -30,6 +30,7 @@ const methodProxies = new WeakSet<object>();
 
 function createMethodProxy(method: AnyFn, handler: ProxyHandler<AnyFn>): AnyFn {
   const proxy = new Proxy(method, handler);
+  copyDecoratorState(method, proxy);
   methodProxies.add(proxy);
   return proxy;
 }
@@ -38,11 +39,11 @@ function createMethodProxy(method: AnyFn, handler: ProxyHandler<AnyFn>): AnyFn {
  * Excludes methods already proxied, such as a class that inherits from a patched parent.
  * Wrapping those again would create duplicate spans.
  */
-function isUnwrappedMethod(method: unknown): method is AnyFn {
+export function isUnwrappedMethod(method: unknown): method is AnyFn {
   return typeof method === 'function' && !methodProxies.has(method);
 }
 
-function patchInterceptor(
+export function patchInterceptor(
   target: InjectableTarget,
   intercept: AnyFn,
   seenContexts: WeakSet<MinimalNestJsExecutionContext>,
@@ -136,6 +137,49 @@ function patchInterceptor(
   });
 }
 
+export function wrapMiddlewareUse(target: InjectableTarget, use: AnyFn): AnyFn {
+  return createMethodProxy(use, {
+    apply: (originalUse, thisArgUse, argsUse) => {
+      const [req, res, next] = argsUse as unknown[];
+      if (!req || !res || !next || typeof next !== 'function') {
+        return originalUse.apply(thisArgUse, argsUse);
+      }
+      const prevSpan = getActiveSpan();
+      return startSpanManual(getMiddlewareSpanOptions(target), (span: Span) => {
+        const nextProxy = getNextProxy(next as AnyFn, span, prevSpan);
+        const rest = (argsUse as unknown[]).slice(3);
+        return originalUse.apply(thisArgUse, [req, res, nextProxy, ...rest]);
+      });
+    },
+  });
+}
+
+export function wrapGuard(target: InjectableTarget, canActivate: AnyFn): AnyFn {
+  return createMethodProxy(canActivate, {
+    apply: (originalCanActivate, thisArg, args) => {
+      if (!args[0]) {
+        return originalCanActivate.apply(thisArg, args);
+      }
+      return startSpan(getMiddlewareSpanOptions(target, undefined, 'guard'), () =>
+        originalCanActivate.apply(thisArg, args),
+      );
+    },
+  });
+}
+
+export function wrapPipe(target: InjectableTarget, transform: AnyFn): AnyFn {
+  return createMethodProxy(transform, {
+    apply: (originalTransform, thisArg, args) => {
+      if (!args[0] || !args[1]) {
+        return originalTransform.apply(thisArg, args);
+      }
+      return startSpan(getMiddlewareSpanOptions(target, undefined, 'pipe'), () =>
+        originalTransform.apply(thisArg, args),
+      );
+    },
+  });
+}
+
 /**
  * Patch an `@Injectable`-decorated class's prototype methods so each runtime
  * invocation opens the corresponding middleware/guard/pipe/interceptor span.
@@ -152,53 +196,15 @@ export function patchInjectableTarget(
     return;
   }
 
-  // middleware
   if (isUnwrappedMethod(proto.use)) {
-    proto.use = createMethodProxy(proto.use, {
-      apply: (originalUse, thisArgUse, argsUse) => {
-        const [req, res, next] = argsUse as unknown[];
-        if (!req || !res || !next || typeof next !== 'function') {
-          return originalUse.apply(thisArgUse, argsUse);
-        }
-        const prevSpan = getActiveSpan();
-        return startSpanManual(getMiddlewareSpanOptions(target), (span: Span) => {
-          const nextProxy = getNextProxy(next as AnyFn, span, prevSpan);
-          const rest = (argsUse as unknown[]).slice(3);
-          return originalUse.apply(thisArgUse, [req, res, nextProxy, ...rest]);
-        });
-      },
-    }) as InjectableTarget['prototype']['use'];
+    proto.use = wrapMiddlewareUse(target, proto.use) as InjectableTarget['prototype']['use'];
   }
-
-  // guards
   if (isUnwrappedMethod(proto.canActivate)) {
-    proto.canActivate = createMethodProxy(proto.canActivate, {
-      apply: (originalCanActivate, thisArg, args) => {
-        if (!args[0]) {
-          return originalCanActivate.apply(thisArg, args);
-        }
-        return startSpan(getMiddlewareSpanOptions(target, undefined, 'guard'), () =>
-          originalCanActivate.apply(thisArg, args),
-        );
-      },
-    }) as InjectableTarget['prototype']['canActivate'];
+    proto.canActivate = wrapGuard(target, proto.canActivate) as InjectableTarget['prototype']['canActivate'];
   }
-
-  // pipes
   if (isUnwrappedMethod(proto.transform)) {
-    proto.transform = createMethodProxy(proto.transform, {
-      apply: (originalTransform, thisArg, args) => {
-        if (!args[0] || !args[1]) {
-          return originalTransform.apply(thisArg, args);
-        }
-        return startSpan(getMiddlewareSpanOptions(target, undefined, 'pipe'), () =>
-          originalTransform.apply(thisArg, args),
-        );
-      },
-    }) as InjectableTarget['prototype']['transform'];
+    proto.transform = wrapPipe(target, proto.transform) as InjectableTarget['prototype']['transform'];
   }
-
-  // interceptors
   if (isUnwrappedMethod(proto.intercept)) {
     proto.intercept = patchInterceptor(
       target,

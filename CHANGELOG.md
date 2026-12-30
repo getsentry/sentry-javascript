@@ -4,6 +4,24 @@
 
 ### Important Changes
 
+- **feat(nestjs): Trace middleware, guards, pipes and interceptors without `@Injectable()` ([#27811](https://github.com/getsentry/sentry-javascript/pull/27811))**
+
+  `@sentry/nestjs` now creates spans for middleware, guards, pipes and interceptors with or without `@Injectable()`. Before, a class without the decorator got no span. This also covers instances that you pass to Nest yourself:
+
+  ```ts
+  class AuthGuard implements CanActivate {
+    canActivate(context: ExecutionContext): boolean {
+      return true;
+    }
+  }
+
+  app.useGlobalGuards(new AuthGuard());
+  ```
+
+  You do not need to change your app. Exception filters still need `@Catch()` to get a span.
+
+### Important Changes
+
 - **feat(nitro): Trace the default cache driver ([#27892](https://github.com/getsentry/sentry-javascript/pull/27892))**
 
   With Nitro 3, `@sentry/nitro` and the Nitro support in `@sentry/node`, `@sentry/bun` and `@sentry/deno` now create cache spans for cached functions, handlers and route rules when you use the default `memory` cache driver or `fs`. Before, this only worked with `kv`.

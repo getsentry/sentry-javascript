@@ -39,6 +39,38 @@ export const nestjsConfig = /* @__PURE__ */ (() =>
       module: { name: '@nestjs/core', versionRange: '>=8.0.0 <13', filePath: 'router/router-execution-context.js' },
       functionQuery: { className: 'RouterExecutionContext', methodName: 'create', kind: 'Sync' },
     },
+    // Where Nest turns a binding into the guard, pipe or interceptor it will call
+    {
+      channelName: 'getGuardInstance',
+      module: { name: '@nestjs/core', versionRange: '>=8.0.0 <13', filePath: 'guards/guards-context-creator.js' },
+      functionQuery: { className: 'GuardsContextCreator', methodName: 'getGuardInstance', kind: 'Sync' },
+    },
+    {
+      channelName: 'getPipeInstance',
+      module: { name: '@nestjs/core', versionRange: '>=8.0.0 <13', filePath: 'pipes/pipes-context-creator.js' },
+      functionQuery: { className: 'PipesContextCreator', methodName: 'getPipeInstance', kind: 'Sync' },
+    },
+    {
+      channelName: 'getInterceptorInstance',
+      module: {
+        name: '@nestjs/core',
+        versionRange: '>=8.0.0 <13',
+        filePath: 'interceptors/interceptors-context-creator.js',
+      },
+      functionQuery: { className: 'InterceptorsContextCreator', methodName: 'getInterceptorInstance', kind: 'Sync' },
+    },
+    // Binding before an `instance.use` is executed
+    {
+      channelName: 'middlewareCreateProxy',
+      module: { name: '@nestjs/core', versionRange: '>=8.0.0 <13', filePath: 'middleware/middleware-module.js' },
+      functionQuery: { className: 'MiddlewareModule', methodName: 'createProxy', kind: 'Async' },
+    },
+    // Returns the subclass that Nest binds in place of a middleware class that has `exclude()` routes
+    {
+      channelName: 'middlewareMapToClass',
+      module: { name: '@nestjs/core', versionRange: '>=8.0.0 <13', filePath: 'middleware/utils.js' },
+      functionQuery: { expressionName: 'mapToClass', kind: 'Sync' },
+    },
     // Nest's default filters. They get errors that no filter of the user handles, or that one passes to `super`.
     {
       channelName: 'handleUnknownHttpError',
@@ -178,6 +210,11 @@ export const nestjsConfig = /* @__PURE__ */ (() =>
 export const nestjsChannels = {
   NESTJS_APP_CREATION: 'orchestrion:@nestjs/core:nestFactoryCreate',
   NESTJS_ROUTER_CONTEXT: 'orchestrion:@nestjs/core:routerExecutionContextCreate',
+  NESTJS_GET_GUARD_INSTANCE: 'orchestrion:@nestjs/core:getGuardInstance',
+  NESTJS_GET_PIPE_INSTANCE: 'orchestrion:@nestjs/core:getPipeInstance',
+  NESTJS_GET_INTERCEPTOR_INSTANCE: 'orchestrion:@nestjs/core:getInterceptorInstance',
+  NESTJS_MIDDLEWARE_CREATE_PROXY: 'orchestrion:@nestjs/core:middlewareCreateProxy',
+  NESTJS_MIDDLEWARE_MAP_TO_CLASS: 'orchestrion:@nestjs/core:middlewareMapToClass',
   NESTJS_HTTP_UNKNOWN_ERROR: 'orchestrion:@nestjs/core:handleUnknownHttpError',
   NESTJS_RPC_EXCEPTION: 'orchestrion:@nestjs/microservices:rpcExceptionFilterCatch',
   NESTJS_WS_EXCEPTION: 'orchestrion:@nestjs/websockets:wsExceptionFilterHandleError',
