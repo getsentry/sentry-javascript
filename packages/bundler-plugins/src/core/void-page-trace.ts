@@ -7,13 +7,17 @@ const TRACE_HEADER_FUNCTION = '__sentryTraceHeader';
 const TRACE_HEADER_EXPORT = '_INTERNAL_addVoidServerTimingTraceHeader';
 
 /**
- * Whether the Void platform serves the build. Its cache is in front of the app, and the app cannot see it. A build
- * that does not say this counts as such a build, because then the cache is also not known.
+ * Whether the cache of the Void platform can be in front of the app, which the app cannot see. `void deploy
+ * --skip-build` puts the output of a plain `vite build` on the platform, so each Worker build counts, except the one
+ * that `void deploy --platform cloudflare` runs.
  */
 function hasPlatformCache(node: CallExpressionNode): boolean {
   const options = node.arguments?.[1] as { properties?: PropertyNode[] } | undefined;
-  const property = options?.properties?.find(({ key }) => exportedName(key) === 'managedDispatch');
-  return (property?.value as { value?: unknown } | undefined)?.value !== false;
+  const isOffPlatform = options?.properties?.some(
+    ({ key, value }) =>
+      ['nodeTarget', 'dev'].includes(exportedName(key) ?? '') && (value as { value?: unknown }).value === true,
+  );
+  return !isOffPlatform && process.env.VOID_CLOUDFLARE_DEPLOY_BUILD !== '1';
 }
 
 /**

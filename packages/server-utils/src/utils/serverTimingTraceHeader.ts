@@ -23,7 +23,7 @@ export function addServerTimingTraceHeader(client: Client): void {
  * Turns the header on for a Void app. A Sentry bundler plugin adds the call to the app. It runs when the app loads,
  * and on Cloudflare there is no client yet then.
  *
- * @param hasPlatformCache the cache of the Void platform is in front of the app
+ * @param hasPlatformCache the cache of the Void platform can be in front of the app
  *
  * @internal Only meant for Sentry-internal SDK usage.
  * @hidden

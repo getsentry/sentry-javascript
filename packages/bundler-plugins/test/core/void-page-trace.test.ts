@@ -8,13 +8,10 @@ beforeAll(async () => {
 });
 
 describe('voidPageTraceRule', () => {
-  // The E2E app covers the builds without this cache.
-  it.each([
-    ['has the cache of the Void platform in front of it', '{"managedDispatch":true}'],
-    ['does not say which cache it has', '{}'],
-  ])('tells the SDK about the platform cache when the build %s', (_, options) => {
+  // The E2E app covers the builds that cannot have this cache.
+  it('tells the SDK that a plain Worker build can have the platform cache', () => {
     const result = createCallSiteRewriter([createVoidPageTraceRule('@sentry/cloudflare')]).transform(
-      `const __routingRuntime = __createRoutingRuntime(app, ${options});`,
+      'const __routingRuntime = __createRoutingRuntime(app, {"dev":false,"nodeTarget":false,"managedDispatch":false});',
       'virtual:void-routes',
     );
 
