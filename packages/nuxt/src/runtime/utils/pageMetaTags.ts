@@ -64,13 +64,14 @@ export function addSentryPageMetaTags(
 }
 
 function isSharedCacheableResponse(event: H3Event): boolean {
-  // h3 v2 (Nitro v3) keeps the response headers on `event.res`.
+  // h3 v2 (Nitro v3) keeps the response headers on `event.res`. In h3 v1 that is the Node response, which has a plain
+  // `headers` object on Bun.
   const { res } = event as unknown as { res?: { headers?: Headers } };
   // Nitro v3 sets the headers of route rules after the render, and they replace the ones set before.
   // https://nuxt.com/docs/5.x/getting-started/upgrade#route-rules-headers-apply-after-the-handler
   const pendingHeaders = new Headers((event.context as RouteRulesContext | undefined)?.routeRules?.headers);
   return isSharedCacheable(name =>
-    (pendingHeaders.get(name) ?? event.node?.res?.getHeader(name) ?? res?.headers?.get(name))?.toString(),
+    (pendingHeaders.get(name) ?? event.node?.res?.getHeader(name) ?? res?.headers?.get?.(name))?.toString(),
   );
 }
 
