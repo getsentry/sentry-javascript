@@ -9,6 +9,7 @@ Sentry.init({
   // Several tests trigger the same server error one after another, which Dedupe would drop.
   integrations: integrations => [
     ...integrations.filter(integration => integration.name !== 'Dedupe'),
+    Sentry.nitroScheduledTasksIntegration(),
     // Bun emits neither the `node:http` diagnostics channel nor the undici channels the Node SDK listens to, so these
     // replace its incoming request and outgoing `fetch` instrumentation.
     bunHttpServerIntegration(),

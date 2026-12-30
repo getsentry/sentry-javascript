@@ -1,7 +1,7 @@
 import type { Integration } from '../types/integration';
 import type { CoreOptions } from '../types/options';
 import type { SdkMetadata } from '../types/sdkmetadata';
-import { uniq } from './array';
+import { arrayify, uniq } from './array';
 import { SDK_VERSION } from '../utils/version';
 
 /**
@@ -37,7 +37,7 @@ export function captureOptionsSetByUser<T extends Pick<CoreOptions, '_metadata' 
         const passedIn = new Set(defaults);
         const result = integrations(defaults);
         // `getIntegrationsToSetup` also accepts a single integration.
-        const resolved: Integration[] = Array.isArray(result) ? result : [result];
+        const resolved: Integration[] = arrayify(result);
 
         const resolvedNames = new Set<string>();
         const setByUser = new Set<string>();

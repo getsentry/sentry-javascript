@@ -8,14 +8,9 @@ import {
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
 import { CACHE_GET, CACHE_PUT, CACHE_REMOVE } from '@sentry/conventions/op';
-import {
-  CACHE_OPERATION_NAMES,
-  getClient,
-  hasSpanStreamingEnabled,
-  _INTERNAL_safeDateNow as safeDateNow,
-  startSpan,
-} from '@sentry/core';
+import { CACHE_OPERATION_NAMES, getClient, hasSpanStreamingEnabled, startSpan } from '@sentry/core';
 import { flushIfServerless } from '@sentry/core/server';
+import { isFreshCacheEntry, rememberEntryLifetime } from './cacheHit';
 import type { NitroCacheEntry, NitroCacheStorage } from './nitroTypes';
 
 interface InstrumentNitroCacheOptions {
@@ -70,7 +65,7 @@ export function instrumentNitroCache<T extends NitroCacheStorage>(
         async span => {
           const result = await operation();
           if (method === 'get') {
-            span.setAttribute(CACHE_HIT, isFreshCacheEntry(result as NitroCacheEntry | null | undefined));
+            span.setAttribute(CACHE_HIT, isFreshCacheEntry(key, result as NitroCacheEntry | null | undefined));
           }
           return result;
         },
@@ -85,22 +80,12 @@ export function instrumentNitroCache<T extends NitroCacheStorage>(
 
   storage.get = key => trace('get', CACHE_GET, key, () => originalGet(key));
 
-  storage.set = (key, value, options) =>
+  storage.set = (key, value, options) => {
+    rememberEntryLifetime(key, value as NitroCacheEntry | null | undefined, options?.ttl);
+
     // `ocache` deletes an entry by setting it to `null`.
-    trace('set', value == null ? CACHE_REMOVE : CACHE_PUT, key, () => originalSet(key, value, options));
+    return trace('set', value == null ? CACHE_REMOVE : CACHE_PUT, key, () => originalSet(key, value, options));
+  };
 
   return storage;
-}
-
-/**
- * The storage can return expired and stale entries, which Nitro then resolves again, so these are misses.
- */
-function isFreshCacheEntry(entry: NitroCacheEntry | null | undefined): boolean {
-  if (entry?.value === undefined || entry.stale) {
-    return false;
-  }
-
-  // `expires` comes from the static `maxAge` option, which a `maxAge` on the entry overrides.
-  const expires = entry.maxAge == null ? entry.expires : (entry.mtime ?? 0) + entry.maxAge * 1000;
-  return expires == null || safeDateNow() <= expires;
 }

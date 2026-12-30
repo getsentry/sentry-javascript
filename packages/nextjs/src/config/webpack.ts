@@ -173,7 +173,6 @@ export function constructWebpackConfigFunction({
         projectDir,
         rawNewConfig.resolve?.modules,
       ),
-      isDev,
       silent: userSentryOptions.silent,
     };
 
@@ -898,6 +897,7 @@ function prependOrchestrionRuntimeExternals(newConfig: WebpackConfigObjectWithMo
  */
 export function getExcludeTracing(userSentryOptions: SentryBuildOptions = {}): Required<ExcludeTracingOptions> {
   return resolveExcludeTracing(
+    // oxlint-disable-next-line typescript/no-deprecated
     userSentryOptions.bundleSizeOptimizations?.excludeTracing ?? userSentryOptions.webpack?.treeshake?.removeTracing,
   );
 }
@@ -933,6 +933,7 @@ export function getTreeshakeDefines(
 ): Record<string, boolean> {
   const defines: Record<string, boolean> = {};
   const bundleSizeOptimizations = userSentryOptions.bundleSizeOptimizations;
+  // oxlint-disable-next-line typescript/no-deprecated
   const treeshake = userSentryOptions.webpack?.treeshake;
 
   if (bundleSizeOptimizations?.excludeDebugStatements ?? treeshake?.removeDebugLogging) {

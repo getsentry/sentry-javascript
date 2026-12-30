@@ -9,7 +9,11 @@ describe('createLiveRootSpanAdapter', () => {
     const adapter = createLiveRootSpanAdapter(span);
 
     expect(adapter.getName()).toBe('original');
-    expect(adapter.attributes.foo).toBe('bar');
+    expect(adapter.getAttributes().foo).toBe('bar');
+
+    adapter.setAttribute('foo', 'baz');
+    expect(adapter.getAttributes().foo).toBe('baz');
+    expect(spanToStaticSpanJSON(span).data.foo).toBe('baz');
 
     adapter.setOp('http.server');
     expect(spanToStaticSpanJSON(span).data[SENTRY_OP]).toBe('http.server');

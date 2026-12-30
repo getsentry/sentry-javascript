@@ -3,14 +3,8 @@ import { SENTRY_SEGMENT_NAME_SOURCE, URL_TEMPLATE } from '@sentry/conventions/at
 
 import { stripUrlQueryAndFragment } from '@sentry/core';
 import { ATTR_NEXT_SPAN_NAME, ATTR_NEXT_SPAN_TYPE } from './nextSpanAttributes';
+import type { MutableRootSpan } from './utils/liveRootSpanAdapter';
 import { getMiddlewareSegment } from './utils/middlewareSegmentName';
-
-export interface MutableMiddlewareRootSpan {
-  attributes: Record<string, unknown>;
-  getName(): string | undefined;
-  setName(name: string): void;
-  setOp(op: string): void;
-}
 
 /**
  * Normalizes the transaction name and op for the root span of a Next.js proxy (middleware) run.
@@ -26,8 +20,8 @@ export interface MutableMiddlewareRootSpan {
  * producing high-cardinality transaction names. We collapse the name to `middleware {METHOD}` (plus the route, see
  * `getMiddlewareSegment`) when possible, and strip query/fragment otherwise.
  */
-export function enhanceMiddlewareRootSpan(span: MutableMiddlewareRootSpan): void {
-  const { attributes } = span;
+export function enhanceMiddlewareRootSpan(span: MutableRootSpan): void {
+  const attributes = span.getAttributes();
   const spanType = attributes[ATTR_NEXT_SPAN_TYPE];
 
   if (spanType !== 'Middleware.execute' && spanType !== 'Next.request') {
@@ -44,9 +38,9 @@ export function enhanceMiddlewareRootSpan(span: MutableMiddlewareRootSpan): void
   const segment = getMiddlewareSegment(attributes);
   if (segment) {
     span.setName(segment.name);
-    attributes[SENTRY_SEGMENT_NAME_SOURCE] = 'route';
+    span.setAttribute(SENTRY_SEGMENT_NAME_SOURCE, 'route');
     if (segment.route) {
-      attributes[URL_TEMPLATE] = segment.route;
+      span.setAttribute(URL_TEMPLATE, segment.route);
     }
   } else if (spanType === 'Middleware.execute') {
     span.setName(stripUrlQueryAndFragment(spanName));

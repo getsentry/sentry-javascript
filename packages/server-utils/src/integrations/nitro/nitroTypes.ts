@@ -63,6 +63,8 @@ export interface NitroCacheEntry {
   value?: unknown;
   expires?: number;
   mtime?: number;
+  /** Hash of the cached function and its options. */
+  integrity?: string;
   stale?: boolean;
   /** Set per entry by `getMaxAge`, in seconds. */
   maxAge?: number;
@@ -91,6 +93,9 @@ export type NitroShouldHandleTaskError = ((error: unknown, task: NitroTaskEvent)
 export interface NitroTask {
   run: (event: NitroTaskEvent) => unknown;
 }
+
+/** Scheduled tasks grouped by cron expression in Nitro's virtual task module. */
+export type NitroTaskSchedules = false | readonly { cron: string; tasks: readonly string[] }[];
 
 /** Minimal shape of the `tasks` registry that `#nitro/virtual/tasks` exports. */
 export type NitroTaskRegistry = Record<string, { resolve?: () => Promise<NitroTask> }>;

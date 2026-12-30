@@ -4,7 +4,13 @@ import type { NitroIntegration } from './captureErrors';
 import { captureNitroRequestError } from './captureErrors';
 import { instrumentNitroCache } from './instrumentCache';
 import { instrumentNitroTasks } from './instrumentTasks';
-import type { NitroAppLike, NitroCacheStorage, NitroRuntimeConfigLike, NitroTaskRegistry } from './nitroTypes';
+import type {
+  NitroAppLike,
+  NitroCacheStorage,
+  NitroRuntimeConfigLike,
+  NitroTaskRegistry,
+  NitroTaskSchedules,
+} from './nitroTypes';
 import { INTEGRATION_NAME } from './utils';
 
 /**
@@ -19,9 +25,10 @@ export function setupSentryNitroApp(
   nitroApp: NitroAppLike,
   tasks: NitroTaskRegistry,
   runtimeConfig?: NitroRuntimeConfigLike,
+  scheduledTasks?: NitroTaskSchedules,
 ): void {
   nitroApp.hooks.hook('error', captureNitroRequestError);
-  instrumentNitroTasks(tasks);
+  instrumentNitroTasks(tasks, scheduledTasks);
 
   setTunnelDefaults({ basePath: runtimeConfig?.app?.baseURL });
 }
