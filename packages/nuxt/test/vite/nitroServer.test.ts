@@ -92,8 +92,7 @@ describe('setupNitroServer', () => {
     expect(addNitroPluginMock).toHaveBeenNthCalledWith(3, './runtime/plugins/sentry.server');
     expect(addNitroPluginMock).toHaveBeenNthCalledWith(4, './runtime/plugins/storage-legacy.server');
     expect(addTemplateMock).not.toHaveBeenCalled();
-    expect(nitro.hooks.hook).toHaveBeenCalledTimes(2);
-    expect(nitro.hooks.hook).toHaveBeenCalledWith('rollup:before', expect.any(Function));
+    expect(nitro.hooks.hook.mock.calls.map(([name]) => name)).toEqual(['rollup:before', 'rollup:before']);
   });
 
   it('instruments the middleware and adds the config shim once Nitro initializes', () => {
@@ -103,8 +102,6 @@ describe('setupNitroServer', () => {
 
     callHook('nitro:init', nitro);
 
-    expect(nitro.hooks.hook).toHaveBeenCalledTimes(3);
-    expect(nitro.hooks.hook).toHaveBeenCalledWith('rollup:before', expect.any(Function));
-    expect(nitro.hooks.hook).toHaveBeenCalledWith('close', expect.any(Function));
+    expect(nitro.hooks.hook.mock.calls.map(([name]) => name)).toEqual(['rollup:before', 'rollup:before', 'close']);
   });
 });
