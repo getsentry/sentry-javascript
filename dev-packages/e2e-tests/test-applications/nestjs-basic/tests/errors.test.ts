@@ -180,3 +180,16 @@ test('Local exception filter registered in main module is applied and exception 
 
   expect(errorEventOccurred).toBe(false);
 });
+
+test('Exception filter bound to the use method of a middleware is applied', async ({ baseURL }) => {
+  const response = await fetch(`${baseURL}/test-middleware-filter`);
+
+  expect(response.status).toBe(400);
+  expect(await response.json()).toEqual({
+    statusCode: 400,
+    timestamp: expect.any(String),
+    // Express gives a middleware the URL relative to the path it is bound to.
+    path: '/',
+    message: 'Example exception was handled by local filter!',
+  });
+});

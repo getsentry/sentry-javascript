@@ -6,6 +6,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { ExampleGlobalFilter } from './example-global.filter';
 import { DecoratedExcludeMiddleware, UndecoratedExcludeMiddleware } from './example-exclude.middleware';
+import { ExampleFilteredMiddleware } from './example-filtered.middleware';
 import { ExampleMiddleware } from './example.middleware';
 import { ScheduleService } from './schedule.service';
 
@@ -28,6 +29,7 @@ import { ScheduleService } from './schedule.service';
 export class AppModule {
   configure(consumer: MiddlewareConsumer): void {
     consumer.apply(ExampleMiddleware).forRoutes('test-middleware-instrumentation');
+    consumer.apply(ExampleFilteredMiddleware).forRoutes('test-middleware-filter');
     consumer
       .apply(DecoratedExcludeMiddleware, UndecoratedExcludeMiddleware)
       .exclude('test-middleware-exclude/excluded')
