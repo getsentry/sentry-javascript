@@ -390,6 +390,14 @@ describe('normalize()', () => {
       expect(normalize(subject)).toEqual({ chicken: '[Circular ~]' });
     });
 
+    test('normalizes repeated references to the same object with toJSON', () => {
+      const now = new Date(0);
+      expect(normalize({ createdAt: now, updatedAt: now })).toEqual({
+        createdAt: '1970-01-01T00:00:00.000Z',
+        updatedAt: '1970-01-01T00:00:00.000Z',
+      });
+    });
+
     test('should detect circular reference when toJSON returns the original object', () => {
       const subject: any = {};
       subject.toJSON = () => subject;
