@@ -8,6 +8,7 @@ Sentry.init({
   // Several tests trigger the same server error one after another, which Dedupe would drop.
   integrations: integrations => [
     ...integrations.filter(integration => integration.name !== 'Dedupe'),
+    Sentry.nitroScheduledTasksIntegration(),
     // On Bun, Nitro 3 builds with its `bun` preset, which serves with `Bun.serve`. Bun emits none of the undici channels
     // the Node SDK listens to, so these add the incoming request and outgoing `fetch` instrumentation.
     bunServerIntegration(),
