@@ -4,6 +4,7 @@
  * Shared utils for AI integrations (OpenAI, Anthropic, Verce.AI, etc.)
  */
 import {
+  SPAN_STATUS_OK,
   debug,
   getCapturedScopesOnSpan,
   getClient,
@@ -13,8 +14,9 @@ import {
   stringify,
   withScope,
 } from '@sentry/core';
-import type { Span, SpanStatus } from '@sentry/core';
+import type { Span } from '@sentry/core';
 import {
+  SENTRY_CANCELLATION_REASON,
   GEN_AI_OUTPUT_MESSAGES,
   GEN_AI_RESPONSE_FINISH_REASONS,
   GEN_AI_RESPONSE_ID,
@@ -322,18 +324,23 @@ export function isCallerAbort(abortSignal: AbortSignal | undefined): boolean {
 }
 
 /**
- * A caller's abort is `cancelled`, anything else `internal_error`.
+ * Marks the span of a failed call: a caller's abort is a cancellation, anything else an error.
  */
-export function getErrorStatus(abortSignal: AbortSignal | undefined): SpanStatus {
-  return { code: SPAN_STATUS_ERROR, message: isCallerAbort(abortSignal) ? 'cancelled' : 'internal_error' };
+export function setErrorStatus(span: Span, abortSignal: AbortSignal | undefined): void {
+  if (isCallerAbort(abortSignal)) {
+    span.setAttribute(SENTRY_CANCELLATION_REASON, 'cancelled');
+  } else {
+    span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
+  }
 }
 
 /**
- * Overrides the status of a span whose call the caller aborted.
+ * Turns the error status that the tracing channel set into a cancellation if the caller aborted the call.
  */
 export function markCancelledIfAborted(span: Span, abortSignal: AbortSignal | undefined): void {
   if (isCallerAbort(abortSignal)) {
-    span.setStatus({ code: SPAN_STATUS_ERROR, message: 'cancelled' });
+    span.setStatus({ code: SPAN_STATUS_OK });
+    span.setAttribute(SENTRY_CANCELLATION_REASON, 'cancelled');
   }
 }
 

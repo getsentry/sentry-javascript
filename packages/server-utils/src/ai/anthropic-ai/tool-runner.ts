@@ -29,7 +29,7 @@ import {
 import { GEN_AI_EXECUTE_TOOL, GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
 import { GEN_AI_TOOL_CALL_ID_ATTRIBUTE } from '../core/gen-ai-attributes';
 import { runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
-import { getErrorStatus, resolveGenAiCallRecording } from '../core/utils';
+import { setErrorStatus, resolveGenAiCallRecording } from '../core/utils';
 import { withCleanScopes } from '../../utils/withCleanScopes';
 import { ANTHROPIC_AI_ORIGIN } from './constants';
 import type { AnthropicAiCallInfo, AnthropicAiOptions } from './types';
@@ -231,7 +231,7 @@ function runWithSpan(
 }
 
 function handleToolError(span: Span, error: unknown, context: RunContext): void {
-  span.setStatus(getErrorStatus(context?.signal));
+  setErrorStatus(span, context?.signal);
   // An aborted tool, caller abort or timeout, throws because the run stopped, not because the tool failed.
   if (context?.signal?.aborted) {
     return;

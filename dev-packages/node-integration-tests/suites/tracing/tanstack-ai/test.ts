@@ -166,7 +166,7 @@ describe('TanStack AI integration', () => {
             expect(modelError.chats.map(span => span.status)).toEqual(['error']);
             expect(attr(modelError.chats[0], 'test.error')).toBe('Model overloaded');
 
-            // `onAbort` ends these spans. Span streaming sends the `cancelled` status as `ok`.
+            // `onAbort` ends these spans. A cancelled span has no error status.
             const stopped = runSpans(container.items, 'thread-stopped');
             expect(stopped.chats).toHaveLength(1);
           },

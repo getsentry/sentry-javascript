@@ -1,7 +1,8 @@
+import { SENTRY_CANCELLATION_REASON } from '@sentry/conventions/attributes';
 import { captureException, SPAN_STATUS_ERROR } from '@sentry/core';
 import type { Span } from '@sentry/core';
 import type { GenAiSpanResult } from '../core/span-hooks';
-import { endStreamSpan, getErrorStatus } from '../core/utils';
+import { endStreamSpan, setErrorStatus } from '../core/utils';
 import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
 import { patchStreamInPlace } from '../core/patch-stream-in-place';
 import { traceStream } from '../core/trace-stream';
@@ -331,9 +332,11 @@ export function instrumentMessageStream<R extends { on: (...args: unknown[]) => 
   stream.on('end', () => {
     if (span.isRecording() && stream.aborted) {
       // `aborted` is also set when the caller's `AbortSignal.timeout()` fires, which is a timeout, not a cancellation.
-      span.setStatus(
-        abortSignal?.aborted ? getErrorStatus(abortSignal) : { code: SPAN_STATUS_ERROR, message: 'cancelled' },
-      );
+      if (abortSignal?.aborted) {
+        setErrorStatus(span, abortSignal);
+      } else {
+        span.setAttribute(SENTRY_CANCELLATION_REASON, 'cancelled');
+      }
     }
     endStreamSpan(span, state, recordOutputs, () => beforeSpanEnd?.({}));
   });

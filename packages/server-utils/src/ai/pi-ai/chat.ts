@@ -8,6 +8,7 @@ import {
   stringify,
 } from '@sentry/core';
 import {
+  SENTRY_CANCELLATION_REASON,
   GEN_AI_CONVERSATION_ID,
   GEN_AI_INPUT_MESSAGES,
   GEN_AI_OPERATION_NAME,
@@ -98,7 +99,7 @@ export function setPiAiResponseAttributes(span: Span, message: PiAssistantMessag
   if (failed) {
     span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
   } else if (stopReason === 'aborted') {
-    span.setStatus({ code: SPAN_STATUS_ERROR, message: 'cancelled' });
+    span.setAttribute(SENTRY_CANCELLATION_REASON, 'cancelled');
   }
 }
 

@@ -1,4 +1,4 @@
-import type { MaybeWeakRef, Scope, Span, SpanStatus } from '@sentry/core';
+import type { MaybeWeakRef, Scope, Span } from '@sentry/core';
 import {
   continueTrace,
   debug,
@@ -12,6 +12,7 @@ import {
   uuid4,
 } from '@sentry/core';
 import {
+  SENTRY_CANCELLATION_REASON,
   GEN_AI_AGENT_NAME,
   GEN_AI_CONVERSATION_ID,
   GEN_AI_OPERATION_NAME,
@@ -59,10 +60,10 @@ export interface PiRun {
   /** The conversation's provider session id, read by the first phase of the run. */
   sessionId?: string;
   /**
-   * The status the run ends with, set while the commit that ends it is in flight. `harness.close()`
+   * How the run ends, set while the commit that ends it is in flight. `harness.close()`
    * can begin in that gap, because `wait()` resolves as soon as the commit settles the inputs.
    */
-  pendingEnd?: { status?: SpanStatus };
+  pendingEnd?: { failure?: string };
 }
 
 /** Open runs of one Harness, keyed by the pi-durable conversation id. */
@@ -111,7 +112,7 @@ export interface PiToolCall {
   span: Span;
   callId?: string;
   recordOutputs: boolean;
-  /** Set once the span has a status other than ok, so the committed result does not overwrite it. */
+  /** Set once `execute()` threw, so the committed result does not overwrite it. */
   failed?: boolean;
   /** When `execute()` settled, used as the span's end time. */
   endTimestamp?: number;
@@ -218,14 +219,16 @@ export function startRun(conversationId: unknown, runs: PiRuns, carrier?: PiTele
   return run;
 }
 
-export function endRun(run: PiRun, runs: PiRuns, status?: SpanStatus): void {
+export function endRun(run: PiRun, runs: PiRuns, failure?: string): void {
   if (runs.active.get(run.conversationId) !== run) {
     return;
   }
   runs.active.delete(run.conversationId);
-  DEBUG_BUILD && debug.log(`[pi-durable] run of conversation ${String(run.conversationId)} ended`, status ?? 'ok');
-  if (status) {
-    run.span.setStatus(status);
+  DEBUG_BUILD && debug.log(`[pi-durable] run of conversation ${String(run.conversationId)} ended`, failure ?? 'ok');
+  if (failure === 'cancelled') {
+    run.span.setAttribute(SENTRY_CANCELLATION_REASON, 'cancelled');
+  } else if (failure) {
+    run.span.setStatus({ code: SPAN_STATUS_ERROR, message: failure });
   }
   run.span.end();
 }
@@ -293,14 +296,14 @@ export function observeRunControl(runtime: PiTaskRuntime, run: PiRun, runs: PiRu
           ended = true;
         }
       }
-      run.pendingEnd = ended ? { status: toRunStatus(settlement) } : undefined;
+      run.pendingEnd = ended ? { failure: getRunFailure(settlement) } : undefined;
       return result;
     };
 
     return commit(observedChange, context, ...rest).then(
       () => {
         if (ended) {
-          endRun(run, runs, toRunStatus(settlement));
+          endRun(run, runs, getRunFailure(settlement));
         }
       },
       error => {
@@ -315,10 +318,10 @@ export function observeRunControl(runtime: PiTaskRuntime, run: PiRun, runs: PiRu
   };
 }
 
-function toRunStatus(settlement: PiSettlement | undefined): SpanStatus | undefined {
+function getRunFailure(settlement: PiSettlement | undefined): string | undefined {
   if (settlement?.status !== 'unanswered') {
     return undefined;
   }
   const reason = settlement.reason ?? 'internal_error';
-  return { code: SPAN_STATUS_ERROR, message: CANCELLED_REASONS.has(reason) ? 'cancelled' : reason };
+  return CANCELLED_REASONS.has(reason) ? 'cancelled' : reason;
 }

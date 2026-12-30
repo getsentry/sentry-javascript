@@ -1,5 +1,5 @@
 import type { Span, SpanAttributeValue } from '@sentry/core';
-import { isObjectLike, stringify } from '@sentry/core';
+import { SPAN_STATUS_ERROR, isObjectLike, stringify } from '@sentry/core';
 import {
   GEN_AI_COST_TOTAL_TOKENS,
   GEN_AI_EMBEDDINGS_INPUT,
@@ -31,7 +31,7 @@ import {
 } from '../core/gen-ai-attributes';
 import type { GenAiOutputMessage } from '../core/utils';
 import { contentToString } from '../core/message-content';
-import { getErrorStatus, getTokenUsageAttributes, mapObjectValues, setOutputMessagesAttribute } from '../core/utils';
+import { getTokenUsageAttributes, mapObjectValues, setOutputMessagesAttribute } from '../core/utils';
 import { OPENROUTER_ORIGIN, OPENROUTER_PROVIDER_NAME } from './constants';
 import { withoutInlineMedia } from './media';
 import { toResponsesInputMessages, toResponsesOutputParts } from './responses-messages';
@@ -228,7 +228,7 @@ function addResponsesOutput(
   span.setAttributes(attrs);
 
   if (result.status === 'failed') {
-    span.setStatus(getErrorStatus(undefined));
+    span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
   }
 
   if (recordOutputs) {

@@ -33,7 +33,7 @@ import { runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
 import type { InstrumentedMethodEntry } from '../core/utils';
 import {
   buildMethodPath,
-  getErrorStatus,
+  setErrorStatus,
   getGenAiSpanOp,
   getRequestSignal,
   getTokenUsageAttributes,
@@ -402,7 +402,7 @@ function instrumentMethod<T extends unknown[], R>(
                 runGenAiSpanEnd(options, span, call, result),
               ) as R;
             } catch (error) {
-              span.setStatus(getErrorStatus(abortSignal));
+              setErrorStatus(span, abortSignal);
               runGenAiSpanEnd(options, span, call, { error });
               span.end();
               throw error;
@@ -427,7 +427,7 @@ function instrumentMethod<T extends unknown[], R>(
           return handleCallbackErrors(
             () => target.apply(context, args),
             error => {
-              span.setStatus(getErrorStatus(abortSignal));
+              setErrorStatus(span, abortSignal);
               runGenAiSpanEnd(options, span, call, { error });
             },
             () => {},
@@ -472,7 +472,7 @@ function instrumentInteractionsCreate(
           }
           runGenAiSpanStart(options, span, call);
           const fail = (error: unknown): never => {
-            span.setStatus(getErrorStatus(abortSignal));
+            setErrorStatus(span, abortSignal);
             runGenAiSpanEnd(options, span, call, { error });
             span.end();
             throw error;

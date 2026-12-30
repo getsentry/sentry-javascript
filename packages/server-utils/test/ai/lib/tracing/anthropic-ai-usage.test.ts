@@ -1,4 +1,5 @@
 import {
+  SENTRY_CANCELLATION_REASON,
   GEN_AI_RESPONSE_ID,
   GEN_AI_RESPONSE_MODEL,
   GEN_AI_RESPONSE_STREAMING,
@@ -301,10 +302,10 @@ describe('instrumentMessageStream', () => {
     stream.emit('end');
     stream.emit('end');
 
-    expect(setStatus).toHaveBeenCalledTimes(1);
-    expect(setStatus).toHaveBeenCalledWith({ code: SPAN_STATUS_ERROR, message: 'cancelled' });
+    expect(setStatus).not.toHaveBeenCalled();
     expect(endSpy).toHaveBeenCalledTimes(1);
     expect(attributes).toEqual({
+      [SENTRY_CANCELLATION_REASON]: 'cancelled',
       [GEN_AI_RESPONSE_STREAMING]: true,
       [GEN_AI_RESPONSE_ID]: 'msg_aborted',
       [GEN_AI_RESPONSE_MODEL]: 'claude-sonnet-4-6',
@@ -313,14 +314,25 @@ describe('instrumentMessageStream', () => {
     });
   });
 
-  it.each([
-    { reason: 'the caller aborts its signal', signal: AbortSignal.abort(), status: 'cancelled' },
-    {
-      reason: "the caller's AbortSignal.timeout() fired",
-      signal: AbortSignal.abort(new DOMException('The operation timed out', 'TimeoutError')),
-      status: 'internal_error',
-    },
-  ])('ends an aborted stream as $status when $reason', ({ signal, status }) => {
+  it('ends an aborted stream as cancelled when the caller aborts its signal', () => {
+    const { span, attributes } = createMockSpan();
+    const setStatus = vi.fn();
+    Object.assign(span, { setStatus });
+    const stream = instrumentMessageStream(
+      Object.assign(new EventEmitter(), { aborted: true }),
+      span,
+      false,
+      AbortSignal.abort(),
+    );
+
+    stream.emit('end');
+
+    expect(setStatus).not.toHaveBeenCalled();
+    expect(attributes[SENTRY_CANCELLATION_REASON]).toBe('cancelled');
+  });
+
+  it("ends an aborted stream as an error when the caller's AbortSignal.timeout() fired", () => {
+    const signal = AbortSignal.abort(new DOMException('The operation timed out', 'TimeoutError'));
     const { span } = createMockSpan();
     const setStatus = vi.fn();
     Object.assign(span, { setStatus });
@@ -329,7 +341,7 @@ describe('instrumentMessageStream', () => {
     stream.emit('end');
 
     expect(setStatus).toHaveBeenCalledTimes(1);
-    expect(setStatus).toHaveBeenCalledWith({ code: SPAN_STATUS_ERROR, message: status });
+    expect(setStatus).toHaveBeenCalledWith({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
   });
 
   it('leaves the status alone when the body closes early without an abort', () => {

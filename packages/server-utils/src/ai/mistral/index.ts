@@ -14,7 +14,7 @@ import { runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
 import type { InstrumentedMethodEntry } from '../core/utils';
 import {
   buildMethodPath,
-  getErrorStatus,
+  setErrorStatus,
   getGenAiSpanOp,
   resolveGenAiCallRecording,
   wrapPromiseWithMethods,
@@ -144,7 +144,7 @@ function instrumentMethod<T extends unknown[], R>(
             return result;
           },
           error => {
-            span.setStatus(getErrorStatus(abortSignal));
+            setErrorStatus(span, abortSignal);
             runGenAiSpanEnd(options, span, call, { error });
             span.end();
             throw error;
@@ -172,7 +172,7 @@ function instrumentMethod<T extends unknown[], R>(
           return result;
         },
         error => {
-          span.setStatus(getErrorStatus(abortSignal));
+          setErrorStatus(span, abortSignal);
           runGenAiSpanEnd(options, span, call, { error });
           throw error;
         },

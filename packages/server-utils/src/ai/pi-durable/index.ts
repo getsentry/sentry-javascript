@@ -4,11 +4,10 @@ import {
   captureException,
   getCurrentScope,
   getDefaultIsolationScope,
-  SPAN_STATUS_ERROR,
   startNewTrace,
   withActiveSpan,
 } from '@sentry/core';
-import { GEN_AI_CONVERSATION_ID } from '@sentry/conventions/attributes';
+import { SENTRY_CANCELLATION_REASON, GEN_AI_CONVERSATION_ID } from '@sentry/conventions/attributes';
 import type { GenAiSpanHooks } from '../core/span-hooks';
 import type { GenAiCallOptions } from '../core/utils';
 import { setPiAiDriverOptions } from '../pi-ai/recording';
@@ -111,7 +110,7 @@ export function instrumentPiDurableHarnessOptions<T extends PiHarnessOptions>(
  * End the open runs and tool calls of `harness` when it closes. Closing stops the scheduler without
  * settling the inputs in flight, so nothing else would end their spans, and the maps that track
  * them would keep the spans for the lifetime of the process. A run whose ending commit is still in
- * flight ends with that commit's status.
+ * flight ends the way that commit ends it.
  */
 export function endRunsOnClose(harnessOptions: PiHarnessOptions, harness: unknown): void {
   const runs = (harnessOptions as Record<symbol, unknown>)[RUNS] as PiRuns | undefined;
@@ -121,12 +120,12 @@ export function endRunsOnClose(harnessOptions: PiHarnessOptions, harness: unknow
   }
   closable.subscribeClose(() => {
     for (const run of runs.active.values()) {
-      endRun(run, runs, run.pendingEnd ? run.pendingEnd.status : { code: SPAN_STATUS_ERROR, message: 'cancelled' });
+      endRun(run, runs, run.pendingEnd ? run.pendingEnd.failure : 'cancelled');
     }
     for (const calls of runs.toolCalls.values()) {
       for (const call of calls) {
         if (call.endTimestamp === undefined) {
-          call.span.setStatus({ code: SPAN_STATUS_ERROR, message: 'cancelled' });
+          call.span.setAttribute(SENTRY_CANCELLATION_REASON, 'cancelled');
         }
         call.onSpanEnd?.();
         call.span.end(call.endTimestamp);
@@ -285,7 +284,7 @@ function runPhase(
       if (!runtime.signal?.aborted) {
         captureException(error, { mechanism: { handled: false, type: PI_DURABLE_ORIGIN } });
         if (run && kind === PI_TASK.GENERATION) {
-          endRun(run, runs, { code: SPAN_STATUS_ERROR, message: 'internal_error' });
+          endRun(run, runs, 'internal_error');
         }
       }
       throw error;

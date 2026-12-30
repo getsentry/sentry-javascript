@@ -2,7 +2,7 @@ import { captureException, SPAN_STATUS_ERROR } from '@sentry/core';
 import type { Span } from '@sentry/core';
 import { getToolCallKey } from '../core/streaming-tool-calls';
 import type { GenAiSpanResult } from '../core/span-hooks';
-import { endStreamSpan, getErrorStatus } from '../core/utils';
+import { endStreamSpan, setErrorStatus } from '../core/utils';
 import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
 import { patchStreamInPlace } from '../core/patch-stream-in-place';
 import { traceStream } from '../core/trace-stream';
@@ -283,7 +283,7 @@ export function instrumentStream<T>(
     result => {
       // openai ends the stream without an error when the caller's signal aborts it.
       if ('error' in result || abortSignal?.aborted) {
-        span.setStatus(getErrorStatus(abortSignal));
+        setErrorStatus(span, abortSignal);
       }
       const allToolCalls = [...state.chatCompletionToolCalls.values(), ...state.responsesApiToolCalls];
       endStreamSpan(span, { ...state, toolCalls: allToolCalls }, recordOutputs, () => beforeSpanEnd?.(result));

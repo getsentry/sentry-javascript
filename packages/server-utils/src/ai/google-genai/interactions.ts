@@ -22,7 +22,7 @@ import type { GenAiSpanResult } from '../core/span-hooks';
 import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
 import { traceEventStream } from '../core/trace-event-stream';
 import type { StreamResponseState } from '../core/utils';
-import { endStreamSpan, getErrorStatus, getTokenUsageAttributes } from '../core/utils';
+import { endStreamSpan, setErrorStatus, getTokenUsageAttributes } from '../core/utils';
 import type { GenAiMessage, GenAiMessagePart } from '../types';
 import { GOOGLE_GENAI_SYSTEM_NAME } from './constants';
 import { setOutputMessagesAttribute } from './utils';
@@ -258,7 +258,7 @@ export function instrumentInteractionStream(
     },
     result => {
       if ('error' in result) {
-        span.setStatus(getErrorStatus(abortSignal));
+        setErrorStatus(span, abortSignal);
       }
       if (recordOutputs) {
         setOutputMessagesAttribute(span, outputParts);

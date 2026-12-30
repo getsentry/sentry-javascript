@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Span } from '@sentry/core';
 import { SPAN_STATUS_ERROR } from '@sentry/core';
-import { GEN_AI_RESPONSE_STREAMING, GEN_AI_USAGE_INPUT_TOKENS } from '@sentry/conventions/attributes';
+import {
+  SENTRY_CANCELLATION_REASON,
+  GEN_AI_RESPONSE_STREAMING,
+  GEN_AI_USAGE_INPUT_TOKENS,
+} from '@sentry/conventions/attributes';
 import { EventEmitter } from 'node:events';
 import { instrumentAsyncIterableStream, instrumentMessageStream } from '../../../../src/ai/anthropic-ai/streaming';
 import { instrumentStream as instrumentGoogleGenAIStream } from '../../../../src/ai/google-genai/streaming';
@@ -142,8 +146,8 @@ describe('anthropic message stream aborts', () => {
     stream.emit('abort', new Error('Request was aborted.'));
     stream.emit('end');
 
-    expect(setStatus).toHaveBeenCalledTimes(1);
-    expect(setStatus).toHaveBeenCalledWith({ code: SPAN_STATUS_ERROR, message: 'cancelled' });
+    expect(setStatus).not.toHaveBeenCalled();
+    expect(attributes[SENTRY_CANCELLATION_REASON]).toBe('cancelled');
     expect(span.isRecording()).toBe(false);
     expect(attributes[GEN_AI_RESPONSE_STREAMING]).toBe(true);
     expect(attributes[GEN_AI_USAGE_INPUT_TOKENS]).toBe(8);
@@ -167,7 +171,7 @@ describe('google-genai stream aborts', () => {
   }
 
   it("marks the span as cancelled when the caller's signal fired", async () => {
-    const { span, setStatus } = createMockSpan();
+    const { span, attributes, setStatus } = createMockSpan();
     const controller = new AbortController();
     controller.abort();
 
@@ -175,8 +179,8 @@ describe('google-genai stream aborts', () => {
       abortError,
     );
 
-    expect(setStatus).toHaveBeenCalledTimes(1);
-    expect(setStatus).toHaveBeenCalledWith({ code: SPAN_STATUS_ERROR, message: 'cancelled' });
+    expect(setStatus).not.toHaveBeenCalled();
+    expect(attributes[SENTRY_CANCELLATION_REASON]).toBe('cancelled');
   });
 
   it("marks the span as errored when the caller's own timeout fired", async () => {
@@ -243,12 +247,12 @@ const midStreamAbortProviders: Array<{
 
 describe.each(midStreamAbortProviders)('$name mid-stream aborts', ({ drainAborted }) => {
   it("marks the span as cancelled when the caller's signal fired", async () => {
-    const { span, setStatus } = createMockSpan();
+    const { span, attributes, setStatus } = createMockSpan();
 
     await expect(drainAborted(span, AbortSignal.abort())).rejects.toBe(midStreamAbortError);
 
-    expect(setStatus).toHaveBeenCalledTimes(1);
-    expect(setStatus).toHaveBeenCalledWith({ code: SPAN_STATUS_ERROR, message: 'cancelled' });
+    expect(setStatus).not.toHaveBeenCalled();
+    expect(attributes[SENTRY_CANCELLATION_REASON]).toBe('cancelled');
   });
 
   it("marks the span as errored when the caller's own timeout fired", async () => {

@@ -29,7 +29,7 @@ sentryTest('should finish a custom span when the page goes background', async ({
 
   expect(id_before).toBe(id_after);
   expect(name_after).toBe(name_before);
-  // a cancelled span is reported as `ok`, with the raw status kept as an attribute
+  // a cancelled span is `ok`, with the reason as an attribute
   expect(spanJsonAfter.status).toBe('ok');
   expect(attributes_after[SENTRY_STATUS_MESSAGE]).toBeUndefined();
   expect(attributes_after[SENTRY_CANCELLATION_REASON]).toBe('document.hidden');

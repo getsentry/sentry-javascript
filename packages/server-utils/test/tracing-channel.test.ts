@@ -511,7 +511,7 @@ describe('bindTracingChannelToSpan', () => {
           ),
         ).toThrow();
 
-        // No usable message → no status message set → `getStaticSpanStatusMessage` defaults to `internal_error`.
+        // No usable message → no status message set → `getStatusMessage` defaults to `internal_error`.
         const { status, attributes } = spanToJSON(span);
         expect(status).toBe('error');
         expect(attributes['error.type']).toBe('unknown');

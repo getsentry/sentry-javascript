@@ -1,7 +1,7 @@
 import type { Span } from '@sentry/core';
 import type { GenAiSpanResult } from '../core/span-hooks';
 import { contentToString } from '../core/message-content';
-import { endStreamSpan, getErrorStatus, setOutputMessagesAttribute } from '../core/utils';
+import { endStreamSpan, setErrorStatus, setOutputMessagesAttribute } from '../core/utils';
 import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
 import { traceEventStream } from '../core/trace-event-stream';
 import type { MistralCompletionChunk, MistralToolCall } from './types';
@@ -122,7 +122,7 @@ export function instrumentEventStream(
     event => processEvent(event, state, recordOutputs, span),
     result => {
       if ('error' in result) {
-        span.setStatus(getErrorStatus(abortSignal));
+        setErrorStatus(span, abortSignal);
       }
 
       const toolCalls = Object.values(state.toolCalls);

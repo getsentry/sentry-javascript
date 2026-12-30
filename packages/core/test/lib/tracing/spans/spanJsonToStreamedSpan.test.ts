@@ -1,3 +1,4 @@
+import { SENTRY_CANCELLATION_REASON } from '@sentry/conventions/attributes';
 import { describe, expect, it } from 'vitest';
 import type { SpanJSON } from '../../../../src/types/span';
 import { spanJsonToSerializedStreamedSpan } from '../../../../src/tracing/spans/spanJsonToStreamedSpan';
@@ -49,7 +50,7 @@ describe('spanJsonToSerializedStreamedSpan', () => {
     const cases: Array<[string | undefined, 'ok' | 'error']> = [
       [undefined, 'ok'],
       ['ok', 'ok'],
-      ['cancelled', 'ok'],
+      ['cancelled', 'error'],
       ['internal_error', 'error'],
       ['not_found', 'error'],
       ['unknown_error', 'error'],
@@ -59,6 +60,11 @@ describe('spanJsonToSerializedStreamedSpan', () => {
       const result = spanJsonToSerializedStreamedSpan(makeSpanJSON({ status: v1Status }));
       expect(result.status).toBe(expected);
     }
+  });
+
+  it('maps a cancelled status from a cancellation reason to ok', () => {
+    const span = makeSpanJSON({ status: 'cancelled', data: { [SENTRY_CANCELLATION_REASON]: 'cancelled' } });
+    expect(spanJsonToSerializedStreamedSpan(span).status).toBe('ok');
   });
 
   it('preserves existing span data attributes', () => {

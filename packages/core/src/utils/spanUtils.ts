@@ -339,8 +339,8 @@ export function spanIsSampled(span: Span): boolean {
 }
 
 /**
- * Get the status message to use for a static JSON representation of a span.
- * A cancelled span is stored as `ok` with a cancellation reason, but static spans are sent as `cancelled`.
+ * Get the status message to use for the static JSON representation of a span.
+ * A span without an error status that has a cancellation reason is `cancelled`.
  */
 export function getStaticSpanStatusMessage(status: SpanStatus | undefined, attributes?: SpanAttributes): string {
   if (!status || status.code === SPAN_STATUS_UNSET || status.code === SPAN_STATUS_OK) {
@@ -354,12 +354,7 @@ export function getStaticSpanStatusMessage(status: SpanStatus | undefined, attri
  * Convert the various statuses to the simple ones expected by Sentry for streamed spans ('ok' is default).
  */
 export function getSimpleStatus(status: SpanStatus | undefined): 'ok' | 'error' {
-  return !status ||
-    status.code === SPAN_STATUS_OK ||
-    status.code === SPAN_STATUS_UNSET ||
-    status.message === 'cancelled'
-    ? 'ok'
-    : 'error';
+  return !status || status.code === SPAN_STATUS_OK || status.code === SPAN_STATUS_UNSET ? 'ok' : 'error';
 }
 
 /**

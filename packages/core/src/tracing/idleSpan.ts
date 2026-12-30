@@ -1,4 +1,4 @@
-import { SENTRY_IDLE_SPAN_FINISH_REASON, SENTRY_OP } from '@sentry/conventions/attributes';
+import { SENTRY_CANCELLATION_REASON, SENTRY_IDLE_SPAN_FINISH_REASON, SENTRY_OP } from '@sentry/conventions/attributes';
 import { getClient, getCurrentScope, getIsolationScope } from '../currentScopes';
 import { DEBUG_BUILD } from '../debug-build';
 import type { Span } from '../types/span';
@@ -326,9 +326,9 @@ export function startIdleSpan(startSpanOptions: StartSpanOptions, options: Parti
 
     let discardedSpans = 0;
     childSpans.forEach(childSpan => {
-      // We cancel all pending spans with status "cancelled" to indicate the idle span was finished early
+      // We mark all pending spans as cancelled to indicate the idle span was finished early
       if (childSpan.isRecording()) {
-        childSpan.setStatus({ code: SPAN_STATUS_ERROR, message: 'cancelled' });
+        childSpan.setAttribute(SENTRY_CANCELLATION_REASON, 'cancelled');
         // NOTE: This deliberately does not work for OTEL-provider spans (which use ms timestamps)
         // We do not really support OTEL in the browser, which is the only place that uses idle spans
         childSpan.end(endTimestamp);

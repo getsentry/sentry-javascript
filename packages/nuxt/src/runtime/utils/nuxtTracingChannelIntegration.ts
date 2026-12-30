@@ -1,4 +1,5 @@
 import {
+  SENTRY_CANCELLATION_REASON,
   CODE_FUNCTION_NAME,
   ERROR_TYPE,
   HTTP_ROUTE,
@@ -154,7 +155,9 @@ function setDataResult(span: Span, data: TracingChannelPayloadWithSpan<NuxtDataP
   // Nuxt aborts a handler when a new call with the same key replaces it, and does not treat that as an error.
   // `$fetch` wraps the `AbortError` of a `useFetch` call in a `FetchError`, with the `AbortError` as its cause.
   if (error.name === 'AbortError' || cause.name === 'AbortError') {
-    span.setStatus({ code: SPAN_STATUS_ERROR, message: 'cancelled' });
+    // The tracing channel already set an error status.
+    span.setStatus({ code: SPAN_STATUS_OK });
+    span.setAttribute(SENTRY_CANCELLATION_REASON, 'cancelled');
     span.setAttribute(ERROR_TYPE, undefined);
     return;
   }

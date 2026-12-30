@@ -43,6 +43,7 @@ describe('MCP Server Capture Policy', () => {
 
   function createMockSpan() {
     return {
+      setAttribute: vi.fn(),
       setAttributes: vi.fn(),
       setStatus: vi.fn(),
       end: vi.fn(),

@@ -576,27 +576,25 @@ describe('spanToStaticSpanJSON', () => {
         expect(json.attributes?.[SENTRY_STATUS_MESSAGE]).toBeUndefined();
       });
 
-      it('treats a cancelled status as ok and keeps the cancellation as an attribute', () => {
+      it.each([undefined, { code: SPAN_STATUS_OK }])('is only cancelled in the static format for status %o', status => {
+        const span = new SentrySpan({ name: 'test name' });
+        span.setAttribute(SENTRY_CANCELLATION_REASON, 'cancelled');
+        if (status) {
+          span.setStatus(status);
+        }
+
+        expect(spanToJSON(span).status).toBe('ok');
+        expect(spanToStaticSpanJSON(span).status).toBe('cancelled');
+      });
+
+      it('treats an explicit cancelled status as an error', () => {
         const span = new SentrySpan({ name: 'test name' });
         span.setStatus({ code: SPAN_STATUS_ERROR, message: 'cancelled' });
 
         const json = spanToJSON(span);
-        expect(json.status).toBe('ok');
-        expect(json.attributes[SENTRY_STATUS_MESSAGE]).toBeUndefined();
-        expect(json.attributes[SENTRY_CANCELLATION_REASON]).toBe('cancelled');
+        expect(json.status).toBe('error');
+        expect(json.attributes[SENTRY_STATUS_MESSAGE]).toBe('cancelled');
         expect(spanToStaticSpanJSON(span).status).toBe('cancelled');
-      });
-
-      it.each([
-        [{ code: SPAN_STATUS_ERROR, message: 'not_found' }, 'not_found'],
-        [{ code: SPAN_STATUS_OK }, 'ok'],
-      ])('drops a cancellation when the status changes to %o', (status, staticStatus) => {
-        const span = new SentrySpan({ name: 'test name' });
-        span.setStatus({ code: SPAN_STATUS_ERROR, message: 'cancelled' });
-        span.setStatus(status);
-
-        expect(spanToJSON(span).attributes[SENTRY_CANCELLATION_REASON]).toBeUndefined();
-        expect(spanToStaticSpanJSON(span).status).toBe(staticStatus);
       });
 
       it('keeps an error status when the span has a cancellation reason', () => {

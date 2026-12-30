@@ -16,7 +16,7 @@ import { GEN_AI_REQUEST_STREAM_ATTRIBUTE } from '../core/gen-ai-attributes';
 import { type GenAiSpanResult, runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
 import type { GenAiOptions, InstrumentedMethodEntry } from '../core/utils';
 import {
-  getErrorStatus,
+  setErrorStatus,
   getGenAiSpanOp,
   getRequestSignal,
   resolveGenAiCallRecording,
@@ -90,7 +90,7 @@ function handleStreamingError(
   onSpanEnd: (result: GenAiSpanResult<unknown>) => void,
 ): never {
   if (span.isRecording()) {
-    span.setStatus(getErrorStatus(abortSignal));
+    setErrorStatus(span, abortSignal);
     onSpanEnd({ error });
     span.end();
   }
@@ -250,7 +250,7 @@ function instrumentMethod<T extends unknown[], R>(
             return result;
           },
           error => {
-            span.setStatus(getErrorStatus(abortSignal));
+            setErrorStatus(span, abortSignal);
             runGenAiSpanEnd(options, span, call, { error });
             throw error;
           },

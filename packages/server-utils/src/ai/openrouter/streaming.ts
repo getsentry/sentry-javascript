@@ -5,7 +5,7 @@ import type { GenAiSpanResult } from '../core/span-hooks';
 import { getToolCallKey } from '../core/streaming-tool-calls';
 import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
 import { traceEventStream } from '../core/trace-event-stream';
-import { getErrorStatus } from '../core/utils';
+import { setErrorStatus } from '../core/utils';
 import { addResponseAttributes } from './utils';
 
 interface StreamToolCall {
@@ -148,10 +148,12 @@ export function instrumentChatStream(
 
       const { error } = state;
       if ('error' in result) {
-        span.setStatus(getErrorStatus(abortSignal));
+        setErrorStatus(span, abortSignal);
       } else if (error) {
         const status = typeof error.code === 'number' ? getSpanStatusFromHttpCode(error.code) : undefined;
-        span.setStatus(status?.code === SPAN_STATUS_ERROR ? status : getErrorStatus(undefined));
+        span.setStatus(
+          status?.code === SPAN_STATUS_ERROR ? status : { code: SPAN_STATUS_ERROR, message: 'internal_error' },
+        );
       }
 
       onEnd('error' in result ? result : error ? { error } : {});

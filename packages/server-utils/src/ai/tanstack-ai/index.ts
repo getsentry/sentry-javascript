@@ -1,4 +1,4 @@
-import type { Span, SpanStatus } from '@sentry/core';
+import type { Span } from '@sentry/core';
 import {
   captureException,
   getActiveSpan,
@@ -9,6 +9,7 @@ import {
   withActiveSpan,
 } from '@sentry/core';
 import {
+  SENTRY_CANCELLATION_REASON,
   GEN_AI_AGENT_NAME,
   GEN_AI_CONVERSATION_ID,
   GEN_AI_OPERATION_NAME,
@@ -30,7 +31,7 @@ import type { GenAiSpanHooks } from '../core/span-hooks';
 import { runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
 import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
 import type { GenAiCallOptions } from '../core/utils';
-import { getErrorStatus, getGenAiSpanOp, resolveGenAiCallRecording, setOutputMessagesAttribute } from '../core/utils';
+import { isCallerAbort, getGenAiSpanOp, resolveGenAiCallRecording, setOutputMessagesAttribute } from '../core/utils';
 import { OUTPUT_CHUNK_TYPES, TANSTACK_AI_MIDDLEWARE_BRAND, TANSTACK_AI_ORIGIN } from './constants';
 import type {
   TanstackAICallInfo,
@@ -47,6 +48,11 @@ import { getInputAttributes, getProviderName, getRequestAttributes, getRunError,
  * `embeddings` and `decide`). For `chat()` they run while the run is read, which can be in another
  * async context than the call. `onSpanEnd` gets the `error` of a failed call, run or tool.
  */
+interface Failure {
+  cancelled: boolean;
+  error?: unknown;
+}
+
 export type TanstackAIOptions = GenAiCallOptions<TanstackAICallInfo> & GenAiSpanHooks<TanstackAICallInfo>;
 
 /**
@@ -93,31 +99,33 @@ function createMiddleware(
     return span;
   };
 
-  const endSpan = (span: Span, status?: SpanStatus, error?: unknown): void => {
-    if (status) {
-      span.setStatus(status);
+  const endSpan = (span: Span, failure?: Failure): void => {
+    if (failure?.cancelled) {
+      span.setAttribute(SENTRY_CANCELLATION_REASON, 'cancelled');
+    } else if (failure) {
+      span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
     }
-    runGenAiSpanEnd(options, span, call, status ? { error } : {});
+    runGenAiSpanEnd(options, span, call, failure ? { error: failure.error } : {});
     span.end();
   };
 
-  const endChatSpan = (status?: SpanStatus, error?: unknown): void => {
+  const endChatSpan = (failure?: Failure): void => {
     if (chatSpan) {
-      endSpan(chatSpan, status, error);
+      endSpan(chatSpan, failure);
       chatSpan = undefined;
     }
   };
 
-  const endRun = (status?: SpanStatus, error?: unknown): void => {
+  const endRun = (failure?: Failure): void => {
     if (!agentSpan) {
       return;
     }
     for (const span of toolSpans.values()) {
-      endSpan(span, status, error);
+      endSpan(span, failure);
     }
     toolSpans.clear();
-    endChatSpan(status, error);
-    endSpan(agentSpan, status, error);
+    endChatSpan(failure);
+    endSpan(agentSpan, failure);
     agentSpan = undefined;
   };
 
@@ -190,7 +198,7 @@ function createMiddleware(
       }
       // A model call that completes ends its span at the `afterModel` boundary. A span that is still
       // open here is of a call that failed and that a middleware retried with `ctx.retry()`.
-      endChatSpan({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
+      endChatSpan({ cancelled: false });
       chatSpan = startChatSpan(ctx, config);
       return result;
     },
@@ -208,7 +216,7 @@ function createMiddleware(
       // A provider error ends the run with this chunk. `chat({ stream: false })` then throws and
       // stops reading, so TanStack calls no terminal hook.
       if (chunk.type === 'RUN_ERROR') {
-        endRun(getErrorStatus(ctx.signal), getRunError(chunk));
+        endRun({ cancelled: isCallerAbort(ctx.signal), error: getRunError(chunk) });
         return;
       }
       // A run that stops at an interrupt ends with this chunk. For an interrupt at `beforeModel` or
@@ -312,15 +320,15 @@ function createMiddleware(
         return;
       }
       // TanStack fails each tool that did not start yet with an `Operation aborted` error.
-      const status = getErrorStatus(ctx.signal);
-      if (status.message === 'internal_error') {
+      const cancelled = isCallerAbort(ctx.signal);
+      if (!cancelled) {
         // TanStack gives a tool failure back to the model as the tool result, so the error handlers
         // of the app never see it.
         withActiveSpan(span, () => {
           captureException(error, { mechanism: { type: TANSTACK_AI_ORIGIN, handled: false } });
         });
       }
-      endSpan(span, status, error);
+      endSpan(span, { cancelled, error });
     },
 
     onFinish() {
@@ -329,11 +337,11 @@ function createMiddleware(
 
     // Also for an abort from a middleware, which leaves the signal of the caller alone.
     onAbort() {
-      endRun({ code: SPAN_STATUS_ERROR, message: 'cancelled' });
+      endRun({ cancelled: true });
     },
 
     onError(ctx, { error }) {
-      endRun(getErrorStatus(ctx.signal), error);
+      endRun({ cancelled: isCallerAbort(ctx.signal), error });
     },
   };
 
