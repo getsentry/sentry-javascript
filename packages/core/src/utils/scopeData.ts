@@ -13,7 +13,8 @@ import { getRootSpan, spanToStaticSpanJSON, spanToTraceContext } from './spanUti
 export function applyScopeDataToEvent(event: Event, data: ScopeData): void {
   applyDataToEvent(event, data);
 
-  // Plain JS users can set `event.fingerprint` to a single value
+  // TODO(v12): Maybe drop support for non-array values. We have always handled them on `event.fingerprint`,
+  // even if TS does not allow them, so we keep this for compatibility for now.
   const fingerprint = [...arrayify(event.fingerprint || []), ...data.fingerprint];
   event.fingerprint = fingerprint.length ? fingerprint : undefined;
 
