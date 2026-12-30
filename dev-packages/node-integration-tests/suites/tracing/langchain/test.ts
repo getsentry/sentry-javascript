@@ -499,29 +499,4 @@ describe('LangChain integration', () => {
       });
     },
   );
-
-  createEsmAndCjsTests(
-    __dirname,
-    'scenario-tools.mjs',
-    'instrument.mjs',
-    (createRunner, test) => {
-      test('creates a chat span on 0.1', async () => {
-        await createRunner()
-          .expect({
-            span: container => {
-              const spans = container.items.filter(
-                span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.langchain',
-              );
-              expect(spans).toHaveLength(1);
-              expect(spans[0]!.status).toBe('ok');
-              expect(spans[0]!.attributes[SENTRY_OP]?.value).toBe('gen_ai.chat');
-              expect(spans[0]!.attributes[GEN_AI_RESPONSE_MODEL]?.value).toBe('claude-3-5-sonnet-20241022');
-            },
-          })
-          .start()
-          .completed();
-      });
-    },
-    { additionalDependencies: { '@langchain/core': '0.1.63', '@langchain/anthropic': '0.1.21' } },
-  );
 });

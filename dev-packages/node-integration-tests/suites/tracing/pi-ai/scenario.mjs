@@ -1,5 +1,6 @@
 import * as Sentry from '@sentry/node';
-import { createModels, Type } from '@earendil-works/pi-ai';
+import { Type } from '@earendil-works/pi-ai';
+import { createModels } from '@earendil-works/pi-ai/models';
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-works/pi-ai/providers/faux';
 
 // `pi-ai`'s faux provider scripts model responses in-process.

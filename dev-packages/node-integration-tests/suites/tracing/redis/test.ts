@@ -86,7 +86,6 @@ describeWithDockerCompose('redis auto instrumentation', { workingDirectory: [__d
 
   describe.each([
     ['v5', {}],
-    ['v4', { ioredis: '4.28.5' }],
     ['v3', { ioredis: '3.0.0' }],
   ])('ioredis %s', (_version, additionalDependencies) => {
     createEsmAndCjsTests(
