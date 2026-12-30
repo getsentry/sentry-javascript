@@ -1,6 +1,7 @@
 export { httpIntegration } from './integrations/http';
 export { awsLambdaWebIntegration } from './integrations/awsLambdaWeb';
 export { nativeNodeFetchIntegration } from './integrations/node-fetch';
+export { graphqlClientIntegration } from './integrations/graphqlClient';
 export { fsIntegration } from './integrations/fs';
 // oxlint-disable-next-line typescript/no-deprecated
 export { expressErrorHandler, setupExpressErrorHandler } from '@sentry/server-utils';

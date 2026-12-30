@@ -1,1 +1,1 @@
-export { graphqlClientIntegration } from '../integrations/graphqlClient';
+export { graphqlClientIntegration } from '@sentry/core';

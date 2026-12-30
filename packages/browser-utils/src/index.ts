@@ -59,7 +59,8 @@ export { fetch, setTimeout, clearCachedImplementation, getNativeImplementation }
 
 export { addXhrInstrumentationHandler, SENTRY_XHR_DATA_KEY } from './instrumentation/xhr';
 
-export { getBodyString, getFetchRequestArgBody, serializeFormData, parseXhrResponseHeaders } from './networkUtils';
+export { getBodyString, serializeFormData, parseXhrResponseHeaders } from './networkUtils';
+export { getFetchRequestArgBody } from '@sentry/core';
 
 export { resourceTimingToSpanAttributes } from './performance/resourceTiming';
 

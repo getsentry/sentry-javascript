@@ -136,6 +136,7 @@ export {
   withIsolationScope,
   withMonitor,
   withScope,
+  graphqlClientIntegration,
   supabaseIntegration,
   instrumentSupabaseClient,
   instrumentOpenAiClient,

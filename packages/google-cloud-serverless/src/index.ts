@@ -163,6 +163,7 @@ export {
   handleTunnelRequestIfMatched,
   isTunnelRequest,
   updateSpanName,
+  graphqlClientIntegration,
   supabaseIntegration,
   systemErrorIntegration,
   instrumentSupabaseClient,
