@@ -225,11 +225,10 @@ export function spanToStaticSpanJSON(span: Span): SpanJSON {
   };
 }
 
-/**
- * Get the name of a span. Use this instead of `spanToJSON(span).name`, which copies all attributes.
- */
+/** Get the name of a span. */
 export function getSpanName(span: Span & { _name?: string; name?: string }): string {
-  // `SentrySpan` has `_name`, OpenTelemetry spans have `name`
+  // `SentrySpan` has `_name`, OpenTelemetry spans have `name`.
+  // Each CDN bundle mangles `_name` on its own, so do not use this in integrations that have their own bundle.
   return span._name || span.name || '';
 }
 
