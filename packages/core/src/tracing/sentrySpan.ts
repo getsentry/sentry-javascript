@@ -2,6 +2,7 @@
 import { getClient, getCurrentScope } from '../currentScopes';
 import { DEBUG_BUILD } from '../debug-build';
 import {
+  SENTRY_CANCELLATION_REASON,
   SENTRY_PROFILE_ID,
   SENTRY_EXCLUSIVE_TIME,
   SENTRY_SEGMENT_NAME_SOURCE,
@@ -53,8 +54,10 @@ import { isStaticBeforeSendSpanCallback } from './spans/beforeSendSpan';
 import { captureSpan, captureStandaloneSpanWithStaticCallback } from './spans/captureSpan';
 import { createStreamedSpanEnvelope } from './spans/envelope';
 import { hasSpanStreamingEnabled } from './spans/hasSpanStreamingEnabled';
+import { SPAN_STATUS_ERROR, SPAN_STATUS_OK } from './spanstatus';
 import { getCapturedScopesOnSpan, spanIsTracerProviderSpan } from './utils';
 
+const CANCELLED = 'cancelled';
 const MAX_SPAN_COUNT = 1000;
 
 /**
@@ -228,7 +231,18 @@ export class SentrySpan implements Span {
     if (this._frozen) {
       return this;
     }
+    // A cancellation is not a failure, so it is stored as an attribute of an `ok` span.
+    if (value.code === SPAN_STATUS_ERROR && value.message === CANCELLED) {
+      this._status = { code: SPAN_STATUS_OK };
+      this._attributes[SENTRY_CANCELLATION_REASON] ??= CANCELLED;
+      return this;
+    }
+
     this._status = value;
+    // The last status wins, but a specific reason was set explicitly, so it stays.
+    if (this._attributes[SENTRY_CANCELLATION_REASON] === CANCELLED) {
+      this.setAttribute(SENTRY_CANCELLATION_REASON, undefined);
+    }
     return this;
   }
 
@@ -282,7 +296,10 @@ export class SentrySpan implements Span {
       parent_span_id: this._parentSpanId,
       span_id: this._spanId,
       start_timestamp: this._startTime,
-      status: getStatusMessage(this._status),
+      status:
+        this._attributes[SENTRY_CANCELLATION_REASON] && getSimpleStatus(this._status) === 'ok'
+          ? CANCELLED
+          : getStatusMessage(this._status),
       timestamp: this._endTime,
       trace_id: this._traceId,
       origin: this._attributes[SENTRY_ORIGIN] as SpanOrigin | undefined,

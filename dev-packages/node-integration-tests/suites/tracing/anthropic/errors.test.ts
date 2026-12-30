@@ -6,6 +6,7 @@ import {
   GEN_AI_RESPONSE_STREAMING,
   GEN_AI_RESPONSE_TEXT,
   GEN_AI_RESPONSE_TOOL_CALLS,
+  SENTRY_CANCELLATION_REASON,
   SENTRY_OP,
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
@@ -175,6 +176,14 @@ describe('Anthropic integration', () => {
               'stream-helper-abort': 'ok',
               'stream-helper-signal-timeout': 'error',
             });
+            const cancelledModels = spans
+              .filter(span => span.attributes[SENTRY_CANCELLATION_REASON]?.value === 'cancelled')
+              .map(span => span.attributes[GEN_AI_REQUEST_MODEL]?.value);
+            expect(cancelledModels.sort()).toEqual([
+              'abort-before-stream',
+              'abort-non-streaming',
+              'stream-helper-abort',
+            ]);
           },
         })
         .start()

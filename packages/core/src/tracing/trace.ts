@@ -7,7 +7,7 @@ import { getMainCarrier } from '../carrier';
 import { getClient, getCurrentScope, getIsolationScope, withScope } from '../currentScopes';
 import { DEBUG_BUILD } from '../debug-build';
 import type { Scope } from '../scope';
-import { SENTRY_SEGMENT_NAME_SOURCE, SENTRY_OP } from '@sentry/conventions/attributes';
+import { SENTRY_CANCELLATION_REASON, SENTRY_SEGMENT_NAME_SOURCE, SENTRY_OP } from '@sentry/conventions/attributes';
 import { SEMANTIC_ATTRIBUTE_SENTRY_SAMPLE_RATE } from '../semanticAttributes';
 import type { ClientOptions } from '../types/options';
 import type { SentrySpanArguments, Span, SpanTimeInput } from '../types/span';
@@ -31,7 +31,7 @@ import {
   getRootSpan,
   spanIsSampled,
   spanTimeInputToSeconds,
-  spanToStaticSpanJSON,
+  spanToJSON,
 } from '../utils/spanUtils';
 import { propagationContextFromHeaders, shouldContinueTrace } from '../utils/tracing';
 import { freezeDscOnSpan, getDynamicSamplingContextFromSpan } from './dynamicSamplingContext';
@@ -702,8 +702,8 @@ function runCallback<T>(span: Span, makeSpanActive: boolean, callback: () => T, 
         recordEscapedErrorSpan(error, span);
 
         // Only update the span status if it hasn't been changed yet, and the span is not yet finished
-        const { status } = spanToStaticSpanJSON(span);
-        if (span.isRecording() && status === 'ok') {
+        const { status, attributes } = spanToJSON(span);
+        if (span.isRecording() && status === 'ok' && !attributes[SENTRY_CANCELLATION_REASON]) {
           span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
         }
       },
