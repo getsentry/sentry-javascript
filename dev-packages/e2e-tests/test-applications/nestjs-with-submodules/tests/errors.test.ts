@@ -3,30 +3,6 @@ import { collectStreamedSpansUntilSegment, waitForError } from '@sentry-internal
 
 const APP_NAME = 'nestjs-with-submodules';
 
-// The filter gives `super.catch()` a new error, so only the host shows the SDK that both calls are for one exception.
-test('Sends a thrown string to Sentry only once when a catch-all filter gives super.catch() a new error', async ({
-  baseURL,
-}) => {
-  const mechanismTypes: (string | undefined)[] = [];
-
-  const nextErrorPromise = waitForError(APP_NAME, event => {
-    const exception = event.exception?.values?.[0];
-    if (exception?.value === 'This is a thrown string') {
-      mechanismTypes.push(exception.mechanism?.type);
-    }
-    return exception?.value === 'This is an exception with id after-string';
-  });
-
-  const response = await fetch(`${baseURL}/test-string-exception-super-filter`);
-  expect(response.status).toBe(500);
-
-  await fetch(`${baseURL}/flush`);
-  await fetch(`${baseURL}/test-exception/after-string`);
-  await nextErrorPromise;
-
-  expect(mechanismTypes).toEqual(['auto.middleware.nestjs.exception_filter']);
-});
-
 test('Sends an error to Sentry that a catch-all filter gets after the handler sent a 4xx response', async ({
   baseURL,
 }) => {

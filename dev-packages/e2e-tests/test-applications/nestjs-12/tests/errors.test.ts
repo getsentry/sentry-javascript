@@ -196,9 +196,9 @@ test('Global exception filter registered in main module is applied and exception
     message: 'This is a not found error handled by a catch-all filter',
   },
   {
-    filter: 'a catch-all filter that first calls its parent catch-all filter',
-    route: 'example-exception-child-catch-all-filter',
-    message: 'This is an exception handled by a child catch-all filter',
+    filter: 'the outer of two nested catch-all filters',
+    route: 'example-not-found-nested-catch-all-filters',
+    message: 'This is a not found error handled by nested catch-all filters',
   },
 ].forEach(({ filter, route, message }) => {
   test(`Does not send errors to Sentry that ${filter} answers with a 4xx status`, async ({ baseURL }) => {

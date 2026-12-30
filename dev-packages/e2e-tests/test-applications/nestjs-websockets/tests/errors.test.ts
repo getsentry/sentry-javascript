@@ -45,28 +45,6 @@ test('Automatically captures unexpected errors in WebSocket gateway handlers', a
   socket.disconnect();
 });
 
-// The hook on the WebSocket default filter gets no host, so only the exception shows the SDK that the filter reports it.
-test('Sends an error to Sentry once if a catch-all filter gives it to super.catch()', async ({ baseURL }) => {
-  const errorPromise = waitForError('nestjs-websockets', event => {
-    return event.exception?.values?.[0]?.value === 'This is an exception handled by a WebSocket catch-all filter';
-  });
-
-  const socket = io(baseURL!);
-  await new Promise<void>(resolve => socket.on('connect', resolve));
-
-  socket.emit('test-exception-catch-all-filter', {});
-
-  const error = await errorPromise;
-
-  expect(error.exception?.values).toHaveLength(1);
-  expect(error.exception?.values?.[0]?.mechanism).toEqual({
-    handled: false,
-    type: 'auto.middleware.nestjs.exception_filter',
-  });
-
-  socket.disconnect();
-});
-
 test('Captures an unexpected error in a context that is not HTTP, RPC or WebSocket', async ({ baseURL }) => {
   const errorPromise = waitForError('nestjs-websockets', event => {
     return event.exception?.values?.[0]?.value === 'This is an exception in an external context';

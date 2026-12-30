@@ -1,3 +1,8 @@
-export class ExampleNotFoundError extends Error {}
-
-export class ExampleRedirectError extends Error {}
+export class ExampleStatusError extends Error {
+  constructor(
+    message: string,
+    readonly responseStatus: number,
+  ) {
+    super(message);
+  }
+}

@@ -8,14 +8,9 @@ import { DEBUG_BUILD } from '../debug-build';
 import { filterReportsExceptions, isExpectedError, registerIntrinsicException } from '../helpers';
 import { registerCronMonitor } from './cron-monitoring';
 import type { AnyFn } from './helpers';
-import { getContextType, isWrapped, markWrapped, setNestScheduleVersion } from './helpers';
+import { isWrapped, markWrapped, setNestScheduleVersion } from './helpers';
 import type { CatchTarget, InjectableTarget, MinimalNestJsExecutionContext } from './types';
-import {
-  isHostReportedByCatchAllFilter,
-  isInCatchAllFilterFor,
-  patchCatchTarget,
-  patchInjectableTarget,
-} from './wrap-components';
+import { isCatchAllFilterHost, patchCatchTarget, patchInjectableTarget } from './wrap-components';
 import {
   extractQueueName,
   MECHANISM_INTERVAL,
@@ -144,7 +139,8 @@ type DefaultFilterMechanism = Pick<Mechanism, 'type' | 'data'>;
 
 /** The mechanism for an exception in a context that is not HTTP, RPC or WebSocket (`ExternalExceptionFilter`). */
 function getExternalContextMechanism(args: unknown[]): DefaultFilterMechanism {
-  const contextType = getContextType(args[1]);
+  const host = args[1];
+  const contextType = isObjectLike(host) && typeof host.getType === 'function' ? host.getType() : undefined;
   if (typeof contextType !== 'string') {
     return { type: 'auto.function.nestjs.default_filter' };
   }
@@ -178,8 +174,7 @@ function subscribeDefaultFilterChannel(
         if (
           isExpectedError(exception) ||
           filterReportsExceptions(data.self) ||
-          isInCatchAllFilterFor(data.arguments) ||
-          data.arguments.some(isHostReportedByCatchAllFilter) ||
+          data.arguments.some(isCatchAllFilterHost) ||
           shouldIgnore(data.self, exception)
         ) {
           return;

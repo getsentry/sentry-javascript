@@ -1,6 +1,6 @@
 import { BadRequestException, UseFilters } from '@nestjs/common';
 import { Query, Resolver } from '@nestjs/graphql';
-import { ExampleCapturedLoggingFilter, ExampleLoggingFilter } from './example-logging.filter';
+import { ExampleLoggingFilter } from './example-logging.filter';
 
 @Resolver()
 export class AppResolver {
@@ -23,11 +23,5 @@ export class AppResolver {
   @UseFilters(ExampleLoggingFilter)
   stringError(): string {
     throw 'This is a thrown string';
-  }
-
-  @Query(() => String)
-  @UseFilters(ExampleCapturedLoggingFilter)
-  capturedStringError(): string {
-    throw 'This is a captured string';
   }
 }

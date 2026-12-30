@@ -1,7 +1,6 @@
-import { IntrinsicException, UseFilters } from '@nestjs/common';
+import { IntrinsicException } from '@nestjs/common';
 import { SubscribeMessage, WebSocketGateway, WsException } from '@nestjs/websockets';
 import * as Sentry from '@sentry/nestjs';
-import { ExampleCatchAllFilter } from './example-catch-all.filter.js';
 
 // A minifier renames classes, so the SDK must not depend on the name of `IntrinsicException`.
 Object.defineProperty(IntrinsicException, 'name', { value: 'a' });
@@ -13,12 +12,6 @@ export class AppGateway {
   @SubscribeMessage('test-exception')
   handleTestException() {
     throw new Error('This is an exception in a WebSocket handler');
-  }
-
-  @UseFilters(ExampleCatchAllFilter)
-  @SubscribeMessage('test-exception-catch-all-filter')
-  handleTestExceptionCatchAllFilter() {
-    throw new Error('This is an exception handled by a WebSocket catch-all filter');
   }
 
   @SubscribeMessage('test-ws-exception')

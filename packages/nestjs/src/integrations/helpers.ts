@@ -153,11 +153,6 @@ export function isTargetPatched(target: object, flag: 'sentryPatchedInjectable' 
   return false;
 }
 
-/** The context type of an `ArgumentsHost`, such as `http`, `rpc`, `ws` or `graphql`. */
-export function getContextType(host: unknown): unknown {
-  return isObjectLike(host) && typeof host.getType === 'function' ? host.getType() : undefined;
-}
-
 /** Origin for the app-creation / request-context / request-handler HTTP spans. */
 export const HTTP_ORIGIN = 'auto.http.nestjs';
 
