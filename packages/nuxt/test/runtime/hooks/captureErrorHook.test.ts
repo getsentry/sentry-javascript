@@ -135,6 +135,17 @@ describe.each(h3Majors)('sentryCaptureErrorHook - $name', ({ httpError, wrapThro
     });
   });
 
+  it('captures a thrown error without a stack that h3 wraps', async () => {
+    const error = wrapThrownError(Object.assign(new TypeError('Upstream request failed'), { stack: undefined }));
+
+    await sentryCaptureErrorHook(error, mockErrorContext);
+
+    expect(SentryCore.captureException).toHaveBeenCalledWith(error, {
+      captureContext: { contexts: { nuxt: { test: 'context' } } },
+      mechanism: { handled: false, type: 'auto.function.nuxt.nitro' },
+    });
+  });
+
   it('should capture HTTP errors with 5xx status codes', async () => {
     const error = httpError('Server error', 500);
 
