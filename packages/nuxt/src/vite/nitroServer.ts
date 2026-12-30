@@ -119,7 +119,8 @@ export function addRouteNamePlugin(nuxt: Nuxt, serverApi: Exclude<ServerApi, 'nu
     );
 
     // Not in `nitro:init`: Nuxt can replace the route rules after it, for example for inline route rules of pages.
-    nitro.hooks.hook('build:before', addRouteToProxyRules);
+    // Nitro v2 has `build:before` only from 2.11 on, and Nitro v3 deprecates `rollup:before`.
+    nitro.hooks.hook(serverApi === 'nitro3' ? 'build:before' : 'rollup:before', addRouteToProxyRules);
   });
 }
 

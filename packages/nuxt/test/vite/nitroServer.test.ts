@@ -93,7 +93,6 @@ describe('setupNitroServer', () => {
     expect(addNitroPluginMock).toHaveBeenNthCalledWith(4, './runtime/plugins/storage-legacy.server');
     expect(addTemplateMock).not.toHaveBeenCalled();
     expect(nitro.hooks.hook).toHaveBeenCalledTimes(2);
-    expect(nitro.hooks.hook).toHaveBeenCalledWith('build:before', expect.any(Function));
     expect(nitro.hooks.hook).toHaveBeenCalledWith('rollup:before', expect.any(Function));
   });
 
@@ -105,7 +104,6 @@ describe('setupNitroServer', () => {
     callHook('nitro:init', nitro);
 
     expect(nitro.hooks.hook).toHaveBeenCalledTimes(3);
-    expect(nitro.hooks.hook).toHaveBeenCalledWith('build:before', expect.any(Function));
     expect(nitro.hooks.hook).toHaveBeenCalledWith('rollup:before', expect.any(Function));
     expect(nitro.hooks.hook).toHaveBeenCalledWith('close', expect.any(Function));
   });
