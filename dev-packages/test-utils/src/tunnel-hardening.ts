@@ -132,8 +132,9 @@ export const EXPECTED_TUNNEL_OUTCOMES: Record<string, string> = {
   'invalid JSON header': '400',
   'dsn is an object': '400',
   '__proto__ header': '400',
-  // A browser compresses item payloads, never the whole envelope.
-  'gzip encoded': '400',
+  // The browser SDK gzips envelopes to the managed tunnel.
+  'gzip encoded': '200',
+  'gzip header, plain body': '400',
   'dsn not allowed': '403',
   'other allowed dsn on this path': '500',
   '2MB body': '200',

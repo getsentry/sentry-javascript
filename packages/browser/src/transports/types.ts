@@ -9,7 +9,7 @@ export interface BrowserTransportOptions extends BaseTransportOptions {
    *
    * The header makes cross-origin requests send a CORS preflight, so the DSN host must allow `Content-Encoding`. Sentry
    * and self-hosted Relay do, but a proxy in front of them may not. With `tunnel`, the tunnel must accept gzipped
-   * envelopes.
+   * envelopes, which the SDK's own tunnel handlers do.
    *
    * Defaults to `false`.
    */
