@@ -84,6 +84,27 @@ async function postAndLeave(
   socket.destroy();
 }
 
+/**
+ * A Sentry ingest that refuses every envelope without reading its body.
+ */
+async function startRefusingIngest(): Promise<{ port: number; close(): Promise<void> }> {
+  const server = http.createServer((request, response) => {
+    request.pause();
+    response.writeHead(403);
+    response.end('refused');
+  });
+  await new Promise<void>(resolve => server.listen(0, resolve));
+
+  return {
+    port: (server.address() as AddressInfo).port,
+    close: () =>
+      new Promise(resolve => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      }),
+  };
+}
+
 function makeEnvelope(dsn: string, message: string): string {
   return [JSON.stringify({ dsn }), JSON.stringify({ type: 'event' }), JSON.stringify({ message })].join('\n');
 }
@@ -150,6 +171,36 @@ describe('managed tunnel', () => {
         await vi.waitUntil(() => ingest.brokenUploads > 0, { timeout: 5_000 });
         expect(ingest.delivered).toEqual([]);
       } finally {
+        runner.sendSignal('SIGTERM');
+        await ingest.close();
+      }
+    });
+
+    test('frees the keep-alive connection when Sentry refuses a large envelope before reading it', async () => {
+      const ingest = await startRefusingIngest();
+      const dsn = `http://public@localhost:${ingest.port}/1337`;
+      const runner = createRunner()
+        .withEnv({ INGEST_PORT: String(ingest.port) })
+        .start();
+      const envelope = makeEnvelope(dsn, 'a'.repeat(4_000_000));
+      let socket: net.Socket | undefined;
+
+      try {
+        expect(await runner.makeRequest<string>('get', '/')).toBe('app');
+        socket = net.connect(runner.getPort()!, 'localhost');
+        let answers = '';
+        socket.on('data', chunk => (answers += chunk));
+
+        socket.write(
+          `POST ${getTunnelPath(dsn)} HTTP/1.1\r\nHost: localhost\r\nContent-Length: ${Buffer.byteLength(envelope)}\r\n\r\n${envelope}`,
+        );
+        await vi.waitUntil(() => answers.includes('refused'), { timeout: 5_000 });
+        socket.write('GET / HTTP/1.1\r\nHost: localhost\r\n\r\n');
+
+        // Well below the 30 seconds after which the forward times out, which frees the connection too.
+        await vi.waitUntil(() => answers.includes('HTTP/1.1 200'), { timeout: 5_000 });
+      } finally {
+        socket?.destroy();
         runner.sendSignal('SIGTERM');
         await ingest.close();
       }
