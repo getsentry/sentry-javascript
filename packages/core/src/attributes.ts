@@ -185,7 +185,7 @@ function estimatePrimitiveSizeInBytes(value: Primitive): number {
  *  - Relay currently only supports arrays consisting of primitive values. Attributes with non-conforming arrays are dropped by Relay, so runtime type validation in the SDK is unnecessary.
  *  - Objects are not supported yet and product support is still TBD.
  */
-function getTypedAttributeValue(value: unknown): TypedAttributeValue | undefined {
+function getTypedAttributeValue(value: unknown): TypedAttributeValue | void {
   if (Array.isArray(value)) {
     return { value, type: 'array' };
   }
@@ -209,6 +209,4 @@ function getTypedAttributeValue(value: unknown): TypedAttributeValue | undefined
     // Therefore, we ignore it.
     return { value, type: primitiveType };
   }
-
-  return undefined;
 }
