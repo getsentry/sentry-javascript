@@ -185,8 +185,8 @@ describe('wrapExports', () => {
     );
 
     expect(output).toContain(
-      'export * from \'./a\';\nimport * as __SENTRY_STAR_0__ from "./a";\n' +
-        'export * from \'./b\';\nimport * as __SENTRY_STAR_1__ from "./b";',
+      "export * from './a';\nimport * as __SENTRY_STAR_0__ from './a';\n" +
+        "export * from './b';\nimport * as __SENTRY_STAR_1__ from './b';",
     );
     expect(output).toContain('var namespaces = [__SENTRY_STAR_0__, __SENTRY_STAR_1__];');
     expect(output).toContain(
@@ -202,8 +202,10 @@ describe('wrapExports', () => {
   it('keeps the source of `export *` after the imports that come before it', () => {
     const { output } = rewrite("import './setup';\nexport * from './handlers';");
 
-    expect(output.indexOf("import './setup';")).toBeLessThan(output.indexOf('from "./handlers";'));
-    expect(output.indexOf("import './setup';")).toBeLessThan(output.indexOf("from './handlers';"));
+    expect(output.indexOf("import './setup';")).toBeLessThan(
+      output.indexOf("import * as __SENTRY_STAR_0__ from './handlers';"),
+    );
+    expect(output.indexOf("import './setup';")).toBeLessThan(output.indexOf("export * from './handlers';"));
   });
 
   it('adds nothing for `export *` when the module exports every name itself', () => {

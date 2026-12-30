@@ -1,3 +1,4 @@
+import { stringifyForCodeInjection } from '@sentry/core';
 import type { ExportAllNode, ExportDefaultNode, ExportNamedNode, IdentifierNode, ProgramBody } from './ast';
 import { declaredNames, exportedName, isCallToMethod, isTypeOnlyExport } from './ast';
 import { isCommonJsModule, wrapCommonJsExports } from './commonjs';
@@ -175,8 +176,9 @@ function wrapStarExports(
   // Each import goes next to its `export *`. Modules run in the order of
   // the statements that load them, so the source still runs in its turn.
   const namespaces = starExports.map((node, index) => {
+    const sourceLiteral = node.source && state.original.slice(node.source.start, node.source.end);
     const namespace = `__SENTRY_STAR_${index}__`;
-    state.insert(node.end, `\nimport * as ${namespace} from ${JSON.stringify(node.source?.value)};`);
+    state.insert(node.end, `\nimport * as ${namespace} from ${sourceLiteral};`);
     return namespace;
   });
 
@@ -196,7 +198,7 @@ function __SENTRY_STAR_EXPORT__(name) {
     const original = `__SENTRY_STAR_${name}__`;
     const wrappedName = `__SENTRY_WRAPPED_${name}__`;
     state.append(
-      `const ${original} = __SENTRY_STAR_EXPORT__(${JSON.stringify(name)});\n` +
+      `const ${original} = __SENTRY_STAR_EXPORT__(${stringifyForCodeInjection(name)});\n` +
         `const ${wrappedName} = ${wrap(original)};\n` +
         `export { ${wrappedName} as ${name} };\n`,
     );

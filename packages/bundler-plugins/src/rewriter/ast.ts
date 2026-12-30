@@ -57,7 +57,7 @@ export interface ExportNamedNode extends BaseNode {
 }
 
 export interface ExportAllNode extends BaseNode {
-  source?: { value?: unknown };
+  source?: BaseNode & { value?: unknown };
   exported?: NameNode | null;
   exportKind?: string;
 }

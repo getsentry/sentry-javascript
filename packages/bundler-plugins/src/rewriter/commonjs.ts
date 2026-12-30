@@ -1,3 +1,4 @@
+import { stringifyForCodeInjection } from '@sentry/core';
 import type { MemberExpressionNode, ProgramBody } from './ast';
 import { walk } from './ast';
 import type { WrapExpression } from './exports';
@@ -55,7 +56,7 @@ export function wrapCommonJsExports(state: RewriteState, wrappers: ReadonlyMap<s
   }
   for (const [name, wrap] of wrappers) {
     if (name === 'default') continue;
-    const key = JSON.stringify(name);
+    const key = stringifyForCodeInjection(name);
     lines.push(`  if (${key} in ${exported}) ${set}(${key}, ${wrap(`${exported}[${key}]`)});`);
   }
 
