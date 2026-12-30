@@ -15,7 +15,6 @@ import {
 import type { InstrumentedMethodEntry } from '../core/utils';
 import {
   buildMethodPath,
-  extractSystemInstructions,
   getErrorStatus,
   getGenAiSpanOp,
   getRequestSignal,
@@ -115,6 +114,12 @@ export function addRequestAttributes(span: Span, params: Record<string, unknown>
     return;
   }
 
+  // System messages in the chat history stay in the input messages, only the separate `instructions` are recorded here.
+  // A Responses call can take `instructions` without `input`, e.g. with `previous_response_id`.
+  if (typeof params.instructions === 'string' && params.instructions) {
+    span.setAttribute(GEN_AI_SYSTEM_INSTRUCTIONS, JSON.stringify([{ type: 'text', content: params.instructions }]));
+  }
+
   const src = 'input' in params ? params.input : 'messages' in params ? params.messages : undefined;
 
   if (!src) {
@@ -125,13 +130,7 @@ export function addRequestAttributes(span: Span, params: Record<string, unknown>
     return;
   }
 
-  const { systemInstructions, filteredMessages } = extractSystemInstructions(src);
-
-  if (systemInstructions) {
-    span.setAttribute(GEN_AI_SYSTEM_INSTRUCTIONS, systemInstructions);
-  }
-
-  span.setAttribute(GEN_AI_INPUT_MESSAGES, stringify(filteredMessages));
+  span.setAttribute(GEN_AI_INPUT_MESSAGES, stringify(src));
 }
 
 /**

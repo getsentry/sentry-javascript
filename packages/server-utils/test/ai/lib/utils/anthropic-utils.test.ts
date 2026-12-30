@@ -46,84 +46,40 @@ describe('anthropic-ai-utils', () => {
   });
 
   describe('messagesFromParams', () => {
-    it('includes system message in messages list', () => {
+    it('looks to params.input ahead of params.messages', () => {
       expect(
         messagesFromParams({
+          input: [{ role: 'user', content: 'input' }],
           messages: [{ role: 'user', content: 'hello' }],
-          system: 'You are a friendly robot awaiting a greeting.',
         }),
-      ).toStrictEqual([
-        { role: 'system', content: 'You are a friendly robot awaiting a greeting.' },
+      ).toStrictEqual([{ role: 'user', content: 'input' }]);
+    });
+
+    it('wraps non-array messages in a list', () => {
+      expect(messagesFromParams({ messages: { role: 'user', content: 'hello' } })).toStrictEqual([
         { role: 'user', content: 'hello' },
       ]);
     });
+  });
 
-    it('includes the text of system blocks as one system message', () => {
+  describe('getMessagesAttributes', () => {
+    it('records the system parameter as system instructions, apart from the input messages', () => {
       expect(
-        messagesFromParams({
+        getMessagesAttributes({
           messages: [{ role: 'user', content: 'hello' }],
           system: [
             { type: 'text', text: 'Be brief.' },
             { type: 'text', text: 'Be kind.', cache_control: { type: 'ephemeral' } },
           ],
         }),
-      ).toStrictEqual([
-        { role: 'system', content: 'Be brief.\nBe kind.' },
-        { role: 'user', content: 'hello' },
-      ]);
-    });
-
-    it('looks to params.input ahead of params.messages', () => {
-      expect(
-        messagesFromParams({
-          input: [{ role: 'user', content: 'input' }],
-          messages: [{ role: 'user', content: 'hello' }],
-          system: 'You are a friendly robot awaiting a greeting.',
-        }),
-      ).toStrictEqual([
-        { role: 'system', content: 'You are a friendly robot awaiting a greeting.' },
-        { role: 'user', content: 'input' },
-      ]);
-    });
-
-    it('includes system message along with non-array messages', () => {
-      expect(
-        messagesFromParams({
-          messages: { role: 'user', content: 'hello' },
-          system: 'You are a friendly robot awaiting a greeting.',
-        }),
-      ).toStrictEqual([
-        { role: 'system', content: 'You are a friendly robot awaiting a greeting.' },
-        { role: 'user', content: 'hello' },
-      ]);
-    });
-
-    it('includes system message if no other messages', () => {
-      expect(
-        messagesFromParams({
-          system: 'You are a friendly robot awaiting a greeting.',
-        }),
-      ).toStrictEqual([{ role: 'system', content: 'You are a friendly robot awaiting a greeting.' }]);
-    });
-
-    it('returns messages if no system message', () => {
-      expect(
-        messagesFromParams({
-          messages: [{ role: 'user', content: 'hello' }],
-        }),
-      ).toStrictEqual([{ role: 'user', content: 'hello' }]);
-    });
-  });
-
-  describe('getMessagesAttributes', () => {
-    it('returns the input messages attribute', () => {
-      expect(getMessagesAttributes([{ role: 'user', content: 'hello, world' }])).toStrictEqual({
-        'gen_ai.input.messages': '[{"role":"user","content":"hello, world"}]',
+      ).toStrictEqual({
+        'gen_ai.system_instructions': '[{"type":"text","content":"Be brief.\\nBe kind."}]',
+        'gen_ai.input.messages': '[{"role":"user","content":"hello"}]',
       });
     });
 
-    it('ignores empty array', () => {
-      expect(getMessagesAttributes([])).toStrictEqual({});
+    it('ignores empty messages', () => {
+      expect(getMessagesAttributes({ messages: [] })).toStrictEqual({});
     });
   });
 });

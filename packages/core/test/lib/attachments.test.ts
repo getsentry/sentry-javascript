@@ -22,11 +22,11 @@ describe('Attachments', () => {
       transport: () =>
         createTransport({ recordDroppedEvent: () => undefined }, async req => {
           const [, items] = parseEnvelope(req.body);
-          expect(items.length).toEqual(2);
+          expect(items).toHaveLength(2);
           // Second envelope item should be the attachment
           expect(items[1][0]).toEqual({ type: 'attachment', length: 50000, filename: 'empty.bin' });
           expect(items[1][1]).toBeInstanceOf(Uint8Array);
-          expect((items[1][1] as Uint8Array).length).toEqual(50_000);
+          expect(items[1][1] as Uint8Array).toHaveLength(50_000);
           return {};
         }),
     });

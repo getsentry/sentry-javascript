@@ -606,11 +606,11 @@ describe('SentrySpan', () => {
       span.setAttribute('str', 'bar');
 
       // length 2 because `sentry.origin` is always set by default
-      expect(Object.keys(span['_attributes']).length).toEqual(2);
+      expect(Object.keys(span['_attributes'])).toHaveLength(2);
 
       span.setAttribute('str', undefined);
 
-      expect(Object.keys(span['_attributes']).length).toEqual(1);
+      expect(Object.keys(span['_attributes'])).toHaveLength(1);
     });
 
     it('disallows invalid attribute types', () => {
@@ -692,11 +692,11 @@ describe('SentrySpan', () => {
       span.setAttribute('str', 'bar');
 
       // length 2 because `sentry.origin` is always set by default
-      expect(Object.keys(span['_attributes']).length).toEqual(2);
+      expect(Object.keys(span['_attributes'])).toHaveLength(2);
 
       span.setAttributes({ str: undefined });
 
-      expect(Object.keys(span['_attributes']).length).toEqual(1);
+      expect(Object.keys(span['_attributes'])).toHaveLength(1);
     });
   });
 

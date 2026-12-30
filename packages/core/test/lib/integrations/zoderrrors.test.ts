@@ -241,7 +241,7 @@ describe('flattenIssue()', () => {
     `);
 
     const issues = zodError.issues;
-    expect(issues.length).toBe(2);
+    expect(issues).toHaveLength(2);
 
     // Format it for use in Sentry
     expect(issues.map(flattenIssue)).toMatchInlineSnapshot(`
@@ -333,7 +333,7 @@ describe('flattenIssue()', () => {
     `);
 
     const issues = zodError.issues;
-    expect(issues.length).toBe(1);
+    expect(issues).toHaveLength(1);
 
     // Format it for use in Sentry
     const iss = issues[0];

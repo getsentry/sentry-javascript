@@ -174,7 +174,8 @@ export class Scope {
 
   // NOTE: Any field which gets added here should get added not only to the constructor but also to the `clone` method.
 
-  public constructor() {
+  /** @param propagationContext - @internal Set by `clone()`, so that forking a scope does not generate unused IDs. */
+  public constructor(propagationContext?: PropagationContext) {
     this._notifyingListeners = false;
     this._scopeListeners = [];
     this._eventProcessors = [];
@@ -187,17 +188,19 @@ export class Scope {
     this._contexts = {};
     this._sdkProcessingMetadata = {};
     addNonEnumerableProperty(this, 'refs', {});
-    this._propagationContext = {
-      traceId: generateTraceId(),
-      sampleRand: safeMathRandom(),
-    };
+    this._propagationContext = propagationContext
+      ? { ...propagationContext }
+      : {
+          traceId: generateTraceId(),
+          sampleRand: safeMathRandom(),
+        };
   }
 
   /**
    * Clone all data from this scope into a new scope.
    */
   public clone(): Scope {
-    const newScope = new Scope();
+    const newScope = new Scope(this._propagationContext);
     newScope._breadcrumbs = [...this._breadcrumbs];
     newScope._tags = { ...this._tags };
     newScope._attributes = { ...this._attributes };
@@ -219,7 +222,6 @@ export class Scope {
     newScope._eventProcessors = [...this._eventProcessors];
     newScope._attachments = [...this._attachments];
     newScope._sdkProcessingMetadata = { ...this._sdkProcessingMetadata };
-    newScope._propagationContext = { ...this._propagationContext };
     newScope._client = this._client;
     newScope._lastEventId = this._lastEventId;
     newScope._conversationId = this._conversationId;

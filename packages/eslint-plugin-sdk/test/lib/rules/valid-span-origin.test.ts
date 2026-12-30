@@ -25,6 +25,8 @@ describe('valid-span-origin', () => {
         { code: "const SEMANTIC_ATTRIBUTE_SENTRY_ORIGIN = 'sentry.origin';" },
         { code: "const ORIGINAL_ENTRY_QUERY = '?sentry-cloudflare-original';" },
         { code: 'const ORIGIN = `auto.${op}.angular`;' },
+        { code: "({ [SENTRY_ORIGIN]: 'auto.ui.angular' });" },
+        { code: "({ [SENTRY_ORIGIN]: 'auto' });" },
       ],
       invalid: [
         {
@@ -38,6 +40,10 @@ describe('valid-span-origin', () => {
         {
           code: "({ 'sentry.origin': 'node.http' });",
           errors: [{ messageId: 'badFormat' }],
+        },
+        {
+          code: "({ [SENTRY_ORIGIN]: 'auto.kafkajs.producer' });",
+          errors: [{ messageId: 'badCategory', data: { origin: 'auto.kafkajs.producer', category: 'kafkajs' } }],
         },
         {
           code: "span.setAttribute('sentry.origin', 'auto.http..node');",
