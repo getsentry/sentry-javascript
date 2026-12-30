@@ -98,7 +98,12 @@ function trackCommand(command: RedisCommand): void {
     settle({ result });
   };
   command.reject = error => {
-    callerContext.runInAsyncScope(reject, command, error);
+    try {
+      callerContext.runInAsyncScope(reject, command, error);
+    } catch {
+      // workerd throws if the reply arrives in another request than the one that created the command.
+      reject.call(command, error);
+    }
     // ioredis 5 replaces the promise of a script command with one that sends the script again after this error. The app
     // does not see the error, and the second command has its own span.
     const isRetriedScript = command.promise !== promise && String(error).includes('NOSCRIPT');
