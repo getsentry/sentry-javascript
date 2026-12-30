@@ -237,6 +237,16 @@ test.describe('middleware bound with exclude()', () => {
   });
 });
 
+test('middleware that extends a class of the same name receives only one span', async ({ baseURL }) => {
+  const spansPromise = collectStreamedSpansUntilSegment(APP_NAME, 'GET /test-middleware-same-name');
+
+  const response = await fetch(`${baseURL}/test-middleware-same-name`);
+  expect(response.status).toBe(200);
+
+  const spans = await spansPromise;
+  expect(spans.filter(span => span.name === 'SameNameMiddleware')).toHaveLength(1);
+});
+
 test('API route trace includes nest middleware span. Spans created in and after middleware are nested correctly', async ({
   baseURL,
 }) => {
