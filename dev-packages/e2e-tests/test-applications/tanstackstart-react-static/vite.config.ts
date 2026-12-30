@@ -20,6 +20,7 @@ export default defineConfig({
       org: process.env.E2E_TEST_SENTRY_ORG_SLUG,
       project: process.env.E2E_TEST_SENTRY_PROJECT,
       authToken: process.env.E2E_TEST_AUTH_TOKEN,
+      autoInstrument: { globalMiddleware: true, serverEntry: true },
       debug: true,
     }),
   ],

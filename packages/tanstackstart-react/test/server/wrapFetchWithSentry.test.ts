@@ -95,6 +95,30 @@ describe('wrapFetchWithSentry', () => {
     },
   );
 
+  it('instruments a request once when an entry and the handler it calls are both wrapped', async () => {
+    const html = '<head></head>';
+    const fetchFn = vi.fn(() => new Response(html, { headers: { 'content-type': 'text/html' } }));
+    const handler = wrapFetchWithSentry({ fetch: fetchFn });
+    const serverEntry = wrapFetchWithSentry({ fetch: (request, opts) => handler.fetch(request, opts) });
+    const request = new Request('http://localhost:3000/page');
+
+    await serverEntry.fetch(request);
+    expect(getTraceMetaTagsSpy).toHaveBeenCalledTimes(1);
+    expect(flushIfServerlessSpy).toHaveBeenCalledTimes(1);
+
+    await handler.fetch(request);
+    expect(getTraceMetaTagsSpy).toHaveBeenCalledTimes(2);
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['a function', () => new Response('ok')],
+    ['undefined', undefined],
+    ['a frozen entry', Object.freeze({ fetch: () => new Response('ok') })],
+  ])('returns %s as it is', (_name, entry) => {
+    expect(wrapFetchWithSentry(entry as never)).toBe(entry);
+  });
+
   it('does not inject meta tags into server function responses', async () => {
     const mockResponse = new Response('<head></head><body></body>', {
       headers: new Headers({ 'content-type': 'text/html; charset=utf-8' }),

@@ -134,9 +134,10 @@ function getRouterBasePathFromViteBase(base: string | undefined): string | undef
   return base && !/^[a-z][a-z\d+.-]*:/i.test(base) && !base.startsWith('//') ? base : undefined;
 }
 
-const SDK_PACKAGE = '@sentry/tanstackstart-react';
+export const SDK_PACKAGE = '@sentry/tanstackstart-react';
 const SERVER_ENTRY_ALIAS = 'virtual:tanstack-start-server-entry';
 const ORIGINAL_SERVER_ENTRY_QUERY = '?sentry-tunnel-original';
+export const ORIGINAL_SERVER_ENTRY_ID = /\?sentry-tunnel-original(?:&|$)/;
 const RELEASE_MODULE_ID = 'virtual:sentry-tanstackstart-release';
 const RESOLVED_RELEASE_MODULE_ID = `\0${RELEASE_MODULE_ID}`;
 // The default entry is used directly when the app has no `src/server.ts`, and by Cloudflare's `main`.
@@ -147,16 +148,20 @@ const DEFAULT_SERVER_ENTRY = /\/react-start\/dist\/(?:plugin\/)?default-entry\/(
  * then answers the tunnel requests before Start's own request middleware and routing.
  *
  * With a `release`, the server entry also sets it for the server SDK and writes it into each page for the client SDK.
+ *
+ * With `wrapDefaultEntry`, the default entry of an app without a server entry of its own gets `wrapFetchWithSentry`.
  */
 export function makeServerEntryTunnelPlugin(
   tunnelRoute: TunnelRouteOptions | undefined,
   getBasePath: () => string,
   release?: string,
+  wrapDefaultEntry?: boolean,
 ): Plugin {
   const normalizedTunnelOptions = tunnelRoute ? normalizeTunnelRouteOptions(tunnelRoute) : undefined;
   const tunnelOptions = normalizedTunnelOptions ? stringifyForCodeInjection(normalizedTunnelOptions) : 'undefined';
   const serverEntryIds = new Set<string>();
   let root = '';
+  let appUsesDefaultEntry = false;
 
   return {
     name: 'sentry-tanstackstart-server-entry-tunnel',
@@ -169,7 +174,9 @@ export function makeServerEntryTunnelPlugin(
       const aliases = Array.isArray(config.resolve.alias) ? config.resolve.alias : [];
       const serverEntry = aliases.find(alias => alias.find === SERVER_ENTRY_ALIAS);
       if (serverEntry) {
-        serverEntryIds.add(normalizePath(serverEntry.replacement));
+        const serverEntryId = normalizePath(serverEntry.replacement);
+        serverEntryIds.add(serverEntryId);
+        appUsesDefaultEntry = DEFAULT_SERVER_ENTRY.test(serverEntryId);
       }
     },
     // `vite dev` takes each request in this process and passes it on to where the server entry runs, so its
@@ -187,7 +194,8 @@ export function makeServerEntryTunnelPlugin(
       }
 
       const normalizedId = normalizePath(id);
-      if (!serverEntryIds.has(normalizedId) && !DEFAULT_SERVER_ENTRY.test(normalizedId)) {
+      const isDefaultEntry = DEFAULT_SERVER_ENTRY.test(normalizedId);
+      if (!serverEntryIds.has(normalizedId) && !isDefaultEntry) {
         return null;
       }
 
@@ -200,19 +208,30 @@ export function makeServerEntryTunnelPlugin(
 
       const setTunnelRoute = `setTunnelRoute(${tunnelOptions}, ${stringifyForCodeInjection(getBasePath())});\n`;
 
-      if (!release) {
-        return `import { setTunnelRoute } from ${stringifyForCodeInjection(sdk)};
-export * from ${original};
+      const sdkImports = ['setTunnelRoute'];
+      let defaultExport = 'serverEntry';
+      if (wrapDefaultEntry && appUsesDefaultEntry && isDefaultEntry) {
+        sdkImports.unshift('wrapFetchWithSentry');
+        defaultExport = `wrapFetchWithSentry(${defaultExport})`;
+      }
+      if (release) {
+        sdkImports.unshift('_INTERNAL_addReleaseMetaTag as addReleaseMetaTag');
+        defaultExport = `addReleaseMetaTag(${defaultExport}, ${stringifyForCodeInjection(release)})`;
+      }
+
+      // The release module comes first, so the release is set when the original entry initializes the SDK.
+      const releaseImport = release ? `import ${stringifyForCodeInjection(RELEASE_MODULE_ID)};\n` : '';
+      const sdkImport = `import { ${sdkImports.join(', ')} } from ${stringifyForCodeInjection(sdk)};\n`;
+
+      if (defaultExport === 'serverEntry') {
+        return `${sdkImport}export * from ${original};
 export { default } from ${original};
 ${setTunnelRoute}`;
       }
 
-      // The release module comes first, so the release is set when the original entry initializes the SDK.
-      return `import ${stringifyForCodeInjection(RELEASE_MODULE_ID)};
-import { _INTERNAL_addReleaseMetaTag as addReleaseMetaTag, setTunnelRoute } from ${stringifyForCodeInjection(sdk)};
-import serverEntry from ${original};
+      return `${releaseImport}${sdkImport}import serverEntry from ${original};
 export * from ${original};
-export default addReleaseMetaTag(serverEntry, ${stringifyForCodeInjection(release)});
+export default ${defaultExport};
 ${setTunnelRoute}`;
     },
   };

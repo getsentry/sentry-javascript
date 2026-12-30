@@ -1,12 +1,8 @@
-import { wrapFetchWithSentry } from '@sentry/tanstackstart-react';
-
 import handler, { createServerEntry } from '@tanstack/react-start/server-entry';
-import type { ServerEntry } from '@tanstack/react-start/server-entry';
 
-const requestHandler: ServerEntry = wrapFetchWithSentry({
+// NOTE: This is NOT wrapped - auto-instrumentation via the Vite plugin wraps it with `wrapFetchWithSentry`
+export default createServerEntry({
   fetch(request, opts) {
     return handler.fetch(request, opts);
   },
 });
-
-export default createServerEntry(requestHandler);

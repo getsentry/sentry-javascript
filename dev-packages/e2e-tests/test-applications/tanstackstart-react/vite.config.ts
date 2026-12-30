@@ -51,6 +51,8 @@ export default defineConfig({
       project: 'test-project',
       release: { name: 'test-release' },
       reactComponentAnnotation: { enabled: true },
+      // The app also does this setup by hand, which the plugin must leave alone.
+      autoInstrument: { globalMiddleware: true, serverEntry: true },
       debug: true,
     }),
     recordChunksWithoutSourceMap(),
