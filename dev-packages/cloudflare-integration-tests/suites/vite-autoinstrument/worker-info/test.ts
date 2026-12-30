@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { eventEnvelope } from '../../../expect';
 import { createRunner } from '../../../runner';
 
-it('uses the wrangler name as server_name and the compatibility date as runtime version', async ({ signal }) => {
+it('uses the Worker name as server_name and the compatibility date as runtime version', async ({ signal }) => {
   const runner = createRunner(__dirname)
     .expect(
       eventEnvelope(
@@ -10,7 +10,7 @@ it('uses the wrangler name as server_name and the compatibility date as runtime 
           transaction: 'GET /',
           level: 'error',
           server_name: 'cloudflare-vite-autoinstrument-worker-info',
-          contexts: { runtime: { name: 'cloudflare', version: '2025-06-17' } },
+          contexts: { runtime: { name: 'cloudflare', version: '2026-08-04' } },
           exception: {
             values: [
               {

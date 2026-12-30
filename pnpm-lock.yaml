@@ -476,11 +476,11 @@ importers:
         specifier: ^1.25.0
         version: 1.25.0
       '@cloudflare/vite-plugin':
-        specifier: 1.66.0
-        version: 1.66.0(@types/node@20.19.43)(vite@8.4.4(@types/node@20.19.43)(esbuild@0.28.1)(jiti@2.7.0)(less@4.2.0(supports-color@10.0.0))(sass@1.72.0)(stylus@0.59.0(supports-color@10.0.0))(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.0))(workerd@1.20261023.1)(wrangler@4.156.0(@cloudflare/workers-types@4.20260519.1)(@types/node@20.19.43))
-      '@cloudflare/vite-plugin-v2':
-        specifier: npm:@cloudflare/vite-plugin@2.2.0
-        version: '@cloudflare/vite-plugin@2.2.0(@types/node@20.19.43)(vite@8.4.4(@types/node@20.19.43)(esbuild@0.28.1)(jiti@2.7.0)(less@4.2.0(supports-color@10.0.0))(sass@1.72.0)(stylus@0.59.0(supports-color@10.0.0))(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.0))(workerd@1.20261023.1)'
+        specifier: 2.2.0
+        version: 2.2.0(@types/node@20.19.43)(vite@8.4.4(@types/node@20.19.43)(esbuild@0.28.1)(jiti@2.7.0)(less@4.2.0(supports-color@10.0.0))(sass@1.72.0)(stylus@0.59.0(supports-color@10.0.0))(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.0))(workerd@1.20261023.1)
+      '@cloudflare/vite-plugin-v1':
+        specifier: npm:@cloudflare/vite-plugin@1.66.0
+        version: '@cloudflare/vite-plugin@1.66.0(@types/node@20.19.43)(vite@8.4.4(@types/node@20.19.43)(esbuild@0.28.1)(jiti@2.7.0)(less@4.2.0(supports-color@10.0.0))(sass@1.72.0)(stylus@0.59.0(supports-color@10.0.0))(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.0))(workerd@1.20261023.1)(wrangler@4.156.0(@cloudflare/workers-types@4.20260519.1)(@types/node@20.19.43))'
       '@cloudflare/workers-types':
         specifier: ^4.20260426.0
         version: 4.20260519.1

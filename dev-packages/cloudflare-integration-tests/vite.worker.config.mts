@@ -1,4 +1,4 @@
-import { cloudflare } from '@cloudflare/vite-plugin-v2';
+import { cloudflare } from '@cloudflare/vite-plugin';
 import { sentryCloudflareVitePlugin } from '@sentry/cloudflare/vite';
 import { defineConfig } from 'vite';
 

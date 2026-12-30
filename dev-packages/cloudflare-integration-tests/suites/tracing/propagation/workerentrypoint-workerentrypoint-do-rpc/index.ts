@@ -1,12 +1,10 @@
-import * as Sentry from '@sentry/cloudflare';
 import { WorkerEntrypoint } from 'cloudflare:workers';
 
 interface Env {
-  SENTRY_DSN: string;
   SUB_WORKER: Fetcher;
 }
 
-class MyWorkerEntrypointBase extends WorkerEntrypoint {
+export default class MyWorkerEntrypoint extends WorkerEntrypoint {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
 
@@ -19,12 +17,3 @@ class MyWorkerEntrypointBase extends WorkerEntrypoint {
     return new Response('Not found', { status: 404 });
   }
 }
-
-export default Sentry.withSentry(
-  (env: Env) => ({
-    dsn: env.SENTRY_DSN,
-    tracesSampleRate: 1.0,
-    rpcTracePropagationBindings: ['SUB_WORKER'],
-  }),
-  MyWorkerEntrypointBase,
-);

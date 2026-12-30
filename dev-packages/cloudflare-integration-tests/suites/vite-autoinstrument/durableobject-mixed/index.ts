@@ -24,7 +24,7 @@ export const Manual = Sentry.instrumentDurableObjectWithSentry(
 );
 
 // Plain inline export — the transform must wrap this one. Both classes are
-// configured in wrangler, so this exercises wrapping only the unwrapped class
+// configured in `cloudflare.config.ts`, so this exercises wrapping only the unwrapped class
 // while skipping the manually wrapped sibling in the same file.
 export class Auto extends DurableObject<Env> {
   async fetch(): Promise<Response> {

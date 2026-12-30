@@ -1,10 +1,6 @@
 import * as Sentry from '@sentry/cloudflare';
 import OpenAI from 'openai';
 
-interface Env {
-  SENTRY_DSN: string;
-}
-
 const chunks = [
   {
     id: 'chatcmpl-stream123',
@@ -30,23 +26,17 @@ const mockFetch: typeof fetch = async () =>
     headers: { 'content-type': 'text/event-stream' },
   });
 
-export default Sentry.withSentry(
-  (env: Env) => ({
-    dsn: env.SENTRY_DSN,
-    tracesSampleRate: 1.0,
-  }),
-  {
-    async fetch() {
-      const client = Sentry.instrumentOpenAiClient(new OpenAI({ apiKey: 'mock-api-key', fetch: mockFetch }));
+export default {
+  async fetch() {
+    const client = Sentry.instrumentOpenAiClient(new OpenAI({ apiKey: 'mock-api-key', fetch: mockFetch }));
 
-      const stream = await client.chat.completions.create({
-        model: 'gpt-3.5-turbo',
-        messages: [{ role: 'user', content: 'What is the capital of France?' }],
-        stream: true,
-      });
+    const stream = await client.chat.completions.create({
+      model: 'gpt-3.5-turbo',
+      messages: [{ role: 'user', content: 'What is the capital of France?' }],
+      stream: true,
+    });
 
-      // Workers usually hand the stream on as a response body.
-      return new Response(stream.toReadableStream(), { headers: { 'content-type': 'application/x-ndjson' } });
-    },
+    // Workers usually hand the stream on as a response body.
+    return new Response(stream.toReadableStream(), { headers: { 'content-type': 'application/x-ndjson' } });
   },
-);
+} satisfies ExportedHandler;

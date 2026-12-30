@@ -4,7 +4,7 @@ import { createRunner } from '../../../runner';
 import { getSpanOp } from '../../../spanUtils';
 
 // One DO (`Manual`) is wrapped by hand, the other (`Auto`) is a plain inline
-// export. Both are bound in wrangler. The transform must skip the manual one and
+// export. Both are bound in `cloudflare.config.ts`. The transform must skip the manual one and
 // auto-wrap only `Auto` — so both endpoints report a storage-bearing DO segment
 // span (one from the manual wrap, one from the auto wrap) without
 // double-instrumenting `Manual`.
