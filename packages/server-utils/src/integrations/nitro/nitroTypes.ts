@@ -102,7 +102,7 @@ export type NitroTaskRegistry = Record<string, { resolve?: () => Promise<NitroTa
  */
 export interface NitroRuntimeConfigLike {
   app?: { baseURL?: string };
-  nitro?: { routeRules?: Record<string, { proxy?: unknown } | undefined> };
+  nitro?: { routeRules?: Record<string, { proxy?: { to?: string } } | undefined> };
 }
 
 /** Minimal shape of the `nitroApp` that Nitro passes to a runtime plugin. */

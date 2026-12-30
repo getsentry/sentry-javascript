@@ -42,21 +42,17 @@ export function getParameterizedRoute(event: Pick<NitroH3Event, 'context'>): str
   return routePath;
 }
 
-/**
- * The parts of Nitro's route rules that Sentry reads. Nitro v3 stores the base of a `proxy` rule that ends with `/**`
- * in `base` (from `3.0.260903-beta`), Nitro v2 in `_proxyStripBase`.
- */
+/** The parts of Nitro's route rules that Sentry reads. */
 export interface NitroRouteRulesLike {
-  proxy?: { base?: string; _proxyStripBase?: string };
+  proxy?: { to?: string };
   redirect?: unknown;
 }
 
 /**
  * Returns the key of the `proxy` route rule that answers a request, for example `/api/**`.
  *
- * Nitro does not keep the key of the rule that matched. The rule table of the runtime config gives a key that is the
- * URL path itself, and the proxy base gives a key that ends with `/**`. A key with a parameter that does not end with
- * `/**` is not found.
+ * Nitro does not keep the key of the rule that matched. The rule table of the runtime config gives the key of the rule
+ * that has the proxy target of the request. When several rules have this target, the key must also match the URL path.
  */
 export function getProxyRuleRoute(
   routeRules: NitroRouteRulesLike | undefined,
@@ -66,38 +62,44 @@ export function getProxyRuleRoute(
   const proxy = routeRules?.proxy;
 
   // Nitro runs a `redirect` rule before a `proxy` rule.
-  if (!proxy || routeRules.redirect) {
+  if (!proxy?.to || routeRules?.redirect) {
     return undefined;
   }
 
-  const baseURL = runtimeConfig?.app?.baseURL;
-  const ruleTable = runtimeConfig?.nitro?.routeRules;
+  const ruleTable = runtimeConfig?.nitro?.routeRules ?? {};
+  const routes = Object.keys(ruleTable)
+    // Nitro merges all rules that match a URL. The proxy target always comes from the rule that answers.
+    .filter(key => ruleTable[key]?.proxy?.to === proxy.to)
+    // Nitro v3 allows a method in front of the path of a key, for example `POST /api/**`.
+    .map(key => key.replace(/^\S+ (?=\/)/, ''));
+  const uniqueRoutes = [...new Set(routes)];
+
+  if (uniqueRoutes.length < 2) {
+    return uniqueRoutes[0];
+  }
+
   // A rule key does not have the base URL of the app.
-  const keyPath = path && (withoutBaseURL(path, baseURL) || '/');
-  // Nitro also matches a rule when the URL has a slash at the end.
-  const exactKey = keyPath && keyPath.length > 1 && keyPath.endsWith('/') ? keyPath.slice(0, -1) : keyPath;
+  const pathSegments = toSegments(withoutBaseURL(path ?? '', runtimeConfig?.app?.baseURL));
+  const matches = uniqueRoutes.filter(route => matchesPath(toSegments(route), pathSegments));
 
-  if (exactKey && ruleTable?.[exactKey]?.proxy) {
-    return exactKey;
-  }
+  // No guess when the URL path does not select exactly one of the rules.
+  return matches.length === 1 ? matches[0] : undefined;
+}
 
-  const base = proxy.base ?? proxy._proxyStripBase;
+/** Splits a path without regard to letter case and to a slash at the end, as Nuxt matches route rules by default. */
+function toSegments(path: string): string[] {
+  return path.toLowerCase().replace(/\/$/, '').split('/');
+}
 
-  if (base === undefined) {
-    return undefined;
-  }
+function matchesPath(routeSegments: string[], pathSegments: string[]): boolean {
+  const hasWildcard = !!routeSegments[routeSegments.length - 1]?.startsWith('**');
+  const fixedSegments = hasWildcard ? routeSegments.slice(0, -1) : routeSegments;
 
-  // Nitro v3 and Nuxt 4 (from 4.6.4) put the base URL in front of the proxy base.
-  const route = `${withoutBaseURL(base, baseURL)}/**`;
-
-  if (proxy.base !== undefined || ruleTable?.[route]) {
-    return route;
-  }
-
-  return Object.keys(ruleTable ?? {}).find(key => {
-    // Nuxt 4 (from 4.6.4) takes `_proxyStripBase` from the request URL, so its letter case can differ from the key.
-    return key.toLowerCase() === route.toLowerCase();
-  });
+  return (
+    (hasWildcard ? pathSegments.length >= fixedSegments.length : pathSegments.length === fixedSegments.length) &&
+    // A segment that starts with `:` or `*` is a parameter.
+    fixedSegments.every((segment, index) => segment === pathSegments[index] || /^[:*]/.test(segment))
+  );
 }
 
 function withoutBaseURL(path: string, baseURL: string | undefined): string {
