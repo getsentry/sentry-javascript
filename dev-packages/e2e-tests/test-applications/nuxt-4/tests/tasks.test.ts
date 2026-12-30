@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { waitForEnvelopeItem, waitForError } from '@sentry-internal/test-utils';
 
@@ -20,6 +21,25 @@ test('captures errors from manually run Nitro tasks', async ({ request }) => {
     }),
   ]);
   expect(error.contexts?.nitro).toEqual({ task: 'test-manual-error' });
+});
+
+test('captures a task error with a cause once when the route does not catch it', async ({ request }) => {
+  const id = randomUUID();
+  // The route flushes before it runs the task, so the error of this second request arrives after every event of the
+  // first one.
+  const barrierId = randomUUID();
+  const thrownErrors: { value?: string; mechanism?: { type?: string } }[] = [];
+  const barrierPromise = waitForError('nuxt-4', event => {
+    thrownErrors.push(event.exception?.values?.at(-1) ?? {});
+    return !!thrownErrors.at(-1)?.value?.endsWith(barrierId);
+  });
+
+  expect((await request.get(`/api/test-task-unhandled?id=${id}`)).status()).toBe(500);
+  expect((await request.get(`/api/test-task-unhandled?id=${barrierId}`)).status()).toBe(500);
+  await barrierPromise;
+
+  const mechanismTypes = thrownErrors.filter(error => error.value?.endsWith(id)).map(error => error.mechanism?.type);
+  expect(mechanismTypes).toEqual(['auto.function.nitro.task']);
 });
 
 for (const [task, name, status] of [

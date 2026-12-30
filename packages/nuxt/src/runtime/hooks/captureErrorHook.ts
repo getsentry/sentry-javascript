@@ -2,6 +2,7 @@ import { captureException, getClient, stripUrlQueryAndFragment, withScope } from
 import { flushIfServerless } from '@sentry/core/server';
 import type { CapturedErrorContext } from 'nitropack/types';
 import { extractErrorContext, getEventRequestInfo, isExpectedHttpError } from '../utils';
+import { getCapturedHandlerErrorStack } from '../utils/patchEventHandler';
 
 /**
  * Returns the status code of an error thrown by h3, or `undefined` for any other error.
@@ -53,6 +54,11 @@ export async function sentryCaptureErrorHook(error: Error, errorContext: Capture
       error.cause !== null &&
       '__sentry_captured__' in error.cause
     ) {
+      return;
+    }
+
+    // The `cause` of an h3 v1 wrapper is not the original error when that error has a `cause` of its own.
+    if (errorContext.event && getCapturedHandlerErrorStack(errorContext.event) === error.stack) {
       return;
     }
   }
