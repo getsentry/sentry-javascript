@@ -1,7 +1,7 @@
 import { SENTRY_OP } from '@sentry/conventions/attributes';
 import { getClient, hasSpanStreamingEnabled, startSpan, startSpanManual } from '@sentry/core';
 import type { Span } from '@sentry/core';
-import { getErrorStatus, getRequestSignal, isReadableStream, resolveGenAiCallRecording } from '../core/utils';
+import { setErrorStatus, getRequestSignal, isReadableStream, resolveGenAiCallRecording } from '../core/utils';
 import { runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
 import { shouldSkipAiProviderSpan } from '../pi-ai/providers';
 import { WORKERS_AI_INTEGRATION_NAME } from './constants';
@@ -64,7 +64,7 @@ function instrumentRun(
         // `startSpanManual` does not auto-end the span, so we must end it on every exit path,
         // including a synchronous throw from `run`.
         const handleError = (error: unknown): never => {
-          span.setStatus(getErrorStatus(abortSignal));
+          setErrorStatus(span, abortSignal);
           runGenAiSpanEnd(options, span, call, { error });
           span.end();
           throw error;
@@ -116,7 +116,7 @@ function instrumentRun(
           return result;
         },
         error => {
-          span.setStatus(getErrorStatus(abortSignal));
+          setErrorStatus(span, abortSignal);
           runGenAiSpanEnd(options, span, call, { error });
           throw error;
         },

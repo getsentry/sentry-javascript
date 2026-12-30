@@ -1,7 +1,8 @@
+import { SENTRY_CANCELLATION_REASON } from '@sentry/conventions/attributes';
 import { captureException, SPAN_STATUS_ERROR } from '@sentry/core';
 import type { Span } from '@sentry/core';
 import type { GenAiSpanResult } from '../core/span-hooks';
-import { endStreamSpan, getErrorStatus } from '../core/utils';
+import { endStreamSpan, setErrorStatus } from '../core/utils';
 import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
 import { patchStreamInPlace } from '../core/patch-stream-in-place';
 import { traceStream } from '../core/trace-stream';
@@ -250,6 +251,7 @@ export function instrumentAsyncIterableStream(
   stream: AsyncIterable<AnthropicAiStreamingEvent>,
   span: Span,
   recordOutputs: boolean,
+  abortSignal?: AbortSignal,
   beforeSpanEnd?: (result: GenAiSpanResult<never>) => void,
 ): AsyncGenerator<AnthropicAiStreamingEvent, void, unknown> {
   const state: StreamingState = {
@@ -269,8 +271,9 @@ export function instrumentAsyncIterableStream(
     stream,
     event => processEvent(event, state, recordOutputs, span),
     result => {
-      if ('error' in result) {
-        span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
+      // The Anthropic SDK ends the stream without an error when the caller's signal aborts it.
+      if ('error' in result || abortSignal?.aborted) {
+        setErrorStatus(span, abortSignal);
       }
       endStreamSpan(span, state, recordOutputs, () => beforeSpanEnd?.(result));
     },
@@ -285,10 +288,11 @@ export function instrumentStreamInPlace(
   result: unknown,
   span: Span,
   recordOutputs: boolean,
+  abortSignal: AbortSignal | undefined,
   beforeSpanEnd?: (result: GenAiSpanResult<never>) => void,
 ): boolean {
   return patchStreamInPlace(result, source =>
-    instrumentAsyncIterableStream(source, span, recordOutputs, beforeSpanEnd),
+    instrumentAsyncIterableStream(source, span, recordOutputs, abortSignal, beforeSpanEnd),
   );
 }
 
@@ -331,9 +335,11 @@ export function instrumentMessageStream<R extends { on: (...args: unknown[]) => 
   stream.on('end', () => {
     if (span.isRecording() && stream.aborted) {
       // `aborted` is also set when the caller's `AbortSignal.timeout()` fires, which is a timeout, not a cancellation.
-      span.setStatus(
-        abortSignal?.aborted ? getErrorStatus(abortSignal) : { code: SPAN_STATUS_ERROR, message: 'cancelled' },
-      );
+      if (abortSignal?.aborted) {
+        setErrorStatus(span, abortSignal);
+      } else {
+        span.setAttribute(SENTRY_CANCELLATION_REASON, 'cancelled');
+      }
     }
     endStreamSpan(span, state, recordOutputs, () => beforeSpanEnd?.({}));
   });

@@ -1,4 +1,4 @@
-import { debug, getActiveSpan, getRootSpan, SPAN_STATUS_ERROR, spanToJSON } from '@sentry/core';
+import { debug, getActiveSpan, getRootSpan, spanToJSON } from '@sentry/core';
 import { DEBUG_BUILD } from '../debug-build';
 import { WINDOW } from '../helpers';
 import { SENTRY_OP, SENTRY_CANCELLATION_REASON } from '@sentry/conventions/attributes';
@@ -18,21 +18,12 @@ export function registerBackgroundTabDetection(): void {
       const rootSpan = getRootSpan(activeSpan);
 
       if (WINDOW.document.hidden && rootSpan) {
-        const cancelledStatus = 'cancelled';
-
         const {
           attributes: { [SENTRY_OP]: op },
-          status,
         } = spanToJSON(rootSpan);
 
         if (DEBUG_BUILD) {
-          debug.log(`[Tracing] Transaction: ${cancelledStatus} -> since tab moved to the background, op: ${op}`);
-        }
-
-        // We should not set status if it is already set, this prevent important statuses like
-        // error or data loss from being overwritten on transaction.
-        if (status === 'ok') {
-          rootSpan.setStatus({ code: SPAN_STATUS_ERROR, message: cancelledStatus });
+          debug.log(`[Tracing] Transaction: cancelled -> since tab moved to the background, op: ${op}`);
         }
 
         rootSpan.setAttribute(SENTRY_CANCELLATION_REASON, 'document.hidden');

@@ -20,7 +20,7 @@ import type { GenAiCallOptions, StreamResponseState } from '../../../ai/core/uti
 import type { GenAiMessagePart } from '../../../ai/types';
 import {
   endStreamSpan,
-  getErrorStatus,
+  setErrorStatus,
   getTokenUsageAttributes,
   resolveGenAiCallRecording,
 } from '../../../ai/core/utils';
@@ -559,7 +559,7 @@ function instrumentStream<T>(
     item => processItem(item, state),
     result => {
       if ('error' in result) {
-        span.setStatus(getErrorStatus(abortSignal));
+        setErrorStatus(span, abortSignal);
       }
       if (state.parts) {
         setOutputMessages(span, state.parts);

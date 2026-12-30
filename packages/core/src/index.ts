@@ -123,7 +123,7 @@ export {
   spanIsSentrySpan,
   spanToTraceContext,
   getSpanDescendants,
-  getStatusMessage,
+  getStaticSpanStatusMessage as getStatusMessage,
   getRootSpan,
   getActiveSpan,
   addChildSpanToSpan,

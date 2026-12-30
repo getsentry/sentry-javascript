@@ -1,4 +1,10 @@
-import { SENTRY_LINK_TYPE, SENTRY_STATUS_MESSAGE, SENTRY_OP, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
+import {
+  SENTRY_CANCELLATION_REASON,
+  SENTRY_LINK_TYPE,
+  SENTRY_STATUS_MESSAGE,
+  SENTRY_OP,
+  SENTRY_ORIGIN,
+} from '@sentry/conventions/attributes';
 import { afterEach, beforeEach, describe, expect, it, test, vi } from 'vitest';
 import {
   browserPerformanceTimeOrigin,
@@ -570,13 +576,34 @@ describe('spanToStaticSpanJSON', () => {
         expect(json.attributes?.[SENTRY_STATUS_MESSAGE]).toBeUndefined();
       });
 
-      it('treats a cancelled status as ok and does not set a status message', () => {
+      it.each([undefined, { code: SPAN_STATUS_OK }])('is only cancelled in the static format for status %o', status => {
+        const span = new SentrySpan({ name: 'test name' });
+        span.setAttribute(SENTRY_CANCELLATION_REASON, 'cancelled');
+        if (status) {
+          span.setStatus(status);
+        }
+
+        expect(spanToJSON(span).status).toBe('ok');
+        expect(spanToStaticSpanJSON(span).status).toBe('cancelled');
+      });
+
+      it('treats an explicit cancelled status as an error', () => {
         const span = new SentrySpan({ name: 'test name' });
         span.setStatus({ code: SPAN_STATUS_ERROR, message: 'cancelled' });
 
         const json = spanToJSON(span);
-        expect(json.status).toBe('ok');
-        expect(json.attributes?.[SENTRY_STATUS_MESSAGE]).toBeUndefined();
+        expect(json.status).toBe('error');
+        expect(json.attributes[SENTRY_STATUS_MESSAGE]).toBe('cancelled');
+        expect(spanToStaticSpanJSON(span).status).toBe('cancelled');
+      });
+
+      it('keeps an error status when the span has a cancellation reason', () => {
+        const span = new SentrySpan({ name: 'test name' });
+        span.setStatus({ code: SPAN_STATUS_ERROR, message: 'not_found' });
+        span.setAttribute(SENTRY_CANCELLATION_REASON, 'document.hidden');
+
+        expect(spanToJSON(span).status).toBe('error');
+        expect(spanToStaticSpanJSON(span).status).toBe('not_found');
       });
 
       it('does not overwrite an explicitly set sentry.status.message attribute', () => {

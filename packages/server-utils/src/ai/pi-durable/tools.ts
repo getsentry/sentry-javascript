@@ -12,6 +12,7 @@ import {
   timestampInSeconds,
 } from '@sentry/core';
 import {
+  SENTRY_CANCELLATION_REASON,
   ERROR_TYPE,
   GEN_AI_CONVERSATION_ID,
   GEN_AI_OPERATION_NAME,
@@ -169,7 +170,7 @@ export function instrumentTool(
           // pi-durable turns the throw into an error result for the model, so the app never gets a
           // chance to handle it. An aborted call is not a failure.
           if ((context as { abortSignal?: AbortSignal } | undefined)?.abortSignal?.aborted) {
-            span.setStatus({ code: SPAN_STATUS_ERROR, message: 'cancelled' });
+            span.setAttribute(SENTRY_CANCELLATION_REASON, 'cancelled');
           } else {
             span.setAttribute(ERROR_TYPE, isError(error) && error.name ? error.name : 'tool_error');
             span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });

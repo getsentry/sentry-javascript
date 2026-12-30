@@ -11,6 +11,7 @@
  */
 
 import {
+  SENTRY_CANCELLATION_REASON,
   ERROR_TYPE,
   MCP_PROTOCOL_VERSION,
   MCP_TOOL_RESULT_IS_ERROR,
@@ -175,7 +176,7 @@ export function cancelSpanForRequest(transport: MCPTransport, requestId: Request
   const spanMap = transport.sessionId ? sessionToSpanMap.get(transport.sessionId) : statelessSpanMap.get(transport);
   const spanData = spanMap?.get(requestId);
   if (spanData) {
-    spanData.span.setStatus({ code: SPAN_STATUS_ERROR, message: 'cancelled' });
+    spanData.span.setAttribute(SENTRY_CANCELLATION_REASON, 'cancelled');
     spanData.span.end();
     spanMap?.delete(requestId);
   }
@@ -193,10 +194,7 @@ export function cleanupPendingSpansForTransport(transport: MCPTransport): void {
     const spanMap = sessionToSpanMap.get(sessionId);
     if (spanMap) {
       for (const [, spanData] of spanMap) {
-        spanData.span.setStatus({
-          code: SPAN_STATUS_ERROR,
-          message: 'cancelled',
-        });
+        spanData.span.setAttribute(SENTRY_CANCELLATION_REASON, 'cancelled');
         spanData.span.end();
       }
       sessionToSpanMap.delete(sessionId);
@@ -208,10 +206,7 @@ export function cleanupPendingSpansForTransport(transport: MCPTransport): void {
   const spanMap = statelessSpanMap.get(transport);
   if (spanMap) {
     for (const [, spanData] of spanMap) {
-      spanData.span.setStatus({
-        code: SPAN_STATUS_ERROR,
-        message: 'cancelled',
-      });
+      spanData.span.setAttribute(SENTRY_CANCELLATION_REASON, 'cancelled');
       spanData.span.end();
     }
     spanMap.clear();

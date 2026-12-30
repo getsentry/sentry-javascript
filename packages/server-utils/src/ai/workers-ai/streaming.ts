@@ -1,7 +1,7 @@
 import type { Span } from '@sentry/core';
 import type { GenAiSpanResult } from '../core/span-hooks';
 import { getToolCallKey } from '../core/streaming-tool-calls';
-import { endStreamSpan, getErrorStatus, type StreamResponseState } from '../core/utils';
+import { endStreamSpan, setErrorStatus, type StreamResponseState } from '../core/utils';
 import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
 import type { WorkersAiReasoning, WorkersAiUsage } from './types';
 import { getReasoningText, setOutputMessagesAttribute } from './utils';
@@ -258,7 +258,7 @@ export function instrumentWorkersAiStream(
         flushBuffer(false);
         controller.enqueue(value);
       } catch (error) {
-        span.setStatus(getErrorStatus(abortSignal));
+        setErrorStatus(span, abortSignal);
         finish({ error });
         controller.error(error);
       }

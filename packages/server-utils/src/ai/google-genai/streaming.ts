@@ -1,7 +1,7 @@
 import { captureException, SPAN_STATUS_ERROR, stringify } from '@sentry/core';
 import type { Span } from '@sentry/core';
 import type { GenAiSpanResult } from '../core/span-hooks';
-import { endStreamSpan, getErrorStatus } from '../core/utils';
+import { endStreamSpan, setErrorStatus } from '../core/utils';
 import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
 import { traceStream } from '../core/trace-stream';
 import type { ContentPart, GoogleGenAIResponse } from './types';
@@ -183,7 +183,7 @@ export function instrumentStream(
     chunk => processChunk(chunk, state, recordOutputs, span),
     result => {
       if ('error' in result) {
-        span.setStatus(getErrorStatus(abortSignal));
+        setErrorStatus(span, abortSignal);
       }
       if (recordOutputs) {
         setOutputMessagesAttribute(span, state.outputParts);

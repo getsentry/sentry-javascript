@@ -6,6 +6,7 @@ import {
   GEN_AI_RESPONSE_STREAMING,
   GEN_AI_RESPONSE_TEXT,
   GEN_AI_RESPONSE_TOOL_CALLS,
+  SENTRY_CANCELLATION_REASON,
   SENTRY_OP,
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
@@ -80,7 +81,6 @@ describe('Anthropic integration', () => {
             const spans = container.items.filter(span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.anthropic');
             expect(spans).toHaveLength(2);
 
-            // `cancelled` is sent as `ok` under span streaming.
             const beforeResponseSpan = spans.find(span => span.name === 'chat abort-before-response');
             expect(beforeResponseSpan!.status).toBe('ok');
 
@@ -162,19 +162,29 @@ describe('Anthropic integration', () => {
         .expect({
           span: container => {
             const spans = container.items.filter(span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.anthropic');
-            expect(spans).toHaveLength(6);
+            expect(spans).toHaveLength(8);
             const statusByModel = Object.fromEntries(
               spans.map(span => [span.attributes[GEN_AI_REQUEST_MODEL]?.value, span.status]),
             );
-            // Span streaming sends `cancelled` as `ok`.
             expect(statusByModel).toEqual({
               'abort-before-stream': 'ok',
               'abort-non-streaming': 'ok',
               'timeout-before-stream': 'error',
               'timeout-non-streaming': 'error',
+              'abort-mid-stream': 'ok',
+              'signal-timeout-mid-stream': 'error',
               'stream-helper-abort': 'ok',
               'stream-helper-signal-timeout': 'error',
             });
+            const cancelledModels = spans
+              .filter(span => span.attributes[SENTRY_CANCELLATION_REASON]?.value === 'cancelled')
+              .map(span => span.attributes[GEN_AI_REQUEST_MODEL]?.value);
+            expect(cancelledModels.sort()).toEqual([
+              'abort-before-stream',
+              'abort-mid-stream',
+              'abort-non-streaming',
+              'stream-helper-abort',
+            ]);
           },
         })
         .start()

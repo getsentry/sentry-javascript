@@ -1,5 +1,5 @@
 import type * as diagnosticsChannel from 'node:diagnostics_channel';
-import { HTTP_ROUTE, SENTRY_OP, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
+import { SENTRY_CANCELLATION_REASON, HTTP_ROUTE, SENTRY_OP, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { HANDLER, MIDDLEWARE, ROUTER } from '@sentry/conventions/op';
 import type { Span } from '@sentry/core';
 import {
@@ -12,7 +12,6 @@ import {
   hasSpanStreamingEnabled,
   REQUEST_HANDLER_SPAN_NAME_FALLBACK,
   ROUTER_SPAN_NAME_FALLBACK,
-  SPAN_STATUS_ERROR,
   startInactiveSpan,
   stringMatchesSomePattern,
   withActiveSpan,
@@ -366,7 +365,7 @@ function getSpanForLayer(data: HandleChannelContext, options: ExpressIntegration
     };
     const onClose = (): void => {
       cleanup();
-      span.setStatus({ code: SPAN_STATUS_ERROR, message: 'cancelled' });
+      span.setAttribute(SENTRY_CANCELLATION_REASON, 'cancelled');
       span.end();
     };
     res.once('finish', onFinish);

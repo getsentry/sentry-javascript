@@ -1,3 +1,4 @@
+import { SENTRY_CANCELLATION_REASON } from '@sentry/conventions/attributes';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as currentScopes from '../../../../src/currentScopes';
 import { wrapMcpServerWithSentry } from '../../../../src/integrations/mcp-server';
@@ -1456,11 +1457,8 @@ describe('MCP Server Transport Instrumentation', () => {
       // Close the transport (should cleanup pending spans)
       wrapper.onclose?.();
 
-      // Span should be ended with cancelled status
-      expect(mockSpan.setStatus).toHaveBeenCalledWith({
-        code: 2, // SPAN_STATUS_ERROR
-        message: 'cancelled',
-      });
+      expect(mockSpan.setAttribute).toHaveBeenCalledWith(SENTRY_CANCELLATION_REASON, 'cancelled');
+      expect(mockSpan.setStatus).not.toHaveBeenCalled();
       expect(mockSpan.end).toHaveBeenCalled();
     });
 

@@ -6,6 +6,7 @@ import { getMainCarrier } from '../carrier';
 import { getCurrentScope } from '../currentScopes';
 import type { Scope } from '../scope';
 import {
+  SENTRY_CANCELLATION_REASON,
   SENTRY_SEGMENT_NAME_SOURCE,
   SENTRY_STATUS_MESSAGE,
   SENTRY_OP,
@@ -13,7 +14,7 @@ import {
 } from '@sentry/conventions/attributes';
 import { SEMANTIC_ATTRIBUTE_SENTRY_CUSTOM_SPAN_NAME } from '../semanticAttributes';
 import type { SentrySpan } from '../tracing/sentrySpan';
-import { isStatusErrorMessageValid, SPAN_STATUS_OK, SPAN_STATUS_UNSET } from '../tracing/spanstatus';
+import { isStatusErrorMessageValid, SPAN_STATUS_ERROR } from '../tracing/spanstatus';
 import { getCapturedScopesOnSpan } from '../tracing/utils';
 import type { TraceContext } from '../types/context';
 import type { SpanLink, SpanLinkJSON } from '../types/link';
@@ -207,7 +208,7 @@ export function spanToStaticSpanJSON(span: Span): SpanJSON {
       start_timestamp: spanTimeInputToSeconds(startTime),
       // This is [0,0] by default in OTEL, in which case we want to interpret this as no end time
       timestamp: spanTimeInputToSeconds(endTime) || undefined,
-      status: getStatusMessage(status),
+      status: getStaticSpanStatusMessage(status, attributes),
       op: attributes[SENTRY_OP],
       origin: attributes[SENTRY_ORIGIN] as SpanOrigin | undefined,
       links: convertSpanLinksForEnvelope(links),
@@ -337,14 +338,13 @@ export function spanIsSampled(span: Span): boolean {
   return traceFlags === TRACE_FLAG_SAMPLED;
 }
 
-/** Get the status message to use for a JSON representation of a span. */
-export function getStatusMessage(status: SpanStatus | undefined): string {
-  if (!status || status.code === SPAN_STATUS_UNSET) {
-    return 'ok';
-  }
-
-  if (status.code === SPAN_STATUS_OK) {
-    return 'ok';
+/**
+ * Get the status message to use for the static JSON representation of a span.
+ * A span without an error status that has a cancellation reason is `cancelled`.
+ */
+export function getStaticSpanStatusMessage(status: SpanStatus | undefined, attributes?: SpanAttributes): string {
+  if (status?.code !== SPAN_STATUS_ERROR) {
+    return attributes?.[SENTRY_CANCELLATION_REASON] ? 'cancelled' : 'ok';
   }
 
   return status.message && isStatusErrorMessageValid(status.message) ? status.message : 'internal_error';
@@ -354,12 +354,7 @@ export function getStatusMessage(status: SpanStatus | undefined): string {
  * Convert the various statuses to the simple ones expected by Sentry for streamed spans ('ok' is default).
  */
 export function getSimpleStatus(status: SpanStatus | undefined): 'ok' | 'error' {
-  return !status ||
-    status.code === SPAN_STATUS_OK ||
-    status.code === SPAN_STATUS_UNSET ||
-    status.message === 'cancelled'
-    ? 'ok'
-    : 'error';
+  return status?.code === SPAN_STATUS_ERROR ? 'error' : 'ok';
 }
 
 /**
@@ -372,7 +367,7 @@ export function addStatusMessageAttribute(
   attributes: SpanAttributes,
   status: SpanStatus | undefined,
 ): RawAttributes<Record<string, unknown>> {
-  const statusMessage = getSimpleStatus(status) === 'error' ? status?.message : undefined;
+  const statusMessage = status?.code === SPAN_STATUS_ERROR && status.message;
   return {
     ...(statusMessage && { [SENTRY_STATUS_MESSAGE]: statusMessage }),
     ...attributes,

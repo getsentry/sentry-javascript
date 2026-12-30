@@ -1,10 +1,10 @@
 import type { Span } from '@sentry/core';
-import { isObjectLike } from '@sentry/core';
+import { SPAN_STATUS_ERROR, isObjectLike } from '@sentry/core';
 import { GEN_AI_RESPONSE_STREAMING } from '@sentry/conventions/attributes';
 import type { GenAiSpanResult } from '../core/span-hooks';
 import { recordTimeToFirstChunk } from '../core/time-to-first-chunk';
 import { traceEventStream } from '../core/trace-event-stream';
-import { getErrorStatus } from '../core/utils';
+import { setErrorStatus } from '../core/utils';
 import { addResponseAttributes } from './utils';
 
 const FINAL_EVENTS = ['response.completed', 'response.incomplete', 'response.failed'];
@@ -127,9 +127,9 @@ export function instrumentResponsesStream(
 
       const { error } = state;
       if ('error' in result) {
-        span.setStatus(getErrorStatus(abortSignal));
+        setErrorStatus(span, abortSignal);
       } else if (error) {
-        span.setStatus(getErrorStatus(undefined));
+        span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
       }
 
       onEnd('error' in result ? result : error ? { error } : {});
