@@ -157,6 +157,10 @@ const _nodeContextIntegration = ((options: ContextOptions = {}) => {
  */
 export const nodeContextIntegration = /* @__PURE__ */ defineIntegration(_nodeContextIntegration);
 
+/**
+ * Wraps `read` so that its result is cached for one second (`MEMORY_CACHE_TTL_MS`).
+ * Calls within that time return the cached value. The first call after it reads a new value.
+ */
 function cacheBriefly<T>(read: () => T): () => T {
   let cached: { value: T; readAt: number } | undefined;
 
