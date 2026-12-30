@@ -886,7 +886,7 @@ function setPageTransactionName(name: string | undefined): void {
   // The current scope wins over the isolation scope, so a name that the app set there for the previous page would
   // stick to all later pages.
   // oxlint-disable-next-line sdk/no-transaction-name-on-current-scope -- only clears the name
-  getCurrentScope().setTransactionName(undefined);
+  getCurrentScope().setTransactionName();
 }
 
 /** Returns the value of a meta tag */
