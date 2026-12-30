@@ -44,7 +44,7 @@ function injectMetaTagsInResponse(originalResponse: Response): Response {
     const contentType = originalResponse.headers.get('content-type');
 
     const isPageloadRequest = contentType?.startsWith('text/html');
-    if (!isPageloadRequest) {
+    if (!isPageloadRequest || originalResponse.headers.has('content-encoding')) {
       return originalResponse;
     }
 
