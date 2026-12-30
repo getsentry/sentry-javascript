@@ -10,7 +10,7 @@ import { registerCronMonitor } from './cron-monitoring';
 import type { AnyFn } from './helpers';
 import { isWrapped, markWrapped, setNestScheduleVersion } from './helpers';
 import type { CatchTarget, InjectableTarget, MinimalNestJsExecutionContext } from './types';
-import { patchCatchTarget, patchInjectableTarget } from './wrap-components';
+import { isCatchAllFilterHost, patchCatchTarget, patchInjectableTarget } from './wrap-components';
 import {
   extractQueueName,
   MECHANISM_INTERVAL,
@@ -171,7 +171,12 @@ function subscribeDefaultFilterChannel(
       // Node rethrows an error from a subscriber as an uncaught exception.
       try {
         const exception = data.arguments[exceptionIndex];
-        if (isExpectedError(exception) || filterReportsExceptions(data.self) || shouldIgnore(data.self, exception)) {
+        if (
+          isExpectedError(exception) ||
+          filterReportsExceptions(data.self) ||
+          data.arguments.some(isCatchAllFilterHost) ||
+          shouldIgnore(data.self, exception)
+        ) {
           return;
         }
         const { type, ...mechanismRest } =

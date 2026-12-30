@@ -1,5 +1,6 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, UseFilters } from '@nestjs/common';
 import { Query, Resolver } from '@nestjs/graphql';
+import { ExampleLoggingFilter } from './example-logging.filter';
 
 @Resolver()
 export class AppResolver {
@@ -16,5 +17,11 @@ export class AppResolver {
   @Query(() => String)
   expectedError(): string {
     throw new BadRequestException('This is an expected exception!');
+  }
+
+  @Query(() => String)
+  @UseFilters(ExampleLoggingFilter)
+  stringError(): string {
+    throw 'This is a thrown string';
   }
 }
