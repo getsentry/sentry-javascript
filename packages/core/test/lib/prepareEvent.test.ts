@@ -813,6 +813,18 @@ describe('prepareEvent', () => {
   });
 
   describe('active span', () => {
+    it('applies the root span name to transaction events', async () => {
+      const scope = new Scope();
+      _setSpanForScope(scope, new SentrySpan({ name: 'bar' }));
+
+      const event: Event = { type: 'transaction' };
+
+      const options = {} as ClientOptions;
+      const processedEvent = await prepareEvent(options, event, { integrations: [] }, scope);
+
+      expect(processedEvent?.transaction).toBe('bar');
+    });
+
     it("doesn't apply the root span name to non-transaction events", async () => {
       const scope = new Scope();
       scope.setTransactionName('/users/:id');
