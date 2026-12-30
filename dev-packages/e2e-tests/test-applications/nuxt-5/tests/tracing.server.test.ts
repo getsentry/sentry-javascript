@@ -147,6 +147,18 @@ test('sends the render spans of a URL that matches no page', async ({ request })
   });
 });
 
+test('keeps a name that a plugin of the app sets on the root span of a page', async ({ request }) => {
+  const rootSpanPromise = waitForStreamedSpan('nuxt-5', span => {
+    return span.is_segment && span.attributes[URL_PATH]?.value === '/test-param/custom-root-span-name';
+  });
+
+  await request.get('/test-param/custom-root-span-name');
+
+  const rootSpan = await rootSpanPromise;
+
+  expect(rootSpan.name).toBe('custom root span name');
+});
+
 test('does not name the root span of a page after an API route that the page fetches', async ({ request }) => {
   test.skip(isViteServer, NITRO_ONLY);
 
