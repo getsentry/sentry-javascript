@@ -32,6 +32,7 @@ export default defineNuxtConfig({
     '/rendering-modes/swr-cached-page': { swr: true },
     '/rendering-modes/swr-1h-cached-page': { swr: 3600 },
     '/rendering-modes/pre-rendered-page': { prerender: true },
+    '/rendering-modes/cdn-cached-route-rule-page': { headers: { 'cdn-cache-control': 'max-age=60' } },
   },
 
   modules: ['@pinia/nuxt', '@sentry/nuxt/module'],
