@@ -260,6 +260,19 @@ describe('wrapServerRequestHandler', () => {
     expect(transactions[0]?.contexts?.trace?.data?.[USER_AGENT_ORIGINAL]).toBeUndefined();
   });
 
+  it('does not iterate response headers for an unsampled request', async () => {
+    const { serve } = setup();
+    const request = new Request('https://example.com/users', {
+      headers: { 'sentry-trace': '12312012123120121231201212312012-1121201211212012-0' },
+    });
+    const response = new Response('ok');
+    const forEach = vi.spyOn(response.headers, 'forEach');
+
+    await serve(request, () => response);
+
+    expect(forEach).not.toHaveBeenCalled();
+  });
+
   it('keeps every Set-Cookie header of the response', async () => {
     const { transactions, serve } = setup();
     const headers = new Headers();

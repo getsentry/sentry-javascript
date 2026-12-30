@@ -280,9 +280,11 @@ export async function wrapServerRequestHandler<R extends Response | undefined = 
         if (response) {
           setHttpStatus(span, response.status);
           isolationScope.setContext('response', { status_code: response.status });
-          span.setAttributes(
-            httpHeadersToSpanAttributes(responseHeadersToDict(response.headers), dataCollection, 'response'),
-          );
+          if (span.isRecording()) {
+            span.setAttributes(
+              httpHeadersToSpanAttributes(responseHeadersToDict(response.headers), dataCollection, 'response'),
+            );
+          }
         }
 
         const inRequestScope = bindToRequestScope(isolationScope);
