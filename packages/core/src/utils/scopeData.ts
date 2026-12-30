@@ -5,7 +5,7 @@ import type { Event } from '../types/event';
 import type { Span } from '../types/span';
 import { arrayify } from './array';
 import { merge } from './merge';
-import { getRootSpan, spanToStaticSpanJSON, spanToTraceContext } from './spanUtils';
+import { spanToTraceContext } from './spanUtils';
 
 /**
  * Applies data from the scope to the event and runs all event processors on it.
@@ -103,10 +103,4 @@ export function applySpanToEvent(event: Event, span: Span): void {
     dynamicSamplingContext: getDynamicSamplingContextFromSpan(span),
     ...event.sdkProcessingMetadata,
   };
-
-  const rootSpan = getRootSpan(span);
-  const transactionName = spanToStaticSpanJSON(rootSpan).description;
-  if (transactionName && !event.transaction && event.type === 'transaction') {
-    event.transaction = transactionName;
-  }
 }
