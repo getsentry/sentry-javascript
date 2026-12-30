@@ -118,7 +118,8 @@ export function addRouteNamePlugin(nuxt: Nuxt, serverApi: Exclude<ServerApi, 'nu
       moduleDirResolver.resolve(`./runtime/plugins/update-route-name${serverApi === 'nitro3' ? '' : '-legacy'}.server`),
     );
 
-    addRouteToProxyRules(nitro);
+    // Not in `nitro:init`: Nuxt can replace the route rules after it, for example for inline route rules of pages.
+    nitro.hooks.hook('build:before', addRouteToProxyRules);
   });
 }
 
@@ -129,7 +130,7 @@ export function addRouteNamePlugin(nuxt: Nuxt, serverApi: Exclude<ServerApi, 'nu
  * come from the rule that answers, so they also have its key.
  */
 function addRouteToProxyRules(nitro: Nitro): void {
-  for (const [key, rule] of Object.entries(nitro.options.routeRules ?? {})) {
+  for (const [key, rule] of Object.entries(nitro.options.routeRules)) {
     if (rule.proxy) {
       // A copy, because two rules can share one object.
       rule.proxy = Object.assign({}, rule.proxy, {
