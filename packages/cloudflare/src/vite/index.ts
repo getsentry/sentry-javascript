@@ -16,6 +16,7 @@ import {
 import { sentryOrchestrionPlugin } from '@sentry/server-utils/orchestrion/vite';
 import { sentryCloudflareAutoInstrumentPlugin } from './autoInstrument';
 import { sentryMastraObservabilityProviderPlugin } from './mastraObservability';
+import { sentryCloudflareNitroPlugins } from './nitro';
 
 /**
  * Options for {@link sentryCloudflareVitePlugin}.
@@ -61,6 +62,7 @@ export interface SentryCloudflareVitePluginOptions {
    *   A native Void app needs no wrangler config: the plugin wraps the
    *   Worker entry that Void generates and reads the options from an
    *   `instrument.server.*` file in the Vite root.
+   *   So does a Nitro app (`nitro/vite`) with the `cloudflare_module` preset.
    *
    * Set to `false` to turn off all targets, or pass an object to turn single
    * targets on or off. The targets that the object does not name stay on.
@@ -102,6 +104,9 @@ export interface SentryCloudflareVitePluginOptions {
  *   plugin adds to the Worker's exports, such as the Workers Cache entrypoints
  *   of vinext, are wrapped as well.
  *
+ * In a Nitro app (`nitro` >=3 <4, `nitro/vite`) with the `cloudflare_module` preset, it sets up errors and tracing in
+ * production builds. Export your options from `instrument.server.ts` in the Vite root or in `src/`.
+ *
  * @example
  * ```ts
  * // vite.config.ts
@@ -138,6 +143,7 @@ export function sentryCloudflareVitePlugin(options: SentryCloudflareVitePluginOp
     }),
     sentryMastraObservabilityProviderPlugin(),
     createTransformPlugin('vite', [createVoidMiddlewareRule('@sentry/cloudflare')]) as TransformPlugin,
+    ...sentryCloudflareNitroPlugins({ wrapEntry: autoInstrument.worker }),
     ...(autoInstrument.worker
       ? [sentryCloudflareAutoInstrumentPlugin({ wranglerConfigPath: options.wranglerConfigPath })]
       : []),

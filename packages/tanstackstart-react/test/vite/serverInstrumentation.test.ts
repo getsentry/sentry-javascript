@@ -96,5 +96,14 @@ describe('server instrumentation', () => {
       expect(plugins).toEqual([APP_PLUGIN]);
       expect(virtual).toEqual({});
     });
+
+    it('only sets the release with a Cloudflare preset', () => {
+      writeFile('instrument.server.mjs');
+
+      const { plugins, virtual } = setup({ node: false, preset: 'cloudflare-module' }, 'my-release');
+
+      expect(plugins).toEqual([NITRO_RELEASE_PLUGIN_ID, APP_PLUGIN]);
+      expect(Object.keys(virtual)).toEqual([NITRO_RELEASE_PLUGIN_ID]);
+    });
   });
 });

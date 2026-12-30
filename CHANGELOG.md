@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### Important Changes
+
+- **feat(cloudflare): Support Nitro 3 in `sentryCloudflareVitePlugin` ([#27934](https://github.com/getsentry/sentry-javascript/pull/27934))**
+
+  `sentryCloudflareVitePlugin` from `@sentry/cloudflare/vite` now sets up errors and tracing in Nitro 3 apps that are built with `nitro/vite` and the `cloudflare_module` preset. Export your options from `instrument.server.ts`:
+
+  ```ts
+  // vite.config.ts
+  import { sentryCloudflareVitePlugin } from '@sentry/cloudflare/vite';
+  import { nitro } from 'nitro/vite';
+  import { defineConfig } from 'vite';
+
+  export default defineConfig({
+    plugins: [nitro({ preset: 'cloudflare_module' }), sentryCloudflareVitePlugin()],
+  });
+  ```
+
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 
 ## 11.30.0

@@ -5,7 +5,7 @@ const startCommands = {
   node: 'pnpm start',
   bun: 'pnpm start:bun',
   deno: 'pnpm start:deno',
-  cloudflare: 'pnpm start:cloudflare',
+  cloudflare: process.env.E2E_CLOUDFLARE_NITRO ? 'pnpm start:cloudflare-nitro' : 'pnpm start:cloudflare',
 };
 
 // The dev server has no build output, so `--import` points at the app's own instrumentation file.

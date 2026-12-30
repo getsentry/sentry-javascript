@@ -1,0 +1,38 @@
+{
+  "name": "cloudflare-nitro-3",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "start": "wrangler dev --var \"E2E_TEST_DSN:$E2E_TEST_DSN\" --port 3030",
+    "clean": "npx rimraf node_modules pnpm-lock.yaml .output .nitro .wrangler",
+    "test:build": "pnpm install && pnpm build",
+    "test:build:server-entry": "pnpm install && E2E_SERVER_ENTRY=1 pnpm build",
+    "test:assert": "playwright test"
+  },
+  "dependencies": {
+    "@sentry/cloudflare": "file:../../packed/sentry-cloudflare-packed.tgz",
+    "db0": "^0.4.2",
+    "nitro": "^3.0.26122300",
+    "unstorage": "^2.0.0-beta.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.64.1",
+    "@sentry-internal/test-utils": "file:../../packed/sentry-internal-test-utils-packed.tgz",
+    "@sentry/conventions": "0.39.0",
+    "@types/node": "^20",
+    "vite": "^8.4.2",
+    "wrangler": "^4.156.0"
+  },
+  "sentryTest": {
+    "needs-browser": false,
+    "variants": [
+      {
+        "build-command": "pnpm test:build:server-entry",
+        "assert-command": "E2E_SERVER_ENTRY=1 pnpm test:assert",
+        "label": "cloudflare-nitro-3 (server.ts)"
+      }
+    ]
+  }
+}
