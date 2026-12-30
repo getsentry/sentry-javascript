@@ -153,6 +153,7 @@ export function cronExpressionToMonitorConfig(
         hasReversedRange(field) ||
         hasSteppedSingleValueRange(field),
     ) ||
+    (dialect === 'croner' && hasSteppedWeekdayStart(weekdayNumbers)) ||
     !isSameDayMatching(dayOfMonth, weekdayNumbers, dialect) ||
     !hasDayInSelectedMonths(dayOfMonth, monthNumbers)
   ) {
@@ -310,6 +311,11 @@ function hasSteppedSingleValueRange(field: string): boolean {
     const range = /^(\d+)-(\d+)\//.exec(part);
     return !!range && Number(range[1]) === Number(range[2]);
   });
+}
+
+// croner 8 and 9 step a weekday `1/2` up to Saturday, but Sentry goes on to `7` and adds Sunday. croner 10+ rejects it.
+function hasSteppedWeekdayStart(dayOfWeek: string): boolean {
+  return dayOfWeek.split(',').some(part => /^\d+\//.test(part));
 }
 
 function toSentryTimezone(timezone: string | undefined): string | undefined {
