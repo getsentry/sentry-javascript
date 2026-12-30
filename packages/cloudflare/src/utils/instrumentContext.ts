@@ -85,6 +85,7 @@ export function instrumentContext<T extends ContextType>(ctx: T, options?: Cloud
         (instrumentedExports ??= instrumentEnv(
           ctx.exports as Record<string, unknown>,
           options,
+          undefined,
           createExportRpcPropagationResolver(options),
         )),
     };

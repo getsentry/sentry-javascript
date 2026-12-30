@@ -305,6 +305,34 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
     );
   });
 
+  it('does not wrap a Durable Object class that the config does not list', async () => {
+    const { transform: tx, entryPath } = await createPlugin(
+      ['main = "index.ts"', '', '[[durable_objects.bindings]]', 'name = "COUNTER"', 'class_name = "Counter"'].join(
+        '\n',
+      ),
+    );
+
+    const code = [
+      "import { DurableObject } from 'cloudflare:workers';",
+      'export class Counter extends DurableObject {}',
+      'export class Archive extends DurableObject {}',
+    ].join('\n');
+    const result = await tx(code, entryPath);
+
+    expect(result.code).toBe(
+      [
+        "import * as __SENTRY__ from '@sentry/cloudflare';",
+        'const __SENTRY_OPTIONS__ = (env) => { const opts = (() => undefined)(env); return { ...opts, rpcTracePropagationBindings: ["COUNTER", ...(opts?.rpcTracePropagationBindings ?? [])], _rpcTracePropagationExports: ["Counter"] }; };',
+        "import { DurableObject } from 'cloudflare:workers';",
+        'export { __SENTRY_WRAPPED_Counter__ as Counter };',
+        'class Counter extends DurableObject {}',
+        'const __SENTRY_WRAPPED_Counter__ = __SENTRY__.instrumentDurableObjectWithSentry(__SENTRY_OPTIONS__, Counter);',
+        '',
+        'export class Archive extends DurableObject {}',
+      ].join('\n'),
+    );
+  });
+
   it('wraps a self-bound WorkerEntrypoint whose base class lives in another module (config fallback)', async () => {
     const dir = writeTempDir({
       'wrangler.json': JSON.stringify({
@@ -409,6 +437,142 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
 
   // An Agent is a Durable Object, so wrangler can only ever list it under
   // `durable_objects.bindings` — the base class is what tells the two apart.
+  describe('Alchemy app', () => {
+    async function createAlchemyPlugin(files: Record<string, string> = {}, entryName = 'index') {
+      const dir = writeTempDir(files);
+      const entryPath = join(dir, 'index.ts');
+      const plugin = sentryCloudflareAutoInstrumentPlugin();
+      await plugin.configResolved({
+        root: dir,
+        plugins: [{ name: 'distilled-cloudflare:options', api: { input: () => ({ [entryName]: entryPath }) } }],
+      });
+
+      const ctx = {
+        parse: (c: string) => parseJS(c),
+        resolve: async (source: string) => ({ id: join(dir, `${source.replace(/^\.\//, '')}.ts`) }),
+      };
+
+      return (code: string) => callTransform(plugin, ctx, code, entryPath);
+    }
+
+    it('wraps a Durable Object class and adds its export name to `_rpcTracePropagationExports`', async () => {
+      const tx = await createAlchemyPlugin();
+
+      const code = [
+        "import { DurableObject } from 'cloudflare:workers';",
+        'export class Counter extends DurableObject {}',
+      ].join('\n');
+      const result = await tx(code);
+
+      expect(result.code).toBe(
+        [
+          "import * as __SENTRY__ from '@sentry/cloudflare';",
+          'const __SENTRY_OPTIONS__ = (env) => { const opts = (() => undefined)(env); return { ...opts, _rpcTracePropagationExports: ["Counter"] }; };',
+          "import { DurableObject } from 'cloudflare:workers';",
+          'export { __SENTRY_WRAPPED_Counter__ as Counter };',
+          'class Counter extends DurableObject {}',
+          'const __SENTRY_WRAPPED_Counter__ = __SENTRY__.instrumentDurableObjectWithSentry(__SENTRY_OPTIONS__, Counter);',
+          '',
+        ].join('\n'),
+      );
+    });
+
+    it('wraps a Workflow class', async () => {
+      const tx = await createAlchemyPlugin();
+
+      const code = [
+        "import { WorkflowEntrypoint } from 'cloudflare:workers';",
+        'export class OrderWorkflow extends WorkflowEntrypoint {}',
+      ].join('\n');
+      const result = await tx(code);
+
+      expect(result.code).toBe(
+        [
+          "import * as __SENTRY__ from '@sentry/cloudflare';",
+          "import { WorkflowEntrypoint } from 'cloudflare:workers';",
+          'export { __SENTRY_WRAPPED_OrderWorkflow__ as OrderWorkflow };',
+          'class OrderWorkflow extends WorkflowEntrypoint {}',
+          'const __SENTRY_WRAPPED_OrderWorkflow__ = __SENTRY__.instrumentWorkflowWithSentry(() => undefined, OrderWorkflow);',
+          '',
+        ].join('\n'),
+      );
+    });
+
+    it('wraps an Agent', async () => {
+      const tx = await createAlchemyPlugin();
+      const code = ["import { Agent } from 'agents';", 'export class MyAgent extends Agent {}'].join('\n');
+
+      const result = await tx(code);
+
+      expect(result.code).toBe(
+        [
+          "import * as __SENTRY__ from '@sentry/cloudflare';",
+          'const __SENTRY_OPTIONS__ = (env) => { const opts = (() => undefined)(env); return { ...opts, _rpcTracePropagationExports: ["MyAgent"] }; };',
+          "import { Agent } from 'agents';",
+          'export { __SENTRY_WRAPPED_MyAgent__ as MyAgent };',
+          'class MyAgent extends Agent {}',
+          'const __SENTRY_WRAPPED_MyAgent__ = __SENTRY__.instrumentAgentWithSentry(__SENTRY_OPTIONS__, MyAgent);',
+          '',
+        ].join('\n'),
+      );
+    });
+
+    it('wraps an Agent that the entry re-exports from another module', async () => {
+      const tx = await createAlchemyPlugin({
+        'agent.ts': ["import { Agent } from 'agents';", 'export class MyAgent extends Agent {}'].join('\n'),
+      });
+
+      const result = await tx("export { MyAgent } from './agent';");
+
+      expect(result.code).toBe(
+        [
+          "import * as __SENTRY__ from '@sentry/cloudflare';",
+          'const __SENTRY_OPTIONS__ = (env) => { const opts = (() => undefined)(env); return { ...opts, _rpcTracePropagationExports: ["MyAgent"] }; };',
+          "import { MyAgent as __SENTRY_REEXPORT_MyAgent__ } from './agent';",
+          'const __SENTRY_WRAPPED_MyAgent__ = __SENTRY__._INTERNAL_wrapUnlessInstrumented(__SENTRY__.instrumentAgentWithSentry, __SENTRY_OPTIONS__, __SENTRY_REEXPORT_MyAgent__);',
+          'export { __SENTRY_WRAPPED_MyAgent__ as MyAgent };',
+        ].join('\n'),
+      );
+    });
+
+    it('wraps a Durable Object that the entry re-exports from another module', async () => {
+      const tx = await createAlchemyPlugin({
+        'counter.ts': [
+          "import { DurableObject } from 'cloudflare:workers';",
+          'export class Counter extends DurableObject {}',
+        ].join('\n'),
+      });
+
+      const result = await tx("export { Counter } from './counter';");
+
+      expect(result.code).toContain('_rpcTracePropagationExports: ["Counter"]');
+      expect(result.code).toContain(
+        '__SENTRY__._INTERNAL_wrapUnlessInstrumented(__SENTRY__.instrumentDurableObjectWithSentry, __SENTRY_OPTIONS__, __SENTRY_REEXPORT_Counter__)',
+      );
+    });
+
+    it('wraps a Workflow whose base class lives in another module', async () => {
+      const tx = await createAlchemyPlugin({
+        'base.ts': [
+          "import { WorkflowEntrypoint } from 'cloudflare:workers';",
+          'export class Base extends WorkflowEntrypoint {}',
+        ].join('\n'),
+      });
+
+      const result = await tx("import { Base } from './base';\nexport class OrderWorkflow extends Base {}");
+
+      expect(result.code).toContain('__SENTRY__.instrumentWorkflowWithSentry(() => undefined, OrderWorkflow)');
+    });
+
+    it('wraps the entry of an app without `main`, which has the name that the framework gives it', async () => {
+      const tx = await createAlchemyPlugin({}, 'server');
+
+      const result = await tx('export default { fetch() {} };');
+
+      expect(result.code).toContain('__SENTRY__.withSentry(');
+    });
+  });
+
   describe('agent classes', () => {
     const AGENT_WRANGLER = [
       'main = "index.ts"',

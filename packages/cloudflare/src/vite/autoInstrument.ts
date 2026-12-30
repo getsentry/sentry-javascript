@@ -7,7 +7,8 @@ import {
   type TransformPlugin,
 } from '@sentry/bundler-plugins/rewriter';
 import { createIdResolver, type ResolvedConfig } from 'vite';
-import { collectAgentCandidates, detectAgentClasses } from './agentClass';
+import { collectAgentCandidates, detectAgentClasses, detectExportedClasses, durableObjectNames } from './agentClass';
+import { resolveAlchemyConfig } from './alchemyConfig';
 import { buildOptionsImport, ENV_FALLBACK_OPTIONS_FN, resolveInstrumentFile } from './instrumentFile';
 import { applyAutoInstrumentTransforms, type BaseNode, type ClassWrapperKind, type ProgramBody } from './transform';
 import { resolveCloudflareConfig } from './cloudflareConfig';
@@ -234,19 +235,20 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
 
     // An `agents` Agent is a Durable Object, so wrangler lists it among the DO bindings and only
     // its base-class chain tells the two apart. Detection walks the module graph (base classes
-    // usually live in their own file), so it is limited to the configured DO classes.
+    // usually live in their own file), so it is limited to the configured DO classes. An Alchemy
+    // app has no config that lists them, so there the class exports of the entry are checked.
     //
     // Only `resolve` is handed over — never `load`: awaiting `load()` from inside a transform
     // hook deadlocks the build, since the module can't finish loading while this transform is
     // still pending. `agentClass` reads sibling modules off disk instead.
-    const agentCandidates = collectAgentCandidates(
-      ast,
-      [...classWrappers].filter(([, kind]) => kind === 'durableObject').map(([name]) => name),
-    );
-    const agentClasses =
-      agentCandidates.size > 0
-        ? await detectAgentClasses(ast, normalizedId, agentCandidates, { resolve: plugin?.resolve?.bind(plugin) })
-        : undefined;
+    const resolver = { resolve: plugin?.resolve?.bind(plugin) };
+    if (config.wrapUnlistedClasses) {
+      for (const [name, kind] of await detectExportedClasses(ast, normalizedId, resolver)) {
+        classWrappers.set(name, kind);
+      }
+    }
+    const agentCandidates = collectAgentCandidates(ast, durableObjectNames(classWrappers));
+    const agentClasses = await detectAgentClasses(ast, normalizedId, agentCandidates, resolver);
 
     // A vinext app with `@sentry/nextjs` installed gets `withSentry` of `@sentry/nextjs/cloudflare`.
     const sentryModule =
@@ -279,7 +281,7 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
         optionsFn,
         optionsImport,
         sameWorkerBindings: config.sameWorkerBindings,
-        durableObjectExports: config.durableObjects.map(({ className }) => className),
+        durableObjectExports: durableObjectNames(classWrappers),
         separatelyWrappedModules: workerExports,
         sentryModule,
         workerInfo: { name: config.name, compatibilityDate: config.compatibilityDate },
@@ -337,7 +339,7 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
     async configResolved(config: {
       root: string;
       mode?: string;
-      plugins?: readonly { name?: string }[];
+      plugins?: readonly { name?: string; api?: unknown }[];
       logger?: { warn(msg: string): void };
     }): Promise<void> {
       isVinext = config.plugins?.some(plugin => plugin.name?.startsWith('vinext:')) ?? false;
@@ -381,6 +383,8 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
       // config that `voidPlugin()` writes names that entry.
       result ??= await resolveWranglerConfig(config.root, VOID_WRANGLER_CONFIG);
 
+      result ??= resolveAlchemyConfig(config.root, config.plugins);
+
       if (!result) {
         // An explicit path that fails is a misconfiguration worth naming;
         // without one, hint at the option so custom-named configs (e.g. a
@@ -400,7 +404,10 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
       if (main && isAbsolute(main)) {
         // Normalize separators so the entry-module comparison holds on Windows.
         entryFilePath = normalizePath(main);
-        instrumentFilePath = resolveInstrumentFile(dirname(main));
+        // Without `main` in an Alchemy app, the entry can be a file of the framework in `node_modules`.
+        instrumentFilePath =
+          resolveInstrumentFile(dirname(main)) ??
+          (result.configPath ? undefined : resolveInstrumentFile(result.configDir));
       } else if (main) {
         entrySpecifier = main;
         configPath = result.configPath;

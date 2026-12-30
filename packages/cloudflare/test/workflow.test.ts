@@ -383,6 +383,7 @@ describe('workflows', () => {
     expect(instrumentEnv).toHaveBeenCalledWith(
       mockEnv,
       expect.objectContaining({ dsn: 'https://8@ingest.sentry.io/4' }),
+      mockContext,
     );
   });
 

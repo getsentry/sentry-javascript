@@ -134,7 +134,7 @@ export function instrumentExportedHandlerTail<T extends AnyExportedHandler>(
             const [, env, ctx] = args;
             const options = getFinalOptions(optionsCallback(env), env);
             const context = instrumentContext(ctx, options);
-            args[1] = instrumentEnv(env, options);
+            args[1] = instrumentEnv(env, options, ctx);
             args[2] = context;
 
             return runTailMethod(method, options, context, () => target.apply(thisArg, args));

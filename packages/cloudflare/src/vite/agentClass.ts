@@ -1,20 +1,20 @@
 import { readFileSync } from 'node:fs';
 import { DEFAULT_EXPORT, type ModuleShape, shapeFromAst, shapeFromSource, type SuperRef } from './moduleShape';
-import type { ProgramBody } from './transform';
+import type { BaseNode, ClassWrapperKind, ProgramBody } from './transform';
 
 /**
- * Agent base classes, keyed by the module specifier they are imported from. A class extending any
- * of these — directly or through a chain of local/imported subclasses — is an `agents` Agent rather
- * than a plain Durable Object.
+ * Base classes and the wrapper kind of their subclasses, keyed by the module specifier they are imported
+ * from. A subclass extends one of them directly or through a chain of local/imported subclasses.
  *
  * `McpAgent`, `AIChatAgent` and `Think` all extend `Agent` themselves, but they live in packages
  * whose sources we never walk into (see {@link followImport}), so each needs its own entry.
  */
-const AGENT_BASE_CLASSES: Record<string, ReadonlySet<string>> = {
-  agents: new Set(['Agent']),
-  'agents/mcp': new Set(['McpAgent']),
-  '@cloudflare/ai-chat': new Set(['AIChatAgent']),
-  '@cloudflare/think': new Set(['Think']),
+const BASE_CLASSES: Record<string, Record<string, ClassWrapperKind>> = {
+  agents: { Agent: 'agent' },
+  'agents/mcp': { McpAgent: 'agent' },
+  '@cloudflare/ai-chat': { AIChatAgent: 'agent' },
+  '@cloudflare/think': { Think: 'agent' },
+  'cloudflare:workers': { DurableObject: 'durableObject', WorkflowEntrypoint: 'workflow' },
 };
 
 /**
@@ -45,8 +45,8 @@ interface DetectContext {
 }
 
 /**
- * Find which of `candidates` (top-level class names in the entry module) are Cloudflare
- * [`agents`](https://www.npmjs.com/package/agents) Agents.
+ * Find the wrapper kind of each of `candidates` (class names in the entry module) by its base class. A
+ * name that no known base class matches is not in the result.
  *
  * An Agent is a Durable Object under the hood, so wrangler configures it as one and the transform
  * would otherwise reach for `instrumentDurableObjectWithSentry`. Detecting the Agent base chain lets
@@ -55,27 +55,45 @@ interface DetectContext {
  * Unlike `WorkerEntrypoint` detection, the chain is followed *across* modules: base classes commonly
  * live in their own file (`import { MyBase } from './base'`), and there is no runtime fallback that
  * would catch a missed one. Resolution stops at package boundaries — a base class imported from
- * `node_modules` is only recognized when it is one of {@link AGENT_BASE_CLASSES}.
+ * `node_modules` is only recognized when it is one of {@link BASE_CLASSES}.
  */
-export async function detectAgentClasses(
+async function detectClassKinds(
   ast: ProgramBody,
   entryId: string,
   candidates: Iterable<string>,
   resolver: ModuleResolver,
-): Promise<Set<string>> {
+): Promise<Map<string, ClassWrapperKind>> {
   // The entry's shape comes from the AST the plugin already parsed; sibling modules are parsed
   // from their source on disk.
   const ctx: DetectContext = { resolver, modules: new Map([[entryId, shapeFromAst(ast)]]) };
 
-  const detected = new Set<string>();
+  const detected = new Map<string, ClassWrapperKind>();
   for (const name of candidates) {
-    // A fresh cycle guard per candidate: a shared one would record "not an Agent" for bindings
+    // A fresh cycle guard per candidate: a shared one would record "no known base" for bindings
     // visited while resolving an earlier candidate that turned out to be unrelated.
-    if (await isAgentBinding(ctx, entryId, name, 0, new Set())) {
-      detected.add(name);
-    }
+    const kind = await findBindingKind(ctx, entryId, name, 0, new Set());
+    if (kind) detected.set(name, kind);
   }
   return detected;
+}
+
+/** The wrapper kind of each class that the entry module exports, see {@link detectClassKinds}. */
+export function detectExportedClasses(
+  ast: ProgramBody,
+  entryId: string,
+  resolver: ModuleResolver,
+): Promise<Map<string, ClassWrapperKind>> {
+  return detectClassKinds(ast, entryId, collectClassExportNames(ast), resolver);
+}
+
+/** The classes that are Durable Objects. An Agent is one too. */
+export function durableObjectNames(classWrappers: Map<string, ClassWrapperKind>): string[] {
+  return [...classWrappers].filter(([, kind]) => kind === 'durableObject' || kind === 'agent').map(([name]) => name);
+}
+
+/** The names of `candidates` that are Agents, see {@link detectClassKinds}. */
+export async function detectAgentClasses(...args: Parameters<typeof detectClassKinds>): Promise<Set<string>> {
+  return new Set([...(await detectClassKinds(...args))].filter(([, kind]) => kind === 'agent').map(([name]) => name));
 }
 
 /**
@@ -105,24 +123,40 @@ export function collectAgentCandidates(ast: ProgramBody, configuredNames: Iterab
   return candidates;
 }
 
-async function isAgentBinding(
+/**
+ * The names under which a module exports a class or a binding that can refer to one: `export class A`, `export { A }`
+ * and `export { A } from '...'`.
+ */
+function collectClassExportNames(ast: ProgramBody): string[] {
+  const shape = shapeFromAst(ast);
+  const names = [...shape.localExports.keys(), ...shape.reexports.keys()];
+  for (const node of ast.body) {
+    const { declaration } = node as BaseNode & { declaration?: { type: string; id?: { name?: string } } | null };
+    if (node.type === 'ExportNamedDeclaration' && declaration?.type === 'ClassDeclaration' && declaration.id?.name) {
+      names.push(declaration.id.name);
+    }
+  }
+  return names.filter(name => name !== DEFAULT_EXPORT);
+}
+
+async function findBindingKind(
   ctx: DetectContext,
   moduleId: string,
   name: string,
   depth: number,
   visited: Set<string>,
-): Promise<boolean> {
-  if (depth > MAX_DEPTH) return false;
+): Promise<ClassWrapperKind | undefined> {
+  if (depth > MAX_DEPTH) return undefined;
 
   const key = `${moduleId} ${name}`;
-  if (visited.has(key)) return false;
+  if (visited.has(key)) return undefined;
   visited.add(key);
 
   const shape = await getModuleShape(ctx, moduleId);
-  if (!shape) return false;
+  if (!shape) return undefined;
 
   if (shape.classes.has(name)) {
-    return extendsAgent(ctx, shape, moduleId, shape.classes.get(name), depth, visited);
+    return findSuperKind(ctx, shape, moduleId, shape.classes.get(name), depth, visited);
   }
 
   const imported = shape.imports.get(name);
@@ -132,17 +166,17 @@ async function isAgentBinding(
 
   if (name === DEFAULT_EXPORT) {
     if (shape.defaultExportIsClass) {
-      return extendsAgent(ctx, shape, moduleId, shape.defaultExportSuper, depth, visited);
+      return findSuperKind(ctx, shape, moduleId, shape.defaultExportSuper, depth, visited);
     }
     if (shape.defaultExportName) {
-      return isAgentBinding(ctx, moduleId, shape.defaultExportName, depth + 1, visited);
+      return findBindingKind(ctx, moduleId, shape.defaultExportName, depth + 1, visited);
     }
   }
 
   // `export { Local as Requested }` — the caller asked by exported name.
   const localName = shape.localExports.get(name);
   if (localName) {
-    return isAgentBinding(ctx, moduleId, localName, depth + 1, visited);
+    return findBindingKind(ctx, moduleId, localName, depth + 1, visited);
   }
 
   const reexport = shape.reexports.get(name);
@@ -153,30 +187,29 @@ async function isAgentBinding(
   // Barrel modules (`export * from './base'`) don't name the binding, so every star source is a
   // candidate home for it.
   for (const source of shape.starExports) {
-    if (await followImport(ctx, moduleId, source, name, depth, visited)) {
-      return true;
-    }
+    const kind = await followImport(ctx, moduleId, source, name, depth, visited);
+    if (kind) return kind;
   }
 
-  return false;
+  return undefined;
 }
 
 /**
- * Whether a superclass reference resolves to an Agent base — a bare identifier (imported, or a
+ * The wrapper kind of the known base that a superclass reference resolves to: a bare identifier (imported, or a
  * subclass declared in the same module) or `ns.Agent` off a namespace import.
  */
-async function extendsAgent(
+async function findSuperKind(
   ctx: DetectContext,
   shape: ModuleShape,
   moduleId: string,
   superClass: SuperRef | undefined,
   depth: number,
   visited: Set<string>,
-): Promise<boolean> {
-  if (!superClass) return false;
+): Promise<ClassWrapperKind | undefined> {
+  if (!superClass) return undefined;
 
   if (superClass.kind === 'identifier') {
-    return isAgentBinding(ctx, moduleId, superClass.name, depth + 1, visited);
+    return findBindingKind(ctx, moduleId, superClass.name, depth + 1, visited);
   }
 
   const source = shape.namespaces.get(superClass.object);
@@ -184,7 +217,7 @@ async function extendsAgent(
     return followImport(ctx, moduleId, source, superClass.property, depth, visited);
   }
 
-  return false;
+  return undefined;
 }
 
 /** Resolve an import to its module and continue the search there, stopping at package boundaries. */
@@ -195,24 +228,25 @@ async function followImport(
   importedName: string,
   depth: number,
   visited: Set<string>,
-): Promise<boolean> {
-  if (AGENT_BASE_CLASSES[source]?.has(importedName)) return true;
+): Promise<ClassWrapperKind | undefined> {
+  const known = BASE_CLASSES[source]?.[importedName];
+  if (known) return known;
 
-  if (!ctx.resolver.resolve) return false;
+  if (!ctx.resolver.resolve) return undefined;
 
   let resolved: { id: string } | null | undefined;
   try {
     resolved = await ctx.resolver.resolve(source, importerId);
   } catch {
-    return false;
+    return undefined;
   }
-  if (!resolved?.id) return false;
+  if (!resolved?.id) return undefined;
 
   // Third-party sources are not walked: they are large, may not be plain JS by the time we see
-  // them, and any Agent base worth knowing about is listed in AGENT_BASE_CLASSES.
-  if (resolved.id.includes('/node_modules/') || resolved.id.includes('\\node_modules\\')) return false;
+  // them, and any base worth knowing about is listed in BASE_CLASSES.
+  if (resolved.id.includes('/node_modules/') || resolved.id.includes('\\node_modules\\')) return undefined;
 
-  return isAgentBinding(ctx, resolved.id, importedName, depth + 1, visited);
+  return findBindingKind(ctx, resolved.id, importedName, depth + 1, visited);
 }
 
 async function getModuleShape(ctx: DetectContext, moduleId: string): Promise<ModuleShape | undefined> {
@@ -227,7 +261,7 @@ async function getModuleShape(ctx: DetectContext, moduleId: string): Promise<Mod
       shape = shapeFromSource(code, moduleId);
     }
   } catch {
-    // Unreadable or not a source file — treat as "not an Agent" rather than failing the build.
+    // Unreadable or not a source file, treat as "no known base" rather than failing the build.
   }
 
   ctx.modules.set(moduleId, shape);

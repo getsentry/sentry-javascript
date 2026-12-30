@@ -62,7 +62,7 @@ export function constructInstrumentedDurableObject<E, T extends DurableObject<E>
   // `DurableObjectState` type never enters the checker's relation graph in this module.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const context = instrumentContext(ctx as any, options);
-  const instrumentedEnv = instrumentEnv(env as Record<string, unknown>, options);
+  const instrumentedEnv = instrumentEnv(env as Record<string, unknown>, options, ctx);
 
   const prototype = (newTarget as unknown as { prototype?: object }).prototype ?? target.prototype;
   beforeConstruction?.(prototype);

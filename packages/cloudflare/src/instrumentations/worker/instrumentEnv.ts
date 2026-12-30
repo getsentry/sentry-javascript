@@ -1,3 +1,4 @@
+import type { DurableObjectNamespace } from '@cloudflare/workers-types';
 import { isObjectLike } from '@sentry/core';
 import { instrumentWorkersAiClient } from '@sentry/server-utils';
 import type { CloudflareOptions } from '../../client';
@@ -25,6 +26,36 @@ function isProxyable(item: unknown): item is object {
 
 const instrumentedBindings = new WeakMap<object, unknown>();
 
+// The name for `idFromName()` in the comparison of two namespaces: they give the same ID for a name only when they
+// are the same namespace. `idFromName()` only computes an ID and creates no Durable Object.
+const NAMESPACE_PROBE_NAME = '__sentry_namespace_probe__';
+
+/**
+ * Whether `namespace` is the Durable Object namespace of an export of this Worker that
+ * `_rpcTracePropagationExports` names. A binding to such an export propagates under any binding name.
+ */
+function isNamespaceOfInstrumentedExport(
+  namespace: DurableObjectNamespace,
+  options: CloudflareOptions | undefined,
+  context: unknown,
+): boolean {
+  const exportNames = options?._rpcTracePropagationExports;
+  const exports = isObjectLike(context) && 'exports' in context ? context.exports : undefined;
+  if (!exportNames?.length || !isObjectLike(exports)) {
+    return false;
+  }
+
+  try {
+    const id = namespace.idFromName(NAMESPACE_PROBE_NAME);
+    return exportNames.some(name => {
+      const exported = exports[name];
+      return isDurableObjectNamespace(exported) && exported.idFromName(NAMESPACE_PROBE_NAME).equals(id);
+    });
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Wraps the Cloudflare `env` object in a Proxy that detects binding types
  * on property access and returns instrumented versions.
@@ -41,11 +72,15 @@ const instrumentedBindings = new WeakMap<object, unknown>();
  *
  * @param env - The Cloudflare env object to instrument
  * @param options - Optional CloudflareOptions to control RPC and Queue trace propagation
+ * @param context - The execution context or Durable Object state of the invocation. A Durable Object binding
+ *   propagates RPC trace context when it is the namespace of an export on `context.exports` that
+ *   `_rpcTracePropagationExports` names.
  * @param shouldPropagateRpcTrace - Decides by name if RPC calls on an entry carry trace context
  */
 export function instrumentEnv<Env extends Record<string, unknown>>(
   env: Env,
   options?: CloudflareOptions,
+  context?: unknown,
   shouldPropagateRpcTrace: (name: string) => boolean = createRpcPropagationResolver(options),
 ): Env {
   if (!env || typeof env !== 'object') {
@@ -104,7 +139,10 @@ export function instrumentEnv<Env extends Record<string, unknown>>(
       const propagateRpcTrace = shouldPropagateRpcTrace(String(prop));
 
       if (isDurableObjectNamespace(item)) {
-        const instrumented = instrumentDurableObjectNamespace(item, propagateRpcTrace);
+        const instrumented = instrumentDurableObjectNamespace(
+          item,
+          propagateRpcTrace || isNamespaceOfInstrumentedExport(item, options, context),
+        );
         instrumentedBindings.set(item, instrumented);
         return instrumented;
       }

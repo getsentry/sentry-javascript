@@ -35,11 +35,17 @@ export interface WorkerConfig {
    * class, two bindings may point at the same class and both names have to be listed.
    */
   sameWorkerBindings: SameWorkerBinding[];
+  /**
+   * True when no config lists the Durable Objects and Workflows of the Worker. Their classes in the
+   * Worker entry are then wrapped by their base class.
+   */
+  wrapUnlistedClasses?: boolean;
 }
 
 export interface ResolvedWorkerConfig {
   config: WorkerConfig;
-  configPath: string;
+  /** Not set when no config file describes the Worker. */
+  configPath?: string;
   configDir: string;
 }
 
