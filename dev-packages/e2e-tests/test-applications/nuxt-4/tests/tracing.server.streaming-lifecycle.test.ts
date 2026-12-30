@@ -243,7 +243,7 @@ test('names the root span of a failed API route after its route', async ({ reque
     name: 'GET /proxy/nested/down/**',
   },
 ].forEach(({ description, path, status, name }) => {
-  test(`names the root span of ${description} after its route rule \`${name}\``, async ({ request }) => {
+  test(`names the root span of ${description} \`${name}\``, async ({ request }) => {
     const rootSpanPromise = waitForStreamedSpan('nuxt-4', span => {
       return span.is_segment && span.attributes[URL_PATH]?.value === path;
     });
@@ -257,6 +257,7 @@ test('names the root span of a failed API route after its route', async ({ reque
   });
 });
 
+// Nitro v2 does not call `beforeResponse` for a redirect, so this spec only keeps the name stable.
 test('does not name the root span of a redirected request after a proxy route rule that also matches its URL', async ({
   request,
 }) => {

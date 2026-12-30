@@ -111,7 +111,11 @@ function getProxyRuleRoute(event: EventWithMatchedRoute): string | undefined {
   const routeRules = context.routeRules ?? context._nitro?.routeRules;
 
   // Nitro runs a `redirect` rule before a `proxy` rule.
-  return routeRules?.redirect ? undefined : routeRules?.proxy?.[PROXY_RULE_ROUTE_FIELD];
+  if (routeRules?.redirect) {
+    return undefined;
+  }
+
+  return routeRules?.proxy?.[PROXY_RULE_ROUTE_FIELD];
 }
 
 /**
