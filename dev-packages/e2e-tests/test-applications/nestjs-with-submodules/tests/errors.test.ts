@@ -21,6 +21,24 @@ test('Sends an error to Sentry that a catch-all filter gets after the handler se
   });
 });
 
+test('Sends an error to Sentry that a catch-all filter gives to super.catch() in place of a Nest exception', async ({
+  baseURL,
+}) => {
+  const errorEventPromise = waitForError(APP_NAME, event => {
+    return !event.type && event.exception?.values?.[0]?.value === 'This is the cause of a Nest exception';
+  });
+
+  const response = await fetch(`${baseURL}/test-exception-cause-super-filter`);
+  expect(response.status).toBe(500);
+
+  const errorEvent = await errorEventPromise;
+
+  expect(errorEvent.exception?.values?.[0]?.mechanism).toEqual({
+    handled: false,
+    type: 'auto.http.nestjs.default_filter',
+  });
+});
+
 test('Sends unexpected exception to Sentry if thrown in module with global filter', async ({ baseURL }) => {
   const errorEventPromise = waitForError(APP_NAME, event => {
     return !event.type && event.exception?.values?.[0]?.value === 'This is an uncaught exception!';

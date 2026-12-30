@@ -228,13 +228,13 @@ function isCatchAllFilter(filter: unknown): boolean {
   return Array.isArray(exceptionTypes) && exceptionTypes.length === 0;
 }
 
-// The hosts of the exceptions that a catch-all filter got. Nest makes a new host for each exception.
+// The hosts of the exceptions that the SDK reports in a catch-all filter. Nest makes a new host for each exception.
 // The SDK uses the host, because it cannot mark a thrown primitive as captured.
 const catchAllFilterHosts = new WeakSet<object>();
 
 /**
- * Whether a catch-all filter got the exception of `host`. The SDK reports it there, so the default filters of Nest
- * skip it when they get it too (`super.catch()`, or a filter that returns nothing).
+ * Whether the SDK reports the exception of `host` in a catch-all filter. The default filters of Nest then skip it
+ * when they get it too (`super.catch()`, or a filter that returns nothing).
  */
 export function isCatchAllFilterHost(host: unknown): boolean {
   return isObjectLike(host) && catchAllFilterHosts.has(host);
@@ -275,8 +275,9 @@ export function patchCatchTarget(target: CatchTarget): void {
         return originalCatch.apply(thisArg, args);
       }
       return startSpan(getMiddlewareSpanOptions(target, undefined, 'exception_filter'), () => {
-        // A catch-all filter that another catch-all filter calls leaves the report to that outer filter.
-        if (!isCatchAllFilter(thisArg) || catchAllFilterHosts.has(host)) {
+        // Only the outermost catch-all filter reports, and only an error that is not expected. For an expected one,
+        // the default filters of Nest keep their report, because the filter can give them another error.
+        if (!isCatchAllFilter(thisArg) || isExpectedError(exception) || catchAllFilterHosts.has(host)) {
           return originalCatch.apply(thisArg, args);
         }
         catchAllFilterHosts.add(host);
@@ -293,7 +294,7 @@ export function patchCatchTarget(target: CatchTarget): void {
             const isAnswered4xx =
               typeof status === 'number' && status >= 400 && status < 500 && status !== statusBeforeFilter;
             // With `@SentryExceptionCaptured()`, the decorator reports the exception.
-            if (isAnswered4xx || isExpectedError(exception) || filterReportsExceptions(thisArg)) {
+            if (isAnswered4xx || filterReportsExceptions(thisArg)) {
               return;
             }
             captureException(exception, {
