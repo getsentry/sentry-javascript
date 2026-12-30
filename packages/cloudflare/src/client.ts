@@ -397,6 +397,15 @@ interface BaseCloudflareOptions {
   enableDedupe?: boolean;
 
   /**
+   * @ignore Set by the Sentry Cloudflare Vite plugin.
+   * @hidden Set by the Sentry Cloudflare Vite plugin.
+   *
+   * The names on `ctx.exports` of the Durable Objects that the plugin wrapped. RPC calls through
+   * `ctx.exports.<name>` propagate trace context to them. Matched exactly.
+   */
+  _rpcTracePropagationExports?: string[];
+
+  /**
    * @ignore Used internally by SDKs that build `defaultIntegrations` from the Cloudflare defaults.
    * @hidden Used internally by SDKs that build `defaultIntegrations` from the Cloudflare defaults.
    *
@@ -420,7 +429,8 @@ interface BaseCloudflareOptions {
   enableOpenTelemetrySetup?: boolean;
 
   /**
-   * The bindings on `env` that outgoing RPC calls propagate trace context to.
+   * The bindings on `env`, and the exports on `ctx.exports`, that outgoing RPC calls propagate
+   * trace context to.
    *
    * Strings match a binding name exactly, regular expressions match by pattern. An empty array
    * (the default) propagates to nothing.
@@ -438,7 +448,8 @@ interface BaseCloudflareOptions {
    *
    * When you build with the Sentry Cloudflare Vite plugin, bindings that resolve to *this* worker
    * (its own Durable Objects, its self service bindings) are added for you, because the plugin
-   * instruments those receivers itself. Whatever you list here is added on top of them.
+   * instruments those receivers itself. RPC calls to its Durable Objects through `ctx.exports`
+   * propagate trace context too. Whatever you list here is added on top of them.
    *
    * @default []
    * @example

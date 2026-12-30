@@ -1,6 +1,12 @@
 import { existsSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
-import { DEFAULT_EXPORT, ENTRY_FILE_REGEX, type ResolvedWorkerConfig, type SameWorkerBinding } from './wranglerConfig';
+import {
+  DEFAULT_EXPORT,
+  ENTRY_FILE_REGEX,
+  REMOVED_DURABLE_OBJECT_STATES,
+  type ResolvedWorkerConfig,
+  type SameWorkerBinding,
+} from './wranglerConfig';
 
 /** The part of a parsed `cloudflare.config.ts` that the auto-instrument plugin reads. */
 interface CloudflareConfig {
@@ -15,9 +21,6 @@ interface CloudflareConfig {
     env?: Record<string, { type: string; worker?: string; exportName?: string }>;
   };
 }
-
-// A Durable Object export in one of these states has no class in the Worker anymore.
-const REMOVED_DURABLE_OBJECT_STATES = ['deleted', 'renamed', 'transferred'];
 
 // In the order of Vite's default `resolve.extensions`.
 const ENTRY_FILE_EXTENSIONS = ['.mjs', '.js', '.mts', '.ts', '.jsx', '.tsx'];

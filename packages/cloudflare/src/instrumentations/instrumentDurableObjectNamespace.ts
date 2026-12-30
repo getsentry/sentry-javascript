@@ -6,6 +6,12 @@ import { instrumentFetcher } from './worker/instrumentFetcher';
 // Built-in DurableObjectStub methods that are not RPC calls.
 export const STUB_NON_RPC_METHODS = new Set(['fetch', 'connect', 'dup']);
 
+// A property of a stub is also a value that is read with `await`. These methods need the property as `this`.
+const RPC_PROPERTY_PROMISE_METHODS = new Set<string | symbol>(['then', 'catch', 'finally']);
+
+// Only the Proxy that goes into the prototype chain of a stub answers this key with `true`.
+const PROTOTYPE_PROXY_KEY = '__sentry_prototype_proxy__';
+
 /**
  * Instruments a DurableObjectNamespace binding to create spans for DO interactions.
  *
@@ -31,9 +37,7 @@ export function instrumentDurableObjectNamespace(
 
       if (prop === 'get' || prop === 'getByName') {
         return function (this: unknown, ...args: unknown[]) {
-          const stub = Reflect.apply(value, target, args);
-
-          return instrumentDurableObjectStub(stub, propagateRpcTrace);
+          return instrumentDurableObjectStub(() => Reflect.apply(value, target, args), propagateRpcTrace);
         };
       }
 
@@ -54,10 +58,11 @@ export function instrumentDurableObjectNamespace(
  * Instruments a DurableObjectStub to create spans for outgoing fetch calls
  * and propagate trace context across RPC calls.
  *
- * @param stub - The DurableObjectStub to instrument
+ * @param getStub - Gets a new DurableObjectStub from the namespace
  * @param propagateRpcTrace - Whether RPC method calls carry trace context
  */
-function instrumentDurableObjectStub(stub: DurableObjectStub, propagateRpcTrace: boolean): DurableObjectStub {
+function instrumentDurableObjectStub(getStub: () => DurableObjectStub, propagateRpcTrace: boolean): DurableObjectStub {
+  const stub = getStub();
   // Outside workerd (e.g. a test harness), `get()` can return the Durable Object instance itself.
   // Its methods must run with the instance as `this`, or `#private` fields throw.
   const isRpcStub = isJSRPC(stub);
@@ -74,16 +79,20 @@ function instrumentDurableObjectStub(stub: DurableObjectStub, propagateRpcTrace:
     return stub;
   }
 
-  return new Proxy(stub, {
-    get(target, prop) {
-      const value = Reflect.get(target, prop);
+  const handler: ProxyHandler<DurableObjectStub> = {
+    get(_target, prop) {
+      if (prop === PROTOTYPE_PROXY_KEY) {
+        return true;
+      }
+
+      const value = Reflect.get(stub, prop);
 
       if (prop === 'fetch' && typeof value === 'function') {
-        return instrumentFetcher((...args) => Reflect.apply(value, target, args));
+        return instrumentFetcher((...args) => Reflect.apply(value, stub, args));
       }
 
       if (prop === 'connect' && typeof value === 'function') {
-        return (...args: unknown[]) => Reflect.apply(value, target, args);
+        return (...args: unknown[]) => Reflect.apply(value, stub, args);
       }
 
       if (
@@ -92,14 +101,39 @@ function instrumentDurableObjectStub(stub: DurableObjectStub, propagateRpcTrace:
         typeof prop === 'string' &&
         !STUB_NON_RPC_METHODS.has(prop)
       ) {
-        return (...args: unknown[]) => Reflect.apply(value, target, appendRpcMeta(args));
+        return new Proxy(value, {
+          apply: (method, _thisArg, args) => Reflect.apply(method, stub, appendRpcMeta(args)),
+          get: (property, key) => {
+            const member: unknown = Reflect.get(property, key);
+            return RPC_PROPERTY_PROMISE_METHODS.has(key) && typeof member === 'function'
+              ? member.bind(property)
+              : member;
+          },
+        });
       }
 
       if (!isRpcStub && typeof value === 'function') {
-        return (...args: unknown[]) => Reflect.apply(value, target, args);
+        return (...args: unknown[]) => Reflect.apply(value, stub, args);
       }
 
       return value;
     },
-  });
+  };
+
+  if (isRpcStub) {
+    // The RPC methods of a stub have no fixed names, so only a Proxy can add the trace to their calls. In the
+    // prototype chain of a second stub it gets these calls, and that stub is still a real stub for workerd.
+    const realStub = getStub();
+    const prototype = Object.getPrototypeOf(realStub);
+    Object.setPrototypeOf(realStub, new Proxy(prototype, handler));
+
+    if (Reflect.get(realStub, PROTOTYPE_PROXY_KEY) === true) {
+      return realStub;
+    }
+
+    // This stub answers each property itself, before its prototype chain (not workerd). It keeps the Proxy.
+    Object.setPrototypeOf(realStub, prototype);
+  }
+
+  return new Proxy(stub, handler);
 }
