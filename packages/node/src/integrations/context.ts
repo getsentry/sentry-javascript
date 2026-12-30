@@ -38,12 +38,21 @@ import type {
   IntegrationFn,
   OsContext,
 } from '@sentry/core';
-import { defineIntegration, safeSetSpanJSONAttributes } from '@sentry/core';
+import { _INTERNAL_safeDateNow, defineIntegration, safeSetSpanJSONAttributes } from '@sentry/core';
 
 export const readFileAsync = /* @__PURE__ */ promisify(readFile);
 export const readDirAsync = /* @__PURE__ */ promisify(readdir);
 
 const INTEGRATION_NAME = 'Context' as const;
+
+const MEMORY_CACHE_TTL_MS = 1_000;
+
+// These values come from the OS. By caching them for one second, we avoid unnecessary reads.
+const getRss = /* @__PURE__ */ cacheBriefly(() => process.memoryUsage().rss);
+const getAvailableMemory = /* @__PURE__ */ cacheBriefly(() =>
+  typeof process.availableMemory === 'function' ? process.availableMemory() : undefined,
+);
+const getFreeMemory = /* @__PURE__ */ cacheBriefly(() => os.freemem());
 
 interface DeviceContextOptions {
   cpu?: boolean;
@@ -149,24 +158,41 @@ const _nodeContextIntegration = ((options: ContextOptions = {}) => {
 export const nodeContextIntegration = /* @__PURE__ */ defineIntegration(_nodeContextIntegration);
 
 /**
+ * Wraps `read` so that its result is cached for one second (`MEMORY_CACHE_TTL_MS`).
+ * Calls within that time return the cached value. The first call after it reads a new value.
+ */
+function cacheBriefly<T>(read: () => T): () => T {
+  let cached: { value: T; readAt: number } | undefined;
+
+  return () => {
+    const now = _INTERNAL_safeDateNow();
+    // `Math.abs` so that a system clock that moves backwards does not keep a stale value alive.
+    if (!cached || Math.abs(now - cached.readAt) >= MEMORY_CACHE_TTL_MS) {
+      cached = { value: read(), readAt: now };
+    }
+    return cached.value;
+  };
+}
+
+/**
  * Updates the context with dynamic values that can change
  */
 function _updateContext(contexts: Contexts): Contexts {
   // Only update properties if they exist
 
   if (contexts.app?.app_memory) {
-    contexts.app.app_memory = process.memoryUsage().rss;
+    contexts.app.app_memory = getRss();
   }
 
-  if (contexts.app?.free_memory && typeof process.availableMemory === 'function') {
-    const freeMemory = process.availableMemory();
+  if (contexts.app?.free_memory) {
+    const freeMemory = getAvailableMemory();
     if (freeMemory != null) {
       contexts.app.free_memory = freeMemory;
     }
   }
 
   if (contexts.device?.free_memory) {
-    contexts.device.free_memory = os.freemem();
+    contexts.device.free_memory = getFreeMemory();
   }
 
   return contexts;
@@ -248,18 +274,16 @@ export function getDynamicSpanAttributes(
   const attrs: Record<string, unknown> = {};
 
   if (appContext) {
-    attrs['app.memory'] = process.memoryUsage().rss;
-    if (typeof process.availableMemory === 'function') {
-      const freeMemory = process.availableMemory();
-      if (freeMemory != null) {
-        attrs['app.free_memory'] = freeMemory;
-      }
+    attrs['app.memory'] = getRss();
+    const freeMemory = getAvailableMemory();
+    if (freeMemory != null) {
+      attrs['app.free_memory'] = freeMemory;
     }
   }
 
   // Only include if memory tracking was initially enabled (indicated by free_memory being set)
   if (deviceContext?.free_memory != null) {
-    attrs[DEVICE_FREE_MEMORY] = os.freemem();
+    attrs[DEVICE_FREE_MEMORY] = getFreeMemory();
   }
 
   return attrs;
