@@ -66,8 +66,9 @@ describe('svelte5 browser tracing', () => {
     .mockImplementation(() => routingSpan as unknown as Span);
 
   const setTransactionNameSpy = vi.fn();
-  vi.spyOn(SentrySvelte, 'getCurrentScope').mockImplementation(
-    () => ({ setTransactionName: setTransactionNameSpy }) as unknown as ReturnType<typeof SentrySvelte.getCurrentScope>,
+  vi.spyOn(SentrySvelte, 'getIsolationScope').mockImplementation(
+    () =>
+      ({ setTransactionName: setTransactionNameSpy }) as unknown as ReturnType<typeof SentrySvelte.getIsolationScope>,
   );
 
   const client = { getOptions: () => ({}) } as Parameters<typeof instrumentSvelteKitTracing>[0];

@@ -14,7 +14,8 @@ import {
   debug,
   getActiveSpan,
   getClient,
-  getCurrentScope,
+  getDefaultIsolationScope,
+  getIsolationScope,
   getRootSpan,
   hasSpanStreamingEnabled,
   HTTP_SPAN_NAME_FALLBACK,
@@ -22,6 +23,7 @@ import {
   startSpan,
   updateSpanName,
   filterCollectedUrl,
+  withIsolationScope,
 } from '@sentry/core';
 import { flushIfServerless } from '@sentry/core/server';
 import type { ServerInstrumentation } from 'react-router';
@@ -101,32 +103,35 @@ export function createSentryServerInstrumentation(
               await flushIfServerless();
             }
           } else {
-            await startSpan(
-              {
-                name: unparameterizedName,
-                attributes: {
-                  [SENTRY_OP]: HTTP_SERVER,
-                  [SENTRY_ORIGIN]: 'auto.http.react_router.instrumentation_api',
-                  [SENTRY_SEGMENT_NAME_SOURCE]: 'url',
-                  [HTTP_REQUEST_METHOD]: info.request.method,
-                  [URL_PATH]: pathname,
-                  [URL_FULL]: filterCollectedUrl(info.request.url),
+            // Nothing isolated this request yet, so there would be no scope of its own to keep the route name on.
+            await withIsolationScope(() =>
+              startSpan(
+                {
+                  name: unparameterizedName,
+                  attributes: {
+                    [SENTRY_OP]: HTTP_SERVER,
+                    [SENTRY_ORIGIN]: 'auto.http.react_router.instrumentation_api',
+                    [SENTRY_SEGMENT_NAME_SOURCE]: 'url',
+                    [HTTP_REQUEST_METHOD]: info.request.method,
+                    [URL_PATH]: pathname,
+                    [URL_FULL]: filterCollectedUrl(info.request.url),
+                  },
                 },
-              },
-              async span => {
-                try {
-                  const result = await handleRequest();
-                  if (result.status === 'error' && result.error instanceof Error) {
-                    span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
-                    captureInstrumentationError(result, captureErrors, 'react_router.request_handler', {
-                      [HTTP_REQUEST_METHOD]: info.request.method,
-                      [URL_FULL]: pathname,
-                    });
+                async span => {
+                  try {
+                    const result = await handleRequest();
+                    if (result.status === 'error' && result.error instanceof Error) {
+                      span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
+                      captureInstrumentationError(result, captureErrors, 'react_router.request_handler', {
+                        [HTTP_REQUEST_METHOD]: info.request.method,
+                        [URL_FULL]: pathname,
+                      });
+                    }
+                  } finally {
+                    await flushIfServerless();
                   }
-                } finally {
-                  await flushIfServerless();
-                }
-              },
+                },
+              ),
             );
           }
         },
@@ -310,7 +315,9 @@ function updateRootSpanWithRoute(method: string, pattern: string | undefined, ur
     [SENTRY_SEGMENT_NAME_SOURCE]: hasPattern ? 'route' : 'url',
   });
 
-  // Also update the scope's transaction name so errors captured during this request
-  // have the correct transaction name (not the initial placeholder like "GET *")
-  getCurrentScope().setTransactionName(transactionName);
+  // Errors captured during this request need the route too, not the initial placeholder like "GET *"
+  const isolationScope = getIsolationScope();
+  if (isolationScope !== getDefaultIsolationScope()) {
+    isolationScope.setTransactionName(transactionName);
+  }
 }

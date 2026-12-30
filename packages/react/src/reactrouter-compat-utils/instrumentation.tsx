@@ -14,7 +14,7 @@ import {
   debug,
   extendIntegration,
   getClient,
-  getCurrentScope,
+  getIsolationScope,
   hasSpanStreamingEnabled,
   NAVIGATION_SPAN_NAME_FALLBACK,
   PAGELOAD_SPAN_NAME_FALLBACK,
@@ -1229,7 +1229,7 @@ function updatePageloadTransaction({
       config,
     );
 
-    getCurrentScope().setTransactionName(name || '/');
+    getIsolationScope().setTransactionName(name || '/');
 
     if (activeRootSpan) {
       // With span streaming, span names have to be low cardinality, so we can't fall back to the URL.

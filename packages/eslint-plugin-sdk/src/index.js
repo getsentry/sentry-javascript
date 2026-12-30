@@ -27,6 +27,7 @@ module.exports = {
     'no-impure-module-scope': require('./rules/no-impure-module-scope'),
     'no-internal-prefix-exports': require('./rules/no-internal-prefix-exports'),
     'valid-span-origin': require('./rules/valid-span-origin'),
+    'no-transaction-name-on-current-scope': require('./rules/no-transaction-name-on-current-scope'),
     'no-mock-calls-assertions': require('./rules/no-mock-calls-assertions'),
   },
 };

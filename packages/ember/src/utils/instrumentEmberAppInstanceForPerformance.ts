@@ -18,7 +18,7 @@ import {
 import { ROUTER } from '@sentry/conventions/op';
 import {
   filterCollectedUrl,
-  getCurrentScope,
+  getIsolationScope,
   hasSpanStreamingEnabled,
   PAGELOAD_SPAN_NAME_FALLBACK,
   ROUTER_SPAN_NAME_FALLBACK,
@@ -99,7 +99,7 @@ export function instrumentEmberAppInstanceForPerformance(
     const transactionName = toRoute ? `route:${toRoute}` : 'route';
 
     // Store this here to be used, even if the active span has ended
-    getCurrentScope().setTransactionName(transactionName);
+    getIsolationScope().setTransactionName(transactionName);
 
     // We want to ignore loading && error routes
     if (transitionIsIntermediate(transition)) {

@@ -7,7 +7,7 @@ import {
 } from '@sentry/core';
 import { _INTERNAL_withCacheOrigin } from '@sentry/core/browser';
 import {
-  getCurrentScope,
+  getIsolationScope,
   startBrowserTracingNavigationSpan,
   startBrowserTracingPageLoadSpan,
   startInactiveSpan,
@@ -74,7 +74,7 @@ function _instrumentPageLoad(client: Client): void {
     if (routeId) {
       pageLoadSpan.updateName(routeId);
       pageLoadSpan.setAttributes({ [SENTRY_SEGMENT_NAME_SOURCE]: 'route', [URL_TEMPLATE]: routeId });
-      getCurrentScope().setTransactionName(routeId);
+      getIsolationScope().setTransactionName(routeId);
     }
   });
 }

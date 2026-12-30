@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 import { BrowserClient } from '@sentry/browser';
-import { createTransport, getCurrentScope, setCurrentClient } from '@sentry/core';
+import { createTransport, getCurrentScope, getIsolationScope, setCurrentClient } from '@sentry/core';
 import { SENTRY_SEGMENT_NAME_SOURCE, URL_TEMPLATE, SENTRY_OP, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { render } from '@testing-library/react';
 import * as React from 'react';
@@ -117,7 +117,7 @@ describe('browserTracingReactRouterV3', () => {
     client.init();
     render(<Router history={history}>{routes}</Router>);
 
-    expect(getCurrentScope().getScopeData().transactionName).toEqual('/');
+    expect(getIsolationScope().getScopeData().transactionName).toEqual('/');
   });
 
   it('starts a navigation transaction', () => {
@@ -199,7 +199,7 @@ describe('browserTracingReactRouterV3', () => {
         [SENTRY_OP]: 'navigation',
       },
     });
-    expect(getCurrentScope().getScopeData().transactionName).toEqual('/users/:userid');
+    expect(getIsolationScope().getScopeData().transactionName).toEqual('/users/:userid');
 
     act(() => {
       history.push('/teams/456/details');
@@ -215,7 +215,7 @@ describe('browserTracingReactRouterV3', () => {
         [SENTRY_OP]: 'navigation',
       },
     });
-    expect(getCurrentScope().getScopeData().transactionName).toEqual('/teams/:teamId/details');
+    expect(getIsolationScope().getScopeData().transactionName).toEqual('/teams/:teamId/details');
   });
 
   it("updates the scope's `transactionName` on a navigation", () => {
@@ -227,13 +227,13 @@ describe('browserTracingReactRouterV3', () => {
     client.init();
     const { container } = render(<Router history={history}>{routes}</Router>);
 
-    expect(getCurrentScope().getScopeData().transactionName).toEqual('/');
+    expect(getIsolationScope().getScopeData().transactionName).toEqual('/');
 
     act(() => {
       history.push('/users/123');
     });
     expect(container.innerHTML).toContain('123');
 
-    expect(getCurrentScope().getScopeData().transactionName).toEqual('/users/:userid');
+    expect(getIsolationScope().getScopeData().transactionName).toEqual('/users/:userid');
   });
 });

@@ -164,7 +164,7 @@ describe('browserTracingIntegration', () => {
     const scopeSetTransactionNameSpy = vi.fn();
 
     // @ts-expect-error - only returning a partial scope here, that's fine
-    vi.spyOn(SentrySvelte, 'getCurrentScope').mockImplementation(() => {
+    vi.spyOn(SentrySvelte, 'getIsolationScope').mockImplementation(() => {
       return {
         setTransactionName: scopeSetTransactionNameSpy,
       };

@@ -1,5 +1,12 @@
 import { SENTRY_SEGMENT_NAME_SOURCE, HTTP_ROUTE } from '@sentry/conventions/attributes';
-import { getActiveSpan, getCurrentScope, getRootSpan, spanToJSON, updateSpanName } from '@sentry/core';
+import {
+  getActiveSpan,
+  getDefaultIsolationScope,
+  getIsolationScope,
+  getRootSpan,
+  spanToJSON,
+  updateSpanName,
+} from '@sentry/core';
 
 type RouteSegment =
   | { kind: 'static'; value: string }
@@ -196,5 +203,9 @@ export function updateSpanWithRouteParametrization(method: string, pathname: str
   updateSpanName(rootSpan, transactionName);
   rootSpan.setAttribute(HTTP_ROUTE, matchedPattern);
   rootSpan.setAttribute(SENTRY_SEGMENT_NAME_SOURCE, 'route');
-  getCurrentScope().setTransactionName(transactionName);
+
+  const isolationScope = getIsolationScope();
+  if (isolationScope !== getDefaultIsolationScope()) {
+    isolationScope.setTransactionName(transactionName);
+  }
 }

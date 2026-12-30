@@ -88,6 +88,7 @@
       "rules": {
         "import/no-cycle": ["error", { "ignoreTypes": true }],
         "sdk/no-impure-module-scope": "error",
+        "sdk/no-transaction-name-on-current-scope": "error",
         "typescript/no-non-null-assertion": "error"
       }
     },

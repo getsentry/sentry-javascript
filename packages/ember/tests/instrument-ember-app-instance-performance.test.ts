@@ -1,7 +1,7 @@
 import type ApplicationInstance from '@ember/application/instance';
 import type Transition from '@ember/routing/transition';
 import { SENTRY_SEGMENT_NAME_SOURCE } from '@sentry/conventions/attributes';
-import { getCurrentScope, SentrySpan, spanToJSON, type Client, type StartSpanOptions } from '@sentry/core';
+import { getIsolationScope, SentrySpan, spanToJSON, type Client, type StartSpanOptions } from '@sentry/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { instrumentEmberAppInstanceForPerformance } from '../src/utils/instrumentEmberAppInstanceForPerformance.ts';
 
@@ -64,15 +64,15 @@ describe('instrumentEmberAppInstanceForPerformance', () => {
   let previousTransactionName: string | undefined;
 
   beforeEach(() => {
-    previousTransactionName = getCurrentScope().getScopeData().transactionName;
-    getCurrentScope().setTransactionName(undefined);
+    previousTransactionName = getIsolationScope().getScopeData().transactionName;
+    getIsolationScope().setTransactionName(undefined);
     vi.stubGlobal('location', { origin: 'https://ember.example.com', pathname: '/' });
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
-    getCurrentScope().setTransactionName(previousTransactionName);
+    getIsolationScope().setTransactionName(previousTransactionName);
   });
 
   it('adds the recognized route ID to the pageload', () => {
@@ -117,7 +117,7 @@ describe('instrumentEmberAppInstanceForPerformance', () => {
     expect(fixture.startPageloadSpan).toHaveBeenCalledTimes(1);
     expect(fixture.startNavigationSpan).not.toHaveBeenCalled();
     expect(spanToJSON(fixture.pageloadSpan).name).toBe('route:index');
-    expect(getCurrentScope().getScopeData().transactionName).toBe('route:index');
+    expect(getIsolationScope().getScopeData().transactionName).toBe('route:index');
     expect(spanToJSON(fixture.pageloadSpan).attributes['router.navigation.route.id']).toBe('index');
     expect(spanToJSON(fixture.pageloadSpan).attributes[SENTRY_SEGMENT_NAME_SOURCE]).toBe('route');
   });
@@ -128,7 +128,7 @@ describe('instrumentEmberAppInstanceForPerformance', () => {
 
     fixture.routeWillChange({ from: { name: 'index' }, to: { name: 'tracing' } });
 
-    expect(getCurrentScope().getScopeData().transactionName).toBe('route:tracing');
+    expect(getIsolationScope().getScopeData().transactionName).toBe('route:tracing');
     expect(fixture.startNavigationSpan).toHaveBeenCalledExactlyOnceWith(fixture.client, {
       name: 'route:tracing',
       attributes: {
@@ -172,7 +172,7 @@ describe('instrumentEmberAppInstanceForPerformance', () => {
         toRoute: currentRouteName,
       },
     });
-    expect(getCurrentScope().getScopeData().transactionName).toBe('route');
+    expect(getIsolationScope().getScopeData().transactionName).toBe('route');
   });
 
   it.each([
@@ -193,7 +193,7 @@ describe('instrumentEmberAppInstanceForPerformance', () => {
 
     expect(updateName).toHaveBeenCalledExactlyOnceWith('route');
     expect(spanToJSON(fixture.pageloadSpan).name).toBe('route');
-    expect(getCurrentScope().getScopeData().transactionName).toBe('route');
+    expect(getIsolationScope().getScopeData().transactionName).toBe('route');
     expect(setAttributes).toHaveBeenCalledExactlyOnceWith({
       [SENTRY_SEGMENT_NAME_SOURCE]: 'route',
       'url.path': '/',

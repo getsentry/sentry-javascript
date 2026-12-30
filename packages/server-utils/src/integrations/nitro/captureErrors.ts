@@ -65,6 +65,7 @@ export async function captureNitroRequestError(
     // Not on the isolation scope: Nitro's internal `fetch` shares it, so the route of an internal request would stay
     // on it for the errors of the outer request.
     if (route) {
+      // oxlint-disable-next-line sdk/no-transaction-name-on-current-scope -- only names this error
       scope.setTransactionName(`${event.req.method} ${route}`);
     }
 

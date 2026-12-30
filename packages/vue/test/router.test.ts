@@ -316,7 +316,7 @@ describe('instrumentVueRouter()', () => {
     const scopeSetTransactionNameSpy = vi.fn();
 
     // @ts-expect-error - only creating a partial scope but that's fine
-    vi.spyOn(SentryCore, 'getCurrentScope').mockImplementation(() => ({
+    vi.spyOn(SentryCore, 'getIsolationScope').mockImplementation(() => ({
       setTransactionName: scopeSetTransactionNameSpy,
     }));
 

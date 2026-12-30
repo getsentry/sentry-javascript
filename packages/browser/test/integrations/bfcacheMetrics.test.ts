@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { debug, getCurrentScope, setCurrentClient } from '@sentry/core';
+import { debug, getCurrentScope, getIsolationScope, setCurrentClient } from '@sentry/core';
 import { setRouteProvider } from '@sentry/browser-utils';
 import { BrowserClient } from '../../src/client';
 import { _collectNotRestoredReasons, _getSegmentName, _resolveMaxReasons } from '../../src/integrations/bfcacheMetrics';
@@ -9,7 +9,7 @@ import { getDefaultBrowserClientOptions } from '../helper/browser-client-options
 describe('bfcacheMetricsIntegration', () => {
   describe('_getSegmentName', () => {
     beforeEach(() => {
-      getCurrentScope().setTransactionName(undefined);
+      getIsolationScope().setTransactionName(undefined);
       const client = new BrowserClient(getDefaultBrowserClientOptions());
       setCurrentClient(client);
       client.init();
@@ -17,25 +17,25 @@ describe('bfcacheMetricsIntegration', () => {
 
     afterEach(() => {
       delete (WINDOW as { location?: unknown }).location;
-      getCurrentScope().setTransactionName(undefined);
+      getIsolationScope().setTransactionName(undefined);
       getCurrentScope().setClient(undefined);
     });
 
     it('prefers the parameterized route from a registered provider', () => {
-      getCurrentScope().setTransactionName('/users/42');
+      getIsolationScope().setTransactionName('/users/42');
       setRouteProvider({ resolveRoute: () => '/users/:id', resolveCurrentRoute: () => '/users/:id' });
 
       expect(_getSegmentName()).toBe('/users/:id');
     });
 
     it('falls back to the scope when no provider is registered', () => {
-      getCurrentScope().setTransactionName('/users/:id');
+      getIsolationScope().setTransactionName('/users/:id');
 
       expect(_getSegmentName()).toBe('/users/:id');
     });
 
     it('falls back to the scope when the provider matches no route', () => {
-      getCurrentScope().setTransactionName('/users/:id');
+      getIsolationScope().setTransactionName('/users/:id');
       setRouteProvider({ resolveRoute: () => undefined, resolveCurrentRoute: () => undefined });
 
       expect(_getSegmentName()).toBe('/users/:id');

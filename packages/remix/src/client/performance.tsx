@@ -2,7 +2,7 @@ import type { Client, StartSpanOptions } from '@sentry/core';
 import {
   debug,
   getActiveSpan,
-  getCurrentScope,
+  getIsolationScope,
   getRootSpan,
   hasSpanStreamingEnabled,
   NAVIGATION_SPAN_NAME_FALLBACK,
@@ -178,7 +178,7 @@ export function withSentry<P extends Record<string, unknown>, R extends React.Co
       if (lastMatch) {
         const { name, source } = getTransactionNameAndSource(location.pathname, lastMatch.id);
 
-        getCurrentScope().setTransactionName(name);
+        getIsolationScope().setTransactionName(name);
 
         const activeRootSpan = getActiveSpan();
         if (activeRootSpan) {

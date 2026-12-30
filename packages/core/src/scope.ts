@@ -458,6 +458,9 @@ export class Scope {
    *
    * By default, the SDK updates the scope's transaction name automatically on sensible
    * occasions, such as a page navigation or when handling a new request on the server.
+   *
+   * Call it on `Sentry.getIsolationScope()` to name all events of the current request or page, or on the scope of
+   * `Sentry.withScope()` to name only the events captured in its callback.
    */
   public setTransactionName(name?: string): this {
     this._transactionName = name;

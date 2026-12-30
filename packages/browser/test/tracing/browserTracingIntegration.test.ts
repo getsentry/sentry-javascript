@@ -5,14 +5,17 @@
 import type { Span, StartSpanOptions } from '@sentry/core';
 import {
   getActiveSpan,
+  getCombinedScopeData,
   getCurrentScope,
   getDynamicSamplingContextFromSpan,
+  getIsolationScope,
   getMainCarrier,
   SEMANTIC_ATTRIBUTE_SENTRY_SAMPLE_RATE,
   setCurrentClient,
   spanIsSampled,
   spanToJSON,
   TRACING_DEFAULTS,
+  withScope,
   browserPerformanceTimeOrigin,
 } from '@sentry/core';
 import { startInactiveSpan } from '@sentry/core/browser';
@@ -587,7 +590,7 @@ describe('browserTracingIntegration', () => {
 
       startBrowserTracingPageLoadSpan(client, { name: 'test pageload span' });
 
-      expect(getCurrentScope().getScopeData().transactionName).toBe('test pageload span');
+      expect(getIsolationScope().getScopeData().transactionName).toBe('test pageload span');
     });
 
     it("never sets the low-cardinality 'Pageload' span name on `scope.transactionName`", () => {
@@ -603,7 +606,7 @@ describe('browserTracingIntegration', () => {
       // The pageload span the integration starts is named 'Pageload' with span streaming enabled,
       // but errors have to stay grouped by the actual page.
       expect(spanToJSON(getActiveSpan()!).name).toBe('Pageload');
-      expect(getCurrentScope().getScopeData().transactionName).toBe('/');
+      expect(getIsolationScope().getScopeData().transactionName).toBe('/');
     });
 
     it('removes the readystatechange listener once the auto-finish signal is emitted', () => {
@@ -1090,7 +1093,7 @@ describe('browserTracingIntegration', () => {
 
       startBrowserTracingNavigationSpan(client, { name: 'test navigation span' });
 
-      expect(getCurrentScope().getScopeData().transactionName).toBe('test navigation span');
+      expect(getIsolationScope().getScopeData().transactionName).toBe('test navigation span');
     });
 
     it("never sets the low-cardinality 'Navigation' span name on `scope.transactionName`", () => {
@@ -1108,7 +1111,38 @@ describe('browserTracingIntegration', () => {
       // The span name is low cardinality with span streaming enabled, but errors have to stay
       // grouped by the actual page, so the scope keeps the destination path.
       expect(spanToJSON(getActiveSpan()!).name).toBe('Navigation');
-      expect(getCurrentScope().getScopeData().transactionName).toBe('/users/123');
+      expect(getIsolationScope().getScopeData().transactionName).toBe('/users/123');
+    });
+
+    it('drops a name that the app set on the current scope for the previous page', () => {
+      const client = new BrowserClient(
+        getDefaultBrowserClientOptions({
+          integrations: [browserTracingIntegration()],
+        }),
+      );
+      setCurrentClient(client);
+      client.init();
+      getCurrentScope().setTransactionName('previous page');
+
+      startBrowserTracingNavigationSpan(client, { name: 'next page' });
+
+      expect(getCombinedScopeData(getIsolationScope(), getCurrentScope()).transactionName).toBe('next page');
+    });
+
+    it('keeps the name of a navigation that starts inside of `withScope`', () => {
+      const client = new BrowserClient(
+        getDefaultBrowserClientOptions({
+          integrations: [browserTracingIntegration()],
+        }),
+      );
+      setCurrentClient(client);
+      client.init();
+
+      withScope(() => {
+        startBrowserTracingNavigationSpan(client, { name: 'next page' });
+      });
+
+      expect(getCombinedScopeData(getIsolationScope(), getCurrentScope()).transactionName).toBe('next page');
     });
 
     it("updates the scopes' propagationContexts on a navigation", () => {
