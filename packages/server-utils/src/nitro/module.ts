@@ -7,6 +7,8 @@ import { sentryOrchestrionPlugin } from '../orchestrion/bundler/rollup';
 import type { CreateNitroBuildPluginManager } from './sourceMaps';
 import { setupNitroSourceMaps } from './sourceMaps';
 
+export { wrapNitroCloudflareEntryPlugin } from './cloudflareEntry';
+
 /**
  * Options of the Sentry Nitro module. `Sentry.init()` options go in `sentry.server.config.ts`.
  */
