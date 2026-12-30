@@ -27,8 +27,6 @@ export function initCloudflareSentryHandle(options: CloudflareOptions): Handle {
     typeof cloudflareWorkers.waitUntil === 'function' ? { waitUntil: cloudflareWorkers.waitUntil } : undefined,
   );
 
-  // TODO(v12): Pass all of `getFinalOptions`. Today only `release` is taken, so that other `SENTRY_*`
-  // bindings (for example `SENTRY_DSN`) do not start to apply in a minor.
   const { release } = getFinalOptions(options, cloudflareWorkers.env);
 
   return initWorkerSentryHandle({ ...options, release });
