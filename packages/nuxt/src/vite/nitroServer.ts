@@ -52,10 +52,8 @@ export function setupNitroServer(
 
   if (isNitroV3) {
     addNitroPlugin(moduleDirResolver.resolve('./runtime/plugins/handler.server'));
-    addNitroPlugin(moduleDirResolver.resolve('./runtime/plugins/update-route-name.server'));
   } else {
     addNitroPlugin(moduleDirResolver.resolve('./runtime/plugins/handler-legacy.server'));
-    addNitroPlugin(moduleDirResolver.resolve('./runtime/plugins/update-route-name-legacy.server'));
   }
 
   addTunnelPlugin(serverApi);
@@ -72,6 +70,12 @@ export function setupNitroServer(
     if (nuxt.options?._prepare) {
       return;
     }
+
+    // First in the list, and so not with `addNitroPlugin`: the `request` hook of this plugin must run before a hook
+    // of another plugin makes an in-process request.
+    nitro.options.plugins.unshift(
+      moduleDirResolver.resolve(`./runtime/plugins/update-route-name${isNitroV3 ? '' : '-legacy'}.server`),
+    );
 
     addMiddlewareInstrumentation(nitro, isNitroV3);
 

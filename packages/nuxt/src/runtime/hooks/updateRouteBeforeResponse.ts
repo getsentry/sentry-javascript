@@ -1,6 +1,8 @@
-import { isObjectLike, debug, getActiveSpan, getRootSpan } from '@sentry/core';
+import type { Span } from '@sentry/core';
+import { isObjectLike, debug, getActiveSpan, getRootSpan, stripUrlQueryAndFragment } from '@sentry/core';
 import { setHttpServerSpanRouteAttribute } from '@sentry/server-utils';
 import type { H3Event } from 'h3';
+import { getEventRequestInfo } from '../utils';
 
 type MatchedRoute = { path?: string; route?: string };
 type EventWithMatchedRoute = Pick<H3Event, 'context'> & Partial<Pick<H3Event, 'path' | '_path'>>;
@@ -11,11 +13,82 @@ function getMatchedRoutePath(event: EventWithMatchedRoute): string | undefined {
   return matchedRoute?.path ?? matchedRoute?.route;
 }
 
+const rootSpanRequests = new WeakMap<Span, object>();
+const resentRequests = new WeakSet<object>();
+
+function getActiveRootSpan(): Span | undefined {
+  const activeSpan = getActiveSpan();
+  return activeSpan && getRootSpan(activeSpan);
+}
+
+/**
+ * With `experimental.runtimeBaseURL`, Nuxt removes the app base URL from the URL of a request and sends the request
+ * again in-process. Only this second request reaches the routes of the app.
+ *
+ * @internal Exported only for testing
+ */
+export function isResentWithoutBaseURL(
+  firstPath: string | undefined,
+  path: string | undefined,
+  appBaseURL: string | undefined,
+): boolean {
+  const base = appBaseURL?.replace(/\/$/, '');
+
+  if (!base || !firstPath || !path) {
+    return false;
+  }
+
+  // Without the query string: it is not always the same in the two requests, for example for `/shop?`.
+  const firstPathname = stripUrlQueryAndFragment(firstPath);
+  const pathname = stripUrlQueryAndFragment(path);
+
+  return firstPathname === `${base}${pathname}` || (firstPathname === base && pathname === '/');
+}
+
+/**
+ * Remembers the request that started the active root span.
+ *
+ * Nuxt and the app can make more requests in-process, for example for the error page or with `$fetch` to an API route.
+ * These requests run in the same root span, and `updateRouteBeforeResponse` ignores them.
+ *
+ * The first request that reaches this hook counts as the one that started the root span. So this hook must run before
+ * any hook that makes an in-process request.
+ */
+export function trackRootSpanRequest(event: object, appBaseURL?: string): void {
+  const rootSpan = getActiveRootSpan();
+
+  if (!rootSpan) {
+    return;
+  }
+
+  const rootSpanRequest = rootSpanRequests.get(rootSpan);
+
+  if (!rootSpanRequest) {
+    rootSpanRequests.set(rootSpan, event);
+    return;
+  }
+
+  // Only one time for each root span: a later request can have the same path by chance.
+  if (
+    !resentRequests.has(rootSpanRequest) &&
+    isResentWithoutBaseURL(getEventRequestInfo(rootSpanRequest).path, getEventRequestInfo(event).path, appBaseURL)
+  ) {
+    rootSpanRequests.set(rootSpan, event);
+    resentRequests.add(event);
+  }
+}
+
 /**
  * Update the root span (transaction) name for routes with parameters based on the matched route.
  */
 export function updateRouteBeforeResponse(event: EventWithMatchedRoute): void {
   if (!event.context.matchedRoute) {
+    return;
+  }
+
+  const activeRootSpan = getActiveRootSpan();
+  const rootSpanRequest = activeRootSpan && rootSpanRequests.get(activeRootSpan);
+  if (rootSpanRequest && rootSpanRequest !== event) {
     return;
   }
 
