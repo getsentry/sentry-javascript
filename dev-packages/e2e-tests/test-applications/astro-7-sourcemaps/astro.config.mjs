@@ -1,3 +1,4 @@
+import cloudflare from '@astrojs/cloudflare';
 import node from '@astrojs/node';
 import sentry from '@sentry/astro/integration';
 import { defineConfig } from 'astro/config';
@@ -7,6 +8,7 @@ const isStatic = process.env.E2E_ASTRO_OUTPUT === 'static';
 const noUpload = !!process.env.E2E_NO_UPLOAD;
 // `manual-upload`: Sentry uploads nothing and keeps the maps it turned on, for an upload with the CLI.
 // `delete-all`: the app turns source maps on itself, and Sentry removes them.
+// `cloudflare`: `@astrojs/cloudflare` 15 writes the build to `.cloudflare/output`, not to `dist`.
 const variant = process.env.E2E_VARIANT;
 
 // Records the source maps each environment made, before the Sentry plugin removes them in its
@@ -66,5 +68,5 @@ export default defineConfig({
     plugins: [recordSourceMaps()],
   },
   output: isStatic ? 'static' : 'server',
-  adapter: isStatic ? undefined : node({ mode: 'standalone' }),
+  adapter: isStatic ? undefined : variant === 'cloudflare' ? cloudflare() : node({ mode: 'standalone' }),
 });
