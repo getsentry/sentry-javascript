@@ -225,6 +225,19 @@ function getClassOfInstance(instance: unknown): InjectableTarget | undefined {
   return target;
 }
 
+const excludeSubclasses = new WeakSet<object>();
+
+/** Remembers the subclass that Nest generated for a middleware class that is bound with `.exclude()`. */
+export function markExcludeSubclass(middleware: unknown, boundClass: unknown): void {
+  if (
+    typeof boundClass === 'function' &&
+    boundClass !== middleware &&
+    Object.getPrototypeOf(boundClass) === middleware
+  ) {
+    excludeSubclasses.add(boundClass);
+  }
+}
+
 /** Opens a middleware span for each `use` call on the class of an object that Nest binds as a middleware. */
 export function patchResolvedMiddleware(instance: unknown): void {
   let target = getClassOfInstance(instance);
@@ -232,12 +245,10 @@ export function patchResolvedMiddleware(instance: unknown): void {
     return;
   }
 
-  // NOTE: `.exclude()` - Nest wraps the middleware in a subclass of the same name. The subclass runs on every route
-  // and only calls the real middleware on routes that are not excluded. This way we patch the real class and ignore
-  // excluded routes.
-  const parent: InjectableTarget | null = Object.getPrototypeOf(target);
-  if (typeof parent?.prototype?.use === 'function' && parent.name === target.name) {
-    target = parent;
+  // NOTE: `.exclude()` - Nest wraps the middleware in a subclass. The subclass runs on every route and only calls
+  // the real middleware on routes that are not excluded. This way we patch the real class and ignore excluded routes.
+  if (excludeSubclasses.has(target)) {
+    target = Object.getPrototypeOf(target) as InjectableTarget;
   }
 
   const proto = target.prototype;

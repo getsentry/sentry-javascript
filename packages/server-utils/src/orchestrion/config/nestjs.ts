@@ -65,6 +65,12 @@ export const nestjsConfig = /* @__PURE__ */ (() =>
       module: { name: '@nestjs/core', versionRange: '>=8.0.0 <13', filePath: 'middleware/middleware-module.js' },
       functionQuery: { className: 'MiddlewareModule', methodName: 'createProxy', kind: 'Async' },
     },
+    // Returns the subclass that Nest binds in place of a middleware class that has `exclude()` routes
+    {
+      channelName: 'middlewareMapToClass',
+      module: { name: '@nestjs/core', versionRange: '>=8.0.0 <13', filePath: 'middleware/utils.js' },
+      functionQuery: { expressionName: 'mapToClass', kind: 'Sync' },
+    },
     // Nest's default filters. They get errors that no filter of the user handles, or that one passes to `super`.
     {
       channelName: 'handleUnknownHttpError',
@@ -208,6 +214,7 @@ export const nestjsChannels = {
   NESTJS_GET_PIPE_INSTANCE: 'orchestrion:@nestjs/core:getPipeInstance',
   NESTJS_GET_INTERCEPTOR_INSTANCE: 'orchestrion:@nestjs/core:getInterceptorInstance',
   NESTJS_MIDDLEWARE_CREATE_PROXY: 'orchestrion:@nestjs/core:middlewareCreateProxy',
+  NESTJS_MIDDLEWARE_MAP_TO_CLASS: 'orchestrion:@nestjs/core:middlewareMapToClass',
   NESTJS_HTTP_UNKNOWN_ERROR: 'orchestrion:@nestjs/core:handleUnknownHttpError',
   NESTJS_RPC_EXCEPTION: 'orchestrion:@nestjs/microservices:rpcExceptionFilterCatch',
   NESTJS_WS_EXCEPTION: 'orchestrion:@nestjs/websockets:wsExceptionFilterHandleError',

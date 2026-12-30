@@ -12,6 +12,7 @@ import { isWrapped, markWrapped, setNestScheduleVersion } from './helpers';
 import type { CatchTarget, InjectableTarget, MinimalNestJsExecutionContext } from './types';
 import type { EnhancerRole } from './wrap-components';
 import {
+  markExcludeSubclass,
   patchCatchTarget,
   patchInjectableTarget,
   patchResolvedEnhancer,
@@ -276,6 +277,16 @@ export function subscribeToNestChannels(): void {
     // `@nestjs/common` is loaded when one of its decorators runs.
     loadIntrinsicException();
     patchInjectableTarget(target, seenInterceptorContexts);
+  });
+
+  diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.NESTJS_MIDDLEWARE_MAP_TO_CLASS).subscribe({
+    start: NOOP,
+    end(data) {
+      markExcludeSubclass(data.arguments?.[0], data.result);
+    },
+    asyncStart: NOOP,
+    asyncEnd: NOOP,
+    error: NOOP,
   });
 
   // Does not handle the same way as other enhancers so requires a separate method.
