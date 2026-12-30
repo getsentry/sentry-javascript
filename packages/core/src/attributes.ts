@@ -76,9 +76,7 @@ export function attributeValueToTypedAttributeValue(
   rawValue: unknown,
   useFallback?: boolean | 'skip-undefined',
 ): TypedAttributeValue | void {
-  const attributeObject = isAttributeObject(rawValue) ? rawValue : undefined;
-  const value = attributeObject ? attributeObject.value : rawValue;
-  const unit = attributeObject?.unit;
+  const { value, unit }: AttributeObject = isAttributeObject(rawValue) ? rawValue : { value: rawValue };
 
   let typedValue = getTypedAttributeValue(value);
   if (!typedValue) {
@@ -110,7 +108,8 @@ export function attributeValueToTypedAttributeValue(
  * Values that cannot be serialized are skipped, so they are dropped instead of stringified later.
  */
 export function addScopeAttributes(target: Record<string, unknown>, scopeAttributes: Record<string, unknown>): void {
-  for (const [key, value] of Object.entries(scopeAttributes)) {
+  for (const key of Object.keys(scopeAttributes)) {
+    const value = scopeAttributes[key];
     if (target[key] == null && attributeValueToTypedAttributeValue(value)) {
       target[key] = value;
     }
@@ -131,12 +130,9 @@ export function serializeAttributes<T>(
   fallback: boolean | 'skip-undefined' = false,
 ): Attributes {
   const serializedAttributes: Attributes = {};
-  if (!attributes) {
-    return serializedAttributes;
-  }
   // Runs for every attribute of every span, log and metric. `Object.entries` would allocate an array per attribute.
-  for (const key of Object.keys(attributes)) {
-    const typedValue = attributeValueToTypedAttributeValue(attributes[key as keyof T], fallback);
+  for (const key of Object.keys(attributes ?? {})) {
+    const typedValue = attributeValueToTypedAttributeValue(attributes?.[key as keyof T], fallback);
     if (typedValue) {
       serializedAttributes[key] = typedValue;
     }
