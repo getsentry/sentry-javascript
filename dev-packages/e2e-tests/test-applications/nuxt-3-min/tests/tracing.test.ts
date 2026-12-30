@@ -1,3 +1,4 @@
+import { SENTRY_SEGMENT_NAME_SOURCE } from '@sentry/conventions/attributes';
 import { expect, test } from '@playwright/test';
 import { collectStreamedSpans, getSpanOp, waitForStreamedSpan } from '@sentry-internal/test-utils';
 
@@ -14,8 +15,6 @@ test.describe('distributed tracing', () => {
       );
     });
 
-    // Parametrization does not work in Nuxt 3.7 yet, so the server segment keeps a method-only
-    // name and has to be selected via its `url.path` attribute.
     const serverSpanPromise = waitForStreamedSpan('nuxt-3-min', span => {
       return (
         span.is_segment &&
@@ -33,9 +32,8 @@ test.describe('distributed tracing', () => {
 
     const baggageMetaTagContent = await page.locator('meta[name="baggage"]').getAttribute('content');
 
-    // Parametrization does not work in Nuxt 3.7 yet (only in newer versions)
-    // Without route attribute, the transaction name is not set on the baggage
-    expect(baggageMetaTagContent).not.toContain('sentry-transaction=');
+    // URL-encoded for parametrized 'GET /test-param/s0me-param' -> `GET /test-param/:param()`
+    expect(baggageMetaTagContent).toContain('sentry-transaction=GET%20%2Ftest-param%2F%3Aparam');
     expect(baggageMetaTagContent).toContain(`sentry-trace_id=${serverSpan.trace_id}`);
     expect(baggageMetaTagContent).toContain('sentry-sampled=true');
     expect(baggageMetaTagContent).toContain('sentry-sample_rate=1');
@@ -53,17 +51,17 @@ test.describe('distributed tracing', () => {
       attributes: expect.objectContaining({
         'sentry.op': { type: 'string', value: 'pageload' },
         'sentry.origin': { type: 'string', value: 'auto.pageload.vue' },
-        'sentry.segment.name.source': { type: 'string', value: 'route' },
+        [SENTRY_SEGMENT_NAME_SOURCE]: { type: 'string', value: 'route' },
       }),
     });
 
     expect(serverSpan).toMatchObject({
-      name: 'GET', // method-only because the URL cannot be parametrized in Nuxt 3.7
+      name: 'GET /test-param/:param()',
       is_segment: true,
       attributes: expect.objectContaining({
         'sentry.op': { type: 'string', value: 'http.server' },
         'sentry.origin': { type: 'string', value: 'auto.http.http_server' },
-        'sentry.segment.name.source': { type: 'string', value: 'url' },
+        [SENTRY_SEGMENT_NAME_SOURCE]: { type: 'string', value: 'route' },
       }),
     });
 
@@ -84,7 +82,6 @@ test.describe('distributed tracing', () => {
         )
       );
     });
-    // Parametrization does not work in Nuxt 3.7 yet, so the SSR segment keeps a method-only name
     const ssrSpanPromise = waitForStreamedSpan('nuxt-3-min', span => {
       return (
         span.is_segment &&
@@ -116,7 +113,7 @@ test.describe('distributed tracing', () => {
       attributes: expect.objectContaining({
         'sentry.op': { type: 'string', value: 'pageload' },
         'sentry.origin': { type: 'string', value: 'auto.pageload.vue' },
-        'sentry.segment.name.source': { type: 'string', value: 'route' },
+        [SENTRY_SEGMENT_NAME_SOURCE]: { type: 'string', value: 'route' },
       }),
     });
 
@@ -136,12 +133,12 @@ test.describe('distributed tracing', () => {
     });
 
     expect(ssrSpan).toMatchObject({
-      name: 'GET', // method-only because the URL cannot be parametrized in Nuxt 3.7
+      name: 'GET /test-param/user/:userId()',
       is_segment: true,
       attributes: expect.objectContaining({
         'sentry.op': { type: 'string', value: 'http.server' },
         'sentry.origin': { type: 'string', value: 'auto.http.http_server' },
-        'sentry.segment.name.source': { type: 'string', value: 'url' },
+        [SENTRY_SEGMENT_NAME_SOURCE]: { type: 'string', value: 'route' },
       }),
     });
 

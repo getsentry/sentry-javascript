@@ -66,16 +66,12 @@ export function setupNitroServer(
   addDatabaseInstrumentation(nuxt.options.nitro, !isNitroV3, moduleOptions);
   addRuntimeInjectionTraceDep(nuxt, isNitroV3);
 
+  addRouteNamePlugin(nuxt, serverApi);
+
   nuxt.hooks.hook('nitro:init', nitro => {
     if (nuxt.options?._prepare) {
       return;
     }
-
-    // First in the list, and so not with `addNitroPlugin`: the `request` hook of this plugin must run before a hook
-    // of another plugin makes an in-process request.
-    nitro.options.plugins.unshift(
-      moduleDirResolver.resolve(`./runtime/plugins/update-route-name${isNitroV3 ? '' : '-legacy'}.server`),
-    );
 
     addMiddlewareInstrumentation(nitro, isNitroV3);
 
@@ -101,6 +97,25 @@ export function setupNitroServer(
         );
       });
     }
+  });
+}
+
+/**
+ * Adds the Nitro plugin that names the root span of a request after its route.
+ */
+export function addRouteNamePlugin(nuxt: Nuxt, serverApi: Exclude<ServerApi, 'nuxt'>): void {
+  const moduleDirResolver = createResolver(import.meta.url);
+
+  nuxt.hooks.hook('nitro:init', nitro => {
+    if (nuxt.options?._prepare) {
+      return;
+    }
+
+    // First in the list, and so not with `addNitroPlugin`: the `request` hook of this plugin must run before a hook
+    // of another plugin makes an in-process request.
+    nitro.options.plugins.unshift(
+      moduleDirResolver.resolve(`./runtime/plugins/update-route-name${serverApi === 'nitro3' ? '' : '-legacy'}.server`),
+    );
   });
 }
 

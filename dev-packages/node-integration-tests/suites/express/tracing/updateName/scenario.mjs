@@ -11,6 +11,17 @@ app.use(bodyParser.json());
 app.use(bodyParser.text());
 app.use(bodyParser.raw());
 
+app.use((req, _res, next) => {
+  if (req.path.endsWith('/named-in-middleware')) {
+    Sentry.updateSpanName(Sentry.getRootSpan(Sentry.getActiveSpan()), 'named-in-middleware');
+  }
+  next();
+});
+
+app.get('/test/:id/named-in-middleware', (_req, res) => {
+  res.send({ response: 'response 0' });
+});
+
 app.get('/test/:id/span-updateName', (_req, res) => {
   const span = Sentry.getActiveSpan();
   const rootSpan = Sentry.getRootSpan(span);

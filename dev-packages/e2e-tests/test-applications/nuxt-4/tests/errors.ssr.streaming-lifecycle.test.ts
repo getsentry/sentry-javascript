@@ -132,26 +132,19 @@ test.describe('page that fails during SSR', () => {
     ]);
   });
 
-  test('names the root span after the page route', async ({ request }) => {
-    test.fail(true, 'Known bug: a page without a parameter gets no route, so the name of its root span is `GET`');
+  [
+    { path: SSR_ERROR_PATH, route: SSR_ERROR_PATH },
+    { path: '/ssr-error-param/42', route: '/ssr-error-param/:id()' },
+  ].forEach(({ path, route }) => {
+    test(`names the root span of ${path} after the page route`, async ({ request }) => {
+      const rootSpanPromise = waitForRootSpan(path);
 
-    const rootSpanPromise = waitForRootSpan(SSR_ERROR_PATH);
+      await request.get(path);
 
-    await request.get(SSR_ERROR_PATH);
+      const rootSpan = await rootSpanPromise;
 
-    const rootSpan = await rootSpanPromise;
-
-    expect(rootSpan.name).toBe(`GET ${SSR_ERROR_PATH}`);
-  });
-
-  test('names the root span of a page with a parameter after the page route', async ({ request }) => {
-    const rootSpanPromise = waitForRootSpan('/ssr-error-param/42');
-
-    await request.get('/ssr-error-param/42');
-
-    const rootSpan = await rootSpanPromise;
-
-    expect(rootSpan.name).toBe('GET /ssr-error-param/:id()');
-    expect(rootSpan.attributes[HTTP_ROUTE]).toEqual({ type: 'string', value: '/ssr-error-param/:id()' });
+      expect(rootSpan.name).toBe(`GET ${route}`);
+      expect(rootSpan.attributes[HTTP_ROUTE]).toEqual({ type: 'string', value: route });
+    });
   });
 });

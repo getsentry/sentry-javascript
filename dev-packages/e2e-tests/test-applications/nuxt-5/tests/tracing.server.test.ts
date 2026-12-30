@@ -107,6 +107,58 @@ test('sends the render spans of a URL that matches no page', async ({ request })
   expect(renderSpans.map(({ name, status }) => ({ name, status }))).toEqual(expectedRenderSpans);
 });
 
+[
+  { description: 'the index page', path: '/', name: 'GET /' },
+  { description: 'a page without a parameter', path: '/fetch-server-routes', name: 'GET /fetch-server-routes' },
+  {
+    description: 'a page with parameters in the folder and the file name',
+    path: '/nested/group-sentry/123',
+    name: 'GET /nested/group-:name()/:id()',
+  },
+  { description: 'a catch-all page', path: '/catch-all/whatever/you/want', name: 'GET /catch-all/:path(.*)*' },
+  { description: 'a page inside a parent page', path: '/account/42', name: 'GET /account/:id()' },
+  {
+    description: 'a page without a parameter next to a page with one',
+    path: '/account/settings',
+    name: 'GET /account/settings',
+  },
+  {
+    description: 'a page that redirects in a route middleware',
+    path: '/redirect-in-route-middleware',
+    name: 'GET /redirect-in-route-middleware',
+  },
+  {
+    description: 'a page with a plugin that throws',
+    path: '/test-param/plugin-error',
+    name: 'GET /test-param/:param()',
+  },
+  { description: 'a URL that matches no page', path: '/no-route-for-this-url', name: 'GET' },
+].forEach(({ description, path, name }) => {
+  test(`names the root span of ${description} \`${name}\``, async ({ request }) => {
+    const rootSpanPromise = waitForStreamedSpan('nuxt-5', span => {
+      return span.is_segment && span.attributes[URL_PATH]?.value === path;
+    });
+
+    await request.get(path, { maxRedirects: 0 });
+
+    const rootSpan = await rootSpanPromise;
+
+    expect(rootSpan.name).toBe(name);
+  });
+});
+
+test('keeps a name that a plugin of the app sets on the root span of a page', async ({ request }) => {
+  const rootSpanPromise = waitForStreamedSpan('nuxt-5', span => {
+    return span.is_segment && span.attributes[URL_PATH]?.value === '/test-param/custom-root-span-name';
+  });
+
+  await request.get('/test-param/custom-root-span-name');
+
+  const rootSpan = await rootSpanPromise;
+
+  expect(rootSpan.name).toBe('custom root span name');
+});
+
 test('does not name the root span of a page after an API route that the page fetches', async ({ request }) => {
   test.skip(isViteServer, NITRO_ONLY);
 
@@ -121,6 +173,21 @@ test('does not name the root span of a page after an API route that the page fet
 
   expect(rootSpan.name).toBe('GET /ssr-fetch-param/:id()');
   expect(Object.keys(rootSpan.attributes).filter(key => key.endsWith('.userId'))).toEqual([]);
+});
+
+test('does not name the root span of an API route after a page that the route renders', async ({ request }) => {
+  test.skip(isViteServer, NITRO_ONLY);
+
+  const rootSpanPromise = waitForStreamedSpan('nuxt-5', span => {
+    return span.is_segment && span.attributes[URL_PATH]?.value === '/api/rendered-page';
+  });
+
+  const response = await request.get('/api/rendered-page');
+  expect(await response.text()).toContain('The URL of this page also matches the pattern of its parametrized sibling.');
+
+  const rootSpan = await rootSpanPromise;
+
+  expect(rootSpan.name).toBe('GET');
 });
 
 test('names the root span of a failed API route after its route', async ({ request }) => {
