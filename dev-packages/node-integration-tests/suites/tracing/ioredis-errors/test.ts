@@ -71,6 +71,30 @@ describe('ioredis errors', () => {
       },
       { additionalDependencies },
     );
+
+    createEsmAndCjsTests(
+      __dirname,
+      'scenario-unhandled.mjs',
+      'instrument.mjs',
+      (createTestRunner, test) => {
+        test('reports an error that nobody handles with the user of the request that sent the command', async () => {
+          const runner = createTestRunner()
+            .ignore('span')
+            .expect({
+              event: {
+                user: { id: 'visiting-user' },
+                exception: { values: [{ value: 'ERR cannot increment visits' }] },
+              },
+            })
+            .start();
+
+          await runner.makeRequest('get', '/profile', { headers: { 'x-user-id': 'connecting-user' } });
+          await runner.makeRequest('post', '/visits', { headers: { 'x-user-id': 'visiting-user' } });
+          await runner.completed();
+        });
+      },
+      { additionalDependencies },
+    );
   });
 
   createEsmAndCjsTests(__dirname, 'scenario-script.mjs', 'instrument.mjs', (createTestRunner, test) => {
@@ -89,18 +113,6 @@ describe('ioredis errors', () => {
               ['error', 'NOSCRIPT No matching script'],
             ]);
           },
-        })
-        .start()
-        .completed();
-    });
-  });
-
-  createEsmAndCjsTests(__dirname, 'scenario-unhandled.mjs', 'instrument.mjs', (createTestRunner, test) => {
-    test('reports an error that nobody handles', async () => {
-      await createTestRunner()
-        .ignore('span')
-        .expect({
-          event: { exception: { values: [{ value: 'ERR cannot increment unhandled-key' }] } },
         })
         .start()
         .completed();
