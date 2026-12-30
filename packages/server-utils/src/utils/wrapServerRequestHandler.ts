@@ -65,6 +65,8 @@ export interface ServerRequestHandlerConfig {
    * its own trace, e.g. the trace that Cloudflare exports for the invocation.
    */
   onTraceContinued?: () => void;
+  /** The response goes to other server code and not to the browser, so it gets no `Server-Timing` trace header. */
+  isInternalResponse?: boolean;
   /** Whether the response streams. Return `undefined` to use the default classification. */
   isStreamingResponse?: (response: Response) => boolean | undefined;
   /**
@@ -139,6 +141,8 @@ export async function wrapServerRequestHandler<R extends Response | undefined = 
     endSession?.();
     config.onDone?.(response);
   };
+  const addTraceHeader = (response: R): R =>
+    config.isInternalResponse ? response : withServerTimingTraceHeader(client, request, response);
   const isStreamingResponse = (response: Response): boolean => {
     const classification = config.isStreamingResponse?.(response);
     return typeof classification === 'boolean' ? classification : classifyResponseStreaming(response).isStreaming;
@@ -191,7 +195,7 @@ export async function wrapServerRequestHandler<R extends Response | undefined = 
       if (!createSpan) {
         let response: R;
         try {
-          response = withServerTimingTraceHeader(client, request, await handler());
+          response = addTraceHeader(await handler());
         } catch (e) {
           captureError(e);
           finish(undefined);
@@ -268,7 +272,7 @@ export async function wrapServerRequestHandler<R extends Response | undefined = 
 
         let response: R;
         try {
-          response = withServerTimingTraceHeader(client, request, await handler());
+          response = addTraceHeader(await handler());
         } catch (e) {
           span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
           span.end();

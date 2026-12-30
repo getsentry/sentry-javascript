@@ -25,6 +25,23 @@ test('sends an rpc span for a Durable Object call in the trace of the request', 
   expect(rpcSpan.trace_id).toBe(requestSpan.trace_id);
 });
 
+test('sends the trace of the request, not of the Durable Object, with HTML from a Durable Object', async ({
+  baseURL,
+}) => {
+  const requestSpanPromise = waitForStreamedSpan(
+    APP_NAME,
+    span =>
+      span.is_segment === true &&
+      getSpanOp(span) === HTTP_SERVER &&
+      span.attributes[URL_PATH]?.value === '/api/object-page',
+  );
+
+  const response = await fetch(`${baseURL}/api/object-page`);
+
+  const requestSpan = await requestSpanPromise;
+  expect(response.headers.get('server-timing')).toContain(`${requestSpan.trace_id}-${requestSpan.span_id}-1`);
+});
+
 // Void runs a WebSocket route in a Durable Object, which it exports as
 // `export const WsEchoWs = __createWebSocketDurableObject(...)` in the entry it generates.
 test('sends a websocket span for a message to a WebSocket route', async ({ baseURL }) => {
