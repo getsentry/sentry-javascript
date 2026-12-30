@@ -1,4 +1,4 @@
-import { SENTRY_SEGMENT_NAME_SOURCE } from '@sentry/conventions/attributes';
+import { HTTP_ROUTE, SENTRY_SEGMENT_NAME_SOURCE } from '@sentry/conventions/attributes';
 import { afterAll, describe, expect } from 'vitest';
 import { cleanupChildProcesses, createCjsTests } from '../../../../utils/runner';
 
@@ -62,6 +62,23 @@ describe('express tracing - updateName', () => {
         })
         .start();
       runner.makeRequest('get', '/test/123/updateSpanNameAndSource');
+      await runner.completed();
+    });
+
+    test('keeps a name that a middleware sets before express resolves the route', async () => {
+      const runner = createRunner()
+        .expect({
+          span: container => {
+            const serverSpan = container.items.find(item => item.is_segment);
+            expect(serverSpan?.name).toBe('named-in-middleware');
+            expect(serverSpan?.attributes[HTTP_ROUTE]).toEqual({
+              type: 'string',
+              value: '/test/:id/named-in-middleware',
+            });
+          },
+        })
+        .start();
+      runner.makeRequest('get', '/test/123/named-in-middleware');
       await runner.completed();
     });
   });
