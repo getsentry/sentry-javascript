@@ -27,6 +27,7 @@ interface RouteRulesContext {
 interface RouteRules {
   cache?: unknown;
   isr?: unknown;
+  headers?: Record<string, string>;
 }
 
 /**
@@ -65,7 +66,12 @@ export function addSentryPageMetaTags(
 function isSharedCacheableResponse(event: H3Event): boolean {
   // h3 v2 (Nitro v3) keeps the response headers on `event.res`.
   const { res } = event as unknown as { res?: { headers?: Headers } };
-  return isSharedCacheable(name => (event.node?.res?.getHeader(name) ?? res?.headers?.get(name))?.toString());
+  // Nitro v3 sets the headers of route rules after the render, and they replace the ones set before.
+  // https://nuxt.com/docs/5.x/getting-started/upgrade#route-rules-headers-apply-after-the-handler
+  const pendingHeaders = new Headers((event.context as RouteRulesContext | undefined)?.routeRules?.headers);
+  return isSharedCacheable(name =>
+    (pendingHeaders.get(name) ?? event.node?.res?.getHeader(name) ?? res?.headers?.get(name))?.toString(),
+  );
 }
 
 // The Nitro prerenderer sends this header with each route it renders (Nitro v2 and v3). h3 v2 deprecates
