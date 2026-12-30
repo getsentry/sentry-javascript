@@ -80,23 +80,42 @@ describe('setupNitroServer', () => {
   );
 
   it.each([
-    ['nitro2', '#nitro-internal-virtual/tasks'],
-    ['nitro3', '#nitro/virtual/tasks'],
-  ] as const)('registers task capture with no scheduled tasks on %s', (serverApi, taskModule) => {
-    const { nuxt, callHook } = createFakeNuxt();
-    const nitro = {
-      options: { experimental: { tasks: true }, scheduledTasks: {}, virtual: {}, plugins: [], publicAssets: [] },
-      hooks: { hook: vi.fn() },
-    };
-    setupNitroServer(nuxt, serverApi, undefined, MODULE_OPTIONS, false);
-    callHook('nitro:init', nitro);
+    {
+      serverApi: 'nitro2',
+      virtual: { '#nitro-internal-virtual/tasks': '' },
+      taskModule: '#nitro-internal-virtual/tasks',
+    },
+    // nitropack 2.9
+    {
+      serverApi: 'nitro2',
+      virtual: { '#internal/nitro/virtual/tasks': '' },
+      taskModule: '#internal/nitro/virtual/tasks',
+    },
+    { serverApi: 'nitro3', virtual: {}, taskModule: '#nitro/virtual/tasks' },
+  ] as const)(
+    'registers task capture with no scheduled tasks on $serverApi ($taskModule)',
+    ({ serverApi, virtual, taskModule }) => {
+      const { nuxt, callHook } = createFakeNuxt();
+      const nitro = {
+        options: {
+          experimental: { tasks: true },
+          scheduledTasks: {},
+          virtual: { ...virtual },
+          plugins: [],
+          publicAssets: [],
+        },
+        hooks: { hook: vi.fn() },
+      };
+      setupNitroServer(nuxt, serverApi, undefined, MODULE_OPTIONS, false);
+      callHook('nitro:init', nitro);
 
-    expect(nitro.options.plugins).toContain('#sentry/nuxt-nitro-tasks');
-    expect(nitro.options.virtual).toHaveProperty(
-      '#sentry/nuxt-nitro-tasks',
-      expect.stringContaining(`import { scheduledTasks, tasks } from "${taskModule}";`),
-    );
-  });
+      expect(nitro.options.plugins).toContain('#sentry/nuxt-nitro-tasks');
+      expect(nitro.options.virtual).toHaveProperty(
+        '#sentry/nuxt-nitro-tasks',
+        expect.stringContaining(`import { scheduledTasks, tasks } from "${taskModule}";`),
+      );
+    },
+  );
 
   it('adds no tunnel plugin to a host without Nitro', () => {
     addTunnelPlugin('nuxt');

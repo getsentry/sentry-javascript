@@ -74,9 +74,9 @@ export function setupNitroServer(
       return;
     }
 
-    if (nitro.options.experimental?.tasks) {
+    const taskModule = nitro.options.experimental?.tasks && getTaskModuleId(nitro, isNitroV3);
+    if (taskModule) {
       const pluginId = '#sentry/nuxt-nitro-tasks';
-      const taskModule = isNitroV3 ? '#nitro/virtual/tasks' : '#nitro-internal-virtual/tasks';
       const serverUtils = fileURLToPath(import.meta.resolve('@sentry/server-utils')).replace(/\\/g, '/');
       nitro.options.virtual[pluginId] = [
         `import { scheduledTasks, tasks } from ${JSON.stringify(taskModule)};`,
@@ -111,6 +111,13 @@ export function setupNitroServer(
       });
     }
   });
+}
+
+/** The virtual module that exports Nitro's task registry. nitropack renamed it in 2.10. */
+function getTaskModuleId(nitro: Nitro, isNitroV3: boolean): string | undefined {
+  return isNitroV3
+    ? '#nitro/virtual/tasks'
+    : ['#nitro-internal-virtual/tasks', '#internal/nitro/virtual/tasks'].find(id => id in nitro.options.virtual);
 }
 
 function setupDeprecatedInjectMode(
