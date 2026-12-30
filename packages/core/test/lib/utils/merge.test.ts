@@ -74,3 +74,34 @@ describe('merge', () => {
     expect(actual).toEqual(expected);
   });
 });
+
+describe('merge with 1 level', () => {
+  it.each([
+    [{}, {}, {}],
+    [{ a: 'aa' }, {}, { a: 'aa' }],
+    [{ a: 'aa' }, { b: 'bb' }, { a: 'aa', b: 'bb' }],
+    // overwrites existing keys
+    [{ a: 'aa' }, { b: 'bb', a: 'cc' }, { a: 'cc', b: 'bb' }],
+    // undefined values overwrite existing values
+    [{ a: 'defined' }, { a: undefined, b: 'defined' }, { a: undefined, b: 'defined' }],
+    [{ a: 'defined' }, { a: null, b: 'defined' }, { a: null, b: 'defined' }],
+  ])('works with %s and %s', (oldData, newData, expected) => {
+    expect(merge<Record<string, unknown>>(oldData, newData, 1)).toEqual(expected);
+  });
+
+  it('does not deep merge', () => {
+    const oldData = { app: { app_version: 'v1' }, culture: { display_name: 'name1' } };
+    const newData = { os: { name: 'os1' }, app: { app_name: 'name1' } };
+
+    expect(merge<Record<string, unknown>>(oldData, newData, 1)).toEqual({
+      os: { name: 'os1' },
+      culture: { display_name: 'name1' },
+      app: { app_name: 'name1' },
+    });
+  });
+
+  it('returns the original object if no changes are made', () => {
+    const tags = { a: 'aa' };
+    expect(merge(tags, {} as typeof tags, 1)).toBe(tags);
+  });
+});

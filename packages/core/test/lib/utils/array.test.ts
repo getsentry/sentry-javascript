@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { uniq } from '../../../src/utils/array';
+import { arrayify, uniq } from '../../../src/utils/array';
 
 describe('Unit | util | uniq', () => {
   it('removes duplicate values', () => {
@@ -25,5 +25,15 @@ describe('Unit | util | uniq', () => {
     const a = { id: 1 };
     const b = { id: 1 };
     expect(uniq([a, a, b])).toEqual([a, b]);
+  });
+});
+
+describe('Unit | util | arrayify', () => {
+  it.each([['checkout-error'], [404], [{ id: 1 }], [''], [undefined]])('wraps %j in an array', value => {
+    expect(arrayify<unknown>(value)).toEqual([value]);
+  });
+
+  it.each([[[]], [['checkout-error', 'timeout']], [[['nested']]]])('returns the array %j as is', value => {
+    expect(arrayify<unknown>(value)).toBe(value);
   });
 });

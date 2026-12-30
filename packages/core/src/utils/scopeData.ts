@@ -1,9 +1,9 @@
 import { getGlobalScope } from '../currentScopes';
 import type { Scope, ScopeData } from '../scope';
 import { getDynamicSamplingContextFromSpan } from '../tracing/dynamicSamplingContext';
-import type { Breadcrumb } from '../types/breadcrumb';
 import type { Event } from '../types/event';
 import type { Span } from '../types/span';
+import { arrayify } from './array';
 import { merge } from './merge';
 import { getRootSpan, spanToStaticSpanJSON, spanToTraceContext } from './spanUtils';
 
@@ -11,93 +11,42 @@ import { getRootSpan, spanToStaticSpanJSON, spanToTraceContext } from './spanUti
  * Applies data from the scope to the event and runs all event processors on it.
  */
 export function applyScopeDataToEvent(event: Event, data: ScopeData): void {
-  const { fingerprint, breadcrumbs, sdkProcessingMetadata } = data;
-
   applyDataToEvent(event, data);
-  applyFingerprintToEvent(event, fingerprint);
-  applyBreadcrumbsToEvent(event, breadcrumbs);
-  applySdkMetadataToEvent(event, sdkProcessingMetadata);
+
+  // TODO(v12): Maybe drop support for non-array values. We have always handled them on `event.fingerprint`,
+  // even if TS does not allow them, so we keep this for compatibility for now.
+  const fingerprint = [...arrayify(event.fingerprint || []), ...data.fingerprint];
+  event.fingerprint = fingerprint.length ? fingerprint : undefined;
+
+  // Always a copy, because `data.breadcrumbs` can be the live list of a scope
+  const breadcrumbs = [...(event.breadcrumbs || []), ...data.breadcrumbs];
+  event.breadcrumbs = breadcrumbs.length ? breadcrumbs : undefined;
+
+  event.sdkProcessingMetadata = { ...event.sdkProcessingMetadata, ...data.sdkProcessingMetadata };
 }
 
 /** Merge data of two scopes together. */
 export function mergeScopeData(data: ScopeData, mergeData: ScopeData): void {
-  const {
-    extra,
-    tags,
-    attributes,
-    user,
-    contexts,
-    level,
-    sdkProcessingMetadata,
-    breadcrumbs,
-    fingerprint,
-    eventProcessors,
-    attachments,
-    propagationContext,
-    transactionName,
-  } = mergeData;
+  data.extra = merge(data.extra, mergeData.extra, 1);
+  data.tags = merge(data.tags, mergeData.tags, 1);
+  data.attributes = merge(data.attributes, mergeData.attributes, 1);
+  data.user = merge(data.user, mergeData.user, 1);
+  data.contexts = merge(data.contexts, mergeData.contexts, 1);
 
-  mergeAndOverwriteScopeData(data, 'extra', extra);
-  mergeAndOverwriteScopeData(data, 'tags', tags);
-  mergeAndOverwriteScopeData(data, 'attributes', attributes);
-  mergeAndOverwriteScopeData(data, 'user', user);
-  mergeAndOverwriteScopeData(data, 'contexts', contexts);
+  data.sdkProcessingMetadata = merge(data.sdkProcessingMetadata, mergeData.sdkProcessingMetadata, 2);
+  data.level = mergeData.level || data.level;
+  data.transactionName = mergeData.transactionName || data.transactionName;
 
-  data.sdkProcessingMetadata = merge(data.sdkProcessingMetadata, sdkProcessingMetadata, 2);
+  data.breadcrumbs = [...data.breadcrumbs, ...mergeData.breadcrumbs];
+  data.fingerprint = mergeLists(data.fingerprint, mergeData.fingerprint);
+  data.eventProcessors = mergeLists(data.eventProcessors, mergeData.eventProcessors);
+  data.attachments = mergeLists(data.attachments, mergeData.attachments);
 
-  if (level) {
-    data.level = level;
-  }
-
-  if (transactionName) {
-    data.transactionName = transactionName;
-  }
-
-  if (breadcrumbs.length) {
-    data.breadcrumbs = [...data.breadcrumbs, ...breadcrumbs];
-  }
-
-  if (fingerprint.length) {
-    data.fingerprint = [...data.fingerprint, ...fingerprint];
-  }
-
-  if (eventProcessors.length) {
-    data.eventProcessors = [...data.eventProcessors, ...eventProcessors];
-  }
-
-  if (attachments.length) {
-    data.attachments = [...data.attachments, ...attachments];
-  }
-
-  data.propagationContext = { ...data.propagationContext, ...propagationContext };
+  data.propagationContext = mergeData.propagationContext;
 }
 
-/**
- * Merges certain scope data. Undefined values will overwrite any existing values.
- * Exported only for tests.
- */
-export function mergeAndOverwriteScopeData<
-  Prop extends 'extra' | 'tags' | 'attributes' | 'user' | 'contexts' | 'sdkProcessingMetadata',
-  Data extends ScopeData,
->(data: Data, prop: Prop, mergeVal: Data[Prop]): void {
-  data[prop] = merge(data[prop], mergeVal, 1);
-}
-
-/** Exported only for tests */
-export function mergeArray<Prop extends 'breadcrumbs' | 'fingerprint'>(
-  event: Event,
-  prop: Prop,
-  mergeVal: ScopeData[Prop],
-): void {
-  const prevVal = event[prop];
-  // If we are not merging any new values,
-  // we only need to proceed if there was an empty array before (as we want to replace it with undefined)
-  if (!mergeVal.length && (!prevVal || prevVal.length)) {
-    return;
-  }
-
-  const merged = [...(prevVal || []), ...mergeVal] as ScopeData[Prop];
-  event[prop] = merged.length ? merged : undefined;
+function mergeLists<T>(list: T[], added: T[]): T[] {
+  return !added.length ? list : list.length ? [...list, ...added] : added;
 }
 
 /**
@@ -143,18 +92,6 @@ function applyDataToEvent(event: Event, data: ScopeData): void {
   }
 }
 
-function applyBreadcrumbsToEvent(event: Event, breadcrumbs: Breadcrumb[]): void {
-  const mergedBreadcrumbs = [...(event.breadcrumbs || []), ...breadcrumbs];
-  event.breadcrumbs = mergedBreadcrumbs.length ? mergedBreadcrumbs : undefined;
-}
-
-function applySdkMetadataToEvent(event: Event, sdkProcessingMetadata: ScopeData['sdkProcessingMetadata']): void {
-  event.sdkProcessingMetadata = {
-    ...event.sdkProcessingMetadata,
-    ...sdkProcessingMetadata,
-  };
-}
-
 /** Apply a given span to the event. */
 export function applySpanToEvent(event: Event, span: Span): void {
   event.contexts = {
@@ -171,28 +108,5 @@ export function applySpanToEvent(event: Event, span: Span): void {
   const transactionName = spanToStaticSpanJSON(rootSpan).description;
   if (transactionName && !event.transaction && event.type === 'transaction') {
     event.transaction = transactionName;
-  }
-}
-
-/**
- * Applies fingerprint from the scope to the event if there's one,
- * uses message if there's one instead or get rid of empty fingerprint
- */
-function applyFingerprintToEvent(event: Event, fingerprint: ScopeData['fingerprint'] | undefined): void {
-  // Make sure it's an array first and we actually have something in place
-  event.fingerprint = event.fingerprint
-    ? Array.isArray(event.fingerprint)
-      ? event.fingerprint
-      : [event.fingerprint]
-    : [];
-
-  // If we have something on the scope, then merge it with event
-  if (fingerprint) {
-    event.fingerprint = event.fingerprint.concat(fingerprint);
-  }
-
-  // If we have no data at all, remove empty array default
-  if (!event.fingerprint.length) {
-    delete event.fingerprint;
   }
 }
