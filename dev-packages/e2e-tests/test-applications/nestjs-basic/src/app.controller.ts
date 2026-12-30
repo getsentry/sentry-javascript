@@ -29,6 +29,21 @@ export class AppController {
     return this.appService.testSpan();
   }
 
+  @Get('test-middleware-same-name')
+  testMiddlewareSameName() {
+    return {};
+  }
+
+  @Get('test-middleware-exclude/included')
+  testMiddlewareExcludeIncluded() {
+    return {};
+  }
+
+  @Get('test-middleware-exclude/excluded')
+  testMiddlewareExcludeExcluded() {
+    return {};
+  }
+
   @Get('test-guard-instrumentation')
   @UseGuards(ExampleGuard)
   testGuardInstrumentation() {

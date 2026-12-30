@@ -6,6 +6,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { ExampleGlobalFilter } from './example-global.filter';
 import { ExampleMiddleware } from './example.middleware';
+import { UndecoratedMiddleware } from './undecorated-components';
 
 @Module({
   imports: [SentryModule.forRoot(), ScheduleModule.forRoot()],
@@ -25,5 +26,6 @@ import { ExampleMiddleware } from './example.middleware';
 export class AppModule {
   configure(consumer: MiddlewareConsumer): void {
     consumer.apply(ExampleMiddleware).forRoutes('test-middleware-instrumentation');
+    consumer.apply(UndecoratedMiddleware).forRoutes('test-undecorated-components/:id');
   }
 }
