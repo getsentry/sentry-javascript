@@ -1,3 +1,4 @@
+import { AsyncResource } from 'node:async_hooks';
 import * as diagnosticsChannel from '../../utils/diagnosticsChannel';
 import {
   DB_OPERATION_NAME,
@@ -80,6 +81,9 @@ function trackCommand(command: RedisCommand): void {
   const state: CommandState = {};
   commandStates.set(command, state);
   const { resolve, reject, promise } = command;
+  // ioredis rejects in the async context of the socket. On Node 24+, an unhandled rejection would then be reported with
+  // the scope that was active when the connection opened, not when the command was created.
+  const callerContext = new AsyncResource('SentryIORedisCommand');
 
   const settle = (outcome: CommandOutcome): void => {
     if (!state.outcome) {
@@ -94,7 +98,12 @@ function trackCommand(command: RedisCommand): void {
     settle({ result });
   };
   command.reject = error => {
-    reject.call(command, error);
+    try {
+      callerContext.runInAsyncScope(reject, command, error);
+    } catch {
+      // workerd throws if the reply arrives in another request than the one that created the command.
+      reject.call(command, error);
+    }
     // ioredis 5 replaces the promise of a script command with one that sends the script again after this error. The app
     // does not see the error, and the second command has its own span.
     const isRetriedScript = command.promise !== promise && String(error).includes('NOSCRIPT');

@@ -547,6 +547,9 @@ importers:
       hono:
         specifier: ^4.13.7
         version: 4.13.26
+      ioredis:
+        specifier: 5.10.1
+        version: 5.10.1(supports-color@10.0.0)
       openai:
         specifier: 5.18.1
         version: 5.18.1(ws@8.23.0)(zod@4.6.7)
