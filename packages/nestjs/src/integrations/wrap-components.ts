@@ -209,12 +209,16 @@ export function patchInjectableTarget(
 
 /** Retrieve class of an object that Nest resolved. Ignore if it is a plain object or a class of the SDK. */
 function getClassOfInstance(instance: unknown): InjectableTarget | undefined {
-  if (!instance || typeof instance !== 'object') {
+  if (
+    !instance ||
+    typeof instance !== 'object' ||
+    (instance as { __SENTRY_INTERNAL__?: boolean }).__SENTRY_INTERNAL__
+  ) {
     return undefined;
   }
   const proto: ComponentPrototype | null = Object.getPrototypeOf(instance);
   const target = proto?.constructor;
-  if (!proto || proto === Object.prototype || !target || target.prototype !== proto || target.__SENTRY_INTERNAL__) {
+  if (!proto || proto === Object.prototype || !target || target.prototype !== proto) {
     return undefined;
   }
   return target;
