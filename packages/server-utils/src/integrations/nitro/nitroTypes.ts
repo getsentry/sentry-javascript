@@ -63,6 +63,8 @@ export interface NitroCacheEntry {
   value?: unknown;
   expires?: number;
   mtime?: number;
+  /** Hash of the cached function and its options. */
+  integrity?: string;
   stale?: boolean;
   /** Set per entry by `getMaxAge`, in seconds. */
   maxAge?: number;
