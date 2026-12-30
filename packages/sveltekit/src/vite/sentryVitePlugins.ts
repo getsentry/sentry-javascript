@@ -11,11 +11,15 @@ import { detectAdapter } from './detectAdapter';
 import { makeGlobalValuesInjectionPlugin } from './injectGlobalValues';
 import { createKitConfigResolver } from './kitConfig';
 import { makeCustomSentryVitePlugins } from './sourceMaps';
-import { getAdapterOutputDir } from './svelteConfig';
+import { getAdapterOutputDir, getRuntimeOutputDir } from './svelteConfig';
 import { makeTunnelBasePathPlugin } from './tunnelBasePath';
 import type { CustomSentryVitePluginOptions, SentrySvelteKitPluginOptions } from './types';
 
+// Vite can load the config more than once per build.
+let warnedAboutAutoUploadSourceMaps = false;
+
 const DEFAULT_PLUGIN_OPTIONS: SentrySvelteKitPluginOptions = {
+  // oxlint-disable-next-line typescript/no-deprecated
   autoUploadSourceMaps: true,
   debug: false,
 };
@@ -29,6 +33,15 @@ const DEFAULT_PLUGIN_OPTIONS: SentrySvelteKitPluginOptions = {
  */
 export async function sentrySvelteKit(options: SentrySvelteKitPluginOptions = {}): Promise<Plugin[]> {
   warnOnRemovedBuildOptions(options, ['unstable_sentryVitePluginOptions']);
+  // oxlint-disable-next-line typescript/no-deprecated
+  if (options.autoUploadSourceMaps !== undefined && !warnedAboutAutoUploadSourceMaps) {
+    warnedAboutAutoUploadSourceMaps = true;
+    consoleSandbox(() => {
+      console.warn(
+        '[Sentry] `autoUploadSourceMaps` is deprecated and will be removed in the next major version. Use `sourcemaps.upload` instead.',
+      );
+    });
+  }
 
   const kitConfigResolver = createKitConfigResolver();
   const getKitConfig = kitConfigResolver.get;
@@ -44,7 +57,11 @@ export async function sentrySvelteKit(options: SentrySvelteKitPluginOptions = {}
   // anything, never from a late hook like `closeBundle`, in case an adapter deletes an absolute `out`.
   let adapterOutputDirPromise: Promise<string> | undefined;
   const getAdapterOutputDirOnce = (): Promise<string> =>
-    (adapterOutputDirPromise ??= (async () => getAdapterOutputDir(await getKitConfig(), await getAdapter()))());
+    (adapterOutputDirPromise ??= (async () =>
+      getAdapterOutputDir(await getKitConfig(), await getAdapter(), kitConfigResolver.getViteRoot()))());
+
+  const getRuntimeOutputDirOnce = async (): Promise<string> =>
+    getRuntimeOutputDir(await getAdapterOutputDirOnce(), await getAdapter(), kitConfigResolver.getViteRoot());
 
   const mergedOptions = {
     ...DEFAULT_PLUGIN_OPTIONS,
@@ -82,6 +99,7 @@ export async function sentrySvelteKit(options: SentrySvelteKitPluginOptions = {}
     ? readVercelCronsJson(process.cwd())
     : undefined;
 
+  // oxlint-disable-next-line typescript/no-deprecated
   if (mergedOptions.autoUploadSourceMaps || vercelCronsJson) {
     sentryPlugins.push(
       makeGlobalValuesInjectionPlugin({
@@ -92,7 +110,8 @@ export async function sentrySvelteKit(options: SentrySvelteKitPluginOptions = {}
         // TODO: I don't think this is technically correct. Either we always or never inject the output directory.
         // Stack traces shouldn't be different, depending on source maps config. With debugIds, we might not even
         // need to rewrite frames anymore.
-        getAdapterOutputDir: mergedOptions.autoUploadSourceMaps ? getAdapterOutputDirOnce : undefined,
+        // oxlint-disable-next-line typescript/no-deprecated
+        getAdapterOutputDir: mergedOptions.autoUploadSourceMaps ? getRuntimeOutputDirOnce : undefined,
         vercelCronsJson,
         debug: mergedOptions.debug,
       }),
@@ -325,9 +344,10 @@ export function generateVitePluginOptions(
   }
 
   // Source Maps
+  // oxlint-disable-next-line typescript/no-deprecated
   if (svelteKitPluginOptions.autoUploadSourceMaps && process.env.NODE_ENV !== 'development') {
     const {
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      // oxlint-disable-next-line typescript/no-unused-vars, typescript/no-deprecated
       autoUploadSourceMaps: _filtered1,
       // Consumed by `sentrySvelteKit()` for adapter detection, not by the Vite plugin
       // eslint-disable-next-line @typescript-eslint/no-unused-vars

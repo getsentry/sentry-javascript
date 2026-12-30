@@ -36,7 +36,7 @@ describe('getInstrumentedModuleNames', () => {
   it('has no duplicates', () => {
     const names = getInstrumentedModuleNames();
 
-    expect(names.length).toBe(new Set(names).size);
+    expect(names).toHaveLength(new Set(names).size);
   });
 
   it('is the plain instrumented set, without the bundler-only additions in INSTRUMENTED_MODULE_NAMES', () => {

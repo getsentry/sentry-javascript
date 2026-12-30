@@ -6,77 +6,7 @@ import type { Attachment } from '../../../src/types/attachment';
 import type { Breadcrumb } from '../../../src/types/breadcrumb';
 import type { Event, EventType } from '../../../src/types/event';
 import type { EventProcessor } from '../../../src/types/eventprocessor';
-import {
-  applyScopeDataToEvent,
-  getCombinedScopeData,
-  mergeAndOverwriteScopeData,
-  mergeArray,
-  mergeScopeData,
-} from '../../../src/utils/scopeData';
-
-describe('mergeArray', () => {
-  it.each([
-    [[], [], undefined],
-    [undefined, [], undefined],
-    [['a'], [], ['a']],
-    [['a'], ['b', 'c'], ['a', 'b', 'c']],
-    [[], ['b', 'c'], ['b', 'c']],
-    [undefined, ['b', 'c'], ['b', 'c']],
-  ])('works with %s and %s', (a, b, expected) => {
-    const data = { fingerprint: a };
-    mergeArray(data, 'fingerprint', b);
-    expect(data.fingerprint).toEqual(expected);
-  });
-
-  it('does not mutate the original array if no changes are made', () => {
-    const fingerprint = ['a'];
-    const data = { fingerprint };
-    mergeArray(data, 'fingerprint', []);
-    expect(data.fingerprint).toBe(fingerprint);
-  });
-});
-
-describe('mergeAndOverwriteScopeData', () => {
-  it.each([
-    [{}, {}, {}],
-    [{ a: 'aa' }, {}, { a: 'aa' }],
-    [{ a: 'aa' }, { b: 'bb' }, { a: 'aa', b: 'bb' }],
-    // overwrites existing keys
-    [{ a: 'aa' }, { b: 'bb', a: 'cc' }, { a: 'cc', b: 'bb' }],
-    // undefined values overwrite existing values
-    [{ a: 'defined' }, { a: undefined, b: 'defined' }, { a: undefined, b: 'defined' }],
-    [{ a: 'defined' }, { a: null, b: 'defined' }, { a: null, b: 'defined' }],
-  ])('works with %s and %s', (oldData, newData, expected) => {
-    const data = { tags: oldData } as unknown as ScopeData;
-    mergeAndOverwriteScopeData(data, 'tags', newData);
-    expect(data.tags).toEqual(expected);
-  });
-
-  it('does not deep merge', () => {
-    const data = {
-      contexts: {
-        app: { app_version: 'v1' },
-        culture: { display_name: 'name1' },
-      },
-    } as unknown as ScopeData;
-    mergeAndOverwriteScopeData(data, 'contexts', {
-      os: { name: 'os1' },
-      app: { app_name: 'name1' },
-    });
-    expect(data.contexts).toEqual({
-      os: { name: 'os1' },
-      culture: { display_name: 'name1' },
-      app: { app_name: 'name1' },
-    });
-  });
-
-  it('does not mutate the original object if no changes are made', () => {
-    const tags = { a: 'aa' };
-    const data = { tags } as unknown as ScopeData;
-    mergeAndOverwriteScopeData(data, 'tags', {});
-    expect(data.tags).toBe(tags);
-  });
-});
+import { applyScopeDataToEvent, getCombinedScopeData, mergeScopeData } from '../../../src/utils/scopeData';
 
 describe('mergeScopeData', () => {
   it('works with empty data', () => {

@@ -76,31 +76,30 @@ export function attributeValueToTypedAttributeValue(
   rawValue: unknown,
   useFallback?: boolean | 'skip-undefined',
 ): TypedAttributeValue | void {
-  const { value, unit } = isAttributeObject(rawValue) ? rawValue : { value: rawValue, unit: undefined };
-  const attributeValue = getTypedAttributeValue(value);
-  const checkedUnit = unit && typeof unit === 'string' ? { unit } : {};
-  if (attributeValue) {
-    return { ...attributeValue, ...checkedUnit };
+  const { value, unit }: AttributeObject = isAttributeObject(rawValue) ? rawValue : { value: rawValue };
+
+  let typedValue = getTypedAttributeValue(value);
+  if (!typedValue) {
+    if (!useFallback || (useFallback === 'skip-undefined' && value === undefined)) {
+      return;
+    }
+
+    // Fallback: stringify the value
+    // TODO(v11): be smarter here and use String constructor if stringify fails
+    // (this is a breaking change for already existing attribute values)
+    let stringValue = '';
+    try {
+      stringValue = JSON.stringify(value) ?? '';
+    } catch {
+      // Do nothing
+    }
+    typedValue = { value: stringValue, type: 'string' };
   }
 
-  if (!useFallback || (useFallback === 'skip-undefined' && value === undefined)) {
-    return;
+  if (unit && typeof unit === 'string') {
+    typedValue.unit = unit;
   }
-
-  // Fallback: stringify the value
-  // TODO(v11): be smarter here and use String constructor if stringify fails
-  // (this is a breaking change for already existing attribute values)
-  let stringValue = '';
-  try {
-    stringValue = JSON.stringify(value) ?? '';
-  } catch {
-    // Do nothing
-  }
-  return {
-    value: stringValue,
-    type: 'string',
-    ...checkedUnit,
-  };
+  return typedValue;
 }
 
 /**
@@ -109,7 +108,8 @@ export function attributeValueToTypedAttributeValue(
  * Values that cannot be serialized are skipped, so they are dropped instead of stringified later.
  */
 export function addScopeAttributes(target: Record<string, unknown>, scopeAttributes: Record<string, unknown>): void {
-  for (const [key, value] of Object.entries(scopeAttributes)) {
+  for (const key of Object.keys(scopeAttributes)) {
+    const value = scopeAttributes[key];
     if (target[key] == null && attributeValueToTypedAttributeValue(value)) {
       target[key] = value;
     }
@@ -130,8 +130,8 @@ export function serializeAttributes<T>(
   fallback: boolean | 'skip-undefined' = false,
 ): Attributes {
   const serializedAttributes: Attributes = {};
-  for (const [key, value] of Object.entries(attributes ?? {})) {
-    const typedValue = attributeValueToTypedAttributeValue(value, fallback);
+  for (const key of Object.keys(attributes ?? {})) {
+    const typedValue = attributeValueToTypedAttributeValue(attributes?.[key as keyof T], fallback);
     if (typedValue) {
       serializedAttributes[key] = typedValue;
     }
@@ -148,7 +148,8 @@ export function estimateTypedAttributesSizeInBytes(attributes: Attributes | unde
     return 0;
   }
   let weight = 0;
-  for (const [key, attr] of Object.entries(attributes)) {
+  for (const key of Object.keys(attributes)) {
+    const attr = attributes[key] as TypedAttributeValue;
     weight += key.length * 2;
     weight += attr.type.length * 2;
     weight += (attr.unit?.length ?? 0) * 2;

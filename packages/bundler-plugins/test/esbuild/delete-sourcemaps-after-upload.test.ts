@@ -361,8 +361,12 @@ describe('sourcemaps.deleteSourcemapsAfterUpload (esbuild)', () => {
 
       expect(fs.readdirSync(outDir)).toEqual(['entry.js']);
       expect(errorHandler).toHaveBeenCalledTimes(1);
-      expect(errorHandler.mock.calls[0]![0].message).toContain(`entry.js for upload (${failure})`);
-      expect(errorHandler.mock.calls[0]![0].message).toContain('entry.js.map');
+      expect(errorHandler).toHaveBeenCalledWith(
+        expect.objectContaining({ message: expect.stringContaining(`entry.js for upload (${failure})`) }),
+      );
+      expect(errorHandler).toHaveBeenCalledWith(
+        expect.objectContaining({ message: expect.stringContaining('entry.js.map') }),
+      );
     },
   );
 

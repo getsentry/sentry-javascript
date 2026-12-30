@@ -1,16 +1,21 @@
 import { HTTP_METHOD, HTTP_TARGET, SENTRY_SEGMENT_NAME_SOURCE, URL_TEMPLATE } from '@sentry/conventions/attributes';
 import { MIDDLEWARE } from '@sentry/conventions/op';
+import type { SpanAttributes } from '@sentry/core';
 import { GLOBAL_OBJ } from '@sentry/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { enhanceMiddlewareRootSpan } from '../../src/common/enhanceMiddlewareRootSpan';
 import { ATTR_NEXT_SPAN_NAME, ATTR_NEXT_SPAN_TYPE } from '../../src/common/nextSpanAttributes';
 
-function makeSpan(attributes: Record<string, unknown>, name?: string) {
+function makeSpan(attributes: SpanAttributes, name?: string) {
   let currentName = name;
   let currentOp: string | undefined;
   return {
     span: {
       attributes,
+      getAttributes: () => ({ ...attributes }),
+      setAttribute: (key: string, value: SpanAttributes[string]) => {
+        attributes[key] = value;
+      },
       getName: () => currentName,
       setName: (n: string) => {
         currentName = n;

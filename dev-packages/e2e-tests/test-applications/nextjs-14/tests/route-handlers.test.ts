@@ -66,6 +66,24 @@ test('Should record exceptions and spans for faulty route handlers', async ({ re
   expect(routehandlerError.transaction).toBe('PUT /route-handlers/[param]/error');
 });
 
+test('Should record exceptions for a route handler that comes through `export *`', async ({ request }) => {
+  const errorEventPromise = waitForError('nextjs-14', errorEvent => {
+    return errorEvent?.exception?.values?.[0]?.value === 'route-handler-reexport-error';
+  });
+
+  await request.delete('/route-handlers-reexport').catch(() => {
+    // noop
+  });
+
+  const routehandlerError = await errorEventPromise;
+
+  expect(routehandlerError.exception?.values?.[0]?.mechanism).toEqual({
+    handled: false,
+    type: 'auto.function.nextjs.route_handler',
+  });
+  expect(routehandlerError.transaction).toBe('DELETE /route-handlers-reexport');
+});
+
 test.describe('Edge runtime', () => {
   test('should create a span for route handlers', async ({ request }) => {
     const routehandlerSpanPromise = waitForStreamedSpan('nextjs-14', span => {

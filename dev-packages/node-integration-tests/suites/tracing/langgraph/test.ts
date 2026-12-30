@@ -217,7 +217,7 @@ describe('LangGraph integration', () => {
     'scenario-system-instructions.mjs',
     'instrument-with-pii.mjs',
     (createRunner, test) => {
-      test('extracts system instructions from messages', async () => {
+      test('keeps system messages in the input messages', async () => {
         await createRunner()
           .expect({
             span: container => {
@@ -229,8 +229,12 @@ describe('LangGraph integration', () => {
               expect(spans).toHaveLength(1);
               const invokeAgentSpan = spans.find(span => span.name === 'invoke_agent test-agent');
 
-              expect(invokeAgentSpan!.attributes[GEN_AI_SYSTEM_INSTRUCTIONS].value).toBe(
-                JSON.stringify([{ type: 'text', content: 'You are a helpful assistant' }]),
+              expect(invokeAgentSpan!.attributes[GEN_AI_SYSTEM_INSTRUCTIONS]).toBeUndefined();
+              expect(invokeAgentSpan!.attributes[GEN_AI_INPUT_MESSAGES].value).toBe(
+                JSON.stringify([
+                  { role: 'system', content: 'You are a helpful assistant' },
+                  { role: 'user', content: 'Hello' },
+                ]),
               );
             },
           })

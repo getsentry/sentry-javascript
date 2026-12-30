@@ -423,7 +423,7 @@ async function run() {
       maxOutputTokens: 100,
     };
     await client.responses.send({ responsesRequest });
-    // A system message in `input` adds to `instructions`.
+    // A system message in `input` stays in the input messages, next to `instructions`.
     await client.beta.responses.send({
       responsesRequest: {
         ...responsesRequest,
