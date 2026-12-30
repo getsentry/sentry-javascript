@@ -1,4 +1,5 @@
-import type { EventEnvelope, EventItem } from '@sentry/core';
+import { gunzipSync } from 'node:zlib';
+import type { EventEnvelope, EventItem, ReplayEnvelope } from '@sentry/core';
 import { createEnvelope, serializeEnvelope } from '@sentry/core';
 import type { Mock } from 'vitest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -42,7 +43,7 @@ describe('fetchTransport', () => {
         text: () => Promise.resolve({}),
       }),
     ) as unknown as typeof window.fetch;
-    const transport = makeFetchTransport(DEFAULT_FETCH_TRANSPORT_OPTIONS, mockFetch);
+    const transport = makeFetchTransport({ ...DEFAULT_FETCH_TRANSPORT_OPTIONS, compression: false }, mockFetch);
 
     expect(mockFetch).toHaveBeenCalledTimes(0);
     await transport.send(ERROR_ENVELOPE);
@@ -94,7 +95,7 @@ describe('fetchTransport', () => {
     };
 
     const transport = makeFetchTransport(
-      { ...DEFAULT_FETCH_TRANSPORT_OPTIONS, fetchOptions: REQUEST_OPTIONS },
+      { ...DEFAULT_FETCH_TRANSPORT_OPTIONS, compression: false, fetchOptions: REQUEST_OPTIONS },
       mockFetch,
     );
 
@@ -143,7 +144,7 @@ describe('fetchTransport', () => {
     };
 
     const transport = makeFetchTransport(
-      { ...DEFAULT_FETCH_TRANSPORT_OPTIONS, fetchOptions: REQUEST_OPTIONS },
+      { ...DEFAULT_FETCH_TRANSPORT_OPTIONS, fetchOptions: REQUEST_OPTIONS, compression: false },
       mockFetch,
     );
 
@@ -176,5 +177,181 @@ describe('fetchTransport', () => {
       const keepalive = i < 15;
       expect(mockFetch).toHaveBeenNthCalledWith(i, expect.any(String), expect.objectContaining({ keepalive }));
     }
+  });
+
+  describe('compression', () => {
+    const GZIP_OPTIONS: BrowserTransportOptions = { ...DEFAULT_FETCH_TRANSPORT_OPTIONS, compression: 'gzip' };
+
+    function makeMockFetch() {
+      return vi.fn(() =>
+        Promise.resolve({
+          headers: new Headers(),
+          status: 200,
+          text: () => Promise.resolve({}),
+        }),
+      ) as unknown as Mock & typeof window.fetch;
+    }
+
+    function lastRequest(mockFetch: Mock): RequestInit {
+      return mockFetch.mock.lastCall?.[1] as RequestInit;
+    }
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('gzips string bodies', async () => {
+      const mockFetch = makeMockFetch();
+      const transport = makeFetchTransport({ ...GZIP_OPTIONS, headers: { foo: 'bar' } }, mockFetch);
+
+      await transport.send(LARGE_ERROR_ENVELOPE);
+
+      const request = lastRequest(mockFetch);
+      const body = request.body as Uint8Array;
+      expect(gunzipSync(body).toString()).toBe(serializeEnvelope(LARGE_ERROR_ENVELOPE));
+      expect(body.length).toBeLessThan(serializeEnvelope(LARGE_ERROR_ENVELOPE).length / 10);
+      const headers = request.headers as globalThis.Headers;
+      expect(headers.get('Content-Encoding')).toBe('gzip');
+      expect(headers.get('foo')).toBe('bar');
+    });
+
+    it('keeps the content encoding when `fetchOptions` sets headers', async () => {
+      const mockFetch = makeMockFetch();
+      const transport = makeFetchTransport({ ...GZIP_OPTIONS, fetchOptions: { headers: { foo: 'bar' } } }, mockFetch);
+
+      await transport.send(LARGE_ERROR_ENVELOPE);
+
+      const headers = lastRequest(mockFetch).headers as globalThis.Headers;
+      expect(headers.get('Content-Encoding')).toBe('gzip');
+      expect(headers.get('foo')).toBe('bar');
+    });
+
+    it.each([
+      ['by default', DEFAULT_FETCH_TRANSPORT_OPTIONS, LARGE_ERROR_ENVELOPE],
+      ['when `compression` is false', { ...GZIP_OPTIONS, compression: false }, LARGE_ERROR_ENVELOPE],
+      [
+        'with a tunnel by default',
+        { ...DEFAULT_FETCH_TRANSPORT_OPTIONS, tunnel: 'https://example.com/tunnel' },
+        LARGE_ERROR_ENVELOPE,
+      ],
+    ] as const)('does not compress %s', async (_, options, envelope) => {
+      const mockFetch = makeMockFetch();
+      const transport = makeFetchTransport(options, mockFetch);
+
+      await transport.send(envelope);
+
+      expect(lastRequest(mockFetch).body).toBe(serializeEnvelope(envelope));
+      expect(lastRequest(mockFetch).headers).toBeUndefined();
+    });
+
+    it('compresses through a tunnel when `compression` is gzip', async () => {
+      const mockFetch = makeMockFetch();
+      const transport = makeFetchTransport({ ...GZIP_OPTIONS, tunnel: 'https://example.com/tunnel' }, mockFetch);
+
+      await transport.send(LARGE_ERROR_ENVELOPE);
+
+      expect((lastRequest(mockFetch).headers as globalThis.Headers).get('Content-Encoding')).toBe('gzip');
+    });
+
+    it('does not compress binary bodies', async () => {
+      const replayEnvelope = createEnvelope<ReplayEnvelope>({ event_id: 'aa3ff046696b4bc6b609ce6d28fde9e2' }, [
+        [{ type: 'replay_recording', length: 2000 }, new Uint8Array(2000)],
+      ] as unknown as ReplayEnvelope[1]);
+      const mockFetch = makeMockFetch();
+      const transport = makeFetchTransport(GZIP_OPTIONS, mockFetch);
+
+      await transport.send(replayEnvelope);
+
+      expect(lastRequest(mockFetch).body).toEqual(serializeEnvelope(replayEnvelope));
+      expect(lastRequest(mockFetch).headers).toBeUndefined();
+    });
+
+    it('does not compress while the page is hidden', async () => {
+      vi.stubGlobal('document', { visibilityState: 'hidden' });
+      const mockFetch = makeMockFetch();
+      const transport = makeFetchTransport(GZIP_OPTIONS, mockFetch);
+
+      await transport.send(LARGE_ERROR_ENVELOPE);
+
+      expect(lastRequest(mockFetch).body).toBe(serializeEnvelope(LARGE_ERROR_ENVELOPE));
+    });
+
+    it('does not compress without `CompressionStream`', async () => {
+      vi.stubGlobal('CompressionStream', undefined);
+      const mockFetch = makeMockFetch();
+      const transport = makeFetchTransport(GZIP_OPTIONS, mockFetch);
+
+      await transport.send(LARGE_ERROR_ENVELOPE);
+
+      expect(lastRequest(mockFetch).body).toBe(serializeEnvelope(LARGE_ERROR_ENVELOPE));
+    });
+
+    it('does not compress in Chrome 80, which sends no preflight for keepalive requests', async () => {
+      // Chrome 80 has `CompressionStream` but not `Intl.DisplayNames`.
+      vi.stubGlobal('Intl', {});
+      const mockFetch = makeMockFetch();
+      const transport = makeFetchTransport(GZIP_OPTIONS, mockFetch);
+      vi.unstubAllGlobals();
+
+      await transport.send(LARGE_ERROR_ENVELOPE);
+
+      expect(lastRequest(mockFetch).body).toBe(serializeEnvelope(LARGE_ERROR_ENVELOPE));
+    });
+
+    it('sends uncompressed when compression fails', async () => {
+      vi.stubGlobal(
+        'CompressionStream',
+        class extends TransformStream {
+          constructor() {
+            super({
+              transform() {
+                throw new Error('nope');
+              },
+            });
+          }
+        },
+      );
+      const mockFetch = makeMockFetch();
+      const transport = makeFetchTransport(GZIP_OPTIONS, mockFetch);
+
+      await transport.send(LARGE_ERROR_ENVELOPE);
+
+      expect(lastRequest(mockFetch).body).toBe(serializeEnvelope(LARGE_ERROR_ENVELOPE));
+    });
+
+    it('sends uncompressed when `CompressionStream` throws on construction', async () => {
+      vi.stubGlobal(
+        'CompressionStream',
+        class {
+          constructor() {
+            throw new Error('nope');
+          }
+        },
+      );
+      const mockFetch = makeMockFetch();
+      const transport = makeFetchTransport(GZIP_OPTIONS, mockFetch);
+
+      await transport.send(LARGE_ERROR_ENVELOPE);
+
+      expect(lastRequest(mockFetch).body).toBe(serializeEnvelope(LARGE_ERROR_ENVELOPE));
+    });
+
+    it('sends uncompressed when `Response` has no body stream', async () => {
+      const NativeResponse = Response;
+      vi.stubGlobal(
+        'Response',
+        class extends NativeResponse {
+          get body() {
+            return null;
+          }
+        },
+      );
+      const mockFetch = makeMockFetch();
+      const transport = makeFetchTransport(GZIP_OPTIONS, mockFetch);
+
+      await transport.send(LARGE_ERROR_ENVELOPE);
+
+      expect(lastRequest(mockFetch).body).toBe(serializeEnvelope(LARGE_ERROR_ENVELOPE));
+    });
   });
 });

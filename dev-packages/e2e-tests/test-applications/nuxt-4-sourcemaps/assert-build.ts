@@ -14,6 +14,7 @@ import {
   findHtmlIntegrities,
   getAssembleRequests,
   getChunkUploadPosts,
+  getRequestBodyText,
   getSourcemapSources,
   loadMockServerResults,
   startNodeServer,
@@ -88,7 +89,7 @@ async function captureClientErrorEvent(url: string): Promise<{ release?: string 
     const page = await browser.newPage();
     await page.route(ENVELOPE_URL, route => route.fulfill({ status: 200, body: '{}' }));
     const eventRequest = page.waitForRequest(
-      request => ENVELOPE_URL.test(request.url()) && (request.postData() ?? '').includes(EVENT_ITEM_HEADER),
+      request => ENVELOPE_URL.test(request.url()) && getRequestBodyText(request).includes(EVENT_ITEM_HEADER),
     );
 
     await page.goto(url);
@@ -98,7 +99,7 @@ async function captureClientErrorEvent(url: string): Promise<{ release?: string 
     );
     await page.locator('#throw-error').click();
 
-    const lines = ((await eventRequest).postData() ?? '').split('\n');
+    const lines = getRequestBodyText(await eventRequest).split('\n');
     return JSON.parse(lines[lines.findIndex(line => line.includes(EVENT_ITEM_HEADER)) + 1] as string);
   } finally {
     await browser.close();

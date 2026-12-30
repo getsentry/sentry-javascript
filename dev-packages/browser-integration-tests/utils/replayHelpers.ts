@@ -13,7 +13,7 @@ import type { ReplayCanvasIntegrationOptions } from '@sentry/replay-canvas';
 import type { fullSnapshotEvent, incrementalSnapshotEvent } from '@sentry/rrweb';
 import { EventType } from '@sentry/rrweb';
 import { decompressSync, strFromU8 } from 'fflate';
-import { envelopeRequestParser } from './helpers';
+import { envelopeRequestParser, getEnvelopeBytes } from './helpers';
 
 type CustomRecordingEvent = { tag: string; payload: Record<string, unknown> };
 export type PerformanceSpan = {
@@ -356,7 +356,7 @@ export function replayEnvelopeIsCompressed(resOrReq: Request | Response): boolea
   const request = getRequest(resOrReq);
 
   // https://develop.sentry.dev/sdk/envelopes/
-  const envelopeBytes = request.postDataBuffer() || '';
+  const envelopeBytes = getEnvelopeBytes(request) || '';
 
   // first, we convert the bugger to string to split and go through the uncompressed lines
   const envelopeString = envelopeBytes.toString();
@@ -386,7 +386,7 @@ export function replayEnvelopeIsCompressed(resOrReq: Request | Response): boolea
 
 export const replayEnvelopeParser = (request: Request | null): unknown[] => {
   // https://develop.sentry.dev/sdk/envelopes/
-  const envelopeBytes = request?.postDataBuffer() || '';
+  const envelopeBytes = getEnvelopeBytes(request) || '';
 
   // first, we convert the bugger to string to split and go through the uncompressed lines
   const envelopeString = envelopeBytes.toString();
