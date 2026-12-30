@@ -31,16 +31,17 @@ describe('instrumentNitroCache', () => {
     ['a missing entry', null, false],
     ['a fresh entry', { value: 1, expires: Date.now() + 60_000 }, true],
     ['a cached `null`', { value: null, expires: Date.now() + 60_000 }, true],
-    ['an entry that never expires', { value: 1 }, true],
+    ['an entry without a known expiry', { value: 1 }, undefined],
     ['an expired entry', { value: 1, expires: Date.now() - 1 }, false],
     ['an entry marked as stale', { value: 1, expires: Date.now() + 60_000, stale: true }, false],
     ['a `maxAge` that outlasts `expires`', { value: 1, expires: Date.now() - 1, mtime: Date.now(), maxAge: 60 }, true],
-  ])('reads %s', async (_name, entry, hit) => {
+  ])('reads %s', async (key, entry, hit) => {
     const storage = instrumentNitroCache(createStorage(entry), 'memory', { origin: ORIGIN });
 
-    await expect(storage.get('key')).resolves.toBe(entry);
+    await expect(storage.get(key)).resolves.toBe(entry);
 
-    expect(getSpanData()).toEqual([expect.objectContaining({ [SENTRY_OP]: CACHE_GET, [CACHE_HIT]: hit })]);
+    expect(getSpanData()).toEqual([expect.objectContaining({ [SENTRY_OP]: CACHE_GET })]);
+    expect(getSpanData()[0]?.[CACHE_HIT]).toBe(hit);
   });
 
   it('traces a write of `null` as a removal', async () => {

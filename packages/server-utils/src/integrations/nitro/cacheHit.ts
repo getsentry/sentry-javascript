@@ -14,9 +14,10 @@ const ENTRY_LIFETIMES = /* @__PURE__ */ new LRUMap<string, number>(1000);
 /**
  * Resolves the `cache.hit` value for an `unstorage` read. `hasItem` returns a boolean directly, `getItems` returns a
  * `{ key, value }[]` where a hit means at least one entry has a value, and for other reads, a hit means there is a value.
- * If Nitro cached that value, it also has to be fresh, because not every storage driver removes expired values.
+ * If Nitro cached that value, it also has to be fresh, because not every storage driver removes expired values. The result
+ * is `undefined` when we can't tell whether it is.
  */
-export function resolveStorageCacheHit(operation: string, key: unknown, result: unknown): boolean {
+export function resolveStorageCacheHit(operation: string, key: unknown, result: unknown): boolean | undefined {
   if (operation === 'hasItem') {
     return Boolean(result);
   }
@@ -30,22 +31,23 @@ export function resolveStorageCacheHit(operation: string, key: unknown, result: 
   }
 
   try {
-    return isFreshCacheEntry(key, typeof result === 'string' ? JSON.parse(result) : result);
+    return resolveEntryCacheHit(key, typeof result === 'string' ? JSON.parse(result) : result);
   } catch {
     return false;
   }
 }
 
 /**
- * The storage can return expired and stale entries, which Nitro then resolves again, so these are misses.
+ * The storage can return expired and stale entries, which Nitro then resolves again, so these are misses. An entry without
+ * a known expiry can be fresh, expired, or never expire, so the result is `undefined`.
  */
-export function isFreshCacheEntry(key: string, entry: NitroCacheEntry | null | undefined): boolean {
-  if (entry?.value === undefined) {
+export function resolveEntryCacheHit(key: string, entry: NitroCacheEntry | null | undefined): boolean | undefined {
+  if (entry?.value === undefined || entry.stale) {
     return false;
   }
 
   const expires = getExpires(key, entry);
-  return !entry.stale && (expires == null || safeDateNow() <= expires);
+  return expires == null ? undefined : safeDateNow() <= expires;
 }
 
 /**

@@ -176,7 +176,7 @@ function createMethodWrapper(
 function traceCacheOperation(
   options: StartSpanOptions,
   operation: () => unknown,
-  getCacheHit?: (result: unknown) => boolean,
+  getCacheHit?: (result: unknown) => boolean | undefined,
 ): Promise<unknown> {
   return handleCallbackErrors(
     () =>

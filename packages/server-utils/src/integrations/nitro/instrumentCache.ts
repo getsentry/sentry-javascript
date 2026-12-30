@@ -10,7 +10,7 @@ import {
 import { CACHE_GET, CACHE_PUT, CACHE_REMOVE } from '@sentry/conventions/op';
 import { CACHE_OPERATION_NAMES, getClient, hasSpanStreamingEnabled, startSpan } from '@sentry/core';
 import { flushIfServerless } from '@sentry/core/server';
-import { isFreshCacheEntry } from './cacheHit';
+import { resolveEntryCacheHit } from './cacheHit';
 import type { NitroCacheEntry, NitroCacheStorage } from './nitroTypes';
 
 interface InstrumentNitroCacheOptions {
@@ -65,7 +65,7 @@ export function instrumentNitroCache<T extends NitroCacheStorage>(
         async span => {
           const result = await operation();
           if (method === 'get') {
-            span.setAttribute(CACHE_HIT, isFreshCacheEntry(key, result as NitroCacheEntry | null | undefined));
+            span.setAttribute(CACHE_HIT, resolveEntryCacheHit(key, result as NitroCacheEntry | null | undefined));
           }
           return result;
         },
