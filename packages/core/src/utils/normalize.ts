@@ -157,7 +157,9 @@ function visit(
     try {
       const jsonValue = valueWithToJSON.toJSON();
       // We need to normalize the return value of `.toJSON()` in case it has circular references
-      return visit('', jsonValue, remainingDepth - 1, maxProperties, memo);
+      const normalizedJsonValue = visit('', jsonValue, remainingDepth - 1, maxProperties, memo);
+      unmemoize(value);
+      return normalizedJsonValue;
     } catch {
       // pass (The built-in `toJSON` failed, but we can still try to do it ourselves)
     }
