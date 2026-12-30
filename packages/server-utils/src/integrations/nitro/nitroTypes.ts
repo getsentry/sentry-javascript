@@ -97,12 +97,10 @@ export type NitroTaskRegistry = Record<string, { resolve?: () => Promise<NitroTa
 
 /**
  * The parts of Nitro's runtime config (`useRuntimeConfig()` from `nitro/runtime-config`) that Sentry reads. Nitro
- * fills `app.baseURL` from its `baseURL` option, unless the app's config sets it. `nitro.routeRules` has the route
- * rules of the app by their key.
+ * fills `app.baseURL` from its `baseURL` option, unless the app's config sets it.
  */
 export interface NitroRuntimeConfigLike {
   app?: { baseURL?: string };
-  nitro?: { routeRules?: Record<string, { proxy?: { to?: string } } | undefined> };
 }
 
 /** Minimal shape of the `nitroApp` that Nitro passes to a runtime plugin. */

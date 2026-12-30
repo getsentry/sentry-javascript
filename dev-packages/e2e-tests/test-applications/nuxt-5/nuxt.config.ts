@@ -35,11 +35,15 @@ export default defineNuxtConfig({
     '/rendering-modes/swr-1h-cached-page': { swr: 3600 },
     '/rendering-modes/pre-rendered-page': { prerender: true },
     '/proxy/nested/user/**': { proxy: '/api/user/**' },
+    '/proxy/nested/user/admin/**': { proxy: '/api/user/**' },
     '/proxy/alias/**': { proxy: '/api/user/**' },
     '/proxy/nested/user/exact': { proxy: '/api/user/exact' },
+    '/proxy/nested/user/old': { redirect: '/test-param/1234' },
     // Nothing listens on port 1.
     '/proxy/nested/down/**': { proxy: 'http://127.0.0.1:1/**' },
     '/proxy/:id/and-more': { proxy: '/api/user/and-more' },
+    // Only Nitro v3 allows a method in a rule key.
+    'GET /proxy/method/**': { proxy: '/api/user/**' },
   },
 
   modules: ['@pinia/nuxt', '@sentry/nuxt/module'],

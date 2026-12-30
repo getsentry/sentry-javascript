@@ -233,6 +233,19 @@ test('names the root span of a failed API route after its route', async ({ reque
     name: 'GET /proxy/alias/**',
   },
   {
+    description: 'a proxied request with two route rules that match its URL',
+    path: '/proxy/nested/user/admin/1234',
+    status: 200,
+    name: 'GET /proxy/nested/user/admin/**',
+  },
+  // Only Nitro v3 allows a method in a rule key.
+  {
+    description: 'a proxied request with a method in the key of its route rule',
+    path: '/proxy/method/1234',
+    status: 200,
+    name: 'GET /proxy/method/**',
+  },
+  {
     description: 'a proxied request with a target that is down',
     path: '/proxy/nested/down/1234',
     status: 502,
@@ -253,6 +266,23 @@ test('names the root span of a failed API route after its route', async ({ reque
 
     expect(rootSpan.name).toBe(name);
   });
+});
+
+test('does not name the root span of a redirected request after a proxy route rule that also matches its URL', async ({
+  request,
+}) => {
+  test.skip(isViteServer, NITRO_ONLY);
+
+  const rootSpanPromise = waitForStreamedSpan('nuxt-5', span => {
+    return span.is_segment && span.attributes[URL_PATH]?.value === '/proxy/nested/user/old';
+  });
+
+  const response = await request.get('/proxy/nested/user/old', { maxRedirects: 0 });
+  expect(response.status()).toBe(307);
+
+  const rootSpan = await rootSpanPromise;
+
+  expect(rootSpan.name).toBe('GET');
 });
 
 test('does not name the root span of an API route after a route that a `request` hook fetches', async ({ request }) => {

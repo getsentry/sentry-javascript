@@ -2,6 +2,7 @@ import { addNitroPlugin, createResolver } from '@nuxt/kit';
 import type { Nuxt } from '@nuxt/schema';
 import { consoleSandbox } from '@sentry/core';
 import type { Nitro } from 'nitropack/types';
+import { PROXY_RULE_ROUTE_FIELD } from '../common/proxyRouteRule';
 import type { SentryNuxtModuleOptions } from '../common/types';
 import {
   addDynamicImportEntryFileWrapper,
@@ -116,7 +117,27 @@ export function addRouteNamePlugin(nuxt: Nuxt, serverApi: Exclude<ServerApi, 'nu
     nitro.options.plugins.unshift(
       moduleDirResolver.resolve(`./runtime/plugins/update-route-name${serverApi === 'nitro3' ? '' : '-legacy'}.server`),
     );
+
+    addRouteToProxyRules(nitro);
   });
+}
+
+/**
+ * Stores the key of each `proxy` route rule in the rule, as Nitro does with `_proxyStripBase`.
+ *
+ * For a request, Nitro merges all rules that match the URL and does not keep their keys. The merged `proxy` options
+ * come from the rule that answers, so they also have its key.
+ */
+function addRouteToProxyRules(nitro: Nitro): void {
+  for (const [key, rule] of Object.entries(nitro.options.routeRules ?? {})) {
+    if (rule.proxy) {
+      // A copy, because two rules can share one object.
+      rule.proxy = Object.assign({}, rule.proxy, {
+        // Nitro v3 allows a method in front of the path of a key, for example `POST /api/**`.
+        [PROXY_RULE_ROUTE_FIELD]: key.replace(/^[A-Za-z]+ (?=\/)/, ''),
+      });
+    }
+  }
 }
 
 function setupDeprecatedInjectMode(

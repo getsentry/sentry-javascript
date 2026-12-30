@@ -1,8 +1,8 @@
 import type { Span } from '@sentry/core';
 import { isObjectLike, debug, getActiveSpan, getRootSpan, stripUrlQueryAndFragment } from '@sentry/core';
-import type { NitroRouteRulesLike, NitroRuntimeConfigLike } from '@sentry/server-utils';
-import { getNitroProxyRuleRoute, setHttpServerSpanRouteAttribute } from '@sentry/server-utils';
+import { setHttpServerSpanRouteAttribute } from '@sentry/server-utils';
 import type { H3Event } from 'h3';
+import { PROXY_RULE_ROUTE_FIELD } from '../../common/proxyRouteRule';
 import { getEventRequestInfo } from '../utils';
 
 type MatchedRoute = { path?: string; route?: string };
@@ -102,23 +102,28 @@ export function isInternalRequest(event: object | undefined): boolean {
   return getRequestContext(event)?._sentryInternalRequest === true;
 }
 
+type RouteRules = { proxy?: { [PROXY_RULE_ROUTE_FIELD]?: string }; redirect?: unknown };
+
+/** Returns the key of the `proxy` route rule that answers the request, for example `/api/**`. */
+function getProxyRuleRoute(event: EventWithMatchedRoute): string | undefined {
+  const context = event.context as { routeRules?: RouteRules; _nitro?: { routeRules?: RouteRules } };
+  // Nitro v3 stores the route rules of a request in `routeRules`, Nitro v2 in `_nitro.routeRules`.
+  const routeRules = context.routeRules ?? context._nitro?.routeRules;
+
+  // Nitro runs a `redirect` rule before a `proxy` rule.
+  return routeRules?.redirect ? undefined : routeRules?.proxy?.[PROXY_RULE_ROUTE_FIELD];
+}
+
 /**
  * Names the root span of a request after the `proxy` route rule that answers it, or after its matched route.
  */
-export function updateRouteBeforeResponse(event: EventWithMatchedRoute, runtimeConfig?: NitroRuntimeConfigLike): void {
+export function updateRouteBeforeResponse(event: EventWithMatchedRoute): void {
   if (isInternalRequest(event)) {
     return;
   }
 
-  const context = event.context as { routeRules?: NitroRouteRulesLike; _nitro?: { routeRules?: NitroRouteRulesLike } };
   // First, because the proxy answers the request also when a route matches its URL.
-  const proxyRuleRoute = getNitroProxyRuleRoute(
-    // Nitro v3 stores the route rules of a request in `routeRules`, Nitro v2 in `_nitro.routeRules`.
-    context.routeRules ?? context._nitro?.routeRules,
-    // The h3 v1 path has the query string.
-    stripUrlQueryAndFragment(getEventRequestInfo(event).path ?? ''),
-    runtimeConfig,
-  );
+  const proxyRuleRoute = getProxyRuleRoute(event);
   if (proxyRuleRoute) {
     setHttpServerSpanRouteAttribute(proxyRuleRoute);
     return;
