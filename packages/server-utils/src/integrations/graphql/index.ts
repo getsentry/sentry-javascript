@@ -6,7 +6,7 @@ import type { OrchestrionChannelContext } from '../../orchestrion/types';
 import { CHANNELS } from '../../orchestrion/channels';
 import { graphqlModuleNames } from '../../orchestrion/config/graphql';
 import { invokeOrchestrionInstrumentation } from '../../orchestrion/instrumentation';
-import { bindTracingChannelToSpan, safeChannelCallback } from '../../tracing-channel';
+import { bindTracingChannelToSpan } from '../../tracing-channel';
 import {
   finalizeExecuteSpan,
   finalizeValidateSpan,
@@ -43,19 +43,19 @@ const _graphqlIntegration = ((options: GraphQLOptions = {}) => {
 
 function instrumentGraphql(config: GraphqlResolvedConfig): void {
   bindTracingChannelToSpan(diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.GRAPHQL_PARSE), () =>
-    safeChannelCallback(() => startParseSpan()),
+    startParseSpan(),
   );
 
   bindTracingChannelToSpan(
     diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.GRAPHQL_VALIDATE),
-    data => safeChannelCallback(() => startValidateSpan(data.arguments[1])),
-    { beforeSpanEnd: (span, data) => safeChannelCallback(() => finalizeValidateSpan(span, data.result)) },
+    data => startValidateSpan(data.arguments[1]),
+    { beforeSpanEnd: (span, data) => finalizeValidateSpan(span, data.result) },
   );
 
   bindTracingChannelToSpan(
     diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.GRAPHQL_EXECUTE),
-    data => safeChannelCallback(() => startExecuteSpan(data.arguments, data.self, config)),
-    { beforeSpanEnd: (span, data) => safeChannelCallback(() => finalizeExecuteSpan(span, data.result)) },
+    data => startExecuteSpan(data.arguments, data.self, config),
+    { beforeSpanEnd: (span, data) => finalizeExecuteSpan(span, data.result) },
   );
 }
 

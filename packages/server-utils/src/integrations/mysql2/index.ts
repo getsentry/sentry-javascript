@@ -39,8 +39,6 @@ interface Mysql2ConnectionConfig {
   port?: number | string;
   database?: string;
   user?: string;
-  // Pool connections nest the real config one level deeper.
-  connectionConfig?: Mysql2ConnectionConfig;
 }
 
 interface Mysql2Connection {
@@ -103,9 +101,7 @@ function extractSql(firstArg: unknown): string | undefined {
 }
 
 function getConnectionAttributes(config: Mysql2ConnectionConfig | undefined): SpanAttributes {
-  // Pool connections nest the real config under `.connectionConfig`; single
-  // connections expose it directly.
-  const { host, port, database, user } = config?.connectionConfig ?? config ?? {};
+  const { host, port, database, user } = config ?? {};
   const portNumber = typeof port === 'string' ? parseInt(port, 10) : port;
   const portIsNumber = typeof portNumber === 'number' && !isNaN(portNumber);
 

@@ -42,8 +42,6 @@ interface MysqlConnectionConfig {
   port?: number | string;
   database?: string;
   user?: string;
-  // Pool connections nest the real config one level deeper.
-  connectionConfig?: MysqlConnectionConfig;
 }
 
 interface MysqlConnection {
@@ -151,9 +149,7 @@ function getConnectionConfig(connection: MysqlConnection | undefined): {
   database?: string;
   user?: string;
 } {
-  // Pool connections nest the real config under `.connectionConfig`; single
-  // connections expose it directly. Matches `@opentelemetry/instrumentation-mysql`.
-  const config = connection?.config?.connectionConfig ?? connection?.config ?? {};
+  const config = connection?.config ?? {};
   return {
     host: config.host,
     port: config.port,

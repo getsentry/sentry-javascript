@@ -33,8 +33,6 @@ import type {
   ExpressIntegrationOptions,
   ExpressLayer,
   ExpressLayerType,
-  ExpressRequest,
-  ExpressResponse,
   ExpressShouldHandleError,
   HandleChannelContext,
   MiddlewareError,
@@ -146,7 +144,7 @@ export function captureLayerError(
   // lives on the request — the same instance across every bubbling layer and the error middleware,
   // and always a mutable object, unlike the thrown value which may be frozen or a primitive. Mark
   // before the `shouldHandleError` gate so a "skip" decision also suppresses the deprecated middleware.
-  const request = data.arguments?.[0] as ExpressRequest | undefined;
+  const request = data.arguments[0];
   if (request) {
     if (isExpressErrorHandled(request)) {
       return;
@@ -188,7 +186,7 @@ function captureRegisteredLayerPath(data: RegistrationChannelContext): void {
   }
   const layer = stack[stack.length - 1];
   if (layer) {
-    setLayerRegisteredPath(layer, getLayerPath(data.arguments ?? []));
+    setLayerRegisteredPath(layer, getLayerPath(data.arguments));
   }
 }
 
@@ -200,7 +198,7 @@ function popLayerPathForLayer(data: HandleChannelContext): void {
   // Clear the marker first so a layer that (incorrectly) calls `next` more than
   // once can't pop again and take a parent's entry off the stack with it.
   data._sentryStoredLayer = false;
-  const req = data.arguments?.[0] as ExpressRequest | undefined;
+  const req = data.arguments[0];
   if (req) {
     popLayerPath(req);
   }
@@ -232,8 +230,8 @@ function endLayerSpanOnNext(data: HandleChannelContext): void {
  */
 function getSpanForLayer(data: HandleChannelContext, options: ExpressIntegrationOptions): Span | undefined {
   const layer = data.self;
-  const args = data.arguments;
-  if (!layer || !Array.isArray(args)) {
+  const [req, res] = data.arguments;
+  if (!layer) {
     return undefined;
   }
 
@@ -251,8 +249,6 @@ function getSpanForLayer(data: HandleChannelContext, options: ExpressIntegration
     return undefined;
   }
 
-  const req = args[0] as ExpressRequest | undefined;
-  const res = args[1] as ExpressResponse | undefined;
   if (!req) {
     return undefined;
   }

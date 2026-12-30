@@ -40,8 +40,8 @@ import { toResponsesInputMessages, toResponsesOutputParts } from './responses-me
  * Reads the request body from the first argument of an SDK method. The SDK nests the body under a key such as
  * `chatRequest`, next to the request headers.
  */
-export function getRequestBody(args: unknown[] | undefined, keys: string[]): Record<string, unknown> | undefined {
-  const request = args?.[0];
+export function getRequestBody(args: unknown[], keys: string[]): Record<string, unknown> | undefined {
+  const request = args[0];
   if (!isObjectLike(request)) {
     return undefined;
   }

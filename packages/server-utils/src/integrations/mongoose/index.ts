@@ -50,8 +50,6 @@ interface MongooseChannelContext extends OrchestrionChannelContext {
 // mutating mongoose's own objects.
 const STORED_PARENT_SPAN = new WeakMap<object, Span>();
 
-let orchestrionSubscribed = false;
-
 const _mongooseIntegration = (() => {
   return {
     name: INTEGRATION_NAME,
@@ -69,11 +67,6 @@ const _mongooseIntegration = (() => {
 }) satisfies IntegrationFn;
 
 function subscribeOrchestrionMongooseChannels(): void {
-  if (orchestrionSubscribed) {
-    return;
-  }
-  orchestrionSubscribed = true;
-
   // Context-capture builders: stash the active span at build time so `exec()`
   // can parent to it.
   channel(CHANNELS.MONGOOSE_QUERY_BUILD).subscribe({

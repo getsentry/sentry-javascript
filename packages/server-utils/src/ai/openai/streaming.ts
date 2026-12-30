@@ -1,4 +1,3 @@
-import { captureException, SPAN_STATUS_ERROR } from '@sentry/core';
 import type { Span } from '@sentry/core';
 import { getToolCallKey } from '../core/streaming-tool-calls';
 import type { GenAiSpanResult } from '../core/span-hooks';
@@ -20,8 +19,6 @@ import { isChatCompletionChunk, isResponseFunctionCall, isResponsesApiStreamEven
  * State object used to accumulate information from a stream of OpenAI events/chunks.
  */
 interface StreamingState {
-  /** Types of events encountered in the stream. */
-  eventTypes: string[];
   /** Collected response text fragments (for output recording). */
   responseTexts: string[];
   /** Reasons for finishing the response, as reported by the API. */
@@ -135,39 +132,14 @@ function processChatCompletionChunk(chunk: ChatCompletionChunk, state: Streaming
 }
 
 /**
- * Processes a single OpenAI Responses API streaming event, updating the streaming state and span.
+ * Processes a single OpenAI Responses API streaming event, updating the streaming state.
  *
- * @param streamEvent - The event to process (may be an error or unknown object).
+ * @param event - The event to process.
  * @param state - The current streaming state to update.
  * @param recordOutputs - Whether to record output text fragments.
- * @param span - The span to update with error status if needed.
  */
-function processResponsesApiEvent(
-  streamEvent: ResponseStreamingEvent | unknown | Error,
-  state: StreamingState,
-  recordOutputs: boolean,
-  span: Span,
-): void {
-  if (!(streamEvent && typeof streamEvent === 'object')) {
-    state.eventTypes.push('unknown:non-object');
-    return;
-  }
-  if (streamEvent instanceof Error) {
-    span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
-    captureException(streamEvent, {
-      mechanism: {
-        handled: false,
-        type: 'auto.ai.openai.stream-response',
-      },
-    });
-    return;
-  }
-
-  if (!('type' in streamEvent)) return;
-  const event = streamEvent as ResponseStreamingEvent;
-
+function processResponsesApiEvent(event: ResponseStreamingEvent, state: StreamingState, recordOutputs: boolean): void {
   if (!RESPONSE_EVENT_TYPES.includes(event.type)) {
-    state.eventTypes.push(event.type);
     return;
   }
 
@@ -254,7 +226,6 @@ export function instrumentStream<T>(
   beforeSpanEnd?: (result: GenAiSpanResult<never>) => void,
 ): AsyncGenerator<T, void, unknown> {
   const state: StreamingState = {
-    eventTypes: [],
     responseTexts: [],
     finishReasons: [],
     responseId: '',
@@ -277,7 +248,7 @@ export function instrumentStream<T>(
       if (isChatCompletionChunk(event)) {
         processChatCompletionChunk(event, state, recordOutputs);
       } else if (isResponsesApiStreamEvent(event)) {
-        processResponsesApiEvent(event, state, recordOutputs, span);
+        processResponsesApiEvent(event, state, recordOutputs);
       }
     },
     result => {

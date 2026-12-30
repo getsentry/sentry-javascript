@@ -38,6 +38,7 @@ interface RedisClientLike {
 }
 
 interface IORedisCommandContext extends OrchestrionChannelContext {
+  arguments: [command?: RedisCommand, ...rest: unknown[]];
   self?: RedisClientLike;
 }
 
@@ -112,7 +113,7 @@ export function startIORedisCommandSpan(
   data: IORedisCommandContext,
   cacheOptions: RedisCacheOptions,
 ): Span | undefined {
-  const command = data.arguments?.[0] as RedisCommand | undefined;
+  const command = data.arguments[0];
   if (!command || typeof command !== 'object') {
     return undefined;
   }

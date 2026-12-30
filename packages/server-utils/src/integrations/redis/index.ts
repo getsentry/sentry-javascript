@@ -67,6 +67,24 @@ interface NodeRedisClient {
   options?: NodeRedisClientOptions;
 }
 
+interface NodeRedisChannelContext extends OrchestrionChannelContext {
+  self?: NodeRedisClient;
+}
+
+interface NodeRedisSendCommandContext extends NodeRedisChannelContext {
+  arguments: [args?: Array<string | Buffer>, ...rest: unknown[]];
+}
+
+interface NodeRedisExecutorContext extends NodeRedisChannelContext {
+  arguments: [command?: RedisCommandDefinition, jsArgs?: unknown[], ...rest: unknown[]];
+}
+
+interface LegacyRedisCommandContext extends OrchestrionChannelContext {
+  arguments: [command?: LegacyRedisCommand];
+  self?: LegacyRedisClient;
+  _sentrySpan?: Span;
+}
+
 function endSpan(span: Span, err: unknown): void {
   if (err) {
     span.setStatus({ code: SPAN_STATUS_ERROR, message: err instanceof Error ? err.message : String(err) });
@@ -133,14 +151,14 @@ function startCommandSpan(
 // Settles via `command_obj.callback`, not the sync return — so instead of
 // `bindTracingChannelToSpan` we open the span in `start`, wrap the callback to end it, and end on `error` for sync throws.
 function subscribeLegacyRedisCommand(cacheOptions: RedisCacheOptions): void {
-  const channel = diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.REDIS_COMMAND);
+  const channel = diagnosticsChannel.tracingChannel<LegacyRedisCommandContext>(CHANNELS.REDIS_COMMAND);
   const noop = (): void => {};
   channel.subscribe({
     end: noop,
     asyncStart: noop,
     asyncEnd: noop,
     start(data) {
-      const command = data.arguments?.[0] as LegacyRedisCommand | undefined;
+      const command = data.arguments[0];
       if (!command || typeof command !== 'object') {
         return;
       }
@@ -150,7 +168,7 @@ function subscribeLegacyRedisCommand(cacheOptions: RedisCacheOptions): void {
       if (typeof originalCallback !== 'function') {
         return;
       }
-      const client = data.self as LegacyRedisClient | undefined;
+      const client = data.self;
       const attributes: SpanAttributes = {
         [DB_SYSTEM_NAME]: DB_SYSTEM_VALUE_REDIS,
         [SENTRY_ORIGIN]: ORIGIN,
@@ -163,7 +181,7 @@ function subscribeLegacyRedisCommand(cacheOptions: RedisCacheOptions): void {
         attributes[SERVER_PORT] = client.connection_options.port;
       }
       const span = startCommandSpan(command.command, command.args ?? [], attributes, cacheOptions);
-      (data as OrchestrionChannelContext & { _sentrySpan?: Span })._sentrySpan = span;
+      data._sentrySpan = span;
 
       const parentSpan = getActiveSpan();
       command.callback = function (this: unknown, err: Error | null | undefined, reply: unknown) {
@@ -178,7 +196,7 @@ function subscribeLegacyRedisCommand(cacheOptions: RedisCacheOptions): void {
     },
     error(data) {
       // Synchronous throw: the wrapped callback never fires, so end here instead.
-      const span = (data as OrchestrionChannelContext & { _sentrySpan?: Span })._sentrySpan;
+      const span = data._sentrySpan;
       if (span) {
         endSpan(span, data.error);
       }
@@ -188,12 +206,12 @@ function subscribeLegacyRedisCommand(cacheOptions: RedisCacheOptions): void {
 
 // --- node-redis v4/v5 (`@redis/client`) ---
 
-function bindNodeRedisCommandChannel(
+function bindNodeRedisCommandChannel<T extends NodeRedisChannelContext>(
   channelName: string,
-  getWireArgs: (data: OrchestrionChannelContext) => Array<string | Buffer> | undefined,
+  getWireArgs: (data: T) => Array<string | Buffer> | undefined,
   cacheOptions: RedisCacheOptions,
 ): void {
-  const channel = diagnosticsChannel.tracingChannel<OrchestrionChannelContext, OrchestrionChannelContext>(channelName);
+  const channel = diagnosticsChannel.tracingChannel<T, T>(channelName);
   bindTracingChannelToSpan(
     channel,
     data => {
@@ -202,7 +220,7 @@ function bindNodeRedisCommandChannel(
         return undefined;
       }
       const commandName = String(wireArgs[0]);
-      const options = (data.self as NodeRedisClient | undefined)?.options;
+      const options = data.self?.options;
       return startCommandSpan(commandName, wireArgs.slice(1), nodeRedisAttributes(options), cacheOptions);
     },
     {
@@ -216,16 +234,16 @@ function bindNodeRedisCommandChannel(
 }
 
 // `sendCommand(args, options)` — `args` are already the wire arguments.
-function getSendCommandArgs(data: OrchestrionChannelContext): Array<string | Buffer> | undefined {
-  const args = data.arguments?.[0];
-  return Array.isArray(args) ? (args as Array<string | Buffer>) : undefined;
+function getSendCommandArgs(data: NodeRedisSendCommandContext): Array<string | Buffer> | undefined {
+  const args = data.arguments[0];
+  return Array.isArray(args) ? args : undefined;
 }
 
 // `commandsExecutor(command, jsArgs)` — derive the wire arguments the same way
 // `@redis/client` does internally, via `command.transformArguments`.
-function getExecutorArgs(data: OrchestrionChannelContext): Array<string | Buffer> | undefined {
-  const command = data.arguments?.[0] as RedisCommandDefinition | undefined;
-  const jsArgs = data.arguments?.[1];
+function getExecutorArgs(data: NodeRedisExecutorContext): Array<string | Buffer> | undefined {
+  const command = data.arguments[0];
+  const jsArgs = data.arguments[1];
   if (typeof command?.transformArguments !== 'function' || !Array.isArray(jsArgs)) {
     return undefined;
   }
@@ -237,11 +255,11 @@ function getExecutorArgs(data: OrchestrionChannelContext): Array<string | Buffer
 }
 
 function bindNodeRedisConnectChannel(): void {
-  const channel = diagnosticsChannel.tracingChannel<OrchestrionChannelContext, OrchestrionChannelContext>(
+  const channel = diagnosticsChannel.tracingChannel<NodeRedisChannelContext, NodeRedisChannelContext>(
     CHANNELS.NODE_REDIS_CONNECT,
   );
   bindTracingChannelToSpan(channel, data => {
-    const options = (data.self as NodeRedisClient | undefined)?.options;
+    const options = data.self?.options;
     return startInactiveSpan({
       name: 'redis-connect',
       attributes: {
@@ -260,11 +278,11 @@ function bindNodeRedisBatchChannel(
   channelName: string,
   getOperation: (data: OrchestrionChannelContext) => string,
 ): void {
-  const channel = diagnosticsChannel.tracingChannel<OrchestrionChannelContext, OrchestrionChannelContext>(channelName);
+  const channel = diagnosticsChannel.tracingChannel<NodeRedisChannelContext, NodeRedisChannelContext>(channelName);
   bindTracingChannelToSpan(channel, data => {
-    const commands = data.arguments?.[0];
+    const commands = data.arguments[0];
     const size = Array.isArray(commands) ? commands.length : undefined;
-    const options = (data.self as NodeRedisClient | undefined)?.options;
+    const options = data.self?.options;
     const operation = getOperation(data);
     return startInactiveSpan({
       name: operation,
@@ -310,7 +328,7 @@ function instrumentNodeRedis(options: RedisIntegrationOptions): void {
   bindNodeRedisBatchChannel(CHANNELS.NODE_REDIS_MULTI, () => 'MULTI');
   bindNodeRedisBatchChannel(CHANNELS.NODE_REDIS_PIPELINE, () => 'PIPELINE');
   bindNodeRedisBatchChannel(CHANNELS.NODE_REDIS_BATCH, data =>
-    data.arguments?.[2] !== undefined ? 'MULTI' : 'PIPELINE',
+    data.arguments[2] !== undefined ? 'MULTI' : 'PIPELINE',
   );
 }
 

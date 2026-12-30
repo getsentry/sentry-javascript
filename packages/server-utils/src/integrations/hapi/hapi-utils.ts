@@ -34,10 +34,11 @@ import type {
   LifecycleMethod,
   PatchableExtMethod,
   PatchableServerRoute,
+  ServerExtArguments,
   ServerExtDirectInput,
-  ServerExtEventsObject,
   ServerExtEventsRequestObject,
   ServerRequestExtType,
+  ServerRouteArguments,
   ServerRouteOptions,
 } from './hapi-types';
 import { handlerPatched, HapiLayerType, HapiLifecycleMethodNames } from './hapi-types';
@@ -106,12 +107,6 @@ const isDirectExtInput = (variableToCheck: unknown): variableToCheck is ServerEx
     isLifecycleExtType(variableToCheck[0]) &&
     typeof variableToCheck[1] === 'function'
   );
-};
-
-const isPatchableExtMethod = (
-  variableToCheck: PatchableExtMethod | PatchableExtMethod[],
-): variableToCheck is PatchableExtMethod => {
-  return !Array.isArray(variableToCheck);
 };
 
 /** Build the span name and attributes for a Hapi route. */
@@ -254,22 +249,21 @@ function wrapExtMethods<T extends PatchableExtMethod | PatchableExtMethod[]>(
       method[i] = wrapExtMethods(m, extPoint);
     }
     return method;
-  } else if (isPatchableExtMethod(method)) {
-    if (method[handlerPatched] === true) return method;
-    method[handlerPatched] = true;
-
-    const newHandler: PatchableExtMethod = function (this: unknown, ...params: Parameters<LifecycleMethod>) {
-      if (!getActiveSpan()) {
-        return method.apply(this, params);
-      }
-      const metadata = getExtMetadata(extPoint, pluginName, method.name);
-      return startMetadataSpan(metadata, () => method.apply(undefined, params));
-    };
-    // Mark the wrapper too (not just the original)
-    newHandler[handlerPatched] = true;
-    return newHandler as T;
   }
-  return method;
+
+  if (method[handlerPatched] === true) return method;
+  method[handlerPatched] = true;
+
+  const newHandler: PatchableExtMethod = function (this: unknown, ...params: Parameters<LifecycleMethod>) {
+    if (!getActiveSpan()) {
+      return method.apply(this, params);
+    }
+    const metadata = getExtMetadata(extPoint, pluginName, method.name);
+    return startMetadataSpan(metadata, () => method.apply(undefined, params));
+  };
+  // Mark the wrapper too (not just the original)
+  newHandler[handlerPatched] = true;
+  return newHandler as T;
 }
 
 /**
@@ -277,8 +271,8 @@ function wrapExtMethods<T extends PatchableExtMethod | PatchableExtMethod[]>(
  * `args[0]` in place. `args[0]` is either a single route options object or an
  * array of them. Idempotent via the `handlerPatched` marker.
  */
-export function wrapRouteArguments(args: unknown[], pluginName?: string): void {
-  const route = args[0] as PatchableServerRoute | PatchableServerRoute[];
+export function wrapRouteArguments(args: ServerRouteArguments, pluginName?: string): void {
+  const route = args[0];
   if (Array.isArray(route)) {
     for (const [i, r] of route.entries()) {
       route[i] = wrapRouteHandler(r, pluginName);
@@ -294,9 +288,9 @@ export function wrapRouteArguments(args: unknown[], pluginName?: string): void {
  * `(eventsArray)`, `(lifecycleEventObject)`, and `(extTypeString, method, options)`.
  * Idempotent via the `handlerPatched` marker.
  */
-export function wrapExtArguments(args: unknown[], pluginName?: string): void {
+export function wrapExtArguments(args: ServerExtArguments, pluginName?: string): void {
   if (Array.isArray(args[0])) {
-    const eventsList = args[0] as ServerExtEventsObject[] | ServerExtEventsRequestObject[];
+    const eventsList = args[0];
     for (const [i, eventObj] of eventsList.entries()) {
       if (isLifecycleExtType(eventObj.type)) {
         const lifecycleEventObj = eventObj as ServerExtEventsRequestObject;

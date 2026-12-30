@@ -71,6 +71,16 @@ interface PostgresJsQueryContext extends OrchestrionChannelContext {
   [SPAN_ENDED]?: boolean;
 }
 
+interface PostgresJsConnectionContext extends OrchestrionChannelContext {
+  arguments: [options?: { host?: string[]; port?: number[]; database?: string }, ...rest: unknown[]];
+}
+
+/** The `execute` and `connect` channels, where `self` is the connection object. */
+interface PostgresJsConnectionQueryContext extends OrchestrionChannelContext {
+  arguments: [query?: PostgresQuery];
+  self?: object;
+}
+
 // A connection object -> its resolved context, populated on the `connection`
 // channel and read on the `execute`/`connect` channels (keyed by the same object).
 const connectionContexts = new WeakMap<object, PostgresConnectionContext>();
@@ -101,9 +111,9 @@ function resolveSingleEndpoint(): PostgresConnectionContext | undefined {
  * connection object, `arguments[0]` the parsed options), keying its resolved
  * context by the connection object and tracking its endpoint.
  */
-function recordConnectionFromChannel(message: PostgresJsQueryContext): void {
+function recordConnectionFromChannel(message: PostgresJsConnectionContext): void {
   const connection = message.result;
-  const options = message.arguments?.[0] as { host?: string[]; port?: number[]; database?: string } | undefined;
+  const options = message.arguments[0];
   if (!connection || typeof connection !== 'object' || !options) {
     return;
   }
@@ -118,9 +128,9 @@ function recordConnectionFromChannel(message: PostgresJsQueryContext): void {
  * and `connect` channels; both carry that shape and both resolve the context via
  * the `connectionContexts` WeakMap.
  */
-function attachConnectionAttributesFromChannel(message: PostgresJsQueryContext): void {
+function attachConnectionAttributesFromChannel(message: PostgresJsConnectionQueryContext): void {
   const connection = message.self;
-  const query = message.arguments?.[0] as PostgresQuery | undefined;
+  const query = message.arguments[0];
   if (!connection || !query) {
     return;
   }
@@ -150,7 +160,7 @@ function instrumentPostgresJs(options: PostgresJsIntegrationOptions): void {
   const { requireParentSpan, requestHook } = options;
 
   // Connection + execute are pure observers (no span, no async binding).
-  diagnosticsChannel.tracingChannel<PostgresJsQueryContext>(CHANNELS.POSTGRESJS_CONNECTION).subscribe({
+  diagnosticsChannel.tracingChannel<PostgresJsConnectionContext>(CHANNELS.POSTGRESJS_CONNECTION).subscribe({
     start: NOOP,
     asyncStart: NOOP,
     asyncEnd: NOOP,
@@ -163,7 +173,7 @@ function instrumentPostgresJs(options: PostgresJsIntegrationOptions): void {
   // (`self === undefined`) for the first query on each connection, `fetchState`
   // and `retry`; those miss here (the `connect` channel below covers the first
   // user query, and the single-endpoint fallback covers the common case).
-  diagnosticsChannel.tracingChannel<PostgresJsQueryContext>(CHANNELS.POSTGRESJS_EXECUTE).subscribe({
+  diagnosticsChannel.tracingChannel<PostgresJsConnectionQueryContext>(CHANNELS.POSTGRESJS_EXECUTE).subscribe({
     end: NOOP,
     asyncStart: NOOP,
     asyncEnd: NOOP,
@@ -175,7 +185,7 @@ function instrumentPostgresJs(options: PostgresJsIntegrationOptions): void {
   // query) fires when a fresh connection is opened for a query. That first query
   // is later dispatched via a bare `execute` (no `self`), so this is where it
   // gets its connection attributes in multi-endpoint apps.
-  diagnosticsChannel.tracingChannel<PostgresJsQueryContext>(CHANNELS.POSTGRESJS_CONNECT).subscribe({
+  diagnosticsChannel.tracingChannel<PostgresJsConnectionQueryContext>(CHANNELS.POSTGRESJS_CONNECT).subscribe({
     end: NOOP,
     asyncStart: NOOP,
     asyncEnd: NOOP,

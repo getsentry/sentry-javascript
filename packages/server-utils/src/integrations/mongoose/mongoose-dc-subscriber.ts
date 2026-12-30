@@ -12,8 +12,7 @@ import {
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
 import { DB } from '@sentry/conventions/op';
-import { debug, getClient, hasSpanStreamingEnabled, isObjectLike, startInactiveSpan } from '@sentry/core';
-import { DEBUG_BUILD } from '../../debug-build';
+import { getClient, hasSpanStreamingEnabled, isObjectLike, startInactiveSpan } from '@sentry/core';
 import { bindTracingChannelToSpan } from '../../tracing-channel';
 
 // Channel names published by mongoose >= 9.7.0 (see mongoose `lib/tracing.js`,
@@ -79,8 +78,6 @@ export interface MongooseTracingData {
  */
 export type MongooseTracingChannelFactory = <T extends object>(name: string) => TracingChannel<T, T>;
 
-let subscribed = false;
-
 /**
  * Subscribe Sentry span handlers to mongoose's diagnostics-channel events
  * (`mongoose:query`, `:aggregate`, `:model:save`, `:model:insertMany`,
@@ -89,27 +86,14 @@ let subscribed = false;
  * On older mongoose versions the channels are never published to, so the
  * subscribers are inert — there is no double-instrumentation against the
  * IITM-based vendored patcher, which is gated to `< 9.7.0`.
- *
- * Idempotent: subsequent calls are a no-op.
  */
 export function subscribeMongooseDiagnosticChannels(tracingChannel: MongooseTracingChannelFactory): void {
-  if (subscribed) {
-    return;
-  }
-  subscribed = true;
-
-  try {
-    setupChannel(tracingChannel, MONGOOSE_DC_CHANNEL_QUERY);
-    setupChannel(tracingChannel, MONGOOSE_DC_CHANNEL_AGGREGATE);
-    setupChannel(tracingChannel, MONGOOSE_DC_CHANNEL_MODEL_SAVE);
-    setupChannel(tracingChannel, MONGOOSE_DC_CHANNEL_MODEL_INSERT_MANY);
-    setupChannel(tracingChannel, MONGOOSE_DC_CHANNEL_MODEL_BULK_WRITE);
-    setupChannel(tracingChannel, MONGOOSE_DC_CHANNEL_CURSOR_NEXT);
-  } catch {
-    // The factory relies on `node:diagnostics_channel`, which isn't always
-    // available. Fail closed; the SDK simply won't emit mongoose spans here.
-    DEBUG_BUILD && debug.log('Mongoose node:diagnostics_channel subscription failed.');
-  }
+  setupChannel(tracingChannel, MONGOOSE_DC_CHANNEL_QUERY);
+  setupChannel(tracingChannel, MONGOOSE_DC_CHANNEL_AGGREGATE);
+  setupChannel(tracingChannel, MONGOOSE_DC_CHANNEL_MODEL_SAVE);
+  setupChannel(tracingChannel, MONGOOSE_DC_CHANNEL_MODEL_INSERT_MANY);
+  setupChannel(tracingChannel, MONGOOSE_DC_CHANNEL_MODEL_BULK_WRITE);
+  setupChannel(tracingChannel, MONGOOSE_DC_CHANNEL_CURSOR_NEXT);
 }
 
 function setupChannel(tracingChannel: MongooseTracingChannelFactory, channelName: string): void {
