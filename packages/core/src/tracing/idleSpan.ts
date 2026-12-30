@@ -13,6 +13,7 @@ import {
   removeChildSpanFromSpan,
   spanTimeInputToSeconds,
   spanToJSON,
+  spanToStaticSpanJSON,
 } from '../utils/spanUtils';
 import { timestampInSeconds } from '../utils/time';
 import { _INTERNAL_ensureBrowserSpanStreaming } from './browserSpanApi';
@@ -173,8 +174,8 @@ export function startIdleSpan(startSpanOptions: StartSpanOptions, options: Parti
       const ignoreSpans = client.getOptions().ignoreSpans;
 
       const latestSpanEndTimestamp = spans?.reduce((acc: number | undefined, current) => {
-        const currentSpanJson = spanToJSON(current);
-        if (!currentSpanJson.end_timestamp) {
+        const currentSpanJson = spanToStaticSpanJSON(current);
+        if (!currentSpanJson.timestamp) {
           return acc;
         }
         // Ignored spans will get dropped later (in the client) but since we already adjust
@@ -183,17 +184,13 @@ export function startIdleSpan(startSpanOptions: StartSpanOptions, options: Parti
         if (
           ignoreSpans &&
           shouldIgnoreSpan(
-            {
-              description: currentSpanJson.name,
-              op: currentSpanJson.attributes[SENTRY_OP] as string | undefined,
-              attributes: currentSpanJson.attributes,
-            },
+            { description: currentSpanJson.description, op: currentSpanJson.op, attributes: currentSpanJson.data },
             ignoreSpans,
           )
         ) {
           return acc;
         }
-        return acc ? Math.max(acc, currentSpanJson.end_timestamp) : currentSpanJson.end_timestamp;
+        return acc ? Math.max(acc, currentSpanJson.timestamp) : currentSpanJson.timestamp;
       }, undefined);
 
       // In reality this should always exist here, but type-wise it may be undefined...

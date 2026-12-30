@@ -26,7 +26,7 @@ const _conversationIdIntegration = (() => {
           // We also check for Vercel AI spans (ai.operationId attribute or ai.* span name)
           // because the Vercel AI integration sets the gen_ai.* op in its own spanStart handler
           // which fires after this, so the op is not yet available at this point.
-          if (!op?.startsWith('gen_ai.') && !attributes['ai.operationId'] && !name.startsWith('ai.')) {
+          if (!op?.startsWith('gen_ai.') && !attributes['ai.operationId'] && !name?.startsWith('ai.')) {
             return;
           }
 

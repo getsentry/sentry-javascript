@@ -23,7 +23,7 @@ export function logSpanStart(span: Span): void {
 
   const header = `[Tracing] Starting ${sampled ? 'sampled' : 'unsampled'} ${isRootSpan ? 'root ' : ''}span`;
 
-  const infoParts: string[] = [`op: ${op}`, `name: ${name}`, `ID: ${spanId}`];
+  const infoParts: string[] = [`op: ${op}`, `name: ${name || '< unknown name >'}`, `ID: ${spanId}`];
 
   if (parentSpanId) {
     infoParts.push(`parent ID: ${parentSpanId}`);
@@ -61,6 +61,6 @@ export function logSpanEnd(span: Span): void {
   const rootSpan = getRootSpan(span);
   const isRootSpan = rootSpan === span;
 
-  const msg = `[Tracing] Finishing "${op}" ${isRootSpan ? 'root ' : ''}span "${name}" with ID ${spanId}`;
+  const msg = `[Tracing] Finishing "${op}" ${isRootSpan ? 'root ' : ''}span "${name || '< unknown name >'}" with ID ${spanId}`;
   debug.log(msg);
 }
