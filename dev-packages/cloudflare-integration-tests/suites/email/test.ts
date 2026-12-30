@@ -37,9 +37,9 @@ it('creates a segment span for the email method of a WorkerEntrypoint class', as
     })
     .start(signal);
 
-  // The local email trigger of wrangler. It calls `email` over RPC, and the request fails when the Worker
+  // The local email trigger of `vite preview`. It calls `email` over RPC, and the request fails when the Worker
   // has no `email` method that RPC can call.
-  await runner.makeRequest('post', '/cdn-cgi/handler/email?from=sender%40example.com&to=recipient%40example.com', {
+  await runner.makeRequest('post', '/cdn-cgi/local/email?from=sender%40example.com&to=recipient%40example.com', {
     data: RAW_EMAIL,
   });
   await runner.completed();

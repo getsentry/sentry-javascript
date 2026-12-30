@@ -207,7 +207,7 @@ it('sends a streamed span envelope with correct spans for a manually started spa
         type: 'string',
         value: 'localhost',
       },
-      // From the `CF-Connecting-IP` header that `wrangler dev` sets.
+      // From the `CF-Connecting-IP` header that `vite preview` sets.
       [CLIENT_ADDRESS]: {
         type: 'string',
         value: '127.0.0.1',
@@ -256,7 +256,15 @@ it('sends a streamed span envelope with correct spans for a manually started spa
         type: 'string',
         value: '127.0.0.1',
       },
+      'http.request.header.connection': {
+        type: 'array',
+        value: ['keep-alive'],
+      },
       'http.request.header.host': {
+        type: 'array',
+        value: [expect.stringMatching(/^localhost:.+$/)],
+      },
+      'http.request.header.x-forwarded-host': {
         type: 'array',
         value: [expect.stringMatching(/^localhost:.+$/)],
       },

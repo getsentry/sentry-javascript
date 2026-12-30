@@ -6,5 +6,7 @@ interface Env {
 
 export default Sentry.defineCloudflareOptions((env: Env) => ({
   dsn: env.SENTRY_DSN,
-  tracesSampleRate: 1,
+  tracesSampleRate: 1.0,
+  // Deliberately left unset, the global tracer provider stays OTel's noop, so the spans below
+  // must not reach Sentry.
 }));
