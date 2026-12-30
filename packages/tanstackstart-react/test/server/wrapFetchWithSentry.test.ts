@@ -1,3 +1,4 @@
+import { brotliCompressSync, gzipSync } from 'node:zlib';
 import type { Client } from '@sentry/core';
 import { getCurrentScope, SDK_VERSION } from '@sentry/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -109,8 +110,28 @@ describe('wrapFetchWithSentry', () => {
     expect(flushIfServerlessSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('injects meta tags into HTML responses', async () => {
-    const mockResponse = new Response('<head><meta charset="utf-8"/></head><body></body>', {
+  it.each([
+    { encoding: 'gzip', compress: gzipSync },
+    { encoding: 'br', compress: brotliCompressSync },
+  ])('preserves the body and headers of HTML responses encoded with $encoding', async ({ encoding, compress }) => {
+    const body = new Uint8Array(compress('<html><head></head><body>Home</body></html>'));
+    const headers = {
+      'content-type': 'text/html; charset=utf-8',
+      'content-encoding': encoding,
+      'content-length': String(body.length),
+    };
+    const original = new Response(body, { headers });
+    const serverEntry = wrapFetchWithSentry({ fetch: () => original });
+
+    const response = await serverEntry.fetch(new Request('http://localhost:3000/'));
+
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(body);
+    expect(Object.fromEntries(response.headers)).toEqual(headers);
+    expect(response).toBe(original);
+  });
+
+  it('injects meta tags into uncompressed HTML responses', async () => {
+    const mockResponse = new Response('<head><meta charset="utf-8"/></head><body>Café</body>', {
       headers: new Headers({ 'content-type': 'text/html; charset=utf-8' }),
     });
     const fetchFn = vi.fn().mockResolvedValue(mockResponse);
@@ -121,14 +142,10 @@ describe('wrapFetchWithSentry', () => {
     const response = await serverEntry.fetch(request);
     const html = await response.text();
 
-    expect(html).toContain('<meta name="sentry-trace" content="abc123-def456-1"/>');
-    expect(html).toContain('<meta name="baggage" content="sentry-trace_id=abc123"/>');
-    expect(html).toContain('<meta charset="utf-8"/>');
-
     // No whitespace text node may appear directly after `<head>` or between the injected tags —
     // React 19 whole-document hydration rejects unexpected text nodes in `<head>` (#21915).
-    expect(html).toContain(
-      '<head><meta name="sentry-trace" content="abc123-def456-1"/><meta name="baggage" content="sentry-trace_id=abc123"/>',
+    expect(html).toBe(
+      '<head><meta name="sentry-trace" content="abc123-def456-1"/><meta name="baggage" content="sentry-trace_id=abc123"/><meta charset="utf-8"/></head><body>Café</body>',
     );
   });
 
