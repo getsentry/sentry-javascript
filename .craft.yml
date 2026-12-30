@@ -206,6 +206,12 @@ targets:
         onlyIfPresent: /^sentry-angular-\d.*\.tgz$/
       'npm:@sentry/astro':
         onlyIfPresent: /^sentry-astro-\d.*\.tgz$/
+        metadata:
+          # The SDKs that Astro ships. The registry would derive this from npm dependencies, which include
+          # @sentry/cloudflare, but users on Cloudflare have to install that one themselves.
+          includes:
+            - sentry.javascript.browser
+            - sentry.javascript.node
       'npm:@sentry/aws-serverless':
         onlyIfPresent: /^sentry-aws-serverless-\d.*\.tgz$/
       'npm:@sentry/browser':
