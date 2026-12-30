@@ -116,7 +116,7 @@ export function updateRouteBeforeResponse(event: EventWithMatchedRoute, runtimeC
     // Nitro v3 stores the route rules of a request in `routeRules`, Nitro v2 in `_nitro.routeRules`.
     context.routeRules ?? context._nitro?.routeRules,
     // The h3 v1 path has the query string.
-    getEventRequestInfo(event).path?.split('?')[0],
+    stripUrlQueryAndFragment(getEventRequestInfo(event).path ?? ''),
     runtimeConfig,
   );
   if (proxyRuleRoute) {

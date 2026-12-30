@@ -12,6 +12,8 @@ describe('getProxyRuleRoute', () => {
     '/api/nested/**': { proxy: { to: BACKEND } },
     '/api/nested/deep/**': { proxy: { to: BACKEND } },
     '/api/alias/**': { proxy: { to: BACKEND } },
+    '/api/alias': { proxy: { to: BACKEND } },
+    '/api/café/**': { proxy: { to: BACKEND } },
     '/api/health': { proxy: { to: STATUS } },
     '/api/nested/health': { proxy: { to: STATUS } },
     // Nuxt 4 adds a copy of a rule for the payload of its page.
@@ -49,10 +51,34 @@ describe('getProxyRuleRoute', () => {
       expected: '/api/alias/**',
     },
     {
-      description: 'no route when several rules with the proxy target match the URL path',
+      description: 'the rule that matches the decoded URL path',
+      routeRules: { proxy: { to: BACKEND } },
+      path: '/api/caf%C3%A9/users/1234',
+      expected: '/api/café/**',
+    },
+    {
+      description: 'the only rule with the proxy target when the URL path has dot segments',
+      routeRules: { proxy: { to: UPLOAD } },
+      path: '/api/files/../upload',
+      expected: '/api/upload',
+    },
+    {
+      description: 'no route when several rules have the proxy target and the URL path has dot segments',
+      routeRules: { proxy: { to: BACKEND } },
+      path: '/api/alias/../nested/users/1234',
+      expected: undefined,
+    },
+    {
+      description: 'the longest `/**` rule when several rules with the proxy target match the URL path',
       routeRules: { proxy: { to: BACKEND } },
       path: '/api/nested/deep/1234',
-      expected: undefined,
+      expected: '/api/nested/deep/**',
+    },
+    {
+      description: 'the rule for the exact URL path when a `/**` rule with the proxy target also matches',
+      routeRules: { proxy: { to: BACKEND } },
+      path: '/api/alias',
+      expected: '/api/alias',
     },
     {
       description: 'no route when a redirect rule answers the request',

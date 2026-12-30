@@ -49,10 +49,10 @@ export interface NitroRouteRulesLike {
 }
 
 /**
- * Returns the key of the `proxy` route rule that answers a request, for example `/api/**`.
+ * Returns the key of the `proxy` route rule that answers a request, for example `/api/**`. Use it to name the request
+ * after the rule.
  *
- * Nitro does not keep the key of the rule that matched. The rule table of the runtime config gives the key of the rule
- * that has the proxy target of the request. When several rules have this target, the key must also match the URL path.
+ * Returns `undefined` when no `proxy` rule answers the request, or when the rule is not known for sure.
  */
 export function getProxyRuleRoute(
   routeRules: NitroRouteRulesLike | undefined,
@@ -68,10 +68,11 @@ export function getProxyRuleRoute(
 
   const ruleTable = runtimeConfig?.nitro?.routeRules ?? {};
   const routes = Object.keys(ruleTable)
-    // Nitro merges all rules that match a URL. The proxy target always comes from the rule that answers.
+    // Nitro merges all rules that match a URL into one object without their keys. The proxy target always comes from
+    // the rule that answers.
     .filter(key => ruleTable[key]?.proxy?.to === proxy.to)
     // Nitro v3 allows a method in front of the path of a key, for example `POST /api/**`.
-    .map(key => key.replace(/^\S+ (?=\/)/, ''));
+    .map(key => key.replace(/^[A-Za-z]+ (?=\/)/, ''));
   const uniqueRoutes = [...new Set(routes)];
 
   if (uniqueRoutes.length < 2) {
@@ -79,11 +80,28 @@ export function getProxyRuleRoute(
   }
 
   // A rule key does not have the base URL of the app.
-  const pathSegments = toSegments(withoutBaseURL(path ?? '', runtimeConfig?.app?.baseURL));
-  const matches = uniqueRoutes.filter(route => matchesPath(toSegments(route), pathSegments));
+  const decodedPath = decodePath(withoutBaseURL(path ?? '', runtimeConfig?.app?.baseURL));
 
-  // No guess when the URL path does not select exactly one of the rules.
-  return matches.length === 1 ? matches[0] : undefined;
+  // The server resolves `.` and `..` segments before it matches a rule. No guess for such a path.
+  if (/\/\.{1,2}(?:\/|$)/.test(decodedPath)) {
+    return undefined;
+  }
+
+  const pathSegments = toSegments(decodedPath);
+
+  // Of the rules that match the URL path, the most specific one answers.
+  return uniqueRoutes
+    .filter(route => matchesPath(toSegments(route), pathSegments))
+    .sort((a, b) => (toSpecificity(a) < toSpecificity(b) ? -1 : 1))[0];
+}
+
+/** Decodes a URL path as the server does before it matches a route rule. */
+function decodePath(path: string): string {
+  try {
+    return decodeURI(path);
+  } catch {
+    return path;
+  }
 }
 
 /** Splits a path without regard to letter case and to a slash at the end, as Nuxt matches route rules by default. */
@@ -100,6 +118,22 @@ function matchesPath(routeSegments: string[], pathSegments: string[]): boolean {
     // A segment that starts with `:` or `*` is a parameter.
     fixedSegments.every((segment, index) => segment === pathSegments[index] || /^[:*]/.test(segment))
   );
+}
+
+/**
+ * Returns a text that sorts rule keys as Nitro ranks them, most specific first. The first segment that differs
+ * decides: fixed text comes before a parameter, and a parameter before `**`.
+ */
+function toSpecificity(route: string): string {
+  return toSegments(route)
+    .map(segment => {
+      if (segment.startsWith('**')) {
+        return 2;
+      }
+
+      return /^[:*]/.test(segment) ? 1 : 0;
+    })
+    .join('');
 }
 
 function withoutBaseURL(path: string, baseURL: string | undefined): string {
