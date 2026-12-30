@@ -41,7 +41,7 @@ function defaultContexts(eventContexts: Contexts = {}): Contexts {
     cloud_resource: { 'cloud.provider': 'cloudflare' },
     culture: { timezone: expect.any(String) },
     // The Vite plugin sets the compatibility date of the Worker as the runtime version.
-    runtime: { name: 'cloudflare', ...(inject('setup') === 'cf' && { version: '2026-08-04' }) },
+    runtime: { name: 'cloudflare', version: inject('setup') === 'wrangler' ? '2025-06-17' : '2026-08-04' },
     ...eventContexts,
   });
 }
