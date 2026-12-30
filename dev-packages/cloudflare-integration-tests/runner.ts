@@ -2,7 +2,8 @@ import type { Envelope, EnvelopeItemType, SerializedStreamedSpan } from '@sentry
 import { normalize } from '@sentry/core';
 import { createBasicSentryServer } from '@sentry-internal/test-utils';
 import { spawn, spawnSync } from 'child_process';
-import { existsSync, readdirSync, readFileSync } from 'fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
 import { join } from 'path';
 import { inspect } from 'util';
 import { expect, onTestFinished } from 'vitest';
@@ -258,6 +259,13 @@ export function createRunner(...paths: string[]) {
       // comes up after the teardown is closed and no `wrangler dev` is spawned.
       let disposed = false;
 
+      // By default, all `wrangler dev` processes share one dev registry directory. For a worker with queues or
+      // service bindings, startup hangs forever if another process removes a file while it scans that directory:
+      // https://github.com/cloudflare/workers-sdk/issues/17901
+      // The worker and sub-worker of one runner share a directory, because they find each other through it.
+      const registryPath = mkdtempSync(join(tmpdir(), 'sentry-cloudflare-registry-'));
+      const childEnv = { ...process.env, WRANGLER_REGISTRY_PATH: registryPath };
+
       function cleanupThisRunner(): void {
         disposed = true;
         CLEANUP_STEPS.delete(cleanupThisRunner);
@@ -265,6 +273,8 @@ export function createRunner(...paths: string[]) {
         childSubWorker?.kill();
         closeMockServer?.();
         closeMockServer = undefined;
+        // The killed processes can still write to the directory while it is removed.
+        rmSync(registryPath, { recursive: true, force: true, maxRetries: 5 });
       }
 
       // A suite that asserts on streamed spans never calls `completed()`, so `isComplete` never
@@ -513,7 +523,7 @@ export function createRunner(...paths: string[]) {
                 '--inspector-port',
                 '0',
               ],
-              { stdio: ['ignore', 'pipe', 'inherit'], signal },
+              { env: childEnv, stdio: ['ignore', 'pipe', 'inherit'], signal },
             );
 
             childSubWorker.on('error', onChildError);
@@ -536,7 +546,7 @@ export function createRunner(...paths: string[]) {
             ? spawn('vite', ['dev', '--host', '127.0.0.1', '--port', '0'], {
                 cwd: testPath,
                 env: {
-                  ...process.env,
+                  ...childEnv,
                   // Colors would split the URL that `waitForReady` looks for.
                   NO_COLOR: '1',
                   CLOUDFLARE_INCLUDE_PROCESS_ENV: 'true',
@@ -567,7 +577,7 @@ export function createRunner(...paths: string[]) {
                   `${inspectorPort}`,
                   ...extraWranglerArgs,
                 ],
-                { stdio: ['ignore', 'pipe', 'inherit'], signal },
+                { env: childEnv, stdio: ['ignore', 'pipe', 'inherit'], signal },
               );
 
           child.on('error', onChildError);
