@@ -33,13 +33,18 @@ function getRequest(spans: Spans, navigation: Spans[number]): Spans[number] | un
   return spans.find(span => getSpanOp(span) === HTTP_CLIENT && span.parent_span_id === navigation.span_id);
 }
 
-async function getNavigationNamesUntil(lastName: string): Promise<string[]> {
+/** Resolves with the names of all navigations as soon as each expected name is there. */
+async function getNavigationNames(expected: string[]): Promise<string[]> {
   const names: string[] = [];
+  const missing = [...expected];
   await waitForStreamedSpan(APP_NAME, span => {
     if (getSpanOp(span) === NAVIGATION) {
       names.push(span.name);
+      if (missing.includes(span.name)) {
+        missing.splice(missing.indexOf(span.name), 1);
+      }
     }
-    return getSpanOp(span) === NAVIGATION && span.name === lastName;
+    return missing.length === 0;
   });
   // The spans of different traces can arrive in any order.
   return names.sort();
@@ -84,7 +89,8 @@ test('sends one navigation for each history change', async ({ page }) => {
   await page.goto('/');
 
   const spansPromise = waitForNavigation('/');
-  const namesPromise = getNavigationNamesUntil('/');
+  const names = ['/', '/slow', '/users/[id]'];
+  const namesPromise = getNavigationNames(names);
   // The promise of this visit settles before Void changes the history.
   await page.getByRole('button', { name: 'Visit' }).click();
   await expect(page.getByText('User 42')).toBeVisible();
@@ -94,7 +100,7 @@ test('sends one navigation for each history change', async ({ page }) => {
   await page.goBack();
   await expect(page.getByText('Page', { exact: true })).toBeVisible();
 
-  expect(await namesPromise).toEqual(['/', '/slow', '/users/[id]']);
+  expect(await namesPromise).toEqual(names);
   const spans = await spansPromise;
   expect(getRequest(spans, getNavigations(spans)[0]!)).toBeDefined();
 });
@@ -102,7 +108,8 @@ test('sends one navigation for each history change', async ({ page }) => {
 test('uses the page that a redirect leads to, and waits for the user to leave it', async ({ page }) => {
   await page.goto('/');
 
-  const namesPromise = getNavigationNamesUntil('/users/[id]');
+  const names = ['/unsaved', '/users/[id]'];
+  const namesPromise = getNavigationNames(names);
   const redirectPromise = waitForNavigation('/unsaved');
   await clickLink(page, 'Moved');
   await expect(page.getByText('Unsaved changes')).toBeVisible();
@@ -124,7 +131,7 @@ test('uses the page that a redirect leads to, and waits for the user to leave it
 
   const spans = await navigationPromise;
   expect(getRequest(spans, getNavigations(spans)[0]!)).toBeDefined();
-  expect(await namesPromise).toEqual(['/unsaved', '/users/[id]']);
+  expect(await namesPromise).toEqual(names);
 });
 
 test('connects the data file of a prerendered page to the navigation', async ({ page }) => {
