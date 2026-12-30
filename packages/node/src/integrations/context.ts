@@ -47,7 +47,7 @@ const INTEGRATION_NAME = 'Context' as const;
 
 const MEMORY_CACHE_TTL_MS = 1_000;
 
-// These reads hit the OS (`/proc` and cgroup files on Linux), which is too expensive to do for every request.
+// These values come from the OS. By caching them for one second, we avoid unnecessary reads.
 const getRss = /* @__PURE__ */ cacheBriefly(() => process.memoryUsage().rss);
 const getAvailableMemory = /* @__PURE__ */ cacheBriefly(() =>
   typeof process.availableMemory === 'function' ? process.availableMemory() : undefined,
