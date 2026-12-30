@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+### Important Changes
+
+- **feat(nestjs): Trace middleware, guards, pipes and interceptors without `@Injectable()` ([#27811](https://github.com/getsentry/sentry-javascript/pull/27811))**
+
+  `@sentry/nestjs` now creates spans for middleware, guards, pipes and interceptors with or without `@Injectable()`. Before, a class without the decorator got no span. This also covers instances that you pass to Nest yourself:
+
+  ```ts
+  class AuthGuard implements CanActivate {
+    canActivate(context: ExecutionContext): boolean {
+      return true;
+    }
+  }
+
+  app.useGlobalGuards(new AuthGuard());
+  ```
+
+  You do not need to change your app. Exception filters still need `@Catch()` to get a span.
+
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 
 ## 11.30.0
