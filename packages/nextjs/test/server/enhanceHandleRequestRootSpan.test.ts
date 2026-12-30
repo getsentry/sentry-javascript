@@ -9,6 +9,7 @@ import {
   URL_TEMPLATE,
 } from '@sentry/conventions/attributes';
 import { MIDDLEWARE } from '@sentry/conventions/op';
+import type { SpanAttributes } from '@sentry/core';
 import { GLOBAL_OBJ as SENTRY_GLOBAL_OBJ } from '@sentry/core';
 import { describe, expect, it } from 'vitest';
 import { ATTR_NEXT_ROUTE, ATTR_NEXT_SPAN_NAME, ATTR_NEXT_SPAN_TYPE } from '../../src/common/nextSpanAttributes';
@@ -20,12 +21,16 @@ const GLOBAL_OBJ = SENTRY_GLOBAL_OBJ as typeof SENTRY_GLOBAL_OBJ & {
   _sentryBasePath?: string;
 };
 
-function makeSpan(attributes: Record<string, unknown>, name?: string) {
+function makeSpan(attributes: SpanAttributes, name?: string) {
   let currentName = name;
   let op: string | undefined;
   return {
     span: {
       attributes,
+      getAttributes: () => ({ ...attributes }),
+      setAttribute: (key: string, value: SpanAttributes[string]) => {
+        attributes[key] = value;
+      },
       getName: () => currentName,
       setName: (n: string) => {
         currentName = n;
@@ -60,7 +65,6 @@ describe('enhanceHandleRequestRootSpan', () => {
     enhanceHandleRequestRootSpan(span);
 
     expect(getOp()).toBe('http.server');
-    expect(span.attributes[SENTRY_OP]).toBe('http.server');
     expect(getName()).toBe('GET /api/users/[id]');
     expect(span.attributes[SENTRY_SEGMENT_NAME_SOURCE]).toBe('route');
     expect(span.attributes[ATTR_NEXT_ROUTE]).toBe('/api/users/[id]');
@@ -219,13 +223,17 @@ describe('enhanceHandleRequestRootSpan', () => {
   it('writes the middleware op into attributes when the adapter mirrors op writes (streamed shape)', () => {
     // Mirrors the `processSegmentSpan` adapter in src/server/index.ts where `setOp` writes back
     // into `attributes['sentry.op']` because that is the only op storage for streamed segment spans.
-    const attributes: Record<string, unknown> = {
+    const attributes: SpanAttributes = {
       [ATTR_NEXT_SPAN_TYPE]: 'BaseServer.handleRequest',
       [ATTR_NEXT_SPAN_NAME]: 'middleware GET /api',
     };
     let name: string | undefined = 'middleware GET /api';
     const span = {
       attributes,
+      getAttributes: () => ({ ...attributes }),
+      setAttribute: (key: string, value: SpanAttributes[string]) => {
+        attributes[key] = value;
+      },
       getName: () => name,
       setName: (n: string) => {
         name = n;

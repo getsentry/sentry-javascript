@@ -1,7 +1,11 @@
+import { getClient } from '@sentry/core';
 import { setTunnelDefaults } from '@sentry/core/server';
+import type { NitroIntegration } from './captureErrors';
 import { captureNitroRequestError } from './captureErrors';
+import { instrumentNitroCache } from './instrumentCache';
 import { instrumentNitroTasks } from './instrumentTasks';
-import type { NitroAppLike, NitroRuntimeConfigLike, NitroTaskRegistry } from './nitroTypes';
+import type { NitroAppLike, NitroCacheStorage, NitroRuntimeConfigLike, NitroTaskRegistry } from './nitroTypes';
+import { INTEGRATION_NAME } from './utils';
 
 /**
  * Captures the errors of a Nitro app: the errors that reach Nitro's `error` hook, and the errors that its tasks throw.
@@ -20,4 +24,15 @@ export function setupSentryNitroApp(
   instrumentNitroTasks(tasks);
 
   setTunnelDefaults({ basePath: runtimeConfig?.app?.baseURL });
+}
+
+/**
+ * Traces Nitro's cache, unless the `storage` option of `nitroIntegration` is off. `sentryNitro()` makes the Nitro build
+ * call this with the storage of the cache.
+ */
+export function instrumentCacheStorage(storage: NitroCacheStorage, driver: string): NitroCacheStorage {
+  return instrumentNitroCache(storage, driver, {
+    origin: 'auto.cache.nitro',
+    isEnabled: () => !!getClient()?.getIntegrationByName<NitroIntegration>(INTEGRATION_NAME)?.isStorageEnabled?.(),
+  });
 }

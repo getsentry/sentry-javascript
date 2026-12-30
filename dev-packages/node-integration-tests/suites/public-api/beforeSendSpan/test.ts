@@ -6,7 +6,7 @@ test('beforeSendSpan applies changes to streamed span', async () => {
     .expect({
       span: container => {
         const spans = container.items;
-        expect(spans.length).toBe(2);
+        expect(spans).toHaveLength(2);
 
         const customChildSpan = spans.find(s => s.name === 'customChildSpanName');
 

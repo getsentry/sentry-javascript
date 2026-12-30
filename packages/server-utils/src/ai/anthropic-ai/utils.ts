@@ -9,7 +9,7 @@ import {
   GEN_AI_RESPONSE_TOOL_CALLS,
   GEN_AI_SYSTEM_INSTRUCTIONS,
 } from '@sentry/conventions/attributes';
-import { extractSystemInstructions, getTokenUsageAttributes } from '../core/utils';
+import { getTokenUsageAttributes } from '../core/utils';
 import type { AnthropicAiResponse, ContentBlock } from './types';
 
 /**
@@ -23,20 +23,20 @@ export function getProviderName(resource: unknown): string {
 }
 
 /**
- * Get the input messages attribute, with system instructions extracted into their own attribute.
+ * Get the input messages attribute, and the system instructions attribute from the request's `system` parameter.
  */
-export function getMessagesAttributes(messages: unknown): Record<string, string | undefined> {
-  if (Array.isArray(messages) && messages.length === 0) {
-    return {};
-  }
-
-  const { systemInstructions, filteredMessages } = extractSystemInstructions(messages);
-
+export function getMessagesAttributes(params: Record<string, unknown>): Record<string, string | undefined> {
   const attributes: Record<string, string | undefined> = {};
-  if (systemInstructions) {
-    attributes[GEN_AI_SYSTEM_INSTRUCTIONS] = systemInstructions;
+
+  const systemText = systemToText(params.system);
+  if (systemText) {
+    attributes[GEN_AI_SYSTEM_INSTRUCTIONS] = JSON.stringify([{ type: 'text', content: systemText }]);
   }
-  attributes[GEN_AI_INPUT_MESSAGES] = stringify(filteredMessages);
+
+  const messages = messagesFromParams(params);
+  if (messages.length) {
+    attributes[GEN_AI_INPUT_MESSAGES] = stringify(messages);
+  }
   return attributes;
 }
 
@@ -169,13 +169,10 @@ function systemToText(system: unknown): string | undefined {
 }
 
 /**
- * Include the system prompt in the messages list, if available
+ * The request's input messages, from whichever of `input`, `messages` or `prompt` it uses.
  */
 export function messagesFromParams(params: Record<string, unknown>): unknown[] {
-  const { system, messages, input, prompt } = params;
-
-  const systemText = systemToText(system);
-  const systemMessages = systemText ? [{ role: 'system', content: systemText }] : [];
+  const { messages, input, prompt } = params;
 
   const inputParamMessages = Array.isArray(input) ? input : input != null ? [input] : undefined;
 
@@ -185,7 +182,5 @@ export function messagesFromParams(params: Record<string, unknown>): unknown[] {
   // it as one user message so it lands on `gen_ai.input.messages` like every other request shape.
   const promptMessages = prompt != null ? [{ role: 'user', content: stringify(prompt, String) }] : [];
 
-  const userMessages = inputParamMessages ?? (messagesParamMessages.length ? messagesParamMessages : promptMessages);
-
-  return [...systemMessages, ...userMessages];
+  return inputParamMessages ?? (messagesParamMessages.length ? messagesParamMessages : promptMessages);
 }

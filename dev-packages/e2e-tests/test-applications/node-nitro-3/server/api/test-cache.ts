@@ -11,5 +11,9 @@ export default defineHandler(async event => {
   const userId = String(getQuery(event).user ?? '123');
   // The first call misses the cache, the second one hits it.
   await getCachedUser(userId);
-  return getCachedUser(userId);
+  const user = await getCachedUser(userId);
+  // Marks the entry as stale without removing it from the storage, so the next call finds it but resolves it again.
+  await getCachedUser.expire(userId);
+  await getCachedUser(userId);
+  return user;
 });

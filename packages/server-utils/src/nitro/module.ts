@@ -53,6 +53,7 @@ export interface NitroLike {
     plugins: string[];
     scanDirs: string[];
     tracingChannel?: unknown;
+    cache?: unknown;
     virtual: Record<string, string | (() => string | Promise<string>)>;
     // `{ runner?: string }` in Nitro 3. Nitro 2 has no `runner`, and a narrower type fails for its `Nitro`.
     devServer?: object;
@@ -120,6 +121,9 @@ const SENTRY_NITRO_INSTANCE = Symbol.for('sentry.nitro.instance');
 
 const RUNTIME_PLUGIN_ID = '#sentry/nitro-plugin';
 const RELEASE_MODULE_ID = '#sentry/nitro-release';
+const NITRO_CACHE_MODULE_ID = '#nitro/virtual/cache';
+// Nitro resolves the imports of its own cache module only from virtual modules with this prefix.
+const ORIGINAL_CACHE_MODULE_ID = '#nitro/virtual/sentry-original-cache';
 const SERVER_CONFIG_FILE_NAME = 'sentry.server.config';
 const SERVER_CONFIG_FILE_EXTENSIONS = ['ts', 'js', 'mjs', 'cjs', 'mts', 'cts'];
 // The names `sentryOrchestrionPlugin` returns, with and without `buildTimeInstrumentation`.
@@ -151,6 +155,7 @@ export function createSentryNitroModule(
       }
 
       enableNitroTracingChannels(nitro);
+      addNitroCacheInstrumentation(nitro, getRuntimePluginPath());
 
       if (installedBy === 'module' && options.buildTimeInstrumentation !== false) {
         addOrchestrionTransform(nitro);
@@ -373,6 +378,45 @@ function addOrchestrionPlugin(nitro: NitroLike, bundlerConfig: NitroBundlerConfi
   }
 
   bundlerConfig.plugins = [...plugins, sentryOrchestrionPlugin()];
+}
+
+/**
+ * Instruments the storage that Nitro 3 caches functions and handlers in, for the cache drivers that don't use unstorage.
+ *
+ * Nitro creates this storage in a virtual module and has no hook or tracing channel for it. So the build replaces that
+ * module with one that re-exports it and passes the storage through the `instrumentCacheStorage(storage, driver)` export
+ * of `instrumentationFile`. This happens only in apps that use the cache, because only these load the module.
+ */
+export function addNitroCacheInstrumentation(nitro: NitroLike, instrumentationFile: string): void {
+  let originalCode = '';
+  nitro.options.virtual[ORIGINAL_CACHE_MODULE_ID] = () => originalCode;
+
+  onNitroBundlerConfig(nitro, bundlerConfig => {
+    const plugin = {
+      name: 'sentry-nitro-cache-instrumentation',
+      transform(code: string, id: string) {
+        const driver = (nitro.options.cache as { driver?: string } | undefined)?.driver ?? 'memory';
+        // The `kv` driver uses unstorage, which has its own instrumentation.
+        if (id !== NITRO_CACHE_MODULE_ID || driver === 'kv' || !code.includes('createCacheStorage')) {
+          return null;
+        }
+
+        originalCode = code;
+        const originalModule = stringifyForCodeInjection(ORIGINAL_CACHE_MODULE_ID);
+        return {
+          code: [
+            `import { createCacheStorage as createOriginalCacheStorage } from ${originalModule};`,
+            `import { instrumentCacheStorage } from ${stringifyForCodeInjection(instrumentationFile)};`,
+            `export * from ${originalModule};`,
+            `export const createCacheStorage = () => instrumentCacheStorage(createOriginalCacheStorage(), ${stringifyForCodeInjection(driver)});`,
+            '',
+          ].join('\n'),
+          map: null,
+        };
+      },
+    };
+    bundlerConfig.plugins = [...flattenPlugins(bundlerConfig.plugins), plugin];
+  });
 }
 
 function flattenPlugins(plugins: unknown): unknown[] {

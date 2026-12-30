@@ -173,7 +173,6 @@ export function constructWebpackConfigFunction({
         projectDir,
         rawNewConfig.resolve?.modules,
       ),
-      isDev,
       silent: userSentryOptions.silent,
     };
 

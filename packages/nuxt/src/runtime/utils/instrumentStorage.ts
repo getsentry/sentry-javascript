@@ -22,27 +22,8 @@ import {
   type StartSpanOptions,
 } from '@sentry/core';
 import { flushIfServerless } from '@sentry/core/server';
+import { instrumentNitroCache, rememberStorageEntryLifetime, resolveStorageCacheHit } from '@sentry/server-utils';
 import type { Driver, Storage } from 'unstorage';
-
-/**
- * A minimal cache entry type compatible with both nitropack (Nitro v2) and nitro (Nitro v3+).
- * Mirrors the shape of `CacheEntry` from both packages.
- */
-interface CacheEntry<T = unknown> {
-  value?: T;
-  expires?: number;
-  stale?: boolean;
-}
-
-/**
- * A minimal response cache entry type compatible with both nitropack (Nitro v2) and nitro (Nitro v3+).
- * Mirrors the shape of `ResponseCacheEntry` from both packages.
- */
-interface ResponseCacheEntry {
-  status?: number;
-  body?: unknown;
-  headers?: Record<string, string | undefined>;
-}
 
 /**
  * The Nitro-specific Storage interface that extends unstorage's Storage with `getMounts`.
@@ -180,10 +161,14 @@ function createMethodWrapper(
 
       debug.log(`[storage] Running method: "${methodName}" on driver: "${driver.name ?? 'unknown'}"`);
 
+      if (methodName === 'setItem') {
+        rememberStorageEntryLifetime(args[0], args[1], args[2]);
+      }
+
       return traceCacheOperation(
         options,
         () => target.apply(thisArg, args),
-        CACHE_HIT_METHODS.has(methodName) ? result => resolveCacheHit(methodName, args[0], result) : undefined,
+        CACHE_HIT_METHODS.has(methodName) ? result => resolveStorageCacheHit(methodName, args[0], result) : undefined,
       );
     },
   });
@@ -208,14 +193,7 @@ function traceCacheOperation(
 
         return result;
       }),
-    error => {
-      captureException(error, {
-        mechanism: {
-          handled: false,
-          type: 'auto.cache.nuxt',
-        },
-      });
-    },
+    captureCacheError,
     () => {
       void flushIfServerless();
     },
@@ -223,76 +201,20 @@ function traceCacheOperation(
 }
 
 /**
- * The storage behind Nitro v3's `defineCachedFunction` and `defineCachedHandler` (an `ocache` storage).
- */
-interface NitroCacheStorage {
-  get(key: string): unknown;
-  set(key: string, value: unknown, opts?: { ttl?: number }): unknown;
-}
-
-/**
  * Instruments the storage that Nitro v3 caches functions and handlers in.
  *
  * Unlike Nitro v2, Nitro v3 only writes its cache to KV storage with the `kv` cache driver, so the KV
  * driver instrumentation doesn't see the default `memory` or the `fs` cache driver.
- * The storage is patched in place because `ocache` reads other properties, like `binary`, from it.
  */
-export function instrumentCacheStorage<T extends NitroCacheStorage>(
-  storage: MaybeInstrumented<T>,
+export function instrumentCacheStorage(
+  storage: Parameters<typeof instrumentNitroCache>[0],
   driverName: string,
-): T {
-  if (storage.__sentry_instrumented__) {
-    return storage;
-  }
-
-  const originalGet = storage.get.bind(storage);
-  const originalSet = storage.set.bind(storage);
-
-  storage.get = (key: string) =>
-    traceCacheOperation(
-      createCacheStorageSpanStartOptions('get', CACHE_GET, key, driverName),
-      () => originalGet(key),
-      isCacheEntryHit,
-    );
-
-  storage.set = (key: string, value: unknown, opts?: { ttl?: number }) =>
-    // `ocache` deletes an entry by setting it to `null`
-    traceCacheOperation(
-      createCacheStorageSpanStartOptions('set', value == null ? CACHE_REMOVE : CACHE_PUT, key, driverName),
-      () => originalSet(key, value, opts),
-    );
-
-  storage.__sentry_instrumented__ = true;
-
-  return storage;
+): Parameters<typeof instrumentNitroCache>[0] {
+  return instrumentNitroCache(storage, driverName, { origin: 'auto.cache.nuxt', onError: captureCacheError });
 }
 
-function createCacheStorageSpanStartOptions(
-  methodName: keyof NitroCacheStorage,
-  cacheOperation: typeof CACHE_GET | typeof CACHE_PUT | typeof CACHE_REMOVE,
-  key: string,
-  driverName: string,
-): StartSpanOptions {
-  const client = getClient();
-  return {
-    // With span streaming, span names have to be low cardinality, so we can't fall back to the cache key.
-    name: client && hasSpanStreamingEnabled(client) ? cacheOperation : key,
-    attributes: {
-      [SENTRY_OP]: cacheOperation,
-      [CACHE_OPERATION]: CACHE_OPERATION_NAMES[cacheOperation],
-      [SENTRY_ORIGIN]: 'auto.cache.nuxt',
-      [CACHE_KEY]: key,
-      [DB_OPERATION_NAME]: methodName,
-      [DB_SYSTEM_NAME]: driverName,
-    },
-  };
-}
-
-/**
- * `ocache` storage holds full cache entries, so a stored but expired or stale entry is a miss.
- */
-function isCacheEntryHit(entry: unknown): boolean {
-  return isObjectLike(entry) && !(entry as CacheEntry).stale && isFreshCacheEntry(entry);
+function captureCacheError(error: unknown): void {
+  captureException(error, { mechanism: { handled: false, type: 'auto.cache.nuxt' } });
 }
 
 /**
@@ -374,90 +296,4 @@ function normalizeKey(key: unknown, prefix: string): string {
   }
 
   return `${prefix}${key == null ? '' : String(key)}`;
-}
-
-const CACHED_FN_HANDLERS_RE = /^nitro:(functions|handlers):/i;
-
-/**
- * Resolves the `cache.hit` value for a read method. `hasItem` returns a boolean directly,
- * `getItems` returns a `{ key, value }[]` where a hit means at least one entry has a value,
- * and single-key reads fall back to the value-based `isCacheHit` check.
- */
-function resolveCacheHit(methodName: DriverMethod, key: unknown, result: unknown): boolean {
-  if (methodName === 'hasItem') {
-    return Boolean(result);
-  }
-
-  if (methodName === 'getItems') {
-    return Array.isArray(result) && result.some(item => isObjectLike(item) && item.value != null);
-  }
-
-  return isCacheHit(key, result);
-}
-
-/**
- * Since Nitro's cache may not utilize the driver's TTL, it is possible that the value is present in the cache but won't be used by Nitro.
- * The maxAge and expires values are serialized by Nitro in the cache entry. This means the value presence does not necessarily mean a cache hit.
- * So in order to properly report cache hits for `defineCachedFunction` and `defineCachedEventHandler` we need to check the cached value ourselves.
- * First we check if the key matches the `defineCachedFunction` or `defineCachedEventHandler` key patterns, and if so we check the cached value.
- */
-function isCacheHit(key: unknown, value: unknown): boolean {
-  try {
-    const isEmpty = value == null;
-    // Empty value means no cache hit either way
-    // Or if key doesn't match the cached function or handler patterns, we can return the empty value check
-    if (isEmpty || typeof key !== 'string' || !CACHED_FN_HANDLERS_RE.test(key)) {
-      return !isEmpty;
-    }
-
-    return validateCacheEntry(key, JSON.parse(String(value)) as CacheEntry);
-  } catch {
-    // this is a best effort, so we return false if we can't validate the cache entry
-    return false;
-  }
-}
-
-/**
- * Validates the cache entry.
- */
-function validateCacheEntry(
-  key: string,
-  entry: CacheEntry | CacheEntry<ResponseCacheEntry & { status: number }>,
-): boolean {
-  if (!isFreshCacheEntry(entry)) {
-    return false;
-  }
-
-  /**
-   * Pulled from Nitro's cache entry validation
-   * https://github.com/nitrojs/nitro/blob/5508f71b77730e967fb131de817725f5aa7c4862/src/runtime/internal/cache.ts#L223-L241
-   */
-  if (isResponseCacheEntry(key, entry)) {
-    if ((entry.value.status ?? 0) >= 400) {
-      return false;
-    }
-
-    if (entry.value.body === undefined) {
-      return false;
-    }
-
-    if (entry.value.headers?.etag === 'undefined' || entry.value.headers?.['last-modified'] === 'undefined') {
-      return false;
-    }
-  }
-
-  return true;
-}
-
-function isFreshCacheEntry<T>(entry: CacheEntry<T>): entry is CacheEntry<T> & { value: NonNullable<T> } {
-  // Date.now is used by Nitro internally, so safe to use here.
-  // https://github.com/nitrojs/nitro/blob/5508f71b77730e967fb131de817725f5aa7c4862/src/runtime/internal/cache.ts#L78
-  return entry.value != null && Date.now() <= (entry.expires || 0);
-}
-
-/**
- * Checks if the cache entry is a response cache entry.
- */
-function isResponseCacheEntry(key: string, _: CacheEntry): _ is CacheEntry<ResponseCacheEntry & { status: number }> {
-  return key.startsWith('nitro:handlers:');
 }

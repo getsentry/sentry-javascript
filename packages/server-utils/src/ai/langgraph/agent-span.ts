@@ -6,13 +6,12 @@ import {
   GEN_AI_OPERATION_NAME,
   GEN_AI_PIPELINE_NAME,
   GEN_AI_REQUEST_MODEL,
-  GEN_AI_SYSTEM_INSTRUCTIONS,
   GEN_AI_TOOL_DEFINITIONS,
   SENTRY_OP,
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
 import { GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
-import { extractSystemInstructions, resolveGenAiCallRecording } from '../core/utils';
+import { resolveGenAiCallRecording } from '../core/utils';
 import type { GenAiOptions } from '../core/utils';
 import type { BaseChatModel, LangChainMessage } from '../langchain/types';
 import {
@@ -140,16 +139,7 @@ export function prepareAgentSpan(
 
   if (recordInputs) {
     if (inputMessages) {
-      const normalizedMessages = normalizeLangChainMessages(inputMessages);
-      const { systemInstructions, filteredMessages } = extractSystemInstructions(normalizedMessages);
-
-      if (systemInstructions) {
-        span.setAttribute(GEN_AI_SYSTEM_INSTRUCTIONS, systemInstructions);
-      }
-
-      span.setAttributes({
-        [GEN_AI_INPUT_MESSAGES]: stringify(filteredMessages),
-      });
+      span.setAttribute(GEN_AI_INPUT_MESSAGES, stringify(normalizeLangChainMessages(inputMessages)));
     } else if (inputState && typeof inputState === 'object' && !isResumeCommand) {
       span.setAttribute(GEN_AI_INPUT_MESSAGES, stringify([{ role: 'user', content: stringify(inputState) }]));
     }

@@ -9,18 +9,11 @@ import {
   DB_SYSTEM_NAME,
 } from '@sentry/conventions/attributes';
 import { CACHE_GET, CACHE_PUT, CACHE_REMOVE } from '@sentry/conventions/op';
-import {
-  CACHE_OPERATION_NAMES,
-  getClient,
-  GLOBAL_OBJ,
-  hasSpanStreamingEnabled,
-  isObjectLike,
-  _INTERNAL_safeDateNow as safeDateNow,
-  startInactiveSpan,
-} from '@sentry/core';
+import { CACHE_OPERATION_NAMES, getClient, GLOBAL_OBJ, hasSpanStreamingEnabled, startInactiveSpan } from '@sentry/core';
 import { flushIfServerless } from '@sentry/core/server';
 import { bindTracingChannelToSpan } from '../../tracing-channel';
 import * as diagnosticsChannel from '../../utils/diagnosticsChannel';
+import { resolveStorageCacheHit } from './cacheHit';
 import type { UnstorageTraceContext } from './nitroTypes';
 
 const ORIGIN = 'auto.cache.nitro';
@@ -63,8 +56,6 @@ const OPERATION_SPAN_OPS = {
   removeItem: CACHE_REMOVE,
   clear: CACHE_REMOVE,
 } as const satisfies Record<TracedOperation, string>;
-
-const CACHED_FN_HANDLERS_RE = /^nitro:(functions|handlers):/i;
 
 /**
  * Subscribes to unstorage tracing channels and creates Sentry spans for storage operations.
@@ -115,7 +106,7 @@ function setupStorageTracingChannel(operation: TracedOperation): void {
         if (!('error' in data)) {
           const result = (data as { result?: unknown }).result;
           if (CACHE_HIT_OPERATIONS.has(operation)) {
-            span.setAttribute(CACHE_HIT, resolveCacheHit(operation, data.keys?.[0], result));
+            span.setAttribute(CACHE_HIT, resolveStorageCacheHit(operation, data.keys?.[0], result));
           }
         }
 
@@ -123,80 +114,4 @@ function setupStorageTracingChannel(operation: TracedOperation): void {
       },
     },
   );
-}
-
-/**
- * Resolves the `cache.hit` value for a read operation. `hasItem` returns a boolean directly,
- * `getItems` returns a `{ key, value }[]` where a hit means at least one entry has a value,
- * and single-key reads fall back to the value-based `isCacheHit` check.
- */
-function resolveCacheHit(operation: TracedOperation, key: unknown, result: unknown): boolean {
-  if (operation === 'hasItem') {
-    return Boolean(result);
-  }
-
-  if (operation === 'getItems') {
-    return Array.isArray(result) && result.some(item => isObjectLike(item) && item.value != null);
-  }
-
-  return isCacheHit(key, result);
-}
-
-interface CacheEntry<T = unknown> {
-  value?: T;
-  expires?: number;
-}
-
-interface ResponseCacheEntry {
-  status?: number;
-  body?: unknown;
-  headers?: Record<string, string | undefined>;
-}
-
-function isCacheHit(key: unknown, value: unknown): boolean {
-  try {
-    const isEmpty = value == null;
-    if (isEmpty || typeof key !== 'string' || !CACHED_FN_HANDLERS_RE.test(key)) {
-      return !isEmpty;
-    }
-
-    const entry = typeof value === 'string' ? (JSON.parse(value) as CacheEntry) : (value as CacheEntry);
-
-    return validateCacheEntry(key, entry);
-  } catch {
-    return false;
-  }
-}
-
-function validateCacheEntry(
-  key: string,
-  entry: CacheEntry | CacheEntry<ResponseCacheEntry & { status: number }>,
-): boolean {
-  if (entry.value == null) {
-    return false;
-  }
-
-  if (safeDateNow() > (entry.expires || 0)) {
-    return false;
-  }
-
-  if (isResponseCacheEntry(key, entry)) {
-    if ((entry.value.status ?? 0) >= 400) {
-      return false;
-    }
-
-    if (entry.value.body === undefined) {
-      return false;
-    }
-
-    if (entry.value.headers?.etag === 'undefined' || entry.value.headers?.['last-modified'] === 'undefined') {
-      return false;
-    }
-  }
-
-  return true;
-}
-
-function isResponseCacheEntry(key: string, _: CacheEntry): _ is CacheEntry<ResponseCacheEntry & { status: number }> {
-  return key.startsWith('nitro:handlers:');
 }

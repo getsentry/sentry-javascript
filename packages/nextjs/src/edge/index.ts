@@ -269,7 +269,7 @@ export function init(options: VercelEdgeOptions = {}): void {
     const mutableRootSpan = createLiveRootSpanAdapter(span);
     enhanceMiddlewareRootSpan(mutableRootSpan);
     enhanceRunHandlerRootSpan(mutableRootSpan);
-    backfillHttpResponseStatusCode(mutableRootSpan.attributes);
+    backfillHttpResponseStatusCode(mutableRootSpan);
     backfillHttpServerStatus(span);
 
     waitUntil(flushSafelyWithTimeout());

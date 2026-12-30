@@ -1,6 +1,7 @@
-import { escapeStringForRegex } from '@sentry/core';
+import { escapeStringForRegex, parseSemver } from '@sentry/core';
 import type { Builder } from '@sveltejs/kit';
 import * as fs from 'fs';
+import { createRequire } from 'module';
 import * as os from 'os';
 import * as path from 'path';
 import * as url from 'url';
@@ -82,9 +83,10 @@ export function makeEntryFileMatcher(kitConfig: ResolvedKitConfig, entryPaths: s
 export async function getAdapterOutputDir(
   kitConfig: ResolvedKitConfig,
   adapter: SupportedSvelteKitAdapters,
+  viteRoot?: string,
 ): Promise<string> {
   if (adapter === 'node') {
-    return getNodeAdapterOutputDir(kitConfig);
+    return getNodeAdapterOutputDir(kitConfig, viteRoot && getBuilderRoot(viteRoot));
   }
   if (adapter === 'cloudflare') {
     // Cloudflare outputs to outDir\cloudflare as the output dir
@@ -104,7 +106,7 @@ export async function getAdapterOutputDir(
  *
  * see: https://github.com/sveltejs/kit/blob/master/packages/adapter-node/index.js#L17
  */
-async function getNodeAdapterOutputDir(kitConfig: ResolvedKitConfig): Promise<string> {
+async function getNodeAdapterOutputDir(kitConfig: ResolvedKitConfig, builderRoot?: string): Promise<string> {
   // 'build' is the default output dir for the node adapter
   let outputDir = 'build';
 
@@ -116,7 +118,11 @@ async function getNodeAdapterOutputDir(kitConfig: ResolvedKitConfig): Promise<st
 
   const adapterBuilder: Builder = {
     writeClient(dest: string) {
-      outputDir = dest.replace(/\/client.*/, '');
+      // Strip only the trailing client dir, the real app path can have `client` folders too
+      const clientDirSuffix = `/client${kitConfig.paths?.base || ''}`;
+      outputDir = dest.endsWith(clientDirSuffix)
+        ? dest.slice(0, -clientDirSuffix.length)
+        : dest.replace(/\/client.*/, '');
       throw new Error('We got what we came for, throwing to exit the adapter');
     },
     // @ts-expect-error - No need to implement the other methods
@@ -145,12 +151,23 @@ async function getNodeAdapterOutputDir(kitConfig: ResolvedKitConfig): Promise<st
   // builder, so our no-op `rimraf` doesn't help. Running `adapt()` from an empty temp cwd keeps it from
   // wiping the user's real build output. The rm and `writeClient` both run synchronously, so the cwd is
   // only changed for the synchronous part of the call and no other code observes it.
+  // The cwd and root mirror the real paths inside the temp dir, so that an `out` like `../dist` stays in it
+  // and can be mapped back to the real app.
   const originalCwd = process.cwd();
   let sandboxDir: string | undefined;
   let adaptResult: unknown;
   try {
-    sandboxDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sentry-sveltekit-'));
-    process.chdir(sandboxDir);
+    const sandbox = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sentry-sveltekit-')));
+    sandboxDir = sandbox;
+    const toSandboxPath = (realPath: string): string =>
+      path.join(sandbox, path.relative(path.parse(realPath).root, realPath));
+    if (builderRoot) {
+      // @ts-expect-error - `root` exists from SvelteKit 3.6 on
+      adapterBuilder.root = toSandboxPath(builderRoot);
+    }
+    const sandboxCwd = toSandboxPath(originalCwd);
+    fs.mkdirSync(sandboxCwd, { recursive: true });
+    process.chdir(sandboxCwd);
     adaptResult = nodeAdapter.adapt(adapterBuilder);
   } catch {
     // We expect the adapter to throw in writeClient!
@@ -167,13 +184,41 @@ async function getNodeAdapterOutputDir(kitConfig: ResolvedKitConfig): Promise<st
   }
 
   if (sandboxDir) {
-    // Newer Node adapters return absolute paths, so strip the sandbox prefix before resolving against the real app.
-    const sandboxRoot = fs.realpathSync(sandboxDir);
-    if (outputDir.startsWith(`${sandboxRoot}${path.sep}`)) {
-      outputDir = path.relative(sandboxRoot, outputDir).split(path.sep).join('/');
+    // Newer Node adapters return absolute paths, so map them back to the real app.
+    if (outputDir.startsWith(`${sandboxDir}${path.sep}`)) {
+      const realOutputDir = path.join(path.parse(originalCwd).root, path.relative(sandboxDir, outputDir));
+      outputDir = path.relative(originalCwd, realOutputDir).split(path.sep).join('/');
     }
     fs.rmSync(sandboxDir, { recursive: true, force: true });
   }
 
   return outputDir;
+}
+
+/**
+ * The output dir that server stack frames are matched against at runtime: relative to the dir the adapter resolves
+ * `out` from, and without leading `../`, as often only the output dir itself is deployed.
+ */
+export function getRuntimeOutputDir(outputDir: string, adapter: SupportedSvelteKitAdapters, viteRoot?: string): string {
+  const baseDir = (adapter === 'node' && viteRoot && getBuilderRoot(viteRoot)) || process.cwd();
+  return path
+    .relative(baseDir, path.resolve(outputDir))
+    .split(path.sep)
+    .join('/')
+    .replace(/^(\.\.\/)+/, '');
+}
+
+/**
+ * SvelteKit 3.6+ sets `builder.root` to the Vite root, and `@sveltejs/adapter-node` 6.0.8+ resolves its
+ * output dir against it. Older Kit versions don't set it, so the adapter resolves against the cwd.
+ */
+function getBuilderRoot(viteRoot: string): string | undefined {
+  try {
+    const kitPackageJson = createRequire(path.join(viteRoot, 'package.json')).resolve('@sveltejs/kit/package.json');
+    const { version } = JSON.parse(fs.readFileSync(kitPackageJson, 'utf8')) as { version: string };
+    const { major = 0, minor = 0 } = parseSemver(version);
+    return major > 3 || (major === 3 && minor >= 6) ? viteRoot : undefined;
+  } catch {
+    return undefined;
+  }
 }

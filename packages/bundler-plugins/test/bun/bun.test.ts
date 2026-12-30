@@ -164,7 +164,7 @@ describe('sentryBunPlugin', () => {
     const entrySource = fs.readFileSync(entry, 'utf8');
     expect(entrySource.match(DEBUG_ID_MARKER)?.[1]).toBe(UUID);
     expect(entrySource).toContain(`//# debugId=${BUN_DEBUG_ID}`);
-    expect(entrySource.length).toBe(
+    expect(entrySource).toHaveLength(
       config.banner!.length + `// @bun\n\nconsole.log(1);\n\n//# debugId=${BUN_DEBUG_ID}\n`.length,
     );
     expect(fs.readFileSync(chunk, 'utf8').match(DEBUG_ID_MARKER)?.[1]).toBe('dc1e64a3-985f-4095-6475-6e2164756e21');

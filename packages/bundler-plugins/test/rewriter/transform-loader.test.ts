@@ -1,3 +1,4 @@
+import MagicString from 'magic-string';
 import { describe, expect, it, vi } from 'vitest';
 import { componentAnnotationRule } from '../../src/core/component-annotation-oxc';
 import type { CallSiteRewriter, RewriteRule } from '../../src/rewriter/rewriter';
@@ -39,6 +40,20 @@ describe('createTransformLoader', () => {
 
     expect(rewriter.transform).toHaveBeenCalledWith('source', '/src/App.tsx');
     expect(ctx.callback).toHaveBeenCalledWith(null, 'rewritten', map);
+  });
+
+  it('joins the map of the rewrite with the map of the loader before it', async () => {
+    // The loader before maps its output to line 3 of the source.
+    const inputMap = { version: 3, sources: ['/src/App.tsx'], sourcesContent: ['source'], names: [], mappings: 'AAEA' };
+    const ms = new MagicString('compiled');
+    ms.prepend('added\n');
+    const rewriter = rewriterWith(() => ({ code: ms.toString(), map: ms.generateMap({ hires: true }) }));
+    const ctx = loaderContext({ rewriter });
+
+    createTransformLoader<TransformLoaderOptions>(options => options.rewriter).call(ctx, 'compiled', inputMap);
+    await ctx.done;
+
+    expect(ctx.callback).toHaveBeenCalledWith(null, 'added\ncompiled', { ...inputMap, mappings: ';AAEA' });
   });
 
   it('waits for a rewriter that returns a promise', async () => {

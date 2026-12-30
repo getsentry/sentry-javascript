@@ -42,6 +42,14 @@ jobs:
     name: E2E ${{ matrix.label || matrix.test-application }} Test (optional)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # Runs of the same PR or branch deploy to the same Cloudflare Worker, so they must not overwrite it while another
+    # run still tests it. Other apps get a group of their own and never wait.
+    concurrency:
+      group: >-
+        optional-e2e-${{ startsWith(matrix.test-application, 'cloudflare-') && endsWith(matrix.test-application,
+        '-send-to-sentry') && format('{0}-{1}', matrix.test-application, inputs.pr_number || github.ref_name) ||
+        format('{0}-{1}', github.run_id, strategy.job-index) }}
+      queue: max
     permissions:
       contents: read
       actions: read

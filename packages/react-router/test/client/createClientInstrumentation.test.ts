@@ -793,7 +793,7 @@ describe('createSentryClientInstrumentation', () => {
       instrumentation.router?.({ instrument: mockInstrument });
 
       const popstateCalls = addEventListenerSpy.mock.calls.filter((call: string[]) => call[0] === 'popstate');
-      expect(popstateCalls.length).toBe(1);
+      expect(popstateCalls).toHaveLength(1);
     });
 
     it('should create navigation span with browser.popstate type on popstate event', () => {

@@ -21,7 +21,7 @@
     "test:assert": "pnpm test:prod && pnpm test:dev",
     "test:build:kv-cache": "pnpm install && E2E_TEST_CACHE_DRIVER=kv pnpm build",
     "test:assert:kv-cache": "E2E_TEST_CACHE_DRIVER=kv TEST_ENV=production playwright test cache",
-    "test:build:bun": "pnpm install && bun --bun nuxt build",
+    "test:build:bun": "pnpm add nuxt@npm:nuxt-nightly@5.0.0-2612271102-3a4fd0d && pnpm install && bun --bun nuxt build",
     "test:build:cloudflare": "rm sentry.server.config.ts && pnpm test:build"
   },
   "//": [
@@ -29,7 +29,9 @@
     "Nuxt generates `fetch.server.mjs` as a virtual module that imports `ofetch`, and since a virtual id is neither absolute nor on disk, Vite resolves from its `root` (the srcDir) instead of the importer's folder.",
     "This fails because `ofetch` is a dependency of `nuxt` rather than the app, so pnpm leaves it in `.pnpm/`",
     "TODO: remove ofetch from dependencies: https://github.com/getsentry/sentry-javascript/pull/24283#issuecomment-5615854158",
-    "`@nuxt/nitro-server` only has `nitro` as an optional peer dependency, so the app installs it."
+    "`@nuxt/nitro-server` only has `nitro` as an optional peer dependency, so the app installs it.",
+    "The Bun variant pins the last nightly before https://github.com/nuxt/nuxt/pull/37783, which imports `stripTypeScriptTypes` from `node:module`. Bun does not have it (https://github.com/oven-sh/bun/issues/39971), so `bun --bun nuxt build` fails. The build must run on Bun, because the Nitro prerenderer loads `bun-sqlite`.",
+    "TODO: remove the pin when https://github.com/nuxt/nuxt/issues/37815 is fixed"
   ],
   "dependencies": {
     "@pinia/nuxt": "^1.0.4",
