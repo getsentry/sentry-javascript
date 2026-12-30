@@ -8,7 +8,7 @@ import type { NitroCacheEntry } from './nitroTypes';
  */
 const NITRO_CACHE_KEY_RE = /(?:^|:)nitro:?(?:functions|handlers|routes|route-?rules)[.:]/;
 
-/** How long entries are fresh in milliseconds, by cache key and integrity. */
+/** How long entries are fresh in milliseconds, see {@link getLifetimeKey}. */
 const ENTRY_LIFETIMES = /* @__PURE__ */ new LRUMap<string, number>(1000);
 
 /**
@@ -70,7 +70,8 @@ export function isFreshCacheEntry(key: string, entry: NitroCacheEntry | null | u
  * remember the lifetime from an earlier read, or else from the `ttl` of the write.
  */
 export function rememberEntryLifetime(key: string, entry: NitroCacheEntry | null | undefined, ttl?: number): void {
-  if (!ttl || !entry || entry.expires != null || entry.maxAge != null) {
+  // When `ocache` marks an entry as stale, the `ttl` is only the remaining time.
+  if (!ttl || !entry || entry.stale || entry.expires != null || entry.maxAge != null) {
     return;
   }
 
@@ -100,10 +101,12 @@ function getExpires(key: string, entry: NitroCacheEntry): number | undefined {
 }
 
 /**
- * The integrity changes with the cache options, so a lifetime from before a deploy doesn't apply to newer entries.
+ * All entries of a cached function have the same lifetime, so this leaves out the last part of the cache key, which comes
+ * from the arguments. The integrity changes with the cache options, but it isn't enough on its own, because apps can set
+ * the same `integrity` for functions with different lifetimes.
  */
 function getLifetimeKey(key: string, { integrity }: NitroCacheEntry): string {
-  return `${key}:${integrity}`;
+  return `${key.slice(0, key.lastIndexOf(':'))}:${integrity}`;
 }
 
 function parseCacheEntry(value: unknown): NitroCacheEntry | null | undefined {

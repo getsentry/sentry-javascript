@@ -30,13 +30,16 @@ describe('resolveStorageCacheHit', () => {
   });
 
   it('knows when an entry expires that Nitro refreshed without storing `expires`', () => {
-    const key = 'nitro:functions:refreshed:1.json';
     const now = Date.now();
-    const read = (entry: object): boolean => resolveStorageCacheHit('getItem', key, { value: 1, ...entry });
+    const read = (entry: object, key = 'refreshed:1'): boolean =>
+      resolveStorageCacheHit('getItem', `nitro:functions:${key}.json`, { value: 1, ...entry });
 
     expect(read({ integrity: 'a', mtime: now - 90_000, expires: now - 30_000 })).toBe(false);
     expect(read({ integrity: 'a', mtime: now - 30_000 })).toBe(true);
     expect(read({ integrity: 'a', mtime: now - 90_000 })).toBe(false);
+    expect(read({ integrity: 'a', mtime: now - 90_000 }, 'refreshed:2')).toBe(false);
+    // Apps can set the same `integrity` for functions with another `maxAge`.
+    expect(read({ integrity: 'a', mtime: now - 90_000 }, 'other:1')).toBe(true);
     // Another integrity means that the cache options changed, so the entry can have another `maxAge`.
     expect(read({ integrity: 'b', mtime: now - 90_000 })).toBe(true);
   });

@@ -47,11 +47,22 @@ describe('instrumentNitroCache', () => {
     const entry = { value: 1, integrity: 'a', mtime: Date.now() - 90_000 };
     const storage = instrumentNitroCache(createStorage(entry), 'fs', { origin: ORIGIN });
 
-    await storage.get('rewritten');
-    await storage.set('rewritten', entry, { ttl: 60 });
-    await storage.get('rewritten');
+    await storage.get('rewritten:1');
+    await storage.set('rewritten:1', entry, { ttl: 60 });
+    await storage.get('rewritten:1');
 
     expect(getSpanData().map(data => data[CACHE_HIT])).toEqual([true, undefined, false]);
+  });
+
+  it('ignores the `ttl` when an entry is marked as stale, because it is only the remaining time', async () => {
+    const entry = { value: 1, integrity: 'a', mtime: Date.now() - 30_000 };
+    const storage = instrumentNitroCache(createStorage(entry), 'fs', { origin: ORIGIN });
+
+    await storage.set('marked:1', { ...entry, stale: true }, { ttl: 10 });
+    await storage.set('marked:1', entry, { ttl: 60 });
+    await storage.get('marked:1');
+
+    expect(getSpanData().at(-1)?.[CACHE_HIT]).toBe(true);
   });
 
   it('traces a write of `null` as a removal', async () => {
