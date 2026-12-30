@@ -31,7 +31,7 @@ export { isBotUserAgent } from './isBotUserAgent';
 
 export { getLocationHref } from './getLocationHref';
 
-export { getTransactionName } from './getTransactionName';
+export { getTransactionNameOrLocation } from './getTransactionNameOrLocation';
 
 export { getCdnBaseUrl, getTrustedScriptURL } from './trustedTypes';
 

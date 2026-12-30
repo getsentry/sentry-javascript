@@ -13,7 +13,7 @@ import {
 } from '@sentry/conventions/metrics';
 import type { IntegrationFn, SpanAttributes } from '@sentry/core';
 import { debug, defineIntegration, metrics } from '@sentry/core';
-import { getTransactionName, resolveCurrentRoute } from '@sentry/browser-utils';
+import { getTransactionNameOrLocation, resolveCurrentRoute } from '@sentry/browser-utils';
 import { DEBUG_BUILD } from '../debug-build';
 import { WINDOW } from '../helpers';
 
@@ -149,7 +149,7 @@ function _captureBFCacheReason({ reason, frame }: CollectedReason, routeName?: s
  * Exported for tests only.
  */
 export function _getSegmentName(): string | undefined {
-  return resolveCurrentRoute() || getTransactionName() || WINDOW.location?.pathname;
+  return resolveCurrentRoute() || getTransactionNameOrLocation();
 }
 
 /**

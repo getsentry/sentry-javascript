@@ -13,7 +13,7 @@ import {
   SENTRY_ORIGIN,
   SENTRY_PAGELOAD_SPAN_ID,
 } from '@sentry/conventions/attributes';
-import { getTransactionName } from '../getTransactionName';
+import { getTransactionNameOrLocation } from '../getTransactionNameOrLocation';
 import { WINDOW } from '../types';
 import type { MetricNavigationType } from '../instrumentation/performanceObserver';
 
@@ -85,7 +85,7 @@ export function _emitWebVitalSpan(options: WebVitalSpanOptions): void {
   // transaction name is deliberately not kept in sync with it. Only a standalone span, which is sent
   // without its segment span, has to fall back to the scope.
   const segmentSpan = parentSpan && getRootSpan(parentSpan);
-  const segmentName = segmentSpan ? spanToJSON(segmentSpan).name : getTransactionName();
+  const segmentName = segmentSpan ? spanToJSON(segmentSpan).name : getTransactionNameOrLocation();
 
   const attributes: SpanAttributes = {
     [SENTRY_ORIGIN]: origin,
