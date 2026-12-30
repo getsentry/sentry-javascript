@@ -113,11 +113,12 @@ export function safeSetSpanJSONAttributes(
 ): void {
   const originalAttributes = spanJSON.attributes ?? (spanJSON.attributes = {});
 
-  Object.entries(newAttributes).forEach(([key, value]) => {
+  for (const key of Object.keys(newAttributes)) {
+    const value = newAttributes[key];
     if (value != null && !(key in originalAttributes)) {
       originalAttributes[key] = value;
     }
-  });
+  }
 }
 
 function applySdkMetadataToSegmentSpan(segmentSpanJSON: StreamedSpanJSON, client: Client): void {

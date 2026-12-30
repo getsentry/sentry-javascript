@@ -76,31 +76,32 @@ export function attributeValueToTypedAttributeValue(
   rawValue: unknown,
   useFallback?: boolean | 'skip-undefined',
 ): TypedAttributeValue | void {
-  const { value, unit } = isAttributeObject(rawValue) ? rawValue : { value: rawValue, unit: undefined };
-  const attributeValue = getTypedAttributeValue(value);
-  const checkedUnit = unit && typeof unit === 'string' ? { unit } : {};
-  if (attributeValue) {
-    return { ...attributeValue, ...checkedUnit };
+  const attributeObject = isAttributeObject(rawValue) ? rawValue : undefined;
+  const value = attributeObject ? attributeObject.value : rawValue;
+  const unit = attributeObject?.unit;
+
+  let typedValue = getTypedAttributeValue(value);
+  if (!typedValue) {
+    if (!useFallback || (useFallback === 'skip-undefined' && value === undefined)) {
+      return;
+    }
+
+    // Fallback: stringify the value
+    // TODO(v11): be smarter here and use String constructor if stringify fails
+    // (this is a breaking change for already existing attribute values)
+    let stringValue = '';
+    try {
+      stringValue = JSON.stringify(value) ?? '';
+    } catch {
+      // Do nothing
+    }
+    typedValue = { value: stringValue, type: 'string' };
   }
 
-  if (!useFallback || (useFallback === 'skip-undefined' && value === undefined)) {
-    return;
+  if (unit && typeof unit === 'string') {
+    typedValue.unit = unit;
   }
-
-  // Fallback: stringify the value
-  // TODO(v11): be smarter here and use String constructor if stringify fails
-  // (this is a breaking change for already existing attribute values)
-  let stringValue = '';
-  try {
-    stringValue = JSON.stringify(value) ?? '';
-  } catch {
-    // Do nothing
-  }
-  return {
-    value: stringValue,
-    type: 'string',
-    ...checkedUnit,
-  };
+  return typedValue;
 }
 
 /**
@@ -130,8 +131,12 @@ export function serializeAttributes<T>(
   fallback: boolean | 'skip-undefined' = false,
 ): Attributes {
   const serializedAttributes: Attributes = {};
-  for (const [key, value] of Object.entries(attributes ?? {})) {
-    const typedValue = attributeValueToTypedAttributeValue(value, fallback);
+  if (!attributes) {
+    return serializedAttributes;
+  }
+  // Runs for every attribute of every span, log and metric. `Object.entries` would allocate an array per attribute.
+  for (const key of Object.keys(attributes)) {
+    const typedValue = attributeValueToTypedAttributeValue(attributes[key as keyof T], fallback);
     if (typedValue) {
       serializedAttributes[key] = typedValue;
     }
@@ -148,7 +153,8 @@ export function estimateTypedAttributesSizeInBytes(attributes: Attributes | unde
     return 0;
   }
   let weight = 0;
-  for (const [key, attr] of Object.entries(attributes)) {
+  for (const key of Object.keys(attributes)) {
+    const attr = attributes[key] as TypedAttributeValue;
     weight += key.length * 2;
     weight += attr.type.length * 2;
     weight += (attr.unit?.length ?? 0) * 2;
@@ -184,7 +190,7 @@ function estimatePrimitiveSizeInBytes(value: Primitive): number {
  *  - Relay currently only supports arrays consisting of primitive values. Attributes with non-conforming arrays are dropped by Relay, so runtime type validation in the SDK is unnecessary.
  *  - Objects are not supported yet and product support is still TBD.
  */
-function getTypedAttributeValue(value: unknown): TypedAttributeValue | void {
+function getTypedAttributeValue(value: unknown): TypedAttributeValue | undefined {
   if (Array.isArray(value)) {
     return { value, type: 'array' };
   }
@@ -208,4 +214,6 @@ function getTypedAttributeValue(value: unknown): TypedAttributeValue | void {
     // Therefore, we ignore it.
     return { value, type: primitiveType };
   }
+
+  return undefined;
 }
