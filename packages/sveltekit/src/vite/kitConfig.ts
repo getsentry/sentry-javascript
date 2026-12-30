@@ -57,6 +57,8 @@ export type KitConfigResolver = {
    */
   plugin: Plugin;
   get: () => Promise<ResolvedKitConfig>;
+  /** The resolved Vite `root`, available from `configResolved` on. */
+  getViteRoot: () => string | undefined;
 };
 
 /**
@@ -78,6 +80,7 @@ export function createKitConfigResolver(): KitConfigResolver {
     resolveConfig = resolve;
   });
 
+  let viteRoot: string | undefined;
   let isResolved = false;
   const settle = (config: ResolvedKitConfig): void => {
     if (!isResolved) {
@@ -101,6 +104,7 @@ export function createKitConfigResolver(): KitConfigResolver {
     },
 
     configResolved: async config => {
+      viteRoot = config.root;
       if (isResolved) {
         return;
       }
@@ -118,7 +122,7 @@ export function createKitConfigResolver(): KitConfigResolver {
     },
   };
 
-  return { plugin, get: () => configPromise };
+  return { plugin, get: () => configPromise, getViteRoot: () => viteRoot };
 }
 
 /**

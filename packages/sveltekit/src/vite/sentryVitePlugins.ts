@@ -11,7 +11,7 @@ import { detectAdapter } from './detectAdapter';
 import { makeGlobalValuesInjectionPlugin } from './injectGlobalValues';
 import { createKitConfigResolver } from './kitConfig';
 import { makeCustomSentryVitePlugins } from './sourceMaps';
-import { getAdapterOutputDir } from './svelteConfig';
+import { getAdapterOutputDir, getRuntimeOutputDir } from './svelteConfig';
 import { makeTunnelBasePathPlugin } from './tunnelBasePath';
 import type { CustomSentryVitePluginOptions, SentrySvelteKitPluginOptions } from './types';
 
@@ -44,7 +44,11 @@ export async function sentrySvelteKit(options: SentrySvelteKitPluginOptions = {}
   // anything, never from a late hook like `closeBundle`, in case an adapter deletes an absolute `out`.
   let adapterOutputDirPromise: Promise<string> | undefined;
   const getAdapterOutputDirOnce = (): Promise<string> =>
-    (adapterOutputDirPromise ??= (async () => getAdapterOutputDir(await getKitConfig(), await getAdapter()))());
+    (adapterOutputDirPromise ??= (async () =>
+      getAdapterOutputDir(await getKitConfig(), await getAdapter(), kitConfigResolver.getViteRoot()))());
+
+  const getRuntimeOutputDirOnce = async (): Promise<string> =>
+    getRuntimeOutputDir(await getAdapterOutputDirOnce(), await getAdapter(), kitConfigResolver.getViteRoot());
 
   const mergedOptions = {
     ...DEFAULT_PLUGIN_OPTIONS,
@@ -92,7 +96,7 @@ export async function sentrySvelteKit(options: SentrySvelteKitPluginOptions = {}
         // TODO: I don't think this is technically correct. Either we always or never inject the output directory.
         // Stack traces shouldn't be different, depending on source maps config. With debugIds, we might not even
         // need to rewrite frames anymore.
-        getAdapterOutputDir: mergedOptions.autoUploadSourceMaps ? getAdapterOutputDirOnce : undefined,
+        getAdapterOutputDir: mergedOptions.autoUploadSourceMaps ? getRuntimeOutputDirOnce : undefined,
         vercelCronsJson,
         debug: mergedOptions.debug,
       }),
