@@ -7,6 +7,10 @@ class NativeCounter extends DurableObject {
     await this.ctx.storage.put('count', count);
     return count;
   }
+
+  fetch(): Response {
+    return new Response('<p>Object page</p>', { headers: { 'content-type': 'text/html' } });
+  }
 }
 
 export default defineDurableObject({ class: NativeCounter });

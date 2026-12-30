@@ -1,5 +1,9 @@
 import { createSentryBuildPluginManager } from '@sentry/bundler-plugins/core';
-import { createTransformPlugin, createVoidMiddlewareRule } from '@sentry/bundler-plugins/rewriter';
+import {
+  createTransformPlugin,
+  createVoidMiddlewareRule,
+  createVoidPageTraceRule,
+} from '@sentry/bundler-plugins/rewriter';
 import { sentryVitePlugin as sentryViteBundlerPlugin } from '@sentry/bundler-plugins/vite';
 import type { SentryVitePluginOptions } from '@sentry/node/vite';
 import { getNitroOptions, sentryNitroVitePlugins } from '@sentry/server-utils/nitro/vite';
@@ -28,7 +32,10 @@ export function sentryVitePlugin(options?: SentryVitePluginOptions): VitePlugin[
   return [
     ...bundlerPlugins,
     sentryOrchestrionPlugin(options),
-    createTransformPlugin('vite', [createVoidMiddlewareRule('@sentry/bun')]) as VitePlugin,
+    createTransformPlugin('vite', [
+      createVoidMiddlewareRule('@sentry/bun'),
+      createVoidPageTraceRule('@sentry/bun'),
+    ]) as VitePlugin,
     // Without a build plugin manager, the Nitro module leaves the server source maps and release alone, like
     // `disable: true` does for the client.
     ...sentryNitroVitePlugins(

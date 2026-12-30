@@ -249,6 +249,7 @@ export {
   init,
   initWithoutDefaultIntegrations,
 } from './sdk';
+export { addVoidServerTimingTraceHeader as _INTERNAL_addVoidServerTimingTraceHeader } from '@sentry/server-utils/request-handler';
 export { bunServerIntegration } from './integrations/bunserver';
 export { serveTunnelIntegration } from './integrations/serveTunnel';
 export type { BunServerIntegrationOptions } from './integrations/bunserver';

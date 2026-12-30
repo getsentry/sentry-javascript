@@ -1,5 +1,5 @@
 import type { Client } from '@sentry/core';
-import { debug, getTraceServerTimingHeader, isObjectLike, isSharedCacheable } from '@sentry/core';
+import { debug, getClient, getTraceServerTimingHeader, isObjectLike, isSharedCacheable } from '@sentry/core';
 import { DEBUG_BUILD } from '../debug-build';
 
 const SERVER_TIMING_HEADER = 'server-timing';
@@ -42,6 +42,19 @@ export function addServerTimingTraceHeader(client: Client): void {
       return writeHead(...args);
     };
   });
+}
+
+/**
+ * Turns the header on for a Void app. A Sentry bundler plugin adds the call to the app, and it runs when the app loads.
+ *
+ * @internal Only meant for Sentry-internal SDK usage.
+ * @hidden
+ */
+export function addVoidServerTimingTraceHeader(): void {
+  const client = getClient();
+  if (client) {
+    addServerTimingTraceHeader(client);
+  }
 }
 
 // `writeHead(status[, message], headers)`: headers given here win over `setHeader` ones.

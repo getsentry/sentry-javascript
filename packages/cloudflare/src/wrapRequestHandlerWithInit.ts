@@ -161,6 +161,8 @@ export function wrapRequestHandlerWithInit(
         mechanism: captureErrors ? { handled: false, type: getRequestErrorMechanismType(context) } : undefined,
         attributes,
         onTraceContinued: () => continueCloudflareTrace(context),
+        // The Worker can put the response of a Durable Object into a cache.
+        isInternalResponse: isDurableObjectContext(context),
         isStreamingResponse: response => {
           const classification = safeCallback(
             DEBUG_BUILD ? 'Error in `isStreamingResponse`, using the default classification:' : '',

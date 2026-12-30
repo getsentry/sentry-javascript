@@ -202,7 +202,10 @@ export {
 } from '@sentry/core/server';
 export type { TunnelRequestLike } from '@sentry/core/server';
 export { serveTunnelIntegration } from './integrations/serveTunnel';
-export { addServerTimingTraceHeader } from './utils/serverTimingHeader';
+export {
+  addServerTimingTraceHeader,
+  addVoidServerTimingTraceHeader as _INTERNAL_addVoidServerTimingTraceHeader,
+} from './utils/serverTimingHeader';
 export { getTunnelPath, handleTunnelRequest } from '@sentry/core';
 export type { HandleTunnelRequestOptions, ServerTunnelOptions } from '@sentry/core';
 
