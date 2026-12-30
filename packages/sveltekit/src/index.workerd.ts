@@ -1,4 +1,4 @@
-import type { CloudflareOptions } from '@sentry/cloudflare';
+import { _INTERNAL_getFinalOptions as getFinalOptions, type CloudflareOptions } from '@sentry/cloudflare';
 import * as cloudflareWorkers from 'cloudflare:workers';
 import type { Handle } from './server-common/handleTypes';
 import { setCloudflareExecutionContextFallback } from './server-common/utils';
@@ -27,5 +27,9 @@ export function initCloudflareSentryHandle(options: CloudflareOptions): Handle {
     typeof cloudflareWorkers.waitUntil === 'function' ? { waitUntil: cloudflareWorkers.waitUntil } : undefined,
   );
 
-  return initWorkerSentryHandle(options);
+  // TODO(v12): Pass all of `getFinalOptions`. Today only `release` is taken, so that other `SENTRY_*`
+  // bindings (for example `SENTRY_DSN`) do not start to apply in a minor.
+  const { release } = getFinalOptions(options, cloudflareWorkers.env);
+
+  return initWorkerSentryHandle({ ...options, release });
 }
