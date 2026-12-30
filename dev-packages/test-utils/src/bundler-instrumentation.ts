@@ -153,7 +153,9 @@ export function assertBundlerInstrumentation(
   // and never inlines that source.
   const assertBundleShape = (name: string, inlined: boolean): void => {
     const bundle = readBundle(name);
-    const external = bundleReferencesModule(bundle, moduleName);
+    // An inlined library can mention its own import in a doc comment, for example `import("koa").Middleware`.
+    const bundleWithoutDocComments = bundle.replace(/^\s*\*.*$/gm, '');
+    const external = bundleReferencesModule(bundleWithoutDocComments, moduleName);
     const inlinedSource = bundle.includes(sourceMarker);
     if (inlined) {
       check(!external && inlinedSource, `${name}: ${moduleName} is inlined into the bundle`);

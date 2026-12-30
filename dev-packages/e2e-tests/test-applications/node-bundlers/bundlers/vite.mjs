@@ -7,9 +7,9 @@ export function bundle({ entry, outDir, external, plugins }) {
   return build({
     logLevel: 'silent',
     // A Vite SSR build externalizes node_modules deps by default, ignoring `rollupOptions.external`, so
-    // graphql is inlined or kept external via `ssr.noExternal` / `ssr.external`. `ssr.external` also
-    // wins over the plugin's own `noExternal` force-bundle.
-    ssr: external ? { external: ['graphql'] } : { noExternal: ['graphql'] },
+    // the libraries are kept external via `ssr.external`, which also wins over the plugin's own
+    // `noExternal` force-bundle. `noExternal: true` also inlines the dependencies of koa.
+    ssr: external ? { external: ['graphql', 'koa'] } : { noExternal: true },
     build: {
       outDir,
       emptyOutDir: true,

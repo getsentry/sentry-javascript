@@ -10,7 +10,7 @@ export function bundle({ entry, outDir, external, plugins }) {
     bundle: true,
     platform: 'node',
     format: 'cjs',
-    external: external ? ['graphql'] : [],
+    external: external ? ['graphql', 'koa'] : [],
     minify: false,
     logLevel: 'silent',
     plugins,

@@ -1,6 +1,6 @@
 {
   "name": "node-bundlers",
-  "description": "ensure the Sentry esbuild, rollup, vite and webpack plugins (and the esbuild plugin of @sentry/aws-serverless) build-time instrument a bundled graphql at runtime",
+  "description": "ensure the Sentry esbuild, rollup, vite and webpack plugins (and the esbuild plugin of @sentry/aws-serverless) build-time instrument a bundled graphql and koa at runtime",
   "version": "1.0.0",
   "private": true,
   "type": "module",
@@ -17,9 +17,11 @@
   "devDependencies": {
     "@sentry-internal/test-utils": "file:../../packed/sentry-internal-test-utils-packed.tgz",
     "@rollup/plugin-commonjs": "^28.0.0",
+    "@rollup/plugin-json": "^6.1.0",
     "@rollup/plugin-node-resolve": "^16.0.0",
     "esbuild": "0.28.2",
     "graphql": "16.9.0",
+    "koa": "3.3.1",
     "rolldown": "1.2.14",
     "rollup": "4.62.3",
     "vite": "6.4.6",

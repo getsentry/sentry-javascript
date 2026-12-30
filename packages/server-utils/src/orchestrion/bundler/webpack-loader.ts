@@ -1,17 +1,29 @@
-// The webpack/Turbopack code-transform loader. Built with the upstream loader
-// factory so the module-injected custom transform is baked into the loader
-// module itself: Turbopack (and worker-based loaders like `thread-loader`)
-// serialize loader options as JSON, so function-valued options can never reach
-// a loader — everything that crosses that boundary must stay serializable.
+// The webpack/Turbopack code-transform loader. The module-injected custom
+// transform is baked into the loader module itself: Turbopack (and worker-based
+// loaders like `thread-loader`) serialize loader options as JSON, so
+// function-valued options can never reach a loader — everything that crosses
+// that boundary must stay serializable.
 // Compiled into this package's build (the `@apm-js-collab` packages are bundled
 // devDependencies and not resolvable on user installs); bundlers reference it
 // by on-disk path via `getOrchestrionLoaderPath()`, so it needs its own
 // entrypoint/subpath rather than being reachable from another module.
-import { createLoader } from '@apm-js-collab/code-transformer-bundler-plugins/webpack-loader-factory';
+//
+// Not built on upstream's `webpack-loader-factory`: it takes a `.js` file for an
+// ES module when its text contains `import ` or `export `, even in a comment, and
+// injecting an `import` into a CommonJS file breaks it.
+import {
+  createCodeTransformer,
+  deserializeInstrumentations,
+} from '@apm-js-collab/code-transformer-bundler-plugins/core';
 import { dirname, relative } from 'node:path';
+import type { AnyInstrumentationConfig, CustomTransform } from '../apmTypes';
 import { moduleInjectedTransforms } from './moduleInjectedTransform';
 
 interface LoaderOptions {
+  instrumentations?: AnyInstrumentationConfig[];
+  dcModule?: string;
+  /** Only arrives when the bundler passes loader options by reference, so not with Turbopack. */
+  customTransforms?: Record<string, CustomTransform>;
   /** Fixed import specifier for the module-injected snippet. */
   importSpecifier?: string;
   /**
@@ -26,42 +38,40 @@ interface LoaderOptions {
   importHelperPath?: string;
 }
 
-// The slice of the loader context we touch ourselves; everything else is the
-// factory-built loader's business.
+// The slice of the loader context we use.
 interface LoaderContext {
   resourcePath: string;
   getOptions: () => LoaderOptions;
+  async: () => (error: Error | null, code: string, sourceMap?: unknown) => void;
 }
 
-type LoaderFn = (this: LoaderContext, code: string, inputSourceMap?: unknown) => void;
-
-// Read lazily by the baked-in transform each time it splices a snippet, so ONE
-// loader (and one upstream matcher) serves every per-file specifier. Safe as a
-// module-level slot: the write below and the factory loader's transform run
-// synchronously within a single loader invocation.
-let currentImportSpecifier: string | undefined;
-
-const factoryLoader = /* @__PURE__ */ createLoader({
-  customTransforms: /* @__PURE__ */ moduleInjectedTransforms(() => currentImportSpecifier),
-}) as LoaderFn;
+type LoaderFn = (this: LoaderContext, code: string, inputSourceMap?: string | object | null) => void;
 
 function relativeImportSpecifier(fromFile: string, toFile: string): string {
   const rel = relative(dirname(fromFile), toFile).replace(/\\/g, '/');
   return rel.startsWith('.') ? rel : `./${rel}`;
 }
 
-/**
- * Reads the Sentry-specific options (unknown to the upstream loader, which
- * reads only its own fields), stages the snippet specifier for this file, and
- * delegates to the factory-built loader. `instrumentations` stays a plain
- * per-rule loader option, read by the upstream loader itself.
- */
 const codeTransformerLoader: LoaderFn = function (code, inputSourceMap) {
-  const { importSpecifier, importHelperPath } = this.getOptions();
-  currentImportSpecifier = importHelperPath
-    ? relativeImportSpecifier(this.resourcePath, importHelperPath)
-    : importSpecifier;
-  return factoryLoader.call(this, code, inputSourceMap);
+  const callback = this.async();
+  const options = this.getOptions();
+  const importSpecifier = options.importHelperPath
+    ? relativeImportSpecifier(this.resourcePath, options.importHelperPath)
+    : options.importSpecifier;
+
+  // Building this per file is cheap: it only deserializes the configs, and compares versions on a match.
+  const transformer = createCodeTransformer({
+    instrumentations: deserializeInstrumentations(options.instrumentations ?? []),
+    dcModule: options.dcModule,
+    customTransforms: { ...moduleInjectedTransforms(() => importSpecifier), ...options.customTransforms },
+  });
+
+  const result = transformer.transform(code, this.resourcePath, inputSourceMap);
+  if (result) {
+    callback(null, result.code, result.map);
+  } else {
+    callback(null, code, inputSourceMap);
+  }
 };
 
 export default codeTransformerLoader;

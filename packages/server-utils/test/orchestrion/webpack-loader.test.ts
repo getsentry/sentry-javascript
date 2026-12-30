@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import loader from '../../src/orchestrion/bundler/webpack-loader';
 import { getSentryInstrumentations, serializeInstrumentations } from '../../src/orchestrion/bundler/webpack';
 
-// Runs the real factory-built loader end-to-end: the loader must transform
+// Runs the real loader end-to-end: the loader must transform
 // instrumented files (and splice the module-injected snippet) from nothing but
 // JSON-serializable options — the exact contract Turbopack holds it to.
 

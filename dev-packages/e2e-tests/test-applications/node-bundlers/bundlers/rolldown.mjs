@@ -6,7 +6,7 @@ import { nodeExternals } from './node-externals.mjs';
 export async function bundle({ entry, outDir, external, plugins }) {
   const build = await rolldown({
     input: entry,
-    external: external ? [...nodeExternals, 'graphql'] : nodeExternals,
+    external: external ? [...nodeExternals, 'graphql', 'koa'] : nodeExternals,
     plugins,
     platform: 'node',
     onwarn: () => {},
