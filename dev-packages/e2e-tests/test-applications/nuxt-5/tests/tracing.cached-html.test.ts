@@ -32,6 +32,36 @@ test.describe('Rendering Modes with Cached HTML', () => {
     await testCachedPage(page, '/rendering-modes/swr-1h-cached-page', 'SWR 1h Cached Page');
   });
 
+  [
+    { routePath: '/rendering-modes/cdn-cached-page', text: 'CDN Cached Page' },
+    { routePath: '/rendering-modes/cdn-cached-route-rule-page', text: 'CDN Cached Route Rule Page' },
+  ].forEach(({ routePath, text }) => {
+    test(`links the render as cache origin on a page whose header lets a CDN store it (${text})`, async ({ page }) => {
+      test.skip(isViteServer, 'The Vite server adds the live trace to every page');
+
+      const clientSpanPromise = waitForPageloadSegment(routePath);
+      const serverSpanPromise = waitForServerSegment(routePath);
+
+      const [response, clientSpan, serverSpan] = await Promise.all([
+        page.goto(routePath),
+        clientSpanPromise,
+        serverSpanPromise,
+        expect(page.getByText(text, { exact: true })).toBeVisible(),
+      ]);
+
+      expect(response?.headers()['cdn-cache-control']).toBe('max-age=60');
+      expect(clientSpan.trace_id).not.toBe(serverSpan.trace_id);
+      expect(clientSpan.links).toEqual([
+        {
+          trace_id: serverSpan.trace_id,
+          span_id: serverSpan.span_id,
+          sampled: true,
+          attributes: { [SENTRY_LINK_TYPE]: { type: 'string', value: 'cache_origin' } },
+        },
+      ]);
+    });
+  });
+
   test('marks pageloads of pre-rendered page as static without a cache origin link', async ({ page }) => {
     await testPrerenderedPage(page, '/rendering-modes/pre-rendered-page', 'Pre-Rendered Page');
   });

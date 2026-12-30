@@ -1,5 +1,5 @@
 import type { SerializedTraceData } from '@sentry/core';
-import { debug, GLOBAL_OBJ, timestampInSeconds } from '@sentry/core';
+import { debug, GLOBAL_OBJ, isSharedCacheable, timestampInSeconds } from '@sentry/core';
 import { _INTERNAL_getCacheOriginMetaTags, _INTERNAL_getRootSpanSentryTrace } from '@sentry/core/server';
 import type { H3Event } from 'h3';
 import type { NuxtRenderHTMLContext } from 'nuxt/app';
@@ -27,6 +27,7 @@ interface RouteRulesContext {
 interface RouteRules {
   cache?: unknown;
   isr?: unknown;
+  headers?: Record<string, string>;
 }
 
 /**
@@ -41,7 +42,8 @@ export function recordRequestStart(event: H3Event): void {
 /**
  * Adds the Sentry meta tags to a rendered page. A page that other visitors get too has a
  * `sentry-cache-origin` tag instead of `sentry-trace` and `baggage`, so that no visitor continues the
- * trace of the render.
+ * trace of the render. A page is reused when it is prerendered, when a Nitro route rule caches it, or
+ * when its response headers let a shared cache, such as a CDN, store it.
  */
 export function addSentryPageMetaTags(
   head: NuxtRenderHTMLContext['head'],
@@ -49,7 +51,7 @@ export function addSentryPageMetaTags(
   traceData?: SerializedTraceData,
 ): void {
   const isPrerender = isPrerenderRequest(event);
-  if (!isPrerender && !isCachedRoute(event)) {
+  if (!isPrerender && !isCachedRoute(event) && !isSharedCacheableResponse(event)) {
     addSentryTracingMetaTags(head, traceData);
     return;
   }
@@ -59,6 +61,18 @@ export function addSentryPageMetaTags(
   const renderTrace = isPrerender ? undefined : (traceData?.['sentry-trace'] ?? _INTERNAL_getRootSpanSentryTrace());
   const requestStart = (event.context as RequestStartContext | undefined)?._sentryRequestStart ?? timestampInSeconds();
   head.push(_INTERNAL_getCacheOriginMetaTags(renderTrace, requestStart));
+}
+
+function isSharedCacheableResponse(event: H3Event): boolean {
+  // h3 v2 (Nitro v3) keeps the response headers on `event.res`. In h3 v1 that is the Node response, which has a plain
+  // `headers` object on Bun.
+  const { res } = event as unknown as { res?: { headers?: Headers } };
+  // Nitro v3 sets the headers of route rules after the render, and they replace the ones set before.
+  // https://nuxt.com/docs/5.x/getting-started/upgrade#route-rules-headers-apply-after-the-handler
+  const pendingHeaders = new Headers((event.context as RouteRulesContext | undefined)?.routeRules?.headers);
+  return isSharedCacheable(name =>
+    (pendingHeaders.get(name) ?? event.node?.res?.getHeader(name) ?? res?.headers?.get?.(name))?.toString(),
+  );
 }
 
 // The Nitro prerenderer sends this header with each route it renders (Nitro v2 and v3). h3 v2 deprecates
