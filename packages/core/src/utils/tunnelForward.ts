@@ -77,12 +77,12 @@ export function handleTunnelRequest(
   nodeOptions?: TunnelForwardOptions,
 ): Promise<Response | void> {
   if (isNodeTunnelResponse(responseOrOptions)) {
+    const nodeRequest = requestOrOptions as NodeTunnelRequest;
     const nodeResponse = responseOrOptions;
 
-    return forwardTunnelRequest(
-      toFetchRequest(requestOrOptions as NodeTunnelRequest),
-      getAllowedDsns(nodeOptions),
-    ).then(fetchResponse => writeNodeResponse(nodeResponse, fetchResponse));
+    return forwardTunnelRequest(toFetchRequest(nodeRequest), getAllowedDsns(nodeOptions)).then(fetchResponse =>
+      writeNodeResponse(nodeRequest, nodeResponse, fetchResponse),
+    );
   }
 
   // The released `handleTunnelRequest({ request })` form. A `Request` has a `method`, the options object doesn't.
@@ -126,8 +126,10 @@ export function handleTunnelRequestIfMatched(
     return forwardTunnelRequest(request as Request, tunnel.allowedDsns);
   }
 
-  return forwardTunnelRequest(toFetchRequest(request as NodeTunnelRequest), tunnel.allowedDsns).then(fetchResponse =>
-    writeNodeResponse(response, fetchResponse),
+  const nodeRequest = request as NodeTunnelRequest;
+
+  return forwardTunnelRequest(toFetchRequest(nodeRequest), tunnel.allowedDsns).then(fetchResponse =>
+    writeNodeResponse(nodeRequest, response, fetchResponse),
   );
 }
 
@@ -162,7 +164,7 @@ export function handleServedNodeTunnelRequest(request: NodeTunnelRequest, respon
   // Claimed from here on, so even a `forward` that throws right away ends in a 500.
   Promise.resolve()
     .then(forward)
-    .then(fetchResponse => writeNodeResponse(response, fetchResponse))
+    .then(fetchResponse => writeNodeResponse(request, response, fetchResponse))
     .catch(error => {
       DEBUG_BUILD && debug.error('Sentry tunnel: failed to forward a request', error);
       try {
@@ -236,11 +238,8 @@ function toFetchRequest(request: NodeTunnelRequest): Request {
 
       controller.enqueue(typeof value === 'string' ? encoder.encode(value) : value);
     },
-    // Node only reads the rest of a body nobody started reading, and unread bytes stall a keep-alive connection.
-    async cancel() {
-      while (!(await getIterator().next()).done) {
-        // Drain.
-      }
+    cancel() {
+      return drain(getIterator());
     },
   });
 
@@ -254,17 +253,33 @@ function toFetchRequest(request: NodeTunnelRequest): Request {
   } as RequestInit);
 }
 
-async function writeNodeResponse(response: NodeTunnelResponse, fetchResponse: Response): Promise<void> {
+/**
+ * Reads the rest of a body. Node only does that for a body nobody started reading, and unread bytes stall a
+ * keep-alive connection.
+ */
+async function drain(iterator: AsyncIterator<unknown>): Promise<void> {
+  while (!(await iterator.next()).done) {
+    // Drain.
+  }
+}
+
+async function writeNodeResponse(
+  request: NodeTunnelRequest,
+  response: NodeTunnelResponse,
+  fetchResponse: Response,
+): Promise<void> {
   // Read before writing, so an answer from Sentry that breaks off still ends the browser's request.
   const body = await fetchResponse.arrayBuffer().catch(() => undefined);
   if (!body) {
     response.writeHead(502);
     response.end(new Uint8Array());
-    return;
+  } else {
+    response.writeHead(fetchResponse.status, pickForwardedHeaders(fetchResponse));
+    response.end(new Uint8Array(body));
   }
 
-  response.writeHead(fetchResponse.status, pickForwardedHeaders(fetchResponse));
-  response.end(new Uint8Array(body));
+  // Sentry can answer before it read the whole envelope, and `fetch` doesn't cancel the body then.
+  drain(request[Symbol.asyncIterator]()).catch(() => undefined);
 }
 
 function withDecodedBodyHeaders(response: Response): Response {
