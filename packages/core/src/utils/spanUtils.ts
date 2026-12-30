@@ -6,6 +6,7 @@ import { getMainCarrier } from '../carrier';
 import { getCurrentScope } from '../currentScopes';
 import type { Scope } from '../scope';
 import {
+  SENTRY_CANCELLATION_REASON,
   SENTRY_SEGMENT_NAME_SOURCE,
   SENTRY_STATUS_MESSAGE,
   SENTRY_OP,
@@ -207,7 +208,7 @@ export function spanToStaticSpanJSON(span: Span): SpanJSON {
       start_timestamp: spanTimeInputToSeconds(startTime),
       // This is [0,0] by default in OTEL, in which case we want to interpret this as no end time
       timestamp: spanTimeInputToSeconds(endTime) || undefined,
-      status: getStatusMessage(status),
+      status: getStaticSpanStatusMessage(status, attributes),
       op: attributes[SENTRY_OP],
       origin: attributes[SENTRY_ORIGIN] as SpanOrigin | undefined,
       links: convertSpanLinksForEnvelope(links),
@@ -337,14 +338,13 @@ export function spanIsSampled(span: Span): boolean {
   return traceFlags === TRACE_FLAG_SAMPLED;
 }
 
-/** Get the status message to use for a JSON representation of a span. */
-export function getStatusMessage(status: SpanStatus | undefined): string {
-  if (!status || status.code === SPAN_STATUS_UNSET) {
-    return 'ok';
-  }
-
-  if (status.code === SPAN_STATUS_OK) {
-    return 'ok';
+/**
+ * Get the status message to use for a static JSON representation of a span.
+ * A cancelled span is stored as `ok` with a cancellation reason, but static spans are sent as `cancelled`.
+ */
+export function getStaticSpanStatusMessage(status: SpanStatus | undefined, attributes?: SpanAttributes): string {
+  if (!status || status.code === SPAN_STATUS_UNSET || status.code === SPAN_STATUS_OK) {
+    return attributes?.[SENTRY_CANCELLATION_REASON] ? 'cancelled' : 'ok';
   }
 
   return status.message && isStatusErrorMessageValid(status.message) ? status.message : 'internal_error';
