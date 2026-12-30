@@ -8,7 +8,7 @@
 
   With Nitro 3, `@sentry/nitro` and the Nitro support in `@sentry/node`, `@sentry/bun` and `@sentry/deno` now create cache spans for cached functions, handlers and route rules when you use the default `memory` cache driver or `fs`. Before, this only worked with `kv`.
 
-  In `@sentry/nuxt`, which already had these spans, `cache.hit` is now also `true` for a cached `null` and for entries that `getMaxAge` keeps longer than `maxAge`. It is left out when we can't tell whether an entry expired, for example when it was cached without a `maxAge`.
+  In `@sentry/nuxt`, which already had these spans, `cache.hit` is now also `true` for a cached `null`, for entries that never expire, and for entries that `getMaxAge` keeps longer than `maxAge`.
 
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 

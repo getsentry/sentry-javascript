@@ -22,7 +22,7 @@ import {
   type StartSpanOptions,
 } from '@sentry/core';
 import { flushIfServerless } from '@sentry/core/server';
-import { instrumentNitroCache, resolveStorageCacheHit } from '@sentry/server-utils';
+import { instrumentNitroCache, rememberStorageEntryLifetime, resolveStorageCacheHit } from '@sentry/server-utils';
 import type { Driver, Storage } from 'unstorage';
 
 /**
@@ -161,6 +161,10 @@ function createMethodWrapper(
 
       debug.log(`[storage] Running method: "${methodName}" on driver: "${driver.name ?? 'unknown'}"`);
 
+      if (methodName === 'setItem') {
+        rememberStorageEntryLifetime(args[0], args[1], args[2]);
+      }
+
       return traceCacheOperation(
         options,
         () => target.apply(thisArg, args),
@@ -176,7 +180,7 @@ function createMethodWrapper(
 function traceCacheOperation(
   options: StartSpanOptions,
   operation: () => unknown,
-  getCacheHit?: (result: unknown) => boolean | undefined,
+  getCacheHit?: (result: unknown) => boolean,
 ): Promise<unknown> {
   return handleCallbackErrors(
     () =>

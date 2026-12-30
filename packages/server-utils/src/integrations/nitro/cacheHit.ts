@@ -14,10 +14,9 @@ const ENTRY_LIFETIMES = /* @__PURE__ */ new LRUMap<string, number>(1000);
 /**
  * Resolves the `cache.hit` value for an `unstorage` read. `hasItem` returns a boolean directly, `getItems` returns a
  * `{ key, value }[]` where a hit means at least one entry has a value, and for other reads, a hit means there is a value.
- * If Nitro cached that value, it also has to be fresh, because not every storage driver removes expired values. The result
- * is `undefined` when we can't tell whether it is.
+ * If Nitro cached that value, it also has to be fresh, because not every storage driver removes expired values.
  */
-export function resolveStorageCacheHit(operation: string, key: unknown, result: unknown): boolean | undefined {
+export function resolveStorageCacheHit(operation: string, key: unknown, result: unknown): boolean {
   if (operation === 'hasItem') {
     return Boolean(result);
   }
@@ -31,38 +30,66 @@ export function resolveStorageCacheHit(operation: string, key: unknown, result: 
   }
 
   try {
-    return resolveEntryCacheHit(key, typeof result === 'string' ? JSON.parse(result) : result);
+    return isFreshCacheEntry(key, parseCacheEntry(result));
   } catch {
     return false;
   }
 }
 
 /**
- * The storage can return expired and stale entries, which Nitro then resolves again, so these are misses. An entry without
- * a known expiry can be fresh, expired, or never expire, so the result is `undefined`.
+ * Remembers how long an entry is fresh that Nitro writes to an `unstorage` driver. See {@link rememberEntryLifetime}.
  */
-export function resolveEntryCacheHit(key: string, entry: NitroCacheEntry | null | undefined): boolean | undefined {
-  if (entry?.value === undefined || entry.stale) {
+export function rememberStorageEntryLifetime(key: unknown, value: unknown, options: unknown): void {
+  const ttl = isObjectLike(options) ? options.ttl : undefined;
+  if (typeof ttl !== 'number' || typeof key !== 'string' || !NITRO_CACHE_KEY_RE.test(key)) {
+    return;
+  }
+
+  try {
+    rememberEntryLifetime(key, parseCacheEntry(value), ttl);
+  } catch {
+    // Not an entry of Nitro
+  }
+}
+
+/**
+ * The storage can return expired and stale entries, which Nitro then resolves again, so these are misses. An entry with an
+ * unknown lifetime counts as a hit: it either never expires, or most storage drivers would have removed it.
+ */
+export function isFreshCacheEntry(key: string, entry: NitroCacheEntry | null | undefined): boolean {
+  if (entry?.value === undefined) {
     return false;
   }
 
   const expires = getExpires(key, entry);
-  return expires == null ? undefined : safeDateNow() <= expires;
+  return !entry.stale && (expires == null || safeDateNow() <= expires);
 }
 
 /**
- * With `swr: false`, Nitro drops `expires` from an entry when it resolves the value again, and nothing else in the entry
- * tells how long it is fresh. Nitro always reads the old entry before that, so we remember the lifetime from there.
+ * When Nitro replaces an entry, it can drop `expires`, and nothing else in the entry tells how long it is fresh. So we
+ * remember the lifetime from an earlier read, or else from the `ttl` of the write.
  */
-function getExpires(key: string, { expires, integrity, maxAge, mtime = 0 }: NitroCacheEntry): number | undefined {
+export function rememberEntryLifetime(key: string, entry: NitroCacheEntry | null | undefined, ttl?: number): void {
+  if (!ttl || !entry || entry.expires != null || entry.maxAge != null) {
+    return;
+  }
+
+  // The `ttl` can include `staleMaxAge`, so a lifetime from an earlier read is more accurate.
+  const lifetimeKey = getLifetimeKey(key, entry);
+  if (ENTRY_LIFETIMES.get(lifetimeKey) === undefined) {
+    ENTRY_LIFETIMES.set(lifetimeKey, ttl * 1000);
+  }
+}
+
+function getExpires(key: string, entry: NitroCacheEntry): number | undefined {
+  const { expires, maxAge, mtime = 0 } = entry;
+
   // `expires` comes from the static `maxAge` option, which a `maxAge` on the entry overrides.
   if (maxAge != null) {
     return mtime + maxAge * 1000;
   }
 
-  // The integrity changes with the cache options, so a lifetime from before a deploy doesn't apply to newer entries.
-  const lifetimeKey = `${key}:${integrity}`;
-
+  const lifetimeKey = getLifetimeKey(key, entry);
   if (expires != null) {
     ENTRY_LIFETIMES.set(lifetimeKey, expires - mtime);
     return expires;
@@ -70,4 +97,15 @@ function getExpires(key: string, { expires, integrity, maxAge, mtime = 0 }: Nitr
 
   const lifetime = ENTRY_LIFETIMES.get(lifetimeKey);
   return lifetime == null ? undefined : mtime + lifetime;
+}
+
+/**
+ * The integrity changes with the cache options, so a lifetime from before a deploy doesn't apply to newer entries.
+ */
+function getLifetimeKey(key: string, { integrity }: NitroCacheEntry): string {
+  return `${key}:${integrity}`;
+}
+
+function parseCacheEntry(value: unknown): NitroCacheEntry | null | undefined {
+  return typeof value === 'string' ? JSON.parse(value) : (value as NitroCacheEntry | null | undefined);
 }

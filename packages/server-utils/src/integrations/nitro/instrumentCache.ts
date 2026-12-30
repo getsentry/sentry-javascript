@@ -10,7 +10,7 @@ import {
 import { CACHE_GET, CACHE_PUT, CACHE_REMOVE } from '@sentry/conventions/op';
 import { CACHE_OPERATION_NAMES, getClient, hasSpanStreamingEnabled, startSpan } from '@sentry/core';
 import { flushIfServerless } from '@sentry/core/server';
-import { resolveEntryCacheHit } from './cacheHit';
+import { isFreshCacheEntry, rememberEntryLifetime } from './cacheHit';
 import type { NitroCacheEntry, NitroCacheStorage } from './nitroTypes';
 
 interface InstrumentNitroCacheOptions {
@@ -65,7 +65,7 @@ export function instrumentNitroCache<T extends NitroCacheStorage>(
         async span => {
           const result = await operation();
           if (method === 'get') {
-            span.setAttribute(CACHE_HIT, resolveEntryCacheHit(key, result as NitroCacheEntry | null | undefined));
+            span.setAttribute(CACHE_HIT, isFreshCacheEntry(key, result as NitroCacheEntry | null | undefined));
           }
           return result;
         },
@@ -80,9 +80,12 @@ export function instrumentNitroCache<T extends NitroCacheStorage>(
 
   storage.get = key => trace('get', CACHE_GET, key, () => originalGet(key));
 
-  storage.set = (key, value, options) =>
+  storage.set = (key, value, options) => {
+    rememberEntryLifetime(key, value as NitroCacheEntry | null | undefined, options?.ttl);
+
     // `ocache` deletes an entry by setting it to `null`.
-    trace('set', value == null ? CACHE_REMOVE : CACHE_PUT, key, () => originalSet(key, value, options));
+    return trace('set', value == null ? CACHE_REMOVE : CACHE_PUT, key, () => originalSet(key, value, options));
+  };
 
   return storage;
 }
