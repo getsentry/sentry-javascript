@@ -3,6 +3,7 @@ import { defineIntegration } from '../integration';
 import type { Event } from '../types/event';
 import type { IntegrationFn } from '../types/integration';
 import { debug } from '../utils/debug-logger';
+import { isNeverSent } from '../utils/dedupeContext';
 
 const INTEGRATION_NAME = 'Dedupe' as const;
 
@@ -12,10 +13,11 @@ type SerializedEvent = [messageWithStack?: string, exceptionsWithStack?: string]
 const _dedupeIntegration = (() => {
   // Strings instead of the event itself, so later processors and `beforeSend` cannot change them by mutating the event.
   let previousSerializedEvent: SerializedEvent = [];
+  let previousSerializedSentEvent: SerializedEvent = [];
 
   return {
     name: INTEGRATION_NAME,
-    processEvent(currentEvent) {
+    processEvent(currentEvent, hint) {
       // We want to ignore any non-error type events, e.g. transactions or replays
       // These should never be deduped, and also not be compared against as the previous event.
       if (currentEvent.type) {
@@ -23,12 +25,23 @@ const _dedupeIntegration = (() => {
       }
 
       const serializedEvent = _serializeEvent(currentEvent);
-      if (_isSameEvent(serializedEvent, previousSerializedEvent)) {
+      const neverSent = isNeverSent(hint);
+      // An error that is never sent is compared with the last error of any kind, so that a row of sampled-out copies
+      // runs `beforeSend` and counts in sessions only once. An error that is sent is only compared with the last error
+      // that Sentry can have, so that a sampled-out error does not make a later copy of it a duplicate.
+      const isDuplicate = _isSameEvent(
+        serializedEvent,
+        neverSent ? previousSerializedEvent : previousSerializedSentEvent,
+      );
+      previousSerializedEvent = serializedEvent;
+      if (isDuplicate) {
         DEBUG_BUILD && debug.warn('Event dropped due to being a duplicate of previously captured event.');
         return null;
       }
 
-      previousSerializedEvent = serializedEvent;
+      if (!neverSent) {
+        previousSerializedSentEvent = serializedEvent;
+      }
       return currentEvent;
     },
   };
