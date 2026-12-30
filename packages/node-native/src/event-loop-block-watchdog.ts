@@ -78,6 +78,7 @@ function createRateLimiter(maxEventsPerHour: number): () => boolean {
 const url = getEnvelopeEndpointWithUrlEncodedAuth(dsn, tunnel, sdkMetadata.sdk);
 const transport = makeNodeTransport({
   url,
+  tunnel,
   recordDroppedEvent: () => {
     //
   },

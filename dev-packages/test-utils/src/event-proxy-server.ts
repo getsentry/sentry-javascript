@@ -16,7 +16,7 @@ import type { AddressInfo } from 'net';
 import * as os from 'os';
 import * as path from 'path';
 import * as util from 'util';
-import * as zlib from 'zlib';
+import { decompressEnvelopeBody } from './envelope-body';
 
 const readFile = util.promisify(fs.readFile);
 const writeFile = util.promisify(fs.writeFile);
@@ -90,10 +90,10 @@ export async function startProxyServer(
     });
 
     proxyRequest.addListener('end', () => {
-      const proxyRequestBody =
-        proxyRequest.headers['content-encoding'] === 'gzip'
-          ? zlib.gunzipSync(Buffer.concat(proxyRequestChunks)).toString()
-          : Buffer.concat(proxyRequestChunks).toString();
+      const proxyRequestBody = decompressEnvelopeBody(
+        Buffer.concat(proxyRequestChunks),
+        proxyRequest.headers['content-encoding'],
+      ).toString();
 
       const callback: OnRequest =
         onRequest ||

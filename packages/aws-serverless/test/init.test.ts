@@ -150,7 +150,7 @@ describe('init', () => {
         expect.objectContaining({
           useLayerExtension: true,
           tunnel: 'http://localhost:9000/envelope',
-          transportOptions: { keepAlive: false, proxy: false },
+          transportOptions: { compression: 'gzip', keepAlive: false, proxy: false },
         }),
       );
     });
@@ -281,7 +281,7 @@ describe('init', () => {
         expect.objectContaining({
           useLayerExtension: true,
           tunnel: 'http://localhost:9000/envelope',
-          transportOptions: { proxy: false },
+          transportOptions: { compression: 'gzip', proxy: false },
         }),
       );
     });

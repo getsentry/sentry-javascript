@@ -78,6 +78,8 @@ const defaultOptions = {
   httpModule: unsafeHttpsModule,
   url: TEST_SERVER_URL,
   recordDroppedEvent: () => undefined, // noop
+  // These tests read the raw body; `http.test.ts` covers compression.
+  compression: false as const,
 };
 
 afterEach(

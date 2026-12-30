@@ -111,8 +111,9 @@ export function init(options: AwsServerlessOptions = {}): NodeClient | undefined
     } else {
       DEBUG_BUILD && debug.log('Proxying Sentry events through the Sentry Lambda extension');
       opts.tunnel = 'http://localhost:9000/envelope';
-      // The extension applies proxy env vars itself; requests to it must not go through the proxy.
-      opts.transportOptions = { ...opts.transportOptions, proxy: false };
+      // The extension applies proxy env vars itself; requests to it must not go through the proxy. It reads gzipped
+      // envelopes, but not zstd ones.
+      opts.transportOptions = { compression: 'gzip', ...opts.transportOptions, proxy: false };
     }
   }
 
