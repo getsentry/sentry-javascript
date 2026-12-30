@@ -38,6 +38,7 @@ export { normalizeStringifyValue } from './normalizeStringifyValue';
 export { reportPageLoaded } from './tracing/reportPageLoaded';
 export { setActiveSpanInBrowser } from './tracing/setActiveSpan';
 export { registerSpanErrorInstrumentation } from './tracing/spanErrorInstrumentation';
+export { voidRouterBrowserTracingIntegration } from './tracing/voidRouter';
 export { fetchStreamPerformanceIntegration } from './integrations/fetchStreamPerformance';
 export { webVitalsIntegration } from './integrations/webVitals';
 export { userTimingIntegration } from './integrations/usertiming';
