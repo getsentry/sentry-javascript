@@ -1,9 +1,6 @@
-import { ArgumentsHost, Catch, ExceptionFilter } from '@nestjs/common';
+import { ArgumentsHost, Catch, ExceptionFilter, Logger } from '@nestjs/common';
 import { Request, Response } from 'express';
-
-export class ExampleNotFoundError extends Error {}
-
-export class ExampleRedirectError extends Error {}
+import { ExampleNotFoundError, ExampleRedirectError } from './example-catch-all-filter.exception.js';
 
 function getStatusCode(exception: unknown): number {
   if (exception instanceof ExampleRedirectError) {
@@ -30,8 +27,19 @@ export class ExampleCatchAllFilter implements ExceptionFilter {
 }
 
 @Catch()
-export class ExampleChildCatchAllFilter extends ExampleCatchAllFilter {
+export class ExampleParentCatchAllFilter implements ExceptionFilter {
+  private readonly logger = new Logger(ExampleParentCatchAllFilter.name);
+
+  catch(exception: unknown, _host: ArgumentsHost): void {
+    this.logger.warn(`A handler failed: ${String(exception)}`);
+  }
+}
+
+@Catch()
+export class ExampleChildCatchAllFilter extends ExampleParentCatchAllFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     super.catch(exception, host);
+
+    host.switchToHttp().getResponse<Response>().status(404).json({ statusCode: 404 });
   }
 }

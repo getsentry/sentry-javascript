@@ -2,6 +2,7 @@ import type { Span } from '@sentry/core';
 import {
   captureException,
   getActiveSpan,
+  getCurrentScope,
   handleCallbackErrors,
   isObjectLike,
   isThenable,
@@ -212,7 +213,7 @@ export function patchInjectableTarget(
 const FILTER_CATCH_EXCEPTIONS = '__filterCatchExceptions__';
 
 // The origin of the exception filter span, as the errors spec asks.
-const EXCEPTION_FILTER_MECHANISM_TYPE = 'auto.middleware.nestjs.exception_filter';
+const MECHANISM_EXCEPTION_FILTER = 'auto.middleware.nestjs.exception_filter';
 
 /**
  * Whether Nest gives each exception to `filter`, because its `@Catch()` names no types.
@@ -231,17 +232,17 @@ function isCatchAllFilter(filter: object): boolean {
   return Array.isArray(exceptionTypes) && exceptionTypes.length === 0;
 }
 
+// The scope metadata key for the exception that a catch-all filter handles at the moment.
+const CATCH_ALL_FILTER_EXCEPTION = 'nestCatchAllFilterException';
+
 /**
- * Whether the SDK reports each exception in the `catch` method of `filter`. The default filters of Nest use this
- * to not report the exception again when such a filter calls `super.catch()`.
+ * Whether this code runs in the `catch` call of a catch-all filter that handles `exception`. The SDK reports the
+ * exception when that call ends. Until then, nothing else reports it: not the default filter of Nest
+ * (`super.catch()`), and not a second catch-all filter that the first one calls.
  */
-export function catchAllFilterReportsExceptions(filter: unknown): boolean {
-  return (
-    isObjectLike(filter) &&
-    typeof filter.catch === 'function' &&
-    methodProxies.has(filter.catch) &&
-    isCatchAllFilter(filter)
-  );
+export function isInCatchAllFilterFor(exception: unknown): boolean {
+  const handled = getCurrentScope().getScopeData().sdkProcessingMetadata[CATCH_ALL_FILTER_EXCEPTION];
+  return isObjectLike(handled) && handled.exception === exception;
 }
 
 // The hosts whose exception the SDK reported in a catch-all filter. The host identifies the exception, because the SDK
@@ -250,10 +251,10 @@ const reportedHosts = new WeakSet<object>();
 
 /**
  * Whether the SDK reported the exception of `host` in a catch-all filter. Nest can give the exception to its default
- * filter after the catch-all filter returned (for example when a GraphQL filter returns nothing). The default filters
- * of Nest use this to not report the exception again.
+ * filter after the catch-all filter returned (for example when a GraphQL filter returns nothing). The default filter
+ * must then not report it again.
  */
-export function catchAllFilterReportedExceptionOf(host: unknown): boolean {
+export function isHostReportedByCatchAllFilter(host: unknown): boolean {
   return isObjectLike(host) && reportedHosts.has(host);
 }
 
@@ -268,42 +269,36 @@ function getResponseStatus(host: unknown): unknown {
 }
 
 /**
- * Whether the filter, or Nest after `super.catch()`, gave the HTTP response a 3xx or 4xx status. The exception is
- * then an expected error. A status below 300 can be the initial status of a response with no answer yet. A status
- * that the response already had before the filter ran is the answer of the handler, not of the filter.
+ * Whether the filter, or Nest after `super.catch()`, gave the HTTP response a 4xx status. The exception is then an
+ * expected error. A redirect is not such a sign: an app can send each unknown error to an error page. A status that
+ * the response already had before the filter ran is the answer of the handler, not of the filter.
  *
  * This reads the status when the filter returns. An answer that comes later is not seen, so the exception is then
  * reported: an event too many is better than a lost error.
  *
- * The hook on the default filter of Nest cannot use this check, because it runs before Nest sets the status. It has
- * its own check, `isAnsweredBelow500()`.
+ * The hook on the default filter of Nest runs before Nest sets the status, so it has its own check,
+ * `isAnsweredBelow500()`.
  */
-function isAnswered3xxOr4xx(host: unknown, statusBeforeFilter: unknown): boolean {
+function isAnswered4xx(host: unknown, statusBeforeFilter: unknown): boolean {
   const statusCode = getResponseStatus(host);
-  return typeof statusCode === 'number' && statusCode !== statusBeforeFilter && statusCode >= 300 && statusCode < 500;
+  return typeof statusCode === 'number' && statusCode !== statusBeforeFilter && statusCode >= 400 && statusCode < 500;
 }
 
 function reportCatchAllFilterException(
-  filter: unknown,
+  filter: object,
   exception: unknown,
   host: unknown,
   statusBeforeFilter: unknown,
 ): void {
-  if (
-    !isObjectLike(filter) ||
-    !isObjectLike(host) ||
-    !isCatchAllFilter(filter) ||
-    isExpectedError(exception) ||
-    // A filter that calls the `catch` of another catch-all filter gives one report, not two.
-    reportedHosts.has(host) ||
-    isAnswered3xxOr4xx(host, statusBeforeFilter)
-  ) {
+  if (isExpectedError(exception) || isAnswered4xx(host, statusBeforeFilter)) {
     return;
   }
-  reportedHosts.add(host);
+  if (isObjectLike(host)) {
+    reportedHosts.add(host);
+  }
   // `@SentryExceptionCaptured()` reported the exception before the filter ran.
   if (!filterReportsExceptions(filter)) {
-    captureException(exception, { mechanism: { handled: false, type: EXCEPTION_FILTER_MECHANISM_TYPE } });
+    captureException(exception, { mechanism: { handled: false, type: MECHANISM_EXCEPTION_FILTER } });
   }
 }
 
@@ -331,18 +326,21 @@ export function patchCatchTarget(target: CatchTarget): void {
       if (!host) {
         return originalCatch.apply(thisArg, args);
       }
-      const statusBeforeFilter = getResponseStatus(host);
-      // Reports after the filter. The SDK then knows the status of the response. And if the filter calls
-      // `Sentry.captureException()` with the exception, that event is the one that is sent: the SDK does not send an
-      // exception that is already captured.
-      const run = (): unknown =>
-        handleCallbackErrors(
+      return startSpan(getMiddlewareSpanOptions(target, undefined, 'exception_filter'), () => {
+        if (!isObjectLike(thisArg) || !isCatchAllFilter(thisArg) || isInCatchAllFilterFor(exception)) {
+          return originalCatch.apply(thisArg, args);
+        }
+        getCurrentScope().setSDKProcessingMetadata({ [CATCH_ALL_FILTER_EXCEPTION]: { exception } });
+        const statusBeforeFilter = getResponseStatus(host);
+        // Reports after the filter. The SDK then knows the status of the response. And if the filter calls
+        // `Sentry.captureException()` with the exception, that event is the one that is sent: the SDK does not send
+        // an exception that is already captured.
+        return handleCallbackErrors(
           () => originalCatch.apply(thisArg, args),
           () => {},
           () => reportCatchAllFilterException(thisArg, exception, host, statusBeforeFilter),
         );
-      // A falsy exception gets no span, but Nest still gives it to the filter.
-      return exception ? startSpan(getMiddlewareSpanOptions(target, undefined, 'exception_filter'), run) : run();
+      });
     },
   }) as CatchTarget['prototype']['catch'];
 }

@@ -11,8 +11,8 @@ import type { AnyFn } from './helpers';
 import { getContextType, isWrapped, markWrapped, setNestScheduleVersion } from './helpers';
 import type { CatchTarget, InjectableTarget, MinimalNestJsExecutionContext } from './types';
 import {
-  catchAllFilterReportedExceptionOf,
-  catchAllFilterReportsExceptions,
+  isHostReportedByCatchAllFilter,
+  isInCatchAllFilterFor,
   patchCatchTarget,
   patchInjectableTarget,
 } from './wrap-components';
@@ -178,8 +178,8 @@ function subscribeDefaultFilterChannel(
         if (
           isExpectedError(exception) ||
           filterReportsExceptions(data.self) ||
-          catchAllFilterReportsExceptions(data.self) ||
-          data.arguments.some(catchAllFilterReportedExceptionOf) ||
+          isInCatchAllFilterFor(exception) ||
+          data.arguments.some(isHostReportedByCatchAllFilter) ||
           shouldIgnore(data.self, exception)
         ) {
           return;
