@@ -75,6 +75,7 @@ const CASES: Case[] = [
   { specifier: '@sentry/nextjs', conditions: NODE, formats: BOTH },
   { specifier: '@sentry/nextjs', conditions: ['edge-light'], formats: BOTH },
   { specifier: '@sentry/nextjs', conditions: WORKERD, formats: BOTH },
+  { specifier: '@sentry/nextjs/bun', conditions: ['bun', 'node'], formats: BOTH },
   { specifier: '@sentry/nextjs/cloudflare', conditions: WORKERD, formats: BOTH },
   { specifier: '@sentry/nextjs/import', conditions: NODE, formats: ESM },
   { specifier: '@sentry/nextjs/tunnel', conditions: NODE, formats: BOTH },

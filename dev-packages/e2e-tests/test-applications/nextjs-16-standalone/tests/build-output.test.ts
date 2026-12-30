@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { findAbsolutePathImports } from '@sentry-internal/test-utils';
+import { findAbsolutePathImports, getRuntime } from '@sentry-internal/test-utils';
 import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -46,6 +46,8 @@ test('registers the orchestrion loader hook from the standalone output', () => {
 // from `@sentry/node-native` through `@sentry/node` into the bundler plugins and the Sentry CLI, and
 // failed the build on a type file of the CLI.
 test('does not trace build-time tooling from an external @sentry/node-native', () => {
+  test.skip(getRuntime() === 'bun', 'The Bun build does not load `@sentry/node-native`, a Node.js addon');
+
   const packages = fs
     .readdirSync(path.join(process.cwd(), '.next', 'standalone'), { recursive: true, encoding: 'utf8' })
     .map(file => file.split(path.sep).join('/'));

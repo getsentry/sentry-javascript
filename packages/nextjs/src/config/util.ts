@@ -1,6 +1,7 @@
 import { parseSemver } from '@sentry/core';
 import * as fs from 'fs';
 import { createRequire } from 'module';
+import type { NextConfigObject } from './types';
 
 // Default page extensions per https://github.com/vercel/next.js/blob/f1dbc9260d48c7995f6c52f8fbcc65f08e627992/packages/next/server/config-shared.ts#L161
 export const DEFAULT_PAGE_EXTENSIONS = ['tsx', 'ts', 'jsx', 'js'];
@@ -217,4 +218,12 @@ export function detectActiveBundler(): 'turbopack' | 'webpack' {
   } else {
     return 'webpack';
   }
+}
+
+/**
+ * Whether `next build` runs on Bun and keeps `@sentry/nextjs` external. Bun then loads the Bun entry of `@sentry/nextjs`
+ * at run time.
+ */
+export function isSdkExternalOnBun(userNextConfig: NextConfigObject): boolean {
+  return !!process.versions.bun && !userNextConfig.transpilePackages?.includes('@sentry/nextjs');
 }
