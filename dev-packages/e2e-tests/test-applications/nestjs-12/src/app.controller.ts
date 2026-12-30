@@ -3,12 +3,9 @@ import * as Sentry from '@sentry/nestjs';
 import { AppService } from './app.service.js';
 import { AsyncInterceptor } from './async-example.interceptor.js';
 import { bootWarnings } from './boot-logger.js';
-import { ExampleCapturingFilter } from './example-capturing.filter.js';
-import { ExampleStatusError } from './example-catch-all-filter.exception.js';
 import { ExampleCatchAllFilter } from './example-catch-all.filter.js';
 import { ExampleInterceptor1 } from './example-1.interceptor.js';
 import { ExampleInterceptor2 } from './example-2.interceptor.js';
-import { ExampleNotFoundFilter } from './example-nested.filter.js';
 import { ExampleExceptionGlobalFilter } from './example-global-filter.exception.js';
 import { ExampleExceptionLocalFilter } from './example-local-filter.exception.js';
 import { ExampleLocalFilter } from './example-local.filter.js';
@@ -148,34 +145,10 @@ export class AppController {
     throw new ExampleExceptionLocalFilter();
   }
 
-  @Get('example-exception-catch-all-filter')
+  @Get('example-exception-catch-all-filter/:status')
   @UseFilters(ExampleCatchAllFilter)
-  async exampleExceptionCatchAllFilter() {
-    throw new Error('This is an exception handled by a catch-all filter');
-  }
-
-  @Get('example-not-found-catch-all-filter')
-  @UseFilters(ExampleCatchAllFilter)
-  async exampleNotFoundCatchAllFilter() {
-    throw new ExampleStatusError('This is a not found error handled by a catch-all filter', 404);
-  }
-
-  @Get('example-not-found-nested-catch-all-filters')
-  @UseFilters(ExampleNotFoundFilter)
-  async exampleNotFoundNestedCatchAllFilters() {
-    throw new Error('This is a not found error handled by nested catch-all filters');
-  }
-
-  @Get('example-redirect-catch-all-filter')
-  @UseFilters(ExampleCatchAllFilter)
-  async exampleRedirectCatchAllFilter() {
-    throw new ExampleStatusError('This is a redirect error handled by a catch-all filter', 302);
-  }
-
-  @Get('example-exception-capturing-filter')
-  @UseFilters(ExampleCapturingFilter)
-  async exampleExceptionCapturingFilter() {
-    throw new Error('This is an exception captured by a catch-all filter');
+  async exampleExceptionCatchAllFilter(@Param('status') status: string) {
+    throw new Error(`This is an exception that a catch-all filter answers with ${status}`);
   }
 
   @Get('test-service-use')

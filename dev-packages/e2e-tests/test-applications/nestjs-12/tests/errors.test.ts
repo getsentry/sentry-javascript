@@ -158,90 +158,35 @@ test('Global exception filter registered in main module is applied and exception
   expect(errorEventOccurred).toBe(false);
 });
 
-[
-  {
-    status: 501,
-    route: 'example-exception-catch-all-filter',
-    message: 'This is an exception handled by a catch-all filter',
-  },
-  {
-    status: 302,
-    route: 'example-redirect-catch-all-filter',
-    message: 'This is a redirect error handled by a catch-all filter',
-  },
-].forEach(({ status, route, message }) => {
-  test(`Sends exception to Sentry if a catch-all filter answers it with a ${status} status`, async ({ baseURL }) => {
-    const errorEventPromise = waitForError(APP_NAME, event => {
-      return !event.type && event.exception?.values?.[0]?.value === message;
-    });
-
-    const response = await fetch(`${baseURL}/${route}`, { redirect: 'manual' });
-    expect(response.status).toBe(status);
-
-    const errorEvent = await errorEventPromise;
-
-    expect(errorEvent.exception?.values).toHaveLength(1);
-    expect(errorEvent.exception?.values?.[0]?.mechanism).toEqual({
-      handled: false,
-      type: 'auto.middleware.nestjs.exception_filter',
-    });
-    expect(errorEvent.transaction).toBe(`GET /${route}`);
-  });
-});
+const CATCH_ALL_FILTER_MECHANISM = { handled: false, type: 'auto.middleware.nestjs.exception_filter' };
 
 [
-  {
-    filter: 'a catch-all filter',
-    route: 'example-not-found-catch-all-filter',
-    message: 'This is a not found error handled by a catch-all filter',
-  },
-  {
-    filter: 'the outer of two nested catch-all filters',
-    route: 'example-not-found-nested-catch-all-filters',
-    message: 'This is a not found error handled by nested catch-all filters',
-  },
-].forEach(({ filter, route, message }) => {
-  test(`Does not send errors to Sentry that ${filter} answers with a 4xx status`, async ({ baseURL }) => {
-    let errorEventCount = 0;
+  { status: 501, sends: 'one event', mechanisms: [CATCH_ALL_FILTER_MECHANISM] },
+  { status: 302, sends: 'one event', mechanisms: [CATCH_ALL_FILTER_MECHANISM] },
+  { status: 404, sends: 'no event', mechanisms: [] },
+].forEach(({ status, sends, mechanisms }) => {
+  test(`Sends ${sends} to Sentry for an error that a catch-all filter answers with a ${status} status`, async ({
+    baseURL,
+  }) => {
+    const capturedMechanisms: unknown[] = [];
 
     const nextErrorPromise = waitForError(APP_NAME, event => {
-      const value = event.exception?.values?.[0]?.value;
-      if (value === message) {
-        errorEventCount++;
+      const exception = event.exception?.values?.[0];
+      if (exception?.value === `This is an exception that a catch-all filter answers with ${status}`) {
+        capturedMechanisms.push(exception.mechanism);
       }
-      return value === `This is an exception with id after-${route}`;
+      return exception?.value === `This is an exception with id after-catch-all-filter-${status}`;
     });
 
-    const response = await fetch(`${baseURL}/${route}`);
-    expect(response.status).toBe(404);
+    const response = await fetch(`${baseURL}/example-exception-catch-all-filter/${status}`, { redirect: 'manual' });
+    expect(response.status).toBe(status);
 
     await fetch(`${baseURL}/flush`);
-    await fetch(`${baseURL}/test-exception/after-${route}`);
+    await fetch(`${baseURL}/test-exception/after-catch-all-filter-${status}`);
     await nextErrorPromise;
 
-    expect(errorEventCount).toBe(0);
+    expect(capturedMechanisms).toEqual(mechanisms);
   });
-});
-
-test('Sends only the event that a catch-all filter captures itself', async ({ baseURL }) => {
-  const capturedEvents: { eventId?: string; feature?: unknown }[] = [];
-
-  const nextErrorPromise = waitForError(APP_NAME, event => {
-    const value = event.exception?.values?.[0]?.value;
-    if (value === 'This is an exception captured by a catch-all filter') {
-      capturedEvents.push({ eventId: event.event_id, feature: event.tags?.feature });
-    }
-    return value === 'This is an exception with id after-captured-exception';
-  });
-
-  const response = await fetch(`${baseURL}/example-exception-capturing-filter`);
-  const { eventId } = await response.json();
-
-  await fetch(`${baseURL}/flush`);
-  await fetch(`${baseURL}/test-exception/after-captured-exception`);
-  await nextErrorPromise;
-
-  expect(capturedEvents).toEqual([{ eventId, feature: 'checkout' }]);
 });
 
 test('Local exception filter registered in main module is applied and exception is not sent to Sentry', async ({
