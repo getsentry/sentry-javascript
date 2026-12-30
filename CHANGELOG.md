@@ -9,7 +9,7 @@
 - **feat(nestjs): Capture errors in catch-all exception filters ([#27932](https://github.com/getsentry/sentry-javascript/pull/27932))**
 
   `@sentry/nestjs` now reports the errors that reach an exception filter with an empty `@Catch()`, so you can remove `@SentryExceptionCaptured()` from these filters.
-  In an ESM app, keep the decorator if you cannot load `instrument.js` with `node --import`.
+  In an ESM app, which is the default for new Nest 12 projects, keep the decorator if you cannot load `instrument.js` with `node --import`.
 
   The SDK does not report Nest's own exceptions, such as `HttpException`.
   It also does not report an error when the filter gives the response a 4xx status.
