@@ -7,7 +7,7 @@ import {
   type TransformPlugin,
 } from '@sentry/bundler-plugins/rewriter';
 import { createIdResolver, type ResolvedConfig } from 'vite';
-import { collectAgentCandidates, collectClassExportNames, detectAgentClasses } from './agentClass';
+import { collectAgentCandidates, detectAgentClasses, detectExportedClasses, durableObjectNames } from './agentClass';
 import { resolveAlchemyConfig } from './alchemyConfig';
 import { buildOptionsImport, ENV_FALLBACK_OPTIONS_FN, resolveInstrumentFile } from './instrumentFile';
 import { applyAutoInstrumentTransforms, type BaseNode, type ClassWrapperKind, type ProgramBody } from './transform';
@@ -241,14 +241,14 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
     // Only `resolve` is handed over — never `load`: awaiting `load()` from inside a transform
     // hook deadlocks the build, since the module can't finish loading while this transform is
     // still pending. `agentClass` reads sibling modules off disk instead.
-    const agentCandidates = collectAgentCandidates(ast, [
-      ...[...classWrappers].filter(([, kind]) => kind === 'durableObject').map(([name]) => name),
-      ...(config.wrapUnlistedClasses ? collectClassExportNames(ast) : []),
-    ]);
-    const agentClasses =
-      agentCandidates.size > 0
-        ? await detectAgentClasses(ast, normalizedId, agentCandidates, { resolve: plugin?.resolve?.bind(plugin) })
-        : undefined;
+    const resolver = { resolve: plugin?.resolve?.bind(plugin) };
+    if (config.wrapUnlistedClasses) {
+      for (const [name, kind] of await detectExportedClasses(ast, normalizedId, resolver)) {
+        classWrappers.set(name, kind);
+      }
+    }
+    const agentCandidates = collectAgentCandidates(ast, durableObjectNames(classWrappers));
+    const agentClasses = await detectAgentClasses(ast, normalizedId, agentCandidates, resolver);
 
     // A vinext app with `@sentry/nextjs` installed gets `withSentry` of `@sentry/nextjs/cloudflare`.
     const sentryModule =
@@ -278,11 +278,10 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
       {
         classWrappers,
         agentClasses,
-        wrapUnlistedClasses: config.wrapUnlistedClasses,
         optionsFn,
         optionsImport,
         sameWorkerBindings: config.sameWorkerBindings,
-        durableObjectExports: config.durableObjects.map(({ className }) => className),
+        durableObjectExports: durableObjectNames(classWrappers),
         separatelyWrappedModules: workerExports,
         sentryModule,
         workerInfo: { name: config.name, compatibilityDate: config.compatibilityDate },
@@ -405,7 +404,10 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
       if (main && isAbsolute(main)) {
         // Normalize separators so the entry-module comparison holds on Windows.
         entryFilePath = normalizePath(main);
-        instrumentFilePath = resolveInstrumentFile(dirname(main));
+        // Without `main` in an Alchemy app, the entry can be a file of the framework in `node_modules`.
+        instrumentFilePath =
+          resolveInstrumentFile(dirname(main)) ??
+          (result.configPath ? undefined : resolveInstrumentFile(result.configDir));
       } else if (main) {
         entrySpecifier = main;
         configPath = result.configPath;

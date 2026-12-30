@@ -438,13 +438,13 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
   // An Agent is a Durable Object, so wrangler can only ever list it under
   // `durable_objects.bindings` — the base class is what tells the two apart.
   describe('Alchemy app', () => {
-    async function createAlchemyPlugin(files: Record<string, string> = {}) {
+    async function createAlchemyPlugin(files: Record<string, string> = {}, entryName = 'index') {
       const dir = writeTempDir(files);
       const entryPath = join(dir, 'index.ts');
       const plugin = sentryCloudflareAutoInstrumentPlugin();
       await plugin.configResolved({
         root: dir,
-        plugins: [{ name: 'distilled-cloudflare:options', api: { input: () => ({ index: entryPath }) } }],
+        plugins: [{ name: 'distilled-cloudflare:options', api: { input: () => ({ [entryName]: entryPath }) } }],
       });
 
       const ctx = {
@@ -533,6 +533,43 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
           'export { __SENTRY_WRAPPED_MyAgent__ as MyAgent };',
         ].join('\n'),
       );
+    });
+
+    it('wraps a Durable Object that the entry re-exports from another module', async () => {
+      const tx = await createAlchemyPlugin({
+        'counter.ts': [
+          "import { DurableObject } from 'cloudflare:workers';",
+          'export class Counter extends DurableObject {}',
+        ].join('\n'),
+      });
+
+      const result = await tx("export { Counter } from './counter';");
+
+      expect(result.code).toContain('_rpcTracePropagationExports: ["Counter"]');
+      expect(result.code).toContain(
+        '__SENTRY__._INTERNAL_wrapUnlessInstrumented(__SENTRY__.instrumentDurableObjectWithSentry, __SENTRY_OPTIONS__, __SENTRY_REEXPORT_Counter__)',
+      );
+    });
+
+    it('wraps a Workflow whose base class lives in another module', async () => {
+      const tx = await createAlchemyPlugin({
+        'base.ts': [
+          "import { WorkflowEntrypoint } from 'cloudflare:workers';",
+          'export class Base extends WorkflowEntrypoint {}',
+        ].join('\n'),
+      });
+
+      const result = await tx("import { Base } from './base';\nexport class OrderWorkflow extends Base {}");
+
+      expect(result.code).toContain('__SENTRY__.instrumentWorkflowWithSentry(() => undefined, OrderWorkflow)');
+    });
+
+    it('wraps the entry of an app without `main`, which has the name that the framework gives it', async () => {
+      const tx = await createAlchemyPlugin({}, 'server');
+
+      const result = await tx('export default { fetch() {} };');
+
+      expect(result.code).toContain('__SENTRY__.withSentry(');
     });
   });
 

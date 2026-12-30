@@ -25,7 +25,7 @@ import {
 } from '@sentry/bundler-plugins/rewriter';
 import type MagicString from 'magic-string';
 import { DEFAULT_EXPORT, type ExportName, type SameWorkerBinding } from './wranglerConfig';
-import { detectWorkerClasses } from './workerEntrypoint';
+import { detectWorkerEntrypointClasses } from './workerEntrypoint';
 import { stringifyForCodeInjection } from '@sentry/core';
 
 export type { BaseNode, ProgramBody };
@@ -45,10 +45,6 @@ const WORKER_INFO_GLOBAL = '__SENTRY_CLOUDFLARE_WORKER__';
  * (a class extending `WorkerEntrypoint` from `cloudflare:workers`), with the
  * config providing only a fallback for self-bound entrypoints whose base class
  * lives in another module.
- *
- * A Worker that no config file describes has no such names. There, `DurableObject` and
- * `WorkflowEntrypoint` subclasses are detected structurally too (see
- * {@link TransformContext.wrapUnlistedClasses}).
  */
 export type ClassWrapperKind = 'durableObject' | 'agent' | 'workflow' | 'workerEntrypoint';
 
@@ -79,13 +75,6 @@ export interface TransformContext {
    * wrangler, so this upgrades those entries from `durableObject` to `agent`.
    */
   agentClasses?: ReadonlySet<string>;
-  /**
-   * Whether a Durable Object, Agent or Workflow class that `classWrappers` does not list is wrapped. Such a
-   * class is found by its base class.
-   *
-   * @see {@link import('./wranglerConfig').WorkerConfig.wrapUnlistedClasses}
-   */
-  wrapUnlistedClasses?: boolean;
   optionsFn: string;
   /** Import statement prepended when `optionsFn` references a separate module. */
   optionsImport?: string;
@@ -156,28 +145,17 @@ export function applyAutoInstrumentTransforms(
 ): TransformResult | undefined {
   const sameWorkerBindings = ctx.sameWorkerBindings ?? [];
   const durableObjectExports = ctx.durableObjectExports ?? [];
-  const agentClasses = ctx.agentClasses ?? new Set<string>();
-  const detectedClasses = detectWorkerClasses(ast);
-  const wrapUnlistedClasses = ctx.wrapUnlistedClasses ?? false;
-  const isUnlisted = (name: string): boolean => !ctx.classWrappers.has(name);
-  const mayWrapUnlistedDurableObject =
-    wrapUnlistedClasses &&
-    ([...agentClasses].some(isUnlisted) ||
-      [...detectedClasses].some(([name, kind]) => kind === 'durableObject' && isUnlisted(name)));
-  const mergesOptions =
-    sameWorkerBindings.length > 0 || durableObjectExports.length > 0 || mayWrapUnlistedDurableObject;
+  const mergesOptions = sameWorkerBindings.length > 0 || durableObjectExports.length > 0;
   const state: TransformState = {
     rewrite,
     wrappedClasses: new Set<string>(),
     topLevelClasses: collectTopLevelClasses(ast),
     classWrappers: ctx.classWrappers,
-    agentClasses,
-    detectedClasses,
-    wrapUnlistedClasses,
+    agentClasses: ctx.agentClasses ?? new Set<string>(),
+    workerEntrypointClasses: detectWorkerEntrypointClasses(ast),
     // The identifier must be chosen before wrapping, which bindings survive is only known after.
     optionsFn: mergesOptions ? MERGED_OPTIONS_IDENTIFIER : ctx.optionsFn,
     autoWrapped: new Set<ExportName>(),
-    unlistedDurableObjects: new Set<string>(),
     manuallyWrappedLocals: collectManuallyWrappedLocals(ast, Object.values(WRAPPER_METHODS)),
     declaringStatements: collectDeclaringStatements(ast),
   };
@@ -246,12 +224,10 @@ interface TransformState {
   /** Local class names detected as `agents` Agents (see {@link TransformContext.agentClasses}). */
   agentClasses: ReadonlySet<string>;
   /**
-   * Local class names that extend a base class of `cloudflare:workers` in this module → their wrapper kind,
+   * Local class names detected as `WorkerEntrypoint` subclasses in this module,
    * so they can be wrapped without a config entry.
    */
-  detectedClasses: Map<string, ClassWrapperKind>;
-  /** @see {@link TransformContext.wrapUnlistedClasses} */
-  wrapUnlistedClasses: boolean;
+  workerEntrypointClasses: Set<string>;
   optionsFn: string;
   /**
    * Export names wrapped by this transform, so their options can be extended with
@@ -259,8 +235,6 @@ interface TransformState {
    * they keep the options they were wrapped with. `wrappedClasses` counts both.
    */
   autoWrapped: Set<ExportName>;
-  /** Export names of the wrapped Durable Objects and Agents that no config lists. */
-  unlistedDurableObjects: Set<string>;
   /**
    * Top-level bindings already assigned an `instrument*WithSentry(...)` result
    * (`const MyDO = instrumentDurableObjectWithSentry(...)`). Exporting one by
@@ -285,10 +259,7 @@ function buildMergedOptionsDeclaration(
   separatelyWrappedModules: readonly string[],
 ): string {
   const namespaces = separatelyWrappedModules.map((_, index) => `__SENTRY_SEPARATELY_WRAPPED_${index}__`);
-  const exportBindings = [...durableObjectExports, ...state.unlistedDurableObjects].map(name => ({
-    bindingName: name,
-    className: name,
-  }));
+  const exportBindings = durableObjectExports.map(name => ({ bindingName: name, className: name }));
 
   // This module does not have these classes. Only the run time knows if a later transform wrapped them, and a
   // receiver that is not instrumented would get the trace argument as a real argument.
@@ -350,8 +321,7 @@ function buildMergedOptionsDeclaration(
  * Workflows, and provides the self-binding fallback for WorkerEntrypoints whose
  * base class this module can't see. Otherwise a structurally-detected
  * `WorkerEntrypoint` subclass (matched by its *local* name) gets wrapped with
- * `withSentry`. With `wrapUnlistedClasses`, a structurally-detected `DurableObject`
- * or `WorkflowEntrypoint` subclass and a detected Agent get their wrapper too.
+ * `withSentry`.
  *
  * `localName` is the binding **in this module** the export refers to, and must be
  * left undefined for `export { X } from '...'`: there the specifier's name belongs
@@ -368,22 +338,17 @@ function resolveWrapperKind(
   state: TransformState,
 ): ClassWrapperKind | undefined {
   const configured = state.classWrappers.get(exportedName);
-  const isAgent = (localName && state.agentClasses.has(localName)) || state.agentClasses.has(exportedName);
 
-  if (isAgent && (configured === 'durableObject' || (!configured && state.wrapUnlistedClasses))) {
+  if (
+    configured === 'durableObject' &&
+    ((localName && state.agentClasses.has(localName)) || state.agentClasses.has(exportedName))
+  ) {
     return 'agent';
   }
 
   if (configured) return configured;
-
-  const detected = localName ? state.detectedClasses.get(localName) : undefined;
-  return detected === 'workerEntrypoint' || state.wrapUnlistedClasses ? detected : undefined;
-}
-
-function trackUnlistedDurableObject(exportedName: string, kind: ClassWrapperKind, state: TransformState): void {
-  if ((kind === 'durableObject' || kind === 'agent') && !state.classWrappers.has(exportedName)) {
-    state.unlistedDurableObjects.add(exportedName);
-  }
+  if (localName && state.workerEntrypointClasses.has(localName)) return 'workerEntrypoint';
+  return undefined;
 }
 
 /** The `__SENTRY__.<helper>(options, target)` call for a wrapper kind. */
@@ -483,7 +448,6 @@ function wrapInlineClassExport(
 
   state.wrappedClasses.add(className);
   state.autoWrapped.add(className);
-  trackUnlistedDurableObject(className, kind, state);
 }
 
 /**
@@ -543,7 +507,6 @@ function wrapSpecifier(
       const wrappedName = wrapLocalBinding(state.rewrite, localName, localClass, wrapWith(kind, state));
       state.wrappedClasses.add(exportedName);
       state.autoWrapped.add(exportedName);
-      trackUnlistedDurableObject(exportedName, kind, state);
       return `${wrappedName} as ${exportedName}`;
     }
 
@@ -565,6 +528,5 @@ function wrapSpecifier(
   );
   state.wrappedClasses.add(exportedName);
   state.autoWrapped.add(exportedName);
-  trackUnlistedDurableObject(exportedName, kind, state);
   return pair;
 }

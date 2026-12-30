@@ -16,7 +16,10 @@ export function resolveAlchemyConfig(
   const api = plugins?.find(plugin => plugin.name === ALCHEMY_OPTIONS_PLUGIN)?.api as
     | { input?: () => Record<string, unknown> | undefined }
     | undefined;
-  const main = typeof api?.input === 'function' ? api.input()?.index : undefined;
+  const input = (typeof api?.input === 'function' && api.input()) || {};
+  // Without `main` in the Alchemy app, the entry has the name that the framework gave it, such as `server`.
+  const entries = Object.values(input);
+  const main = input.index ?? (entries.length === 1 ? entries[0] : undefined);
   if (typeof main !== 'string') {
     return undefined;
   }
