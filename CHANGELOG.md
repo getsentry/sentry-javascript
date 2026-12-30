@@ -4,6 +4,18 @@
 
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 
+### Important Changes
+
+- **feat(nestjs): Capture errors in catch-all exception filters ([#27932](https://github.com/getsentry/sentry-javascript/pull/27932))**
+
+  `@sentry/nestjs` now reports the errors that reach an exception filter with an empty `@Catch()`, so you can remove `@SentryExceptionCaptured()` from these filters.
+  In an ESM app, keep the decorator if you cannot load `instrument.js` with `node --import`.
+
+  The SDK does not report Nest's own exceptions, such as `HttpException`.
+  It also does not report an error when the filter gives the response a 3xx or 4xx status, or when the filter sends an event itself.
+  The errors that a filter with exception types handles, such as `@Catch(PaymentError)`, are not reported either.
+  To drop the new events, check for the mechanism type `auto.middleware.nestjs.exception_filter` in `beforeSend`.
+
 ## 11.30.0
 
 ### Important Changes
