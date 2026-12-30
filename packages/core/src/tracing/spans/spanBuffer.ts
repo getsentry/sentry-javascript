@@ -1,8 +1,8 @@
 import type { Client } from '../../client';
 import { DEBUG_BUILD } from '../../debug-build';
-import type { SerializedStreamedSpan, Span } from '../../types/span';
+import type { SerializedStreamedSpan } from '../../types/span';
 import { debug } from '../../utils/debug-logger';
-import { spanToJSON } from '../../utils/spanUtils';
+import { getSpanName } from '../../utils/spanUtils';
 import { safeUnref } from '../../utils/timer';
 import { freezeDscOnSpan, getDynamicSamplingContextFromSpan } from '../dynamicSamplingContext';
 import type { SerializedStreamedSpanWithSegmentSpan } from './captureSpan';
@@ -173,19 +173,9 @@ export class SpanBuffer {
     const dsc = getDynamicSamplingContextFromSpan(segmentSpan);
     freezeDscOnSpan(segmentSpan, dsc);
 
-    const currentSegmentNames = new Map<Span, string>();
-    const getCurrentSegmentName = (span: Span): string => {
-      let name = currentSegmentNames.get(span);
-      if (name === undefined) {
-        name = spanToJSON(span).name;
-        currentSegmentNames.set(span, name);
-      }
-      return name;
-    };
-
     const cleanedSpans: SerializedStreamedSpan[] = spans.map(spanJSON => {
       const { _segmentSpan, _segmentNameAtCapture, ...cleanSpanJSON } = spanJSON;
-      refreshSegmentName(cleanSpanJSON, _segmentNameAtCapture, () => getCurrentSegmentName(_segmentSpan));
+      refreshSegmentName(cleanSpanJSON, _segmentNameAtCapture, getSpanName(_segmentSpan));
       return cleanSpanJSON;
     });
 
@@ -220,14 +210,13 @@ export class SpanBuffer {
 function refreshSegmentName(
   spanJSON: SerializedStreamedSpan,
   segmentNameAtCapture: string | undefined,
-  getCurrentSegmentName: () => string,
+  currentSegmentName: string,
 ): void {
   const segmentNameAttribute = spanJSON.attributes[SENTRY_SEGMENT_NAME];
   if (segmentNameAtCapture === undefined || segmentNameAttribute?.value !== segmentNameAtCapture) {
     return;
   }
 
-  const currentSegmentName = getCurrentSegmentName();
   if (currentSegmentName !== segmentNameAtCapture) {
     spanJSON.attributes[SENTRY_SEGMENT_NAME] = { ...segmentNameAttribute, value: currentSegmentName };
   }

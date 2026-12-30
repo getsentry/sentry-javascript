@@ -226,6 +226,14 @@ export function spanToStaticSpanJSON(span: Span): SpanJSON {
 }
 
 /**
+ * Get the name of a span. Use this instead of `spanToJSON(span).name`, which copies all attributes.
+ */
+export function getSpanName(span: Span & { _name?: string; name?: string }): string {
+  // `SentrySpan` has `_name`, OpenTelemetry spans have `name`
+  return span._name || span.name || '';
+}
+
+/**
  * Convert a span to a JSON representation.
  */
 export function spanToJSON(span: Span): StreamedSpanJSON {
