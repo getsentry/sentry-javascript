@@ -107,10 +107,9 @@ export const SEMANTIC_ATTRIBUTE_USER_IP_ADDRESS = 'user.ip_address';
 export const SEMANTIC_ATTRIBUTE_USER_USERNAME = 'user.name';
 
 /**
- * A custom span name set by users guaranteed to be taken over any automatically
- * inferred name. This attribute is removed before the span is sent.
+ * @deprecated This is no longer set or read by the SDK and will be removed in v12.
  *
- * @internal only meant for internal SDK usage
+ * @internal
  * @hidden
  */
 export const SEMANTIC_ATTRIBUTE_SENTRY_CUSTOM_SPAN_NAME = 'sentry.custom_span_name';

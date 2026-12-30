@@ -8,7 +8,6 @@ import {
   SENTRY_OP,
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
-import { SEMANTIC_ATTRIBUTE_SENTRY_CUSTOM_SPAN_NAME } from '../semanticAttributes';
 import type { Client } from '../client';
 import type { TransactionEvent } from '../types/event';
 import type { SpanLink } from '../types/link';
@@ -481,18 +480,6 @@ export class SentrySpan implements Span {
 
     const source = this._attributes[SENTRY_SEGMENT_NAME_SOURCE];
 
-    // remove internal root span attributes we don't need to send.
-    /* eslint-disable @typescript-eslint/no-dynamic-delete */
-    delete this._attributes[SEMANTIC_ATTRIBUTE_SENTRY_CUSTOM_SPAN_NAME];
-    let hasGenAiSpans = false;
-    spans.forEach(span => {
-      delete span.data[SEMANTIC_ATTRIBUTE_SENTRY_CUSTOM_SPAN_NAME];
-      if (span.op?.startsWith('gen_ai.')) {
-        hasGenAiSpans = true;
-      }
-    });
-    // eslint-enabled-next-line @typescript-eslint/no-dynamic-delete
-
     const transaction: TransactionEvent = {
       contexts: {
         trace: spanToTransactionTraceContext(this),
@@ -511,7 +498,7 @@ export class SentrySpan implements Span {
         capturedSpanScope,
         capturedSpanIsolationScope,
         dynamicSamplingContext: getDynamicSamplingContextFromSpan(this),
-        hasGenAiSpans,
+        hasGenAiSpans: spans.some(span => span.op?.startsWith('gen_ai.')),
       },
       request: normalizedRequest,
       ...(source && {
