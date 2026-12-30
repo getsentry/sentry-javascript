@@ -25,12 +25,19 @@ function defaultErrorHandler({ kind, error }: SentryHandleClientErrorInput): voi
   });
 }
 
+const sentryErrorHandlers = new WeakSet<object>();
+
 /**
  * Wrapper for the SvelteKit error handler that sends the error to Sentry.
+ * A handler it already wrapped is returned as it is.
  *
  * @param handleError The original SvelteKit error handler.
  */
 export function handleErrorWithSentry<T extends AnyErrorHandler = SentryHandleClientError>(handleError?: T): T {
+  if (handleError && sentryErrorHandlers.has(handleError)) {
+    return handleError;
+  }
+
   const errorHandler = (handleError ?? defaultErrorHandler) as ClientErrorHandler;
 
   const sentryErrorHandler = (input: SentryHandleClientErrorInput): unknown => {
@@ -47,6 +54,8 @@ export function handleErrorWithSentry<T extends AnyErrorHandler = SentryHandleCl
 
     return errorHandler(input);
   };
+
+  sentryErrorHandlers.add(sentryErrorHandler);
 
   // Returning `T` (the caller's own hook type) is what keeps the result assignable to
   // `HandleClientError` on both SvelteKit 2 and 3. The wrapper itself is written against our
