@@ -191,4 +191,28 @@ describe('Google GenAI integration', () => {
       });
     },
   );
+
+  createEsmAndCjsTests(
+    __dirname,
+    'scenario.mjs',
+    'instrument.mjs',
+    (createRunner, test) => {
+      test('creates one span per call on 0.10.0', async () => {
+        await createRunner()
+          .expect({
+            span: container => {
+              const spans = container.items.filter(span => span.attributes[SENTRY_ORIGIN]?.value === EXPECTED_ORIGIN);
+              expect(spans.map(span => [span.name, span.status]).sort()).toEqual([
+                ['chat gemini-1.5-pro', 'ok'],
+                ['generate_content error-model', 'error'],
+                ['generate_content gemini-1.5-flash', 'ok'],
+              ]);
+            },
+          })
+          .start()
+          .completed();
+      });
+    },
+    { additionalDependencies: { '@google/genai': '0.10.0' } },
+  );
 });

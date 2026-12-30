@@ -80,8 +80,8 @@ export class SentryCliAdapter {
 
   /**
    * Associate commits with a release. Translates the plugin's {@link SetCommitsOptions} `auto` /
-   * `repo`+`commit` union into the flags accepted by `sentry release set-commits`. The old CLI's
-   * `ignoreMissing`/`ignoreEmpty` toggles have no equivalent flag on the new CLI; the caller's
+   * `repo`+`commit` union into the flags accepted by `sentry release set-commits`. The deprecated
+   * `ignoreMissing`/`ignoreEmpty` have no equivalent flag on the CLI; the caller's
    * `shouldNotThrowOnFailure` handling swallows the failures, for example a build without a git checkout.
    *
    * `auto: true` runs `set-commits` without a mode flag, not with `--auto`. Without a flag, the CLI

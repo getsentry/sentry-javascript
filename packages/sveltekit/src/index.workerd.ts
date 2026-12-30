@@ -1,4 +1,4 @@
-import type { CloudflareOptions } from '@sentry/cloudflare';
+import { _INTERNAL_getFinalOptions as getFinalOptions, type CloudflareOptions } from '@sentry/cloudflare';
 import * as cloudflareWorkers from 'cloudflare:workers';
 import type { Handle } from './server-common/handleTypes';
 import { setCloudflareExecutionContextFallback } from './server-common/utils';
@@ -27,5 +27,7 @@ export function initCloudflareSentryHandle(options: CloudflareOptions): Handle {
     typeof cloudflareWorkers.waitUntil === 'function' ? { waitUntil: cloudflareWorkers.waitUntil } : undefined,
   );
 
-  return initWorkerSentryHandle(options);
+  const { release } = getFinalOptions(options, cloudflareWorkers.env);
+
+  return initWorkerSentryHandle({ ...options, release });
 }

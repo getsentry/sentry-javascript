@@ -43,6 +43,7 @@ test('captures a server load error thrown in the Worker', async ({ page }) => {
     mechanism: expect.objectContaining({ handled: false }),
   });
   expect(errorEvent.sdk?.name).toBe('sentry.javascript.sveltekit');
+  expect(errorEvent.release).toMatch(/^[a-f0-9-]{36}$/);
 });
 
 // `handleError` runs after `wrapRequestHandler` has already returned for streamed responses, so it

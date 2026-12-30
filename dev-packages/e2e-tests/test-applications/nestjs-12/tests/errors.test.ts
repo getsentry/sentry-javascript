@@ -158,6 +158,37 @@ test('Global exception filter registered in main module is applied and exception
   expect(errorEventOccurred).toBe(false);
 });
 
+const CATCH_ALL_FILTER_MECHANISM = { handled: false, type: 'auto.middleware.nestjs.exception_filter' };
+
+[
+  { status: 501, sends: 'one event', mechanisms: [CATCH_ALL_FILTER_MECHANISM] },
+  { status: 302, sends: 'one event', mechanisms: [CATCH_ALL_FILTER_MECHANISM] },
+  { status: 404, sends: 'no event', mechanisms: [] },
+].forEach(({ status, sends, mechanisms }) => {
+  test(`Sends ${sends} to Sentry for an error that a catch-all filter answers with a ${status} status`, async ({
+    baseURL,
+  }) => {
+    const capturedMechanisms: unknown[] = [];
+
+    const nextErrorPromise = waitForError(APP_NAME, event => {
+      const exception = event.exception?.values?.[0];
+      if (exception?.value === `This is an exception that a catch-all filter answers with ${status}`) {
+        capturedMechanisms.push(exception.mechanism);
+      }
+      return exception?.value === `This is an exception with id after-catch-all-filter-${status}`;
+    });
+
+    const response = await fetch(`${baseURL}/example-exception-catch-all-filter/${status}`, { redirect: 'manual' });
+    expect(response.status).toBe(status);
+
+    await fetch(`${baseURL}/flush`);
+    await fetch(`${baseURL}/test-exception/after-catch-all-filter-${status}`);
+    await nextErrorPromise;
+
+    expect(capturedMechanisms).toEqual(mechanisms);
+  });
+});
+
 test('Local exception filter registered in main module is applied and exception is not sent to Sentry', async ({
   baseURL,
 }) => {

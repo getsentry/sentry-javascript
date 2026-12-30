@@ -166,6 +166,22 @@ export function completeSpanWithResults(
 }
 
 /**
+ * Ends the span of a request that the client cancelled, as the server sends no response for it
+ * @param transport - MCP transport instance
+ * @param requestId - Identifier of the cancelled request
+ */
+export function cancelSpanForRequest(transport: MCPTransport, requestId: RequestId): void {
+  // Look up without creating, so a cancel for an unknown session does not add a map.
+  const spanMap = transport.sessionId ? sessionToSpanMap.get(transport.sessionId) : statelessSpanMap.get(transport);
+  const spanData = spanMap?.get(requestId);
+  if (spanData) {
+    spanData.span.setStatus({ code: SPAN_STATUS_ERROR, message: 'cancelled' });
+    spanData.span.end();
+    spanMap?.delete(requestId);
+  }
+}
+
+/**
  * Cleans up pending spans for a specific transport (when that transport closes)
  * @param transport - MCP transport instance
  */

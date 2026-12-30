@@ -14,6 +14,8 @@ const DEPRECATED_AUTO_INSTRUMENT_OPTIONS = [
   ['autoInstrumentAppDirectory', 'appDirectory'],
 ] as const;
 
+let warnedAboutTreeshake = false;
+
 /**
  * Wraps a user's Next.js config and applies Sentry build-time behavior (instrumentation + sourcemap upload).
  *
@@ -41,6 +43,15 @@ export function withSentryConfig<C>(nextConfig?: C, sentryBuildOptions: SentryBu
         );
       }
     }
+  }
+
+  // TODO(v12): remove along with the deprecated option
+  // oxlint-disable-next-line typescript/no-deprecated
+  if (sentryBuildOptions.webpack?.treeshake !== undefined && !warnedAboutTreeshake) {
+    warnedAboutTreeshake = true;
+    logWarning(
+      '[@sentry/nextjs] `webpack.treeshake` is deprecated and will be removed in the next major version. Use `bundleSizeOptimizations` instead.',
+    );
   }
 
   const castNextConfig = (nextConfig as NextConfig) || {};

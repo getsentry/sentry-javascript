@@ -4,7 +4,7 @@ import { captureStorageEvents } from './captureStorageEvents';
 import { captureTracingEvents } from './captureTracingEvents';
 import type { NitroShouldHandleError, NitroShouldHandleTaskError } from './nitroTypes';
 import { captureServerTimingHeaders } from './setServerTimingHeaders';
-import { INTEGRATION_NAME } from './utils';
+import { INTEGRATION_NAME, SCHEDULED_TASKS_INTEGRATION_NAME } from './utils';
 
 export interface NitroIntegrationOptions {
   /**
@@ -23,7 +23,7 @@ export interface NitroIntegrationOptions {
   serverTiming?: boolean;
 
   /**
-   * Create cache spans for unstorage operations.
+   * Create cache spans for `unstorage` operations, and for cached functions and handlers.
    *
    * @default true
    */
@@ -108,6 +108,9 @@ const _nitroIntegration = ((options: NitroIntegrationOptions = {}) => {
     getShouldHandleError() {
       return shouldHandleError;
     },
+    isStorageEnabled() {
+      return storage;
+    },
     getShouldHandleTaskError() {
       return shouldHandleTaskError;
     },
@@ -119,3 +122,15 @@ const _nitroIntegration = ((options: NitroIntegrationOptions = {}) => {
  * server traces in the browser. Errors are captured by the Nitro plugin of `@sentry/nitro` or `@sentry/nuxt`.
  */
 export const nitroIntegration = /* @__PURE__ */ defineIntegration(_nitroIntegration);
+
+const _nitroScheduledTasksIntegration = (() => ({
+  name: SCHEDULED_TASKS_INTEGRATION_NAME,
+})) satisfies IntegrationFn;
+
+/**
+ * Sends Sentry Crons check-ins for scheduled Nitro tasks (Nitro 2 and 3), using the task name as the monitor slug.
+ * Add this integration to the server SDK's integrations to opt in to scheduled-task monitoring.
+ *
+ * @experimental
+ */
+export const nitroScheduledTasksIntegration = /* @__PURE__ */ defineIntegration(_nitroScheduledTasksIntegration);

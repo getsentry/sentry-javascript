@@ -15,12 +15,16 @@
     "test:build:manual-upload": "E2E_VARIANT=manual-upload pnpm test:build",
     "test:assert:manual-upload": "E2E_VARIANT=manual-upload pnpm test:assert",
     "test:build:delete-all": "E2E_VARIANT=delete-all pnpm test:build",
-    "test:assert:delete-all": "E2E_VARIANT=delete-all pnpm test:assert"
+    "test:assert:delete-all": "E2E_VARIANT=delete-all pnpm test:assert",
+    "test:build:cloudflare": "E2E_VARIANT=cloudflare pnpm test:build",
+    "test:assert:cloudflare": "E2E_VARIANT=cloudflare pnpm test:assert"
   },
   "dependencies": {
+    "@astrojs/cloudflare": "^15.0.1",
     "@astrojs/node": "^11.1.4",
     "@sentry/astro": "file:../../packed/sentry-astro-packed.tgz",
-    "astro": "^7.2.8"
+    "@sentry/cloudflare": "file:../../packed/sentry-cloudflare-packed.tgz",
+    "astro": "^7.5.0"
   },
   "devDependencies": {
     "@sentry-internal/test-utils": "file:../../packed/sentry-internal-test-utils-packed.tgz",
@@ -47,6 +51,11 @@
         "build-command": "pnpm test:build:delete-all",
         "assert-command": "pnpm test:assert:delete-all",
         "label": "astro-7-sourcemaps (delete all)"
+      },
+      {
+        "build-command": "pnpm test:build:cloudflare",
+        "assert-command": "pnpm test:assert:cloudflare",
+        "label": "astro-7-sourcemaps (cloudflare)"
       }
     ]
   }

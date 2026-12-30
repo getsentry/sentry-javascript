@@ -30,12 +30,12 @@ test.describe('Cache Instrumentation', () => {
 
     const getCacheKey = (span: (typeof allCacheSpans)[number]) => span.attributes[SEMANTIC_ATTRIBUTE_CACHE_KEY]?.value;
 
-    // getItem spans for cachedFunction - should have both cache miss and cache hit
-    const getItemSpans = findSpansByMethod('getItem');
-    expect(getItemSpans.length).toBeGreaterThan(0);
+    // get spans for cachedFunction - should have both cache miss and cache hit
+    const getSpans = findSpansByMethod('get');
+    expect(getSpans.length).toBeGreaterThan(0);
 
     // Find cache miss (first call to getCachedUser('123'))
-    const cacheMissSpan = getItemSpans.find(
+    const cacheMissSpan = getSpans.find(
       span =>
         typeof getCacheKey(span) === 'string' &&
         (getCacheKey(span) as string).includes('user:123') &&
@@ -46,11 +46,12 @@ test.describe('Cache Instrumentation', () => {
       'sentry.op': { type: 'string', value: 'cache.get' },
       'sentry.origin': { type: 'string', value: 'auto.cache.nitro' },
       [SEMANTIC_ATTRIBUTE_CACHE_HIT]: { type: 'boolean', value: false },
-      'db.operation.name': { type: 'string', value: 'getItem' },
+      'db.operation.name': { type: 'string', value: 'get' },
+      'db.system.name': { type: 'string', value: 'memory' },
     });
 
     // Find cache hit (second call to getCachedUser('123'))
-    const cacheHitSpan = getItemSpans.find(
+    const cacheHitSpan = getSpans.find(
       span =>
         typeof getCacheKey(span) === 'string' &&
         (getCacheKey(span) as string).includes('user:123') &&
@@ -61,31 +62,33 @@ test.describe('Cache Instrumentation', () => {
       'sentry.op': { type: 'string', value: 'cache.get' },
       'sentry.origin': { type: 'string', value: 'auto.cache.nitro' },
       [SEMANTIC_ATTRIBUTE_CACHE_HIT]: { type: 'boolean', value: true },
-      'db.operation.name': { type: 'string', value: 'getItem' },
+      'db.operation.name': { type: 'string', value: 'get' },
+      'db.system.name': { type: 'string', value: 'memory' },
     });
 
-    // setItem spans for cachedFunction - when cache miss occurs, value is set
-    const setItemSpans = findSpansByMethod('setItem');
-    expect(setItemSpans.length).toBeGreaterThan(0);
+    // set spans for cachedFunction - when cache miss occurs, value is set
+    const setSpans = findSpansByMethod('set');
+    expect(setSpans.length).toBeGreaterThan(0);
 
-    const cacheSetSpan = setItemSpans.find(
+    const cacheSetSpan = setSpans.find(
       span => typeof getCacheKey(span) === 'string' && (getCacheKey(span) as string).includes('user:123'),
     );
     expect(cacheSetSpan).toBeDefined();
     expect(cacheSetSpan?.attributes).toMatchObject({
       'sentry.op': { type: 'string', value: 'cache.put' },
       'sentry.origin': { type: 'string', value: 'auto.cache.nitro' },
-      'db.operation.name': { type: 'string', value: 'setItem' },
+      'db.operation.name': { type: 'string', value: 'set' },
+      'db.system.name': { type: 'string', value: 'memory' },
     });
 
     // Spans for different cached functions
-    const dataKeySpans = getItemSpans.filter(
+    const dataKeySpans = getSpans.filter(
       span => typeof getCacheKey(span) === 'string' && (getCacheKey(span) as string).includes('data:test-key'),
     );
     expect(dataKeySpans.length).toBeGreaterThan(0);
 
     // Spans for cachedHandler
-    const cachedHandlerSpans = getItemSpans.filter(
+    const cachedHandlerSpans = getSpans.filter(
       span => typeof getCacheKey(span) === 'string' && (getCacheKey(span) as string).includes('cachedHandler'),
     );
     expect(cachedHandlerSpans.length).toBeGreaterThan(0);

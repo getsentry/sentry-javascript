@@ -96,6 +96,12 @@ export default configs.map(config =>
             groups: [
               // Keep runtime detection separate so orchestrion/config doesn't load the AI integrations.
               { name: 'runtime-detection', test: /[\\/]src[\\/]orchestrion[\\/]detect\.ts$/ },
+              // Co-locate the shared cron state and debug flag to keep @sentry/node's ESM startup within
+              // the 10-file-per-package budget tested by bundler-tests/tests/startup.test.ts.
+              {
+                name: 'shared-runtime',
+                test: /[\\/]src[\\/](debug-build|utils[\\/]vercelCronMonitoring)\.ts$/,
+              },
               // Claim shared dependencies before Mastra so other integrations don't pull in
               // the observability provider that Cloudflare injects into the Mastra chunk.
               {

@@ -1,4 +1,5 @@
 import { Controller, Get, Param } from '@nestjs/common';
+import { flush } from '@sentry/nestjs';
 import { AppService } from './app.service';
 
 @Controller()
@@ -18,5 +19,10 @@ export class AppController {
   @Get('test-expected-500-exception/:id')
   async testExpected500Exception(@Param('id') id: string) {
     return this.appService.testExpected500Exception(id);
+  }
+
+  @Get('flush')
+  async flush() {
+    await flush();
   }
 }

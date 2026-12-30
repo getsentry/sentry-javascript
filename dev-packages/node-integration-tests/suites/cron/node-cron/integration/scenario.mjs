@@ -15,11 +15,22 @@ const task = cron.schedule(
   { name: 'my-cron-job', timezone: 'America/New_York' },
 );
 
-// Run the tasks by hand. Their schedules can't fire during the test.
-excluded
-  .execute()
-  .then(() => unnamed.execute())
-  .then(() => task.execute())
-  .then(() => task.execute());
+// Run a task by hand. Its schedule can't fire during the test. node-cron 3 only has `now()`.
+async function runTask(cronTask) {
+  try {
+    await (cronTask.execute ? cronTask.execute() : cronTask.now());
+  } catch {
+    // The second run of the monitored task throws.
+  }
+}
+
+async function run() {
+  await runTask(excluded);
+  await runTask(unnamed);
+  await runTask(task);
+  await runTask(task);
+}
+
+run();
 
 setTimeout(() => process.exit(), 10_000);

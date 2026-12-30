@@ -1,5 +1,17 @@
 import type { Span } from '@sentry/core';
-import { getActiveSpan, isThenable, startInactiveSpan, startSpan, startSpanManual, withActiveSpan } from '@sentry/core';
+import {
+  captureException,
+  getActiveSpan,
+  handleCallbackErrors,
+  isObjectLike,
+  isThenable,
+  startInactiveSpan,
+  startSpan,
+  startSpanManual,
+  withActiveSpan,
+} from '@sentry/core';
+import type { ReflectWithMetadata } from '../helpers';
+import { filterReportsExceptions, isExpectedError } from '../helpers';
 import type { AnyFn } from './helpers';
 import type { Observable } from '../observable';
 import { instrumentObservable } from '../observable';
@@ -287,11 +299,55 @@ export function patchResolvedEnhancer(
     ) as InjectableTarget['prototype']['intercept'];
   }
 }
+// `@nestjs/common`'s metadata key for the exception types that `@Catch()` names.
+const FILTER_CATCH_EXCEPTIONS = '__filterCatchExceptions__';
+
+/**
+ * Whether Nest gives each exception to `filter`, because its `@Catch()` names no types.
+ * Reads the types where Nest does: Nest >=11.2 first looks at the prototype, older versions only at the class.
+ */
+function isCatchAllFilter(filter: unknown): boolean {
+  const R = Reflect as ReflectWithMetadata;
+  if (!isObjectLike(filter) || typeof R.getMetadata !== 'function') {
+    return false;
+  }
+  const proto: unknown = Object.getPrototypeOf(filter);
+  const ctor: unknown = filter.constructor;
+  const exceptionTypes =
+    (isObjectLike(proto) ? R.getMetadata(FILTER_CATCH_EXCEPTIONS, proto) : undefined) ??
+    (typeof ctor === 'function' ? R.getMetadata(FILTER_CATCH_EXCEPTIONS, ctor) : undefined);
+  return Array.isArray(exceptionTypes) && exceptionTypes.length === 0;
+}
+
+// The hosts of the exceptions that the SDK reports in a catch-all filter. Nest makes a new host for each exception.
+// The SDK uses the host, because it cannot mark a thrown primitive as captured.
+const catchAllFilterHosts = new WeakSet<object>();
+
+/**
+ * Whether the SDK reports the exception of `host` in a catch-all filter. The default filters of Nest then skip it
+ * when they get it too (`super.catch()`, or a filter that returns nothing).
+ */
+export function isCatchAllFilterHost(host: unknown): boolean {
+  return isObjectLike(host) && catchAllFilterHosts.has(host);
+}
+
+// Partial extract of Nest's `ArgumentsHost`.
+interface MinimalArgumentsHost {
+  getType?: () => unknown;
+  switchToHttp?: () => { getResponse?: () => { statusCode?: unknown } | undefined } | undefined;
+}
+
+function getHttpStatus(host: MinimalArgumentsHost): unknown {
+  return host.getType?.() === 'http' ? host.switchToHttp?.()?.getResponse?.()?.statusCode : undefined;
+}
 
 /**
  * Patch an exception filter's prototype `catch` so each invocation opens an
- * `exception_filter` span. The runtime guard (exception + host present) avoids
- * false positives.
+ * `exception_filter` span. The runtime guard (host present) avoids false
+ * positives.
+ *
+ * A catch-all filter (empty `@Catch()`) also reports the exception, because the default filters of Nest do not
+ * get it.
  */
 export function patchCatchTarget(target: CatchTarget): void {
   const proto = target?.prototype;
@@ -305,13 +361,39 @@ export function patchCatchTarget(target: CatchTarget): void {
   }
   proto.catch = createMethodProxy(proto.catch, {
     apply: (originalCatch, thisArg, args) => {
-      const [exception, host] = args as unknown[];
-      if (!exception || !host) {
+      const [exception, host] = args as [unknown, MinimalArgumentsHost | undefined];
+      if (!isObjectLike(host)) {
         return originalCatch.apply(thisArg, args);
       }
-      return startSpan(getMiddlewareSpanOptions(target, undefined, 'exception_filter'), () =>
-        originalCatch.apply(thisArg, args),
-      );
+      return startSpan(getMiddlewareSpanOptions(target, undefined, 'exception_filter'), () => {
+        // Only the outermost catch-all filter reports, and only an error that is not expected. For an expected one,
+        // the default filters of Nest keep their report, because the filter can give them another error.
+        if (!isCatchAllFilter(thisArg) || isExpectedError(exception) || catchAllFilterHosts.has(host)) {
+          return originalCatch.apply(thisArg, args);
+        }
+        catchAllFilterHosts.add(host);
+        const statusBeforeFilter = getHttpStatus(host);
+
+        // Reports after the filter ran: the response status is then known, and an event that the filter sends for
+        // the exception itself is kept, because the SDK does not send a captured exception again.
+        return handleCallbackErrors(
+          () => originalCatch.apply(thisArg, args),
+          () => {},
+          () => {
+            const status = getHttpStatus(host);
+            // A 4xx answer marks an expected error. A status from before the filter is the answer of the handler.
+            const isAnswered4xx =
+              typeof status === 'number' && status >= 400 && status < 500 && status !== statusBeforeFilter;
+            // With `@SentryExceptionCaptured()`, the decorator reports the exception.
+            if (isAnswered4xx || filterReportsExceptions(thisArg)) {
+              return;
+            }
+            captureException(exception, {
+              mechanism: { handled: false, type: 'auto.middleware.nestjs.exception_filter' },
+            });
+          },
+        );
+      });
     },
   }) as CatchTarget['prototype']['catch'];
 }

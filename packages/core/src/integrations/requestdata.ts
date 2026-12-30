@@ -27,6 +27,7 @@ import {
   URL_QUERY,
   USER_IP_ADDRESS,
   HTTP_REQUEST_BODY_DATA,
+  HTTP_REQUEST_HEADER_KEY_BASE,
   HTTP_REQUEST_METHOD,
 } from '@sentry/conventions/attributes';
 
@@ -54,6 +55,8 @@ type ResolvedRequestDataOptions = {
 };
 
 const INTEGRATION_NAME = 'RequestData' as const;
+
+const COOKIE_HEADER_ATTRIBUTE = `${HTTP_REQUEST_HEADER_KEY_BASE}.cookie`;
 
 const _requestDataIntegration = ((options: RequestDataIntegrationOptions = {}) => {
   function resolveRequestDataOptions(client: Client): ResolvedRequestDataOptions {
@@ -225,7 +228,8 @@ function addNormalizedRequestDataToSpan(
   include: RequestDataIncludeOptions,
   dataCollection: ResolvedDataCollection,
 ): void {
-  const requestData = extractNormalizedRequestData(normalizedRequest, include);
+  const missingRequestData = getMissingRequestDataForSpan(normalizedRequest, span.attributes);
+  const requestData = extractNormalizedRequestData(missingRequestData, include);
   const attributes: Record<string, unknown> = {};
 
   if (requestData.url) {
@@ -247,15 +251,15 @@ function addNormalizedRequestDataToSpan(
   if (include.cookies) {
     // Cookies are not serialized to a string and re-parsed: a decoded value could contain ";" and
     // split into a second, differently named cookie that escapes the denylist.
-    const cookieHeader = normalizedRequest.headers?.cookie;
-    const cookiePairs = normalizedRequest.cookies
-      ? Object.entries(normalizedRequest.cookies)
+    const cookieHeader = missingRequestData.headers?.cookie;
+    const cookiePairs = missingRequestData.cookies
+      ? Object.entries(missingRequestData.cookies)
       : cookieHeader
         ? parseCookieHeader(cookieHeader, 'cookie')
         : [];
     if (cookiePairs.length > 0) {
       safeSetSpanJSONAttributes(span, {
-        'http.request.header.cookie': filterCookiePairs(cookiePairs, dataCollection.cookies),
+        [COOKIE_HEADER_ATTRIBUTE]: filterCookiePairs(cookiePairs, dataCollection.cookies),
       });
     }
   }
@@ -278,6 +282,34 @@ function addNormalizedRequestDataToSpan(
       safeSetSpanJSONAttributes(span, { [USER_IP_ADDRESS]: ip });
     }
   }
+}
+
+/**
+ * Returns the request data that the span has no attributes for yet.
+ *
+ * Existing span attributes win over request data, and `http.server` spans get most of theirs when they start.
+ * Leaving those out up front avoids parsing and filtering values that would be dropped.
+ */
+function getMissingRequestDataForSpan(
+  normalizedRequest: RequestEventData,
+  spanAttributes: StreamedSpanJSON['attributes'] = {},
+): RequestEventData {
+  const { url, query_string, cookies, headers = {} } = normalizedRequest;
+  const missingHeaders: RequestEventData['headers'] = {};
+
+  for (const key of Object.keys(headers)) {
+    if (!(`${HTTP_REQUEST_HEADER_KEY_BASE}.${key.toLowerCase()}` in spanAttributes)) {
+      missingHeaders[key] = headers[key] as string;
+    }
+  }
+
+  return {
+    ...normalizedRequest,
+    url: URL_FULL in spanAttributes ? undefined : url,
+    query_string: URL_QUERY in spanAttributes ? undefined : query_string,
+    cookies: COOKIE_HEADER_ATTRIBUTE in spanAttributes ? undefined : cookies,
+    headers: missingHeaders,
+  };
 }
 
 function extractNormalizedRequestData(

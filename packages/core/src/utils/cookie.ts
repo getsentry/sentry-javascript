@@ -28,6 +28,7 @@
  * SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
  */
 
+import { arrayify } from './array';
 import { FILTERED_VALUE } from './data-collection/filtering-snippets';
 
 /** A cookie's name and raw value. A nameless cookie (RFC 6265bis) has the name `''`. */
@@ -42,7 +43,7 @@ export type CookiePair = [name: string, value: string];
 export function parseCookieHeader(value: string | string[], headerName: 'cookie' | 'set-cookie'): CookiePair[] {
   // Set-Cookie: one cookie per header, followed by attributes ("name=value; HttpOnly; Secure")
   // Cookie: multiple cookies separated by ";" (the space after ";" is not guaranteed on the wire)
-  const segments = (Array.isArray(value) ? value : [value]).flatMap(headerValue => {
+  const segments = arrayify(value).flatMap(headerValue => {
     if (typeof headerValue !== 'string') {
       return [];
     }

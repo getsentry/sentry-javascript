@@ -5,6 +5,7 @@ import type { Event, EventHint } from './types/event';
 import type { Integration, IntegrationFn } from './types/integration';
 import type { CoreOptions } from './types/options';
 import type { StreamedSpanJSON } from './types/span';
+import { arrayify } from './utils/array';
 import { debug } from './utils/debug-logger';
 import { isPlainObject } from './utils/is';
 
@@ -61,7 +62,7 @@ export function getIntegrationsToSetup(
     integrations = [...defaultIntegrations, ...userIntegrations];
   } else if (typeof userIntegrations === 'function') {
     const resolvedUserIntegrations = userIntegrations(defaultIntegrations);
-    integrations = Array.isArray(resolvedUserIntegrations) ? resolvedUserIntegrations : [resolvedUserIntegrations];
+    integrations = arrayify(resolvedUserIntegrations);
   } else {
     integrations = defaultIntegrations;
   }

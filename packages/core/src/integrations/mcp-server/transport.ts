@@ -15,6 +15,7 @@ import { fill } from '../../utils/object';
 import { safeCallback } from '../../utils/safeCallback';
 import {
   applyResponseToSpan,
+  cancelSpanForRequest,
   cleanupPendingSpansForTransport,
   completeSpanWithResults,
   storeSpanForRequest,
@@ -167,6 +168,16 @@ export function wrapTransportOnMessage(
         }
 
         if (notification) {
+          if (notification.method === 'notifications/cancelled') {
+            const cancelledRequestId = notification.params?.requestId;
+            // MCP SDK v1 ignores a cancel with a falsy id and still sends the response.
+            if (
+              cancelledRequestId &&
+              (typeof cancelledRequestId === 'string' || typeof cancelledRequestId === 'number')
+            ) {
+              cancelSpanForRequest(transport, cancelledRequestId);
+            }
+          }
           const resolvedOptions = resolveMcpOptions(options);
           const callOriginal = (): unknown =>
             (originalOnMessage as (...args: unknown[]) => unknown).call(this, notification, extra);
