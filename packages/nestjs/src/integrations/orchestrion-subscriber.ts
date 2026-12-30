@@ -178,7 +178,7 @@ function subscribeDefaultFilterChannel(
         if (
           isExpectedError(exception) ||
           filterReportsExceptions(data.self) ||
-          isInCatchAllFilterFor(exception) ||
+          isInCatchAllFilterFor(data.arguments) ||
           data.arguments.some(isHostReportedByCatchAllFilter) ||
           shouldIgnore(data.self, exception)
         ) {

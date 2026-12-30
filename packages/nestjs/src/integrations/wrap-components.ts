@@ -232,17 +232,20 @@ function isCatchAllFilter(filter: object): boolean {
   return Array.isArray(exceptionTypes) && exceptionTypes.length === 0;
 }
 
-// The scope metadata key for the exception that a catch-all filter handles at the moment.
-const CATCH_ALL_FILTER_EXCEPTION = 'nestCatchAllFilterException';
+// The scope metadata key for the `catch` call of a catch-all filter that runs at the moment.
+const CATCH_ALL_FILTER_CALL = 'nestCatchAllFilterCall';
 
 /**
- * Whether this code runs in the `catch` call of a catch-all filter that handles `exception`. The SDK reports the
- * exception when that call ends. Until then, nothing else reports it: not the default filter of Nest
- * (`super.catch()`), and not a second catch-all filter that the first one calls.
+ * Whether this code runs in the `catch` call of a catch-all filter, and a call with `args` is for the same exception:
+ * it has the same host, or the same exception. A filter can give `super.catch()` a new error, and the hook on the
+ * WebSocket default filter gets no host, so the check uses both.
+ *
+ * The SDK reports the exception when the `catch` call of the filter ends. Until then, nothing else reports it: not
+ * the default filter of Nest (`super.catch()`), and not a second catch-all filter that the first one calls.
  */
-export function isInCatchAllFilterFor(exception: unknown): boolean {
-  const handled = getCurrentScope().getScopeData().sdkProcessingMetadata[CATCH_ALL_FILTER_EXCEPTION];
-  return isObjectLike(handled) && handled.exception === exception;
+export function isInCatchAllFilterFor(args: unknown[]): boolean {
+  const call = getCurrentScope().getScopeData().sdkProcessingMetadata[CATCH_ALL_FILTER_CALL];
+  return isObjectLike(call) && (args.includes(call.host) || args.includes(call.exception));
 }
 
 // The hosts whose exception the SDK reported in a catch-all filter. The host identifies the exception, because the SDK
@@ -327,10 +330,10 @@ export function patchCatchTarget(target: CatchTarget): void {
         return originalCatch.apply(thisArg, args);
       }
       return startSpan(getMiddlewareSpanOptions(target, undefined, 'exception_filter'), () => {
-        if (!isObjectLike(thisArg) || !isCatchAllFilter(thisArg) || isInCatchAllFilterFor(exception)) {
+        if (!isObjectLike(thisArg) || !isCatchAllFilter(thisArg) || isInCatchAllFilterFor(args)) {
           return originalCatch.apply(thisArg, args);
         }
-        getCurrentScope().setSDKProcessingMetadata({ [CATCH_ALL_FILTER_EXCEPTION]: { exception } });
+        getCurrentScope().setSDKProcessingMetadata({ [CATCH_ALL_FILTER_CALL]: { exception, host } });
         const statusBeforeFilter = getResponseStatus(host);
         // Reports after the filter. The SDK then knows the status of the response. And if the filter calls
         // `Sentry.captureException()` with the exception, that event is the one that is sent: the SDK does not send

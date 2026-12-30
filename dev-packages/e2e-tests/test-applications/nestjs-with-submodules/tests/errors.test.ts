@@ -3,8 +3,10 @@ import { collectStreamedSpansUntilSegment, waitForError } from '@sentry-internal
 
 const APP_NAME = 'nestjs-with-submodules';
 
-// The SDK cannot mark a primitive as captured, so only the filter check in the SDK prevents a second event.
-test('Sends a thrown string to Sentry only once when a catch-all filter calls super.catch()', async ({ baseURL }) => {
+// The filter gives `super.catch()` a new error, so only the host shows the SDK that both calls are for one exception.
+test('Sends a thrown string to Sentry only once when a catch-all filter gives super.catch() a new error', async ({
+  baseURL,
+}) => {
   const mechanismTypes: (string | undefined)[] = [];
 
   const nextErrorPromise = waitForError(APP_NAME, event => {
