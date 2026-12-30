@@ -232,6 +232,11 @@ export class SentrySpan implements Span {
     return this;
   }
 
+  /** The name of the span. CDN bundles mangle `_name`, so other bundles can only read it through this. */
+  public get name(): string | undefined {
+    return this._name;
+  }
+
   /**
    * @inheritDoc
    */
