@@ -80,7 +80,7 @@
   "dev-packages/bun-integration-tests/suites/dsc-incoming-trace-without-baggage/index.ts",
   "dev-packages/bun-integration-tests/suites/dsc-incoming-trace-without-baggage/test.ts",
   "dev-packages/bundler-tests/fixtures/basic/index.js",
-  "dev-packages/cloudflare-integration-tests/suites/basic/index.ts",
+  "dev-packages/cloudflare-integration-tests/suites/basic/instrument.server.ts",
   "dev-packages/cloudflare-integration-tests/suites/integrations/http-server-spans/instrument.server.ts",
   "dev-packages/cloudflare-integration-tests/suites/request-handler/subpath/index.ts",
   "dev-packages/cloudflare-integration-tests/suites/tracing/dsc-incoming-trace-without-baggage/test.ts",
