@@ -228,7 +228,7 @@ function addNormalizedRequestDataToSpan(
   include: RequestDataIncludeOptions,
   dataCollection: ResolvedDataCollection,
 ): void {
-  const missingRequestData = omitRequestDataOnSpan(normalizedRequest, span.attributes);
+  const missingRequestData = getMissingRequestDataForSpan(normalizedRequest, span.attributes);
   const requestData = extractNormalizedRequestData(missingRequestData, include);
   const attributes: Record<string, unknown> = {};
 
@@ -285,10 +285,12 @@ function addNormalizedRequestDataToSpan(
 }
 
 /**
+ * Returns the request data that the span has no attributes for yet.
+ *
  * Existing span attributes win over request data, and `http.server` spans get most of theirs when they start.
  * Leaving those out up front avoids parsing and filtering values that would be dropped.
  */
-function omitRequestDataOnSpan(
+function getMissingRequestDataForSpan(
   normalizedRequest: RequestEventData,
   spanAttributes: StreamedSpanJSON['attributes'] = {},
 ): RequestEventData {
