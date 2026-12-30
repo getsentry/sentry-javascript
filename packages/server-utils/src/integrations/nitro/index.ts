@@ -23,7 +23,7 @@ export interface NitroIntegrationOptions {
   serverTiming?: boolean;
 
   /**
-   * Create cache spans for unstorage operations.
+   * Create cache spans for `unstorage` operations, and for cached functions and handlers.
    *
    * @default true
    */
@@ -107,6 +107,9 @@ const _nitroIntegration = ((options: NitroIntegrationOptions = {}) => {
     },
     getShouldHandleError() {
       return shouldHandleError;
+    },
+    isStorageEnabled() {
+      return storage;
     },
     getShouldHandleTaskError() {
       return shouldHandleTaskError;
