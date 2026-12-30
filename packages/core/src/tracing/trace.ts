@@ -701,7 +701,8 @@ function runCallback<T>(span: Span, makeSpanActive: boolean, callback: () => T, 
       error => {
         recordEscapedErrorSpan(error, span);
 
-        // Only update the span status if it hasn't been changed yet, and the span is not yet finished
+        // Only update the span status if it hasn't been changed yet, and the span is not yet finished.
+        // An aborted call also throws, but a cancelled span is not an error.
         const { status, attributes } = spanToJSON(span);
         if (span.isRecording() && status === 'ok' && !attributes[SENTRY_CANCELLATION_REASON]) {
           span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
