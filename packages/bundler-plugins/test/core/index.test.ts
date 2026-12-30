@@ -26,7 +26,7 @@ describe('getDebugIdSnippet', () => {
   it('returns the debugId injection snippet for a passed debugId', () => {
     const snippet = getDebugIdSnippet('1234');
     expect(snippet.code()).toMatchInlineSnapshot(
-      `"!function(){try{var e="undefined"!=typeof globalThis?globalThis:"undefined"!=typeof window?window:"undefined"!=typeof global?global:"undefined"!=typeof self?self:{};var n=(new e.Error).stack;n&&(e._sentryDebugIds=e._sentryDebugIds||{},e._sentryDebugIds[n]="1234",e._sentryDebugIdIdentifier="sentry-dbid-1234");}catch(e){}}();"`,
+      `"!function(){try{var e="undefined"!=typeof globalThis?globalThis:self,r=e.Error,l=r.stackTraceLimit;try{l>1&&(r.stackTraceLimit=1)}catch(e){}try{var n=(new e.Error).stack;n&&(e._sentryDebugIds=e._sentryDebugIds||{},e._sentryDebugIds[n]="1234",e._sentryDebugIdIdentifier="sentry-dbid-1234");}finally{l>1&&(r.stackTraceLimit=l)}}catch(e){}}();"`,
     );
   });
 
@@ -38,6 +38,31 @@ describe('getDebugIdSnippet', () => {
     const scope: { Error: ErrorConstructor; _sentryDebugIds?: Record<string, string> } = { Error };
     // oxlint-disable-next-line typescript/no-implied-eval
     const run = new Function('globalThis', `${getDebugIdSnippet('5678').code()}\nconst global = globalThis;`);
+
+    run(scope);
+
+    expect(Object.values(scope._sentryDebugIds ?? {})).toEqual(['5678']);
+  });
+
+  it('reads one stack frame and restores the stack trace limit', () => {
+    const scope: { Error: ErrorConstructor; _sentryDebugIds?: Record<string, string> } = { Error };
+    const limitBefore = Error.stackTraceLimit;
+    // oxlint-disable-next-line typescript/no-implied-eval
+    const run = new Function('globalThis', getDebugIdSnippet('5678').code());
+
+    run(scope);
+
+    const [stack] = Object.keys(scope._sentryDebugIds ?? {});
+    expect(stack?.match(/^\s+at /gm)).toHaveLength(1);
+    expect(Error.stackTraceLimit).toBe(limitBefore);
+  });
+
+  it('registers the debug ID when `Error` is frozen', () => {
+    const scope: { Error: ErrorConstructor; _sentryDebugIds?: Record<string, string> } = {
+      Error: Object.freeze(class extends Error {}) as ErrorConstructor,
+    };
+    // oxlint-disable-next-line typescript/no-implied-eval
+    const run = new Function('globalThis', `"use strict";${getDebugIdSnippet('5678').code()}`);
 
     run(scope);
 

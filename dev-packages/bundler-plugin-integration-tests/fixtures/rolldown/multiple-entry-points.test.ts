@@ -8,9 +8,16 @@ test(import.meta.url, ({ runBundler, readOutputFiles, runFileInNode }) => {
       "common.js": "//#region src/common.js
     (function() {
     	try {
-    		var e = "undefined" != typeof globalThis ? globalThis : "undefined" != typeof window ? window : "undefined" != typeof global ? global : "undefined" != typeof self ? self : {};
-    		var n = new e.Error().stack;
-    		n && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[n] = "00000000-0000-0000-0000-000000000000", e._sentryDebugIdIdentifier = "sentry-dbid-00000000-0000-0000-0000-000000000000");
+    		var e = "undefined" != typeof globalThis ? globalThis : self, r = e.Error, l = r.stackTraceLimit;
+    		try {
+    			l > 1 && (r.stackTraceLimit = 1);
+    		} catch (e) {}
+    		try {
+    			var n = new e.Error().stack;
+    			n && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[n] = "00000000-0000-0000-0000-000000000000", e._sentryDebugIdIdentifier = "sentry-dbid-00000000-0000-0000-0000-000000000000");
+    		} finally {
+    			l > 1 && (r.stackTraceLimit = l);
+    		}
     	} catch (e) {}
     })();
     function add(a, b) {
@@ -21,9 +28,16 @@ test(import.meta.url, ({ runBundler, readOutputFiles, runFileInNode }) => {
     ",
       "entry1.js": "(function() {
     	try {
-    		var e = "undefined" != typeof globalThis ? globalThis : "undefined" != typeof window ? window : "undefined" != typeof global ? global : "undefined" != typeof self ? self : {};
-    		var n = new e.Error().stack;
-    		n && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[n] = "00000000-0000-0000-0000-000000000000", e._sentryDebugIdIdentifier = "sentry-dbid-00000000-0000-0000-0000-000000000000");
+    		var e = "undefined" != typeof globalThis ? globalThis : self, r = e.Error, l = r.stackTraceLimit;
+    		try {
+    			l > 1 && (r.stackTraceLimit = 1);
+    		} catch (e) {}
+    		try {
+    			var n = new e.Error().stack;
+    			n && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[n] = "00000000-0000-0000-0000-000000000000", e._sentryDebugIdIdentifier = "sentry-dbid-00000000-0000-0000-0000-000000000000");
+    		} finally {
+    			l > 1 && (r.stackTraceLimit = l);
+    		}
     	} catch (e) {}
     })();
     import { t as add } from "./common.js";
@@ -33,9 +47,16 @@ test(import.meta.url, ({ runBundler, readOutputFiles, runFileInNode }) => {
     ",
       "entry2.js": "(function() {
     	try {
-    		var e = "undefined" != typeof globalThis ? globalThis : "undefined" != typeof window ? window : "undefined" != typeof global ? global : "undefined" != typeof self ? self : {};
-    		var n = new e.Error().stack;
-    		n && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[n] = "00000000-0000-0000-0000-000000000000", e._sentryDebugIdIdentifier = "sentry-dbid-00000000-0000-0000-0000-000000000000");
+    		var e = "undefined" != typeof globalThis ? globalThis : self, r = e.Error, l = r.stackTraceLimit;
+    		try {
+    			l > 1 && (r.stackTraceLimit = 1);
+    		} catch (e) {}
+    		try {
+    			var n = new e.Error().stack;
+    			n && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[n] = "00000000-0000-0000-0000-000000000000", e._sentryDebugIdIdentifier = "sentry-dbid-00000000-0000-0000-0000-000000000000");
+    		} finally {
+    			l > 1 && (r.stackTraceLimit = l);
+    		}
     	} catch (e) {}
     })();
     import { t as add } from "./common.js";

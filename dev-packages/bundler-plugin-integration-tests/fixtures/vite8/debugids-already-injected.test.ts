@@ -22,10 +22,17 @@ test(import.meta.url, ({ runBundler, createTempDir }) => {
       "00000000-0000-0000-0000-000000000000-0.js": "//#region src/basic.js
     (function() {
     	try {
-    		var e = "undefined" != typeof globalThis ? globalThis : "undefined" != typeof window ? window : "undefined" != typeof global ? global : "undefined" != typeof self ? self : {};
-    		e.SENTRY_RELEASE = { id: "CURRENT_SHA" };
-    		var n = new e.Error().stack;
-    		n && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[n] = "00000000-0000-0000-0000-000000000000", e._sentryDebugIdIdentifier = "sentry-dbid-00000000-0000-0000-0000-000000000000");
+    		var e = "undefined" != typeof globalThis ? globalThis : self, r = e.Error, l = r.stackTraceLimit;
+    		try {
+    			l > 1 && (r.stackTraceLimit = 1);
+    		} catch (e) {}
+    		try {
+    			e.SENTRY_RELEASE = { id: "CURRENT_SHA" };
+    			var n = new e.Error().stack;
+    			n && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[n] = "00000000-0000-0000-0000-000000000000", e._sentryDebugIdIdentifier = "sentry-dbid-00000000-0000-0000-0000-000000000000");
+    		} finally {
+    			l > 1 && (r.stackTraceLimit = l);
+    		}
     	} catch (e) {}
     })();
     console.log("hello world");
@@ -33,7 +40,7 @@ test(import.meta.url, ({ runBundler, createTempDir }) => {
 
     //# debugId=00000000-0000-0000-0000-000000000000
     //# sourceMappingURL=basic.js.map",
-      "00000000-0000-0000-0000-000000000000-0.js.map": "{"version":3,"file":"basic.js","names":[],"sources":["../../src/basic.js"],"sourcesContent":["// eslint-disable-next-line no-console\\nconsole.log(\\"hello world\\");\\n"],"mappings":";;;;;;;;;AACA,QAAQ,IAAI,aAAa","debugId":"00000000-0000-0000-0000-000000000000","debug_id":"00000000-0000-0000-0000-000000000000"}",
+      "00000000-0000-0000-0000-000000000000-0.js.map": "{"version":3,"file":"basic.js","names":[],"sources":["../../src/basic.js"],"sourcesContent":["// eslint-disable-next-line no-console\\nconsole.log(\\"hello world\\");\\n"],"mappings":";;;;;;;;;;;;;;;;AACA,QAAQ,IAAI,aAAa","debugId":"00000000-0000-0000-0000-000000000000","debug_id":"00000000-0000-0000-0000-000000000000"}",
     }
   `);
 });
