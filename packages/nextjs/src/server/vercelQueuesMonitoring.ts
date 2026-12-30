@@ -5,16 +5,13 @@ import {
   MESSAGING_OPERATION_NAME,
   MESSAGING_SYSTEM,
 } from '@sentry/conventions/attributes';
-import type { Span } from '@sentry/core';
-import { getIsolationScope, spanToJSON } from '@sentry/core';
+import type { Span, StreamedSpanJSON } from '@sentry/core';
+import { getIsolationScope } from '@sentry/core';
 
 // OTel Messaging semantic convention attribute keys
 
 const ATTR_MESSAGING_CONSUMER_GROUP_NAME = 'messaging.consumer.group.name';
 const ATTR_MESSAGING_MESSAGE_DELIVERY_COUNT = 'messaging.message.delivery_count';
-
-// Marker attribute to track enriched spans for cleanup
-const ATTR_SENTRY_QUEUE_ENRICHED = 'sentry.queue.enriched';
 
 /**
  * Checks if the incoming request is a Vercel Queue consumer callback (push mode)
@@ -64,9 +61,6 @@ export function maybeEnrichQueueConsumerSpan(span: Span): void {
       span.setAttribute(ATTR_MESSAGING_MESSAGE_DELIVERY_COUNT, count);
     }
   }
-
-  // Mark span so we can clean up marker on spanEnd
-  span.setAttribute(ATTR_SENTRY_QUEUE_ENRICHED, true);
 }
 
 /**
@@ -76,11 +70,9 @@ export function maybeEnrichQueueConsumerSpan(span: Span): void {
  * The Vercel Queues API lives at *.vercel-queue.com/api/v3/topic/<topic>.
  * We use domain-based detection to avoid false positives from user routes.
  */
-export function maybeEnrichQueueProducerSpan(span: Span): void {
-  const spanData = spanToJSON(span).attributes;
-
+export function maybeEnrichQueueProducerSpan(span: Span, spanAttributes: StreamedSpanJSON['attributes']): void {
   // http.client spans have url.full attribute
-  const urlFull = spanData?.[URL_FULL] as string | undefined;
+  const urlFull = spanAttributes[URL_FULL] as string | undefined;
   if (!urlFull) {
     return;
   }
@@ -107,19 +99,6 @@ export function maybeEnrichQueueProducerSpan(span: Span): void {
   span.setAttribute(MESSAGING_SYSTEM, 'vercel.queue');
   span.setAttribute(MESSAGING_DESTINATION_NAME, topic);
   span.setAttribute(MESSAGING_OPERATION_NAME, 'send');
-
-  // Mark span so we can clean up marker on spanEnd
-  span.setAttribute(ATTR_SENTRY_QUEUE_ENRICHED, true);
-}
-
-/**
- * Cleans up the internal marker attribute from enriched queue spans on end.
- */
-export function maybeCleanupQueueSpan(span: Span): void {
-  const spanData = spanToJSON(span).attributes;
-  if (spanData?.[ATTR_SENTRY_QUEUE_ENRICHED]) {
-    span.setAttribute(ATTR_SENTRY_QUEUE_ENRICHED, undefined);
-  }
 }
 
 function getHeader(headers: Record<string, string | string[] | undefined>, name: string): string | undefined {

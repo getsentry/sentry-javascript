@@ -42,7 +42,7 @@ function enhance(segment: string, route: string | null = '/nested-layout/[dynami
   maybeEnhanceServerComponentSpanName(
     span as unknown as Span,
     resolveSegmentAttributes(segment) as never,
-    (route === null ? {} : { [HTTP_ROUTE]: route }) as never,
+    new SentryCore.SentrySpan({ attributes: route === null ? {} : { [HTTP_ROUTE]: route } }),
     SentryCore.getClient()!,
   );
   return span;
@@ -60,7 +60,7 @@ describe('maybeEnhanceServerComponentSpanName', () => {
     maybeEnhanceServerComponentSpanName(
       span as unknown as Span,
       { [ATTR_NEXT_SPAN_TYPE]: 'BaseServer.handleRequest' } as never,
-      {} as never,
+      new SentryCore.SentrySpan(),
       SentryCore.getClient()!,
     );
 
