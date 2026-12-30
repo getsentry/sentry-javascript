@@ -232,6 +232,11 @@ export class SentrySpan implements Span {
     return this;
   }
 
+  /** Get the name of the span. */
+  public get name(): string | undefined {
+    return this._name;
+  }
+
   /**
    * @inheritDoc
    */
