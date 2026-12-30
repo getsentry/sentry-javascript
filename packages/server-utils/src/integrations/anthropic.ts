@@ -266,12 +266,14 @@ function wrapStreamResult(span: Span, data: AnthropicChannelContext, stream: Str
   const recordOutputs = !!data._sentryRecordOutputs;
   const result = data.result;
 
+  const abortSignal = getRequestSignal(data.arguments?.[1]);
+
   if (stream === 'async-iterable') {
-    return instrumentStreamInPlace(result, span, recordOutputs, data._sentryOnSpanEnd);
+    return instrumentStreamInPlace(result, span, recordOutputs, abortSignal, data._sentryOnSpanEnd);
   }
 
   if (isMessageStream(result)) {
-    instrumentMessageStream(result, span, recordOutputs, getRequestSignal(data.arguments?.[1]), data._sentryOnSpanEnd);
+    instrumentMessageStream(result, span, recordOutputs, abortSignal, data._sentryOnSpanEnd);
     return true;
   }
 

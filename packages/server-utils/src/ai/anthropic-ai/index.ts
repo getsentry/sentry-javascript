@@ -129,7 +129,7 @@ function handleStreamingRequest<T extends unknown[], R>(
       return (async () => {
         try {
           const result = await originalResult;
-          if (!instrumentStreamInPlace(result, span, recordOutputs, onSpanEnd)) {
+          if (!instrumentStreamInPlace(result, span, recordOutputs, abortSignal, onSpanEnd)) {
             addResponseAttributes(span, result as AnthropicAiResponse, recordOutputs);
             onSpanEnd({ response: result });
             span.end();

@@ -1,14 +1,22 @@
 import Anthropic from '@anthropic-ai/sdk';
 import * as Sentry from '@sentry/node';
 import express from 'express';
-import { startMockServer } from '@sentry-internal/node-integration-tests';
+import { anthropicMessageStream, startMockServer } from '@sentry-internal/node-integration-tests';
 
 function startMockAnthropicServer() {
   const app = express();
   app.use(express.json());
 
-  // Never responds, so each request only ends when the client gives up on it.
-  app.post('/anthropic/v1/messages', () => {});
+  // Never completes a response, so each request only ends when the client gives up on it.
+  app.post('/anthropic/v1/messages', (req, res) => {
+    if (!req.body.model.endsWith('-mid-stream')) {
+      return;
+    }
+
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    const [messageStart] = anthropicMessageStream(req.body.model, { id: 'msg_abort', content: 'Hi' });
+    res.write(`event: ${messageStart.type}\ndata: ${JSON.stringify(messageStart)}\n\n`);
+  });
 
   return startMockServer(app);
 }
@@ -41,6 +49,23 @@ async function run() {
         await client.messages.create({ ...params, max_tokens: 100, messages }, requestOptions());
       } catch {
         // Error expected
+      }
+    }
+
+    const midStreamRequests = [
+      ['abort-mid-stream', undefined],
+      // The reason that `AbortSignal.timeout()` aborts with
+      ['signal-timeout-mid-stream', new DOMException('The operation timed out', 'TimeoutError')],
+    ];
+    for (const [model, reason] of midStreamRequests) {
+      const controller = new AbortController();
+      const stream = await client.messages.create(
+        { model, stream: true, max_tokens: 100, messages },
+        { signal: controller.signal },
+      );
+      // The SDK ends the stream without an error.
+      for await (const _event of stream) {
+        controller.abort(reason);
       }
     }
 

@@ -251,6 +251,7 @@ export function instrumentAsyncIterableStream(
   stream: AsyncIterable<AnthropicAiStreamingEvent>,
   span: Span,
   recordOutputs: boolean,
+  abortSignal?: AbortSignal,
   beforeSpanEnd?: (result: GenAiSpanResult<never>) => void,
 ): AsyncGenerator<AnthropicAiStreamingEvent, void, unknown> {
   const state: StreamingState = {
@@ -270,8 +271,9 @@ export function instrumentAsyncIterableStream(
     stream,
     event => processEvent(event, state, recordOutputs, span),
     result => {
-      if ('error' in result) {
-        span.setStatus({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
+      // The Anthropic SDK ends the stream without an error when the caller's signal aborts it.
+      if ('error' in result || abortSignal?.aborted) {
+        setErrorStatus(span, abortSignal);
       }
       endStreamSpan(span, state, recordOutputs, () => beforeSpanEnd?.(result));
     },
@@ -286,10 +288,11 @@ export function instrumentStreamInPlace(
   result: unknown,
   span: Span,
   recordOutputs: boolean,
+  abortSignal: AbortSignal | undefined,
   beforeSpanEnd?: (result: GenAiSpanResult<never>) => void,
 ): boolean {
   return patchStreamInPlace(result, source =>
-    instrumentAsyncIterableStream(source, span, recordOutputs, beforeSpanEnd),
+    instrumentAsyncIterableStream(source, span, recordOutputs, abortSignal, beforeSpanEnd),
   );
 }
 
