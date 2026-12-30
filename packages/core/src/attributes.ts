@@ -130,7 +130,6 @@ export function serializeAttributes<T>(
   fallback: boolean | 'skip-undefined' = false,
 ): Attributes {
   const serializedAttributes: Attributes = {};
-  // Runs for every attribute of every span, log and metric. `Object.entries` would allocate an array per attribute.
   for (const key of Object.keys(attributes ?? {})) {
     const typedValue = attributeValueToTypedAttributeValue(attributes?.[key as keyof T], fallback);
     if (typedValue) {
