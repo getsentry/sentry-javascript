@@ -1,6 +1,7 @@
 import type { Span } from '@sentry/core';
 import { isObjectLike, debug, getActiveSpan, getRootSpan, stripUrlQueryAndFragment } from '@sentry/core';
-import { setHttpServerSpanRouteAttribute } from '@sentry/server-utils';
+import type { NitroRouteRulesLike, NitroRuntimeConfigLike } from '@sentry/server-utils';
+import { getNitroProxyRuleRoute, setHttpServerSpanRouteAttribute } from '@sentry/server-utils';
 import type { H3Event } from 'h3';
 import { getEventRequestInfo } from '../utils';
 
@@ -102,10 +103,28 @@ export function isInternalRequest(event: object | undefined): boolean {
 }
 
 /**
- * Update the root span (transaction) name for routes with parameters based on the matched route.
+ * Names the root span of a request after the `proxy` route rule that answers it, or after its matched route.
  */
-export function updateRouteBeforeResponse(event: EventWithMatchedRoute): void {
-  if (!event.context.matchedRoute || isInternalRequest(event)) {
+export function updateRouteBeforeResponse(event: EventWithMatchedRoute, runtimeConfig?: NitroRuntimeConfigLike): void {
+  if (isInternalRequest(event)) {
+    return;
+  }
+
+  const context = event.context as { routeRules?: NitroRouteRulesLike; _nitro?: { routeRules?: NitroRouteRulesLike } };
+  // First, because the proxy answers the request also when a route matches its URL.
+  const proxyRuleRoute = getNitroProxyRuleRoute(
+    // Nitro v3 stores the route rules of a request in `routeRules`, Nitro v2 in `_nitro.routeRules`.
+    context.routeRules ?? context._nitro?.routeRules,
+    // The h3 v1 path has the query string.
+    stripUrlQueryAndFragment(getEventRequestInfo(event).path ?? ''),
+    runtimeConfig,
+  );
+  if (proxyRuleRoute) {
+    setHttpServerSpanRouteAttribute(proxyRuleRoute);
+    return;
+  }
+
+  if (!event.context.matchedRoute) {
     return;
   }
 

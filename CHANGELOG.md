@@ -10,9 +10,9 @@
 
   In `@sentry/nuxt`, which already had these spans, `cache.hit` is now also `true` for a cached `null`, for entries that never expire, and for entries that `getMaxAge` keeps longer than `maxAge`.
 
-- **fix(nuxt): Name server spans of all Nuxt pages after their route ([#27765](https://github.com/getsentry/sentry-javascript/pull/27765), [#27766](https://github.com/getsentry/sentry-javascript/pull/27766))**
+- **fix(nuxt): Name server spans of all Nuxt pages after their route ([#27765](https://github.com/getsentry/sentry-javascript/pull/27765), [#27766](https://github.com/getsentry/sentry-javascript/pull/27766), [#27853](https://github.com/getsentry/sentry-javascript/pull/27853))**
 
-  The `http.server` root span of every server-rendered page now has the route of the page in its name. For example, pages without a parameter and nested pages were named `GET` before, and are now `GET /about` and `GET /user/:id()`. On Nuxt 3 and 4 with Nitro, a page that fails during server-side rendering also keeps its route. Before, all of these pages had the name `GET /__nuxt_error`.
+  The `http.server` root span of every server-rendered page now has the route of the page in its name. For example, pages without a parameter and nested pages were named `GET` before, and are now `GET /about` and `GET /user/:id()`. On Nuxt 3 and 4 with Nitro, a page that fails during server-side rendering also keeps its route. Before, all of these pages had the name `GET /__nuxt_error`. A request that a `proxy` route rule answers now has the name of the rule, for example `GET /proxy/**`.
 
   If you use these span names in alerts, dashboards or sampling rules, update them.
 

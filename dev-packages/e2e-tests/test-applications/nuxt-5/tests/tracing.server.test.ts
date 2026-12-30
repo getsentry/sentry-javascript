@@ -205,6 +205,56 @@ test('names the root span of a failed API route after its route', async ({ reque
   expect(rootSpan.name).toBe('GET /api/param-error/:param');
 });
 
+[
+  // The ideal name has the parameter of the target route: `GET /proxy/nested/user/:userId`. The rule key has no
+  // parameter name, and the target route (`/api/user/:userId`) belongs to a different request or to a different server.
+  {
+    description: 'a proxied request',
+    path: '/proxy/nested/user/1234',
+    status: 200,
+    name: 'GET /proxy/nested/user/**',
+  },
+  {
+    description: 'a proxied request with a rule for its exact URL',
+    path: '/proxy/nested/user/exact',
+    status: 200,
+    name: 'GET /proxy/nested/user/exact',
+  },
+  {
+    description: 'a proxied request with a parameter in its route rule',
+    path: '/proxy/1234/and-more',
+    status: 200,
+    name: 'GET /proxy/:id/and-more',
+  },
+  {
+    description: 'a proxied request with a route rule that has the target of another rule',
+    path: '/proxy/alias/1234',
+    status: 200,
+    name: 'GET /proxy/alias/**',
+  },
+  {
+    description: 'a proxied request with a target that is down',
+    path: '/proxy/nested/down/1234',
+    status: 502,
+    name: 'GET /proxy/nested/down/**',
+  },
+].forEach(({ description, path, status, name }) => {
+  test(`names the root span of ${description} after its route rule \`${name}\``, async ({ request }) => {
+    test.skip(isViteServer, NITRO_ONLY);
+
+    const rootSpanPromise = waitForStreamedSpan('nuxt-5', span => {
+      return span.is_segment && span.attributes[URL_PATH]?.value === path;
+    });
+
+    const response = await request.get(path);
+    expect(response.status()).toBe(status);
+
+    const rootSpan = await rootSpanPromise;
+
+    expect(rootSpan.name).toBe(name);
+  });
+});
+
 test('does not name the root span of an API route after a route that a `request` hook fetches', async ({ request }) => {
   test.skip(isViteServer, NITRO_ONLY);
 
