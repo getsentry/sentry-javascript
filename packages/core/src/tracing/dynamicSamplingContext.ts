@@ -13,7 +13,7 @@ import { baggageHeaderToDynamicSamplingContext, dynamicSamplingContextToSentryBa
 import { extractOrgIdFromClient } from '../utils/dsn';
 import { hasSpansEnabled } from '../utils/hasSpansEnabled';
 import { addNonEnumerableProperty } from '../utils/object';
-import { getRootSpan, spanIsSampled, spanToStaticSpanJSON } from '../utils/spanUtils';
+import { getRootSpan, spanIsSampled, spanToJSON } from '../utils/spanUtils';
 import { spanIsNonRecordingSpan } from './sentryNonRecordingSpan';
 import { getCapturedScopesOnSpan } from './utils';
 
@@ -93,8 +93,8 @@ export function getDynamicSamplingContextFromSpan(span: Span): Readonly<Partial<
   }
 
   const rootSpan = getRootSpan(span);
-  const rootSpanJson = spanToStaticSpanJSON(rootSpan);
-  const rootSpanAttributes = rootSpanJson.data;
+  const rootSpanJson = spanToJSON(rootSpan);
+  const rootSpanAttributes = rootSpanJson.attributes;
   const traceState = rootSpan.spanContext().traceState;
 
   // The span sample rate that was locally applied to the root span should also always be applied to the DSC, even if the DSC is frozen.
@@ -160,8 +160,7 @@ export function getDynamicSamplingContextFromSpan(span: Span): Readonly<Partial<
   // We don't want to have a transaction name in the DSC if the source is "url" because URLs might contain PII
   const source = rootSpanAttributes[SENTRY_SEGMENT_NAME_SOURCE];
 
-  // after JSON conversion, txn.name becomes jsonSpan.description
-  const name = rootSpanJson.description;
+  const name = rootSpanJson.name;
   if (source !== 'url' && name) {
     dsc.transaction = name;
   }

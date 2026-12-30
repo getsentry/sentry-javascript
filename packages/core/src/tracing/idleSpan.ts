@@ -1,4 +1,4 @@
-import { SENTRY_IDLE_SPAN_FINISH_REASON } from '@sentry/conventions/attributes';
+import { SENTRY_IDLE_SPAN_FINISH_REASON, SENTRY_OP } from '@sentry/conventions/attributes';
 import { getClient, getCurrentScope, getIsolationScope } from '../currentScopes';
 import { DEBUG_BUILD } from '../debug-build';
 import type { Span } from '../types/span';
@@ -19,7 +19,7 @@ import { timestampInSeconds } from '../utils/time';
 import { _INTERNAL_ensureBrowserSpanStreaming } from './browserSpanApi';
 import { SentryNonRecordingSpan, spanIsNonRecordingSpan } from './sentryNonRecordingSpan';
 import { SentrySpan } from './sentrySpan';
-import { SPAN_STATUS_ERROR, SPAN_STATUS_OK } from './spanstatus';
+import { SPAN_STATUS_ERROR } from './spanstatus';
 import { startInactiveSpan } from './trace';
 import { setCapturedScopesOnSpan } from './utils';
 
@@ -162,7 +162,7 @@ export function startIdleSpan(startSpanOptions: StartSpanOptions, options: Parti
       // Ensure we end with the last span timestamp, if possible
       const spans = getSpanDescendants(span).filter(child => child !== span);
 
-      const spanJson = spanToStaticSpanJSON(span);
+      const spanJson = spanToJSON(span);
 
       // If we have no spans, we just end, nothing else to do here
       // Likewise, if users explicitly ended the span, we simply end the span without timestamp adjustment
@@ -304,7 +304,7 @@ export function startIdleSpan(startSpanOptions: StartSpanOptions, options: Parti
 
     _setSpanForScope(scope, previousActiveSpan);
 
-    const spanJSON = spanToStaticSpanJSON(span);
+    const spanJSON = spanToJSON(span);
 
     const { start_timestamp: startTimestamp } = spanJSON;
     // This should never happen, but to make TS happy...
@@ -312,18 +312,12 @@ export function startIdleSpan(startSpanOptions: StartSpanOptions, options: Parti
       return;
     }
 
-    const attributes = spanJSON.data;
+    const attributes = spanJSON.attributes;
     if (!attributes[SENTRY_IDLE_SPAN_FINISH_REASON]) {
       span.setAttribute(SENTRY_IDLE_SPAN_FINISH_REASON, _finishReason);
     }
 
-    // Set span status to 'ok' if it hasn't been explicitly set to an error status
-    const currentStatus = spanJSON.status;
-    if (!currentStatus || currentStatus === 'unknown') {
-      span.setStatus({ code: SPAN_STATUS_OK });
-    }
-
-    DEBUG_BUILD && debug.log(`[Tracing] Idle span "${spanJSON.op}" finished`);
+    DEBUG_BUILD && debug.log(`[Tracing] Idle span "${spanJSON.attributes[SENTRY_OP]}" finished`);
 
     const childSpans = getSpanDescendants(span).filter(child => child !== span);
 
@@ -339,8 +333,8 @@ export function startIdleSpan(startSpanOptions: StartSpanOptions, options: Parti
           debug.log('[Tracing] Cancelling span since span ended early', JSON.stringify(childSpan, undefined, 2));
       }
 
-      const childSpanJSON = spanToStaticSpanJSON(childSpan);
-      const { timestamp: childEndTimestamp = 0, start_timestamp: childStartTimestamp = 0 } = childSpanJSON;
+      const childSpanJSON = spanToJSON(childSpan);
+      const { end_timestamp: childEndTimestamp = 0, start_timestamp: childStartTimestamp = 0 } = childSpanJSON;
 
       const spanStartedBeforeIdleSpanEnd = childStartTimestamp <= endTimestamp;
 
