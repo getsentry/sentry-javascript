@@ -1,6 +1,6 @@
 import * as os from 'node:os';
 import type { StreamedSpanJSON } from '@sentry/core';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
   contextsToSpanAttributes,
   getAppContext,
@@ -104,6 +104,11 @@ describe('Context', () => {
   });
 
   describe('getDynamicSpanAttributes', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+
     it('includes app memory when app context is provided', () => {
       const attrs = getDynamicSpanAttributes(getAppContext(), undefined);
       expect(attrs['app.memory']).toEqual(expect.any(Number));
@@ -122,6 +127,21 @@ describe('Context', () => {
     it('returns empty when no contexts provided', () => {
       const attrs = getDynamicSpanAttributes(undefined, undefined);
       expect(attrs).toEqual({});
+    });
+
+    it('reuses memory values for a second, then reads them again', () => {
+      vi.useFakeTimers({ now: Date.now() + 60_000 });
+      const freemem = vi.spyOn(os, 'freemem').mockReturnValue(100);
+      const read = () => getDynamicSpanAttributes(undefined, { free_memory: 1 })['device.free_memory'];
+
+      expect(read()).toBe(100);
+
+      freemem.mockReturnValue(200);
+      vi.advanceTimersByTime(999);
+      expect(read()).toBe(100);
+
+      vi.advanceTimersByTime(1);
+      expect(read()).toBe(200);
     });
   });
 
