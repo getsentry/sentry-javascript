@@ -11,7 +11,7 @@ export function backfillHttpResponseStatusCode(span: MutableRootSpan): void {
   // eslint-disable-next-line typescript/no-deprecated
   const legacyHttpStatusCode = attributes[HTTP_STATUS_CODE];
 
-  if (attributes[HTTP_RESPONSE_STATUS_CODE] === undefined && legacyHttpStatusCode !== undefined) {
+  if (attributes[HTTP_RESPONSE_STATUS_CODE] === undefined && typeof legacyHttpStatusCode === 'number') {
     span.setAttribute(HTTP_RESPONSE_STATUS_CODE, legacyHttpStatusCode);
   }
 }

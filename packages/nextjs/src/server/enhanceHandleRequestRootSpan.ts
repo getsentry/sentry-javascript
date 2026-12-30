@@ -70,7 +70,9 @@ export function enhanceHandleRequestRootSpan(span: MutableRootSpan): void {
   if (typeof routeBackfill === 'string' && span.getName() !== 'GET /_app') {
     span.setName(`${typeof method === 'string' ? method : 'GET'} ${routeBackfill}`);
     span.setAttribute(SENTRY_SEGMENT_NAME_SOURCE, 'route');
-    span.setAttribute(HTTP_ROUTE, span.getAttributes()[HTTP_ROUTE] ?? routeBackfill);
+    if (span.getAttributes()[HTTP_ROUTE] == null) {
+      span.setAttribute(HTTP_ROUTE, routeBackfill);
+    }
   }
 
   const middlewareMethod = typeof spanName === 'string' ? spanName.match(MIDDLEWARE_SPAN_NAME_REGEX)?.[1] : undefined;
