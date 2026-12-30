@@ -10,8 +10,11 @@ import { getRootSpan, spanIsSampled, spanToJSON } from '../utils/spanUtils';
 export function logSpanStart(span: Span): void {
   if (!(DEBUG_BUILD && debug.isEnabled())) return;
 
-  const { name, attributes, parent_span_id: parentSpanId } = spanToJSON(span);
-  const op = attributes[SENTRY_OP] ?? '< unknown op >';
+  const {
+    name,
+    attributes: { [SENTRY_OP]: op = '< unknown op >' },
+    parent_span_id: parentSpanId,
+  } = spanToJSON(span);
   const { spanId } = span.spanContext();
 
   const sampled = spanIsSampled(span);
@@ -20,21 +23,23 @@ export function logSpanStart(span: Span): void {
 
   const header = `[Tracing] Starting ${sampled ? 'sampled' : 'unsampled'} ${isRootSpan ? 'root ' : ''}span`;
 
-  const infoParts: string[] = [`op: ${op}`, `name: ${name || '< unknown name >'}`, `ID: ${spanId}`];
+  const infoParts: string[] = [`op: ${op}`, `name: ${name}`, `ID: ${spanId}`];
 
   if (parentSpanId) {
     infoParts.push(`parent ID: ${parentSpanId}`);
   }
 
   if (!isRootSpan) {
-    const { name: description, attributes } = spanToJSON(rootSpan);
-    const op = attributes[SENTRY_OP];
+    const {
+      name,
+      attributes: { [SENTRY_OP]: op },
+    } = spanToJSON(rootSpan);
     infoParts.push(`root ID: ${rootSpan.spanContext().spanId}`);
     if (op) {
       infoParts.push(`root op: ${op}`);
     }
-    if (description) {
-      infoParts.push(`root description: ${description}`);
+    if (name) {
+      infoParts.push(`root description: ${name}`);
     }
   }
 
@@ -48,13 +53,14 @@ export function logSpanStart(span: Span): void {
 export function logSpanEnd(span: Span): void {
   if (!(DEBUG_BUILD && debug.isEnabled())) return;
 
-  const { name, attributes } = spanToJSON(span);
-  const description = name || '< unknown name >';
-  const op = attributes[SENTRY_OP] ?? '< unknown op >';
+  const {
+    name,
+    attributes: { [SENTRY_OP]: op = '< unknown op >' },
+  } = spanToJSON(span);
   const { spanId } = span.spanContext();
   const rootSpan = getRootSpan(span);
   const isRootSpan = rootSpan === span;
 
-  const msg = `[Tracing] Finishing "${op}" ${isRootSpan ? 'root ' : ''}span "${description}" with ID ${spanId}`;
+  const msg = `[Tracing] Finishing "${op}" ${isRootSpan ? 'root ' : ''}span "${name}" with ID ${spanId}`;
   debug.log(msg);
 }
