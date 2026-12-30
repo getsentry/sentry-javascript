@@ -1883,3 +1883,8 @@ function isErrorEvent(event: Event): event is ErrorEvent {
 function isTransactionEvent(event: Event): event is TransactionEvent {
   return event.type === 'transaction';
 }
+
+/** Whether the event is an error event with an exception. */
+export function isExceptionEvent(event: Event): boolean {
+  return isErrorEvent(event) && !!event.exception?.values?.length;
+}
