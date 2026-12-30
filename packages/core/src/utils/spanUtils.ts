@@ -14,7 +14,7 @@ import {
 } from '@sentry/conventions/attributes';
 import { SEMANTIC_ATTRIBUTE_SENTRY_CUSTOM_SPAN_NAME } from '../semanticAttributes';
 import type { SentrySpan } from '../tracing/sentrySpan';
-import { isStatusErrorMessageValid, SPAN_STATUS_OK, SPAN_STATUS_UNSET } from '../tracing/spanstatus';
+import { isStatusErrorMessageValid, SPAN_STATUS_ERROR } from '../tracing/spanstatus';
 import { getCapturedScopesOnSpan } from '../tracing/utils';
 import type { TraceContext } from '../types/context';
 import type { SpanLink, SpanLinkJSON } from '../types/link';
@@ -343,7 +343,7 @@ export function spanIsSampled(span: Span): boolean {
  * A span without an error status that has a cancellation reason is `cancelled`.
  */
 export function getStaticSpanStatusMessage(status: SpanStatus | undefined, attributes?: SpanAttributes): string {
-  if (!status || status.code === SPAN_STATUS_UNSET || status.code === SPAN_STATUS_OK) {
+  if (status?.code !== SPAN_STATUS_ERROR) {
     return attributes?.[SENTRY_CANCELLATION_REASON] ? 'cancelled' : 'ok';
   }
 
@@ -354,7 +354,7 @@ export function getStaticSpanStatusMessage(status: SpanStatus | undefined, attri
  * Convert the various statuses to the simple ones expected by Sentry for streamed spans ('ok' is default).
  */
 export function getSimpleStatus(status: SpanStatus | undefined): 'ok' | 'error' {
-  return !status || status.code === SPAN_STATUS_OK || status.code === SPAN_STATUS_UNSET ? 'ok' : 'error';
+  return status?.code === SPAN_STATUS_ERROR ? 'error' : 'ok';
 }
 
 /**
@@ -367,7 +367,7 @@ export function addStatusMessageAttribute(
   attributes: SpanAttributes,
   status: SpanStatus | undefined,
 ): RawAttributes<Record<string, unknown>> {
-  const statusMessage = getSimpleStatus(status) === 'error' ? status?.message : undefined;
+  const statusMessage = status?.code === SPAN_STATUS_ERROR && status.message;
   return {
     ...(statusMessage && { [SENTRY_STATUS_MESSAGE]: statusMessage }),
     ...attributes,
