@@ -739,6 +739,25 @@ describe('withSentry', () => {
         expect(sentryEvent.contexts?.trace?.parent_span_id).toBe(CLOUDFLARE_SPAN_ID);
       });
 
+      test.each([{ tracesSampleRate: 0 }, { tracesSampleRate: 1 }, { tracesSampler: () => 1 }])(
+        'iterates request headers once with Sentry tracing configured (%o)',
+        async options => {
+          const request = new Request('https://example.com', { headers: { 'x-region': 'west' } });
+          const forEach = vi.spyOn(request.headers, 'forEach');
+
+          await wrapRequestHandler(
+            {
+              options: { ...MOCK_OPTIONS, ...options, beforeSendTransaction: () => null },
+              request,
+              context: createMockExecutionContext(),
+            },
+            () => new Response(null, { status: 204 }),
+          );
+
+          expect(forEach).toHaveBeenCalledTimes(1);
+        },
+      );
+
       test.each([0, 1])('starts its own trace with tracesSampleRate %s', async rate => {
         let sentryEvent: Event = {};
         await wrapRequestHandler(

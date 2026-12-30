@@ -101,10 +101,11 @@ export async function wrapServerRequestHandler<R extends Response | undefined = 
   };
 
   const socketAddress = config.getSocketAddress?.();
+  const requestData = winterCGRequestToRequestData(request);
   // Without `AsyncLocalStorage`, all requests share one isolation scope, so clear what an earlier
   // request left on it: the merge keeps its body, and its response context would stay set.
   isolationScope.setSDKProcessingMetadata({
-    normalizedRequest: { ...winterCGRequestToRequestData(request), data: undefined },
+    normalizedRequest: { ...requestData, data: undefined },
     ipAddress: socketAddress?.address,
   });
   isolationScope.setContext('response', null);
@@ -161,9 +162,9 @@ export async function wrapServerRequestHandler<R extends Response | undefined = 
   const effectiveBodySize =
     options?.maxRequestBodySize ?? (dataCollection.httpBodies.includes('incomingRequest') ? 'medium' : 'none');
   const ignoreRequestBody = options?.ignoreRequestBody;
+  const mayCaptureBody = method !== 'GET' && effectiveBodySize !== 'none';
   if (
-    method !== 'GET' &&
-    effectiveBodySize !== 'none' &&
+    mayCaptureBody &&
     // If the filter throws, skip the body so it cannot leak data the filter was meant to hide.
     !(
       ignoreRequestBody &&
@@ -179,6 +180,9 @@ export async function wrapServerRequestHandler<R extends Response | undefined = 
 
   const urlPath = urlObject ? `${urlObject.pathname}${urlObject.search}` : '/';
   const createSpan = shouldCreateSpan(client, options, request, urlPath);
+  // Request hooks and asynchronous body capture can leave the initial header snapshot stale.
+  const cachedHeaders =
+    mayCaptureBody || options?.ignoreIncomingRequests || config.onTraceContinued ? undefined : requestData.headers;
 
   return continueTrace(
     {
@@ -233,7 +237,7 @@ export async function wrapServerRequestHandler<R extends Response | undefined = 
         attributes[USER_AGENT_ORIGINAL] = userAgent;
       }
 
-      const headers = winterCGHeadersToDict(request.headers);
+      const headers = cachedHeaders ?? winterCGHeadersToDict(request.headers);
       if (dataCollection.userInfo) {
         // `client.address` is the originating client, so a forwarding header wins over the socket, which
         // behind a proxy holds the proxy's address. The socket port is the proxy's too, so `client.port`

@@ -1,7 +1,7 @@
 import type { CfProperties, IncomingRequestCfProperties } from '@cloudflare/workers-types';
 import { NETWORK_PROTOCOL_NAME, NETWORK_PROTOCOL_VERSION } from '@sentry/conventions/attributes';
 import type { SpanAttributes } from '@sentry/core';
-import { getIsolationScope, safeCallback } from '@sentry/core';
+import { getIsolationScope, hasSpansEnabled, safeCallback } from '@sentry/core';
 import {
   handleServedTunnelRequest,
   _INTERNAL_setScopeFlushedByRuntime as setScopeFlushedByRuntime,
@@ -160,7 +160,7 @@ export function wrapRequestHandlerWithInit(
         origin: 'auto.http.cloudflare',
         mechanism: captureErrors ? { handled: false, type: getRequestErrorMechanismType(context) } : undefined,
         attributes,
-        onTraceContinued: () => continueCloudflareTrace(context),
+        onTraceContinued: hasSpansEnabled(client.getOptions()) ? undefined : () => continueCloudflareTrace(context),
         isStreamingResponse: response => {
           const classification = safeCallback(
             DEBUG_BUILD ? 'Error in `isStreamingResponse`, using the default classification:' : '',
