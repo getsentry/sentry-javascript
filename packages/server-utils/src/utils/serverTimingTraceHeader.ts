@@ -41,7 +41,7 @@ function isEnabled(client: Client, request: Request): boolean {
     return !!voidApp;
   }
   // The platform does not tell the app if it caches a page, but it never caches a request with credentials.
-  return request.headers.has('cookie') || request.headers.has('authorization');
+  return ['cookie', 'authorization', 'cf-access-jwt-assertion'].some(name => request.headers.has(name));
 }
 
 /**

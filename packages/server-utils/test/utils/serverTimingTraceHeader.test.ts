@@ -143,14 +143,16 @@ describe('addVoidServerTimingTraceHeader', () => {
     const { serve } = setup({ enabled: false });
     addVoidServerTimingTraceHeader(true);
 
-    const [anonymous, cookie, authorization] = await Promise.all([
+    const [anonymous, cookie, authorization, access] = await Promise.all([
       serve(() => html()),
       serve(() => html(), { cookie: 'session=1' }),
       serve(() => html(), { authorization: 'Bearer 1' }),
+      serve(() => html(), { 'cf-access-jwt-assertion': '1' }),
     ]);
 
     expect(anonymous.headers.get('server-timing')).toBeNull();
     expect(cookie.headers.get('server-timing')).toContain('sentry-trace');
     expect(authorization.headers.get('server-timing')).toContain('sentry-trace');
+    expect(access.headers.get('server-timing')).toContain('sentry-trace');
   });
 });
