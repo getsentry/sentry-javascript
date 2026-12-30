@@ -8,7 +8,13 @@ import {
 } from '@sentry/conventions/attributes';
 import { FUNCTION } from '@sentry/conventions/op';
 import type { Client, PropagationContext, RawAttributes, Span } from '@sentry/core';
-import { isObjectLike, Scope, INTERNAL_setSegmentNameSourceIfSegment, hasSpanStreamingEnabled } from '@sentry/core';
+import {
+  isObjectLike,
+  Scope,
+  INTERNAL_setSegmentNameSourceIfSegment,
+  hasSpanStreamingEnabled,
+  spanToJSON,
+} from '@sentry/core';
 import { ATTR_NEXT_SEGMENT, ATTR_NEXT_SPAN_NAME, ATTR_NEXT_SPAN_TYPE } from '../nextSpanAttributes';
 
 const commonPropagationContextMap = new WeakMap<object, PropagationContext>();
@@ -99,12 +105,12 @@ export function getEnhancedResolveSegmentSpanName({ segment, route }: { segment:
  * If the span is not a resolve segment span, this function does nothing.
  * @param activeSpan The active span.
  * @param spanAttributes The attributes of the span to check.
- * @param rootSpanAttributes The attributes of the according root span.
+ * @param rootSpan The root span, whose route is used.
  */
 export function maybeEnhanceServerComponentSpanName(
   activeSpan: Span,
   spanAttributes: RawAttributes<Record<string, unknown>>,
-  rootSpanAttributes: RawAttributes<Record<string, unknown>>,
+  rootSpan: Span,
   client: Client,
 ): void {
   if (!isResolveSegmentSpan(spanAttributes)) {
@@ -112,7 +118,7 @@ export function maybeEnhanceServerComponentSpanName(
   }
 
   const segment = spanAttributes[ATTR_NEXT_SEGMENT] as string;
-  const route = rootSpanAttributes[HTTP_ROUTE];
+  const route = spanToJSON(rootSpan).attributes[HTTP_ROUTE];
 
   const enhancedName = segment === PAGE_SEGMENT ? 'Page' : 'Layout';
   const enhancedDescription = getEnhancedResolveSegmentSpanName({
