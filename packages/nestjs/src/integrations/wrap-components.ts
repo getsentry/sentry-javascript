@@ -3,7 +3,7 @@ import { getActiveSpan, isThenable, startInactiveSpan, startSpan, startSpanManua
 import type { AnyFn } from './helpers';
 import type { Observable } from '../observable';
 import { instrumentObservable } from '../observable';
-import { getMiddlewareSpanOptions, getNextProxy, isTargetPatched } from './helpers';
+import { copyDecoratorState, getMiddlewareSpanOptions, getNextProxy, isTargetPatched } from './helpers';
 import type {
   CallHandler,
   CatchTarget,
@@ -24,6 +24,7 @@ const methodProxies = new WeakSet<object>();
 
 function createMethodProxy(method: AnyFn, handler: ProxyHandler<AnyFn>): AnyFn {
   const proxy = new Proxy(method, handler);
+  copyDecoratorState(method, proxy);
   methodProxies.add(proxy);
   return proxy;
 }
