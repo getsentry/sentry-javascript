@@ -58,7 +58,8 @@ export async function sentryCaptureErrorHook(error: Error, errorContext: Capture
     }
 
     // The `cause` of an h3 v1 wrapper is not the original error when that error has a `cause` of its own.
-    if (errorContext.event && getCapturedHandlerErrorStack(errorContext.event) === error.stack) {
+    const capturedStack = errorContext.event && getCapturedHandlerErrorStack(errorContext.event);
+    if (capturedStack && capturedStack === error.stack) {
       return;
     }
   }
