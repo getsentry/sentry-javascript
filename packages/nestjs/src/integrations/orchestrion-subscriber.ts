@@ -10,15 +10,9 @@ import { registerCronMonitor } from './cron-monitoring';
 import type { AnyFn } from './helpers';
 import { isWrapped, markWrapped, setNestScheduleVersion } from './helpers';
 import type { CatchTarget, InjectableTarget, MinimalNestJsExecutionContext } from './types';
-import type { EnhancerRole } from './wrap-components';
-import {
-  isCatchAllFilterHost,
-  markExcludeSubclass,
-  patchCatchTarget,
-  patchInjectableTarget,
-  patchResolvedEnhancer,
-  patchResolvedMiddleware,
-} from './wrap-components';
+import { isCatchAllFilterHost, patchCatchTarget, patchInjectableTarget } from './wrap-components';
+import type { EnhancerRole } from './wrap-resolved-components';
+import { markExcludeSubclass, patchResolvedEnhancer, patchResolvedMiddleware } from './wrap-resolved-components';
 import {
   extractQueueName,
   MECHANISM_INTERVAL,
