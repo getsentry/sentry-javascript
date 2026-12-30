@@ -25,6 +25,11 @@ test('creates cache spans for a cached function', async ({ request }) => {
     [CACHE_GET, false],
     [CACHE_PUT, undefined],
     [CACHE_GET, true],
+    // `expire()` reads the entry and writes it back, marked as stale.
+    [CACHE_GET, true],
+    [CACHE_PUT, undefined],
+    [CACHE_GET, false],
+    [CACHE_PUT, undefined],
   ]);
   cacheSpans.forEach(span => expect(span.trace_id).toBe(segmentSpan.trace_id));
 });

@@ -106,6 +106,7 @@ export { firebaseIntegration } from './integrations/firebase';
 export { nitroIntegration } from './integrations/nitro';
 export type { NitroIntegrationOptions } from './integrations/nitro';
 export { captureNitroRequestError } from './integrations/nitro/captureErrors';
+export { rememberStorageEntryLifetime, resolveStorageCacheHit } from './integrations/nitro/cacheHit';
 export { instrumentNitroCache } from './integrations/nitro/instrumentCache';
 export { instrumentNitroTasks } from './integrations/nitro/instrumentTasks';
 

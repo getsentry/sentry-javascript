@@ -3,7 +3,6 @@ import {
   HTTP_REQUEST_METHOD,
   HTTP_ROUTE,
   HTTP_TARGET,
-  SENTRY_OP,
   SENTRY_ORIGIN,
   SENTRY_SEGMENT_NAME_SOURCE,
   URL_PATH,
@@ -15,13 +14,7 @@ import { getMiddlewareSegmentForPath, MIDDLEWARE_SPAN_NAME_REGEX } from '../comm
 import { ATTR_NEXT_ROUTE, ATTR_NEXT_SPAN_NAME, ATTR_NEXT_SPAN_TYPE } from '../common/nextSpanAttributes';
 import { TRANSACTION_ATTR_SENTRY_ROUTE_BACKFILL } from '../common/span-attributes-with-logic-attached';
 import { backfillHttpResponseStatusCode } from '../common/utils/backfillHttpResponseStatusCode';
-
-export interface MutableRootSpan {
-  attributes: Record<string, unknown>;
-  getName(): string | undefined;
-  setName(name: string): void;
-  setOp(op: string): void;
-}
+import type { MutableRootSpan } from '../common/utils/liveRootSpanAdapter';
 
 /**
  * Normalizes name, op and source for the root span of a Next.js `BaseServer.handleRequest` request.
@@ -35,7 +28,7 @@ export interface MutableRootSpan {
  * The `MutableRootSpan` adapter hides those differences so the enhancement logic can be shared.
  */
 export function enhanceHandleRequestRootSpan(span: MutableRootSpan): void {
-  const { attributes } = span;
+  const attributes = span.getAttributes();
 
   // On Cloudflare Workers, the `http.server` span of `withSentry` from `@sentry/cloudflare` is the request root span.
   if (
@@ -45,10 +38,9 @@ export function enhanceHandleRequestRootSpan(span: MutableRootSpan): void {
     return;
   }
 
-  attributes[SENTRY_OP] = HTTP_SERVER;
   span.setOp(HTTP_SERVER);
 
-  backfillHttpResponseStatusCode(attributes);
+  backfillHttpResponseStatusCode(span);
 
   const currentName = span.getName();
   if (currentName) {
@@ -67,18 +59,20 @@ export function enhanceHandleRequestRootSpan(span: MutableRootSpan): void {
   if (typeof method === 'string' && typeof route === 'string' && !route.startsWith('middleware')) {
     const cleanRoute = route.replace(/\/route$/, '');
     span.setName(`${method} ${cleanRoute}`);
-    attributes[SENTRY_SEGMENT_NAME_SOURCE] = 'route';
-    attributes[HTTP_ROUTE] = cleanRoute;
+    span.setAttribute(SENTRY_SEGMENT_NAME_SOURCE, 'route');
+    span.setAttribute(HTTP_ROUTE, cleanRoute);
     // Preserve next.route in case it did not get hoisted
-    attributes[ATTR_NEXT_ROUTE] = cleanRoute;
+    span.setAttribute(ATTR_NEXT_ROUTE, cleanRoute);
   }
 
   // backfill transaction name for pages that would otherwise contain unparameterized routes
   const routeBackfill = attributes[TRANSACTION_ATTR_SENTRY_ROUTE_BACKFILL];
   if (typeof routeBackfill === 'string' && span.getName() !== 'GET /_app') {
     span.setName(`${typeof method === 'string' ? method : 'GET'} ${routeBackfill}`);
-    attributes[SENTRY_SEGMENT_NAME_SOURCE] = 'route';
-    attributes[HTTP_ROUTE] = attributes[HTTP_ROUTE] ?? routeBackfill;
+    span.setAttribute(SENTRY_SEGMENT_NAME_SOURCE, 'route');
+    if (span.getAttributes()[HTTP_ROUTE] == null) {
+      span.setAttribute(HTTP_ROUTE, routeBackfill);
+    }
   }
 
   const middlewareMethod = typeof spanName === 'string' ? spanName.match(MIDDLEWARE_SPAN_NAME_REGEX)?.[1] : undefined;
@@ -88,9 +82,9 @@ export function enhanceHandleRequestRootSpan(span: MutableRootSpan): void {
     const segment = getMiddlewareSegmentForPath(middlewareMethod, typeof target === 'string' ? target : undefined);
     span.setName(segment.name);
     span.setOp(MIDDLEWARE);
-    attributes[SENTRY_SEGMENT_NAME_SOURCE] = 'route';
+    span.setAttribute(SENTRY_SEGMENT_NAME_SOURCE, 'route');
     if (segment.route) {
-      attributes[URL_TEMPLATE] = segment.route;
+      span.setAttribute(URL_TEMPLATE, segment.route);
     }
   }
 
