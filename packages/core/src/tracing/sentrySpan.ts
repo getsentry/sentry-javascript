@@ -239,7 +239,8 @@ export class SentrySpan implements Span {
     }
 
     this._status = value;
-    // The last status wins, but a specific reason was set explicitly, so it stays.
+    // This status replaces an earlier `cancelled`, so the reason that we added for it above no longer applies.
+    // Any other reason was set by someone else, so we keep it.
     if (this._attributes[SENTRY_CANCELLATION_REASON] === CANCELLED) {
       this.setAttribute(SENTRY_CANCELLATION_REASON, undefined);
     }
