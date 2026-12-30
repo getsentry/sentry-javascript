@@ -1,12 +1,10 @@
-import * as Sentry from '@sentry/cloudflare';
 import { DurableObject } from 'cloudflare:workers';
 
 interface Env {
-  SENTRY_DSN: string;
-  MY_DURABLE_OBJECT: DurableObjectNamespace<MyDurableObjectBase>;
+  MY_DURABLE_OBJECT: DurableObjectNamespace<MyDurableObject>;
 }
 
-class MyDurableObjectBase extends DurableObject<Env> {
+export class MyDurableObject extends DurableObject<Env> {
   #name: string | undefined;
 
   setName(name: string): string {
@@ -27,44 +25,29 @@ class MyDurableObjectBase extends DurableObject<Env> {
     // way native RPC does: prototype method, stored instance as receiver.
     const rawCtx = Object.getPrototypeOf(this.ctx) as DurableObjectState;
     const instance = new MyDurableObject(rawCtx, this.env);
-    const prototype = Object.getPrototypeOf(instance) as MyDurableObjectBase;
+    const prototype = Object.getPrototypeOf(instance) as MyDurableObject;
     return prototype.setName.call(instance, name);
   }
 }
 
-export const MyDurableObject = Sentry.instrumentDurableObjectWithSentry(
-  (env: Env) => ({
-    dsn: env.SENTRY_DSN,
-    tracesSampleRate: 1.0,
-  }),
-  MyDurableObjectBase,
-);
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
 
-export default Sentry.withSentry(
-  (env: Env) => ({
-    dsn: env.SENTRY_DSN,
-    tracesSampleRate: 1.0,
-    rpcTracePropagationBindings: ['MY_DURABLE_OBJECT'],
-  }),
-  {
-    async fetch(request, env) {
-      const url = new URL(request.url);
+    if (url.pathname === '/prototype-dispatch') {
+      const id = env.MY_DURABLE_OBJECT.idFromName('test');
+      const stub = env.MY_DURABLE_OBJECT.get(id);
+      const name = await stub.bootstrap('agent-1');
+      return new Response(name);
+    }
 
-      if (url.pathname === '/prototype-dispatch') {
-        const id = env.MY_DURABLE_OBJECT.idFromName('test');
-        const stub = env.MY_DURABLE_OBJECT.get(id);
-        const name = await stub.bootstrap('agent-1');
-        return new Response(name);
-      }
+    if (url.pathname === '/rpc/set-name') {
+      const id = env.MY_DURABLE_OBJECT.idFromName('test');
+      const stub = env.MY_DURABLE_OBJECT.get(id);
+      const name = await stub.setName('agent-2');
+      return new Response(name);
+    }
 
-      if (url.pathname === '/rpc/set-name') {
-        const id = env.MY_DURABLE_OBJECT.idFromName('test');
-        const stub = env.MY_DURABLE_OBJECT.get(id);
-        const name = await stub.setName('agent-2');
-        return new Response(name);
-      }
-
-      return new Response('Not found', { status: 404 });
-    },
-  } satisfies ExportedHandler<Env>,
-);
+    return new Response('Not found', { status: 404 });
+  },
+} satisfies ExportedHandler<Env>;

@@ -1,14 +1,12 @@
-import * as Sentry from '@sentry/cloudflare';
 import { DurableObject } from 'cloudflare:workers';
 
 interface Env {
-  SENTRY_DSN: string;
   TEST_DURABLE_OBJECT: DurableObjectNamespace;
 }
 
 // Regression test for https://github.com/getsentry/sentry-javascript/issues/17127
 // This class mimics a real-world DO with private fields/methods and multiple public methods
-class TestDurableObjectBase extends DurableObject<Env> {
+export class TestDurableObject extends DurableObject<Env> {
   // Private field used by RPC methods - tests that private fields work with instrumentation
   #greeting = 'Hello';
 
@@ -41,38 +39,23 @@ class TestDurableObjectBase extends DurableObject<Env> {
   }
 }
 
-export const TestDurableObject = Sentry.instrumentDurableObjectWithSentry(
-  (env: Env) => ({
-    dsn: env.SENTRY_DSN,
-    tracesSampleRate: 1.0,
-  }),
-  TestDurableObjectBase,
-);
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const id: DurableObjectId = env.TEST_DURABLE_OBJECT.idFromName('test');
+    const stub = env.TEST_DURABLE_OBJECT.get(id) as unknown as TestDurableObject;
 
-export default Sentry.withSentry(
-  (env: Env) => ({
-    dsn: env.SENTRY_DSN,
-    tracesSampleRate: 1.0,
-    rpcTracePropagationBindings: ['TEST_DURABLE_OBJECT'],
-  }),
-  {
-    async fetch(request: Request, env: Env): Promise<Response> {
-      const id: DurableObjectId = env.TEST_DURABLE_OBJECT.idFromName('test');
-      const stub = env.TEST_DURABLE_OBJECT.get(id) as unknown as TestDurableObjectBase;
+    if (request.url.includes('hello')) {
+      const greeting = await stub.sayHello('world');
+      return new Response(greeting);
+    }
 
-      if (request.url.includes('hello')) {
-        const greeting = await stub.sayHello('world');
-        return new Response(greeting);
-      }
+    // Test endpoint that modifies and reads a private field via RPC
+    if (request.url.includes('custom-greeting')) {
+      await stub.setGreeting('Howdy');
+      const greeting = await stub.sayHello('partner');
+      return new Response(greeting);
+    }
 
-      // Test endpoint that modifies and reads a private field via RPC
-      if (request.url.includes('custom-greeting')) {
-        await stub.setGreeting('Howdy');
-        const greeting = await stub.sayHello('partner');
-        return new Response(greeting);
-      }
-
-      return new Response('Usual response');
-    },
-  } satisfies ExportedHandler<Env>,
-);
+    return new Response('Usual response');
+  },
+} satisfies ExportedHandler<Env>;

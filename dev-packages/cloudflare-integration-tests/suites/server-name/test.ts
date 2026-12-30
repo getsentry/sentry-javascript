@@ -10,7 +10,7 @@ it('uses the SENTRY_NAME env variable as server_name', async ({ signal }) => {
           transaction: 'GET /',
           level: 'error',
           server_name: 'my-worker',
-          contexts: { runtime: { name: 'cloudflare', version: '2025-01-15' } },
+          contexts: { runtime: { name: 'cloudflare', version: '2026-08-04' } },
           exception: {
             values: [
               {

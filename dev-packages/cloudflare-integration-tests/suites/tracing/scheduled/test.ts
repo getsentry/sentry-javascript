@@ -7,7 +7,6 @@ import { getSpansFromEnvelope } from '../../../spanUtils';
 
 it('Scheduled handler creates a segment span with correct attributes', async ({ signal }) => {
   const runner = createRunner(__dirname)
-    .withWranglerArgs('--test-scheduled')
     .expect(envelope => {
       const spans = getSpansFromEnvelope(envelope);
 
@@ -37,13 +36,12 @@ it('Scheduled handler creates a segment span with correct attributes', async ({ 
     })
     .start(signal);
 
-  await runner.makeRequest('get', '/__scheduled');
+  await runner.makeRequest('get', '/cdn-cgi/local/scheduled');
   await runner.completed();
 });
 
 it('captures errors thrown by the scheduled handler', async ({ signal }) => {
   const runner = createRunner(__dirname)
-    .withWranglerArgs('--test-scheduled')
     .expect(envelope => {
       const event = envelope[1]?.[0]?.[1] as Event;
       expect(event.exception?.values?.[0]?.type).toBe('Error');
@@ -56,6 +54,8 @@ it('captures errors thrown by the scheduled handler', async ({ signal }) => {
     .unordered()
     .start(signal);
 
-  await runner.makeRequest('get', `/__scheduled?cron=${encodeURIComponent('0 0 * * *')}`, { expectError: true });
+  await runner.makeRequest('get', `/cdn-cgi/local/scheduled?cron=${encodeURIComponent('0 0 * * *')}`, {
+    expectError: true,
+  });
   await runner.completed();
 });

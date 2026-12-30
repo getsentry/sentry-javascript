@@ -1,12 +1,10 @@
-import * as Sentry from '@sentry/cloudflare';
 import { DurableObject } from 'cloudflare:workers';
 
 interface Env {
-  SENTRY_DSN: string;
   TEST_DURABLE_OBJECT: DurableObjectNamespace;
 }
 
-class AlarmDurableObjectBase extends DurableObject<Env> {
+export class TestDurableObject extends DurableObject<Env> {
   public constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
   }
@@ -20,33 +18,18 @@ class AlarmDurableObjectBase extends DurableObject<Env> {
   }
 }
 
-export const TestDurableObject = Sentry.instrumentDurableObjectWithSentry(
-  (env: Env) => ({
-    dsn: env.SENTRY_DSN,
-    tracesSampleRate: 1.0,
-  }),
-  AlarmDurableObjectBase,
-);
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
 
-export default Sentry.withSentry(
-  (env: Env) => ({
-    dsn: env.SENTRY_DSN,
-    tracesSampleRate: 1.0,
-    rpcTracePropagationBindings: ['TEST_DURABLE_OBJECT'],
-  }),
-  {
-    async fetch(request: Request, env: Env): Promise<Response> {
-      const url = new URL(request.url);
+    if (url.pathname === '/set-alarm') {
+      const id = url.searchParams.get('id') || 'default';
+      const doId = env.TEST_DURABLE_OBJECT.idFromName(id);
+      const stub = env.TEST_DURABLE_OBJECT.get(doId) as unknown as TestDurableObject;
+      await stub.setAlarm();
+      return new Response('Alarm scheduled');
+    }
 
-      if (url.pathname === '/set-alarm') {
-        const id = url.searchParams.get('id') || 'default';
-        const doId = env.TEST_DURABLE_OBJECT.idFromName(id);
-        const stub = env.TEST_DURABLE_OBJECT.get(doId) as unknown as AlarmDurableObjectBase;
-        await stub.setAlarm();
-        return new Response('Alarm scheduled');
-      }
-
-      return new Response('OK');
-    },
-  } satisfies ExportedHandler<Env>,
-);
+    return new Response('OK');
+  },
+} satisfies ExportedHandler<Env>;

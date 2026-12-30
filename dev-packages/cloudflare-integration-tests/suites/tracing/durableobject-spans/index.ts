@@ -2,11 +2,10 @@ import * as Sentry from '@sentry/cloudflare';
 import { DurableObject } from 'cloudflare:workers';
 
 interface Env {
-  SENTRY_DSN: string;
   TEST_DURABLE_OBJECT: DurableObjectNamespace;
 }
 
-class TestDurableObjectBase extends DurableObject<Env> {
+export class TestDurableObject extends DurableObject<Env> {
   public constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
   }
@@ -27,26 +26,11 @@ class TestDurableObjectBase extends DurableObject<Env> {
   }
 }
 
-export const TestDurableObject = Sentry.instrumentDurableObjectWithSentry(
-  (env: Env) => ({
-    dsn: env.SENTRY_DSN,
-    tracesSampleRate: 1.0,
-  }),
-  TestDurableObjectBase,
-);
-
-export default Sentry.withSentry(
-  (env: Env) => ({
-    dsn: env.SENTRY_DSN,
-    tracesSampleRate: 1.0,
-    rpcTracePropagationBindings: ['TEST_DURABLE_OBJECT'],
-  }),
-  {
-    async fetch(_request: Request, env: Env): Promise<Response> {
-      const id: DurableObjectId = env.TEST_DURABLE_OBJECT.idFromName('test');
-      const stub = env.TEST_DURABLE_OBJECT.get(id) as unknown as TestDurableObjectBase;
-      const result = await stub.doWork();
-      return new Response(result);
-    },
-  } satisfies ExportedHandler<Env>,
-);
+export default {
+  async fetch(_request: Request, env: Env): Promise<Response> {
+    const id: DurableObjectId = env.TEST_DURABLE_OBJECT.idFromName('test');
+    const stub = env.TEST_DURABLE_OBJECT.get(id) as unknown as TestDurableObject;
+    const result = await stub.doWork();
+    return new Response(result);
+  },
+} satisfies ExportedHandler<Env>;
