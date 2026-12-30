@@ -3,6 +3,7 @@ import type { IntegrationFn } from '@sentry/core';
 import { debug, defineIntegration, isObjectLike } from '@sentry/core';
 import type { PiDurableOptions } from '../ai/pi-durable';
 import { endRunsOnClose, instrumentPiDurableHarnessOptions } from '../ai/pi-durable';
+import { FLUE_ORIGIN } from '../ai/flue/constants';
 import { PI_DURABLE_INTEGRATION_NAME } from '../ai/pi-durable/constants';
 import { markBuiltInTool } from '../ai/pi-durable/tools';
 import type { PiHarnessOptions } from '../ai/pi-durable/types';
@@ -52,12 +53,31 @@ function instrumentPiDurable(options: PiDurableOptions): void {
       }
     });
 
+  // Flue 3 runs each agent instance on a Harness. `FlueInstance.harnessOptions(setup)` returns the
+  // options it then opens that Harness with, and `setup` holds the name of the instance's agent.
+  const flueAgentNames = new WeakMap<object, string>();
+  diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.FLUE_HARNESS_OPTIONS).end.subscribe(message => {
+    const { arguments: args, result } = message as OrchestrionChannelContext;
+    const setup = args?.[0];
+    const agentName = isObjectLike(setup) && isObjectLike(setup.options) ? setup.options.agentName : undefined;
+    if (typeof agentName === 'string' && isObjectLike(result)) {
+      flueAgentNames.set(result, agentName);
+    }
+  });
+
   harnessOpen.start.subscribe(message => {
     const args = (message as OrchestrionChannelContext).arguments;
     try {
       if (args && isObjectLike(args[1])) {
-        const agentName = isObjectLike(args[0]) ? cloudflareAgentNames.get(args[0]) : undefined;
-        args[1] = instrumentPiDurableHarnessOptions(args[1] as PiHarnessOptions, options, agentName);
+        // The spans and errors of a Harness that Flue opened get the Flue origin, as with Flue 2.
+        const flueAgentName = flueAgentNames.get(args[1]);
+        const agentName = flueAgentName ?? (isObjectLike(args[0]) ? cloudflareAgentNames.get(args[0]) : undefined);
+        args[1] = instrumentPiDurableHarnessOptions(
+          args[1] as PiHarnessOptions,
+          options,
+          agentName,
+          flueAgentName === undefined ? undefined : FLUE_ORIGIN,
+        );
       }
     } catch (error) {
       DEBUG_BUILD && debug.error('[instrumentation:pi-durable] failed to instrument Harness options', error);

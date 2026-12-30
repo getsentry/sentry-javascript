@@ -74,8 +74,9 @@ describe('orchestrion config — Flue', () => {
   });
 
   // Registration-only configs carry a custom transform the runtime loader cannot apply.
-  it('excludes @flue/runtime from the runtime loader', () => {
-    expect(SENTRY_RUNTIME_INSTRUMENTATIONS.map(i => i.module.name)).not.toContain('@flue/runtime');
+  it('keeps the Flue 2 registration out of the runtime loader', () => {
+    const flue = SENTRY_RUNTIME_INSTRUMENTATIONS.filter(i => i.module.name === '@flue/runtime');
+    expect(flue.map(i => i.channelName)).toEqual(['harnessOptions']);
   });
 });
 
