@@ -134,6 +134,64 @@ test('uses the page that a redirect leads to, and waits for the user to leave it
   expect(await namesPromise).toEqual(names);
 });
 
+test('uses the current page when a redirect leads back to it', async ({ page }) => {
+  await page.goto('/users/42');
+
+  const navigationPromise = waitForNavigation('/users/42');
+  await clickLink(page, 'Moved to user');
+
+  expect(getNavigations(await navigationPromise)[0]!.name).toBe('/users/[id]');
+});
+
+test('sends one navigation when Back leads to a redirect', async ({ page, context, baseURL }) => {
+  await page.goto('/private');
+
+  const names = ['/', '/users/[id]', '/users/[id]'];
+  const namesPromise = getNavigationNames(names);
+  await clickLink(page, 'User');
+  await expect(page.getByText('User 42')).toBeVisible();
+  await context.addCookies([{ name: 'expired', value: '1', url: baseURL! }]);
+  await page.goBack();
+  await expect(page.getByText('Page', { exact: true })).toBeVisible();
+
+  // The next page then needs no request, so its navigation starts with the history change.
+  const prefetchPromise = page.waitForResponse('**/users/42');
+  await page.getByRole('link', { name: 'Prefetched user' }).hover();
+  await prefetchPromise;
+  await clickLink(page, 'Prefetched user');
+  await expect(page.getByText('User 42')).toBeVisible();
+
+  expect(await namesPromise).toEqual(names);
+});
+
+test('keeps the page of the navigation when the app changes the query of the current page', async ({ page }) => {
+  await page.goto('/');
+
+  const navigationPromise = waitForNavigation('/slow');
+  const slowRequest = page.waitForRequest('**/slow');
+  await clickLink(page, 'Slow');
+  await slowRequest;
+  await page.evaluate(() => history.replaceState(history.state, '', '?tab=1'));
+
+  const spans = await navigationPromise;
+  expect(getRequest(spans, getNavigations(spans)[0]!)).toBeDefined();
+});
+
+test('connects the page data request when only the server knows the page of the link', async ({ page }) => {
+  await page.goto('/');
+
+  const navigationPromise = waitForNavigation('/users/42');
+  const serverPromise = waitForStreamedSpan(
+    APP_NAME,
+    span => getSpanOp(span) === HTTP_SERVER && span.attributes[URL_PATH]?.value === '/old-user',
+  );
+  await clickLink(page, 'Old user');
+
+  const navigation = getNavigations(await navigationPromise)[0]!;
+  expect(navigation.name).toBe('/users/[id]');
+  expect((await serverPromise).trace_id).toBe(navigation.trace_id);
+});
+
 test('connects the data file of a prerendered page to the navigation', async ({ page }) => {
   test.skip(RUNTIME !== 'cloudflare', 'Only the Cloudflare build has a prerendered page');
   await page.goto('/');

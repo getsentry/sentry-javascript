@@ -18,7 +18,12 @@ export default function Layout({ children }: { children: ReactNode }) {
   return (
     <main>
       <Link href="/users/42">User</Link>
+      <Link href="/users/42" prefetch>
+        Prefetched user
+      </Link>
+      <Link href="/old-user">Old user</Link>
       <Link href="/moved">Moved</Link>
+      <Link href="/moved?to=/users/42">Moved to user</Link>
       <Link href="/slow">Slow</Link>
       <Link href="/static">Static</Link>
       <button onClick={() => router.visit('/users/42', { resolveOn: 'data' })}>Visit</button>

@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test';
+import { URL_FULL } from '@sentry/conventions/attributes';
 import { sentryTest } from '../../../../utils/fixtures';
 import { shouldSkipTracingTest } from '../../../../utils/helpers';
 import { getSpanOp, waitForStreamedSpan } from '../../../../utils/spanUtils';
@@ -13,7 +14,10 @@ sentryTest(
 
     const pageloadPromise = waitForStreamedSpan(page, span => getSpanOp(span) === 'pageload');
     await page.goto(url);
-    expect((await pageloadPromise).name).toBe('/');
+    const pageload = await pageloadPromise;
+    expect(pageload.name).toBe('/');
+    // The app set it in `beforeStartSpan`.
+    expect(pageload.attributes[URL_FULL]?.value).toBe('filtered');
 
     const navigationPromise = waitForStreamedSpan(page, span => getSpanOp(span) === 'navigation');
     await page.locator('#visit').click();

@@ -40,11 +40,18 @@ interface VoidClient {
   onPages?(): void;
 }
 
-interface Visit {
+interface TracedRoute {
   span: Span | undefined;
   url: URL;
+  /** What the integration set on the span for `url`. */
+  attributes: SpanAttributes;
+}
+
+interface Visit extends TracedRoute {
   /** The same for all requests of a visit, also after a redirect. */
-  signal: AbortSignal | undefined;
+  signal?: AbortSignal;
+  /** Void adds no history entry for back and forward. */
+  isTraversal?: boolean;
 }
 
 function getVoidClient(): VoidClient {
@@ -53,7 +60,7 @@ function getVoidClient(): VoidClient {
 }
 
 /** A navigation starts with the page data request, because the user can still cancel a `router.visit()` before it. */
-function getVisitUrl({ fetchData, headers }: HandlerDataFetch): URL | undefined {
+function getPageRequest({ fetchData, headers }: HandlerDataFetch): { url: URL; isCurrentPage: boolean } | undefined {
   if (fetchData.method !== 'GET' || headers?.has('Purpose') || headers?.has('X-VoidPages-Followup')) {
     return undefined;
   }
@@ -69,7 +76,7 @@ function getVisitUrl({ fetchData, headers }: HandlerDataFetch): URL | undefined 
   }
 
   const isCurrentPage = url.pathname === pathname && (!!file || url.search === search);
-  return url.origin === origin && !isCurrentPage ? url : undefined;
+  return url.origin === origin ? { url, isCurrentPage } : undefined;
 }
 
 function getSignal({ args }: HandlerDataFetch): AbortSignal | undefined {
@@ -99,33 +106,45 @@ function getRouteAttributes(client: Client, url: URL): SpanAttributes {
   return attributes;
 }
 
-function startNavigation(client: Client, url: URL): Span | undefined {
-  return startBrowserTracingNavigationSpan(
+function startNavigation(client: Client, url: URL): Visit {
+  const attributes = getRouteAttributes(client, url);
+  const span = startBrowserTracingNavigationSpan(
     client,
     {
       name: getRouteName(client, url, NAVIGATION_SPAN_NAME_FALLBACK),
-      attributes: { ...getRouteAttributes(client, url), [SENTRY_ORIGIN]: 'auto.navigation.void' },
+      attributes: { ...attributes, [SENTRY_ORIGIN]: 'auto.navigation.void' },
     },
     { url: url.href },
   );
+  return { span, url, attributes };
 }
 
 function updateVisit(client: Client, visit: Visit, url: URL): void {
-  updateRoute(client, visit.span, getRouteName(client, url, NAVIGATION_SPAN_NAME_FALLBACK), url, visit.url);
-  visit.url = url;
+  updateRoute(client, visit, getRouteName(client, url, NAVIGATION_SPAN_NAME_FALLBACK), url);
+  getCurrentScope().setSDKProcessingMetadata({ normalizedRequest: { url: filterCollectedUrl(url.href, client) } });
 }
 
-function updateRoute(client: Client, span: Span | undefined, name: string, url: URL, previousUrl: URL): void {
+function updateRoute(client: Client, route: TracedRoute, name: string, url: URL): void {
   getCurrentScope().setTransactionName(resolveRoute(url, client) || url.pathname);
 
-  if (span && spanToJSON(span).attributes[SENTRY_SEGMENT_NAME_SOURCE] !== 'custom') {
-    const previousKeys = Object.keys(getRouteAttributes(client, previousUrl));
-    span.updateName(name);
-    span.setAttributes({
-      ...Object.fromEntries(previousKeys.map(key => [key, undefined])),
-      ...getRouteAttributes(client, url),
-    });
+  const { span, attributes: previous } = route;
+  const next = getRouteAttributes(client, url);
+  route.url = url;
+  route.attributes = next;
+
+  if (span) {
+    // `beforeStartSpan` can change the name and the attributes, and its values stay.
+    const current = spanToJSON(span).attributes;
+    const keys = Object.keys({ ...previous, ...next }).filter(key => current[key] === previous[key]);
+    if (keys.includes(SENTRY_SEGMENT_NAME_SOURCE)) {
+      span.updateName(name);
+    }
+    span.setAttributes(Object.fromEntries(keys.map(key => [key, next[key]])));
   }
+}
+
+function isSamePage(a: URL | Location, b: URL | Location): boolean {
+  return a.pathname === b.pathname && a.search === b.search;
 }
 
 /**
@@ -166,7 +185,7 @@ export const voidRouterBrowserTracingIntegration = defineIntegration(
         // Must run before the handler that creates the `http.client` span, so that it is a child of the navigation.
         addFetchInstrumentationHandler(data => {
           const signal = getSignal(data);
-          const visit = currentVisit?.signal === signal ? currentVisit : undefined;
+          const visit = signal && currentVisit?.signal === signal ? currentVisit : undefined;
 
           if (data.endTimestamp) {
             if (data.error && visit) {
@@ -175,15 +194,17 @@ export const voidRouterBrowserTracingIntegration = defineIntegration(
             return;
           }
 
-          const url = getVisitUrl(data);
-          if (!url || !resolveRoute(url, client)) {
+          const request = getPageRequest(data);
+          if (!request) {
             return;
           }
 
           if (visit) {
-            updateVisit(client, visit, url);
-          } else {
-            currentVisit = { span: startNavigation(client, url), url, signal };
+            updateVisit(client, visit, request.url);
+          } else if (!request.isCurrentPage) {
+            currentVisit = { ...startNavigation(client, request.url), signal };
+          } else if (currentVisit?.isTraversal) {
+            currentVisit.signal ??= signal;
           }
         });
       },
@@ -204,28 +225,45 @@ export const voidRouterBrowserTracingIntegration = defineIntegration(
         const pageloadUrl = new URL(WINDOW.location.href);
 
         if (instrumentPageLoad) {
+          const attributes = getRouteAttributes(client, pageloadUrl);
           const span = startBrowserTracingPageLoadSpan(client, {
             name: getRouteName(client, pageloadUrl, PAGELOAD_SPAN_NAME_FALLBACK),
-            attributes: { ...getRouteAttributes(client, pageloadUrl), [SENTRY_ORIGIN]: 'auto.pageload.void' },
+            attributes: { ...attributes, [SENTRY_ORIGIN]: 'auto.pageload.void' },
           });
 
           // In Vue apps, `Sentry.init()` can run before Void knows its pages.
           getVoidClient().onPages = () => {
             const name = getRouteName(client, pageloadUrl, PAGELOAD_SPAN_NAME_FALLBACK);
-            updateRoute(client, span, name, pageloadUrl, pageloadUrl);
+            updateRoute(client, { span, url: pageloadUrl, attributes }, name, pageloadUrl);
           };
         }
 
         if (instrumentNavigation) {
           addHistoryInstrumentationHandler(({ to, from }) => {
             const url = new URL(getAbsoluteUrl(to));
-            const visit = currentVisit;
-            currentVisit = undefined;
+            const { location } = WINDOW;
 
             // On back and forward, the location has already changed.
-            if (visit && url.href !== WINDOW.location.href) {
+            if (url.href === location.href) {
+              if (from !== undefined || url.href !== pageloadUrl.href) {
+                currentVisit = { ...startNavigation(client, url), isTraversal: true };
+              }
+              return;
+            }
+
+            const visit = currentVisit?.signal?.aborted ? undefined : currentVisit;
+            const isVisitTarget = !!visit && isSamePage(url, visit.url);
+            const isVisitOpen = !!visit && !visit.isTraversal && !isSamePage(visit.url, location);
+
+            // The app changes the query of the current page while the next page loads.
+            if (isVisitOpen && url.pathname === location.pathname && url.pathname !== visit.url.pathname) {
+              return;
+            }
+
+            currentVisit = undefined;
+            if (visit && (isVisitTarget || isVisitOpen)) {
               updateVisit(client, visit, url);
-            } else if (from !== undefined || url.href !== pageloadUrl.href) {
+            } else {
               startNavigation(client, url);
             }
           });
