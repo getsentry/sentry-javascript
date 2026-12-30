@@ -850,8 +850,8 @@ importers:
         specifier: ^11.0.1
         version: 11.0.1(@aws-sdk/credential-providers@3.983.0)(socks@2.8.7)(supports-color@10.0.0)
       mongoose:
-        specifier: ^6.13.12
-        version: 6.13.13(supports-color@10.0.0)
+        specifier: ^6.13.15
+        version: 6.13.15(supports-color@10.0.0)
       mysql:
         specifier: ^2.18.1
         version: 2.18.1
@@ -13097,8 +13097,8 @@ packages:
       socks:
         optional: true
 
-  mongoose@6.13.13:
-    resolution: {integrity: sha512-cOejrboAXJiYEOloY8YEfNElNbpeAPNMgCsnTdxSOQJzC1k0lqTCv7PAJJzjvxNWkctSMzhYHFbzdz1JXnHnUQ==}
+  mongoose@6.13.15:
+    resolution: {integrity: sha512-1Ii3QoMK9Ndu3mAGXwa82FV7NYff9Qg5p2JspNTzUCuvbm2YyTlrEFqehUNa0UeVzGd42rdpJ8qlHO9wnBjJOQ==}
     engines: {node: '>=12.0.0'}
 
   mpath@0.9.0:
@@ -30423,7 +30423,7 @@ snapshots:
       '@aws-sdk/credential-providers': 3.983.0
       socks: 2.8.7
 
-  mongoose@6.13.13(supports-color@10.0.0):
+  mongoose@6.13.15(supports-color@10.0.0):
     dependencies:
       bson: 4.7.2
       kareem: 2.5.1
