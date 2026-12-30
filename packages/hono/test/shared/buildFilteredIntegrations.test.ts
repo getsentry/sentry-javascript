@@ -115,6 +115,13 @@ describe('buildFilteredIntegrations', () => {
           excludes: ['Hono'],
         },
         { scenario: 'keeps non-Hono integrations', user: [other], defaults: [], includes: ['Other'], excludes: [] },
+        {
+          scenario: 'removes Hono from a nested array of integrations',
+          user: [[hono, other]],
+          defaults: [],
+          includes: ['Other'],
+          excludes: ['Hono'],
+        },
       ])('$scenario', ({ user, defaults, includes, excludes }) => {
         const fn = buildFilteredIntegrations(user, true);
         const result = names(fn(defaults));
@@ -140,6 +147,11 @@ describe('buildFilteredIntegrations', () => {
       it.each([
         { scenario: 'filters Hono from result', userFn: () => [hono, other], expected: [other] },
         { scenario: 'returns empty when user function only returns Hono', userFn: () => [hono], expected: [] },
+        {
+          scenario: 'filters Hono from a nested array in the result',
+          userFn: () => [[hono, other]],
+          expected: [other],
+        },
       ])('$scenario', ({ userFn, expected }) => {
         const fn = buildFilteredIntegrations(userFn, true);
         expect(fn([])).toEqual(expected);

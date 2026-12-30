@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { applySdkMetadata } from '../../../src';
+import type { Integration } from '../../../src/types/integration';
+import type { CoreOptions } from '../../../src/types/options';
+import { captureOptionsSetByUser } from '../../../src/utils/sdkMetadata';
 
 describe('applySdkMetadata', () => {
   it('applies a custom SDK name', () => {
@@ -139,5 +142,26 @@ describe('applySdkMetadata', () => {
       },
       dsn: '123',
     });
+  });
+});
+
+describe('captureOptionsSetByUser', () => {
+  it('reports the names of integrations in nested arrays', () => {
+    const options = captureOptionsSetByUser<CoreOptions>({
+      integrations: [[{ name: 'a' }, { name: 'b' }], { name: 'c' }],
+    });
+
+    expect(options._metadata?.integrationsSetByUser).toEqual(['a', 'b', 'c']);
+  });
+
+  it('flattens nested arrays returned by an integrations callback', () => {
+    const options = captureOptionsSetByUser<CoreOptions>({
+      integrations: defaults => [...defaults, [{ name: 'a' }, { name: 'b' }]],
+    });
+
+    const resolved = (options.integrations as (defaults: Integration[]) => Integration[])([{ name: 'default' }]);
+
+    expect(resolved.map(({ name }) => name)).toEqual(['default', 'a', 'b']);
+    expect(options._metadata?.integrationsSetByUser).toEqual(['a', 'b']);
   });
 });

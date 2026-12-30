@@ -313,6 +313,36 @@ describe('getIntegrationsToSetup', () => {
     expect((integrations[0] as any).order).toEqual('firstUser');
     expect((integrations[1] as any).order).toEqual('secondUser');
   });
+
+  it('flattens arrays of integrations in the user integrations', () => {
+    const integrations = getIntegrationsToSetup({
+      defaultIntegrations: [new MockIntegration('foo')],
+      integrations: [[new MockIntegration('bar'), new MockIntegration('baz')], new MockIntegration('qux')],
+    });
+
+    expect(integrations.map(i => i.name)).toEqual(['foo', 'bar', 'baz', 'qux']);
+  });
+
+  it('lets integrations in a nested array override defaults', () => {
+    const integrations = getIntegrationsToSetup({
+      defaultIntegrations: [new MockIntegration('foo', 'default')],
+      integrations: [[new MockIntegration('foo', 'user'), new MockIntegration('bar', 'user')]],
+    }) as MockIntegration[];
+
+    expect(integrations.map(i => [i.name, i.tag])).toEqual([
+      ['foo', 'user'],
+      ['bar', 'user'],
+    ]);
+  });
+
+  it('flattens arrays of integrations returned by the integrations function', () => {
+    const integrations = getIntegrationsToSetup({
+      defaultIntegrations: [new MockIntegration('foo')],
+      integrations: defaults => [...defaults, [new MockIntegration('bar'), new MockIntegration('baz')]],
+    });
+
+    expect(integrations.map(i => i.name)).toEqual(['foo', 'bar', 'baz']);
+  });
 });
 
 describe('setupIntegration', () => {
@@ -688,6 +718,80 @@ describe('addIntegration', () => {
     expect(integration2.afterAllSetup).toHaveBeenCalledTimes(0);
 
     expect(logs).toHaveBeenCalledWith('Integration skipped because it was already installed: test');
+  });
+
+  it('runs each hook for all integrations in an array before the next hook', () => {
+    const calls: string[] = [];
+
+    function createIntegration(name: string): Integration {
+      return {
+        name,
+        beforeSetup: () => calls.push(`beforeSetup:${name}`),
+        setupOnce: () => calls.push(`setupOnce:${name}`),
+        setup: () => calls.push(`setup:${name}`),
+        afterAllSetup: () => calls.push(`afterAllSetup:${name}`),
+      };
+    }
+
+    const client = getTestClient();
+    setCurrentClient(client);
+    client.init();
+
+    addIntegration([createIntegration('a'), createIntegration('b')]);
+
+    expect(calls).toEqual([
+      'beforeSetup:a',
+      'beforeSetup:b',
+      'setupOnce:a',
+      'setup:a',
+      'setupOnce:b',
+      'setup:b',
+      'afterAllSetup:a',
+      'afterAllSetup:b',
+    ]);
+    expect(client.getIntegrationByName('a')).toBeDefined();
+    expect(client.getIntegrationByName('b')).toBeDefined();
+  });
+
+  it('skips integrations in an array that are already installed or repeated', () => {
+    class CustomIntegration implements Integration {
+      constructor(public name: string) {}
+      beforeSetup = vi.fn();
+      setup = vi.fn();
+      afterAllSetup = vi.fn();
+    }
+
+    const client = getTestClient();
+    setCurrentClient(client);
+    client.init();
+
+    const installed = new CustomIntegration('installed');
+    addIntegration(installed);
+
+    const installedAgain = new CustomIntegration('installed');
+    const first = new CustomIntegration('new');
+    const last = new CustomIntegration('new');
+    addIntegration([installedAgain, first, last]);
+
+    expect(client.getIntegrationByName('installed')).toBe(installed);
+    expect(client.getIntegrationByName('new')).toBe(last);
+    for (const skipped of [installedAgain, first]) {
+      expect(skipped.beforeSetup).not.toHaveBeenCalled();
+      expect(skipped.setup).not.toHaveBeenCalled();
+      expect(skipped.afterAllSetup).not.toHaveBeenCalled();
+    }
+    expect(last.beforeSetup).toHaveBeenCalledTimes(1);
+    expect(last.setup).toHaveBeenCalledTimes(1);
+    expect(last.afterAllSetup).toHaveBeenCalledTimes(1);
+  });
+
+  it('names all integrations of an array when there is no client', () => {
+    const warnings = vi.spyOn(debug, 'warn');
+    getCurrentScope().setClient(undefined);
+
+    addIntegration([{ name: 'a' }, { name: 'b' }]);
+
+    expect(warnings).toHaveBeenCalledWith('Cannot add integration "a", "b" because no SDK Client is available.');
   });
 });
 
