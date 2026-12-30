@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { build } from 'vite';
+import { build, type Plugin, type Rollup } from 'vite';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { sentryVitePlugin } from '../../src/vite';
 import type { Options } from '../../src/core';
@@ -151,5 +151,74 @@ describe('sourcemaps.upload, sourcemaps.injectDebugIds and sourcemaps.delete (vi
 
     expect(maps).toHaveLength(2);
     expect(mockSourcemapUpload).toHaveBeenCalledTimes(1);
+  });
+
+  describe('source text in a Void app', () => {
+    // Void removes the text from the maps of a Worker, unless the resolved config sets `sourcemapExcludeSources`.
+    const voidStandIn: Plugin = {
+      name: 'void:worker-sourcemaps',
+      generateBundle: {
+        order: 'post',
+        handler(_options, bundle) {
+          const { output } = this.environment.config.build.rollupOptions;
+          if ([output].flat().some(entry => entry?.sourcemapExcludeSources !== undefined)) {
+            return;
+          }
+          for (const file of Object.values(bundle)) {
+            if (file.type === 'asset' && file.fileName.endsWith('.map')) {
+              file.source = JSON.stringify({ ...JSON.parse(String(file.source)), sourcesContent: undefined });
+            }
+          }
+        },
+      },
+    };
+
+    async function buildVoidApp(
+      options: Options,
+      output: Rollup.OutputOptions = {},
+      sourcemap?: 'hidden',
+    ): Promise<void> {
+      await build({
+        configFile: false,
+        logLevel: 'silent',
+        root,
+        plugins: [voidStandIn, sentryVitePlugin(options)],
+        build: {
+          outDir,
+          minify: false,
+          sourcemap,
+          rollupOptions: { input: path.join(root, 'main.js'), output },
+        },
+      });
+    }
+
+    it.each([
+      { setting: 'build.sourcemap', output: {}, sourcemap: 'hidden' as const },
+      { setting: 'output.sourcemap', output: { sourcemap: 'hidden' as const }, sourcemap: undefined },
+    ])('stays out of a source map that is kept in the build output ($setting)', async ({ output, sourcemap }) => {
+      await buildVoidApp(
+        { ...credentials, sourcemaps: { deleteSourcemapsAfterUpload: true, ignore: ['**/lazy*'] } },
+        output,
+        sourcemap,
+      );
+
+      const maps = listFiles(outDir).filter(file => file.endsWith('.map'));
+      expect(maps).toEqual([expect.stringContaining('lazy')]);
+      expect(fs.readFileSync(path.join(outDir, maps[0]!), 'utf8')).not.toContain('sourcesContent');
+    });
+
+    it('is not uploaded when the app sets `sourcemapExcludeSources: true`', async () => {
+      const uploadedMaps: string[] = [];
+      mockSourcemapUpload.mockImplementationOnce(({ directory }: { directory: string }) => {
+        for (const file of listFiles(directory).filter(name => name.endsWith('.map'))) {
+          uploadedMaps.push(fs.readFileSync(path.join(directory, file), 'utf8'));
+        }
+      });
+
+      await buildVoidApp(credentials, { sourcemapExcludeSources: true });
+
+      expect(uploadedMaps).toHaveLength(2);
+      expect(uploadedMaps.join()).not.toContain('export const answer');
+    });
   });
 });
