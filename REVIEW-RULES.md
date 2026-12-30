@@ -77,4 +77,5 @@ At most 3 findings, each `l` and optional, each with proof:
 - Secrets, ReDoS, injection, and GitHub Actions security. Other review bots check them.
 - The PR title format. CI checks it. A title type that does not match the change is still a finding.
 - Markdown files, except the `MIGRATION.md` check above.
-- Generated files, lockfiles, and files under a `vendor/` or `vendored/` folder. A lockfile change still counts when the description does not explain it.
+- Generated files and lockfiles. A lockfile change still counts when the description does not explain it.
+- Upstream code that the PR copies into a `vendor/` or `vendored/` folder, in a new file or in an update to a newer upstream version. Our own changes to vendored code are not upstream code: review them and their tests like all other SDK code. When it is not clear which lines are ours, compare the file with the upstream source that its header links.

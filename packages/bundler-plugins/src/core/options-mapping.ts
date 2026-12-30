@@ -162,8 +162,6 @@ export function normalizeUserOptions(userOptions: UserOptions): NormalizedOption
         commit: vercelCommitSha,
         previousCommit: readCommitEnvVar('VERCEL_GIT_PREVIOUS_SHA'),
         repo: `${process.env['VERCEL_GIT_REPO_OWNER']}/${process.env['VERCEL_GIT_REPO_SLUG']}`,
-        ignoreEmpty: true,
-        ignoreMissing: true,
       };
     } else if (
       process.env['VERCEL'] &&
@@ -177,8 +175,6 @@ export function normalizeUserOptions(userOptions: UserOptions): NormalizedOption
       options.release.setCommits = {
         shouldNotThrowOnFailure: true,
         auto: true,
-        ignoreEmpty: true,
-        ignoreMissing: true,
       };
     }
   }
@@ -221,6 +217,14 @@ export function validateOptions(options: NormalizedOptions, logger: Logger): boo
         'Ignoring `repo` and `commit`.',
         'Please only set either `auto` or both, `repo` and `commit`.',
       );
+    }
+    // TODO(v12): Remove along with the deprecated options.
+    for (const option of ['ignoreMissing', 'ignoreEmpty'] as const) {
+      if (setCommits[option] !== undefined) {
+        logger.warn(
+          `The \`release.setCommits.${option}\` option has no effect. It is deprecated and will be removed in v12.`,
+        );
+      }
     }
   }
 

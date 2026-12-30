@@ -39,9 +39,14 @@ export type SentrySvelteKitPluginOptions = BuildTimeOptionsBase & {
    */
   adapter?: SupportedSvelteKitAdapters;
 
+  // TODO(v12): Remove.
   /**
    * If this flag is `true`, the Sentry plugins will automatically upload source maps to Sentry.
-   * @default true`.
+   *
+   * @deprecated Use `sourcemaps.upload: false` instead. It still injects debug IDs and creates a release. To turn
+   * the debug IDs off too, use `sourcemaps.injectDebugIds: false`.
+   *
+   * @default true
    */
   autoUploadSourceMaps?: boolean;
 

@@ -402,7 +402,12 @@ function getSourcemapsAssetsGlobs(config: AstroConfig): string[] {
   const outDirGlob = getOutDirGlob(config);
   // Astro 7 writes the prerender build to a hidden `.prerender` folder, which `**` does not enter.
   // Its chunks only run at build time to render static pages, but we still upload them for errors captured then.
-  return [`${outDirGlob}/**/*`, `${outDirGlob}/**/.prerender/**/*`];
+  const globs = [`${outDirGlob}/**/*`, `${outDirGlob}/**/.prerender/**/*`];
+  // `@astrojs/cloudflare` 15 and later write the Worker and client files to the Cloudflare Build Output, not to `outDir`.
+  if (config.adapter?.name?.startsWith('@astrojs/cloudflare')) {
+    globs.push('.cloudflare/output/**/*');
+  }
+  return globs;
 }
 
 function getOutDirGlob(config: AstroConfig): string {

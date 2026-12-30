@@ -9,6 +9,7 @@ Sentry.init({
   // Several tests trigger the same server error one after another, which Dedupe would drop.
   integrations: integrations => [
     ...integrations.filter(integration => integration.name !== 'Dedupe'),
+    Sentry.nitroScheduledTasksIntegration(),
     // The `fetch` of Deno is not undici, so the Node SDK does not see outgoing requests.
     fetchIntegration(),
   ],
