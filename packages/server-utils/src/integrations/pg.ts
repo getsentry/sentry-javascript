@@ -12,7 +12,8 @@ import {
 } from '@sentry/conventions/attributes';
 import { DB } from '@sentry/conventions/op';
 import type { IntegrationFn, Scope, SpanAttributes } from '@sentry/core';
-import { isObjectLike, bindScopeToEmitter, defineIntegration, getCurrentScope, startInactiveSpan } from '@sentry/core';
+import { isObjectLike, defineIntegration, getCurrentScope, startInactiveSpan } from '@sentry/core';
+import { endSpanOnQueryEmitter, isQueryEmitter } from '../utils/query-emitter';
 import { getSqlQueryAttributes, getSqlSpanName } from '../utils/sql';
 import { setReturnedRows } from '../utils/returned-rows';
 import type { OrchestrionChannelContext } from '../orchestrion/types';
@@ -146,7 +147,7 @@ function subscribeQueryLikeChannel(
       ? {
           beforeSpanEnd(span, data) {
             // A streamed `Submittable` reports its rows on its own `'end'` event (see `deferSpanEnd`).
-            if ('error' in data || (isObjectLike(data.result) && hasOnMethod(data.result))) {
+            if ('error' in data || isQueryEmitter(data.result)) {
               return;
             }
             setReturnedRows(span, data.result);
@@ -157,32 +158,14 @@ function subscribeQueryLikeChannel(
           // emits `'end'`/`'error'`. Defer ending to those events for that
           // path; the callback, promise, and sync-throw paths carry no
           // emitter, so the helper ends the span as usual.
-          deferSpanEnd({ span, data, end }) {
-            const result = data.result;
-            if (!result || typeof result !== 'object' || !hasOnMethod(result)) {
-              return false;
-            }
-
-            // Replay the caller's scope onto the emitter so listeners theu
-            // user attaches after the call returns (and any spans they start)
-            // nest under the caller, not a fresh root trace.
-            const callerScope = data._sentryCallerScope;
-            if (callerScope) {
-              bindScopeToEmitter(result, callerScope);
-            }
-
-            result.on('error', err => end(err));
-            result.on('end', (endResult?: unknown) => {
+          deferSpanEnd: ({ span, data, end }) =>
+            endSpanOnQueryEmitter(data.result, data._sentryCallerScope, end, endResult => {
               // A `Query` ends with its full result(s). A cursor (`pg-cursor`, `pg-query-stream`) is read in
               // batches and ends with only the last batch, so its count would be wrong.
-              if (!hasReadMethod(result)) {
+              if (!hasReadMethod(data.result)) {
                 setReturnedRows(span, endResult);
               }
-              end();
-            });
-
-            return true;
-          },
+            }),
         }
       : undefined,
   );
@@ -216,12 +199,8 @@ function poolConnectSpanOptions(ctx: PgChannelContext): { name: string; attribut
   return { name: SPAN_POOL_CONNECT, attributes: { [SENTRY_OP]: DB, ...getPoolConnectionAttributes(opts) } };
 }
 
-function hasOnMethod(obj: object): obj is { on: (event: string, listener: (arg?: unknown) => void) => unknown } {
-  return 'on' in obj && typeof (obj as { on?: unknown }).on === 'function';
-}
-
-function hasReadMethod(obj: object): boolean {
-  return 'read' in obj && typeof (obj as { read?: unknown }).read === 'function';
+function hasReadMethod(value: unknown): boolean {
+  return isObjectLike(value) && typeof value.read === 'function';
 }
 
 // `client.query(text, cb?)`, `client.query(text, values, cb?)`, and

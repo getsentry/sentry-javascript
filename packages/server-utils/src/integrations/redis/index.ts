@@ -1,31 +1,17 @@
 import * as diagnosticsChannel from '../../utils/diagnosticsChannel';
-import {
-  DB_OPERATION_BATCH_SIZE,
-  DB_OPERATION_NAME,
-  DB_QUERY_TEXT,
-  DB_SYSTEM_NAME,
-  SENTRY_KIND,
-  SERVER_ADDRESS,
-  SERVER_PORT,
-  SENTRY_OP,
-  SENTRY_ORIGIN,
-} from '@sentry/conventions/attributes';
-import { DB_QUERY, DB } from '@sentry/conventions/op';
 import type { IntegrationFn, Span, SpanAttributes } from '@sentry/core';
-import {
-  isObjectLike,
-  defineIntegration,
-  getActiveSpan,
-  SPAN_STATUS_ERROR,
-  startInactiveSpan,
-  withActiveSpan,
-} from '@sentry/core';
+import { isObjectLike, defineIntegration, getActiveSpan, SPAN_STATUS_ERROR, withActiveSpan } from '@sentry/core';
 import type { OrchestrionChannelContext } from '../../orchestrion/types';
 import { CHANNELS } from '../../orchestrion/channels';
-import { getRedisQueryNaming } from './redis-span-name';
 import { defaultDbStatementSerializer } from './redis-statement-serializer';
 import type { RedisCacheOptions } from './redis-cache';
-import { applyCacheResponseAttributes, getRedisCacheAttributes } from './redis-cache';
+import { applyCacheResponseAttributes } from './redis-cache';
+import {
+  getInjectedRedisConnectionAttributes,
+  startRedisBatchSpan,
+  startRedisCommandSpan,
+  startRedisConnectSpan,
+} from './redis-spans';
 import { bindTracingChannelToSpan } from '../../tracing-channel';
 import { redisModuleNames } from '../../orchestrion/config/redis';
 import { ioredisModuleNames } from '../../orchestrion/config/ioredis';
@@ -34,10 +20,6 @@ import { subscribeRedisDiagnosticChannels } from './redis-dc-subscriber';
 import { instrumentIoredis } from './ioredis-channel-subscriber';
 
 const INTEGRATION_NAME = 'Redis' as const;
-
-const ORIGIN = 'auto.db.redis';
-
-const DB_SYSTEM_VALUE_REDIS = 'redis';
 
 export interface RedisIntegrationOptions extends RedisCacheOptions {}
 
@@ -93,38 +75,24 @@ function nodeRedisAttributes(options: NodeRedisClientOptions | undefined): SpanA
   const host = socket?.path ?? socket?.host ?? 'localhost';
   const port = socket?.path != null ? undefined : (socket?.port ?? 6379);
 
-  return {
-    [DB_SYSTEM_NAME]: DB_SYSTEM_VALUE_REDIS,
-    [SERVER_ADDRESS]: host,
-    ...(port != null ? { [SERVER_PORT]: port } : {}),
-    [SENTRY_ORIGIN]: ORIGIN,
-  };
+  return getInjectedRedisConnectionAttributes(host, port);
 }
 
 function startCommandSpan(
-  commandName: string,
-  commandArgs: Array<string | Buffer>,
-  attributes: SpanAttributes,
+  command: string,
+  args: Array<string | Buffer>,
+  connectionAttributes: SpanAttributes,
   cacheOptions: RedisCacheOptions,
 ): Span {
-  const dbStatement = defaultDbStatementSerializer(commandName, commandArgs);
-  const { streamedName, attributes: namingAttributes } = getRedisQueryNaming(commandName, commandArgs, {
-    host: attributes[SERVER_ADDRESS],
-    port: attributes[SERVER_PORT],
-  });
-  const cacheProperties = getRedisCacheAttributes(commandName, commandArgs, attributes, cacheOptions);
+  const statement = defaultDbStatementSerializer(command, args);
 
-  return startInactiveSpan({
-    name: cacheProperties?.name ?? streamedName ?? (dbStatement || `redis-${commandName}`),
-    attributes: {
-      [SENTRY_KIND]: 'client',
-      ...attributes,
-      [SENTRY_OP]: DB_QUERY,
-      [DB_OPERATION_NAME]: commandName,
-      ...namingAttributes,
-      [DB_QUERY_TEXT]: dbStatement,
-      ...cacheProperties?.attributes,
-    },
+  return startRedisCommandSpan({
+    command,
+    args,
+    statement,
+    fallbackName: statement || `redis-${command}`,
+    connectionAttributes,
+    cacheOptions,
   });
 }
 
@@ -151,17 +119,10 @@ function subscribeLegacyRedisCommand(cacheOptions: RedisCacheOptions): void {
         return;
       }
       const client = data.self as LegacyRedisClient | undefined;
-      const attributes: SpanAttributes = {
-        [DB_SYSTEM_NAME]: DB_SYSTEM_VALUE_REDIS,
-        [SENTRY_ORIGIN]: ORIGIN,
-      };
-
-      if (client?.connection_options?.host != null) {
-        attributes[SERVER_ADDRESS] = client.connection_options.host;
-      }
-      if (client?.connection_options?.port != null) {
-        attributes[SERVER_PORT] = client.connection_options.port;
-      }
+      const attributes = getInjectedRedisConnectionAttributes(
+        client?.connection_options?.host,
+        client?.connection_options?.port,
+      );
       const span = startCommandSpan(command.command, command.args ?? [], attributes, cacheOptions);
       (data as OrchestrionChannelContext & { _sentrySpan?: Span })._sentrySpan = span;
 
@@ -242,14 +203,7 @@ function bindNodeRedisConnectChannel(): void {
   );
   bindTracingChannelToSpan(channel, data => {
     const options = (data.self as NodeRedisClient | undefined)?.options;
-    return startInactiveSpan({
-      name: 'redis-connect',
-      attributes: {
-        [SENTRY_KIND]: 'client',
-        ...nodeRedisAttributes(options),
-        [SENTRY_OP]: DB,
-      },
-    });
+    return startRedisConnectSpan('redis-connect', nodeRedisAttributes(options));
   });
 }
 
@@ -265,17 +219,7 @@ function bindNodeRedisBatchChannel(
     const commands = data.arguments?.[0];
     const size = Array.isArray(commands) ? commands.length : undefined;
     const options = (data.self as NodeRedisClient | undefined)?.options;
-    const operation = getOperation(data);
-    return startInactiveSpan({
-      name: operation,
-      attributes: {
-        [SENTRY_KIND]: 'client',
-        ...nodeRedisAttributes(options),
-        [SENTRY_OP]: DB_QUERY,
-        [DB_OPERATION_NAME]: operation,
-        ...(size && size > 1 ? { [DB_OPERATION_BATCH_SIZE]: size } : {}),
-      },
-    });
+    return startRedisBatchSpan(getOperation(data), size, nodeRedisAttributes(options));
   });
 }
 

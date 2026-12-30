@@ -1,7 +1,7 @@
 import * as diagnosticsChannel from '../../utils/diagnosticsChannel';
 import type { IntegrationFn, SpanAttributes } from '@sentry/core';
-import { defineIntegration, isObjectLike, startInactiveSpan } from '@sentry/core';
-import { getSqlQueryAttributes, getSqlSpanName } from '../../utils/sql';
+import { defineIntegration, startInactiveSpan } from '@sentry/core';
+import { getSqlFromQueryArgument, getSqlQueryAttributes, getSqlSpanName } from '../../utils/sql';
 import { getMysql2QueryLifecycle, subscribeMysql2DiagnosticChannels } from './mysql2-dc-subscriber';
 import type { OrchestrionChannelContext } from '../../orchestrion/types';
 import type { ChannelName } from '../../orchestrion/channels';
@@ -68,7 +68,7 @@ function subscribeQueryChannel(channelName: ChannelName): void {
   bindTracingChannelToSpan(
     diagnosticsChannel.tracingChannel<Mysql2QueryChannelContext>(channelName),
     data => {
-      const statement = getQueryText(data.arguments);
+      const statement = getSqlFromQueryArgument(data.arguments[0]);
       const attributes: SpanAttributes = {
         [SENTRY_KIND]: 'client',
         [SENTRY_ORIGIN]: ORIGIN,
@@ -80,26 +80,8 @@ function subscribeQueryChannel(channelName: ChannelName): void {
 
       return startInactiveSpan({ name: getSqlSpanName(attributes, 'mysql2.query'), attributes, onlyIfParent: true });
     },
-    getMysql2QueryLifecycle(data => getQueryText(data.arguments)),
+    getMysql2QueryLifecycle(data => getSqlFromQueryArgument(data.arguments[0])),
   );
-}
-
-/**
- * Render the `db.query.text` from the wrapped call's first argument.
- */
-function getQueryText(args: unknown[]): string | undefined {
-  return extractSql(args[0]);
-}
-
-function extractSql(firstArg: unknown): string | undefined {
-  if (typeof firstArg === 'string') {
-    return firstArg;
-  }
-  if (isObjectLike(firstArg) && 'sql' in firstArg) {
-    const sql = (firstArg as { sql?: unknown }).sql;
-    return typeof sql === 'string' ? sql : undefined;
-  }
-  return undefined;
 }
 
 function getConnectionAttributes(config: Mysql2ConnectionConfig | undefined): SpanAttributes {
