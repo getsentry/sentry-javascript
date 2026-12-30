@@ -1,5 +1,5 @@
 /* oxlint-disable max-lines */
-import type { InternalOptions, SourceMapDecision, SourceMapKind } from '../core';
+import type { Options, SourceMapDecision, SourceMapKind } from '../core';
 import {
   createSentryBuildPluginManager,
   generateReleaseInjectorCode,
@@ -115,7 +115,7 @@ function getEsbuildMajorVersion(): string | undefined {
 const pluginName = 'sentry-esbuild-plugin';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function sentryEsbuildPlugin(userOptions: InternalOptions = {}): any {
+export function sentryEsbuildPlugin(userOptions: Options = {}): any {
   const sentryBuildPluginManager = createSentryBuildPluginManager(userOptions, {
     loggerPrefix: userOptions._metaOptions?.loggerPrefixOverride ?? `[${pluginName}]`,
     buildTool: 'esbuild',
@@ -366,6 +366,10 @@ export function sentryEsbuildPlugin(userOptions: InternalOptions = {}): any {
                   .map(bundle => addDebugIdToEmittedArtifacts(bundle, logger, options.sourcemaps?.resolveSourceMap)),
               );
             }
+          } else if (initialOptions.write === false && sourceMaps.uploadPossible) {
+            logger.warn(
+              'esbuild does not write the build output to disk because `write` is `false`, so no source maps were uploaded. Write the files yourself and upload them with `sentry sourcemap upload`.',
+            );
           } else if (uploadEnabled) {
             // The upload globs the paths, and glob reads backslashes as escapes.
             // When no upload can run, this logs why.
@@ -375,9 +379,8 @@ export function sentryEsbuildPlugin(userOptions: InternalOptions = {}): any {
 
             // esbuild writes before `onEnd` runs, so the maps are deleted from disk
             // afterwards instead of being dropped from the output like in other bundlers.
-            // A map the plugin turned on never stays in the output. A map the user
-            // enabled is only deleted once it was uploaded, unless `sourcemaps.delete`
-            // asks for it, which does not depend on the upload.
+            // When the upload fails, they stay so that they can still be uploaded,
+            // unless `sourcemaps.delete` is `true`.
             if (sourceMapDecision.deleteAfterUpload && !deleteWithoutUpload) {
               const mapsToDelete = sourceMapDecision.removeAllSourceMaps ? allMaps : uploadedSourceMapPaths;
 

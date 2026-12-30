@@ -76,15 +76,15 @@ export interface Options {
    * This includes chunks that cannot be prepared for the upload and whose source map is removed from the build output.
    * Without an `errorHandler`, these only log a warning and do not stop the build.
    *
-   * By default, the plugin will simply throw an error, thereby stopping the bundling process.
-   * If an `errorHandler` callback is provided, compilation will continue, unless an error is
-   * thrown in the provided callback.
+   * By default, the plugin logs the error and the build continues. The build only stops when the options are invalid,
+   * or when source maps cannot be copied for the upload or deleted from the build output.
    *
-   * To allow compilation to continue but still emit a warning, set this option to the following:
+   * If you set an `errorHandler`, the plugin calls it instead, also for the errors that stop the build by default. The
+   * build then continues unless the callback throws. To stop the build on every error, set this option to the following:
    *
    * ```js
    * (err) => {
-   *   console.warn(err);
+   *   throw err;
    * }
    * ```
    */
@@ -152,7 +152,7 @@ export interface Options {
      * run (for example without an auth token) and when it fails.
      *
      * With Rollup, Vite and webpack the removed source maps are never written to the output directory. With esbuild
-     * they are deleted after the build.
+     * and Bun they are deleted after the build.
      */
     delete?: boolean;
 
@@ -462,7 +462,7 @@ export interface Options {
    * Disabled by default, unless a value is set for this option.
    * When enabled, your app's DOM will automatically be annotated during build-time with their respective component names.
    * This will unlock the capability to search for Replays in Sentry by component name, as well as see component names in breadcrumbs and performance monitoring.
-   * Please note that this feature is not currently supported by the esbuild bundler plugins, and will only annotate React components
+   * Please note that this feature is not currently supported by the esbuild and Bun plugins, and will only annotate React components
    */
   reactComponentAnnotation?: {
     /**

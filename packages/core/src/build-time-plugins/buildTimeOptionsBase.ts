@@ -84,15 +84,15 @@ export interface BuildTimeOptionsBase {
   /**
    * When an error occurs during release creation or sourcemaps upload, the plugin will call this function.
    *
-   * By default, the plugin will simply throw an error, thereby stopping the bundling process.
-   * If an `errorHandler` callback is provided, compilation will continue unless an error is
-   * thrown in the provided callback.
+   * By default, the plugin logs the error and the build continues. The build only stops when the options are invalid,
+   * or when source maps cannot be copied for the upload or deleted from the build output.
    *
-   * To allow compilation to continue but still emit a warning, set this option to the following:
+   * If you set an `errorHandler`, the plugin calls it instead, also for the errors that stop the build by default. The
+   * build then continues unless the callback throws. To stop the build on every error, set this option to the following:
    *
    * ```js
    * (err) => {
-   *   console.warn(err);
+   *   throw err;
    * }
    * ```
    */
@@ -269,6 +269,8 @@ interface SourceMapsOptions {
    * If this option is not specified, the plugin will try to upload all JavaScript files and source map files that are created during build.
    * Use the `debug` option to print information about which files end up being uploaded.
    *
+   * With Nitro, and in Next.js builds that upload after the production compile, each entry goes to the Sentry CLI as it
+   * is, so it can also be a folder.
    */
   assets?: string | string[];
 
@@ -313,7 +315,9 @@ interface SourceMapsOptions {
    * - `map` - the source map object
    * - `context` - an optional object containing `mapDir`, the absolute path to the directory of the source map file
    *
-   * Defaults to making all sources relative to `process.cwd()` while building.
+   * By default, sources are relative to `process.cwd()` while building. Next.js and Nuxt have their own default.
+   *
+   * This option has no effect with Nitro and React Router, and in Next.js builds that upload after the production compile.
    */
   // oxlint-disable-next-line typescript-eslint/no-explicit-any -- matches the bundler plugin's RewriteSourcesHook type
   rewriteSources?: (source: string, map: any, context?: { mapDir: string }) => string;
