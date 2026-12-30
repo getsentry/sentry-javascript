@@ -12,7 +12,8 @@
   In an ESM app, keep the decorator if you cannot load `instrument.js` with `node --import`.
 
   The SDK does not report Nest's own exceptions, such as `HttpException`.
-  It also does not report an error when the filter gives the response a 3xx or 4xx status, or when the filter sends an event itself.
+  It also does not report an error when the filter gives the response a 3xx or 4xx status.
+  If the filter calls `Sentry.captureException()` with the error, Sentry gets only that event.
   The errors that a filter with exception types handles, such as `@Catch(PaymentError)`, are not reported either.
   To drop the new events, check for the mechanism type `auto.middleware.nestjs.exception_filter` in `beforeSend`.
 

@@ -186,6 +186,7 @@ test('Does not send an HttpException thrown in a resolver to Sentry', async ({ b
     const json = await response.json();
     expect(json?.errors).toHaveLength(1);
 
+    await fetch(`${baseURL}/flush`);
     await fetch(`${baseURL}/test-exception/after-${query}`);
     await nextErrorPromise;
 

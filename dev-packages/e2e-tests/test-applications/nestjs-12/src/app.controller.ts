@@ -4,7 +4,12 @@ import { AppService } from './app.service.js';
 import { AsyncInterceptor } from './async-example.interceptor.js';
 import { bootWarnings } from './boot-logger.js';
 import { ExampleCapturingFilter } from './example-capturing.filter.js';
-import { ExampleCatchAllFilter, ExampleNotFoundError } from './example-catch-all.filter.js';
+import {
+  ExampleCatchAllFilter,
+  ExampleChildCatchAllFilter,
+  ExampleNotFoundError,
+  ExampleRedirectError,
+} from './example-catch-all.filter.js';
 import { ExampleInterceptor1 } from './example-1.interceptor.js';
 import { ExampleInterceptor2 } from './example-2.interceptor.js';
 import { ExampleExceptionGlobalFilter } from './example-global-filter.exception.js';
@@ -158,10 +163,22 @@ export class AppController {
     throw new ExampleNotFoundError('This is a not found error handled by a catch-all filter');
   }
 
+  @Get('example-redirect-catch-all-filter')
+  @UseFilters(ExampleCatchAllFilter)
+  async exampleRedirectCatchAllFilter() {
+    throw new ExampleRedirectError('This is a redirect error handled by a catch-all filter');
+  }
+
+  @Get('example-string-child-catch-all-filter')
+  @UseFilters(ExampleChildCatchAllFilter)
+  async exampleStringChildCatchAllFilter() {
+    throw 'This is a string handled by two catch-all filters';
+  }
+
   @Get('example-exception-capturing-filter')
   @UseFilters(ExampleCapturingFilter)
   async exampleExceptionCapturingFilter() {
-    throw 'This is a string captured by a catch-all filter';
+    throw new Error('This is an exception captured by a catch-all filter');
   }
 
   @Get('test-service-use')
