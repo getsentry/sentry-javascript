@@ -49,6 +49,7 @@ export {
   openRouterIntegration,
   mysql2Integration,
   nitroIntegration,
+  nitroScheduledTasksIntegration,
   openAIIntegration,
   pinoIntegration,
   tanstackAIIntegration,

@@ -103,7 +103,7 @@ export type { ExpressIntegrationOptions } from './integrations/express/types';
 export { expressErrorHandler, setupExpressErrorHandler } from './integrations/express/error-handler';
 /* oxlint-enable typescript/no-deprecated */
 export { firebaseIntegration } from './integrations/firebase';
-export { nitroIntegration } from './integrations/nitro';
+export { nitroIntegration, nitroScheduledTasksIntegration } from './integrations/nitro';
 export type { NitroIntegrationOptions } from './integrations/nitro';
 export { captureNitroRequestError } from './integrations/nitro/captureErrors';
 export { instrumentNitroCache } from './integrations/nitro/instrumentCache';

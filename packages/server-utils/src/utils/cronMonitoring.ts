@@ -83,9 +83,9 @@ export function shouldMonitorJob(
 
 /**
  * The library that parses a scheduler's cron expressions: `node-cron`, `cron` (also behind `@nestjs/schedule`), or
- * `cron-parser` 4 or 5 (behind `node-schedule` and BullMQ).
+ * `cron-parser` 4 or 5 (behind `node-schedule` and BullMQ), or `croner` (behind Nitro).
  */
-export type CronDialect = 'node-cron' | 'cron' | 'cron-parser';
+export type CronDialect = 'node-cron' | 'cron' | 'cron-parser' | 'croner';
 
 const COMMON_NICKNAMES: Record<string, string> = {
   '@yearly': '0 0 1 1 *',
@@ -102,6 +102,7 @@ const NICKNAMES: Record<CronDialect, Record<string, string>> = /* @__PURE__ */ (
   'node-cron': { ...COMMON_NICKNAMES, '@annually': '0 0 1 1 *', '@midnight': '0 0 * * *' },
   cron: { ...COMMON_NICKNAMES, '@minutely': '* * * * *', '@weekdays': '0 0 * * 1-5', '@weekends': '0 0 * * 0,6' },
   'cron-parser': COMMON_NICKNAMES,
+  croner: { ...COMMON_NICKNAMES, '@annually': '0 0 1 1 *', '@midnight': '0 0 * * *' },
 }))();
 
 const MONTHS = [
@@ -183,6 +184,9 @@ function isSameDayMatching(dayOfMonth: string, dayOfWeek: string, dialect: CronD
   const sentryNeedsBoth = dayOfMonth.startsWith('*') || dayOfWeek.startsWith('*');
   if (dialect === 'cron-parser') {
     return isSameDayMatchingInCronParser(dayOfMonth, dayOfWeek, monthDays, weekdays, sentryNeedsBoth);
+  }
+  if (dialect === 'croner') {
+    return (dayOfMonth === '*' || dayOfWeek === '*') === sentryNeedsBoth;
   }
   // `cron` needs either day field to match, but ignores one that lists every day, like `1-31` or `sun-sat`.
   const allMonthDays = monthDays.days === 31;

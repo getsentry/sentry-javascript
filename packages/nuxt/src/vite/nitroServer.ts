@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { addNitroPlugin, createResolver } from '@nuxt/kit';
 import type { Nuxt } from '@nuxt/schema';
 import { consoleSandbox } from '@sentry/core';
@@ -71,6 +72,18 @@ export function setupNitroServer(
   nuxt.hooks.hook('nitro:init', nitro => {
     if (nuxt.options?._prepare) {
       return;
+    }
+
+    if (nitro.options.experimental?.tasks) {
+      const pluginId = '#sentry/nuxt-nitro-tasks';
+      const taskModule = isNitroV3 ? '#nitro/virtual/tasks' : '#nitro-internal-virtual/tasks';
+      const serverUtils = fileURLToPath(import.meta.resolve('@sentry/server-utils')).replace(/\\/g, '/');
+      nitro.options.virtual[pluginId] = [
+        `import { scheduledTasks, tasks } from ${JSON.stringify(taskModule)};`,
+        `import { instrumentNitroTasks } from ${JSON.stringify(serverUtils)};`,
+        'export default function sentryNitroTasks() { instrumentNitroTasks(tasks, scheduledTasks); }',
+      ].join('\n');
+      nitro.options.plugins.push(pluginId);
     }
 
     addMiddlewareInstrumentation(nitro, isNitroV3);

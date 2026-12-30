@@ -6,5 +6,6 @@ export default withSentryConfig(
   defineConfig({
     serverDir: './server',
     experimental: { tasks: true },
+    scheduledTasks: { '0 5 * * *': ['test-error', 'test-success'] },
   }),
 );

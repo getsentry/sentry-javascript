@@ -113,11 +113,11 @@ describe('createSentryNitroModule', () => {
       expect(renderRuntimePlugin()).toBe(
         [
           `import ${JSON.stringify(file)};`,
-          'import { tasks } from "#nitro/virtual/tasks";',
+          'import { scheduledTasks, tasks } from "#nitro/virtual/tasks";',
           'import { useRuntimeConfig } from "nitro/runtime-config";',
           `import { setupSentryNitroApp } from ${JSON.stringify(RUNTIME_PLUGIN_FILE)};`,
           'export default function sentryNitroPlugin(nitroApp) {',
-          '  setupSentryNitroApp(nitroApp, tasks, useRuntimeConfig());',
+          '  setupSentryNitroApp(nitroApp, tasks, useRuntimeConfig(), scheduledTasks);',
           '}',
           '',
         ].join('\n'),
@@ -130,7 +130,9 @@ describe('createSentryNitroModule', () => {
       setup(nitro);
 
       expect(renderRuntimePlugin()).not.toContain(rootDir);
-      expect(renderRuntimePlugin()).toContain('setupSentryNitroApp(nitroApp, tasks, useRuntimeConfig());');
+      expect(renderRuntimePlugin()).toContain(
+        'setupSentryNitroApp(nitroApp, tasks, useRuntimeConfig(), scheduledTasks);',
+      );
     });
 
     it('imports the file from the `serverConfigFile` option, relative to the root directory', () => {
