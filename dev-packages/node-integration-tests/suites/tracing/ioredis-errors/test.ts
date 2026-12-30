@@ -1,5 +1,6 @@
 import { DB_QUERY_TEXT, SENTRY_STATUS_MESSAGE } from '@sentry/conventions/attributes';
 import { afterAll, describe, expect } from 'vitest';
+import { supports } from '../../../utils';
 import { cleanupChildProcesses, createEsmAndCjsTests } from '../../../utils/runner';
 
 describe('ioredis errors', () => {
@@ -77,21 +78,25 @@ describe('ioredis errors', () => {
       'scenario-unhandled.mjs',
       'instrument.mjs',
       (createTestRunner, test) => {
-        test('reports an error that nobody handles with the user of the request that sent the command', async () => {
-          const runner = createTestRunner()
-            .ignore('span')
-            .expect({
-              event: {
-                user: { id: 'visiting-user' },
-                exception: { values: [{ value: 'ERR cannot increment visits' }] },
-              },
-            })
-            .start();
+        // Before 1.5, Bun runs `unhandledRejection` handlers without an async context.
+        test.runIf(supports({ bunMin: '1.5.0' }))(
+          'reports an error that nobody handles with the user of the request that sent the command',
+          async () => {
+            const runner = createTestRunner()
+              .ignore('span')
+              .expect({
+                event: {
+                  user: { id: 'visiting-user' },
+                  exception: { values: [{ value: 'ERR cannot increment visits' }] },
+                },
+              })
+              .start();
 
-          await runner.makeRequest('get', '/profile', { headers: { 'x-user-id': 'connecting-user' } });
-          await runner.makeRequest('post', '/visits', { headers: { 'x-user-id': 'visiting-user' } });
-          await runner.completed();
-        });
+            await runner.makeRequest('get', '/profile', { headers: { 'x-user-id': 'connecting-user' } });
+            await runner.makeRequest('post', '/visits', { headers: { 'x-user-id': 'visiting-user' } });
+            await runner.completed();
+          },
+        );
       },
       { additionalDependencies },
     );
