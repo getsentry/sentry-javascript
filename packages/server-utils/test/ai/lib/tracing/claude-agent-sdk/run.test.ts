@@ -2,14 +2,18 @@ import {
   GEN_AI_CONVERSATION_ID,
   GEN_AI_OUTPUT_MESSAGES,
   GEN_AI_SYSTEM_INSTRUCTIONS,
+  GEN_AI_TOOL_CALL_ARGUMENTS,
+  GEN_AI_TOOL_CALL_RESULT,
   GEN_AI_USAGE_INPUT_TOKENS,
   GEN_AI_USAGE_OUTPUT_TOKENS,
   SENTRY_OP,
 } from '@sentry/conventions/attributes';
 import { GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
-import type { Span } from '@sentry/core';
+import type { Event, Span } from '@sentry/core';
 import { getIsolationScope, spanToStaticSpanJSON } from '@sentry/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { BLOB_SUBSTITUTE } from '../../../../../src/ai/core/utils';
+import type { TestClient } from '../../../../mocks/client';
 import type { RunEvent } from './helpers';
 import { onlySpan, replay, setUpClient, spanTree, tearDownClient } from './helpers';
 
@@ -24,6 +28,7 @@ const INIT: MessageEvent = {
   message: { type: 'system', subtype: 'init', model: MODEL, session_id: 'session-1' },
 };
 const READ = { name: 'Read', input: { file_path: '/workspace/a.txt' } };
+const BASH = { name: 'Bash', input: { command: 'make' } };
 
 function message(t: number, fields: Record<string, unknown>): MessageEvent {
   return { t, kind: 'message', message: { parent_tool_use_id: null, ...fields } };
@@ -52,11 +57,31 @@ function toolUse(id: string, { name, input }: { name: string; input: unknown }):
   return { type: 'tool_use', id, name, input };
 }
 
-function toolResult(t: number, id: string): MessageEvent {
+function toolResult(
+  t: number,
+  id: string,
+  fields: Record<string, unknown> = {},
+  parent: string | null = null,
+): MessageEvent {
   return message(t, {
     type: 'user',
-    message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'apple' }] },
+    parent_tool_use_id: parent,
+    message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'apple', ...fields }] },
   });
+}
+
+function hook(
+  t: number,
+  event: string,
+  id: string,
+  { name, input }: { name: string; input: unknown },
+  fields: Record<string, unknown> = {},
+): RunEvent {
+  return {
+    t,
+    kind: 'hook',
+    input: { hook_event_name: event, tool_use_id: id, tool_name: name, tool_input: input, ...fields },
+  };
 }
 
 function result(t = 30, fields: Record<string, unknown> = {}): MessageEvent {
@@ -66,6 +91,8 @@ function result(t = 30, fields: Record<string, unknown> = {}): MessageEvent {
 const ONE_READ: RunEvent[] = [
   { ...INIT, t: 100 },
   assistant(1000, 'msg_1', toolUse('toolu_read', READ)),
+  hook(1005, 'PreToolUse', 'toolu_read', READ),
+  hook(1010, 'PostToolUse', 'toolu_read', READ, { tool_response: 'apple', duration_ms: 2 }),
   toolResult(1011, 'toolu_read'),
   assistant(2000, 'msg_2', 'apple'),
   result(2005),
@@ -73,9 +100,11 @@ const ONE_READ: RunEvent[] = [
 
 describe('claude-agent-sdk run', () => {
   let spans: Span[];
+  let events: Event[];
+  let client: TestClient;
 
   beforeEach(() => {
-    ({ spans } = setUpClient());
+    ({ spans, events, client } = setUpClient());
   });
 
   afterEach(() => {
@@ -86,8 +115,19 @@ describe('claude-agent-sdk run', () => {
     return spanTree(spans).map(node => [node.name, node.parent, node.status, node.start, node.end]);
   }
 
+  function replayRows(runEvents: RunEvent[], messageLagMs: number): Row[] {
+    spans.length = 0;
+    replay(runEvents, { messageLagMs });
+    return rows();
+  }
+
   function rootSpan(): ReturnType<typeof spanToStaticSpanJSON> {
     return onlySpan(spans, span => span.data[SENTRY_OP] === GEN_AI_INVOKE_AGENT && !span.parent_span_id);
+  }
+
+  async function exceptions(): Promise<unknown[]> {
+    await client.flush();
+    return events.filter(event => event.exception).map(event => event.exception?.values?.[0]);
   }
 
   it('keeps a conversation id the app set over the session id', () => {
@@ -96,8 +136,63 @@ describe('claude-agent-sdk run', () => {
     replay(ONE_READ);
 
     const ids = spans.map(span => spanToStaticSpanJSON(span).data[GEN_AI_CONVERSATION_ID]);
-    expect(ids).toHaveLength(3);
+    expect(ids).toHaveLength(4);
     expect(new Set(ids)).toEqual(new Set(['support-ticket-4711']));
+  });
+
+  it('ends a tool `interrupt()` stopped as cancelled, and captures nothing', async () => {
+    replay([
+      INIT,
+      assistant(10, 'msg_1', toolUse('toolu_read', READ)),
+      hook(11, 'PreToolUse', 'toolu_read', READ),
+      hook(20, 'PostToolUseFailure', 'toolu_read', READ, { error: 'Interrupted', is_interrupt: true }),
+      result(),
+    ]);
+
+    expect(rows()).toContainEqual(['execute_tool Read', 'invoke_agent claude_code', 'cancelled', 11, 20]);
+    expect(await exceptions()).toEqual([]);
+  });
+
+  it('sets the arguments and result a Post hook brings when the tool span starts', () => {
+    const atStart: Record<string, unknown>[] = [];
+
+    replay(ONE_READ, {
+      options: {
+        recordInputs: true,
+        recordOutputs: true,
+        onSpanStart: (span, call) => {
+          if (call.operation === 'execute_tool') {
+            atStart.push({ ...spanToStaticSpanJSON(span).data });
+          }
+        },
+      },
+    });
+
+    expect(atStart).toEqual([
+      expect.objectContaining({
+        [GEN_AI_TOOL_CALL_ARGUMENTS]: '{"file_path":"/workspace/a.txt"}',
+        [GEN_AI_TOOL_CALL_RESULT]: 'apple',
+      }),
+    ]);
+  });
+
+  it('keeps the chat that requested a tool before the tool when the app reads messages late', () => {
+    const live = replayRows(ONE_READ, 0);
+
+    // Only the times that come from reads move: the start of the first chat (`init`), the end of the last
+    // chat and the turn.
+    expect(replayRows(ONE_READ, 20)).toEqual([
+      ['invoke_agent claude_code', undefined, 'ok', 0, 2025],
+      ['chat claude-haiku-5-5', 'invoke_agent claude_code', 'ok', 120, 1005],
+      ['execute_tool Read', 'invoke_agent claude_code', 'ok', 1008, 1010],
+      ['chat claude-haiku-5-5', 'invoke_agent claude_code', 'ok', 1010, 2020],
+    ]);
+    expect(live).toEqual([
+      ['invoke_agent claude_code', undefined, 'ok', 0, 2005],
+      ['chat claude-haiku-5-5', 'invoke_agent claude_code', 'ok', 100, 1000],
+      ['execute_tool Read', 'invoke_agent claude_code', 'ok', 1008, 1010],
+      ['chat claude-haiku-5-5', 'invoke_agent claude_code', 'ok', 1010, 2000],
+    ]);
   });
 
   it('opens no chat for a message Claude Code made itself, and fails the open chat when it carries an error', () => {
@@ -134,6 +229,66 @@ describe('claude-agent-sdk run', () => {
     expect(rootSpan().status).toBe('cancelled');
   });
 
+  it('counts an `interrupt()` only for the turn it stopped', () => {
+    const write = { name: 'Write', input: { file_path: '/workspace/out.txt', content: 'hi' } };
+    replay([
+      INIT,
+      { t: 1, kind: 'interrupt' },
+      result(2, STOPPED),
+      { ...INIT, t: 3 },
+      assistant(10, 'msg_1', toolUse('toolu_write', write)),
+      hook(11, 'PreToolUse', 'toolu_write', write),
+      toolResult(20, 'toolu_write', { content: 'Denied', is_error: true }),
+      result(),
+    ]);
+
+    expect(spanTree(spans).find(node => node.name === 'execute_tool Write')?.status).toBe('permission_denied');
+  });
+
+  it('keeps the outcome of a tool that finished before the app stopped reading its request', async () => {
+    replay([
+      { ...INIT, t: 100 },
+      hook(1000, 'PreToolUse', 'toolu_read', READ),
+      hook(1100, 'PostToolUse', 'toolu_read', READ, { tool_response: 'apple' }),
+      hook(1050, 'PreToolUse', 'toolu_bash', BASH),
+      hook(1200, 'PostToolUseFailure', 'toolu_bash', BASH, { error: 'exit code 1' }),
+      { t: 1300, kind: 'error', error: 'closed' },
+    ]);
+    await client.flush();
+
+    expect(
+      spanTree(spans)
+        .filter(span => span.name.startsWith('execute_tool'))
+        .map(span => [span.name, span.status, span.end]),
+    ).toEqual([
+      ['execute_tool Read', 'ok', 1100],
+      ['execute_tool Bash', 'internal_error', 1200],
+    ]);
+    expect(events.filter(event => event.exception)).toHaveLength(1);
+  });
+
+  it('starts the next chat after the last of several parallel tools when the app reads messages late', () => {
+    replay(
+      [
+        { ...INIT, t: 100 },
+        assistant(1000, 'msg_1', toolUse('toolu_bash', BASH)),
+        assistant(1001, 'msg_1', toolUse('toolu_read', READ)),
+        hook(1005, 'PreToolUse', 'toolu_bash', BASH),
+        hook(1005, 'PreToolUse', 'toolu_read', READ),
+        hook(1100, 'PostToolUse', 'toolu_read', READ, { tool_response: 'apple' }),
+        hook(1500, 'PostToolUse', 'toolu_bash', BASH, { tool_response: 'done' }),
+        toolResult(1501, 'toolu_read'),
+        toolResult(1502, 'toolu_bash'),
+        assistant(2500, 'msg_2'),
+        result(2505),
+      ],
+      { messageLagMs: 600 },
+    );
+
+    const chats = spanTree(spans).filter(span => span.name.startsWith('chat'));
+    expect(chats.map(chat => chat.start)).toEqual([700, 1500]);
+  });
+
   it.each([
     ['clear', 1],
     [undefined, 1],
@@ -150,16 +305,66 @@ describe('claude-agent-sdk run', () => {
     expect(rows().filter(([name]) => name === 'invoke_agent claude_code')).toHaveLength(turns);
   });
 
+  it('ends a chat when the model stops, not when a tool it requested earlier starts', () => {
+    const event = (t: number, fields: Record<string, unknown>): MessageEvent =>
+      message(t, { type: 'stream_event', event: fields });
+    replay([
+      INIT,
+      event(10, { type: 'message_start', message: { id: 'msg_1', model: MODEL } }),
+      hook(100, 'PreToolUse', 'toolu_read', READ),
+      assistant(101, 'msg_1', toolUse('toolu_read', READ)),
+      assistant(5000, 'msg_1', toolUse('toolu_bash', BASH)),
+      event(5002, { type: 'message_stop' }),
+      result(6000),
+    ]);
+
+    expect(rows().find(([name]) => name.startsWith('chat'))?.[4]).toBe(5001);
+  });
+
   it('keeps a finished chat ok when the next model call fails', () => {
     replay([
       INIT,
       assistant(10, 'msg_1', toolUse('toolu_read', READ)),
+      hook(11, 'PreToolUse', 'toolu_read', READ),
+      hook(12, 'PostToolUse', 'toolu_read', READ, { tool_response: 'apple' }),
       toolResult(13, 'toolu_read'),
       message(20, { type: 'assistant', error: 'rate_limit', message: { id: 'msg_2', model: '<synthetic>' } }),
       result(30, { is_error: true }),
     ]);
 
     expect(rows().find(([name]) => name.startsWith('chat'))?.[2]).toBe('ok');
+  });
+
+  it('leaves file data out of a recorded tool result', () => {
+    const response = {
+      type: 'image',
+      file: { base64: 'aGVsbG8=', type: 'image/png', originalSize: 5 },
+      content: [
+        { type: 'image', data: 'aGVsbG8=', mimeType: 'image/png' },
+        { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'aGVsbG8=' } },
+        { type: 'text', data: 'kept' },
+      ],
+    };
+    replay(
+      [
+        INIT,
+        assistant(10, 'msg_1', toolUse('toolu_read', READ)),
+        hook(12, 'PostToolUse', 'toolu_read', READ, { tool_response: response }),
+        result(),
+      ],
+      { options: { recordOutputs: true } },
+    );
+
+    const recorded = onlySpan(spans, span => span.description === 'execute_tool Read').data[GEN_AI_TOOL_CALL_RESULT];
+    expect(JSON.parse(String(recorded))).toEqual({
+      type: 'image',
+      file: { base64: BLOB_SUBSTITUTE, type: 'image/png', originalSize: 5 },
+      content: [
+        { type: 'image', data: BLOB_SUBSTITUTE, mimeType: 'image/png' },
+        { type: 'image', source: { type: 'base64', media_type: 'image/png', data: BLOB_SUBSTITUTE } },
+        { type: 'text', data: 'kept' },
+      ],
+    });
   });
 
   it('records the system prompt of an app that passes it as an object', () => {

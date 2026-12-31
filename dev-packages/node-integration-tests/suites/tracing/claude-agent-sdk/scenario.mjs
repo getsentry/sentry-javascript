@@ -53,6 +53,39 @@ const PARALLEL_TOOLS = {
     ],
   }),
 };
+const TOOL_FAILURE = {
+  prompt: 'Use the Read tool to read missing.txt.',
+  script: ({ id, path }) => ({
+    main: [
+      {
+        id: `msg_${id}_1`,
+        content: [toolUse(`toolu_${id}`, 'Read', { file_path: path('missing.txt') })],
+        usage: usage(120, 30),
+      },
+      { id: `msg_${id}_2`, content: 'It does not exist.', usage: usage(170, 6) },
+    ],
+  }),
+};
+// Claude Code rejects input that fails the tool's schema before any hook runs.
+const INVALID_INPUT = {
+  prompt: 'Use the Read tool on a.txt.',
+  script: ({ id }) => ({
+    main: [
+      { id: `msg_${id}_1`, content: [toolUse(`toolu_${id}`, 'Read', { path: 'a.txt' })], usage: usage(120, 30) },
+      { id: `msg_${id}_2`, content: 'The call failed.', usage: usage(170, 6) },
+    ],
+  }),
+};
+const denied = (tool, input) => ({
+  prompt: `Use the ${tool} tool, then reply in five words or fewer.`,
+  script: ({ id, path }) => ({
+    main: [
+      { id: `msg_${id}_1`, content: [toolUse(`toolu_${id}`, tool, input(path))], usage: usage(120, 40) },
+      { id: `msg_${id}_2`, content: 'I was not allowed.', usage: usage(180, 7) },
+    ],
+  }),
+});
+const WRITE_DENIED = denied('Write', path => ({ file_path: path('out.txt'), content: 'hi' }));
 // The second model call hangs, so the run is still going when the app stops it.
 const READ_THEN_HANG = {
   prompt: 'Use the Read tool to read a.txt, then b.txt.',
@@ -92,12 +125,14 @@ const FAILING_SECOND_TURN = {
   }),
 };
 
-function userHooks(calls) {
+function userHooks(calls, posted) {
   const hook = event => [
     {
       hooks: [
-        async (_input, toolUseID) => {
+        async (input, toolUseID) => {
           calls.push(`${event} ${toolUseID}`);
+          if (event === 'PostToolUse')
+            posted.push({ tool_input: input.tool_input, tool_response: input.tool_response });
           return {};
         },
       ],
@@ -163,11 +198,11 @@ function createDirs() {
   };
 }
 
-function promptOf(spec, afterTurn) {
+function promptOf(spec, afterTurn, queued) {
   if (typeof spec.prompt === 'string') return spec.prompt;
   return (async function* () {
     for (const [index, content] of spec.prompt.entries()) {
-      if (index > 0) await afterTurn();
+      if (index > 0 && !queued) await afterTurn();
       yield { type: 'user', message: { role: 'user', content }, parent_tool_use_id: null, session_id: '' };
     }
     // Stays open, like a chat. Once it ends, 0.2.x closes the CLI's input after the next result, and hooks need it.
@@ -188,6 +223,8 @@ async function runRealCli(id, spec, run = {}) {
     tap: withTap = false,
     abortInPreToolUse = false,
     breakAfter,
+    queued = false,
+    pauseAfter,
     betweenTurns,
     interruptOnRequest,
     queryFn = query,
@@ -197,6 +234,7 @@ async function runRealCli(id, spec, run = {}) {
   const api = await startMockAnthropicApi(spec.script({ id, path: file => join(cwd, file) }));
 
   const userHookCalls = [];
+  const userPostToolUse = [];
   const tap = { args: [], hookResponses: [] };
   const abortController = abortInPreToolUse ? new AbortController() : undefined;
   let releaseTurn;
@@ -205,10 +243,14 @@ async function runRealCli(id, spec, run = {}) {
   let error;
   try {
     const q = queryFn({
-      prompt: promptOf(spec, async () => {
-        await new Promise(resolve => (releaseTurn = resolve));
-        await betweenTurns?.(q);
-      }),
+      prompt: promptOf(
+        spec,
+        async () => {
+          await new Promise(resolve => (releaseTurn = resolve));
+          await betweenTurns?.(q);
+        },
+        queued,
+      ),
       options: {
         cwd,
         model: 'claude-haiku-5-5',
@@ -225,7 +267,7 @@ async function runRealCli(id, spec, run = {}) {
           ),
         }),
         ...(withTap && { spawnClaudeCodeProcess: tappedSpawn(tap) }),
-        ...(withUserHooks && { hooks: userHooks(userHookCalls) }),
+        ...(withUserHooks && { hooks: userHooks(userHookCalls, userPostToolUse) }),
         ...(withAppSpans && { hooks: spanHooks(id) }),
         // Aborts while the CLI waits on the hook, before the tool runs.
         ...(abortController && {
@@ -235,6 +277,8 @@ async function runRealCli(id, spec, run = {}) {
               {
                 hooks: [
                   async () => {
+                    // The CLI calls the integration's PreToolUse hook alongside; let it run first.
+                    await new Promise(resolve => setTimeout(resolve, 50));
                     abortController.abort();
                     return {};
                   },
@@ -291,6 +335,11 @@ async function runRealCli(id, spec, run = {}) {
     } else {
       for await (const message of q) {
         if (onMessage(message)) break;
+        // `[message id, conversation, count]`: stop reading after that message until the mock API got
+        // that many requests of the conversation.
+        if (pauseAfter && message.type === 'assistant' && message.message.id === pauseAfter[0]) {
+          await api.requested(pauseAfter[1], pauseAfter[2]);
+        }
       }
     }
   } catch (e) {
@@ -308,6 +357,7 @@ async function runRealCli(id, spec, run = {}) {
     cwd,
     requests: api.requests,
     userHookCalls,
+    userPostToolUse,
     partialFlag: tap.args.includes('--include-partial-messages'),
     hookResponses: tap.hookResponses,
   };
@@ -349,10 +399,32 @@ const SCENARIOS = {
   text: () => runRealCli('text', TEXT),
   'one-tool': () => runRealCli('one_tool', ONE_TOOL),
   'parallel-tools': () => runRealCli('parallel_tools', PARALLEL_TOOLS),
+  'tool-failure': () => runRealCli('tool_failure', TOOL_FAILURE),
+  'denied-dontask': () =>
+    runRealCli('denied_dontask', WRITE_DENIED, { options: { permissionMode: 'dontAsk', allowedTools: ['Read'] } }),
+  'denied-canusetool': () =>
+    runRealCli('denied_canusetool', WRITE_DENIED, {
+      options: { allowedTools: ['Read'], canUseTool: async () => ({ behavior: 'deny', message: 'Denied by test' }) },
+    }),
+  'denied-disallowed': () =>
+    runRealCli(
+      'denied_disallowed',
+      denied('Bash', () => ({ command: 'echo hi', description: 'Say hi' })),
+      {
+        options: { disallowedTools: ['Bash'] },
+      },
+    ),
+  'invalid-input': () => runRealCli('invalid_input', INVALID_INPUT),
   break: () => runRealCli('break', READ_THEN_HANG, { breakAfter: 'assistant' }),
   interrupt: () => runRealCli('interrupt', READ_THEN_HANG, { interruptOnRequest: ['main', 2] }),
   abort: () => runRealCli('abort', READ_THEN_HANG, { abortInPreToolUse: true }),
   'streaming-input': () => runRealCli('streaming_input', STREAMING_INPUT),
+  // Both prompts are queued, and the app reads the first turn's result only after the second turn's tool ran.
+  'slow-reader': () =>
+    runRealCli('slow_reader', STREAMING_INPUT, {
+      queued: true,
+      pauseAfter: ['msg_slow_reader_1', 'main', 3],
+    }),
   'set-model': () =>
     runRealCli('set_model', STREAMING_INPUT, {
       betweenTurns: q => q.setModel('claude-sonnet-5-5'),

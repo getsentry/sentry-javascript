@@ -1,3 +1,4 @@
+/* eslint-disable max-lines */
 import type { Span } from '@sentry/core';
 import {
   _INTERNAL_setSpanForScope,
@@ -7,6 +8,7 @@ import {
   getDefaultIsolationScope,
   getIsolationScope,
   isObjectLike,
+  LRUMap,
   startInactiveSpan,
   startNewTrace,
   timestampInSeconds,
@@ -24,12 +26,22 @@ import { withCleanScopes } from '../../utils/withCleanScopes';
 import { runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
 import { getErrorStatus, isCallerAbort, resolveGenAiCallRecording, setOutputMessagesAttribute } from '../core/utils';
 import { endChat, onAssistant, onStreamEvent } from './chat';
-import { DEFAULT_AGENT_NAME } from './constants';
+import { DEFAULT_AGENT_NAME, MAX_TRACKED_CLAUDE_AGENT_SDK_ENTRIES } from './constants';
 import type { Attributes, ClaudeAgentRunOptions, RunState, TurnState } from './state';
-import { baseAttributes, CANCELLED, INTERNAL_ERROR, stringOrUndefined } from './state';
+import { baseAttributes, CANCELLED, getStartBeforeTools, INTERNAL_ERROR, stringOrUndefined } from './state';
+import {
+  endTool,
+  getTool,
+  onPermissionDenied,
+  onPostToolUse,
+  onPreToolUse,
+  onToolResults,
+  onToolUseBlocks,
+  replayParkedPost,
+} from './tools';
 import type {
   ClaudeAgentSdkCallInfo,
-  ClaudeAgentSdkContentBlock,
+  ClaudeAgentSdkHookInput,
   ClaudeAgentSdkMessage,
   ClaudeAgentSdkQueryParams,
 } from './types';
@@ -37,7 +49,7 @@ import { countsFromUsage, getInputAttributes, getUsageAttributes } from './utils
 
 const ABORTED_TERMINAL_REASONS: ReadonlySet<unknown> = new Set(['aborted_tools', 'aborted_streaming']);
 
-/** Opens the first turn of one `query()` call and returns the state its messages update. */
+/** Opens the first turn of one `query()` call and returns the state its messages and hooks update. */
 export function createRun(
   options: ClaudeAgentRunOptions,
   params: ClaudeAgentSdkQueryParams,
@@ -84,8 +96,10 @@ export function createRun(
       stringOrUndefined(queryOptions.sessionId),
     resetPending: false,
     interrupted: false,
+    unobserved: false,
     finished: false,
     main: { readyAt: startTime, endedIds: [] },
+    tools: new LRUMap(MAX_TRACKED_CLAUDE_AGENT_SDK_ENTRIES),
   };
   return Object.assign(run, { turn: startTurn(run, startTime, false) });
 }
@@ -93,6 +107,45 @@ export function createRun(
 /** Called by the patched `interrupt()`, so the turn it stops ends as cancelled. */
 export function markInterrupted(run: RunState): void {
   run.interrupted = true;
+}
+
+/** Ends the first turn of an unsampled run. Only failure hooks reach it. */
+export function endUnobserved(run: RunState): void {
+  run.unobserved = true;
+  run.turn.span.end();
+}
+
+export function observeHook(run: RunState, input: ClaudeAgentSdkHookInput): void {
+  if (run.finished || !isObjectLike(input)) {
+    return;
+  }
+  // The tools of subagents get no spans yet.
+  if (input.agent_id && !run.unobserved) {
+    return;
+  }
+  const now = run.now();
+  const event = input.hook_event_name;
+  if (event !== 'PreToolUse' && event !== 'PostToolUse' && event !== 'PostToolUseFailure') {
+    return;
+  }
+  const toolUseId = stringOrUndefined(input.tool_use_id);
+  if (!toolUseId) {
+    return;
+  }
+  const tool = getTool(run, toolUseId);
+  if (tool.ended) {
+    return;
+  }
+  tool.name ??= stringOrUndefined(input.tool_name);
+  if (run.unobserved) {
+    // An unsampled run reads no messages, so its hooks wait for none.
+    tool.toolUseAt ??= now;
+  }
+  if (event === 'PreToolUse') {
+    onPreToolUse(tool, input, now);
+  } else {
+    onPostToolUse(run, tool, input, now);
+  }
 }
 
 export function observeMessage(run: RunState, message: ClaudeAgentSdkMessage): void {
@@ -108,9 +161,13 @@ export function observeMessage(run: RunState, message: ClaudeAgentSdkMessage): v
     case 'stream_event':
       onStreamEvent(run, message, now);
       break;
-    case 'assistant':
-      onAssistant(run, message, now);
+    case 'assistant': {
+      const call = onAssistant(run, message, now);
+      if (call) {
+        onToolUseBlocks(run, call, now);
+      }
       break;
+    }
     case 'user':
       if (!message.isReplay) {
         onToolResults(run, message, now);
@@ -136,6 +193,14 @@ export function finishRun(run: RunState, error?: unknown): void {
   const now = run.now();
   const signal = run.params.options?.abortController?.signal;
 
+  for (const tool of run.tools.values()) {
+    replayParkedPost(run, tool);
+  }
+  for (const tool of run.tools.values()) {
+    if (!tool.ended && (tool.span || tool.preAt !== undefined)) {
+      endTool(run, tool, CANCELLED, now);
+    }
+  }
   endChat(run, run.main);
 
   if (!run.turn.ended) {
@@ -146,18 +211,6 @@ export function finishRun(run: RunState, error?: unknown): void {
     }
   }
   endTurn(run, now, error);
-}
-
-// The next model call starts once the results of the tools are in.
-function onToolResults(run: RunState, message: ClaudeAgentSdkMessage, now: number): void {
-  const content = message.message?.content;
-  if (!Array.isArray(content) || !content.some((block: ClaudeAgentSdkContentBlock) => block?.type === 'tool_result')) {
-    return;
-  }
-  run.main.readyAt = now;
-  if (run.main.chat) {
-    run.main.chat.toolResultRead = true;
-  }
 }
 
 // `api_retry` needs nothing: a failed attempt yields no message, so it only lengthens the next chat's
@@ -175,6 +228,9 @@ function onSystem(run: RunState, message: ClaudeAgentSdkMessage, now: number): v
       if (message.status === 'requesting') {
         run.main.readyAt = now;
       }
+      break;
+    case 'permission_denied':
+      onPermissionDenied(run, message, now);
       break;
   }
 }
@@ -197,7 +253,8 @@ function onInit(run: RunState, now: number): void {
   if (clearing) {
     return;
   }
-  run.turn = startTurn(run, now, true);
+  // Its tools' PreToolUse hooks are live, so they can come before the read of this `init`.
+  run.turn = startTurn(run, getStartBeforeTools(run, now), true);
   if (run.queryScope) {
     _INTERNAL_setSpanForScope(run.queryScope, run.turn.span);
   }

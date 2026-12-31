@@ -1,12 +1,19 @@
 import type { Event, Span } from '@sentry/core';
 import { getMainCarrier, setCurrentClient, spanToStaticSpanJSON } from '@sentry/core';
-import { createRun, finishRun, markInterrupted, observeMessage } from '../../../../../src/ai/claude-agent-sdk/run';
+import {
+  createRun,
+  finishRun,
+  markInterrupted,
+  observeHook,
+  observeMessage,
+} from '../../../../../src/ai/claude-agent-sdk/run';
 import type { ClaudeAgentRunOptions } from '../../../../../src/ai/claude-agent-sdk/state';
 import type { ClaudeAgentSdkQueryOptions } from '../../../../../src/ai/claude-agent-sdk/types';
 import { getDefaultTestClientOptions, TestClient } from '../../../../mocks/client';
 
 /** What a run sees, with `t` in ms since `query()`. */
 export type RunEvent =
+  | { t: number; kind: 'hook'; input: Record<string, unknown> }
   | { t: number; kind: 'message'; message: Record<string, unknown> }
   | { t: number; kind: 'interrupt' }
   | { t: number; kind: 'error'; error: string };
@@ -33,22 +40,34 @@ export function tearDownClient(): void {
 /** The events' clock starts here, in seconds. */
 const BASE = 1000;
 
-/** Feeds events to a run on the events' clock, the way the integration would. */
+/**
+ * Feeds events to a run the way the integration would: hooks as Claude Code sends them, messages as the
+ * app reads them, on the events' clock. `messageLagMs` delays every message, like an app that is slow to
+ * read them while hooks stay live.
+ */
 export function replay(
   events: RunEvent[],
   {
     options = {},
     queryOptions = {},
+    messageLagMs = 0,
   }: {
     options?: ClaudeAgentRunOptions;
     queryOptions?: ClaudeAgentSdkQueryOptions;
+    messageLagMs?: number;
   } = {},
 ): void {
   let now = BASE;
   const run = createRun(options, { prompt: 'Do the thing.', options: queryOptions }, () => now);
-  for (const event of events) {
+  const ordered = events
+    .map(event => (event.kind === 'hook' ? event : { ...event, t: event.t + messageLagMs }))
+    .sort((a, b) => a.t - b.t);
+  for (const event of ordered) {
     now = BASE + event.t / 1000;
     switch (event.kind) {
+      case 'hook':
+        observeHook(run, event.input);
+        break;
       case 'message':
         observeMessage(run, event.message);
         break;

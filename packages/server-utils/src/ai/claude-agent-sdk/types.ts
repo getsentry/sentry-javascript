@@ -7,7 +7,9 @@ export interface ClaudeAgentSdkQueryOptions {
   systemPrompt?: unknown;
   resume?: unknown;
   forkSession?: unknown;
+  disallowedTools?: unknown;
   sessionId?: unknown;
+  hooks?: unknown;
   includePartialMessages?: unknown;
   abortController?: { signal?: AbortSignal };
   [key: string]: unknown;
@@ -21,9 +23,11 @@ export interface ClaudeAgentSdkQueryParams {
 
 /** What the recording options and the span hooks get. */
 export interface ClaudeAgentSdkCallInfo {
-  operation: 'invoke_agent' | 'chat';
+  operation: 'invoke_agent' | 'chat' | 'execute_tool';
   /** The argument of the `query()` call, as the app passed it. */
   params: ClaudeAgentSdkQueryParams;
+  /** The tool of an `execute_tool` span. */
+  toolName?: string;
 }
 
 export interface ClaudeAgentSdkUsage {
@@ -40,6 +44,9 @@ export interface ClaudeAgentSdkContentBlock {
   name?: string;
   input?: unknown;
   text?: string;
+  tool_use_id?: string;
+  is_error?: boolean;
+  content?: unknown;
 }
 
 export interface ClaudeAgentSdkApiMessage {
@@ -74,10 +81,25 @@ export interface ClaudeAgentSdkMessage {
   // system
   model?: string;
   status?: string;
+  tool_use_id?: string;
+  tool_name?: string;
   // result
   is_error?: boolean;
   result?: unknown;
   stop_reason?: string | null;
   terminal_reason?: string;
   usage?: ClaudeAgentSdkUsage;
+}
+
+/** The hook inputs of the events we merge, flattened to the fields we read. */
+export interface ClaudeAgentSdkHookInput {
+  hook_event_name?: string;
+  tool_name?: string;
+  tool_input?: unknown;
+  tool_response?: unknown;
+  tool_use_id?: string;
+  agent_id?: string;
+  error?: string;
+  is_interrupt?: boolean;
+  duration_ms?: number;
 }

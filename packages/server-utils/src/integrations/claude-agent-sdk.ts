@@ -8,7 +8,16 @@ import {
   isObjectLike,
 } from '@sentry/core';
 import type { ClaudeAgentSdkOptions, RunState } from '../ai/claude-agent-sdk';
-import { createRun, finishRun, instrumentQueryParams, isQuery, patchQuery } from '../ai/claude-agent-sdk';
+import {
+  canInstrumentHooks,
+  createRun,
+  endUnobserved,
+  finishRun,
+  instrumentQueryParams,
+  isQuery,
+  observeHook,
+  patchQuery,
+} from '../ai/claude-agent-sdk';
 import { CLAUDE_AGENT_SDK_INTEGRATION_NAME } from '../ai/claude-agent-sdk/constants';
 import type { ClaudeAgentSdkQueryParams } from '../ai/claude-agent-sdk/types';
 import { CHANNELS } from '../orchestrion/channels';
@@ -68,13 +77,27 @@ function startQuery(data: QueryChannelContext, options: ClaudeAgentSdkOptions): 
     return undefined;
   }
   const queryParams = params as ClaudeAgentSdkQueryParams;
-  const run = createRun(options, queryParams);
-  if (!run.turn.span.isRecording()) {
-    run.turn.span.end();
+  if (!canInstrumentHooks(queryParams.options?.hooks)) {
     return undefined;
   }
-  const instrumented = instrumentQueryParams(queryParams, options.enablePartialMessages !== false);
+
+  const run = createRun(options, queryParams);
+  const sampled = run.turn.span.isRecording();
+  if (!sampled) {
+    endUnobserved(run);
+  }
+  // Each hook adds a round trip per tool call, and partial messages change the stream, so an unsampled run
+  // gets only the failure hook: tool errors reach Issues whether or not the run is traced.
+  const instrumented = instrumentQueryParams(
+    queryParams,
+    input => observeHook(run, input),
+    sampled && options.enablePartialMessages !== false,
+    sampled ? undefined : ['PostToolUseFailure'],
+  );
   data.arguments[0] = instrumented.params;
+  if (!sampled) {
+    return undefined;
+  }
   data._sentryClaudeAgentRun = { run, hideStreamEvents: instrumented.hideStreamEvents };
   return run;
 }

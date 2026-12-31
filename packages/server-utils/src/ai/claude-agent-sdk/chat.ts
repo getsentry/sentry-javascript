@@ -10,11 +10,17 @@ import { runGenAiSpanEnd } from '../core/span-hooks';
 import { resolveGenAiCallRecording, setOutputMessagesAttribute } from '../core/utils';
 import { SYNTHETIC_MODEL } from './constants';
 import type { ChatState, ContextState, RunState } from './state';
-import { CANCELLED, INTERNAL_ERROR, startSpan, stringOrUndefined } from './state';
+import { CANCELLED, getStartBeforeTools, INTERNAL_ERROR, startSpan, stringOrUndefined } from './state';
 import type { ClaudeAgentSdkContentBlock, ClaudeAgentSdkMessage, ClaudeAgentSdkUsage } from './types';
 import { countsFromUsage, getUsageAttributes } from './utils';
 
 const ENDED_IDS_KEPT = 8;
+
+export interface AssistantCall {
+  /** `undefined` for a late message of a chat that ended. */
+  chat: ChatState | undefined;
+  blocks: ClaudeAgentSdkContentBlock[];
+}
 
 export function onStreamEvent(run: RunState, message: ClaudeAgentSdkMessage, now: number): void {
   const event = message.event;
@@ -66,11 +72,15 @@ export function onStreamEvent(run: RunState, message: ClaudeAgentSdkMessage, now
   }
 }
 
-export function onAssistant(run: RunState, message: ClaudeAgentSdkMessage, now: number): void {
+/**
+ * Records an assistant message on its chat, and returns its content blocks for the tool calls they
+ * request. `undefined` for a message that made no model call.
+ */
+export function onAssistant(run: RunState, message: ClaudeAgentSdkMessage, now: number): AssistantCall | undefined {
   const apiMessage = message.message;
   const id = apiMessage?.id;
   if (!apiMessage || typeof id !== 'string') {
-    return;
+    return undefined;
   }
   const context = run.main;
   // Claude Code's own notices made no model call.
@@ -78,7 +88,7 @@ export function onAssistant(run: RunState, message: ClaudeAgentSdkMessage, now: 
     if (message.error && context.chat && !context.chat.toolResultRead) {
       context.chat.span.setStatus(INTERNAL_ERROR);
     }
-    return;
+    return undefined;
   }
   if (Array.isArray(message.supersedes)) {
     endSupersededChat(run, message.supersedes);
@@ -101,8 +111,9 @@ export function onAssistant(run: RunState, message: ClaudeAgentSdkMessage, now: 
     }
   }
 
-  if (chat && Array.isArray(apiMessage.content) && chatRecordsOutputs(run)) {
-    for (const block of apiMessage.content as ClaudeAgentSdkContentBlock[]) {
+  const blocks = Array.isArray(apiMessage.content) ? (apiMessage.content as ClaudeAgentSdkContentBlock[]) : [];
+  if (chat && chatRecordsOutputs(run)) {
+    for (const block of blocks) {
       if (block?.type === 'text' && typeof block.text === 'string') {
         chat.texts.push(block.text);
       } else if (block?.type === 'tool_use' && typeof block.id === 'string') {
@@ -110,6 +121,7 @@ export function onAssistant(run: RunState, message: ClaudeAgentSdkMessage, now: 
       }
     }
   }
+  return { chat, blocks };
 }
 
 export function endChat(run: RunState, context: ContextState): void {
@@ -133,10 +145,10 @@ export function endChat(run: RunState, context: ContextState): void {
     setOutputMessagesAttribute(span, { responseText: chat.texts.join(''), toolCalls: chat.toolCalls });
   }
   runGenAiSpanEnd(run.options, span, run.chatCall, {});
-  span.end(chat.lastChunkAt);
+  span.end(chat.lastChunkAt - (chat.readLag ?? 0));
 }
 
-function chatRecordsOutputs(run: RunState): boolean {
+export function chatRecordsOutputs(run: RunState): boolean {
   run.chatRecordOutputs ??= resolveGenAiCallRecording(run.options, run.chatCall).recordOutputs;
   return run.chatRecordOutputs;
 }
@@ -151,10 +163,12 @@ function openChat(
 ): ChatState {
   // The assistant message's `output_tokens` is a placeholder from `message_start`, so it is never used.
   const counts = { ...countsFromUsage(usage), output: undefined };
+  // Read late, a call can come after the live hooks of the tools it requested.
+  const start = getStartBeforeTools(run, startTime);
   const chatModel = stringOrUndefined(model);
   const span = startSpan(run, chatModel ? `chat ${chatModel}` : 'chat', GEN_AI_CHAT, run.chatCall, {
     parentSpan: run.turn.span,
-    startTime,
+    startTime: start,
     attributes: {
       [GEN_AI_REQUEST_MODEL]: chatModel,
       [GEN_AI_RESPONSE_MODEL]: chatModel,

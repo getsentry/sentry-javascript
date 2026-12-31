@@ -1,4 +1,4 @@
-import type { Scope, Span, SpanAttributeValue, SpanStatus } from '@sentry/core';
+import type { LRUMap, Scope, Span, SpanAttributeValue, SpanStatus } from '@sentry/core';
 import { SPAN_STATUS_ERROR, startInactiveSpan } from '@sentry/core';
 import {
   GEN_AI_CONVERSATION_ID,
@@ -9,20 +9,27 @@ import {
 import type { GenAiSpanHooks } from '../core/span-hooks';
 import { runGenAiSpanStart } from '../core/span-hooks';
 import type { GenAiCallOptions } from '../core/utils';
-import { CLAUDE_AGENT_SDK_ORIGIN } from './constants';
-import type { ClaudeAgentSdkCallInfo, ClaudeAgentSdkQueryParams } from './types';
+import { resolveGenAiCallRecording } from '../core/utils';
+import { CLAUDE_AGENT_SDK_ORIGIN, MAX_TRACKED_CLAUDE_AGENT_SDK_ENTRIES } from './constants';
+import type { ClaudeAgentSdkCallInfo, ClaudeAgentSdkHookInput, ClaudeAgentSdkQueryParams } from './types';
 
 export type ClaudeAgentRunOptions = GenAiCallOptions<ClaudeAgentSdkCallInfo> & GenAiSpanHooks<ClaudeAgentSdkCallInfo>;
 
 export const CANCELLED: SpanStatus = { code: SPAN_STATUS_ERROR, message: 'cancelled' };
 export const INTERNAL_ERROR: SpanStatus = { code: SPAN_STATUS_ERROR, message: 'internal_error' };
+export const PERMISSION_DENIED: SpanStatus = { code: SPAN_STATUS_ERROR, message: 'permission_denied' };
 
+export type Recording = ReturnType<typeof resolveGenAiCallRecording>;
 export type Attributes = Record<string, SpanAttributeValue | undefined>;
+
+const NOT_RECORDING: Recording = { recordInputs: false, recordOutputs: false };
 
 export interface ChatState {
   span: Span;
   messageId: string;
   lastChunkAt: number;
+  /** How late the app reads, from a tool whose live hook beat the read of its request. */
+  readLag?: number;
   /** Set once a result of its tools is read, so the call itself succeeded. */
   toolResultRead?: boolean;
   input?: number;
@@ -37,8 +44,31 @@ export interface ChatState {
 
 export interface ContextState {
   readyAt: number;
+  /** The latest Post hook of its tools. Parallel ones can be read in any order. */
+  postedAt?: number;
   chat?: ChatState;
   endedIds: string[];
+}
+
+export interface ToolState {
+  id: string;
+  name?: string;
+  /** Unset again once it ended, so the entry does not keep the span's turn alive. */
+  span?: Span;
+  blockInput?: unknown;
+  preInput?: unknown;
+  toolUseAt?: number;
+  preAt?: number;
+  posted?: boolean;
+  call?: { info: ClaudeAgentSdkCallInfo; recording: Recording };
+  /** The Post hook, held until the message that tells where the span belongs is read. */
+  parkedPost?: ParkedHook;
+  ended?: boolean;
+}
+
+export interface ParkedHook {
+  input: ClaudeAgentSdkHookInput;
+  at: number;
 }
 
 /** One turn: from `system/init` to `result`. The first one starts at the `query()` call, before its `init`. */
@@ -48,7 +78,10 @@ export interface TurnState {
   ended: boolean;
 }
 
-/** The spans of one `query()` call. Messages come in as the app reads them, so every span gets an explicit parent. */
+/**
+ * The spans of one `query()` call. Messages come in as the app reads them, and hook inputs as Claude Code
+ * sends them, so every span gets an explicit parent.
+ */
 export interface RunState {
   turn: TurnState;
   options: ClaudeAgentRunOptions;
@@ -70,8 +103,10 @@ export interface RunState {
   /** Set by `conversation_reset`: the turn that follows is `/clear` itself, which makes no model call. */
   resetPending: boolean;
   interrupted: boolean;
+  unobserved: boolean;
   finished: boolean;
   main: ContextState;
+  tools: LRUMap<string, ToolState>;
 }
 
 export function baseAttributes(
@@ -108,6 +143,50 @@ export function startSpan(
   return span;
 }
 
+export function getToolCall(run: RunState, tool: ToolState): NonNullable<ToolState['call']> {
+  if (!tool.call) {
+    const info: ClaudeAgentSdkCallInfo = {
+      operation: 'execute_tool',
+      params: run.params,
+      toolName: tool.name ?? 'unknown',
+    };
+    // An unsampled run's spans record nothing, so there is no content to stringify.
+    const recording = run.unobserved ? NOT_RECORDING : resolveGenAiCallRecording(run.options, info);
+    tool.call = { info, recording };
+  }
+  return tool.call;
+}
+
+/** `startTime`, or the earliest live PreToolUse whose request is not read yet. */
+export function getStartBeforeTools(run: RunState, startTime: number): number {
+  let start = startTime;
+  for (const tool of run.tools.values()) {
+    if (tool.preAt !== undefined && tool.toolUseAt === undefined) {
+      start = Math.min(start, tool.preAt);
+    }
+  }
+  return start;
+}
+
+export function setToolPosted(context: ContextState, at: number): void {
+  context.postedAt = Math.max(context.postedAt ?? -Infinity, at);
+  context.readyAt = context.postedAt;
+}
+
+export function getToolStartTime(tool: ToolState, fallback: number): number {
+  return tool.preAt ?? tool.toolUseAt ?? fallback;
+}
+
 export function stringOrUndefined(value: unknown): string | undefined {
   return typeof value === 'string' && value ? value : undefined;
+}
+
+// `LRUMap` evicts silently, and an evicted entry's spans still need to end.
+export function setEvicting<V>(map: LRUMap<string, V>, key: string, value: V, onEvict: (evicted: V) => void): void {
+  const oldest = map.size >= MAX_TRACKED_CLAUDE_AGENT_SDK_ENTRIES ? map.keys()[0] : undefined;
+  const evicted = oldest !== undefined ? map.remove(oldest) : undefined;
+  if (evicted) {
+    onEvict(evicted);
+  }
+  map.set(key, value);
 }
