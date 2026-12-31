@@ -36,6 +36,8 @@ export { prismaIntegration } from './integrations/prisma';
 export { amqplibIntegration } from './integrations/amqplib';
 export { anthropicAIIntegration } from './integrations/anthropic';
 export { awsIntegration } from './integrations/aws-sdk';
+export { claudeAgentSdkIntegration } from './integrations/claude-agent-sdk';
+export type { ClaudeAgentSdkOptions } from './ai/claude-agent-sdk';
 export { dataloaderIntegration } from './integrations/dataloader';
 export { genericPoolIntegration } from './integrations/generic-pool';
 export { cronJobIntegration } from './integrations/cron';

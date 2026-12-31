@@ -456,3 +456,7 @@ export function wrapPromiseWithMethods<R>(
     },
   }) as Promise<R>;
 }
+
+export function asNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}

@@ -31,7 +31,13 @@ import {
 } from '../core/gen-ai-attributes';
 import type { GenAiOutputMessage } from '../core/utils';
 import { contentToString } from '../core/message-content';
-import { getErrorStatus, getTokenUsageAttributes, mapObjectValues, setOutputMessagesAttribute } from '../core/utils';
+import {
+  asNumber,
+  getErrorStatus,
+  getTokenUsageAttributes,
+  mapObjectValues,
+  setOutputMessagesAttribute,
+} from '../core/utils';
 import { OPENROUTER_ORIGIN, OPENROUTER_PROVIDER_NAME } from './constants';
 import { withoutInlineMedia } from './media';
 import { toResponsesInputMessages, toResponsesOutputParts } from './responses-messages';
@@ -289,8 +295,4 @@ function getTotalCost(usage: Record<string, unknown>): number | undefined {
   }
   const upstreamCost = isObjectLike(usage.costDetails) ? asNumber(usage.costDetails.upstreamInferenceCost) : undefined;
   return cost + (upstreamCost ?? 0);
-}
-
-function asNumber(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
