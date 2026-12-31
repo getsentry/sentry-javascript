@@ -147,3 +147,12 @@ describe('orchestrion config — SENTRY_RUNTIME_INSTRUMENTATIONS', () => {
     expect(runtimeAiConfigs.every(c => !c.transform)).toBe(true);
   });
 });
+
+describe('orchestrion config — Claude Agent SDK', () => {
+  it('leaves the package external, since a bundled copy does not find its native CLI', () => {
+    expect(SENTRY_RUNTIME_INSTRUMENTATIONS.map(i => i.module.name)).toContain('@anthropic-ai/claude-agent-sdk');
+    expect(withoutInstrumentedExternals(['@anthropic-ai/claude-agent-sdk'])).toEqual([
+      '@anthropic-ai/claude-agent-sdk',
+    ]);
+  });
+});

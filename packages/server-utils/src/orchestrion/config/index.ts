@@ -5,6 +5,7 @@ import { uniq } from '@sentry/core';
 import { awsSdkConfig } from './aws-sdk';
 import { amqplibConfig } from './amqplib';
 import { anthropicAiConfig } from './anthropic-ai';
+import { claudeAgentSdkConfig } from './claude-agent-sdk';
 import { clickhouseConfig } from './clickhouse';
 import { cronConfig } from './cron';
 import { dataloaderConfig } from './dataloader';
@@ -72,6 +73,7 @@ export const SENTRY_INSTRUMENTATIONS = /* @__PURE__ */ ((): InstrumentationConfi
   ...amqplibConfig,
   ...anthropicAiConfig,
   ...awsSdkConfig,
+  ...claudeAgentSdkConfig,
   ...clickhouseConfig,
   ...cronConfig,
   ...dataloaderConfig,
@@ -152,10 +154,16 @@ export const SENTRY_INSTRUMENTATIONS = /* @__PURE__ */ ((): InstrumentationConfi
 export const SENTRY_RUNTIME_INSTRUMENTATIONS = /* @__PURE__ */ ((): InstrumentationConfig[] =>
   SENTRY_INSTRUMENTATIONS.filter(config => !config.transform))();
 
-// Bundling these would fail the build of many apps:
+// Bundling these would break many apps:
 // - `@nestjs/microservices` imports packages like `kafkajs` and `mqtt`, which most apps don't have installed.
 // - `@nestjs/websockets` is an optional import of `@nestjs/core`. Apps that don't have it installed mark it as external.
-const NOT_FORCE_BUNDLED_MODULE_NAMES = ['@nestjs/microservices', '@nestjs/websockets'];
+// - `@anthropic-ai/claude-agent-sdk` finds its native CLI package relative to its own file, so a bundled copy only
+//   finds it when the app also depends on that package.
+const NOT_FORCE_BUNDLED_MODULE_NAMES = [
+  '@nestjs/microservices',
+  '@nestjs/websockets',
+  '@anthropic-ai/claude-agent-sdk',
+];
 
 /**
  * The unique set of package names instrumented by `SENTRY_INSTRUMENTATIONS`

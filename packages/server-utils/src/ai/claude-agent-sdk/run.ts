@@ -1,0 +1,282 @@
+import type { Span } from '@sentry/core';
+import {
+  _INTERNAL_setSpanForScope,
+  getActiveSpan,
+  getCurrentScope,
+  getDefaultCurrentScope,
+  getDefaultIsolationScope,
+  getIsolationScope,
+  isObjectLike,
+  startInactiveSpan,
+  startNewTrace,
+  timestampInSeconds,
+  withIsolationScope,
+  withScope,
+} from '@sentry/core';
+import {
+  GEN_AI_AGENT_NAME,
+  GEN_AI_CONVERSATION_ID,
+  GEN_AI_REQUEST_MODEL,
+  GEN_AI_RESPONSE_FINISH_REASONS,
+} from '@sentry/conventions/attributes';
+import { GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
+import { withCleanScopes } from '../../utils/withCleanScopes';
+import { runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
+import { getErrorStatus, isCallerAbort, resolveGenAiCallRecording, setOutputMessagesAttribute } from '../core/utils';
+import { endChat, onAssistant, onStreamEvent } from './chat';
+import { DEFAULT_AGENT_NAME } from './constants';
+import type { Attributes, ClaudeAgentRunOptions, RunState, TurnState } from './state';
+import { baseAttributes, CANCELLED, INTERNAL_ERROR, stringOrUndefined } from './state';
+import type {
+  ClaudeAgentSdkCallInfo,
+  ClaudeAgentSdkContentBlock,
+  ClaudeAgentSdkMessage,
+  ClaudeAgentSdkQueryParams,
+} from './types';
+import { countsFromUsage, getInputAttributes, getUsageAttributes } from './utils';
+
+const ABORTED_TERMINAL_REASONS: ReadonlySet<unknown> = new Set(['aborted_tools', 'aborted_streaming']);
+
+/** Opens the first turn of one `query()` call and returns the state its messages update. */
+export function createRun(
+  options: ClaudeAgentRunOptions,
+  params: ClaudeAgentSdkQueryParams,
+  now: () => number = timestampInSeconds,
+): RunState {
+  const turnCall: ClaudeAgentSdkCallInfo = { operation: 'invoke_agent', params };
+  const { recordInputs, recordOutputs } = resolveGenAiCallRecording(options, turnCall);
+
+  const queryOptions = params.options ?? {};
+  const forked = queryOptions.forkSession === true;
+  const appConversationId =
+    getCurrentScope().getScopeData().conversationId || getIsolationScope().getScopeData().conversationId;
+
+  const activeSpan = getActiveSpan();
+  const getScopes = (): Omit<RunState['turnParent'], 'span'> => ({
+    scope: getCurrentScope(),
+    isolationScope: getIsolationScope(),
+  });
+  // At top level all runs would share the process's trace, so each gets its own; anywhere else it stays
+  // in the caller's.
+  const scopes =
+    !activeSpan && getCurrentScope() === getDefaultCurrentScope()
+      ? withCleanScopes(getDefaultIsolationScope().clone(), () => startNewTrace(getScopes))
+      : getScopes();
+
+  const startTime = now();
+  const run: Omit<RunState, 'turn'> = {
+    options,
+    params,
+    now,
+    turnCall,
+    turnRecordInputs: recordInputs,
+    turnRecordOutputs: recordOutputs,
+    chatCall: { operation: 'chat', params },
+    agentName: stringOrUndefined(queryOptions.agent) ?? DEFAULT_AGENT_NAME,
+    requestModel: stringOrUndefined(queryOptions.model),
+    turnParent: { ...scopes, span: activeSpan ?? null },
+    appConversationId: !!appConversationId,
+    // `init` brings the real session id. Until then: a fork gets a new id, and `resume` names the one it
+    // was forked from.
+    conversationId:
+      appConversationId ||
+      (forked ? undefined : stringOrUndefined(queryOptions.resume)) ||
+      stringOrUndefined(queryOptions.sessionId),
+    resetPending: false,
+    interrupted: false,
+    finished: false,
+    main: { readyAt: startTime, endedIds: [] },
+  };
+  return Object.assign(run, { turn: startTurn(run, startTime, false) });
+}
+
+/** Called by the patched `interrupt()`, so the turn it stops ends as cancelled. */
+export function markInterrupted(run: RunState): void {
+  run.interrupted = true;
+}
+
+export function observeMessage(run: RunState, message: ClaudeAgentSdkMessage): void {
+  // Subagents get no spans yet.
+  if (run.finished || !isObjectLike(message) || message.parent_tool_use_id) {
+    return;
+  }
+  const now = run.now();
+  switch (message.type) {
+    case 'system':
+      onSystem(run, message, now);
+      break;
+    case 'stream_event':
+      onStreamEvent(run, message, now);
+      break;
+    case 'assistant':
+      onAssistant(run, message, now);
+      break;
+    case 'user':
+      if (!message.isReplay) {
+        onToolResults(run, message, now);
+      }
+      break;
+    case 'result':
+      onResult(run, message, now);
+      break;
+    case 'conversation_reset':
+      // Older versions send no trigger. The others go on with a real turn, such as an approved plan.
+      run.resetPending = message.trigger === undefined || message.trigger === 'clear';
+      setConversationId(run, message.new_conversation_id ?? message.session_id);
+      break;
+  }
+}
+
+/** Ends every open span. Idempotent. `error` is a throw from the iterator. */
+export function finishRun(run: RunState, error?: unknown): void {
+  if (run.finished) {
+    return;
+  }
+  run.finished = true;
+  const now = run.now();
+  const signal = run.params.options?.abortController?.signal;
+
+  endChat(run, run.main);
+
+  if (!run.turn.ended) {
+    if (error !== undefined) {
+      run.turn.span.setStatus(run.interrupted ? CANCELLED : getErrorStatus(signal));
+    } else if (isCallerAbort(signal)) {
+      run.turn.span.setStatus(CANCELLED);
+    }
+  }
+  endTurn(run, now, error);
+}
+
+// The next model call starts once the results of the tools are in.
+function onToolResults(run: RunState, message: ClaudeAgentSdkMessage, now: number): void {
+  const content = message.message?.content;
+  if (!Array.isArray(content) || !content.some((block: ClaudeAgentSdkContentBlock) => block?.type === 'tool_result')) {
+    return;
+  }
+  run.main.readyAt = now;
+  if (run.main.chat) {
+    run.main.chat.toolResultRead = true;
+  }
+}
+
+// `api_retry` needs nothing: a failed attempt yields no message, so it only lengthens the next chat's
+// start window.
+function onSystem(run: RunState, message: ClaudeAgentSdkMessage, now: number): void {
+  switch (message.subtype) {
+    case 'init':
+      // Each turn's own, since `setModel()` can change it.
+      run.requestModel = stringOrUndefined(message.model) ?? run.requestModel;
+      onInit(run, now);
+      setConversationId(run, message.session_id);
+      run.main.readyAt = now;
+      break;
+    case 'status':
+      if (message.status === 'requesting') {
+        run.main.readyAt = now;
+      }
+      break;
+  }
+}
+
+function onInit(run: RunState, now: number): void {
+  const { turn } = run;
+  const clearing = run.resetPending;
+  run.resetPending = false;
+  if (!turn.ended && !turn.initialized) {
+    turn.initialized = true;
+    turn.span.setAttribute(GEN_AI_REQUEST_MODEL, run.requestModel);
+    return;
+  }
+  // 0.2.x sends no `result` for a turn that started a background subagent.
+  endChat(run, run.main);
+  endTurn(run, now);
+  // From an `interrupt()` between turns, which stopped none.
+  run.interrupted = false;
+  // `/clear` makes no model call and its result is empty, so it gets no turn.
+  if (clearing) {
+    return;
+  }
+  run.turn = startTurn(run, now, true);
+  if (run.queryScope) {
+    _INTERNAL_setSpanForScope(run.queryScope, run.turn.span);
+  }
+}
+
+function onResult(run: RunState, message: ClaudeAgentSdkMessage, now: number): void {
+  endChat(run, run.main);
+  run.main.readyAt = now;
+  const aborted =
+    run.interrupted ||
+    ABORTED_TERMINAL_REASONS.has(message.terminal_reason) ||
+    isCallerAbort(run.params.options?.abortController?.signal);
+  // Turns queued behind an interrupted one still run.
+  run.interrupted = false;
+  const { turn } = run;
+  if (turn.ended) {
+    return;
+  }
+
+  const { span } = turn;
+  if (message.is_error === true || (message.subtype && message.subtype !== 'success')) {
+    span.setStatus(aborted ? CANCELLED : INTERNAL_ERROR);
+  }
+  if (typeof message.stop_reason === 'string') {
+    span.setAttribute(GEN_AI_RESPONSE_FINISH_REASONS, JSON.stringify([message.stop_reason]));
+  }
+  // On a failure, `result` is Claude Code's error text, not a reply of the model.
+  if (run.turnRecordOutputs && message.is_error !== true && typeof message.result === 'string') {
+    setOutputMessagesAttribute(span, { responseText: message.result });
+  }
+  // The main agent's calls of this turn, without its subagents' calls.
+  span.setAttributes(getUsageAttributes(countsFromUsage(message.usage)));
+  endTurn(run, now);
+}
+
+function startTurn(run: Omit<RunState, 'turn'>, startTime: number, later: boolean): TurnState {
+  const attributes: Attributes = {
+    ...baseAttributes(run, 'invoke_agent'),
+    [GEN_AI_AGENT_NAME]: run.agentName,
+    [GEN_AI_REQUEST_MODEL]: run.requestModel,
+  };
+  const { scope, isolationScope, span: parentSpan } = run.turnParent;
+  const span: Span = withIsolationScope(isolationScope, () =>
+    withScope(scope, () =>
+      startInactiveSpan({
+        name: `invoke_agent ${run.agentName}`,
+        op: GEN_AI_INVOKE_AGENT,
+        attributes,
+        startTime,
+        parentSpan,
+      }),
+    ),
+  );
+  if (run.conversationId) {
+    span.setAttribute(GEN_AI_CONVERSATION_ID, run.conversationId);
+  }
+  if (run.turnRecordInputs && span.isRecording()) {
+    span.setAttributes(getInputAttributes(run.params, !later));
+  }
+  runGenAiSpanStart(run.options, span, run.turnCall);
+  return { span, initialized: later, ended: false };
+}
+
+function endTurn(run: RunState, now: number, error?: unknown): void {
+  const { turn } = run;
+  if (turn.ended) {
+    return;
+  }
+  turn.ended = true;
+  runGenAiSpanEnd(run.options, turn.span, run.turnCall, error === undefined ? {} : { error });
+  turn.span.end(now);
+}
+
+function setConversationId(run: RunState, sessionId: unknown): void {
+  if (run.appConversationId || typeof sessionId !== 'string' || !sessionId) {
+    return;
+  }
+  run.conversationId = sessionId;
+  if (!run.turn.ended) {
+    run.turn.span.setAttribute(GEN_AI_CONVERSATION_ID, sessionId);
+  }
+}

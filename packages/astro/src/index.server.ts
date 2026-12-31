@@ -13,6 +13,7 @@ export {
   addIntegration,
   amqplibIntegration,
   anthropicAIIntegration,
+  claudeAgentSdkIntegration,
   awsIntegration,
   // eslint-disable-next-line typescript/no-deprecated
   anrIntegration,

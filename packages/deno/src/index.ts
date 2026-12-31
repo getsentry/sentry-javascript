@@ -161,6 +161,7 @@ export type { DenoHttpIntegrationOptions } from './integrations/http';
 export {
   amqplibIntegration,
   anthropicAIIntegration,
+  claudeAgentSdkIntegration,
   awsIntegration,
   BullMQTelemetry,
   createSentryWinstonTransport,
