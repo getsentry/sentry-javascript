@@ -18,7 +18,7 @@ import {
   SENTRY_OP,
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
-import { GEN_AI_CHAT } from '@sentry/conventions/op';
+import { GEN_AI_CHAT, GEN_AI_EXECUTE_TOOL } from '@sentry/conventions/op';
 import { GEN_AI_RESPONSE_STOP_REASON_ATTRIBUTE } from '../../../../../../../packages/server-utils/src/ai/core/gen-ai-attributes';
 import { cleanupChildProcesses, createEsmAndCjsTests } from '../../../../../utils/runner';
 import { createEsmTests } from '../../../../../utils/runner/createEsmAndCjsTests';
@@ -224,6 +224,37 @@ describe('LangChain integration (v1)', () => {
           .sort((a, b) => a.start_timestamp - b.start_timestamp)
           .map(span => span.attributes[GEN_AI_CONVERSATION_ID]?.value);
         expect(ids).toEqual(['thread_from_config', 'session_from_config', 'conversation_from_scope', undefined]);
+      });
+    },
+    {
+      additionalDependencies: {
+        langchain: '^1.0.0',
+        '@langchain/core': '^1.0.0',
+        '@langchain/anthropic': '^1.0.0',
+      },
+    },
+  );
+
+  createEsmAndCjsTests(
+    join(__dirname, '..'),
+    'scenario-passed-config.mjs',
+    'instrument.mjs',
+    (createRunner, test) => {
+      test('keeps the conversation id on a tool that gets the same config as a model', async () => {
+        const runner = createRunner().ignore('event');
+        const spansPromise = runner.collectStreamedSpansUntilSegment('main');
+
+        await runner.start().completed();
+
+        const spans = (await spansPromise).filter(
+          span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.langchain',
+        );
+        expect(
+          spans.map(span => [span.attributes[SENTRY_OP]?.value, span.attributes[GEN_AI_CONVERSATION_ID]?.value]).sort(),
+        ).toEqual([
+          [GEN_AI_CHAT, 'passed_thread'],
+          [GEN_AI_EXECUTE_TOOL, 'passed_thread'],
+        ]);
       });
     },
     {

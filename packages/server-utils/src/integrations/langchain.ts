@@ -89,8 +89,14 @@ function instrumentChatModels(options: LangChainOptions): void {
     }
 
     // Without callbacks of its own, the call would otherwise lose the parent run and its tracers (e.g. LangSmith).
+    const inheritedCallbacks = callOptions.callbacks ? undefined : getInheritedLangChainCallbacks();
+    if (inheritedCallbacks) {
+      // A copy, because the caller may reuse the object under another parent run.
+      callOptions = { ...callOptions };
+      args[1] = callOptions;
+    }
     callOptions.callbacks = _INTERNAL_mergeLangChainCallbackHandler(
-      callOptions.callbacks ?? getInheritedLangChainCallbacks(),
+      inheritedCallbacks ?? callOptions.callbacks,
       sentryHandler,
     );
 
