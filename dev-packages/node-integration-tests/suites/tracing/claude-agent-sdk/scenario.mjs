@@ -1,7 +1,8 @@
 import * as Sentry from '@sentry/node';
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startMockAnthropicApi } from '../mock-anthropic-api.mjs';
@@ -309,9 +310,11 @@ function createDirs() {
   return {
     cwd,
     home,
-    remove: () => {
-      rmSync(cwd, { recursive: true, force: true });
-      rmSync(home, { recursive: true, force: true });
+    remove: async () => {
+      // A stopped CLI can still write to its config directory while it exits.
+      const options = { recursive: true, force: true, maxRetries: 10, retryDelay: 100 };
+      await rm(cwd, options);
+      await rm(home, options);
     },
   };
 }
@@ -475,7 +478,7 @@ async function runRealCli(id, spec, run = {}) {
     error = e instanceof Error ? e.message : String(e);
   } finally {
     api.close();
-    if (!run.dirs) dirs.remove();
+    if (!run.dirs) await dirs.remove();
   }
   return {
     prompt: spec.prompt,
@@ -503,7 +506,7 @@ async function runOnSession(id, options) {
     await seedSession(dirs);
     return await runRealCli(id, TEXT, { dirs, options });
   } finally {
-    dirs.remove();
+    await dirs.remove();
   }
 }
 
@@ -556,7 +559,7 @@ const SCENARIOS = {
     }),
   'resumed-subagent': () => runRealCli('resumed', RESUMED_SUBAGENT, { options: { allowedTools: ['SendMessage'] } }),
   'background-subagent': () => runRealCli('background_subagent', BACKGROUND_SUBAGENT),
-  break: () => runRealCli('break', READ_THEN_HANG, { breakAfter: 'assistant' }),
+  break: () => runRealCli('break', TEXT, { breakAfter: 'assistant' }),
   interrupt: () => runRealCli('interrupt', READ_THEN_HANG, { interruptOnRequest: ['main', 2] }),
   abort: () => runRealCli('abort', READ_THEN_HANG, { abortInPreToolUse: true }),
   'streaming-input': () => runRealCli('streaming_input', STREAMING_INPUT),
