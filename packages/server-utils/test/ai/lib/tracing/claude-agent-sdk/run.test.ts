@@ -8,10 +8,11 @@ import {
   GEN_AI_USAGE_OUTPUT_TOKENS,
   SENTRY_OP,
 } from '@sentry/conventions/attributes';
-import { GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
+import { GEN_AI_CHAT, GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
 import type { Event, Span } from '@sentry/core';
 import { getIsolationScope, spanToStaticSpanJSON } from '@sentry/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { MAX_TRACKED_CLAUDE_AGENT_SDK_ENTRIES } from '../../../../../src/ai/claude-agent-sdk/constants';
 import { BLOB_SUBSTITUTE } from '../../../../../src/ai/core/utils';
 import type { TestClient } from '../../../../mocks/client';
 import type { RunEvent } from './helpers';
@@ -98,6 +99,40 @@ const ONE_READ: RunEvent[] = [
   result(2005),
 ];
 
+const AGENT = {
+  name: 'Agent',
+  input: { description: 'Read a file', prompt: 'Read a.txt.', subagent_type: 'general-purpose' },
+};
+const TASK = { type: 'system', task_id: 'task_1', tool_use_id: 'toolu_agent' };
+// In the order the CLI sends them for a foreground subagent, which never streams the subagent's last call.
+const FOREGROUND_SUBAGENT: RunEvent[] = [
+  { ...INIT, t: 100 },
+  assistant(2300, 'msg_1', toolUse('toolu_agent', AGENT)),
+  hook(2305, 'PreToolUse', 'toolu_agent', AGENT),
+  message(2310, { ...TASK, subtype: 'task_started', task_type: 'local_agent', subagent_type: 'general-purpose' }),
+  hook(3700, 'PreToolUse', 'toolu_read', READ, { agent_id: 'task_1' }),
+  assistant(3701, 'msg_2', toolUse('toolu_read', READ), 'toolu_agent'),
+  hook(3710, 'PostToolUse', 'toolu_read', READ, { agent_id: 'task_1', tool_response: 'apple', duration_ms: 3 }),
+  toolResult(3711, 'toolu_read', {}, 'toolu_agent'),
+  {
+    t: 4900,
+    kind: 'hook',
+    input: { hook_event_name: 'SubagentStop', agent_id: 'task_1', last_assistant_message: 'apple' },
+  },
+  message(4920, { ...TASK, subtype: 'task_notification', status: 'completed' }),
+  hook(4925, 'PostToolUse', 'toolu_agent', AGENT, {
+    tool_response: {
+      status: 'completed',
+      content: [{ type: 'text', text: 'apple' }],
+      usage: { input_tokens: 7, output_tokens: 3 },
+      resolvedModel: MODEL,
+    },
+  }),
+  toolResult(4930, 'toolu_agent'),
+  assistant(6200, 'msg_3', 'apple'),
+  result(6205),
+];
+
 describe('claude-agent-sdk run', () => {
   let spans: Span[];
   let events: Event[];
@@ -138,6 +173,13 @@ describe('claude-agent-sdk run', () => {
     const ids = spans.map(span => spanToStaticSpanJSON(span).data[GEN_AI_CONVERSATION_ID]);
     expect(ids).toHaveLength(4);
     expect(new Set(ids)).toEqual(new Set(['support-ticket-4711']));
+  });
+
+  it('records no synthetic last subagent call when `forwardSubagentText` streams it', () => {
+    replay(FOREGROUND_SUBAGENT, { queryOptions: { forwardSubagentText: true } });
+
+    const chats = spans.filter(span => spanToStaticSpanJSON(span).data[SENTRY_OP] === GEN_AI_CHAT);
+    expect(chats).toHaveLength(3);
   });
 
   it('ends a tool `interrupt()` stopped as cancelled, and captures nothing', async () => {
@@ -193,6 +235,28 @@ describe('claude-agent-sdk run', () => {
       ['execute_tool Read', 'invoke_agent claude_code', 'ok', 1008, 1010],
       ['chat claude-haiku-5-5', 'invoke_agent claude_code', 'ok', 1010, 2000],
     ]);
+  });
+
+  // At 5000 ms the `Agent` call's Post hook and SubagentStop come before `task_started` is read.
+  it.each([2000, 5000])('times a subagent from live hooks when the app reads messages %i ms late', lag => {
+    const shape = (tree: Row[]): unknown[] => tree.map(([name, parent, status]) => [name, parent, status]);
+    const subagent = (tree: Row[]): Row[] =>
+      tree.filter(
+        ([name, parent]) => name === 'invoke_agent general-purpose' || parent === 'invoke_agent general-purpose',
+      );
+    const live = replayRows(FOREGROUND_SUBAGENT, 0);
+
+    const late = replayRows(FOREGROUND_SUBAGENT, lag);
+
+    expect(shape(late)).toEqual(shape(live));
+    // The subagent ends at SubagentStop rather than at `task_notification`, both live.
+    expect(subagent(late)).toEqual([
+      ['chat claude-haiku-5-5', 'invoke_agent general-purpose', 'ok', 2305, 3700],
+      ['invoke_agent general-purpose', 'execute_tool Agent', 'ok', 2305, 4900],
+      ['execute_tool Read', 'invoke_agent general-purpose', 'ok', 3707, 3710],
+      ['chat claude-haiku-5-5', 'invoke_agent general-purpose', 'ok', 3710, 4900],
+    ]);
+    expect(subagent(live)).toContainEqual(['invoke_agent general-purpose', 'execute_tool Agent', 'ok', 2305, 4920]);
   });
 
   it('opens no chat for a message Claude Code made itself, and fails the open chat when it carries an error', () => {
@@ -333,6 +397,62 @@ describe('claude-agent-sdk run', () => {
     ]);
 
     expect(rows().find(([name]) => name.startsWith('chat'))?.[2]).toBe('ok');
+  });
+
+  it('gives a resumed subagent its own span when the app reads messages late', () => {
+    const task = (t: number, subtype: string, toolUseId: string): MessageEvent =>
+      message(t, {
+        ...TASK,
+        subtype,
+        tool_use_id: toolUseId,
+        task_type: 'local_agent',
+        subagent_type: 'general-purpose',
+        status: 'completed',
+      });
+    const sendMessage = { name: 'SendMessage', input: { to: TASK.task_id, message: 'Read it again.' } };
+    const ofSubagent = { agent_id: TASK.task_id };
+    replay(
+      [
+        INIT,
+        assistant(10, 'msg_1', toolUse('toolu_agent', AGENT)),
+        hook(11, 'PreToolUse', 'toolu_agent', AGENT),
+        task(12, 'task_started', 'toolu_agent'),
+        hook(13, 'PostToolUse', 'toolu_agent', AGENT, { tool_response: { status: 'async_launched' } }),
+        task(20, 'task_notification', 'toolu_agent'),
+        // The app reads everything above before the subagent is resumed.
+        assistant(1000, 'msg_2', toolUse('toolu_send', sendMessage)),
+        hook(1001, 'PreToolUse', 'toolu_send', sendMessage),
+        task(1002, 'task_started', 'toolu_send'),
+        hook(1003, 'PostToolUse', 'toolu_send', sendMessage, { tool_response: 'sent' }),
+        hook(1010, 'PreToolUse', 'toolu_read', READ, ofSubagent),
+        hook(1012, 'PostToolUse', 'toolu_read', READ, { ...ofSubagent, tool_response: 'apple' }),
+        task(1020, 'task_notification', 'toolu_send'),
+        result(1030),
+      ],
+      { messageLagMs: 100 },
+    );
+
+    const names = rows().map(([name, parent]) => [name, parent]);
+    expect(names.filter(([name]) => name === 'invoke_agent general-purpose')).toEqual([
+      ['invoke_agent general-purpose', 'execute_tool Agent'],
+      ['invoke_agent general-purpose', 'execute_tool SendMessage'],
+    ]);
+    const read = onlySpan(spans, span => span.description === 'execute_tool Read');
+    const send = onlySpan(spans, span => span.description === 'execute_tool SendMessage');
+    const resumed = onlySpan(spans, span => span.parent_span_id === send.span_id);
+    expect(read.parent_span_id).toBe(resumed.span_id);
+  });
+
+  it('reports the tool errors of agents that never get a `task_started` before the query ends', () => {
+    const failures = Array.from({ length: MAX_TRACKED_CLAUDE_AGENT_SDK_ENTRIES + 1 }, (_, index) =>
+      hook(10, 'PostToolUseFailure', `toolu_${index}`, BASH, { agent_id: 'workflow_agent', error: 'exit code 1' }),
+    );
+    const ended: number[] = [];
+    client.on('spanEnd', () => ended.push(spans.length));
+
+    replay([INIT, ...failures, { t: 20, kind: 'interrupt' }], { onEventsDone: () => ended.push(-1) });
+
+    expect(ended.indexOf(-1)).toBe(1);
   });
 
   it('leaves file data out of a recorded tool result', () => {

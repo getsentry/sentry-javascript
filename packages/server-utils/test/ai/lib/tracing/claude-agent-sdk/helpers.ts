@@ -51,10 +51,13 @@ export function replay(
     options = {},
     queryOptions = {},
     messageLagMs = 0,
+    onEventsDone,
   }: {
     options?: ClaudeAgentRunOptions;
     queryOptions?: ClaudeAgentSdkQueryOptions;
     messageLagMs?: number;
+    /** Called before the query ends. */
+    onEventsDone?: () => void;
   } = {},
 ): void {
   let now = BASE;
@@ -79,6 +82,7 @@ export function replay(
         break;
     }
   }
+  onEventsDone?.();
   finishRun(run);
 }
 

@@ -15,7 +15,7 @@ describe('hook merging', () => {
   it('adds one matcher without `matcher` after the app matchers of each observed event', () => {
     const merged = mergedHooks({ PreToolUse: [userPreToolUse] }) as Record<string, Matcher[]>;
 
-    expect(Object.keys(merged)).toEqual(['PreToolUse', 'PostToolUse', 'PostToolUseFailure']);
+    expect(Object.keys(merged)).toEqual(['PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'SubagentStop']);
     expect(merged.PreToolUse).toHaveLength(2);
     expect(merged.PreToolUse?.[0]).toBe(userPreToolUse);
     const ours = merged.PreToolUse?.[1];
@@ -23,6 +23,7 @@ describe('hook merging', () => {
     expect(ours?.hooks).toHaveLength(1);
     expect(merged.PostToolUse).toEqual([ours]);
     expect(merged.PostToolUseFailure).toEqual([ours]);
+    expect(merged.SubagentStop).toEqual([ours]);
   });
 
   it('leaves an event whose value is not an array for the SDK to reject, and merges the others', () => {

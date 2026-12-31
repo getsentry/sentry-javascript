@@ -11,6 +11,7 @@ export interface ClaudeAgentSdkQueryOptions {
   sessionId?: unknown;
   hooks?: unknown;
   includePartialMessages?: unknown;
+  forwardSubagentText?: unknown;
   abortController?: { signal?: AbortSignal };
   [key: string]: unknown;
 }
@@ -81,8 +82,11 @@ export interface ClaudeAgentSdkMessage {
   // system
   model?: string;
   status?: string;
+  task_id?: string;
+  task_type?: string;
   tool_use_id?: string;
   tool_name?: string;
+  subagent_type?: string;
   // result
   is_error?: boolean;
   result?: unknown;
@@ -99,7 +103,17 @@ export interface ClaudeAgentSdkHookInput {
   tool_response?: unknown;
   tool_use_id?: string;
   agent_id?: string;
+  agent_type?: string;
   error?: string;
   is_interrupt?: boolean;
   duration_ms?: number;
+  last_assistant_message?: string;
+}
+
+/** The `tool_response` of an `Agent` tool call. */
+export interface ClaudeAgentSdkAgentToolResponse {
+  status?: string;
+  resolvedModel?: string;
+  content?: unknown;
+  usage?: ClaudeAgentSdkUsage;
 }

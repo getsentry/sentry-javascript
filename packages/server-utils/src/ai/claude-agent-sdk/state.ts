@@ -1,5 +1,5 @@
-import type { LRUMap, Scope, Span, SpanAttributeValue, SpanStatus } from '@sentry/core';
-import { SPAN_STATUS_ERROR, startInactiveSpan } from '@sentry/core';
+import type { LRUMap, MaybeWeakRef, Scope, Span, SpanAttributeValue, SpanStatus } from '@sentry/core';
+import { derefWeakRef, makeWeakRef, SPAN_STATUS_ERROR, startInactiveSpan } from '@sentry/core';
 import {
   GEN_AI_CONVERSATION_ID,
   GEN_AI_OPERATION_NAME,
@@ -14,6 +14,9 @@ import { CLAUDE_AGENT_SDK_ORIGIN, MAX_TRACKED_CLAUDE_AGENT_SDK_ENTRIES } from '.
 import type { ClaudeAgentSdkCallInfo, ClaudeAgentSdkHookInput, ClaudeAgentSdkQueryParams } from './types';
 
 export type ClaudeAgentRunOptions = GenAiCallOptions<ClaudeAgentSdkCallInfo> & GenAiSpanHooks<ClaudeAgentSdkCallInfo>;
+
+/** The main loop's messages have no `parent_tool_use_id`; a subagent's carry its `Agent` call's id. */
+export const MAIN_CONTEXT = '';
 
 export const CANCELLED: SpanStatus = { code: SPAN_STATUS_ERROR, message: 'cancelled' };
 export const INTERNAL_ERROR: SpanStatus = { code: SPAN_STATUS_ERROR, message: 'internal_error' };
@@ -46,24 +49,46 @@ export interface ContextState {
   readyAt: number;
   /** The latest Post hook of its tools. Parallel ones can be read in any order. */
   postedAt?: number;
+  model?: string;
   chat?: ChatState;
   endedIds: string[];
 }
 
-export interface ToolState {
+/**
+ * The entry of an ended span stays to drop late events and to be a parent for late children, so it holds
+ * the span weakly: a strong reference would keep the span's whole turn alive for as long as the query.
+ */
+interface SpanHolder {
+  span?: Span;
+  endedSpan?: MaybeWeakRef<Span>;
+}
+
+export interface ToolState extends SpanHolder {
   id: string;
   name?: string;
-  /** Unset again once it ended, so the entry does not keep the span's turn alive. */
-  span?: Span;
+  contextKey?: string;
   blockInput?: unknown;
   preInput?: unknown;
   toolUseAt?: number;
   preAt?: number;
   posted?: boolean;
+  /** The Post hook's time, held until the call that requested the tool is read. */
+  pendingReadyAt?: number;
+  asyncLaunched?: boolean;
   call?: { info: ClaudeAgentSdkCallInfo; recording: Recording };
   /** The Post hook, held until the message that tells where the span belongs is read. */
   parkedPost?: ParkedHook;
   ended?: boolean;
+}
+
+export interface SubagentState extends SpanHolder {
+  toolUseId: string;
+  call: ClaudeAgentSdkCallInfo;
+  named: boolean;
+  stopAt?: number;
+  lastAssistantMessage?: string;
+  notified?: { status: SpanStatus | undefined; at: number };
+  ended: boolean;
 }
 
 export interface ParkedHook {
@@ -106,7 +131,13 @@ export interface RunState {
   unobserved: boolean;
   finished: boolean;
   main: ContextState;
+  contexts: LRUMap<string, ContextState>;
   tools: LRUMap<string, ToolState>;
+  subagents: LRUMap<string, SubagentState>;
+  /** Subagent `task_id` (the `agent_id` of its hooks) to the id of the `Agent` call that first started it. */
+  tasks: LRUMap<string, string>;
+  /** Hooks of subagents, held until their `task_started` is read. */
+  parkedHooks: ParkedHook[];
 }
 
 export function baseAttributes(
@@ -157,11 +188,20 @@ export function getToolCall(run: RunState, tool: ToolState): NonNullable<ToolSta
   return tool.call;
 }
 
-/** `startTime`, or the earliest live PreToolUse whose request is not read yet. */
-export function getStartBeforeTools(run: RunState, startTime: number): number {
+export function getHeldSpan(holder: SpanHolder | undefined): Span | undefined {
+  return holder?.span ?? derefWeakRef(holder?.endedSpan);
+}
+
+export function releaseSpan(holder: SpanHolder): void {
+  holder.endedSpan = holder.span && makeWeakRef(holder.span);
+  holder.span = undefined;
+}
+
+/** `startTime`, or the earliest live PreToolUse in a context whose request is not read yet. */
+export function getStartBeforeTools(run: RunState, key: string, startTime: number): number {
   let start = startTime;
   for (const tool of run.tools.values()) {
-    if (tool.preAt !== undefined && tool.toolUseAt === undefined) {
+    if (tool.preAt !== undefined && tool.toolUseAt === undefined && tool.contextKey === key) {
       start = Math.min(start, tool.preAt);
     }
   }
@@ -171,6 +211,18 @@ export function getStartBeforeTools(run: RunState, startTime: number): number {
 export function setToolPosted(context: ContextState, at: number): void {
   context.postedAt = Math.max(context.postedAt ?? -Infinity, at);
   context.readyAt = context.postedAt;
+}
+
+/** A subagent's spans go under its `invoke_agent` span, else under the `Agent` call that started it. */
+export function getContextParent(run: RunState, key: string): Span {
+  if (key === MAIN_CONTEXT) {
+    return run.turn.span;
+  }
+  return getHeldSpan(run.subagents.get(key)) ?? getHeldSpan(run.tools.get(key)) ?? run.turn.span;
+}
+
+export function getContextKey(parentToolUseId: unknown): string {
+  return typeof parentToolUseId === 'string' ? parentToolUseId : MAIN_CONTEXT;
 }
 
 export function getToolStartTime(tool: ToolState, fallback: number): number {

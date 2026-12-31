@@ -3,3 +3,6 @@ allowBuilds:
   unrs-resolver: true
   workerd: true
 minimumReleaseAge: 0
+# Only the in-process fake CLI runs, so skip the SDK's native CLI binaries (~320 MB each).
+ignoredOptionalDependencies:
+  - '@anthropic-ai/claude-agent-sdk-*'
