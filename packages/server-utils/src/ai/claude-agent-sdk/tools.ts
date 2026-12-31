@@ -5,7 +5,7 @@ import { GEN_AI_EXECUTE_TOOL } from '@sentry/conventions/op';
 import { GEN_AI_TOOL_CALL_ID_ATTRIBUTE } from '../core/gen-ai-attributes';
 import { runGenAiSpanEnd } from '../core/span-hooks';
 import { isCallerAbort } from '../core/utils';
-import { CLAUDE_AGENT_SDK_ORIGIN, SUBAGENT_TOOL_NAMES } from './constants';
+import { CLAUDE_AGENT_SDK_ORIGIN, SUBAGENT_PARENT_TOOL_NAMES, SUBAGENT_TOOL_NAMES } from './constants';
 import type { AssistantCall } from './chat';
 import { getContext } from './chat';
 import type { Attributes, RunState, ToolState } from './state';
@@ -68,8 +68,12 @@ export function onPostToolUse(run: RunState, tool: ToolState, input: ClaudeAgent
     tool.pendingReadyAt = now;
   }
 
-  // `duration_ms` leaves out the wait for permission and for other hooks.
-  const duration = typeof input.duration_ms === 'number' ? input.duration_ms / 1000 : undefined;
+  // `duration_ms` leaves out the wait for permission and for other hooks. A subagent starts at its call's
+  // PreToolUse, so that call has to start there too.
+  const duration =
+    typeof input.duration_ms === 'number' && !SUBAGENT_PARENT_TOOL_NAMES.has(tool.name)
+      ? input.duration_ms / 1000
+      : undefined;
   const startTime =
     duration !== undefined ? Math.max(tool.preAt ?? -Infinity, now - duration) : getToolStartTime(tool, now);
   const failed = input.hook_event_name === 'PostToolUseFailure';

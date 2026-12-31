@@ -399,6 +399,26 @@ describe('claude-agent-sdk run', () => {
     expect(rows().find(([name]) => name.startsWith('chat'))?.[2]).toBe('ok');
   });
 
+  it.each(['Agent', 'SendMessage'])('starts a subagent with its `%s` call when the app reads messages late', name => {
+    const call = { ...AGENT, name };
+    replay(
+      [
+        INIT,
+        assistant(10, 'msg_1', toolUse('toolu_agent', call)),
+        hook(11, 'PreToolUse', 'toolu_agent', call),
+        message(12, { ...TASK, subtype: 'task_started', task_type: 'local_agent', subagent_type: 'general-purpose' }),
+        hook(15, 'PostToolUse', 'toolu_agent', call, { tool_response: { status: 'async_launched' }, duration_ms: 1 }),
+        message(20, { ...TASK, subtype: 'task_notification', status: 'completed' }),
+        result(30),
+      ],
+      { messageLagMs: 100 },
+    );
+
+    const starts = rows().map(([span, parent, , start]) => [span, parent, start]);
+    expect(starts).toContainEqual([`execute_tool ${name}`, 'invoke_agent claude_code', 11]);
+    expect(starts).toContainEqual(['invoke_agent general-purpose', `execute_tool ${name}`, 11]);
+  });
+
   it('gives a resumed subagent its own span when the app reads messages late', () => {
     const task = (t: number, subtype: string, toolUseId: string): MessageEvent =>
       message(t, {

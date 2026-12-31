@@ -14,6 +14,9 @@ export const SYNTHETIC_MODEL = '<synthetic>';
 /** The tool that starts a subagent. Claude Code before 2.1.63 named it `Task`. */
 export const SUBAGENT_TOOL_NAMES: ReadonlySet<unknown> = new Set(['Agent', 'Task']);
 
+/** The tools that start or resume a subagent, whose span goes under theirs. */
+export const SUBAGENT_PARENT_TOOL_NAMES: ReadonlySet<unknown> = new Set(['Agent', 'Task', 'SendMessage']);
+
 /**
  * Marks our hook matchers, so options that already carry them don't get a second set.
  * `Symbol.for`, so that two copies of the Sentry SDK in one process see each other's matchers.
