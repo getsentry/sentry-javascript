@@ -52,6 +52,24 @@ export interface UnstorageTraceContext {
   driver?: { name?: string };
 }
 
+/** Minimal shape of the `ocache` storage (`StorageInterface`) that Nitro caches functions and handlers in. */
+export interface NitroCacheStorage {
+  get: (key: string) => unknown;
+  set: (key: string, value: unknown, options?: { ttl?: number }) => unknown;
+}
+
+/** Minimal shape of the entries in {@link NitroCacheStorage} (`ocache`'s `CacheEntry`). Times are in milliseconds. */
+export interface NitroCacheEntry {
+  value?: unknown;
+  expires?: number;
+  mtime?: number;
+  /** Hash of the cached function and its options. */
+  integrity?: string;
+  stale?: boolean;
+  /** Set per entry by `getMaxAge`, in seconds. */
+  maxAge?: number;
+}
+
 /** Minimal shape of Nitro's `CapturedErrorContext`, passed to the `error` hook. */
 export interface NitroCapturedErrorContext {
   event?: { req: { method: string; url: string }; context?: NitroH3Event['context'] };
@@ -75,6 +93,9 @@ export type NitroShouldHandleTaskError = ((error: unknown, task: NitroTaskEvent)
 export interface NitroTask {
   run: (event: NitroTaskEvent) => unknown;
 }
+
+/** Scheduled tasks grouped by cron expression in Nitro's virtual task module. */
+export type NitroTaskSchedules = false | readonly { cron: string; tasks: readonly string[] }[];
 
 /** Minimal shape of the `tasks` registry that `#nitro/virtual/tasks` exports. */
 export type NitroTaskRegistry = Record<string, { resolve?: () => Promise<NitroTask> }>;

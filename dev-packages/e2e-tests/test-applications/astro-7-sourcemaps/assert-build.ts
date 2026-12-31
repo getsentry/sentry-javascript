@@ -13,8 +13,15 @@ import {
 const isStatic = process.env.E2E_ASTRO_OUTPUT === 'static';
 const noUpload = !!process.env.E2E_NO_UPLOAD;
 
-const BUILD_OUTPUT = 'dist';
-const OUTPUT_DIRS = isStatic ? [BUILD_OUTPUT] : [path.join(BUILD_OUTPUT, 'client'), path.join(BUILD_OUTPUT, 'server')];
+const isCloudflare = process.env.E2E_VARIANT === 'cloudflare';
+
+const BUILD_OUTPUT = isCloudflare ? '.cloudflare/output' : 'dist';
+const CLOUDFLARE_WORKER_DIR = path.join(BUILD_OUTPUT, 'v1/workers/default');
+const OUTPUT_DIRS = isStatic
+  ? [BUILD_OUTPUT]
+  : isCloudflare
+    ? [path.join(CLOUDFLARE_WORKER_DIR, 'assets'), path.join(CLOUDFLARE_WORKER_DIR, 'bundle')]
+    : [path.join(BUILD_OUTPUT, 'client'), path.join(BUILD_OUTPUT, 'server')];
 
 // Without an auth token no upload can run, so the SDK turns on no source maps. The bundler plugin
 // still injects debug IDs.
@@ -98,7 +105,7 @@ if (noUpload) {
 }
 
 // The release must stay out of the content-hashed client chunks, or every release renames them and busts their cache.
-const CLIENT_DIR = isStatic ? BUILD_OUTPUT : path.join(BUILD_OUTPUT, 'client');
+const CLIENT_DIR = OUTPUT_DIRS[0] as string;
 const RELEASE = 'test-release';
 const clientChunks = fs.readdirSync(path.join(CLIENT_DIR, '_astro')).filter(file => file.endsWith('.js'));
 assert.ok(clientChunks.length > 0, 'Expected client chunks in the build output');

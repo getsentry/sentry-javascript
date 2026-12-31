@@ -2,7 +2,46 @@
 
 ## Unreleased
 
+### Important Changes
+
+- **feat(nestjs): Trace middleware, guards, pipes and interceptors without `@Injectable()` ([#27811](https://github.com/getsentry/sentry-javascript/pull/27811))**
+
+  `@sentry/nestjs` now creates spans for middleware, guards, pipes and interceptors with or without `@Injectable()`. Before, a class without the decorator got no span. This also covers instances that you pass to Nest yourself:
+
+  ```ts
+  class AuthGuard implements CanActivate {
+    canActivate(context: ExecutionContext): boolean {
+      return true;
+    }
+  }
+
+  app.useGlobalGuards(new AuthGuard());
+  ```
+
+  You do not need to change your app. Exception filters still need `@Catch()` to get a span.
+
+### Important Changes
+
+- **feat(nitro): Trace the default cache driver ([#27892](https://github.com/getsentry/sentry-javascript/pull/27892))**
+
+  With Nitro 3, `@sentry/nitro` and the Nitro support in `@sentry/node`, `@sentry/bun` and `@sentry/deno` now create cache spans for cached functions, handlers and route rules when you use the default `memory` cache driver or `fs`. Before, this only worked with `kv`.
+
+  In `@sentry/nuxt`, which already had these spans, `cache.hit` is now also `true` for a cached `null`, for entries that never expire, and for entries that `getMaxAge` keeps longer than `maxAge`.
+
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
+
+### Important Changes
+
+- **feat(nestjs): Capture errors in catch-all exception filters ([#27932](https://github.com/getsentry/sentry-javascript/pull/27932))**
+
+  `@sentry/nestjs` now reports the errors that reach an exception filter with an empty `@Catch()`, so you can remove `@SentryExceptionCaptured()` from these filters.
+  In an ESM app, which is the default for new Nest 12 projects, keep the decorator if you cannot load `instrument.js` with `node --import`.
+
+  The SDK does not report Nest's own exceptions, such as `HttpException`.
+  It also does not report an error when the filter gives the response a 4xx status.
+  If the filter calls `Sentry.captureException()` with the same error object, Sentry gets only that event.
+  The errors that a filter with exception types handles, such as `@Catch(PaymentError)`, are not reported either.
+  To drop the events of catch-all filters, check for the mechanism type `auto.middleware.nestjs.exception_filter` in `beforeSend`.
 
 ## 11.30.0
 

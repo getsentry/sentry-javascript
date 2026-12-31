@@ -77,6 +77,8 @@ export interface CatchTarget {
   };
 }
 
+export type ComponentPrototype = InjectableTarget['prototype'] & { constructor: InjectableTarget };
+
 /**
  * Represents a target method in NestJS annotated with @OnEvent.
  */

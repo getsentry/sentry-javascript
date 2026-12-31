@@ -1866,7 +1866,7 @@ The following top-level options in `withSentryConfig` / the `sentry` config were
 | `reactComponentAnnotation`              | `webpack.reactComponentAnnotation`                                      |
 | `unstable_sentryWebpackPluginOptions`   | Removed entirely, see [below](#removed-unstable-bundler-plugin-options) |
 | `disableSentryWebpackConfig`            | `webpack.disableSentryConfig`                                           |
-| `disableLogger`                         | `webpack.treeshake.removeDebugLogging`                                  |
+| `disableLogger`                         | `bundleSizeOptimizations.excludeDebugStatements`                        |
 | `disableManifestInjection`              | `routeManifestInjection: false`                                         |
 | `_experimental.turbopackApplicationKey` | `applicationKey` (works for both webpack and Turbopack builds)          |
 
@@ -2424,6 +2424,57 @@ In `@sentry/astro`, `@sentry/nuxt` and `@sentry/solidstart`, `sourcemaps.disable
 sourcemaps: { injectDebugIds: false },
 release: { inject: false, create: false, finalize: false, setCommits: false, deploy: false },
 ```
+
+### `release.uploadLegacySourcemaps` is deprecated
+
+Affected SDKs: the bundler plugins.
+
+The option still works, logs a warning at build time, and will be removed in v12. Most builds no longer need it, because the default debug ID upload also works with subresource integrity. If you need an upload that does not change your build output, run the Sentry CLI after the build:
+
+```bash
+sentry sourcemap upload <directory> --release <name> --url-prefix <prefix> --no-rewrite
+```
+
+### `release.setCommits.ignoreMissing` and `ignoreEmpty` are deprecated
+
+Affected SDKs: the bundler plugins and all SDKs with build-time options.
+
+These options have had no effect since 11.0.0. They will be removed in v12. Remove them from your config.
+
+### `autoUploadSourceMaps` is deprecated in `@sentry/sveltekit`
+
+Affected SDKs: `@sentry/sveltekit`.
+
+The option still works, logs a warning at build time, and will be removed in v12. Use `sourcemaps.upload` instead:
+
+```js
+// before
+sentrySvelteKit({ autoUploadSourceMaps: false });
+
+// after
+sentrySvelteKit({ sourcemaps: { upload: false } });
+```
+
+`autoUploadSourceMaps: false` also turned off the debug IDs and the release steps. `sourcemaps.upload: false` keeps them. To turn them off too, set:
+
+```js
+sourcemaps: { injectDebugIds: false },
+release: { inject: false, create: false, finalize: false, setCommits: false, deploy: false },
+```
+
+### `webpack.treeshake` is deprecated in `@sentry/nextjs`
+
+Affected SDKs: `@sentry/nextjs`.
+
+The option still works, logs a warning at build time, and will be removed in v12. Use the top-level `bundleSizeOptimizations` option instead, which also works with Turbopack:
+
+| Deprecated option                                  | Replacement                                      |
+| -------------------------------------------------- | ------------------------------------------------ |
+| `webpack.treeshake.removeDebugLogging`             | `bundleSizeOptimizations.excludeDebugStatements` |
+| `webpack.treeshake.removeTracing`                  | `bundleSizeOptimizations.excludeTracing`         |
+| `webpack.treeshake.excludeReplayIframe`            | `bundleSizeOptimizations.excludeReplayIframe`    |
+| `webpack.treeshake.excludeReplayShadowDOM`         | `bundleSizeOptimizations.excludeReplayShadowDom` |
+| `webpack.treeshake.excludeReplayCompressionWorker` | `bundleSizeOptimizations.excludeReplayWorker`    |
 
 ### Build-time auto-instrumentation options are replaced by `autoInstrument`
 

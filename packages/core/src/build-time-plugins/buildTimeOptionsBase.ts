@@ -447,20 +447,15 @@ interface ReleaseOptions {
          */
         previousCommit?: string | undefined;
 
+        // TODO(v12): Remove.
         /**
-         * If the flag is to `true` and the previous release commit was not found
-         * in the repository, the plugin creates a release with the default commits
-         * count instead of failing the command.
-         *
-         * @default false
+         * @deprecated This option has no effect. Remove it.
          */
         ignoreMissing?: boolean;
 
+        // TODO(v12): Remove.
         /**
-         * If this flag is set, the setCommits step will not fail and just exit
-         * silently if no new commits for a given release have been found.
-         *
-         * @default false
+         * @deprecated This option has no effect. Remove it.
          */
         ignoreEmpty?: boolean;
       });

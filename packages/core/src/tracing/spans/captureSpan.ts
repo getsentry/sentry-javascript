@@ -2,7 +2,7 @@ import type { RawAttributes } from '../../attributes';
 import type { Client } from '../../client';
 import type { ScopeData } from '../../scope';
 import { SEMANTIC_ATTRIBUTE_SENTRY_CUSTOM_SPAN_NAME } from '../../semanticAttributes';
-import type { SerializedStreamedSpan, Span, SpanAttributeValue, SpanJSON, StreamedSpanJSON } from '../../types/span';
+import type { SerializedStreamedSpan, Span, SpanJSON, StreamedSpanJSON } from '../../types/span';
 import { getCombinedScopeData } from '../../utils/scopeData';
 import {
   INTERNAL_getSegmentSpan,
@@ -108,16 +108,17 @@ function applyScopeToSegmentSpan(segmentSpanJSON: StreamedSpanJSON, scopeData: S
  * If an attribute already exists, it will not be overwritten.
  */
 export function safeSetSpanJSONAttributes(
-  spanJSON: StreamedSpanJSON,
+  spanJSON: Pick<StreamedSpanJSON, 'attributes'>,
   newAttributes: RawAttributes<Record<string, unknown>>,
 ): void {
   const originalAttributes = spanJSON.attributes ?? (spanJSON.attributes = {});
 
-  Object.entries(newAttributes).forEach(([key, value]) => {
+  for (const key of Object.keys(newAttributes)) {
+    const value = newAttributes[key];
     if (value != null && !(key in originalAttributes)) {
       originalAttributes[key] = value;
     }
-  });
+  }
 }
 
 function applySdkMetadataToSegmentSpan(segmentSpanJSON: StreamedSpanJSON, client: Client): void {
@@ -191,11 +192,7 @@ export function captureStandaloneSpanWithStaticCallback(
   // Skip scope attributes: their `{ unit, value }` shape is unexpected for a static callback, and like
   // transactions, standalone spans don't get them.
   const commonAttributes = commonSpanAttributes(serializedSegmentSpan, client, finalScopeData, false);
-  Object.entries(commonAttributes).forEach(([key, value]) => {
-    if (value != null && !(key in spanJSON.data)) {
-      spanJSON.data[key] = value as SpanAttributeValue;
-    }
-  });
+  safeSetSpanJSONAttributes({ attributes: spanJSON.data }, commonAttributes);
 
   const processedSpan = applyBeforeSendSpanCallback(spanJSON, beforeSendSpan);
 

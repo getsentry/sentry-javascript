@@ -32,6 +32,7 @@ export default defineNuxtConfig({
     '/rendering-modes/swr-cached-page': { swr: true },
     '/rendering-modes/swr-1h-cached-page': { swr: 3600 },
     '/rendering-modes/pre-rendered-page': { prerender: true },
+    '/rendering-modes/cdn-cached-route-rule-page': { headers: { 'cdn-cache-control': 'max-age=60' } },
   },
 
   modules: ['@pinia/nuxt', '@sentry/nuxt/module'],
@@ -65,7 +66,9 @@ export default defineNuxtConfig({
     ...(process.env.E2E_TEST_CACHE_DRIVER && { cache: { driver: process.env.E2E_TEST_CACHE_DRIVER } }),
     experimental: {
       database: true,
+      tasks: true,
     },
+    scheduledTasks: { '0 5 * * *': ['test-scheduled-success', 'test-scheduled-error'] },
     database: {
       default: database('db', 'DB'),
       users: database('users_db', 'USERS_DB'),

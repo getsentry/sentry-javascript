@@ -3,6 +3,7 @@ import * as Sentry from '@sentry/nestjs';
 import { AppService } from './app.service.js';
 import { AsyncInterceptor } from './async-example.interceptor.js';
 import { bootWarnings } from './boot-logger.js';
+import { ExampleCatchAllFilter } from './example-catch-all.filter.js';
 import { ExampleInterceptor1 } from './example-1.interceptor.js';
 import { ExampleInterceptor2 } from './example-2.interceptor.js';
 import { ExampleExceptionGlobalFilter } from './example-global-filter.exception.js';
@@ -142,6 +143,12 @@ export class AppController {
   @Get('example-exception-local-filter')
   async exampleExceptionLocalFilter() {
     throw new ExampleExceptionLocalFilter();
+  }
+
+  @Get('example-exception-catch-all-filter/:status')
+  @UseFilters(ExampleCatchAllFilter)
+  async exampleExceptionCatchAllFilter(@Param('status') status: string) {
+    throw new Error(`This is an exception that a catch-all filter answers with ${status}`);
   }
 
   @Get('test-service-use')

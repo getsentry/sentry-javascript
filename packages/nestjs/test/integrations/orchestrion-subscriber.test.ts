@@ -1,7 +1,13 @@
 import 'reflect-metadata';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { tracingChannel } from 'node:diagnostics_channel';
-import { HTTP_REQUEST_METHOD, HTTP_ROUTE, SENTRY_OP, SENTRY_SEGMENT_NAME_SOURCE } from '@sentry/conventions/attributes';
+import {
+  HTTP_REQUEST_METHOD,
+  HTTP_ROUTE,
+  SENTRY_OP,
+  SENTRY_ORIGIN,
+  SENTRY_SEGMENT_NAME_SOURCE,
+} from '@sentry/conventions/attributes';
 import { HTTP_SERVER } from '@sentry/conventions/op';
 import type { Scope, Span } from '@sentry/core';
 import * as SentryCore from '@sentry/core';
@@ -539,6 +545,137 @@ describe('NestJS orchestrion subscriber: request_context / request_handler', () 
 
       expect(getDefaultIsolationScope().getScopeData().transactionName).toBeUndefined();
     });
+  });
+});
+
+describe('NestJS orchestrion subscriber: components Nest resolves into an enhancer or middleware', () => {
+  afterEach(() => {
+    setAsyncContextStrategy(undefined);
+    SentryCore.getMainCarrier().__SENTRY__ = undefined;
+  });
+
+  type ResolutionChannel =
+    | typeof CHANNELS.NESTJS_GET_GUARD_INSTANCE
+    | typeof CHANNELS.NESTJS_GET_PIPE_INSTANCE
+    | typeof CHANNELS.NESTJS_GET_INTERCEPTOR_INSTANCE;
+
+  // Returns back the instance of the given function we bound to
+  function resolveAs<T>(channelName: ResolutionChannel, instance: T): T {
+    return tracingChannel<OrchestrionChannelContext>(channelName).traceSync(() => instance, {
+      arguments: [instance],
+    }) as T;
+  }
+
+  it('opens a span for a guard that has no @Injectable()', () => {
+    installTestAsyncContextStrategy();
+    initTestClient();
+    subscribeToNestChannels();
+
+    let spanInside: ReturnType<typeof getActiveSpan>;
+    class PlainGuard {
+      canActivate(_ctx: unknown) {
+        spanInside = getActiveSpan();
+        return true;
+      }
+    }
+
+    const guard = resolveAs(CHANNELS.NESTJS_GET_GUARD_INSTANCE, new PlainGuard());
+
+    expect(guard.canActivate({})).toBe(true);
+    expect(spanToJSON(spanInside!).name).toBe('PlainGuard');
+    expect(spanToJSON(spanInside!).attributes[SENTRY_ORIGIN]).toBe('auto.middleware.nestjs.guard');
+  });
+
+  it('opens a span for a middleware that has no @Injectable()', async () => {
+    installTestAsyncContextStrategy();
+    initTestClient();
+    subscribeToNestChannels();
+
+    let spanInside: ReturnType<typeof getActiveSpan>;
+    class PlainMiddleware {
+      use(_req: unknown, _res: unknown, next: () => void) {
+        spanInside = getActiveSpan();
+        next();
+      }
+    }
+    const middleware = new PlainMiddleware();
+
+    await tracingChannel<OrchestrionChannelContext>(CHANNELS.NESTJS_MIDDLEWARE_CREATE_PROXY).tracePromise(
+      async () => undefined,
+      { arguments: [middleware] },
+    );
+    middleware.use({}, {}, () => undefined);
+
+    expect(spanToJSON(spanInside!).name).toBe('PlainMiddleware');
+    expect(spanToJSON(spanInside!).attributes[SENTRY_ORIGIN]).toBe('auto.middleware.nestjs');
+  });
+
+  it('only opens spans for the role Nest resolved the object in', () => {
+    installTestAsyncContextStrategy();
+    initTestClient();
+    subscribeToNestChannels();
+
+    const spans = collectSpans();
+    class GuardWithTransform {
+      canActivate(_ctx: unknown) {
+        return true;
+      }
+      transform(value: unknown, _metadata: unknown) {
+        return value;
+      }
+    }
+
+    const guard = resolveAs(CHANNELS.NESTJS_GET_GUARD_INSTANCE, new GuardWithTransform());
+    guard.transform('value', {});
+
+    expect(spans).toEqual([]);
+
+    guard.canActivate({});
+
+    expect(spans.map(span => span.name)).toEqual(['GuardWithTransform']);
+  });
+
+  it('adds only one span for a guard that also has @Injectable()', () => {
+    installTestAsyncContextStrategy();
+    initTestClient();
+    subscribeToNestChannels();
+
+    const spans = collectSpans();
+    class ExampleGuard {
+      canActivate(_ctx: unknown) {
+        return true;
+      }
+    }
+
+    tracingChannel<OrchestrionChannelContext>(CHANNELS.NESTJS_INJECTABLE).traceSync(() => undefined, {
+      arguments: [ExampleGuard],
+    });
+    resolveAs(CHANNELS.NESTJS_GET_GUARD_INSTANCE, new ExampleGuard()).canActivate({});
+
+    expect(spans.filter(span => span.name === 'ExampleGuard')).toHaveLength(1);
+  });
+
+  it('does not replace methods on built-in prototypes', () => {
+    installTestAsyncContextStrategy();
+    initTestClient();
+    subscribeToNestChannels();
+
+    const objectPrototypeKeys = Reflect.ownKeys(Object.prototype);
+    const functionPrototypeKeys = Reflect.ownKeys(Function.prototype);
+    class StaticGuard {
+      static canActivate() {
+        return true;
+      }
+    }
+    const staticCanActivate = StaticGuard.canActivate;
+
+    [{ canActivate: () => true }, StaticGuard, null, undefined].forEach(value =>
+      resolveAs(CHANNELS.NESTJS_GET_GUARD_INSTANCE, value),
+    );
+
+    expect(Reflect.ownKeys(Object.prototype)).toEqual(objectPrototypeKeys);
+    expect(Reflect.ownKeys(Function.prototype)).toEqual(functionPrototypeKeys);
+    expect(StaticGuard.canActivate).toBe(staticCanActivate);
   });
 });
 

@@ -2,7 +2,6 @@ import type { Nitro } from 'nitropack';
 import { describe, expect, it, vi } from 'vitest';
 import { addServerConfigToBuild } from '../../src/vite/addServerConfig';
 import { addMiddlewareInstrumentation } from '../../src/vite/middlewareConfig';
-import { addCacheStorageInstrumentation } from '../../src/vite/storageConfig';
 
 vi.mock('@nuxt/kit', () => ({
   addNitroPlugin: vi.fn(),
@@ -37,11 +36,6 @@ describe.each([
     'addMiddlewareInstrumentation',
     (nitro: Nitro) => addMiddlewareInstrumentation(nitro, true),
     'sentry-nuxt-middleware-instrumentation',
-  ],
-  [
-    'addCacheStorageInstrumentation',
-    (nitro: Nitro) => addCacheStorageInstrumentation(nitro),
-    'sentry-nuxt-cache-storage-instrumentation',
   ],
   [
     'addServerConfigToBuild',

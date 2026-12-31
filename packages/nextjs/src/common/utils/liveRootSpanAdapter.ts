@@ -1,7 +1,15 @@
 import { SENTRY_SEGMENT_NAME_SOURCE, SENTRY_OP } from '@sentry/conventions/attributes';
-import type { Span } from '@sentry/core';
-import { spanToStaticSpanJSON } from '@sentry/core';
-import type { MutableRootSpan } from '../../server/enhanceHandleRequestRootSpan';
+import type { Span, SpanAttributeValue, StreamedSpanJSON, TransactionSource } from '@sentry/core';
+import { spanToJSON } from '@sentry/core';
+
+export interface MutableRootSpan {
+  /** The returned attributes can be a copy. Write with `setAttribute`, and call this again to see later writes. */
+  getAttributes(): Readonly<StreamedSpanJSON['attributes']>;
+  setAttribute(key: string, value: SpanAttributeValue | undefined): void;
+  getName(): string | undefined;
+  setName(name: string): void;
+  setOp(op: string): void;
+}
 
 /**
  * Adapts a live `Span` to the `MutableRootSpan` shape the root-span enhancers operate on.
@@ -14,12 +22,14 @@ import type { MutableRootSpan } from '../../server/enhanceHandleRequestRootSpan'
  * span start). We preserve the current source across the rename so only explicit source writes take effect.
  */
 export function createLiveRootSpanAdapter(span: Span): MutableRootSpan {
-  const attributes = spanToStaticSpanJSON(span).data;
   return {
-    attributes,
-    getName: () => spanToStaticSpanJSON(span).description,
+    getAttributes: () => spanToJSON(span).attributes,
+    setAttribute: (key, value) => {
+      span.setAttribute(key, value);
+    },
+    getName: () => spanToJSON(span).name,
     setName: (name: string) => {
-      const source = attributes[SENTRY_SEGMENT_NAME_SOURCE];
+      const source = spanToJSON(span).attributes[SENTRY_SEGMENT_NAME_SOURCE] as TransactionSource | undefined;
       span.updateName(name);
       span.setAttribute(SENTRY_SEGMENT_NAME_SOURCE, source);
     },

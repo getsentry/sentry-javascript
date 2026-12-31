@@ -56,6 +56,19 @@ describe('withSentryConfig', () => {
     });
   });
 
+  it('warns once that `webpack.treeshake` is deprecated', () => {
+    const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const options = { webpack: { treeshake: { removeDebugLogging: true } } };
+
+    materializeFinalNextConfig(exportedNextConfig, undefined, options);
+    materializeFinalNextConfig(exportedNextConfig, undefined, options);
+
+    const treeshakeWarnings = consoleWarnSpy.mock.calls.filter(([message]) => message.includes('`webpack.treeshake`'));
+    expect(treeshakeWarnings).toEqual([[expect.stringContaining('Use `bundleSizeOptimizations` instead.')]]);
+
+    consoleWarnSpy.mockRestore();
+  });
+
   // The bundler plugin does not get `sourcemaps.delete` or the user's `deleteSourcemapsAfterUpload`.
   it.each([
     [{ delete: true, deleteSourcemapsAfterUpload: false }, '`sourcemaps.deleteSourcemapsAfterUpload` is ignored'],

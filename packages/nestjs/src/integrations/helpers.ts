@@ -145,7 +145,16 @@ export function copyDecoratorState(from: object, to: object): void {
  *
  * NOTE: Due to inheritance, we cannot read target directly otherwise we can receive the value from the parent.
  */
-export function isTargetPatched(target: object, flag: 'sentryPatchedInjectable' | 'sentryPatchedCatch'): boolean {
+export function isTargetPatched(
+  target: object,
+  flag:
+    | 'sentryPatchedInjectable'
+    | 'sentryPatchedCatch'
+    | 'sentryPatchedGuard'
+    | 'sentryPatchedPipe'
+    | 'sentryPatchedInterceptor'
+    | 'sentryPatchedMiddleware',
+): boolean {
   if (Object.prototype.hasOwnProperty.call(target, flag)) {
     return true;
   }

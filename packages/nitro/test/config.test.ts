@@ -6,6 +6,7 @@ import type { NitroConfig } from 'nitro/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setupSentryNitroModule, withSentryConfig } from '../src/config';
 
+const CACHE_PLUGIN = 'sentry-nitro-cache-instrumentation';
 const RUNTIME_PLUGIN_ID = '#sentry/nitro-plugin';
 
 type Module = { name: string; setup: (nitro: unknown) => void };
@@ -87,14 +88,14 @@ describe('withSentryConfig', () => {
 
     expect(nitro.options.plugins[0]).toBe(RUNTIME_PLUGIN_ID);
     expect(renderRuntimePlugin()).toContain(JSON.stringify(join(rootDir, 'sentry.server.config.ts')));
-    expect(transformPlugins).toEqual(['code-transformer']);
+    expect(transformPlugins).toEqual([CACHE_PLUGIN, 'code-transformer']);
     expect(hookNames).toContain('compiled');
   });
 
   it('adds no code transform with `buildTimeInstrumentation: false`', () => {
     const { transformPlugins } = installModules(withSentryConfig({}, { buildTimeInstrumentation: false }));
 
-    expect(transformPlugins).toEqual([]);
+    expect(transformPlugins).toEqual([CACHE_PLUGIN]);
   });
 
   it('imports no server config with `serverConfigFile: false`', () => {
@@ -109,7 +110,7 @@ describe('withSentryConfig', () => {
     const { nitro, transformPlugins } = installModules(withSentryConfig({ modules: [sentryNitro()] }));
 
     expect(nitro.options.plugins.filter(plugin => plugin === RUNTIME_PLUGIN_ID)).toHaveLength(1);
-    expect(transformPlugins).toEqual(['code-transformer']);
+    expect(transformPlugins).toEqual([CACHE_PLUGIN, 'code-transformer']);
     expect(nitro.logger.warn).toHaveBeenCalledOnce();
     expect(nitro.logger.warn).toHaveBeenCalledWith(expect.stringContaining('Sentry is set up more than once'));
   });
@@ -123,6 +124,6 @@ describe('setupSentryNitroModule', () => {
 
     expect(nitro.options.plugins[0]).toBe(RUNTIME_PLUGIN_ID);
     expect(renderRuntimePlugin()).not.toContain('sentry.server.config');
-    expect(transformPlugins).toEqual([]);
+    expect(transformPlugins).toEqual([CACHE_PLUGIN]);
   });
 });

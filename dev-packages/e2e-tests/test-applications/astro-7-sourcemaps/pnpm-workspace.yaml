@@ -1,1 +1,3 @@
+allowBuilds:
+  workerd: true
 minimumReleaseAge: 0

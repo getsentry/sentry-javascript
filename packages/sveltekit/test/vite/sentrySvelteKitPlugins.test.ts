@@ -64,6 +64,33 @@ describe('sentrySvelteKit()', () => {
     expect(consoleWarnSpy).not.toHaveBeenCalledWith(expect.stringContaining('unstable_'));
   });
 
+  describe('deprecated `autoUploadSourceMaps`', () => {
+    const deprecationWarnings = (): unknown[][] =>
+      consoleWarnSpy.mock.calls.filter(([message]) => String(message).includes('`autoUploadSourceMaps` is deprecated'));
+
+    beforeEach(() => {
+      vi.resetModules();
+      consoleWarnSpy.mockClear();
+    });
+
+    it.each([true, false])('warns once when it is set to `%s`', async autoUploadSourceMaps => {
+      const { sentrySvelteKit } = await import('../../src/vite/sentryVitePlugins');
+
+      await sentrySvelteKit({ autoUploadSourceMaps });
+      await sentrySvelteKit({ autoUploadSourceMaps });
+
+      expect(deprecationWarnings()).toEqual([[expect.stringContaining('Use `sourcemaps.upload` instead.')]]);
+    });
+
+    it('does not warn when it is not set', async () => {
+      const { sentrySvelteKit } = await import('../../src/vite/sentryVitePlugins');
+
+      await sentrySvelteKit({ sourcemaps: { upload: false } });
+
+      expect(deprecationWarnings()).toEqual([]);
+    });
+  });
+
   it('returns an array of Vite plugins', async () => {
     const plugins = await getSentrySvelteKitPlugins();
 

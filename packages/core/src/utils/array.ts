@@ -7,3 +7,8 @@
 export function uniq<T>(input: T[]): T[] {
   return Array.from(new Set(input));
 }
+
+/** Wrap a value in an array, unless it is one already. */
+export function arrayify<T>(value: T | T[]): T[] {
+  return Array.isArray(value) ? value : [value];
+}
