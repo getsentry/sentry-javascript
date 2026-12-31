@@ -417,7 +417,6 @@ describe.each([['0.3.358'], ['0.2.113']])('Claude Agent SDK integration (%s)', v
       test('ends every span when the app stops reading or the query fails', async () => {
         const traces = await runScenarios(createRunner(), sdkDir, ['break', 'interrupt', 'abort', 'sync-throw']);
 
-        // The tool the model asked for never ran, so it has no span.
         expect(traces.break!.outcome.types).toEqual(['system/init', 'assistant']);
         expect(traces.break!.tree).toEqual([
           'invoke_agent claude_code (ok)',
