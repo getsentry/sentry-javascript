@@ -1,3 +1,4 @@
+import type { Span } from '@sentry/core';
 import { isObjectLike } from '@sentry/core';
 import {
   GEN_AI_REQUEST_MODEL,
@@ -9,22 +10,47 @@ import { GEN_AI_CHAT } from '@sentry/conventions/op';
 import { runGenAiSpanEnd } from '../core/span-hooks';
 import { resolveGenAiCallRecording, setOutputMessagesAttribute } from '../core/utils';
 import { SYNTHETIC_MODEL } from './constants';
-import type { ChatState, ContextState, RunState } from './state';
-import { CANCELLED, getStartBeforeTools, INTERNAL_ERROR, startSpan, stringOrUndefined } from './state';
+import type { Attributes, ChatState, ContextState, RunState } from './state';
+import {
+  CANCELLED,
+  getContextKey,
+  getContextParent,
+  getStartBeforeTools,
+  INTERNAL_ERROR,
+  MAIN_CONTEXT,
+  setEvicting,
+  startSpan,
+  stringOrUndefined,
+} from './state';
 import type { ClaudeAgentSdkContentBlock, ClaudeAgentSdkMessage, ClaudeAgentSdkUsage } from './types';
 import { countsFromUsage, getUsageAttributes } from './utils';
 
 const ENDED_IDS_KEPT = 8;
 
 export interface AssistantCall {
+  key: string;
+  context: ContextState;
   /** `undefined` for a late message of a chat that ended. */
   chat: ChatState | undefined;
   blocks: ClaudeAgentSdkContentBlock[];
 }
 
+export function getContext(run: RunState, key: string, now: number): ContextState {
+  if (key === MAIN_CONTEXT) {
+    return run.main;
+  }
+  let context = run.contexts.get(key);
+  if (!context) {
+    context = { readyAt: now, endedIds: [] };
+    setEvicting(run.contexts, key, context, evicted => endChat(run, evicted));
+  }
+  return context;
+}
+
 export function onStreamEvent(run: RunState, message: ClaudeAgentSdkMessage, now: number): void {
   const event = message.event;
-  if (!isObjectLike(event)) {
+  // Stream events only come for the main loop.
+  if (!isObjectLike(event) || message.parent_tool_use_id) {
     return;
   }
   const context = run.main;
@@ -40,7 +66,7 @@ export function onStreamEvent(run: RunState, message: ClaudeAgentSdkMessage, now
       // `ttft_ms` runs from the request to the first token, so this is when the request went out.
       const ttft = typeof message.ttft_ms === 'number' ? message.ttft_ms / 1000 : undefined;
       const startTime = ttft !== undefined ? Math.max(context.readyAt, now - ttft) : context.readyAt;
-      openChat(run, id, apiMessage?.model, apiMessage?.usage, startTime, now);
+      openChat(run, MAIN_CONTEXT, context, id, apiMessage?.model, apiMessage?.usage, startTime, now);
       return;
     }
     case 'message_delta':
@@ -82,7 +108,8 @@ export function onAssistant(run: RunState, message: ClaudeAgentSdkMessage, now: 
   if (!apiMessage || typeof id !== 'string') {
     return undefined;
   }
-  const context = run.main;
+  const key = getContextKey(message.parent_tool_use_id);
+  const context = getContext(run, key, now);
   // Claude Code's own notices made no model call.
   if (apiMessage.model === SYNTHETIC_MODEL) {
     if (message.error && context.chat && !context.chat.toolResultRead) {
@@ -90,8 +117,11 @@ export function onAssistant(run: RunState, message: ClaudeAgentSdkMessage, now: 
     }
     return undefined;
   }
+  if (typeof apiMessage.model === 'string') {
+    context.model = apiMessage.model;
+  }
   if (Array.isArray(message.supersedes)) {
-    endSupersededChat(run, message.supersedes);
+    endSupersededChats(run, message.supersedes);
   }
 
   let chat = context.chat;
@@ -99,7 +129,7 @@ export function onAssistant(run: RunState, message: ClaudeAgentSdkMessage, now: 
     endChat(run, context);
     chat = context.endedIds.includes(id)
       ? undefined
-      : openChat(run, id, apiMessage.model, apiMessage.usage, context.readyAt, now);
+      : openChat(run, key, context, id, apiMessage.model, apiMessage.usage, context.readyAt, now);
   }
   if (chat) {
     chat.lastChunkAt = now;
@@ -121,7 +151,7 @@ export function onAssistant(run: RunState, message: ClaudeAgentSdkMessage, now: 
       }
     }
   }
-  return { chat, blocks };
+  return { key, context, chat, blocks };
 }
 
 export function endChat(run: RunState, context: ContextState): void {
@@ -148,6 +178,20 @@ export function endChat(run: RunState, context: ContextState): void {
   span.end(chat.lastChunkAt - (chat.readLag ?? 0));
 }
 
+export function startChatSpan(
+  run: RunState,
+  model: string | undefined,
+  parentSpan: Span,
+  startTime: number,
+  attributes: Attributes,
+): Span {
+  return startSpan(run, model ? `chat ${model}` : 'chat', GEN_AI_CHAT, run.chatCall, {
+    parentSpan,
+    startTime,
+    attributes: { [GEN_AI_REQUEST_MODEL]: model, [GEN_AI_RESPONSE_MODEL]: model, ...attributes },
+  });
+}
+
 export function chatRecordsOutputs(run: RunState): boolean {
   run.chatRecordOutputs ??= resolveGenAiCallRecording(run.options, run.chatCall).recordOutputs;
   return run.chatRecordOutputs;
@@ -155,6 +199,8 @@ export function chatRecordsOutputs(run: RunState): boolean {
 
 function openChat(
   run: RunState,
+  key: string,
+  context: ContextState,
   messageId: string,
   model: string | undefined,
   usage: ClaudeAgentSdkUsage | undefined,
@@ -164,17 +210,10 @@ function openChat(
   // The assistant message's `output_tokens` is a placeholder from `message_start`, so it is never used.
   const counts = { ...countsFromUsage(usage), output: undefined };
   // Read late, a call can come after the live hooks of the tools it requested.
-  const start = getStartBeforeTools(run, startTime);
-  const chatModel = stringOrUndefined(model);
-  const span = startSpan(run, chatModel ? `chat ${chatModel}` : 'chat', GEN_AI_CHAT, run.chatCall, {
-    parentSpan: run.turn.span,
-    startTime: start,
-    attributes: {
-      [GEN_AI_REQUEST_MODEL]: chatModel,
-      [GEN_AI_RESPONSE_MODEL]: chatModel,
-      [GEN_AI_RESPONSE_ID]: messageId,
-      ...getUsageAttributes(counts),
-    },
+  const start = getStartBeforeTools(run, key, startTime);
+  const span = startChatSpan(run, stringOrUndefined(model), getContextParent(run, key), start, {
+    [GEN_AI_RESPONSE_ID]: messageId,
+    ...getUsageAttributes(counts),
   });
   const chat: ChatState = {
     span,
@@ -185,16 +224,18 @@ function openChat(
     toolCalls: [],
     uuids: [],
   };
-  run.main.chat = chat;
+  context.chat = chat;
   return chat;
 }
 
 // After a refusal fallback the new response replaces the messages it names. A chat that already ended
 // keeps its span, since its tokens were still spent.
-function endSupersededChat(run: RunState, uuids: unknown[]): void {
-  const { chat } = run.main;
-  if (chat?.uuids.some(uuid => uuids.includes(uuid))) {
-    chat.span.setStatus(CANCELLED);
-    endChat(run, run.main);
+function endSupersededChats(run: RunState, uuids: unknown[]): void {
+  for (const context of [run.main, ...run.contexts.values()]) {
+    const chat = context.chat;
+    if (chat?.uuids.some(uuid => uuids.includes(uuid))) {
+      chat.span.setStatus(CANCELLED);
+      endChat(run, context);
+    }
   }
 }

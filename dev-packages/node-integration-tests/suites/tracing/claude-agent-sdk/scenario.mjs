@@ -19,6 +19,13 @@ const usage = (input, output, cacheRead = 0, cacheCreation = 0) => ({
   cache_creation_input_tokens: cacheCreation,
 });
 const toolUse = (id, name, input) => ({ type: 'tool_use', id, name, input });
+const agentCall = (id, prompt, runInBackground) =>
+  toolUse(id, 'Agent', {
+    description: 'Read a file',
+    prompt,
+    subagent_type: 'general-purpose',
+    run_in_background: runInBackground,
+  });
 
 // What each scripted conversation answers, by `query()` shape. `ctx.id` prefixes message and tool ids.
 const TEXT = {
@@ -87,6 +94,117 @@ const denied = (tool, input) => ({
   }),
 });
 const WRITE_DENIED = denied('Write', path => ({ file_path: path('out.txt'), content: 'hi' }));
+const FOREGROUND_SUBAGENT = {
+  prompt: 'Use a general-purpose subagent in the foreground to read a.txt, then reply with its first word.',
+  script: ({ id, path }) => ({
+    main: [
+      {
+        id: `msg_${id}_1`,
+        content: [agentCall(`toolu_${id}_agent`, 'Read a.txt and return its first word.', false)],
+        usage: usage(150, 50),
+      },
+      { id: `msg_${id}_3`, content: 'apple', usage: usage(260, 6) },
+    ],
+    subagent: [
+      {
+        id: `msg_${id}_2`,
+        content: [toolUse(`toolu_${id}_read`, 'Read', { file_path: path('a.txt') })],
+        usage: usage(90, 20),
+      },
+      { id: `msg_${id}_4`, content: 'apple', usage: usage(110, 3) },
+    ],
+  }),
+};
+const BACKGROUND_SUBAGENT = {
+  prompt: 'Use a general-purpose subagent in the background to read b.txt, then reply with its first word.',
+  script: ({ id, path, seen }) => ({
+    main: [
+      {
+        id: `msg_${id}_1`,
+        content: [agentCall(`toolu_${id}_agent`, 'Read b.txt and return its first word.', true)],
+        usage: usage(150, 50),
+      },
+      { id: `msg_${id}_3`, content: 'Waiting for the subagent.', usage: usage(240, 9) },
+      { id: `msg_${id}_5`, content: 'banana', usage: usage(300, 5) },
+    ],
+    subagent: [
+      {
+        id: `msg_${id}_2`,
+        content: [toolUse(`toolu_${id}_read`, 'Read', { file_path: path('b.txt') })],
+        usage: usage(90, 20),
+      },
+      // Finishes only after the main agent answered, so the subagent outlives that turn.
+      {
+        id: `msg_${id}_4`,
+        content: 'banana',
+        usage: usage(110, 3),
+        before: () => seen(`msg_${id}_3`).then(() => new Promise(resolve => setTimeout(resolve, 100))),
+      },
+    ],
+  }),
+};
+// The subagent may make one call, and that call requests a tool.
+const SUBAGENT_TURN_LIMIT = {
+  prompt: 'Use the reader subagent to read a.txt, then reply with its first word.',
+  script: ({ id, path }) => ({
+    main: [
+      {
+        id: `msg_${id}_1`,
+        content: [
+          toolUse(`toolu_${id}_agent`, 'Agent', {
+            description: 'Read a file',
+            prompt: 'Read a.txt.',
+            subagent_type: 'reader',
+            run_in_background: false,
+          }),
+        ],
+        usage: usage(150, 50),
+      },
+      { id: `msg_${id}_3`, content: 'It stopped.', usage: usage(260, 6) },
+    ],
+    subagent: [
+      {
+        id: `msg_${id}_2`,
+        content: [toolUse(`toolu_${id}_read`, 'Read', { file_path: path('a.txt') })],
+        usage: usage(90, 20),
+      },
+    ],
+  }),
+};
+const RESUMED_SUBAGENT = {
+  prompt: 'Use a general-purpose subagent to read a.txt, then ask the same subagent to read b.txt.',
+  script: ({ id, path, seen, task }) => ({
+    main: [
+      {
+        id: `msg_${id}_1`,
+        content: [agentCall(`toolu_${id}_agent`, 'Read a.txt.', false)],
+        usage: usage(150, 50),
+      },
+      {
+        id: `msg_${id}_3`,
+        // The CLI makes up the id of the subagent.
+        get content() {
+          return [
+            toolUse(`toolu_${id}_send`, 'SendMessage', { to: task.id, summary: 'Read b.txt', message: 'Read b.txt.' }),
+          ];
+        },
+        usage: usage(200, 30),
+      },
+      { id: `msg_${id}_4`, content: 'Waiting for the subagent.', usage: usage(240, 9) },
+      { id: `msg_${id}_7`, content: 'banana', usage: usage(300, 5) },
+    ],
+    subagent: [
+      { id: `msg_${id}_2`, content: 'apple', usage: usage(90, 20) },
+      {
+        id: `msg_${id}_5`,
+        content: [toolUse(`toolu_${id}_read`, 'Read', { file_path: path('b.txt') })],
+        usage: usage(110, 20),
+        before: () => seen(`msg_${id}_4`),
+      },
+      { id: `msg_${id}_6`, content: 'banana', usage: usage(130, 3) },
+    ],
+  }),
+};
 // The second model call hangs, so the run is still going when the app stops it.
 const READ_THEN_HANG = {
   prompt: 'Use the Read tool to read a.txt, then b.txt.',
@@ -234,7 +352,16 @@ async function runRealCli(id, spec, run = {}) {
   } = run;
   const dirs = run.dirs ?? createDirs();
   const { cwd, home } = dirs;
-  const api = await startMockAnthropicApi(spec.script({ id, path: file => join(cwd, file) }));
+  const seenIds = new Map();
+  const seen = messageId => {
+    if (!seenIds.has(messageId)) {
+      let resolve;
+      seenIds.set(messageId, Object.assign(new Promise(r => (resolve = r)), { resolve }));
+    }
+    return seenIds.get(messageId);
+  };
+  const task = {};
+  const api = await startMockAnthropicApi(spec.script({ id, path: file => join(cwd, file), seen, task }));
 
   const userHookCalls = [];
   const userPostToolUse = [];
@@ -319,7 +446,9 @@ async function runRealCli(id, spec, run = {}) {
     const onMessage = message => {
       types.push(messageType(message));
       if (message.type === 'system' && message.subtype === 'init') sessionId = message.session_id;
+      if (message.subtype === 'task_started') task.id = message.task_id;
       if (message.type === 'assistant') {
+        seen(message.message.id).resolve?.();
         if (withAppSpans) Sentry.startSpan({ name: `app read ${message.message.id}`, op: 'test' }, () => {});
       }
       if (message.type === 'result') {
@@ -418,6 +547,18 @@ const SCENARIOS = {
       },
     ),
   'invalid-input': () => runRealCli('invalid_input', INVALID_INPUT),
+  'foreground-subagent': () => runRealCli('foreground_subagent', FOREGROUND_SUBAGENT),
+  'subagent-turn-limit': () =>
+    runRealCli('turn_limit', SUBAGENT_TURN_LIMIT, {
+      options: {
+        agents: {
+          // The mock API tells subagents apart by this start of the prompt on 0.2.x.
+          reader: { description: 'Reads files.', prompt: 'You are an agent for Claude Code.', maxTurns: 1 },
+        },
+      },
+    }),
+  'resumed-subagent': () => runRealCli('resumed', RESUMED_SUBAGENT, { options: { allowedTools: ['SendMessage'] } }),
+  'background-subagent': () => runRealCli('background_subagent', BACKGROUND_SUBAGENT),
   break: () => runRealCli('break', TEXT, { breakAfter: 'assistant' }),
   interrupt: () => runRealCli('interrupt', READ_THEN_HANG, { interruptOnRequest: ['main', 2] }),
   abort: () => runRealCli('abort', READ_THEN_HANG, { abortInPreToolUse: true }),
@@ -437,6 +578,8 @@ const SCENARIOS = {
   'user-hooks': () => runRealCli('user_hooks', ONE_TOOL, { withUserHooks: true, tap: true }),
   'user-partial-messages': () =>
     runRealCli('user_partial', ONE_TOOL, { withUserHooks: true, options: { includePartialMessages: true } }),
+  'user-partial-messages-subagent': () =>
+    runRealCli('user_partial_subagent', FOREGROUND_SUBAGENT, { options: { includePartialMessages: true } }),
   'user-no-partial-messages': () =>
     runRealCli('user_no_partial', ONE_TOOL, { tap: true, options: { includePartialMessages: false } }),
   'tapped-one-tool': () => runRealCli('one_tool', ONE_TOOL, { tap: true }),

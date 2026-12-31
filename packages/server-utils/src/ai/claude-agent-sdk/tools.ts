@@ -1,25 +1,36 @@
 import type { Span, SpanStatus } from '@sentry/core';
-import { captureException, stringify, withActiveSpan } from '@sentry/core';
+import { captureException, isObjectLike, stringify, withActiveSpan } from '@sentry/core';
 import { GEN_AI_TOOL_CALL_ARGUMENTS, GEN_AI_TOOL_CALL_RESULT, GEN_AI_TOOL_NAME } from '@sentry/conventions/attributes';
 import { GEN_AI_EXECUTE_TOOL } from '@sentry/conventions/op';
 import { GEN_AI_TOOL_CALL_ID_ATTRIBUTE } from '../core/gen-ai-attributes';
 import { runGenAiSpanEnd } from '../core/span-hooks';
 import { isCallerAbort } from '../core/utils';
-import { CLAUDE_AGENT_SDK_ORIGIN } from './constants';
+import { CLAUDE_AGENT_SDK_ORIGIN, SUBAGENT_PARENT_TOOL_NAMES, SUBAGENT_TOOL_NAMES } from './constants';
 import type { AssistantCall } from './chat';
+import { getContext } from './chat';
 import type { Attributes, RunState, ToolState } from './state';
 import {
   CANCELLED,
+  getContextKey,
+  getContextParent,
   getToolCall,
   getToolStartTime,
   INTERNAL_ERROR,
+  MAIN_CONTEXT,
   PERMISSION_DENIED,
+  releaseSpan,
   setEvicting,
   setToolPosted,
   startSpan,
   stringOrUndefined,
 } from './state';
-import type { ClaudeAgentSdkContentBlock, ClaudeAgentSdkHookInput, ClaudeAgentSdkMessage } from './types';
+import { emitFinalSubagentChat, maybeEndSubagent } from './subagents';
+import type {
+  ClaudeAgentSdkAgentToolResponse,
+  ClaudeAgentSdkContentBlock,
+  ClaudeAgentSdkHookInput,
+  ClaudeAgentSdkMessage,
+} from './types';
 import { getTextContent, stringifyToolResponse } from './utils';
 
 export function getTool(run: RunState, id: string): ToolState {
@@ -42,17 +53,27 @@ export function onPreToolUse(tool: ToolState, input: ClaudeAgentSdkHookInput, no
 
 export function onPostToolUse(run: RunState, tool: ToolState, input: ClaudeAgentSdkHookInput, now: number): void {
   tool.posted = true;
-  // The turn only changes when its `init` is read, so the parent of a tool waits for its request. Once the run is
-  // finished, nothing more is read.
-  if (!run.finished && tool.toolUseAt === undefined) {
+  // The turn only changes when its `init` is read, so the parent of a main-agent tool waits for its request.
+  const awaitsRequest = tool.contextKey === MAIN_CONTEXT && tool.toolUseAt === undefined;
+  // Once the run is finished, nothing more is read.
+  if (!run.finished && (awaitsRequest || awaitsTaskStarted(run, tool, input))) {
     tool.parkedPost = { input, at: now };
     return;
   }
-  // Live, unlike the time the app reads the tool result, so the next call's chat starts here.
-  setToolPosted(run.main, now);
+  // Live, unlike the time the app reads the tool result, so the next call's chat starts here. Until the
+  // call that requested the tool is read, its chat is the next one, so this waits.
+  if (tool.toolUseAt !== undefined) {
+    setToolPosted(getContext(run, tool.contextKey ?? MAIN_CONTEXT, now), now);
+  } else {
+    tool.pendingReadyAt = now;
+  }
 
-  // `duration_ms` leaves out the wait for permission and for other hooks.
-  const duration = typeof input.duration_ms === 'number' ? input.duration_ms / 1000 : undefined;
+  // `duration_ms` leaves out the wait for permission and for other hooks. A subagent starts at its call's
+  // PreToolUse, so that call has to start there too.
+  const duration =
+    typeof input.duration_ms === 'number' && !SUBAGENT_PARENT_TOOL_NAMES.has(tool.name)
+      ? input.duration_ms / 1000
+      : undefined;
   const startTime =
     duration !== undefined ? Math.max(tool.preAt ?? -Infinity, now - duration) : getToolStartTime(tool, now);
   const failed = input.hook_event_name === 'PostToolUseFailure';
@@ -75,22 +96,36 @@ export function onPostToolUse(run: RunState, tool: ToolState, input: ClaudeAgent
     }
     return;
   }
+  if (SUBAGENT_TOOL_NAMES.has(tool.name) && isObjectLike(input.tool_response)) {
+    const response = input.tool_response as ClaudeAgentSdkAgentToolResponse;
+    tool.asyncLaunched = response.status === 'async_launched';
+    if (!tool.asyncLaunched) {
+      emitFinalSubagentChat(run, tool, response, now);
+    }
+  }
   endTool(run, tool, undefined, now);
 }
 
-export function onToolUseBlocks(run: RunState, { chat, blocks }: AssistantCall, now: number): void {
+export function onToolUseBlocks(run: RunState, { key, context, chat, blocks }: AssistantCall, now: number): void {
   for (const block of blocks) {
     if (block?.type !== 'tool_use' || typeof block.id !== 'string') {
       continue;
     }
     const tool = getTool(run, block.id);
     tool.name ??= stringOrUndefined(block.name);
+    tool.contextKey ??= key;
     tool.blockInput = block.input;
     if (chat && tool.preAt !== undefined && tool.toolUseAt === undefined) {
       chat.readLag = now - tool.preAt;
     }
     tool.toolUseAt ??= now;
-    replayParkedPost(run, tool);
+    if (tool.pendingReadyAt !== undefined) {
+      setToolPosted(context, tool.pendingReadyAt);
+      tool.pendingReadyAt = undefined;
+    }
+    if (key === MAIN_CONTEXT) {
+      replayParkedPost(run, tool);
+    }
   }
 }
 
@@ -99,7 +134,7 @@ export function onToolResults(run: RunState, message: ClaudeAgentSdkMessage, now
   if (!Array.isArray(content)) {
     return;
   }
-  const context = run.main;
+  const context = getContext(run, getContextKey(message.parent_tool_use_id), now);
   for (const block of content as ClaudeAgentSdkContentBlock[]) {
     if (block?.type !== 'tool_result' || typeof block.tool_use_id !== 'string') {
       continue;
@@ -111,6 +146,9 @@ export function onToolResults(run: RunState, message: ClaudeAgentSdkMessage, now
     // A Post hook already gave the live time; a denied or unhooked tool has only this one.
     if (!tool?.posted) {
       context.readyAt = now;
+    } else if (tool.pendingReadyAt !== undefined) {
+      setToolPosted(context, tool.pendingReadyAt);
+      tool.pendingReadyAt = undefined;
     }
     if (!tool || tool.ended) {
       continue;
@@ -145,8 +183,8 @@ export function onPermissionDenied(run: RunState, message: ClaudeAgentSdkMessage
   }
 }
 
-/** Tool spans start once their start time is known. */
-function materializeTool(run: RunState, tool: ToolState, startTime: number, attributes: Attributes = {}): Span {
+/** Tool spans start once their start time is known, or when a subagent needs its `Agent` span as parent. */
+export function materializeTool(run: RunState, tool: ToolState, startTime: number, attributes: Attributes = {}): Span {
   if (tool.span) {
     tool.span.setAttributes(attributes);
     return tool.span;
@@ -156,7 +194,7 @@ function materializeTool(run: RunState, tool: ToolState, startTime: number, attr
   const input = tool.preInput ?? tool.blockInput;
   const needsInput = recording.recordInputs && input !== undefined && !(GEN_AI_TOOL_CALL_ARGUMENTS in attributes);
   tool.span = startSpan(run, `execute_tool ${name}`, GEN_AI_EXECUTE_TOOL, call, {
-    parentSpan: run.turn.span,
+    parentSpan: getContextParent(run, tool.contextKey ?? MAIN_CONTEXT),
     startTime,
     attributes: {
       [GEN_AI_TOOL_NAME]: name,
@@ -198,12 +236,24 @@ export function endTool(
   }
   runGenAiSpanEnd(run.options, span, info, error ? { error } : {});
   span.end(endTime);
-  tool.span = undefined;
+  releaseSpan(tool);
+  maybeEndSubagent(run, tool.id, endTime);
 }
 
 function isDisallowed(run: RunState, toolName: string | undefined): boolean {
   const disallowed = run.params.options?.disallowedTools;
   return toolName !== undefined && Array.isArray(disallowed) && disallowed.includes(toolName);
+}
+
+/** A foreground subagent's `Agent` call ends with the subagent, which needs its `task_started` first. */
+function awaitsTaskStarted(run: RunState, tool: ToolState, input: ClaudeAgentSdkHookInput): boolean {
+  return (
+    input.hook_event_name === 'PostToolUse' &&
+    SUBAGENT_TOOL_NAMES.has(tool.name) &&
+    isObjectLike(input.tool_response) &&
+    (input.tool_response as ClaudeAgentSdkAgentToolResponse).status !== 'async_launched' &&
+    !run.subagents.get(tool.id)
+  );
 }
 
 function captureToolError(span: Span, error: Error): void {

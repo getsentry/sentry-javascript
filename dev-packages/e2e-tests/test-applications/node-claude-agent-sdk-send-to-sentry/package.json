@@ -1,0 +1,38 @@
+{
+  "name": "node-claude-agent-sdk-send-to-sentry",
+  "description": "Runs the Claude Agent SDK with the real Claude Code CLI against a real model through OpenRouter, and reads the spans back from Sentry",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --import ./src/instrument.mjs src/app.mjs",
+    "test": "playwright test",
+    "clean": "npx rimraf node_modules pnpm-lock.yaml",
+    "test:build": "pnpm install",
+    "test:build-latest": "pnpm add @anthropic-ai/claude-agent-sdk@latest",
+    "test:assert": "pnpm test"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.358",
+    "@sentry/node": "file:../../packed/sentry-node-packed.tgz",
+    "express": "^4.21.2"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.64.1",
+    "@sentry-internal/test-utils": "file:../../packed/sentry-internal-test-utils-packed.tgz",
+    "@sentry/conventions": "0.39.0",
+    "@types/node": "^24.0.0",
+    "sentry": "~0.44.1"
+  },
+  "sentryTest": {
+    "optional": true,
+    "needsSecrets": true,
+    "needs-browser": false,
+    "optionalVariants": [
+      {
+        "build-command": "pnpm test:build-latest",
+        "label": "node-claude-agent-sdk-send-to-sentry (latest)"
+      }
+    ]
+  }
+}

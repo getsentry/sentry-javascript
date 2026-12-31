@@ -26,12 +26,23 @@ import { withCleanScopes } from '../../utils/withCleanScopes';
 import { runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
 import { getErrorStatus, isCallerAbort, resolveGenAiCallRecording, setOutputMessagesAttribute } from '../core/utils';
 import { endChat, onAssistant, onStreamEvent } from './chat';
-import { DEFAULT_AGENT_NAME, MAX_TRACKED_CLAUDE_AGENT_SDK_ENTRIES } from './constants';
-import type { Attributes, ClaudeAgentRunOptions, RunState, TurnState } from './state';
-import { baseAttributes, CANCELLED, getStartBeforeTools, INTERNAL_ERROR, stringOrUndefined } from './state';
+import { DEFAULT_AGENT_NAME, MAX_TRACKED_CLAUDE_AGENT_SDK_ENTRIES, SUBAGENT_TOOL_NAMES } from './constants';
+import type { Attributes, ClaudeAgentRunOptions, ParkedHook, RunState, TurnState } from './state';
+import {
+  baseAttributes,
+  CANCELLED,
+  getHeldSpan,
+  getStartBeforeTools,
+  getToolStartTime,
+  INTERNAL_ERROR,
+  MAIN_CONTEXT,
+  stringOrUndefined,
+} from './state';
+import { endSubagent, onSubagentStop, onTaskNotification, startSubagent } from './subagents';
 import {
   endTool,
   getTool,
+  materializeTool,
   onPermissionDenied,
   onPostToolUse,
   onPreToolUse,
@@ -99,7 +110,11 @@ export function createRun(
     unobserved: false,
     finished: false,
     main: { readyAt: startTime, endedIds: [] },
+    contexts: new LRUMap(MAX_TRACKED_CLAUDE_AGENT_SDK_ENTRIES),
     tools: new LRUMap(MAX_TRACKED_CLAUDE_AGENT_SDK_ENTRIES),
+    subagents: new LRUMap(MAX_TRACKED_CLAUDE_AGENT_SDK_ENTRIES),
+    tasks: new LRUMap(MAX_TRACKED_CLAUDE_AGENT_SDK_ENTRIES),
+    parkedHooks: [],
   };
   return Object.assign(run, { turn: startTurn(run, startTime, false) });
 }
@@ -119,12 +134,32 @@ export function observeHook(run: RunState, input: ClaudeAgentSdkHookInput): void
   if (run.finished || !isObjectLike(input)) {
     return;
   }
-  // The tools of subagents get no spans yet.
-  if (input.agent_id && !run.unobserved) {
+  const hook: ParkedHook = { input, at: run.now() };
+  if (run.unobserved || !awaitsOwnTask(run, input)) {
+    handleHook(run, hook);
     return;
   }
-  const now = run.now();
+  run.parkedHooks.push(hook);
+  // Agents of a workflow and teammates never get a `task_started`.
+  const oldest = run.parkedHooks.length > MAX_TRACKED_CLAUDE_AGENT_SDK_ENTRIES ? run.parkedHooks.shift() : undefined;
+  if (oldest) {
+    handleHook(run, oldest);
+  }
+}
+
+function awaitsOwnTask(run: RunState, input: ClaudeAgentSdkHookInput): boolean {
+  const agentId = stringOrUndefined(input.agent_id);
+  const key = agentId && run.tasks.get(agentId);
+  // A subagent that ended only sends hooks again once it is resumed, with a new `task_started`.
+  return !!agentId && (!key || run.subagents.get(key)?.ended === true);
+}
+
+function handleHook(run: RunState, { input, at: now }: ParkedHook): void {
   const event = input.hook_event_name;
+  if (event === 'SubagentStop') {
+    onSubagentStop(run, input, now);
+    return;
+  }
   if (event !== 'PreToolUse' && event !== 'PostToolUse' && event !== 'PostToolUseFailure') {
     return;
   }
@@ -137,8 +172,9 @@ export function observeHook(run: RunState, input: ClaudeAgentSdkHookInput): void
     return;
   }
   tool.name ??= stringOrUndefined(input.tool_name);
-  if (run.unobserved) {
-    // An unsampled run reads no messages, so its hooks wait for none.
+  tool.contextKey ??= run.tasks.get(stringOrUndefined(input.agent_id) ?? '') ?? MAIN_CONTEXT;
+  if (run.unobserved || awaitsOwnTask(run, input)) {
+    // No message that tells more about the tool will be read.
     tool.toolUseAt ??= now;
   }
   if (event === 'PreToolUse') {
@@ -149,8 +185,7 @@ export function observeHook(run: RunState, input: ClaudeAgentSdkHookInput): void
 }
 
 export function observeMessage(run: RunState, message: ClaudeAgentSdkMessage): void {
-  // Subagents get no spans yet.
-  if (run.finished || !isObjectLike(message) || message.parent_tool_use_id) {
+  if (run.finished || !isObjectLike(message)) {
     return;
   }
   const now = run.now();
@@ -193,6 +228,7 @@ export function finishRun(run: RunState, error?: unknown): void {
   const now = run.now();
   const signal = run.params.options?.abortController?.signal;
 
+  run.parkedHooks.splice(0).forEach(hook => handleHook(run, hook));
   for (const tool of run.tools.values()) {
     replayParkedPost(run, tool);
   }
@@ -202,6 +238,14 @@ export function finishRun(run: RunState, error?: unknown): void {
     }
   }
   endChat(run, run.main);
+  for (const context of run.contexts.values()) {
+    endChat(run, context);
+  }
+  for (const subagent of run.subagents.values()) {
+    if (!subagent.ended) {
+      endSubagent(run, subagent, now, true);
+    }
+  }
 
   if (!run.turn.ended) {
     if (error !== undefined) {
@@ -229,6 +273,12 @@ function onSystem(run: RunState, message: ClaudeAgentSdkMessage, now: number): v
         run.main.readyAt = now;
       }
       break;
+    case 'task_started':
+      onTaskStarted(run, message, now);
+      break;
+    case 'task_notification':
+      onTaskNotification(run, message, now);
+      break;
     case 'permission_denied':
       onPermissionDenied(run, message, now);
       break;
@@ -254,7 +304,7 @@ function onInit(run: RunState, now: number): void {
     return;
   }
   // Its tools' PreToolUse hooks are live, so they can come before the read of this `init`.
-  run.turn = startTurn(run, getStartBeforeTools(run, now), true);
+  run.turn = startTurn(run, getStartBeforeTools(run, MAIN_CONTEXT, now), true);
   if (run.queryScope) {
     _INTERNAL_setSpanForScope(run.queryScope, run.turn.span);
   }
@@ -285,9 +335,49 @@ function onResult(run: RunState, message: ClaudeAgentSdkMessage, now: number): v
   if (run.turnRecordOutputs && message.is_error !== true && typeof message.result === 'string') {
     setOutputMessagesAttribute(span, { responseText: message.result });
   }
-  // The main agent's calls of this turn, without its subagents' calls.
+  // The main agent's calls of this turn, without its subagents' calls, which their own spans count.
   span.setAttributes(getUsageAttributes(countsFromUsage(message.usage)));
   endTurn(run, now);
+}
+
+function onTaskStarted(run: RunState, message: ClaudeAgentSdkMessage, now: number): void {
+  const toolUseId = message.tool_use_id;
+  if (typeof toolUseId !== 'string') {
+    return;
+  }
+  const taskId = stringOrUndefined(message.task_id);
+  // A resumed subagent's task starts again with the id of the `SendMessage` call, but its messages keep the first id.
+  const key = (taskId && run.tasks.get(taskId)) || toolUseId;
+  let parked: ParkedHook[] = [];
+  if (taskId) {
+    run.tasks.set(taskId, key);
+    parked = run.parkedHooks.filter(hook => hook.input.agent_id === taskId);
+    run.parkedHooks = run.parkedHooks.filter(hook => hook.input.agent_id !== taskId);
+  }
+  const tool = run.tools.get(toolUseId);
+  // Background Bash commands, Monitor watches and workflows are tasks too. SDKs before `task_type` only
+  // tell them apart by the tool that started them.
+  const isSubagent =
+    message.task_type === undefined ? SUBAGENT_TOOL_NAMES.has(tool?.name) : message.task_type === 'local_agent';
+  if (isSubagent && run.subagents.get(key)?.ended !== false) {
+    if (tool && !tool.ended) {
+      materializeTool(run, tool, getToolStartTime(tool, now));
+    }
+    const parentSpan = getHeldSpan(tool) ?? run.turn.span;
+    const preInput = tool?.preInput;
+    const name =
+      stringOrUndefined(message.subagent_type) ??
+      (isObjectLike(preInput) ? stringOrUndefined(preInput.subagent_type) : undefined);
+    // `task_started` is read, so it can come after the live hooks of the `Agent` call and the subagent's tools.
+    const startTime = Math.min(now, tool?.preAt ?? now, parked[0]?.at ?? now);
+    startSubagent(run, key, name, parentSpan, startTime, now);
+  }
+
+  // In the order their hooks came: the subagent's tools, its stop, then its `Agent` call's Post.
+  parked.forEach(hook => handleHook(run, hook));
+  if (tool) {
+    replayParkedPost(run, tool);
+  }
 }
 
 function startTurn(run: Omit<RunState, 'turn'>, startTime: number, later: boolean): TurnState {

@@ -73,12 +73,12 @@ function sortLines(lines: string[], start: number, end: number): string[] {
   return [...lines.slice(0, start), ...lines.slice(start, end).sort(), ...lines.slice(end)];
 }
 
-/** Output tokens per chat, keyed by response id. */
+/** Output tokens per chat, keyed by response id. The synthetic last call of a foreground subagent has no id. */
 function chatOutputTokens(spans: Span[]): Record<string, unknown> {
   return Object.fromEntries(
     spans
       .filter(span => attr(span, SENTRY_OP) === GEN_AI_CHAT)
-      .map(span => [String(attr(span, GEN_AI_RESPONSE_ID)), attr(span, GEN_AI_USAGE_OUTPUT_TOKENS)]),
+      .map(span => [String(attr(span, GEN_AI_RESPONSE_ID) ?? 'synthetic'), attr(span, GEN_AI_USAGE_OUTPUT_TOKENS)]),
   );
 }
 
@@ -113,7 +113,11 @@ function expectGenAiSpans(spans: Span[], conversationId: string | null = SESSION
     const parent = spans.find(candidate => candidate.span_id === span.parent_span_id);
     if (parent && attr(parent, SENTRY_ORIGIN) === ORIGIN) {
       expect(span.start_timestamp).toBeGreaterThanOrEqual(parent.start_timestamp);
-      expect(span.end_timestamp).toBeLessThanOrEqual(parent.end_timestamp);
+      // A background subagent outlives the `Agent` call that launched it.
+      const outlivesParent = operation === 'invoke_agent' && attr(parent, SENTRY_OP) === GEN_AI_EXECUTE_TOOL;
+      if (!outlivesParent) {
+        expect(span.end_timestamp).toBeLessThanOrEqual(parent.end_timestamp);
+      }
     }
   }
 }
@@ -346,6 +350,114 @@ describe.each([['0.3.358'], ['0.2.113']])('Claude Agent SDK integration (%s)', v
         expect(chatOutputTokens(core!.spans)).toEqual({ msg_core_1: 30, msg_core_2: 5 });
       });
 
+      test('nests subagents under the Agent tool span that started them', async () => {
+        const traces = await runScenarios(createRunner(), sdkDir, ['foreground-subagent', 'background-subagent']);
+        const foreground = traces['foreground-subagent']!;
+        const background = traces['background-subagent']!;
+        expectGenAiSpans(foreground.spans);
+        expectGenAiSpans(background.spans);
+
+        expect(foreground.outcome.requests).toEqual([
+          'main msg_foreground_subagent_1',
+          'subagent msg_foreground_subagent_2',
+          'subagent msg_foreground_subagent_4',
+          'main msg_foreground_subagent_3',
+        ]);
+        // The last call of a foreground subagent never reaches the stream; the `Agent` result has its usage.
+        expect(foreground.tree).toEqual([
+          'invoke_agent claude_code (ok)',
+          '  chat claude-haiku-5-5 msg_foreground_subagent_1 (ok)',
+          '  execute_tool Agent toolu_foreground_subagent_agent (ok)',
+          '    invoke_agent general-purpose (ok)',
+          '      chat claude-haiku-5-5 msg_foreground_subagent_2 (ok)',
+          '      execute_tool Read toolu_foreground_subagent_read (ok)',
+          '      chat claude-haiku-5-5 (ok)',
+          '  chat claude-haiku-5-5 msg_foreground_subagent_3 (ok)',
+        ]);
+        // Subagents get no stream events, so only their synthetic last call has output tokens.
+        expect(chatOutputTokens(foreground.spans)).toEqual({
+          msg_foreground_subagent_1: 50,
+          msg_foreground_subagent_2: undefined,
+          synthetic: 3,
+          msg_foreground_subagent_3: 6,
+        });
+        const foregroundAgent = foreground.spans.find(span => span.name === 'invoke_agent general-purpose')!;
+        // On 0.2.x the name comes from the `Agent` tool input, since `task_started` has no `subagent_type`.
+        expect(attr(foregroundAgent, GEN_AI_AGENT_NAME)).toBe('general-purpose');
+
+        // A background subagent keeps running after its `Agent` call returns, and its report starts a second
+        // turn. The 0.2.x CLI streams none of its messages, so only its tool call shows.
+        expect(background.tree).toEqual([
+          'invoke_agent claude_code (ok)',
+          '  chat claude-haiku-5-5 msg_background_subagent_1 (ok)',
+          '  execute_tool Agent toolu_background_subagent_agent (ok)',
+          '    invoke_agent general-purpose (ok)',
+          ...(legacy
+            ? ['      execute_tool Read toolu_background_subagent_read (ok)']
+            : [
+                '      chat claude-haiku-5-5 msg_background_subagent_2 (ok)',
+                '      execute_tool Read toolu_background_subagent_read (ok)',
+                '      chat claude-haiku-5-5 msg_background_subagent_4 (ok)',
+              ]),
+          '  chat claude-haiku-5-5 msg_background_subagent_3 (ok)',
+          'invoke_agent claude_code (ok)',
+          '  chat claude-haiku-5-5 msg_background_subagent_5 (ok)',
+        ]);
+        const [firstTurn, secondTurn] = background.roots;
+        const agentTool = background.spans.find(
+          span => attr(span, TOOL_CALL_ID) === 'toolu_background_subagent_agent',
+        )!;
+        const backgroundAgent = background.spans.find(span => span.name === 'invoke_agent general-purpose')!;
+        const firstAnswer = background.spans.find(
+          span => attr(span, GEN_AI_RESPONSE_ID) === 'msg_background_subagent_3',
+        )!;
+        expect(backgroundAgent.end_timestamp).toBeGreaterThan(agentTool.end_timestamp);
+        expect(backgroundAgent.end_timestamp).toBeGreaterThan(firstAnswer.end_timestamp);
+        expect(backgroundAgent.end_timestamp).toBeLessThanOrEqual(secondTurn!.end_timestamp);
+        expect(firstTurn!.end_timestamp).toBeLessThanOrEqual(secondTurn!.start_timestamp);
+        if (!legacy) {
+          // The first turn ends at its result, before the subagent does.
+          expect(backgroundAgent.end_timestamp).toBeGreaterThan(firstTurn!.end_timestamp);
+          // Its first chat starts with the subagent, not at the start of the run.
+          const subagentChat = background.spans.find(
+            span => attr(span, GEN_AI_RESPONSE_ID) === 'msg_background_subagent_2',
+          )!;
+          expect(subagentChat.start_timestamp).toBeGreaterThanOrEqual(backgroundAgent.start_timestamp);
+        }
+        // Each turn counts only its own calls of the main agent. 0.2.x sends no result for the first turn.
+        expect(turnTokens(background.roots)).toEqual([
+          legacy ? [undefined, undefined, undefined] : [390, 59, 449],
+          [300, 5, 305],
+        ]);
+      });
+
+      // The 0.2.x CLI has no tool to resume a subagent.
+      test.runIf(!legacy)('gives a resumed subagent its own span under the call that resumed it', async () => {
+        const { 'resumed-subagent': resumed } = await runScenarios(createRunner(), sdkDir, ['resumed-subagent']);
+
+        expect(resumed!.outcome.error).toBeUndefined();
+        expectGenAiSpans(resumed!.spans);
+        const send = resumed!.spans.find(span => attr(span, TOOL_CALL_ID) === 'toolu_resumed_send')!;
+        expect(tree(resumed!.spans, send)).toEqual([
+          'invoke_agent general-purpose (ok)',
+          '  chat claude-haiku-5-5 msg_resumed_5 (ok)',
+          '  execute_tool Read toolu_resumed_read (ok)',
+          '  chat claude-haiku-5-5 msg_resumed_6 (ok)',
+        ]);
+      });
+
+      test('records the last call of a subagent that hits its turn limit once', async () => {
+        const { 'subagent-turn-limit': limited } = await runScenarios(createRunner(), sdkDir, ['subagent-turn-limit']);
+
+        expect(limited!.outcome.error).toBeUndefined();
+        const chats = limited!.spans.filter(span => attr(span, SENTRY_OP) === GEN_AI_CHAT);
+        expect(chats.map(chat => attr(chat, GEN_AI_RESPONSE_ID)).sort()).toEqual([
+          'msg_turn_limit_1',
+          'msg_turn_limit_2',
+          'msg_turn_limit_3',
+        ]);
+      });
+
       test('captures tool errors but not permission denials', async () => {
         const errorEvents: Event[] = [];
         const runner = createRunner()
@@ -460,6 +572,7 @@ describe.each([['0.3.358'], ['0.2.113']])('Claude Agent SDK integration (%s)', v
           'user-hooks',
           'next',
           'user-partial-messages',
+          'user-partial-messages-subagent',
           'user-no-partial-messages',
         ]);
         for (const trace of Object.values(traces)) {
@@ -505,6 +618,16 @@ describe.each([['0.3.358'], ['0.2.113']])('Claude Agent SDK integration (%s)', v
           'PostToolUse toolu_user_partial',
         ]);
         expect(chatOutputTokens(userPartial.spans)).toEqual({ msg_user_partial_1: 30, msg_user_partial_2: 5 });
+
+        // Only the main agent's two calls stream.
+        const userPartialSubagent = traces['user-partial-messages-subagent']!;
+        expect(userPartialSubagent.outcome.streamEvents).toBe(12);
+        expect(chatOutputTokens(userPartialSubagent.spans)).toEqual({
+          msg_user_partial_subagent_1: 50,
+          msg_user_partial_subagent_2: undefined,
+          synthetic: 3,
+          msg_user_partial_subagent_3: 6,
+        });
 
         // `includePartialMessages: false` from the app wins, so chats have no output tokens and no total.
         const userOff = traces['user-no-partial-messages']!;
@@ -626,7 +749,7 @@ describe.each([['0.3.358'], ['0.2.113']])('Claude Agent SDK integration (%s)', v
         const traces = await runScenarios(
           createRunner().expect({ event: () => {} }),
           sdkDir,
-          ['one-tool', 'tool-failure'],
+          ['one-tool', 'foreground-subagent', 'tool-failure'],
           { CLAUDE_AGENT_SDK_TEST_MODE: 'no-recording' },
         );
 
@@ -693,7 +816,7 @@ describe.each([['0.3.358'], ['0.2.113']])('Claude Agent SDK integration (%s)', v
       });
 
       test('leaves partial messages off with `enablePartialMessages: false`', async () => {
-        const traces = await runScenarios(createRunner(), sdkDir, ['tapped-one-tool'], {
+        const traces = await runScenarios(createRunner(), sdkDir, ['tapped-one-tool', 'foreground-subagent'], {
           CLAUDE_AGENT_SDK_TEST_MODE: 'no-partial',
         });
 
@@ -707,6 +830,16 @@ describe.each([['0.3.358'], ['0.2.113']])('Claude Agent SDK integration (%s)', v
           '  chat claude-haiku-5-5 msg_one_tool_2 (ok)',
         ]);
         expect(chatOutputTokens(oneTool.spans)).toEqual({ msg_one_tool_1: undefined, msg_one_tool_2: undefined });
+
+        // The synthetic last call of a foreground subagent still has exact usage.
+        const foreground = traces['foreground-subagent']!;
+        expectGenAiSpans(foreground.spans);
+        expect(chatOutputTokens(foreground.spans)).toEqual({
+          msg_foreground_subagent_1: undefined,
+          msg_foreground_subagent_2: undefined,
+          synthetic: 3,
+          msg_foreground_subagent_3: undefined,
+        });
       });
     },
     { additionalDependencies: { '@anthropic-ai/claude-agent-sdk': version } },
