@@ -18,6 +18,13 @@ import { defaultStackParser } from '../../src/stack-parsers';
 //
 // `errorStack` is the stack of the thrown error.
 // `catchSiteStack` is the stack of the error that `sentryWrapped` creates in its `catch` block.
+//
+// In the input setter tests, the wrapper is the setter hook of Replay (rrweb), which keeps the name `set`:
+//
+//   function fillInput(input, value) {
+//     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+//   }
+//   fillInput(null, 'text');
 
 const APP_METADATA = { '_sentryBundlerPluginAppKey:my-app': true };
 const client = { getOptions: () => ({ stackParser: defaultStackParser }) } as unknown as Client;
@@ -151,6 +158,72 @@ describe('thirdPartyErrorFilterIntegration with ignoreSentryInternalFrames', () 
         ignoreSentryInternalFrames: true,
       });
       const result = await integration.processEvent?.(event, { sentryWrappedCatchSite: catchSite }, client);
+
+      expect(result?.tags).toBeUndefined();
+    });
+
+    it('skips the Replay setter frame of an input', async () => {
+      const errorStack = [
+        'TypeError: Illegal invocation',
+        '    at set (http://example.com/app.js:1:202)', // Replay setter
+        '    at fillInput (http://example.com/third.js:2:76)',
+        '    at http://example.com/third.js:4:1',
+      ];
+      const catchSiteStack = [
+        'Error',
+        '    at set (http://example.com/app.js:1:234)',
+        '    at fillInput (http://example.com/third.js:2:76)',
+        '    at http://example.com/third.js:4:1',
+      ];
+
+      const frames = defaultStackParser(errorStack.join('\n')).map(frame =>
+        frame.filename === 'http://example.com/app.js' ? { ...frame, module_metadata: APP_METADATA } : frame,
+      );
+      const event: Event = { exception: { values: [{ type: 'Error', stacktrace: { frames } }] } };
+      const catchSite = new Error();
+      catchSite.stack = catchSiteStack.join('\n');
+      const originalException = Object.assign(new Error(), { __rrweb_catch_site__: catchSite });
+
+      const integration = thirdPartyErrorFilterIntegration({
+        behaviour: 'apply-tag-if-exclusively-contains-third-party-frames',
+        filterKeys: ['my-app'],
+        ignoreSentryInternalFrames: true,
+      });
+      const result = await integration.processEvent?.(event, { originalException }, client);
+
+      expect(result?.tags).toEqual({ third_party_code: true });
+    });
+
+    it('does not skip an app frame below the Replay setter frame', async () => {
+      // The value is an object of the app, and the setter runs its `toString`, which throws.
+      const errorStack = [
+        'Error: app',
+        '    at Object.toString (http://example.com/app.js:1:550)',
+        '    at HTMLInputElement.set [as value] (http://example.com/app.js:1:202)', // Replay setter
+        '    at fillInput (http://example.com/third.js:2:76)',
+        '    at http://example.com/third.js:4:1',
+      ];
+      const catchSiteStack = [
+        'Error',
+        '    at HTMLInputElement.set [as value] (http://example.com/app.js:1:234)',
+        '    at fillInput (http://example.com/third.js:2:76)',
+        '    at http://example.com/third.js:4:1',
+      ];
+
+      const frames = defaultStackParser(errorStack.join('\n')).map(frame =>
+        frame.filename === 'http://example.com/app.js' ? { ...frame, module_metadata: APP_METADATA } : frame,
+      );
+      const event: Event = { exception: { values: [{ type: 'Error', stacktrace: { frames } }] } };
+      const catchSite = new Error();
+      catchSite.stack = catchSiteStack.join('\n');
+      const originalException = Object.assign(new Error(), { __rrweb_catch_site__: catchSite });
+
+      const integration = thirdPartyErrorFilterIntegration({
+        behaviour: 'apply-tag-if-exclusively-contains-third-party-frames',
+        filterKeys: ['my-app'],
+        ignoreSentryInternalFrames: true,
+      });
+      const result = await integration.processEvent?.(event, { originalException }, client);
 
       expect(result?.tags).toBeUndefined();
     });
@@ -324,6 +397,38 @@ describe('thirdPartyErrorFilterIntegration with ignoreSentryInternalFrames', () 
         ignoreSentryInternalFrames: true,
       });
       const result = await integration.processEvent?.(event, { sentryWrappedCatchSite: catchSite }, client);
+
+      expect(result?.tags).toEqual({ third_party_code: true });
+    });
+
+    it('skips the Replay setter frame of an input', async () => {
+      // WebKit adds a frame for the native setter below the wrapper.
+      const errorStack = [
+        'value@[native code]',
+        'set@http://example.com/app.js:1:206', // Replay setter
+        'fillInput@http://example.com/third.js:2:80',
+        'global code@http://example.com/third.js:4:10',
+      ];
+      const catchSiteStack = [
+        'set@http://example.com/app.js:1:239',
+        'fillInput@http://example.com/third.js:2:80',
+        'global code@http://example.com/third.js:4:10',
+      ];
+
+      const frames = defaultStackParser(errorStack.join('\n')).map(frame =>
+        frame.filename === 'http://example.com/app.js' ? { ...frame, module_metadata: APP_METADATA } : frame,
+      );
+      const event: Event = { exception: { values: [{ type: 'Error', stacktrace: { frames } }] } };
+      const catchSite = new Error();
+      catchSite.stack = catchSiteStack.join('\n');
+      const originalException = Object.assign(new Error(), { __rrweb_catch_site__: catchSite });
+
+      const integration = thirdPartyErrorFilterIntegration({
+        behaviour: 'apply-tag-if-exclusively-contains-third-party-frames',
+        filterKeys: ['my-app'],
+        ignoreSentryInternalFrames: true,
+      });
+      const result = await integration.processEvent?.(event, { originalException }, client);
 
       expect(result?.tags).toEqual({ third_party_code: true });
     });

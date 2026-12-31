@@ -80,13 +80,17 @@ export const thirdPartyErrorFilterIntegration = defineIntegration((options: Opti
 
     processEvent(event, hint, client) {
       const sentryWrappedFrameIndex = ignoreSentryInternalFrames
-        ? getSentryWrappedFrameIndex(event, hint, client)
+        ? getCatchSiteFrameIndex(event, hint.sentryWrappedCatchSite, client)
+        : undefined;
+      const replaySetterFrameIndex = ignoreSentryInternalFrames
+        ? getCatchSiteFrameIndex(event, getReplaySetterCatchSite(hint), client)
         : undefined;
       const fetchFrame = ignoreSentryInternalFrames ? getFetchInstrumentationFrame(event, hint) : undefined;
       const frameKeys = getBundleKeysForAllFramesWithFilenames(
         event,
         ignoreSentryInternalFrames,
         sentryWrappedFrameIndex,
+        replaySetterFrameIndex,
         fetchFrame,
       );
 
@@ -119,15 +123,19 @@ export const thirdPartyErrorFilterIntegration = defineIntegration((options: Opti
   };
 });
 
+/** Returns the error that the input setter hook of Replay (rrweb) created when it caught the original exception. */
+function getReplaySetterCatchSite(hint: EventHint): unknown {
+  return (hint.originalException as { __rrweb_catch_site__?: unknown } | undefined)?.__rrweb_catch_site__;
+}
+
 /**
- * Finds the frame of the `sentryWrapped` function that caught the error, also in minified code.
+ * Finds the frame of the SDK wrapper function that caught the error, also in minified code.
  *
- * `sentryWrapped` passes an error created in its `catch` block. Below the wrapper, that error's stack has the
+ * The wrapper passes an error created in its `catch` block. Below the wrapper, that error's stack has the
  * same frames as the stack of the caught error. So the wrapper is the frame right above those shared frames.
  * When in doubt, this returns `undefined`, so that no application frame is ever skipped by mistake.
  */
-function getSentryWrappedFrameIndex(event: Event, hint: EventHint, client: Client): number | undefined {
-  const catchSiteError = hint.sentryWrappedCatchSite;
+function getCatchSiteFrameIndex(event: Event, catchSiteError: unknown, client: Client): number | undefined {
   const values = event.exception?.values;
   const frames = values?.length === 1 ? values[0]?.stacktrace?.frames : undefined;
   if (!isError(catchSiteError) || !catchSiteError.stack || !frames) {
@@ -238,6 +246,7 @@ function getBundleKeysForAllFramesWithFilenames(
   event: Event,
   ignoreSentryInternalFrames?: boolean,
   sentryWrappedFrameIndex?: number,
+  replaySetterFrameIndex?: number,
   fetchFrame?: StackFrame,
 ): string[][] | undefined {
   const frames = getFramesFromEvent(event);
@@ -257,7 +266,7 @@ function getBundleKeysForAllFramesWithFilenames(
       if (frame.lineno == null && frame.colno == null && frame.instruction_addr == null) {
         return false;
       }
-      if (frame === fetchFrame) {
+      if (frame === fetchFrame || index === replaySetterFrameIndex) {
         return false;
       }
       // Optionally ignore Sentry internal frames
