@@ -525,7 +525,7 @@ describe('OpenAI integration', () => {
     'scenario-manual-conversation-id.mjs',
     'instrument.mjs',
     (createRunner, test) => {
-      test('attaches manual conversation ID set via setConversationId() to all chat spans', async () => {
+      test('attaches manual conversation ID set via setConversationId() to all OpenAI spans', async () => {
         let receivedSpans: SerializedStreamedSpanContainer['items'] = [];
 
         await createRunner()
@@ -542,16 +542,19 @@ describe('OpenAI integration', () => {
           .completed();
 
         const spans = receivedSpans.filter(span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.openai');
-        expect(spans).toHaveLength(3);
-
-        // All three chat completion spans should have the same manually-set conversation ID
+        // The conversation that `conversations.create()` returns has an id of its own, which must not win.
+        expect(spans).toHaveLength(4);
         for (const span of spans) {
-          expect(span!.name).toBe('chat gpt-4');
-          expect(span!.status).toBe('ok');
-          expect(span!.attributes[GEN_AI_CONVERSATION_ID]).toEqual({
+          expect(span.attributes[GEN_AI_CONVERSATION_ID]).toEqual({
             type: 'string',
             value: 'user_chat_session_abc123',
           });
+        }
+
+        const chatSpans = spans.filter(span => span.name === 'chat gpt-4');
+        expect(chatSpans).toHaveLength(3);
+        for (const span of chatSpans) {
+          expect(span!.status).toBe('ok');
           expect(span!.attributes[GEN_AI_PROVIDER_NAME]).toEqual({ type: 'string', value: 'openai' });
           expect(span!.attributes[GEN_AI_REQUEST_MODEL]).toEqual({ type: 'string', value: 'gpt-4' });
           expect(span!.attributes[GEN_AI_OPERATION_NAME]).toEqual({ type: 'string', value: 'chat' });

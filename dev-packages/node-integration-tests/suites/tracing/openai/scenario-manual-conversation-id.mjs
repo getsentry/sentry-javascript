@@ -14,6 +14,10 @@ function startMockApi() {
     res.send(openAiChatCompletion(model, { content: 'Mock response from OpenAI' }));
   });
 
+  app.post('/openai/conversations', (_req, res) => {
+    res.send({ id: 'conv_openai', object: 'conversation', created_at: 1704067210, metadata: {} });
+  });
+
   return startMockServer(app);
 }
 
@@ -29,6 +33,8 @@ async function run() {
 
     // Set conversation ID manually using Sentry API
     Sentry.setConversationId('user_chat_session_abc123');
+
+    await client.conversations.create();
 
     // First message in the conversation
     await client.chat.completions.create({
