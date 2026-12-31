@@ -5,7 +5,7 @@ import {
   GEN_AI_USAGE_REASONING_OUTPUT_TOKENS,
   GEN_AI_USAGE_TOTAL_TOKENS,
 } from '@sentry/conventions/attributes';
-import { asNumber, getTokenUsageAttributes } from '../core/utils';
+import { asNumber, BLOB_SUBSTITUTE, getTokenUsageAttributes } from '../core/utils';
 import type { ClaudeAgentSdkQueryParams, ClaudeAgentSdkUsage } from './types';
 
 export interface TokenCounts {
@@ -47,6 +47,37 @@ export function getUsageAttributes(counts: TokenCounts): Record<string, number> 
     attributes[GEN_AI_USAGE_REASONING_OUTPUT_TOKENS] = counts.reasoning;
   }
   return attributes;
+}
+
+/**
+ * The `tool_response` of a hook as a string, without file data: Read returns images and PDFs as `base64`, and MCP tools
+ * return media as `data` next to its type, or as a resource `blob`.
+ */
+export function stringifyToolResponse(response: unknown): string {
+  if (typeof response === 'string') {
+    return response;
+  }
+  return JSON.stringify(response, function (this: Record<string, unknown>, key: string, value: unknown) {
+    const isFileData =
+      key === 'base64' || key === 'blob' || (key === 'data' && (this.mimeType || this.media_type) !== undefined);
+    return isFileData && typeof value === 'string' ? BLOB_SUBSTITUTE : value;
+  });
+}
+
+export function getTextContent(content: unknown): string | undefined {
+  if (typeof content === 'string') {
+    return content;
+  }
+  if (!Array.isArray(content)) {
+    return undefined;
+  }
+  let text: string | undefined;
+  for (const block of content) {
+    if (isObjectLike(block) && block.type === 'text' && typeof block.text === 'string') {
+      text = (text ?? '') + block.text;
+    }
+  }
+  return text;
 }
 
 /**

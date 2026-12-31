@@ -11,13 +11,13 @@ globalThis.capturedErrors = [];
 const integrationOptions = {
   'no-partial': { enablePartialMessages: false },
   hooks: {
-    recordInputs: false,
+    recordInputs: call => call.operation === 'execute_tool',
     recordOutputs: call => call.operation === 'chat',
     onSpanStart: (span, call) => {
-      span.setAttribute('test.hook.start', call.operation);
+      span.setAttribute('test.hook.start', [call.operation, call.toolName].filter(Boolean).join(' '));
     },
-    onSpanEnd: (span, call) => {
-      span.setAttribute('test.hook.end', call.operation);
+    onSpanEnd: (span, call, { error }) => {
+      span.setAttribute('test.hook.end', error ? `${call.operation} ${error.message}` : call.operation);
     },
   },
 };

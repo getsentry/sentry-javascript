@@ -1,4 +1,4 @@
-import type { SerializedStreamedSpan } from '@sentry/core';
+import type { Event, SerializedStreamedSpan } from '@sentry/core';
 import {
   GEN_AI_AGENT_NAME,
   GEN_AI_CONVERSATION_ID,
@@ -11,6 +11,9 @@ import {
   GEN_AI_RESPONSE_FINISH_REASONS,
   GEN_AI_RESPONSE_ID,
   GEN_AI_SYSTEM_INSTRUCTIONS,
+  GEN_AI_TOOL_CALL_ARGUMENTS,
+  GEN_AI_TOOL_CALL_RESULT,
+  GEN_AI_TOOL_NAME,
   GEN_AI_USAGE_CACHE_CREATION_INPUT_TOKENS,
   GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS,
   GEN_AI_USAGE_INPUT_TOKENS,
@@ -20,7 +23,7 @@ import {
   SENTRY_ORIGIN,
   SENTRY_STATUS_MESSAGE,
 } from '@sentry/conventions/attributes';
-import { GEN_AI_CHAT, GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
+import { GEN_AI_CHAT, GEN_AI_EXECUTE_TOOL, GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
 import { join } from 'path';
 import { afterAll, describe, expect } from 'vitest';
 import type { createRunner as createRunnerType } from '../../../utils/runner';
@@ -33,11 +36,13 @@ const ORIGIN = 'auto.ai.claude_agent_sdk';
 const SESSION_ID = '00000000-0000-4000-8000-000000000001';
 const FORK_SESSION_ID = '00000000-0000-4000-8000-000000000002';
 const MODEL = 'claude-haiku-5-5';
+const TOOL_CALL_ID = 'gen_ai.tool.call.id';
 const CONTINUED_TRACE_ID = '12312012123120121231201212312012';
 const CONTINUED_PARENT_SPAN_ID = '1121201211212012';
 const OPS: Record<string, string> = {
   invoke_agent: GEN_AI_INVOKE_AGENT,
   chat: GEN_AI_CHAT,
+  execute_tool: GEN_AI_EXECUTE_TOOL,
 };
 
 const attr = (span: Span | undefined, key: string): unknown => span?.attributes[key]?.value;
@@ -55,12 +60,17 @@ function childrenOf(spans: Span[], parent: Span): Span[] {
 /** `name id (status)` per span, indented by depth, in start order. */
 function tree(spans: Span[], parent: Span, depth = 0): string[] {
   return childrenOf(spans, parent).flatMap(span => {
-    const id = attr(span, GEN_AI_RESPONSE_ID);
+    const id = attr(span, TOOL_CALL_ID) ?? attr(span, GEN_AI_RESPONSE_ID);
     return [
       `${'  '.repeat(depth)}${span.name}${id ? ` ${id}` : ''} (${statusOf(span)})`,
       ...tree(spans, span, depth + 1),
     ];
   });
+}
+
+/** `tree` with the lines from `start` to `end` sorted: parallel tool calls start in any order. */
+function sortLines(lines: string[], start: number, end: number): string[] {
+  return [...lines.slice(0, start), ...lines.slice(start, end).sort(), ...lines.slice(end)];
 }
 
 /** Output tokens per chat, keyed by response id. */
@@ -125,6 +135,7 @@ interface ScenarioTrace {
     /** `<conversation> <message id>` per request the mock API got. */
     requests: string[];
     userHookCalls: string[];
+    userPostToolUse: Array<{ tool_input: unknown; tool_response: unknown }>;
     /** Whether the CLI got `--include-partial-messages`, and what the SDK answered its hooks. Tapped runs only. */
     partialFlag: boolean;
     hookResponses: unknown[];
@@ -202,11 +213,14 @@ describe.each([['0.3.358'], ['0.2.113']])('Claude Agent SDK integration (%s)', v
         expect(oneTool!.tree).toEqual([
           'invoke_agent claude_code (ok)',
           '  chat claude-haiku-5-5 msg_one_tool_1 (ok)',
+          '  execute_tool Read toolu_one_tool (ok)',
           '  chat claude-haiku-5-5 msg_one_tool_2 (ok)',
         ]);
-        expect(parallel!.tree).toEqual([
+        expect(sortLines(parallel!.tree, 2, 4)).toEqual([
           'invoke_agent claude_code (ok)',
           '  chat claude-haiku-5-5 msg_parallel_tools_1 (ok)',
+          '  execute_tool Read toolu_parallel_tools_a (ok)',
+          '  execute_tool Read toolu_parallel_tools_b (ok)',
           '  chat claude-haiku-5-5 msg_parallel_tools_2 (ok)',
         ]);
 
@@ -233,7 +247,7 @@ describe.each([['0.3.358'], ['0.2.113']])('Claude Agent SDK integration (%s)', v
           { role: 'assistant', parts: [{ type: 'text', content: 'apple' }] },
         ]);
 
-        const [toolCall, answer] = childrenOf(oneTool!.spans, root);
+        const [toolCall, tool, answer] = childrenOf(oneTool!.spans, root);
         expect(attr(toolCall, GEN_AI_REQUEST_MODEL)).toBe(MODEL);
         expect(attr(toolCall, GEN_AI_USAGE_INPUT_TOKENS)).toBe(1320);
         expect(attr(toolCall, GEN_AI_USAGE_CACHE_CREATION_INPUT_TOKENS)).toBe(200);
@@ -253,7 +267,13 @@ describe.each([['0.3.358'], ['0.2.113']])('Claude Agent SDK integration (%s)', v
             ],
           },
         ]);
-        expect(answer!.start_timestamp).toBeGreaterThanOrEqual(toolCall!.end_timestamp);
+        expect(attr(tool, GEN_AI_TOOL_NAME)).toBe('Read');
+        expect(JSON.parse(String(attr(tool, GEN_AI_TOOL_CALL_ARGUMENTS)))).toEqual({
+          file_path: join(oneTool!.outcome.cwd, 'a.txt'),
+        });
+        expect(String(attr(tool, GEN_AI_TOOL_CALL_RESULT))).toContain('apple');
+        expect(tool!.start_timestamp).toBeGreaterThanOrEqual(toolCall!.start_timestamp);
+        expect(answer!.start_timestamp).toBeGreaterThanOrEqual(tool!.end_timestamp);
         expect(attr(answer, GEN_AI_USAGE_INPUT_TOKENS)).toBe(1360);
         expect(attr(answer, GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS)).toBe(1200);
         expect(attr(answer, GEN_AI_USAGE_TOTAL_TOKENS)).toBe(1365);
@@ -270,6 +290,7 @@ describe.each([['0.3.358'], ['0.2.113']])('Claude Agent SDK integration (%s)', v
           '  chat claude-haiku-5-5 msg_streaming_input_1 (ok)',
           'invoke_agent claude_code (ok)',
           '  chat claude-haiku-5-5 msg_streaming_input_2 (ok)',
+          '  execute_tool Read toolu_streaming_input (ok)',
           '  chat claude-haiku-5-5 msg_streaming_input_3 (ok)',
         ]);
         const [first, second] = streaming!.roots;
@@ -296,6 +317,21 @@ describe.each([['0.3.358'], ['0.2.113']])('Claude Agent SDK integration (%s)', v
         expect(interrupted.roots.map(statusOf)).toEqual(['ok', 'error:internal_error']);
       });
 
+      test('puts a tool under its turn when the app reads its turn late', async () => {
+        const { 'slow-reader': slowReader } = await runScenarios(createRunner(), sdkDir, ['slow-reader']);
+
+        expect(slowReader!.outcome.error).toBeUndefined();
+        expect(slowReader!.tree).toEqual([
+          'invoke_agent claude_code (ok)',
+          '  chat claude-haiku-5-5 msg_slow_reader_1 (ok)',
+          'invoke_agent claude_code (ok)',
+          '  chat claude-haiku-5-5 msg_slow_reader_2 (ok)',
+          '  execute_tool Read toolu_slow_reader (ok)',
+          '  chat claude-haiku-5-5 msg_slow_reader_3 (ok)',
+        ]);
+        expectGenAiSpans(slowReader!.spans);
+      });
+
       // `@anthropic-ai/claude-agent-sdk/core` exists from 0.3.282.
       test.runIf(!legacy)('traces queries made with the /core entry point', async () => {
         const { core } = await runScenarios(createRunner(), sdkDir, ['core']);
@@ -304,9 +340,78 @@ describe.each([['0.3.358'], ['0.2.113']])('Claude Agent SDK integration (%s)', v
         expect(core!.tree).toEqual([
           'invoke_agent claude_code (ok)',
           '  chat claude-haiku-5-5 msg_core_1 (ok)',
+          '  execute_tool Read toolu_core (ok)',
           '  chat claude-haiku-5-5 msg_core_2 (ok)',
         ]);
         expect(chatOutputTokens(core!.spans)).toEqual({ msg_core_1: 30, msg_core_2: 5 });
+      });
+
+      test('captures tool errors but not permission denials', async () => {
+        const errorEvents: Event[] = [];
+        const runner = createRunner()
+          .expect({ event: event => void errorEvents.push(event) })
+          .expect({ event: event => void errorEvents.push(event) });
+        const traces = await runScenarios(runner, sdkDir, [
+          'tool-failure',
+          'denied-dontask',
+          'denied-canusetool',
+          'denied-disallowed',
+          'invalid-input',
+        ]);
+        for (const trace of Object.values(traces)) {
+          expect(trace.outcome.error).toBeUndefined();
+          expectGenAiSpans(trace.spans);
+        }
+
+        const failure = traces['tool-failure']!;
+        expect(failure.tree).toEqual([
+          'invoke_agent claude_code (ok)',
+          '  chat claude-haiku-5-5 msg_tool_failure_1 (ok)',
+          '  execute_tool Read toolu_tool_failure (error:internal_error)',
+          '  chat claude-haiku-5-5 msg_tool_failure_2 (ok)',
+        ]);
+        const errorMessage = `File does not exist. Note: your current working directory is ${failure.outcome.cwd}.`;
+        expect(failure.outcome.captured).toEqual([{ value: errorMessage, mechanism: { type: ORIGIN, handled: true } }]);
+        const failedTool = failure.spans.find(span => attr(span, TOOL_CALL_ID) === 'toolu_tool_failure')!;
+        const toolErrorEvent = errorEvents.find(event => event.contexts?.trace?.span_id === failedTool.span_id);
+        expect(toolErrorEvent?.exception?.values?.[0]?.value).toBe(errorMessage);
+        expect(toolErrorEvent?.contexts?.trace?.trace_id).toBe(failedTool.trace_id);
+
+        // On 0.2.x `dontAsk` sends no `permission_denied`; the error result after a PreToolUse with no
+        // PostToolUse still marks it.
+        expect(traces['denied-dontask']!.outcome.types.filter(type => type === 'system/permission_denied')).toEqual(
+          legacy ? [] : ['system/permission_denied'],
+        );
+        for (const [name, tool] of [
+          ['denied-dontask', 'Write'],
+          ['denied-canusetool', 'Write'],
+          // A disallowed tool does not exist for the model, so the CLI refuses it before any hook.
+          ['denied-disallowed', 'Bash'],
+        ] as const) {
+          const id = name.replace('-', '_');
+          expect(traces[name]!.tree).toEqual([
+            'invoke_agent claude_code (ok)',
+            `  chat claude-haiku-5-5 msg_${id}_1 (ok)`,
+            `  execute_tool ${tool} toolu_${id} (error:permission_denied)`,
+            `  chat claude-haiku-5-5 msg_${id}_2 (ok)`,
+          ]);
+          expect(traces[name]!.outcome.captured).toEqual([]);
+        }
+
+        // Claude Code refused the call before PreToolUse, so only the error tool result shows it.
+        const invalidInput = traces['invalid-input']!;
+        expect(invalidInput.tree).toEqual([
+          'invoke_agent claude_code (ok)',
+          '  chat claude-haiku-5-5 msg_invalid_input_1 (ok)',
+          '  execute_tool Read toolu_invalid_input (error:internal_error)',
+          '  chat claude-haiku-5-5 msg_invalid_input_2 (ok)',
+        ]);
+        expect(invalidInput.outcome.captured).toEqual([
+          {
+            value: expect.stringContaining('InputValidationError: Read failed'),
+            mechanism: { type: ORIGIN, handled: true },
+          },
+        ]);
       });
 
       test('ends every span when the app stops reading or the query fails', async () => {
@@ -327,14 +432,20 @@ describe.each([['0.3.358'], ['0.2.113']])('Claude Agent SDK integration (%s)', v
         expect(interrupt.tree).toEqual([
           'invoke_agent claude_code (ok)',
           '  chat claude-haiku-5-5 msg_interrupt_1 (ok)',
+          '  execute_tool Read toolu_interrupt (ok)',
         ]);
         expect(interrupt.outcome.captured).toEqual([]);
         expectGenAiSpans(interrupt.spans);
 
-        // Aborted while the tool's PreToolUse hook runs: the SDK kills the CLI before the tool runs.
+        // Aborted while the tool's PreToolUse hook runs: the SDK kills the CLI before the tool runs. The current
+        // CLI first reports the tool as refused, which is no permission denial.
         const abort = traces.abort!;
         expect(abort.outcome.error).toBe('Claude Code process aborted by user');
-        expect(abort.tree).toEqual(['invoke_agent claude_code (ok)', '  chat claude-haiku-5-5 msg_abort_1 (ok)']);
+        expect(abort.tree).toEqual([
+          'invoke_agent claude_code (ok)',
+          '  chat claude-haiku-5-5 msg_abort_1 (ok)',
+          '  execute_tool Read toolu_abort (ok)',
+        ]);
         expect(abort.outcome.captured).toEqual([]);
         expectGenAiSpans(abort.spans);
 
@@ -368,7 +479,15 @@ describe.each([['0.3.358'], ['0.2.113']])('Claude Agent SDK integration (%s)', v
           'PreToolUse toolu_user_hooks',
           'PostToolUse toolu_user_hooks',
         ]);
+        // The app's hook and ours, for PreToolUse and PostToolUse, all answer `{}`.
+        expect(userHooks.outcome.hookResponses).toEqual([{}, {}, {}, {}]);
         expect(chatOutputTokens(userHooks.spans)).toEqual({ msg_user_hooks_1: 30, msg_user_hooks_2: 5 });
+        // The tool span has what the app's own PostToolUse hook got.
+        const [posted] = userHooks.outcome.userPostToolUse;
+        const tool = userHooks.spans.find(span => attr(span, TOOL_CALL_ID) === 'toolu_user_hooks')!;
+        expect(JSON.parse(String(attr(tool, GEN_AI_TOOL_CALL_ARGUMENTS)))).toEqual(posted!.tool_input);
+        expect(JSON.parse(String(attr(tool, GEN_AI_TOOL_CALL_RESULT)))).toEqual(posted!.tool_response);
+
         // Reading with `next()` instead of `for await` hides them too.
         const next = traces.next!;
         expect(next.outcome.streamEvents).toBe(0);
@@ -442,16 +561,19 @@ describe.each([['0.3.358'], ['0.2.113']])('Claude Agent SDK integration (%s)', v
         );
         const traces = await runScenarios(runner, sdkDir, ['concurrent', 'top-level', 'continue-trace']);
 
-        // Each query's calls go under its own invoke_agent span.
+        // Each query's tool calls go under its own invoke_agent span.
         const concurrent = traces.concurrent!;
         expectGenAiSpans(concurrent.spans);
         expect(concurrent.roots).toHaveLength(2);
-        const responseIdsByRoot = concurrent.roots.map(root =>
-          childrenOf(concurrent.spans, root).map(span => attr(span, GEN_AI_RESPONSE_ID)),
+        const toolIdsByRoot = concurrent.roots.map(root =>
+          childrenOf(concurrent.spans, root)
+            .map(span => attr(span, TOOL_CALL_ID))
+            .filter(Boolean)
+            .sort(),
         );
-        expect(responseIdsByRoot.sort()).toEqual([
-          ['msg_concurrent_one_tool_1', 'msg_concurrent_one_tool_2'],
-          ['msg_concurrent_parallel_1', 'msg_concurrent_parallel_2'],
+        expect(toolIdsByRoot.sort()).toEqual([
+          ['toolu_concurrent_one_tool'],
+          ['toolu_concurrent_parallel_a', 'toolu_concurrent_parallel_b'],
         ]);
 
         // With no active span, each query starts its own trace.
@@ -473,8 +595,10 @@ describe.each([['0.3.358'], ['0.2.113']])('Claude Agent SDK integration (%s)', v
         const continuedRoot = continuedSpans.find(span => span.is_segment)!;
         expect(continuedRoot.name).toBe('invoke_agent claude_code');
         expect(continuedRoot.parent_span_id).toBe(CONTINUED_PARENT_SPAN_ID);
-        expect(tree(continuedSpans, continuedRoot)).toEqual([
+        expect(sortLines(tree(continuedSpans, continuedRoot), 1, 3)).toEqual([
           'chat claude-haiku-5-5 msg_continued_1 (ok)',
+          'execute_tool Read toolu_continued_a (ok)',
+          'execute_tool Read toolu_continued_b (ok)',
           'chat claude-haiku-5-5 msg_continued_2 (ok)',
         ]);
       });
@@ -498,41 +622,72 @@ describe.each([['0.3.358'], ['0.2.113']])('Claude Agent SDK integration (%s)', v
         expect(reads.map(span => span.parent_span_id)).toEqual(Array(5).fill(segment.span_id));
       });
 
-      test('records no prompts or outputs when gen AI data collection is off', async () => {
-        const { 'one-tool': oneTool } = await runScenarios(createRunner(), sdkDir, ['one-tool'], {
-          CLAUDE_AGENT_SDK_TEST_MODE: 'no-recording',
-        });
+      test('records no prompts, outputs or tool content when gen AI data collection is off', async () => {
+        const traces = await runScenarios(
+          createRunner().expect({ event: () => {} }),
+          sdkDir,
+          ['one-tool', 'tool-failure'],
+          { CLAUDE_AGENT_SDK_TEST_MODE: 'no-recording' },
+        );
 
-        expectGenAiSpans(oneTool!.spans);
-        const genAiSpans = oneTool!.spans.filter(span => attr(span, SENTRY_ORIGIN) === ORIGIN);
-        expect(genAiSpans).toHaveLength(3);
-        for (const span of genAiSpans) {
-          for (const key of [GEN_AI_INPUT_MESSAGES, GEN_AI_OUTPUT_MESSAGES, GEN_AI_SYSTEM_INSTRUCTIONS]) {
-            expect(attr(span, key)).toBeUndefined();
+        for (const trace of Object.values(traces)) {
+          expectGenAiSpans(trace.spans);
+          const genAiSpans = trace.spans.filter(span => attr(span, SENTRY_ORIGIN) === ORIGIN);
+          expect(genAiSpans.length).toBeGreaterThanOrEqual(4);
+          for (const span of genAiSpans) {
+            for (const key of [
+              GEN_AI_INPUT_MESSAGES,
+              GEN_AI_OUTPUT_MESSAGES,
+              GEN_AI_SYSTEM_INSTRUCTIONS,
+              GEN_AI_TOOL_CALL_ARGUMENTS,
+              GEN_AI_TOOL_CALL_RESULT,
+            ]) {
+              expect(attr(span, key)).toBeUndefined();
+            }
           }
         }
         // Usage is not content, so it stays.
-        expect(chatOutputTokens(oneTool!.spans)).toEqual({ msg_one_tool_1: 30, msg_one_tool_2: 5 });
+        expect(chatOutputTokens(traces['one-tool']!.spans)).toEqual({ msg_one_tool_1: 30, msg_one_tool_2: 5 });
+        // The tool's error text is its output.
+        expect(traces['tool-failure']!.outcome.captured).toEqual([
+          { value: 'Tool Read failed', mechanism: { type: ORIGIN, handled: true } },
+        ]);
       });
 
       test('runs span hooks and per-call recording functions on every span', async () => {
-        const { 'one-tool': oneTool } = await runScenarios(createRunner(), sdkDir, ['one-tool'], {
-          CLAUDE_AGENT_SDK_TEST_MODE: 'hooks',
-        });
+        const traces = await runScenarios(
+          createRunner().expect({ event: () => {} }),
+          sdkDir,
+          ['one-tool', 'tool-failure'],
+          { CLAUDE_AGENT_SDK_TEST_MODE: 'hooks' },
+        );
 
-        const summary = oneTool!.spans
-          .filter(span => attr(span, SENTRY_ORIGIN) === ORIGIN)
-          .sort((a, b) => a.start_timestamp - b.start_timestamp)
-          .map(span => ({
-            name: span.name,
-            start: attr(span, 'test.hook.start'),
-            end: attr(span, 'test.hook.end'),
-            recorded: [GEN_AI_INPUT_MESSAGES, GEN_AI_OUTPUT_MESSAGES].filter(key => attr(span, key) !== undefined),
-          }));
+        const summary = (trace: ScenarioTrace): unknown[] =>
+          trace.spans
+            .filter(span => attr(span, SENTRY_ORIGIN) === ORIGIN)
+            .sort((a, b) => a.start_timestamp - b.start_timestamp)
+            .map(span => ({
+              name: span.name,
+              start: attr(span, 'test.hook.start'),
+              end: attr(span, 'test.hook.end'),
+              recorded: [
+                GEN_AI_INPUT_MESSAGES,
+                GEN_AI_OUTPUT_MESSAGES,
+                GEN_AI_SYSTEM_INSTRUCTIONS,
+                GEN_AI_TOOL_CALL_ARGUMENTS,
+                GEN_AI_TOOL_CALL_RESULT,
+              ].filter(key => attr(span, key) !== undefined),
+            }));
+
+        const agent = { name: 'invoke_agent claude_code', start: 'invoke_agent', end: 'invoke_agent', recorded: [] };
         const chat = { name: 'chat claude-haiku-5-5', start: 'chat', end: 'chat', recorded: [GEN_AI_OUTPUT_MESSAGES] };
-        expect(summary).toEqual([
-          { name: 'invoke_agent claude_code', start: 'invoke_agent', end: 'invoke_agent', recorded: [] },
+        const tool = { name: 'execute_tool Read', start: 'execute_tool Read', recorded: [GEN_AI_TOOL_CALL_ARGUMENTS] };
+        expect(summary(traces['one-tool']!)).toEqual([agent, chat, { ...tool, end: 'execute_tool' }, chat]);
+        // Without recorded outputs, the error carries no tool output.
+        expect(summary(traces['tool-failure']!)).toEqual([
+          agent,
           chat,
+          { ...tool, end: 'execute_tool Tool Read failed' },
           chat,
         ]);
       });
@@ -548,6 +703,7 @@ describe.each([['0.3.358'], ['0.2.113']])('Claude Agent SDK integration (%s)', v
         expect(oneTool.tree).toEqual([
           'invoke_agent claude_code (ok)',
           '  chat claude-haiku-5-5 msg_one_tool_1 (ok)',
+          '  execute_tool Read toolu_one_tool (ok)',
           '  chat claude-haiku-5-5 msg_one_tool_2 (ok)',
         ]);
         expect(chatOutputTokens(oneTool.spans)).toEqual({ msg_one_tool_1: undefined, msg_one_tool_2: undefined });
