@@ -320,8 +320,8 @@ importers:
         specifier: 0.8.3
         version: 0.8.3
       glob:
-        specifier: ^14.0.8
-        version: 14.0.8
+        specifier: ^14.0.9
+        version: 14.0.9
       html-webpack-plugin:
         specifier: ^5.5.0
         version: 5.6.0(webpack@5.112.2(clean-css@5.2.2)(cssnano@9.9.0(postcss@8.5.35))(csso@5.0.5)(esbuild@0.28.1)(html-minifier-terser@6.1.0)(lightningcss@1.33.0)(postcss@8.5.35)(sharp@0.35.5(@types/node@20.19.43))(svgo@4.1.0)(uglify-js@3.13.3))
@@ -1216,8 +1216,8 @@ importers:
         specifier: 11.30.0
         version: link:../core
       glob:
-        specifier: ^14.0.8
-        version: 14.0.8
+        specifier: ^14.0.9
+        version: 14.0.9
       magic-string:
         specifier: ~0.30.8 || ^1.0.0
         version: 0.30.21
@@ -11270,8 +11270,8 @@ packages:
     deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
     hasBin: true
 
-  glob@14.0.8:
-    resolution: {integrity: sha512-w68coPgTFGTQL94gtdcEn5pStLRCySYfa4ixIAjvGPBt5mAsLGc4idY61sWUiy8SO3EfZ10UPzAgcnSikzYh7g==}
+  glob@14.0.9:
+    resolution: {integrity: sha512-b/6Wnp44YaDWEjgsUduPeOq2X/1/ZvhRpSOwKI5+QpCtLKGpCydMXuQDcmiqFOVosTOoI+g7vXwZrmpz9bU9Lw==}
     engines: {node: 18 || 20 || >=22}
 
   glob@5.0.15:
@@ -24553,7 +24553,7 @@ snapshots:
       async-sema: 3.1.1
       bindings: 1.5.0
       estree-walker: 2.0.2
-      glob: 14.0.8
+      glob: 14.0.9
       graceful-fs: 4.2.11
       node-gyp-build: 4.6.0
       picomatch: 4.0.7
@@ -24572,7 +24572,7 @@ snapshots:
       async-sema: 3.1.1
       bindings: 1.5.0
       estree-walker: 2.0.2
-      glob: 14.0.8
+      glob: 14.0.9
       graceful-fs: 4.2.11
       node-gyp-build: 4.6.0
       picomatch: 4.0.7
@@ -28219,7 +28219,7 @@ snapshots:
       package-json-from-dist: 1.0.1
       path-scurry: 1.11.1
 
-  glob@14.0.8:
+  glob@14.0.9:
     dependencies:
       minimatch: 11.0.30
       minipass: 7.1.3
