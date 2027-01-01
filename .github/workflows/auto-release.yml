@@ -55,7 +55,7 @@ jobs:
           node-version-file: 'package.json'
 
       - name: Prepare release
-        uses: getsentry/craft@8a44f9201773f8c162ba046c9ac1b068de2a5386 # v3.14.1
+        uses: getsentry/craft@6c157c41c745cc75d5f11410a764fc401555eab0 # v3.23.0
         if:
           github.event.pull_request.merged == true && steps.version-regex.outputs.match != '' &&
           steps.get_version.outputs.version != ''
