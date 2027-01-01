@@ -1,6 +1,7 @@
 import type { Transport, TransportMakeRequestResponse, TransportRequest } from '@sentry/core';
-import { createTransport, makePromiseBuffer } from '@sentry/core';
+import { consoleSandbox, createTransport, makePromiseBuffer } from '@sentry/core';
 import { clearCachedImplementation, getNativeImplementation } from '@sentry/browser-utils';
+import { DEBUG_BUILD } from '../debug-build';
 import type { WINDOW } from '../helpers';
 import type { BrowserTransportOptions } from './types';
 
@@ -15,6 +16,7 @@ export function makeFetchTransport(
 ): Transport {
   let pendingBodySize = 0;
   let pendingCount = 0;
+  let warnedAboutTunnel = false;
 
   async function makeRequest(request: TransportRequest): Promise<TransportMakeRequestResponse> {
     const requestSize = request.body.length;
@@ -44,6 +46,15 @@ export function makeFetchTransport(
     try {
       // Note: We do not need to suppress tracing here, because we are using the native fetch, instead of our wrapped one.
       const response = await nativeFetch(options.url, requestOptions);
+
+      if (DEBUG_BUILD && options.tunnel && !warnedAboutTunnel && (response.status === 404 || response.status === 405)) {
+        warnedAboutTunnel = true;
+        consoleSandbox(() => {
+          console.warn(
+            `[Sentry] The tunnel "${options.tunnel}" answered with status ${response.status}, so events are being lost. Check that your server serves the tunnel at this path: https://docs.sentry.io/platforms/javascript/configuration/tunneling/`,
+          );
+        });
+      }
 
       return {
         statusCode: response.status,
