@@ -1216,8 +1216,8 @@ importers:
         specifier: 11.30.0
         version: link:../core
       glob:
-        specifier: ^14.0.6
-        version: 14.0.6
+        specifier: ^15.0.14
+        version: 15.0.20
       magic-string:
         specifier: ~0.30.8 || ^1.0.0
         version: 0.30.21
@@ -11274,6 +11274,10 @@ packages:
     resolution: {integrity: sha512-OwXjVP2svY5EyLY75Vek96C8qK43gqrt4xsZ+qSILdnaEiJPXkd62mcfUSNx/TQErQRdu5uM5kF67sfONragKw==}
     engines: {node: 18 || 20 || >=22}
 
+  glob@15.0.20:
+    resolution: {integrity: sha512-zbhDoU5polLwHCs+HMtGxj9JmcOtIu/hZu1nJ2l5HPpG/63m5/RN+hxbbrkQ482YYTgcOLiU0XL8tTuHACVrzQ==}
+    engines: {node: 20 || >=22}
+
   glob@5.0.15:
     resolution: {integrity: sha512-c9IPMazfRITpmAAKi22dK1VKxGDX9ehhqfABDriL/lzO92xcUKEJPQHrVA/2YHSNFB4iFlykVmWvwo48nr3OxA==}
     deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
@@ -12879,8 +12883,8 @@ packages:
     resolution: {integrity: sha512-vpLQEs+VLCr1nU0BXS07maYoFwlDAH0gngQuuttxIwutDFEMHq2blX+8vpgxDdK3J1PwjCJiep77OitTZ4Ll1A==}
     engines: {node: 18 || 20 || >=22}
 
-  minimatch@11.0.30:
-    resolution: {integrity: sha512-7jF/p7FDA/FuNluiP75H1ZBHTpJLQNAVOv4GLorK2Dua+jONERuMawbEJ3Za5UHmK4RxIe4Nth/44zpMQDD+uw==}
+  minimatch@11.0.31:
+    resolution: {integrity: sha512-0VVQGntbs5RFfnaw6ANgBB/l2Vxwxah4TK+yhXnTkpSpnQiBksd+msHqiZj3qhn3iTwZpFWTXZPfnOQCMTtcfA==}
     engines: {node: 20 || >=22}
 
   minimatch@3.1.5:
@@ -13802,6 +13806,10 @@ packages:
   path-scurry@3.0.0:
     resolution: {integrity: sha512-1pTbQqH1wIwMi/eleQ5leFTTCkzFsPcgXNjwOA8YGGW/W4/kHT3dssE7Z6NH+zuqNLOzOB0uaD61yl7cAcVhgg==}
     engines: {node: 18 || 20 || >=22}
+
+  path-scurry@4.1.8:
+    resolution: {integrity: sha512-Mv6fY5Eyc8PaF4BzBYbAWaTzpcF8nEzFF9O6hRVuiPI7TdJg5HYVtqgkilP8HbGAHpfHzI5jtlaB8GDKFMAr3Q==}
+    engines: {node: 20 || >=22}
 
   path-to-regexp@0.1.13:
     resolution: {integrity: sha512-A/AGNMFN3c8bOlvV9RreMdrv7jsmF9XIfDeCd87+I8RNg6s78BhJxMu69NEMHBSJFxKidViTEdruRwEk/WIKqA==}
@@ -28221,9 +28229,14 @@ snapshots:
 
   glob@14.0.6:
     dependencies:
-      minimatch: 11.0.30
+      minimatch: 11.0.31
       minipass: 7.1.3
       path-scurry: 3.0.0
+
+  glob@15.0.20:
+    dependencies:
+      minimatch: 11.0.31
+      path-scurry: 4.1.8
 
   glob@5.0.15:
     dependencies:
@@ -30237,7 +30250,7 @@ snapshots:
     dependencies:
       brace-expansion: 5.1.6
 
-  minimatch@11.0.30:
+  minimatch@11.0.31:
     dependencies:
       '@isaacs/nonrecursive-glob-match': 1.1.14
       brace-expansion: 5.1.6
@@ -31601,6 +31614,8 @@ snapshots:
     dependencies:
       lru-cache: 11.5.3
       minipass: 7.1.3
+
+  path-scurry@4.1.8: {}
 
   path-to-regexp@0.1.13: {}
 
