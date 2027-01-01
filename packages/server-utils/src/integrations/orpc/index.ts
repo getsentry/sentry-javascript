@@ -12,7 +12,7 @@ export interface ORPCIntegrationOptions {
    * Decides whether an error thrown by a procedure is captured as an issue.
    *
    * By default, `ORPCError`s that oRPC responds to with a 4xx status (e.g. the `NOT_FOUND` code) are not captured.
-   * With a custom `errorStatusMap` on the oRPC handler, pass a matching `shouldHandleError`.
+   * With a custom `errorStatuses` on the oRPC handler, pass a matching `shouldHandleError`.
    */
   shouldHandleError?: ORPCShouldHandleError;
 }
