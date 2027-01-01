@@ -458,13 +458,15 @@ function forwardHeaders(request: Request): Record<string, string> {
   // No `Content-Length`: some runtimes reject it on a streamed body (Next.js edge in dev).
   const headers: Record<string, string> = { 'Content-Type': 'application/x-sentry-envelope' };
 
+  const clientIpHeaders = getClient()?.getDataCollectionOptions().userInfo === false ? [] : FORWARDED_CLIENT_IP_HEADERS;
+
   // For self-hosted Relay, which honors this header. Same precedence Relay uses.
-  const clientIp = FORWARDED_CLIENT_IP_HEADERS.map(name => request.headers.get(name)).find(Boolean);
+  const clientIp = clientIpHeaders.map(name => request.headers.get(name)).find(Boolean);
   if (clientIp) {
     headers['X-Sentry-Forwarded-For'] = clientIp;
   }
 
-  for (const name of [...FORWARDED_CLIENT_IP_HEADERS, ...FORWARDED_CLIENT_HEADERS]) {
+  for (const name of [...clientIpHeaders, ...FORWARDED_CLIENT_HEADERS]) {
     const value = request.headers.get(name);
     if (value) {
       headers[name] = value;
