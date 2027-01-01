@@ -43,7 +43,7 @@ function createMatcher(patterns: string[], { cwd, dot }: { cwd: string; dot: boo
   return filePath => {
     const fullpath = path.resolve(cwd, filePath);
     const relative = toGlobRelativePath(cwd, fullpath);
-    return matcher.ignored({ fullpath: () => fullpath, relative: () => relative } as Parameters<Ignore['ignored']>[0]);
+    return matcher.ignoredPath(relative, fullpath, false);
   };
 }
 
