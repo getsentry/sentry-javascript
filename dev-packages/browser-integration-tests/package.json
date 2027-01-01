@@ -73,7 +73,7 @@
     "axios": "1.21.0",
     "babel-loader": "^10.1.1",
     "fflate": "0.8.3",
-    "glob": "^14.0.3",
+    "glob": "^14.0.8",
     "html-webpack-plugin": "^5.5.0",
     "webpack": "^5.112.2"
   }
