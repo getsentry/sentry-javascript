@@ -424,6 +424,36 @@ describe('handleTunnelRequest', () => {
     );
   });
 
+  it('keeps the client IP from Sentry when the server client has `userInfo: false`', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('ok'));
+    const client = new ServerRuntimeClient(
+      getDefaultTestClientOptions({ dsn: TEST_DSN, dataCollection: { userInfo: false } }),
+    );
+    setCurrentClient(client);
+    client.init();
+
+    await handleTunnelRequest(
+      new Request('http://localhost/tunnel', {
+        method: 'POST',
+        body: `${JSON.stringify({ dsn: TEST_DSN })}\n`,
+        headers: {
+          'cf-connecting-ip': '203.0.113.7',
+          'x-vercel-forwarded-for': '203.0.113.7',
+          'x-forwarded-for': '203.0.113.7',
+          'user-agent': 'Mozilla/5.0',
+          'content-length': '1',
+        },
+      }),
+    );
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        headers: { 'Content-Type': 'application/x-sentry-envelope', 'user-agent': 'Mozilla/5.0' },
+      }),
+    );
+  });
+
   it('forwards the client headers Relay reads the browser and allowed domains from', async () => {
     fetchMock.mockResolvedValueOnce(new Response('ok'));
     const clientHeaders = {

@@ -24,6 +24,8 @@ const _serveTunnelIntegration = ((options: ServerTunnelOptions = {}) => {
  *
  * By default only envelopes for the server's own DSN are forwarded.
  *
+ * The visitor's IP address is forwarded too, unless `dataCollection.userInfo` is `false` on the server.
+ *
  * @example
  * ```js
  * // Server
