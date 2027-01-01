@@ -103,18 +103,16 @@ export function instrumentORPC(shouldHandleError: ORPCShouldHandleError): void {
     },
     error(data) {
       safeChannelCallback(() => {
-        const { error } = data;
-        if (isObjectLike(error) && !procedureErrors.has(error)) {
-          procedureErrors.set(error, getProcedureOptions(data));
-        }
+        rememberProcedureError(data.error, getProcedureOptions(data));
       });
     },
   });
 
   diagnosticsChannel.tracingChannel<OrchestrionChannelContext>(CHANNELS.ORPC_ENCODE_OUTPUT).start.subscribe(message => {
     safeChannelCallback(() => {
-      const output = (message as OrchestrionChannelContext).arguments[0];
-      const state = isObjectLike(output) ? (output[STREAM_STATE] as StreamState | undefined) : undefined;
+      const [output, , path] = (message as OrchestrionChannelContext).arguments;
+      // Since 2.0.0-beta.52, this is a new iterator around the output of the procedure, without our state.
+      const state = trackAsyncIteratorErrors(output, { path }, shouldHandleError);
       if (state) {
         state.handlerOwned = true;
       }
@@ -167,6 +165,12 @@ function startProcedureSpan(options: ProcedureOptions | undefined): ReturnType<t
   });
 }
 
+function rememberProcedureError(error: unknown, options: ProcedureOptions | undefined): void {
+  if (isObjectLike(error) && !procedureErrors.has(error)) {
+    procedureErrors.set(error, options);
+  }
+}
+
 function captureHandlerError(error: unknown, path: unknown, shouldHandleError: ORPCShouldHandleError): void {
   // `RPCHandler` wraps errors that are not `ORPCError`s in an `INTERNAL_SERVER_ERROR` with the original as `cause`.
   const cause = isObjectLike(error) ? error.cause : undefined;
@@ -203,13 +207,13 @@ function trackAsyncIteratorErrors(
   output: unknown,
   options: ProcedureOptions | undefined,
   shouldHandleError: ORPCShouldHandleError,
-): void {
+): StreamState | undefined {
   if (!isObjectLike(output) || typeof output.next !== 'function' || !(Symbol.asyncIterator in output)) {
-    return;
+    return undefined;
   }
   // A procedure that returns the iterator of a nested call: the inner call already tracks it.
   if (STREAM_STATE in output) {
-    return;
+    return output[STREAM_STATE] as StreamState;
   }
 
   const state: StreamState = { handlerOwned: false };
@@ -220,12 +224,17 @@ function trackAsyncIteratorErrors(
     try {
       return await next.apply(this, args);
     } catch (error) {
-      if (state.handlerOwned) {
-        safeChannelCallback(() => captureProcedureError(error, options, shouldHandleError));
-      }
+      safeChannelCallback(() => {
+        rememberProcedureError(error, options);
+        if (state.handlerOwned) {
+          captureHandlerError(error, options?.path, shouldHandleError);
+        }
+      });
       throw error;
     }
   };
+
+  return state;
 }
 
 function getProcedureContext(options: ProcedureOptions | undefined): Record<string, unknown> {

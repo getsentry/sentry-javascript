@@ -128,7 +128,7 @@ describe('oRPC integration', () => {
                 },
               ],
             },
-            contexts: { orpc: { procedure_path: 'planet/stream' } },
+            contexts: { orpc: { procedure_path: 'planet/stream', input: { name: 'Earth' } } },
           },
         })
         .start();
