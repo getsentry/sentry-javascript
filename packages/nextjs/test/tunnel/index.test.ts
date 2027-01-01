@@ -27,7 +27,13 @@ function createEnvelopeRequest(dsn: string): { request: Request; body: Uint8Arra
 }
 
 function useClientDsn(dsn: string | undefined): void {
-  const client = dsn ? ({ getDsn: () => makeDsn(dsn), getOptions: () => ({}) } as unknown as Client) : undefined;
+  const client = dsn
+    ? ({
+        getDsn: () => makeDsn(dsn),
+        getOptions: () => ({}),
+        getDataCollectionOptions: () => ({ userInfo: true }),
+      } as unknown as Client)
+    : undefined;
   getCurrentScope().setClient(client);
 }
 
@@ -89,6 +95,7 @@ describe('POST', () => {
     const client = {
       getDsn: () => makeDsn(SERVER_DSN),
       getOptions: () => options,
+      getDataCollectionOptions: () => ({ userInfo: true }),
       getIntegrationByName: () => integration,
     } as unknown as Client;
     integration.setup?.(client);
